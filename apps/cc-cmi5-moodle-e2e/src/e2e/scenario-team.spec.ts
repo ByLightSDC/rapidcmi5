@@ -25,7 +25,9 @@ const TEAM_SCENARIO_NAME = 'e2e-basic-team';
  *
  * Test-ids on TeamScenarioExercise:
  *   team-scenario        — the team activity root
- *   team-scenario-error  — the "No deployed scenario found" alert
+ *   team-scenario-error  — red alert for unexpected failures
+ *   team-scenario-access-alert — yellow "isn't available to you" warning, shown
+ *     when no deployed scenario by that name is visible to the user (or a 401/403)
  *   team-scenario-ready  — present once a deployed scenario is found
  *   (console button/popup reuse scenario-console-button / scenario-console-popup
  *    + data-connected, shared via ConsoleButton/ConsolePopup)
@@ -42,7 +44,7 @@ test.describe('team scenario @scenario @slow', () => {
     // player scans the user's ranges for the deployment ONCE on launch (no
     // retry), so a deploy that happens after launch — or that's still
     // provisioning (the deploy JOB completing ≠ the scenario being Ready) —
-    // yields "No deployed scenario found". We deploy here, then wait for the
+    // yields the "isn't available to you" warning. We deploy here, then wait for the
     // scenario itself to report Ready, then the fixture launches.
     preLaunch: {
       run: async () => {
@@ -66,6 +68,9 @@ test.describe('team scenario @scenario @slow', () => {
       timeout: 30_000,
     });
     await expect(player.getByTestId('team-scenario-error')).toHaveCount(0);
+    await expect(
+      player.getByTestId('team-scenario-access-alert'),
+    ).toHaveCount(0);
 
     // The team-ready header renders once the deployed scenario is found.
     await expect(player.getByTestId('team-scenario-ready')).toBeVisible({

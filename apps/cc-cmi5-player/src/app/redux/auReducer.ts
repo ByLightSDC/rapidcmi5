@@ -7,6 +7,7 @@ import { defaultCourseAuData } from '../session/constants';
 import { CourseAUProgress } from '../types/CourseAUProgress';
 import { initializeCourseAUProgress as createCourseAUProgress } from '../utils/CourseAUProgressHelpers';
 import { logger } from '../debug';
+import { ScenarioAccessIssue } from '../utils/accessErrors';
 
 type tAuState = {
   auLogoDark: string;
@@ -28,6 +29,8 @@ type tAuState = {
   rangeConsoleDataError?: string;
   rangeDataAttempts: number;
   rangeConsoleDataAttempts: number;
+  // Set when RangeOS denies the learner the AU's scenario (shown as a warning, not an error)
+  scenarioAccessIssue?: ScenarioAccessIssue;
   // Triggers lesson style re-render needed to allow activities to go fullwidth
   slideWidth?: number;
   studentId: string;
@@ -122,6 +125,12 @@ export const auSlice = createSlice({
     },
     setRangeConsoleDataAttempts: (state, action) => {
       state.rangeConsoleDataAttempts = action.payload;
+    },
+    setScenarioAccessIssue: (
+      state,
+      action: PayloadAction<ScenarioAccessIssue | undefined>,
+    ) => {
+      state.scenarioAccessIssue = action.payload;
     },
     setStudentId: (state, action) => {
       state.studentId = action.payload;
@@ -228,6 +237,7 @@ export const {
   setRangeConsoleDataError,
   setRangeDataAttempts,
   setRangeConsoleDataAttempts,
+  setScenarioAccessIssue,
   setStudentId,
   setOrgTheme,
   // CourseAUProgress actions
@@ -264,6 +274,8 @@ export const rangeDataAttemptsSel = (state: RootState) =>
   state.au.rangeDataAttempts;
 export const rangeConsoleDataAttemptsSel = (state: RootState) =>
   state.au.rangeConsoleDataAttempts;
+export const scenarioAccessIssueSel = (state: RootState) =>
+  state.au.scenarioAccessIssue;
 export const slideWidth = (state: RootState) => state.au.slideWidth;
 export const orgThemeSel = (state: RootState) => state.au.orgTheme;
 export const courseAUProgressSel = (state: RootState) => {

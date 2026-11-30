@@ -5,10 +5,12 @@ import {
   rangeConsoleDataErrorSel,
   rangeDataAttemptsSel,
   rangeDataErrorSel,
-  setRangeConsoleData,
+  scenarioAccessIssueSel,
+  setRangeConsoleDataAttempts,
   setRangeDataAttempts,
 } from '../../redux/auReducer';
 import { ScenarioUpdatesContext } from './ScenarioUpdatesContext';
+import ScenarioAccessAlert from './ScenarioAccessAlert';
 
 /* MUI */
 import {
@@ -96,6 +98,7 @@ function ScenarioConsoles({
   const rangeConsoleDataError = useSelector(rangeConsoleDataErrorSel);
   const numRangeDataAttempts = useSelector(rangeDataAttemptsSel);
   const numRangeConsoleDataAttempts = useSelector(rangeConsoleDataAttemptsSel);
+  const accessIssue = useSelector(scenarioAccessIssueSel);
   const [currentTab, setCurrentTab] = useState(0);
 
   const { rangeId, scenarioId } = useContext(ScenarioUpdatesContext);
@@ -180,7 +183,14 @@ function ScenarioConsoles({
           Scenario
         </Typography>
 
-        {(!rangeDataError || numRangeDataAttempts < numRetries) &&
+        {accessIssue && (
+          <ScenarioAccessAlert
+            issue={{ ...accessIssue, scenarioName: content?.name }}
+          />
+        )}
+
+        {!accessIssue &&
+          (!rangeDataError || numRangeDataAttempts < numRetries) &&
           (!rangeConsoleDataError ||
             numRangeConsoleDataAttempts < numRetries) &&
           !scenarioId && (
@@ -201,7 +211,7 @@ function ScenarioConsoles({
           />
         )}
 
-        {rangeDataError && numRangeDataAttempts === numRetries && (
+        {!accessIssue && rangeDataError && numRangeDataAttempts === numRetries && (
           <Alert
             sx={{ backgroundColor: 'transparent', borderStyle: 'none' }}
             severity="error"
@@ -233,7 +243,8 @@ function ScenarioConsoles({
             </ButtonMainUi>
           </Alert>
         )}
-        {!rangeDataError &&
+        {!accessIssue &&
+          !rangeDataError &&
           rangeConsoleDataError &&
           numRangeConsoleDataAttempts === numRetries && (
             <Alert
@@ -243,14 +254,15 @@ function ScenarioConsoles({
               <AlertTitle>{rangeConsoleDataError}</AlertTitle>
               <ButtonMinorUi
                 onClick={() => {
-                  dispatch(setRangeConsoleData(-1));
+                  // -1 tells useCMI5Session to reset the attempt count and retry
+                  dispatch(setRangeConsoleDataAttempts(-1));
                 }}
               >
                 Try Again
               </ButtonMinorUi>
             </Alert>
           )}
-        {scenarioId && (
+        {scenarioId && !accessIssue && (
           <>
             <ScenarioStatus
               currentTab={currentTab}

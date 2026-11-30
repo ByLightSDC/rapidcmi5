@@ -1,12 +1,8 @@
 /* eslint-disable react/jsx-no-useless-fragment */
 import { useEffect, useState } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useSelector } from 'react-redux';
 import { sendScenarioEventVerb } from '../../utils/LmsStatementManager';
-import {
-  rangeConsoleDataSel,
-  rangeDataSel,
-  setStudentId,
-} from '../../redux/auReducer';
+import { rangeConsoleDataSel, rangeDataSel } from '../../redux/auReducer';
 
 import { cmi5Instance } from '../../session/cmi5';
 
@@ -16,9 +12,8 @@ import { ScenarioUpdatesContextProvider } from './ScenarioUpdatesContext';
 
 import { routeDelim } from './ScenarioConsoleTab';
 import { debugLog, logger } from '../../debug';
-import { useGetRangeResourceScenario } from '@rangeos-nx/frontend/clients/hooks';
-import { DataFetcher } from '@rapid-cmi5/ui';
 import { ConsoleProvider } from './console/ConsoleContext';
+import ScenarioAccessCheck from './ScenarioAccessCheck';
 import ConsolesDisplay from './console/ConsolesDisplay';
 import {
   debugPassword,
@@ -32,7 +27,6 @@ import {
  * @returns
  */
 function ScenarioWrapper({ children }: { children: any }) {
-  const dispatch = useDispatch();
   const [initializationAttempt, setInitializationAttempt] = useState(0);
   const [rangeId, setRangeId] = useState<string | undefined>(undefined);
   const [scenarioId, setScenarioId] = useState<string | undefined>(undefined);
@@ -137,16 +131,9 @@ function ScenarioWrapper({ children }: { children: any }) {
             }
           }}
         >
-          <DataFetcher
-            showIndicator={false}
-            apiHook={useGetRangeResourceScenario}
-            payload={{ id: scenarioId, rangeId: debugRangeId || rangeData?.rangeId }}
-            shouldSuppressToaster={false}
-            onDataLoad={(data) => {
-              // console.log('deployed scenario', data);
-              dispatch(setStudentId(data.studentId));
-            }}
-            onError={undefined}
+          <ScenarioAccessCheck
+            rangeId={debugRangeId || rangeData?.rangeId}
+            scenarioId={scenarioId}
           />
           <ConsolesDisplay>
             <ScenarioUpdatesContextProvider
