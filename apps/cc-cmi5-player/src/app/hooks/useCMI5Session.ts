@@ -18,8 +18,10 @@ import {
   setRangeData,
   setRangeDataAttempts,
   setRangeDataError,
+  setScenarioAccessIssue,
 } from '../redux/auReducer';
 import { rangeDataType } from '../types/AuState';
+import { classifyAccessError } from '../utils/accessErrors';
 
 import {
   InitScenarioResponse,
@@ -121,6 +123,15 @@ export const useCMI5Session = () => {
           dispatch(setRangeConsoleDataError(''));
         }
       } catch (error) {
+        // a denial won't change on retry; show the access warning instead
+        const accessKind = classifyAccessError(error);
+        if (accessKind) {
+          debugLog('Console credentials denied', accessKind);
+          dispatch(setScenarioAccessIssue({ kind: accessKind }));
+          dispatch(setRangeConsoleDataError(''));
+          return;
+        }
+
         let errorMessage = 'Error getting guacamole credentials';
         if (rangeConsoleDataAttempts.current < numRetries) {
           errorMessage =
@@ -362,6 +373,8 @@ export const useCMI5Session = () => {
    */
   const initializeScenarios = useCallback(async () => {
     debugLog('Calling init scenarios', classId);
+    // a new attempt (Try Again, Change Classroom) starts without a previous denial
+    dispatch(setScenarioAccessIssue(undefined));
     try {
       const response = await axios.post<InitScenarioResponse>(
         `${config.DEVOPS_API_URL}${config.DEVOPS_API_CMI_VERSION}/scenarios`,
@@ -426,6 +439,16 @@ export const useCMI5Session = () => {
 
       dispatch(setRangeData(response.data));
     } catch (error) {
+      // A denial won't change on retry. Show the access warning on the scenario
+      // slide and leave cmi5ErrorMessage alone so the rest of the lesson stays usable.
+      const accessKind = classifyAccessError(error);
+      if (accessKind) {
+        debugLog('Scenario initialization denied', accessKind);
+        dispatch(setScenarioAccessIssue({ kind: accessKind }));
+        dispatch(setRangeDataError(''));
+        return;
+      }
+
       let errorMessage = 'Error initializing scenarios';
       if (error instanceof AxiosError) {
         console.log('the error response ', error.response);

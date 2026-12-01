@@ -35,6 +35,10 @@ import {
 } from '@rapid-cmi5/cmi5-build-common';
 import { ConsoleProvider } from '../scenario/console/ConsoleContext';
 import ConsolesDisplay from '../scenario/console/ConsolesDisplay';
+import {
+  classifyAccessError,
+  ScenarioAccessIssue,
+} from '../../utils/accessErrors';
 
 interface iTeamScenarioContext {
   isContextInitialized: boolean;
@@ -367,7 +371,11 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
     async (scenarioId: string, scenarioName: string, rc5Id: string) => {
       if (!queryHooksConfig.headers.Authorization) {
         debugLogError('Missing creds, enable SSO to load scenarios');
-        return;
+        const issue: ScenarioAccessIssue = {
+          kind: 'unauthenticated',
+          scenarioName,
+        };
+        throw issue;
       }
 
       const loadedScenario = getScenario(scenarioId, scenarioName);
@@ -396,7 +404,9 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
           queryHooksConfig,
         );
         const allRanges = rangeResponse.data.data;
-        if (!allRanges) {
+        // RangeOS filters ranges by the user's groups, so a student outside every
+        // range's ACLs gets an empty list; the caller reports that as not available
+        if (!allRanges || allRanges.length === 0) {
           debugLogError('No Ranges Found');
           return;
         }
@@ -494,6 +504,13 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
       } catch (error: any) {
         debugLog('error loading scenarios');
         debugLogError(error);
+
+        // a denial is shown as an access warning rather than an error
+        const accessKind = classifyAccessError(error);
+        if (accessKind) {
+          const issue: ScenarioAccessIssue = { kind: accessKind, scenarioName };
+          throw issue;
+        }
 
         //add detail for context
         throw getErrorMessageDetail(

@@ -27,7 +27,8 @@ export const getErrorMessage = (
     errorMessage.status = error.response.status;
     errorMessage.statusText = error.response.statusText;
     errorMessage.message = error.response.data?.message || defaultMessage;
-    errorMessage.errors = error.response.data?.errors;
+    // REST puts errors in the body; graphql-request's ClientError puts them on the response
+    errorMessage.errors = error.response.data?.errors ?? error.response.errors;
     return errorMessage;
   }
 

@@ -52,6 +52,11 @@ import {
   OuterStyle,
 } from '@rapid-cmi5/cmi5-build-common';
 import { OverflowTypography, TabMainUi } from '@rapid-cmi5/ui';
+import ScenarioAccessAlert from '../scenario/ScenarioAccessAlert';
+import {
+  isScenarioAccessIssue,
+  ScenarioAccessIssue,
+} from '../../utils/accessErrors';
 
 /**
  * Activity displays a Deployed Scenario status, VMs, Containers, and Autograders
@@ -78,6 +83,9 @@ function TeamScenarioExercise({
   const [rangeId, setRangeId] = useState<string>('');
   const [scenarioId, setScenarioId] = useState<string>('');
   const [errorDetails, setErrorDetails] = useState<string>('');
+  const [accessIssue, setAccessIssue] = useState<
+    ScenarioAccessIssue | undefined
+  >(undefined);
   const [isClockShowing, setIsClockShowing] = useState(false);
 
   const {
@@ -220,17 +228,18 @@ function TeamScenarioExercise({
           );
           //retry to get it
           loadedScenario.current = getScenario(content.uuid, content.name);
-          //display error if it missing
+          // Missing: RangeOS hides scenarios and ranges the student can't see, so
+          // "not deployed" and "no access" look the same here; warn rather than error
           if (loadedScenario.current === null) {
-            setErrorDetails(
-              `No deployed scenario found with the name ${content.name}`,
-            );
+            setErrorDetails('');
+            setAccessIssue({ kind: 'notAvailable', scenarioName: content.name });
             setRangeId('');
             setScenarioId('');
           } else {
             //found scenario in context, update local state with deployed id
             if (loadedScenario.current?.deployedScenarioId) {
               setErrorDetails('');
+              setAccessIssue(undefined);
               setRangeId(loadedScenario.current.rangeId);
               setScenarioId(loadedScenario.current.deployedScenarioId);
             }
@@ -238,12 +247,19 @@ function TeamScenarioExercise({
         } catch (e) {
           console.log('CAUGHT ERROR');
           console.log(e);
-          setErrorDetails(e as string);
+          if (isScenarioAccessIssue(e)) {
+            setErrorDetails('');
+            setAccessIssue(e);
+          } else {
+            setAccessIssue(undefined);
+            setErrorDetails(e as string);
+          }
           setRangeId('');
           setScenarioId('');
         }
       } else {
         setErrorDetails('');
+        setAccessIssue(undefined);
         //found scenario in context, update local state with deployed id
         if (loadedScenario.current?.deployedScenarioId) {
           setRangeId(loadedScenario.current.rangeId);
@@ -291,6 +307,12 @@ function TeamScenarioExercise({
           Team Exercise
         </Typography>
 
+        {accessIssue && (
+          <ScenarioAccessAlert
+            issue={accessIssue}
+            testId="team-scenario-access-alert"
+          />
+        )}
         {errorDetails && (
           <Alert
             data-testid="team-scenario-error"
