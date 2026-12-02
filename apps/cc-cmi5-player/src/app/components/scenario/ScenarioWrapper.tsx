@@ -1,17 +1,15 @@
 /* eslint-disable react/jsx-no-useless-fragment */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useSelector } from 'react-redux';
 import { sendScenarioEventVerb } from '../../utils/LmsStatementManager';
 import { rangeConsoleDataSel, rangeDataSel } from '../../redux/auReducer';
-
-import { cmi5Instance } from '../../session/cmi5';
 
 // Console
 
 import { ScenarioUpdatesContextProvider } from './ScenarioUpdatesContext';
 
 import { routeDelim } from './ScenarioConsoleTab';
-import { debugLog, logger } from '../../debug';
+import { logger } from '../../debug';
 import { ConsoleProvider } from './console/ConsoleContext';
 import ScenarioAccessCheck from './ScenarioAccessCheck';
 import ConsolesDisplay from './console/ConsolesDisplay';
@@ -27,94 +25,30 @@ import {
  * @returns
  */
 function ScenarioWrapper({ children }: { children: any }) {
-  const [initializationAttempt, setInitializationAttempt] = useState(0);
-  const [rangeId, setRangeId] = useState<string | undefined>(undefined);
-  const [scenarioId, setScenarioId] = useState<string | undefined>(undefined);
   const rangeData = useSelector(rangeDataSel);
-  const rangeConsoleData = useSelector(rangeConsoleDataSel);
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-
-  /**
-   * UE forces render when rangeData updates
-   */
-  useEffect(() => {
-    if (debugRangeId && debugScenarioId && debugUserName && debugPassword) {
-      setUsername(debugUserName);
-      setPassword(debugPassword);
-      setScenarioId(debugScenarioId);
-      setRangeId(debugRangeId);
-      return;
-    }
-
-    const isDisabled =
-      rangeData?.rangeId &&
-      rangeData.deployedScenarios &&
-      rangeData.deployedScenarios.length > 0 &&
-      rangeConsoleData?.credentials &&
-      rangeConsoleData.credentials.length > 0
-        ? false
-        : true;
-    if (!isDisabled) {
-      console.log('[Scenario Wrapper] rangeData', rangeData);
-      console.log('[Scenario Wrapper] credentials set');
-      debugLog('guacUser', rangeConsoleData?.credentials[0].username);
-      debugLog('guacPassword', rangeConsoleData?.credentials[0].password);
-
-      const found = rangeConsoleData?.credentials.find(
-        (creds) => creds.scenarioUUID === rangeData?.deployedScenarios[0],
-      );
-
-      // Work around for older versions of api in pcte
-      if (found) {
-        setUsername(found.username);
-        setPassword(found.password);
-      } else {
-        setUsername(rangeConsoleData.credentials[0].username);
-        setPassword(rangeConsoleData.credentials[0].password);
-      }
-
-      setScenarioId(rangeData?.deployedScenarios[0]);
-    } else {
-      //console.log('[Scenario Wrapper] Disabled (no scenarios or console creds yet');
-      setScenarioId(undefined);
-    }
-
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    rangeData.rangeId,
-    rangeData.deployedScenarios.length,
-    rangeConsoleData.credentials.length,
-  ]);
-
-  /**
-   * UE initializes AU
-   */
-  useEffect(() => {
-    if (!cmi5Instance.isAuthenticated) {
-      // console.info(
-      //   'AU Launch Data - CMI5 not authenticated yet, waiting...',
-      //   initializationAttempt,
-      // );
-      setTimeout(() => {
-        setInitializationAttempt(initializationAttempt + 1);
-      }, 1000);
-      return;
-    }
-
-    //OBE? setLaunchData(cmi5Instance.getLaunchData());
-  }, [initializationAttempt]);
+  const { credentials } = useSelector(rangeConsoleDataSel);
+  const [accessRevision, setAccessRevision] = useState(0);
+  const debugSession =
+    debugRangeId && debugScenarioId && debugUserName && debugPassword;
+  const rangeId = debugSession ? debugRangeId : rangeData?.rangeId;
+  const scenarioId = debugSession
+    ? debugScenarioId
+    : rangeData?.deployedScenarios?.[0];
+  // Older deployments return a single account without a scenario UUID.
+  const account =
+    credentials?.find((entry) => entry.scenarioUUID === scenarioId) ??
+    credentials?.[0];
 
   return (
     <>
-      {scenarioId ? (
+      {rangeId && scenarioId ? (
         <ConsoleProvider
           isRouteRelative={true}
           routeDelim={routeDelim}
           key={scenarioId}
-          guacUser={username}
-          guacPassword={password}
-          rangeId={debugRangeId || rangeData?.rangeId}
+          guacUser={debugSession ? debugUserName : account?.username}
+          guacPassword={debugSession ? debugPassword : account?.password}
+          rangeId={rangeId}
           scenarioId={scenarioId}
           onScenarioEvent={async (eventType, scenarioIdParam, metadata) => {
             // Send LRS statement
@@ -132,14 +66,16 @@ function ScenarioWrapper({ children }: { children: any }) {
           }}
         >
           <ScenarioAccessCheck
-            rangeId={debugRangeId || rangeData?.rangeId}
+            onAccessRestored={() => setAccessRevision((value) => value + 1)}
+            rangeId={rangeId}
             scenarioId={scenarioId}
           />
           <ConsolesDisplay>
             <ScenarioUpdatesContextProvider
               key={scenarioId}
+              accessRevision={accessRevision}
               filterScenarios={scenarioId}
-              rangeIdSel={debugRangeId || rangeData?.rangeId}
+              rangeIdSel={rangeId}
               scenarioIdSel={scenarioId}
             >
               {children}

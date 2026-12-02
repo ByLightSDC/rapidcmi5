@@ -119,69 +119,57 @@ export default function CourseModals() {
 
   const StyledForm = theForm;
 
+  const isClassForm =
+    modalObj.type === classPromptModalId ||
+    modalObj.type === classChangeModalId;
+  if (!isClassForm && modalObj.type !== classPromptWarningModalId) return null;
+
   return (
-    // eslint-disable-next-line react/jsx-no-useless-fragment
     <>
-      {modalObj.type !== '' && (
-        <div
-          data-testid="course-modals"
-          style={{
-            position: 'absolute',
-            zIndex: 1200,
-            width: `calc(100vw)`,
-            height: `calc(100vh)`,
-            // 50% black
-            backgroundColor: '#00000080',
-          }}
-        >
-          {/* warning */}
-          <ModalDialog
-            testId={classPromptWarningModalId}
-            buttons={['Okay']}
-            dialogProps={{
-              open: modalObj.type === classPromptWarningModalId,
+      {/* warning */}
+      <ModalDialog
+        testId={classPromptWarningModalId}
+        buttons={['Okay']}
+        dialogProps={{
+          open: modalObj.type === classPromptWarningModalId,
+        }}
+        dialogContentProps={{
+          sx: {
+            padding: '0px',
+          },
+        }}
+        message={modalObj.meta?.message || ''}
+        title={modalObj.meta?.title || 'Warning'}
+        handleAction={handleCloseWarning}
+      />
+      {/* class entry form */}
+      <ModalDialog
+        buttons={[]}
+        dialogProps={{
+          open: isClassForm,
+        }}
+        dialogContentProps={{
+          sx: {
+            padding: '8px',
+            margin: '8px',
+          },
+        }}
+      >
+        <FormControlUIProvider>
+          <StyledForm
+            crudType={FormCrudType.create}
+            defaultCache={{
+              ...defaultClassEntryData,
+              classId: localClassId,
             }}
-            dialogContentProps={{
-              sx: {
-                padding: '0px',
-              },
-            }}
-            message={modalObj.meta?.message || ''}
-            title={modalObj.meta?.title || 'Warning'}
-            handleAction={handleCloseWarning}
+            isModal={true}
+            uuid={undefined}
+            onCancel={handleCancel}
+            onClose={handleCancel}
+            onResponse={handleSubmitResponse}
           />
-          {/* class entry form */}
-          <ModalDialog
-            buttons={[]}
-            dialogProps={{
-              open:
-                modalObj.type === classPromptModalId ||
-                modalObj.type === classChangeModalId,
-            }}
-            dialogContentProps={{
-              sx: {
-                padding: '8px',
-                margin:'8px'
-              },
-            }}
-          >
-            <FormControlUIProvider>
-              <StyledForm
-                crudType={FormCrudType.create}
-                defaultCache={{
-                  ...defaultClassEntryData,
-                  classId: localClassId,
-                }}
-                isModal={true}
-                uuid={undefined}
-                onCancel={handleCancel}
-                onClose={handleCancel}
-                onResponse={handleSubmitResponse}
-              />
-            </FormControlUIProvider>
-          </ModalDialog>
-        </div>
-      )}
+        </FormControlUIProvider>
+      </ModalDialog>
     </>
   );
 }

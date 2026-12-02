@@ -1008,3 +1008,5 @@ export {
   MetaIconTypeEnum,
   BootDetailsMachineTypeEnum,
 } from './lib';
+
+export { InvalidAutoGraderPageError, loadAutoGraderPages } from './lib/loadAutoGraderPages';

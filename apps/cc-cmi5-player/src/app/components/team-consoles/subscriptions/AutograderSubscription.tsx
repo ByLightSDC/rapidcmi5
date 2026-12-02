@@ -1,11 +1,12 @@
 /* CLONE */
 
 import { useEffect } from 'react';
+import { useAutoGraderClient } from '../../../hooks/useAutoGraderClient';
+import { logger } from '../../../debug';
 import { gql } from 'graphql-request';
 
 import {
   graphqlAutoGraderResultsFields,
-  useSubscription,
   Topic,
   AutoGraderEvent,
 } from '@rangeos-nx/frontend/clients/hooks';
@@ -37,44 +38,55 @@ export default function AutograderSubscription({
     }
   `;
 
-  const queryParamsAutoGraderResults = {
-    operationName: 'AutoGraderResults',
-    query: scenarioAutoGraderResultsQuery,
-    variables: {
-      rangeId: rangeId,
-      scenarioId: scenarioId,
-    },
-  };
-
-  const updateAutoGradersSubscription = useSubscription(
-    queryParamsAutoGraderResults,
-    {
-      data: { autoGraderResults: {} },
-    },
+  const client = useAutoGraderClient();
+  useEffect(
+    () =>
+      client.subscribe<{ autoGraderResults: AutoGraderEvent }>(
+        {
+          operationName: 'AutoGraderResults',
+          query: scenarioAutoGraderResultsQuery,
+          variables: { rangeId, scenarioId },
+        },
+        {
+          next: ({ data, errors }) => {
+            if (errors?.length) {
+              logger.warn(
+                'Autograder result returned GraphQL errors',
+                {
+                  rangeId,
+                  scenarioId,
+                  errors: errors.map(({ message, path }) => ({
+                    message,
+                    path,
+                  })),
+                },
+                'api',
+              );
+            }
+            const event = data?.autoGraderResults;
+            if (event?.autoGrader?.uuid) {
+              setUpdate(
+                scenarioId,
+                {
+                  uuid: event.autoGrader.uuid,
+                  autograder: event.autoGrader,
+                  result: event.result,
+                },
+                Topic.ResourceAutoGrader,
+              );
+            }
+          },
+          error: (error) =>
+            logger.warn(
+              'Team autograder subscription failed',
+              { error, scenarioId },
+              'api',
+            ),
+          complete: () => {},
+        },
+      ),
+    [client, rangeId, scenarioId, setUpdate, scenarioAutoGraderResultsQuery],
   );
 
-  /** UE handles subscription update for VM */
-  useEffect(() => {
-    if (Object.keys(updateAutoGradersSubscription.data).length > 0) {
-      if (updateAutoGradersSubscription?.data?.data?.autoGraderResults) {
-        const message = updateAutoGradersSubscription.data.data
-          .autoGraderResults as Partial<AutoGraderEvent>;
-        // --------> object with result and autoGrader
-        if (message?.autoGrader?.uuid) {
-          setUpdate(
-            scenarioId,
-            {
-              uuid: message?.autoGrader?.uuid,
-              autograder: message.autoGrader,
-              result: message.result,
-            },
-            Topic.ResourceAutoGrader,
-          );
-        }
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [updateAutoGradersSubscription.data]);
-
-  return <div />;
+  return null;
 }

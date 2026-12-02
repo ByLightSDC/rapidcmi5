@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { createClient } from 'graphql-ws';
 import { getGraphQLSubscriptionsUrl, queryHooksConfig } from './config';
 
-export const useGraphQLClient = (subscriptionsUrl?: string) => {
+export const useGraphQLClient = (subscriptionsUrl?: string, restartKey = 0) => {
   if (!subscriptionsUrl) {
     subscriptionsUrl = getGraphQLSubscriptionsUrl();
   }
@@ -25,6 +25,6 @@ export const useGraphQLClient = (subscriptionsUrl?: string) => {
           authorization,
         }),
       }),
-    [subscriptionsUrl, authorization],
+    [subscriptionsUrl, authorization, restartKey],
   );
 };

@@ -47,8 +47,8 @@ import TimeClock from './TimeClock';
 import { numRetries } from '../../hooks/useCMI5Session';
 import { classChangeModalId } from '../CourseModals';
 import ScenarioProgress from './ScenarioProgress';
-import { useAutoGraderProgress } from './hooks/useAutoGraderProgress';
-import AutoGraderSubscription from './graph/AutoGraderSubscription';
+import { useIndividualGraders } from './IndividualGraders';
+import { useScenarioScore } from './hooks/useAutoGraderProgress';
 import {
   DeployedScenario,
   DeployedScenarioDetailStatusEnum,
@@ -57,7 +57,6 @@ import {
   queryKeyRangeResourceContainers,
   getScenarioStatusIcon,
   Topic,
-  AutoGraderEvent,
 } from '@rangeos-nx/frontend/clients/hooks';
 import {
   AuContextProps,
@@ -139,34 +138,24 @@ function ScenarioConsoles({
   };
 
   const {
-    getActivityCache,
-    setActivityCache,
-    isAuthenticated,
-    isTestMode,
-    setProgress,
-    submitScore,
-  } = auProps;
-
-  // The logic for progress a scenario based on Auto Graders will go here
-  // We need to lift the logic outside of the auto graders tab so that we can complete autograder tasks even when
-  // we are not in the autograders tab.
-  const {
     finishedTaskUUIDs,
     labProgress,
     autoGraders,
-    markCompleted,
+    allCompleted,
+    scoringInLesson,
     agsLoaded,
     agsError,
     retryAutoGraders,
-  } = useAutoGraderProgress({
-    isAuthenticated,
-    isTestMode,
-    setProgress,
-    getActivityCache,
-    setActivityCache,
-    submitScore,
-    scenarioContent: content,
-  });
+  } = useIndividualGraders();
+  useScenarioScore(
+    !scoringInLesson &&
+      Boolean(auProps.isAuthenticated || auProps.isTestMode) &&
+      agsLoaded &&
+      (allCompleted || autoGraders.length === 0),
+    autoGraders.length,
+    content,
+    auProps.submitScore,
+  );
 
   return (
     <Box
@@ -197,52 +186,40 @@ function ScenarioConsoles({
             <Typography color="text.primary">Loading...</Typography>
           )}
 
-        {autoGraders && (
-          // This is needed so that we can get autograder completion data
-          // without having the autograders tab open
-          <AutoGraderSubscription
-            rangeId={rangeId}
-            scenarioId={scenarioId}
-            onUpdate={(results: AutoGraderEvent[]) => {
-              results.forEach(({ result, autoGrader }) => {
-                if (result.success == true) markCompleted(autoGrader.uuid);
-              });
-            }}
-          />
-        )}
-
-        {!accessIssue && rangeDataError && numRangeDataAttempts === numRetries && (
-          <Alert
-            sx={{ backgroundColor: 'transparent', borderStyle: 'none' }}
-            severity="error"
-          >
-            <AlertTitle>{rangeDataError}</AlertTitle>
-            <ButtonMainUi
-              startIcon={<ReplayIcon />}
-              onClick={() => {
-                dispatch(setRangeDataAttempts(-1));
-              }}
+        {!accessIssue &&
+          rangeDataError &&
+          numRangeDataAttempts === numRetries && (
+            <Alert
+              sx={{ backgroundColor: 'transparent', borderStyle: 'none' }}
+              severity="error"
             >
-              Try Again
-            </ButtonMainUi>
-            <br />
-            <br />
-            <ButtonMainUi
-              startIcon={<AssignmentIndIcon />}
-              onClick={() => {
-                dispatch(
-                  setModal({
-                    type: classChangeModalId,
-                    id: '',
-                    name: '',
-                  }),
-                );
-              }}
-            >
-              Change ClassRoom
-            </ButtonMainUi>
-          </Alert>
-        )}
+              <AlertTitle>{rangeDataError}</AlertTitle>
+              <ButtonMainUi
+                startIcon={<ReplayIcon />}
+                onClick={() => {
+                  dispatch(setRangeDataAttempts(-1));
+                }}
+              >
+                Try Again
+              </ButtonMainUi>
+              <br />
+              <br />
+              <ButtonMainUi
+                startIcon={<AssignmentIndIcon />}
+                onClick={() => {
+                  dispatch(
+                    setModal({
+                      type: classChangeModalId,
+                      id: '',
+                      name: '',
+                    }),
+                  );
+                }}
+              >
+                Change ClassRoom
+              </ButtonMainUi>
+            </Alert>
+          )}
         {!accessIssue &&
           !rangeDataError &&
           rangeConsoleDataError &&

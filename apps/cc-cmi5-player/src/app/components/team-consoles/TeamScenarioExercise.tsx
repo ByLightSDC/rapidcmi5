@@ -39,7 +39,6 @@ import { ScenarioResources } from './types';
 import TeamVMUpdates from './queries/TeamVMUpdates';
 import TeamContainerUpdates from './queries/TeamContainerUpdates';
 import TeamConsoleUpdates from './queries/TeamConsoleUpdates';
-import TeamAutoGraderUpdates from './queries/TeamAutoGraderUpdates';
 import {
   getScenarioStatusIcon,
   queryKeyRangeResourceAutoGraders,
@@ -446,12 +445,6 @@ function TeamScenarioExercise({
                 topic={Topic.ResourceAutoGrader}
               />
             )}
-            <TeamAutoGraderUpdates
-              rangeId={rangeId}
-              scenarioId={scenarioId}
-              setUpdate={setUpdate}
-              setUpdates={setUpdates}
-            />
             <TeamConsoleUpdates
               rangeId={rangeId}
               scenarioId={scenarioId}

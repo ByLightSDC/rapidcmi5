@@ -11,6 +11,12 @@ jest.mock('../ScenarioUpdatesContext', () => ({
 }));
 
 jest.mock('@rangeos-nx/frontend/clients/devops-api', () => ({
+  InvalidAutoGraderPageError: jest.requireActual(
+    '@rangeos-nx/frontend/clients/devops-api',
+  ).InvalidAutoGraderPageError,
+  loadAutoGraderPages: jest.requireActual(
+    '@rangeos-nx/frontend/clients/devops-api',
+  ).loadAutoGraderPages,
   DevopsApiClient: { deployedAutoGradersList: jest.fn() },
 }));
 
@@ -19,7 +25,12 @@ jest.mock('../../../session/cmi5', () => ({
 }));
 
 jest.mock('../../../debug', () => ({
-  logger: { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() },
+  logger: {
+    debug: jest.fn(),
+    info: jest.fn(),
+    warn: jest.fn(),
+    error: jest.fn(),
+  },
 }));
 
 jest.mock('@rapid-cmi5/ui', () => ({ debugLogError: jest.fn() }));
@@ -68,6 +79,122 @@ describe('useAutoGraderProgress', () => {
     }
   };
 
+  it('hydrates after sign-in and retains a live completion during the read', async () => {
+    listAutoGraders.mockResolvedValue({
+      data: { data: [{ uuid: 'saved' }, { uuid: 'live' }] },
+    });
+    let resolveRead!: (saved: Set<string>) => void;
+    const getActivityCache = jest.fn(
+      () =>
+        new Promise<Set<string>>((resolve) => {
+          resolveRead = resolve;
+        }),
+    );
+    const setActivityCache = jest.fn();
+    const { result, rerender } = renderHook(
+      (isAuthenticated: boolean) =>
+        useAutoGraderProgress({
+          isAuthenticated,
+          getActivityCache,
+          setActivityCache,
+        }),
+      { wrapper, initialProps: false },
+    );
+    expect(getActivityCache).not.toHaveBeenCalled();
+    rerender(true);
+    await act(async () => {
+      await result.current.markCompleted('live');
+    });
+    await act(async () => {
+      resolveRead(new Set(['saved']));
+    });
+    expect(result.current.finishedTaskUUIDs).toEqual(
+      new Set(['live', 'saved']),
+    );
+    expect(result.current.labProgress).toBe(100);
+  });
+
+  it('retries a failed saved-progress read and a failed completion write', async () => {
+    listAutoGraders.mockResolvedValue({ data: { data: [{ uuid: 'live' }] } });
+    const getActivityCache = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(new Set());
+    const setActivityCache = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(undefined);
+    const { result } = renderHook(
+      () =>
+        useAutoGraderProgress({
+          isAuthenticated: true,
+          getActivityCache,
+          setActivityCache,
+        }),
+      { wrapper },
+    );
+    await waitFor(() =>
+      expect(result.current.agsError).toMatch(/load your saved/),
+    );
+    await act(async () => {
+      await result.current.markCompleted('live');
+    });
+    expect(result.current.finishedTaskUUIDs.size).toBe(0);
+    act(() => result.current.retryAutoGraders());
+    await waitFor(() => expect(result.current.agsError).toBeNull());
+    expect(listAutoGraders).toHaveBeenCalledTimes(1);
+    expect(getActivityCache).toHaveBeenCalledTimes(2);
+    expect(setActivityCache).toHaveBeenCalledTimes(2);
+    expect(result.current.finishedTaskUUIDs.has('live')).toBe(true);
+  });
+
+  it('loads the entire catalog before enabling scoring when the server caps a page', async () => {
+    listAutoGraders
+      .mockResolvedValueOnce({ data: { totalCount: 2, data: [{ uuid: 'a' }] } })
+      .mockResolvedValueOnce({
+        data: { totalCount: 2, data: [{ uuid: 'b' }] },
+      });
+    const { result } = renderProgress();
+    await waitFor(() => expect(result.current.agsLoaded).toBe(true));
+    expect(result.current.autoGraders.map((grader) => grader.uuid)).toEqual([
+      'a',
+      'b',
+    ]);
+    expect(listAutoGraders.mock.calls.map((args) => args[8])).toEqual([0, 1]);
+  });
+
+  it('orders numbered questions naturally and gives unnumbered tasks a consistent position', async () => {
+    const graders = [
+      { uuid: 'c', name: 'Task 10' },
+      {
+        uuid: 'b',
+        name: 'Same',
+        metadata: { rangeOsUI: { quizQuestion: { questionId: 'q2' } } },
+      },
+      { uuid: 'd', name: 'Task 2' },
+      {
+        uuid: 'e',
+        name: 'First alphabetically',
+        metadata: { rangeOsUI: { quizQuestion: { questionId: 'q10' } } },
+      },
+      {
+        uuid: 'a',
+        name: 'Same',
+        metadata: { rangeOsUI: { quizQuestion: { questionId: 'q2' } } },
+      },
+    ];
+    listAutoGraders.mockResolvedValue({ data: { data: graders } });
+    const { result } = renderProgress();
+    await waitFor(() => expect(result.current.agsLoaded).toBe(true));
+    expect(result.current.autoGraders.map((grader) => grader.uuid)).toEqual([
+      'a',
+      'b',
+      'e',
+      'd',
+      'c',
+    ]);
+  });
+
   it('auto-passes a scenario whose autograder list is genuinely empty', async () => {
     listAutoGraders.mockResolvedValue({ data: { data: [] } });
 
@@ -77,19 +204,22 @@ describe('useAutoGraderProgress', () => {
     expect(result.current.agsError).toBeNull();
     expect(submitScore).toHaveBeenCalledWith(
       expect.objectContaining({
-        scoreData: expect.objectContaining({ allCompleted: true, totalTasks: 0 }),
+        scoreData: expect.objectContaining({
+          allCompleted: true,
+          totalTasks: 0,
+        }),
       }),
     );
   });
 
   it('does not pass the scenario when the autograder fetch keeps failing', async () => {
-    listAutoGraders.mockRejectedValue(new Error('401 token expired'));
+    listAutoGraders.mockRejectedValue({ response: { status: 401 } });
 
     const { result, submitScore } = renderProgress();
     await runRetries();
 
     await waitFor(() => expect(result.current.agsError).not.toBeNull());
-    expect(listAutoGraders).toHaveBeenCalledTimes(3);
+    expect(listAutoGraders).toHaveBeenCalledTimes(1);
     expect(result.current.agsLoaded).toBe(false);
     expect(submitScore).not.toHaveBeenCalled();
   });
@@ -107,7 +237,9 @@ describe('useAutoGraderProgress', () => {
   it('recovers when a retry succeeds', async () => {
     listAutoGraders
       .mockRejectedValueOnce(new Error('network blip'))
-      .mockResolvedValue({ data: { data: [{ uuid: 'ag-1', name: 'Task 1' }] } });
+      .mockResolvedValue({
+        data: { data: [{ uuid: 'ag-1', name: 'Task 1' }] },
+      });
 
     const { result, submitScore } = renderProgress();
     await runRetries();

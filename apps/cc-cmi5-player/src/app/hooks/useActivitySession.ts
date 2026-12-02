@@ -7,7 +7,6 @@ import { debugLogError } from '../debug';
 import { useDispatch } from 'react-redux';
 import { RootState, store } from '../redux/store';
 import {
-  addAutoGraderUUID,
   setAllAutoGraderUUIDs,
   setEntireCTFState,
   setEntireQuizState,
@@ -28,7 +27,7 @@ import {
  * A frontend layer for caching current state and a network layer for hydrating inital values
  */
 
-export const useActivitySession = () => {
+export const useActivitySession = (isTestMode: boolean) => {
   const dispatch = useDispatch();
 
   const handleGetCTFProgress = async (state: CTFStateKey) => {
@@ -114,26 +113,17 @@ export const useActivitySession = () => {
       return new Set(cachedResult);
     }
 
-    try {
-      const response = await getAutoGradersProgress();
-      dispatch(setAllAutoGraderUUIDs([...response]));
-      return response;
-    } catch (e) {
-      debugLogError(`Could not get autograder progress: ${e}`);
-      return new Set<string>();
-    }
+    if (isTestMode) return new Set<string>();
+    const response = await getAutoGradersProgress();
+    dispatch(setAllAutoGraderUUIDs([...response]));
+    return new Set(
+      (store.getState() as RootState).activitySession.autoGraderCache,
+    );
   };
 
   const handleSetSetAuoGraderProgress = async (uuid: string) => {
-    // update redux first
-    dispatch(addAutoGraderUUID(uuid));
-
-    // update the LRS, wont await so there will be no error here, but just in case
-    try {
-      setAutoGradersProgress(uuid);
-    } catch (e) {
-      debugLogError(`Could not set autograder progress: ${e}`);
-    }
+    const completed = isTestMode ? [uuid] : await setAutoGradersProgress(uuid);
+    dispatch(setAllAutoGraderUUIDs([...completed]));
   };
 
   return {

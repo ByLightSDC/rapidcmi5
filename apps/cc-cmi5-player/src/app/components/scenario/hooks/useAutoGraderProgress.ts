@@ -1,23 +1,31 @@
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityScore,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
   AuAutoGrader,
   GetActivityCacheHandler,
   RC5ActivityTypeEnum,
   ScenarioContent,
-  ScenarioSubmitResponse,
   SetActivityCacheHandler,
   SetCmi5ProgressHandler,
   SubmitCmiScoreHandler,
 } from '@rapid-cmi5/cmi5-build-common';
 
 import { cmi5Instance } from '../../../session/cmi5';
+import { compareAutoGraders } from '../compareAutoGraders';
 import { ScenarioUpdatesContext } from '../ScenarioUpdatesContext';
 import { debugLogError } from '@rapid-cmi5/ui';
 import { logger } from '../../../debug';
 import {
   AutoGrader,
   DevopsApiClient,
+  InvalidAutoGraderPageError,
+  loadAutoGraderPages,
 } from '@rangeos-nx/frontend/clients/devops-api';
 
 /** Attempts before a failed autograder fetch is surfaced to the learner. */
@@ -48,7 +56,7 @@ export function useAutoGraderProgress({
   scenarioContent,
   slideGuid,
 }: UseAutoGraderProgressArgs) {
-  const { rangeId, scenarioId } = useContext(ScenarioUpdatesContext);
+  const { rangeId, scenarioId, accessRevision } = useContext(ScenarioUpdatesContext);
 
   // so we know when we get back auto graders from DevOps API
   // Only set after a SUCCESSFUL fetch — a failure must never look like
@@ -91,39 +99,40 @@ export function useAutoGraderProgress({
   const labProgress = useMemo(() => {
     const total = autoGraders.length;
     if (total === 0) return 0;
-    return Math.round((finishedTaskUUIDs.size / total) * 100);
-  }, [finishedTaskUUIDs.size, autoGraders.length]);
+    return Math.round(
+      (tasksUUIDs.filter((uuid) => finishedTaskUUIDs.has(uuid)).length /
+        total) *
+        100,
+    );
+  }, [finishedTaskUUIDs, autoGraders.length, tasksUUIDs]);
 
-  // Load completed UUIDs from cache when ready
-  const loadAutograderCache = useCallback(async () => {
-    if (!readyToHydrate || !getActivityCache) return new Set<string>();
+  const [cacheFetchKey, setCacheFetchKey] = useState(0);
+  const [cacheError, setCacheError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const failedWrites = useRef(new Set<string>());
+  const handlers = useRef({ getActivityCache, setActivityCache });
+  useEffect(() => {
+    handlers.current = { getActivityCache, setActivityCache };
+  }, [getActivityCache, setActivityCache]);
+
+  const markCompleted = useCallback(async (uuid: string) => {
     try {
-      const content = (await getActivityCache(
+      await handlers.current.setActivityCache?.(
         RC5ActivityTypeEnum.scenario,
-      )) as Set<string>;
-      setFinishedTaskUUIDs(content ?? new Set());
-
-      return content ?? new Set<string>();
-    } catch {
-      setFinishedTaskUUIDs(new Set());
-      return new Set<string>();
+        uuid,
+      );
+      failedWrites.current.delete(uuid);
+      if (!failedWrites.current.size) setSaveError(null);
+      setFinishedTaskUUIDs((prev) =>
+        prev.has(uuid) ? prev : new Set([...prev, uuid]),
+      );
+    } catch (error) {
+      logger.warn('Could not save autograder progress', { uuid, error }, 'api');
+      failedWrites.current.add(uuid);
+      setSaveError(
+        'Could not save autograder progress. Try again to record your completed tasks.',
+      );
     }
-  }, []);
-
-  // Push a UUID into both the LRS, redux, and local var while on the tab
-  // This should be coming from a graphql subscription.
-  const markCompleted = useCallback((uuid: string) => {
-    if (setActivityCache) {
-      setActivityCache(RC5ActivityTypeEnum.scenario, uuid);
-    }
-
-    setFinishedTaskUUIDs((prev) => {
-      if (prev.has(uuid)) return prev;
-      const next = new Set(prev);
-      next.add(uuid);
-
-      return next;
-    });
   }, []);
 
   /*
@@ -133,38 +142,35 @@ export function useAutoGraderProgress({
   // Fetch deployed autograders from DevOps API
   useEffect(() => {
     if (!rangeId || !scenarioId) return;
-    let cancelled = false;
+    const controller = new AbortController();
 
     setAgsLoaded(false);
     setAgsError(null);
 
     const fetchAutoGraders = async (): Promise<AuAutoGrader[]> => {
-      const res = await DevopsApiClient.deployedAutoGradersList(
-        rangeId,
-        scenarioId,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        {
-          headers: { Authorization: `Basic ${cmi5Instance.getAuthToken()}` },
-        },
+      const list = await loadAutoGraderPages((offset, limit) =>
+        DevopsApiClient.deployedAutoGradersList(
+          rangeId,
+          scenarioId,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          offset,
+          limit,
+          undefined,
+          'name',
+          'asc',
+          {
+            signal: controller.signal,
+            headers: { Authorization: `Basic ${cmi5Instance.getAuthToken()}` },
+          },
+        ),
       );
 
-      // A missing list is a bad response, not an empty scenario.
-      const list = res?.data?.data;
-      if (!Array.isArray(list)) {
-        throw new Error('Autograder response did not include a list');
-      }
-
-      return list.map((ag: AutoGrader) => {
+      const graders = list.map((ag: AutoGrader) => {
         const metaData: any = ag?.metadata ?? {};
         const quizQuestion = metaData?.rangeOsUI?.quizQuestion ?? {};
         return {
@@ -176,26 +182,31 @@ export function useAutoGraderProgress({
           questionType: quizQuestion['questionType'] || '',
         } as AuAutoGrader;
       });
+      return graders.sort(compareAutoGraders);
     };
 
     (async () => {
       for (let attempt = 1; attempt <= AUTOGRADER_FETCH_ATTEMPTS; attempt++) {
         try {
           const ags = await fetchAutoGraders();
-          if (cancelled) return;
+          if (controller.signal.aborted) return;
           setAutoGraders(ags);
           setAgsLoaded(true);
           return;
         } catch (error) {
-          if (cancelled) return;
+          if (controller.signal.aborted) return;
           logger.warn(
             'Could not fetch autograders',
             { attempt, rangeId, scenarioId, error },
             'api',
           );
+          if (error instanceof InvalidAutoGraderPageError) break;
+          const status = (error as { response?: { status?: number } })?.response
+            ?.status;
+          if (status && status < 500 && status !== 408 && status !== 429) break;
           if (attempt < AUTOGRADER_FETCH_ATTEMPTS) {
             await wait(AUTOGRADER_RETRY_BASE_MS * 2 ** (attempt - 1));
-            if (cancelled) return;
+            if (controller.signal.aborted) return;
           }
         }
       }
@@ -209,88 +220,86 @@ export function useAutoGraderProgress({
     })();
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [rangeId, scenarioId, agsFetchKey]);
+  }, [rangeId, scenarioId, accessRevision, agsFetchKey]);
 
   const retryAutoGraders = useCallback(() => {
-    setAgsFetchKey((key) => key + 1);
-  }, []);
+    if (cacheError) setCacheFetchKey((key) => key + 1);
+    if (agsError) setAgsFetchKey((key) => key + 1);
+    for (const uuid of failedWrites.current) void markCompleted(uuid);
+  }, [agsError, cacheError, markCompleted]);
 
-  // Preload the network portion for autograders
-  // This first time this is called it will save time by completing the network portion
-  // an hydrating redux.
-  // After the first time, it will load from redux to your local vars.
+  const canLoadCache = readyToHydrate && Boolean(getActivityCache);
   useEffect(() => {
-    if (readyToHydrate) {
-      loadAutograderCache();
-    }
-  }, [readyToHydrate, loadAutograderCache]);
-
-  // Decide when to progress:
-  // - If autograders are loaded AND there are none -> progress
-  // - If allCompleted -> progress
-  useEffect(() => {
-    if (!readyToHydrate) return;
-
-    if (agsLoaded && tasksUUIDs.length === 0) {
-      // if there are no autograders, we need report progress back via submitScore
-      //in the future we will mark move on as not applicable
-      if (submitScore && scenarioContent) {
-        const completedTasks = 0;
-        const totalTasks = 0;
-
-        const scoreData: ScenarioSubmitResponse = {
-          completedTasks,
-          totalTasks,
-          allCompleted: true,
-          autoGraderResults: [], // Could include detailed results if needed
-        };
-
-        const activityScore: ActivityScore = {
-          activityType: RC5ActivityTypeEnum.scenario,
-          activityContent: scenarioContent,
-          scoreData,
-        };
-
-        submitScore(activityScore);
+    if (!canLoadCache) return;
+    let active = true;
+    const hydrate = async () => {
+      try {
+        const saved = await handlers.current.getActivityCache?.(
+          RC5ActivityTypeEnum.scenario,
+        );
+        if (!active) return;
+        setCacheError(null);
+        if (saved instanceof Set && saved.size) {
+          setFinishedTaskUUIDs((live) => new Set([...live, ...saved]));
+        }
+      } catch (error) {
+        if (!active) return;
+        logger.warn(
+          'Could not load saved autograder progress',
+          { error },
+          'api',
+        );
+        setCacheError('Could not load your saved autograder progress.');
       }
-    }
+    };
+    void hydrate();
+    return () => {
+      active = false;
+    };
+  }, [canLoadCache, cacheFetchKey, rangeId, scenarioId]);
 
-    if (allCompleted) {
-      //  autograders present, we need report progress back via submitScore
-      if (submitScore && scenarioContent) {
-        const completedTasks = tasksUUIDs.length;
-        const totalTasks = tasksUUIDs.length;
-        const scoreData: ScenarioSubmitResponse = {
-          completedTasks,
-          totalTasks,
-          allCompleted,
-          autoGraderResults: [], // Could include detailed results if needed
-        };
-
-        const activityScore: ActivityScore = {
-          activityType: RC5ActivityTypeEnum.scenario,
-          activityContent: scenarioContent,
-          scoreData,
-        };
-
-        submitScore(activityScore);
-      }
-
-      return;
-
-      // here
-    }
-  }, [readyToHydrate, agsLoaded, tasksUUIDs.length, allCompleted]);
+  useScenarioScore(
+    readyToHydrate && agsLoaded && (allCompleted || tasksUUIDs.length === 0),
+    tasksUUIDs.length,
+    scenarioContent,
+    submitScore,
+  );
 
   return {
+    allCompleted,
     finishedTaskUUIDs,
     labProgress,
     markCompleted,
     autoGraders,
     agsLoaded,
-    agsError,
+    agsError: agsError ?? cacheError ?? saveError,
     retryAutoGraders,
   };
+}
+
+export function useScenarioScore(
+  complete: boolean,
+  totalTasks: number,
+  content?: ScenarioContent,
+  submitScore?: SubmitCmiScoreHandler | null,
+) {
+  const submitted = useRef<string | null>(null);
+  useEffect(() => {
+    if (!complete || !content || !submitScore) return;
+    const key = JSON.stringify([content.uuid, totalTasks]);
+    if (submitted.current === key) return;
+    submitted.current = key;
+    submitScore({
+      activityType: RC5ActivityTypeEnum.scenario,
+      activityContent: content,
+      scoreData: {
+        completedTasks: totalTasks,
+        totalTasks,
+        allCompleted: true,
+        autoGraderResults: [],
+      },
+    });
+  }, [complete, totalTasks, content, submitScore]);
 }

@@ -4,14 +4,15 @@ import { useQuery } from 'react-query';
 import {
   AutoGrader,
   DevopsApiClient,
+  loadAutoGraderPages,
 } from '@rangeos-nx/frontend/clients/devops-api';
 import {
   defaultQueryConfig,
   defaultSortOrderBy,
   defaultSortOrder,
+  infiniteRecordLimit,
   getMetadataFilterParam,
   queryHooksConfig,
-  infiniteRecordLimit,
 } from './config';
 import { getErrorMessage } from './errorMessages';
 import {
@@ -60,35 +61,40 @@ export const useGetRangeResourceAutoGraders = (reqOptions?: any) => {
         authToken: reqOptions?.authToken,
       };
 
-      const response = await DevopsApiClient.deployedAutoGradersList(
-        reqOptions?.rangeId,
-        reqOptions?.scenarioId,
-        reqOptions?.uuid,
-        reqOptions?.name,
-        reqOptions?.description,
-        reqOptions?.author,
-        undefined, //reqOptions?.metadata -- nested object must be set with paramsSerializer in options above
-        reqOptions?.telemetryAgent,
-        reqOptions?.offset,
-        reqOptions?.limit || infiniteRecordLimit,
-        reqOptions?.search,
-        reqOptions?.sortBy || defaultSortOrderBy,
-        reqOptions?.sort || defaultSortOrder,
-        options,
+      const fetchPage = (offset: number, limit: number) =>
+        DevopsApiClient.deployedAutoGradersList(
+          reqOptions?.rangeId,
+          reqOptions?.scenarioId,
+          reqOptions?.uuid,
+          reqOptions?.name,
+          reqOptions?.description,
+          reqOptions?.author,
+          undefined, //reqOptions?.metadata -- nested object must be set with paramsSerializer in options above
+          reqOptions?.telemetryAgent,
+          offset,
+          limit,
+          reqOptions?.search,
+          reqOptions?.sortBy || defaultSortOrderBy,
+          reqOptions?.sort || defaultSortOrder,
+          options,
+        );
+
+      const data =
+        reqOptions?.limit != null || reqOptions?.offset != null
+          ? (
+              await fetchPage(
+                reqOptions.offset ?? 0,
+                reqOptions.limit ?? infiniteRecordLimit,
+              )
+            ).data.data
+          : await loadAutoGraderPages(fetchPage);
+      if (!Array.isArray(data)) throw new Error('Missing autograder catalog');
+      return data.map(
+        (grader): DeployedAutoGrader => ({
+          uuid: grader.uuid || '',
+          autograder: grader,
+        }),
       );
-
-      const autoGraders: DeployedAutoGrader[] = [];
-
-      if (response.data) {
-        const data = response.data?.data;
-        if (data && data.length > 0) {
-          data.forEach((grader: AutoGrader) => {
-            autoGraders.push({ uuid: grader.uuid || '', autograder: grader });
-          });
-        }
-      }
-
-      return autoGraders;
     } catch (error: any) {
       throw getErrorMessage(
         error,
@@ -102,7 +108,7 @@ export const useGetRangeResourceAutoGraders = (reqOptions?: any) => {
     () => getResult(reqOptions),
     {
       ...defaultQueryConfig,
-      keepPreviousData: true,
+      keepPreviousData: false,
     },
   );
 };

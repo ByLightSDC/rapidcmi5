@@ -316,6 +316,18 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
         return;
       }
 
+      if (topic === Topic.ResourceAutoGrader) {
+        const previous = theScenario.updatesByTopic[topic]?.[data.uuid]?.result;
+        // Retain the successful attempt (including its answers) and accept fresh grader metadata.
+        if (
+          previous &&
+          (!data.result ||
+            (previous.success === true && data.result.success !== true))
+        ) {
+          data = { ...data, result: previous };
+        }
+      }
+
       theScenario.updates[data.uuid] = data;
       if (
         !Object.prototype.hasOwnProperty.call(theScenario.updatesByTopic, topic)
@@ -346,7 +358,7 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
         }
         theScenario.updates[data.uuid] = data;
       } else if (topic === Topic.ResourceAutoGrader) {
-        if (theScenario.initialized[Topic.ResourceAutoGrader]) {
+        if (!skipCounter && theScenario.initialized[Topic.ResourceAutoGrader]) {
           submitAutoGraderScores(
             {
               uuid: theScenario.deployedScenarioId || '',
@@ -362,12 +374,20 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
       if (skipCounter) {
         return;
       }
+      if (topic === Topic.ResourceAutoGrader)
+        setAutoGraderStatusChangeCounter((value) => value + 1);
       notifyUpdates(topic, [data]);
     },
     [],
   );
 
-  const loadScenario = useCallback(
+  const rangeCache = useRef<{
+    auth: string;
+    request: ReturnType<typeof DevopsApiClient.rangeList>;
+    expires: number;
+  } | null>(null);
+  const pendingScenarios = useRef(new Map<string, Promise<void>>());
+  const discoverScenario = useCallback(
     async (scenarioId: string, scenarioName: string, rc5Id: string) => {
       if (!queryHooksConfig.headers.Authorization) {
         debugLogError('Missing creds, enable SSO to load scenarios');
@@ -388,22 +408,36 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
 
       try {
         //get all ranges
-        const rangeResponse = await DevopsApiClient.rangeList(
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined, // cmi5Key
-          undefined,
-          infiniteRecordLimit,
-          undefined,
-          undefined,
-          undefined,
-          queryHooksConfig,
-        );
-        const allRanges = rangeResponse.data.data;
+        const auth = queryHooksConfig.headers.Authorization;
+        if (
+          !rangeCache.current ||
+          rangeCache.current.auth !== auth ||
+          rangeCache.current.expires <= Date.now()
+        ) {
+          const request = DevopsApiClient.rangeList(
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined, // cmi5Key
+            undefined,
+            infiniteRecordLimit,
+            undefined,
+            undefined,
+            undefined,
+            queryHooksConfig,
+          );
+          rangeCache.current = { auth, request, expires: Date.now() + 60_000 };
+          request.catch(() => {
+            if (rangeCache.current?.request === request)
+              rangeCache.current = null;
+          });
+        }
+        const {
+          data: { data: allRanges },
+        } = await rangeCache.current.request;
         // RangeOS filters ranges by the user's groups, so a student outside every
         // range's ACLs gets an empty list; the caller reports that as not available
         if (!allRanges || allRanges.length === 0) {
@@ -521,6 +555,24 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
       }
     },
     [getScenario, setUpdate],
+  );
+
+  const loadScenario = useCallback(
+    (scenarioId: string, scenarioName: string, rc5Id: string) => {
+      const key = JSON.stringify([
+        queryHooksConfig.headers.Authorization,
+        scenarioId,
+        scenarioName,
+      ]);
+      const pending = pendingScenarios.current.get(key);
+      if (pending) return pending;
+      const request = discoverScenario(scenarioId, scenarioName, rc5Id).finally(
+        () => pendingScenarios.current.delete(key),
+      );
+      pendingScenarios.current.set(key, request);
+      return request;
+    },
+    [discoverScenario],
   );
 
   const notifyUpdates = (topic: Topic, updates: any[]) => {
@@ -652,8 +704,13 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
     topic: Topic,
     skipCounter = true,
   ) => {
-    for (let i = 0; i < data.length; i++) {
-      setUpdate(deployedScenarioId, data[i], topic, skipCounter);
+    for (const item of data) {
+      setUpdate(
+        deployedScenarioId,
+        item,
+        topic,
+        topic === Topic.ResourceAutoGrader || skipCounter,
+      );
     }
 
     //update initialized value
@@ -663,7 +720,8 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
         topic === Topic.ResourceAutoGrader &&
         !theScenario.initialized[topic]
       ) {
-        if (data.length === 0) {
+        const rows = Object.values(theScenario.updatesByTopic[topic] ?? {});
+        if (!rows.length || rows.some((row) => row.result)) {
           submitAutoGraderScores(
             {
               uuid: theScenario.deployedScenarioId || '',

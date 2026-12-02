@@ -9,6 +9,7 @@ import { activeTabSel } from '../../redux/navigationReducer';
 import { useDispatch, useSelector } from 'react-redux';
 import RC5Player from '../player/RC5Player';
 import ExitSlide from '../ExitSlide';
+import { IndividualGraderProvider } from '../scenario/IndividualGraders';
 import ScenarioWrapper from '../scenario/ScenarioWrapper';
 import { TeamScenarioContextProvider } from '../team-consoles/TeamScenarioContext';
 import { useCMI5Session } from '../../hooks/useCMI5Session';
@@ -86,6 +87,20 @@ export default function MenuLayout() {
     return () => observer.disconnect();
   }, []);
 
+  const lesson = (
+    <>
+      <LessonToolbar
+        isMenuDrawerOpen={isMenuDrawerOpen}
+        isSplitPanelShown={isSplitPanelShown}
+        onDrawerOpen={handleDrawerOpen}
+        onDrawerClose={handleDrawerClose}
+        onSplitOn={handleSplitOn}
+        onSplitOff={handleSplitOff}
+      />
+      {isExitSlide ? <ExitSlide /> : <RC5Player />}
+    </>
+  );
+
   return (
     <ApiProviders
       token={cmi5Instance.getAuthToken()}
@@ -126,24 +141,13 @@ export default function MenuLayout() {
               overflow: 'auto',
             }}
           >
-            <LessonToolbar
-              isMenuDrawerOpen={isMenuDrawerOpen}
-              isSplitPanelShown={isSplitPanelShown}
-              onDrawerOpen={handleDrawerOpen}
-              onDrawerClose={handleDrawerClose}
-              onSplitOn={handleSplitOn}
-              onSplitOff={handleSplitOff}
-            />
-
-            {isExitSlide ? (
-              <ExitSlide />
-            ) : !config.CMI5_SSO_ENABLED ? (
+            {!config.CMI5_SSO_ENABLED ? (
               <ScenarioWrapper>
-                <RC5Player />
+                <IndividualGraderProvider>{lesson}</IndividualGraderProvider>
               </ScenarioWrapper>
             ) : (
               <TeamScenarioContextProvider isEnabled={true}>
-                <RC5Player />
+                <IndividualGraderProvider>{lesson}</IndividualGraderProvider>
               </TeamScenarioContextProvider>
             )}
           </Box>

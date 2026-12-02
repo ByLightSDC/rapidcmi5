@@ -6,7 +6,7 @@
       "config": {
         "DEVOPS_API_URL": "https://rangeos-api.develop-cp.rangeos.engineering",
         "DEVOPS_GQL_URL": "https://rangeos-graphql.develop-cp.rangeos.engineering/",
-        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss:////rangeos-graphql.develop-cp.rangeos.engineering",
+        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss://rangeos-graphql.develop-cp.rangeos.engineering",
         "KEYCLOAK_URL": "https://keycloak.global.cloudcents.bylight.com/auth/",
         "KEYCLOAK_REALM": "cloudcents",
         "KEYCLOAK_CLIENT_ID": "rangeos-dashboard",
@@ -29,7 +29,7 @@
       "config": {
         "DEVOPS_API_URL": "https://rangeos-api.develop-cp.rangeos.engineering",
         "DEVOPS_GQL_URL": "https://rangeos-graphql.develop-cp.rangeos.engineering/",
-        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss:////rangeos-graphql.develop-cp.rangeos.engineering",
+        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss://rangeos-graphql.develop-cp.rangeos.engineering",
         "KEYCLOAK_URL": "https://keycloak.global.cloudcents.bylight.com/auth/",
         "KEYCLOAK_REALM": "cloudcents",
         "KEYCLOAK_CLIENT_ID": "rangeos-dashboard",
@@ -52,7 +52,7 @@
       "config": {
         "DEVOPS_API_URL": "https://rangeos-api.develop-cp.rangeos.engineering",
         "DEVOPS_GQL_URL": "https://rangeos-graphql.develop-cp.rangeos.engineering/",
-        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss:////rangeos-graphql.develop-cp.rangeos.engineering",
+        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss://rangeos-graphql.develop-cp.rangeos.engineering",
         "THEME": {
           "logo": {
             "light": {
@@ -71,7 +71,7 @@
       "config": {
         "DEVOPS_API_URL": "https://rangeos-api.develop-cp.rangeos.engineering",
         "DEVOPS_GQL_URL": "https://rangeos-graphql.develop-cp.rangeos.engineering/",
-        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss:////rangeos-graphql.develop-cp.rangeos.engineering",
+        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss://rangeos-graphql.develop-cp.rangeos.engineering",
         "THEME": {
           "logo": {
             "light": {
@@ -90,7 +90,7 @@
       "config": {
         "DEVOPS_API_URL": "https://rangeos-api.develop-cp.rangeos.engineering",
         "DEVOPS_GQL_URL": "https://rangeos-graphql.develop-cp.rangeos.engineering/",
-        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss:////rangeos-graphql.develop-cp.rangeos.engineering",
+        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss://rangeos-graphql.develop-cp.rangeos.engineering",
         "THEME": {
           "logo": {
             "light": {
@@ -439,7 +439,7 @@
       "config": {
         "DEVOPS_API_URL": "https://rangeos-api.develop-cp.rangeos.engineering",
         "DEVOPS_GQL_URL": "https://rangeos-graphql.develop-cp.rangeos.engineering/",
-        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss:////rangeos-graphql.develop-cp.rangeos.engineering",
+        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss://rangeos-graphql.develop-cp.rangeos.engineering",
         "LOGGING_ENABLED": true,
         "LOGGING_LEVEL": "DEBUG",
         "LOGGING_COMPONENTS": {
@@ -467,7 +467,7 @@
       "config": {
         "DEVOPS_API_URL": "https://rangeos-api.develop-cp.rangeos.engineering",
         "DEVOPS_GQL_URL": "https://rangeos-graphql.develop-cp.rangeos.engineering/",
-        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss:////rangeos-graphql.develop-cp.rangeos.engineering",
+        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss://rangeos-graphql.develop-cp.rangeos.engineering",
         "KEYCLOAK_URL": "https://keycloak.global.cloudcents.bylight.com/auth/",
         "KEYCLOAK_REALM": "cloudcents",
         "KEYCLOAK_CLIENT_ID": "rangeos-dashboard",
@@ -503,7 +503,7 @@
       "config": {
         "DEVOPS_API_URL": "https://rangeos-api.demo-cp.rangeos.engineering",
         "DEVOPS_GQL_URL": "https://rangeos-graphql.demo-cp.rangeos.engineering/",
-        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss:////rangeos-graphql.demo-cp.rangeos.engineering",
+        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss://rangeos-graphql.demo-cp.rangeos.engineering",
         "THEME": {
           "logo": {
             "light": {
@@ -522,7 +522,7 @@
       "config": {
         "DEVOPS_API_URL": "https://rangeos-api.prod-cp.rangeos.engineering",
         "DEVOPS_GQL_URL": "https://rangeos-graphql.prod-cp.rangeos.engineering/",
-        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss:////rangeos-graphql.prod-cp.rangeos.engineering",
+        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss://rangeos-graphql.prod-cp.rangeos.engineering",
         "THEME": {
           "logo": {
             "light": {
@@ -541,7 +541,7 @@
       "config": {
         "DEVOPS_API_URL": "https://rangeos-api.argos-cp.rangeos.engineering",
         "DEVOPS_GQL_URL": "https://rangeos-graphql.argos-cp.rangeos.engineering/",
-        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss:////rangeos-graphql.argos-cp.rangeos.engineering",
+        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss://rangeos-graphql.argos-cp.rangeos.engineering",
         "THEME": {
           "logo": {
             "light": {
@@ -560,7 +560,7 @@
       "config": {
         "DEVOPS_API_URL": "https://rangeos-api.cp.mci.rangeos",
         "DEVOPS_GQL_URL": "https://rangeos-graphql.cp.mci.rangeos/",
-        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss:////rangeos-graphql.cp.mci.rangeos",
+        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss://rangeos-graphql.cp.mci.rangeos",
         "THEME": {
           "logo": {
             "light": {
@@ -579,7 +579,7 @@
       "config": {
         "DEVOPS_API_URL": "https://rangeos-api.cp.ccri.rangeos",
         "DEVOPS_GQL_URL": "https://rangeos-graphql.cp.ccri.rangeos/",
-        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss:////rangeos-graphql.cp.ccri.rangeos",
+        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss://rangeos-graphql.cp.ccri.rangeos",
         "THEME": {
           "logo": {
             "light": {
@@ -598,7 +598,7 @@
       "config": {
         "DEVOPS_API_URL": "https://rangeos-api.cp.leonardo.rangeos",
         "DEVOPS_GQL_URL": "https://rangeos-graphql.cp.leonardo.rangeos/",
-        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss:////rangeos-graphql.cp.leonardo.rangeos",
+        "DEVOPS_GQL_SUBSCRIPTIONS_URL": "wss://rangeos-graphql.cp.leonardo.rangeos",
         "THEME": {
           "playerTitle": "Leonardo",
           "faviconUrl": "./assets/leonardo/favicon.ico",
