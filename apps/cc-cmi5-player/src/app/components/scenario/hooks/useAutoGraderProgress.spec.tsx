@@ -163,6 +163,37 @@ describe('useAutoGraderProgress', () => {
     expect(listAutoGraders.mock.calls.map((args) => args[8])).toEqual([0, 1]);
   });
 
+  it('merges live-only tasks before and after the catalog and keeps a single row per UUID', async () => {
+    let finishCatalog!: (value: unknown) => void;
+    listAutoGraders.mockReturnValue(
+      new Promise((resolve) => {
+        finishCatalog = resolve;
+      }),
+    );
+    const { result, submitScore } = renderProgress();
+    act(() => result.current.observeGrader({ uuid: 'early', name: 'Task 1' }));
+    expect(result.current.autoGraders.map((task) => task.uuid)).toEqual([
+      'early',
+    ]);
+    expect(submitScore).not.toHaveBeenCalled();
+    await act(async () =>
+      finishCatalog({ data: { data: [{ uuid: 'catalog', name: 'Task 2' }] } }),
+    );
+    act(() => {
+      result.current.observeGrader({ uuid: 'late', name: 'Task 3' });
+      result.current.observeGrader({ uuid: 'catalog', name: 'Task 2 updated' });
+    });
+    await act(async () => {
+      await result.current.markCompleted('late');
+    });
+    expect(result.current.autoGraders.map((task) => task.name)).toEqual([
+      'Task 1',
+      'Task 2 updated',
+      'Task 3',
+    ]);
+    expect(result.current.labProgress).toBe(33);
+  });
+
   it('orders numbered questions naturally and gives unnumbered tasks a consistent position', async () => {
     const graders = [
       { uuid: 'c', name: 'Task 10' },

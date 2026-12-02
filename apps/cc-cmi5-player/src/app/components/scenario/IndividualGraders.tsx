@@ -49,6 +49,7 @@ export function IndividualGraderProvider({
           key={accessRevision}
           rangeId={rangeId}
           scenarioId={scenarioId}
+          onGrader={progress.observeGrader}
           onCompleted={progress.markCompleted}
         />
       )}

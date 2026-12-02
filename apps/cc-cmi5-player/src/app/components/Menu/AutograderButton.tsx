@@ -36,7 +36,7 @@ function IndividualPanel() {
   const rangeError = useSelector(rangeDataErrorSel);
   const consoleError = useSelector(rangeConsoleDataErrorSel);
   if (issue) return <ScenarioAccessAlert issue={issue} />;
-  if (rangeError || consoleError)
+  if ((rangeError || consoleError) && !autoGraders.length)
     return <Alert severity="error">{rangeError || consoleError}</Alert>;
   return (
     <>
@@ -48,16 +48,14 @@ function IndividualPanel() {
           {agsError}
         </Alert>
       )}
-      {agsLoaded ? (
-        autoGraders.length ? (
-          <ScenarioProgress
-            autoGraders={autoGraders}
-            finishedTasks={finishedTaskUUIDs}
-            labProgress={labProgress}
-          />
-        ) : (
-          <Typography>No autograders are configured for this lab.</Typography>
-        )
+      {autoGraders.length ? (
+        <ScenarioProgress
+          autoGraders={autoGraders}
+          finishedTasks={finishedTaskUUIDs}
+          labProgress={labProgress}
+        />
+      ) : agsLoaded ? (
+        <Typography>No autograders are configured for this lab.</Typography>
       ) : (
         !agsError && (
           <Typography role="status">Waiting for lab autograders…</Typography>

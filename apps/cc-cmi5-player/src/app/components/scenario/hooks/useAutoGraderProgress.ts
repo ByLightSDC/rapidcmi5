@@ -28,6 +28,23 @@ import {
   loadAutoGraderPages,
 } from '@rangeos-nx/frontend/clients/devops-api';
 
+type GraderDetails = Pick<AutoGrader, 'uuid' | 'name' | 'metadata'>;
+
+function toTask(grader: GraderDetails): AuAutoGrader {
+  const metadata = grader.metadata as
+    | { rangeOsUI?: { quizQuestion?: Partial<AuAutoGrader> } }
+    | undefined;
+  const question = metadata?.rangeOsUI?.quizQuestion;
+  return {
+    uuid: grader.uuid || '',
+    name: grader.name || '',
+    activityId: question?.activityId || '',
+    question: question?.question || '',
+    questionId: question?.questionId || '',
+    questionType: question?.questionType || '',
+  };
+}
+
 /** Attempts before a failed autograder fetch is surfaced to the learner. */
 const AUTOGRADER_FETCH_ATTEMPTS = 3;
 const AUTOGRADER_RETRY_BASE_MS = 1000;
@@ -56,7 +73,9 @@ export function useAutoGraderProgress({
   scenarioContent,
   slideGuid,
 }: UseAutoGraderProgressArgs) {
-  const { rangeId, scenarioId, accessRevision } = useContext(ScenarioUpdatesContext);
+  const { rangeId, scenarioId, accessRevision } = useContext(
+    ScenarioUpdatesContext,
+  );
 
   // so we know when we get back auto graders from DevOps API
   // Only set after a SUCCESSFUL fetch — a failure must never look like
@@ -67,7 +86,32 @@ export function useAutoGraderProgress({
   const [agsFetchKey, setAgsFetchKey] = useState(0);
 
   // The auto graders assciated with a scenario, populated from DevOps API
-  const [autoGraders, setAutoGraders] = useState<AuAutoGrader[]>([]);
+  const [catalog, setCatalog] = useState<AuAutoGrader[]>([]);
+  const [observed, setObserved] = useState<Map<string, AuAutoGrader>>(
+    () => new Map(),
+  );
+  const observeGrader = useCallback((grader: GraderDetails) => {
+    if (!grader.uuid) return;
+    const task = toTask(grader);
+    setObserved((previous) => {
+      const existing = previous.get(task.uuid);
+      if (
+        existing &&
+        existing.name === task.name &&
+        existing.question === task.question &&
+        existing.activityId === task.activityId &&
+        existing.questionId === task.questionId &&
+        existing.questionType === task.questionType
+      )
+        return previous;
+      return new Map(previous).set(task.uuid, task);
+    });
+  }, []);
+  const autoGraders = useMemo(() => {
+    const rows = new Map(catalog.map((grader) => [grader.uuid, grader]));
+    for (const [uuid, grader] of observed) rows.set(uuid, grader);
+    return Array.from(rows.values()).sort(compareAutoGraders);
+  }, [catalog, observed]);
   // Keep track of completed auto grader tasks based on UUID
   // This is a local copy only, the data is persisted through setActivityCache
   const [finishedTaskUUIDs, setFinishedTaskUUIDs] = useState<Set<string>>(
@@ -170,19 +214,7 @@ export function useAutoGraderProgress({
         ),
       );
 
-      const graders = list.map((ag: AutoGrader) => {
-        const metaData: any = ag?.metadata ?? {};
-        const quizQuestion = metaData?.rangeOsUI?.quizQuestion ?? {};
-        return {
-          name: ag?.name || '',
-          uuid: ag?.uuid || '',
-          activityId: quizQuestion['activityId'] || '',
-          question: quizQuestion['question'] || '',
-          questionId: quizQuestion['questionId'] || '',
-          questionType: quizQuestion['questionType'] || '',
-        } as AuAutoGrader;
-      });
-      return graders.sort(compareAutoGraders);
+      return list.map(toTask);
     };
 
     (async () => {
@@ -190,7 +222,7 @@ export function useAutoGraderProgress({
         try {
           const ags = await fetchAutoGraders();
           if (controller.signal.aborted) return;
-          setAutoGraders(ags);
+          setCatalog(ags);
           setAgsLoaded(true);
           return;
         } catch (error) {
@@ -213,7 +245,7 @@ export function useAutoGraderProgress({
 
       // Leave agsLoaded false so the "no autograders" auto-pass cannot fire.
       debugLogError('Could not fetch autograders');
-      setAutoGraders([]);
+      setCatalog([]);
       setAgsError(
         'Could not load the auto graders for this scenario, so progress cannot be recorded yet.',
       );
@@ -272,6 +304,7 @@ export function useAutoGraderProgress({
     finishedTaskUUIDs,
     labProgress,
     markCompleted,
+    observeGrader,
     autoGraders,
     agsLoaded,
     agsError: agsError ?? cacheError ?? saveError,

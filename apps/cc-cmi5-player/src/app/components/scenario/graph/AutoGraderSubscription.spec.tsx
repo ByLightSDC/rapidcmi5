@@ -13,10 +13,12 @@ it('delivers each successful grader once and subscribes again when the scenario 
   const subscribe = jest.fn().mockReturnValue(unsubscribe);
   (useGraphQLClient as jest.Mock).mockReturnValue({ subscribe });
   const onCompleted = jest.fn();
+  const onGrader = jest.fn();
   const view = (scenarioId: string) => (
     <AutoGraderSubscription
       rangeId="range"
       scenarioId={scenarioId}
+      onGrader={onGrader}
       onCompleted={onCompleted}
     />
   );
@@ -31,6 +33,7 @@ it('delivers each successful grader once and subscribes again when the scenario 
       },
     });
   emit(false);
+  expect(onGrader).toHaveBeenCalledWith({ uuid: 'grader' });
   expect(onCompleted).not.toHaveBeenCalled();
   emit(true);
   emit(true);
@@ -44,7 +47,7 @@ it('delivers each successful grader once and subscribes again when the scenario 
   });
 });
 
-it('restarts every five minutes, preserves delivered results, and stops on unmount', () => {
+it('keeps a healthy subscription open, retries ended subscriptions, and stops on unmount', () => {
   jest.useFakeTimers();
   try {
     const clients = Array.from({ length: 3 }, () => {
@@ -59,6 +62,7 @@ it('restarts every five minutes, preserves delivered results, and stops on unmou
       <AutoGraderSubscription
         rangeId="range"
         scenarioId="scenario"
+        onGrader={jest.fn()}
         onCompleted={onCompleted}
       />,
     );
@@ -74,9 +78,14 @@ it('restarts every five minutes, preserves delivered results, and stops on unmou
     for (const [index, client] of clients.entries()) {
       expect(client.subscribe).toHaveBeenCalledTimes(1);
       client.subscribe.mock.calls[0][1].next(result);
+      act(() => {
+        jest.advanceTimersByTime(40_000);
+      });
+      expect(client.unsubscribe).not.toHaveBeenCalled();
       if (index < clients.length - 1) {
+        act(() => client.subscribe.mock.calls[0][1].complete());
         act(() => {
-          jest.advanceTimersByTime(300_000);
+          jest.advanceTimersByTime(20_000);
         });
         expect(client.unsubscribe).toHaveBeenCalledTimes(1);
       }
