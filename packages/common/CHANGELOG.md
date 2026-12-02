@@ -1,3 +1,7 @@
+## 0.28.0 (2026-12-02)
+
+This was a version bump only for cmi5-build-common to align it with other projects, there were no code changes.
+
 ## 0.27.0 (2026-11-27)
 
 ### 🩹 Fixes

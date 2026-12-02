@@ -1,3 +1,13 @@
+## 0.28.0 (2026-12-02)
+
+### 🚀 Features
+
+- **cc-cmi5-player:** show access warnings when a student can't use a scenario (CCUI-3287)
+
+### ❤️ Thank You
+
+- mattkeele-bylight
+
 ## 0.27.0 (2026-11-27)
 
 ### 🩹 Fixes
