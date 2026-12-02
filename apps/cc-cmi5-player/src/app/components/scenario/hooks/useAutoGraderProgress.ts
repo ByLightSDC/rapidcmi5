@@ -52,6 +52,8 @@ const AUTOGRADER_RETRY_BASE_MS = 1000;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type UseAutoGraderProgressArgs = {
+  offlineCatalog?: GraderDetails[];
+  initialCompletions?: string[];
   isTestMode?: boolean;
   isAuthenticated?: boolean;
   getActivityCache?: GetActivityCacheHandler | null | undefined;
@@ -64,6 +66,8 @@ type UseAutoGraderProgressArgs = {
 
 //REFACTOR
 export function useAutoGraderProgress({
+  offlineCatalog,
+  initialCompletions,
   getActivityCache,
   setActivityCache,
   isTestMode,
@@ -108,14 +112,15 @@ export function useAutoGraderProgress({
     });
   }, []);
   const autoGraders = useMemo(() => {
-    const rows = new Map(catalog.map((grader) => [grader.uuid, grader]));
+    const tasks = offlineCatalog ? offlineCatalog.map(toTask) : catalog;
+    const rows = new Map(tasks.map((grader) => [grader.uuid, grader]));
     for (const [uuid, grader] of observed) rows.set(uuid, grader);
     return Array.from(rows.values()).sort(compareAutoGraders);
-  }, [catalog, observed]);
+  }, [catalog, observed, offlineCatalog]);
   // Keep track of completed auto grader tasks based on UUID
   // This is a local copy only, the data is persisted through setActivityCache
   const [finishedTaskUUIDs, setFinishedTaskUUIDs] = useState<Set<string>>(
-    new Set(),
+    () => new Set(initialCompletions),
   );
 
   // Derive task UUIDs from autograders
@@ -185,7 +190,7 @@ export function useAutoGraderProgress({
 
   // Fetch deployed autograders from DevOps API
   useEffect(() => {
-    if (!rangeId || !scenarioId) return;
+    if (offlineCatalog || !rangeId || !scenarioId) return;
     const controller = new AbortController();
 
     setAgsLoaded(false);
@@ -254,7 +259,7 @@ export function useAutoGraderProgress({
     return () => {
       controller.abort();
     };
-  }, [rangeId, scenarioId, accessRevision, agsFetchKey]);
+  }, [rangeId, scenarioId, accessRevision, agsFetchKey, offlineCatalog]);
 
   const retryAutoGraders = useCallback(() => {
     if (cacheError) setCacheFetchKey((key) => key + 1);
@@ -293,7 +298,9 @@ export function useAutoGraderProgress({
   }, [canLoadCache, cacheFetchKey, rangeId, scenarioId]);
 
   useScenarioScore(
-    readyToHydrate && agsLoaded && (allCompleted || tasksUUIDs.length === 0),
+    readyToHydrate &&
+      (agsLoaded || Boolean(offlineCatalog?.length)) &&
+      (allCompleted || tasksUUIDs.length === 0),
     tasksUUIDs.length,
     scenarioContent,
     submitScore,
@@ -306,7 +313,8 @@ export function useAutoGraderProgress({
     markCompleted,
     observeGrader,
     autoGraders,
-    agsLoaded,
+    agsLoaded: agsLoaded || !!offlineCatalog,
+    resetCompletions: () => setFinishedTaskUUIDs(new Set(initialCompletions)),
     agsError: agsError ?? cacheError ?? saveError,
     retryAutoGraders,
   };

@@ -22,6 +22,7 @@ export default function TeamGraderPanel({
   content: ScenarioContent;
 }) {
   const {
+    liveUpdatesEnabled = true,
     getScenario,
     loadScenario,
     getUpdates,
@@ -100,12 +101,14 @@ export default function TeamGraderPanel({
   );
   return (
     <>
-      <TeamAutoGraderUpdates
-        rangeId={scenario.rangeId}
-        scenarioId={scenarioId}
-        setUpdate={setUpdate}
-        setUpdates={setUpdates}
-      />
+      {liveUpdatesEnabled && (
+        <TeamAutoGraderUpdates
+          rangeId={scenario.rangeId}
+          scenarioId={scenarioId}
+          setUpdate={setUpdate}
+          setUpdates={setUpdates}
+        />
+      )}
       {tasks.length ? (
         <ScenarioProgress
           autoGraders={tasks}

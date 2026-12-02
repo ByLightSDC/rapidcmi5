@@ -1,3 +1,4 @@
+import { isGraderFixtureActive } from './app/dev/graderFixtureActivation';
 import * as ReactDOM from 'react-dom/client';
 import AppWrapper from './app/AppWrapper';
 import { worker } from './mocks/browser';
@@ -23,7 +24,7 @@ async function enableMocking() {
   //   window.store = store;
   // }
 
-  if (config.MSW_MOCK === true) {
+  if (!isGraderFixtureActive() && config.MSW_MOCK === true) {
     debugLog('[main]  MOCK ', true);
     window.msw = { worker, http };
     return worker.start();

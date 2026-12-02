@@ -1,3 +1,4 @@
+import { isGraderFixtureActive } from '../dev/graderFixtureActivation';
 import {
   createContext,
   useCallback,
@@ -329,7 +330,7 @@ function AuManager() {
 
         //if no sso is needed, set display ready
         //otherwise token use effect will update it after sso authentication achieved
-        if (!config.CMI5_SSO_ENABLED) {
+        if (isGraderFixtureActive() || !config.CMI5_SSO_ENABLED) {
           dispatch(setIsDisplayInitialized(true));
           logger.debug('[AU] basic auth configured', undefined, 'auth');
         } else {
@@ -371,7 +372,7 @@ function AuManager() {
         refreshLoggingConfig();
         setAuManagerState(AuManagerState.loadingScenario);
       } else {
-        loadOverrides('./cfg.json');
+        loadOverrides('./cfg.json', !isGraderFixtureActive());
       }
       return;
     } else if (auManagerState === AuManagerState.loadingScenario) {

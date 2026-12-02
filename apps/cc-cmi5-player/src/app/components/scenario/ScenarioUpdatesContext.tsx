@@ -2,6 +2,7 @@
 
 /* CMI5 Player Flavor */
 
+import type { ScenarioResources } from '../team-consoles/types';
 import { createContext, useRef, useState } from 'react';
 
 import {
@@ -93,6 +94,7 @@ interface tProviderProps {
   rangeIdSel: string;
   scenarioIdSel: string;
   skipScenarioLoading?: boolean;
+  initialResources?: ScenarioResources;
 }
 
 /**
@@ -129,17 +131,17 @@ export const ScenarioUpdatesContextProvider: any = (props: tProviderProps) => {
     [Topic.ResourceVM]: false,
     [Topic.ResourceContainer]: false,
     [Topic.ResourceConsole]: false,
+    ...props.initialResources?.initialized,
   });
 
   const ownedConsoles = useRef<{
     [key: string]: Partial<DeployedRangeConsole>[];
-  }>({});
-
-  //all status
-  //to find root scenario, getUpdate(getScenarioId())
-  const updates = useRef<{ [key: string]: any }>({});
+  }>(props.initialResources?.ownedConsoles ?? {});
+  const updates = useRef<{ [key: string]: any }>(
+    props.initialResources?.updates ?? {},
+  );
   const updatesByTopic = useRef<{ [topic: string]: { [key: string]: any } }>(
-    {},
+    props.initialResources?.updatesByTopic ?? {},
   );
   const lastAddedByTopic = useRef<{ [topic: string]: number }>({});
 

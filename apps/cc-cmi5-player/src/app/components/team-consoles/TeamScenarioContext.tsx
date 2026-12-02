@@ -41,6 +41,8 @@ import {
 } from '../../utils/accessErrors';
 
 interface iTeamScenarioContext {
+  liveUpdatesEnabled?: boolean;
+  resetSeededScenarios?: () => void;
   isContextInitialized: boolean;
   isEnabled: boolean;
   addListener: (
@@ -102,6 +104,8 @@ export const TeamScenarioContext = createContext<iTeamScenarioContext>(
 interface tProviderProps {
   children?: any;
   isEnabled: boolean;
+  initialScenarios?: ScenarioResources[];
+  liveUpdatesEnabled?: boolean;
 }
 
 /**
@@ -111,7 +115,7 @@ interface tProviderProps {
  * @returns
  */
 export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
-  const { isEnabled, children } = props;
+  const { isEnabled, children, liveUpdatesEnabled = true } = props;
   const listeners = useRef<{
     [key: string]: (topic: Topic, output: any[]) => void;
   }>({});
@@ -119,7 +123,9 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
   const { submitScore } = useContext(AuManagerContext);
 
   //array of loaded scenario data
-  const scenarios = useRef<ScenarioResources[]>([]);
+  const scenarios = useRef<ScenarioResources[]>(
+    props.initialScenarios ? structuredClone(props.initialScenarios) : [],
+  );
   //Counters By Topic
   const [autoGraderStatusChangeCounter, setAutoGraderStatusChangeCounter] =
     useState(0);
@@ -130,7 +136,9 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
   const [scenarioStatusChangeCounter, setScenarioChangeCounter] = useState(0);
   const [vmStatusChangeCounter, setVmStatusChangeCounter] = useState(0);
 
-  const [isContextInitialized, setIsContextInitialized] = useState(false);
+  const [isContextInitialized, setIsContextInitialized] = useState(
+    !liveUpdatesEnabled && Boolean(props.initialScenarios),
+  );
 
   const placeHolderScenarioId = ''; //used in testing
 
@@ -389,6 +397,7 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
   const pendingScenarios = useRef(new Map<string, Promise<void>>());
   const discoverScenario = useCallback(
     async (scenarioId: string, scenarioName: string, rc5Id: string) => {
+      if (!liveUpdatesEnabled) return;
       if (!queryHooksConfig.headers.Authorization) {
         debugLogError('Missing creds, enable SSO to load scenarios');
         const issue: ScenarioAccessIssue = {
@@ -554,7 +563,7 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
         );
       }
     },
-    [getScenario, setUpdate],
+    [getScenario, setUpdate, liveUpdatesEnabled],
   );
 
   const loadScenario = useCallback(
@@ -776,6 +785,30 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
     }
   };
 
+  // Fixture resets preserve the provider and lesson children, including navigation.
+  const resetSeededScenarios =
+    !liveUpdatesEnabled && props.initialScenarios
+      ? () => {
+          for (const seed of props.initialScenarios ?? []) {
+            const existing = getScenarioByDeployedId(
+              seed.deployedScenarioId ?? '',
+            );
+            const fresh = structuredClone(seed);
+            if (existing) Object.assign(existing, fresh);
+          }
+          setAutoGraderStatusChangeCounter((value) => value + 1);
+          setScenarioChangeCounter((value) => value + 1);
+          for (const seed of scenarios.current) {
+            notifyUpdates(
+              Topic.ResourceAutoGrader,
+              Object.values(
+                seed.updatesByTopic[Topic.ResourceAutoGrader] ?? {},
+              ),
+            );
+          }
+        }
+      : undefined;
+
   useEffect(() => {
     debugLog('Team Consoles Context');
   }, []);
@@ -783,6 +816,8 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
   return (
     <TeamScenarioContext.Provider
       value={{
+        liveUpdatesEnabled,
+        resetSeededScenarios,
         addListener,
         getAutogradersPercentComplete,
         getConsolesByOwner,
@@ -825,7 +860,6 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
       >
         <ConsolesDisplay>{children}</ConsolesDisplay>
       </ConsoleProvider>
-      )
     </TeamScenarioContext.Provider>
   );
 };

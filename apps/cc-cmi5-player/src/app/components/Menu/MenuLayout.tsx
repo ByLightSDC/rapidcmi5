@@ -1,3 +1,5 @@
+import { lazy, Suspense } from 'react';
+import { isGraderFixtureActive } from '../../dev/graderFixtureActivation';
 import { DRAWER_WIDTH } from '../ContentLayout';
 import TabPanel from '../TabPanel';
 import Drawer from '@mui/material/Drawer';
@@ -25,6 +27,11 @@ import { CustomTheme } from '../../styles/createPalette';
 import LessonToolbar from './LessonToolbar';
 import SkipLink from './SkipLink';
 import { cmi5Instance } from '../../session/cmi5';
+
+const IndividualGraderFixture = lazy(
+  () => import('../../dev/IndividualGraderFixture'),
+);
+const TeamGraderFixture = lazy(() => import('../../dev/TeamGraderFixture'));
 
 export default function MenuLayout() {
   const [isMenuDrawerOpen, setIsMenuDrawerOpen] = useState(true);
@@ -87,6 +94,9 @@ export default function MenuLayout() {
     return () => observer.disconnect();
   }, []);
 
+  const Fixture = config.CMI5_SSO_ENABLED
+    ? TeamGraderFixture
+    : IndividualGraderFixture;
   const lesson = (
     <>
       <LessonToolbar
@@ -141,7 +151,11 @@ export default function MenuLayout() {
               overflow: 'auto',
             }}
           >
-            {!config.CMI5_SSO_ENABLED ? (
+            {isGraderFixtureActive() ? (
+              <Suspense fallback={null}>
+                <Fixture>{lesson}</Fixture>
+              </Suspense>
+            ) : !config.CMI5_SSO_ENABLED ? (
               <ScenarioWrapper>
                 <IndividualGraderProvider>{lesson}</IndividualGraderProvider>
               </ScenarioWrapper>

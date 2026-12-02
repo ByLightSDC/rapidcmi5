@@ -88,6 +88,7 @@ function TeamScenarioExercise({
   const [isClockShowing, setIsClockShowing] = useState(false);
 
   const {
+    liveUpdatesEnabled = true,
     addListener,
     getConsolesByOwner,
     getScenario,
@@ -231,7 +232,10 @@ function TeamScenarioExercise({
           // "not deployed" and "no access" look the same here; warn rather than error
           if (loadedScenario.current === null) {
             setErrorDetails('');
-            setAccessIssue({ kind: 'notAvailable', scenarioName: content.name });
+            setAccessIssue({
+              kind: 'notAvailable',
+              scenarioName: content.name,
+            });
             setRangeId('');
             setScenarioId('');
           } else {
@@ -445,24 +449,28 @@ function TeamScenarioExercise({
                 topic={Topic.ResourceAutoGrader}
               />
             )}
-            <TeamConsoleUpdates
-              rangeId={rangeId}
-              scenarioId={scenarioId}
-              setUpdate={setUpdate}
-              setUpdates={setUpdates}
-            />
-            <TeamContainerUpdates
-              rangeId={rangeId}
-              scenarioId={scenarioId}
-              setUpdate={setUpdate}
-              setUpdates={setUpdates}
-            />
-            <TeamVMUpdates
-              rangeId={rangeId}
-              scenarioId={scenarioId}
-              setUpdate={setUpdate}
-              setUpdates={setUpdates}
-            />
+            {liveUpdatesEnabled && (
+              <>
+                <TeamConsoleUpdates
+                  rangeId={rangeId}
+                  scenarioId={scenarioId}
+                  setUpdate={setUpdate}
+                  setUpdates={setUpdates}
+                />
+                <TeamContainerUpdates
+                  rangeId={rangeId}
+                  scenarioId={scenarioId}
+                  setUpdate={setUpdate}
+                  setUpdates={setUpdates}
+                />
+                <TeamVMUpdates
+                  rangeId={rangeId}
+                  scenarioId={scenarioId}
+                  setUpdate={setUpdate}
+                  setUpdates={setUpdates}
+                />
+              </>
+            )}
           </>
         )}
       </Box>

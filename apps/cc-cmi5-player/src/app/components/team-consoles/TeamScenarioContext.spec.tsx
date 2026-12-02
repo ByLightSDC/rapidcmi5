@@ -15,6 +15,16 @@ jest.mock('@rangeos-nx/frontend/clients/hooks', () => ({
   queryHooksConfig: { headers: { Authorization: 'fixture' } },
   Topic: { Scenario: 'scenario', ResourceAutoGrader: 'grader' },
 }));
+jest.mock('../../dev/scenarioFixture.config', () => ({
+  scenarioFixture: {
+    scenarioId: 'test-scenario',
+    name: 'test_rta',
+    status: 'Ready',
+    graders: [{ name: 'First task' }, { name: 'Second task' }],
+    vms: [],
+    containers: [],
+  },
+}));
 jest.mock('../../session/AuManager', () => ({
   AuManagerContext: jest.requireActual('react').createContext({}),
 }));
@@ -124,4 +134,69 @@ it('shares discovery and scores early completions against the full catalog', asy
     ),
   );
   expect(result.current.getUpdates('B', topic).one.result.success).toBe(false);
+});
+
+it('updates seeded offline graders through the live update path and resets without remounting', async () => {
+  global.structuredClone ??= (value) => JSON.parse(JSON.stringify(value));
+  const fixture = require('../../dev/graderFixture');
+  const content = {
+    uuid: fixture.fixtureScenarioId,
+    name: 'test_rta',
+    rc5id: 'offline-activity',
+  };
+  const initialScenarios = [fixture.createGraderFixture(content)];
+  const graderId = fixture.getFixtureGraderRows(content)[0].uuid;
+  const topic = Topic.ResourceAutoGrader;
+  const { result } = renderHook(() => useContext(TeamScenarioContext), {
+    wrapper: ({ children }) => (
+      <TeamScenarioContextProvider
+        isEnabled
+        initialScenarios={initialScenarios}
+        liveUpdatesEnabled={false}
+      >
+        {children}
+      </TeamScenarioContextProvider>
+    ),
+  });
+  const scenarioId = content.uuid;
+  const count = fixture.getFixtureGraderRows(content).length;
+  expect(
+    Object.keys(result.current.getUpdates(scenarioId, topic)),
+  ).toHaveLength(count);
+  expect(result.current.getAutogradersPercentComplete(scenarioId)).toBe(0);
+  expect(result.current.isContextInitialized).toBe(true);
+  const emit = (success: boolean) =>
+    act(() => {
+      const row = result.current.getUpdates(scenarioId, topic)[graderId];
+      result.current.setUpdate(
+        scenarioId,
+        {
+          ...row,
+          result: { success, answers: { performance: success ? 1 : 0 } },
+        },
+        topic,
+      );
+    });
+  emit(false);
+  expect(result.current.getAutogradersPercentComplete(scenarioId)).toBe(0);
+  emit(true);
+  expect(result.current.getAutogradersPercentComplete(scenarioId)).toBe(
+    100 / count,
+  );
+  emit(false);
+  expect(result.current.getAutogradersPercentComplete(scenarioId)).toBe(
+    100 / count,
+  );
+  const beforeReset = result.current.getScenario(content.uuid);
+  act(() => result.current.resetSeededScenarios?.());
+  expect(result.current.getAutogradersPercentComplete(scenarioId)).toBe(0);
+  expect(result.current.getScenario(content.uuid)).toBe(beforeReset);
+  expect(
+    initialScenarios[0].updatesByTopic[topic][graderId].result,
+  ).toBeUndefined();
+  const calls = (DevopsApiClient.rangeList as jest.Mock).mock.calls.length;
+  await act(async () => {
+    await result.current.loadScenario('unknown', 'Unknown', 'unknown');
+  });
+  expect(DevopsApiClient.rangeList).toHaveBeenCalledTimes(calls);
 });

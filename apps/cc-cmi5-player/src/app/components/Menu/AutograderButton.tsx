@@ -1,3 +1,4 @@
+import GraderHarness from '../../dev/GraderHarness';
 import { useState } from 'react';
 import {
   Alert,
@@ -67,6 +68,7 @@ function IndividualPanel() {
 
 export default function AutograderButton() {
   const [open, setOpen] = useState(false);
+  const [harnessHost, setHarnessHost] = useState<HTMLDivElement | null>(null);
   const team = config.CMI5_SSO_ENABLED;
   const scenarios = useLessonScenarios(team ? 'consoles' : 'scenario');
   if (!scenarios.length) return null;
@@ -93,6 +95,7 @@ export default function AutograderButton() {
           Autograders
         </Box>
       </Button>
+      <GraderHarness drawerHost={open ? harnessHost : null} />
       <Drawer
         anchor="right"
         open={open}
@@ -147,6 +150,7 @@ export default function AutograderButton() {
             </Box>
           ))}
         </Stack>
+        <div ref={setHarnessHost} style={{ alignSelf: 'flex-end' }} />
       </Drawer>
     </>
   );

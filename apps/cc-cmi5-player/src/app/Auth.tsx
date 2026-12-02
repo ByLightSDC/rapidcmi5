@@ -1,3 +1,4 @@
+import { isGraderFixtureActive } from './dev/graderFixtureActivation';
 import React, { useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
@@ -30,7 +31,8 @@ export default function Auth(props: AuthProps) {
 
   const shouldDisplayKeyCloak = useMemo(() => {
     return Boolean(
-      isConfigInitialized &&
+      !isGraderFixtureActive() &&
+        isConfigInitialized &&
         config.CMI5_SSO_ENABLED &&
         config.KEYCLOAK_URL &&
         config.KEYCLOAK_REALM &&
@@ -63,7 +65,7 @@ export default function Auth(props: AuthProps) {
   //only if AU is configured for team exercise
   useEffect(() => {
     //REF debug logger.debug('auth token', token, 'auth');
-    if (config.CMI5_SSO_ENABLED) {
+    if (!isGraderFixtureActive() && config.CMI5_SSO_ENABLED) {
       if (token) {
         queryHooksConfig.headers.Authorization = token;
         dispatch(setIsDisplayInitialized(true));
