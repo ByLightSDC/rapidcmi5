@@ -5,7 +5,7 @@ Open the [lesson with the harness enabled](http://localhost:4201/course/blocks/n
 For another port or public path, append `?fixture=team-graders` to the player's
 `index.html` URL. This opens the staged AU in the player's offline test session.
 
-1. Open **Autograders** in the lesson toolbar, or select the **AutoGraders** tab on the scenario slide.
+1. Open **Autograders** in the lesson toolbar.
 2. Expand **Test Harness**, select a check, and click **Emit pass** or **Emit fail**.
 3. Switch slides or reopen the drawer to inspect the same results. A later failure preserves a completed check, as it does in the player. **Reset fixture** restores the configured starting results.
 

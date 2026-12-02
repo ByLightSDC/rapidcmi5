@@ -1,10 +1,4 @@
-import {
-  useContext,
-  useMemo,
-  useState,
-  useCallback,
-  CSSProperties,
-} from 'react';
+import { useMemo } from 'react';
 
 /* MUI */
 import {
@@ -12,20 +6,16 @@ import {
   Box,
   Divider,
   IconButton,
-  Paper,
   Stack,
   SxProps,
-  Tabs,
   Tooltip,
   Typography,
 } from '@mui/material';
 
 /* Icons*/
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
-import AutoModeIcon from '@mui/icons-material/AutoMode';
-import TerminalIcon from '@mui/icons-material/Terminal';
 
-import { OverflowTypography, TabMainUi } from '@rapid-cmi5/ui';
+import { OverflowTypography } from '@rapid-cmi5/ui';
 
 import { RC5ActivityTypeEnum, OuterStyle } from '@rapid-cmi5/cmi5-build-common';
 
@@ -46,15 +36,6 @@ function ScenarioMock({
   outerSx?: SxProps;
   outerStyle?: OuterStyle;
 }) {
-  const [currentTab, setCurrentTab] = useState(0);
-
-  const handleChangeTab = useCallback(
-    (event: React.SyntheticEvent, newValue: number) => {
-      setCurrentTab(newValue);
-    },
-    [setCurrentTab],
-  );
-
   const scenarioStatus = useMemo(() => {
     return (
       <Stack
@@ -117,82 +98,28 @@ function ScenarioMock({
               </Tooltip>
             </IconButton>
           </Stack>
-          <Box
-            sx={{
-              height: '30px',
-              display: 'flex',
-              flexGrow: 1,
-              justifyContent: 'flex-end',
-              position: 'absolute', //force tabs to sit on divider
-              top: '-6px',
-              right: 0,
-            }}
+          <Typography
+            variant="subtitle2"
+            sx={{ ml: 'auto', alignSelf: 'center' }}
           >
-            <Tabs
-              orientation="horizontal"
-              aria-label="Scenario Tabs"
-              sx={{ marginTop: 0 }}
-              value={currentTab}
-              onChange={handleChangeTab}
-              slotProps={{
-                indicator: {
-                  sx: {
-                    height: 4,
-                    margin: '12px',
-                    marginLeft: '0px',
-                    marginBottom: 1,
-                  },
-                },
-              }}
-            >
-              <TabMainUi
-                icon={<TerminalIcon color="inherit" fontSize="small" />}
-                iconPosition="start"
-                label="Consoles"
-                style={{ marginBottom: 0 }}
-              />
-              <TabMainUi
-                icon={<AutoModeIcon color="inherit" fontSize="small" />}
-                iconPosition="start"
-                label="AutoGraders"
-                style={{ marginBottom: 0 }}
-              />
-            </Tabs>
-          </Box>
+            Consoles
+          </Typography>
         </Stack>
         <Divider />
-        {currentTab === 0 && (
-          <Box sx={{ margin: '12px' }}>
-            <Alert
-              severity="info"
-              sx={{
-                backgroundColor: 'transparent',
-                borderColor: 'transparent',
-                padding: '12px',
-                maxWidth: '640px',
-              }}
-            >
-              During a lesson, consoles associated with this scenario can be
-              accessed here
-            </Alert>
-          </Box>
-        )}
-
-        {currentTab === 1 && (
-          <Box sx={{ margin: '12px' }}>
-            <Alert
-              severity="info"
-              sx={{
-                backgroundColor: 'transparent',
-                borderColor: 'transparent',
-                padding: '12px',
-                maxWidth: '480px',
-              }}
-            >
-              During a lesson, autograder tasks appear here
-            </Alert>
-          </Box>
-        )}
+        <Box sx={{ margin: '12px' }}>
+          <Alert
+            severity="info"
+            sx={{
+              backgroundColor: 'transparent',
+              borderColor: 'transparent',
+              padding: '12px',
+              maxWidth: '640px',
+            }}
+          >
+            During a lesson, consoles associated with this scenario can be
+            accessed here
+          </Alert>
+        </Box>
       </Stack>
     </Box>
   );

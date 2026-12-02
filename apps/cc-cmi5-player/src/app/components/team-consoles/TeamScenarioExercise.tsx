@@ -19,18 +19,14 @@ import {
   Divider,
   IconButton,
   ListItemIcon,
-  Paper,
   Stack,
   SxProps,
-  Tabs,
   Tooltip,
   Typography,
 } from '@mui/material';
 
 /* Icons*/
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
-import AutoModeIcon from '@mui/icons-material/AutoMode';
-import TerminalIcon from '@mui/icons-material/Terminal';
 
 import TimeClock from '../scenario/TimeClock';
 import RangeResources from './list-views/RangeResources';
@@ -41,7 +37,6 @@ import TeamContainerUpdates from './queries/TeamContainerUpdates';
 import TeamConsoleUpdates from './queries/TeamConsoleUpdates';
 import {
   getScenarioStatusIcon,
-  queryKeyRangeResourceAutoGraders,
   queryKeyRangeResourceContainers,
   Topic,
 } from '@rangeos-nx/frontend/clients/hooks';
@@ -50,7 +45,7 @@ import {
   ScenarioContent,
   OuterStyle,
 } from '@rapid-cmi5/cmi5-build-common';
-import { OverflowTypography, TabMainUi } from '@rapid-cmi5/ui';
+import { OverflowTypography } from '@rapid-cmi5/ui';
 import ScenarioAccessAlert from '../scenario/ScenarioAccessAlert';
 import {
   isScenarioAccessIssue,
@@ -58,7 +53,7 @@ import {
 } from '../../utils/accessErrors';
 
 /**
- * Activity displays a Deployed Scenario status, VMs, Containers, and Autograders
+ * Activity displays a Deployed Scenario status, VMs, and containers
  * provides Consoles access
  * Requires ScenarioWrapper at the top of
  * @returns
@@ -77,7 +72,6 @@ function TeamScenarioExercise({
   outerStyle?: OuterStyle;
 }) {
   const loadedScenario = useRef<ScenarioResources | null>(null);
-  const [currentTab, setCurrentTab] = useState(0);
   const [notificationsCounter, setNotificationsCounter] = useState(0);
   const [rangeId, setRangeId] = useState<string>('');
   const [scenarioId, setScenarioId] = useState<string>('');
@@ -96,7 +90,6 @@ function TeamScenarioExercise({
     isContextInitialized,
     loadScenario,
     removeListener,
-    autoGraderStatusChangeCounter,
     vmStatusChangeCounter,
     containerStatusChangeCounter,
     consoleStatusChangeCounter,
@@ -123,27 +116,15 @@ function TeamScenarioExercise({
     return null;
   };
 
-  const handleChangeTab = useCallback(
-    (event: React.SyntheticEvent, newValue: number) => {
-      setCurrentTab(newValue);
-    },
-    [setCurrentTab],
-  );
-
   /**
    * Increment counter when notified of a change
    * This triggers nested action rows to render
    */
-  const notifyEvents = useCallback(
-    (topic: Topic, updates: any[]) => {
-      if (currentTab === 0 && topic !== Topic.ResourceAutoGrader) {
-        setNotificationsCounter(notificationsCounter + 1);
-      } else if (currentTab === 1 && topic === Topic.ResourceAutoGrader) {
-        setNotificationsCounter(notificationsCounter + 1);
-      }
-    },
-    [currentTab, notificationsCounter],
-  );
+  const notifyEvents = useCallback((topic: Topic) => {
+    if (topic !== Topic.ResourceAutoGrader) {
+      setNotificationsCounter((value) => value + 1);
+    }
+  }, []);
 
   const scenarioRecord = useMemo(() => {
     if (loadedScenario.current) {
@@ -362,93 +343,37 @@ function TeamScenarioExercise({
                 </IconButton>
                 {isClockShowing && scenarioClock}
               </Stack>
-              <Box
-                sx={{
-                  height: '30px',
-                  display: 'flex',
-                  flexGrow: 1,
-                  justifyContent: 'flex-end',
-                  position: 'absolute', //force tabs to sit on divider
-                  top: '0px',
-                  right: 0,
-                }}
+              <Typography
+                variant="subtitle2"
+                sx={{ ml: 'auto', alignSelf: 'center' }}
               >
-                <Tabs
-                  orientation="horizontal"
-                  aria-label="Scenario Tabs"
-                  sx={{ marginTop: 0 }}
-                  value={currentTab}
-                  onChange={handleChangeTab}
-                  slotProps={{
-                    indicator: {
-                      sx: {
-                        height: 4,
-                        margin: '12px',
-                        marginLeft: '0px',
-                        marginBottom: 1,
-                      },
-                    },
-                  }}
-                >
-                  <TabMainUi
-                    icon={<TerminalIcon color="inherit" fontSize="small" />}
-                    iconPosition="start"
-                    label="Consoles"
-                    style={{ marginBottom: 0 }}
-                  />
-                  <TabMainUi
-                    icon={<AutoModeIcon color="inherit" fontSize="small" />}
-                    iconPosition="start"
-                    label="AutoGraders"
-                    style={{ marginBottom: 0 }}
-                  />
-                </Tabs>
-              </Box>
+                Consoles
+              </Typography>
             </Stack>
             <Divider sx={{ margin: 1, marginLeft: 0 }} />
-            {currentTab === 0 && (
-              <>
-                <RangeResources
-                  consoleCounter={consoleStatusChangeCounter}
-                  counter={vmStatusChangeCounter}
-                  counter2={notificationsCounter}
-                  getConsolesByOwner={getConsolesByOwner}
-                  getUpdates={getUpdates}
-                  isContextInitialized={isContextInitialized}
-                  rangeId={rangeId}
-                  scenarioId={scenarioId}
-                />
-                <RangeResources
-                  consoleCounter={consoleStatusChangeCounter}
-                  counter={containerStatusChangeCounter}
-                  counter2={notificationsCounter}
-                  getConsolesByOwner={getConsolesByOwner}
-                  getUpdates={getUpdates}
-                  isContextInitialized={isContextInitialized}
-                  rangeId={rangeId}
-                  scenarioId={scenarioId}
-                  queryKey={queryKeyRangeResourceContainers}
-                  title="Containers"
-                  topic={Topic.ResourceContainer}
-                />
-              </>
-            )}
-
-            {currentTab === 1 && (
-              <RangeResources
-                consoleCounter={-1}
-                counter={autoGraderStatusChangeCounter}
-                counter2={notificationsCounter}
-                getConsolesByOwner={getConsolesByOwner}
-                getUpdates={getUpdates}
-                isContextInitialized={isContextInitialized}
-                rangeId={rangeId}
-                scenarioId={scenarioId}
-                queryKey={queryKeyRangeResourceAutoGraders}
-                title="Tasks"
-                topic={Topic.ResourceAutoGrader}
-              />
-            )}
+            <RangeResources
+              consoleCounter={consoleStatusChangeCounter}
+              counter={vmStatusChangeCounter}
+              counter2={notificationsCounter}
+              getConsolesByOwner={getConsolesByOwner}
+              getUpdates={getUpdates}
+              isContextInitialized={isContextInitialized}
+              rangeId={rangeId}
+              scenarioId={scenarioId}
+            />
+            <RangeResources
+              consoleCounter={consoleStatusChangeCounter}
+              counter={containerStatusChangeCounter}
+              counter2={notificationsCounter}
+              getConsolesByOwner={getConsolesByOwner}
+              getUpdates={getUpdates}
+              isContextInitialized={isContextInitialized}
+              rangeId={rangeId}
+              scenarioId={scenarioId}
+              queryKey={queryKeyRangeResourceContainers}
+              title="Containers"
+              topic={Topic.ResourceContainer}
+            />
             {liveUpdatesEnabled && (
               <>
                 <TeamConsoleUpdates

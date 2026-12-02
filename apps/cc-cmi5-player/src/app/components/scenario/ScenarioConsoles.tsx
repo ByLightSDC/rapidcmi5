@@ -22,7 +22,6 @@ import {
   ListItemIcon,
   Stack,
   SxProps,
-  Tabs,
   Tooltip,
   Typography,
 } from '@mui/material';
@@ -30,9 +29,7 @@ import {
 /* Icons*/
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import AssignmentIndIcon from '@mui/icons-material/AssignmentInd';
-import AutoModeIcon from '@mui/icons-material/AutoMode';
 import ReplayIcon from '@mui/icons-material/Replay';
-import TerminalIcon from '@mui/icons-material/Terminal';
 
 import {
   confirmDeleteButtonText,
@@ -46,7 +43,6 @@ import ScenarioModals from './ScenarioModals';
 import TimeClock from './TimeClock';
 import { numRetries } from '../../hooks/useCMI5Session';
 import { classChangeModalId } from '../CourseModals';
-import ScenarioProgress from './ScenarioProgress';
 import { useIndividualGraders } from './IndividualGraders';
 import { useScenarioScore } from './hooks/useAutoGraderProgress';
 import {
@@ -68,7 +64,6 @@ import {
   setModal,
   ButtonMinorUi,
   OverflowTypography,
-  TabMainUi,
   maxFormWidths,
   useLessonThemeStyles,
   useCoursePresentation,
@@ -98,7 +93,6 @@ function ScenarioConsoles({
   const numRangeDataAttempts = useSelector(rangeDataAttemptsSel);
   const numRangeConsoleDataAttempts = useSelector(rangeConsoleDataAttemptsSel);
   const accessIssue = useSelector(scenarioAccessIssueSel);
-  const [currentTab, setCurrentTab] = useState(0);
 
   const { rangeId, scenarioId } = useContext(ScenarioUpdatesContext);
 
@@ -133,13 +127,7 @@ function ScenarioConsoles({
   //   scenarioId,
   // ]);
 
-  const handleChangeTab = (event: React.SyntheticEvent, newValue: number) => {
-    setCurrentTab(newValue);
-  };
-
   const {
-    finishedTaskUUIDs,
-    labProgress,
     autoGraders,
     allCompleted,
     scoringInLesson,
@@ -241,11 +229,7 @@ function ScenarioConsoles({
           )}
         {scenarioId && !accessIssue && (
           <>
-            <ScenarioStatus
-              currentTab={currentTab}
-              handleChangeTab={handleChangeTab}
-              slideContent={content}
-            />
+            <ScenarioStatus />
             <Divider sx={{ margin: 1, marginLeft: 0 }} />
             {agsError && (
               <Alert
@@ -261,36 +245,12 @@ function ScenarioConsoles({
                 </ButtonMinorUi>
               </Alert>
             )}
-            {currentTab === 0 && (
-              <>
-                <RangeResources />
-                <RangeResources
-                  queryKey={queryKeyRangeResourceContainers}
-                  title="Containers"
-                  topic={Topic.ResourceContainer}
-                />
-              </>
-            )}
-            {currentTab === 1 && autoGraders.length > 0 && (
-              <ScenarioProgress
-                autoGraders={autoGraders}
-                labProgress={labProgress}
-                finishedTasks={finishedTaskUUIDs}
-              />
-            )}
-            {currentTab === 1 && agsLoaded && autoGraders.length === 0 && (
-              <Alert
-                severity="info"
-                sx={{
-                  backgroundColor: 'transparent',
-                  borderStyle: 'none',
-                  width: 'auto',
-                  height: '48px',
-                }}
-              >
-                No AutoGraders Found
-              </Alert>
-            )}
+            <RangeResources />
+            <RangeResources
+              queryKey={queryKeyRangeResourceContainers}
+              title="Containers"
+              topic={Topic.ResourceContainer}
+            />
           </>
         )}
       </Box>
@@ -304,15 +264,7 @@ export default ScenarioConsoles;
  * Renders scenario name and status if scenario is not ready
  * @returns
  */
-function ScenarioStatus({
-  currentTab,
-  handleChangeTab,
-  slideContent,
-}: {
-  currentTab: number;
-  handleChangeTab: (event: React.SyntheticEvent, newValue: number) => void;
-  slideContent: ScenarioContent;
-}) {
+function ScenarioStatus() {
   const [isClockShowing, setIsClockShowing] = useState(false);
 
   const { getUpdates, rangeId, scenarioStatusChangeCounter } = useContext(
@@ -407,46 +359,12 @@ function ScenarioStatus({
               <TimeClock startDateStr={scenarioWithStatus?.dateCreated || ''} />
             )}
           </Stack>
-          <Box
-            sx={{
-              height: '30px',
-              display: 'flex',
-              flexGrow: 1,
-              justifyContent: 'flex-end',
-              marginLeft: '12px',
-            }}
+          <Typography
+            variant="subtitle2"
+            sx={{ ml: 'auto', alignSelf: 'center' }}
           >
-            <Tabs
-              orientation="horizontal"
-              aria-label="Scenario Tabs"
-              sx={{ marginTop: 0 }}
-              value={currentTab}
-              onChange={handleChangeTab}
-              slotProps={{
-                indicator: {
-                  sx: {
-                    height: 4,
-                    margin: '12px',
-                    marginLeft: '0px',
-                    marginBottom: 1,
-                  },
-                },
-              }}
-            >
-              <TabMainUi
-                icon={<TerminalIcon color="inherit" fontSize="small" />}
-                iconPosition="start"
-                label="Consoles"
-                style={{ marginBottom: 0 }}
-              />
-              <TabMainUi
-                icon={<AutoModeIcon color="inherit" fontSize="small" />}
-                iconPosition="start"
-                label="AutoGraders"
-                style={{ marginBottom: 0 }}
-              />
-            </Tabs>
-          </Box>
+            Consoles
+          </Typography>
 
           <ScenarioModals
             rangeIdSel={rangeId}
@@ -470,13 +388,7 @@ function ScenarioStatus({
         />
       </Box>
     );
-  }, [
-    scenarioStatusChangeCounter,
-    getUpdates,
-    isClockShowing,
-    currentTab,
-    handleChangeTab,
-  ]);
+  }, [scenarioStatusChangeCounter, getUpdates, isClockShowing, rangeId]);
 
   // eslint-disable-next-line react/jsx-no-useless-fragment
   return <>{getScenarioStatusChild}</>;
