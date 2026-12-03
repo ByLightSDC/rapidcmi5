@@ -7,9 +7,12 @@ $PACK_OUTPUT_DIR = "$HOME\Documents\rangeos-nx-rc5-migration"
 
 New-Item -ItemType Directory -Force -Path $PACK_OUTPUT_DIR | Out-Null
 
-npx nx build cmi5-build-common
-npx nx build rapid-cmi5-ui
-npx nx build rapid-cmi5
+# $ErrorActionPreference does not stop on native exit codes in Windows PowerShell,
+# so check each build explicitly; otherwise a failed build packs stale dist output.
+foreach ($project in @("cmi5-build-common", "rapid-cmi5-ui", "rapid-cmi5-editor")) {
+  npx nx build $project --skip-nx-cache
+  if ($LASTEXITCODE -ne 0) { throw "nx build $project failed (exit $LASTEXITCODE)" }
+}
 
 Set-Location ./dist/packages
 
