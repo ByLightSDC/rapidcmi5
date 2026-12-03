@@ -344,6 +344,7 @@ function TeamScenarioExercise({
                 {isClockShowing && scenarioClock}
               </Stack>
               <Typography
+                color="text.primary"
                 variant="subtitle2"
                 sx={{ ml: 'auto', alignSelf: 'center' }}
               >

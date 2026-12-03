@@ -360,6 +360,7 @@ function ScenarioStatus() {
             )}
           </Stack>
           <Typography
+            color="text.primary"
             variant="subtitle2"
             sx={{ ml: 'auto', alignSelf: 'center' }}
           >
