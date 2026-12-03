@@ -135,7 +135,9 @@ export default function MenuLayout() {
             data-testid="player-slide-content"
             ref={slideRef}
             sx={{
-              backgroundColor: palette.background.paper,
+              // The slide sits on the page colour; cards and panels inside it
+              // use the lighter panel colour and so stand out from it.
+              backgroundColor: palette.background.default,
               height: '100%',
               width: '100%',
               overflow: 'auto',

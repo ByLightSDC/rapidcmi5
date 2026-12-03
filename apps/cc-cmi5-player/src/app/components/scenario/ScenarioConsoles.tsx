@@ -14,6 +14,7 @@ import ScenarioAccessAlert from './ScenarioAccessAlert';
 
 /* MUI */
 import {
+  CircularProgress,
   Alert,
   AlertTitle,
   Box,
@@ -183,7 +184,22 @@ function ScenarioConsoles({
           (!rangeConsoleDataError ||
             numRangeConsoleDataAttempts < numRetries) &&
           !scenarioId && (
-            <Typography color="text.primary">Loading...</Typography>
+            // A spinner beside the words shows that work is going on; role
+            // "status" has a screen reader announce it.
+            <Box
+              role="status"
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 1.5,
+                paddingTop: '6px',
+              }}
+            >
+              <CircularProgress size={16} thickness={5} />
+              <Typography color="text.secondary" variant="body2">
+                Loading the scenario...
+              </Typography>
+            </Box>
           )}
 
         {!accessIssue &&

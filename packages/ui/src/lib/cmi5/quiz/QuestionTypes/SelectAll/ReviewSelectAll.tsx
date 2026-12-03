@@ -10,7 +10,7 @@ export default function ReviewSelectAll(props: ReviewProps) {
       {question.typeAttributes.options?.map((option, optionIndex) => (
         <MarkdownConvertorQuiz
           markdown={option.text}
-          className={`option-rangeos bg-blue-800 ${getReviewIndication(
+          className={`option-rangeos border border-[color-mix(in_srgb,currentColor_18%,transparent)] [&.bg-green-800]:text-white [&.bg-red-800]:text-white ${getReviewIndication(
             question,
             answer,
             optionIndex,

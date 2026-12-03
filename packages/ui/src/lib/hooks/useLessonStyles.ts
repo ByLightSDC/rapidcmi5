@@ -150,17 +150,23 @@ export const useLessonStyles = (
     return {
       ...innerSx,
       boxShadow: 3,
-      borderRadius: '10px',
-      borderColor: borderColor,
+      borderRadius: '12px',
+      borderColor: muiTheme.palette.divider,
       padding: 4,
       borderStyle: 'solid',
-      borderWidth: '2px',
+      borderWidth: '1px',
       backgroundColor:
         isPlayback || isReadOnly
           ? activityBackgroundColor
           : 'background.default',
     };
-  }, [borderColor, innerSx, isPlayback, isReadOnly, activityBackgroundColor]);
+  }, [
+    muiTheme.palette.divider,
+    innerSx,
+    isPlayback,
+    isReadOnly,
+    activityBackgroundColor,
+  ]);
 
   useEffect(() => {
     //not sure if this is needed

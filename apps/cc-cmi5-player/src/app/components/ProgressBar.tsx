@@ -1,7 +1,6 @@
 import LinearProgress, {
   LinearProgressProps,
 } from '@mui/material/LinearProgress';
-import Typography from '@mui/material/Typography';
 import Box from '@mui/material/Box';
 import { useSelector } from 'react-redux';
 import { courseAUProgressSel } from '../redux/auReducer';
@@ -20,16 +19,10 @@ function LinearProgressWithLabel(
     <Box
       data-testid="player-progress-bar"
       data-progress={String(Math.round(props.value))}
-      sx={{
-        display: 'flex',
-        alignItems: 'center',
-        ml: 1,
-      }}
     >
       <Box
         sx={{
-          width: '90%',
-          mr: 1,
+          width: '100%',
           color:
             props.value === 100
               ? (props.completeFillColor ?? 'success')
@@ -48,15 +41,24 @@ function LinearProgressWithLabel(
           }}
         />
       </Box>
-      <Box sx={{ minWidth: 35 }}>
-        <Typography
-          data-testid="player-progress-label"
-          aria-hidden="true"
-          variant="body2"
-          sx={{ fontWeight: 700, color: 'text.primary', ...props.textProps }}
-        >
-          {`${Math.round(props.value)}%`}
-        </Typography>
+      {/* The figure sits under the bar as a small caption. The number and the word
+          are separate elements so the number can still be read on its own. */}
+      <Box
+        aria-hidden="true"
+        sx={{
+          paddingTop: '6px',
+          // "typography" brings in the theme font; without it this plain box
+          // falls back to the browser's default serif.
+          typography: 'caption',
+          fontSize: '12px',
+          lineHeight: 1.2,
+          opacity: 0.75,
+          color: 'text.primary',
+          ...props.textProps,
+        }}
+      >
+        <span data-testid="player-progress-label">{`${Math.round(props.value)}%`}</span>{' '}
+        complete
       </Box>
     </Box>
   );
@@ -79,14 +81,9 @@ export default function ProgressBar({
   return (
     <Box
       sx={{
-        width: '80%',
-        margin: 'auto',
-        paddingY: 0,
-        marginTop: '0px',
-        marginBottom: '1rem',
+        padding: '12px 20px 14px 20px',
       }}
     >
-     <Box sx={{minHeight:'8px'}}/>
       <LinearProgressWithLabel
         fillColor={fillColor}
         completeFillColor={completeFillColor}

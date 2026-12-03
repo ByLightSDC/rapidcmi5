@@ -19,7 +19,7 @@ function TrueFalse({
 }) {
   return (
     <div>
-      <label key="True" style={{ color: 'white' }}>
+      <label key="True">
         {isGraded && 'true' === currentAnswer && (
           <div style={{ position: 'sticky', width: '0px', height: '0px' }}>
             <div style={{ position: 'absolute', right: 0 }}>
@@ -37,16 +37,16 @@ function TrueFalse({
           value="True"
         />
         <div
-          className={`p-1 px-6 my-4 rounded-xl hover:bg-blue-600 
+          className={`py-2 px-5 my-3 rounded-lg border hover:border-blue-600 transition-colors duration-150 
           cursor-pointer
-          ${currentAnswer === 'true' ? 'bg-blue-600' : 'bg-blue-900'}
+          ${currentAnswer === 'true' ? 'bg-blue-600 border-blue-600 text-white' : 'bg-[color-mix(in_srgb,currentColor_5%,transparent)] border-[color-mix(in_srgb,currentColor_18%,transparent)]'}
           `}
         >
           True
         </div>
       </label>
 
-      <label key="False" style={{ color: 'white' }}>
+      <label key="False">
         {isGraded && 'false' === currentAnswer && (
           <div style={{ position: 'sticky', width: '0px', height: '0px' }}>
             {isCorrect && (
@@ -72,9 +72,9 @@ function TrueFalse({
           value="False"
         />
         <div
-          className={`p-1 px-6 my-4 rounded-xl hover:bg-blue-600 
+          className={`py-2 px-5 my-3 rounded-lg border hover:border-blue-600 transition-colors duration-150 
       cursor-pointer
-      ${currentAnswer === 'false' ? 'bg-blue-600' : 'bg-blue-900'}
+      ${currentAnswer === 'false' ? 'bg-blue-600 border-blue-600 text-white' : 'bg-[color-mix(in_srgb,currentColor_5%,transparent)] border-[color-mix(in_srgb,currentColor_18%,transparent)]'}
       `}
         >
           False

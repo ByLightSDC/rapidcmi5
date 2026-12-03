@@ -1,14 +1,25 @@
-import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 import {
+  Alert,
   Box,
+  Collapse,
   LinearProgress,
   List,
   ListItem,
   Stack,
   Typography,
 } from '@mui/material';
+import { alpha, keyframes } from '@mui/material/styles';
 import { AuAutoGrader } from '@rapid-cmi5/cmi5-build-common';
+import { useEffect, useRef, useState } from 'react';
+
+// The tick grows in from nothing, overshoots slightly and settles.
+const tickPop = keyframes`
+  0% { transform: scale(0); opacity: 0; }
+  60% { transform: scale(1.25); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+`;
 
 export default function ScenarioProgress({
   labProgress,
@@ -22,6 +33,33 @@ export default function ScenarioProgress({
   const completed = autoGraders.filter((task) =>
     finishedTasks.has(task.uuid),
   ).length;
+  const allComplete =
+    autoGraders.length > 0 && completed === autoGraders.length;
+
+  // Tasks that became finished while this list was on screen. Only these rows
+  // play the "just passed" animation; tasks that were already finished when the
+  // list first appeared are drawn as done with no motion.
+  const seenFinishedRef = useRef<Set<string> | null>(null);
+  const [justFinished, setJustFinished] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (seenFinishedRef.current === null) {
+      seenFinishedRef.current = new Set(finishedTasks);
+      return;
+    }
+    const seen = seenFinishedRef.current;
+    const fresh: string[] = [];
+    finishedTasks.forEach((uuid) => {
+      if (!seen.has(uuid)) {
+        fresh.push(uuid);
+      }
+    });
+    seenFinishedRef.current = new Set(finishedTasks);
+    if (fresh.length > 0) {
+      setJustFinished((previous) => new Set([...previous, ...fresh]));
+    }
+  }, [finishedTasks]);
+
   return (
     <Box>
       <Stack
@@ -44,18 +82,49 @@ export default function ScenarioProgress({
         color={completed === autoGraders.length ? 'success' : 'primary'}
         sx={{ mt: 1, mb: 2, height: 6, borderRadius: 3 }}
       />
+      <Collapse in={allComplete}>
+        <Alert severity="success" sx={{ mb: 2 }}>
+          All tasks complete
+        </Alert>
+      </Collapse>
       <List disablePadding aria-label="Autograder tasks">
         {autoGraders.map((task, index) => {
           const done = finishedTasks.has(task.uuid);
+          const animate = done && justFinished.has(task.uuid);
           return (
             <ListItem
               divider
               key={task.uuid}
               disableGutters
-              sx={{ alignItems: 'flex-start', gap: 1.5, py: 1.75 }}
+              sx={(theme) => ({
+                alignItems: 'flex-start',
+                gap: 1.5,
+                py: 1.75,
+                px: 1,
+                borderRadius: 1,
+                // A finished row keeps a faint green tint; the change from no tint
+                // is eased so the row is seen turning green.
+                backgroundColor: done
+                  ? alpha(theme.palette.success.main, 0.08)
+                  : 'transparent',
+                transition: 'background-color 600ms ease',
+                '@media (prefers-reduced-motion: reduce)': {
+                  transition: 'none',
+                },
+              })}
             >
               {done ? (
-                <CheckCircleOutlineIcon color="success" />
+                <CheckCircleIcon
+                  color="success"
+                  sx={{
+                    animation: animate
+                      ? `${tickPop} 450ms cubic-bezier(0.2, 0.8, 0.2, 1)`
+                      : 'none',
+                    '@media (prefers-reduced-motion: reduce)': {
+                      animation: 'none',
+                    },
+                  }}
+                />
               ) : (
                 <RadioButtonUncheckedIcon color="disabled" />
               )}

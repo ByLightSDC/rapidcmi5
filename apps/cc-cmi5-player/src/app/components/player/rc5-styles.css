@@ -10,7 +10,7 @@
 
 /* makes accordion nested content dark */
 .dark-editor {
-  --basePageBg: #212125;
+  --basePageBg: #0c111b;
 }
 
 /* Ensure nested editors (like :::anim directive content) don't render with their own grey panels in playback.
@@ -28,13 +28,15 @@
 
 /* makes accordion nested content dark TODO -- remove?*/
 .light-editor {
-  --basePageBg: #f8f8f8;
+  --basePageBg: #f5f7fa;
   --baseTextContrast: rgb(0, 0, 0);
   --baseText: #323232d9;
 }
 
 .nested-editable-dark {
-  --basePageBg: #212125;
+  /* A block inside a slide (a step, a quote, an accordion) shows the surface it
+     sits on. A fill of its own drew a grey box inside the card. */
+  --basePageBg: transparent;
   /* inline code block 
   original color matches bg so its invisible */
   ._code_1tncs_52 {
@@ -46,7 +48,7 @@
 }
 
 .nested-editable-light {
-  --basePageBg: #f8f8f8;
+  --basePageBg: transparent;
   ._nestedEditor_1e2ox_961 {
     background-color: transparent;
   }
@@ -72,7 +74,9 @@
   margin-right: 12px;
   text-align: start;
   padding-top: 24px;
-  padding-bottom: 32px;
+  /* Room below the last block, so the end of the page (usually the quiz and its
+     own buttons) can be scrolled clear of the floating slide navigation. */
+  padding-bottom: 112px;
 }
 
 .mdxeditor-source-editor {
@@ -110,4 +114,123 @@
 [data-editor-block-type='image'] img {
   max-width: 100%;
   max-height: 100%;
+}
+
+/*
+ * Reading experience for course pages.
+ * The slide text is rendered by MDXEditor, which has no rules of its own for headings,
+ * paragraphs or lists, so without this block they fall back to the browser defaults.
+ * line-height is set on the container and inherited, so blocks that set their own
+ * (for example the large statement presets) keep it.
+ */
+.mdxeditor-root-contenteditable {
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Pure black on a near-white page is harsh to read; use a soft off-black in light mode. */
+.mdxeditor.light-editor {
+  --baseTextContrast: #172033;
+}
+
+.light-editor .mdxeditor-root-contenteditable {
+  color: #172033;
+}
+
+.mdxeditor-root-contenteditable h1,
+.mdxeditor-root-contenteditable h2,
+.mdxeditor-root-contenteditable h3,
+.mdxeditor-root-contenteditable h4 {
+  line-height: 1.25;
+  /* Headings are set in the brand's heading face. */
+  font-family: 'Manrope', 'Inter', 'Helvetica', 'Arial', sans-serif;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+
+.mdxeditor-root-contenteditable h1 {
+  font-size: 32px;
+  margin-top: 8px;
+  margin-bottom: 16px;
+}
+
+/* More space above a section heading than below it, so it reads as the start of what follows. */
+.mdxeditor-root-contenteditable h2 {
+  font-size: 24px;
+  margin-top: 56px;
+  margin-bottom: 12px;
+}
+
+/*
+ * Slide text uses the same font as the rest of the player. Without this the slide
+ * falls back to the operating system's font, so the page and the panels around it
+ * are set in two different typefaces.
+ */
+.mdxeditor,
+.mdxeditor-root-contenteditable {
+  --font-body: 'Inter', 'Helvetica', 'Arial', sans-serif;
+  font-family: 'Inter', 'Helvetica', 'Arial', sans-serif;
+}
+
+/* A jump from the table of contents lands the heading below the toolbar, not under it. */
+.mdxeditor-root-contenteditable h1,
+.mdxeditor-root-contenteditable h2,
+.mdxeditor-root-contenteditable h3 {
+  scroll-margin-top: 64px;
+}
+
+/* The heading that was just jumped to is tinted for a moment, so the eye finds it. */
+.mdxeditor-root-contenteditable h1:target,
+.mdxeditor-root-contenteditable h2:target,
+.mdxeditor-root-contenteditable h3:target {
+  animation: rc5-heading-arrived 1.8s ease-out;
+}
+
+@keyframes rc5-heading-arrived {
+  from {
+    background-color: rgba(111, 150, 255, 0.3);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mdxeditor-root-contenteditable h1:target,
+  .mdxeditor-root-contenteditable h2:target,
+  .mdxeditor-root-contenteditable h3:target {
+    animation: none;
+  }
+}
+
+.mdxeditor-root-contenteditable h3 {
+  font-size: 20px;
+  margin-top: 28px;
+  margin-bottom: 8px;
+}
+
+.mdxeditor-root-contenteditable li {
+  margin-top: 4px;
+  margin-bottom: 4px;
+}
+
+/* Links in slide text use the accent colour and are underlined, so a link is not
+   told apart by colour alone. */
+.mdxeditor-root-contenteditable a {
+  color: #2563eb;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.dark-editor .mdxeditor-root-contenteditable a {
+  color: #93c5fd;
+}
+
+/* Keyboard focus is shown with a clear ring set off from the control. */
+button:focus-visible,
+a:focus-visible,
+[role='tab']:focus-visible,
+input:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
 }

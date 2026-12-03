@@ -4,12 +4,8 @@ import AppRoutes from './AppRoutes';
 
 import { LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
-import {
-  CoursePresentationProvider,
-  darkTheme,
-  lightTheme,
-  themeColor,
-} from '@rapid-cmi5/ui';
+import { CoursePresentationProvider, themeColor } from '@rapid-cmi5/ui';
+import { playerDarkTheme, playerLightTheme } from './styles/playerTheme';
 import { useSelector } from 'react-redux';
 import { courseDataSel, orgThemeSel } from './redux/auReducer';
 
@@ -20,8 +16,8 @@ export function App() {
   return (
     <CoursePresentationProvider
       themeMode={themeMode}
-      baseDarkTheme={darkTheme}
-      baseLightTheme={lightTheme}
+      baseDarkTheme={playerDarkTheme}
+      baseLightTheme={playerLightTheme}
       orgTheme={orgTheme}
       courseTheme={courseData?.courseTheme}
     >

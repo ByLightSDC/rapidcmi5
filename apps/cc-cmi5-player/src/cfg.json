@@ -14,10 +14,10 @@
         "THEME": {
           "logo": {
             "light": {
-              "relativePath": "./assets/bylight/RapidCMI5_Logo_Dark.png"
+              "relativePath": "./assets/bylight/RapidCMI5_Wordmark_Light.svg"
             },
             "dark": {
-              "relativePath": "./assets/bylight/RapidCMI5_Logo_Dark.png"
+              "relativePath": "./assets/bylight/RapidCMI5_Wordmark_Dark.svg"
             }
           }
         }
@@ -37,10 +37,10 @@
         "THEME": {
           "logo": {
             "light": {
-              "relativePath": "./assets/bylight/RapidCMI5_Logo_Dark.png"
+              "relativePath": "./assets/bylight/RapidCMI5_Wordmark_Light.svg"
             },
             "dark": {
-              "relativePath": "./assets/bylight/RapidCMI5_Logo_Dark.png"
+              "relativePath": "./assets/bylight/RapidCMI5_Wordmark_Dark.svg"
             }
           }
         }
@@ -56,10 +56,10 @@
         "THEME": {
           "logo": {
             "light": {
-              "relativePath": "./assets/bylight/RapidCMI5_Logo_Dark.png"
+              "relativePath": "./assets/bylight/RapidCMI5_Wordmark_Light.svg"
             },
             "dark": {
-              "relativePath": "./assets/bylight/RapidCMI5_Logo_Dark.png"
+              "relativePath": "./assets/bylight/RapidCMI5_Wordmark_Dark.svg"
             }
           }
         }
@@ -75,10 +75,10 @@
         "THEME": {
           "logo": {
             "light": {
-              "relativePath": "./assets/bylight/RapidCMI5_Logo_Dark.png"
+              "relativePath": "./assets/bylight/RapidCMI5_Wordmark_Light.svg"
             },
             "dark": {
-              "relativePath": "./assets/bylight/RapidCMI5_Logo_Dark.png"
+              "relativePath": "./assets/bylight/RapidCMI5_Wordmark_Dark.svg"
             }
           }
         }
@@ -94,10 +94,10 @@
         "THEME": {
           "logo": {
             "light": {
-              "relativePath": "./assets/bylight/RapidCMI5_Logo_Dark.png"
+              "relativePath": "./assets/bylight/RapidCMI5_Wordmark_Light.svg"
             },
             "dark": {
-              "relativePath": "./assets/bylight/RapidCMI5_Logo_Dark.png"
+              "relativePath": "./assets/bylight/RapidCMI5_Wordmark_Dark.svg"
             }
           }
         }
@@ -488,10 +488,10 @@
         "THEME": {
           "logo": {
             "light": {
-              "relativePath": "./assets/bylight/RapidCMI5_Logo_Dark.png"
+              "relativePath": "./assets/bylight/RapidCMI5_Wordmark_Light.svg"
             },
             "dark": {
-              "relativePath": "./assets/bylight/RapidCMI5_Logo_Dark.png"
+              "relativePath": "./assets/bylight/RapidCMI5_Wordmark_Dark.svg"
             }
           }
         }

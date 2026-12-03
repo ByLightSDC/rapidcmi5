@@ -42,8 +42,11 @@ export default function LessonToolbar({
       sx={{
         position: 'absolute',
         zIndex: (theme) => theme.zIndex.appBar + 1,
-        backgroundColor: alpha(palette.background.paper, 0.9),
-        borderRadius: '6px',
+        // The toolbar floats over the slide. Blur what scrolls underneath so page
+        // text does not show through the icons, and draw a line under it.
+        backgroundColor: alpha(palette.background.paper, 0.85),
+        backdropFilter: 'blur(8px)',
+        borderBottom: `1px solid ${palette.divider}`,
         width: '100%',
         display: 'flex',
         alignItems: 'center',

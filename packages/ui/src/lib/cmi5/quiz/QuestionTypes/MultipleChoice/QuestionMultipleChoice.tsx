@@ -84,7 +84,7 @@ function QuestionMultipleChoice({
     <div>
       {options.map((option: QuizOption, index: number) => {
         return (
-          <label key={index} style={{ color: 'white' }}>
+          <label key={index}>
             {isGraded && index === displayAnswer && (
               <div style={{ position: 'sticky', width: '0px', height: '0px' }}>
                 <div style={{ position: 'absolute', right: 0 }}>
@@ -96,9 +96,12 @@ function QuestionMultipleChoice({
                 </div>
               </div>
             )}
+            {/* sr-only keeps the radio in the tab order (a display:none input cannot
+                be reached with the keyboard); "peer" lets the visible option below
+                show a focus ring when the radio has keyboard focus. */}
             <input
               disabled={isGraded}
-              className="hidden"
+              className="sr-only peer"
               onClick={() => onAnswerClick(index)}
               type="radio"
               name={`question-${currentQuestion}`}
@@ -106,9 +109,14 @@ function QuestionMultipleChoice({
             />
 
             <div
-              className={`p-1 px-6 my-4 rounded-xl hover:bg-blue-600 
-          cursor-pointer
-          ${displayAnswer === index ? 'bg-blue-500' : 'bg-blue-900'}`}
+              className={`py-2 px-5 my-3 rounded-lg border hover:border-blue-600
+          cursor-pointer transition-colors duration-150
+          peer-focus-visible:ring-2 peer-focus-visible:ring-blue-400
+          ${
+            displayAnswer === index
+              ? 'bg-blue-600 border-blue-600 text-white'
+              : 'bg-[color-mix(in_srgb,currentColor_5%,transparent)] border-[color-mix(in_srgb,currentColor_18%,transparent)]'
+          }`}
             >
               {option.text}
             </div>

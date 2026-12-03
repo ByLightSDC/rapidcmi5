@@ -14,7 +14,9 @@ export default function ReviewFreeResponse(props: ReviewProps) {
         <p>{answer}</p>
       </div>
       <p>Correct Answer: </p>
-      <div className={`option-rangeos bg-blue-800`}>
+      <div
+        className={`option-rangeos border border-[color-mix(in_srgb,currentColor_18%,transparent)] [&.bg-green-800]:text-white [&.bg-red-800]:text-white`}
+      >
         <p>{question.typeAttributes.correctAnswer}</p>
       </div>
     </div>
