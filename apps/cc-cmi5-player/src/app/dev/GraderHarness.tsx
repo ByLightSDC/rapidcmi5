@@ -1,8 +1,15 @@
+import { useDispatch, useSelector } from 'react-redux';
+import { auJsonSel } from '../redux/auReducer';
+import {
+  setUnitResult,
+  type UnitResult,
+} from '../redux/progressNotificationReducer';
 import { createPortal } from 'react-dom';
 import { createContext, useContext, useState } from 'react';
 import {
   Button,
   Collapse,
+  Divider,
   MenuItem,
   Paper,
   Select,
@@ -16,6 +23,49 @@ type HarnessActions = {
   reset: () => void;
 };
 export const GraderHarnessContext = createContext<HarnessActions | null>(null);
+
+function ModuleCompletionPreview() {
+  const dispatch = useDispatch();
+  const au = useSelector(auJsonSel);
+
+  function preview(outcome: UnitResult['outcome']) {
+    const activities =
+      outcome === 'passed'
+        ? [
+            {
+              id: 'fixture-module-check',
+              slideLabel: 'Slide 1',
+              title: 'Sample knowledge check',
+              scoreLabel: '90%',
+            },
+          ]
+        : [];
+
+    dispatch(
+      setUnitResult({
+        outcome,
+        auTitle: au.title || au.auName || 'Fixture module',
+        gradePercent: outcome === 'passed' ? 90 : undefined,
+        scoredActivityCount: activities.length,
+        activities,
+      }),
+    );
+  }
+
+  return (
+    <>
+      <Typography variant="subtitle2">Module completion</Typography>
+      <Stack direction="row" spacing={1}>
+        <Button variant="outlined" onClick={() => preview('completed')}>
+          Preview complete
+        </Button>
+        <Button variant="outlined" onClick={() => preview('passed')}>
+          Preview pass
+        </Button>
+      </Stack>
+    </>
+  );
+}
 
 export default function GraderHarness({
   drawerHost,
@@ -48,6 +98,8 @@ export default function GraderHarness({
         zIndex: (theme) => theme.zIndex.drawer,
         width: expanded ? 320 : undefined,
         maxWidth: drawerHost ? '100%' : 'calc(100vw - 32px)',
+        maxHeight: 'min(70vh, 480px)',
+        overflowY: 'auto',
         p: expanded ? 2 : 0.5,
       }}
     >
@@ -96,6 +148,8 @@ export default function GraderHarness({
           >
             Reset fixture
           </Button>
+          <Divider />
+          <ModuleCompletionPreview />
         </Stack>
       </Collapse>
     </Paper>

@@ -2,7 +2,6 @@ import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import { ModalDialog } from '@rapid-cmi5/ui';
 import { useDispatch, useSelector } from 'react-redux';
 
@@ -39,12 +38,7 @@ export default function UnitResultDialog() {
   return (
     <ModalDialog
       testId="unit-result-dialog"
-      title={
-        <Stack direction="row" sx={{ alignItems: 'center', gap: '8px' }}>
-          <CheckCircleOutlineIcon color={passed ? 'success' : 'primary'} />
-          {passed ? 'Unit passed' : 'Unit complete'}
-        </Stack>
-      }
+      title={passed ? 'Unit passed' : 'Unit complete'}
       buttons={['Keep reviewing', 'Continue to exit']}
       dialogProps={{ open: true, fullWidth: true, maxWidth: 'sm' }}
       handleAction={handleAction}
