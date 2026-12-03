@@ -341,6 +341,7 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
             queueProgressToast(
               buildAutograderToast(
                 data.autograder,
+                deployedScenarioId,
                 data.result.success,
                 data.result.answers?.performance,
               ),

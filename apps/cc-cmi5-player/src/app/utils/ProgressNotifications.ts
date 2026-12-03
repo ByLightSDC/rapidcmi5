@@ -3,6 +3,7 @@ import type { SlideActivityScore } from '@rapid-cmi5/cmi5-build-common';
 import type { ToasterProps } from '@rapid-cmi5/ui';
 
 import type {
+  ProgressToast,
   UnitResult,
   UnitResultActivity,
 } from '../redux/progressNotificationReducer';
@@ -16,13 +17,15 @@ import { calculateScorePercentage } from './ScoreUtils';
 
 export function buildAutograderToast(
   grader: { name?: string; metadata?: object },
+  scenarioId: string,
   success: boolean,
   performance?: number,
-): ToasterProps {
+): ProgressToast {
   const metadata = grader.metadata as Partial<AutoGraderMetadata> | undefined;
+  const objective = grader.name?.trim() || 'Autograder task';
   const lines = [
     success ? 'Autograder passed' : 'Autograder failed',
-    grader.name?.trim() || 'Autograder task',
+    objective,
   ];
   const question = metadata?.rangeOsUI?.quizQuestion?.question?.trim();
   if (question) lines.push(question);
@@ -35,6 +38,7 @@ export function buildAutograderToast(
     lines.push(`Score: ${Number(percent.toFixed(1))}%`);
   }
   return {
+    graderScenarioId: scenarioId,
     severity: success ? 'success' : 'warning',
     message: lines.join('\n'),
     preventDuplicate: false,

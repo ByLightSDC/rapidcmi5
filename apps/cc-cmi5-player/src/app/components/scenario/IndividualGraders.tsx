@@ -106,11 +106,13 @@ export function IndividualGraderProvider({
         return { scope: announced, ids };
       });
       dispatch(
-        queueProgressToast(buildAutograderToast(grader, success, performance)),
+        queueProgressToast(
+          buildAutograderToast(grader, scenarioId, success, performance),
+        ),
       );
       if (success) void markCompleted(uuid);
     },
-    [announced, dispatch, markCompleted],
+    [announced, dispatch, markCompleted, scenarioId],
   );
   return (
     <IndividualGraders.Provider

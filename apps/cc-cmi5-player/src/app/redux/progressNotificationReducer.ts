@@ -17,9 +17,13 @@ export interface UnitResult {
   activities: UnitResultActivity[];
 }
 
+export type ProgressToast = ToasterProps & {
+  graderScenarioId?: string;
+};
+
 interface QueuedProgressToast {
   id: number;
-  toast: ToasterProps;
+  toast: ProgressToast;
 }
 
 interface ProgressNotificationState {
@@ -38,7 +42,7 @@ export const progressNotificationSlice = createSlice({
   name: 'progressNotification',
   initialState,
   reducers: {
-    queueProgressToast: (state, action: PayloadAction<ToasterProps>) => {
+    queueProgressToast: (state, action: PayloadAction<ProgressToast>) => {
       state.toastQueue.push({ id: state.nextToastId++, toast: action.payload });
     },
     removeProgressToast: (state, action: PayloadAction<number>) => {
