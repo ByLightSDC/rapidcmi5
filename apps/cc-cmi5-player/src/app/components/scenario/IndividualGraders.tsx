@@ -5,6 +5,7 @@ import {
   useMemo,
   useCallback,
   useRef,
+  useState,
 } from 'react';
 import { AuManagerContext } from '../../session/AuManager';
 import { ScenarioUpdatesContext } from './ScenarioUpdatesContext';
@@ -21,7 +22,10 @@ import { buildAutograderToast } from '../../utils/ProgressNotifications';
 import type { AutoGrader } from '@rangeos-nx/frontend/clients/devops-api';
 
 const IndividualGraders = createContext<
-  | (ReturnType<typeof useAutoGraderProgress> & { scoringInLesson: boolean })
+  | (ReturnType<typeof useAutoGraderProgress> & {
+      failedTaskUUIDs: Set<string>;
+      scoringInLesson: boolean;
+    })
   | null
 >(null);
 
@@ -67,33 +71,58 @@ export function IndividualGraderProvider({
     isTestMode,
   });
   const dispatch = useDispatch();
-  const announced = useMemo(() => new Set<string>(), [rangeId, scenarioId]);
+  const announced = useMemo(
+    () => new Map<string, boolean>(),
+    [rangeId, scenarioId],
+  );
+  const [failed, setFailed] = useState(() => ({
+    scope: announced,
+    ids: new Set<string>(),
+  }));
+  const failedTaskUUIDs =
+    failed.scope === announced ? failed.ids : new Set<string>();
   const finished = useRef(progress.finishedTaskUUIDs);
   finished.current = progress.finishedTaskUUIDs;
   const { markCompleted } = progress;
-  const onCompleted = useCallback(
+  const onResult = useCallback(
     (
       grader: Pick<AutoGrader, 'uuid' | 'name' | 'metadata'>,
+      success: boolean,
       performance?: number,
     ) => {
       if (!grader.uuid) return;
-      if (!finished.current.has(grader.uuid) && !announced.has(grader.uuid)) {
-        announced.add(grader.uuid);
-        dispatch(queueProgressToast(buildAutograderToast(grader, performance)));
-      }
-      void markCompleted(grader.uuid);
+      const uuid = grader.uuid;
+      if (
+        finished.current.has(uuid) ||
+        announced.get(uuid) === true ||
+        announced.get(uuid) === success
+      )
+        return;
+      announced.set(uuid, success);
+      setFailed((previous) => {
+        const ids = new Set(previous.scope === announced ? previous.ids : []);
+        if (success) ids.delete(uuid);
+        else ids.add(uuid);
+        return { scope: announced, ids };
+      });
+      dispatch(
+        queueProgressToast(buildAutograderToast(grader, success, performance)),
+      );
+      if (success) void markCompleted(uuid);
     },
     [announced, dispatch, markCompleted],
   );
   return (
-    <IndividualGraders.Provider value={{ ...progress, scoringInLesson }}>
+    <IndividualGraders.Provider
+      value={{ ...progress, failedTaskUUIDs, scoringInLesson }}
+    >
       {!offlineRows && rangeId && scenarioId && (
         <AutoGraderSubscription
           key={accessRevision}
           rangeId={rangeId}
           scenarioId={scenarioId}
           onGrader={progress.observeGrader}
-          onCompleted={onCompleted}
+          onResult={onResult}
         />
       )}
       {offlineRows ? (
@@ -104,10 +133,11 @@ export function IndividualGraderProvider({
               const row = offlineRows.find((grader) => grader.uuid === uuid);
               if (!row) return;
               progress.observeGrader(row.autograder);
-              if (success) onCompleted(row.autograder, 100);
+              onResult(row.autograder, success, success ? 100 : 0);
             },
             reset: () => {
               announced.clear();
+              setFailed({ scope: announced, ids: new Set() });
               progress.resetCompletions();
             },
           }}

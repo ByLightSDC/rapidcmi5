@@ -1,5 +1,5 @@
-
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import HourglassBottomIcon from '@mui/icons-material/HourglassBottom';
 
 import {
@@ -12,10 +12,16 @@ import {
   Stack,
 } from '@mui/material';
 import { Box } from '@mui/system';
-import { DeployedAutoGrader, AutoGraderMetadata } from '@rangeos-nx/frontend/clients/hooks';
-import { listStyles, OverflowTypography, actionRowHeaderColor } from '@rapid-cmi5/ui';
+import {
+  DeployedAutoGrader,
+  AutoGraderMetadata,
+} from '@rangeos-nx/frontend/clients/hooks';
+import {
+  listStyles,
+  OverflowTypography,
+  actionRowHeaderColor,
+} from '@rapid-cmi5/ui';
 import { useEffect, useMemo, useState } from 'react';
-
 
 type Props = {
   counter: number;
@@ -94,50 +100,27 @@ export default function TeamRangeResourceAutoGraderActionActionRow(
           <ListItem
             sx={{ margin: '0px' }}
             secondaryAction={
-              data?.result?.success ? (
-                <div
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'row',
-                    width: auCompletionDivWidth,
-                  }}
-                >
-                  <CheckCircleIcon color="success" sx={{ fontSize: 24 }} />
-                  <Typography
-                    variant="body2"
-                    color="text.primary"
-                    sx={{
-                      padding: '4px',
-                    }}
-                  >
-                    Completed
-                  </Typography>
-                </div>
-              ) : (
-                <div
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'row',
-                    width: auCompletionDivWidth,
-                  }}
-                >
-                  <HourglassBottomIcon
-                    color="info"
-                    sx={{
-                      fontSize: 24,
-                    }}
-                  />
-                  <Typography
-                    variant="body2"
-                    color="text.primary"
-                    sx={{
-                      padding: '4px',
-                    }}
-                  >
-                    Not Completed
-                  </Typography>
-                </div>
-              )
+              <Stack
+                direction="row"
+                alignItems="center"
+                spacing={0.5}
+                sx={{ width: auCompletionDivWidth }}
+              >
+                {data.result?.success === true ? (
+                  <CheckCircleIcon color="success" />
+                ) : data.result?.success === false ? (
+                  <ErrorOutlineIcon color="error" />
+                ) : (
+                  <HourglassBottomIcon color="info" />
+                )}
+                <Typography variant="body2">
+                  {data.result?.success === true
+                    ? 'Completed'
+                    : data.result?.success === false
+                      ? 'Failed'
+                      : 'Pending'}
+                </Typography>
+              </Stack>
             }
           >
             <ListItemAvatar>

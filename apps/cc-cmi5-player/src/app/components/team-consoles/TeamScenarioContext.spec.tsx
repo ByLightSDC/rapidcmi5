@@ -192,7 +192,18 @@ it('updates seeded offline graders through the live update path and resets witho
         topic,
       );
     });
+  mockDispatch.mockClear();
   emit(false);
+  emit(false);
+  expect(mockDispatch).toHaveBeenCalledTimes(1);
+  expect(mockDispatch).toHaveBeenCalledWith(
+    expect.objectContaining({
+      payload: expect.objectContaining({
+        severity: 'warning',
+        message: expect.stringContaining('Autograder failed'),
+      }),
+    }),
+  );
   expect(result.current.getAutogradersPercentComplete(scenarioId)).toBe(0);
   emit(true);
   expect(result.current.getAutogradersPercentComplete(scenarioId)).toBe(

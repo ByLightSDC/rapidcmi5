@@ -16,10 +16,14 @@ import { calculateScorePercentage } from './ScoreUtils';
 
 export function buildAutograderToast(
   grader: { name?: string; metadata?: object },
+  success: boolean,
   performance?: number,
 ): ToasterProps {
   const metadata = grader.metadata as Partial<AutoGraderMetadata> | undefined;
-  const lines = ['Autograder passed', grader.name?.trim() || 'Task verified'];
+  const lines = [
+    success ? 'Autograder passed' : 'Autograder failed',
+    grader.name?.trim() || 'Autograder task',
+  ];
   const question = metadata?.rangeOsUI?.quizQuestion?.question?.trim();
   if (question) lines.push(question);
   if (
@@ -31,7 +35,7 @@ export function buildAutograderToast(
     lines.push(`Score: ${Number(percent.toFixed(1))}%`);
   }
   return {
-    severity: 'success',
+    severity: success ? 'success' : 'warning',
     message: lines.join('\n'),
     preventDuplicate: false,
   };

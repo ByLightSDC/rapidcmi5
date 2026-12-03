@@ -332,14 +332,16 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
         const previous = theScenario.updatesByTopic[topic]?.[data.uuid]?.result;
         if (
           !skipCounter &&
-          data.result?.success === true &&
-          !previous?.success &&
+          typeof data.result?.success === 'boolean' &&
+          previous?.success !== true &&
+          previous?.success !== data.result.success &&
           data.autograder
         ) {
           dispatch(
             queueProgressToast(
               buildAutograderToast(
                 data.autograder,
+                data.result.success,
                 data.result.answers?.performance,
               ),
             ),

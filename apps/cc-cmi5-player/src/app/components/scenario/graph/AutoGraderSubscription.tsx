@@ -16,13 +16,14 @@ export default function AutoGraderSubscription({
   rangeId,
   scenarioId,
   onGrader,
-  onCompleted,
+  onResult,
 }: {
   rangeId: string;
   scenarioId: string;
   onGrader: (grader: Pick<AutoGrader, 'uuid' | 'name' | 'metadata'>) => void;
-  onCompleted: (
+  onResult: (
     grader: Pick<AutoGrader, 'uuid' | 'name' | 'metadata'>,
+    success: boolean,
     performance?: number,
   ) => void;
 }) {
@@ -31,7 +32,7 @@ export default function AutoGraderSubscription({
     rangeId,
     scenarioId,
   );
-  const seen = useMemo(() => new Set<string>(), [rangeId, scenarioId]);
+  const seen = useMemo(() => new Map<string, boolean>(), [rangeId, scenarioId]);
 
   useEffect(() => {
     log('Subscription requested');
@@ -69,14 +70,25 @@ export default function AutoGraderSubscription({
             success: event?.result?.success,
             errorCount: errors?.length ?? 0,
             duplicate:
-              !!event?.autoGrader?.uuid && seen.has(event.autoGrader.uuid),
+              !!event?.autoGrader?.uuid &&
+              seen.get(event.autoGrader.uuid) === event.result?.success,
           });
           const uuid = event?.autoGrader?.uuid;
-          if (!uuid) return;
+          if (!active || !uuid) return;
           onGrader(event.autoGrader);
-          if (!event.result?.success || seen.has(uuid)) return;
-          seen.add(uuid);
-          onCompleted(event.autoGrader, event.result.answers?.performance);
+          const success = event.result?.success;
+          if (
+            typeof success !== 'boolean' ||
+            seen.get(uuid) === true ||
+            seen.get(uuid) === success
+          )
+            return;
+          seen.set(uuid, success);
+          onResult(
+            event.autoGrader,
+            success,
+            event.result.answers?.performance,
+          );
         },
         error: (error) => {
           if (!active) return;
@@ -99,7 +111,7 @@ export default function AutoGraderSubscription({
       active = false;
       unsubscribe();
     };
-  }, [client, log, retry, rangeId, scenarioId, onCompleted, onGrader, seen]);
+  }, [client, log, retry, rangeId, scenarioId, onResult, onGrader, seen]);
 
   return null;
 }

@@ -12,14 +12,14 @@ it('delivers each successful grader once and subscribes again when the scenario 
   const unsubscribe = jest.fn();
   const subscribe = jest.fn().mockReturnValue(unsubscribe);
   (useGraphQLClient as jest.Mock).mockReturnValue({ subscribe });
-  const onCompleted = jest.fn();
+  const onResult = jest.fn();
   const onGrader = jest.fn();
   const view = (scenarioId: string) => (
     <AutoGraderSubscription
       rangeId="range"
       scenarioId={scenarioId}
       onGrader={onGrader}
-      onCompleted={onCompleted}
+      onResult={onResult}
     />
   );
   const { rerender } = render(view('first'));
@@ -34,11 +34,18 @@ it('delivers each successful grader once and subscribes again when the scenario 
     });
   emit(false);
   expect(onGrader).toHaveBeenCalledWith({ uuid: 'grader' });
-  expect(onCompleted).not.toHaveBeenCalled();
+  emit(false);
+  expect(onResult).toHaveBeenCalledTimes(1);
+  expect(onResult).toHaveBeenCalledWith({ uuid: 'grader' }, false, undefined);
   emit(true);
   emit(true);
-  expect(onCompleted).toHaveBeenCalledTimes(1);
-  expect(onCompleted).toHaveBeenCalledWith({ uuid: 'grader' }, undefined);
+  emit(false);
+  expect(onResult).toHaveBeenCalledTimes(2);
+  expect(onResult).toHaveBeenLastCalledWith(
+    { uuid: 'grader' },
+    true,
+    undefined,
+  );
   rerender(view('second'));
   expect(unsubscribe).toHaveBeenCalledTimes(1);
   expect(subscribe.mock.calls[1][0].variables).toEqual({
@@ -57,13 +64,13 @@ it('keeps a healthy subscription open, retries ended subscriptions, and stops on
     (useGraphQLClient as jest.Mock).mockImplementation(
       (_url, restartKey) => clients[restartKey],
     );
-    const onCompleted = jest.fn();
+    const onResult = jest.fn();
     const { unmount } = render(
       <AutoGraderSubscription
         rangeId="range"
         scenarioId="scenario"
         onGrader={jest.fn()}
-        onCompleted={onCompleted}
+        onResult={onResult}
       />,
     );
     const result = {
@@ -90,7 +97,7 @@ it('keeps a healthy subscription open, retries ended subscriptions, and stops on
         expect(client.unsubscribe).toHaveBeenCalledTimes(1);
       }
     }
-    expect(onCompleted).toHaveBeenCalledTimes(1);
+    expect(onResult).toHaveBeenCalledTimes(1);
     unmount();
     expect(clients[2].unsubscribe).toHaveBeenCalledTimes(1);
     expect(jest.getTimerCount()).toBe(0);

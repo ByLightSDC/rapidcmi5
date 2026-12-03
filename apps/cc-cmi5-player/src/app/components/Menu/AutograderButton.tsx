@@ -30,6 +30,7 @@ function IndividualPanel() {
     agsError,
     retryAutoGraders,
     finishedTaskUUIDs,
+    failedTaskUUIDs,
     autoGraders,
     labProgress,
   } = useIndividualGraders();
@@ -52,6 +53,7 @@ function IndividualPanel() {
       {autoGraders.length ? (
         <ScenarioProgress
           autoGraders={autoGraders}
+          failedTasks={failedTaskUUIDs}
           finishedTasks={finishedTaskUUIDs}
           labProgress={labProgress}
         />

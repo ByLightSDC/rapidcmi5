@@ -112,6 +112,13 @@ export default function TeamGraderPanel({
       {tasks.length ? (
         <ScenarioProgress
           autoGraders={tasks}
+          failedTasks={
+            new Set(
+              rows
+                .filter((row) => row.result?.success === false)
+                .map((row) => row.uuid),
+            )
+          }
           finishedTasks={completed}
           labProgress={Math.round((100 * completed.size) / tasks.length)}
         />
