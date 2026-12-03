@@ -26,6 +26,9 @@ import { routeDelim } from '../scenario/ScenarioConsoleTab';
 import { sendScenarioEventVerb } from '../../utils/LmsStatementManager';
 import { debugLog, debugLogError, logger } from '../../debug';
 
+import { useDispatch } from 'react-redux';
+import { queueProgressToast } from '../../redux/progressNotificationReducer';
+import { buildAutograderToast } from '../../utils/ProgressNotifications';
 import { AuManagerContext } from '../../session/AuManager';
 import {
   ScenarioSubmitResponse,
@@ -120,6 +123,7 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
     [key: string]: (topic: Topic, output: any[]) => void;
   }>({});
 
+  const dispatch = useDispatch();
   const { submitScore } = useContext(AuManagerContext);
 
   //array of loaded scenario data
@@ -326,6 +330,21 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
 
       if (topic === Topic.ResourceAutoGrader) {
         const previous = theScenario.updatesByTopic[topic]?.[data.uuid]?.result;
+        if (
+          !skipCounter &&
+          data.result?.success === true &&
+          !previous?.success &&
+          data.autograder
+        ) {
+          dispatch(
+            queueProgressToast(
+              buildAutograderToast(
+                data.autograder,
+                data.result.answers?.performance,
+              ),
+            ),
+          );
+        }
         // Retain the successful attempt (including its answers) and accept fresh grader metadata.
         if (
           previous &&
@@ -386,7 +405,7 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
         setAutoGraderStatusChangeCounter((value) => value + 1);
       notifyUpdates(topic, [data]);
     },
-    [],
+    [dispatch],
   );
 
   const rangeCache = useRef<{

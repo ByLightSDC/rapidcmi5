@@ -1,3 +1,4 @@
+import type { AutoGraderMetadata } from '@rangeos-nx/frontend/clients/hooks';
 import type { SlideActivityScore } from '@rapid-cmi5/cmi5-build-common';
 import type { ToasterProps } from '@rapid-cmi5/ui';
 
@@ -12,6 +13,29 @@ import type {
 import type { AuProgressSnapshot } from './AuProgressTransition';
 import type { GradeActivityResult } from './gradeActivity';
 import { calculateScorePercentage } from './ScoreUtils';
+
+export function buildAutograderToast(
+  grader: { name?: string; metadata?: object },
+  performance?: number,
+): ToasterProps {
+  const metadata = grader.metadata as Partial<AutoGraderMetadata> | undefined;
+  const lines = ['Autograder passed', grader.name?.trim() || 'Task verified'];
+  const question = metadata?.rangeOsUI?.quizQuestion?.question?.trim();
+  if (question) lines.push(question);
+  if (
+    typeof performance === 'number' &&
+    performance >= 0 &&
+    performance <= 100
+  ) {
+    const percent = performance <= 1 ? performance * 100 : performance;
+    lines.push(`Score: ${Number(percent.toFixed(1))}%`);
+  }
+  return {
+    severity: 'success',
+    message: lines.join('\n'),
+    preventDuplicate: false,
+  };
+}
 
 type ActivityTitles = {
   title?: string;

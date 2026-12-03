@@ -38,7 +38,7 @@ it('delivers each successful grader once and subscribes again when the scenario 
   emit(true);
   emit(true);
   expect(onCompleted).toHaveBeenCalledTimes(1);
-  expect(onCompleted).toHaveBeenCalledWith('grader');
+  expect(onCompleted).toHaveBeenCalledWith({ uuid: 'grader' }, undefined);
   rerender(view('second'));
   expect(unsubscribe).toHaveBeenCalledTimes(1);
   expect(subscribe.mock.calls[1][0].variables).toEqual({

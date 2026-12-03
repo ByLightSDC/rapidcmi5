@@ -8,6 +8,9 @@ import {
   TeamScenarioContextProvider,
 } from './TeamScenarioContext';
 
+const mockDispatch = jest.fn();
+jest.mock('react-redux', () => ({ useDispatch: () => mockDispatch }));
+
 jest.mock('@rangeos-nx/frontend/clients/devops-api', () => ({
   DevopsApiClient: { rangeList: jest.fn(), scenariosListByRangeId: jest.fn() },
 }));
@@ -73,9 +76,21 @@ it('shares discovery and scores early completions against the full catalog', asy
   act(() =>
     result.current.setUpdate(
       'A',
-      { uuid: 'one', result: { success: true } },
+      {
+        uuid: 'one',
+        autograder: { name: 'First task' },
+        result: { success: true },
+      },
       Topic.ResourceAutoGrader,
     ),
+  );
+  expect(mockDispatch).toHaveBeenCalledWith(
+    expect.objectContaining({
+      payload: expect.objectContaining({
+        severity: 'success',
+        message: 'Autograder passed\nFirst task',
+      }),
+    }),
   );
   expect(submitScore).not.toHaveBeenCalled();
   act(() =>

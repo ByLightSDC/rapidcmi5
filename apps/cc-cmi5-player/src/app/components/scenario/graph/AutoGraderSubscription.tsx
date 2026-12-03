@@ -6,7 +6,7 @@ import { logger } from '../../../debug';
 const query = `
   subscription AutoGraderResults($rangeId: String!, $scenarioId: String!) {
     autoGraderResults(rangeId: $rangeId, scenarioId: $scenarioId) {
-      result { success }
+      result { success answers }
       autoGrader { uuid name metadata }
     }
   }
@@ -21,7 +21,10 @@ export default function AutoGraderSubscription({
   rangeId: string;
   scenarioId: string;
   onGrader: (grader: Pick<AutoGrader, 'uuid' | 'name' | 'metadata'>) => void;
-  onCompleted: (uuid: string) => void;
+  onCompleted: (
+    grader: Pick<AutoGrader, 'uuid' | 'name' | 'metadata'>,
+    performance?: number,
+  ) => void;
 }) {
   const { client, log, retry } = useAutoGraderClient(
     'individual',
@@ -35,7 +38,10 @@ export default function AutoGraderSubscription({
     let active = true;
     const unsubscribe = client.subscribe<{
       autoGraderResults: {
-        result: { success?: boolean | null };
+        result: {
+          success?: boolean | null;
+          answers?: { performance?: number } | null;
+        };
         autoGrader: Pick<AutoGrader, 'uuid' | 'name' | 'metadata'>;
       };
     }>(
@@ -70,7 +76,7 @@ export default function AutoGraderSubscription({
           onGrader(event.autoGrader);
           if (!event.result?.success || seen.has(uuid)) return;
           seen.add(uuid);
-          onCompleted(uuid);
+          onCompleted(event.autoGrader, event.result.answers?.performance);
         },
         error: (error) => {
           if (!active) return;

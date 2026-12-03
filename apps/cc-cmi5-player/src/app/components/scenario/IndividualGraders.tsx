@@ -1,4 +1,11 @@
-import { createContext, ReactNode, useContext, useMemo } from 'react';
+import {
+  createContext,
+  ReactNode,
+  useContext,
+  useMemo,
+  useCallback,
+  useRef,
+} from 'react';
 import { AuManagerContext } from '../../session/AuManager';
 import { ScenarioUpdatesContext } from './ScenarioUpdatesContext';
 import AutoGraderSubscription from './graph/AutoGraderSubscription';
@@ -7,6 +14,11 @@ import { useAutoGraderProgress } from './hooks/useAutoGraderProgress';
 import type { DeployedAutoGrader } from '@rangeos-nx/frontend/clients/hooks';
 import { GraderHarnessContext } from '../../dev/GraderHarness';
 import { useLessonScenarios } from './useLessonScenarios';
+
+import { useDispatch } from 'react-redux';
+import { queueProgressToast } from '../../redux/progressNotificationReducer';
+import { buildAutograderToast } from '../../utils/ProgressNotifications';
+import type { AutoGrader } from '@rangeos-nx/frontend/clients/devops-api';
 
 const IndividualGraders = createContext<
   | (ReturnType<typeof useAutoGraderProgress> & { scoringInLesson: boolean })
@@ -54,6 +66,25 @@ export function IndividualGraderProvider({
     isAuthenticated,
     isTestMode,
   });
+  const dispatch = useDispatch();
+  const announced = useMemo(() => new Set<string>(), [rangeId, scenarioId]);
+  const finished = useRef(progress.finishedTaskUUIDs);
+  finished.current = progress.finishedTaskUUIDs;
+  const { markCompleted } = progress;
+  const onCompleted = useCallback(
+    (
+      grader: Pick<AutoGrader, 'uuid' | 'name' | 'metadata'>,
+      performance?: number,
+    ) => {
+      if (!grader.uuid) return;
+      if (!finished.current.has(grader.uuid) && !announced.has(grader.uuid)) {
+        announced.add(grader.uuid);
+        dispatch(queueProgressToast(buildAutograderToast(grader, performance)));
+      }
+      void markCompleted(grader.uuid);
+    },
+    [announced, dispatch, markCompleted],
+  );
   return (
     <IndividualGraders.Provider value={{ ...progress, scoringInLesson }}>
       {!offlineRows && rangeId && scenarioId && (
@@ -62,7 +93,7 @@ export function IndividualGraderProvider({
           rangeId={rangeId}
           scenarioId={scenarioId}
           onGrader={progress.observeGrader}
-          onCompleted={progress.markCompleted}
+          onCompleted={onCompleted}
         />
       )}
       {offlineRows ? (
@@ -73,9 +104,12 @@ export function IndividualGraderProvider({
               const row = offlineRows.find((grader) => grader.uuid === uuid);
               if (!row) return;
               progress.observeGrader(row.autograder);
-              if (success) void progress.markCompleted(uuid);
+              if (success) onCompleted(row.autograder, 100);
             },
-            reset: progress.resetCompletions,
+            reset: () => {
+              announced.clear();
+              progress.resetCompletions();
+            },
           }}
         >
           {children}
