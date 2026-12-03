@@ -96,7 +96,7 @@ it('shares discovery and scores early completions against the full catalog', asy
   act(() =>
     result.current.setUpdates(
       'A',
-      [{ uuid: 'one' }, { uuid: 'two' }],
+      [{ uuid: 'one' }, { uuid: 'two', result: { success: false } }],
       Topic.ResourceAutoGrader,
     ),
   );
@@ -148,7 +148,7 @@ it('shares discovery and scores early completions against the full catalog', asy
       topic,
     ),
   );
-  expect(result.current.getUpdates('B', topic).one.result.success).toBe(false);
+  expect(result.current.getUpdates('B', topic).one).toBeUndefined();
 });
 
 it('updates seeded offline graders through the live update path and resets without remounting', async () => {
@@ -195,15 +195,10 @@ it('updates seeded offline graders through the live update path and resets witho
   mockDispatch.mockClear();
   emit(false);
   emit(false);
-  expect(mockDispatch).toHaveBeenCalledTimes(1);
-  expect(mockDispatch).toHaveBeenCalledWith(
-    expect.objectContaining({
-      payload: expect.objectContaining({
-        severity: 'warning',
-        message: expect.stringContaining('Autograder failed'),
-      }),
-    }),
-  );
+  expect(mockDispatch).not.toHaveBeenCalled();
+  expect(
+    result.current.getUpdates(scenarioId, topic)[graderId].result,
+  ).toBeUndefined();
   expect(result.current.getAutogradersPercentComplete(scenarioId)).toBe(0);
   emit(true);
   expect(result.current.getAutogradersPercentComplete(scenarioId)).toBe(

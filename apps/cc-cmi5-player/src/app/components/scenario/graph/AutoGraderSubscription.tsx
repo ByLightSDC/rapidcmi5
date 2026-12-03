@@ -32,7 +32,7 @@ export default function AutoGraderSubscription({
     rangeId,
     scenarioId,
   );
-  const seen = useMemo(() => new Map<string, boolean>(), [rangeId, scenarioId]);
+  const seen = useMemo(() => new Set<string>(), [rangeId, scenarioId]);
 
   useEffect(() => {
     log('Subscription requested');
@@ -70,20 +70,14 @@ export default function AutoGraderSubscription({
             success: event?.result?.success,
             errorCount: errors?.length ?? 0,
             duplicate:
-              !!event?.autoGrader?.uuid &&
-              seen.get(event.autoGrader.uuid) === event.result?.success,
+              !!event?.autoGrader?.uuid && seen.has(event.autoGrader.uuid),
           });
           const uuid = event?.autoGrader?.uuid;
           if (!active || !uuid) return;
           onGrader(event.autoGrader);
           const success = event.result?.success;
-          if (
-            typeof success !== 'boolean' ||
-            seen.get(uuid) === true ||
-            seen.get(uuid) === success
-          )
-            return;
-          seen.set(uuid, success);
+          if (success !== true || seen.has(uuid)) return;
+          seen.add(uuid);
           onResult(
             event.autoGrader,
             success,

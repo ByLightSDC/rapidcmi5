@@ -2,6 +2,7 @@ import type { ButtonHTMLAttributes } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material';
 import Guacamole from 'guacamole-common-js';
+import ConsolePopup from '../components/scenario/console/ConsolePopup';
 import ConsoleList from '../components/scenario/console/ConsoleList';
 import { lightTheme } from '../../../../../packages/ui/src/lib/styles/muiTheme';
 import { darkTheme } from '../../../../../packages/ui/src/lib/styles/muiThemeDark';
@@ -27,6 +28,8 @@ jest.mock('@rangeos-nx/frontend/clients/devops-api', () => ({
 jest.mock('guacamole-common-js', () => ({
   OnScreenKeyboard: jest.fn(() => ({ resize: jest.fn() })),
   WebSocketTunnel: jest.fn(),
+  Keyboard: jest.fn(),
+  Mouse: jest.fn(),
   Client: jest.fn(),
 }));
 jest.mock('react-resizable/css/styles.css', () => ({}));
@@ -112,3 +115,42 @@ it.each([lightTheme, darkTheme])(
     expect(Guacamole.Client).not.toHaveBeenCalled();
   },
 );
+
+it('keeps the loading indicator until a connected Guacamole display has dimensions', () => {
+  jest.mocked(document.getElementById).mockRestore();
+  const element = document.createElement('div');
+  const display = {
+    getElement: () => element,
+    getWidth: () => 0,
+    getHeight: () => 0,
+    scale: jest.fn(),
+    showCursor: jest.fn(),
+    onresize: (_width: number, _height: number) => {},
+  };
+  const client = {
+    getDisplay: () => display,
+    connect: jest.fn(),
+    disconnect: jest.fn(),
+    onstatechange: (_state: number) => {},
+  };
+  (Guacamole.Client as jest.Mock).mockImplementationOnce(() => client);
+  render(
+    <ThemeProvider theme={lightTheme}>
+      <FixtureConsoles>
+        <ConsolePopup
+          connectionId="live"
+          connectionType="c"
+          connectionUrl="https://example.test"
+          token="fixture"
+          setCurrentZIndex={jest.fn()}
+        />
+      </FixtureConsoles>
+    </ThemeProvider>,
+  );
+  expect(client.connect).toHaveBeenCalled();
+  act(() => client.onstatechange(3));
+  const layer = screen.getByText('Connecting to console…').parentElement;
+  expect(layer?.getAttribute('aria-hidden')).toBe('false');
+  act(() => display.onresize(800, 600));
+  expect(layer?.getAttribute('aria-hidden')).toBe('true');
+});

@@ -13,7 +13,7 @@ import ProgressToaster from './ProgressToaster';
 const mockDisplayToast = jest.fn();
 jest.mock('@rapid-cmi5/ui', () => ({ useToaster: () => mockDisplayToast }));
 
-it('routes a verified objective to its focused console and falls back for another scenario', () => {
+it('routes a verified objective to its focused console and ignores failed grader notices', () => {
   const store = configureStore({ reducer: { progressNotification: reducer } });
   render(
     <StrictMode>
@@ -40,7 +40,7 @@ it('routes a verified objective to its focused console and falls back for anothe
 
   emit('Reconnect DNS', 'beta', false);
   expect(title.childElementCount).toBe(0);
-  expect(mockDisplayToast).toHaveBeenCalledTimes(1);
+  expect(mockDisplayToast).not.toHaveBeenCalled();
 
   emit('Verify backup', 'alpha', true);
   const firstBlink = title.querySelector('.console-event-blink');
@@ -52,30 +52,22 @@ it('routes a verified objective to its focused console and falls back for anothe
   expect(document.activeElement).toBe(input);
 
   emit('Check permissions', 'alpha', false);
-  expect(title.querySelector('.console-event-blink')).not.toBe(firstBlink);
+  expect(title.querySelector('.console-event-blink')).toBe(firstBlink);
   expect(title.childElementCount).toBe(1);
   expect(title.textContent).toBe('');
   expect(
     title.querySelector('.console-event-blink')?.getAttribute('data-result'),
-  ).toBe('failed');
-  expect(mockDisplayToast).toHaveBeenCalledTimes(2);
-  expect(mockDisplayToast).toHaveBeenCalledWith(
-    expect.objectContaining({ severity: 'warning' }),
-  );
+  ).toBe('passed');
+  expect(mockDisplayToast).not.toHaveBeenCalled();
 });
 
-it('shows a harness pass in the topmost matching preview while focus is in the drawer', () => {
+it('shows a pass in the topmost matching live console while focus is elsewhere', () => {
   const store = configureStore({ reducer: { progressNotification: reducer } });
   render(
     <Provider store={store}>
       <NotificationsProvider>
         {[10, 30, 20].map((zIndex) => (
-          <div
-            key={zIndex}
-            data-console-window="fixture"
-            data-console-preview
-            style={{ zIndex }}
-          >
+          <div key={zIndex} data-console-window="fixture" style={{ zIndex }}>
             <div data-console-frame data-testid={'host-' + zIndex} />
           </div>
         ))}

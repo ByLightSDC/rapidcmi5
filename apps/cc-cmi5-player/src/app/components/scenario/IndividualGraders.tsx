@@ -5,7 +5,6 @@ import {
   useMemo,
   useCallback,
   useRef,
-  useState,
 } from 'react';
 import { AuManagerContext } from '../../session/AuManager';
 import { ScenarioUpdatesContext } from './ScenarioUpdatesContext';
@@ -23,7 +22,6 @@ import type { AutoGrader } from '@rangeos-nx/frontend/clients/devops-api';
 
 const IndividualGraders = createContext<
   | (ReturnType<typeof useAutoGraderProgress> & {
-      failedTaskUUIDs: Set<string>;
       scoringInLesson: boolean;
     })
   | null
@@ -71,16 +69,7 @@ export function IndividualGraderProvider({
     isTestMode,
   });
   const dispatch = useDispatch();
-  const announced = useMemo(
-    () => new Map<string, boolean>(),
-    [rangeId, scenarioId],
-  );
-  const [failed, setFailed] = useState(() => ({
-    scope: announced,
-    ids: new Set<string>(),
-  }));
-  const failedTaskUUIDs =
-    failed.scope === announced ? failed.ids : new Set<string>();
+  const announced = useMemo(() => new Set<string>(), [rangeId, scenarioId]);
   const finished = useRef(progress.finishedTaskUUIDs);
   finished.current = progress.finishedTaskUUIDs;
   const { markCompleted } = progress;
@@ -92,32 +81,19 @@ export function IndividualGraderProvider({
     ) => {
       if (!grader.uuid) return;
       const uuid = grader.uuid;
-      if (
-        finished.current.has(uuid) ||
-        announced.get(uuid) === true ||
-        announced.get(uuid) === success
-      )
-        return;
-      announced.set(uuid, success);
-      setFailed((previous) => {
-        const ids = new Set(previous.scope === announced ? previous.ids : []);
-        if (success) ids.delete(uuid);
-        else ids.add(uuid);
-        return { scope: announced, ids };
-      });
+      if (!success || finished.current.has(uuid) || announced.has(uuid)) return;
+      announced.add(uuid);
       dispatch(
         queueProgressToast(
           buildAutograderToast(grader, scenarioId, success, performance),
         ),
       );
-      if (success) void markCompleted(uuid);
+      void markCompleted(uuid);
     },
     [announced, dispatch, markCompleted, scenarioId],
   );
   return (
-    <IndividualGraders.Provider
-      value={{ ...progress, failedTaskUUIDs, scoringInLesson }}
-    >
+    <IndividualGraders.Provider value={{ ...progress, scoringInLesson }}>
       {!offlineRows && rangeId && scenarioId && (
         <AutoGraderSubscription
           key={accessRevision}
@@ -139,7 +115,6 @@ export function IndividualGraderProvider({
             },
             reset: () => {
               announced.clear();
-              setFailed({ scope: announced, ids: new Set() });
               progress.resetCompletions();
             },
           }}

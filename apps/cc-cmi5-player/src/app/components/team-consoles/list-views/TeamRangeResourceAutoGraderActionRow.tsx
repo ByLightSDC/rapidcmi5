@@ -1,5 +1,4 @@
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import HourglassBottomIcon from '@mui/icons-material/HourglassBottom';
 
 import {
@@ -108,17 +107,11 @@ export default function TeamRangeResourceAutoGraderActionActionRow(
               >
                 {data.result?.success === true ? (
                   <CheckCircleIcon color="success" />
-                ) : data.result?.success === false ? (
-                  <ErrorOutlineIcon color="error" />
                 ) : (
                   <HourglassBottomIcon color="info" />
                 )}
                 <Typography variant="body2">
-                  {data.result?.success === true
-                    ? 'Completed'
-                    : data.result?.success === false
-                      ? 'Failed'
-                      : 'Pending'}
+                  {data.result?.success === true ? 'Completed' : 'Pending'}
                 </Typography>
               </Stack>
             }

@@ -35,12 +35,11 @@ it('delivers each successful grader once and subscribes again when the scenario 
   emit(false);
   expect(onGrader).toHaveBeenCalledWith({ uuid: 'grader' });
   emit(false);
-  expect(onResult).toHaveBeenCalledTimes(1);
-  expect(onResult).toHaveBeenCalledWith({ uuid: 'grader' }, false, undefined);
+  expect(onResult).not.toHaveBeenCalled();
   emit(true);
   emit(true);
   emit(false);
-  expect(onResult).toHaveBeenCalledTimes(2);
+  expect(onResult).toHaveBeenCalledTimes(1);
   expect(onResult).toHaveBeenLastCalledWith(
     { uuid: 'grader' },
     true,

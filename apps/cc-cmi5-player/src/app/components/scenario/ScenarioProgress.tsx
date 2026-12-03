@@ -1,5 +1,4 @@
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
-import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 import {
   Box,
@@ -15,12 +14,10 @@ export default function ScenarioProgress({
   labProgress,
   autoGraders,
   finishedTasks,
-  failedTasks,
 }: {
   labProgress: number;
   autoGraders: Pick<AuAutoGrader, 'name' | 'question' | 'uuid'>[];
   finishedTasks: Set<string>;
-  failedTasks: Set<string>;
 }) {
   const completed = autoGraders.filter((task) =>
     finishedTasks.has(task.uuid),
@@ -50,7 +47,6 @@ export default function ScenarioProgress({
       <List disablePadding aria-label="Autograder tasks">
         {autoGraders.map((task, index) => {
           const done = finishedTasks.has(task.uuid);
-          const failed = failedTasks.has(task.uuid);
           return (
             <ListItem
               divider
@@ -60,8 +56,6 @@ export default function ScenarioProgress({
             >
               {done ? (
                 <CheckCircleOutlineIcon color="success" />
-              ) : failed ? (
-                <ErrorOutlineIcon color="error" />
               ) : (
                 <RadioButtonUncheckedIcon color="disabled" />
               )}
@@ -76,15 +70,9 @@ export default function ScenarioProgress({
                 )}
                 <Typography
                   variant="caption"
-                  color={
-                    done
-                      ? 'success.main'
-                      : failed
-                        ? 'error.main'
-                        : 'text.secondary'
-                  }
+                  color={done ? 'success.main' : 'text.secondary'}
                 >
-                  {done ? 'Completed' : failed ? 'Failed' : 'Pending'}
+                  {done ? 'Completed' : 'Pending'}
                 </Typography>
               </Box>
             </ListItem>

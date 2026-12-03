@@ -19,7 +19,6 @@ export default function ProgressToaster() {
   const displayedToastId = useRef<number | null>(null);
   const [consoleNotice, setConsoleNotice] = useState<{
     host: HTMLElement;
-    passed: boolean;
     id: number;
   } | null>(null);
 
@@ -28,17 +27,16 @@ export default function ProgressToaster() {
     displayedToastId.current = nextToast.id;
     const { toast, id } = nextToast;
 
-    if (toast.graderScenarioId) {
+    if (toast.graderScenarioId && toast.severity === 'success') {
       const focusedConsole = document.activeElement?.closest<HTMLElement>(
         '[data-console-window]',
       );
       const scenarioId = toast.graderScenarioId;
-      // Emitting a fixture result moves focus into the harness drawer.
       const target =
         focusedConsole?.dataset.consoleWindow === scenarioId
           ? focusedConsole
           : Array.from(
-              document.querySelectorAll<HTMLElement>('[data-console-preview]'),
+              document.querySelectorAll<HTMLElement>('[data-console-window]'),
             )
               .filter((popup) => popup.dataset.consoleWindow === scenarioId)
               .sort(
@@ -46,19 +44,15 @@ export default function ProgressToaster() {
               )[0];
       const host = target?.querySelector<HTMLElement>('[data-console-frame]');
       if (host) {
-        setConsoleNotice({ host, id, passed: toast.severity === 'success' });
+        setConsoleNotice({ host, id });
       }
-      if (toast.severity === 'success') {
-        notifications.show(
-          <Typography sx={{ whiteSpace: 'pre-line' }}>
-            {toast.message}
-          </Typography>,
-          { autoHideDuration: 5000 },
-        );
-      } else {
-        displayToaster(toast);
-      }
-    } else {
+      notifications.show(
+        <Typography sx={{ whiteSpace: 'pre-line' }}>
+          {toast.message}
+        </Typography>,
+        { autoHideDuration: 5000 },
+      );
+    } else if (!toast.graderScenarioId) {
       displayToaster(toast);
     }
     dispatch(removeProgressToast(id));
@@ -79,7 +73,7 @@ export default function ProgressToaster() {
       <span
         className="console-event-blink"
         style={{ animationDuration: `${consoleEventDurationMs}ms` }}
-        data-result={consoleNotice.passed ? 'passed' : 'failed'}
+        data-result="passed"
         aria-hidden="true"
       />,
       consoleNotice.host,

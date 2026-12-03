@@ -17,7 +17,6 @@ jest.mock('../scenario/IndividualGraders', () => ({
   useIndividualGraders: () => ({
     agsLoaded: true,
     agsError: null,
-    failedTaskUUIDs: new Set(['verify']),
     finishedTaskUUIDs: new Set(['route']),
     labProgress: 50,
     autoGraders: [
@@ -68,7 +67,7 @@ it('opens from a different slide, preserves the current slide and remains availa
   expect(screen.getByRole('main')).toBeTruthy();
   expect(screen.queryByRole('navigation')).toBeNull();
   expect(document.activeElement?.textContent).toBe('Back to navigation');
-  expect(within(panel).getByText('Failed')).toBeTruthy();
+  expect(within(panel).getByText('Pending')).toBeTruthy();
   expect(within(panel).getByText('1 of 2 complete')).toBeTruthy();
   expect(within(panel).getAllByRole('listitem')).toHaveLength(2);
   fireEvent.click(

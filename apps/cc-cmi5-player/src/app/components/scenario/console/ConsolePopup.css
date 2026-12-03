@@ -57,6 +57,7 @@
 
 .console-display-area {
   position: relative;
+  isolation: isolate;
 }
 
 .console-display-area > .react-resizable-handle-se {
@@ -71,7 +72,10 @@
   inset: 0;
   z-index: 1;
   pointer-events: none;
+  display: grid;
+  place-items: center;
   background: black;
+  color: white;
   transition:
     opacity 520ms ease-out,
     visibility 0s linear 520ms;
@@ -94,10 +98,6 @@
   animation-name: console-event-blink;
   animation-timing-function: ease-in-out;
   animation-fill-mode: both;
-}
-
-.console-event-blink[data-result='failed'] {
-  color: var(--console-warning);
 }
 
 @keyframes console-event-blink {

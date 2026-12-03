@@ -329,12 +329,15 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
       }
 
       if (topic === Topic.ResourceAutoGrader) {
+        if (data.result?.success === false) {
+          if (!skipCounter) return;
+          data = { ...data, result: undefined };
+        }
         const previous = theScenario.updatesByTopic[topic]?.[data.uuid]?.result;
         if (
           !skipCounter &&
-          typeof data.result?.success === 'boolean' &&
+          data.result?.success === true &&
           previous?.success !== true &&
-          previous?.success !== data.result.success &&
           data.autograder
         ) {
           dispatch(

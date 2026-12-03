@@ -215,7 +215,10 @@ export function ConsolePopup(props: tProps) {
   const [connectionCounter, setConnectionCounter] = useState<number>(-1);
   const [isConnected, setIsConnected] = useState(false);
   const [previewReady, setPreviewReady] = useState(false);
-  const displayReady = isConnected || (previewOnly && previewReady);
+  const [hasDisplaySize, setHasDisplaySize] = useState(false);
+  const displayReady = previewOnly
+    ? previewReady
+    : isConnected && hasDisplaySize;
   const [connectionState, setConnectionState] = useState(0);
   const [numConnectionAttempts, setNumConnectionAttempts] = useState(1);
   const shouldCleanupOnDismountRef = useRef(false);
@@ -988,6 +991,7 @@ export function ConsolePopup(props: tProps) {
       width: number,
       height: number,
     ) => {
+      setHasDisplaySize(width > 0 && height > 0);
       if (!isAspectRatioLocked) {
         if (guacClientRef.current) {
           const scale = 1;
@@ -1235,6 +1239,10 @@ export function ConsolePopup(props: tProps) {
       guacClientRef.current.onstatechange = (state: Guacamole.Client.State) => {
         setConnectionState(state);
         setIsConnected(state === 3);
+        if (state === 3) {
+          const display = guacClientRef.current.getDisplay();
+          setHasDisplaySize(display.getWidth() > 0 && display.getHeight() > 0);
+        }
         let stateString = '';
         switch (state) {
           case 0:
@@ -1413,7 +1421,6 @@ export function ConsolePopup(props: tProps) {
     <div
       id="total-container"
       data-console-window={scenarioId}
-      data-console-preview={previewOnly || undefined}
       data-testid="scenario-console-popup"
       // Reflects the Guacamole client connection state. Flips to "true" when
       // the tunnel reaches CONNECTED (Guacamole state 3) — i.e. the VM display
@@ -1617,7 +1624,13 @@ export function ConsolePopup(props: tProps) {
                 <div
                   className="console-loading-layer"
                   aria-hidden={displayReady}
-                />
+                >
+                  {!previewOnly && (
+                    <Typography role="status">
+                      Connecting to console…
+                    </Typography>
+                  )}
+                </div>
               )}
               {!previewOnly && (
                 <ConnectionAttemptDisplay
