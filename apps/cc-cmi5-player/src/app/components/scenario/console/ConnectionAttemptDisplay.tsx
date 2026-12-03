@@ -11,8 +11,6 @@ const MAX_CONNECTION_RETRYS = 3;
 
 /**
  * Display UI to indicate to the user the status of the connection process.
- * If waiting to connect, show a Connecting... message.
- * If success, display nothing.
  * If error, show a countdown for a second attempt at connection.
  * If still in error after all attempts, display a button to manually connect.
  * @param isConnected True if a connection has been established.
@@ -126,49 +124,48 @@ export default function ConnectionAttemptDisplay({
     connectionFunction();
   };
 
+  if (
+    connectionState === ConnectionState.Connecting ||
+    connectionState === ConnectionState.Success
+  )
+    return null;
+
   return (
-    <div>
-      {connectionState === ConnectionState.Success ? (
-        <div></div>
-      ) : (
-        <div style={{ padding: '12px' }}>
-          <Alert severity={severity} sx={{ width: 'auto', maxWidth: '580px' }}>
-            {connectionState === ConnectionState.Connecting && 'Connecting...'}
-            {connectionState === ConnectionState.ErrorRetry && (
-              <Stack>
-                <Box>Error</Box>
-                <Box>{errorMsg}</Box>
-                <Box>
-                  Retry attempt {numConnectionAttempts} of{' '}
-                  {MAX_CONNECTION_RETRYS} in {timerDisplay} seconds...
-                </Box>
-                <Box>
-                  <ButtonMinorUi
-                    startIcon={<ArrowBackIosIcon />}
-                    onClick={onRetryNowClick}
-                  >
-                    Retry Now
-                  </ButtonMinorUi>
-                </Box>
-              </Stack>
-            )}
-            {connectionState === ConnectionState.ErrorFinal && (
-              <Stack>
-                <Box>Error</Box>
-                <Box>{errorMsg}</Box>
-                <Box>
-                  <ButtonMinorUi
-                    startIcon={<ArrowBackIosIcon />}
-                    onClick={onRetryNowClick}
-                  >
-                    Retry Again
-                  </ButtonMinorUi>
-                </Box>
-              </Stack>
-            )}
-          </Alert>
-        </div>
-      )}
+    <div style={{ padding: '12px' }}>
+      <Alert severity={severity} sx={{ width: 'auto', maxWidth: '580px' }}>
+        {connectionState === ConnectionState.ErrorRetry && (
+          <Stack>
+            <Box>Error</Box>
+            <Box>{errorMsg}</Box>
+            <Box>
+              Retry attempt {numConnectionAttempts} of {MAX_CONNECTION_RETRYS}{' '}
+              in {timerDisplay} seconds...
+            </Box>
+            <Box>
+              <ButtonMinorUi
+                startIcon={<ArrowBackIosIcon />}
+                onClick={onRetryNowClick}
+              >
+                Retry Now
+              </ButtonMinorUi>
+            </Box>
+          </Stack>
+        )}
+        {connectionState === ConnectionState.ErrorFinal && (
+          <Stack>
+            <Box>Error</Box>
+            <Box>{errorMsg}</Box>
+            <Box>
+              <ButtonMinorUi
+                startIcon={<ArrowBackIosIcon />}
+                onClick={onRetryNowClick}
+              >
+                Retry Again
+              </ButtonMinorUi>
+            </Box>
+          </Stack>
+        )}
+      </Alert>
     </div>
   );
 }

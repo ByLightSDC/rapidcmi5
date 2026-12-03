@@ -2,7 +2,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable @typescript-eslint/ban-ts-comment */
 
-import { useState, useRef, useContext, useEffect, SyntheticEvent } from 'react';
+import {
+  useState,
+  useRef,
+  useContext,
+  useEffect,
+  type ReactNode,
+  SyntheticEvent,
+} from 'react';
 import { useSelector } from 'react-redux';
 import Draggable from 'react-draggable';
 import { Resizable, ResizeCallbackData } from 'react-resizable';
@@ -26,6 +33,7 @@ import ContentPasteGoIcon from '@mui/icons-material/ContentPasteGo';
 
 import keyboardData from './virtual-keyboard/en-us-qwerty.json';
 import './virtual-keyboard/osk.css';
+import './ConsolePopup.css';
 import { ConsoleWindowManager } from './ConsoleWindowManager';
 import ConnectionAttemptDisplay from './ConnectionAttemptDisplay';
 import { getTunnelErrorMessage } from './constants';
@@ -69,7 +77,66 @@ const KEYCODE_CTRL_ALT_DEL = 99999;
 
 const ICON_FONTSIZE = '22px';
 
+function ConsoleTool({
+  title,
+  right,
+  zIndex,
+  disabled = false,
+  onClick,
+  children,
+}: {
+  title: string;
+  right: number;
+  zIndex: number;
+  disabled?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip
+      arrow
+      title={title}
+      enterDelay={500}
+      enterNextDelay={500}
+      slotProps={{
+        popper: {
+          sx: (theme) => ({
+            zIndex: Math.max(theme.zIndex.tooltip, zIndex + 1),
+          }),
+        },
+        tooltip: {
+          sx: {
+            bgcolor: 'background.paper',
+            color: 'text.primary',
+            boxShadow: 3,
+          },
+        },
+        arrow: { sx: { '&:before': { color: 'background.paper' } } },
+      }}
+    >
+      <span
+        style={{ position: 'absolute', right, display: 'inline-flex' }}
+        tabIndex={disabled ? 0 : undefined}
+      >
+        <IconButton
+          aria-label={title}
+          disabled={disabled}
+          onClick={onClick}
+          sx={{
+            color: 'common.white',
+            fontSize: ICON_FONTSIZE,
+            '&.Mui-disabled': { color: 'grey.500' },
+          }}
+        >
+          {children}
+        </IconButton>
+      </span>
+    </Tooltip>
+  );
+}
+
 type tProps = {
+  previewOnly?: boolean;
   connectionId: string;
   connectionType: string;
   connectionUrl: any;
@@ -97,6 +164,7 @@ export function ConsolePopup(props: tProps) {
     connectionId,
     connectionType,
     connectionUrl,
+    previewOnly = false,
     currentZIndex = 999,
     isRouteRelative = false,
     routeDelim = '/',
@@ -146,6 +214,9 @@ export function ConsolePopup(props: tProps) {
   const connectionUrlRef = useRef<string>(connectionUrl); //MICO??
   const [connectionCounter, setConnectionCounter] = useState<number>(-1);
   const [isConnected, setIsConnected] = useState(false);
+  const [previewReady, setPreviewReady] = useState(false);
+  const displayReady = isConnected || (previewOnly && previewReady);
+  const [connectionState, setConnectionState] = useState(0);
   const [numConnectionAttempts, setNumConnectionAttempts] = useState(1);
   const shouldCleanupOnDismountRef = useRef(false);
   const isStoringPositionOnClose = useRef(false);
@@ -511,7 +582,7 @@ export function ConsolePopup(props: tProps) {
     dragScaleRef.current = scale;
 
     // @ts-ignore
-    guacClientRef.current.getDisplay().scale(scale);
+    guacClientRef.current?.getDisplay().scale(scale);
 
     virtualKeyboardRef.current.resize(width);
   };
@@ -534,7 +605,7 @@ export function ConsolePopup(props: tProps) {
       );
 
       if (!isAspectRatioLocked) {
-        guacClientRef.current.sendSize(
+        guacClientRef.current?.sendSize(
           lastResizeContainerSize.width,
           lastResizeContainerSize.height,
         );
@@ -555,7 +626,7 @@ export function ConsolePopup(props: tProps) {
       let height = width / aspectRatioRef.current;
       if (!isAspectRatioLocked) {
         height = window.innerHeight - APP_BAR_HEIGHT;
-        guacClientRef.current.sendSize(width, height);
+        guacClientRef.current?.sendSize(width, height);
       } else {
         // if the screen is too big vertically to be completely seen, reduce the size
         if (height > window.innerHeight) {
@@ -627,7 +698,7 @@ export function ConsolePopup(props: tProps) {
 
         dragScaleRef.current = newDragScale;
 
-        guacClientRef.current.getDisplay().scale(newDragScale);
+        guacClientRef.current?.getDisplay().scale(newDragScale);
 
         virtualKeyboardRef.current.resize(width);
 
@@ -639,14 +710,14 @@ export function ConsolePopup(props: tProps) {
 
     const handleWindowResizeEnd = debounce(function (e: any) {
       if (isMaximizedRef.current && !isAspectRatioLocked) {
-        guacClientRef.current.sendSize(
+        guacClientRef.current?.sendSize(
           window.innerWidth,
           window.innerHeight - APP_BAR_HEIGHT,
         );
         const scale = 1;
         dragScaleRef.current = scale;
         // @ts-ignore
-        guacClientRef.current.getDisplay().scale(scale);
+        guacClientRef.current?.getDisplay().scale(scale);
       }
     });
 
@@ -724,7 +795,7 @@ export function ConsolePopup(props: tProps) {
   const handleResizeStop = (e: SyntheticEvent, data: ResizeCallbackData) => {
     if (!isAspectRatioLocked) {
       if (guacClientRef.current) {
-        guacClientRef.current.sendSize(data.size.width, data.size.height);
+        guacClientRef.current?.sendSize(data.size.width, data.size.height);
 
         displaySizeRef.current = {
           width: data.size.width,
@@ -738,7 +809,7 @@ export function ConsolePopup(props: tProps) {
 
   const guacamoleDisconnect = () => {
     // @ts-ignore
-    guacClientRef.current.disconnect();
+    guacClientRef.current?.disconnect();
   };
 
   /**
@@ -1112,9 +1183,26 @@ export function ConsolePopup(props: tProps) {
     }
   };
 
+  useEffect(() => {
+    if (!previewOnly) return;
+    setZIndex(currentZIndex + 1);
+    setCurrentZIndex(currentZIndex + 1);
+    ConsoleWindowManager.addWindow(
+      connectionId,
+      () => {},
+      () => {},
+      centerWindow,
+    );
+    const timer = window.setTimeout(() => setPreviewReady(true), 1500);
+    return () => {
+      window.clearTimeout(timer);
+      ConsoleWindowManager.removeWindow(connectionId);
+    };
+  }, [previewOnly, connectionId]);
+
   // UE to log in to guacamole and listen for connection errors
   useEffect(() => {
-    if (!hasInitedRef.current) {
+    if (!previewOnly && !hasInitedRef.current) {
       hasInitedRef.current = true;
 
       // @ts-ignore
@@ -1145,6 +1233,8 @@ export function ConsolePopup(props: tProps) {
 
       // @ts-ignore
       guacClientRef.current.onstatechange = (state: Guacamole.Client.State) => {
+        setConnectionState(state);
+        setIsConnected(state === 3);
         let stateString = '';
         switch (state) {
           case 0:
@@ -1160,7 +1250,6 @@ export function ConsolePopup(props: tProps) {
             stateString = 'CONNECTED';
             //do something MICO
             setConnectionCounter(0);
-            setIsConnected(true);
             break;
           case 4:
             stateString = 'DISCONNECTING';
@@ -1323,6 +1412,8 @@ export function ConsolePopup(props: tProps) {
   return open ? (
     <div
       id="total-container"
+      data-console-window={scenarioId}
+      data-console-preview={previewOnly || undefined}
       data-testid="scenario-console-popup"
       // Reflects the Guacamole client connection state. Flips to "true" when
       // the tunnel reaches CONNECTED (Guacamole state 3) — i.e. the VM display
@@ -1360,17 +1451,36 @@ export function ConsolePopup(props: tProps) {
         disabled={isMaximizedRef.current}
         // bounds={{ left: 0, top: 0 }}
       >
-        <div
+        <Box
           id="window-container"
+          className="console-effects"
+          data-console-frame
+          data-connection-state={
+            dataError
+              ? 'error'
+              : displayReady
+                ? 'connected'
+                : connectionState >= 4
+                  ? 'disconnected'
+                  : 'loading'
+          }
           ref={nodeRef}
-          style={{
-            borderColor: 'grey',
-            borderWidth: '1px',
-            borderStyle: 'solid',
+          sx={(theme) => ({
+            '--console-surface': theme.palette.background.default,
+            '--console-paper': theme.palette.background.paper,
+            '--console-text': theme.palette.text.primary,
+            '--console-muted': theme.palette.text.secondary,
+            '--console-divider': theme.palette.divider,
+            '--console-accent': theme.palette.primary.main,
+            '--console-success': theme.palette.success.main,
+            '--console-warning': theme.palette.warning.main,
+            border: '1px solid',
+            borderColor: 'divider',
+            bgcolor: 'common.black',
             pointerEvents: 'all',
             zIndex: zIndex,
             position: 'absolute',
-          }}
+          })}
         >
           {resizeContainerSize.width >= MIN_WIDTH_APP_BAR_VISIBLE && (
             <AppBar
@@ -1378,8 +1488,9 @@ export function ConsolePopup(props: tProps) {
               id="draggable-dialog-title"
               elevation={0}
               sx={{
-                //dont try to add a border here, it wont look good
-                backgroundColor: (theme: any) => `${theme.header.default}`,
+                bgcolor: 'grey.900',
+                color: 'common.white',
+                backgroundImage: 'none',
                 padding: '0px',
                 margin: '0px',
                 height: APP_BAR_HEIGHT + 'px',
@@ -1401,184 +1512,114 @@ export function ConsolePopup(props: tProps) {
                   sx={{ padding: '8px' }}
                   style={{ userSelect: 'none' }}
                 >
+                  <span
+                    className="console-connection-dot"
+                    role="status"
+                    aria-label={
+                      previewOnly
+                        ? previewReady
+                          ? 'Offline preview ready'
+                          : 'Loading offline preview'
+                        : dataError
+                          ? 'Connection error'
+                          : isConnected
+                            ? 'Connected'
+                            : connectionState >= 4
+                              ? 'Disconnected'
+                              : 'Connecting'
+                    }
+                  />
                   {title}
                 </Typography>
 
                 {!isTab && (
                   <>
-                    <Tooltip
-                      arrow
-                      enterDelay={500}
-                      enterNextDelay={500}
+                    <ConsoleTool
                       title="Close"
-                      slotProps={{
-                        popper: {
-                          style: { zIndex },
-                        },
-                      }}
+                      right={6}
+                      zIndex={zIndex}
+                      onClick={handleClose}
                     >
-                      <IconButton
-                        sx={{
-                          position: 'absolute',
-                          right: 6,
-                          color: 'white',
-                          fontSize: ICON_FONTSIZE,
-                        }}
-                        onClick={handleClose}
-                      >
-                        <CloseIcon fontSize="inherit" />
-                      </IconButton>
-                    </Tooltip>
+                      <CloseIcon fontSize="inherit" />
+                    </ConsoleTool>
 
-                    <Tooltip
-                      arrow
-                      enterDelay={500}
-                      enterNextDelay={500}
+                    <ConsoleTool
                       title="Open in New Tab"
-                      slotProps={{
-                        popper: {
-                          style: { zIndex },
-                        },
-                      }}
+                      right={36}
+                      zIndex={zIndex}
+                      disabled={previewOnly}
+                      onClick={handleLaunch}
                     >
-                      <IconButton
-                        sx={{
-                          position: 'absolute',
-                          right: 36,
-                          color: 'white',
-                          fontSize: ICON_FONTSIZE,
-                        }}
-                        onClick={handleLaunch}
-                      >
-                        <LaunchIcon fontSize="inherit" />
-                      </IconButton>
-                    </Tooltip>
+                      <LaunchIcon fontSize="inherit" />
+                    </ConsoleTool>
 
-                    <Tooltip
-                      arrow
-                      enterDelay={500}
-                      enterNextDelay={500}
+                    <ConsoleTool
                       title="Fullscreen Toggle"
-                      slotProps={{
-                        popper: {
-                          style: { zIndex },
-                        },
-                      }}
+                      right={66}
+                      zIndex={zIndex}
+                      onClick={handleMaximizeToggle}
                     >
-                      <IconButton
-                        sx={{
-                          position: 'absolute',
-                          right: 66,
-                          color: 'white',
-                          fontSize: ICON_FONTSIZE,
-                        }}
-                        onClick={handleMaximizeToggle}
-                      >
-                        {isMaximizedRef.current ? (
-                          <CloseFullscreenIcon fontSize="inherit" />
-                        ) : (
-                          <OpenInFullIcon fontSize="inherit" />
-                        )}
-                      </IconButton>
-                    </Tooltip>
+                      {isMaximizedRef.current ? (
+                        <CloseFullscreenIcon fontSize="inherit" />
+                      ) : (
+                        <OpenInFullIcon fontSize="inherit" />
+                      )}
+                    </ConsoleTool>
                   </>
                 )}
 
-                <Tooltip
-                  arrow
-                  enterDelay={500}
-                  enterNextDelay={500}
+                <ConsoleTool
                   title="Keyboard"
-                  slotProps={{
-                    popper: {
-                      style: { zIndex },
-                    },
-                  }}
+                  right={isTab ? 36 : 96}
+                  zIndex={zIndex}
+                  disabled={previewOnly}
+                  onClick={handleVirtualKeyboardToggle}
                 >
-                  <IconButton
-                    sx={{
-                      position: 'absolute',
-                      right: isTab ? 36 : 96,
-                      color: 'white',
-                      fontSize: ICON_FONTSIZE,
-                    }}
-                    onClick={handleVirtualKeyboardToggle}
-                  >
-                    {!isKeyboardOpen && <KeyboardIcon fontSize="inherit" />}
-                    {isKeyboardOpen && <KeyboardHideIcon fontSize="inherit" />}
-                  </IconButton>
-                </Tooltip>
+                  {!isKeyboardOpen && <KeyboardIcon fontSize="inherit" />}
+                  {isKeyboardOpen && <KeyboardHideIcon fontSize="inherit" />}
+                </ConsoleTool>
 
-                <Tooltip
-                  arrow
-                  enterDelay={500}
-                  enterNextDelay={500}
+                <ConsoleTool
                   title="Ctrl-Alt-Del"
-                  slotProps={{
-                    popper: {
-                      style: { zIndex },
-                    },
-                  }}
+                  right={isTab ? 6 : 126}
+                  zIndex={zIndex}
+                  disabled={previewOnly}
+                  onClick={handleCtrlAltDeleteClick}
                 >
-                  <IconButton
-                    sx={{
-                      position: 'absolute',
-                      right: isTab ? 6 : 126,
-                      color: 'white',
-                      fontSize: ICON_FONTSIZE,
-                    }}
-                    onClick={handleCtrlAltDeleteClick}
-                  >
-                    <LoginIcon fontSize="inherit" />
-                  </IconButton>
-                </Tooltip>
+                  <LoginIcon fontSize="inherit" />
+                </ConsoleTool>
 
                 {protocol === 'RDP' && (
-                  <Tooltip
-                    arrow
-                    enterDelay={500}
-                    enterNextDelay={500}
+                  <ConsoleTool
                     title="Copy to Clipboard"
-                    slotProps={{
-                      popper: {
-                        style: { zIndex },
-                      },
-                    }}
+                    right={isTab ? 66 : 156}
+                    zIndex={zIndex}
+                    disabled={previewOnly}
+                    onClick={handleLocalClipboardPaste}
                   >
-                    <IconButton
-                      sx={{
-                        position: 'absolute',
-                        right: isTab ? 66 : 156,
-                        color: 'white',
-                        fontSize: ICON_FONTSIZE,
-                      }}
-                      onClick={handleLocalClipboardPaste}
-                    >
-                      <ContentPasteGoIcon fontSize="inherit" />
-                    </IconButton>
-                  </Tooltip>
+                    <ContentPasteGoIcon fontSize="inherit" />
+                  </ConsoleTool>
                 )}
               </Box>
             </AppBar>
           )}
-          <div
-            style={{
-              // terminal area background
-              backgroundColor: 'black',
-              padding: '0px',
-              margin: '0px',
-            }}
+          <Resizable
+            width={resizeContainerSize.width}
+            height={resizeContainerSize.height}
+            onResize={handleResize}
+            onResizeStop={handleResizeStop}
+            lockAspectRatio={isAspectRatioLocked}
+            axis={isTab ? 'none' : 'both'}
+            handle={isTab ? <div /> : undefined} // hide handle for a console in a tab
           >
-            <Resizable
-              width={resizeContainerSize.width}
-              height={resizeContainerSize.height}
-              onResize={handleResize}
-              onResizeStop={handleResizeStop}
-              lockAspectRatio={isAspectRatioLocked}
-              axis={isTab ? 'none' : 'both'}
-              handle={isTab ? <div /> : undefined} // hide handle for a console in a tab
-            >
-              <div>
+            <div className="console-display-area">
+              {!dataError && connectionState < 4 && (
+                <div
+                  className="console-loading-layer"
+                  aria-hidden={displayReady}
+                />
+              )}
+              {!previewOnly && (
                 <ConnectionAttemptDisplay
                   isConnected={isConnected}
                   numConnectionAttempts={numConnectionAttempts}
@@ -1596,23 +1637,23 @@ export function ConsolePopup(props: tProps) {
                     );
                   }}
                 />
-                <div
-                  id={'display-' + windowNumber}
-                  style={{
-                    width: resizeContainerSize.width + 'px',
-                    height: resizeContainerSize.height + 'px',
-                    overflow: 'hidden',
-                  }}
-                  onClick={() => {
-                    guacClientRef.current?.getDisplay().getElement().focus();
-                  }}
-                ></div>
-              </div>
-            </Resizable>
-          </div>
+              )}
+              <div
+                id={'display-' + windowNumber}
+                style={{
+                  width: resizeContainerSize.width + 'px',
+                  height: resizeContainerSize.height + 'px',
+                  overflow: 'hidden',
+                }}
+                onClick={() => {
+                  guacClientRef.current?.getDisplay().getElement().focus();
+                }}
+              ></div>
+            </div>
+          </Resizable>
           <div
             style={{
-              backgroundColor: '#000000C4',
+              backgroundColor: 'var(--console-paper)',
               borderRadius: '12px',
               width: 'auto',
               height: 'auto',
@@ -1622,7 +1663,7 @@ export function ConsolePopup(props: tProps) {
             }}
             id={'keyboard-' + windowNumber}
           ></div>
-        </div>
+        </Box>
       </Draggable>
     </div>
   ) : (

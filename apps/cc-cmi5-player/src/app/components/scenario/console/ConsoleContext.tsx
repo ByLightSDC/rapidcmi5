@@ -87,6 +87,7 @@ interface tProviderProps {
   guacUser?: string;
   guacPassword?: string;
   isEnabled?: boolean;
+  previewOnly?: boolean;
   rangeId?: string;
   scenarioId?: string;
   onScenarioEvent?: (
@@ -101,6 +102,7 @@ export function ConsoleProvider(props: tProviderProps) {
     children,
     isRouteRelative = false,
     routeDelim = '/',
+    previewOnly = false,
     guacUser,
     guacPassword,
     rangeId,
@@ -113,7 +115,7 @@ export function ConsoleProvider(props: tProviderProps) {
 
   // console windows
   const [currentZIndex, setCurrentZIndex] = useState<number>(9999);
-  const [consoleWinNum, setConsoleWinNum] = useState<number>(0);
+  const nextWindowNumber = useRef(0);
   const [consoleWindows, setConsoleWindows] = useState<JSX.Element[]>([]);
 
   const addConsoleWindow = async (
@@ -139,38 +141,33 @@ export function ConsoleProvider(props: tProviderProps) {
       title,
     });
 
-    const theConsoles: JSX.Element[] = [...consoleWindows];
-
-    setConsoleWinNum((winNumber) => {
-      theConsoles.push(
-        <ConsolePopup
-          currentZIndex={currentZIndex}
-          isRouteRelative={isRouteRelative}
-          routeDelim={routeDelim}
-          setCurrentZIndex={setCurrentZIndex}
-          key={'consoleWindow' + winNumber}
-          title={title}
-          windowNumber={winNumber}
-          // details data from graph response
-          connectionId={connectionId || ''}
-          connectionType={connectionType}
-          connectionUrl={connectionUrl}
-          guacUserName={guacUser}
-          guacPassword={guacPassword}
-          rangeId={overrideRangeId || rangeId}
-          resizeMethod={resizeMethod}
-          protocol={protocol}
-          // Note: unable to use the token we already use for API calls. must grab new
-          // app. However, if you pass an empty string, a new token will be grabbed.
-          scenarioId={overrideScenarioId || scenarioId}
-          token=""
-        />,
-      );
-
-      return winNumber + 1;
-    });
-
-    setConsoleWindows(theConsoles);
+    const winNumber = nextWindowNumber.current++;
+    const popup = (
+      <ConsolePopup
+        previewOnly={previewOnly}
+        currentZIndex={currentZIndex}
+        isRouteRelative={isRouteRelative}
+        routeDelim={routeDelim}
+        setCurrentZIndex={setCurrentZIndex}
+        key={'consoleWindow' + winNumber}
+        title={title}
+        windowNumber={winNumber}
+        // details data from graph response
+        connectionId={connectionId || ''}
+        connectionType={connectionType}
+        connectionUrl={connectionUrl}
+        guacUserName={guacUser}
+        guacPassword={guacPassword}
+        rangeId={overrideRangeId || rangeId}
+        resizeMethod={resizeMethod}
+        protocol={protocol}
+        // Note: unable to use the token we already use for API calls. must grab new
+        // app. However, if you pass an empty string, a new token will be grabbed.
+        scenarioId={overrideScenarioId || scenarioId}
+        token=""
+      />
+    );
+    setConsoleWindows((windows) => [...windows, popup]);
   };
 
   /**

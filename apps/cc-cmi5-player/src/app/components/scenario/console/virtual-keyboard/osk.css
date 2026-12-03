@@ -53,24 +53,19 @@
     top:    0;
     bottom: 0;
 
-    background: #444;
+    background: var(--console-surface);
 
-    border: 0.125em solid #666;
+    border: 0.125em solid var(--console-divider);
     -moz-border-radius:    0.25em;
     -webkit-border-radius: 0.25em;
     -khtml-border-radius:  0.25em;
     border-radius:         0.25em;
 
-    color: white;
+    color: var(--console-text);
     font-size: 40%;
     font-weight: lighter;
     text-align: center;
     white-space: pre;
-
-    text-shadow:  1px  1px 0 rgba(0, 0, 0, 0.25),
-                  1px -1px 0 rgba(0, 0, 0, 0.25),
-                 -1px  1px 0 rgba(0, 0, 0, 0.25),
-                 -1px -1px 0 rgba(0, 0, 0, 0.25);
 
 }
 
@@ -79,8 +74,8 @@
 }
 
 .guac-keyboard .guac-keyboard-key.highlight {
-    background: #666;
-    border-color: #666;
+    background: var(--console-paper);
+    border-color: var(--console-muted);
 }
 
 /* Align some keys to the left */
@@ -121,13 +116,13 @@
 
 /* Active latin */
 .guac-keyboard.guac-keyboard-modifier-lat .guac-keyboard-key-latin {
-    background: #882;
-    border-color: #DD4;
+    background: var(--console-paper);
+    border-color: var(--console-warning);
 }
 
 .guac-keyboard .guac-keyboard-key.guac-keyboard-pressed {
-    background: #822;
-    border-color: #D44;
+    background: var(--console-paper);
+    border-color: var(--console-accent);
 }
 
 .guac-keyboard .guac-keyboard-group {

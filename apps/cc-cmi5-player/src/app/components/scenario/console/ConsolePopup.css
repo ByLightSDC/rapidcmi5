@@ -1,0 +1,128 @@
+.console-connection-dot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.55;
+  vertical-align: middle;
+}
+
+.console-effects[data-connection-state='error'] .console-connection-dot,
+.console-effects[data-connection-state='disconnected'] .console-connection-dot {
+  background: var(--console-warning);
+  opacity: 1;
+}
+
+@property --console-sweep-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.console-effects::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: 1200;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1px var(--console-accent),
+    inset 0 0 9px color-mix(in srgb, var(--console-accent) 20%, transparent),
+    0 0 14px 1px color-mix(in srgb, var(--console-accent) 35%, transparent);
+  mask-image: conic-gradient(
+    from var(--console-sweep-angle, 0deg),
+    rgb(0 0 0 / 12%) 0deg 150deg,
+    rgb(0 0 0 / 45%) 230deg,
+    rgb(0 0 0 / 85%) 300deg,
+    rgb(0 0 0 / 12%) 360deg
+  );
+  opacity: 0;
+  transition: opacity 1.6s ease-in-out;
+  animation: console-aura 4.8s linear infinite paused;
+}
+
+.console-effects[data-connection-state='loading']::after {
+  opacity: 1;
+  transition-duration: 220ms;
+  animation-play-state: running;
+}
+
+@keyframes console-aura {
+  to {
+    --console-sweep-angle: 360deg;
+  }
+}
+
+.console-display-area {
+  position: relative;
+}
+
+.console-display-area > .react-resizable-handle-se {
+  z-index: 2;
+  /* Brighten the library's translucent black grip and outline it over light desktops. */
+  filter: invert(1) drop-shadow(0 0 0 white) drop-shadow(0 0 0 white)
+    drop-shadow(0 1px 0 black);
+}
+
+.console-loading-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: black;
+  transition:
+    opacity 520ms ease-out,
+    visibility 0s linear 520ms;
+}
+
+.console-effects[data-connection-state='connected'] .console-loading-layer {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.console-event-blink {
+  position: absolute;
+  /* The MUI app bar occupies the top of this window. */
+  z-index: 1200;
+  inset: 0;
+  color: var(--console-success);
+  border: 1px solid currentColor;
+  box-shadow: 0 0 6px -2px currentColor;
+  pointer-events: none;
+  animation-name: console-event-blink;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: both;
+}
+
+.console-event-blink[data-result='failed'] {
+  color: var(--console-warning);
+}
+
+@keyframes console-event-blink {
+  from {
+    opacity: 0;
+    box-shadow: 0 0 0 0 currentColor;
+  }
+  24% {
+    opacity: 0.55;
+    box-shadow: 0 0 5px 0 currentColor;
+  }
+  to {
+    opacity: 0;
+    box-shadow: 0 0 12px 2px currentColor;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .console-effects::after,
+  .console-loading-layer {
+    transition: none;
+  }
+  .console-effects[data-connection-state='loading']::after,
+  .console-event-blink {
+    animation: none;
+    opacity: 0.55;
+  }
+}
