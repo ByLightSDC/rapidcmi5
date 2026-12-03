@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { useCallback, useState } from 'react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { AuManagerContext } from '../../session/AuManager';
 import AutograderButton from './AutograderButton';
 
@@ -26,42 +27,68 @@ jest.mock('../scenario/IndividualGraders', () => ({
   }),
 }));
 
-function lesson(activeTab: number, slides: { content: string }[]) {
+function Lesson({
+  activeTab,
+  slides,
+}: {
+  activeTab: number;
+  slides: { content: string }[];
+}) {
+  const [open, setOpen] = useState(false);
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const onBack = useCallback(() => setOpen(false), []);
   return (
     <AuManagerContext.Provider
       value={
         { activeTab, slides } as React.ContextType<typeof AuManagerContext>
       }
     >
-      <AutograderButton />
+      <nav aria-label="Slides" hidden={open} />
+      <div ref={setHost} hidden={!open} />
+      <AutograderButton
+        open={open}
+        panelHost={host}
+        onOpen={() => setOpen(true)}
+        onBack={onBack}
+      />
       <main>{slides[activeTab].content}</main>
     </AuManagerContext.Provider>
   );
 }
 
-it('opens from a different slide, preserves the current slide and remains available after navigation', () => {
+it('opens from a different slide, preserves the current slide and remains available after navigation', async () => {
   const slides = [
     { content: 'Read the instructions' },
     { content: ':::scenario' },
     { content: 'Review' },
   ];
-  const view = render(lesson(0, slides));
+  const view = render(<Lesson activeTab={0} slides={slides} />);
   fireEvent.click(screen.getByRole('button', { name: 'Autograders' }));
-  const panel = screen.getByRole('dialog');
+  const panel = screen.getByRole('region');
+  expect(screen.getByRole('main')).toBeTruthy();
+  expect(screen.queryByRole('navigation')).toBeNull();
+  expect(document.activeElement?.textContent).toBe('Back to navigation');
   expect(within(panel).getByText('Failed')).toBeTruthy();
   expect(within(panel).getByText('1 of 2 complete')).toBeTruthy();
   expect(within(panel).getAllByRole('listitem')).toHaveLength(2);
   fireEvent.click(
-    within(panel).getByRole('button', { name: 'Close autograders' }),
+    within(panel).getByRole('button', { name: 'Back to navigation' }),
+  );
+  expect(screen.getByRole('navigation', { name: 'Slides' })).toBeTruthy();
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: 'Autograders' }),
   );
   expect(screen.getByText('Read the instructions')).toBeTruthy();
-  view.rerender(lesson(2, slides));
+  view.rerender(<Lesson activeTab={2} slides={slides} />);
   fireEvent.click(screen.getByRole('button', { name: 'Autograders' }));
-  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect(screen.getByRole('region')).toBeTruthy();
+  await act(async () => {});
   expect(screen.getByText('Review')).toBeTruthy();
 });
 
 it('omits the grader control for a lesson without scenario activities', () => {
-  render(lesson(0, [{ content: 'Read the instructions' }]));
+  render(
+    <Lesson activeTab={0} slides={[{ content: 'Read the instructions' }]} />,
+  );
   expect(screen.queryByRole('button', { name: 'Autograders' })).toBeNull();
 });

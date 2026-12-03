@@ -47,7 +47,7 @@ export default function GraderHarness({
         bottom: drawerHost ? 0 : 16,
         zIndex: (theme) => theme.zIndex.drawer,
         width: expanded ? 320 : undefined,
-        maxWidth: 'calc(100vw - 32px)',
+        maxWidth: drawerHost ? '100%' : 'calc(100vw - 32px)',
         p: expanded ? 2 : 0.5,
       }}
     >

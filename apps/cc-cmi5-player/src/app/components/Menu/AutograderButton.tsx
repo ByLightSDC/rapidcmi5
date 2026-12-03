@@ -1,16 +1,9 @@
 import GraderHarness from '../../dev/GraderHarness';
-import { useState } from 'react';
-import {
-  Alert,
-  Box,
-  Button,
-  Drawer,
-  IconButton,
-  Stack,
-  Typography,
-} from '@mui/material';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Alert, Box, Button, Stack, Typography } from '@mui/material';
 import ChecklistIcon from '@mui/icons-material/Checklist';
-import CloseIcon from '@mui/icons-material/Close';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { useLessonScenarios } from '../scenario/useLessonScenarios';
 import { config } from '@rapid-cmi5/ui';
 import { useSelector } from 'react-redux';
@@ -68,20 +61,46 @@ function IndividualPanel() {
   );
 }
 
-export default function AutograderButton() {
-  const [open, setOpen] = useState(false);
+export interface AutograderButtonProps {
+  open: boolean;
+  panelHost: HTMLDivElement | null;
+  onOpen: () => void;
+  onBack: () => void;
+}
+
+export default function AutograderButton({
+  open,
+  panelHost,
+  onOpen,
+  onBack,
+}: AutograderButtonProps) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
   const [harnessHost, setHarnessHost] = useState<HTMLDivElement | null>(null);
   const team = config.CMI5_SSO_ENABLED;
   const scenarios = useLessonScenarios(team ? 'consoles' : 'scenario');
+  useEffect(() => {
+    if (open) {
+      if (!scenarios.length) onBack();
+      else back.current?.focus({ preventScroll: true });
+    }
+  }, [open, panelHost, scenarios.length, onBack]);
+
+  function returnToNavigation() {
+    onBack();
+    trigger.current?.focus({ preventScroll: true });
+  }
+
   if (!scenarios.length) return null;
 
   return (
     <>
       <Button
-        aria-haspopup="dialog"
+        ref={trigger}
+        aria-controls="autograder-panel"
         aria-expanded={open}
         aria-label="Autograders"
-        onClick={() => setOpen(true)}
+        onClick={open ? returnToNavigation : onOpen}
         size="small"
         sx={{
           minWidth: 36,
@@ -98,62 +117,63 @@ export default function AutograderButton() {
         </Box>
       </Button>
       <GraderHarness drawerHost={open ? harnessHost : null} />
-      <Drawer
-        anchor="right"
-        open={open}
-        onClose={() => setOpen(false)}
-        ModalProps={{ keepMounted: true }}
-        slotProps={{
-          paper: {
-            role: 'dialog',
-            'aria-modal': true,
-            'aria-labelledby': 'autograder-title',
-            sx: { width: 'min(100%, 420px)' },
-          },
-        }}
-      >
-        <Stack
-          direction="row"
-          alignItems="center"
-          justifyContent="space-between"
-          sx={{ px: 3, py: 2, borderBottom: 1, borderColor: 'divider' }}
-        >
-          <Typography
-            component="h2"
-            variant="h5"
-            id="autograder-title"
-            fontWeight={600}
+      {panelHost &&
+        createPortal(
+          <Stack
+            component="section"
+            id="autograder-panel"
+            aria-labelledby="autograder-title"
+            sx={{ height: '100%', minHeight: 0 }}
           >
-            Autograders
-          </Typography>
-          <IconButton
-            aria-label="Close autograders"
-            onClick={() => setOpen(false)}
-          >
-            <CloseIcon />
-          </IconButton>
-        </Stack>
-        <Stack spacing={4} sx={{ p: 3, overflowY: 'auto' }}>
-          {(team ? scenarios : scenarios.slice(0, 1)).map((content) => (
-            <Box key={content.uuid || content.name}>
-              <Typography
-                component="h3"
-                variant="subtitle2"
-                color="text.secondary"
-                sx={{ mb: 2, overflowWrap: 'anywhere' }}
+            <Stack
+              alignItems="flex-start"
+              spacing={1}
+              sx={{ px: 2, py: 1.5, borderBottom: 1, borderColor: 'divider' }}
+            >
+              <Button
+                ref={back}
+                size="small"
+                startIcon={<ArrowBackIcon />}
+                onClick={returnToNavigation}
+                sx={{ textTransform: 'none' }}
               >
-                {content.name}
+                Back to navigation
+              </Button>
+              <Typography
+                component="h2"
+                variant="h5"
+                id="autograder-title"
+                fontWeight={600}
+              >
+                Autograders
               </Typography>
-              {team ? (
-                <TeamGraderPanel content={content} />
-              ) : (
-                <IndividualPanel />
-              )}
-            </Box>
-          ))}
-        </Stack>
-        <div ref={setHarnessHost} style={{ alignSelf: 'flex-end' }} />
-      </Drawer>
+            </Stack>
+            <Stack spacing={4} sx={{ p: 2, overflowY: 'auto' }}>
+              {(team ? scenarios : scenarios.slice(0, 1)).map((content) => (
+                <Box key={content.uuid || content.name}>
+                  <Typography
+                    component="h3"
+                    variant="subtitle2"
+                    color="text.secondary"
+                    sx={{ mb: 2, overflowWrap: 'anywhere' }}
+                  >
+                    {content.name}
+                  </Typography>
+                  {team ? (
+                    <TeamGraderPanel content={content} />
+                  ) : (
+                    <IndividualPanel />
+                  )}
+                </Box>
+              ))}
+            </Stack>
+            <div
+              ref={setHarnessHost}
+              style={{ alignSelf: 'flex-end', maxWidth: '100%' }}
+            />
+          </Stack>,
+          panelHost,
+        )}
     </>
   );
 }

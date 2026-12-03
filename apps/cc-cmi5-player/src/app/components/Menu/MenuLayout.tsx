@@ -1,10 +1,15 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useCallback } from 'react';
 import { isGraderFixtureActive } from '../../dev/graderFixtureActivation';
 import { DRAWER_WIDTH } from '../ContentLayout';
 import TabPanel from '../TabPanel';
 import Drawer from '@mui/material/Drawer';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
+import {
+  ImperativePanelGroupHandle,
+  Panel,
+  PanelGroup,
+  PanelResizeHandle,
+} from 'react-resizable-panels';
 import { Box, useTheme } from '@mui/material';
 import { auJsonSel } from '../../redux/auReducer';
 import { activeTabSel } from '../../redux/navigationReducer';
@@ -26,6 +31,7 @@ import {
 import { CustomTheme } from '../../styles/createPalette';
 import LessonToolbar from './LessonToolbar';
 import SkipLink from './SkipLink';
+import './MenuLayout.css';
 import { cmi5Instance } from '../../session/cmi5';
 
 const IndividualGraderFixture = lazy(
@@ -34,8 +40,13 @@ const IndividualGraderFixture = lazy(
 const TeamGraderFixture = lazy(() => import('../../dev/TeamGraderFixture'));
 
 export default function MenuLayout() {
+  const [sidebar, setSidebar] = useState<'navigation' | 'autograders'>(
+    'navigation',
+  );
   const [isMenuDrawerOpen, setIsMenuDrawerOpen] = useState(true);
+  const [panelHost, setPanelHost] = useState<HTMLDivElement | null>(null);
   const [isSplitPanelShown, setIsSplitPanelShown] = useState(false);
+  const panelGroup = useRef<ImperativePanelGroupHandle>(null);
   const currentTheme: CustomTheme = useTheme();
   const dispatch = useDispatch();
   const auJson = useSelector(auJsonSel);
@@ -48,15 +59,20 @@ export default function MenuLayout() {
 
   useCMI5Session();
 
-  const handleDrawerOpen = () => setIsMenuDrawerOpen(true);
+  const handleDrawerOpen = useCallback(() => {
+    setSidebar('navigation');
+    setIsMenuDrawerOpen(true);
+  }, []);
   const handleDrawerClose = () => setIsMenuDrawerOpen(false);
 
   const handleSplitOn = () => {
+    panelGroup.current?.setLayout([45, 55]);
     setIsSplitPanelShown(true);
     if (isMenuDrawerOpen) handleDrawerClose();
   };
 
   const handleSplitOff = () => {
+    panelGroup.current?.setLayout([100, 0]);
     setIsSplitPanelShown(false);
     if (!isMenuDrawerOpen) handleDrawerOpen();
   };
@@ -100,6 +116,15 @@ export default function MenuLayout() {
   const lesson = (
     <>
       <LessonToolbar
+        autograders={{
+          open: isMenuDrawerOpen && sidebar === 'autograders',
+          panelHost,
+          onOpen: () => {
+            setSidebar('autograders');
+            setIsMenuDrawerOpen(true);
+          },
+          onBack: handleDrawerOpen,
+        }}
         isMenuDrawerOpen={isMenuDrawerOpen}
         isSplitPanelShown={isSplitPanelShown}
         onDrawerOpen={handleDrawerOpen}
@@ -120,6 +145,8 @@ export default function MenuLayout() {
     >
       <SkipLink />
       <Drawer
+        className="lesson-sidebar"
+        data-open={isMenuDrawerOpen}
         sx={{
           width: isMenuDrawerOpen ? DRAWER_WIDTH : 0,
           flexShrink: 0,
@@ -130,17 +157,36 @@ export default function MenuLayout() {
             overflow: 'hidden',
           },
         }}
-        variant="persistent"
+        variant="permanent"
         anchor="left"
-        open={isMenuDrawerOpen}
       >
-        <div role="navigation" aria-label="Slides">
+        <div
+          className="lesson-sidebar-view lesson-sidebar-navigation"
+          data-active={sidebar === 'navigation'}
+          {...(!isMenuDrawerOpen || sidebar !== 'navigation'
+            ? { inert: '' }
+            : {})}
+          role="navigation"
+          aria-label="Slides"
+        >
           <TabPanel />
         </div>
+        <div
+          ref={setPanelHost}
+          className="lesson-sidebar-view lesson-sidebar-graders"
+          data-active={sidebar === 'autograders'}
+          {...(!isMenuDrawerOpen || sidebar !== 'autograders'
+            ? { inert: '' }
+            : {})}
+        />
       </Drawer>
 
-      <PanelGroup direction="horizontal">
-        <Panel defaultSize={45} minSize={5}>
+      <PanelGroup
+        ref={panelGroup}
+        direction="horizontal"
+        className="lesson-panels"
+      >
+        <Panel defaultSize={100} minSize={5}>
           <Box
             data-testid="player-slide-content"
             ref={slideRef}
@@ -166,14 +212,17 @@ export default function MenuLayout() {
             )}
           </Box>
         </Panel>
-        {isSplitPanelShown && (
-          <>
-            <PanelResizeHandle
-              style={{ width: 4, backgroundColor: themedDividerColor }}
-            />
-            <Panel />
-          </>
-        )}
+        <PanelResizeHandle
+          className="lesson-split-handle"
+          disabled={!isSplitPanelShown}
+          tabIndex={isSplitPanelShown ? 0 : -1}
+          aria-hidden={!isSplitPanelShown}
+          style={{
+            width: isSplitPanelShown ? 4 : 0,
+            backgroundColor: themedDividerColor,
+          }}
+        />
+        <Panel defaultSize={0} minSize={0} />
       </PanelGroup>
     </ApiProviders>
   );

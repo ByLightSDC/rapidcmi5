@@ -9,11 +9,12 @@ import { alpha, Box, Stack, Switch, Tooltip, useTheme } from '@mui/material';
 import { useDispatch, useSelector } from 'react-redux';
 import { setTheme, themeColor } from '@rapid-cmi5/ui';
 import StudentInfoButton from './StudentInfoButton';
-import AutograderButton from './AutograderButton';
+import AutograderButton, { AutograderButtonProps } from './AutograderButton';
 import BuildInfoButton from './BuildInfoButton';
 import { TOOLTIP_ENTER_DELAY, TOOLTIP_ENTER_NEXT_DELAY } from './shared';
 
 interface LessonToolbarProps {
+  autograders: AutograderButtonProps;
   isMenuDrawerOpen: boolean;
   isSplitPanelShown: boolean;
   onDrawerOpen: () => void;
@@ -23,6 +24,7 @@ interface LessonToolbarProps {
 }
 
 export default function LessonToolbar({
+  autograders,
   isMenuDrawerOpen,
   isSplitPanelShown,
   onDrawerOpen,
@@ -33,6 +35,12 @@ export default function LessonToolbar({
   const dispatch = useDispatch();
   const currentTheme = useSelector(themeColor);
   const { button, palette } = useTheme();
+
+  const drawerLabel = isMenuDrawerOpen
+    ? autograders.open
+      ? 'Collapse Autograders'
+      : 'Collapse Navigation'
+    : 'Open Navigation';
 
   return (
     <Stack
@@ -50,14 +58,12 @@ export default function LessonToolbar({
       }}
     >
       <Tooltip
-        title={isMenuDrawerOpen ? 'Collapse Navigation' : 'Open Navigation'}
+        title={drawerLabel}
         enterDelay={TOOLTIP_ENTER_DELAY}
         enterNextDelay={TOOLTIP_ENTER_NEXT_DELAY}
       >
         <IconButton
-          aria-label={
-            isMenuDrawerOpen ? 'Collapse Navigation' : 'Open Navigation'
-          }
+          aria-label={drawerLabel}
           size="small"
           sx={{ color: button.iconColor }}
           onClick={() => (isMenuDrawerOpen ? onDrawerClose() : onDrawerOpen())}
@@ -99,7 +105,7 @@ export default function LessonToolbar({
           <ReorderIcon color="inherit" />
         </IconButton>
       </Tooltip>
-      <AutograderButton />
+      <AutograderButton {...autograders} />
       <StudentInfoButton color={button.iconColor} />
       <Tooltip
         title={

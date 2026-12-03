@@ -1,0 +1,61 @@
+.lesson-sidebar,
+.lesson-panels {
+  --lesson-layout-motion: 240ms cubic-bezier(0.22, 0.68, 0, 1);
+}
+
+.lesson-sidebar {
+  transition: width var(--lesson-layout-motion);
+}
+
+.lesson-sidebar .MuiDrawer-paper {
+  transition: transform var(--lesson-layout-motion);
+}
+
+.lesson-sidebar[data-open='false'] .MuiDrawer-paper {
+  transform: translateX(-100%);
+}
+
+.lesson-sidebar-view {
+  position: absolute;
+  inset: 0;
+  transition:
+    opacity 140ms ease-out,
+    transform 180ms ease-out;
+}
+
+.lesson-sidebar-view[data-active='false'] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.lesson-sidebar-navigation[data-active='false'] {
+  transform: translateX(-10px);
+}
+
+.lesson-sidebar-graders[data-active='false'] {
+  transform: translateX(10px);
+}
+
+.lesson-panels > [data-panel] {
+  transition: flex-grow var(--lesson-layout-motion);
+}
+
+.lesson-split-handle {
+  transition: width var(--lesson-layout-motion);
+}
+
+/* Direct manipulation should track the pointer or arrow key immediately. */
+.lesson-panels:has(> [data-resize-handle-state='drag']) > [data-panel],
+.lesson-panels:has(> .lesson-split-handle:focus) > [data-panel] {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lesson-sidebar,
+  .lesson-sidebar .MuiDrawer-paper,
+  .lesson-sidebar-view,
+  .lesson-panels > [data-panel],
+  .lesson-split-handle {
+    transition: none;
+  }
+}
