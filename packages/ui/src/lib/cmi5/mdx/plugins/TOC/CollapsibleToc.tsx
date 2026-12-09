@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { MouseEvent, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import {
@@ -13,7 +13,7 @@ import {
   alpha,
   Box,
 } from '@mui/material';
-import TocIcon from '@mui/icons-material/Toc';
+import FormatListBulletedRoundedIcon from '@mui/icons-material/FormatListBulletedRounded';
 import { TableOfContentsEntry } from './TocPlugin';
 import CloseIcon from '@mui/icons-material/Close';
 
@@ -107,6 +107,45 @@ export const TOCComponent = ({
     };
   }, [isExpanded, tocEntries]);
 
+  const scrollToHeading = (
+    event: MouseEvent<HTMLAnchorElement>,
+    id: string,
+  ) => {
+    if (
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    const heading = document.getElementById(id);
+    if (!heading) {
+      return;
+    }
+    event.preventDefault();
+    const reduceMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+    heading.scrollIntoView({
+      behavior: reduceMotion ? 'auto' : 'smooth',
+      block: 'start',
+    });
+    // The heading is tinted in the brand colour for a moment, so the eye finds
+    // it. The tint starts a little late so that it is still strong when the
+    // scroll arrives.
+    if (!reduceMotion) {
+      heading.animate(
+        [
+          { backgroundColor: alpha(theme.palette.primary.main, 0.2) },
+          { backgroundColor: 'transparent' },
+        ],
+        { duration: 1800, delay: 300, easing: 'ease-out' },
+      );
+    }
+  };
+
   /**
    * Listen for toolbar rect changed and set TOC button top
    */
@@ -166,32 +205,33 @@ export const TOCComponent = ({
           }}
           expandIcon={
             isExpanded ? null : (
-              <Tooltip title="Table of Contents: Click to expand, then click on a heading to jump to its location in the slide.">
+              <Tooltip title="On this page">
                 <span>
                   <Box
                     aria-hidden="true"
                     sx={{
-                      backgroundColor: 'primary.main',
                       display: 'flex',
                       justifyContent: 'center',
                       alignItems: 'center',
-                      padding: '2px',
-                      borderRadius: 8,
-                      '&:hover': {
-                        bgcolor: alpha(theme.palette.primary.main, 0.3),
-                      },
-                      fontSize: '24px',
                       width: '32px',
                       height: '32px',
+                      boxSizing: 'border-box',
+                      backgroundColor: 'background.paper',
+                      border: '1px solid',
+                      borderColor: 'divider',
+                      borderRadius: '8px',
+                      color: 'text.secondary',
+                      fontSize: '20px',
+                      transition:
+                        'color 150ms ease, background-color 150ms ease, border-color 150ms ease',
+                      '&:hover': {
+                        color: 'primary.main',
+                        borderColor: 'primary.main',
+                        backgroundColor: 'action.hover',
+                      },
                     }}
                   >
-                    <TocIcon
-                      color="action"
-                      fontSize="inherit"
-                      sx={{
-                        color: 'white',
-                      }}
-                    />
+                    <FormatListBulletedRoundedIcon fontSize="inherit" />
                   </Box>
                 </span>
               </Tooltip>
@@ -272,6 +312,7 @@ export const TOCComponent = ({
                 >
                   <a
                     href={`${basePath}#${id}`}
+                    onClick={(event) => scrollToHeading(event, id)}
                     style={{
                       // The page title is the top level; each level below it is
                       // indented and the top level is slightly heavier.

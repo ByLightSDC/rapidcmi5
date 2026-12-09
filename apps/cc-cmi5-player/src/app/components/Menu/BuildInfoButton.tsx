@@ -70,7 +70,7 @@ export default function BuildInfoButton({ color }: { color?: string }) {
               minWidth: 320,
               maxWidth: 480,
               backgroundColor: (theme) => `${theme.palette.background.default}`,
-              borderRadius: 2,
+              borderRadius: '12px',
               border: '1px solid',
               borderColor: 'divider',
             },
@@ -80,7 +80,7 @@ export default function BuildInfoButton({ color }: { color?: string }) {
         <Stack direction="row" sx={{ px: 2.5, pt: 2, pb: 1.5 }}>
           <img
             alt="RapidCMI5"
-            style={{ display: 'block', height: '28px' }}
+            style={{ display: 'block', height: '32px' }}
             src={theme.palette.mode === 'dark' ? WORDMARK_DARK : WORDMARK_LIGHT}
           />
         </Stack>

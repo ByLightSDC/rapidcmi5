@@ -179,30 +179,6 @@
   scroll-margin-top: 64px;
 }
 
-/* The heading that was just jumped to is tinted for a moment, so the eye finds it. */
-.mdxeditor-root-contenteditable h1:target,
-.mdxeditor-root-contenteditable h2:target,
-.mdxeditor-root-contenteditable h3:target {
-  animation: rc5-heading-arrived 1.8s ease-out;
-}
-
-@keyframes rc5-heading-arrived {
-  from {
-    background-color: rgba(111, 150, 255, 0.3);
-  }
-  to {
-    background-color: transparent;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mdxeditor-root-contenteditable h1:target,
-  .mdxeditor-root-contenteditable h2:target,
-  .mdxeditor-root-contenteditable h3:target {
-    animation: none;
-  }
-}
-
 .mdxeditor-root-contenteditable h3 {
   font-size: 20px;
   margin-top: 28px;
