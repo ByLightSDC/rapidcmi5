@@ -1,11 +1,16 @@
 /* eslint-disable @typescript-eslint/no-empty-function */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+import { httpStatus } from '../../../utils/httpStatus';
 import React, { createContext, useRef, useState } from 'react';
 import { ReactFlowInstance } from 'reactflow';
 import { ConsoleWindowManager } from './ConsoleWindowManager';
 import ConsolePopup from './ConsolePopup';
 import { DeployedRangeConsoleStatusEnum } from '@rangeos-nx/frontend/clients/devops-api';
+
+export const ScenarioActivityIdContext = createContext<string | undefined>(
+  undefined,
+);
 
 interface iConsoleContext {
   addConsoleWindow: (
@@ -15,6 +20,9 @@ interface iConsoleContext {
     title: string,
     resizeMethod: string | null | undefined,
     protocol: string | null,
+    overrideRangeId?: string,
+    overrideScenarioId?: string,
+    activityId?: string,
   ) => Promise<any>;
   removeConsoleWindow: (winNumber: number) => void;
   currentZIndex: number;
@@ -93,6 +101,7 @@ interface tProviderProps {
     eventType: 'console_open' | 'copy_paste_change',
     scenarioId?: string,
     metadata?: Record<string, any>,
+    activityId?: string,
   ) => Promise<void>;
 }
 
@@ -125,6 +134,7 @@ export function ConsoleProvider(props: tProviderProps) {
     protocol: string | null,
     overrideRangeId?: string,
     overrideScenarioId?: string,
+    activityId?: string,
   ) => {
     // don't add the window if it is already open, but center it in the browser
     if (ConsoleWindowManager.isWindowAlreadyOpen(connectionId)) {
@@ -133,11 +143,12 @@ export function ConsoleProvider(props: tProviderProps) {
     }
 
     // Send scenario event when console opens
-    await sendScenarioEvent('console_open', {
-      connectionId,
-      connectionType,
-      title,
-    });
+    await sendScenarioEvent(
+      'console_open',
+      { connectionId, connectionType, title },
+      overrideScenarioId || scenarioId,
+      activityId,
+    );
 
     const theConsoles: JSX.Element[] = [...consoleWindows];
 
@@ -257,12 +268,16 @@ export function ConsoleProvider(props: tProviderProps) {
   const sendScenarioEvent = async (
     eventType: 'console_open' | 'copy_paste_change',
     metadata?: Record<string, any>,
+    deployedId = scenarioId,
+    activityId?: string,
   ) => {
     if (onScenarioEvent) {
       try {
-        await onScenarioEvent(eventType, scenarioId, metadata);
+        await onScenarioEvent(eventType, deployedId, metadata, activityId);
       } catch (error) {
-        console.warn('Failed to send scenario event:', error);
+        console.warn('Failed to send scenario event', {
+          status: httpStatus(error),
+        });
       }
     }
   };

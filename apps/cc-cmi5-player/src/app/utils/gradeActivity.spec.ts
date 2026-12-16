@@ -2,6 +2,8 @@ jest.mock('./ActivityStatusHelpers', () => ({
   updateActivityStatus: jest.fn(),
 }));
 
+jest.mock('./Cmi5Helpers', () => ({ nextQuizAttempt: jest.fn() }));
+
 jest.mock('./LmsStatementManager', () => ({
   sendActivityCompletedVerb: jest.fn(),
   sendActivityPassedVerb: jest.fn(),
@@ -19,6 +21,7 @@ jest.mock('../debug', () => ({
 import { SlideActivityType } from '@rapid-cmi5/cmi5-build-common';
 import { logger } from '../debug';
 import { updateActivityStatus } from './ActivityStatusHelpers';
+import { nextQuizAttempt } from './Cmi5Helpers';
 import { createSlideActivityScore, gradeActivity } from './gradeActivity';
 import {
   sendActivityCompletedVerb,
@@ -102,6 +105,40 @@ describe('score helpers', () => {
 });
 
 describe('gradeActivity', () => {
+  it.each([80, 20])(
+    'numbers quiz outcomes after dispatching the grade with score %s',
+    async (raw) => {
+      const counter = jest.mocked(nextQuizAttempt);
+      counter.mockResolvedValueOnce(3);
+      const metadata = {
+        originalData: { allAnswers: [] },
+        calculatedScore: { raw },
+      };
+      const result = await grade(
+        SlideActivityType.QUIZ,
+        'completed-and-passed',
+        createSlideActivityScore(raw),
+        70,
+        metadata,
+      );
+      expect(mockUpdateActivityStatus.mock.invocationCallOrder[0]).toBeLessThan(
+        counter.mock.invocationCallOrder[0],
+      );
+      expect(result.attempt).toBe(3);
+      expect(mockSendCompleted).toHaveBeenCalledWith(
+        'activity-1',
+        'quiz',
+        { ...metadata, attempt: 3 },
+      );
+      expect(raw >= 70 ? mockSendPassed : mockSendFailed).toHaveBeenCalledWith(
+        'activity-1',
+        'quiz',
+        raw,
+        { ...metadata, attempt: 3 },
+      );
+    },
+  );
+
   it('persists the calculated pass result before sending statements', async () => {
     const result = await grade();
 
@@ -144,6 +181,21 @@ describe('gradeActivity', () => {
     );
   });
 
+  it('credits a completed Code Runner submission while reporting its failed score', async () => {
+    const result = await grade(
+      SlideActivityType.CODE_RUNNER,
+      'completed',
+      createSlideActivityScore(0),
+    );
+    expect(result.passed).toBe(false);
+    expect(mockUpdateActivityStatus).toHaveBeenCalledWith(
+      expect.objectContaining({ meetsCriteria: true }),
+      false,
+    );
+    expect(mockSendCompleted).toHaveBeenCalledTimes(1);
+    expect(mockSendFailed).toHaveBeenCalledTimes(1);
+  });
+
   it('marks an unscored activity as failed', async () => {
     const result = await gradeActivity(
       'activity-1',
@@ -172,6 +224,8 @@ describe('gradeActivity', () => {
         SlideActivityType.QUIZ,
         completionRequired,
         createSlideActivityScore(0),
+        70,
+        { attempt: 2 },
       );
 
       expect(result.passed).toBe(false);
@@ -180,6 +234,9 @@ describe('gradeActivity', () => {
         false,
       );
       expect(mockSendCompleted).toHaveBeenCalledTimes(1);
+      expect(mockSendCompleted).toHaveBeenCalledWith('activity-1', 'quiz', {
+        attempt: 2,
+      });
       expect(mockSendPassed).not.toHaveBeenCalled();
       expect(mockSendFailed).not.toHaveBeenCalled();
     },
@@ -250,6 +307,26 @@ describe('gradeActivity', () => {
     expect(metadata).toEqual({ source: 'test' });
   });
 
+  it('uses the team outcome ID for both verbs while retaining the progress ID', async () => {
+    await gradeActivity(
+      'activity-1',
+      2,
+      'slide-1',
+      SlideActivityType.CONSOLES,
+      score,
+      70,
+      {},
+      progress(),
+      'lab/?#%2F',
+    );
+
+    expect(mockUpdateActivityStatus.mock.calls[0][0].activityId).toBe(
+      'activity-1',
+    );
+    expect(mockSendCompleted.mock.calls[0][0]).toBe('lab/?#%2F');
+    expect(mockSendPassed.mock.calls[0][0]).toBe('lab/?#%2F');
+  });
+
   it('warns and applies the default policy when course progress is absent', async () => {
     await gradeActivity(
       'activity-1',
@@ -275,7 +352,7 @@ describe('gradeActivity', () => {
     expect(mockSendFailed).not.toHaveBeenCalled();
     expect(mockLogger.error).toHaveBeenCalledWith(
       'Error in gradeActivity',
-      error,
+      { status: undefined },
       'lms',
     );
   });

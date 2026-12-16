@@ -10,6 +10,7 @@ import {
   setRangeDataAttempts,
 } from '../../redux/auReducer';
 import { ScenarioUpdatesContext } from './ScenarioUpdatesContext';
+import { ScenarioActivityIdContext } from './console/ConsoleContext';
 import ScenarioAccessAlert from './ScenarioAccessAlert';
 
 /* MUI */
@@ -155,6 +156,7 @@ function ScenarioConsoles({
     labProgress,
     autoGraders,
     markCompleted,
+    activityId,
     agsLoaded,
     agsError,
     retryAutoGraders,
@@ -205,7 +207,9 @@ function ScenarioConsoles({
             scenarioId={scenarioId}
             onUpdate={(results: AutoGraderEvent[]) => {
               results.forEach(({ result, autoGrader }) => {
-                if (result.success == true) markCompleted(autoGrader.uuid);
+                if (result.success == true) {
+                  markCompleted(autoGrader.uuid, autoGrader.name);
+                }
               });
             }}
           />
@@ -285,14 +289,14 @@ function ScenarioConsoles({
               </Alert>
             )}
             {currentTab === 0 && (
-              <>
+              <ScenarioActivityIdContext.Provider value={activityId}>
                 <RangeResources />
                 <RangeResources
                   queryKey={queryKeyRangeResourceContainers}
                   title="Containers"
                   topic={Topic.ResourceContainer}
                 />
-              </>
+              </ScenarioActivityIdContext.Provider>
             )}
             {currentTab === 1 && autoGraders.length > 0 && (
               <ScenarioProgress

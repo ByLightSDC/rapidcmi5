@@ -144,11 +144,17 @@ function AuManager() {
   const handleSetActivityCache = (
     atype: RC5ActivityTypeEnum,
     state?: ActivityCacheSetState,
+    checkpointName?: string,
+    activityId?: string,
   ) => {
     if (atype === RC5ActivityTypeEnum.quiz) {
       handleSetQuizProgress(state as QuizState);
     } else if (atype === RC5ActivityTypeEnum.scenario) {
-      handleSetSetAuoGraderProgress(state as string);
+      handleSetSetAuoGraderProgress(
+        state as string,
+        checkpointName,
+        activityId,
+      );
     } else if (atype === RC5ActivityTypeEnum.ctf) {
       handleSetCTFProgress(state as CTFState);
     } else if (atype === RC5ActivityTypeEnum.codeRunner) {

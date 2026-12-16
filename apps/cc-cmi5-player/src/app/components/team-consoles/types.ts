@@ -9,7 +9,6 @@ export type ScenarioResources = {
   deployedScenarioId?: string;
   initialized: { [topic: string]: boolean };
   rangeId: string;
-  activityId: string;
   scenarioId: string;
   scenarioName: string;
   updates: { [key: string]: any };

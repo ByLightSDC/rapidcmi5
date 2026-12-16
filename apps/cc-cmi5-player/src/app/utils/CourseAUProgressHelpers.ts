@@ -1,3 +1,4 @@
+import { httpStatus } from './httpStatus';
 import {
   CourseAU,
   getValidDirectiveMap,
@@ -38,11 +39,24 @@ const moveOnCriteriaMap: Record<string, CourseStructure['moveOn']> = {
 };
 
 function createSlideIdentifiers(auJson: CourseAU): SlideIdentifier[] {
-  return (auJson.slides ?? []).map((slide, slideIndex) => ({
-    slideIndex,
-    slideGuid: slide.filepath || `slide-${slideIndex}`,
-    slideTitle: slide.slideTitle || `Slide ${slideIndex + 1}`,
-  }));
+  const slides = auJson.slides ?? [];
+  const paths = slides.map((slide, i) => slide.filepath || `slide-${i}`);
+  const reserved = new Set(paths);
+  const occurrences = new Map<string, number>();
+  return slides.map((slide, slideIndex) => {
+    // Keep the saved key for the first occurrence and avoid collisions with authored paths.
+    const path = paths[slideIndex];
+    let occurrence = (occurrences.get(path) ?? 0) + 1;
+    while (occurrence > 1 && reserved.has(`${path}#${occurrence}`)) {
+      occurrence++;
+    }
+    occurrences.set(path, occurrence);
+    return {
+      slideIndex,
+      slideGuid: occurrence === 1 ? path : `${path}#${occurrence}`,
+      slideTitle: slide.slideTitle || `Slide ${slideIndex + 1}`,
+    };
+  });
 }
 
 function createMetadata(
@@ -113,10 +127,11 @@ function parseActivityMetadata(slideContent: string): ActivityMetadataMap {
 
 function createSlideActivities(
   auJson: CourseAU,
+  slides: SlideIdentifier[],
 ): CourseAUProgress['slideActivitiesMeta'] {
   return Object.fromEntries(
-    (auJson.slides ?? []).map((slide, slideIndex) => {
-      const slideGuid = slide.filepath || `slide-${slideIndex}`;
+    slides.map(({ slideGuid, slideIndex }) => {
+      const slide = auJson.slides[slideIndex];
       const activities =
         typeof slide.content === 'string'
           ? parseActivityMetadata(slide.content)
@@ -169,23 +184,34 @@ function createActivityStatuses(
   return statuses;
 }
 
-function isGradableActivity(activity: SlideActivityMetadata): boolean {
-  if (
-    activity.type === SlideActivityType.CODE_RUNNER ||
-    activity.type === SlideActivityType.SCENARIO ||
-    activity.type === SlideActivityType.CONSOLES
-  ) {
-    return true;
-  }
+function countProgressSteps(
+  slides: SlideIdentifier[],
+  slideActivitiesMeta: CourseAUProgress['slideActivitiesMeta'],
+  progress?: CourseAUProgress['progress'],
+) {
+  let total = slides.length;
+  let done = 0;
+  for (const { slideGuid } of slides) {
+    if (progress?.slideStatus[slideGuid]?.passed) done++;
 
-  const isQuiz =
-    activity.type === SlideActivityType.QUIZ ||
-    activity.type === SlideActivityType.CTF;
-  return (
-    isQuiz &&
-    (activity.completionRequired === 'attempted' ||
-      activity.completionRequired === 'passed')
-  );
+    const activities = slideActivitiesMeta[slideGuid] || {};
+    for (const [activityId, metadata] of Object.entries(activities)) {
+      if (metadata.completionRequired === 'not-applicable') continue;
+      total++;
+      if (!progress) continue;
+      const status = getActivityStatus(
+        progress.activityStatus,
+        slideGuid,
+        activityId,
+      );
+      // Older grades can record a failed submission as missing completion credit.
+      const credited = metadata.completionRequired === 'completed'
+        ? status?.completed
+        : status?.meetsCriteria;
+      if (credited) done++;
+    }
+  }
+  return { total, done };
 }
 
 function getMoveOn(auJson: CourseAU): CourseStructure['moveOn'] {
@@ -198,10 +224,7 @@ export function initializeCourseAUProgress(
   init: CourseAUProgressInit,
 ): CourseAUProgress {
   const slides = createSlideIdentifiers(init.auJson);
-  const slideActivitiesMeta = createSlideActivities(init.auJson);
-  const totalGradableActivities = Object.values(slideActivitiesMeta)
-    .flatMap(Object.values)
-    .filter(isGradableActivity).length;
+  const slideActivitiesMeta = createSlideActivities(init.auJson, slides);
 
   return {
     courseStructure: {
@@ -216,7 +239,7 @@ export function initializeCourseAUProgress(
       auProgress: init.auProgress || 0,
       auCompleted: false,
       auPassed: false,
-      totalProgressSteps: slides.length + totalGradableActivities,
+      totalProgressSteps: countProgressSteps(slides, slideActivitiesMeta).total,
       slideStatus: createSlideStatuses(slides),
       activityStatus: createActivityStatuses(slides, slideActivitiesMeta),
     },
@@ -227,32 +250,32 @@ export function initializeCourseAUProgress(
 
 export function calculateProgressPercentage(
   courseAUProgress: CourseAUProgress,
+  sessionProgress = 0,
 ): number {
-  const { courseStructure, progress } = courseAUProgress;
-  const passedSlides = Object.values(progress.slideStatus).filter(
-    ({ passed }) => passed,
-  ).length;
-  const completedActivities = Object.values(progress.activityStatus).filter(
-    ({ meetsCriteria }) => meetsCriteria,
-  ).length;
+  const { courseStructure, slideActivitiesMeta, progress } = courseAUProgress;
+  // Saved totals can omit required activities from the current unit.
+  const { total, done } = countProgressSteps(
+    courseStructure.slides,
+    slideActivitiesMeta,
+    progress,
+  );
+  if (!total) return 0;
+  if (done === total || sessionProgress === 100) return 100;
 
-  const percentage = progress.totalProgressSteps
-    ? ((passedSlides + completedActivities) / progress.totalProgressSteps) * 100
-    : courseStructure.totalSlides
-      ? (passedSlides / courseStructure.totalSlides) * 100
-      : 0;
-
-  return Math.min(Math.round(percentage), 100);
+  return Math.min(99, Math.max(Math.round((done / total) * 100), sessionProgress));
 }
 
 function getAllSlidesStatus(courseAUProgress: CourseAUProgress): {
   allCompleted: boolean;
   allPassed: boolean;
 } {
-  const statuses = Object.values(courseAUProgress.progress.slideStatus);
+  const { slides } = courseAUProgress.courseStructure;
+  const { slideStatus } = courseAUProgress.progress;
   return {
-    allCompleted: statuses.every(({ completed }) => completed),
-    allPassed: statuses.every(({ passed }) => passed),
+    allCompleted: slides.every(
+      ({ slideGuid }) => slideStatus[slideGuid]?.completed,
+    ),
+    allPassed: slides.every(({ slideGuid }) => slideStatus[slideGuid]?.passed),
   };
 }
 
@@ -481,7 +504,11 @@ export async function saveCourseAUProgressToLRS(
       },
     });
   } catch (error) {
-    logger.error('Error saving CourseAUProgress to LRS', error, 'lms');
+    logger.error(
+      'Error saving CourseAUProgress to LRS',
+      { status: httpStatus(error) },
+      'lms',
+    );
     throw error;
   }
 }
@@ -509,11 +536,8 @@ export async function getCourseAUProgressFromLRS(
     return state?.data ? (state.data as CourseAUProgress) : null;
   } catch (error) {
     logger.warn(
-      'No existing CourseAUProgress found in LRS',
-      {
-        activityId,
-        error: error instanceof Error ? error.message : String(error),
-      },
+      'Could not read CourseAUProgress from LRS',
+      { status: httpStatus(error) },
       'lms',
     );
     return null;
@@ -524,8 +548,6 @@ const slidePassingInFlight = new Set<string>();
 
 async function persistSlideProgress(
   courseAUProgress: CourseAUProgress,
-  slideGuid: string,
-  slideIndex: number,
 ): Promise<void> {
   try {
     courseAUProgress.lastUpdated = new Date().toISOString();
@@ -533,7 +555,7 @@ async function persistSlideProgress(
   } catch (error) {
     logger.error(
       'Error saving CourseAUProgress to LRS after slide update',
-      { error, slideGuid, slideIndex },
+      { status: httpStatus(error) },
       'lms',
     );
   }
@@ -576,15 +598,19 @@ export async function updateSlideStatus(
 
     if (shouldComplete) {
       sendSlideCompletedVerb(slideIndex).catch((error) => {
-        logger.error('Error sending slideCompleted verb', error, 'lms');
+        logger.error(
+          'Error sending slideCompleted verb',
+          { status: httpStatus(error) },
+          'lms',
+        );
       });
-      await persistSlideProgress(courseAUProgress, slideGuid, slideIndex);
+      await persistSlideProgress(courseAUProgress);
     }
 
     if (shouldPass) {
       await sendSlidePassingVerb(slideIndex);
       if (!shouldComplete) {
-        await persistSlideProgress(courseAUProgress, slideGuid, slideIndex);
+        await persistSlideProgress(courseAUProgress);
       }
     }
   } finally {

@@ -1,3 +1,4 @@
+import { httpStatus } from './httpStatus';
 import type {
   ActivityCompletionPayload,
   ActivityType,
@@ -8,6 +9,7 @@ import { SlideActivityType } from '@rapid-cmi5/cmi5-build-common';
 import { logger } from '../debug';
 import type { CourseAUProgress } from '../types/CourseAUProgress';
 import { updateActivityStatus } from './ActivityStatusHelpers';
+import { nextQuizAttempt } from './Cmi5Helpers';
 import { doesScorePass } from './ScoreUtils';
 import {
   sendActivityCompletedVerb,
@@ -27,6 +29,7 @@ export type GradeActivityResult = {
   completed: boolean;
   passed: boolean;
   score?: SlideActivityScore;
+  attempt?: number;
 };
 
 /**
@@ -64,7 +67,7 @@ function getCompletionPolicy(
     activityType !== SlideActivityType.CTF
   ) {
     return {
-      meetsCriteria: passed,
+      meetsCriteria: completionRequired === 'completed' || passed,
       sendCompletedVerb: true,
       sendGradingVerb: true,
     };
@@ -106,7 +109,12 @@ function sendCompletedStatement(
   metadata: Record<string, unknown>,
 ): void {
   void sendActivityCompletedVerb(activityId, activityType, metadata).catch(
-    (error) => logger.error('error sending activityCompleted verb ', error),
+    (error) =>
+      logger.error(
+        'Error sending activityCompleted verb',
+        { status: httpStatus(error) },
+        'lms',
+      ),
   );
 }
 
@@ -137,6 +145,7 @@ export async function gradeActivity(
   passingScore?: number,
   metadata?: Record<string, unknown>,
   courseAUProgress?: CourseProgressForGrading,
+  outcomeId = activityId,
 ): Promise<GradeActivityResult> {
   logger.info(
     'Grading activity - START',
@@ -186,19 +195,24 @@ export async function gradeActivity(
 
     await updateActivityStatus(completionPayload, passed);
 
+    const attempt =
+      activityType === SlideActivityType.QUIZ
+        ? await nextQuizAttempt(activityId)
+        : undefined;
     const ksats = activityMetadata?.ksats ?? [];
     const statementMetadata: Record<string, unknown> = {
       ...metadata,
+      ...(attempt !== undefined && { attempt }),
       ...(ksats.length > 0 && { skills: ksats }),
     };
 
     if (policy.sendCompletedVerb) {
-      sendCompletedStatement(activityId, activityType, statementMetadata);
+      sendCompletedStatement(outcomeId, activityType, statementMetadata);
     }
 
     if (policy.sendGradingVerb) {
       await sendGradingStatement(
-        activityId,
+        outcomeId,
         activityType,
         passed,
         score,
@@ -212,9 +226,13 @@ export async function gradeActivity(
       'lms',
     );
 
-    return { completed: true, passed, score };
+    return { completed: true, passed, score, attempt };
   } catch (error) {
-    logger.error('Error in gradeActivity', error, 'lms');
+    logger.error(
+      'Error in gradeActivity',
+      { status: httpStatus(error) },
+      'lms',
+    );
     throw error;
   }
 }

@@ -1,3 +1,4 @@
+import { httpStatus } from '../utils/httpStatus';
 import { useState } from 'react';
 import { Box, Button, CircularProgress, Typography } from '@mui/material';
 import ExitToAppIcon from '@mui/icons-material/ExitToApp';
@@ -39,7 +40,11 @@ export default function ExitSlide() {
       await sendTerminatedVerb();
       logger.info('Terminated verb sent successfully', undefined, 'lms');
     } catch (error) {
-      logger.error('Error sending terminated verb', error, 'lms');
+      logger.error(
+        'Error sending terminated verb',
+        { status: httpStatus(error) },
+        'lms',
+      );
       // Don't block the exit even if the LRS call fails
     }
 

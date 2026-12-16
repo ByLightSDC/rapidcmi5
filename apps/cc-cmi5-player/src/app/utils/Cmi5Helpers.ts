@@ -4,7 +4,7 @@ import type { InteractionComponent, LanguageMap } from '@xapi/xapi';
 import { v4 as uuidv4 } from 'uuid';
 
 import {
-  CTFResponse,
+  gradeQuestion,
   QuestionGrading,
   QuestionResponse,
   RC5ActivityTypeEnum,
@@ -31,6 +31,7 @@ import {
   stateViewedSlides,
 } from '../types/SlideState';
 import type { State } from '../types/SlideState';
+import { httpStatus } from './httpStatus';
 import { checkForDevMode } from './DevMode';
 import { sendActivityCompletedVerb } from './LmsStatementManager';
 
@@ -91,57 +92,16 @@ function getInteractionData(
   };
 }
 
-function isAnswerCorrect(
+function answerSuccess(
   question: ActivityQuestion,
-  studentAnswer: AnswerType | undefined,
-): boolean {
-  if (studentAnswer === null || studentAnswer === undefined) return false;
-
-  const options = question.typeAttributes.options ?? [];
-
-  switch (question.type) {
-    case QuestionResponse.MultipleChoice: {
-      const selectedIndex = Number(studentAnswer);
-      return (
-        Number.isInteger(selectedIndex) &&
-        options[selectedIndex]?.correct === true
-      );
-    }
-    case QuestionResponse.SelectAll: {
-      if (!Array.isArray(studentAnswer)) return false;
-
-      const selected = new Set(studentAnswer.map(Number));
-      const correct = new Set(
-        options.flatMap((option, index) => (option.correct ? [index] : [])),
-      );
-
-      return (
-        selected.size === correct.size &&
-        [...selected].every((index) => correct.has(index))
-      );
-    }
-    case QuestionResponse.TrueFalse:
-      return (
-        String(studentAnswer).trim().toLowerCase() ===
-        String(question.typeAttributes.correctAnswer).trim().toLowerCase()
-      );
-    case QuestionResponse.Number: {
-      const answer = Number(studentAnswer);
-      const correctAnswer = Number(question.typeAttributes.correctAnswer);
-      return (
-        Number.isFinite(answer) &&
-        Number.isFinite(correctAnswer) &&
-        answer === correctAnswer
-      );
-    }
-    case QuestionResponse.FreeResponse:
-    case CTFResponse.FreeResponse:
-      return (
-        String(studentAnswer) === String(question.typeAttributes.correctAnswer)
-      );
-    default:
-      return false;
+  answer: AnswerType | undefined,
+  activityType: SlideActivityType,
+): boolean | undefined {
+  if (!isGradedQuestion(question)) return undefined;
+  if (activityType === SlideActivityType.CTF) {
+    return answer === question.typeAttributes.correctAnswer;
   }
+  return gradeQuestion(question as QuizQuestion, answer);
 }
 
 function isGradedQuestion(question: ActivityQuestion): boolean {
@@ -151,6 +111,7 @@ function isGradedQuestion(question: ActivityQuestion): boolean {
 export function calculateQuizScore(
   activityContent: unknown,
   scoreData: unknown,
+  activityType = SlideActivityType.QUIZ,
 ): SlideActivityScore {
   const data = getInteractionData(activityContent, scoreData);
   if (!data) return { raw: 0, min: 0, max: 100 };
@@ -163,8 +124,7 @@ export function calculateQuizScore(
 
     const correctAnswers = data.content.questions.reduce(
       (total, question, index) =>
-        isGradedQuestion(question) &&
-        isAnswerCorrect(question, data.score.allAnswers[index])
+        answerSuccess(question, data.score.allAnswers[index], activityType)
           ? total + 1
           : total,
       0,
@@ -223,10 +183,153 @@ function questionLanguageMap(question: ActivityQuestion): LanguageMap {
   return { 'en-US': question.question };
 }
 
+export async function nextQuizAttempt(
+  quizId: string,
+): Promise<number | undefined> {
+  if (checkForDevMode()) return undefined;
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      resolve(undefined);
+    }, 4000);
+  });
+  try {
+    return await Promise.race([
+      persistQuizAttempt(quizId, controller.signal),
+      timeout,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function persistQuizAttempt(
+  quizId: string,
+  signal: AbortSignal,
+): Promise<number | undefined> {
+  const xapi = cmi5Instance.xapi;
+  if (!xapi) return undefined;
+  const { actor, activityId, registration } =
+    cmi5Instance.getLaunchParameters();
+  const stateParams = {
+    agent: actor,
+    activityId,
+    registration,
+    stateId: `rangeos.quiz.attempt/${encodeURIComponent(quizId)}`,
+  };
+  const maxRetries = 2;
+  let unconfirmedAttempt: number | undefined;
+  for (let retry = 0; !signal.aborted; retry++) {
+    let attempt = 1;
+    let etag: string | undefined = '*';
+    try {
+      const response = await (xapi.getState(stateParams) as AxiosPromise<{
+        attempt: number;
+      }>);
+      const previous = response.data?.attempt;
+      if (!Number.isSafeInteger(previous) || previous < 0) {
+        logger.error(
+          'Invalid quiz attempt state',
+          { status: response.status },
+          'lms',
+        );
+        return undefined;
+      }
+      // A lost response allows one confirmation read and no further writes.
+      if (unconfirmedAttempt !== undefined) {
+        return previous === unconfirmedAttempt ? previous : undefined;
+      }
+      const currentTag = response.headers?.etag;
+      attempt = previous + 1;
+      etag =
+        typeof currentTag === 'string' && currentTag && currentTag !== '*'
+          ? currentTag
+          : undefined;
+    } catch (error) {
+      const status = httpStatus(error);
+      if (status !== 404) {
+        logger.error('Could not read quiz attempt', { status }, 'lms');
+        return undefined;
+      }
+    }
+
+    if (signal.aborted || unconfirmedAttempt !== undefined) return undefined;
+    try {
+      await xapi.createState({
+        ...stateParams,
+        state: { attempt },
+        ...(etag !== undefined
+          ? { etag, matchHeader: etag === '*' ? 'If-None-Match' : 'If-Match' }
+          : {}),
+      });
+      return attempt;
+    } catch (error) {
+      const status = httpStatus(error);
+      if (
+        etag !== undefined &&
+        (status === 412 || status === 409) &&
+        retry < maxRetries
+      ) {
+        continue;
+      }
+      if (status === undefined) {
+        unconfirmedAttempt = attempt;
+        continue;
+      }
+      logger.error('Could not persist quiz attempt', { status }, 'lms');
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+function interactionClient(
+  activityType: SlideActivityType,
+  attempt?: number,
+): typeof cmi5Instance {
+  const isCtf = activityType === SlideActivityType.CTF;
+  if (!isCtf && attempt === undefined) return cmi5Instance;
+  // Scope the send override to this batch so concurrent statements keep their own results.
+  const client = Object.create(cmi5Instance) as typeof cmi5Instance;
+  client.sendXapiStatement = (
+    statement: Parameters<typeof cmi5Instance.sendXapiStatement>[0],
+  ) => {
+    if (isCtf) {
+      const { object } = statement;
+      if (object.objectType === 'Activity') {
+        const id = object.id.replace(
+          /\/test\/([^/]*\/question\/[^/]*)$/,
+          '/ctf/$1',
+        );
+        return cmi5Instance.sendXapiStatement({
+          ...statement,
+          object: { ...object, id },
+        });
+      }
+      return cmi5Instance.sendXapiStatement(statement);
+    }
+    return cmi5Instance.sendXapiStatement({
+      ...statement,
+      result: {
+        ...statement.result,
+        extensions: {
+          ...statement.result?.extensions,
+          'https://rangeos/extensions/answered/attempt': attempt,
+        },
+      },
+    });
+  };
+  return client;
+}
+
 async function sendChoiceInteraction(
   question: QuizQuestion,
   answer: AnswerType | undefined,
   testId: string,
+  success: boolean | undefined,
+  client: typeof cmi5Instance,
 ): Promise<void> {
   if (
     question.type !== QuestionResponse.TrueFalse &&
@@ -241,15 +344,15 @@ async function sendChoiceInteraction(
   }
 
   const language = questionLanguageMap(question);
-  await cmi5Instance.interactionChoice(
+  await client.interactionChoice(
     testId,
-    question.cmi5QuestionId,
+    encodeURIComponent(question.cmi5QuestionId),
     choiceAnswerIds(question, answer),
     correctChoiceIds(question),
     interactionChoices(question),
     language,
     language,
-    isAnswerCorrect(question, answer),
+    success,
   );
 }
 
@@ -257,65 +360,113 @@ async function sendFillInInteraction(
   question: ActivityQuestion,
   answer: AnswerType | undefined,
   testId: string,
+  success: boolean | undefined,
+  client: typeof cmi5Instance,
 ): Promise<void> {
   const language = questionLanguageMap(question);
-  await cmi5Instance.interactionFillIn(
+  await client.interactionFillIn(
     testId,
-    question.cmi5QuestionId,
+    encodeURIComponent(question.cmi5QuestionId),
     [answer === null || answer === undefined ? '' : String(answer)],
     [String(question.typeAttributes.correctAnswer)],
     language,
     language,
-    isAnswerCorrect(question, answer),
+    success,
   );
 }
 
-function sendQuestionInteraction(
+async function sendQuestionInteraction(
   question: ActivityQuestion,
   answer: AnswerType | undefined,
   testId: string,
+  activityType: SlideActivityType,
+  client: typeof cmi5Instance,
 ): Promise<void> {
+  const success = answerSuccess(question, answer, activityType);
   switch (question.type) {
     case QuestionResponse.MultipleChoice:
     case QuestionResponse.SelectAll:
     case QuestionResponse.TrueFalse:
-      return sendChoiceInteraction(question as QuizQuestion, answer, testId);
+      return sendChoiceInteraction(
+        question as QuizQuestion,
+        answer,
+        testId,
+        success,
+        client,
+      );
     case QuestionResponse.FreeResponse:
     case QuestionResponse.Number:
-    case CTFResponse.FreeResponse:
-      return sendFillInInteraction(question, answer, testId);
+      return sendFillInInteraction(question, answer, testId, success, client);
+    case QuestionResponse.Matching: {
+      const pairs = question.typeAttributes.matching ?? [];
+      const responses = [...new Set(pairs.map((pair) => pair.response))];
+      const selected: Record<string, string> = {};
+      const correct: Record<string, string> = {};
+      const source = pairs.map(({ option, response }, index) => {
+        const id = `s-${index}`;
+        correct[id] = `t-${responses.indexOf(response)}`;
+        const value = Array.isArray(answer) ? answer[index] : undefined;
+        const choice =
+          typeof value === 'string' ? responses.indexOf(value) : -1;
+        if (choice >= 0) selected[id] = `t-${choice}`;
+        return { id, description: { 'en-US': option } };
+      });
+      const target = responses.map((response, index) => ({
+        id: `t-${index}`,
+        description: { 'en-US': response },
+      }));
+      const language = questionLanguageMap(question);
+      await client.interactionMatching(
+        testId,
+        encodeURIComponent(question.cmi5QuestionId),
+        selected,
+        correct,
+        source,
+        target,
+        language,
+        language,
+        success,
+      );
+      return;
+    }
     default:
       logger.warn(
         'Unsupported question type; interaction statement skipped',
         { questionId: question.cmi5QuestionId, type: question.type },
         'auManager',
       );
-      return Promise.resolve();
+      return;
   }
 }
 
 async function sendInteractions(
   activityContent: unknown,
   scoreData: unknown,
+  attempt?: number,
+  activityType = SlideActivityType.QUIZ,
 ): Promise<void> {
   const data = getInteractionData(activityContent, scoreData);
   if (!data) return;
 
+  const client = interactionClient(activityType, attempt);
+  const testId = encodeURIComponent(data.content.cmi5QuizId);
   const results = await Promise.allSettled(
     data.content.questions.map((question, index) =>
       sendQuestionInteraction(
         question,
         data.score.allAnswers[index],
-        data.content.cmi5QuizId,
+        testId,
+        activityType,
+        client,
       ),
     ),
   );
 
-  results.forEach((result, index) => {
+  results.forEach((result) => {
     if (result.status === 'rejected') {
       logger.error(
-        `Error sending interaction statement for question ${index + 1}`,
-        { error: result.reason },
+        'Error sending interaction statement',
+        { status: httpStatus(result.reason) },
         'auManager',
       );
     }
@@ -325,8 +476,10 @@ async function sendInteractions(
 export function sendDetailedInteractionStatements(
   activityContent: unknown,
   scoreData: unknown,
+  attempt?: number,
+  activityType = SlideActivityType.QUIZ,
 ): Promise<void> {
-  return sendInteractions(activityContent, scoreData);
+  return sendInteractions(activityContent, scoreData, attempt, activityType);
 }
 
 export async function submitCmi5QuizLRS(
@@ -334,7 +487,11 @@ export async function submitCmi5QuizLRS(
   scoreData: QuizScore,
 ): Promise<void> {
   if (checkForDevMode()) return;
-  await sendInteractions(quiz, scoreData);
+  await sendInteractions(
+    quiz,
+    scoreData,
+    await nextQuizAttempt(quiz.cmi5QuizId),
+  );
 }
 
 export async function submitCmi5CtfLRS(
@@ -342,7 +499,7 @@ export async function submitCmi5CtfLRS(
   scoreData: QuizScore,
 ): Promise<void> {
   if (checkForDevMode()) return;
-  await sendInteractions(quiz, scoreData);
+  await sendInteractions(quiz, scoreData, undefined, SlideActivityType.CTF);
 }
 
 export async function submitCmi5ScoreLegacy(
@@ -359,16 +516,21 @@ export async function submitCmi5ScoreLegacy(
     [RC5ActivityTypeEnum.scenario]: SlideActivityType.SCENARIO,
   };
   const activityType = activityTypes[data.activityType];
+  const attempt =
+    activityType === SlideActivityType.QUIZ
+      ? await nextQuizAttempt(getActivityId(data.activityContent))
+      : undefined;
 
   try {
     await sendActivityCompletedVerb(
       getActivityId(data.activityContent),
       activityType,
+      attempt !== undefined ? { attempt } : undefined,
     );
   } catch (error) {
     logger.error(
       'Error sending activityCompleted verb to LRS',
-      { error },
+      { status: httpStatus(error) },
       'auManager',
     );
   }
@@ -379,10 +541,9 @@ export async function submitCmi5ScoreLegacy(
       data.scoreData as QuizScore,
     );
   } else if (data.activityType === RC5ActivityTypeEnum.quiz) {
-    await submitCmi5QuizLRS(
-      data.activityContent as QuizContent,
-      data.scoreData as QuizScore,
-    );
+    if (!checkForDevMode()) {
+      await sendInteractions(data.activityContent, data.scoreData, attempt);
+    }
   }
 }
 
@@ -409,7 +570,11 @@ export async function getAutoGradersProgress(): Promise<Set<string>> {
       Array.isArray(result?.data.autoGraders) ? result.data.autoGraders : [],
     );
   } catch (error) {
-    logger.warn('AutoGrader progress state was unavailable', { error }, 'lms');
+    logger.warn(
+      'AutoGrader progress state was unavailable',
+      { status: httpStatus(error) },
+      'lms',
+    );
     return new Set();
   }
 }
@@ -419,6 +584,8 @@ function createAutoGraderStatement(
   actor: ReturnType<typeof cmi5Instance.getLaunchParameters>['actor'],
   activityId: string,
   registration: string,
+  name?: string,
+  scenarioActivityId?: string,
 ): Cmi5Statement {
   const contextTemplate = cmi5Instance.getLaunchData().contextTemplate;
   return {
@@ -429,7 +596,7 @@ function createAutoGraderStatement(
       objectType: 'Activity',
       id: `${activityId}/autograder/${uuid}`,
       definition: {
-        name: { 'en-US': 'AutoGrader Task Completed' },
+        name: { 'en-US': name || 'AutoGrader Task Completed' },
         description: { 'en-US': `AutoGrader task with UUID ${uuid}` },
         type: 'http://adlnet.gov/expapi/activities/assessment',
       },
@@ -439,11 +606,23 @@ function createAutoGraderStatement(
       extensions: contextTemplate.extensions,
       contextActivities: contextTemplate.contextActivities,
     },
+    result: {
+      success: true,
+      ...(scenarioActivityId && {
+        extensions: {
+          'https://rangeos/extensions/activityId': scenarioActivityId,
+        },
+      }),
+    },
     timestamp: new Date().toISOString(),
   };
 }
 
-export async function setAutoGradersProgress(uuid: string): Promise<void> {
+export async function setAutoGradersProgress(
+  uuid: string,
+  name?: string,
+  scenarioActivityId?: string,
+): Promise<void> {
   const xapi = cmi5Instance.xapi;
   if (!xapi) throw new Error('XAPI is null');
 
@@ -477,7 +656,7 @@ export async function setAutoGradersProgress(uuid: string): Promise<void> {
   } catch (error) {
     logger.error(
       'Failed to update AutoGrader progress state',
-      { error },
+      { status: httpStatus(error) },
       'lms',
     );
   }
@@ -489,12 +668,14 @@ export async function setAutoGradersProgress(uuid: string): Promise<void> {
         actor,
         activityId,
         registration,
+        name,
+        scenarioActivityId,
       ),
     });
   } catch (error) {
     logger.error(
       'Failed to send AutoGrader completion statement',
-      { error },
+      { status: httpStatus(error) },
       'lms',
     );
   }
@@ -522,7 +703,11 @@ export async function getSlideState(): Promise<State> {
     }) as AxiosPromise<State>);
     return result?.data ?? initialState;
   } catch (error) {
-    logger.error('Could not get AU state', { error }, 'auManager');
+    logger.error(
+      'Could not get AU state',
+      { status: httpStatus(error) },
+      'auManager',
+    );
     return initialState;
   }
 }
@@ -568,7 +753,11 @@ export async function getCTFProgress(state: CTFStateKey): Promise<CTFState> {
     }) as AxiosPromise<CTFState>);
     return result?.data ?? initialState;
   } catch (error) {
-    logger.warn('CTF progress state was unavailable', { error }, 'auManager');
+    logger.warn(
+      'CTF progress state was unavailable',
+      { status: httpStatus(error) },
+      'auManager',
+    );
     return initialState;
   }
 }
@@ -593,8 +782,27 @@ export async function setCTFProgress(state: CTFState): Promise<void> {
       state,
     });
   } catch (error) {
-    logger.error('CTF progress could not be saved', { error }, 'auManager');
+    logger.error(
+      'CTF progress could not be saved',
+      { status: httpStatus(error) },
+      'auManager',
+    );
   }
+}
+
+// Older matching answers were saved by spreading the selection array into an object.
+function restoreAnswer(answer: AnswerType | Record<string, string>): AnswerType {
+  if (!answer || typeof answer !== 'object' || Array.isArray(answer)) {
+    return answer;
+  }
+  const selections: string[] = [];
+  for (const [key, value] of Object.entries(answer)) {
+    if (key !== String(selections.length) || typeof value !== 'string') {
+      return null;
+    }
+    selections.push(value);
+  }
+  return selections;
 }
 
 export async function getQuizProgress(
@@ -627,16 +835,22 @@ export async function getQuizProgress(
         agent: actor,
         activityId,
         stateId: currentAnswersId,
-      }) as AxiosPromise<{ answers: AnswerType[] }>,
+      }) as AxiosPromise<{
+        answers: (AnswerType | Record<string, string>)[];
+      }>,
     ]);
 
     return {
       ...quizState,
       currentQuestion: questionResult.data.currentQuestion,
-      answers: answersResult.data.answers,
+      answers: answersResult.data.answers.map(restoreAnswer),
     };
   } catch (error) {
-    logger.warn('Quiz progress state was unavailable', { error }, 'auManager');
+    logger.warn(
+      'Quiz progress state was unavailable',
+      { status: httpStatus(error) },
+      'auManager',
+    );
     return { ...quizState, currentQuestion: 0, answers: [] };
   }
 }
@@ -682,6 +896,10 @@ export async function setQuizProgress(newState: QuizState): Promise<void> {
     }
     await Promise.all(updates);
   } catch (error) {
-    logger.error('Quiz progress could not be saved', { error }, 'auManager');
+    logger.error(
+      'Quiz progress could not be saved',
+      { status: httpStatus(error) },
+      'auManager',
+    );
   }
 }

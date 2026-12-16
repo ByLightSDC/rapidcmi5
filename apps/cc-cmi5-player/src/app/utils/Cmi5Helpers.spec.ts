@@ -23,6 +23,10 @@ jest.mock('../session/cmi5', () => ({
         contextActivities: {},
       },
     })),
+    sendXapiStatement: jest.fn().mockResolvedValue(undefined),
+    launchParameters: { activityId: 'https://example.com/course' },
+    launchData: { contextTemplate: {} },
+    interactionMatching: jest.fn(),
     interactionChoice: jest.fn(),
     interactionFillIn: jest.fn(),
   },
@@ -45,9 +49,11 @@ import {
   QuestionGrading,
   QuestionResponse,
   RC5ActivityTypeEnum,
+  SlideActivityType,
 } from '@rapid-cmi5/cmi5-build-common';
 import type {
   ActivityScore,
+  CTFContent,
   CTFState,
   QuizContent,
   QuizScore,
@@ -62,10 +68,12 @@ import {
   getCTFProgress,
   getQuizProgress,
   getSlideState,
+  nextQuizAttempt,
   sendDetailedInteractionStatements,
   setAutoGradersProgress,
   setCTFProgress,
   setQuizProgress,
+  submitCmi5CtfLRS,
   submitCmi5QuizLRS,
   submitCmi5ScoreLegacy,
 } from './Cmi5Helpers';
@@ -75,6 +83,9 @@ const xapi = cmi5Instance.xapi as NonNullable<typeof cmi5Instance.xapi>;
 const mockGetState = xapi.getState as jest.Mock;
 const mockCreateState = xapi.createState as jest.Mock;
 const mockSendStatement = xapi.sendStatement as jest.Mock;
+const sdk = jest.requireActual('@xapi/cmi5').prototype;
+const mockSendXapi = cmi5Instance.sendXapiStatement as jest.Mock;
+const mockInteractionMatching = cmi5Instance.interactionMatching as jest.Mock;
 const mockInteractionChoice = cmi5Instance.interactionChoice as jest.Mock;
 const mockInteractionFillIn = cmi5Instance.interactionFillIn as jest.Mock;
 const mockCheckForDevMode = checkForDevMode as jest.Mock;
@@ -189,7 +200,283 @@ describe('calculateQuizScore', () => {
   });
 });
 
+describe('quiz attempts', () => {
+  it('starts at one only for a missing registration-scoped state document', async () => {
+    mockGetState.mockRejectedValueOnce({ response: { status: 404 } });
+    await expect(nextQuizAttempt('quiz/id')).resolves.toBe(1);
+    expect(mockCreateState).toHaveBeenCalledWith({
+      agent: { objectType: 'Agent', mbox: 'mailto:test@example.com' },
+      activityId: 'https://example.com/course',
+      registration: 'registration-id',
+      stateId: 'rangeos.quiz.attempt/quiz%2Fid',
+      state: { attempt: 1 },
+      matchHeader: 'If-None-Match',
+      etag: '*',
+    });
+    expect(mockGetState).toHaveBeenCalledWith(
+      expect.objectContaining({
+        registration: 'registration-id',
+        stateId: 'rangeos.quiz.attempt/quiz%2Fid',
+      }),
+    );
+  });
+
+  it('increments the persisted count after a new session', async () => {
+    mockGetState.mockResolvedValueOnce({
+      data: { attempt: 2 },
+      headers: { etag: '"v2"' },
+    });
+    await expect(nextQuizAttempt('quiz-id')).resolves.toBe(3);
+    expect(mockCreateState).toHaveBeenCalledWith(
+      expect.objectContaining({
+        state: { attempt: 3 },
+        matchHeader: 'If-Match',
+        etag: '"v2"',
+      }),
+    );
+  });
+
+  it('re-reads the winning attempt after a conditional write conflict', async () => {
+    let count = 2;
+    mockGetState.mockImplementation(() =>
+      Promise.resolve({
+        data: { attempt: count },
+        headers: { etag: `"v${count}"` },
+      }),
+    );
+    mockCreateState.mockImplementation(({ etag, state }) => {
+      if (etag !== `"v${count}"`)
+        return Promise.reject({ response: { status: 412 } });
+      count = state.attempt;
+      return Promise.resolve();
+    });
+
+    const attempts = await Promise.all([
+      nextQuizAttempt('q'),
+      nextQuizAttempt('q'),
+    ]);
+    expect(attempts).toEqual([3, 4]);
+    expect(count).toBe(4);
+    expect(mockCreateState).toHaveBeenCalledTimes(3);
+    mockGetState.mockReset();
+  });
+
+  it('still counts the attempt, unconditionally, when the server exposes no ETag', async () => {
+    mockGetState.mockResolvedValueOnce({ data: { attempt: 2 }, headers: {} });
+    await expect(nextQuizAttempt('q')).resolves.toBe(3);
+    const call = mockCreateState.mock.calls[mockCreateState.mock.calls.length - 1][0];
+    expect(call.state).toEqual({ attempt: 3 });
+    expect(call).not.toHaveProperty('etag');
+    expect(call).not.toHaveProperty('matchHeader');
+  });
+
+  it('does not retry a conflict on an unconditional write', async () => {
+    mockGetState.mockResolvedValueOnce({ data: { attempt: 2 }, headers: {} });
+    mockCreateState.mockRejectedValueOnce({ response: { status: 409 } });
+
+    await expect(nextQuizAttempt('q')).resolves.toBeUndefined();
+    expect(mockGetState).toHaveBeenCalledTimes(1);
+    expect(mockCreateState).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a submission once when the write commits but its response is lost', async () => {
+    let count = 2;
+    mockGetState.mockImplementation(() =>
+      Promise.resolve({ data: { attempt: count }, headers: { etag: '"v2"' } }),
+    );
+    mockCreateState.mockImplementationOnce(({ state }) => {
+      count = state.attempt;
+      return Promise.reject(new Error('Network Error'));
+    });
+
+    await expect(nextQuizAttempt('q')).resolves.toBe(3);
+    expect(count).toBe(3);
+    expect(mockGetState).toHaveBeenCalledTimes(2);
+    expect(mockCreateState).toHaveBeenCalledTimes(1);
+    mockGetState.mockReset();
+  });
+
+  it('does not retry a write that never arrived', async () => {
+    mockGetState
+      .mockRejectedValueOnce({ response: { status: 404 } })
+      .mockRejectedValueOnce({ response: { status: 404 } });
+    mockCreateState.mockRejectedValueOnce(new Error('Network Error'));
+    await expect(nextQuizAttempt('q')).resolves.toBeUndefined();
+    expect(mockGetState).toHaveBeenCalledTimes(2);
+    expect(mockCreateState).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not overwrite a competing writer after a lost response', async () => {
+    mockGetState
+      .mockResolvedValueOnce({ data: { attempt: 2 }, headers: { etag: '"v2"' } })
+      .mockResolvedValueOnce({ data: { attempt: 4 }, headers: { etag: '"v4"' } });
+    mockCreateState.mockRejectedValueOnce(new Error('Network Error'));
+
+    await expect(nextQuizAttempt('q')).resolves.toBeUndefined();
+    expect(mockGetState).toHaveBeenCalledTimes(2);
+    expect(mockCreateState).toHaveBeenCalledTimes(1);
+  });
+
+  it('confirms an ambiguous write without an ETag even after two conflicts', async () => {
+    mockGetState
+      .mockRejectedValueOnce({ response: { status: 404 } })
+      .mockResolvedValueOnce({ data: { attempt: 1 }, headers: { etag: '"v1"' } })
+      .mockResolvedValueOnce({ data: { attempt: 2 }, headers: {} })
+      .mockResolvedValueOnce({ data: { attempt: 3 }, headers: {} });
+    mockCreateState
+      .mockRejectedValueOnce({ response: { status: 409 } })
+      .mockRejectedValueOnce({ response: { status: 412 } })
+      .mockRejectedValueOnce(new Error('Network Error'));
+
+    await expect(nextQuizAttempt('q')).resolves.toBe(3);
+    expect(mockCreateState).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not write when a read finishes after the deadline', async () => {
+    jest.useFakeTimers();
+    try {
+      mockGetState.mockImplementationOnce(
+        () =>
+          new Promise((resolve) =>
+            setTimeout(() => resolve({ data: { attempt: 2 } }), 5000),
+          ),
+      );
+      const attempt = nextQuizAttempt('q');
+      await jest.advanceTimersByTimeAsync(4000);
+      await expect(attempt).resolves.toBeUndefined();
+      await jest.advanceTimersByTimeAsync(1000);
+      expect(mockCreateState).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('logs only a fixed message and status on failed reads and writes', async () => {
+    const failure = {
+      config: { headers: { Authorization: 'dummy' } },
+      message: 'sensitive request data',
+      response: { status: 403 },
+    };
+    mockGetState.mockRejectedValueOnce(failure);
+    await nextQuizAttempt('private-id');
+    mockGetState.mockRejectedValueOnce({ response: { status: 404 } });
+    mockCreateState.mockRejectedValueOnce(failure);
+    await nextQuizAttempt('private-id');
+    expect(mockLogger.error.mock.calls).toEqual([
+      ['Could not read quiz attempt', { status: 403 }, 'lms'],
+      ['Could not persist quiz attempt', { status: 403 }, 'lms'],
+    ]);
+  });
+
+  it('does not invent an attempt when state cannot be read or saved', async () => {
+    mockGetState.mockRejectedValueOnce(new Error('offline'));
+    await expect(nextQuizAttempt('quiz-id')).resolves.toBeUndefined();
+    expect(mockCreateState).not.toHaveBeenCalled();
+    mockGetState.mockResolvedValueOnce({
+      data: { attempt: 2 },
+      headers: { etag: '"v2"' },
+    });
+    mockGetState.mockResolvedValueOnce({
+      data: { attempt: 2 },
+      headers: { etag: '"v2"' },
+    });
+    mockCreateState.mockRejectedValueOnce(new Error('offline'));
+    await expect(nextQuizAttempt('quiz-id')).resolves.toBeUndefined();
+    expect(mockCreateState).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('interaction statements', () => {
+  it('encodes each SDK path segment once and uses the same quiz key in state', async () => {
+    mockGetState.mockRejectedValueOnce({ response: { status: 404 } });
+    mockInteractionChoice.mockImplementationOnce(sdk.interactionChoice);
+    mockInteractionFillIn.mockImplementationOnce(sdk.interactionFillIn);
+    const content = quiz([
+      question(QuestionResponse.TrueFalse, 'true'),
+      question(QuestionResponse.FreeResponse, 'Abc'),
+    ]);
+    content.cmi5QuizId = 'quiz/?#%2F';
+    content.questions[0].cmi5QuestionId = 'choice/?#';
+    content.questions[1].cmi5QuestionId = 'text/?#';
+    await submitCmi5QuizLRS(content, { allAnswers: ['true', ' abc '] });
+
+    expect(mockCreateState).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stateId: 'rangeos.quiz.attempt/quiz%2F%3F%23%252F',
+      }),
+    );
+    expect(
+      mockSendXapi.mock.calls.map(([statement]) => statement.object.id),
+    ).toEqual([
+      'https://example.com/course/test/quiz%2F%3F%23%252F/question/choice%2F%3F%23',
+      'https://example.com/course/test/quiz%2F%3F%23%252F/question/text%2F%3F%23',
+    ]);
+    expect(mockSendXapi.mock.calls[1][0].result).toEqual({
+      response: ' abc ',
+      success: true,
+      extensions: { 'https://rangeos/extensions/answered/attempt': 1 },
+    });
+  });
+
+  it('omits success for ungraded answers and grades blank numbers as incorrect', async () => {
+    mockInteractionFillIn
+      .mockImplementationOnce(sdk.interactionFillIn)
+      .mockImplementationOnce(sdk.interactionFillIn);
+    const content = quiz([
+      question(
+        QuestionResponse.FreeResponse,
+        'ignored',
+        undefined,
+        QuestionGrading.None,
+      ),
+      question(QuestionResponse.Number, 0),
+    ]);
+    const score = { allAnswers: ['anything', ' '] };
+    await sendDetailedInteractionStatements(content, score, 2);
+    expect(mockSendXapi.mock.calls[0][0].result).not.toHaveProperty('success');
+    expect(mockSendXapi.mock.calls[1][0].result.success).toBe(false);
+    expect(calculateQuizScore(content, score).raw).toBe(0);
+  });
+
+  it('sends matching pairs with the same grade as the quiz', async () => {
+    mockInteractionMatching.mockImplementationOnce(sdk.interactionMatching);
+    const content = quiz([question(QuestionResponse.Matching, '')]);
+    content.questions[0].typeAttributes.matching = [
+      { option: 'A', response: 'One' },
+      { option: 'B', response: 'Two' },
+    ];
+    const score = { allAnswers: [['One', 'Two']] };
+    await sendDetailedInteractionStatements(content, score, 3);
+    expect(calculateQuizScore(content, score).raw).toBe(100);
+    expect(mockSendXapi.mock.calls[0][0]).toMatchObject({
+      object: { definition: { interactionType: 'matching' } },
+      result: {
+        success: true,
+        response: 's-0[.]t-0[,]s-1[.]t-1',
+        extensions: { 'https://rangeos/extensions/answered/attempt': 3 },
+      },
+    });
+  });
+
+  it('gives CTF flags a separate path, exact grading and no attempt', async () => {
+    mockInteractionFillIn.mockImplementationOnce(sdk.interactionFillIn);
+    const content = quiz([question(QuestionResponse.FreeResponse, 'Flag')]);
+    content.cmi5QuizId = 'quiz/id';
+    const score = { allAnswers: ['flag'] };
+    await submitCmi5CtfLRS(content as unknown as CTFContent, score);
+    expect(mockSendXapi.mock.calls[0][0].object.id).toBe(
+      'https://example.com/course/ctf/quiz%2Fid/question/freeResponse-id',
+    );
+    expect(mockSendXapi.mock.calls[0][0].result).toEqual({
+      success: false,
+      response: 'flag',
+    });
+    expect(calculateQuizScore(content, score, SlideActivityType.CTF).raw).toBe(
+      0,
+    );
+    expect(mockGetState).not.toHaveBeenCalled();
+  });
+
   it('encodes selected and correct choice IDs using original option indexes', async () => {
     const content = quiz([
       question(QuestionResponse.SelectAll, '', choiceOptions),
@@ -251,8 +538,51 @@ describe('interaction statements', () => {
     );
   });
 
+  it.each([QuestionResponse.TrueFalse, QuestionResponse.Number])(
+    'adds the attempt to %s without changing existing statement fields',
+    async (type) => {
+      const statement = {
+        id: 'existing-id',
+        object: { id: 'question-id' },
+        result: {
+          success: false,
+          response: 'answer',
+          extensions: { existing: true },
+        },
+      };
+      const method =
+        type === QuestionResponse.TrueFalse
+          ? mockInteractionChoice
+          : mockInteractionFillIn;
+      method.mockImplementationOnce(function (this: typeof cmi5Instance) {
+        return this.sendXapiStatement(statement as any);
+      });
+
+      await sendDetailedInteractionStatements(
+        quiz([question(type, 'true')]),
+        { allAnswers: ['answer'] },
+        3,
+      );
+
+      expect(cmi5Instance.sendXapiStatement).toHaveBeenCalledWith({
+        ...statement,
+        result: {
+          ...statement.result,
+          extensions: {
+            existing: true,
+            'https://rangeos/extensions/answered/attempt': 3,
+          },
+        },
+      });
+      expect(statement.result.extensions).toEqual({ existing: true });
+    },
+  );
+
   it('logs rejected interaction statements without rejecting the batch', async () => {
-    const error = new Error('statement failed');
+    const error = {
+      response: { status: 401 },
+      config: { headers: { Authorization: 'dummy' } },
+    };
     mockInteractionFillIn.mockRejectedValueOnce(error);
     const content = quiz([question(QuestionResponse.FreeResponse, 'answer')]);
 
@@ -260,8 +590,8 @@ describe('interaction statements', () => {
       sendDetailedInteractionStatements(content, { allAnswers: ['answer'] }),
     ).resolves.toBeUndefined();
     expect(mockLogger.error).toHaveBeenCalledWith(
-      'Error sending interaction statement for question 1',
-      { error },
+      'Error sending interaction statement',
+      { status: 401 },
       'auManager',
     );
   });
@@ -289,8 +619,40 @@ describe('legacy score submission', () => {
 
     await submitCmi5ScoreLegacy(data);
 
-    expect(mockSendCompleted).toHaveBeenCalledWith('quiz-id', 'quiz');
+    expect(mockSendCompleted).toHaveBeenCalledWith(
+      'quiz-id',
+      'quiz',
+      undefined,
+    );
     expect(mockInteractionFillIn).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares one attempt between legacy quiz completion and interactions', async () => {
+    mockGetState.mockResolvedValueOnce({
+      data: { attempt: 2 },
+      headers: { etag: '"v2"' },
+    });
+    const content = quiz([question(QuestionResponse.Number, 12)]);
+    mockInteractionFillIn.mockImplementationOnce(function (
+      this: typeof cmi5Instance,
+    ) {
+      return this.sendXapiStatement({ result: { response: '12' } } as any);
+    });
+    await submitCmi5ScoreLegacy({
+      activityType: RC5ActivityTypeEnum.quiz,
+      activityContent: content,
+      scoreData: { allAnswers: ['12'] },
+    } as ActivityScore);
+    expect(mockCreateState).toHaveBeenCalledTimes(1);
+    expect(mockSendCompleted).toHaveBeenCalledWith('quiz-id', 'quiz', {
+      attempt: 3,
+    });
+    expect(cmi5Instance.sendXapiStatement).toHaveBeenCalledWith({
+      result: {
+        response: '12',
+        extensions: { 'https://rangeos/extensions/answered/attempt': 3 },
+      },
+    });
   });
 
   it('continues quiz submission if the completion statement fails', async () => {
@@ -322,7 +684,11 @@ describe('legacy score submission', () => {
       scoreData: { isSuccess: true, message: 'ok' },
     });
 
-    expect(mockSendCompleted).toHaveBeenCalledWith('runner-id', 'codeRunner');
+    expect(mockSendCompleted).toHaveBeenCalledWith(
+      'runner-id',
+      'codeRunner',
+      undefined,
+    );
     expect(mockInteractionFillIn).not.toHaveBeenCalled();
   });
 });
@@ -352,10 +718,25 @@ describe('AutoGrader state', () => {
     expect(mockSendStatement).not.toHaveBeenCalled();
   });
 
+  it('retains the fallback name when the checkpoint name is unknown', async () => {
+    mockGetState.mockResolvedValueOnce({ data: { autoGraders: [] } });
+    await setAutoGradersProgress('unnamed');
+    expect(mockSendStatement).toHaveBeenCalledWith({
+      statement: expect.objectContaining({
+        object: expect.objectContaining({
+          definition: expect.objectContaining({
+            name: { 'en-US': 'AutoGrader Task Completed' },
+          }),
+        }),
+        result: { success: true },
+      }),
+    });
+  });
+
   it('creates state and an answered statement for a new ID', async () => {
     mockGetState.mockRejectedValue(new Error('not found'));
 
-    await setAutoGradersProgress('new-id');
+    await setAutoGradersProgress('new-id', 'Checkpoint One', 'lab/?#%2F');
 
     expect(mockCreateState).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -367,8 +748,18 @@ describe('AutoGrader state', () => {
       statement: expect.objectContaining({
         id: 'statement-id',
         verb: { id: 'answered' },
+        result: {
+          success: true,
+          extensions: {
+            'https://rangeos/extensions/activityId': 'lab/?#%2F',
+          },
+        },
         object: expect.objectContaining({
           id: 'https://example.com/course/autograder/new-id',
+          definition: expect.objectContaining({
+            name: { 'en-US': 'Checkpoint One' },
+            type: 'http://adlnet.gov/expapi/activities/assessment',
+          }),
         }),
       }),
     });
@@ -410,6 +801,17 @@ describe('LRS state helpers', () => {
       currentQuestion: 3,
       answers: ['a', 2],
     });
+  });
+
+  it('restores legacy matching selections in pair order without changing other answers', async () => {
+    mockGetState
+      .mockResolvedValueOnce({ data: { currentQuestion: 0 } })
+      .mockResolvedValueOnce({
+        data: { answers: [{ 1: 'B', 0: 'A', 2: '' }, [1, 2], null, ['C']] },
+      });
+
+    const progress = await getQuizProgress(quizState);
+    expect(progress.answers).toEqual([['A', 'B', ''], [1, 2], null, ['C']]);
   });
 
   it('returns empty quiz progress when either document is unavailable', async () => {

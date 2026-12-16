@@ -1,3 +1,4 @@
+import { httpStatus } from '../utils/httpStatus';
 import { useDispatch, useSelector } from 'react-redux';
 import axios, { AxiosError } from 'axios';
 import Cmi5 from '@xapi/cmi5';
@@ -126,7 +127,7 @@ export const useCMI5Session = () => {
         // a denial won't change on retry; show the access warning instead
         const accessKind = classifyAccessError(error);
         if (accessKind) {
-          debugLog('Console credentials denied', accessKind);
+          debugLog('Console credentials denied', { status: httpStatus(error) });
           dispatch(setScenarioAccessIssue({ kind: accessKind }));
           dispatch(setRangeConsoleDataError(''));
           return;
@@ -173,7 +174,9 @@ export const useCMI5Session = () => {
       await sendRangeosAuthVerb();
       return true;
     } catch (error) {
-      debugLog('error sending hash token statement ', error);
+      debugLog('Error sending hash token statement', {
+        status: httpStatus(error),
+      });
       throw error;
     }
   };
@@ -281,8 +284,8 @@ export const useCMI5Session = () => {
       }
     } catch (error) {
       console.warn(
-        '❌ Error initializing CMI5 with sessionStorage data, assume new session: ',
-        error,
+        'Could not resume CMI5 session',
+        { status: httpStatus(error) },
       );
       try {
         if (Cmi5.isCmiAvailable) {
@@ -302,8 +305,8 @@ export const useCMI5Session = () => {
         }
       } catch (error) {
         console.error(
-          '💥 FATAL: Error initializing CMI5 with new session, this is a fatal error',
-          error,
+          'Could not initialize CMI5 session',
+          { status: httpStatus(error) },
         );
         const errorMsg = 'Error initializing CMI5 with new session';
         setCMI5ErrorMessage(errorMsg);
@@ -443,7 +446,9 @@ export const useCMI5Session = () => {
       // slide and leave cmi5ErrorMessage alone so the rest of the lesson stays usable.
       const accessKind = classifyAccessError(error);
       if (accessKind) {
-        debugLog('Scenario initialization denied', accessKind);
+        debugLog('Scenario initialization denied', {
+          status: httpStatus(error),
+        });
         dispatch(setScenarioAccessIssue({ kind: accessKind }));
         dispatch(setRangeDataError(''));
         return;
@@ -451,10 +456,9 @@ export const useCMI5Session = () => {
 
       let errorMessage = 'Error initializing scenarios';
       if (error instanceof AxiosError) {
-        console.log('the error response ', error.response);
-      }
-
-      if (error instanceof AxiosError) {
+        console.warn('Error initializing scenarios', {
+          status: httpStatus(error),
+        });
         if (error.response?.data?.message) {
           errorMessage = error.response.data.message;
         }

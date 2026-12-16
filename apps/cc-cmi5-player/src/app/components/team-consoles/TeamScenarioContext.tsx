@@ -1,4 +1,5 @@
 /* eslint-disable react/jsx-no-useless-fragment */
+import { httpStatus } from '../../utils/httpStatus';
 import {
   createContext,
   useCallback,
@@ -61,11 +62,8 @@ interface iTeamScenarioContext {
     scenarioId: string,
     scenarioName?: string,
   ) => ScenarioResources | null;
-  loadScenario: (
-    scenarioId: string,
-    scenarioName: string,
-    activityId: string,
-  ) => void;
+  loadScenario: (content: ScenarioContent) => Promise<void>;
+  registerExercise: (deployedScenarioId: string, activityId: string) => () => void;
   removeListener: (listenerKey: string) => void;
   setUpdate: (
     deployedScenarioId: string,
@@ -117,6 +115,24 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
   }>({});
 
   const { submitScore } = useContext(AuManagerContext);
+
+  // The deployment can outlive the slide that supplies its activity ID and score handler.
+  const exercises = useRef(
+    new Map<string, {
+      activityId: string;
+      submitScore: typeof submitScore;
+      submittedEmpty?: boolean;
+    }>(),
+  );
+  const registerExercise = useCallback(
+    (deployedScenarioId: string, activityId: string) => {
+      exercises.current.set(deployedScenarioId, { activityId, submitScore });
+      return () => {
+        exercises.current.delete(deployedScenarioId);
+      };
+    },
+    [submitScore],
+  );
 
   //array of loaded scenario data
   const scenarios = useRef<ScenarioResources[]>([]);
@@ -347,13 +363,7 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
         theScenario.updates[data.uuid] = data;
       } else if (topic === Topic.ResourceAutoGrader) {
         if (theScenario.initialized[Topic.ResourceAutoGrader]) {
-          submitAutoGraderScores(
-            {
-              uuid: theScenario.deployedScenarioId || '',
-              name: theScenario.scenarioName,
-            },
-            theScenario,
-          );
+          submitAutoGraderScores(theScenario);
         }
       }
 
@@ -368,7 +378,7 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
   );
 
   const loadScenario = useCallback(
-    async (scenarioId: string, scenarioName: string, rc5Id: string) => {
+    async ({ uuid: scenarioId, name: scenarioName }: ScenarioContent) => {
       if (!queryHooksConfig.headers.Authorization) {
         debugLogError('Missing creds, enable SSO to load scenarios');
         const issue: ScenarioAccessIssue = {
@@ -481,7 +491,6 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
             const newScenario = {
               ...structuredClone(defaultScenarioResourceData),
               rangeId: theRangeId,
-              activityId: rc5Id,
               scenarioId: scenarioId,
               scenarioName: scenarioName,
               deployedScenarioId: deployedScenarioId,
@@ -502,8 +511,7 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
           );
         }
       } catch (error: any) {
-        debugLog('error loading scenarios');
-        debugLogError(error);
+        debugLogError('Error loading scenarios', { status: httpStatus(error) });
 
         // a denial is shown as an access warning rather than an error
         const accessKind = classifyAccessError(error);
@@ -585,15 +593,11 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
     }
   };
 
-  /**
-   * submit auto grader scores
-   * @param {TeamConsolesContent} content Slide Content
-   * @param {ScenarioResources} scenario Loaded Scenario and its resources
-   */
-  const submitAutoGraderScores = (
-    content: ScenarioContent,
-    scenario: ScenarioResources,
-  ) => {
+  const submitAutoGraderScores = (scenario: ScenarioResources) => {
+    const exercise =
+      scenario.deployedScenarioId &&
+      exercises.current.get(scenario.deployedScenarioId);
+    if (!exercise) return;
     let completedTasks = 0;
     let totalTasks = 0;
     let allCompleted = true;
@@ -619,25 +623,18 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
       autoGraderResults: [], // Could include detailed results if needed
     };
 
-    // Ensure the scenario content has the UUID that matches the parsed markdown
-    // The scenarioContent should already have the correct uuid from the markdown
-    const scenarioUuid = scenario.scenarioId;
-    if (!scenarioUuid) throw Error('No scenario UUID was provided');
-    const enrichedScenarioContent = {
-      ...content,
-      // Make sure we have the uuid field that the getActivityId function looks for
-      uuid: scenarioUuid,
-    };
-
+    if (!scenario.scenarioId) throw Error('No scenario UUID was provided');
     const activityScore: ActivityScore = {
       activityType: RC5ActivityTypeEnum.consoles,
-      activityContent: enrichedScenarioContent,
+      activityContent: {
+        uuid: scenario.scenarioId,
+        name: scenario.scenarioName,
+        cmi5QuizId: exercise.activityId,
+      },
       scoreData,
     };
 
-    if (submitScore) {
-      submitScore(activityScore);
-    }
+    exercise.submitScore?.(activityScore);
   };
 
   /**
@@ -659,18 +656,11 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
     //update initialized value
     const theScenario = getScenarioByDeployedId(deployedScenarioId);
     if (theScenario !== null) {
-      if (
-        topic === Topic.ResourceAutoGrader &&
-        !theScenario.initialized[topic]
-      ) {
-        if (data.length === 0) {
-          submitAutoGraderScores(
-            {
-              uuid: theScenario.deployedScenarioId || '',
-              name: theScenario.scenarioName,
-            },
-            theScenario,
-          );
+      if (topic === Topic.ResourceAutoGrader && data.length === 0) {
+        const exercise = exercises.current.get(deployedScenarioId);
+        if (exercise && !exercise.submittedEmpty) {
+          exercise.submittedEmpty = true;
+          submitAutoGraderScores(theScenario);
         }
       }
 
@@ -734,6 +724,7 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
         isContextInitialized: isContextInitialized,
         isEnabled,
         loadScenario,
+        registerExercise,
         removeListener,
         setUpdate,
         setUpdates,
@@ -753,15 +744,18 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
         onScenarioEvent={async (eventType, scenarioIdParam, metadata) => {
           // Send LRS statement
           if (scenarioIdParam) {
-            sendScenarioEventVerb(scenarioIdParam, eventType, metadata).catch(
-              (error) => {
-                logger.warn(
-                  'Failed to send scenario event LRS statement:',
-                  { error },
-                  'lms',
-                );
-              },
-            );
+            sendScenarioEventVerb(
+              scenarioIdParam,
+              eventType,
+              metadata,
+              exercises.current.get(scenarioIdParam)?.activityId,
+            ).catch((error) => {
+              logger.warn(
+                'Failed to send scenario event',
+                { status: httpStatus(error) },
+                'lms',
+              );
+            });
           }
         }}
       >

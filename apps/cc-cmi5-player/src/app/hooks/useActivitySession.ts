@@ -1,3 +1,4 @@
+import { httpStatus } from '../utils/httpStatus';
 import {
   CTFState,
   CTFStateKey,
@@ -43,7 +44,9 @@ export const useActivitySession = () => {
       dispatch(setEntireCTFState({ key: cacheKey, value: response }));
       return response;
     } catch (error) {
-      debugLogError(`Could not get CTF progress: ${error}`);
+      debugLogError('Could not get CTF progress', {
+        status: httpStatus(error),
+      });
       return null;
     }
   };
@@ -55,7 +58,9 @@ export const useActivitySession = () => {
     try {
       await setCTFProgress(state);
     } catch (error) {
-      debugLogError(`Could not set CTF progress: ${error}`);
+      debugLogError('Could not set CTF progress', {
+        status: httpStatus(error),
+      });
     }
   };
 
@@ -76,7 +81,7 @@ export const useActivitySession = () => {
       dispatch(setEntireQuizState({ key: quizKey, value: response }));
       return response;
     } catch (e) {
-      debugLogError(`Could not get quiz content: ${e}`);
+      debugLogError('Could not get quiz content', { status: httpStatus(e) });
       return quizState;
     }
   };
@@ -100,7 +105,7 @@ export const useActivitySession = () => {
     try {
       await setQuizProgress(quizState);
     } catch (e) {
-      debugLogError(`Could not set quiz content: ${e}`);
+      debugLogError('Could not set quiz content', { status: httpStatus(e) });
     }
   };
 
@@ -119,20 +124,27 @@ export const useActivitySession = () => {
       dispatch(setAllAutoGraderUUIDs([...response]));
       return response;
     } catch (e) {
-      debugLogError(`Could not get autograder progress: ${e}`);
+      debugLogError('Could not get autograder progress', {
+        status: httpStatus(e),
+      });
       return new Set<string>();
     }
   };
 
-  const handleSetSetAuoGraderProgress = async (uuid: string) => {
+  const handleSetSetAuoGraderProgress = async (
+    uuid: string,
+    name?: string,
+    activityId?: string,
+  ) => {
     // update redux first
     dispatch(addAutoGraderUUID(uuid));
 
-    // update the LRS, wont await so there will be no error here, but just in case
     try {
-      setAutoGradersProgress(uuid);
+      await setAutoGradersProgress(uuid, name, activityId);
     } catch (e) {
-      debugLogError(`Could not set autograder progress: ${e}`);
+      debugLogError('Could not set autograder progress', {
+        status: httpStatus(e),
+      });
     }
   };
 

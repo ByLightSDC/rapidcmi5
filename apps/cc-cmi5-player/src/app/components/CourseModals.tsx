@@ -1,3 +1,4 @@
+import { httpStatus } from '../utils/httpStatus';
 import { useDispatch, useSelector } from 'react-redux';
 
 /* Constants */
@@ -11,7 +12,7 @@ import {
 import theForm from './ClassPromptForm';
 import { defaultClassEntryData } from '../session/constants';
 import { sendClassEventVerb } from '../utils/LmsStatementManager';
-import { debugLog, debugLogError } from '../debug';
+import { debugLogError } from '../debug';
 import {
   modal,
   setModal,
@@ -90,11 +91,11 @@ export default function CourseModals() {
       dispatch(setModal({ type: '', id: null, name: null }));
       dispatch(setIsSessionInitialized(true));
       try {
-        sendClassEventVerb(assignedClassId).catch((error) => {
-          debugLogError('Error sending classEvent verb to LRS', { error });
-        });
+        await sendClassEventVerb(assignedClassId);
       } catch (error) {
-        debugLog('ClassEvent verb failed to send  to LRS', error);
+        debugLogError('Error sending classEvent verb to LRS', {
+          status: httpStatus(error),
+        });
       }
     }
   };

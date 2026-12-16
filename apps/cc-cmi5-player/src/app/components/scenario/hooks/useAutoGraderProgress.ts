@@ -1,3 +1,4 @@
+import { httpStatus } from '../../../utils/httpStatus';
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   ActivityScore,
@@ -112,19 +113,24 @@ export function useAutoGraderProgress({
 
   // Push a UUID into both the LRS, redux, and local var while on the tab
   // This should be coming from a graphql subscription.
-  const markCompleted = useCallback((uuid: string) => {
-    if (setActivityCache) {
-      setActivityCache(RC5ActivityTypeEnum.scenario, uuid);
-    }
+  const activityId =
+    scenarioContent?.cmi5QuizId ||
+    scenarioContent?.uuid ||
+    scenarioContent?.name;
+  const markCompleted = useCallback(
+    (uuid: string, name?: string) => {
+      setActivityCache?.(RC5ActivityTypeEnum.scenario, uuid, name, activityId);
 
-    setFinishedTaskUUIDs((prev) => {
-      if (prev.has(uuid)) return prev;
-      const next = new Set(prev);
-      next.add(uuid);
+      setFinishedTaskUUIDs((prev) => {
+        if (prev.has(uuid)) return prev;
+        const next = new Set(prev);
+        next.add(uuid);
 
-      return next;
-    });
-  }, []);
+        return next;
+      });
+    },
+    [setActivityCache, activityId],
+  );
 
   /*
     UE Block
@@ -190,7 +196,7 @@ export function useAutoGraderProgress({
           if (cancelled) return;
           logger.warn(
             'Could not fetch autograders',
-            { attempt, rangeId, scenarioId, error },
+            { status: httpStatus(error) },
             'api',
           );
           if (attempt < AUTOGRADER_FETCH_ATTEMPTS) {
@@ -288,6 +294,7 @@ export function useAutoGraderProgress({
     finishedTaskUUIDs,
     labProgress,
     markCompleted,
+    activityId,
     autoGraders,
     agsLoaded,
     agsError,

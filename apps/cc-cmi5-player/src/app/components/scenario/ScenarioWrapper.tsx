@@ -1,4 +1,5 @@
 /* eslint-disable react/jsx-no-useless-fragment */
+import { httpStatus } from '../../utils/httpStatus';
 import { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { sendScenarioEventVerb } from '../../utils/LmsStatementManager';
@@ -116,18 +117,26 @@ function ScenarioWrapper({ children }: { children: any }) {
           guacPassword={password}
           rangeId={debugRangeId || rangeData?.rangeId}
           scenarioId={scenarioId}
-          onScenarioEvent={async (eventType, scenarioIdParam, metadata) => {
+          onScenarioEvent={async (
+            eventType,
+            scenarioIdParam,
+            metadata,
+            activityId,
+          ) => {
             // Send LRS statement
             if (scenarioIdParam) {
-              sendScenarioEventVerb(scenarioIdParam, eventType, metadata).catch(
-                (error) => {
-                  logger.warn(
-                    'Failed to send scenario event LRS statement:',
-                    { error },
-                    'lms',
-                  );
-                },
-              );
+              sendScenarioEventVerb(
+                scenarioIdParam,
+                eventType,
+                metadata,
+                activityId,
+              ).catch((error) => {
+                logger.warn(
+                  'Failed to send scenario event',
+                  { status: httpStatus(error) },
+                  'lms',
+                );
+              });
             }
           }}
         >
