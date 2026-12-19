@@ -53,11 +53,16 @@ export const usePublishActions = (
       const courseData = generateCourseJson(folderStructure);
 
       if (fsInstance.isElectron) {
-        await window.ipc.cmi5Build(
+        const buildResult = await window.ipc.cmi5Build(
           join(r.fileSystemType, r.repoName),
           currentCourse.basePath,
           req.zipName,
         );
+        // RangeOS mappings are only created for a package that was saved.
+        if (buildResult.canceled) return;
+        if (!buildResult.success) {
+          throw new Error('The package could not be built');
+        }
       } else {
         if (!downloadCmi5Zip) throw Error('Download cmi5 zip is not defined');
         await fsInstance.downloadCmi5PlayerIfNeeded(downloadCmi5Zip);
