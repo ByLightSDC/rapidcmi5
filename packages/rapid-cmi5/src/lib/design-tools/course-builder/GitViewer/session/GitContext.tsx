@@ -233,8 +233,7 @@ const defaultGitContext: IGitContext = {
   handleNavToFile: () => {},
   handleStageAll: async () => {},
   handleGetDiff: async (_filePath: string): Promise<any> => {
-    oldFile: '';
-    newFile: '';
+    // The default context has no diff to return.
   },
   handleUnstageAll: () => {},
   modifiedFiles: [],

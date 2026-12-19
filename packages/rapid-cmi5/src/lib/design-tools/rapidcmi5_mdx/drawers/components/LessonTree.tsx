@@ -254,7 +254,6 @@ function LessonTree({
           saveSlide();
           dispatch(navigateSlide(element.slide));
         }
-        ``;
       }
     }
   };
