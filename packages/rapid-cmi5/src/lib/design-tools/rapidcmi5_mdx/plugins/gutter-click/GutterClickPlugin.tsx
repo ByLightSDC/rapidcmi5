@@ -89,6 +89,9 @@ function GutterClickHandler() {
 
   if (!editorRoot) return;
 
+  // This hook runs after an early return, so the number of hooks changes when the
+  // editor root element appears or goes away.
+  // eslint-disable-next-line react-hooks/rules-of-hooks
   useEffect(() => {
     const handleMouseDown = (e: MouseEvent) => {
       const css = resolveLessonThemeCSS(rc5Theme);

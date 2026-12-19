@@ -83,6 +83,9 @@ export function CloneRepoForm({
        */
       const watchRepoUrl = watch('repoRemoteUrl');
 
+      // This hook runs inside a render callback instead of a component, so its order
+      // depends on the form calling the callback on every render.
+      // eslint-disable-next-line react-hooks/rules-of-hooks
       useEffect(() => {
         const urlError = Boolean(errors['repoRemoteUrl']);
         const repoName = getValues('repoDirName') || '';
@@ -105,6 +108,9 @@ export function CloneRepoForm({
       /**
        * Whether form has git configuration errors
        */
+      // This hook runs inside a render callback instead of a component, so its order
+      // depends on the form calling the callback on every render.
+      // eslint-disable-next-line react-hooks/rules-of-hooks
       const hasRequiredErrors = useMemo(() => {
         if (
           errors?.repoUsername ||

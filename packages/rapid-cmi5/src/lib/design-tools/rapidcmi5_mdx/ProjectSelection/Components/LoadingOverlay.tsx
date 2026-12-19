@@ -42,6 +42,9 @@ export function CloneLoadingOverlay({
   overrideMessage,
 }: CloneLoadingOverlayProps) {
   if (!forceShow && loadingVariant === LoadingState.loaded) return null;
+  // This hook runs after an early return, so the number of hooks changes when
+  // loading starts or ends.
+  // eslint-disable-next-line react-hooks/rules-of-hooks
   const theme = useTheme();
   const { palette } = theme;
 

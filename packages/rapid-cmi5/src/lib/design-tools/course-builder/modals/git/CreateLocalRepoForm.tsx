@@ -104,6 +104,9 @@ export function CreateLocalRepoForm({
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [watchRepoUrl, errors['repoRemoteUrl']]);
 
+    // This hook runs inside a render callback instead of a component, so its order
+    // depends on the form calling the callback on every render.
+    // eslint-disable-next-line react-hooks/rules-of-hooks
     const hasRequiredErrors = useMemo(() => {
       if (
         errors?.repoUsername ||

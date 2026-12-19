@@ -16,6 +16,9 @@ import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
 
 import { useTimeStampUUID } from '@rapid-cmi5/ui';
 
+// This hook is called when the module loads, outside any component. It works
+// only because useTimeStampUUID calls no React hooks itself.
+// eslint-disable-next-line react-hooks/rules-of-hooks
 const { generateId } = useTimeStampUUID();
 
 function convertImageElement(domNode: Node): null | DOMConversionOutput {

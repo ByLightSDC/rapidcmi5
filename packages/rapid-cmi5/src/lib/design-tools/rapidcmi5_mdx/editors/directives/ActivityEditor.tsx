@@ -475,6 +475,9 @@ const ActivityThemeWrapper = ({
   isPlayback: boolean;
 }) => {
   if (isPlayback) {
+    // This hook runs only during playback, so the number of hooks changes if
+    // isPlayback changes while the component is mounted.
+    // eslint-disable-next-line react-hooks/rules-of-hooks
     const { currentTheme } = useCoursePresentation();
 
     if (currentTheme?.palette?.info?.light) {

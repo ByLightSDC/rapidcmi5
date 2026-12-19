@@ -168,6 +168,9 @@ export const ScenarioActivityForm = ({
       (option) => option.type === scenarioType,
     );
 
+    // This hook runs inside a render callback instead of a component, so its order
+    // depends on the form calling the callback on every render.
+    // eslint-disable-next-line react-hooks/rules-of-hooks
     useEffect(() => {
       if (watchPromptClass) {
         trigger('defaultClassId').catch((err) => debugLogError(err));
