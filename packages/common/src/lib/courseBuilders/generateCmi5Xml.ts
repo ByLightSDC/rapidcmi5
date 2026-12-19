@@ -68,33 +68,59 @@ export function findCmi5IdCollisions(
   ];
 }
 
-function assertUniqueCmi5Ids(courseData: CourseData) {
-  const collisions = findCmi5IdCollisions(courseData);
-  if (collisions.length === 0) return;
-
-  // Units can collide only because their blocks do. Renaming the block fixes
-  // those, so the message leaves them out and the units keep their names.
-  const blockCollisions = collisions.filter(({ kind }) => kind === 'block');
-  const groups = collisions
-    .filter(
-      ({ kind, id }) =>
-        kind === 'block' ||
-        !blockCollisions.some((block) => id.startsWith(`${block.id}/`)),
-    )
+function describeCollisions(collisions: Cmi5IdCollision[]): string {
+  return collisions
     .map(({ kind, names }) => {
       const label = kind === 'block' ? 'blocks' : 'lessons';
       return `${label} ${names.map((name) => `"${name}"`).join(' and ')}`;
-    });
+    })
+    .join('; ');
+}
+
+/**
+ * Throws when two units share an id, because they would share one record of
+ * progress and credit. Blocks that share an id only cause a warning.
+ */
+function checkCmi5Ids(courseData: CourseData) {
+  const collisions = findCmi5IdCollisions(courseData);
+  const blockCollisions = collisions.filter(({ kind }) => kind === 'block');
+  const unitCollisions = collisions.filter(({ kind }) => kind === 'unit');
+
+  if (unitCollisions.length === 0) {
+    if (blockCollisions.length > 0) {
+      console.warn(
+        `Some blocks of the course have the same cmi5 id: ${describeCollisions(blockCollisions)}. ` +
+          'The course is still built, because every lesson has its own id.',
+      );
+    }
+    return;
+  }
+
+  // Units of different blocks collide only when their blocks share an id.
+  // Renaming the block fixes those, so the message names the blocks and the
+  // units keep their names.
+  const collisionsWithinBlocks = courseData.blocks.flatMap((block) =>
+    findCmi5IdCollisions({ ...courseData, blocks: [block] }),
+  );
+  const collisionsAcrossBlocks = unitCollisions.filter(
+    (unit) =>
+      !collisionsWithinBlocks.some(
+        ({ id, names }) => id === unit.id && names.length === unit.names.length,
+      ),
+  );
+  const blocksToRename = blockCollisions.filter((block) =>
+    collisionsAcrossBlocks.some(({ id }) => id.startsWith(`${block.id}/`)),
+  );
 
   throw new Error(
-    `The course cannot be built because some names produce the same cmi5 id: ${groups.join('; ')}. ` +
+    `The course cannot be built because some names produce the same cmi5 id: ${describeCollisions([...blocksToRename, ...collisionsWithinBlocks])}. ` +
       'Rename one of them so that the names differ in the letters a-z or the digits 0-9. ' +
       'Capital letters, spaces and punctuation do not make a name different.',
   );
 }
 
 export function generateCmi5Xml(courseData: CourseData) {
-  assertUniqueCmi5Ids(courseData);
+  checkCmi5Ids(courseData);
 
   let cmi5XmlContent = `<?xml version="1.0" encoding="UTF-8"?>
     <courseStructure xmlns="https://w3id.org/xapi/profiles/cmi5/v1/CourseStructure.xsd">
