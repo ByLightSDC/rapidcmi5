@@ -114,9 +114,11 @@ export const usePostRangeResourceScenario = () => {
     formData: ScenariosCreateByRangeIdRequest,
   ) => {
     try {
+      // The optional operator header is undefined, so the default operator is used.
       const response = await DevopsApiClient.scenariosCreateByRangeId(
         rangeId,
         formData,
+        undefined,
         queryHooksConfig,
       );
       return response.data;
