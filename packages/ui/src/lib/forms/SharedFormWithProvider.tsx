@@ -291,7 +291,7 @@ export function SharedFormWithProvider<
       return undefined;
     }
     const result: string[] = [];
-    let field: string = '';
+    let field = '';
 
     function traverse(obj: any) {
       for (const key in obj) {
