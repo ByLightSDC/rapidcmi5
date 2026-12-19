@@ -216,12 +216,12 @@ export function findNodeKeyByStableId(
         const root = $getRoot();
         const allNodes: any[] = [];
 
-        function collectAllNodes(node: any): void {
+        const collectAllNodes = (node: any): void => {
           allNodes.push(node);
           if (typeof node.getChildren === 'function') {
             node.getChildren().forEach(collectAllNodes);
           }
-        }
+        };
 
         root.getChildren().forEach(collectAllNodes);
 
@@ -253,12 +253,12 @@ export function findNodeKeyByStableId(
         const root = $getRoot();
         const allNodes: any[] = [];
 
-        function collectAllNodes(node: any): void {
+        const collectAllNodes = (node: any): void => {
           allNodes.push(node);
           if (typeof node.getChildren === 'function') {
             node.getChildren().forEach(collectAllNodes);
           }
-        }
+        };
 
         root.getChildren().forEach(collectAllNodes);
 
@@ -293,12 +293,12 @@ export function findNodeKeyByStableId(
         const root = $getRoot();
         const allNodes: any[] = [];
 
-        function collectAllNodes(node: any): void {
+        const collectAllNodes = (node: any): void => {
           allNodes.push(node);
           if (typeof node.getChildren === 'function') {
             node.getChildren().forEach(collectAllNodes);
           }
-        }
+        };
 
         root.getChildren().forEach(collectAllNodes);
 
