@@ -13,11 +13,11 @@ export const ContentLayout = styled('main', {
 }>(({ theme }) => ({
   flexGrow: 1,
   padding: theme.spacing(0),
-  // @ts-ignore
+  // @ts-expect-error The @mui/system theme type does not declare this transitions member.
   transition: theme.transitions.create('margin', {
-    // @ts-ignore
+    // @ts-expect-error The @mui/system theme type does not declare this transitions member.
     easing: theme.transitions.easing.sharp,
-    // @ts-ignore
+    // @ts-expect-error The @mui/system theme type does not declare this transitions member.
     duration: theme.transitions.duration.leavingScreen,
   }),
   marginLeft: `-${DRAWER_WIDTH}px`,
@@ -25,11 +25,11 @@ export const ContentLayout = styled('main', {
     {
       props: ({ open }: { open: boolean }) => open,
       style: {
-        // @ts-ignore
+        // @ts-expect-error The @mui/system theme type does not declare this transitions member.
         transition: theme.transitions.create('margin', {
-          // @ts-ignore
+          // @ts-expect-error The @mui/system theme type does not declare this transitions member.
           easing: theme.transitions.easing.easeOut,
-          // @ts-ignore
+          // @ts-expect-error The @mui/system theme type does not declare this transitions member.
           duration: theme.transitions.duration.enteringScreen,
         }),
         marginLeft: 0,
