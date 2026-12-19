@@ -33,7 +33,9 @@ describe('ErrorBoundary', () => {
   let consoleError: jest.SpyInstance;
 
   beforeEach(() => {
-    consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    consoleError = jest.spyOn(console, 'error').mockImplementation(() => {
+      // Expected errors are silenced to keep the test output readable.
+    });
   });
 
   afterEach(() => {

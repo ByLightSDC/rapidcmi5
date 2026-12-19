@@ -120,7 +120,9 @@ export class GitFS {
           console.error(`Failed to remove ${name}:`, err);
         }
       }
-    } catch {}
+    } catch {
+      // Clearing old entries is best effort, so the mount still goes ahead.
+    }
 
     const webacess = await WebAccess.create({ handle });
 
@@ -189,10 +191,14 @@ export class GitFS {
   seedPlayerCacheFromDevServer = async (playerUrl: string): Promise<void> => {
     try {
       await this.clearDirectory(cmi5BuildCache);
-    } catch {}
+    } catch {
+      // The cache folder may not exist yet, so there is nothing to clear.
+    }
     try {
       await this.fs.promises.rmdir(cmi5BuildCache);
-    } catch {}
+    } catch {
+      // The cache folder may not exist yet, so there is nothing to remove.
+    }
     await this.createDirRecursive(cmi5BuildCache);
 
     for (const filename of ['index.html', 'cfg.json', 'favicon.ico']) {
@@ -289,11 +295,15 @@ export class GitFS {
     } finally {
       try {
         await this.clearDirectory(join(cmi5BuildCache, 'compiled_course'));
-      } catch {}
+      } catch {
+        // Cleanup is best effort and must not hide the build result.
+      }
 
       try {
         await this.fs.promises.rmdir(join(cmi5BuildCache, 'compiled_course'));
-      } catch {}
+      } catch {
+        // Cleanup is best effort and must not hide the build result.
+      }
     }
   };
   /**
@@ -308,11 +318,15 @@ export class GitFS {
   ): Promise<void> => {
     try {
       await this.clearDirectory(cmi5BuildCache);
-    } catch {}
+    } catch {
+      // The cache folder may not exist yet, so there is nothing to clear.
+    }
 
     try {
       await this.fs.promises.rmdir(cmi5BuildCache);
-    } catch {}
+    } catch {
+      // The cache folder may not exist yet, so there is nothing to remove.
+    }
 
     try {
       const response = await downloadPlayer();
@@ -569,7 +583,9 @@ export class GitFS {
       // to the new parent directory, not a leftover WebAccess handle.
       try {
         zenFs.umount('/localFileSystem/' + parentDir);
-      } catch {}
+      } catch {
+        // Nothing was mounted at this path, so there is nothing to unmount.
+      }
 
       // Not bounded here: clone time depends on repo size and network. Its
       // individual file operations are bounded in wrapBrowserGitFs.
@@ -851,7 +867,9 @@ export class GitFS {
     // so clearDirectory won't see it. Delete it explicitly by name.
     try {
       await this.fs.promises.rmdir(`${repoPath}/.git`);
-    } catch {}
+    } catch {
+      // The folder may have no .git directory, so there is nothing to remove.
+    }
 
     await this.fs.promises.rmdir(repoPath);
 

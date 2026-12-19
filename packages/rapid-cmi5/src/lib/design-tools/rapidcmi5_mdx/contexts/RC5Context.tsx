@@ -93,22 +93,44 @@ interface IRC5Context {
 export const RC5Context = createContext<IRC5Context>({
   isEnabled: true,
   lessonSlides: [],
-  addEditor: (editorRef: RefObject<MDXEditorMethods>) => {},
-  removeEditor: () => {},
-  changeCourseName: (newName: string) => {},
-  changeLessonMoveOn: (moveOn: MoveOnCriteriaEnum, element: ILessonNode) => {},
-  changeCourseTheme: (theme: Rc5Theme) => {},
-  changeLessonName: (newName: string, element: ILessonNode) => {},
-  changeSlideName: (newName: string, element: ILessonNode) => {},
-  deleteLesson: (lessonIndex: number) => {},
-  discardLessonChanges: () => {},
+  addEditor: (editorRef: RefObject<MDXEditorMethods>) => {
+    // The default context does nothing until a provider supplies this.
+  },
+  removeEditor: () => {
+    // The default context does nothing until a provider supplies this.
+  },
+  changeCourseName: (newName: string) => {
+    // The default context does nothing until a provider supplies this.
+  },
+  changeLessonMoveOn: (moveOn: MoveOnCriteriaEnum, element: ILessonNode) => {
+    // The default context does nothing until a provider supplies this.
+  },
+  changeCourseTheme: (theme: Rc5Theme) => {
+    // The default context does nothing until a provider supplies this.
+  },
+  changeLessonName: (newName: string, element: ILessonNode) => {
+    // The default context does nothing until a provider supplies this.
+  },
+  changeSlideName: (newName: string, element: ILessonNode) => {
+    // The default context does nothing until a provider supplies this.
+  },
+  deleteLesson: (lessonIndex: number) => {
+    // The default context does nothing until a provider supplies this.
+  },
+  discardLessonChanges: () => {
+    // The default context does nothing until a provider supplies this.
+  },
   saveCourseFile: async () => [],
-  saveSlide: () => {},
+  saveSlide: () => {
+    // The default context does nothing until a provider supplies this.
+  },
   saveMarkdownToCurrentSlide: (markdown: string) => false,
   getMarkdownData: () => {
     return undefined;
   },
-  sendMessage: (message: Message) => {},
+  sendMessage: (message: Message) => {
+    // The default context does nothing until a provider supplies this.
+  },
 });
 
 // Project Context Provider

@@ -64,7 +64,9 @@ describe('staging status updates', () => {
     const { result } = renderHook(() =>
       useGitRepoStatus(repo, true, {} as GitFS),
     );
-    await act(async () => {});
+    await act(async () => {
+      // An empty act lets the pending effects settle.
+    });
     mockGitOperator.gitListStash.mockClear();
     mockGitOperator.getStashStatus.mockClear();
     await act(async () => {
