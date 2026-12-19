@@ -164,7 +164,9 @@ export const test = base.extend<{
                 );
                 document.close();
               })
-              .catch(() => {});
+              .catch(() => {
+                // A tab that is already closed has nothing left to clear.
+              });
         }
       } finally {
         await context.close();
@@ -174,6 +176,8 @@ export const test = base.extend<{
 
     try {
       await launch();
+      // This is the Playwright fixture callback, which the rule mistakes for the React use Hook.
+      // eslint-disable-next-line react-hooks/rules-of-hooks
       await use({
         root,
         folder,

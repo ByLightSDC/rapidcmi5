@@ -138,7 +138,7 @@ function rebaseLinks(
       (_match, before, reference, after) =>
         `${before}${rebase(reference)}${after}`,
     )
-    .replace(/(\]\()([^\)]+)(\))/g, (_match, before, target, after) => {
+    .replace(/(\]\()([^)]+)(\))/g, (_match, before, target, after) => {
       const title = /^(.*?)(\s+"[^"]*")$/.exec(target);
       const reference = title ? title[1] : target;
       return `${before}${rebase(reference)}${title?.[2] ?? ''}${after}`;
