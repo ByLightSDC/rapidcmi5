@@ -45,6 +45,7 @@ export interface DeployedScenarioData extends Partial<DeployedScenario> {
  * @property {} removeListener {(listenerKey: string) => void}
  */
 interface iScenarioUpdatesContext {
+  accessRevision: number;
   isContextInitialized: boolean;
   isEnabled: boolean;
   initializationChange: number;
@@ -85,6 +86,7 @@ export const ScenarioUpdatesContext = createContext<iScenarioUpdatesContext>(
  * @property {boolean} [skipScenarioLoading=false] Whether to skip queries for scenario level (scenario/packages)
  */
 interface tProviderProps {
+  accessRevision: number;
   children?: any;
   filterScenarios: string[];
   isEnabled?: boolean;
@@ -103,6 +105,7 @@ interface tProviderProps {
 export const ScenarioUpdatesContextProvider: any = (props: tProviderProps) => {
   const {
     children,
+    accessRevision,
     filterScenarios,
     isEnabled = true,
     rangeIdSel,
@@ -434,6 +437,7 @@ export const ScenarioUpdatesContextProvider: any = (props: tProviderProps) => {
           initialized.current[Topic.ResourceVM] &&
           initialized.current[Topic.ResourceContainer] &&
           initialized.current[Topic.ResourceConsole],
+        accessRevision,
         initializationChange: initializationChange,
         isEnabled: isEnabled,
         consoleStatusChangeCounter,

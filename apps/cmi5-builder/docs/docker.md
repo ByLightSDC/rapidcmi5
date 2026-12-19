@@ -23,6 +23,12 @@ docker run --rm \
 
 Set `COURSE_DIR` to your course's absolute path. Add `--course-meta /workspace/course/course_meta.yaml` if that file exists. The entrypoint copies the bundled player into `/output/player` if it is missing. Use a fresh output directory after updating the player image.
 
+## GitLab CI compatibility
+
+The image includes `curl` and `jq` for CI token requests. The builder and bundled player live at `/opt/cmi5/builder` and `/opt/cmi5/player`; compatibility symlinks preserve `/home/work/builder` and `/home/work/player` for existing GitLab components.
+
+When using the image as a GitLab job image, set `entrypoint: [""]` in the job's `image` configuration so the runner can execute its shell script. Prefer `cmi5-builder <command> ...` for new jobs. The image runs as the `node` user, so course output directories must be writable by that user.
+
 ## Published image
 
 The [release workflow](../../../.github/workflows/release.yml) pushes `ghcr.io/bylightsdc/cmi5-builder:v<version>` and updates `:latest` for stable versions. It runs when a version tag starts the release pipeline, including while the GitHub Release is a draft. The compiled builder is passed between workflow jobs as a temporary artifact; it is not attached to the release.

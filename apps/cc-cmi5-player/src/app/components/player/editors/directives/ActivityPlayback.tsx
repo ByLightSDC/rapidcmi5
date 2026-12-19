@@ -67,12 +67,13 @@ export const ActivityPlayback: React.FC<
   };
 
   const muiTheme = useTheme();
-  const { rc5Theme, activityTheme } = useCoursePresentation();
+  const { rc5Theme } = useCoursePresentation();
   const { innerActivitySx, outerSx, outerStyle } = useLessonStyles(
     rc5Theme,
     mdastNode?.attributes?.contentWidth,
     maxFormWidths.downloadsEditor,
-    muiTheme.palette.background.paper,
+    // The band behind the card takes the page colour, so only the card shows.
+    muiTheme.palette.background.default,
     muiTheme.activity.backgroundColor,
     true,
     true,
@@ -118,7 +119,9 @@ export const ActivityPlayback: React.FC<
         width: '100%',
       }}
     >
-      <ThemeProvider theme={activityTheme}>
+      {/* Activities follow the page's light or dark mode, like the rest of the
+          slide. They used to be drawn with the dark theme in both modes. */}
+      <ThemeProvider theme={muiTheme}>
         {name === SlideActivityType.SCENARIO && fromJson && (
           <ScenarioConsoles
             auProps={auProps}
@@ -179,7 +182,7 @@ export const ActivityPlayback: React.FC<
         )}
       </ThemeProvider>
       {/* Downloads render on the slide background, not a dark activity panel,
-          so they use the page theme rather than activityTheme */}
+          so they sit outside the activity card */}
       {name === 'download' && fromJson && (
         <Box>
           {fromJson.files.map((fileData: DownloadFileData) => {

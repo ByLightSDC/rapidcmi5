@@ -22,7 +22,6 @@ export default function QuestionNav({
   goToQuestion,
   currentQuestion,
 }: QuestionNavProps) {
-
   // questions answered title
   const getTitle = () => {
     if (!unansweredQuestions) {
@@ -60,7 +59,7 @@ export default function QuestionNav({
               aria-label="Close Navigation"
               color="primary"
               onClick={() => setShowQuestionNav(false)}
-              sx={{ position: 'sticky', color: 'white' }}
+              sx={{ position: 'sticky' }}
             >
               <Tooltip
                 arrow

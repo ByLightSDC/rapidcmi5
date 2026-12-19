@@ -95,7 +95,7 @@ function SelectAll({
     <div>
       {options.map((option: QuizOption, index: number) => {
         return (
-          <label key={index} style={{ color: 'white' }}>
+          <label key={index}>
             {isGraded && (
               <div style={{ position: 'sticky', width: '0px', height: '0px' }}>
                 <div style={{ position: 'absolute', right: 0 }}>
@@ -121,9 +121,9 @@ function SelectAll({
             />
 
             <div
-              className={`p-1 px-6 my-4 rounded-xl hover:bg-blue-600 
+              className={`py-2 px-5 my-3 rounded-lg border hover:border-blue-600 transition-colors duration-150 
           cursor-pointer
-          ${displayAnswers.includes(index) ? 'bg-blue-500' : 'bg-blue-900'}
+          ${displayAnswers.includes(index) ? 'bg-blue-600 border-blue-600 text-white' : 'bg-[color-mix(in_srgb,currentColor_5%,transparent)] border-[color-mix(in_srgb,currentColor_18%,transparent)]'}
           `}
             >
               {option.text}

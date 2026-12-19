@@ -386,32 +386,42 @@ export async function submitCmi5ScoreLegacy(
   }
 }
 
+function responseStatus(error: unknown) {
+  return isRecord(error) && isRecord(error.response)
+    ? error.response.status
+    : undefined;
+}
+
+async function readAutoGraderState(
+  xapi: NonNullable<typeof cmi5Instance.xapi>,
+  params: Parameters<typeof xapi.getState>[0],
+) {
+  try {
+    const response = await xapi.getState(params);
+    const ids = isRecord(response.data) ? response.data.autoGraders : undefined;
+    if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) {
+      throw new Error('Invalid autograder progress document');
+    }
+    return {
+      completed: new Set(ids),
+      etag: response.headers?.etag as string | undefined,
+    };
+  } catch (error) {
+    if (responseStatus(error) === 404) return null;
+    throw error;
+  }
+}
+
 export async function getAutoGradersProgress(): Promise<Set<string>> {
   const xapi = cmi5Instance.xapi;
-  if (!xapi) {
-    logger.warn(
-      'Cannot load AutoGrader progress without XAPI',
-      undefined,
-      'lms',
-    );
-    return new Set();
-  }
-
+  if (!xapi) throw new Error('Cannot load AutoGrader progress without XAPI');
   const { actor, activityId } = cmi5Instance.getLaunchParameters();
-
-  try {
-    const result = await (xapi.getState({
-      agent: actor,
-      activityId,
-      stateId: AUTO_GRADER_STATE_ID,
-    }) as AxiosPromise<AutoGraderState>);
-    return new Set(
-      Array.isArray(result?.data.autoGraders) ? result.data.autoGraders : [],
-    );
-  } catch (error) {
-    logger.warn('AutoGrader progress state was unavailable', { error }, 'lms');
-    return new Set();
-  }
+  const snapshot = await readAutoGraderState(xapi, {
+    agent: actor,
+    activityId,
+    stateId: AUTO_GRADER_STATE_ID,
+  });
+  return snapshot?.completed ?? new Set<string>();
 }
 
 function createAutoGraderStatement(
@@ -443,43 +453,35 @@ function createAutoGraderStatement(
   };
 }
 
-export async function setAutoGradersProgress(uuid: string): Promise<void> {
+export async function setAutoGradersProgress(
+  uuid: string,
+): Promise<Set<string>> {
   const xapi = cmi5Instance.xapi;
   if (!xapi) throw new Error('XAPI is null');
 
   const { actor, activityId, registration } =
     cmi5Instance.getLaunchParameters();
-  let completed = new Set<string>();
-
-  try {
-    const result = await (xapi.getState({
-      agent: actor,
-      activityId,
-      stateId: AUTO_GRADER_STATE_ID,
-    }) as AxiosPromise<AutoGraderState>);
-    completed = new Set(
-      Array.isArray(result?.data.autoGraders) ? result.data.autoGraders : [],
-    );
-  } catch {
-    // A missing state document is expected on the first completion.
-  }
-
-  if (completed.has(uuid)) return;
-  completed.add(uuid);
-
-  try {
-    await xapi.createState({
-      agent: actor,
-      activityId,
-      stateId: AUTO_GRADER_STATE_ID,
-      state: { autoGraders: [...completed] } satisfies AutoGraderState,
-    });
-  } catch (error) {
-    logger.error(
-      'Failed to update AutoGrader progress state',
-      { error },
-      'lms',
-    );
+  const params = { agent: actor, activityId, stateId: AUTO_GRADER_STATE_ID };
+  let completed: Set<string>;
+  for (let attempt = 1; ; attempt++) {
+    const snapshot = await readAutoGraderState(xapi, params);
+    completed = snapshot?.completed ?? new Set<string>();
+    if (completed.has(uuid)) return completed;
+    if (snapshot && !snapshot.etag) {
+      throw new Error('Missing ETag on autograder progress document');
+    }
+    completed.add(uuid);
+    try {
+      await xapi.createState({
+        ...params,
+        matchHeader: snapshot ? 'If-Match' : 'If-None-Match',
+        etag: snapshot?.etag ?? '*',
+        state: { autoGraders: [...completed] } satisfies AutoGraderState,
+      });
+      break;
+    } catch (error) {
+      if (responseStatus(error) !== 412 || attempt >= 5) throw error;
+    }
   }
 
   try {
@@ -498,6 +500,7 @@ export async function setAutoGradersProgress(uuid: string): Promise<void> {
       'lms',
     );
   }
+  return completed;
 }
 
 export async function getSlideState(): Promise<State> {

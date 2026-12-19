@@ -38,6 +38,13 @@ echo "🔨 Building nx projects..."
 npx nx build cc-cmi5-player
 npx nx build cmi5-builder
 
+for artifact in dist/apps/cmi5-builder/main.js dist/apps/cmi5-builder/package.json dist/apps/cc-cmi5-player/index.html; do
+  if [ ! -f "$artifact" ]; then
+    echo "❌ Missing build artifact: $artifact" >&2
+    exit 1
+  fi
+done
+
 if [ "$IS_DEVELOP" = true ]; then
   TAG_VERSION="develop-${VERSION}"
   MOVING_TAG="develop"

@@ -8,16 +8,10 @@ import { auJsonSel, courseAUProgressSel } from '../redux/auReducer';
 import { activeTabSel, setActiveTab } from '../redux/navigationReducer';
 import ProgressBar from './ProgressBar';
 import { CustomTheme } from '../styles/createPalette';
-import {
-  Box,
-  Divider,
-  Stack,
-  Tooltip,
-  Typography,
-  useTheme,
-} from '@mui/material';
+import { Box, Stack, Tooltip, Typography, useTheme } from '@mui/material';
 import { useTabStyles } from './useTabStyles';
 import CloseIcon from '@mui/icons-material/Close';
+import LogoutIcon from '@mui/icons-material/Logout';
 import { useCoursePresentation } from '@rapid-cmi5/ui';
 import { TOOLTIP_ENTER_DELAY, TOOLTIP_ENTER_NEXT_DELAY } from './Menu/shared';
 
@@ -26,6 +20,7 @@ import { TOOLTIP_ENTER_DELAY, TOOLTIP_ENTER_NEXT_DELAY } from './Menu/shared';
 const MAX_INACTIVE_TITLE_LINES = 2;
 
 interface SlideTabLabelProps {
+  position: number;
   title: string;
   isActive: boolean;
   color: string;
@@ -38,6 +33,7 @@ interface SlideTabLabelProps {
  * is offered in a tooltip — but only when it is actually truncated.
  */
 function SlideTabLabel({
+  position,
   title,
   isActive,
   color,
@@ -70,9 +66,25 @@ function SlideTabLabel({
           display: 'flex',
           alignItems: 'center',
           minHeight: '24px',
-          gap: 0.5,
+          gap: 1.5,
         }}
       >
+        {/* The leading slot holds the page number. Once the page is passed or
+            failed, the mark for that takes the number's place. */}
+        <Box
+          aria-hidden={statusIcon ? undefined : true}
+          sx={{
+            flexShrink: 0,
+            width: '20px',
+            display: 'flex',
+            justifyContent: 'center',
+            fontSize: '13px',
+            fontWeight: 500,
+            color: color,
+          }}
+        >
+          {statusIcon ? statusIcon : position}
+        </Box>
         <Typography
           ref={titleRef}
           component="span"
@@ -80,9 +92,9 @@ function SlideTabLabel({
           sx={{
             flexGrow: 1,
             minWidth: 0,
-            fontSize: '16px',
-            fontWeight: 'bold',
-            lineHeight: 1.1,
+            fontSize: '14px',
+            fontWeight: isActive ? 600 : 400,
+            lineHeight: 1.3,
             overflowWrap: 'anywhere',
             ...(!isActive && {
               display: '-webkit-box',
@@ -91,11 +103,10 @@ function SlideTabLabel({
               overflow: 'hidden',
             }),
           }}
-          align="center"
+          align="left"
         >
           {title}
         </Typography>
-        <Box sx={{ flexShrink: 0, display: 'flex' }}>{statusIcon}</Box>
       </Stack>
     </Tooltip>
   );
@@ -117,7 +128,6 @@ export default function TabPanel() {
   const [isExitTabVisible, setIsExitTabVisible] = useState(true);
 
   const iconDimension = '20px';
-  const auLogoWidth = '200px';
 
   const tabClicked = (_: React.SyntheticEvent, newValue: number) => {
     dispatch(setActiveTab(newValue));
@@ -157,13 +167,16 @@ export default function TabPanel() {
             borderRadius: '12px',
             height: iconDimension,
             width: iconDimension,
-            backgroundColor: currentTheme.nav.deselectedTabText,
+            // A coloured disc with a contrasting mark reads on a light or a dark panel.
+            backgroundColor: currentTheme.nav.shouldColorTabIndicator
+              ? currentTheme.palette.error.main
+              : currentTheme.nav.deselectedTabText,
           }}
         >
           <CloseIcon
             sx={{
               color: currentTheme.nav.shouldColorTabIndicator
-                ? currentTheme.palette.error.main
+                ? currentTheme.palette.error.contrastText
                 : currentTheme.palette.primary.contrastText,
               fontSize: iconDimension,
               height: iconDimension,
@@ -179,13 +192,15 @@ export default function TabPanel() {
             borderRadius: '12px',
             height: iconDimension,
             width: iconDimension,
-            backgroundColor: currentTheme.nav.deselectedTabText,
+            backgroundColor: currentTheme.nav.shouldColorTabIndicator
+              ? currentTheme.palette.success.main
+              : currentTheme.nav.deselectedTabText,
           }}
         >
           <Check
             style={{
               color: currentTheme.nav.shouldColorTabIndicator
-                ? currentTheme.palette.success.main
+                ? currentTheme.palette.success.contrastText
                 : currentTheme.palette.primary.contrastText,
               fontSize: iconDimension,
               height: iconDimension,
@@ -232,30 +247,33 @@ export default function TabPanel() {
         height: '100vh',
         //left panel background
         bgcolor: currentTheme.nav.tabPanel,
+        boxSizing: 'border-box',
+        borderRight: `1px solid ${currentTheme.nav.deselectedTabBorder}`,
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
       }}
     >
-      {/* Logo — fixed, never scrolls */}
+      {/* Header — fixed, never scrolls: the logo. The default logo is the mark
+          with the product name beside it, drawn as one image. */}
       <Box
         sx={{
           zIndex: 50,
-          pt: 0,
-          display: 'flex',
-          alignContent: 'center',
-          borderRadius: 1,
           flexShrink: 0,
-          marginRight: '34px',
+          width: '100%',
+          boxSizing: 'border-box',
+          padding: '20px 20px 4px 20px',
         }}
       >
         {logoPath && (
           <img
             alt="Course or Logo"
-            width={auLogoWidth}
             style={{
-              padding: '16px',
-              paddingBottom: '0px',
+              display: 'block',
+              height: '32px',
+              maxWidth: '100%',
+              objectFit: 'contain',
+              objectPosition: 'left',
             }}
             src={logoPath}
           />
@@ -266,8 +284,8 @@ export default function TabPanel() {
         <ProgressBar
           fillColor={currentTheme.nav.progressBarFill}
           sxProps={{
-            borderRadius: 5,
-            height: 10,
+            borderRadius: 2,
+            height: 4,
             backgroundColor: currentTheme.nav.progressBar,
           }}
           textProps={{ color: currentTheme.nav.deselectedTabText }}
@@ -278,7 +296,21 @@ export default function TabPanel() {
         ref={scrollContainerRef}
         sx={{ flex: 1, minHeight: 0, width: '100%', overflowY: 'auto' }}
       >
-        <Divider />
+        {/* A small label over the list: the name of the lesson the pages belong to. */}
+        <Typography
+          component="div"
+          sx={{
+            padding: '8px 20px 8px 20px',
+            fontSize: '11px',
+            fontWeight: 600,
+            lineHeight: 1.4,
+            letterSpacing: '0.08em',
+            textTransform: 'uppercase',
+            color: currentTheme.nav.deselectedTabText,
+          }}
+        >
+          {auJson?.auName ? auJson.auName : 'In this lesson'}
+        </Typography>
         <Tabs
           data-testid="player-slide-nav"
           orientation="vertical"
@@ -297,6 +329,7 @@ export default function TabPanel() {
               key={index}
               label={
                 <SlideTabLabel
+                  position={index + 1}
                   title={slide.slideTitle}
                   isActive={index === activeTab}
                   color={
@@ -317,12 +350,22 @@ export default function TabPanel() {
             sx={baseTabStyle}
             label={
               <Typography
-                variant="h5"
+                component="span"
                 color={
                   isExitActive ? selectedTextIconColor : deselectedTextIconColor
                 }
-                align="center"
+                sx={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 1.5,
+                  fontSize: '14px',
+                  fontWeight: 600,
+                }}
+                align="left"
               >
+                {/* The door icon sits in the slot the page numbers use. */}
+                <LogoutIcon sx={{ width: '20px', fontSize: '18px' }} />
                 Exit
               </Typography>
             }
@@ -337,12 +380,22 @@ export default function TabPanel() {
         >
           {/* Change typography to mimic tabs */}
           <Typography
-            variant="h5"
-            align="center"
+            component="span"
+            align="left"
             color={
               isExitActive ? selectedTextIconColor : deselectedTextIconColor
             }
+            sx={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 1.5,
+              padding: '10px 12px',
+              fontSize: '14px',
+              fontWeight: 600,
+            }}
           >
+            <LogoutIcon sx={{ width: '20px', fontSize: '18px' }} />
             Exit
           </Typography>
         </Box>

@@ -1,152 +1,153 @@
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import HourglassBottomIcon from '@mui/icons-material/HourglassBottom';
-import { Gauge } from '@mui/x-charts/Gauge';
-
+import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 import {
-  Paper,
-  Typography,
+  Alert,
+  Box,
+  Collapse,
+  LinearProgress,
   List,
   ListItem,
-  ListItemAvatar,
-  ListItemText,
-  Divider,
+  Stack,
+  Typography,
 } from '@mui/material';
-import { Box } from '@mui/system';
-
-import { auCompletionDivWidth } from './constants';
+import { alpha, keyframes } from '@mui/material/styles';
 import { AuAutoGrader } from '@rapid-cmi5/cmi5-build-common';
+import { useEffect, useRef, useState } from 'react';
 
-// REFACTOR
-function ScenarioProgress({
+// The tick grows in from nothing, overshoots slightly and settles.
+const tickPop = keyframes`
+  0% { transform: scale(0); opacity: 0; }
+  60% { transform: scale(1.25); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+`;
+
+export default function ScenarioProgress({
   labProgress,
   autoGraders,
   finishedTasks,
 }: {
   labProgress: number;
-  autoGraders: AuAutoGrader[];
+  autoGraders: Pick<AuAutoGrader, 'name' | 'question' | 'uuid'>[];
   finishedTasks: Set<string>;
 }) {
-  return (
-    <div className="mx-auto">
-      {autoGraders && (
-        <>
-          <div className="w-full">
-            <div className="w-[50vw] max-w-[250px] h-[50vw] max-h-[200px] mx-auto">
-              <Gauge
-                value={labProgress}
-                startAngle={-90}
-                endAngle={90}
-                cornerRadius={5}
-                sx={{
-                  color: 'white',
-                  '& .MuiGauge-valueText': {
-                    fontSize: '1.5em',
-                    transform: 'translate(0px, -30px)',
-                    fontWeight: 'bold',
-                  },
-                  '& .MuiGauge-valueArc': {
-                    fill: () => (labProgress === 100 ? ' #15803D' : '#157CE9'),
-                  },
-                  '& .MuiGauge-referenceArc': {
-                    fill: '#072AA7', // Remaining progress in light blue
-                  },
-                }}
-                text={({ value }) => `${value}%`}
-              />
-            </div>
-          </div>
+  const completed = autoGraders.filter((task) =>
+    finishedTasks.has(task.uuid),
+  ).length;
+  const allComplete =
+    autoGraders.length > 0 && completed === autoGraders.length;
 
-          <Paper variant="outlined">
-            <List disablePadding>
-              {autoGraders.map((autoGrader: AuAutoGrader, index: number) => (
-                <Box key={index}>
-                  <ListItem
-                    sx={{ margin: '0px' }}
-                    secondaryAction={
-                      finishedTasks.has(autoGrader.uuid) ? (
-                        <div
-                          style={{
-                            display: 'flex',
-                            flexDirection: 'row',
-                            width: auCompletionDivWidth,
-                          }}
-                        >
-                          <CheckCircleIcon
-                            color="success"
-                            sx={{ fontSize: 24 }}
-                          />
-                          <Typography
-                            variant="body2"
-                            color="text.primary"
-                            sx={{
-                              padding: '4px',
-                            }}
-                          >
-                            Completed
-                          </Typography>
-                        </div>
-                      ) : (
-                        <div
-                          style={{
-                            display: 'flex',
-                            flexDirection: 'row',
-                            width: auCompletionDivWidth,
-                          }}
-                        >
-                          <HourglassBottomIcon
-                            color="info"
-                            sx={{
-                              fontSize: 24,
-                            }}
-                          />
-                          <Typography
-                            variant="body2"
-                            color="text.primary"
-                            sx={{
-                              padding: '4px',
-                            }}
-                          >
-                            Not Completed
-                          </Typography>
-                        </div>
-                      )
-                    }
-                  >
-                    <ListItemAvatar>
-                      <Typography
-                        variant="body2"
-                        color="text.primary"
-                        sx={{
-                          padding: '2px',
-                        }}
-                      >
-                        {index + 1}
-                      </Typography>
-                    </ListItemAvatar>
-                    <ListItemText primary={autoGrader.name} />
-                  </ListItem>
-                  <ListItem sx={{ paddingLeft: 9, margin: '0px' }}>
-                    <ListItemText
-                      primary={
-                        <Typography
-                          variant="body2"
-                          color="text.secondary"
-                          fontStyle="italic"
-                        >
-                          {autoGrader.question}
-                        </Typography>
-                      }
-                    />
-                  </ListItem>
-                  {index < autoGraders.length - 1 && <Divider />}
-                </Box>
-              ))}
-            </List>
-          </Paper>
-        </>
-      )}
-    </div>
+  // Tasks that became finished while this list was on screen. Only these rows
+  // play the "just passed" animation; tasks that were already finished when the
+  // list first appeared are drawn as done with no motion.
+  const seenFinishedRef = useRef<Set<string> | null>(null);
+  const [justFinished, setJustFinished] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (seenFinishedRef.current === null) {
+      seenFinishedRef.current = new Set(finishedTasks);
+      return;
+    }
+    const seen = seenFinishedRef.current;
+    const fresh: string[] = [];
+    finishedTasks.forEach((uuid) => {
+      if (!seen.has(uuid)) {
+        fresh.push(uuid);
+      }
+    });
+    seenFinishedRef.current = new Set(finishedTasks);
+    if (fresh.length > 0) {
+      setJustFinished((previous) => new Set([...previous, ...fresh]));
+    }
+  }, [finishedTasks]);
+
+  return (
+    <Box>
+      <Stack
+        direction="row"
+        alignItems="baseline"
+        justifyContent="space-between"
+        spacing={2}
+      >
+        <Typography variant="subtitle1" fontWeight={600}>
+          Task progress
+        </Typography>
+        <Typography variant="body2" color="text.secondary" role="status">
+          {completed} of {autoGraders.length} complete
+        </Typography>
+      </Stack>
+      <LinearProgress
+        aria-label="Task completion"
+        variant="determinate"
+        value={labProgress}
+        color={completed === autoGraders.length ? 'success' : 'primary'}
+        sx={{ mt: 1, mb: 2, height: 6, borderRadius: 3 }}
+      />
+      <Collapse in={allComplete}>
+        <Alert severity="success" sx={{ mb: 2 }}>
+          All tasks complete
+        </Alert>
+      </Collapse>
+      <List disablePadding aria-label="Autograder tasks">
+        {autoGraders.map((task, index) => {
+          const done = finishedTasks.has(task.uuid);
+          const animate = done && justFinished.has(task.uuid);
+          return (
+            <ListItem
+              divider
+              key={task.uuid}
+              disableGutters
+              sx={(theme) => ({
+                alignItems: 'flex-start',
+                gap: 1.5,
+                py: 1.75,
+                px: 1,
+                borderRadius: 1,
+                // A finished row keeps a faint green tint; the change from no tint
+                // is eased so the row is seen turning green.
+                backgroundColor: done
+                  ? alpha(theme.palette.success.main, 0.08)
+                  : 'transparent',
+                transition: 'background-color 600ms ease',
+                '@media (prefers-reduced-motion: reduce)': {
+                  transition: 'none',
+                },
+              })}
+            >
+              {done ? (
+                <CheckCircleIcon
+                  color="success"
+                  sx={{
+                    animation: animate
+                      ? `${tickPop} 450ms cubic-bezier(0.2, 0.8, 0.2, 1)`
+                      : 'none',
+                    '@media (prefers-reduced-motion: reduce)': {
+                      animation: 'none',
+                    },
+                  }}
+                />
+              ) : (
+                <RadioButtonUncheckedIcon color="disabled" />
+              )}
+              <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                <Typography fontWeight={600}>
+                  {task.name || `Task ${index + 1}`}
+                </Typography>
+                {task.question && (
+                  <Typography color="text.secondary" variant="body2">
+                    {task.question}
+                  </Typography>
+                )}
+                <Typography
+                  variant="caption"
+                  color={done ? 'success.main' : 'text.secondary'}
+                >
+                  {done ? 'Completed' : 'Pending'}
+                </Typography>
+              </Box>
+            </ListItem>
+          );
+        })}
+      </List>
+    </Box>
   );
 }
-
-export default ScenarioProgress;

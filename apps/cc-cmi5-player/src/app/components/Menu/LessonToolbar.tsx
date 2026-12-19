@@ -9,6 +9,7 @@ import { alpha, Box, Stack, Switch, Tooltip, useTheme } from '@mui/material';
 import { useDispatch, useSelector } from 'react-redux';
 import { setTheme, themeColor } from '@rapid-cmi5/ui';
 import StudentInfoButton from './StudentInfoButton';
+import AutograderButton from './AutograderButton';
 import BuildInfoButton from './BuildInfoButton';
 import { TOOLTIP_ENTER_DELAY, TOOLTIP_ENTER_NEXT_DELAY } from './shared';
 
@@ -41,8 +42,11 @@ export default function LessonToolbar({
       sx={{
         position: 'absolute',
         zIndex: (theme) => theme.zIndex.appBar + 1,
-        backgroundColor: alpha(palette.background.paper, 0.9),
-        borderRadius: '6px',
+        // The toolbar floats over the slide. Blur what scrolls underneath so page
+        // text does not show through the icons, and draw a line under it.
+        backgroundColor: alpha(palette.background.paper, 0.85),
+        backdropFilter: 'blur(8px)',
+        borderBottom: `1px solid ${palette.divider}`,
         width: '100%',
         display: 'flex',
         alignItems: 'center',
@@ -98,6 +102,7 @@ export default function LessonToolbar({
           <ReorderIcon color="inherit" />
         </IconButton>
       </Tooltip>
+      <AutograderButton />
       <StudentInfoButton color={button.iconColor} />
       <Tooltip
         title={

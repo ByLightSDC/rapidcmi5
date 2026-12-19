@@ -1,78 +1,99 @@
-/* CLONE */
+import { useEffect, useMemo } from 'react';
+import { useAutoGraderClient } from '../../../hooks/useAutoGraderClient';
+import type { AutoGrader } from '@rangeos-nx/frontend/clients/devops-api';
+import { logger } from '../../../debug';
 
-import { useEffect, useRef, useState } from 'react';
-import { gql } from 'graphql-request';
-
-import {
-  AutoGraderEvent,
-  graphqlAutoGraderResultsFields,
-  useSubscription,
-} from '@rangeos-nx/frontend/clients/hooks';
-
-/**
- * Queries graph for AutoGrader updates
- * @param param0
- * @returns
- */
+const query = `
+  subscription AutoGraderResults($rangeId: String!, $scenarioId: String!) {
+    autoGraderResults(rangeId: $rangeId, scenarioId: $scenarioId) {
+      result { success }
+      autoGrader { uuid name metadata }
+    }
+  }
+`;
 
 export default function AutoGraderSubscription({
   rangeId,
   scenarioId,
-  onUpdate,
+  onGrader,
+  onCompleted,
 }: {
   rangeId: string;
   scenarioId: string;
-  onUpdate: (results: AutoGraderEvent[]) => void;
+  onGrader: (grader: Pick<AutoGrader, 'uuid' | 'name' | 'metadata'>) => void;
+  onCompleted: (uuid: string) => void;
 }) {
-  const seenUUIDs = useRef<Set<string>>(new Set());
-  const [events, setEvents] = useState<AutoGraderEvent[]>([]);
-
-  /**
-   * Listen for realtime range scenario updates
-   * Fires when status of the scenario changes
-   */
-  const autoGraderResults = gql`
-    subscription AutoGraderResults($rangeId: String!, $scenarioId: String!) {
-      autoGraderResults(rangeId: $rangeId, scenarioId: $scenarioId) {
-         ${graphqlAutoGraderResultsFields}
-      }
-    }
-  `;
-
-  const queryParamsAutoGradersUpdates = {
-    operationName: 'AutoGraderResults',
-    query: autoGraderResults,
-    variables: {
-      rangeId: rangeId,
-      scenarioId: scenarioId,
-    },
-  };
-
-  const autoGraderResultsSubscription = useSubscription(
-    queryParamsAutoGradersUpdates,
-    {
-      data: { autoGraderResults: {} },
-    },
+  const { client, log, retry } = useAutoGraderClient(
+    'individual',
+    rangeId,
+    scenarioId,
   );
+  const seen = useMemo(() => new Set<string>(), [rangeId, scenarioId]);
 
-  /** UE handles subscription update for Scenario */
   useEffect(() => {
-    const newEvent: AutoGraderEvent =
-      autoGraderResultsSubscription?.data?.data?.autoGraderResults;
-    if (!newEvent) return;
+    log('Subscription requested');
+    let active = true;
+    const unsubscribe = client.subscribe<{
+      autoGraderResults: {
+        result: { success?: boolean | null };
+        autoGrader: Pick<AutoGrader, 'uuid' | 'name' | 'metadata'>;
+      };
+    }>(
+      {
+        operationName: 'AutoGraderResults',
+        query,
+        variables: { rangeId, scenarioId },
+      },
+      {
+        next: ({ data, errors }) => {
+          if (errors?.length) {
+            logger.warn(
+              'Autograder result returned GraphQL errors',
+              {
+                rangeId,
+                scenarioId,
+                errors: errors.map(({ message, path }) => ({ message, path })),
+              },
+              'api',
+            );
+          }
+          const event = data?.autoGraderResults;
+          log('Result received', {
+            graderId: event?.autoGrader?.uuid,
+            success: event?.result?.success,
+            errorCount: errors?.length ?? 0,
+            duplicate:
+              !!event?.autoGrader?.uuid && seen.has(event.autoGrader.uuid),
+          });
+          const uuid = event?.autoGrader?.uuid;
+          if (!uuid) return;
+          onGrader(event.autoGrader);
+          if (!event.result?.success || seen.has(uuid)) return;
+          seen.add(uuid);
+          onCompleted(uuid);
+        },
+        error: (error) => {
+          if (!active) return;
+          retry();
+          log('Subscription failed');
+          logger.warn(
+            'Autograder subscription failed',
+            { error, scenarioId },
+            'api',
+          );
+        },
+        complete: () => {
+          if (!active) return;
+          log('Subscription complete');
+          retry();
+        },
+      },
+    );
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [client, log, retry, rangeId, scenarioId, onCompleted, onGrader, seen]);
 
-    const uuid = newEvent?.autoGrader?.uuid;
-    if (!uuid || seenUUIDs.current.has(uuid)) return;
-
-    seenUUIDs.current.add(uuid);
-
-    setEvents((prev) => {
-      const updated = [...prev, newEvent];
-      onUpdate(updated);
-      return updated;
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoGraderResultsSubscription.data]);
-
-  return <div />;
+  return null;
 }

@@ -32,7 +32,9 @@ const scenarioGraphQueryKeys = [
 export default function ScenarioAccessCheck({
   rangeId,
   scenarioId,
+  onAccessRestored,
 }: {
+  onAccessRestored: () => void;
   rangeId: string;
   scenarioId: string;
 }) {
@@ -49,6 +51,7 @@ export default function ScenarioAccessCheck({
       if (notFoundAttempts.current > 0) {
         // access arrived after the first load; reload the data that was refused
         notFoundAttempts.current = 0;
+        onAccessRestored();
         scenarioGraphQueryKeys.forEach((key) =>
           queryClient.invalidateQueries([key, scenarioId]),
         );
@@ -75,7 +78,10 @@ export default function ScenarioAccessCheck({
           { attempt: notFoundAttempts.current, scenarioId },
           'auth',
         );
-        const timer = setTimeout(() => query.refetch(), notAssignedRetryDelayMs);
+        const timer = setTimeout(
+          () => query.refetch(),
+          notAssignedRetryDelayMs,
+        );
         return () => clearTimeout(timer);
       }
       logger.warn('Learner not assigned to scenario', { scenarioId }, 'auth');

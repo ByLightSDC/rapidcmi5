@@ -328,11 +328,10 @@ describe('legacy score submission', () => {
 });
 
 describe('AutoGrader state', () => {
-  it('returns an empty set and warns when XAPI is unavailable', async () => {
+  it('rejects when XAPI is unavailable', async () => {
     cmi5Instance.xapi = null;
 
-    await expect(getAutoGradersProgress()).resolves.toEqual(new Set());
-    expect(mockLogger.warn).toHaveBeenCalled();
+    await expect(getAutoGradersProgress()).rejects.toThrow('without XAPI');
   });
 
   it('loads completed AutoGrader IDs', async () => {
@@ -352,8 +351,43 @@ describe('AutoGrader state', () => {
     expect(mockSendStatement).not.toHaveBeenCalled();
   });
 
+  it('leaves stored progress alone when the initial read fails', async () => {
+    const error = { response: { status: 503 } };
+    mockGetState.mockRejectedValue(error);
+    await expect(getAutoGradersProgress()).rejects.toBe(error);
+    await expect(setAutoGradersProgress('new')).rejects.toBe(error);
+    expect(mockCreateState).not.toHaveBeenCalled();
+  });
+
+  it('merges a concurrent completion after a conditional write conflict', async () => {
+    mockGetState
+      .mockRejectedValueOnce({ response: { status: 404 } })
+      .mockResolvedValueOnce({
+        data: { autoGraders: ['other'] },
+        headers: { etag: '"v1"' },
+      });
+    mockCreateState.mockRejectedValueOnce({ response: { status: 412 } });
+    await setAutoGradersProgress('new');
+    expect(mockCreateState).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        matchHeader: 'If-None-Match',
+        etag: '*',
+      }),
+    );
+    expect(mockCreateState).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        matchHeader: 'If-Match',
+        etag: '"v1"',
+        state: { autoGraders: ['other', 'new'] },
+      }),
+    );
+    expect(mockSendStatement).toHaveBeenCalledTimes(1);
+  });
+
   it('creates state and an answered statement for a new ID', async () => {
-    mockGetState.mockRejectedValue(new Error('not found'));
+    mockGetState.mockRejectedValue({ response: { status: 404 } });
 
     await setAutoGradersProgress('new-id');
 

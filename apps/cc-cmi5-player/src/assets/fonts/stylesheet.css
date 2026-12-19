@@ -84,3 +84,43 @@
       format('truetype');
   font-weight: normal;
 }
+
+/*
+ * Inter: interface and body text.
+ *
+ * This stylesheet is injected into the page, so a relative address is resolved
+ * against the page (index.html at the player root) and not against this file.
+ * The addresses below therefore start from the player root.
+ */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./assets/fonts/Inter/Inter-400.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('./assets/fonts/Inter/Inter-500.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('./assets/fonts/Inter/Inter-600.woff2') format('woff2');
+}
+
+/* Manrope: headings */
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('./assets/fonts/Manrope/Manrope-600.woff2') format('woff2');
+}

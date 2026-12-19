@@ -505,13 +505,31 @@ export function AuQuiz({
                     ></ButtonMinorUi>
                   </div>
                   {!isSubmitted && (
-                    <ButtonMainUi
-                      disabled={!isSubmitEnabled}
-                      sxProps={{ maxWidth: '180px' }}
-                      onClick={submitQuiz}
+                    <Stack
+                      direction="row"
+                      spacing={1.5}
+                      sx={{ alignItems: 'center' }}
                     >
-                      Submit
-                    </ButtonMainUi>
+                      {/* Submit stays disabled until every question has an answer.
+                          Say how many are left, so a grey button is not a mystery. */}
+                      {unansweredQuestions &&
+                        unansweredQuestions.length > 0 && (
+                          <Typography
+                            variant="caption"
+                            color="text.secondary"
+                            role="status"
+                          >
+                            {unansweredQuestions.length} left to answer
+                          </Typography>
+                        )}
+                      <ButtonMainUi
+                        disabled={!isSubmitEnabled}
+                        sxProps={{ maxWidth: '180px' }}
+                        onClick={submitQuiz}
+                      >
+                        Submit
+                      </ButtonMainUi>
+                    </Stack>
                   )}
                   {isSubmitted && (
                     <ButtonMainUi

@@ -1,7 +1,9 @@
-
-import { useState } from 'react';
+import { Alert, Button, Typography } from '@mui/material';
 import AutograderSubscription from '../subscriptions/AutograderSubscription';
-import { Topic, useGetRangeResourceAutoGraders } from '@rangeos-nx/frontend/clients/hooks';
+import {
+  Topic,
+  useGetRangeResourceAutoGraders,
+} from '@rangeos-nx/frontend/clients/hooks';
 import { useQueryDetails } from '@rapid-cmi5/ui';
 
 /**
@@ -26,37 +28,40 @@ export default function TeamAutoGraderUpdates({
     skipCounter?: boolean,
   ) => void;
 }) {
-  const [isInitialized, setIsInitialized] = useState(false);
-
-  // VMs for given scenario
-  //console.log(`query AutoGraders  ${rangeId} ${scenarioId}`);
   const autogradersQuery = useGetRangeResourceAutoGraders({
     rangeId,
     scenarioId,
   });
   useQueryDetails({
     queryObj: autogradersQuery,
-    errorFunction: (queryError) => {
-      setIsInitialized(true);
-    },
     successFunction: (successData) => {
-      setUpdates(scenarioId, successData, Topic.ResourceAutoGrader);
-      setIsInitialized(true);
+      setUpdates(scenarioId, successData, Topic.ResourceAutoGrader, false);
     },
     shouldDisplayToaster: false,
   });
 
-  // only start subscription AFTER query - even if error on full list - individuals may be ok
   return (
     <div>
-      {isInitialized &&
-        (autogradersQuery?.isSuccess || autogradersQuery?.isError) && (
-          <AutograderSubscription
-            rangeId={rangeId}
-            scenarioId={scenarioId}
-            setUpdate={setUpdate}
-          />
-        )}
+      {autogradersQuery.isLoading && (
+        <Typography role="status">Loading autograders…</Typography>
+      )}
+      {autogradersQuery.isError && (
+        <Alert
+          severity="error"
+          action={
+            <Button onClick={() => autogradersQuery.refetch()}>
+              Try again
+            </Button>
+          }
+        >
+          Could not load the autograders.
+        </Alert>
+      )}
+      <AutograderSubscription
+        rangeId={rangeId}
+        scenarioId={scenarioId}
+        setUpdate={setUpdate}
+      />
     </div>
   );
 }

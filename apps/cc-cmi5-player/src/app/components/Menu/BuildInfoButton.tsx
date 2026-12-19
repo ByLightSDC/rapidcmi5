@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import IconButton from '@mui/material/IconButton';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 
 import {
   Divider,
@@ -12,7 +13,9 @@ import {
 import { useSelector } from 'react-redux';
 import { courseDataSel } from '../../redux/auReducer';
 import { TOOLTIP_ENTER_DELAY, TOOLTIP_ENTER_NEXT_DELAY } from './shared';
-import { RapidCmi5Icon, RapidCmi5Title } from '@rapid-cmi5/ui';
+
+const WORDMARK_LIGHT = './assets/bylight/RapidCMI5_Wordmark_Light.svg';
+const WORDMARK_DARK = './assets/bylight/RapidCMI5_Wordmark_Dark.svg';
 
 /*
   This allows course managers and developers to debug issues in their course.
@@ -51,7 +54,7 @@ export default function BuildInfoButton({ color }: { color?: string }) {
           color="primary"
           onClick={(e) => setAnchor(e.currentTarget)}
         >
-          <RapidCmi5Icon overrideColor={color} />
+          <InfoOutlinedIcon fontSize="small" sx={{ color }} />
         </IconButton>
       </Tooltip>
       <Popover
@@ -67,16 +70,19 @@ export default function BuildInfoButton({ color }: { color?: string }) {
               minWidth: 320,
               maxWidth: 480,
               backgroundColor: (theme) => `${theme.palette.background.default}`,
-              borderRadius: 2,
+              borderRadius: '12px',
               border: '1px solid',
               borderColor: 'divider',
             },
           },
         }}
       >
-        <Stack direction="row" spacing={1} sx={{ px: 2.5, pt: 2, pb: 0.5 }}>
-          <RapidCmi5Icon />
-          <RapidCmi5Title textShouldContrast={false} />
+        <Stack direction="row" sx={{ px: 2.5, pt: 2, pb: 1.5 }}>
+          <img
+            alt="RapidCMI5"
+            style={{ display: 'block', height: '32px' }}
+            src={theme.palette.mode === 'dark' ? WORDMARK_DARK : WORDMARK_LIGHT}
+          />
         </Stack>
         <Divider />
         <Stack direction="column" spacing={1.5} sx={{ px: 2.5, py: 2 }}>

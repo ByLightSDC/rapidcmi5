@@ -844,7 +844,7 @@ export async function handleActivityScoring(
   dispatch: Dispatch,
   getState: () => RootState,
 ): Promise<void> {
-  const { activityData, slideIndex } = params;
+  const { activityData } = params;
   const courseAUProgress = getState().au.courseAUProgress;
   if (!courseAUProgress) {
     logger.error(
@@ -863,9 +863,13 @@ export async function handleActivityScoring(
     const slideGuid = resolveSlideGuid(
       courseAUProgress,
       activityId,
-      slideIndex,
+      params.slideIndex,
       params.slideGuid,
     );
+    const slideIndex =
+      courseAUProgress.courseStructure.slides.find(
+        (slide) => slide.slideGuid === slideGuid,
+      )?.slideIndex ?? params.slideIndex;
 
     // Captured before grading dispatches to the store, so it reflects the AU
     // as it was on entry.

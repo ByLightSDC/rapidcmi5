@@ -12,13 +12,24 @@ import TeamRangeResourceVMActionRow from './TeamRangeResourceVMActionRow';
 import TeamRangeResourceContainerActionRow from './TeamRangeResourceContainerActionRow';
 import { DeployedRangeConsole } from '@rangeos-nx/frontend/clients/devops-api';
 import TeamRangeResourceAutoGraderActionActionRow from './TeamRangeResourceAutoGraderActionRow';
+import { compareAutoGraders } from '../../scenario/compareAutoGraders';
 import AutoGraderProgressDisplay from './AutoGraderProgressDisplay';
 import {
+  AutoGraderMetadata,
   DeployedAutoGrader,
   queryKeyRangeResourceVMs,
   Topic,
 } from '@rangeos-nx/frontend/clients/hooks';
 import { ListView, iListItemType, LoadingUi } from '@rapid-cmi5/ui';
+
+function graderOrderFields(row: DeployedAutoGrader) {
+  const metadata = row.autograder?.metadata as AutoGraderMetadata | undefined;
+  return {
+    questionId: metadata?.rangeOsUI?.quizQuestion?.questionId,
+    name: row.autograder?.name,
+    uuid: row.uuid,
+  };
+}
 
 /**
  * Displays Deployed Scenario VMs, Containers, and Autograders
@@ -68,7 +79,13 @@ export default function RangeResources({
    * list data
    */
   const rows = useMemo(() => {
-    return Object.values(getUpdates(scenarioId, topic));
+    const items = Object.values(getUpdates(scenarioId, topic));
+    if (topic === Topic.ResourceAutoGrader) {
+      items.sort((a, b) =>
+        compareAutoGraders(graderOrderFields(a), graderOrderFields(b)),
+      );
+    }
+    return items;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scenarioId, getUpdates, topic, counter, counter2, consoleCounter]);
 

@@ -50,7 +50,7 @@ export function ReviewAnswers({
               <p>You answered: </p>
 
               <div
-                className={`bg-blue-800 px-4 py-1 rounded-xl ${getReviewIndication(
+                className={`border border-[color-mix(in_srgb,currentColor_18%,transparent)] [&.bg-green-800]:text-white [&.bg-red-800]:text-white px-4 py-1 rounded-xl ${getReviewIndication(
                   question,
                   allAnswers[qindex] as number,
                 )}`}
@@ -58,7 +58,9 @@ export function ReviewAnswers({
                 <p>{allAnswers[qindex]}</p>
               </div>
               <p>Correct Answer: </p>
-              <div className={`bg-blue-800 px-4 py-1 rounded-xl`}>
+              <div
+                className={`border border-[color-mix(in_srgb,currentColor_18%,transparent)] [&.bg-green-800]:text-white [&.bg-red-800]:text-white px-4 py-1 rounded-xl`}
+              >
                 <p>{question.typeAttributes.correctAnswer}</p>
               </div>
             </div>
@@ -69,7 +71,7 @@ export function ReviewAnswers({
               <p>You answered: </p>
 
               <div
-               className={`bg-blue-800 px-4 py-1 rounded-xl ${getReviewIndication(
+                className={`border border-[color-mix(in_srgb,currentColor_18%,transparent)] [&.bg-green-800]:text-white [&.bg-red-800]:text-white px-4 py-1 rounded-xl ${getReviewIndication(
                   question,
                   allAnswers[qindex] as number,
                 )}`}
@@ -77,7 +79,9 @@ export function ReviewAnswers({
                 <p>{allAnswers[qindex]}</p>
               </div>
               <p>Correct Answer: </p>
-              <div className={`bg-blue-800 px-4 py-1 rounded-xl`}>
+              <div
+                className={`border border-[color-mix(in_srgb,currentColor_18%,transparent)] [&.bg-green-800]:text-white [&.bg-red-800]:text-white px-4 py-1 rounded-xl`}
+              >
                 <p>{question.typeAttributes.correctAnswer}</p>
               </div>
             </div>

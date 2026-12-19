@@ -70,7 +70,9 @@ const activitySessionSlice = createSlice({
       state.autoGraderCache.push(action.payload);
     },
     setAllAutoGraderUUIDs(state, action: PayloadAction<string[]>) {
-      state.autoGraderCache = action.payload;
+      state.autoGraderCache = [
+        ...new Set([...(state.autoGraderCache ?? []), ...action.payload]),
+      ];
     },
   },
 });

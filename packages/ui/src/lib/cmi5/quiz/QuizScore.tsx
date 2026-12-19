@@ -1,5 +1,6 @@
-import { Box, CircularProgress, Stack, Typography } from '@mui/material';
-import SportsScoreIcon from '@mui/icons-material/SportsScore';
+import { Box, CircularProgress, Fade, Stack, Typography } from '@mui/material';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import ReplayIcon from '@mui/icons-material/Replay';
 import { PieChart } from '@mui/x-charts/PieChart';
 import CircleIcon from '@mui/icons-material/Circle';
 import { QuizContent, QuizCompletionEnum } from '@rapid-cmi5/cmi5-build-common';
@@ -15,52 +16,88 @@ export function QuizScore({
   const pieSize = 150;
   const pieSizePx = `${pieSize}`;
 
+  // The quiz has a pass mark when it must be passed to count, whichever of the
+  // two "passed" completion settings the course uses.
+  const mustPass =
+    quiz.completionRequired === QuizCompletionEnum.Passed ||
+    quiz.completionRequired === QuizCompletionEnum.CompletedAndPassed;
+
   const maybePassingColor =
-    quiz.completionRequired === QuizCompletionEnum.Passed &&
-    quiz.passingScore &&
-    theScore >= quiz.passingScore
+    mustPass && quiz.passingScore && theScore >= quiz.passingScore
       ? 'success'
       : 'warning';
 
+  // A pass mark only exists when the quiz must be passed to complete.
+  const hasPassMark = mustPass && Boolean(quiz.passingScore);
+  const isPassed = hasPassMark && theScore >= (quiz.passingScore || 0);
+
   return (
-    <>
-      <div
-        style={{
-          width: '100%',
-          height: '150px',
-          display: 'flex',
-          justifyContent: 'center',
-        }}
-      >
-        <div
-          style={{
-            width: pieSizePx,
-            height: pieSizePx,
-            position: 'relative',
-            margin: '6px',
-          }}
-        >
-          {/* pie background color */}
-          <Box
+    // The score screen replaces the questions in one step; fade it in so the
+    // change does not read as a jump.
+    <Fade in timeout={400}>
+      <Box sx={{ width: '100%' }}>
+        {/* The result in words and with an icon, so pass or fail does not depend on
+          reading the ring's colour. */}
+        {hasPassMark && (
+          <Stack
+            direction="row"
+            spacing={1}
+            role="status"
             sx={{
-              color: 'background.paper',
+              justifyContent: 'center',
+              alignItems: 'center',
+              paddingBottom: '12px',
             }}
           >
-            <CircularProgress
-              variant="determinate"
-              color="inherit"
-              thickness={10}
-              size={pieSize}
-              value={100}
-              className="z-1"
-            />
-          </Box>
-          {/* show passing score in pie fill */}
-          {quiz.completionRequired === QuizCompletionEnum.Passed &&
-            quiz.passingScore && (
+            {isPassed ? (
+              <CheckCircleIcon color="success" />
+            ) : (
+              <ReplayIcon color="warning" />
+            )}
+            <Typography
+              variant="h5"
+              color={isPassed ? 'success.main' : 'warning.main'}
+            >
+              {isPassed ? 'Passed' : 'Not passed yet'}
+            </Typography>
+          </Stack>
+        )}
+        <div
+          style={{
+            width: '100%',
+            height: '150px',
+            display: 'flex',
+            justifyContent: 'center',
+          }}
+        >
+          <div
+            style={{
+              width: pieSizePx,
+              height: pieSizePx,
+              position: 'relative',
+              margin: '6px',
+            }}
+          >
+            {/* pie background color */}
+            <Box
+              sx={{
+                color: 'background.paper',
+              }}
+            >
+              <CircularProgress
+                variant="determinate"
+                color="inherit"
+                thickness={10}
+                size={pieSize}
+                value={100}
+                className="z-1"
+              />
+            </Box>
+            {/* show passing score in pie fill */}
+            {mustPass && quiz.passingScore && (
               <Box
                 sx={{
-                  color: '#3C59A2',
+                  color: 'primary.main',
                   width: '100%',
                 }}
               >
@@ -74,77 +111,75 @@ export function QuizScore({
                 />
               </Box>
             )}
-          {theScore > 0 && (
-            <CircularProgress
-              variant="determinate"
-              color={
-                !quiz.passingScore || theScore >= quiz.passingScore
-                  ? 'success'
-                  : 'warning'
-              }
-              thickness={10}
-              size={pieSize}
-              value={theScore}
-              className="z-3 absolute top-0 left-0"
-            />
-          )}
+            {theScore > 0 && (
+              <CircularProgress
+                variant="determinate"
+                color={
+                  !quiz.passingScore || theScore >= quiz.passingScore
+                    ? 'success'
+                    : 'warning'
+                }
+                thickness={10}
+                size={pieSize}
+                value={theScore}
+                className="z-3 absolute top-0 left-0"
+              />
+            )}
+          </div>
         </div>
-      </div>
 
-      <Stack
-        direction="column"
-        sx={{ display: 'flex', justifyCOntent: 'flex-start' }}
-      >
-        {quiz.completionRequired === QuizCompletionEnum.Passed && (
+        <Stack
+          direction="column"
+          sx={{ display: 'flex', alignItems: 'center', paddingTop: '8px' }}
+        >
+          {mustPass && (
+            <Stack
+              direction="row"
+              sx={{
+                padding: '4px',
+                display: 'flex',
+                alignItems: 'center',
+              }}
+            >
+              <CircleIcon
+                fontSize="small"
+                color="primary"
+                sx={{ paddingRight: '4px' }}
+              />
+              <Typography color="text.primary" variant="body1">
+                Required score: {quiz.passingScore}%
+              </Typography>
+            </Stack>
+          )}
           <Stack
             direction="row"
             sx={{
-              padding: '4px',
-              paddingTop: '12px',
               display: 'flex',
               alignItems: 'center',
+              padding: '4px',
             }}
           >
             <CircleIcon
               fontSize="small"
-              color="primary"
+              color={maybePassingColor}
               sx={{ paddingRight: '4px' }}
             />
-            <Typography variant="h4">
-              Required Score: {quiz.passingScore}%
+            <Typography color="text.primary" variant="body1" fontWeight={600}>
+              Your score: {theScore}%
             </Typography>
           </Stack>
-        )}
-        <Stack
-          direction="row"
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            padding: '4px',
-          }}
-        >
-          <CircleIcon
-            fontSize="small"
-            color={maybePassingColor}
-            sx={{ paddingRight: '4px' }}
-          />
-          <Typography color="text.primary" variant="h4">
-            Your Score: {theScore}%
-          </Typography>
-          {quiz.completionRequired === QuizCompletionEnum.Passed &&
-            quiz.passingScore &&
-            theScore >= quiz.passingScore && (
-              <>
-                <SportsScoreIcon color="success" />
-
-                <Typography color="success" variant="h6">
-                  Passed
-                </Typography>
-              </>
-            )}
+          {hasPassMark && !isPassed && (
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              sx={{ paddingTop: '4px' }}
+            >
+              Review your answers, then try again.
+            </Typography>
+          )}
         </Stack>
-      </Stack>
-    </>
+      </Box>
+    </Fade>
   );
 }
 

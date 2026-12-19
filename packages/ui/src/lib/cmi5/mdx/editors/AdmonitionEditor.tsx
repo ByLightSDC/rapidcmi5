@@ -24,6 +24,7 @@ import {
   SxProps,
   Tooltip,
   useTheme,
+  alpha,
 } from '@mui/material';
 import PaletteIcon from '@mui/icons-material/Palette';
 import WidthFullIcon from '@mui/icons-material/WidthFull';
@@ -168,6 +169,23 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
   >('info');
 
   //REF const themeSel = useSelector(themeColor);
+
+  // A callout of one of the four status kinds takes its accent from the theme's
+  // colour for that status, so it changes with the theme and with light or dark
+  // mode. The fill is the same colour at one tenth strength.
+  let statusAccent = '';
+  if (
+    adColor === 'info' ||
+    adColor === 'success' ||
+    adColor === 'warning' ||
+    adColor === 'error'
+  ) {
+    statusAccent = muiTheme.palette[adColor].main;
+  }
+  const calloutBorderColor = statusAccent || adSeverityHexBorderColor;
+  const calloutFillColor = statusAccent
+    ? alpha(statusAccent, 0.1)
+    : adSeverityHexColor || adHexColor || adColor;
 
   let attCollapse: string | undefined | null = undefined;
   if (mdastNode?.attributes) {
@@ -372,6 +390,9 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
       <Box
         sx={{
           width: '100%',
+          // Space above and below, so two callouts in a row do not touch.
+          paddingTop: '6px',
+          paddingBottom: '6px',
           ...(blockMaxWidth
             ? {
                 maxWidth: blockMaxWidth,
@@ -386,21 +407,28 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
           onChange={onAccordionChange}
           variant="outlined"
           sx={{
+            // One tinted block with a coloured bar down the left edge, instead of a
+            // bordered header box stacked on a bordered body box.
             borderColor: 'transparent',
+            borderLeft: `3px solid ${calloutBorderColor}`,
+            overflow: 'hidden',
             margin: 0,
-            '&.MuiPaper-rounded': { borderRadius: '8px' },
+            '&.MuiPaper-rounded': { borderRadius: '6px' },
           }}
         >
           <AccordionSummary
             expandIcon={expandIcon}
             className="admonition-header"
             sx={{
-              fontSize: '18px',
-              backgroundColor: adSeverityHexColor || adHexColor || adColor,
-              borderRadius: isOpen ? '8px 8px 0 0' : '8px',
-              borderColor: adSeverityHexBorderColor,
-              borderStyle: 'solid',
-              borderWidth: '1px',
+              fontSize: '16px',
+              fontWeight: 600,
+              backgroundColor: calloutFillColor,
+              minHeight: '44px',
+              '&.Mui-expanded': { minHeight: '44px' },
+              '& .MuiAccordionSummary-content': { margin: '10px 0' },
+              '& .MuiAccordionSummary-content.Mui-expanded': {
+                margin: '10px 0',
+              },
               zIndex: 100,
             }}
           >
@@ -449,11 +477,9 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
 
           <AccordionDetails
             sx={{
-              backgroundColor: 'background.paper',
-              borderColor: adSeverityHexBorderColor,
-              borderRadius: '0 0 8px 8px',
-              borderStyle: 'solid',
-              borderWidth: '1px',
+              // Same tint as the title row, so the callout reads as one block.
+              backgroundColor: calloutFillColor,
+              paddingTop: 0,
             }}
           >
             <NestedLexicalEditor<ContainerDirective>
