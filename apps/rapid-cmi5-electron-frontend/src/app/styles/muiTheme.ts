@@ -1,4 +1,3 @@
-//@ts-nocheck
 import { createTheme } from '@mui/material/styles';
 
 export const primaryDateStyle = 'MM/dd/yyyy';
@@ -33,6 +32,7 @@ export const lightTheme = createTheme({
       primary: 'rgba(0, 0, 0, 0.9)', //unusable
       secondary: '#323232D9',
       disabled: 'rgba(0, 0, 0, .6)',
+      // @ts-expect-error The hint colour is not declared in the theme types.
       hint: '#656565',
       interactable: '#212121',
     },
@@ -54,15 +54,18 @@ export const lightTheme = createTheme({
     gradient: 'linear-gradient(180deg, #405CA7 0%, #2C4B93 100%)',
     minorBackgroundColor:
       'radial-gradient(circle at 20% 30%, #3C59A259 0%, transparent 70%), radial-gradient(circle at 80% 70%, #3C59A24D 0%, transparent 60%)',
+    // @ts-expect-error The indicatorColor key is not declared in the theme types.
     indicatorColor: mainColor,
     iconColor: mainColor,
   },
   breadcrumbs: {
     default: '#202020',
+    // @ts-expect-error The underline key is not declared in the theme types.
     underline: mainColor, //interactive
     hoverColor: '#133c67', //TODO
     hoverBackground: 'A6A6A6',
   },
+  // @ts-expect-error The theme types require instructionsColor, which this theme does not set.
   card: {
     default: 'linear-gradient(180deg, #3E5BA5 0%, #2E4C94 100%)',
     defaultHover: 'linear-gradient(180deg, #8AA6D0 0%, #8AA6D0 100%)',
@@ -85,6 +88,7 @@ export const lightTheme = createTheme({
   header: {
     border: '#ffffffc3', //active se
     buttonColor: '#C5C5C5',
+    // @ts-expect-error The selColor key is not declared in the theme types.
     selColor: '#a4c9eb', //'#a4b8eb',
     default: '#282b30',
     light: '#071285B2', // loading bar color
