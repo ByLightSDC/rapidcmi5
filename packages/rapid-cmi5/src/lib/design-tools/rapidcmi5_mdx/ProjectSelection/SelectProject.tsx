@@ -121,7 +121,7 @@ export default function SelectProjectHomePage({}: {}) {
   };
 
   useEffect(() => {
-    populateRecentProjects();
+    void populateRecentProjects();
   }, []);
 
   const handleOpenRecentProject = async (id: string) => {

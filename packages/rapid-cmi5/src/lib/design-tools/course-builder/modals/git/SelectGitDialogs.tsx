@@ -209,7 +209,7 @@ export function SelectGitDialogs() {
               onSelect={(coursePath: string) => {
                 console.log('onSelect', coursePath);
                 //saveCurrentLesson();
-                handleLoadCourse(coursePath);
+                void handleLoadCourse(coursePath);
               }}
             />
             {currentRepo && (

@@ -59,7 +59,7 @@ export const TreeFolderIcon: React.FC<FolderIconProps> = ({
           if (fileReader.result) {
             // console.log('b file', files[i]);
             const imgData = new Uint8Array(fileReader.result as ArrayBuffer);
-            handleNewFile(element, files[i].name, imgData);
+            void handleNewFile(element, files[i].name, imgData);
           }
         };
         fileReader.readAsArrayBuffer(files[i]);
@@ -81,7 +81,7 @@ export const TreeFolderIcon: React.FC<FolderIconProps> = ({
     const { files } = event.dataTransfer;
     event.preventDefault();
     event.stopPropagation();
-    dropImageIntoFolder(files);
+    void dropImageIntoFolder(files);
   };
 
   return (
@@ -177,17 +177,17 @@ export const TreeFolderIcon: React.FC<FolderIconProps> = ({
         onClose={handleClosePopup}
         onCreateFile={(name: string, fileData: string | Uint8Array) => {
 
-          handleNewFile(element, name, fileData);
+          void handleNewFile(element, name, fileData);
         }}
         onCreateFolder={(name: string) => {
-          handleNewDir(element, name);
+          void handleNewDir(element, name);
         }}
         // Used for creating empty file or folder, not for imports
         onSubmit={(name: string) => {
           if (popupType === 'file') {
-            handleNewFile(element, name, '');
+            void handleNewFile(element, name, '');
           } else {
-            handleNewDir(element, name);
+            void handleNewDir(element, name);
           }
           handleClosePopup();
         }}

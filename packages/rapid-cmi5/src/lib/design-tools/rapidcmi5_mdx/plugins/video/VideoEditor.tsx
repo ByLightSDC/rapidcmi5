@@ -355,7 +355,7 @@ export function VideoEditor({
 
   React.useEffect(() => {
     if (videoPreviewHandler && src.startsWith('./')) {
-      videoPreviewHandler(src).then(setPreviewSrc);
+      void videoPreviewHandler(src).then(setPreviewSrc);
     } else {
       setPreviewSrc(src);
     }
@@ -367,7 +367,7 @@ export function VideoEditor({
       return;
     }
     if (videoPreviewHandler && captionSrc.startsWith('./')) {
-      videoPreviewHandler(captionSrc).then(setPreviewCaptionSrc);
+      void videoPreviewHandler(captionSrc).then(setPreviewCaptionSrc);
     } else {
       setPreviewCaptionSrc(captionSrc);
     }

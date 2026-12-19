@@ -445,7 +445,7 @@ export const GitContextProvider = (props: tProviderProps) => {
       }
     }
 
-    dispatch(recalculateFileTree(r));
+    void dispatch(recalculateFileTree(r));
     dispatch(updateCourseData(courseDataToUse));
     dispatch(setIsLessonMounted(false));
   };
@@ -519,7 +519,7 @@ export const GitContextProvider = (props: tProviderProps) => {
 
     await revertFile(filepath);
     await resolveFile(r, filepath);
-    dispatch(recalculateFileTree(r));
+    void dispatch(recalculateFileTree(r));
   };
 
   const handleGetDiff = async (filepath: string) => {
@@ -769,7 +769,7 @@ export const GitContextProvider = (props: tProviderProps) => {
 
     await gitFs.deleteFile(r, filepath);
     await resolveFile(r, filepath);
-    dispatch(recalculateFileTree(r));
+    void dispatch(recalculateFileTree(r));
   };
 
   const handleRenameCourse = async (
@@ -973,7 +973,7 @@ export const GitContextProvider = (props: tProviderProps) => {
 
     await stashChanges();
     await resolveGitRepoStatus(r);
-    dispatch(recalculateFileTree(r));
+    void dispatch(recalculateFileTree(r));
   };
 
   const handleGitStashPopChanges = async () => {
@@ -981,7 +981,7 @@ export const GitContextProvider = (props: tProviderProps) => {
 
     await stashPopChanges();
     await resolveGitRepoStatus(r);
-    dispatch(recalculateFileTree(r));
+    void dispatch(recalculateFileTree(r));
   };
 
   const handleGitSetConfig = async (req: GitConfigType) => {
@@ -1135,7 +1135,7 @@ export const GitContextProvider = (props: tProviderProps) => {
 
     await step('reading git config', resolveGitConfig(r));
 
-    dispatch(recalculateFileTree(r));
+    void dispatch(recalculateFileTree(r));
 
     await step('loading course', handleAutoSelectCourse(r));
 

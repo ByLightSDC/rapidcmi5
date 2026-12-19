@@ -135,7 +135,7 @@ export function CreateCourseForm({
             } else {
               setValue('zipFile', undefined, { shouldValidate: true });
             }
-            trigger('zipFile');
+            void trigger('zipFile');
           }}
         />
         {errors?.zipFile && (

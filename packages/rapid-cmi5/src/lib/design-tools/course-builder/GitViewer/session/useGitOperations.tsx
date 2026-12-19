@@ -122,7 +122,7 @@ export const useGitOperations = (
       const remoteRepoUrls = await gitOperator.listRepoRemotes(r);
 
       removeRepoFileSelection();
-      setConfig(r, {
+      void setConfig(r, {
         authorEmail: req.authorEmail,
         authorName: req.authorName,
         remoteRepoUrl: remoteRepoUrls[0]?.url || '',
@@ -318,7 +318,7 @@ export const useGitOperations = (
       }
       throw Error(errorMessage);
     } finally {
-      dispatch(recalculateFileTree(r));
+      void dispatch(recalculateFileTree(r));
     }
   };
 

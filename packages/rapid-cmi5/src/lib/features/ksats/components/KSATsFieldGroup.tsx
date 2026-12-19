@@ -90,7 +90,7 @@ export function KSATsFieldGroup(props: tFieldGroupProps) {
     });
 
     // Trigger both fields to ensure form state is updated
-    trigger(['ksats', scopedKsatsFieldName]);
+    void trigger(['ksats', scopedKsatsFieldName]);
   };
 
   /**
@@ -141,7 +141,7 @@ export function KSATsFieldGroup(props: tFieldGroupProps) {
     });
 
     // Trigger both fields to ensure form state is updated
-    trigger(['ksats', scopedKsatsFieldName]);
+    void trigger(['ksats', scopedKsatsFieldName]);
   };
 
   /**

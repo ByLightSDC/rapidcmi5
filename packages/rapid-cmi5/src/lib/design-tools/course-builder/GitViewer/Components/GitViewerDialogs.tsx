@@ -60,7 +60,7 @@ export function PublishPcteDialogs() {
         console.error('Could not get available projects from PCTE');
       }
     }
-    getAvailablePcteProjects();
+    void getAvailablePcteProjects();
   }, []);
 
   return (

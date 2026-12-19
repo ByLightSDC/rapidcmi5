@@ -52,7 +52,7 @@ export function MermaidEditDialog({
     // error message doesn't flicker while typing
     let cancelled = false;
     const timer = setTimeout(() => {
-      parseMermaid(draft).then((message) => {
+      void parseMermaid(draft).then((message) => {
         // a newer draft has been typed since; ignore this result
         if (cancelled) return;
         if (message === null) {

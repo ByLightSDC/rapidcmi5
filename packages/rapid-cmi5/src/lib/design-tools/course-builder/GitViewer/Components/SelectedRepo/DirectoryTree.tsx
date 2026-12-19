@@ -80,7 +80,7 @@ function DirectoryTree({
     isSelected,
     isBranch,
   }: ITreeViewOnNodeSelectProps) => {
-    handleFileClick(element, isBranch);
+    void handleFileClick(element, isBranch);
   };
 
   /**

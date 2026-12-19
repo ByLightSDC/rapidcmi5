@@ -40,7 +40,7 @@ export const FileDrawer = () => {
       const filter = selectedLessonFilter || selectedCourseFilter;
       setCurDirectoryTree(filterTreePath(filter, directoryTree));
     };
-    getCmi5();
+    void getCmi5();
   }, [selectedCourseFilter, selectedLessonFilter, currentRepo, directoryTree]);
 
   const filterCount =

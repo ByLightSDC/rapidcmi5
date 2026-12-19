@@ -224,7 +224,7 @@ export function TextFxButton() {
         const insertedKey = dir.getKey();
         //console.log(' move caret', insertedKey);
         placeCaretInsideDirective(editor, insertedKey);
-        onRefreshFx();
+        void onRefreshFx();
       });
     },
     [editor, selFxNode],
@@ -239,7 +239,7 @@ export function TextFxButton() {
 
   useEffect(() => {
     if (dirtyDisplayCount > 1) {
-      onRefreshFx();
+      void onRefreshFx();
     }
   }, [dirtyDisplayCount, onRefreshFx]);
 

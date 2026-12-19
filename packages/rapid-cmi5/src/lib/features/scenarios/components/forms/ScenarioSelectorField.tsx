@@ -41,7 +41,7 @@ export const ScenarioSelectorField = ({
     if (!item) return;
     setValue('uuid', item.uuid, { shouldDirty: true });
     setValue('name', item.name, { shouldDirty: true });
-    trigger('uuid');
+    void trigger('uuid');
     setIsScenarioModalOpen(false);
   };
 

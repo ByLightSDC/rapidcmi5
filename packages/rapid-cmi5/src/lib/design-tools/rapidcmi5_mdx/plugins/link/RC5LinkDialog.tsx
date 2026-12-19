@@ -173,7 +173,7 @@ export const RC5LinkDialog: React.FC = () => {
         type: 'inactive',
       });
     };
-    hideLink();
+    void hideLink();
   }, [viewMode, updateLinkDialogState, currentSlideIndex]);
 
   //nothing to display

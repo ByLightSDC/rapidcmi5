@@ -170,7 +170,7 @@ export function SaveCourseForm({
         });
       }
 
-      delay(2000);
+      void delay(2000);
 
       dispatch(updateDirtyDisplay({ counter: 0 }));
 

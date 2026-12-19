@@ -278,7 +278,7 @@ export function useGitRepoStatus(
         }
       };
 
-      checkRemoteRepo();
+      void checkRemoteRepo();
     } catch (error: any) {
       debugLog(error);
     }
@@ -305,7 +305,7 @@ export function useGitRepoStatus(
     setCanStage(hasUnstaged);
 
     if (repoAccessObject && isGitLoaded) {
-      resolveStashStatus(repoAccessObject, modifiedFiles);
+      void resolveStashStatus(repoAccessObject, modifiedFiles);
     }
   }, [modifiedFiles, isGitLoaded, repoAccessObject]);
 

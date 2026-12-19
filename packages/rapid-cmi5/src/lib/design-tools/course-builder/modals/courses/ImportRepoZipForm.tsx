@@ -91,7 +91,7 @@ export function ImportRepoZipForm({
             onFileSelected={async (file: File, selected: boolean) => {
               if (selected && file instanceof File) {
                 setValue('zipFile', file, { shouldValidate: true });
-                trigger('zipFile');
+                void trigger('zipFile');
               } else {
                 setValue('zipFile', undefined, { shouldValidate: true });
               }

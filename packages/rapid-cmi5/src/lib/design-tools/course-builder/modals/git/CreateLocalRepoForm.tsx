@@ -99,7 +99,7 @@ export function CreateLocalRepoForm({
           .substring(lastSlash + 1)
           .replace('.git', '');
         setValue('repoDirName', defaultName);
-        trigger('repoDirName');
+        void trigger('repoDirName');
       }
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [watchRepoUrl, errors['repoRemoteUrl']]);

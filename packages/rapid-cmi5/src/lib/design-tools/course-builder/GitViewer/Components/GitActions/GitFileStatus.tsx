@@ -177,7 +177,7 @@ export default function GitFileStatus({
             onChange={(event, value) => {
               setShouldStageAll(value);
               if (value) {
-                handleStageAll();
+                void handleStageAll();
               } else {
                 handleUnstageAll();
               }

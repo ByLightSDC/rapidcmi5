@@ -92,7 +92,7 @@ export default function RC5LinkEditor({
             </IconButton>
             <IconButton
               onClick={() => {
-                window.navigator.clipboard.writeText(url).then(() => {
+                void window.navigator.clipboard.writeText(url).then(() => {
                   setCopyUrlTooltipOpen(true);
                   setTimeout(() => {
                     setCopyUrlTooltipOpen(false);

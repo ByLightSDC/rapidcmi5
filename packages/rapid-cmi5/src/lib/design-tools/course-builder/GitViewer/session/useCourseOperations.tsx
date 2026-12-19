@@ -201,7 +201,7 @@ export const useCourseOperations = (
 
     dispatch(selectCourse(course));
     dispatch(pushCourseList(course));
-    dispatch(recalculateFileTree(r));
+    void dispatch(recalculateFileTree(r));
 
     if (!course.courseData) {
       throw Error('Course Data Could Not Be Created');
