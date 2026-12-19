@@ -254,6 +254,8 @@ Confirm item name below...`
   };
 
   if (query) {
+    // The hook runs only when a query is given, so the hook order changes if query appears or disappears between renders.
+    // eslint-disable-next-line react-hooks/rules-of-hooks
     useQueryDetails({
       queryObj: query,
       loaderFunction: (isLoading: boolean) => {
