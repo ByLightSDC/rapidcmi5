@@ -28,6 +28,7 @@ jest.mock('./Cmi5Helpers', () => ({
 }));
 
 jest.mock('./CourseAUProgressHelpers', () => ({
+  ...jest.requireActual('./CourseAUProgressHelpers'),
   getCourseAUProgressFromLRS: jest.fn(),
   getFirstIncompleteSlideIndex: jest.fn(),
   initializeCourseAUProgress: jest.fn(),
@@ -39,6 +40,8 @@ jest.mock('./DevMode', () => ({
 
 jest.mock('./LmsStatementManager', () => ({
   handleSlideViewed: jest.fn(),
+  handleSlideEngaged: jest.fn().mockResolvedValue(undefined),
+  reportResumedCompletion: jest.fn(),
 }));
 
 jest.mock('../debug', () => ({
@@ -64,8 +67,16 @@ import {
   initializeCourseAUProgress,
 } from './CourseAUProgressHelpers';
 import { checkForDevMode } from './DevMode';
-import { handleSlideViewed } from './LmsStatementManager';
-import { progressAU, resumeAU } from './AuUtils';
+import {
+  handleSlideEngaged,
+  handleSlideViewed,
+  reportResumedCompletion,
+} from './LmsStatementManager';
+import { progressAU, recordSlideEngagement, resumeAU } from './AuUtils';
+
+const helpers = jest.requireActual<typeof import('./CourseAUProgressHelpers')>(
+  './CourseAUProgressHelpers',
+);
 
 const mockCourseProgressSelector = courseAUProgressSel as jest.Mock;
 const mockGetStoredProgress = getCourseAUProgressFromLRS as jest.Mock;
@@ -146,21 +157,28 @@ describe('resumeAU', () => {
   });
 
   it('merges restored progress with the current course structure', async () => {
-    const current = makeProgress({ version: 'current-version' });
-    const restored = makeProgress({
-      progress: {
-        ...makeProgress().progress,
-        auProgress: 60,
-        auCompleted: true,
-      },
-      lastUpdated: '2026-02-02T00:00:00.000Z',
-      version: 'restored-version',
+    const current = helpers.initializeCourseAUProgress({ auJson });
+    const restored = helpers.initializeCourseAUProgress({
+      auJson: { ...auJson, slides: auJson.slides.slice(0, 1) },
+    });
+    restored.version = 'restored-version';
+    Object.assign(restored.progress.slideStatus['first.md'], {
+      viewed: true,
+      completed: true,
+      passed: true,
+    });
+    Object.assign(restored.progress, {
+      auProgress: 100,
+      auCompleted: true,
+      auPassed: true,
     });
     const dispatch = jest.fn();
     const initialized = { current: false };
     mockGetStoredProgress.mockResolvedValue(restored);
     mockCourseProgressSelector.mockReturnValue(current);
-    mockGetFirstIncompleteSlide.mockReturnValue(1);
+    mockGetFirstIncompleteSlide.mockImplementationOnce(
+      helpers.getFirstIncompleteSlideIndex,
+    );
 
     await resumeAU(dispatch, initialized, auJson);
 
@@ -168,23 +186,68 @@ describe('resumeAU', () => {
       'https://example.com/course',
     );
     expect(initialized.current).toBe(true);
-    expect(dispatch).toHaveBeenNthCalledWith(
-      1,
-      setCourseAUProgress({
-        ...current,
-        progress: restored.progress,
-        lastUpdated: restored.lastUpdated,
-        version: restored.version,
-      }),
-    );
+    const merged: CourseAUProgress = dispatch.mock.calls[0][0].payload;
+    expect(merged).toMatchObject({
+      courseStructure: current.courseStructure,
+      lastUpdated: restored.lastUpdated,
+      version: restored.version,
+      progress: {
+        auProgress: 50,
+        auCompleted: false,
+        auPassed: false,
+        totalProgressSteps: 2,
+        slideStatus: {
+          'first.md': restored.progress.slideStatus['first.md'],
+          'second.md': current.progress.slideStatus['second.md'],
+        },
+      },
+    });
     expect(dispatch).toHaveBeenNthCalledWith(2, setActiveTab(1));
-    expect(mockGetFirstIncompleteSlide).toHaveBeenCalledWith(
-      expect.objectContaining({
-        courseStructure: current.courseStructure,
-        progress: restored.progress,
-      }),
-    );
+    Object.assign(merged.progress.slideStatus['second.md'], {
+      viewed: true,
+      dwellCompleted: true,
+    });
+    helpers.getSlideChangedStatus(merged, 'second.md');
+    expect(helpers.calculateProgressPercentage(merged)).toBe(100);
+    expect(helpers.isAUCompletedCheck(merged)).toBe(true);
   });
+
+  it.each(['removed', 'replaced'])(
+    'reconciles an unfinished slide that was %s before resume',
+    async (change) => {
+      const replaced = change === 'replaced';
+      const restored = helpers.initializeCourseAUProgress({ auJson });
+      Object.assign(restored.progress.slideStatus['first.md'], {
+        completed: true,
+        passed: true,
+      });
+      restored.progress.auProgress = 50;
+      const slides = [auJson.slides[0]];
+      if (replaced) slides.push({ filepath: 'new.md', slideTitle: 'New' });
+      const course = { ...auJson, slides };
+      mockGetStoredProgress.mockResolvedValue(restored);
+      mockCourseProgressSelector.mockReturnValue(
+        helpers.initializeCourseAUProgress({ auJson: course }),
+      );
+      mockGetFirstIncompleteSlide.mockImplementationOnce(
+        helpers.getFirstIncompleteSlideIndex,
+      );
+      const dispatch = jest.fn();
+
+      await resumeAU(dispatch, { current: false }, course);
+
+      const merged = dispatch.mock.calls[0][0].payload;
+      expect(reportResumedCompletion).toHaveBeenCalledWith(restored, merged);
+      const { progress } = merged;
+      expect(Object.keys(progress.slideStatus)).toEqual(
+        slides.map((s) => s.filepath),
+      );
+      expect(progress.auProgress).toBe(replaced ? 50 : 100);
+      expect(progress.auCompleted).toBe(!replaced);
+      expect(progress.auPassed).toBe(!replaced);
+      expect(dispatch).toHaveBeenLastCalledWith(setActiveTab(replaced ? 1 : 0));
+    },
+  );
 
   it('keeps current metadata when optional restored metadata is empty', async () => {
     const current = makeProgress({ version: 'current-version' });
@@ -240,7 +303,7 @@ describe('resumeAU', () => {
 
   it('falls back to the legacy bookmark when restoration fails', async () => {
     const dispatch = jest.fn();
-    mockGetStoredProgress.mockRejectedValue(new Error('LRS unavailable'));
+    mockGetStoredProgress.mockRejectedValue({ response: { status: 503 } });
     mockGetSlideState.mockResolvedValue({ currentSlide: 4 });
 
     await resumeAU(dispatch, { current: false }, auJson);
@@ -248,7 +311,7 @@ describe('resumeAU', () => {
     expect(dispatch).toHaveBeenCalledWith(setActiveTab(4));
     expect(mockLogger.error).toHaveBeenCalledWith(
       'Error during AU resume, falling back to legacy bookmark',
-      expect.objectContaining({ error: 'LRS unavailable' }),
+      { status: 503 },
       'auManager',
     );
   });
@@ -264,16 +327,14 @@ describe('resumeAU', () => {
     expect(dispatch).toHaveBeenCalledWith(setActiveTab(1));
     expect(mockLogger.error).toHaveBeenCalledWith(
       'Error during AU resume, falling back to legacy bookmark',
-      expect.objectContaining({
-        error: 'CourseAUProgress not initialized in store',
-      }),
+      { status: undefined },
       'auManager',
     );
   });
 
   it('uses the first slide when legacy bookmark restoration also fails', async () => {
     const dispatch = jest.fn();
-    mockGetStoredProgress.mockRejectedValue(new Error('LRS unavailable'));
+    mockGetStoredProgress.mockRejectedValue({ response: { status: 503 } });
     mockGetSlideState.mockRejectedValue(new Error('No bookmark'));
 
     await resumeAU(dispatch, { current: false }, auJson);
@@ -281,7 +342,7 @@ describe('resumeAU', () => {
     expect(dispatch).toHaveBeenLastCalledWith(setActiveTab(0));
     expect(mockLogger.error).toHaveBeenCalledWith(
       'Error in fallback resume - defaulting to first slide',
-      { error: 'No bookmark' },
+      { status: undefined },
       'auManager',
     );
   });
@@ -289,7 +350,43 @@ describe('resumeAU', () => {
 
 describe('progressAU', () => {
   const dispatch = jest.fn();
-  const getState = jest.fn();
+  const getState = jest.fn().mockReturnValue({ au: { courseAUProgress: makeProgress() } });
+
+  it('credits only the visited occurrence of a repeated path', async () => {
+    const course = { ...auJson, slides: [auJson.slides[0], auJson.slides[0]] };
+    const progress = helpers.initializeCourseAUProgress({ auJson: course });
+    const state = jest.fn().mockReturnValue({ au: { courseAUProgress: progress } });
+    const [first, second] = progress.courseStructure.slides;
+    expect(first.slideGuid).not.toBe(second.slideGuid);
+    expect(progress.progress.totalProgressSteps).toBe(2);
+
+    for (const slide of [first, second]) {
+      await progressAU(slide.slideIndex, true, course, dispatch, state);
+      recordSlideEngagement(
+        slide.slideIndex,
+        'dwell_complete',
+        course,
+        dispatch,
+        state,
+      );
+      for (const handler of [handleSlideViewed, handleSlideEngaged]) {
+        expect(handler).toHaveBeenLastCalledWith(
+          expect.objectContaining({ slideGuid: slide.slideGuid }),
+          dispatch,
+          state,
+        );
+      }
+      Object.assign(progress.progress.slideStatus[slide.slideGuid], {
+        viewed: true,
+        dwellCompleted: true,
+      });
+      helpers.getSlideChangedStatus(progress, slide.slideGuid);
+      expect(helpers.calculateProgressPercentage(progress)).toBe(
+        slide === first ? 50 : 100,
+      );
+      expect(helpers.isAUPassed(progress)).toBe(slide === second);
+    }
+  });
 
   it('queues slide navigation with the resolved slide identity', async () => {
     await progressAU(1, true, auJson, dispatch, getState);
@@ -338,7 +435,7 @@ describe('progressAU', () => {
 
     expect(mockLogger.error).toHaveBeenCalledWith(
       'Error in handleSlideViewed',
-      error,
+      { status: undefined },
       'auManager',
     );
   });

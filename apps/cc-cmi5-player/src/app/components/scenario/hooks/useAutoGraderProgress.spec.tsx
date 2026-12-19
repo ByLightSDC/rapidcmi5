@@ -226,6 +226,30 @@ describe('useAutoGraderProgress', () => {
     ]);
   });
 
+  it('passes the authored scenario ID to consoles and checkpoint completion', async () => {
+    listAutoGraders.mockResolvedValue({ data: { data: [] } });
+    const setActivityCache = jest.fn();
+    const { result } = renderHook(
+      () =>
+        useAutoGraderProgress({
+          setActivityCache,
+          scenarioContent: { uuid: 'authored-id', name: 'Scenario' },
+        }),
+      { wrapper },
+    );
+    await act(async () => {
+      result.current.markCompleted('grader-id', 'Checkpoint One');
+    });
+    expect(setActivityCache).toHaveBeenCalledWith(
+      'Scenario',
+      'grader-id',
+      'Checkpoint One',
+      'authored-id',
+    );
+    expect(result.current.activityId).toBe('authored-id');
+    expect(result.current.finishedTaskUUIDs.has('grader-id')).toBe(true);
+  });
+
   it('auto-passes a scenario whose autograder list is genuinely empty', async () => {
     listAutoGraders.mockResolvedValue({ data: { data: [] } });
 

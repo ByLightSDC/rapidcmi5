@@ -1,3 +1,4 @@
+import { httpStatus } from '../../../utils/httpStatus';
 import {
   useCallback,
   useContext,
@@ -50,6 +51,11 @@ const AUTOGRADER_FETCH_ATTEMPTS = 3;
 const AUTOGRADER_RETRY_BASE_MS = 1000;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** The id that statements about a scenario carry, so that they can be tied to it. */
+export function scenarioActivityId(content?: ScenarioContent) {
+  return content?.cmi5QuizId || content?.uuid || content?.name;
+}
 
 type UseAutoGraderProgressArgs = {
   isTestMode?: boolean;
@@ -153,17 +159,21 @@ export function useAutoGraderProgress({
   const [cacheFetchKey, setCacheFetchKey] = useState(0);
   const [cacheError, setCacheError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const failedWrites = useRef(new Set<string>());
-  const handlers = useRef({ getActivityCache, setActivityCache });
+  // A failed write keeps the checkpoint name, so that a retry sends the same statement.
+  const failedWrites = useRef(new Map<string, string | undefined>());
+  const activityId = scenarioActivityId(scenarioContent);
+  const handlers = useRef({ getActivityCache, setActivityCache, activityId });
   useEffect(() => {
-    handlers.current = { getActivityCache, setActivityCache };
-  }, [getActivityCache, setActivityCache]);
+    handlers.current = { getActivityCache, setActivityCache, activityId };
+  }, [getActivityCache, setActivityCache, activityId]);
 
-  const markCompleted = useCallback(async (uuid: string) => {
+  const markCompleted = useCallback(async (uuid: string, name?: string) => {
     try {
       await handlers.current.setActivityCache?.(
         RC5ActivityTypeEnum.scenario,
         uuid,
+        name,
+        handlers.current.activityId,
       );
       failedWrites.current.delete(uuid);
       if (!failedWrites.current.size) setSaveError(null);
@@ -171,8 +181,12 @@ export function useAutoGraderProgress({
         prev.has(uuid) ? prev : new Set([...prev, uuid]),
       );
     } catch (error) {
-      logger.warn('Could not save autograder progress', { uuid, error }, 'api');
-      failedWrites.current.add(uuid);
+      logger.warn(
+        'Could not save autograder progress',
+        { uuid, status: httpStatus(error) },
+        'api',
+      );
+      failedWrites.current.set(uuid, name);
       setSaveError(
         'Could not save autograder progress. Try again to record your completed tasks.',
       );
@@ -229,7 +243,7 @@ export function useAutoGraderProgress({
           if (controller.signal.aborted) return;
           logger.warn(
             'Could not fetch autograders',
-            { attempt, rangeId, scenarioId, error },
+            { status: httpStatus(error) },
             'api',
           );
           if (error instanceof InvalidAutoGraderPageError) break;
@@ -259,7 +273,9 @@ export function useAutoGraderProgress({
   const retryAutoGraders = useCallback(() => {
     if (cacheError) setCacheFetchKey((key) => key + 1);
     if (agsError) setAgsFetchKey((key) => key + 1);
-    for (const uuid of failedWrites.current) void markCompleted(uuid);
+    for (const [uuid, name] of failedWrites.current) {
+      void markCompleted(uuid, name);
+    }
   }, [agsError, cacheError, markCompleted]);
 
   const canLoadCache = readyToHydrate && Boolean(getActivityCache);
@@ -280,7 +296,7 @@ export function useAutoGraderProgress({
         if (!active) return;
         logger.warn(
           'Could not load saved autograder progress',
-          { error },
+          { status: httpStatus(error) },
           'api',
         );
         setCacheError('Could not load your saved autograder progress.');
@@ -305,6 +321,7 @@ export function useAutoGraderProgress({
     labProgress,
     markCompleted,
     observeGrader,
+    activityId,
     autoGraders,
     agsLoaded,
     agsError: agsError ?? cacheError ?? saveError,

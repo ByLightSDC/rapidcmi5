@@ -1,3 +1,4 @@
+import { httpStatus } from './httpStatus';
 import type { Dispatch } from '@reduxjs/toolkit';
 import type { CourseAU } from '@rapid-cmi5/cmi5-build-common';
 import type { MutableRefObject } from 'react';
@@ -12,32 +13,60 @@ import type { CourseAUProgress } from '../types/CourseAUProgress';
 import type { State } from '../types/SlideState';
 import { getSlideState } from './Cmi5Helpers';
 import {
+  calculateProgressPercentage,
   getCourseAUProgressFromLRS,
   getFirstIncompleteSlideIndex,
+  getSlideChangedStatus,
   hasSlideActivities,
   initializeCourseAUProgress,
+  isAUCompletedCheck,
+  isAUPassed,
 } from './CourseAUProgressHelpers';
 import { checkForDevMode } from './DevMode';
 import {
   handleSlideEngaged,
   handleSlideViewed,
+  reportResumedCompletion,
   SlideEngagementType,
 } from './LmsStatementManager';
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 function mergeRestoredProgress(
   currentProgress: CourseAUProgress,
   restoredProgress: CourseAUProgress,
 ): CourseAUProgress {
-  return {
+  const current = currentProgress.progress;
+  const saved = restoredProgress.progress;
+  const merged: CourseAUProgress = {
     ...currentProgress,
-    progress: restoredProgress.progress,
+    progress: {
+      ...current,
+      slideStatus: Object.fromEntries(
+        Object.entries(current.slideStatus).map(([key, status]) => [
+          key,
+          { ...status, ...saved.slideStatus?.[key] },
+        ]),
+      ),
+      activityStatus: Object.fromEntries(
+        Object.entries(current.activityStatus).map(([key, status]) => [
+          key,
+          {
+            ...status,
+            ...saved.activityStatus?.[key],
+            slideIndex: status.slideIndex,
+          },
+        ]),
+      ),
+    },
     lastUpdated: restoredProgress.lastUpdated || new Date().toISOString(),
     version: restoredProgress.version || currentProgress.version,
   };
+  for (const { slideGuid } of merged.courseStructure.slides) {
+    getSlideChangedStatus(merged, slideGuid);
+  }
+  merged.progress.auProgress = calculateProgressPercentage(merged);
+  merged.progress.auCompleted = isAUCompletedCheck(merged);
+  merged.progress.auPassed = isAUPassed(merged);
+  return merged;
 }
 
 function shouldForceFreshLaunch(): boolean {
@@ -72,7 +101,7 @@ async function restoreLegacyBookmark(dispatch: Dispatch): Promise<void> {
   } catch (error) {
     logger.error(
       'Error in fallback resume - defaulting to first slide',
-      { error: errorMessage(error) },
+      { status: httpStatus(error) },
       'auManager',
     );
     dispatch(setActiveTab(0));
@@ -148,10 +177,11 @@ export async function resumeAU(
 
     dispatch(setCourseAUProgress(mergedProgress));
     dispatch(setActiveTab(resumeSlideIndex));
+    reportResumedCompletion(restoredProgress, mergedProgress);
   } catch (error) {
     logger.error(
       'Error during AU resume, falling back to legacy bookmark',
-      { error: errorMessage(error), bookmark: undefined },
+      { status: httpStatus(error) },
       'auManager',
     );
     await restoreLegacyBookmark(dispatch);
@@ -184,7 +214,10 @@ export async function progressAU(
     return;
   }
 
-  const slideGuid = slide.filepath || `slide-${slideIdx}`;
+  const slideGuid =
+    getState().au.courseAUProgress?.courseStructure.slides[slideIdx]?.slideGuid ||
+    slide.filepath ||
+    `slide-${slideIdx}`;
   const slideName = slide.slideTitle;
 
   void handleSlideViewed(
@@ -198,7 +231,11 @@ export async function progressAU(
     dispatch,
     getState,
   ).catch((error) => {
-    logger.error('Error in handleSlideViewed', error, 'auManager');
+    logger.error(
+      'Error in handleSlideViewed',
+      { status: httpStatus(error) },
+      'auManager',
+    );
   });
 }
 
@@ -220,9 +257,9 @@ export function recordSlideEngagement(
   const slide = auJson.slides[slideIdx];
   if (!slide) return;
 
-  const slideGuid = slide.filepath || `slide-${slideIdx}`;
   const progress = getState().au.courseAUProgress;
-  if (!progress || hasSlideActivities(progress, slideGuid)) return;
+  const slideGuid = progress?.courseStructure.slides[slideIdx]?.slideGuid;
+  if (!progress || !slideGuid || hasSlideActivities(progress, slideGuid)) return;
   if (progress.progress.slideStatus[slideGuid]?.passed) return;
 
   void handleSlideEngaged(
@@ -235,6 +272,10 @@ export function recordSlideEngagement(
     dispatch,
     getState,
   ).catch((error) => {
-    logger.error('Error in handleSlideEngaged', error, 'auManager');
+    logger.error(
+      'Error in handleSlideEngaged',
+      { status: httpStatus(error) },
+      'auManager',
+    );
   });
 }

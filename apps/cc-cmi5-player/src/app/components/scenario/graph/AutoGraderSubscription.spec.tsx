@@ -27,18 +27,21 @@ it('delivers each successful grader once and subscribes again when the scenario 
     subscribe.mock.calls[0][1].next({
       data: {
         autoGraderResults: {
-          autoGrader: { uuid: 'grader' },
+          autoGrader: { uuid: 'grader', name: 'Checkpoint One' },
           result: { success },
         },
       },
     });
   emit(false);
-  expect(onGrader).toHaveBeenCalledWith({ uuid: 'grader' });
+  expect(onGrader).toHaveBeenCalledWith({
+    uuid: 'grader',
+    name: 'Checkpoint One',
+  });
   expect(onCompleted).not.toHaveBeenCalled();
   emit(true);
   emit(true);
   expect(onCompleted).toHaveBeenCalledTimes(1);
-  expect(onCompleted).toHaveBeenCalledWith('grader');
+  expect(onCompleted).toHaveBeenCalledWith('grader', 'Checkpoint One');
   rerender(view('second'));
   expect(unsubscribe).toHaveBeenCalledTimes(1);
   expect(subscribe.mock.calls[1][0].variables).toEqual({

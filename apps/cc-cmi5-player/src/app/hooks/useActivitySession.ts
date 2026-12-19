@@ -1,3 +1,4 @@
+import { httpStatus } from '../utils/httpStatus';
 import {
   CTFState,
   CTFStateKey,
@@ -42,7 +43,9 @@ export const useActivitySession = (isTestMode: boolean) => {
       dispatch(setEntireCTFState({ key: cacheKey, value: response }));
       return response;
     } catch (error) {
-      debugLogError(`Could not get CTF progress: ${error}`);
+      debugLogError('Could not get CTF progress', {
+        status: httpStatus(error),
+      });
       return null;
     }
   };
@@ -54,7 +57,9 @@ export const useActivitySession = (isTestMode: boolean) => {
     try {
       await setCTFProgress(state);
     } catch (error) {
-      debugLogError(`Could not set CTF progress: ${error}`);
+      debugLogError('Could not set CTF progress', {
+        status: httpStatus(error),
+      });
     }
   };
 
@@ -75,7 +80,7 @@ export const useActivitySession = (isTestMode: boolean) => {
       dispatch(setEntireQuizState({ key: quizKey, value: response }));
       return response;
     } catch (e) {
-      debugLogError(`Could not get quiz content: ${e}`);
+      debugLogError('Could not get quiz content', { status: httpStatus(e) });
       return quizState;
     }
   };
@@ -99,7 +104,7 @@ export const useActivitySession = (isTestMode: boolean) => {
     try {
       await setQuizProgress(quizState);
     } catch (e) {
-      debugLogError(`Could not set quiz content: ${e}`);
+      debugLogError('Could not set quiz content', { status: httpStatus(e) });
     }
   };
 
@@ -121,8 +126,14 @@ export const useActivitySession = (isTestMode: boolean) => {
     );
   };
 
-  const handleSetSetAuoGraderProgress = async (uuid: string) => {
-    const completed = isTestMode ? [uuid] : await setAutoGradersProgress(uuid);
+  const handleSetSetAuoGraderProgress = async (
+    uuid: string,
+    name?: string,
+    activityId?: string,
+  ) => {
+    const completed = isTestMode
+      ? [uuid]
+      : await setAutoGradersProgress(uuid, name, activityId);
     dispatch(setAllAutoGraderUUIDs([...completed]));
   };
 

@@ -58,7 +58,7 @@ function Matching({
    * @param {string} response answer selected
    */
   const handleSelectChange = (index: number, response: string) => {
-    const updatedAnswers = { ...selectedAnswers };
+    const updatedAnswers = [...selectedAnswers];
     updatedAnswers[index] = response;
     handlePickAnswer(updatedAnswers);
   };

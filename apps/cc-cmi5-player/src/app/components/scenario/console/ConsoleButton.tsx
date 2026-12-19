@@ -5,7 +5,8 @@
 /* Icons */
 import TerminalIcon from '@mui/icons-material/Terminal';
 
-import { useEffect } from 'react';
+import { useContext, useEffect } from 'react';
+import { ScenarioActivityIdContext } from './ConsoleContext';
 import {
   DeployedRangeConsole,
   DeployedRangeConsoleStatusEnum,
@@ -32,6 +33,7 @@ type tProps = {
     protocol: string | null,
     overrideRangeId?: string,
     overrideScenarioId?: string,
+    activityId?: string,
   ) => void;
   isConsoleReady: (status?: DeployedRangeConsoleStatusEnum) => boolean;
   rangeOSConsole: Partial<DeployedRangeConsole>;
@@ -81,6 +83,7 @@ export function ConsoleButton(props: tProps) {
     // refresh for status update
   }, [status]);
 
+  const activityId = useContext(ScenarioActivityIdContext);
   const isDisabled = !isConsoleReady(status);
   const onTerminalIconClicked = (event: React.SyntheticEvent) => {
     if (!allowClickPropagation) {
@@ -103,6 +106,7 @@ export function ConsoleButton(props: tProps) {
         protocol,
         overrideRangeId,
         overrideScenarioId,
+        activityId,
       );
     }
   };

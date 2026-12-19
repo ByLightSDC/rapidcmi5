@@ -10,6 +10,7 @@ import {
   updateSlideStatus,
 } from './CourseAUProgressHelpers';
 import { getActivityStatusKey } from './ActivityStatusKey';
+import { logger } from '../debug';
 import { cmi5Instance } from '../session/cmi5';
 import {
   sendSlideCompletedVerb,
@@ -91,6 +92,20 @@ const courseWithDuplicateQuizIds = () =>
     slides: [quizSlide('slides/01.md'), quizSlide('slides/02.md')],
   }) as any;
 
+function finishQuiz(
+  au: ReturnType<typeof initializeCourseAUProgress>,
+  slideGuid: string,
+  passed = true,
+) {
+  const key = getActivityStatusKey(slideGuid, 'quiz');
+  Object.assign(au.progress.activityStatus[key], {
+    completed: true,
+    passed,
+    meetsCriteria: true,
+  });
+  getSlideChangedStatus(au, slideGuid);
+}
+
 describe('CourseAUProgressHelpers', () => {
   afterEach(() => {
     (cmi5Instance as any).xapi = null;
@@ -138,18 +153,161 @@ describe('CourseAUProgressHelpers', () => {
     });
   });
 
+  it('keeps quiz credit separate even when the same file occurs twice', () => {
+    const au = initializeCourseAUProgress({
+      auJson: {
+        ...courseWithDuplicateQuizIds(),
+        slides: [quizSlide('same.md'), quizSlide('same.md')],
+      },
+    });
+    const [first, second] = au.courseStructure.slides;
+    expect(au.progress.totalProgressSteps).toBe(4);
+    finishQuiz(au, first.slideGuid);
+    expect(calculateProgressPercentage(au)).toBe(50);
+    expect(isAUCompletedByMoveOn(au)).toBe(false);
+    finishQuiz(au, second.slideGuid);
+    expect(calculateProgressPercentage(au)).toBe(100);
+    expect(isAUCompletedByMoveOn(au)).toBe(true);
+  });
+
+  it('credits a completed Code Runner even with a saved failed grade', () => {
+    const au = initializeCourseAUProgress({
+      auJson: {
+        ...courseWithDuplicateQuizIds(),
+        slides: [{
+          filepath: 'runner.md',
+          content: ':::codeRunner\n```json\n{"cmi5QuizId":"run","moveOnCriteria":"completed"}\n```\n:::',
+        }],
+      },
+    });
+    const key = getActivityStatusKey('runner.md', 'run');
+    Object.assign(au.progress.activityStatus[key], {
+      completed: true,
+      passed: false,
+      meetsCriteria: false,
+    });
+    getSlideChangedStatus(au, 'runner.md');
+    expect(isAUCompletedByMoveOn(au)).toBe(true);
+    expect(isAUPassed(au)).toBe(true);
+    expect(calculateProgressPercentage(au)).toBe(100);
+  });
+
   it('counts slide and activity progress independently', () => {
     const progress = initializeCourseAUProgress({
       auJson: courseWithDuplicateQuizIds(),
     });
     const firstKey = getActivityStatusKey('slides/01.md', 'quiz');
 
-    progress.progress.activityStatus[firstKey].meetsCriteria = true;
-    progress.progress.slideStatus['slides/01.md'].passed = true;
-
-    // Two slides + two gradable quizzes = four total progress steps.
     expect(progress.progress.totalProgressSteps).toBe(4);
+    progress.progress.activityStatus[firstKey].meetsCriteria = true;
+    expect(calculateProgressPercentage(progress)).toBe(25);
+    progress.progress.slideStatus['slides/01.md'].passed = true;
     expect(calculateProgressPercentage(progress)).toBe(50);
+    progress.progress.slideStatus['slides/02.md'].passed = true;
+    expect(calculateProgressPercentage(progress)).toBe(75);
+  });
+
+  it.each(['completed', 'completed-and-passed', 'not-applicable'])(
+    'reports half progress after the first of two %s quizzes',
+    (requirement) => {
+      const au = initializeCourseAUProgress({
+        auJson: {
+          ...courseWithDuplicateQuizIds(),
+          slides: ['one', 'two'].map((id) =>
+            quizSlide(id, 'quiz', requirement),
+          ),
+        },
+      });
+
+      finishQuiz(au, 'one');
+      expect(calculateProgressPercentage(au)).toBe(50);
+      expect(au.progress.totalProgressSteps).toBe(
+        requirement === 'not-applicable' ? 2 : 4,
+      );
+      finishQuiz(au, 'two');
+      expect(calculateProgressPercentage(au)).toBe(100);
+    },
+  );
+
+  it('reserves credit for the unopened slide after a reading and a quiz', () => {
+    const au = initializeCourseAUProgress({
+      auJson: {
+        ...courseWithDuplicateQuizIds(),
+        slides: [
+          { filepath: 'reading', content: '# Read' },
+          quizSlide('test', 'quiz', 'completed'),
+          { filepath: 'last', content: '# End' },
+        ],
+      },
+    });
+    const read = (id: string) => {
+      Object.assign(au.progress.slideStatus[id], {
+        viewed: true,
+        dwellCompleted: true,
+      });
+      getSlideChangedStatus(au, id);
+    };
+
+    read('reading');
+    finishQuiz(au, 'test', false);
+    expect(calculateProgressPercentage(au)).toBe(75);
+    expect(isAUCompletedByMoveOn(au)).toBe(false);
+    read('last');
+    expect(calculateProgressPercentage(au)).toBe(100);
+    expect(isAUCompletedByMoveOn(au)).toBe(true);
+  });
+
+  it('counts each required item once despite retries and stale saved entries', () => {
+    const au = initializeCourseAUProgress({
+      auJson: courseWithDuplicateQuizIds(),
+    });
+    const { activityStatus, slideStatus } = au.progress;
+    au.progress.totalProgressSteps = 2;
+    au.progress.auProgress = 100;
+    finishQuiz(au, 'slides/01.md');
+    finishQuiz(au, 'slides/01.md');
+    activityStatus.old =
+      activityStatus[getActivityStatusKey('slides/01.md', 'quiz')];
+    slideStatus.old = slideStatus['slides/01.md'];
+    expect(calculateProgressPercentage(au)).toBe(50);
+
+    finishQuiz(au, 'slides/02.md');
+    expect(calculateProgressPercentage(au)).toBe(100);
+  });
+
+  it.each([50, 100])(
+    'keeps %i percent earned in the session after a failed retry',
+    (expected) => {
+      const au = initializeCourseAUProgress({
+        auJson: courseWithDuplicateQuizIds(),
+      });
+      finishQuiz(au, 'slides/01.md');
+      if (expected === 100) finishQuiz(au, 'slides/02.md');
+      const previous = calculateProgressPercentage(au);
+      const key = getActivityStatusKey('slides/01.md', 'quiz');
+      Object.assign(au.progress.activityStatus[key], {
+        passed: false,
+        meetsCriteria: false,
+      });
+      getSlideChangedStatus(au, 'slides/01.md');
+      expect(calculateProgressPercentage(au, previous)).toBe(expected);
+    },
+  );
+
+  it('never rounds an unfinished unit up to 100 or exceeds 100', () => {
+    const slides = Array.from({ length: 201 }, (_, i) => ({
+      filepath: String(i),
+    }));
+    const au = initializeCourseAUProgress({
+      auJson: { ...courseWithDuplicateQuizIds(), slides },
+    });
+    for (const slide of slides.slice(1)) {
+      au.progress.slideStatus[slide.filepath].passed = true;
+    }
+    expect(calculateProgressPercentage(au)).toBe(99);
+    expect(calculateProgressPercentage(au, 101)).toBe(99);
+    au.progress.slideStatus['0'].passed = true;
+    expect(calculateProgressPercentage(au)).toBe(100);
   });
 
   it.each([
@@ -188,6 +346,7 @@ describe('CourseAUProgressHelpers', () => {
       auJson: { auName: 'empty', slides: [] } as any,
     });
     expect(getFirstIncompleteSlideIndex(empty)).toBe(0);
+    expect(calculateProgressPercentage(empty)).toBe(0);
     expect(isAUCompletedByMoveOn(empty)).toBe(true);
   });
 
@@ -210,6 +369,33 @@ describe('CourseAUProgressHelpers', () => {
         version: progress.version,
       },
     });
+  });
+
+  it('logs only the status when a course progress request fails', async () => {
+    const failure = {
+      response: { status: 403 },
+      config: { headers: { Authorization: 'dummy' } },
+    };
+    (cmi5Instance as any).xapi = {
+      createState: jest.fn().mockRejectedValue(failure),
+      getState: jest.fn().mockRejectedValue(failure),
+    };
+    const progress = initializeCourseAUProgress({
+      auJson: courseWithDuplicateQuizIds(),
+    });
+
+    await expect(saveCourseAUProgressToLRS(progress)).rejects.toBe(failure);
+    await expect(getCourseAUProgressFromLRS('course')).resolves.toBeNull();
+    expect(logger.error).toHaveBeenCalledWith(
+      'Error saving CourseAUProgress to LRS',
+      { status: 403 },
+      'lms',
+    );
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Could not read CourseAUProgress from LRS',
+      { status: 403 },
+      'lms',
+    );
   });
 
   it('retrieves the course progress State API document', async () => {

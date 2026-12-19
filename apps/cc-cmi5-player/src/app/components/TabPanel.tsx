@@ -135,15 +135,11 @@ export default function TabPanel() {
 
   // Helper function to get slide status based on courseAUProgress
   const getSlideStatus = (slideIndex: number) => {
-    if (
-      !auJson?.slides?.[slideIndex] ||
-      !courseAUProgress?.progress?.slideStatus
-    ) {
+    const slideGuid = courseAUProgress?.courseStructure.slides[slideIndex]?.slideGuid;
+    if (!slideGuid || !courseAUProgress?.progress?.slideStatus) {
       return { viewed: false, completed: false, passed: false, failed: false };
     }
 
-    const slide = auJson.slides[slideIndex];
-    const slideGuid = slide.filepath || `slide-${slideIndex}`;
     const slideStatus = courseAUProgress.progress.slideStatus[slideGuid];
 
     const status = {

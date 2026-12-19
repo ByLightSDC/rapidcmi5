@@ -54,9 +54,13 @@ it('shares discovery and scores early completions against the full catalog', asy
   await act(async () => {
     await Promise.all(
       ['A', 'A', 'B'].map((id) =>
-        result.current.loadScenario(id, id, 'activity'),
+        result.current.loadScenario({ uuid: id, name: id }),
       ),
     );
+  });
+  // A score goes to the exercise that a slide registered for the deployment.
+  act(() => {
+    result.current.registerExercise('A', 'activity');
   });
   expect(DevopsApiClient.rangeList).toHaveBeenCalledTimes(1);
   expect(DevopsApiClient.scenariosListByRangeId).toHaveBeenCalledTimes(2);

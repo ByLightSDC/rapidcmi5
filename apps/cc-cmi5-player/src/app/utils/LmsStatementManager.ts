@@ -1,3 +1,4 @@
+import { httpStatus } from './httpStatus';
 import { Dispatch } from '@reduxjs/toolkit';
 import {
   ActivityScore,
@@ -178,7 +179,11 @@ async function sendStatement(statement: Statement): Promise<void> {
   try {
     await xapi.sendStatement({ statement: statement as any });
   } catch (error) {
-    logger.error('Error sending LRS statement', error, 'lms');
+    logger.error(
+      'Error sending LRS statement',
+      { status: httpStatus(error) },
+      'lms',
+    );
     throw error;
   }
 }
@@ -208,7 +213,7 @@ function slideActivityId(slideNumber: number): string {
 }
 
 function activityObjectId(activityId: string): string {
-  return `${getLaunchActivityId()}/activity/${activityId}`;
+  return `${getLaunchActivityId()}/activity/${encodeURIComponent(activityId)}`;
 }
 
 function scoreResult(score?: number): Partial<StatementResult> {
@@ -385,9 +390,13 @@ export function sendScenarioEventVerb(
   scenarioId: string,
   eventType: string,
   eventData?: Record<string, unknown>,
+  activityId?: string,
 ): Promise<void> {
   return sendVerb(RANGEOS_VERBS.SCENARIO_EVENT, 'scenarioEvent', undefined, {
     extensions: {
+      ...(activityId && {
+        'https://rangeos/extensions/activityId': activityId,
+      }),
       'https://rangeos/extensions/scenarioEvent/scenarioId': scenarioId,
       'https://rangeos/extensions/scenarioEvent/eventType': eventType,
       ...(eventData && {
@@ -453,23 +462,35 @@ function getAuSnapshot(courseAUProgress: CourseAUProgress): AuSnapshot {
   };
 }
 
-function updateAuStatus(courseAUProgress: CourseAUProgress): void {
-  courseAUProgress.progress.auProgress =
-    calculateProgressPercentage(courseAUProgress);
+// Keep the session maximum outside the saved progress so old inflated values can recover.
+type SessionAU = CourseAUProgress & { sessionProgress?: number };
+
+function updateAuStatus(courseAUProgress: SessionAU): void {
+  courseAUProgress.sessionProgress = calculateProgressPercentage(
+    courseAUProgress,
+    courseAUProgress.sessionProgress,
+  );
+  courseAUProgress.progress.auProgress = courseAUProgress.sessionProgress;
   courseAUProgress.progress.auCompleted = isAUCompletedCheck(courseAUProgress);
   courseAUProgress.progress.auPassed = isAUPassed(courseAUProgress);
   courseAUProgress.lastUpdated = new Date().toISOString();
 }
 
 function logAsyncError(promise: Promise<unknown>, message: string): void {
-  void promise.catch((error) => logger.error(message, error, 'lms'));
+  void promise.catch((error) =>
+    logger.error(message, { status: httpStatus(error) }, 'lms'),
+  );
 }
 
 async function sendAuPassed(
   averageScores: SlideActivityScore | null,
 ): Promise<void> {
   await sendAuPassedVerb(averageScores || undefined).catch((error) => {
-    logger.error('Error sending AU passed verb', error, 'lms');
+    logger.error(
+      'Error sending AU passed verb',
+      { status: httpStatus(error) },
+      'lms',
+    );
   });
   if (averageScores) cmi5Instance.pass(averageScores as ResultScore);
   else cmi5Instance.pass();
@@ -477,7 +498,11 @@ async function sendAuPassed(
 
 async function sendAuCompleted(): Promise<void> {
   await sendAuCompleteVerb().catch((error) => {
-    logger.error('Error sending AU completed verb', error, 'lms');
+    logger.error(
+      'Error sending AU completed verb',
+      { status: httpStatus(error) },
+      'lms',
+    );
   });
   cmi5Instance.complete();
 }
@@ -496,7 +521,7 @@ async function handleAuLMSProgress(
   } catch (error) {
     logger.error(
       'Failed to send progress to LMS',
-      { error, progressPercentage },
+      { status: httpStatus(error) },
       'lms',
     );
   }
@@ -524,6 +549,31 @@ async function handleAuLMSProgress(
       if (auPassed) await sendAuPassed(averageScores);
       else if (auCompleted) await sendAuCompleted();
   }
+}
+
+export function reportResumedCompletion(
+  restored: CourseAUProgress,
+  merged: CourseAUProgress,
+): void {
+  // Removing an unfinished slide can complete the unit before the next view.
+  const completed = merged.progress.auCompleted && !restored.progress.auCompleted;
+  const passed = merged.progress.auPassed && !restored.progress.auPassed;
+  if (!completed && !passed) return;
+
+  logAsyncError(
+    saveCourseAUProgressToLRS(merged),
+    'Error saving reconciled course progress',
+  );
+  logAsyncError(
+    handleAuLMSProgress(
+      true,
+      merged.progress.auProgress,
+      completed,
+      passed,
+      merged,
+    ),
+    'Error reporting completion on resume',
+  );
 }
 
 /**
@@ -702,7 +752,11 @@ async function updateSlideProgress(
       );
     }
   } catch (error) {
-    logger.error('Error updating slide progress', error, 'lms');
+    logger.error(
+      'Error updating slide progress',
+      { status: httpStatus(error) },
+      'lms',
+    );
   }
 }
 
@@ -774,6 +828,7 @@ function calculateActivityScore(
   const quizScore = calculateQuizScore(
     activityData.activityContent,
     activityData.scoreData,
+    activityType,
   );
   return {
     score: createSlideActivityScore(
@@ -790,6 +845,7 @@ function calculateActivityScore(
 async function sendActivityInteractions(
   activityData: ActivityScore,
   activityType: ActivityType,
+  attempt?: number,
 ): Promise<void> {
   if (
     checkForDevMode() ||
@@ -803,11 +859,13 @@ async function sendActivityInteractions(
     await sendDetailedInteractionStatements(
       activityData.activityContent,
       activityData.scoreData,
+      attempt,
+      activityType,
     );
   } catch (error) {
     logger.error(
       'Failed to send detailed interaction statements',
-      error,
+      { status: httpStatus(error) },
       'lms',
     );
   }
@@ -856,10 +914,15 @@ export async function handleActivityScoring(
   }
 
   try {
-    const activityId = getActivityId(activityData.activityContent);
+    const outcomeId = getActivityId(activityData.activityContent);
     const activityType = getActivityTypeFromDisplayName(
       activityData.activityType,
     ) as ActivityType;
+    // Team progress is keyed by the scenario UUID even when statements use a quiz ID.
+    const activityId =
+      activityType === SlideActivityType.CONSOLES
+        ? (activityData.activityContent as ActivityIdentifiers).uuid || outcomeId
+        : outcomeId;
     const slideGuid = resolveSlideGuid(
       courseAUProgress,
       activityId,
@@ -870,10 +933,6 @@ export async function handleActivityScoring(
       courseAUProgress.courseStructure.slides.find(
         (slide) => slide.slideGuid === slideGuid,
       )?.slideIndex ?? params.slideIndex;
-
-    // Captured before grading dispatches to the store, so it reflects the AU
-    // as it was on entry.
-    const previousAu = getAuSnapshot(courseAUProgress);
 
     const { score, passingScore } = calculateActivityScore(
       activityData,
@@ -887,13 +946,21 @@ export async function handleActivityScoring(
       activityType,
       score,
       passingScore,
-      { originalData: activityData, calculatedScore: score },
+      {
+        originalData: activityData,
+        calculatedScore: score,
+      },
       courseAUProgress,
+      outcomeId,
     );
-    await sendActivityInteractions(activityData, activityType);
+    await sendActivityInteractions(
+      activityData,
+      activityType,
+      gradeResult.attempt,
+    );
 
-    const updatedProgress = cloneCurrentProgress(getState);
-    if (!updatedProgress) {
+    const pendingProgress = cloneCurrentProgress(getState);
+    if (!pendingProgress) {
       logger.error(
         'Course progress disappeared after grading',
         undefined,
@@ -902,7 +969,7 @@ export async function handleActivityScoring(
       return;
     }
 
-    if (!updatedProgress.slideActivitiesMeta[slideGuid]?.[activityId]) {
+    if (!pendingProgress.slideActivitiesMeta[slideGuid]?.[activityId]) {
       logger.error(
         'Activity metadata not found after grading',
         { activityId, activityType, slideGuid },
@@ -911,17 +978,24 @@ export async function handleActivityScoring(
       return;
     }
 
-    ensureSlideStatus(updatedProgress, slideGuid);
-    const slideChanges = getSlideChangedStatus(updatedProgress, slideGuid);
+    ensureSlideStatus(pendingProgress, slideGuid);
+    const slideChanges = getSlideChangedStatus(pendingProgress, slideGuid);
 
     // This owns activity-slide statements. Do not send slidePassing again here.
     await updateSlideStatus(
-      updatedProgress,
+      pendingProgress,
       slideGuid,
       slideIndex,
       slideChanges,
     );
 
+    // Grading already stored the activity result. Recompute its slide against the latest state.
+    const current = getState().au.courseAUProgress;
+    if (!current?.slideActivitiesMeta[slideGuid]?.[activityId]) return;
+    const previousAu = getAuSnapshot(current);
+    const updatedProgress = cloneForSlideUpdate(current);
+    ensureSlideStatus(updatedProgress, slideGuid);
+    getSlideChangedStatus(updatedProgress, slideGuid);
     updateAuStatus(updatedProgress);
     saveUpdatedProgress(updatedProgress, dispatch);
 
@@ -957,6 +1031,10 @@ export async function handleActivityScoring(
       );
     }
   } catch (error) {
-    logger.error('Error in handleActivityScoring', error, 'lms');
+    logger.error(
+      'Error in handleActivityScoring',
+      { status: httpStatus(error) },
+      'lms',
+    );
   }
 }

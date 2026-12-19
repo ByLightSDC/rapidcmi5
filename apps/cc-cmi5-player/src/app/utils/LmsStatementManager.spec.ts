@@ -1,6 +1,10 @@
 jest.mock('../session/cmi5', () => ({
   cmi5Instance: {
-    xapi: { sendStatement: jest.fn().mockResolvedValue(undefined) },
+    xapi: {
+      getState: jest.fn(),
+      createState: jest.fn(),
+      sendStatement: jest.fn().mockResolvedValue(undefined),
+    },
     getLaunchParameters: jest.fn(() => ({
       actor: { objectType: 'Agent', mbox: 'mailto:test@example.com' },
       activityId: 'https://example.com/course',
@@ -49,8 +53,11 @@ jest.mock('./CourseAUProgressHelpers', () => ({
   updateSlideStatus: jest.fn().mockResolvedValue(undefined),
 }));
 
+jest.mock('./ActivityStatusHelpers', () => ({ updateActivityStatus: jest.fn() }));
+
 jest.mock('./Cmi5Helpers', () => ({
   calculateQuizScore: jest.fn(),
+  nextQuizAttempt: jest.fn().mockResolvedValue(1),
   sendDetailedInteractionStatements: jest.fn().mockResolvedValue(undefined),
 }));
 
@@ -79,17 +86,22 @@ jest.mock(
 
 jest.mock('uuid', () => ({ v4: () => 'statement-id' }));
 
+import { logger } from '../debug';
 import { cmi5Instance } from '../session/cmi5';
 import { checkForDevMode } from './DevMode';
+import { updateActivityStatus } from './ActivityStatusHelpers';
 import {
   calculateProgressPercentage,
   getSlideChangedStatus,
   isAUCompletedCheck,
   isAUPassed,
   saveCourseAUProgressToLRS,
+  updateSlideStatus,
 } from './CourseAUProgressHelpers';
+import { getActivityStatusKey } from './ActivityStatusKey';
 import {
   calculateQuizScore,
+  nextQuizAttempt,
   sendDetailedInteractionStatements,
 } from './Cmi5Helpers';
 import { gradeActivity } from './gradeActivity';
@@ -100,6 +112,7 @@ import {
   handleActivityScoring,
   handleSlideEngaged,
   handleSlideViewed,
+  reportResumedCompletion,
   sendActivityCompletedVerb,
   sendActivityFailedVerb,
   sendActivityPassedVerb,
@@ -449,6 +462,27 @@ describe('verb builders', () => {
     );
   });
 
+  it('links a console open to the authored outcome while keeping its deployed ID', async () => {
+    await sendActivityCompletedVerb('lab/?#%2F', 'scenario' as any);
+    await sendScenarioEventVerb(
+      'runtime-id',
+      'console_open',
+      { title: 'VM' },
+      'lab/?#%2F',
+    );
+    const [outcome, event] = sentStatements();
+    expect(event.object.id).toBe('https://example.com/course');
+    expect(event.result.extensions).toEqual({
+      'https://rangeos/extensions/activityId': 'lab/?#%2F',
+      'https://rangeos/extensions/scenarioEvent/scenarioId': 'runtime-id',
+      'https://rangeos/extensions/scenarioEvent/eventType': 'console_open',
+      'https://rangeos/extensions/scenarioEvent/eventData': { title: 'VM' },
+    });
+    expect(outcome.object.id).toBe(
+      `${event.object.id}/activity/lab%2F%3F%23%252F`,
+    );
+  });
+
   it('leaves scenario events on the launch activity id', async () => {
     // The scenario id travels as an extension, not in the object - asserting
     // current behavior so a future change to object scoping is deliberate.
@@ -569,6 +603,25 @@ describe('AU pass/complete reporting by moveOn', () => {
     expect(verbs).toEqual([RANGEOS_VERBS.AU_COMPLETED]);
     expect(cmi5Instance.pass).not.toHaveBeenCalled();
     expect(cmi5Instance.complete).toHaveBeenCalled();
+  });
+
+  it('reports completion gained on resume only once', async () => {
+    const saved = makeCourseAUProgress();
+    const merged = makeCourseAUProgress();
+    Object.assign(merged.progress, {
+      auProgress: 100,
+      auCompleted: true,
+      auPassed: true,
+    });
+    reportResumedCompletion(saved, merged);
+    reportResumedCompletion(merged, merged);
+    await flushPromises();
+
+    expect(saveCourseAUProgressToLRS).toHaveBeenCalledTimes(1);
+    expect(saveCourseAUProgressToLRS).toHaveBeenCalledWith(merged);
+    expect(cmi5Instance.progress).toHaveBeenCalledTimes(1);
+    expect(cmi5Instance.progress).toHaveBeenCalledWith(100);
+    expect(cmi5Instance.pass).toHaveBeenCalledTimes(1);
   });
 
   it('reports a pass when the AU actually passed', async () => {
@@ -790,6 +843,17 @@ describe('activity score calculation by activity type', () => {
     expect(gradeCall().score).toMatchObject({ raw: 0 });
   });
 
+  it('keeps team progress keyed by UUID and sends the authored outcome ID', async () => {
+    await runActivityScoring({
+      resolvedType: 'consoles',
+      activityContent: { uuid: 'quiz-1', cmi5QuizId: 'lab/?#%2F' },
+      scoreData: { completedTasks: 1, totalTasks: 1 },
+    });
+
+    expect(gradeCall().activityId).toBe('quiz-1');
+    expect(mockGradeActivity.mock.calls[0][8]).toBe('lab/?#%2F');
+  });
+
   it('scores consoles exactly like a scenario', async () => {
     await runActivityScoring({
       resolvedType: 'consoles',
@@ -839,9 +903,111 @@ describe('activity score calculation by activity type', () => {
     expect(mockCalculateQuizScore).toHaveBeenCalledWith(
       { cmi5QuizId: 'quiz-1', passingScore: 60 },
       { allAnswers: [] },
+      'quiz',
     );
     expect(gradeCall().score).toMatchObject({ raw: 85 });
     expect(gradeCall().passingScore).toBe(60);
+  });
+
+  it('shares the persisted quiz attempt between outcomes and questions', async () => {
+    mockGradeActivity.mockImplementationOnce(
+      jest.requireActual('./gradeActivity').gradeActivity,
+    );
+    (nextQuizAttempt as jest.Mock).mockResolvedValueOnce(3);
+    mockCalculateQuizScore.mockReturnValue({ raw: 90, min: 0, max: 100 });
+    const content = { cmi5QuizId: 'quiz-1' };
+    const scoreData = { allAnswers: [] };
+
+    await runActivityScoring({
+      resolvedType: 'quiz',
+      activityContent: content,
+      scoreData,
+    });
+
+    expect(nextQuizAttempt).toHaveBeenCalledWith('quiz-1');
+    const outcome = statementForVerb(RANGEOS_VERBS.ACTIVITY_PASSED);
+    expect(
+      outcome.result.extensions['https://rangeos/extensions/activityPassed/metadata'],
+    ).toMatchObject({
+      attempt: 3,
+      originalData: expect.objectContaining({
+        activityContent: content,
+        scoreData,
+      }),
+      calculatedScore: expect.objectContaining({ raw: 90 }),
+    });
+    expect(sendDetailedInteractionStatements).toHaveBeenCalledWith(
+      content,
+      scoreData,
+      3,
+      'quiz',
+    );
+  });
+
+  it('dispatches immediately and sends unnumbered statements after four seconds total', async () => {
+    jest.useFakeTimers();
+    try {
+      mockGradeActivity.mockImplementationOnce(
+        jest.requireActual('./gradeActivity').gradeActivity,
+      );
+      jest.mocked(nextQuizAttempt).mockImplementationOnce(
+        jest.requireActual('./Cmi5Helpers').nextQuizAttempt,
+      );
+      const xapi = cmi5Instance.xapi!;
+      (xapi.getState as jest.Mock).mockImplementationOnce(
+        () =>
+          new Promise((resolve) =>
+            setTimeout(() => resolve({ data: { attempt: 2 } }), 3000),
+          ),
+      );
+      (xapi.createState as jest.Mock).mockReturnValueOnce(new Promise(() => {}));
+      mockCalculateQuizScore.mockReturnValue({ raw: 90, min: 0, max: 100 });
+      const content = { cmi5QuizId: 'quiz-1' };
+      const scoreData = { allAnswers: ['answer'] };
+      const scoring = runActivityScoring({ activityContent: content, scoreData });
+
+      expect(updateActivityStatus).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(3999);
+      expect(xapi.createState).toHaveBeenCalledTimes(1);
+      expect(sendDetailedInteractionStatements).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(1);
+      await scoring;
+
+      const outcome = statementForVerb(RANGEOS_VERBS.ACTIVITY_PASSED);
+      expect(
+        outcome.result.extensions['https://rangeos/extensions/activityPassed/metadata'],
+      ).not.toHaveProperty('attempt');
+      expect(sendDetailedInteractionStatements).toHaveBeenCalledWith(
+        content,
+        scoreData,
+        undefined,
+        'quiz',
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('identifies CTF interactions without allocating a quiz attempt', async () => {
+    mockGradeActivity.mockImplementationOnce(
+      jest.requireActual('./gradeActivity').gradeActivity,
+    );
+    mockCalculateQuizScore.mockReturnValue({ raw: 0, min: 0, max: 100 });
+    const content = { cmi5QuizId: 'quiz-1' };
+    const scoreData = { allAnswers: ['flag'] };
+    await runActivityScoring({
+      resolvedType: 'ctf',
+      activityContent: content,
+      scoreData,
+    });
+    expect(nextQuizAttempt).not.toHaveBeenCalled();
+    expect(sendDetailedInteractionStatements).toHaveBeenCalledWith(
+      content,
+      scoreData,
+      undefined,
+      'ctf',
+    );
+    expect(mockGradeActivity.mock.calls[0][6]).not.toHaveProperty('attempt');
   });
 
   it('falls back to a passing score of 70 when the quiz omits one', async () => {
@@ -1107,6 +1273,48 @@ describe('handleActivityScoring failure handling', () => {
       type: 'setAuProgress',
       payload: 42,
     });
+  });
+
+  it('keeps newer slide and activity credit when a quiz save returns late', async () => {
+    const helpers = jest.requireActual<typeof import('./CourseAUProgressHelpers')>(
+      './CourseAUProgressHelpers',
+    );
+    const quiz = getActivityStatusKey('slide.md', 'quiz-1');
+    const passed = { completed: true, passed: true, meetsCriteria: true };
+    const progress = makeCourseAUProgress({ activityStatus: { [quiz]: passed } });
+    progress.courseStructure.slides.push({ slideIndex: 1, slideGuid: 'read.md' });
+    progress.courseStructure.totalSlides = 2;
+    progress.progress.slideStatus['read.md'] = { viewed: false, passed: false };
+    jest.mocked(getSlideChangedStatus)
+      .mockImplementationOnce(helpers.getSlideChangedStatus)
+      .mockImplementationOnce(helpers.getSlideChangedStatus);
+    jest.mocked(calculateProgressPercentage).mockImplementationOnce(helpers.calculateProgressPercentage);
+    jest.mocked(isAUCompletedCheck).mockImplementationOnce(helpers.isAUCompletedCheck);
+    jest.mocked(isAUPassed).mockImplementationOnce(helpers.isAUPassed);
+    let finishSave!: () => void;
+    jest.mocked(updateSlideStatus).mockReturnValueOnce(
+      new Promise<void>((resolve) => { finishSave = resolve; }),
+    );
+    const scoring = runActivityScoring({ progress });
+    await flushPromises();
+    expect(updateSlideStatus).toHaveBeenCalledTimes(1);
+
+    const reading = { viewed: true, dwellCompleted: true, completed: true, passed: true };
+    progress.progress.slideStatus['read.md'] = reading;
+    progress.progress.activityStatus.other = passed;
+    progress.progress.auProgress = 67;
+    finishSave();
+    const { dispatch } = await scoring;
+
+    const saved = jest.mocked(saveCourseAUProgressToLRS).mock.calls[0][0];
+    expect(saved.progress).toMatchObject({
+      auProgress: 100,
+      auCompleted: true,
+      auPassed: true,
+      slideStatus: { 'slide.md': { passed: true }, 'read.md': reading },
+      activityStatus: { [quiz]: passed, other: passed },
+    });
+    expect(dispatch).toHaveBeenCalledWith({ type: 'setCourseAUProgress', payload: saved });
   });
 
   it('does not mutate the store snapshot it was handed', async () => {
@@ -1445,9 +1653,18 @@ describe('statement transport failures', () => {
   });
 
   it('rethrows when the LRS rejects a statement', async () => {
-    mockSendStatement.mockRejectedValueOnce(new Error('418 teapot'));
+    const failure = {
+      response: { status: 418 },
+      config: { headers: { Authorization: 'dummy' } },
+    };
+    mockSendStatement.mockRejectedValueOnce(failure);
 
-    await expect(sendInitializedVerb()).rejects.toThrow('418 teapot');
+    await expect(sendInitializedVerb()).rejects.toBe(failure);
+    expect(logger.error).toHaveBeenCalledWith(
+      'Error sending LRS statement',
+      { status: 418 },
+      'lms',
+    );
   });
 });
 

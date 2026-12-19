@@ -21,7 +21,7 @@ export default function AutoGraderSubscription({
   rangeId: string;
   scenarioId: string;
   onGrader: (grader: Pick<AutoGrader, 'uuid' | 'name' | 'metadata'>) => void;
-  onCompleted: (uuid: string) => void;
+  onCompleted: (uuid: string, name?: string) => void;
 }) {
   const { client, log, retry } = useAutoGraderClient(
     'individual',
@@ -70,7 +70,7 @@ export default function AutoGraderSubscription({
           onGrader(event.autoGrader);
           if (!event.result?.success || seen.has(uuid)) return;
           seen.add(uuid);
-          onCompleted(uuid);
+          onCompleted(uuid, event.autoGrader.name || undefined);
         },
         error: (error) => {
           if (!active) return;

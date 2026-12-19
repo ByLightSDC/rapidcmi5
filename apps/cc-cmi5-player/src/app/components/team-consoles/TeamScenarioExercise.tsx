@@ -2,6 +2,7 @@ import {
   useContext,
   useMemo,
   useEffect,
+  useLayoutEffect,
   useState,
   useCallback,
   useRef,
@@ -94,6 +95,7 @@ function TeamScenarioExercise({
     getUpdates,
     isContextInitialized,
     loadScenario,
+    registerExercise,
     removeListener,
     autoGraderStatusChangeCounter,
     vmStatusChangeCounter,
@@ -103,6 +105,11 @@ function TeamScenarioExercise({
     setUpdate,
     setUpdates,
   } = useContext(TeamScenarioContext);
+
+  useLayoutEffect(() => {
+    if (!scenarioId) return;
+    return registerExercise(scenarioId, content.cmi5QuizId || content.uuid);
+  }, [scenarioId, content.cmi5QuizId, content.uuid, registerExercise]);
 
   const getScenarioStatusChild = (data: Partial<DeployedScenario>) => {
     // don't want to display icon when Running
@@ -220,11 +227,7 @@ function TeamScenarioExercise({
       if (loadedScenario.current === null) {
         //try loading it
         try {
-          await loadScenario(
-            content.uuid,
-            content.name,
-            content.rc5id || 'missing',
-          );
+          await loadScenario(content);
           //retry to get it
           loadedScenario.current = getScenario(content.uuid, content.name);
           // Missing: RangeOS hides scenarios and ranges the student can't see, so
@@ -244,8 +247,6 @@ function TeamScenarioExercise({
             }
           }
         } catch (e) {
-          console.log('CAUGHT ERROR');
-          console.log(e);
           if (isScenarioAccessIssue(e)) {
             setErrorDetails('');
             setAccessIssue(e);

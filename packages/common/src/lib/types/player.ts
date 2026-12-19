@@ -22,6 +22,8 @@ export type GetActivityCacheHandler = (
 export type SetActivityCacheHandler = (
   atype: RC5ActivityTypeEnum,
   state?: ActivityCacheSetState,
+  checkpointName?: string,
+  activityId?: string,
 ) => void;
 export type ActivityCacheSetState = QuizState | CTFState | string;
 export type ActivityCacheGetState = QuizState | CTFStateKey;

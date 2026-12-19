@@ -42,11 +42,7 @@ export default function TeamGraderPanel({
     setFailed(false);
     async function resolve() {
       try {
-        await loadScenario(
-          content.uuid,
-          content.name,
-          content.rc5id || 'missing',
-        );
+        await loadScenario(content);
         if (!active) return;
         const found = getScenario(content.uuid, content.name);
         if (found) setScenario(found);
