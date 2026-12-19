@@ -152,7 +152,7 @@ function LessonTree({
           setMenuAnchorPos([event.clientX - 60, event.clientY + 20]);
           setMenuNode(element);
           break;
-        case LessonNodeActionEnum.AddSlide:
+        case LessonNodeActionEnum.AddSlide: {
           saveSlide(); //save before navigating away from this slide
           const slideTitle = `Slide ${element.children.length + 1}`;
 
@@ -188,6 +188,7 @@ function LessonTree({
           );
 
           break;
+        }
         case LessonNodeActionEnum.Rename:
           setMenuAnchor(event.target);
           break;

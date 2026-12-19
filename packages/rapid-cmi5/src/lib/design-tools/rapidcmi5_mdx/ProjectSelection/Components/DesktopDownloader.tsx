@@ -61,11 +61,12 @@ export default function DesktopDownload({
       case 'windows':
         downloadUrl = `${baseUrl}/${version}/${windowsName}.${windowsExt}`;
         break;
-      case 'mac':
+      case 'mac': {
         const arch = detectMacArchitecture();
         const macFileName = arch === 'arm64' ? macArmName : macName;
         downloadUrl = `${baseUrl}/${version}/${macFileName}.${macExt}`;
         break;
+      }
       case 'linux':
         downloadUrl = `${baseUrl}/${version}/${linuxName}.${linuxExt}`;
         break;
