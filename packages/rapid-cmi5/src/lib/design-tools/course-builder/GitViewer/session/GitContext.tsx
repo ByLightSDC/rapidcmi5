@@ -46,7 +46,6 @@ import { GitOperations } from '../utils/gitOperations';
 import { withTimeout } from '../utils/withTimeout';
 import type { RepositoryCompatibilityWarning } from '../utils/repositoryCompatibility';
 
-const RESOLVE_STEP_TIMEOUT_MS = 90_000;
 import {
   updateCourseData,
   setIsLessonMounted,
@@ -80,6 +79,8 @@ import {
 } from '../utils/useCourseOperationsUtils';
 
 import { useRapidCmi5Opts } from './RapidCmi5OptsContext';
+
+const RESOLVE_STEP_TIMEOUT_MS = 90_000;
 
 interface IGitContext {
   currentCourse?: Course | null;
