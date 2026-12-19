@@ -98,11 +98,11 @@ export const VideoDialog: React.FC = () => {
       setDialogOpenCount((c) => c + 1);
       if (state.initialValues.rest) {
         const styleAttribute = state.initialValues.rest.find(
-          //@ts-ignore
+          // @ts-expect-error Expression attributes have no name property.
           (attribute) => attribute.name === 'style',
         );
         if (styleAttribute) {
-          //@ts-ignore
+          // @ts-expect-error The attribute value is not always a string.
           setVideoStyle(styleAttribute.value);
         }
       }

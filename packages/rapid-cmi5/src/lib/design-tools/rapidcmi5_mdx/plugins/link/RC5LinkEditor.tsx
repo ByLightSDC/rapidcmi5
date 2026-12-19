@@ -53,7 +53,7 @@ export default function RC5LinkEditor({
           backgroundColor: theme.palette['background']['paper'],
           borderStyle: 'solid',
           //TODO
-          // @ts-ignore
+          // @ts-expect-error The base theme type does not declare the input section.
           borderColor: theme.input.outlineColor,
           borderWidth: '1px',
           padding: '8px',

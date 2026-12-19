@@ -111,7 +111,7 @@ export class GitFS {
     const handle = await navigator.storage.getDirectory();
 
     try {
-      //@ts-ignore
+      // @ts-expect-error The DOM typings do not declare entries on a directory handle.
       for await (const [name, entry] of handle.entries()) {
         try {
           // The second argument makes it recursive for directories
@@ -479,7 +479,7 @@ export class GitFS {
       }
       if (!dirHandle) {
         try {
-          // @ts-ignore
+          // @ts-expect-error The DOM typings do not declare showDirectoryPicker.
           dirHandle = await window.showDirectoryPicker({
             mode: 'readwrite',
             startIn: 'documents',
@@ -551,7 +551,7 @@ export class GitFS {
       await createFunction();
       // We don't need to take care of recents here, thats an electron backend job
     } else {
-      // @ts-ignore
+      // @ts-expect-error The DOM typings do not declare showDirectoryPicker.
       const dirHandle = (await window.showDirectoryPicker({
         mode: 'readwrite',
         startIn: 'documents',
@@ -809,7 +809,7 @@ export class GitFS {
       }
       if (!valid) {
         // Not bounded: this waits on the user answering Chrome's prompt
-        //@ts-ignore
+        // @ts-expect-error The DOM typings do not declare requestPermission.
         const permission = await saved.dirHandle.requestPermission({
           mode: 'readwrite',
         });
@@ -1771,7 +1771,7 @@ export async function verifyHandlePermission(
   const options = { mode: 'readwrite' };
 
   // Check if permission was already granted. If so, return true.
-  //@ts-ignore
+  // @ts-expect-error The DOM typings do not declare queryPermission.
   if ((await fileHandle.queryPermission(options)) === 'granted') {
     return true;
   }

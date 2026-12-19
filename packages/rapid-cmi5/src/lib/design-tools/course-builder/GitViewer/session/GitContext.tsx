@@ -701,7 +701,7 @@ export const GitContextProvider = (props: tProviderProps) => {
   };
 
   const getDirHandle = async () => {
-    // @ts-ignore
+    // @ts-expect-error The DOM typings do not declare showDirectoryPicker.
     const dirHandle = (await window.showDirectoryPicker({
       // id: id,
       mode: 'readwrite',
@@ -718,7 +718,7 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleChangeFileSystem = async (newFsType: fsType) => {
     try {
       if (newFsType === fsType.localFileSystem) {
-        // @ts-ignore
+        // @ts-expect-error The DOM typings do not declare showDirectoryPicker.
         const dirHandle = await window.showDirectoryPicker({
           mode: 'readwrite',
         });

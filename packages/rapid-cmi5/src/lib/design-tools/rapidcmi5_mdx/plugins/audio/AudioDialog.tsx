@@ -84,11 +84,11 @@ export const AudioDialog: React.FC = () => {
       setCaptionSrc(state.initialValues.captionSrc ?? '');
       if (state.initialValues.rest) {
         const styleAttribute = state.initialValues.rest.find(
-          //@ts-ignore
+          // @ts-expect-error Expression attributes have no name property.
           (attribute) => attribute.name === 'style',
         );
         if (styleAttribute) {
-          //@ts-ignore
+          // @ts-expect-error The attribute value is not always a string.
           setAudioStyle(styleAttribute.value);
         }
       }
