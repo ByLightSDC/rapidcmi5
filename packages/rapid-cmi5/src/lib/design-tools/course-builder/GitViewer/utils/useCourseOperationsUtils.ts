@@ -336,7 +336,7 @@ export const createUniquePath = async ({
 }: CreateUniquePathOptions): Promise<string> => {
   let copyNumber = 0;
 
-  while (true) {
+  for (;;) {
     const suffix = copyNumber === 0 ? '' : `-${copyNumber}`;
     const candidate = isFile
       ? `${basePath}/${name}${suffix}${extension}`

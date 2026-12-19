@@ -152,30 +152,26 @@ export const electronFs = {
       }
     },
     async lstat(path: string): Promise<StatLike> {
-      try {
-        const s = await window.fsApi.stat(path);
-        if (!s) {
-          throw Object.assign(
-            new Error(`ENOENT: no such file or directory, open '${path}'`),
-            {
-              code: 'ENOENT',
-            },
-          );
-        }
-        const now = Date.now();
-
-        return {
-          isFile: () => s.isFile,
-          isSymbolicLink: () => s.isSymbolicLink,
-          isDirectory: () => s.isDirectory,
-          mtimeMs: Number.isFinite(s.mtimeMs) ? s.mtimeMs : now,
-          ctimeMs: s.ctimeMs,
-          mode: s.mode,
-          size: s.size,
-        };
-      } catch (e: any) {
-        throw e;
+      const s = await window.fsApi.stat(path);
+      if (!s) {
+        throw Object.assign(
+          new Error(`ENOENT: no such file or directory, open '${path}'`),
+          {
+            code: 'ENOENT',
+          },
+        );
       }
+      const now = Date.now();
+
+      return {
+        isFile: () => s.isFile,
+        isSymbolicLink: () => s.isSymbolicLink,
+        isDirectory: () => s.isDirectory,
+        mtimeMs: Number.isFinite(s.mtimeMs) ? s.mtimeMs : now,
+        ctimeMs: s.ctimeMs,
+        mode: s.mode,
+        size: s.size,
+      };
     },
     async rename(oldpath: string, newpath: string) {
       await window.fsApi.rename(oldpath, newpath);

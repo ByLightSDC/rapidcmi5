@@ -24,7 +24,7 @@ interface OptionDocumentation {
   content: string;
 }
 
-export default function SelectProjectHomePage({}: {}) {
+export default function SelectProjectHomePage() {
   const [recentProjects, setRecentProjects] = useState<DirMeta[]>([]);
   const [isSandboxLaunching, setIsSandboxLaunching] = useState(false);
   const [docDialogOpen, setDocDialogOpen] = useState(false);

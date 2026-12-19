@@ -113,6 +113,6 @@ export function parseTranscript(raw: string): ParsedTranscript {
   }
   // Strip a leading `WEBVTT` header line if present, so a header-only or
   // cue-less VTT doesn't show its boilerplate as transcript text.
-  const text = raw.replace(/^﻿?WEBVTT[^\n]*\n?/, '').trim();
+  const text = raw.replace(/^\uFEFF?WEBVTT[^\n]*\n?/, '').trim();
   return { kind: 'text', text };
 }
