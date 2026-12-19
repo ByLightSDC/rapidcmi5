@@ -3,6 +3,7 @@ import { yupResolver } from '@hookform/resolvers/yup';
 import Grid from '@mui/material/Grid2';
 import { Alert, Box, Button, Stack, SxProps } from '@mui/material';
 import {
+  FocusEvent,
   useCallback,
   useContext,
   useEffect,
@@ -185,6 +186,38 @@ export function MiniForm({
     }
   }, [getValues, doAction, reset]);
 
+  // The unmount cleanup runs once, so it reads the latest callbacks from here.
+  const latestSave = useRef({ doAction, getValues });
+  useEffect(() => {
+    latestSave.current = { doAction, getValues };
+  }, [doAction, getValues]);
+
+  /**
+   * Cancels the scheduled auto save
+   * @returns {boolean} Whether an auto save was pending
+   */
+  const cancelPendingAutoSave = useCallback(() => {
+    if (debouncer.current === undefined) {
+      return false;
+    }
+    clearTimeout(debouncer.current);
+    debouncer.current = undefined;
+    return true;
+  }, []);
+
+  /**
+   * Saves a pending edit at once when focus leaves the form, so that the click
+   * that moved the focus already sees the saved data
+   */
+  const handleBlur = (event: FocusEvent<HTMLElement>) => {
+    if (
+      !event.currentTarget.contains(event.relatedTarget) &&
+      cancelPendingAutoSave()
+    ) {
+      autoSave();
+    }
+  };
+
   const hasSubmittedSuccessfully = useRef(false);
 
   const onSubmit = useCallback(
@@ -266,15 +299,18 @@ export function MiniForm({
   };
 
   /**
-   * Clean up timers
+   * Save a pending edit when the form unmounts before the timer fires.
+   * The form is going away, so it is not reset and no state is set.
    */
   useEffect(() => {
     return () => {
-      if (debouncer.current !== undefined) {
-        clearTimeout(debouncer.current);
+      if (cancelPendingAutoSave()) {
+        const { doAction: latestAction, getValues: latestValues } =
+          latestSave.current;
+        latestAction?.(latestValues());
       }
     };
-  }, []);
+  }, [cancelPendingAutoSave]);
 
   /**
    * Use Effect stores the form methods in context when form mounts
@@ -327,6 +363,7 @@ export function MiniForm({
             clearTimeout(debouncer.current);
           }
           debouncer.current = setTimeout(() => {
+            debouncer.current = undefined;
             setIsSubmitting(true);
             autoSave();
           }, autoSaveDebounceTime);
@@ -350,6 +387,7 @@ export function MiniForm({
           ...outerSx,
         }}
         {...outerStyle}
+        onBlur={handleBlur}
       >
         {isLoaded && (
           <Form

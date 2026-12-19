@@ -87,9 +87,9 @@ export function FormControlIntegerField(props: tFieldProps) {
   const handleValueChange = (value: string) => {
     if (value === '') {
       // clear the value - setting to undefined which the BE will understand
-      setValue(name, undefined);
+      setValue(name, undefined, { shouldDirty: true });
     } else {
-      setValue(name, +value); // convert to a number for form data
+      setValue(name, +value, { shouldDirty: true }); // convert to a number for form data
     }
     trigger(name);
   };
