@@ -80,16 +80,16 @@ export class GitFS {
     return this.isElectron ? this.fs : wrapBrowserGitFs(this.fs);
   }
 
-  public isBrowserFsLoaded: boolean = false;
-  public isLocalFsLoaded: boolean = false;
-  public isMountStarted: boolean = false;
-  public isElectron: boolean = false;
+  public isBrowserFsLoaded = false;
+  public isLocalFsLoaded = false;
+  public isMountStarted = false;
+  public isElectron = false;
   public cache = {};
   // This allows us to remove a recent project from the recents list
   // If we delete it in the UI
   public currentProjectRecentsId?: string = undefined;
 
-  constructor(isElectron: boolean = false) {
+  constructor(isElectron = false) {
     if (isElectron) {
       this.fs = electronFs;
       this.isElectron = true;
@@ -552,7 +552,7 @@ export class GitFS {
       // We don't need to take care of recents here, thats an electron backend job
     } else {
       // @ts-ignore
-      let dirHandle = (await window.showDirectoryPicker({
+      const dirHandle = (await window.showDirectoryPicker({
         mode: 'readwrite',
         startIn: 'documents',
       })) as FileSystemDirectoryHandle;

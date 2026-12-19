@@ -127,7 +127,7 @@ export async function createAndVerifyLesson(
   coursePath: string,
   courseData: any,
   lessonName: string,
-  blockIndex: number = 0,
+  blockIndex = 0,
 ) {
   const updatedCourseData = await createLesson({
     auName: lessonName,

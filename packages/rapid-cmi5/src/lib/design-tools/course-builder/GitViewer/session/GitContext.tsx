@@ -702,7 +702,7 @@ export const GitContextProvider = (props: tProviderProps) => {
 
   const getDirHandle = async () => {
     // @ts-ignore
-    let dirHandle = (await window.showDirectoryPicker({
+    const dirHandle = (await window.showDirectoryPicker({
       // id: id,
       mode: 'readwrite',
       startIn: 'documents',

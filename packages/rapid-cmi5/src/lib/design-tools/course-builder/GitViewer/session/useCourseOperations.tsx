@@ -269,7 +269,7 @@ export const useCourseOperations = (
   const getCourseData = async (
     r: RepoAccessObject,
     coursePath: string,
-    getContents: boolean = true,
+    getContents = true,
   ): Promise<CourseData | null> => {
     return await getCourseDataInFs({
       r,

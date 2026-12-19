@@ -97,7 +97,7 @@ export function useGitRepoStatus(
   };
 
   const resolveDir = async (r: RepoAccessObject, dirpath: string) => {
-    let changedFiles = await gitOperator.gitRepoStatus(r, [dirpath]);
+    const changedFiles = await gitOperator.gitRepoStatus(r, [dirpath]);
 
     const newFiles = changedFiles.map((f) => f.name);
     let status = [...modifiedFiles];
@@ -292,7 +292,7 @@ export function useGitRepoStatus(
     let hasUnstaged = false;
     let numOfStaged = 0;
 
-    for (let file of modifiedFiles) {
+    for (const file of modifiedFiles) {
       if (stagedStatuses.includes(file.status)) {
         hasStaged = true;
         numOfStaged++;
