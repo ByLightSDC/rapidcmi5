@@ -20,7 +20,82 @@ export function generateAuId(params: {
   return `${params.blockId}/${sanitizedAuName}`;
 }
 
+export interface Cmi5IdCollision {
+  kind: 'block' | 'unit';
+  id: string;
+  /** The original names that produce the id, in course order. */
+  names: string[];
+}
+
+/** Returns every block id and unit id that more than one name produces. */
+export function findCmi5IdCollisions(
+  courseData: CourseData,
+): Cmi5IdCollision[] {
+  const blockNamesById = new Map<string, string[]>();
+  const auNamesById = new Map<string, string[]>();
+
+  const addName = (
+    namesById: Map<string, string[]>,
+    id: string,
+    name: string,
+  ) => {
+    namesById.set(id, [...(namesById.get(id) ?? []), name]);
+  };
+
+  for (const { blockName, aus } of courseData.blocks) {
+    const blockId = generateBlockId({
+      courseId: courseData.courseId,
+      blockName,
+    });
+    addName(blockNamesById, blockId, blockName);
+
+    for (const { auName } of aus) {
+      addName(auNamesById, generateAuId({ blockId, auName }), auName);
+    }
+  }
+
+  const toCollisions = (
+    kind: Cmi5IdCollision['kind'],
+    namesById: Map<string, string[]>,
+  ) =>
+    [...namesById]
+      .filter(([, names]) => names.length > 1)
+      .map(([id, names]) => ({ kind, id, names }));
+
+  return [
+    ...toCollisions('block', blockNamesById),
+    ...toCollisions('unit', auNamesById),
+  ];
+}
+
+function assertUniqueCmi5Ids(courseData: CourseData) {
+  const collisions = findCmi5IdCollisions(courseData);
+  if (collisions.length === 0) return;
+
+  // Units can collide only because their blocks do. Renaming the block fixes
+  // those, so the message leaves them out and the units keep their names.
+  const blockCollisions = collisions.filter(({ kind }) => kind === 'block');
+  const groups = collisions
+    .filter(
+      ({ kind, id }) =>
+        kind === 'block' ||
+        !blockCollisions.some((block) => id.startsWith(`${block.id}/`)),
+    )
+    .map(({ kind, names }) => {
+      const label = kind === 'block' ? 'blocks' : 'lessons';
+      return `${label} ${names.map((name) => `"${name}"`).join(' and ')}`;
+    });
+
+  throw new Error(
+    `The course cannot be built because some names produce the same cmi5 id: ${groups.join('; ')}. ` +
+      'Rename one of them so that the names differ in the letters a-z or the digits 0-9. ' +
+      'Capital letters, spaces and punctuation do not make a name different.',
+  );
+}
+
 export function generateCmi5Xml(courseData: CourseData) {
+  assertUniqueCmi5Ids(courseData);
+
   let cmi5XmlContent = `<?xml version="1.0" encoding="UTF-8"?>
     <courseStructure xmlns="https://w3id.org/xapi/profiles/cmi5/v1/CourseStructure.xsd">
         <course id="${courseData.courseId}">
