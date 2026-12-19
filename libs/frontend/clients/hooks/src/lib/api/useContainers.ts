@@ -20,9 +20,12 @@ export const useGetContainers = (reqOptions?: any) => {
 
   const getResult = async (reqOptions?: any) => {
     try {
+      // This hook does not filter by uuid or author, so both are undefined.
       const response = await DevopsApiClient.containersList(
+        undefined,
         reqOptions?.name,
         reqOptions?.tag,
+        undefined,
         reqOptions?.offset,
         reqOptions?.limit,
         reqOptions?.search,
@@ -58,10 +61,13 @@ export const usePostContainer = () => {
         onUploadProgress: formData.onUploadProgress,
       };
 
+      // The form has no description or metadata, so both are undefined.
       const response = await DevopsApiClient.containersCreate(
-        formData.file as unknown as File,
-        formData.tag,
         formData.name,
+        formData.tag,
+        formData.file as unknown as File,
+        undefined,
+        undefined,
         formData.onUploadProgress ? configWithProgress : queryHooksConfig,
       );
       return response.data;
