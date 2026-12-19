@@ -1,3 +1,24 @@
+import type { CourseAU } from '@rapid-cmi5/cmi5-build-common';
+import { logger } from '../debug';
+import { courseAUProgressSel, setCourseAUProgress } from '../redux/auReducer';
+import { setActiveTab } from '../redux/navigationReducer';
+import { store } from '../redux/store';
+import { cmi5Instance } from '../session/cmi5';
+import type { CourseAUProgress } from '../types/CourseAUProgress';
+import { getSlideState } from './Cmi5Helpers';
+import {
+  getCourseAUProgressFromLRS,
+  getFirstIncompleteSlideIndex,
+  initializeCourseAUProgress,
+} from './CourseAUProgressHelpers';
+import { checkForDevMode } from './DevMode';
+import {
+  handleSlideEngaged,
+  handleSlideViewed,
+  reportResumedCompletion,
+} from './LmsStatementManager';
+import { progressAU, recordSlideEngagement, resumeAU } from './AuUtils';
+
 jest.mock('../redux/auReducer', () => ({
   courseAUProgressSel: jest.fn(),
   setCourseAUProgress: jest.fn((payload) => ({
@@ -52,27 +73,6 @@ jest.mock('../debug', () => ({
     error: jest.fn(),
   },
 }));
-
-import type { CourseAU } from '@rapid-cmi5/cmi5-build-common';
-import { logger } from '../debug';
-import { courseAUProgressSel, setCourseAUProgress } from '../redux/auReducer';
-import { setActiveTab } from '../redux/navigationReducer';
-import { store } from '../redux/store';
-import { cmi5Instance } from '../session/cmi5';
-import type { CourseAUProgress } from '../types/CourseAUProgress';
-import { getSlideState } from './Cmi5Helpers';
-import {
-  getCourseAUProgressFromLRS,
-  getFirstIncompleteSlideIndex,
-  initializeCourseAUProgress,
-} from './CourseAUProgressHelpers';
-import { checkForDevMode } from './DevMode';
-import {
-  handleSlideEngaged,
-  handleSlideViewed,
-  reportResumedCompletion,
-} from './LmsStatementManager';
-import { progressAU, recordSlideEngagement, resumeAU } from './AuUtils';
 
 const helpers = jest.requireActual<typeof import('./CourseAUProgressHelpers')>(
   './CourseAUProgressHelpers',

@@ -1,3 +1,15 @@
+import { SlideActivityType } from '@rapid-cmi5/cmi5-build-common';
+import { logger } from '../debug';
+import { updateActivityStatus } from './ActivityStatusHelpers';
+import { nextQuizAttempt } from './Cmi5Helpers';
+import { createSlideActivityScore, gradeActivity } from './gradeActivity';
+import {
+  sendActivityCompletedVerb,
+  sendActivityFailedVerb,
+  sendActivityPassedVerb,
+} from './LmsStatementManager';
+import { calculateScorePercentage, doesScorePass } from './ScoreUtils';
+
 jest.mock('./ActivityStatusHelpers', () => ({
   updateActivityStatus: jest.fn(),
 }));
@@ -17,18 +29,6 @@ jest.mock('../debug', () => ({
     error: jest.fn(),
   },
 }));
-
-import { SlideActivityType } from '@rapid-cmi5/cmi5-build-common';
-import { logger } from '../debug';
-import { updateActivityStatus } from './ActivityStatusHelpers';
-import { nextQuizAttempt } from './Cmi5Helpers';
-import { createSlideActivityScore, gradeActivity } from './gradeActivity';
-import {
-  sendActivityCompletedVerb,
-  sendActivityFailedVerb,
-  sendActivityPassedVerb,
-} from './LmsStatementManager';
-import { calculateScorePercentage, doesScorePass } from './ScoreUtils';
 
 const mockUpdateActivityStatus = updateActivityStatus as jest.Mock;
 const mockSendCompleted = sendActivityCompletedVerb as jest.Mock;

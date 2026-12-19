@@ -1,3 +1,37 @@
+import {
+  QuestionGrading,
+  QuestionResponse,
+  RC5ActivityTypeEnum,
+  SlideActivityType,
+} from '@rapid-cmi5/cmi5-build-common';
+import type {
+  ActivityScore,
+  CTFContent,
+  CTFState,
+  QuizContent,
+  QuizScore,
+  QuizState,
+} from '@rapid-cmi5/cmi5-build-common';
+import { logger } from '../debug';
+import { cmi5Instance } from '../session/cmi5';
+import { checkForDevMode } from './DevMode';
+import {
+  calculateQuizScore,
+  getAutoGradersProgress,
+  getCTFProgress,
+  getQuizProgress,
+  getSlideState,
+  nextQuizAttempt,
+  sendDetailedInteractionStatements,
+  setAutoGradersProgress,
+  setCTFProgress,
+  setQuizProgress,
+  submitCmi5CtfLRS,
+  submitCmi5QuizLRS,
+  submitCmi5ScoreLegacy,
+} from './Cmi5Helpers';
+import { sendActivityCompletedVerb } from './LmsStatementManager';
+
 jest.mock('@xapi/xapi', () => ({
   __esModule: true,
   default: { Verbs: { ANSWERED: { id: 'answered' } } },
@@ -44,40 +78,6 @@ jest.mock('../debug', () => ({
     error: jest.fn(),
   },
 }));
-
-import {
-  QuestionGrading,
-  QuestionResponse,
-  RC5ActivityTypeEnum,
-  SlideActivityType,
-} from '@rapid-cmi5/cmi5-build-common';
-import type {
-  ActivityScore,
-  CTFContent,
-  CTFState,
-  QuizContent,
-  QuizScore,
-  QuizState,
-} from '@rapid-cmi5/cmi5-build-common';
-import { logger } from '../debug';
-import { cmi5Instance } from '../session/cmi5';
-import { checkForDevMode } from './DevMode';
-import {
-  calculateQuizScore,
-  getAutoGradersProgress,
-  getCTFProgress,
-  getQuizProgress,
-  getSlideState,
-  nextQuizAttempt,
-  sendDetailedInteractionStatements,
-  setAutoGradersProgress,
-  setCTFProgress,
-  setQuizProgress,
-  submitCmi5CtfLRS,
-  submitCmi5QuizLRS,
-  submitCmi5ScoreLegacy,
-} from './Cmi5Helpers';
-import { sendActivityCompletedVerb } from './LmsStatementManager';
 
 const xapi = cmi5Instance.xapi as NonNullable<typeof cmi5Instance.xapi>;
 const mockGetState = xapi.getState as jest.Mock;
