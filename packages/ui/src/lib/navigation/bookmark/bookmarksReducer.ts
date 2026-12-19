@@ -78,7 +78,7 @@ export const bookmarksSlice = createSlice({
     },
     popToBookmark: (state, action: PayloadAction<number>) => {
       if (state.cue?.length > 0) {
-        let newArr: tBookmark[] = [];
+        const newArr: tBookmark[] = [];
         for (let i = 0; i < state.cue?.length; i++) {
           if (i <= action.payload) {
             newArr.push(state.cue[i]);

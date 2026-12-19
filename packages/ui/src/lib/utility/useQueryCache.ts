@@ -144,7 +144,7 @@ export const useCache = () => {
     // }
 
     //if not found above, check in "pagination" cache
-    let pagedResults: Array<string> = [];
+    const pagedResults: Array<string> = [];
     // The queries are stored in cache as a map by queryKey and reqOptions
     const entries = queryClient
       .getQueryCache()
