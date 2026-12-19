@@ -7,11 +7,12 @@ import { FormControlIntegerField } from './FormControlIntegerField';
 import { FormControlTextField } from './FormControlTextField';
 import { FormControlUIProvider } from './FormControlUIContext';
 import { MiniForm } from './MiniForm';
+import { cancelPendingAutoSaves, flushPendingAutoSaves } from './autoSave';
 
 const dataCache = { title: 'Old title', passingScore: 80 };
 const validationSchema = yup.object().shape({});
 
-const renderForm = (doAction: jest.Mock) =>
+const renderForm = (doAction: jest.Mock, shouldAutoSave = true) =>
   render(
     <ThemeProvider theme={lightTheme}>
       <FormControlUIProvider>
@@ -32,7 +33,7 @@ const renderForm = (doAction: jest.Mock) =>
               />
             </>
           )}
-          shouldAutoSave={true}
+          shouldAutoSave={shouldAutoSave}
           shouldDisplaySave={false}
           validationSchema={validationSchema}
         />
@@ -66,6 +67,87 @@ describe('MiniForm autosave', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  it('flushes immediately and waits for the save callback', async () => {
+    let finish!: () => void;
+    doAction.mockReturnValue(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const flushed = jest.fn();
+    renderForm(doAction);
+    await settle();
+    await change('title', 'New title');
+
+    let pending!: Promise<void>;
+    act(() => {
+      pending = flushPendingAutoSaves().then(flushed);
+    });
+    expect(doAction).toHaveBeenCalledWith({
+      title: 'New title',
+      passingScore: 80,
+    });
+    await advance(1000);
+    expect(flushed).not.toHaveBeenCalled();
+    finish();
+    await pending;
+    expect(flushed).toHaveBeenCalledTimes(1);
+    expect(doAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('flushes every pending autosave without focus and skips manual forms', async () => {
+    const other = jest.fn();
+    const manual = jest.fn();
+    renderForm(doAction);
+    renderForm(other);
+    renderForm(manual, false);
+    await settle();
+    screen.getAllByTestId('field-title').forEach((input, index) => {
+      fireEvent.change(input, { target: { value: String(index) } });
+    });
+    await settle();
+
+    await act(flushPendingAutoSaves);
+    expect(doAction).toHaveBeenCalledWith(expect.objectContaining({ title: '0' }));
+    expect(other).toHaveBeenCalledWith(expect.objectContaining({ title: '1' }));
+    await advance(1000);
+    expect(doAction).toHaveBeenCalledTimes(1);
+    expect(other).toHaveBeenCalledTimes(1);
+    expect(manual).not.toHaveBeenCalled();
+  });
+
+  it('waits for a save already started by blur', async () => {
+    doAction.mockImplementation(
+      () => new Promise<void>((resolve) => setTimeout(resolve, 100)),
+    );
+    renderForm(doAction);
+    await settle();
+    await change('title', 'New title');
+    act(() => screen.getByText('Outside').focus());
+
+    const flushed = jest.fn();
+    const pending = flushPendingAutoSaves().then(flushed);
+    await advance(99);
+    expect(flushed).not.toHaveBeenCalled();
+    await advance(1);
+    await pending;
+    expect(doAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not replay a cancelled edit on flush, blur or unmount', async () => {
+    const { unmount } = renderForm(doAction);
+    await settle();
+    await change('title', 'Discard this');
+
+    cancelPendingAutoSaves();
+    await act(flushPendingAutoSaves);
+    act(() => screen.getByText('Outside').focus());
+    unmount();
+    expect(doAction).not.toHaveBeenCalled();
+    await advance(1000);
+    expect(doAction).not.toHaveBeenCalled();
   });
 
   it('saves the pending edit when the form unmounts', async () => {

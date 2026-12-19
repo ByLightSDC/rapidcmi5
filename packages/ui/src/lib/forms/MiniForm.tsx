@@ -24,6 +24,7 @@ import {
 import { FormStateType } from '../types/form';
 import { FormControlUIContext } from './FormControlUIContext';
 import Form from './Form';
+import { registerAutoSave } from './autoSave';
 import { FormCrudType } from '../redux/utils/types';
 import { useToaster } from '../utility/useToaster';
 import { ButtonLoadingUi } from '../utility/buttons';
@@ -171,26 +172,26 @@ export function MiniForm({
     isValid: formState.isValid,
   });
 
-  /**
-   * Save form values
-   */
-  const autoSave = useCallback(() => {
-    if (doAction) {
-      doAction(getValues());
-      // Reset with the form's actual current values (not the snapshot we passed
-      // to doAction, which callers may mutate). keepValues keeps inputs as-is;
-      // updating defaultValues to match clears isDirty so the autosave effect
-      // doesn't re-fire when doAction's identity churns upstream.
-      reset(getValues(), { keepValues: true });
-      setIsSubmitting(false);
-    }
-  }, [getValues, doAction, reset]);
-
-  // The unmount cleanup runs once, so it reads the latest callbacks from here.
   const latestSave = useRef({ doAction, getValues });
   useEffect(() => {
     latestSave.current = { doAction, getValues };
   }, [doAction, getValues]);
+
+  const inFlight = useRef(new Set<Promise<void>>());
+  const autoSave = useCallback(() => {
+    const action = latestSave.current.doAction;
+    if (action) {
+      const save = action(getValues());
+      if (save) {
+        inFlight.current.add(save);
+        const done = () => inFlight.current.delete(save);
+        save.then(done, done);
+      }
+      // Callers may mutate the snapshot, so reset from the current inputs.
+      reset(getValues(), { keepValues: true });
+      setIsSubmitting(false);
+    }
+  }, [getValues, reset]);
 
   /**
    * Cancels the scheduled auto save
@@ -204,6 +205,18 @@ export function MiniForm({
     debouncer.current = undefined;
     return true;
   }, []);
+
+  useEffect(() => {
+    if (!shouldAutoSave) return;
+    return registerAutoSave({
+      flush: async () => {
+        if (cancelPendingAutoSave()) autoSave();
+        // A blur just before the editor's click may have started the save.
+        await Promise.all(inFlight.current);
+      },
+      cancel: cancelPendingAutoSave,
+    });
+  }, [shouldAutoSave, autoSave, cancelPendingAutoSave]);
 
   /**
    * Saves a pending edit at once when focus leaves the form, so that the click
