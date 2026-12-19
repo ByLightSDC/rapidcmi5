@@ -37,10 +37,8 @@ export const LayoutBoxPlayback: React.FC<
     backgroundColor: 'inherit',
   };
 
-  // @ts-ignore
   if (mdastNode.attributes?.width)
     editorStyles.width = mdastNode.attributes?.width;
-  // @ts-ignore
   if (mdastNode.attributes?.height)
     editorStyles.height = mdastNode.attributes?.height;
 

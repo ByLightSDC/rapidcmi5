@@ -3,8 +3,6 @@ const { join } = require('path');
 
 // Modify your tailwind.config.js
 const disabledCss = {
-  'code::before': false,
-  'code::after': false,
   'blockquote p:first-of-type::before': false,
   'blockquote p:last-of-type::after': false,
   pre: false,

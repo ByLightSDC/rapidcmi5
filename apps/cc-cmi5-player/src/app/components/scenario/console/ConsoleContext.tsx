@@ -252,14 +252,14 @@ export function ConsoleProvider(props: tProviderProps) {
   function screenToViewport(position: any) {
     // Note: the snapToGrid flag is a new feature of react flow that doesn't yet exist in it's typescript defs.
     // Setting this flag to false prevents the position conversion from snapping to a whole x and y number.
-    // @ts-ignore
+    // @ts-expect-error The type definition declares only the position parameter.
     return reactFlowInstanceRef.current?.screenToFlowPosition(position, {
       snapToGrid: false,
     });
   }
 
   function viewportToScreen(position: any) {
-    // @ts-ignore
+    // @ts-expect-error The type definition declares only the position parameter.
     return reactFlowInstanceRef.current?.flowToScreenPosition(position, {
       snapToGrid: false,
     });

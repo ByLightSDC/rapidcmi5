@@ -1,3 +1,43 @@
+import { logger } from '../debug';
+import { cmi5Instance } from '../session/cmi5';
+import { checkForDevMode } from './DevMode';
+import { updateActivityStatus } from './ActivityStatusHelpers';
+import {
+  calculateProgressPercentage,
+  getSlideChangedStatus,
+  isAUCompletedCheck,
+  isAUPassed,
+  saveCourseAUProgressToLRS,
+  updateSlideStatus,
+} from './CourseAUProgressHelpers';
+import { getActivityStatusKey } from './ActivityStatusKey';
+import {
+  calculateQuizScore,
+  nextQuizAttempt,
+  sendDetailedInteractionStatements,
+} from './Cmi5Helpers';
+import { gradeActivity } from './gradeActivity';
+import { getActivityTypeFromDisplayName } from '@rapid-cmi5/cmi5-build-common';
+import {
+  CMI5_VERBS,
+  RANGEOS_VERBS,
+  handleActivityScoring,
+  handleSlideEngaged,
+  handleSlideViewed,
+  reportResumedCompletion,
+  sendActivityCompletedVerb,
+  sendActivityFailedVerb,
+  sendActivityPassedVerb,
+  sendAuPassedVerb,
+  sendClassEventVerb,
+  sendInitializedVerb,
+  sendRangeosAuthVerb,
+  sendScenarioEventVerb,
+  sendSlideCompletedVerb,
+  sendSlideEventVerb,
+  sendTerminatedVerb,
+} from './LmsStatementManager';
+
 jest.mock('../session/cmi5', () => ({
   cmi5Instance: {
     xapi: {
@@ -85,46 +125,6 @@ jest.mock(
 );
 
 jest.mock('uuid', () => ({ v4: () => 'statement-id' }));
-
-import { logger } from '../debug';
-import { cmi5Instance } from '../session/cmi5';
-import { checkForDevMode } from './DevMode';
-import { updateActivityStatus } from './ActivityStatusHelpers';
-import {
-  calculateProgressPercentage,
-  getSlideChangedStatus,
-  isAUCompletedCheck,
-  isAUPassed,
-  saveCourseAUProgressToLRS,
-  updateSlideStatus,
-} from './CourseAUProgressHelpers';
-import { getActivityStatusKey } from './ActivityStatusKey';
-import {
-  calculateQuizScore,
-  nextQuizAttempt,
-  sendDetailedInteractionStatements,
-} from './Cmi5Helpers';
-import { gradeActivity } from './gradeActivity';
-import { getActivityTypeFromDisplayName } from '@rapid-cmi5/cmi5-build-common';
-import {
-  CMI5_VERBS,
-  RANGEOS_VERBS,
-  handleActivityScoring,
-  handleSlideEngaged,
-  handleSlideViewed,
-  reportResumedCompletion,
-  sendActivityCompletedVerb,
-  sendActivityFailedVerb,
-  sendActivityPassedVerb,
-  sendAuPassedVerb,
-  sendClassEventVerb,
-  sendInitializedVerb,
-  sendRangeosAuthVerb,
-  sendScenarioEventVerb,
-  sendSlideCompletedVerb,
-  sendSlideEventVerb,
-  sendTerminatedVerb,
-} from './LmsStatementManager';
 
 const mockSendStatement = cmi5Instance.xapi?.sendStatement as jest.Mock;
 const mockCheckForDevMode = checkForDevMode as jest.Mock;
@@ -960,7 +960,11 @@ describe('activity score calculation by activity type', () => {
             setTimeout(() => resolve({ data: { attempt: 2 } }), 3000),
           ),
       );
-      (xapi.createState as jest.Mock).mockReturnValueOnce(new Promise(() => {}));
+      (xapi.createState as jest.Mock).mockReturnValueOnce(
+        new Promise(() => {
+          // This promise never settles, so the state write stays pending.
+        }),
+      );
       mockCalculateQuizScore.mockReturnValue({ raw: 90, min: 0, max: 100 });
       const content = { cmi5QuizId: 'quiz-1' };
       const scoreData = { allAnswers: ['answer'] };
