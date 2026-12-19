@@ -15,6 +15,8 @@ import { ImageViewer } from './ImageViewer';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
 
 import { useTimeStampUUID } from '@rapid-cmi5/ui';
+// This calls a function named like a hook at module level, outside any component.
+// eslint-disable-next-line react-hooks/rules-of-hooks
 const { generateId } = useTimeStampUUID();
 
 function convertImageElement(domNode: Node): null | DOMConversionOutput {
