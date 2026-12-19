@@ -1,3 +1,5 @@
+// Type checking is off because the palette keys here do not match the theme types that the apps declare.
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
 //@ts-nocheck
 import { createTheme } from '@mui/material/styles';
 
