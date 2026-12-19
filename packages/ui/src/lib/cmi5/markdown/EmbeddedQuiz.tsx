@@ -39,7 +39,9 @@ export default function EmbeddedQuiz({
 
   const quizProps: AuContextProps = { ...auProps };
   // This embedded quiz should not change progress of au
-  quizProps.setProgress = () => {};
+  quizProps.setProgress = () => {
+    // Progress updates from an embedded quiz are ignored.
+  };
 
   return <AuQuiz auProps={quizProps} content={quizContent} />;
 }
