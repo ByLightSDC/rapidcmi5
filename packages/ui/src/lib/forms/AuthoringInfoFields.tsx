@@ -28,7 +28,10 @@ export function AuthoringInfoFields({
     <>
       {includeVersioning && (
         <>
-          {includeProperties.hasOwnProperty('branch') && (
+          {Object.prototype.hasOwnProperty.call(
+            includeProperties,
+            'branch',
+          ) && (
             <Grid size={5}>
               <FormControlTextField
                 control={control}
@@ -40,7 +43,7 @@ export function AuthoringInfoFields({
               />
             </Grid>
           )}
-          {includeProperties.hasOwnProperty('tag') && (
+          {Object.prototype.hasOwnProperty.call(includeProperties, 'tag') && (
             <Grid size={5}>
               <FormControlTextField
                 control={control}

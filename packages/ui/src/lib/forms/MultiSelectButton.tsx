@@ -93,7 +93,7 @@ export function MultiSelectButton({
               const newArr: any[] = [];
               cache.map((item: any, index: number) => {
                 const itemName = item.meta?.name || item.id;
-                if (pairs.hasOwnProperty(itemName)) {
+                if (Object.prototype.hasOwnProperty.call(pairs, itemName)) {
                   //properties have to be unique, but BE might not force unique names across records
                   //so we have to handle here to avoid script error
                   pairs[itemName + index] = item.id;
@@ -110,7 +110,7 @@ export function MultiSelectButton({
               setValue(fieldName, []);
               cache.map((item: any, index: number) => {
                 const itemName = item.meta?.name || item.id;
-                if (pairs.hasOwnProperty(itemName)) {
+                if (Object.prototype.hasOwnProperty.call(pairs, itemName)) {
                   //properties have to be unique, but BE might not force unique names across records
                   //so we have to handle here to avoid script error
                   pairs[itemName + index] = item.id;
