@@ -138,7 +138,7 @@ export function cleanMkdocsRawText(content: string) {
   cleaned = cleaned.replace(/<\/?font[^>]*>/gi, '');
 
   cleaned = cleaned.replace(
-    /!\[([^\]]*)\]\((.*?)\)\{\:\s*style="height:(\d+)px;?"\s*\}/g,
+    /!\[([^\]]*)\]\((.*?)\)\{:\s*style="height:(\d+)px;?"\s*\}/g,
     (_match, alt = '', src = '', height = '') =>
       `<img height="${height}" src="${src}" />`,
   );
