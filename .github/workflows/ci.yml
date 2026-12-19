@@ -41,6 +41,43 @@ jobs:
         run: npx nx run-many --target=lint --all --parallel=3
         continue-on-error: true
 
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Set up Python 3.11 for node-gyp
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck (all projects)
+        continue-on-error: true
+        run: |
+          status=0
+          for cfg in $(git ls-files | grep -E '(^|/)tsconfig\.(app|lib)\.json$'); do
+            echo "::group::$cfg"
+            if npx tsc --noEmit -p "$cfg"; then
+              echo "::endgroup::"
+              echo "pass $cfg"
+            else
+              echo "::endgroup::"
+              echo "::warning::type errors in $cfg"
+              status=1
+            fi
+          done
+          exit $status
+
   test:
     name: Test
     runs-on: ubuntu-latest
