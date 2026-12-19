@@ -162,13 +162,50 @@ describe('generateCmi5Xml', () => {
     expect(message).not.toContain('blocks');
   });
 
-  it('does not blame units that collide only because their blocks do', () => {
+  it('keeps the message for lessons of one block', () => {
+    expect(
+      getBuildError(makeCourse({ 'Week 1': ['Intro 1', 'intro-1'] })),
+    ).toBe(
+      'The course cannot be built because some names produce the same cmi5 id: ' +
+        'lessons "Intro 1" and "intro-1". ' +
+        'Rename one of them so that the names differ in the letters a-z or the digits 0-9. ' +
+        'Capital letters, spaces and punctuation do not make a name different.',
+    );
+  });
+
+  it('names the lessons and their blocks when blocks that share an id make them collide', () => {
     const message = getBuildError(
-      makeCourse({ 'Week 1': ['Intro'], week_1: ['Intro'] }),
+      makeCourse({ 'Week 1': ['Intro', 'Lab'], week_1: ['intro', 'Summary'] }),
     );
 
-    expect(message).toContain('blocks "Week 1" and "week_1"');
-    expect(message).not.toContain('Intro');
+    expect(message).toBe(
+      'The course cannot be built because some names produce the same cmi5 id: ' +
+        'lessons "Intro" in block "Week 1" and "intro" in block "week_1". ' +
+        'Rename one of them so that the names differ in the letters a-z or the digits 0-9. ' +
+        'Capital letters, spaces and punctuation do not make a name different.',
+    );
+  });
+
+  it('names every lesson when an id repeats both within a block and across blocks', () => {
+    const message = getBuildError(
+      makeCourse({ 'Week 1': ['Lab?', 'Lab!'], week_1: ['lab.'] }),
+    );
+
+    expect(message).toContain(
+      'lessons "Lab?" in block "Week 1" and "Lab!" in block "Week 1" and "lab." in block "week_1"',
+    );
+  });
+
+  it('names the blocks when two blocks have the same name', () => {
+    const course = makeCourse({ 'my-course': ['Intro'] });
+    const message = getBuildError({
+      ...course,
+      blocks: [...course.blocks, ...course.blocks],
+    });
+
+    expect(message).toContain(
+      'lessons "Intro" in block "my-course" and "Intro" in block "my-course"',
+    );
   });
 
   it('accepts colliding unit names in different blocks', () => {
