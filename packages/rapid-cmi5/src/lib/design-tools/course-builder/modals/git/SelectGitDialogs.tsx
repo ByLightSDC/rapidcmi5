@@ -47,7 +47,8 @@ import GitConfigForm from './GitConfigForm';
 import PullForm from './PullForm';
 import PushForm from './PushForm';
 import DirectoryTree from '../../GitViewer/Components/SelectedRepo/DirectoryTree';
-import { RepoState, RootState } from '@rapid-cmi5/react-editor';
+import { RepoState } from '../../../../redux/repoManagerReducer';
+import { RootState } from '../../../../redux/store';
 import { useRapidCmi5Opts } from '../../GitViewer/session/RapidCmi5OptsContext';
 
 /**
