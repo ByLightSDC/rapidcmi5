@@ -592,7 +592,13 @@ export function FormFieldArray({
   const handleDrop = (event: DragEvent, key: string, index: number) => {
     const resolvedInsertIndex = insertIndexRef.current;
 
-    if (resolvedInsertIndex < 0 || startIndex.current === resolvedInsertIndex) {
+    // Dragged text, files and rows of a nested list also land here, so only a
+    // drag that started on a handle of this list may move a row.
+    if (
+      startIndex.current < 0 ||
+      resolvedInsertIndex < 0 ||
+      startIndex.current === resolvedInsertIndex
+    ) {
       insertIndexRef.current = -1;
       setDragOverRow(-1);
     } else {
@@ -619,6 +625,7 @@ export function FormFieldArray({
       insertIndexRef.current = -1;
       setDragOverRow(-1);
     }
+    startIndex.current = -1;
   };
   //#endregion
 
@@ -954,6 +961,7 @@ export function FormFieldArray({
                             handleDragStart(event, localId, index)
                           }
                           onDragEnd={(event) => {
+                            startIndex.current = -1;
                             insertIndexRef.current = -1;
                             setDragOverRow(-1);
                           }}
