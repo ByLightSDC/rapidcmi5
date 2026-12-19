@@ -35,7 +35,10 @@ export function Login(props: LoginProps) {
         let roles: string[] = [];
         if (
           keycloak.resourceAccess &&
-          keycloak.resourceAccess.hasOwnProperty(props.clientId)
+          Object.prototype.hasOwnProperty.call(
+            keycloak.resourceAccess,
+            props.clientId,
+          )
         ) {
           roles = keycloak.resourceAccess[props.clientId].roles;
         }

@@ -213,7 +213,9 @@ export function inputToSession(sessionId: string, data: string): void {
   }
   try {
     s.proc.write(data);
-  } catch (err) {}
+  } catch (err) {
+    // Input for a process that has already exited is dropped.
+  }
 }
 
 export function resizeSession(
@@ -227,7 +229,9 @@ export function resizeSession(
   }
   try {
     s.proc.resize(Math.max(1, cols | 0), Math.max(1, rows | 0));
-  } catch (err) {}
+  } catch (err) {
+    // A process that has already exited does not need to be resized.
+  }
 }
 
 export function stopSession(sessionId: string): void {
@@ -237,7 +241,9 @@ export function stopSession(sessionId: string): void {
   }
   try {
     s.proc.kill();
-  } catch (err) {}
+  } catch (err) {
+    // The process may have already exited, and the session is removed either way.
+  }
   sessions.delete(sessionId);
 }
 
@@ -246,7 +252,9 @@ export function stopAllSessionsForWebContents(wc: WebContents): void {
     if (s.webContents === wc) {
       try {
         s.proc.kill();
-      } catch (err) {}
+      } catch (err) {
+        // The process may have already exited, and the session is removed either way.
+      }
       sessions.delete(id);
     }
   }
