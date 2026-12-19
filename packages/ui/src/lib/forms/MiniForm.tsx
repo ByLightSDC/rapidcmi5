@@ -7,6 +7,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -172,14 +173,14 @@ export function MiniForm({
     isValid: formState.isValid,
   });
 
-  const latestSave = useRef({ doAction, getValues });
-  useEffect(() => {
-    latestSave.current = { doAction, getValues };
-  }, [doAction, getValues]);
+  const latestAction = useRef(doAction);
+  useLayoutEffect(() => {
+    latestAction.current = doAction;
+  }, [doAction]);
 
   const inFlight = useRef(new Set<Promise<void>>());
   const autoSave = useCallback(() => {
-    const action = latestSave.current.doAction;
+    const action = latestAction.current;
     if (action) {
       const save = action(getValues());
       if (save) {
@@ -206,9 +207,9 @@ export function MiniForm({
     return true;
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!shouldAutoSave) return;
-    return registerAutoSave({
+    const unregister = registerAutoSave({
       flush: async () => {
         if (cancelPendingAutoSave()) autoSave();
         // A blur just before the editor's click may have started the save.
@@ -216,6 +217,11 @@ export function MiniForm({
       },
       cancel: cancelPendingAutoSave,
     });
+    return () => {
+      // Only the editor knows whether the original target still exists.
+      cancelPendingAutoSave();
+      unregister();
+    };
   }, [shouldAutoSave, autoSave, cancelPendingAutoSave]);
 
   /**
@@ -312,20 +318,6 @@ export function MiniForm({
   };
 
   /**
-   * Save a pending edit when the form unmounts before the timer fires.
-   * The form is going away, so it is not reset and no state is set.
-   */
-  useEffect(() => {
-    return () => {
-      if (cancelPendingAutoSave()) {
-        const { doAction: latestAction, getValues: latestValues } =
-          latestSave.current;
-        latestAction?.(latestValues());
-      }
-    };
-  }, [cancelPendingAutoSave]);
-
-  /**
    * Use Effect stores the form methods in context when form mounts
    */
   useEffect(() => {
@@ -368,25 +360,28 @@ export function MiniForm({
   /**
    * UE to handle auto save when ANY change is made in the form
    */
-  useEffect(() => {
-    if (shouldAutoSave) {
-      if (isDirty) {
-        if (autoSaveDebounceTime > 0) {
-          if (debouncer.current !== undefined) {
-            clearTimeout(debouncer.current);
-          }
-          debouncer.current = setTimeout(() => {
-            debouncer.current = undefined;
-            setIsSubmitting(true);
-            autoSave();
-          }, autoSaveDebounceTime);
-        } else {
-          setIsSubmitting(true);
-          autoSave();
-        }
-      }
+  useLayoutEffect(() => {
+    if (!shouldAutoSave) return;
+    cancelPendingAutoSave();
+    if (!isDirty) return;
+    if (autoSaveDebounceTime > 0) {
+      debouncer.current = setTimeout(() => {
+        debouncer.current = undefined;
+        setIsSubmitting(true);
+        autoSave();
+      }, autoSaveDebounceTime);
+    } else {
+      setIsSubmitting(true);
+      autoSave();
     }
-  }, [isDirty, allFormValues, shouldAutoSave, autoSaveDebounceTime, autoSave]);
+  }, [
+    isDirty,
+    allFormValues,
+    shouldAutoSave,
+    autoSaveDebounceTime,
+    autoSave,
+    cancelPendingAutoSave,
+  ]);
 
   return (
     <>

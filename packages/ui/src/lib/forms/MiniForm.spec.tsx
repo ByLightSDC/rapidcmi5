@@ -150,20 +150,17 @@ describe('MiniForm autosave', () => {
     expect(doAction).not.toHaveBeenCalled();
   });
 
-  it('saves the pending edit when the form unmounts', async () => {
+  it('drops pending edits on unmount even without an explicit cancel', async () => {
     const { unmount } = renderForm(doAction);
     await settle();
     await change('title', 'New title');
     expect(doAction).not.toHaveBeenCalled();
 
     unmount();
+    expect(doAction).not.toHaveBeenCalled();
+    await act(flushPendingAutoSaves);
     await advance(1000);
-
-    expect(doAction).toHaveBeenCalledTimes(1);
-    expect(doAction).toHaveBeenCalledWith({
-      title: 'New title',
-      passingScore: 80,
-    });
+    expect(doAction).not.toHaveBeenCalled();
   });
 
   it('saves the pending edit once when focus leaves the form', async () => {
