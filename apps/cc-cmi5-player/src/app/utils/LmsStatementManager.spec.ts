@@ -960,7 +960,11 @@ describe('activity score calculation by activity type', () => {
             setTimeout(() => resolve({ data: { attempt: 2 } }), 3000),
           ),
       );
-      (xapi.createState as jest.Mock).mockReturnValueOnce(new Promise(() => {}));
+      (xapi.createState as jest.Mock).mockReturnValueOnce(
+        new Promise(() => {
+          // This promise never settles, so the state write stays pending.
+        }),
+      );
       mockCalculateQuizScore.mockReturnValue({ raw: 90, min: 0, max: 100 });
       const content = { cmi5QuizId: 'quiz-1' };
       const scoreData = { allAnswers: ['answer'] };
