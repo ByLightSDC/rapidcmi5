@@ -71,9 +71,7 @@ export const remarkQuizDown: Plugin = () => {
           const depth = node.depth;
 
           const extracted = extractTextFromNode(node);
-          let value;
-
-          value = '\n' + '#'.repeat(depth) + ' ' + extracted + '\n';
+          const value = '\n' + '#'.repeat(depth) + ' ' + extracted + '\n';
 
           buffer.push(value);
         }
