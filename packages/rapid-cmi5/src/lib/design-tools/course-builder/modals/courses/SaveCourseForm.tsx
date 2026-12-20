@@ -68,7 +68,6 @@ export function SaveCourseForm({
   const [saveError, setSaveErrorMessage] = useState<string | null>(null);
   const [saveProgressMessage, setSaveProgressMessage] = useState('');
   const [isSaving, setIsSaving] = useState(false);
-  const delay = (ms: number) => new Promise((res) => setTimeout(res, ms));
 
   const handleFormChanges = (data: any) => {
     setSuperData(data);
@@ -169,8 +168,6 @@ export function SaveCourseForm({
           severity: 'success',
         });
       }
-
-      void delay(2000);
 
       dispatch(updateDirtyDisplay({ counter: 0 }));
 

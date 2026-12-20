@@ -75,7 +75,7 @@ export function CloneRepoForm({
    */
   const getFormFields = useCallback(
     (formMethods: UseFormReturn, formState: FormStateType): JSX.Element => {
-      const { control, getValues, setValue, trigger, watch } = formMethods;
+      const { control, getValues, setValue, watch } = formMethods;
       const { errors } = formState;
 
       /**
@@ -99,8 +99,7 @@ export function CloneRepoForm({
           const defaultName = watchRepoUrl
             .substring(lastSlash + 1)
             .replace('.git', '');
-          setValue('repoDirName', defaultName);
-          void trigger('repoDirName');
+          setValue('repoDirName', defaultName, { shouldValidate: true });
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, [watchRepoUrl, errors['repoRemoteUrl']]);

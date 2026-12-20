@@ -3,7 +3,7 @@
 */
 import SearchIcon from '@mui/icons-material/Search';
 import { Box } from '@mui/material';
-import { ButtonMinorUi, useRangeClient } from '@rapid-cmi5/ui';
+import { ButtonMinorUi, debugLogError, useRangeClient } from '@rapid-cmi5/ui';
 import { useState } from 'react';
 import {
   Control,
@@ -41,7 +41,7 @@ export const ScenarioSelectorField = ({
     if (!item) return;
     setValue('uuid', item.uuid, { shouldDirty: true });
     setValue('name', item.name, { shouldDirty: true });
-    void trigger('uuid');
+    trigger('uuid').catch((err) => debugLogError(err));
     setIsScenarioModalOpen(false);
   };
 

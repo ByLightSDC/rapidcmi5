@@ -29,7 +29,7 @@ type tFieldGroupProps = {
  */
 export function KSATsFieldGroup(props: tFieldGroupProps) {
   const { crudType, formMethods } = props;
-  const { formState, getValues, setValue, trigger } = formMethods;
+  const { formState, getValues, setValue } = formMethods;
   const { errors } = formState;
 
   const scopedKsatsFieldName = 'ksats';
@@ -81,16 +81,6 @@ export function KSATsFieldGroup(props: tFieldGroupProps) {
       shouldTouch: true, // Mark as touched
       shouldValidate: true, // Trigger validation
     });
-
-    // Also update the global ksats field for backward compatibility
-    setValue('ksats', newList, {
-      shouldDirty: true, // Explicitly mark as dirty
-      shouldTouch: true, // Mark as touched
-      shouldValidate: true, // Trigger validation
-    });
-
-    // Trigger both fields to ensure form state is updated
-    void trigger(['ksats', scopedKsatsFieldName]);
   };
 
   /**
@@ -132,16 +122,6 @@ export function KSATsFieldGroup(props: tFieldGroupProps) {
       shouldTouch: true, // Mark as touched
       shouldValidate: true, // Trigger validation
     });
-
-    // Also update the global ksats field for backward compatibility
-    formMethods.setValue('ksats', updatedScopedKsats, {
-      shouldDirty: true, // Explicitly mark as dirty
-      shouldTouch: true, // Mark as touched
-      shouldValidate: true, // Trigger validation
-    });
-
-    // Trigger both fields to ensure form state is updated
-    void trigger(['ksats', scopedKsatsFieldName]);
   };
 
   /**

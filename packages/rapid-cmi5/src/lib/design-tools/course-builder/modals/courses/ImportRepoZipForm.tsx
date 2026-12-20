@@ -75,7 +75,7 @@ export function ImportRepoZipForm({
     formMethods: UseFormReturn,
     formState: FormStateType,
   ): JSX.Element => {
-    const { control, setValue, trigger } = formMethods;
+    const { control, setValue } = formMethods;
     const { errors } = formState;
 
     return (
@@ -88,10 +88,9 @@ export function ImportRepoZipForm({
             fileTypes=".zip"
             isUploading={false}
             noFileSelectedMessage="Please select a .zip file"
-            onFileSelected={async (file: File, selected: boolean) => {
+            onFileSelected={(file: File, selected: boolean) => {
               if (selected && file instanceof File) {
                 setValue('zipFile', file, { shouldValidate: true });
-                void trigger('zipFile');
               } else {
                 setValue('zipFile', undefined, { shouldValidate: true });
               }

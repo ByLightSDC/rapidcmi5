@@ -97,7 +97,7 @@ export function CreateCourseForm({
     formMethods: UseFormReturn,
     formState: FormStateType,
   ): JSX.Element => {
-    const { control, watch, setValue, trigger } = formMethods;
+    const { control, watch, setValue } = formMethods;
     const { errors } = formState;
     const isUploading = watch('zipFile');
 
@@ -129,13 +129,12 @@ export function CreateCourseForm({
           fileTypes=".zip"
           isUploading={false}
           noFileSelectedMessage="Import from CMI5 zip"
-          onFileSelected={async (file: File, selected: boolean) => {
+          onFileSelected={(file: File, selected: boolean) => {
             if (selected && file instanceof File) {
               setValue('zipFile', file, { shouldValidate: true });
             } else {
               setValue('zipFile', undefined, { shouldValidate: true });
             }
-            void trigger('zipFile');
           }}
         />
         {errors?.zipFile && (
