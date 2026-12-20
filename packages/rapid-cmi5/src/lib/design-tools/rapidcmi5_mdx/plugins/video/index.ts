@@ -55,6 +55,11 @@ import {
 } from './MdastVideoVisitor';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
 
+export const videoUploadError$ = Signal<string>();
+export const pendingVideoDialog$ = Cell<
+  NewVideoDialogState | EditingVideoDialogState | null
+>(null);
+
 export const CAN_USE_DOM: boolean =
   typeof window !== 'undefined' &&
   typeof window.document.createElement !== 'undefined';
@@ -202,15 +207,14 @@ export const insertVideo$ = Signal<InsertVideoParameters>((r) => {
     r.pipe(insertVideo$, withLatestFrom(videoUploadHandler$)),
     ([values, videoUploadHandler]) => {
       const handler = (src: string) => {
+        if (!src) return;
         r.pub(internalInsertVideo$, { ...values, src });
       };
 
       if ('file' in values) {
         videoUploadHandler?.(values.file)
           .then(handler)
-          .catch((e: unknown) => {
-            throw e;
-          });
+          .catch(() => r.pub(videoUploadError$, values.file.name));
       } else {
         handler(values.src);
       }
@@ -272,13 +276,38 @@ export const videoDialogState$ = Cell<
       saveVideo$,
       withLatestFrom(activeEditor$, videoUploadHandler$, videoDialogState$),
     ),
-    ([values, theEditor, videoUploadHandler, dialogState]) => {
-      const applyVideoNode = (src: string, captionSrc: string | undefined) => {
+    async ([values, theEditor, videoUploadHandler, dialogState]) => {
+      if (
+        !theEditor ||
+        dialogState.type === 'inactive' ||
+        r.getValue(pendingVideoDialog$) === dialogState
+      ) {
+        return;
+      }
+
+      const root = theEditor.getRootElement();
+      const isCurrent = () =>
+        r.getValue(videoDialogState$) === dialogState &&
+        r.getValue(activeEditor$) === theEditor &&
+        theEditor.getRootElement() === root;
+
+      let file = values.file?.item(0);
+      r.pub(pendingVideoDialog$, dialogState);
+      try {
+        const src = file ? await videoUploadHandler?.(file) : values.src;
+        if (!src || !isCurrent()) return;
+
+        file = values.captionFile?.item(0);
+        const captionSrc = file
+          ? await videoUploadHandler?.(file)
+          : values.captionSrc;
+        if ((file && !captionSrc) || !isCurrent()) return;
+
         if (dialogState.type === 'editing') {
-          theEditor?.update(() => {
+          theEditor.update(() => {
             const { nodeKey } = dialogState;
             const videoNode = $getNodeByKey(nodeKey);
-            if (!$isVideoNode(videoNode)) return;
+            if (!$isVideoNode(videoNode) || !videoNode.isAttached()) return;
 
             videoNode.setTitle(values.title);
             videoNode.setSrc(src);
@@ -289,36 +318,20 @@ export const videoDialogState$ = Cell<
             );
             videoNode.setAutoplay(values.autoplay ?? false);
             videoNode.setCaptionSrc(captionSrc);
+            r.pub(videoDialogState$, { type: 'inactive' });
+            r.getValue(onVideoSaved$)?.();
           });
-          r.pub(videoDialogState$, { type: 'inactive' });
         } else {
           r.pub(internalInsertVideo$, { ...values, src, captionSrc });
           r.pub(videoDialogState$, { type: 'inactive' });
+          r.getValue(onVideoSaved$)?.();
         }
-        r.getValue(onVideoSaved$)?.();
-      };
-
-      const resolveCaption = async (src: string) => {
-        const captionFile = values.captionFile?.item(0);
-        if (captionFile && videoUploadHandler) {
-          const captionSrc = await videoUploadHandler(captionFile);
-          applyVideoNode(src, captionSrc);
-        } else {
-          applyVideoNode(src, values.captionSrc);
+      } catch {
+        if (isCurrent()) r.pub(videoUploadError$, file?.name ?? 'video');
+      } finally {
+        if (r.getValue(pendingVideoDialog$) === dialogState) {
+          r.pub(pendingVideoDialog$, null);
         }
-      };
-
-      const file = values.file?.item(0);
-      if (file) {
-        videoUploadHandler?.(file)
-          .then(resolveCaption)
-          .catch((e: unknown) => {
-            throw e;
-          });
-      } else if (values.src) {
-        resolveCaption(values.src).catch((e: unknown) => {
-          throw e;
-        });
       }
     },
   );
@@ -357,7 +370,12 @@ export const videoDialogState$ = Cell<
       editor.registerCommand<DragEvent>(
         DROP_COMMAND,
         (event) => {
-          return onDrop(event, editor, r.getValue(videoUploadHandler$));
+          return onDrop(
+            event,
+            editor,
+            r.getValue(videoUploadHandler$),
+            (name) => r.pub(videoUploadError$, name),
+          );
         },
         COMMAND_PRIORITY_HIGH,
       ),
@@ -386,15 +404,19 @@ export const videoDialogState$ = Cell<
           Promise.all(files.map((file) => upload(file)))
             .then((urls) => {
               urls.forEach((url) => {
+                if (!url) return;
                 editor.dispatchCommand(INSERT_VIDEO_COMMAND, {
                   src: url,
                   title: '',
                 });
               });
             })
-            .catch((e: unknown) => {
-              throw e;
-            });
+            .catch(() =>
+              r.pub(
+                videoUploadError$,
+                files.map((file) => file.name).join(', '),
+              ),
+            );
           return true;
         },
         COMMAND_PRIORITY_CRITICAL,
@@ -409,7 +431,10 @@ export const videoDialogState$ = Cell<
  */
 export const openNewVideoDialog$ = Action((r) => {
   r.link(
-    r.pipe(openNewVideoDialog$, mapTo({ type: 'new' })),
+    r.pipe(
+      openNewVideoDialog$,
+      map(() => ({ type: 'new' as const })),
+    ),
     videoDialogState$,
   );
 });
@@ -581,6 +606,7 @@ function onDrop(
   event: DragEvent,
   editor: LexicalEditor,
   videoUploadHandler: VideoUploadHandler,
+  onError: (name: string) => void,
 ): boolean {
   let cbPayload = Array.from(event.dataTransfer?.items ?? []);
   cbPayload = cbPayload.filter((i) => i.type.includes('video'));
@@ -588,6 +614,7 @@ function onDrop(
   if (cbPayload.length > 0) {
     if (videoUploadHandler !== null) {
       event.preventDefault();
+      const names: string[] = [];
       Promise.all(
         cbPayload.map((video) => {
           if (video.kind === 'string') {
@@ -596,21 +623,21 @@ function onDrop(
             });
           }
           const file = video.getAsFile();
-          return file ? videoUploadHandler(file) : null;
+          if (!file) return null;
+          names.push(file.name);
+          return videoUploadHandler(file);
         }),
       )
         .then((urls) => {
           urls.forEach((url) => {
-            if (url === null) return;
+            if (!url) return;
             editor.dispatchCommand(INSERT_VIDEO_COMMAND, {
               src: url,
               title: '',
             });
           });
         })
-        .catch((e: unknown) => {
-          throw e;
-        });
+        .catch(() => onError(names.join(', ')));
 
       return true;
     }
