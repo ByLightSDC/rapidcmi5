@@ -65,6 +65,10 @@ export type FileSystemObject = typeof zenFs | typeof electronFs | IFs;
 export const cmi5BuildCache = `/gitfs/cmi5-player`;
 export const cmi5BuildOutput = `/gitfs/outPut`;
 
+// The origin's private file system is shared with any host application, so the
+// editor keeps its build cache in this subdirectory and never touches the rest.
+const CACHE_DIRECTORY = 'rapid-cmi5-cache';
+
 // Update the FolderStruct type to include modification time
 // You'll need to add this to your @rapid-cmi5/cmi5-build-common package
 // or create a local extended type:
@@ -81,6 +85,7 @@ export class GitFS {
     return this.isElectron ? this.fs : wrapBrowserGitFs(this.fs);
   }
 
+  /** True only after the storage that holds the sandbox has been mounted. */
   public isBrowserFsLoaded = false;
   public isLocalFsLoaded = false;
   public isMountStarted = false;
@@ -105,11 +110,60 @@ export class GitFS {
       this.isBrowserFsLoaded = true;
       return;
     }
-    if (this.isMountStarted) return;
+    if (this.isMountStarted) {
+      throw new Error('The browser storage is still opening');
+    }
 
     this.isMountStarted = true;
 
-    const handle = await navigator.storage.getDirectory();
+    try {
+      // The author's projects come first and alone, so that no problem with the
+      // build cache can keep them from being mounted.
+      await configure({
+        mounts: {
+          '/inBrowser': await IndexedDB.create({ storeName: 'rc5DB' }),
+        },
+      });
+
+      try {
+        await this.fs.promises.mkdir('/inBrowser', { recursive: true });
+      } catch (error) {
+        debugLogError(errorMessage(error));
+      }
+
+      try {
+        await this.migrateBrowserStorage();
+      } catch (error) {
+        // The projects are mounted at this point, so they can still be opened.
+        console.error('Failed to migrate the stored projects:', error);
+      }
+
+      try {
+        // this exists for the git cache, it is needed to speed up operations for the
+        // file system access api
+        const cache = await withTimeout(
+          'opening the build cache',
+          this.openBuildCache(),
+          FS_STEP_TIMEOUT_MS,
+        );
+        await configure({ mounts: { '/gitfs': cache } });
+      } catch (error) {
+        // Builds then use the in-memory root, which holds nothing of the author's.
+        console.error('Failed to open the build cache:', error);
+      }
+
+      this.isBrowserFsLoaded = true;
+    } finally {
+      this.isMountStarted = false;
+    }
+  };
+
+  /** Opens the editor's own cache directory and clears what it still holds. */
+  private async openBuildCache() {
+    const root = await navigator.storage.getDirectory();
+    const handle = await root.getDirectoryHandle(CACHE_DIRECTORY, {
+      create: true,
+    });
 
     try {
       // @ts-expect-error The DOM typings do not declare entries on a directory handle.
@@ -125,28 +179,8 @@ export class GitFS {
       // Clearing old entries is best effort, so the mount still goes ahead.
     }
 
-    const webacess = await WebAccess.create({ handle });
-
-    await configure({
-      mounts: {
-        '/inBrowser': await IndexedDB.create({ storeName: 'rc5DB' }),
-        // this exists for the git cache, it is needed to speed up operations for the
-        // file system access api
-        '/gitfs': webacess,
-      },
-    });
-
-    try {
-      await this.fs.promises.mkdir('/inBrowser', { recursive: true });
-    } catch (error) {
-      debugLogError(errorMessage(error));
-    }
-
-    await this.migrateBrowserStorage();
-
-    this.isBrowserFsLoaded = true;
-    this.isMountStarted = false;
-  };
+    return await WebAccess.create({ handle });
+  }
 
   /** Internal browser storage has no native .git restrictions; rename in place. */
   async migrateBrowserStorage() {
@@ -443,7 +477,6 @@ export class GitFS {
       zenFs.umount('/localFileSystem/' + dirHandle.name);
       zenFs.mount('/localFileSystem/' + dirHandle.name, webacess);
     }
-    this.isBrowserFsLoaded = true;
   };
 
   async openLocalRepo(
