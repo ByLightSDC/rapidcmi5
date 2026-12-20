@@ -17,6 +17,48 @@ function getAttributeValue(
   return attribute.value as string | undefined;
 }
 
+const isSource = (element: MdxJsxTextElement | MdxJsxFlowElement) =>
+  element.name === 'source';
+
+/**
+ * Tells a caption track from chapters, metadata and other timed text. A track
+ * without a kind holds subtitles, and one with an unknown kind holds metadata.
+ */
+const isCaptionTrack = (element: MdxJsxTextElement | MdxJsxFlowElement) => {
+  const kind = getAttributeValue(element, 'kind');
+  return (
+    element.name === 'track' &&
+    (kind === undefined ||
+      ['captions', 'subtitles'].includes(String(kind).toLowerCase()))
+  );
+};
+
+/**
+ * Finds the first nested element that is accepted and has a src attribute.
+ * Such an element can sit inside a paragraph when it shares a line with text.
+ * A src written as a JSX expression has an object as its value and is skipped.
+ */
+function getNestedSrc(
+  node: Mdast.Parents,
+  accepts: (element: MdxJsxTextElement | MdxJsxFlowElement) => boolean,
+): string | undefined {
+  for (const child of node.children) {
+    if (!('children' in child)) {
+      continue;
+    }
+    const src =
+      (child.type === 'mdxJsxTextElement' ||
+        child.type === 'mdxJsxFlowElement') &&
+      accepts(child)
+        ? getAttributeValue(child, 'src')
+        : getNestedSrc(child, accepts);
+    if (typeof src === 'string' && src) {
+      return src;
+    }
+  }
+  return undefined;
+}
+
 export const MdastHtmlVideoVisitor: MdastImportVisitor<Mdast.Html> = {
   testNode: (node) => {
     return node.type === 'html' && node.value.trim().startsWith('<video');
@@ -69,7 +111,8 @@ export const MdastJsxVideoVisitor: MdastImportVisitor<
     );
   },
   visitNode({ mdastNode, lexicalParent }) {
-    const src = getAttributeValue(mdastNode, 'src');
+    const src =
+      getAttributeValue(mdastNode, 'src') || getNestedSrc(mdastNode, isSource);
     if (!src) {
       return;
     }
@@ -80,7 +123,9 @@ export const MdastJsxVideoVisitor: MdastImportVisitor<
     const videoId = getAttributeValue(mdastNode, 'data-video-id');
     const autoplayAttr = getAttributeValue(mdastNode, 'autoplay');
     const autoplay = autoplayAttr !== undefined;
-    const captionSrc = getAttributeValue(mdastNode, 'data-caption-src');
+    const captionSrc =
+      getAttributeValue(mdastNode, 'data-caption-src') ||
+      getNestedSrc(mdastNode, isCaptionTrack);
 
     const rest = mdastNode.attributes.filter((a) => {
       return (
@@ -107,7 +152,7 @@ export const MdastJsxVideoVisitor: MdastImportVisitor<
       rest,
       videoId,
       autoplay,
-      captionSrc: captionSrc || undefined,
+      captionSrc,
     });
 
     if (lexicalParent.getType() === 'root') {

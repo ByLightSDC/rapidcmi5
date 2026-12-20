@@ -8,21 +8,31 @@ const attrToDataMap: Record<string, string> = {
   textAlign: 'data-text-align',
 };
 
+// The value is converted first because an attribute that was written as a JSX
+// expression arrives as an object, and saving must not fail on it.
+const escapeAttribute = (value: string) =>
+  String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
 /**
  * Replaces > with /> At the end of an html tag
  * because > is not suppported by MdxEditor
  * / starts and ends the regex pattern.
  * > matches the literal closing angle bracket
  *
- * @param outerHTML / starts and ends the regex pattern.
- * @param imgSource
+ * @param img element that holds every attribute except the source
+ * @param imgSource path that is written as the src attribute
  * @returns
  */
-const getOuterImgHtml = (outerHTML: string, imgSource: string) => {
-  if (outerHTML.indexOf('src=') >= 0) {
-    return outerHTML.replace(/>$/, '/>');
+const getOuterImgHtml = (img: HTMLImageElement, imgSource: string) => {
+  const openTag = img.outerHTML.replace(/>$/, '');
+  if (img.hasAttribute('src')) {
+    return `${openTag}/>`;
   }
-  return outerHTML.replace(/>$/, ` src="${imgSource}" />`);
+  return `${openTag} src="${escapeAttribute(imgSource)}" />`;
 };
 
 export const LexicalImageVisitor: LexicalExportVisitor<
@@ -84,8 +94,8 @@ export const LexicalImageVisitor: LexicalExportVisitor<
         // ❌ DO NOT set img.src - it resolves blob URLs!
         // img.src = src;
 
-        const imgHtml = getOuterImgHtml(img.outerHTML, src);
-        const linkedHtml = `<a href="${href}" target="_blank">${imgHtml}</a>`;
+        const imgHtml = getOuterImgHtml(img, src);
+        const linkedHtml = `<a href="${escapeAttribute(href)}" target="_blank">${imgHtml}</a>`;
         actions.appendToParent(mdastParent, {
           type: 'html',
           value: linkedHtml,
@@ -123,7 +133,7 @@ export const LexicalImageVisitor: LexicalExportVisitor<
 
         // ❌ DO NOT set img.src - it resolves blob URLs!
         // img.src = src;
-        const imgHtml = getOuterImgHtml(img.outerHTML, src);
+        const imgHtml = getOuterImgHtml(img, src);
         actions.appendToParent(mdastParent, {
           type: 'html',
           value: imgHtml,
