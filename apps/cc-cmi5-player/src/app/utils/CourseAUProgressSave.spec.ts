@@ -91,7 +91,9 @@ jest.mock('../redux/store', () => {
     '../redux/progressNotificationReducer',
   ).default;
   return {
-    store: configureStore({ reducer: { au, navigation, progressNotification } }),
+    store: configureStore({
+      reducer: { au, navigation, progressNotification },
+    }),
   };
 });
 
@@ -678,9 +680,9 @@ describe('when the first read succeeds', () => {
       );
 
       expect(saved()).toHaveLength(1);
-      expect(
-        lastSaved().progress.activityStatus[quizKey(QUIZ_A)].passed,
-      ).toBe(true);
+      expect(lastSaved().progress.activityStatus[quizKey(QUIZ_A)].passed).toBe(
+        true,
+      );
     });
 
     it('saves a unit once that only the merged record finishes', async () => {
@@ -743,9 +745,9 @@ describe('when the first read succeeds', () => {
     await player.submitQuiz(QUIZ_A, 0);
     await settle();
 
-    expect(
-      lastSaved().progress.activityStatus[quizKey(QUIZ_A)].passed,
-    ).toBe(false);
+    expect(lastSaved().progress.activityStatus[quizKey(QUIZ_A)].passed).toBe(
+      false,
+    );
   });
 
   it.each([
@@ -799,31 +801,37 @@ describe('when a read succeeds without a progress record', () => {
     ['nothing', undefined],
   ];
 
-  it.each(unusable)('%s in the first read holds saves back', async (_name, body) => {
-    scriptReads(found(body));
-    await player.resume();
+  it.each(unusable)(
+    '%s in the first read holds saves back',
+    async (_name, body) => {
+      scriptReads(found(body));
+      await player.resume();
 
-    for (const [, act] of savePaths) {
-      await act(player);
-      await settle();
-    }
+      for (const [, act] of savePaths) {
+        await act(player);
+        await settle();
+      }
 
-    expect(saved()).toEqual([]);
-    expect(reads().length).toBeGreaterThan(1);
-  });
+      expect(saved()).toEqual([]);
+      expect(reads().length).toBeGreaterThan(1);
+    },
+  );
 
-  it.each(unusable)('%s in a later read holds saves back', async (_name, body) => {
-    scriptReads(unavailable, found(body));
-    await player.resume();
+  it.each(unusable)(
+    '%s in a later read holds saves back',
+    async (_name, body) => {
+      scriptReads(unavailable, found(body));
+      await player.resume();
 
-    for (const [, act] of savePaths) {
-      await act(player);
-      await settle();
-    }
+      for (const [, act] of savePaths) {
+        await act(player);
+        await settle();
+      }
 
-    expect(saved()).toEqual([]);
-    expect(reads().length).toBeGreaterThan(2);
-  });
+      expect(saved()).toEqual([]);
+      expect(reads().length).toBeGreaterThan(2);
+    },
+  );
 
   it('saves again once a usable record was read and merged', async () => {
     const stored = storedRecord(player, { slides: [ONE] });
@@ -921,14 +929,17 @@ describe('when a read answers with status 404', () => {
     );
   });
 
-  it.each(noRecord)('%s means that there is no record yet', async (_name, body) => {
-    scriptReads(missingWith(body));
-    await player.resume();
-    await settle();
+  it.each(noRecord)(
+    '%s means that there is no record yet',
+    async (_name, body) => {
+      scriptReads(missingWith(body));
+      await player.resume();
+      await settle();
 
-    expect(reads()).toHaveLength(1);
-    expect(lastSaved().progress.slideStatus['one.md'].viewed).toBe(true);
-  });
+      expect(reads()).toHaveLength(1);
+      expect(lastSaved().progress.slideStatus['one.md'].viewed).toBe(true);
+    },
+  );
 });
 
 describe('the percentage that the LMS gets after a recovery', () => {
@@ -1040,7 +1051,12 @@ describe('when the slides are named by their number', () => {
     passed: true,
     failed: false,
   };
-  const unread = { ...read, dwellCompleted: false, completed: false, passed: false };
+  const unread = {
+    ...read,
+    dwellCompleted: false,
+    completed: false,
+    passed: false,
+  };
   const recordOf = (slideStatus: unknown) => ({
     progress: { slideStatus, activityStatus: [] },
     lastUpdated: '2026-01-01T00:00:00.000Z',
@@ -1106,22 +1122,31 @@ describe('when the slides are named by their number', () => {
     ['a flag as text', ['0', '1'], [read, { ...read, passed: 'false' }]],
     ['an error object', ['0', '1'], [read, { error: 'bad data' }]],
     ['a lone passed flag', ['0', '1'], [read, { passed: true }]],
-    ['a missing failed flag', ['0', '1'], [read, { ...unread, failed: undefined }]],
+    [
+      'a missing failed flag',
+      ['0', '1'],
+      [read, { ...unread, failed: undefined }],
+    ],
     ['slides that start at 1', ['1', '2'], [read, read]],
     ['slides with a gap', ['0', '2'], [read, read]],
     ['a slide with another name', ['0', 'one.md'], [read, read]],
   ];
-  it.each(untrusted)('does not trust a list with %s', async (_name, paths, list) => {
-    player = await loadPlayer(unitOf(...paths));
-    scriptReads(found(recordOf(list)));
-    await player.resume();
+  it.each(untrusted)(
+    'does not trust a list with %s',
+    async (_name, paths, list) => {
+      player = await loadPlayer(unitOf(...paths));
+      scriptReads(found(recordOf(list)));
+      await player.resume();
 
-    player.setProgress(ONE);
-    await settle();
+      player.setProgress(ONE);
+      await settle();
 
-    expect(saved()).toEqual([]);
-    expect(player.progress().progress.slideStatus[paths[1]].passed).toBe(false);
-  });
+      expect(saved()).toEqual([]);
+      expect(player.progress().progress.slideStatus[paths[1]].passed).toBe(
+        false,
+      );
+    },
+  );
 });
 
 describe('when a stored record has members of another type', () => {
@@ -1140,7 +1165,10 @@ describe('when a stored record has members of another type', () => {
       ({ slideStatus }) => (slideStatus['one.md'].viewed = 1),
     ],
     ['an empty slide', ({ slideStatus }) => (slideStatus['one.md'] = null)],
-    ['a slide as text', ({ slideStatus }) => (slideStatus['one.md'] = 'passed')],
+    [
+      'a slide as text',
+      ({ slideStatus }) => (slideStatus['one.md'] = 'passed'),
+    ],
     [
       'credit of an activity as text',
       ({ activityStatus }) =>
@@ -1158,21 +1186,24 @@ describe('when a stored record has members of another type', () => {
     ['a passed unit as text', (progress) => (progress.auPassed = 'false')],
   ];
 
-  it.each(unusable)('%s gives no credit and holds saves back', async (_name, spoil) => {
-    const stored = storedRecord(player, {});
-    spoil(stored.progress);
-    scriptReads(found(stored));
-    await player.resume();
+  it.each(unusable)(
+    '%s gives no credit and holds saves back',
+    async (_name, spoil) => {
+      const stored = storedRecord(player, {});
+      spoil(stored.progress);
+      scriptReads(found(stored));
+      await player.resume();
 
-    player.readSlide(TWO);
-    await settle();
+      player.readSlide(TWO);
+      await settle();
 
-    expect(saved()).toEqual([]);
-    expect(player.progress().progress.slideStatus['one.md']).toMatchObject({
-      completed: false,
-      passed: false,
-    });
-  });
+      expect(saved()).toEqual([]);
+      expect(player.progress().progress.slideStatus['one.md']).toMatchObject({
+        completed: false,
+        passed: false,
+      });
+    },
+  );
 
   it('still restores a record without the optional flags', async () => {
     const stored = storedRecord(player, {
@@ -1276,9 +1307,10 @@ describe('when a slide is finished before the stored record is known', () => {
       player.openSlide(TWO, { current: false });
       await answer(stored);
 
-      expect(
-        player.progress().progress.slideStatus['one.md'],
-      ).toMatchObject({ viewed: false, passed: true });
+      expect(player.progress().progress.slideStatus['one.md']).toMatchObject({
+        viewed: false,
+        passed: true,
+      });
       expect(mockCmi5.progress).not.toHaveBeenCalledWith(17);
     });
 
@@ -1327,22 +1359,28 @@ describe('when a slide is finished before the stored record is known', () => {
     it.each([
       ['no record', 'missing'],
       ['a record without the slides', 'found'],
-    ])('credits slides that were left after %s', async (_record, answerWith) => {
-      const { answer, fail } = await finishBeforeAnswer(hasRestore, [ONE, TWO]);
-      player.openSlide(QUIZ_A, { current: false });
+    ])(
+      'credits slides that were left after %s',
+      async (_record, answerWith) => {
+        const { answer, fail } = await finishBeforeAnswer(hasRestore, [
+          ONE,
+          TWO,
+        ]);
+        player.openSlide(QUIZ_A, { current: false });
 
-      if (answerWith === 'missing') await fail(404);
-      else await answer(storedRecord(player, {}));
+        if (answerWith === 'missing') await fail(404);
+        else await answer(storedRecord(player, {}));
 
-      expect(player.activeTab()).toBe(QUIZ_A);
-      expect(lastSaved().progress.slideStatus).toMatchObject({
-        'one.md': { viewed: true, passed: true },
-        'two.md': { viewed: true, passed: true },
-        'quiz-a.md': { passed: false },
-      });
-      expect(player.progress().progress).toEqual(lastSaved().progress);
-      expect(mockCmi5.progress.mock.calls).toEqual([[17], [33]]);
-    });
+        expect(player.activeTab()).toBe(QUIZ_A);
+        expect(lastSaved().progress.slideStatus).toMatchObject({
+          'one.md': { viewed: true, passed: true },
+          'two.md': { viewed: true, passed: true },
+          'quiz-a.md': { passed: false },
+        });
+        expect(player.progress().progress).toEqual(lastSaved().progress);
+        expect(mockCmi5.progress.mock.calls).toEqual([[17], [33]]);
+      },
+    );
   });
 
   it.each([
@@ -1571,7 +1609,9 @@ describe('when the first read finds no record after the learner worked', () => {
     expect(mockLogger.warn).not.toHaveBeenCalled();
     player.readSlide(ONE);
     await settle();
-    expect(lastSaved().progress.slideStatus['one.md'].dwellCompleted).toBe(true);
+    expect(lastSaved().progress.slideStatus['one.md'].dwellCompleted).toBe(
+      true,
+    );
   });
 });
 
@@ -1613,8 +1653,16 @@ describe('when the progress becomes known while an activity is graded', () => {
   const answers: Array<[string, boolean, (read: PendingRead) => void]> = [
     ['a first read finds no record', true, (read) => read.fail(noRecord)],
     ['a later read finds no record', false, (read) => read.fail(noRecord)],
-    ['a first read finds a record', true, (read) => read.answer(recordOf(true))],
-    ['a later read finds a record', false, (read) => read.answer(recordOf(true))],
+    [
+      'a first read finds a record',
+      true,
+      (read) => read.answer(recordOf(true)),
+    ],
+    [
+      'a later read finds a record',
+      false,
+      (read) => read.answer(recordOf(true)),
+    ],
     [
       'a first read finds an older record',
       true,
@@ -1947,16 +1995,19 @@ describe('when the legacy bookmark is answered late', () => {
   it.each<[string, (bookmark: PendingRead) => void]>([
     ['is found', (bookmark) => bookmark.answer(BOOKMARK)],
     ['is missing', (bookmark) => bookmark.fail({ response: { status: 404 } })],
-  ])('stays on the slide that the learner opened when it %s', async (_name, end) => {
-    const { bookmark, initialized, resumed } =
-      await resumeWithSlowBookmark(unavailable);
-    player.openSlide(TWO, initialized);
+  ])(
+    'stays on the slide that the learner opened when it %s',
+    async (_name, end) => {
+      const { bookmark, initialized, resumed } =
+        await resumeWithSlowBookmark(unavailable);
+      player.openSlide(TWO, initialized);
 
-    end(bookmark);
-    await resumed;
+      end(bookmark);
+      await resumed;
 
-    expect(player.activeTab()).toBe(TWO);
-  });
+      expect(player.activeTab()).toBe(TWO);
+    },
+  );
 
   it('stays on the first slide when the learner came back to it', async () => {
     const { bookmark, initialized, resumed } =
@@ -2354,18 +2405,21 @@ describe('when the only quiz of a unit is taken again', () => {
     [[75, 100], []],
     [[75], []],
     [[100, 50, 100], [1]],
-  ])('settled attempts of %j percent send passed with %j', async (scores, sent) => {
-    await openQuiz(0.8);
+  ])(
+    'settled attempts of %j percent send passed with %j',
+    async (scores, sent) => {
+      await openQuiz(0.8);
 
-    for (const score of scores) {
-      await attempt(score);
-      await settle();
-    }
+      for (const score of scores) {
+        await attempt(score);
+        await settle();
+      }
 
-    expect(passedScores()).toEqual(sent);
-    expect(mockCmi5.fail).not.toHaveBeenCalled();
-    expect(mockCmi5.complete).not.toHaveBeenCalled();
-  });
+      expect(passedScores()).toEqual(sent);
+      expect(mockCmi5.fail).not.toHaveBeenCalled();
+      expect(mockCmi5.complete).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([
     ['completed', 50, 0],

@@ -15,7 +15,6 @@ import CollapsibleThing from './CollapsibleThing';
 import CollapsibleTOC, { TOC_LINK_CLICK } from './CollapsibleTOC';
 import MDMuiAlert from './components/MDMuiAlert';
 
-
 import EmbeddedQuiz from './EmbeddedQuiz';
 import MarkdownImage from './MarkdownImage';
 import { SlideEvent } from './constants/SlideEvents';

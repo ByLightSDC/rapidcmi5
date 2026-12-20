@@ -1,7 +1,10 @@
 import { QuestionResponse } from '../types/activities/quiz';
 import type { AnswerType, QuizQuestion } from '../types/activities/quiz';
 
-export function optionIsCorrect(question: QuizQuestion, index: number): boolean {
+export function optionIsCorrect(
+  question: QuizQuestion,
+  index: number,
+): boolean {
   return question.typeAttributes.options?.[index]?.correct === true;
 }
 

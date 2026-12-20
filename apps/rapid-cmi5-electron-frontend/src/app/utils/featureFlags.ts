@@ -4,5 +4,3 @@
  * @default
  */
 export const featureFlagMdXEditor = true;
-
-

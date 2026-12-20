@@ -1,11 +1,7 @@
 /* Query Range Resources from Graph QL */
 
 import { useQuery } from 'react-query';
-import {
-  defaultQueryConfig,
-  getGraphQLUrl,
-  queryHooksConfig,
-} from './config';
+import { defaultQueryConfig, getGraphQLUrl, queryHooksConfig } from './config';
 import { request, gql } from 'graphql-request';
 import { RangeStatusEnum } from '@rangeos-nx/frontend/clients/devops-api';
 import { getErrorMessage } from './errorMessages';
@@ -54,7 +50,7 @@ export const useGetRangeResources = ({ id }: { id: string }) => {
       return response;
     } catch (error: any) {
       //Supports Mocking GraphQL Queries Using Rest Methods
-     
+
       throw getErrorMessage(
         error,
         'An error occurred retrieving the range resources',

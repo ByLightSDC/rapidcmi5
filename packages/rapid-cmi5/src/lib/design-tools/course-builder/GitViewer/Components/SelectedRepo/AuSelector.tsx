@@ -1,11 +1,5 @@
 import React, { useState } from 'react';
-import {
-  Box,
-  FormControl,
-  InputLabel,
-  MenuItem,
-  Select,
-} from '@mui/material';
+import { Box, FormControl, InputLabel, MenuItem, Select } from '@mui/material';
 
 import { useSelector } from 'react-redux';
 import { RootState } from '../../../../../redux/store';

@@ -1,10 +1,5 @@
 import { useState } from 'react';
-import {
-  Menu,
-  MenuItem,
-  TextField,
-  IconButton,
-} from '@mui/material';
+import { Menu, MenuItem, TextField, IconButton } from '@mui/material';
 import { ILessonNode } from './LessonTreeNode';
 
 import { Check } from '@mui/icons-material';
@@ -32,9 +27,9 @@ export function Renamer({
   id?: string;
   anchor: HTMLElement | null;
   anchorPos: number[];
-  element: ILessonNode  | null;
+  element: ILessonNode | null;
   onClose?: () => void;
-  onSave?: (theName: string, element: ILessonNode ) => void;
+  onSave?: (theName: string, element: ILessonNode) => void;
 }) {
   const [newName, setNewName] = useState(element?.name || '');
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(anchor);

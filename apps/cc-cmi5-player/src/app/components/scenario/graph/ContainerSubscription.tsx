@@ -5,7 +5,11 @@ import { gql } from 'graphql-request';
 
 import { RangeContainer } from '@rangeos-nx/frontend/clients/devops-api';
 import { ScenarioUpdatesContext } from '../ScenarioUpdatesContext';
-import { graphqlContainerFields, Topic, useSubscription } from '@rangeos-nx/frontend/clients/hooks';
+import {
+  graphqlContainerFields,
+  Topic,
+  useSubscription,
+} from '@rangeos-nx/frontend/clients/hooks';
 
 /**
  * Queries graph for vm updates

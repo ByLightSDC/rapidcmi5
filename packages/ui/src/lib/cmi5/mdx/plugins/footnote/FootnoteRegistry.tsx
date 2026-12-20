@@ -28,7 +28,6 @@ import { debugLog } from '../../../../utility/logger';
 import { useSelector } from 'react-redux';
 import { modal } from '@rapid-cmi5/ui';
 
-
 /**
  * Maintains a registry of reference and definition nodes and their relationship
  * creates a matching definition when a reference is created

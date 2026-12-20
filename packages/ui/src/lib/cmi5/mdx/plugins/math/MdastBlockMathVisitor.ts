@@ -1,4 +1,3 @@
-
 import { Math } from 'mdast-util-math';
 import { $createParagraphNode, RootNode } from 'lexical';
 import { MdastImportVisitor } from '@mdxeditor/editor';
@@ -7,12 +6,12 @@ import { $createMathNode } from './MathNode';
 /**
  * Visits math display nodes based on mdast-util-math Math parsing rules
  * Math display will center text and make font size slightly larger
- * 
- * Examples 
+ *
+ * Examples
  * $$
  * L = \frac{1}{2} \rho v^2 S C\_L
  * $$
- * 
+ *
  */
 export const MdastBlockMathVisitor: MdastImportVisitor<Math> = {
   testNode: (node) => {
@@ -25,7 +24,7 @@ export const MdastBlockMathVisitor: MdastImportVisitor<Math> = {
       language: 'math',
       meta: '',
     });
-     console.log('display math');
+    console.log('display math');
     if (lexicalParent.getType() === 'root') {
       const paragraph = $createParagraphNode();
       paragraph.append(theNode);

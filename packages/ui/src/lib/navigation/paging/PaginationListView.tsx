@@ -16,7 +16,10 @@ import { Typography } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import ListView, { ListViewProps } from '../../data-display/ListView';
 import { debugLogWarning } from '../../utility/logger';
-import { authoredByMeFilter, paginationFiltersConfig } from './paginationFiltersConstants';
+import {
+  authoredByMeFilter,
+  paginationFiltersConfig,
+} from './paginationFiltersConstants';
 import TablePaginationUi from './TablePagination';
 import DataFetcher from '../../forms/DataFetcher';
 import { ButtonIcon } from '../../utility/buttons';

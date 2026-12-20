@@ -19,7 +19,7 @@ export default function AutoGraderProgressDisplay({
   const {
     autoGraderStatusChangeCounter,
     getAutogradersPercentComplete,
-    getInitialized
+    getInitialized,
   } = useContext(TeamScenarioContext);
 
   /**

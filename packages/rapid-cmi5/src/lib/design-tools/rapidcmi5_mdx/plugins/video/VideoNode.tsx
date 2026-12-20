@@ -90,7 +90,8 @@ export class VideoNode extends DecoratorNode<JSX.Element> {
 
   /** @internal */
   static override importJSON(serializedNode: SerializedVideoNode): VideoNode {
-    const { title, src, width, rest, height, videoId, autoplay, captionSrc } = serializedNode;
+    const { title, src, width, rest, height, videoId, autoplay, captionSrc } =
+      serializedNode;
     const node = $createVideoNode({
       title,
       src,
@@ -318,8 +319,28 @@ export interface CreateVideoNodeParameters {
  * @group Video
  */
 export function $createVideoNode(params: CreateVideoNodeParameters): VideoNode {
-  const { title, src, key, width, height, rest, videoId, autoplay, captionSrc } = params;
-  return new VideoNode(src, title, width, height, rest, key, videoId, autoplay, captionSrc);
+  const {
+    title,
+    src,
+    key,
+    width,
+    height,
+    rest,
+    videoId,
+    autoplay,
+    captionSrc,
+  } = params;
+  return new VideoNode(
+    src,
+    title,
+    width,
+    height,
+    rest,
+    key,
+    videoId,
+    autoplay,
+    captionSrc,
+  );
 }
 
 /**

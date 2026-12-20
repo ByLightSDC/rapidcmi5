@@ -1,6 +1,4 @@
-const infoButtonText: Record<string, Record<string, string>> = {
- 
-}
+const infoButtonText: Record<string, Record<string, string>> = {};
 export const getInfoText = (
   formName: string,
   fieldName: string,

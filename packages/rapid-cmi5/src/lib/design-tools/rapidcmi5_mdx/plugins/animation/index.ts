@@ -37,8 +37,6 @@ export { WrapWithAnimDirective } from './components/WrapWithAnimDirective';
 export { parseAnimationsFromFrontmatter } from './visitors/MdastAnimationImport';
 export { injectAnimationsIntoFrontmatter } from './visitors/LexicalAnimationExport';
 
-
-
 // Utilities
 export * from './utils/lexicalSelection';
 export {

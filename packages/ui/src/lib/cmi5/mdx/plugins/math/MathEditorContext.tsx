@@ -59,7 +59,7 @@ function MathEditorContextProvider({
         parentEditor.update(() => {
           lexicalNode.setCode(code);
           setTimeout(() => {
-            //TODO when we add ability to edit rendered 
+            //TODO when we add ability to edit rendered
             //  Math do something parentEditor.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined)
           }, 0);
         });

@@ -125,11 +125,10 @@ describe('gradeActivity', () => {
         counter.mock.invocationCallOrder[0],
       );
       expect(result.attempt).toBe(3);
-      expect(mockSendCompleted).toHaveBeenCalledWith(
-        'activity-1',
-        'quiz',
-        { ...metadata, attempt: 3 },
-      );
+      expect(mockSendCompleted).toHaveBeenCalledWith('activity-1', 'quiz', {
+        ...metadata,
+        attempt: 3,
+      });
       expect(raw >= 70 ? mockSendPassed : mockSendFailed).toHaveBeenCalledWith(
         'activity-1',
         'quiz',

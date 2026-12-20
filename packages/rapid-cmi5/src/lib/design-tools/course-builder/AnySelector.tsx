@@ -47,7 +47,8 @@ export default function AnySelector({
       }))
     : [];
 
-  const selectedOption = options.find((opt) => opt.value === theValue) ?? undefined;
+  const selectedOption =
+    options.find((opt) => opt.value === theValue) ?? undefined;
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', ...styleProps }}>

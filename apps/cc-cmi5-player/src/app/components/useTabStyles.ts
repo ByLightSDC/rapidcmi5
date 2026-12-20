@@ -36,7 +36,7 @@ export const useTabStyles = (
   // Helper function to get the color for the active tab indicator (overrides MUI default)
   const getActiveTabIndicatorColor = () => {
     if (!currentTheme.nav.shouldColorTabIndicator) {
-     return currentTheme.nav.currentTabIndicator;
+      return currentTheme.nav.currentTabIndicator;
     }
 
     const status = getSlideStatus(activeTab);

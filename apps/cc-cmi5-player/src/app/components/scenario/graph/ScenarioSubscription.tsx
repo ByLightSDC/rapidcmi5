@@ -3,12 +3,15 @@
 import { useContext, useEffect } from 'react';
 import { gql } from 'graphql-request';
 
-
 import {
   DeployedScenarioData,
   ScenarioUpdatesContext,
 } from '../ScenarioUpdatesContext';
-import { graphqlScenarioFields, Topic, useSubscription } from '@rangeos-nx/frontend/clients/hooks';
+import {
+  graphqlScenarioFields,
+  Topic,
+  useSubscription,
+} from '@rangeos-nx/frontend/clients/hooks';
 
 /**
  * Queries graph for vm updates

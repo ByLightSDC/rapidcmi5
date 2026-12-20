@@ -71,7 +71,6 @@ export const useGetRangeResourceVmsGraph = (
       );
       return response;
     } catch (error: any) {
-    
       throw getErrorMessage(
         error,
         'An error occurred retrieving the Range Scenario VMs',

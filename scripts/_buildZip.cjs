@@ -3,7 +3,9 @@
 // Usage: node _buildZip.cjs <sourceDir> <outputZipName>
 const fs = require('fs');
 const path = require('path');
-const JSZip = require(path.resolve(__dirname, '../node_modules/jszip/lib/index.js'));
+const JSZip = require(
+  path.resolve(__dirname, '../node_modules/jszip/lib/index.js'),
+);
 
 const [, , sourceDir, zipName] = process.argv;
 if (!sourceDir || !zipName) {
@@ -18,15 +20,19 @@ function addDir(dir, base) {
     const full = path.join(dir, entry);
     const rel = (base ? base + '/' : '') + entry;
     if (rel === zipName) continue; // skip existing zip file
-    if (fs.statSync(full).isDirectory()) { addDir(full, rel); }
-    else { zip.file(rel, fs.readFileSync(full)); }
+    if (fs.statSync(full).isDirectory()) {
+      addDir(full, rel);
+    } else {
+      zip.file(rel, fs.readFileSync(full));
+    }
   }
 }
 
 addDir(sourceDir, '');
 
-zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
-  .then(buf => {
+zip
+  .generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
+  .then((buf) => {
     fs.writeFileSync(path.join(sourceDir, zipName), buf);
     console.log(`zip written: ${zipName} (${buf.length} bytes)`);
   });

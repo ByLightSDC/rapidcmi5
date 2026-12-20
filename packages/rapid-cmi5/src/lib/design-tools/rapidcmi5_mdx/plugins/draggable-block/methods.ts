@@ -1,7 +1,6 @@
 import './styles/draggable-block.css';
 import { $getRoot, LexicalEditor } from 'lexical';
 
-
 /**
  * Utility methods for drag and drop  behavior
  */
@@ -24,7 +23,7 @@ export const getTopLevelBlock = (
     if (!el || el === editorRoot) return null;
   }
   return null;
-}
+};
 
 /**
  * Finds the Lexical node key whose DOM element matches `domEl`.
@@ -34,7 +33,10 @@ export const getTopLevelBlock = (
  *
  * @returns The node key string, or `null` if no match is found.
  */
-export const findKeyForDOMElement = (editor: LexicalEditor, domEl: HTMLElement): string | null => {
+export const findKeyForDOMElement = (
+  editor: LexicalEditor,
+  domEl: HTMLElement,
+): string | null => {
   let found: string | null = null;
   editor.getEditorState().read(() => {
     const root = $getRoot();
@@ -47,7 +49,7 @@ export const findKeyForDOMElement = (editor: LexicalEditor, domEl: HTMLElement):
     }
   });
   return found;
-}
+};
 
 /**
  * Walks up the ancestor chain of `el` looking for the nearest element with
@@ -61,16 +63,19 @@ export const findScrollableParent = (el: HTMLElement): HTMLElement | Window => {
     parent = parent.parentElement;
   }
   return window;
-}
+};
 
 /**
  * Scrolls `container` vertically by `delta` pixels.
  * Handles both `Window` (uses `scrollBy`) and plain `HTMLElement` (sets `scrollTop`).
  */
-export const  scrollContainer = (container: HTMLElement | Window, delta: number) => {
+export const scrollContainer = (
+  container: HTMLElement | Window,
+  delta: number,
+) => {
   if (container instanceof Window) {
     container.scrollBy(0, delta);
   } else {
     container.scrollTop += delta;
   }
-}
+};

@@ -1,4 +1,3 @@
-
 import { Route } from 'react-router';
 
 /**
@@ -8,8 +7,6 @@ export default [
   <Route
     key="rapid_cmi5"
     path={'/design_tools/rapid_cmi5'}
-    element={
-      <div/>
-    }
+    element={<div />}
   ></Route>,
 ];

@@ -198,9 +198,7 @@ export default function DocumentationDialog({
           },
         }}
       >
-        <ReactMarkdown remarkPlugins={[remarkGfm]}>
-          {content}
-        </ReactMarkdown>
+        <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
       </DialogContent>
     </Dialog>
   );

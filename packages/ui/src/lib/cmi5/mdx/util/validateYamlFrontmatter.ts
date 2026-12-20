@@ -12,7 +12,9 @@ export interface YamlValidationResult {
  * @param markdown - The full markdown content including frontmatter
  * @returns Validation result with error details if invalid
  */
-export function validateYamlFrontmatter(markdown: string): YamlValidationResult {
+export function validateYamlFrontmatter(
+  markdown: string,
+): YamlValidationResult {
   try {
     // Extract frontmatter from markdown (between --- markers)
     const frontmatterMatch = markdown.match(/^---\s*\n([\s\S]*?)\n---/);
@@ -29,7 +31,6 @@ export function validateYamlFrontmatter(markdown: string): YamlValidationResult 
 
     // Successfully parsed
     return { isValid: true };
-
   } catch (error: any) {
     // Extract error details from YAML parse error
     const errorMessage = error.message || String(error);

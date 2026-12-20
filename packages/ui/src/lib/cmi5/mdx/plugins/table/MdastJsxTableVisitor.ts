@@ -9,10 +9,16 @@ import { RootNode } from 'lexical';
 import { $createTableNode } from './TableNode';
 import { extractRows } from './methods';
 
-export const MdastJsxTableVisitor: MdastImportVisitor<MdxJsxFlowElement | MdxJsxTextElement> = {
+export const MdastJsxTableVisitor: MdastImportVisitor<
+  MdxJsxFlowElement | MdxJsxTextElement
+> = {
   testNode: (node) => {
     // match both 'mdxJsxFlowElement' (Block) AND 'mdxJsxTextElement' (Inline)
-    return (node.type === 'mdxJsxFlowElement' || node.type === 'mdxJsxTextElement') && node.name === 'table';
+    return (
+      (node.type === 'mdxJsxFlowElement' ||
+        node.type === 'mdxJsxTextElement') &&
+      node.name === 'table'
+    );
   },
   visitNode({ mdastNode, lexicalParent }) {
     // console.log('MdastJsxTableVisitor', mdastNode);
@@ -26,14 +32,14 @@ export const MdastJsxTableVisitor: MdastImportVisitor<MdxJsxFlowElement | MdxJsx
       const hProperties: Record<string, string> = {};
 
       const styleAttr = mdastNode.attributes.find(
-        (a) => a.type === 'mdxJsxAttribute' && a.name === 'style'
+        (a) => a.type === 'mdxJsxAttribute' && a.name === 'style',
       );
       if (styleAttr && typeof styleAttr.value === 'string') {
         hProperties['style'] = styleAttr.value;
       }
 
       const contentWidthAttr = mdastNode.attributes.find(
-        (a) => a.type === 'mdxJsxAttribute' && a.name === 'data-content-width'
+        (a) => a.type === 'mdxJsxAttribute' && a.name === 'data-content-width',
       );
       if (contentWidthAttr && typeof contentWidthAttr.value === 'string') {
         hProperties['contentWidth'] = contentWidthAttr.value;

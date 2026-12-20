@@ -47,13 +47,8 @@ export const StepsContext = createContext<iStepsContext>({} as iStepsContext);
  * @param children - React elements that will consume the context
  * @param step - The index of the currently active step
  */
-export function StepsContextProvider({
-  children,
-  step,
-}: tProviderProps) {
+export function StepsContextProvider({ children, step }: tProviderProps) {
   return (
-    <StepsContext.Provider value={{ step }}>
-      {children}
-    </StepsContext.Provider>
+    <StepsContext.Provider value={{ step }}>{children}</StepsContext.Provider>
   );
 }

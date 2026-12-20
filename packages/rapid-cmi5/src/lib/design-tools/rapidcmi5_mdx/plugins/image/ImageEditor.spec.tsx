@@ -78,13 +78,11 @@ it('discards and releases a late preview while keeping the current one until unm
 
 it('hides and releases the old preview during replacement', async () => {
   let finish: (url: string) => void;
-  mockPreview
-    .mockResolvedValueOnce('blob:old')
-    .mockReturnValueOnce(
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
-    );
+  mockPreview.mockResolvedValueOnce('blob:old').mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
   const view = render(editor('./old.png'));
   await screen.findByAltText('Preview');
   view.rerender(editor('./new.png'));

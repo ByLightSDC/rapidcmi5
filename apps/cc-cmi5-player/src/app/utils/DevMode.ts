@@ -1,4 +1,3 @@
-
 import { cmi5Instance } from '../session/cmi5';
 
 const dev_mode_message =

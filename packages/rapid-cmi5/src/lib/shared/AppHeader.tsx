@@ -1,8 +1,6 @@
-
 // import React, { useState } from 'react';
 // import { useSelector } from 'react-redux';
 // // import { useAppBreadCrumbs } from '../hooks/useAppBreadCrumbs';
-
 
 // /* Branded */
 // import { AppLogo, AppHeaderDashboardMenu, appHeaderVisible, themeColor } from '@rapid-cmi5/ui';
@@ -19,7 +17,6 @@
 // import SettingsIcon from '@mui/icons-material/Settings';
 
 // import UserInfoBox from './navbar/UserInfoBox';
-
 
 // /* Layout Notes
 // height is determined by the toggle icon size in the Navbar , currently medium

@@ -30,5 +30,5 @@ export const TabsDirectiveDescriptor: DirectiveDescriptor<TabDirectiveNode> = {
   },
   attributes: ['style', 'backgroundColor', 'contentWidth'],
   hasChildren: true,
-  Editor: TabsEditor
+  Editor: TabsEditor,
 };

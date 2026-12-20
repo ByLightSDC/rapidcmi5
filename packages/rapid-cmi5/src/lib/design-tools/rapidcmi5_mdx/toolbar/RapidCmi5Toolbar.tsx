@@ -256,7 +256,7 @@ export const RapidCmi5Toolbar: React.FC = () => {
                     )}
                   </MUIButtonWithTooltip>
                   {isMoreTextTools && (
-                    <Stack direction="row" sx={{ marginLeft: -1, }}>
+                    <Stack direction="row" sx={{ marginLeft: -1 }}>
                       <StrikeThroughSupSubToggles />
                       <LanguageSpanButton />
                     </Stack>

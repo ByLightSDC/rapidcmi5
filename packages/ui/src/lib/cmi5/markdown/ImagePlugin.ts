@@ -73,8 +73,8 @@ const unescapeHex = (input: string) => {
 
 /**
  * Replaces style attributes and refeeds them back into node
- * @param nodeProperties 
- * @returns 
+ * @param nodeProperties
+ * @returns
  */
 export const getCleanAttributes = (nodeProperties: any) => {
   let theAttributes = {};

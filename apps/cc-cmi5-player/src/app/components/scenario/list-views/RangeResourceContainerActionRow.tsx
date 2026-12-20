@@ -4,8 +4,6 @@
 /* CCMI5 Flavor */
 import { useContext, useEffect, useMemo } from 'react';
 
-
-
 /* MUI */
 import ListItemIcon from '@mui/material/ListItemIcon';
 
@@ -14,7 +12,11 @@ import { ScenarioUpdatesContext } from '../ScenarioUpdatesContext';
 
 /* Constants */
 import { RangeContainerStatusEnum } from '@rangeos-nx/frontend/clients/devops-api';
-import { listStyles, OverflowTypography, actionRowHeaderColor } from '@rapid-cmi5/ui';
+import {
+  listStyles,
+  OverflowTypography,
+  actionRowHeaderColor,
+} from '@rapid-cmi5/ui';
 import ConsoleList from '../console/ConsoleList';
 import { getVmImageIcon } from '../icons/iconConstants';
 import { getContainerStatusIcon } from '@rangeos-nx/frontend/clients/hooks';

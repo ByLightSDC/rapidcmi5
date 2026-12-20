@@ -33,7 +33,13 @@ import type { WrapOptions, WrapResult } from './types/Wrapping.types';
 import { $createDirectiveNode, type DirectiveNode } from '@mdxeditor/editor';
 import type { BlockContent, PhrasingContent } from 'mdast';
 import type { Options as ToMarkdownOptions } from 'mdast-util-to-markdown';
-import { convertMarkdownToMdast, debugLog, defaultToMarkdownExtensions, exportMarkdownFromLexical, placeCaretInsideDirective } from '@rapid-cmi5/ui';
+import {
+  convertMarkdownToMdast,
+  debugLog,
+  defaultToMarkdownExtensions,
+  exportMarkdownFromLexical,
+  placeCaretInsideDirective,
+} from '@rapid-cmi5/ui';
 
 type ExportOptions = Parameters<typeof exportMarkdownFromLexical>[0];
 type SyntaxExtensions = Parameters<typeof convertMarkdownToMdast>[1];

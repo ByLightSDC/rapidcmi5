@@ -11,7 +11,6 @@ import { useLocation, useNavigate } from 'react-router';
 /* Shared */
 import { ActionRow } from './ActionRow';
 
-
 /* Types */
 import { RowAction } from '../../types/actionRowTypes';
 
@@ -42,8 +41,17 @@ import {
 import PaginationListView from '../../navigation/paging/PaginationListView';
 import { rowsPerPageDefault, addBookmarkButtonId } from './constants';
 import { sxSelectButtonprops } from './MultipleSelectWrapper';
-import { modal, setMessage, setModal, setLoader } from '../../redux/commonAppReducer';
-import { useSetCacheSelection, useGetCacheSelection, useClearCacheSelection } from '../../redux/useCacheSelection';
+import {
+  modal,
+  setMessage,
+  setModal,
+  setLoader,
+} from '../../redux/commonAppReducer';
+import {
+  useSetCacheSelection,
+  useGetCacheSelection,
+  useClearCacheSelection,
+} from '../../redux/useCacheSelection';
 import { ButtonMinorUi, ButtonLoadingUi } from '../../utility/buttons';
 import { useCache } from '../../utility/useQueryCache';
 const dialogButtons = ['Cancel', 'Apply'];
@@ -534,12 +542,10 @@ export function SelectWrapper(props: tSelectWrapperProps) {
                     //Persist selection modal in bookmarks
                     addModalToBookmark({ ...modalObj });
 
-                 
-                      if (createRoute) {
-                        navigate(createRoute);
-                      }
+                    if (createRoute) {
+                      navigate(createRoute);
                     }
-                  }
+                  }}
                   sxProps={{
                     ...sxSelectButtonprops,
                     marginLeft: '12px',

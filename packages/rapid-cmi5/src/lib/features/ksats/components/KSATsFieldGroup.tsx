@@ -6,7 +6,9 @@ import {
   tFormFieldRendererProps,
   DynamicSelectorFieldGroup,
 } from '@rapid-cmi5/ui';
-import KsatFieldDetail, { type Element as KsatElement } from './KsatFieldDetail';
+import KsatFieldDetail, {
+  type Element as KsatElement,
+} from './KsatFieldDetail';
 
 type KsatSelection = { meta: KsatElement };
 

@@ -184,7 +184,6 @@ export const ImageLabelEditor: React.FC<
    * @returns
    */
   const handleMouseDown = (event: MouseEvent) => {
-
     // detect click in toolbar area
     if (
       toolbarRect$.value &&
@@ -308,7 +307,9 @@ export const ImageLabelEditor: React.FC<
             name="Image Marker"
             props={{
               'aria-expanded': isOpen,
-              'aria-label': isOpen ? 'Hide label content' : 'Show label content',
+              'aria-label': isOpen
+                ? 'Hide label content'
+                : 'Show label content',
               onClick: (event) => {
                 event.stopPropagation();
                 handleToggle(event);
@@ -368,7 +369,10 @@ export const ImageLabelEditor: React.FC<
                     getContent={titleField.getContent}
                     getUpdatedMdastNode={(node, paragraphChildren) => {
                       const titleStr = titleField.serialize(paragraphChildren);
-                      if (titleStr === undefined || titleStr === (title ?? '')) {
+                      if (
+                        titleStr === undefined ||
+                        titleStr === (title ?? '')
+                      ) {
                         return node;
                       }
 

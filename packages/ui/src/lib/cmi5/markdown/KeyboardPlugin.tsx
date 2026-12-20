@@ -8,11 +8,11 @@ import type { Text, Root, Html } from 'mdast';
  */
 function escapeHtml(unsafe: string): string {
   return unsafe
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
 }
 
 /**
@@ -48,12 +48,12 @@ export const remarkKeyboardPlugin: Plugin<[], Root> = () => {
         // split the content by '+', trim whitespace, filter empty strings, and wrap each part
         const keys = kbdContent
           .split('+')
-          .map(key => key.trim())
-          .filter(key => key.length > 0); // remove potential empty strings if user types "++ctrl++alt++"
+          .map((key) => key.trim())
+          .filter((key) => key.length > 0); // remove potential empty strings if user types "++ctrl++alt++"
 
         // create the final HTML string like <kbd>key1</kbd>+<kbd>key2</kbd>
         const transformedHtmlContent = keys
-          .map(key => `<kbd>${escapeHtml(key)}</kbd>`) // wrap each key, escaping basic HTML chars
+          .map((key) => `<kbd>${escapeHtml(key)}</kbd>`) // wrap each key, escaping basic HTML chars
           .join('+'); // Join them back with '+'
 
         // add the text before the match (if any)

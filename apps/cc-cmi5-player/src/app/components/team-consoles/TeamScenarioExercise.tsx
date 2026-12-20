@@ -234,7 +234,10 @@ function TeamScenarioExercise({
           // "not deployed" and "no access" look the same here; warn rather than error
           if (loadedScenario.current === null) {
             setErrorDetails('');
-            setAccessIssue({ kind: 'notAvailable', scenarioName: content.name });
+            setAccessIssue({
+              kind: 'notAvailable',
+              scenarioName: content.name,
+            });
             setRangeId('');
             setScenarioId('');
           } else {

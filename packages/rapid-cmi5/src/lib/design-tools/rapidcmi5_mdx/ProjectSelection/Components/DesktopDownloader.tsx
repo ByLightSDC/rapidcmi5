@@ -42,7 +42,8 @@ export default function DesktopDownload({
 
   const detectMacArchitecture = () => {
     // Check if Apple Silicon (M1/M2/etc)
-    return navigator.userAgent.includes('Mac') && navigator.platform === 'MacIntel' 
+    return navigator.userAgent.includes('Mac') &&
+      navigator.platform === 'MacIntel'
       ? 'arm64' // Default to ARM for newer Macs
       : 'x64';
   };
@@ -56,7 +57,7 @@ export default function DesktopDownload({
   };
   const handleDownload = (platform: 'windows' | 'mac' | 'linux') => {
     let downloadUrl = '';
-    
+
     switch (platform) {
       case 'windows':
         downloadUrl = `${baseUrl}/${version}/${windowsName}.${windowsExt}`;
@@ -71,7 +72,7 @@ export default function DesktopDownload({
         downloadUrl = `${baseUrl}/${version}/${linuxName}.${linuxExt}`;
         break;
     }
-    
+
     window.location.href = downloadUrl;
     handleClose();
   };

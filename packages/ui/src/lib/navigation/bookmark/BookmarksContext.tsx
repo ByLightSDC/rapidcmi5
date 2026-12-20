@@ -1,8 +1,19 @@
-
-
-
 import { createContext, useEffect, useRef, useState } from 'react';
-import { tBookmark, tBookmarkMetaData, bookmarkCue, bookmarkFormData, bookmarkGlobalData, clearAllFormData, clearBookmarks, saveFormData, clearFormData, appendBookmarkMetaData, clearBookmarkMetaData, pushBookmark, popBookmark } from './bookmarksReducer';
+import {
+  tBookmark,
+  tBookmarkMetaData,
+  bookmarkCue,
+  bookmarkFormData,
+  bookmarkGlobalData,
+  clearAllFormData,
+  clearBookmarks,
+  saveFormData,
+  clearFormData,
+  appendBookmarkMetaData,
+  clearBookmarkMetaData,
+  pushBookmark,
+  popBookmark,
+} from './bookmarksReducer';
 import { setModal } from '../../redux/commonAppReducer';
 import { useSelector, useDispatch } from 'react-redux';
 

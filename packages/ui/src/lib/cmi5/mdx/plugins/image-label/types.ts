@@ -22,5 +22,4 @@ export interface ImageLabelDirectiveNode extends ContainerDirective {
     x?: string;
     y?: string;
   };
-
 }

@@ -7,9 +7,7 @@
   "targets": {
     "build": {
       "executor": "@nx/js:tsc",
-      "outputs": [
-        "{options.outputPath}"
-      ],
+      "outputs": ["{options.outputPath}"],
       "options": {
         "main": "packages/ui/src/index.ts",
         "outputPath": "dist/packages/ui",
@@ -32,15 +30,11 @@
     },
     "lint": {
       "executor": "@nx/eslint:lint",
-      "outputs": [
-        "{options.outputFile}"
-      ]
+      "outputs": ["{options.outputFile}"]
     },
     "test": {
       "executor": "@nx/jest:jest",
-      "outputs": [
-        "{workspaceRoot}/coverage/packages/ui"
-      ],
+      "outputs": ["{workspaceRoot}/coverage/packages/ui"],
       "options": {
         "jestConfig": "packages/ui/jest.config.ts"
       }

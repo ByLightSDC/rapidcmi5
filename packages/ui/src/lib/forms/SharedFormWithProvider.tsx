@@ -235,8 +235,6 @@ export function SharedFormWithProvider<
   const [submitError, setSubmitError] = useState<string | JSX.Element>('');
   const abortController = useRef<any>(new AbortController());
 
-
-
   /**
    * Form Constants & Validation
    * @constant

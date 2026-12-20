@@ -8,12 +8,7 @@ import {
 } from '../../../redux/repoManagerReducer';
 
 /* MUI */
-import {
-  Badge,
-  Box,
-  Divider,
-  Typography,
-} from '@mui/material';
+import { Badge, Box, Divider, Typography } from '@mui/material';
 import { Stack } from '@mui/system';
 
 /* Icons **/
@@ -22,7 +17,6 @@ import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 
 import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
-
 
 import GitLogs from '../../course-builder/GitViewer/Components/GitActions/GitLogs';
 import { gitViewCurrentTab } from '../../../redux/courseBuilderReducer';
@@ -65,15 +59,11 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
     currentRepo,
     isFsLoaded,
     isGitLoaded,
-    gettingRepoStatus
+    gettingRepoStatus,
   } = useContext(GitContext);
 
-  const {
-    promptCommit,
-    promptPull,
-    promptPush,
-    promptRevertToCommit,
-  } = useRC5Prompts();
+  const { promptCommit, promptPull, promptPush, promptRevertToCommit } =
+    useRC5Prompts();
 
   const showError = (message: string) =>
     displayToaster({ autoHideDuration: 8000, message, severity: 'error' });

@@ -111,7 +111,9 @@ jest.mock('./CourseAUProgressHelpers', () => ({
   updateSlideStatus: jest.fn().mockResolvedValue(undefined),
 }));
 
-jest.mock('./ActivityStatusHelpers', () => ({ updateActivityStatus: jest.fn() }));
+jest.mock('./ActivityStatusHelpers', () => ({
+  updateActivityStatus: jest.fn(),
+}));
 
 jest.mock('./Cmi5Helpers', () => ({
   calculateQuizScore: jest.fn(),
@@ -152,7 +154,8 @@ const mockActivityTypeFromDisplayName =
 const sentStatement = () => mockSendStatement.mock.calls[0][0].statement;
 const sentStatements = () =>
   mockSendStatement.mock.calls.map(([request]) => request.statement);
-const sentVerbIds = () => sentStatements().map((statement) => statement.verb.id);
+const sentVerbIds = () =>
+  sentStatements().map((statement) => statement.verb.id);
 const statementForVerb = (verbId: string) =>
   sentStatements().find((statement) => statement.verb.id === verbId);
 
@@ -236,7 +239,6 @@ describe('LmsStatementManager statement builders', () => {
     jest.clearAllMocks();
     mockCheckForDevMode.mockReturnValue(false);
   });
-
 
   it('builds slide statements with the shared launch context', async () => {
     await sendSlideCompletedVerb(2, 'Results');
@@ -429,7 +431,9 @@ describe('verb builders', () => {
     expect(statement.verb.display).toEqual({
       'en-US': RANGEOS_VERBS.RANGEOS_OK,
     });
-    expect(statement.verb.id).toMatch(/^https:\/\/example\.com\/auth\/[a-f0-9]{64}$/);
+    expect(statement.verb.id).toMatch(
+      /^https:\/\/example\.com\/auth\/[a-f0-9]{64}$/,
+    );
     // The raw token must never reach the LRS.
     expect(statement.verb.id).not.toContain('token');
   });
@@ -552,7 +556,10 @@ describe('verb builders', () => {
     ['sendRangeosAuthVerb', () => sendRangeosAuthVerb()],
     ['sendClassEventVerb', () => sendClassEventVerb('class-1')],
     ['sendSlideEventVerb', () => sendSlideEventVerb(1, 'navigation')],
-    ['sendActivityPassedVerb', () => sendActivityPassedVerb('a', 'quiz' as any, 1)],
+    [
+      'sendActivityPassedVerb',
+      () => sendActivityPassedVerb('a', 'quiz' as any, 1),
+    ],
   ])('%s sends nothing in dev mode', async (_name, send) => {
     mockCheckForDevMode.mockReturnValue(true);
 
@@ -598,7 +605,8 @@ describe('AU pass/complete reporting by moveOn', () => {
     });
 
     return sentVerbIds().filter(
-      (id) => id === RANGEOS_VERBS.AU_PASSED || id === RANGEOS_VERBS.AU_COMPLETED,
+      (id) =>
+        id === RANGEOS_VERBS.AU_PASSED || id === RANGEOS_VERBS.AU_COMPLETED,
     );
   }
 
@@ -971,9 +979,22 @@ describe('AU pass/complete reporting by moveOn', () => {
 describe('activity score calculation by activity type', () => {
   /** Arguments handed to gradeActivity: [id, slideIndex, guid, type, score, passingScore]. */
   const gradeCall = () => {
-    const [activityId, slideIndex, slideGuid, activityType, score, passingScore] =
-      mockGradeActivity.mock.calls[0];
-    return { activityId, slideIndex, slideGuid, activityType, score, passingScore };
+    const [
+      activityId,
+      slideIndex,
+      slideGuid,
+      activityType,
+      score,
+      passingScore,
+    ] = mockGradeActivity.mock.calls[0];
+    return {
+      activityId,
+      slideIndex,
+      slideGuid,
+      activityType,
+      score,
+      passingScore,
+    };
   };
 
   beforeEach(() => {
@@ -1010,7 +1031,10 @@ describe('activity score calculation by activity type', () => {
   });
 
   it('scores a codeRunner with no score data as 0', async () => {
-    await runActivityScoring({ resolvedType: 'codeRunner', scoreData: undefined });
+    await runActivityScoring({
+      resolvedType: 'codeRunner',
+      scoreData: undefined,
+    });
 
     expect(gradeCall().score).toMatchObject({ raw: 0 });
   });
@@ -1028,7 +1052,12 @@ describe('activity score calculation by activity type', () => {
   it('treats a scenario with no autograders but allCompleted as full marks', async () => {
     await runActivityScoring({
       resolvedType: 'scenario',
-      scoreData: { autoGraderResults: [], allCompleted: true, completedTasks: 0, totalTasks: 5 },
+      scoreData: {
+        autoGraderResults: [],
+        allCompleted: true,
+        completedTasks: 0,
+        totalTasks: 5,
+      },
     });
 
     expect(gradeCall().score).toMatchObject({ raw: 100 });
@@ -1138,7 +1167,9 @@ describe('activity score calculation by activity type', () => {
     expect(nextQuizAttempt).toHaveBeenCalledWith('quiz-1');
     const outcome = statementForVerb(RANGEOS_VERBS.ACTIVITY_PASSED);
     expect(
-      outcome.result.extensions['https://rangeos/extensions/activityPassed/metadata'],
+      outcome.result.extensions[
+        'https://rangeos/extensions/activityPassed/metadata'
+      ],
     ).toMatchObject({
       attempt: 3,
       originalData: expect.objectContaining({
@@ -1161,9 +1192,11 @@ describe('activity score calculation by activity type', () => {
       mockGradeActivity.mockImplementationOnce(
         jest.requireActual('./gradeActivity').gradeActivity,
       );
-      jest.mocked(nextQuizAttempt).mockImplementationOnce(
-        jest.requireActual('./Cmi5Helpers').nextQuizAttempt,
-      );
+      jest
+        .mocked(nextQuizAttempt)
+        .mockImplementationOnce(
+          jest.requireActual('./Cmi5Helpers').nextQuizAttempt,
+        );
       const xapi = cmi5Instance.xapi!;
       (xapi.getState as jest.Mock).mockImplementationOnce(
         () =>
@@ -1179,7 +1212,10 @@ describe('activity score calculation by activity type', () => {
       mockCalculateQuizScore.mockReturnValue({ raw: 90, min: 0, max: 100 });
       const content = { cmi5QuizId: 'quiz-1' };
       const scoreData = { allAnswers: ['answer'] };
-      const scoring = runActivityScoring({ activityContent: content, scoreData });
+      const scoring = runActivityScoring({
+        activityContent: content,
+        scoreData,
+      });
 
       expect(updateActivityStatus).toHaveBeenCalledTimes(1);
       await jest.advanceTimersByTimeAsync(3999);
@@ -1190,7 +1226,9 @@ describe('activity score calculation by activity type', () => {
 
       const outcome = statementForVerb(RANGEOS_VERBS.ACTIVITY_PASSED);
       expect(
-        outcome.result.extensions['https://rangeos/extensions/activityPassed/metadata'],
+        outcome.result.extensions[
+          'https://rangeos/extensions/activityPassed/metadata'
+        ],
       ).not.toHaveProperty('attempt');
       expect(sendDetailedInteractionStatements).toHaveBeenCalledWith(
         content,
@@ -1279,7 +1317,9 @@ describe('activity score calculation by activity type', () => {
       new Error('lrs down'),
     );
 
-    await expect(runActivityScoring({ resolvedType: 'quiz' })).resolves.toBeDefined();
+    await expect(
+      runActivityScoring({ resolvedType: 'quiz' }),
+    ).resolves.toBeDefined();
     expect(mockGradeActivity).toHaveBeenCalled();
   });
 });
@@ -1304,16 +1344,19 @@ describe('activity and slide identity resolution', () => {
     ['scenarioUUID', { scenarioUUID: 'c', name: 'd' }, 'c'],
     ['name', { name: 'd', scenarioName: 'e' }, 'd'],
     ['scenarioName', { scenarioName: 'e' }, 'e'],
-  ])('prefers %s when resolving the activity id', async (_field, content, expected) => {
-    await runActivityScoring({
-      activityContent: content,
-      progress: makeCourseAUProgress({
-        slideActivitiesMeta: { 'slide.md': { [expected]: {} } },
-      }),
-    });
+  ])(
+    'prefers %s when resolving the activity id',
+    async (_field, content, expected) => {
+      await runActivityScoring({
+        activityContent: content,
+        progress: makeCourseAUProgress({
+          slideActivitiesMeta: { 'slide.md': { [expected]: {} } },
+        }),
+      });
 
-    expect(gradedActivityId()).toBe(expected);
-  });
+      expect(gradedActivityId()).toBe(expected);
+    },
+  );
 
   it('falls back to "unknown" when the content carries no identifier', async () => {
     await runActivityScoring({
@@ -1351,7 +1394,10 @@ describe('activity and slide identity resolution', () => {
           { slideIndex: 0, slideGuid: 'a.md' },
           { slideIndex: 1, slideGuid: 'b.md' },
         ],
-        slideActivitiesMeta: { 'a.md': { 'quiz-1': {} }, 'b.md': { 'quiz-1': {} } },
+        slideActivitiesMeta: {
+          'a.md': { 'quiz-1': {} },
+          'b.md': { 'quiz-1': {} },
+        },
       }),
     });
 
@@ -1366,7 +1412,10 @@ describe('activity and slide identity resolution', () => {
           { slideIndex: 0, slideGuid: 'a.md' },
           { slideIndex: 1, slideGuid: 'b.md' },
         ],
-        slideActivitiesMeta: { 'b.md': { 'quiz-1': {} }, 'c.md': { 'quiz-1': {} } },
+        slideActivitiesMeta: {
+          'b.md': { 'quiz-1': {} },
+          'c.md': { 'quiz-1': {} },
+        },
       }),
     });
 
@@ -1491,30 +1540,47 @@ describe('handleActivityScoring failure handling', () => {
   });
 
   it('keeps newer slide and activity credit when a quiz save returns late', async () => {
-    const helpers = jest.requireActual<typeof import('./CourseAUProgressHelpers')>(
-      './CourseAUProgressHelpers',
-    );
+    const helpers = jest.requireActual<
+      typeof import('./CourseAUProgressHelpers')
+    >('./CourseAUProgressHelpers');
     const quiz = getActivityStatusKey('slide.md', 'quiz-1');
     const passed = { completed: true, passed: true, meetsCriteria: true };
-    const progress = makeCourseAUProgress({ activityStatus: { [quiz]: passed } });
-    progress.courseStructure.slides.push({ slideIndex: 1, slideGuid: 'read.md' });
+    const progress = makeCourseAUProgress({
+      activityStatus: { [quiz]: passed },
+    });
+    progress.courseStructure.slides.push({
+      slideIndex: 1,
+      slideGuid: 'read.md',
+    });
     progress.courseStructure.totalSlides = 2;
     progress.progress.slideStatus['read.md'] = { viewed: false, passed: false };
-    jest.mocked(getSlideChangedStatus)
+    jest
+      .mocked(getSlideChangedStatus)
       .mockImplementationOnce(helpers.getSlideChangedStatus)
       .mockImplementationOnce(helpers.getSlideChangedStatus);
-    jest.mocked(calculateProgressPercentage).mockImplementationOnce(helpers.calculateProgressPercentage);
-    jest.mocked(isAUCompletedCheck).mockImplementationOnce(helpers.isAUCompletedCheck);
+    jest
+      .mocked(calculateProgressPercentage)
+      .mockImplementationOnce(helpers.calculateProgressPercentage);
+    jest
+      .mocked(isAUCompletedCheck)
+      .mockImplementationOnce(helpers.isAUCompletedCheck);
     jest.mocked(isAUPassed).mockImplementationOnce(helpers.isAUPassed);
     let finishSave!: () => void;
     jest.mocked(updateSlideStatus).mockReturnValueOnce(
-      new Promise<void>((resolve) => { finishSave = resolve; }),
+      new Promise<void>((resolve) => {
+        finishSave = resolve;
+      }),
     );
     const scoring = runActivityScoring({ progress });
     await flushPromises();
     expect(updateSlideStatus).toHaveBeenCalledTimes(1);
 
-    const reading = { viewed: true, dwellCompleted: true, completed: true, passed: true };
+    const reading = {
+      viewed: true,
+      dwellCompleted: true,
+      completed: true,
+      passed: true,
+    };
     progress.progress.slideStatus['read.md'] = reading;
     progress.progress.activityStatus.other = passed;
     progress.progress.auProgress = 67;
@@ -1529,7 +1595,10 @@ describe('handleActivityScoring failure handling', () => {
       slideStatus: { 'slide.md': { passed: true }, 'read.md': reading },
       activityStatus: { [quiz]: passed, other: passed },
     });
-    expect(dispatch).toHaveBeenCalledWith({ type: 'setCourseAUProgress', payload: saved });
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'setCourseAUProgress',
+      payload: saved,
+    });
   });
 
   it('does not mutate the store snapshot it was handed', async () => {
@@ -1606,7 +1675,12 @@ describe('handleSlideViewed', () => {
   it('does not re-emit the viewed pair on a second view', async () => {
     const progress = makeCourseAUProgress({
       slideStatus: {
-        'slide.md': { viewed: true, completed: false, passed: false, failed: false },
+        'slide.md': {
+          viewed: true,
+          completed: false,
+          passed: false,
+          failed: false,
+        },
       },
     });
 
@@ -1624,7 +1698,12 @@ describe('handleSlideViewed', () => {
     });
     const progress = makeCourseAUProgress({
       slideStatus: {
-        'slide.md': { viewed: true, completed: false, passed: false, failed: false },
+        'slide.md': {
+          viewed: true,
+          completed: false,
+          passed: false,
+          failed: false,
+        },
       },
     });
 
@@ -1688,7 +1767,12 @@ describe('handleSlideViewed', () => {
     // makeProgress false on an already-completed slide must not recompute.
     const progress = makeCourseAUProgress({
       slideStatus: {
-        'slide.md': { viewed: true, completed: true, passed: false, failed: false },
+        'slide.md': {
+          viewed: true,
+          completed: true,
+          passed: false,
+          failed: false,
+        },
       },
     });
     (calculateProgressPercentage as jest.Mock).mockReturnValue(99);
@@ -1696,13 +1780,21 @@ describe('handleSlideViewed', () => {
     const { dispatch } = await view({ makeProgress: false }, progress);
 
     expect(calculateProgressPercentage).not.toHaveBeenCalled();
-    expect(dispatch).toHaveBeenCalledWith({ type: 'setAuProgress', payload: 0 });
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'setAuProgress',
+      payload: 0,
+    });
   });
 
   it('skips the LRS save when nothing changed and progress is off', async () => {
     const progress = makeCourseAUProgress({
       slideStatus: {
-        'slide.md': { viewed: true, completed: true, passed: false, failed: false },
+        'slide.md': {
+          viewed: true,
+          completed: true,
+          passed: false,
+          failed: false,
+        },
       },
     });
 
@@ -1720,7 +1812,12 @@ describe('handleSlideViewed', () => {
     });
     const progress = makeCourseAUProgress({
       slideStatus: {
-        'slide.md': { viewed: true, completed: true, passed: false, failed: false },
+        'slide.md': {
+          viewed: true,
+          completed: true,
+          passed: false,
+          failed: false,
+        },
       },
     });
 
@@ -1814,7 +1911,10 @@ describe('average score aggregation', () => {
     expect(
       await passAu({
         a: scored(60),
-        b: { completed: false, score: { raw: 100, min: 0, max: 100, scaled: 1 } },
+        b: {
+          completed: false,
+          score: { raw: 100, min: 0, max: 100, scaled: 1 },
+        },
       }),
     ).toMatchObject({ raw: 60 });
   });
@@ -1825,7 +1925,11 @@ describe('average score aggregation', () => {
     expect(
       await passAu({
         a: scored(100),
-        b: { completed: true, passed: false, score: { raw: 0, min: 0, max: 100, scaled: 0 } },
+        b: {
+          completed: true,
+          passed: false,
+          score: { raw: 0, min: 0, max: 100, scaled: 0 },
+        },
       }),
     ).toMatchObject({ raw: 50 });
   });
@@ -1889,7 +1993,9 @@ describe('handleSlideEngaged', () => {
     status: any,
     activeTab = 2,
   ) => {
-    const progress = makeCourseAUProgress({ slideStatus: { 'slide.md': status } });
+    const progress = makeCourseAUProgress({
+      slideStatus: { 'slide.md': status },
+    });
     const dispatch = jest.fn();
     return handleSlideEngaged(
       { slideGuid: 'slide.md', slideName: 'Slide', slideNumber: 2, eventType },
@@ -1919,31 +2025,40 @@ describe('handleSlideEngaged', () => {
   it.each([
     ['scroll_complete', 'scrolledToBottom'],
     ['dwell_complete', 'dwellCompleted'],
-  ] as const)('records %s and reports the slide transition', async (eventType, flag) => {
-    const { dispatch } = await engage(eventType, {
-      viewed: true,
-      completed: false,
-      passed: false,
-      failed: false,
-    });
+  ] as const)(
+    'records %s and reports the slide transition',
+    async (eventType, flag) => {
+      const { dispatch } = await engage(eventType, {
+        viewed: true,
+        completed: false,
+        passed: false,
+        failed: false,
+      });
 
-    expect(statementForVerb(RANGEOS_VERBS.SLIDE_EVENT)).toMatchObject({
-      result: {
-        extensions: { 'https://rangeos/extensions/slideEvent/type': eventType },
-      },
-    });
-    expect(sentVerbIds()).toEqual([
-      RANGEOS_VERBS.SLIDE_EVENT,
-      RANGEOS_VERBS.SLIDE_COMPLETED,
-      RANGEOS_VERBS.SLIDE_PASSING,
-    ]);
-    const saved = (saveCourseAUProgressToLRS as jest.Mock).mock.calls[0][0];
-    expect(saved.progress.slideStatus['slide.md'][flag]).toBe(true);
-    expect(dispatch).toHaveBeenCalled();
-  });
+      expect(statementForVerb(RANGEOS_VERBS.SLIDE_EVENT)).toMatchObject({
+        result: {
+          extensions: {
+            'https://rangeos/extensions/slideEvent/type': eventType,
+          },
+        },
+      });
+      expect(sentVerbIds()).toEqual([
+        RANGEOS_VERBS.SLIDE_EVENT,
+        RANGEOS_VERBS.SLIDE_COMPLETED,
+        RANGEOS_VERBS.SLIDE_PASSING,
+      ]);
+      const saved = (saveCourseAUProgressToLRS as jest.Mock).mock.calls[0][0];
+      expect(saved.progress.slideStatus['slide.md'][flag]).toBe(true);
+      expect(dispatch).toHaveBeenCalled();
+    },
+  );
 
   it.each([
-    ['together with the first engagement', false, ['navigation', 'dwell_complete']],
+    [
+      'together with the first engagement',
+      false,
+      ['navigation', 'dwell_complete'],
+    ],
     ['alone when the engagement is already recorded', true, ['navigation']],
   ])(
     'records the missing view of the open slide %s',

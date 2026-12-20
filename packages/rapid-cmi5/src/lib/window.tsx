@@ -86,7 +86,10 @@ export interface fsApi {
   gitAdd: (path: string, filePath: string) => Promise<void>;
   gitRemove: (path: string, filePath: string) => Promise<void>;
   gitAddRemote: (path: string, remoteUrl: string) => Promise<void>;
-  getGitConfig: (path: string, configPath: string) => Promise<string | undefined>;
+  getGitConfig: (
+    path: string,
+    configPath: string,
+  ) => Promise<string | undefined>;
   setGitConfig: (
     path: string,
     configPath: string,

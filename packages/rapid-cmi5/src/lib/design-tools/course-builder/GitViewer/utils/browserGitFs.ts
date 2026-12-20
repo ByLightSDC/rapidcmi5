@@ -53,8 +53,9 @@ export function wrapBrowserGitFs(fs: FileSystemObject): FileSystemObject {
         // Git normally ignores .git itself. Also hide our custom directory
         // during working-tree walks, including recursive add and stash.
         if (method === 'readdir') {
-          result = Promise.resolve(result as Promise<string[]>).then((entries) =>
-            entries.filter((entry) => !isGitMetadataPath(String(entry))),
+          result = Promise.resolve(result as Promise<string[]>).then(
+            (entries) =>
+              entries.filter((entry) => !isGitMetadataPath(String(entry))),
           );
         }
         return isBrowserLocalPath(filepath) && result instanceof Promise

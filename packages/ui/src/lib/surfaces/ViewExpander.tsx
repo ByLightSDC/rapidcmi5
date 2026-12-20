@@ -9,7 +9,10 @@ import { Variant } from '@mui/material/styles/createTypography';
 /* Icons */
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import { SxProps } from '@mui/system';
-import { ButtonInfoField, ButtonInfoFormHeaderLayout } from '../utility/buttons';
+import {
+  ButtonInfoField,
+  ButtonInfoFormHeaderLayout,
+} from '../utility/buttons';
 
 /**
  * @interface tViewExpanderProps

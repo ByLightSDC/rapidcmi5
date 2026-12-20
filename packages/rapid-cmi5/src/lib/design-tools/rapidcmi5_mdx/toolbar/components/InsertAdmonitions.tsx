@@ -35,7 +35,7 @@ export const InsertAdmonitions = () => {
 
   /**
    * Handles Insert
-   * @param admonitionLabel 
+   * @param admonitionLabel
    */
   const handleSelect = (admonitionLabel: string) => {
     insertDirective({

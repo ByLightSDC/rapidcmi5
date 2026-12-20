@@ -14,7 +14,9 @@
 
 /* Default state: Gray numbered badge (not selected) */
 /* IMPORTANT: Exclude directive wrappers - they have their own React-rendered badges */
-[data-has-animation="true"]:not(.anim-directive-wrapper):not(.anim-directive-inline)::before {
+[data-has-animation='true']:not(.anim-directive-wrapper):not(
+    .anim-directive-inline
+  )::before {
   content: attr(data-animation-order);
   position: absolute;
   top: -10px;
@@ -40,14 +42,18 @@
 }
 
 /* Hover state: Increase visibility */
-[data-has-animation="true"]:not(.anim-directive-wrapper):not(.anim-directive-inline):hover::before {
+[data-has-animation='true']:not(.anim-directive-wrapper):not(
+    .anim-directive-inline
+  ):hover::before {
   opacity: 1;
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25);
 }
 
 /* Selected state: PowerPoint orange badge */
-[data-has-animation="true"]:not(.anim-directive-wrapper):not(.anim-directive-inline)[data-animation-selected="true"]::before {
-  background: #f4b183;  /* PowerPoint orange/tan color */
+[data-has-animation='true']:not(.anim-directive-wrapper):not(
+    .anim-directive-inline
+  )[data-animation-selected='true']::before {
+  background: #f4b183; /* PowerPoint orange/tan color */
   color: #000;
   opacity: 1;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);

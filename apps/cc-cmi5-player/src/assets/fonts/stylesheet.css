@@ -44,8 +44,7 @@
   font-family: 'BarlowCondensed';
   src:
     local('BarlowCondensed-Bold'),
-    url('./BarlowCondensed/BarlowCondensed-Bold.ttf')
-      format('truetype');
+    url('./BarlowCondensed/BarlowCondensed-Bold.ttf') format('truetype');
   font-weight: normal;
 }
 
@@ -53,8 +52,7 @@
   font-family: 'BarlowCondensed';
   src:
     local('BarlowCondensed-Italic'),
-    url('./BarlowCondensed/BarlowCondensed-Italic.ttf')
-      format('truetype');
+    url('./BarlowCondensed/BarlowCondensed-Italic.ttf') format('truetype');
   font-weight: normal;
 }
 
@@ -62,8 +60,7 @@
   font-family: 'BarlowCondensed';
   src:
     local('BarlowCondensed-Medium'),
-    url('./BarlowCondensed/BarlowCondensed-Medium.ttf')
-      format('truetype');
+    url('./BarlowCondensed/BarlowCondensed-Medium.ttf') format('truetype');
   font-weight: normal;
 }
 
@@ -71,8 +68,7 @@
   font-family: 'BarlowCondensed';
   src:
     local('BarlowCondensed-MediumItalic'),
-    url('./BarlowCondensed/BarlowCondensed-MediumItalic.ttf')
-      format('truetype');
+    url('./BarlowCondensed/BarlowCondensed-MediumItalic.ttf') format('truetype');
   font-weight: normal;
 }
 
@@ -80,8 +76,7 @@
   font-family: 'BarlowCondensed';
   src:
     local('BarlowCondensed-Regular'),
-    url('./BarlowCondensed/BarlowCondensed-Regular.ttf')
-      format('truetype');
+    url('./BarlowCondensed/BarlowCondensed-Regular.ttf') format('truetype');
   font-weight: normal;
 }
 
