@@ -91,7 +91,6 @@ jest.mock('./console/ConsoleContext', () => ({
 }));
 jest.mock('./ScenarioAccessAlert', () => () => null);
 jest.mock('./list-views/RangeResources', () => () => null);
-jest.mock('./ScenarioModals', () => () => null);
 jest.mock('./ScenarioProgress', () => () => null);
 jest.mock('./TimeClock', () => () => null);
 jest.mock('./IndividualGraders', () => ({
