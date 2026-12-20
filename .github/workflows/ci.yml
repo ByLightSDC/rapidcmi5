@@ -51,6 +51,9 @@ jobs:
           restore-keys: |
             nx-lint-${{ runner.os }}-
 
+      - name: Check formatting
+        run: npx nx format:check --all
+
       - name: Lint (affected)
         if: github.event_name == 'pull_request'
         run: npx nx affected --target=lint --base=origin/${{ github.base_ref }} --head=HEAD --parallel=3
