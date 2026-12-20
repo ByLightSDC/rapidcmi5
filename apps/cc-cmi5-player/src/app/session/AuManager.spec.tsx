@@ -210,7 +210,10 @@ describe('AuManager', () => {
     get.mockReset().mockResolvedValue({ data: [{ password: 'pass' }] });
     createState.mockReset().mockResolvedValue({});
     initialize.mockReset().mockResolvedValue({});
-    (cmi5Instance.xapi?.getState as unknown as jest.Mock).mockResolvedValue({});
+    // The LRS answers this way when the learner has no saved progress.
+    (cmi5Instance.xapi?.getState as unknown as jest.Mock).mockRejectedValue({
+      response: { status: 404 },
+    });
     (
       cmi5Instance.xapi?.sendStatement as unknown as jest.Mock
     ).mockResolvedValue({});
