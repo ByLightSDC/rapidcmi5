@@ -53,6 +53,11 @@ import { MdastImageVisitor, MdastJsxImageVisitor } from './MdastImageVisitor';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
 import { imagePreviewHandler$, imageUploadHandler$ } from '@rapid-cmi5/ui';
 
+export const imageUploadError$ = Signal<string>();
+export const pendingImageDialog$ = Cell<
+  NewImageDialogState | EditingImageDialogState | null
+>(null);
+
 export const CAN_USE_DOM: boolean =
   typeof window !== 'undefined' &&
   typeof window.document.createElement !== 'undefined';
@@ -170,15 +175,14 @@ export const insertImage$ = Signal<InsertImageParameters>((r) => {
     r.pipe(insertImage$, withLatestFrom(imageUploadHandler$)),
     ([values, imageUploadHandler]) => {
       const handler = (src: string) => {
+        if (!src) return;
         r.pub(internalInsertImage$, { ...values, src });
       };
 
       if ('file' in values) {
         imageUploadHandler?.(values.file)
           .then(handler)
-          .catch((e: unknown) => {
-            throw e;
-          });
+          .catch(() => r.pub(imageUploadError$, values.file.name));
       } else {
         handler(values.src);
       }
@@ -216,41 +220,54 @@ export const imageDialogState$ = Cell<
       saveImage$,
       withLatestFrom(activeEditor$, imageUploadHandler$, imageDialogState$),
     ),
-    ([values, theEditor, imageUploadHandler, dialogState]) => {
-      const handler =
-        dialogState.type === 'editing'
-          ? (src: string) => {
-              theEditor?.update(() => {
-                const { nodeKey } = dialogState;
-                const imageNode = $getNodeByKey(nodeKey);
-                if (!$isImageNode(imageNode)) return;
+    async ([values, theEditor, imageUploadHandler, dialogState]) => {
+      if (
+        !theEditor ||
+        dialogState.type === 'inactive' ||
+        r.getValue(pendingImageDialog$) === dialogState
+      ) {
+        return;
+      }
 
-                imageNode.setTitle(values.title);
-                imageNode.setAltText(values.altText);
-                imageNode.setSrc(src);
-                imageNode.setRest(values.rest);
-                imageNode.setWidthAndHeight(
-                  values.width ?? 'inherit',
-                  values.height ?? 'inherit',
-                );
-                imageNode.setHref(values.href);
-              });
-              r.pub(imageDialogState$, { type: 'inactive' });
-            }
-          : (src: string) => {
-              r.pub(internalInsertImage$, { ...values, src });
-              r.pub(imageDialogState$, { type: 'inactive' });
-            };
+      const root = theEditor.getRootElement();
+      const isCurrent = () =>
+        r.getValue(imageDialogState$) === dialogState &&
+        r.getValue(activeEditor$) === theEditor &&
+        theEditor.getRootElement() === root;
 
       const file = values.file?.item(0);
-      if (file) {
-        imageUploadHandler?.(file)
-          .then(handler)
-          .catch((e: unknown) => {
-            throw e;
+      r.pub(pendingImageDialog$, dialogState);
+      try {
+        const src = file ? await imageUploadHandler?.(file) : values.src;
+        if (!src || !isCurrent()) return;
+
+        if (dialogState.type === 'editing') {
+          theEditor.update(() => {
+            const { nodeKey } = dialogState;
+            const imageNode = $getNodeByKey(nodeKey);
+            if (!$isImageNode(imageNode) || !imageNode.isAttached()) return;
+
+            imageNode.setTitle(values.title);
+            imageNode.setAltText(values.altText);
+            imageNode.setSrc(src);
+            imageNode.setRest(values.rest);
+            imageNode.setWidthAndHeight(
+              values.width ?? 'inherit',
+              values.height ?? 'inherit',
+            );
+            imageNode.setHref(values.href);
+            r.pub(imageDialogState$, { type: 'inactive' });
           });
-      } else if (values.src) {
-        handler(values.src);
+        } else {
+          r.pub(internalInsertImage$, { ...values, src });
+          r.pub(imageDialogState$, { type: 'inactive' });
+        }
+      } catch {
+        if (isCurrent()) r.pub(imageUploadError$, file?.name ?? 'image');
+      } finally {
+        if (r.getValue(pendingImageDialog$) === dialogState) {
+          r.pub(pendingImageDialog$, null);
+        }
       }
     },
   );
@@ -289,7 +306,12 @@ export const imageDialogState$ = Cell<
       editor.registerCommand<DragEvent>(
         DROP_COMMAND,
         (event) => {
-          return onDrop(event, editor, r.getValue(imageUploadHandler$));
+          return onDrop(
+            event,
+            editor,
+            r.getValue(imageUploadHandler$),
+            (name) => r.pub(imageUploadError$, name),
+          );
         },
         COMMAND_PRIORITY_HIGH,
       ),
@@ -325,15 +347,19 @@ export const imageDialogState$ = Cell<
           Promise.all(files.map((file) => upload(file)))
             .then((urls) => {
               urls.forEach((url) => {
+                if (!url) return;
                 editor.dispatchCommand(INSERT_IMAGE_COMMAND, {
                   src: url,
                   altText: '',
                 });
               });
             })
-            .catch((e: unknown) => {
-              throw e;
-            });
+            .catch(() =>
+              r.pub(
+                imageUploadError$,
+                files.map((file) => file.name).join(', '),
+              ),
+            );
           return true;
         },
         COMMAND_PRIORITY_CRITICAL,
@@ -348,7 +374,10 @@ export const imageDialogState$ = Cell<
  */
 export const openNewImageDialog$ = Action((r) => {
   r.link(
-    r.pipe(openNewImageDialog$, mapTo({ type: 'new' })),
+    r.pipe(
+      openNewImageDialog$,
+      map(() => ({ type: 'new' as const })),
+    ),
     imageDialogState$,
   );
 });
@@ -521,6 +550,7 @@ function onDrop(
   event: DragEvent,
   editor: LexicalEditor,
   imageUploadHandler: ImageUploadHandler,
+  onError: (name: string) => void,
 ): boolean {
   let cbPayload = Array.from(event.dataTransfer?.items ?? []);
   cbPayload = cbPayload.filter((i) => i.type.includes('image')); // Strip out the non-image bits
@@ -528,6 +558,7 @@ function onDrop(
   if (cbPayload.length > 0) {
     if (imageUploadHandler !== null) {
       event.preventDefault();
+      const names: string[] = [];
       Promise.all(
         cbPayload.map((image) => {
           if (image.kind === 'string') {
@@ -536,21 +567,21 @@ function onDrop(
             });
           }
           const file = image.getAsFile();
-          return file ? imageUploadHandler(file) : null;
+          if (!file) return null;
+          names.push(file.name);
+          return imageUploadHandler(file);
         }),
       )
         .then((urls) => {
           urls.forEach((url) => {
-            if (url === null) return;
+            if (!url) return;
             editor.dispatchCommand(INSERT_IMAGE_COMMAND, {
               src: url,
               altText: '',
             });
           });
         })
-        .catch((e: unknown) => {
-          throw e;
-        });
+        .catch(() => onError(names.join(', ')));
 
       return true;
     }

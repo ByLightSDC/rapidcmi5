@@ -12,6 +12,10 @@ import {
 } from 'react';
 
 import { useSelector } from 'react-redux';
+import {
+  getRepoPath,
+  statIfExists,
+} from '../design-tools/course-builder/GitViewer/utils/fileSystem';
 import { getFsInstance } from '../design-tools/course-builder/GitViewer/utils/gitFsInstance';
 import { join } from 'path-browserify';
 import { currentRepoAccessObjectSel } from '../redux/repoManagerReducer';
@@ -19,6 +23,21 @@ import { currentAuPath, currentSlideNum } from '../redux/courseBuilderReducer';
 import { useGitOperations } from '../design-tools/course-builder/GitViewer/session/useGitOperations';
 
 export type AssetType = 'image' | 'video' | 'audio' | 'file';
+
+export async function findAvailableAssetName(
+  fileName: string,
+  exists: (name: string) => Promise<boolean>,
+): Promise<string> {
+  const dot = fileName.lastIndexOf('.');
+  const base = dot > 0 ? fileName.slice(0, dot) : fileName;
+  const extension = dot > 0 ? fileName.slice(dot) : '';
+  let candidate = fileName;
+  let suffix = 1;
+  while (await exists(candidate)) {
+    candidate = `${base}-${suffix++}${extension}`;
+  }
+  return candidate;
+}
 
 export const ASSET_DIRS: Record<AssetType, string> = {
   image: 'Assets/Images',
@@ -70,6 +89,7 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
   const { stageFile } = useGitOperations(gitFs, currentRepoAccessObject);
 
   const imageCache = useRef<Map<string, string>>(new Map());
+  const pendingUpload = useRef(Promise.resolve());
 
   /**
    * Asserts that the current AU path and repo are available, and returns them
@@ -124,10 +144,29 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
       const { auPath, repo } = getRequiredContext();
 
       const dir = ASSET_DIRS[type];
-      const relativePath = join(auPath, dir, fileName);
-      await gitFs.createFile(repo, relativePath, data);
-      await stageFile(relativePath);
-      return `./${dir}/${fileName}`;
+      // Serialize uploads so files pasted together cannot claim the same name.
+      const upload = pendingUpload.current.then(async () => {
+        const directory = join(getRepoPath(repo), auPath, dir);
+        const name = await findAvailableAssetName(
+          fileName,
+          async (candidate) => {
+            const entry = await statIfExists(
+              gitFs.fs,
+              join(directory, candidate),
+            );
+            return entry !== null;
+          },
+        );
+        const relativePath = join(auPath, dir, name);
+        await gitFs.createFile(repo, relativePath, data);
+        await stageFile(relativePath);
+        return `./${dir}/${name}`;
+      });
+      pendingUpload.current = upload.then(
+        () => undefined,
+        () => undefined,
+      );
+      return upload;
     },
     [getRequiredContext, gitFs, stageFile],
   );

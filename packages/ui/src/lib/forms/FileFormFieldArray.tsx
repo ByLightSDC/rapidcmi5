@@ -23,7 +23,7 @@ type tFormFieldArrayProps = {
   formMethods: UseFormReturn;
   formState: FormStateType;
   testId?: string;
-  uploadHandler?: (image: File) => void;
+  uploadHandler?: (file: File) => Promise<string>;
 };
 
 /**
@@ -88,15 +88,23 @@ export function FileFormFieldArray({
         <Grid size={12}>
           <FileUpload
             fileTypes={'*'}
-            onFileSelected={(file, selected) => {
-              append({
-                name: file.name,
-                path: file.name,
-                type: file.type,
-              });
+            onFileSelected={async (file) => {
+              let path = file.name;
               if (uploadHandler) {
-                uploadHandler(file);
+                try {
+                  const savedPath = await uploadHandler(file);
+                  const savedName = savedPath && savedPath.split('/').pop();
+                  if (!savedName) return;
+                  path = savedName;
+                } catch {
+                  displayToaster({
+                    severity: 'error',
+                    message: `Failed to upload ${file.name}. Please try again.`,
+                  });
+                  return;
+                }
               }
+              append({ name: file.name, path, type: file.type });
             }}
             testId={testId}
           />

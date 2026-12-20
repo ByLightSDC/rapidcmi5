@@ -43,12 +43,16 @@ afterEach(() => {
 const mockSaveImage = jest.fn<void, [SaveImageParameters]>();
 jest.mock('./index', () => ({ saveImage$: 'saveImage' }));
 jest.mock('@mdxeditor/gurx', () => ({
-  useCellValues: () => [mockState],
+  // The second value is the dialog that is still uploading, which is none.
+  useCellValues: () => [mockState, null],
   usePublisher: (publisher: string) =>
     publisher === 'saveImage' ? mockSaveImage : undefined,
 }));
 const mockGetAllAssets = jest.fn<Promise<string[]>, []>();
 const mockGetLocalFileBlobUrl = jest.fn<Promise<string | null>, [string]>();
+jest.mock('../../data-hooks/useUploadFile', () => ({
+  useMediaUploadError: jest.fn(),
+}));
 jest.mock('../../../../contexts/LessonAssetsContext', () => ({
   useLessonAssets: () => ({
     getAllAssets: mockGetAllAssets,

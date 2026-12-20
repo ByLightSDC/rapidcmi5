@@ -1,5 +1,5 @@
 import { Box, Paper, Stack, styled, Typography } from '@mui/material';
-import { useCallback, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Grid from '@mui/material/Grid2';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import { useImageDialog } from '../image/useImageDialog';
@@ -9,6 +9,7 @@ import {
   ModalDialog,
   QUOTE_PRESETS,
   QuotePreset,
+  useToaster,
 } from '@rapid-cmi5/ui';
 import { imageUploadHandler$ } from '../image/methods';
 
@@ -33,7 +34,7 @@ export const QuotesSettings = ({
   currentAvatar?: string;
   currentPreset?: QuotePreset;
   handleCancel: () => void;
-  handleSubmit: (preset: QuotePreset, src: string) => void;
+  handleSubmit: (preset: QuotePreset, src: string) => void | Promise<void>;
 }) => {
   const [selectedPreset, setSelectedPreset] = useState<QuotePreset>(
     currentPreset || QUOTE_PRESETS[0],
@@ -45,21 +46,48 @@ export const QuotesSettings = ({
   });
   const imageUploadHandler = useCellValue(imageUploadHandler$);
 
-  const [isUploading, setIsUploading] = useState(false);
+  const displayToaster = useToaster();
+  const [phase, setPhase] = useState<'uploading' | 'saving' | null>(null);
 
-  // Upload Image
-  const handleApply = useCallback(async () => {
-    let resolvedSrc = src;
-    if (selectedFiles && selectedFiles.length > 0 && imageUploadHandler) {
-      setIsUploading(true);
-      try {
-        resolvedSrc = await imageUploadHandler(selectedFiles[0]);
-      } finally {
-        setIsUploading(false);
+  const pending = useRef<symbol | null>(null);
+
+  useEffect(() => {
+    setPhase(null);
+    return () => {
+      pending.current = null;
+    };
+  }, [currentAvatar, currentPreset?.id]);
+
+  const handleApply = async () => {
+    if (pending.current) return;
+    const request = Symbol();
+    pending.current = request;
+    const file = selectedFiles?.[0];
+    let uploading = Boolean(file);
+    if (file) setPhase('uploading');
+    try {
+      const resolvedSrc = file ? await imageUploadHandler?.(file) : src;
+      if (pending.current !== request || (file && !resolvedSrc)) return;
+      uploading = false;
+      setPhase('saving');
+      await handleSubmit(selectedPreset, resolvedSrc ?? '');
+    } catch {
+      if (pending.current === request) {
+        displayToaster({
+          severity: 'error',
+          message:
+            uploading && file
+              ? `Failed to upload ${file.name}. Please try again.`
+              : 'Failed to save quotes. Please try again.',
+        });
+      }
+    } finally {
+      if (pending.current === request) {
+        pending.current = null;
+        setPhase(null);
       }
     }
-    handleSubmit(selectedPreset, resolvedSrc);
-  }, [selectedPreset, src, selectedFiles, imageUploadHandler, handleSubmit]);
+  };
 
   // Upload Image Input
   const VisuallyHiddenInput = useMemo(() => {
@@ -80,17 +108,26 @@ export const QuotesSettings = ({
     <ModalDialog
       maxWidth="sm"
       title="Quotes"
-      buttons={['Cancel', isUploading ? 'Uploading...' : 'Apply']}
-      disableSubmit={isUploading}
+      buttons={[
+        'Cancel',
+        phase === 'uploading'
+          ? 'Uploading...'
+          : phase === 'saving'
+            ? 'Saving...'
+            : 'Apply',
+      ]}
+      disableSubmit={phase !== null}
+      disableButtons={phase === 'saving'}
       dialogProps={{
         open: true,
       }}
       handleAction={(index: number) => {
         if (index === 0) {
+          pending.current = null;
           handleCancel();
-        } else {
-          handleApply();
+          return;
         }
+        return handleApply();
       }}
     >
       <Paper variant="outlined" sx={{ p: 2 }}>
