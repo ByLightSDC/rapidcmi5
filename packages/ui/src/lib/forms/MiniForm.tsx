@@ -3,9 +3,11 @@ import { yupResolver } from '@hookform/resolvers/yup';
 import Grid from '@mui/material/Grid2';
 import { Alert, Box, Button, Stack, SxProps } from '@mui/material';
 import {
+  FocusEvent,
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -23,6 +25,7 @@ import {
 import { FormStateType } from '../types/form';
 import { FormControlUIContext } from './FormControlUIContext';
 import Form from './Form';
+import { registerAutoSave } from './autoSave';
 import { FormCrudType } from '../redux/utils/types';
 import { useToaster } from '../utility/useToaster';
 import { ButtonLoadingUi } from '../utility/buttons';
@@ -170,20 +173,121 @@ export function MiniForm({
     isValid: formState.isValid,
   });
 
-  /**
-   * Save form values
-   */
+  const allFormValues = useWatch({ control });
+  const latestAction = useRef(doAction);
+  useLayoutEffect(() => {
+    latestAction.current = doAction;
+  }, [doAction]);
+
+  const reportSubmitError = useCallback(
+    (error: unknown) => {
+      const serverMessage =
+        error instanceof AxiosError && error.response?.data?.message;
+      const message =
+        error && typeof error === 'object' && 'message' in error
+          ? error.message
+          : undefined;
+      let errorMessage =
+        (typeof serverMessage === 'string' && serverMessage) ||
+        (typeof message === 'string' && message) ||
+        failToasterMessage;
+      if (!errorMessage) {
+        try {
+          errorMessage = JSON.stringify(error) || 'Save failed';
+        } catch {
+          errorMessage = 'Save failed';
+        }
+      }
+
+      setSubmitError(errorMessage);
+      if (failToasterMessage) {
+        displayToaster({ message: errorMessage, severity: 'error' });
+      }
+    },
+    [displayToaster, failToasterMessage],
+  );
+
+  const inFlight = useRef(new Set<Promise<void>>());
+  const currentSave = useRef<Promise<void>>();
   const autoSave = useCallback(() => {
-    if (doAction) {
-      doAction(getValues());
-      // Reset with the form's actual current values (not the snapshot we passed
-      // to doAction, which callers may mutate). keepValues keeps inputs as-is;
-      // updating defaultValues to match clears isDirty so the autosave effect
-      // doesn't re-fire when doAction's identity churns upstream.
-      reset(getValues(), { keepValues: true });
-      setIsSubmitting(false);
+    const action = latestAction.current;
+    if (!action) return;
+
+    const markSaved = () => {
+      // Callers may mutate the snapshot, so reset from the current inputs.
+      reset(getValues(), { keepValues: true, keepErrors: true });
+    };
+    setSubmitError('');
+    let save: Promise<void> | void;
+    try {
+      save = action(getValues());
+    } catch (error) {
+      // A flush must observe a thrown error just like a rejected save.
+      save = Promise.reject(error);
     }
-  }, [getValues, doAction, reset]);
+    setIsSubmitting(false);
+    if (!save) {
+      markSaved();
+      return;
+    }
+
+    currentSave.current = save;
+    inFlight.current.add(save);
+    const finish = (applyResult: () => void) => {
+      inFlight.current.delete(save);
+      if (currentSave.current !== save) return;
+      currentSave.current = undefined;
+      applyResult();
+    };
+    save.then(
+      () => finish(markSaved),
+      (error: unknown) => finish(() => reportSubmitError(error)),
+    );
+  }, [getValues, reset, reportSubmitError]);
+
+  /**
+   * Cancels the scheduled auto save
+   * @returns {boolean} Whether an auto save was pending
+   */
+  const cancelPendingAutoSave = useCallback(() => {
+    if (debouncer.current === undefined) {
+      return false;
+    }
+    clearTimeout(debouncer.current);
+    debouncer.current = undefined;
+    return true;
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!shouldAutoSave) return;
+    const unregister = registerAutoSave({
+      flush: async () => {
+        if (cancelPendingAutoSave()) autoSave();
+        // A blur just before the editor's click may have started the save.
+        await Promise.all(inFlight.current);
+      },
+      cancel: cancelPendingAutoSave,
+    });
+    return () => {
+      // Only the editor knows whether the original target still exists.
+      currentSave.current = undefined;
+      cancelPendingAutoSave();
+      unregister();
+    };
+  }, [shouldAutoSave, autoSave, cancelPendingAutoSave]);
+
+  /**
+   * Saves a pending edit at once when focus leaves the form, so that the click
+   * that moved the focus already sees the saved data
+   */
+  const handleBlur = (event: FocusEvent<HTMLElement>) => {
+    if (
+      !event.currentTarget.contains(event.relatedTarget) &&
+      cancelPendingAutoSave()
+    ) {
+      autoSave();
+    }
+  };
 
   const hasSubmittedSuccessfully = useRef(false);
 
@@ -219,27 +323,8 @@ export function MiniForm({
           reset(data, { keepValues: true });
 
           setIsSubmitting(false);
-        } catch (error: any) {
-          let errorMessage = '';
-
-          if (error instanceof AxiosError && error.response?.data?.message) {
-            errorMessage = error.response.data.message;
-          } else if (error.message) {
-            errorMessage = error.message;
-          } else if (failToasterMessage) {
-            errorMessage = failToasterMessage;
-          } else {
-            errorMessage = JSON.stringify(error);
-          }
-
-          setSubmitError(errorMessage);
-
-          if (failToasterMessage) {
-            displayToaster({
-              message: errorMessage,
-              severity: 'error',
-            });
-          }
+        } catch (error) {
+          reportSubmitError(error);
 
           if (onResponse) {
             onResponse(false, data, '');
@@ -253,7 +338,7 @@ export function MiniForm({
       crudType,
       displayToaster,
       doAction,
-      failToasterMessage,
+      reportSubmitError,
       onClose,
       onResponse,
       successToasterMessage,
@@ -264,17 +349,6 @@ export function MiniForm({
   const onSubmitInvalid = async (data: any) => {
     // placeholder
   };
-
-  /**
-   * Clean up timers
-   */
-  useEffect(() => {
-    return () => {
-      if (debouncer.current !== undefined) {
-        clearTimeout(debouncer.current);
-      }
-    };
-  }, []);
 
   /**
    * Use Effect stores the form methods in context when form mounts
@@ -314,29 +388,33 @@ export function MiniForm({
 
   // REMOVED: The problematic useEffect that was resetting on isSubmitSuccessful
 
-  // Watch all form values, but only trigger re-render in this component
-  const allFormValues = useWatch({ control });
   /**
    * UE to handle auto save when ANY change is made in the form
    */
-  useEffect(() => {
-    if (shouldAutoSave) {
-      if (isDirty) {
-        if (autoSaveDebounceTime > 0) {
-          if (debouncer.current !== undefined) {
-            clearTimeout(debouncer.current);
-          }
-          debouncer.current = setTimeout(() => {
-            setIsSubmitting(true);
-            autoSave();
-          }, autoSaveDebounceTime);
-        } else {
-          setIsSubmitting(true);
-          autoSave();
-        }
-      }
+  useLayoutEffect(() => {
+    if (!shouldAutoSave) return;
+    // A previous save cannot confirm or reject the newly edited values.
+    currentSave.current = undefined;
+    cancelPendingAutoSave();
+    if (!isDirty) return;
+    if (autoSaveDebounceTime > 0) {
+      debouncer.current = setTimeout(() => {
+        debouncer.current = undefined;
+        setIsSubmitting(true);
+        autoSave();
+      }, autoSaveDebounceTime);
+    } else {
+      setIsSubmitting(true);
+      autoSave();
     }
-  }, [isDirty, allFormValues, shouldAutoSave, autoSaveDebounceTime, autoSave]);
+  }, [
+    isDirty,
+    allFormValues,
+    shouldAutoSave,
+    autoSaveDebounceTime,
+    autoSave,
+    cancelPendingAutoSave,
+  ]);
 
   return (
     <>
@@ -350,6 +428,7 @@ export function MiniForm({
           ...outerSx,
         }}
         {...outerStyle}
+        onBlur={handleBlur}
       >
         {isLoaded && (
           <Form
