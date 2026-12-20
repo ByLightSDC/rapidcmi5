@@ -1,0 +1,33 @@
+name: PR title
+
+# A squash merge takes its commit subject from the pull request title when the
+# pull request has more than one commit. This check keeps those subjects in the
+# Conventional Commits form that the rest of the history uses.
+
+on:
+  pull_request:
+    branches: [main, 'release/**']
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  title:
+    name: Conventional title
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the pull request title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9][a-z0-9-]*\))?!?: [^ ].*$'
+          if [[ ! "$TITLE" =~ $pattern ]]; then
+            echo "::error::The title must look like 'type(scope): description', for example 'fix(editor): keep table cell text on save'."
+            echo "Allowed types: build, chore, ci, docs, feat, fix, perf, refactor, revert, style, test."
+            exit 1
+          fi
+          # GitHub appends the pull request number, so the subject stays within 72 characters.
+          if (( ${#TITLE} > 64 )); then
+            echo "::error::The title has ${#TITLE} characters. Keep it to 64 so the squash subject fits in 72."
+            exit 1
+          fi
