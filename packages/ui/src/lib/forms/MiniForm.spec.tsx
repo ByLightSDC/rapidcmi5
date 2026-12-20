@@ -10,16 +10,27 @@ import { MiniForm } from './MiniForm';
 import { cancelPendingAutoSaves, flushPendingAutoSaves } from './autoSave';
 
 const dataCache = { title: 'Old title', passingScore: 80 };
-const validationSchema = yup.object().shape({});
+const validationSchema = yup.object().shape({
+  passingScore: yup
+    .number()
+    .required('Score required')
+    .integer('Whole numbers only')
+    .min(0, 'Below minimum')
+    .max(100, 'Above maximum'),
+});
 
-const renderForm = (doAction: jest.Mock, shouldAutoSave = true) =>
+const renderForm = (
+  doAction: jest.Mock,
+  shouldAutoSave = true,
+  data = dataCache,
+) =>
   render(
     <ThemeProvider theme={lightTheme}>
       <FormControlUIProvider>
         <MiniForm
-          dataCache={dataCache}
+          dataCache={data}
           doAction={doAction}
-          getFormFields={(formMethods) => (
+          getFormFields={(formMethods, { errors }) => (
             <>
               <FormControlTextField
                 control={formMethods.control}
@@ -30,6 +41,9 @@ const renderForm = (doAction: jest.Mock, shouldAutoSave = true) =>
                 {...formMethods}
                 name="passingScore"
                 label="Passing %"
+                required
+                error={Boolean(errors.passingScore)}
+                helperText={errors.passingScore?.message}
               />
             </>
           )}
@@ -110,7 +124,9 @@ describe('MiniForm autosave', () => {
     await settle();
 
     await act(flushPendingAutoSaves);
-    expect(doAction).toHaveBeenCalledWith(expect.objectContaining({ title: '0' }));
+    expect(doAction).toHaveBeenCalledWith(
+      expect.objectContaining({ title: '0' }),
+    );
     expect(other).toHaveBeenCalledWith(expect.objectContaining({ title: '1' }));
     await advance(1000);
     expect(doAction).toHaveBeenCalledTimes(1);
@@ -217,5 +233,74 @@ describe('MiniForm autosave', () => {
       title: 'Old title',
       passingScore: 65,
     });
+  });
+
+  it('holds the draft until a valid score exists if the loaded score is invalid', async () => {
+    renderForm(doAction, true, { ...dataCache, passingScore: 101 });
+    await settle();
+    await change('title', 'New title');
+    await advance(500);
+    expect(doAction).not.toHaveBeenCalled();
+
+    await change('passingScore', '70');
+    await act(flushPendingAutoSaves);
+    expect(doAction).toHaveBeenCalledWith({
+      title: 'New title',
+      passingScore: 70,
+    });
+  });
+
+  it.each([
+    ['101', 'Above maximum'],
+    ['-1', 'Below minimum'],
+    ['', 'Score required'],
+    ['3.5', 'Whole numbers only'],
+  ])(
+    'saves the title but keeps the last valid score for "%s"',
+    async (value, error) => {
+      renderForm(doAction);
+      await settle();
+      await change('passingScore', value);
+      await change('title', 'New title');
+      await advance(500);
+
+      expect(doAction).toHaveBeenCalledWith({
+        title: 'New title',
+        passingScore: 80,
+      });
+      expect(
+        (screen.getByTestId('field-passingScore') as HTMLInputElement).value,
+      ).toBe(value);
+      expect(screen.getByText(error)).toBeTruthy();
+      await advance(500);
+      expect(doAction).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('remembers a valid score entered before the debounce and after a flush', async () => {
+    renderForm(doAction);
+    await settle();
+    await change('passingScore', '0');
+    await change('passingScore', '101');
+    await act(flushPendingAutoSaves);
+    expect(doAction).toHaveBeenLastCalledWith({
+      ...dataCache,
+      passingScore: 0,
+    });
+
+    await change('title', 'New title');
+    act(() => screen.getByText('Outside').focus());
+    expect(doAction).toHaveBeenLastCalledWith({
+      title: 'New title',
+      passingScore: 0,
+    });
+
+    await change('passingScore', '100');
+    await advance(500);
+    expect(doAction).toHaveBeenLastCalledWith({
+      title: 'New title',
+      passingScore: 100,
+    });
+    expect(screen.queryByText('Above maximum')).toBeNull();
   });
 });
