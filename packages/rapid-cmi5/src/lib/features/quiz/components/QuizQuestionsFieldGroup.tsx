@@ -27,6 +27,7 @@ import {
   ButtonInfoField,
   debugLogError,
 } from '@rapid-cmi5/ui';
+import { isMissingCorrectOption } from './quizQuestionRules';
 
 /**
  * @interface fieldGroupProps
@@ -72,6 +73,10 @@ export function QuizQuestionsFieldGroup(props: fieldGroupProps) {
     control,
     name: `${indexedArrayField}.typeAttributes.options`,
   }) as QuizOption[] | undefined;
+  const watchGrading = useWatch({
+    control,
+    name: `${indexedArrayField}.typeAttributes.grading`,
+  }) as string | undefined;
   const watchMatching = useWatch({
     control,
     name: `${indexedArrayField}.typeAttributes.matching`,
@@ -85,8 +90,8 @@ export function QuizQuestionsFieldGroup(props: fieldGroupProps) {
     ) {
       if (!Array.isArray(watchOptions)) return false;
       if (watchOptions.length <= 0) return false;
-      const allOptionsSet = watchOptions.every((o) => o.text?.trim());
-      const atLeastOneCorrect = watchOptions.some((o) => o.correct);
+      const allOptionsSet = watchOptions.every((o) => o?.text?.trim());
+      const atLeastOneCorrect = watchOptions.some((o) => o?.correct);
 
       return allOptionsSet && atLeastOneCorrect;
     }
@@ -125,12 +130,15 @@ export function QuizQuestionsFieldGroup(props: fieldGroupProps) {
   useEffect(() => {
     // Answer field is required as specific selection for true/false question
     if (watchQuestionType === QuestionResponse.TrueFalse) {
-      const answer = getValues(`${indexedArrayField}.typeAttributes.correctAnswer`);
-      if (answer === 'True' || answer === 'False') return;
-      setValue(`${indexedArrayField}.typeAttributes.correctAnswer`, 'True');
-      trigger(`${indexedArrayField}.typeAttributes.correctAnswer`).catch(
-        (err) => debugLogError(err),
-      );
+      const answerField = `${indexedArrayField}.typeAttributes.correctAnswer`;
+      const answer = getValues(answerField);
+      if (answer !== 'True' && answer !== 'False') {
+        // Imported questions may store the answer in lower case, which the
+        // player accepts, so a stored false must not become true.
+        const isFalse = String(answer).trim().toLowerCase() === 'false';
+        setValue(answerField, isFalse ? 'False' : 'True');
+      }
+      trigger(answerField).catch((err) => debugLogError(err));
     } else if (watchQuestionType === QuestionResponse.Matching) {
       const question = getValues(`${indexedArrayField}.question`);
       // default the question for matching
@@ -142,6 +150,19 @@ export function QuizQuestionsFieldGroup(props: fieldGroupProps) {
       }
     }
   }, [getValues, indexedArrayField, setValue, trigger, watchQuestionType]);
+
+  const isCorrectOptionMissing = isMissingCorrectOption(
+    watchQuestionType,
+    watchGrading,
+    watchOptions,
+  );
+  // A change to one field only validates that field, so the error on the whole
+  // option list is refreshed here.
+  useEffect(() => {
+    trigger(`${indexedArrayField}.typeAttributes.options`).catch((err) =>
+      debugLogError(err),
+    );
+  }, [isCorrectOptionMissing, indexedArrayField, trigger]);
 
   return (
     <Grid
