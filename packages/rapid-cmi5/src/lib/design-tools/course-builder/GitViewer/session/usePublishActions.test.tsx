@@ -34,17 +34,15 @@ blocks:
 const cmi5Build = jest.fn();
 
 const exportCourse = () => {
-  const fs = {
-    isElectron: true,
-    getFolderStructure: jest.fn().mockResolvedValue([
-      {
-        id: 'course/RC5.yaml',
-        name: 'RC5.yaml',
-        isBranch: false,
-        content: courseYaml,
-      },
-    ]),
-  } as unknown as GitFS;
+  const fs = new GitFS(true);
+  jest.spyOn(fs, 'getFolderStructure').mockResolvedValue([
+    {
+      id: 'course/RC5.yaml',
+      name: 'RC5.yaml',
+      isBranch: false,
+      content: courseYaml,
+    },
+  ]);
   const { result } = renderHook(() => usePublishActions(fs, repo));
   return result.current.handleDownloadCmi5Zip({ zipName: 'package' });
 };
