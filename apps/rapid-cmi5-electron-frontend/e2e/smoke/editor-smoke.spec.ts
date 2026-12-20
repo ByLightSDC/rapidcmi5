@@ -145,19 +145,35 @@ test('author edits a slide, sees it in Git, renames the course and reloads', asy
   });
 });
 
-test('author adds a slide, edits and saves it, and nothing is left unsaved', async ({
+test('author adds a slide, edits and saves it, and finds it after a reload', async ({
   page,
 }) => {
-  test.fail(
-    true,
-    'Saving a newly added slide right after editing it leaves the editor marked unsaved with nothing to save.',
-  );
-
   await page.getByRole('button', { name: 'Add Slide', exact: true }).click();
   await expect(slideItem(page, 'Slide 2')).toBeVisible();
   await replaceSlideMarkdown(page, `# Smoke slide\n\n${marker}\n`);
   await expect(slideEditor(page)).toContainText(marker);
 
   await saveWithoutCommit(page, /sandbox\/intro\/slide-2\.md, Operation: Add/);
+
+  await page.reload();
+  await launchSandbox(page);
+  await slideItem(page, 'Slide 2').click();
+  await expect(
+    slideEditor(page).getByRole('heading', { name: 'Smoke slide' }),
+  ).toBeVisible();
+  await expect(slideEditor(page)).toContainText(marker);
+});
+
+// The steps before the last assertion are the same as in the test above, which
+// must pass, so only the final check is expected to fail here.
+test('saving right after an edit leaves nothing unsaved', async ({ page }) => {
+  test.fail(
+    true,
+    "A slide edit saved within about one second of the last keystroke leaves Save Files enabled, because the save does not cancel the editor's pending change timer.",
+  );
+
+  await page.getByRole('button', { name: 'Add Slide', exact: true }).click();
+  await replaceSlideMarkdown(page, `# Smoke slide\n\n${marker}\n`);
+  await saveWithoutCommit(page, /slide-2\.md, Operation: Add/);
   await expect(saveButton(page)).toBeDisabled();
 });
