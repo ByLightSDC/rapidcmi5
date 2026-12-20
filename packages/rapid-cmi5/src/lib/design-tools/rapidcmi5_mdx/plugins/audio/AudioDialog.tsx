@@ -144,6 +144,7 @@ export const AudioDialog: React.FC = () => {
 
   // fill in the list of file options
   useEffect(() => {
+    let cancelled = false;
     const path = audioFilePath;
 
     async function fetchData() {
@@ -157,21 +158,25 @@ export const AudioDialog: React.FC = () => {
         // ensure unique
         const audioFiles = [...new Set(files)];
 
-        setFileOptions(audioFiles);
+        if (!cancelled) setFileOptions(audioFiles);
       } catch (error) {
         // Directory doesn't exist yet - this is okay, it will be created when first audio is uploaded
         console.debug('Audio directory does not exist yet:', path);
-        setFileOptions([]);
+        if (!cancelled) setFileOptions([]);
       }
     }
 
     fetchData().catch((err) => {
       debugLogError(`Could not fetch audio data ${err}`);
     });
-  }, [audioFilePath, src, state.type]);
+    return () => {
+      cancelled = true;
+    };
+  }, [audioFilePath, src, state, getAllAssets]);
 
   // fetch available caption files (.vtt or .txt) from the audio directory
   useEffect(() => {
+    let cancelled = false;
     async function fetchCaptionFiles() {
       try {
         const files = await getAllAssets('audio');
@@ -189,14 +194,17 @@ export const AudioDialog: React.FC = () => {
           ),
         ];
 
-        setCaptionFileOptions(captionOptions);
+        if (!cancelled) setCaptionFileOptions(captionOptions);
       } catch {
-        setCaptionFileOptions([]);
+        if (!cancelled) setCaptionFileOptions([]);
       }
     }
 
     void fetchCaptionFiles();
-  }, [audioFilePath, state.type]);
+    return () => {
+      cancelled = true;
+    };
+  }, [audioFilePath, state, getAllAssets]);
 
   // handle file selection
   const handleFileSelected = (e: ChangeEvent<HTMLInputElement>) => {

@@ -115,29 +115,28 @@ function LazyImage({
       return;
     }
 
-    let loadAttemptCtr = 0;
-    const MAX_LOAD_ATTEMPTS = 2;
-
-    // Note: When a user uploads a new image, the LazyImage can be displayed
-    // before the upload exists locally. Thus, it is necessary to do another
-    // attempt in loading the local image.
-    const loadImage = async () => {
-      const blobUrl = await getLocalFileBlobUrl(src);
-      if (!blobUrl && loadAttemptCtr < MAX_LOAD_ATTEMPTS) {
-        setTimeout(async () => {
-          // console.log('load image attempt', loadAttemptCtr);
-          loadAttemptCtr++;
-          await loadImage();
-        }, 100);
-      } else {
-        setUrl(blobUrl ? blobUrl : '');
+    let cancelled = false;
+    let retry: ReturnType<typeof setTimeout>;
+    const loadImage = async (attempt = 0) => {
+      try {
+        const blobUrl = await getLocalFileBlobUrl(src);
+        if (cancelled) return;
+        if (!blobUrl && attempt < 2) {
+          retry = setTimeout(() => void loadImage(attempt + 1), 100);
+        } else {
+          setUrl(blobUrl ?? '');
+        }
+      } catch (err) {
+        debugLogError(`Could not load image ${err}`);
       }
     };
 
-    loadImage().catch((err) => {
-      debugLogError(`Could not load image ${err}`);
-    });
-  }, [src]);
+    void loadImage();
+    return () => {
+      cancelled = true;
+      clearTimeout(retry);
+    };
+  }, [src, getLocalFileBlobUrl]);
 
   // Build dimension styles that work correctly with the CSS max-width: 100% rule.
   // - width only: cap at that pixel value, height auto (natural AR preserved)
@@ -293,7 +292,7 @@ export function ImageEditor({
         }
       }
     });
-  }, [isPlayback]);
+  }, [editor, isPlayback, nodeKey]);
 
   const onDelete = React.useCallback(
     (payload: KeyboardEvent) => {
@@ -429,7 +428,7 @@ export function ImageEditor({
    * @param yPos Y position relative to image top left corner
    * @returns
    */
-  const insertImageLabel = (xPos: string, yPos: string) => {
+  const insertImageLabel = useCallback((xPos: string, yPos: string) => {
     if (!editor) return;
 
     editor.update(() => {
@@ -470,7 +469,7 @@ export function ImageEditor({
       //turn off dropping flag
       isLabelDropping$.value = false;
     });
-  };
+  }, [editor, generateId, id, nodeKey, syntaxExtensions]);
 
   /**
    * Insert Image Text Directive
@@ -478,7 +477,7 @@ export function ImageEditor({
    * @param yPos Y position relative to image top left corner
    * @returns
    */
-  const insertImageText = (xPos: string, yPos: string) => {
+  const insertImageText = useCallback((xPos: string, yPos: string) => {
     if (!editor) return;
 
     editor.update(() => {
@@ -518,7 +517,7 @@ export function ImageEditor({
       //turn off dropping flag
       isTextDropping$.value = false;
     });
-  };
+  }, [editor, generateId, id, nodeKey, syntaxExtensions]);
 
   useEffect(() => {
     if (imagePreviewHandler) {
@@ -635,6 +634,8 @@ export function ImageEditor({
   }, [
     clearSelection,
     editor,
+    insertImageLabel,
+    insertImageText,
     isResizing,
     isSelected,
     nodeKey,

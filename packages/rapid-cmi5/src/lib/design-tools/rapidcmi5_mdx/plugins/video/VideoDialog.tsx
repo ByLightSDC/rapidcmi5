@@ -192,6 +192,7 @@ export const VideoDialog: React.FC = () => {
 
   // fill in the list of file options
   useEffect(() => {
+    let cancelled = false;
     async function fetchData() {
       try {
         const files = await getAllAssets('video');
@@ -202,20 +203,24 @@ export const VideoDialog: React.FC = () => {
 
         // ensure unique
         const videoFiles = [...new Set(files)];
-        setFileOptions(videoFiles);
+        if (!cancelled) setFileOptions(videoFiles);
       } catch (error) {
         // Directory doesn't exist yet - this is okay, it will be created when first video is uploaded
-        setFileOptions([]);
+        if (!cancelled) setFileOptions([]);
       }
     }
 
     fetchData().catch((err) => {
       debugLogError(`Could not fetch video data ${err}`);
     });
-  }, [src, state.type]);
+    return () => {
+      cancelled = true;
+    };
+  }, [src, state, getAllAssets]);
 
   // fetch available .vtt caption files from the same video directory
   useEffect(() => {
+    let cancelled = false;
     async function fetchCaptionFiles() {
       try {
         const files = await getAllAssets('video');
@@ -229,16 +234,19 @@ export const VideoDialog: React.FC = () => {
           ...new Set(files.filter((name) => name.endsWith('.vtt'))),
         ];
 
-        setCaptionFileOptions(vttFiles);
+        if (!cancelled) setCaptionFileOptions(vttFiles);
       } catch {
-        setCaptionFileOptions([]);
+        if (!cancelled) setCaptionFileOptions([]);
       }
     }
 
     fetchCaptionFiles().catch((err) => {
       debugLogError(`Could not fetch video caption data ${err}`);
     });
-  }, [videoFilePath, state.type]);
+    return () => {
+      cancelled = true;
+    };
+  }, [videoFilePath, state, getAllAssets]);
 
   // handle file selection
   const handleFileSelected = (e: ChangeEvent<HTMLInputElement>) => {

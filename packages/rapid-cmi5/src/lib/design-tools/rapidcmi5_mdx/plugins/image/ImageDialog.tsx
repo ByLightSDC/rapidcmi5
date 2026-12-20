@@ -195,6 +195,7 @@ export const ImageDialog: React.FC = () => {
 
   // fill in the list of file options
   useEffect(() => {
+    let cancelled = false;
     async function fetchData() {
       try {
         const files = await getAllAssets('image');
@@ -204,18 +205,21 @@ export const ImageDialog: React.FC = () => {
         }
         // ensure unique
         const imageFiles = [...new Set(files)];
-        setFileOptions(imageFiles);
+        if (!cancelled) setFileOptions(imageFiles);
       } catch (error) {
         // Directory doesn't exist yet - this is okay, it will be created when first image is uploaded
         console.debug('Image directory does not exist yet or fs is not ready');
-        setFileOptions([]);
+        if (!cancelled) setFileOptions([]);
       }
     }
 
     fetchData().catch((err) => {
       debugLogError(`"Could not fetch images ${err}`);
     });
-  }, [src, state.type]);
+    return () => {
+      cancelled = true;
+    };
+  }, [src, state, getAllAssets]);
 
   // handle file selection
   const handleFileSelected = (e: ChangeEvent<HTMLInputElement>) => {
