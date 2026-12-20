@@ -22,6 +22,7 @@ import {
   CreateCommitType,
   CreateCourseType,
   CreateLocalRepoType,
+  DownloadCmi5Outcome,
   DownloadCmi5Type,
   GitConfigType,
   ImportRepoZipType,
@@ -122,7 +123,9 @@ interface IGitContext {
   handleGitStashPopChanges: () => Promise<void>;
   handleGitCommitReset: (commitHash: string) => void;
   handlePull: (req: PullType) => Promise<void>;
-  handleDownloadCmi5Zip: (req: DownloadCmi5Type) => Promise<void>;
+  handleDownloadCmi5Zip: (
+    req: DownloadCmi5Type,
+  ) => Promise<DownloadCmi5Outcome>;
   syncCurrentCourseWithGit: (courseData: CourseData) => Promise<string[]>;
   handleCloneRepo: (req: CreateCloneType) => Promise<void>;
   handleDeleteCurrentRepo: () => Promise<void>;
@@ -227,7 +230,7 @@ const defaultGitContext: IGitContext = {
   handleLoadCourse: async (): Promise<void> => {},
   handleCheckoutBranch: async () => {},
   handlePull: async (): Promise<void> => {},
-  handleDownloadCmi5Zip: async (): Promise<void> => {},
+  handleDownloadCmi5Zip: async () => 'canceled',
   handleNavToDesigner: () => {},
   handleNavToGitView: async () => {},
   handleNavToFile: () => {},
