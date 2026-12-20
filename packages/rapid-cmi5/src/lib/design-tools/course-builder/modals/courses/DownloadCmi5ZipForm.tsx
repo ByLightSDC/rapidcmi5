@@ -5,6 +5,7 @@ import {
   MiniForm,
   ModalDialog,
   CommonAppModalState,
+  useToaster,
 } from '@rapid-cmi5/ui';
 import * as yup from 'yup';
 
@@ -33,6 +34,7 @@ export function DownloadCmi5ZipForm({
   ) => void;
 }) {
   const { handleDownloadCmi5Zip } = useContext(GitContext);
+  const displayToaster = useToaster();
 
   const validationSchema = yup.object().shape({
     username: NAME_GROUP_OPT,
@@ -46,10 +48,12 @@ export function DownloadCmi5ZipForm({
     handleCloseModal();
   };
 
-  const onResponse = (isSuccess: boolean, data: DownloadCmi5Type) => {
-    if (isSuccess) {
-      handleModalAction(modalObj.type, 1, data);
-    }
+  const exportCourse = async (data: DownloadCmi5Type) => {
+    const outcome = await handleDownloadCmi5Zip(data);
+    // The form treats every resolved action as a success, so a completed export is announced here.
+    if (outcome === 'canceled') return;
+    displayToaster({ message: 'Download Succeeded', severity: 'success' });
+    handleModalAction(modalObj.type, 1, data);
   };
 
   /**
@@ -92,15 +96,13 @@ export function DownloadCmi5ZipForm({
       <FormControlUIProvider>
         <MiniForm
           dataCache={defaultData}
-          doAction={handleDownloadCmi5Zip}
+          doAction={exportCourse}
           formTitle="Publish Course"
           getFormFields={pullFormFields}
           instructions="Download a CMI5 zip file containing all of the lessons in this course. The downloaded file can be uploaded to a RangeOS LMS course activity."
           submitButtonText="Download"
-          successToasterMessage="Download Succeeded"
           onClose={onClose}
           onCancel={onCancel}
-          onResponse={onResponse}
           validationSchema={validationSchema}
         />
       </FormControlUIProvider>

@@ -21,7 +21,7 @@ export interface ipc {
     projectPath: string,
     courseFolder: string,
     projectName: string,
-  ) => Promise<string>;
+  ) => Promise<{ success: boolean; canceled: boolean; filePath?: string }>;
 }
 
 export interface UserSettingsApi {
