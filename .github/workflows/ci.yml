@@ -34,12 +34,10 @@ jobs:
       - name: Lint (affected)
         if: github.event_name == 'pull_request'
         run: npx nx affected --target=lint --base=origin/${{ github.base_ref }} --head=HEAD --parallel=3
-        continue-on-error: true
 
       - name: Lint (all)
         if: github.event_name != 'pull_request'
         run: npx nx run-many --target=lint --all --parallel=3
-        continue-on-error: true
 
   typecheck:
     name: Typecheck
@@ -62,7 +60,6 @@ jobs:
         run: npm ci
 
       - name: Typecheck (all projects)
-        continue-on-error: true
         run: |
           status=0
           for cfg in $(git ls-files | grep -E '(^|/)tsconfig\.(app|lib)\.json$'); do
@@ -72,7 +69,7 @@ jobs:
               echo "pass $cfg"
             else
               echo "::endgroup::"
-              echo "::warning::type errors in $cfg"
+              echo "::error::type errors in $cfg"
               status=1
             fi
           done
