@@ -80,6 +80,41 @@ describe('ElectronFsHandler.stat', () => {
     expect(mockRemoveRecentProject).not.toHaveBeenCalled();
   });
 
+  it('lists a link as neither a file nor a folder', async () => {
+    await handler.writeFile('links/sub/a.md', 'text');
+    const base = path.dirname(
+      fs.realpathSync(path.join(mockUserData, 'RapidCMI5/links/sub')),
+    );
+    const link = (target: string, name: string) =>
+      fs.symlinkSync(path.join(base, target), path.join(base, name));
+    link('sub/a.md', 'file-link.md');
+    link('sub', 'folder-link');
+    link('missing', 'broken-link');
+    link('.', 'parent-link');
+
+    const entries = await handler.readdir('links');
+
+    expect(entries).toHaveLength(5);
+    for (const entry of entries) {
+      expect(entry).toEqual({
+        name: entry.name,
+        isFile: false,
+        isDirectory: entry.name === 'sub',
+      });
+    }
+  });
+
+  it('copies a file byte for byte', async () => {
+    const bytes = Uint8Array.of(0x89, 0x50, 0xff, 0x00, 0xfe);
+    await handler.writeFile('copy/a.png', bytes);
+
+    await handler.copyFile('copy/a.png', 'copy/new/a.png');
+
+    expect(await handler.readFile('copy/new/a.png')).toEqual(
+      Buffer.from(bytes),
+    );
+  });
+
   it('returns only a project-relative path in file metadata', async () => {
     await handler.writeFile(manifest, 'title: course');
     expect((await handler.stat(manifest))?.path).toBe('course/RC5.yaml');

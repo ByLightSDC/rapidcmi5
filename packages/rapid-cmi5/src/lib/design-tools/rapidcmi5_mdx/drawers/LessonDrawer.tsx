@@ -175,6 +175,8 @@ export const LessonDrawer = () => {
   const displayToaster = useToaster();
   const updateCourseName = async (newName: string) => {
     try {
+      // The rename writes the stored slide, so the typed text is stored first.
+      saveSlide();
       await changeCourseName(newName);
     } catch (error) {
       console.error('Failed to rename course', error);

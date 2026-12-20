@@ -27,6 +27,10 @@ export const courseNotReadMessage =
 export const gitStatusNotReadTitle = 'Git Status Not Available';
 export const gitStatusNotReadMessage =
   'The project is open, but its Git status could not be read. The list of changes can be incomplete, and saved files may not be staged or committed.';
+export const courseCreatedNotStagedMessage =
+  'The course was created, but its files could not be staged. Stage them in the Git view.';
+export const courseRenamedNotStagedMessage =
+  'The course was renamed, but its files could not be staged. Stage them in the Git view.';
 export const courseDeletionRunningMessage =
   'A course is being deleted. Try again when this has finished.';
 export const saveRunningMessage =

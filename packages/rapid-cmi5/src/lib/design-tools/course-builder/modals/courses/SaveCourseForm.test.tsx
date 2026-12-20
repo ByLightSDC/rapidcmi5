@@ -11,12 +11,19 @@ import { RC5Context } from '../../../rapidcmi5_mdx/contexts/RC5Context';
 import { saveCourseFileModalId } from '../../../rapidcmi5_mdx/modals/constants';
 import { SaveCourseForm } from './SaveCourseForm';
 
+const mockToast = jest.fn();
+jest.mock('@rapid-cmi5/ui', () => ({
+  ...jest.requireActual('@rapid-cmi5/ui'),
+  useToaster: () => mockToast,
+}));
+
 const explanation = /Discard is not available/;
 const createStore = () => configureStore({ reducer: { courseBuilder } });
 
 const renderForm = (
   store: ReturnType<typeof createStore>,
   discardLessonChanges: () => Promise<void>,
+  actions: { handleStageAll?: jest.Mock; saveCourseFile?: jest.Mock } = {},
 ) => {
   const handleCloseModal = jest.fn();
   const handleModalAction = jest.fn();
@@ -26,9 +33,11 @@ const renderForm = (
         theme={{ ...createTheme(), button: {}, input: {} } as never}
       >
         <GitContext.Provider
-          value={{ isRepoConnectedToRemote: false } as never}
+          value={{ isRepoConnectedToRemote: false, ...actions } as never}
         >
-          <RC5Context.Provider value={{ discardLessonChanges } as never}>
+          <RC5Context.Provider
+            value={{ discardLessonChanges, ...actions } as never}
+          >
             <SaveCourseForm
               defaultData={{ commit: { commitMessage: 'message' } } as never}
               modalObj={{ type: saveCourseFileModalId } as never}
@@ -90,4 +99,34 @@ it('shows why the changes could not be discarded and keeps them', async () => {
   expect(screen.getByText('Could not read the course')).toBeTruthy();
   expect(handleModalAction).not.toHaveBeenCalled();
   expect(store.getState().courseBuilder.dirtyDisplay).toBe(2);
+});
+
+it('stages the files of the first attempt when the save is repeated', async () => {
+  const handleStageAll = jest
+    .fn()
+    .mockRejectedValueOnce(new Error('Could not stage all files'))
+    .mockResolvedValue(undefined);
+  const saveCourseFile = jest
+    .fn()
+    .mockResolvedValueOnce(['course/slide.md', 'course/RC5.yaml'])
+    .mockResolvedValue(['course/RC5.yaml']);
+  const { handleModalAction } = renderForm(createStore(), jest.fn(), {
+    handleStageAll,
+    saveCourseFile,
+  });
+  const save = () =>
+    act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Save' })),
+    );
+
+  await save();
+  expect(screen.getByText('Could not stage all files')).toBeTruthy();
+  expect(handleModalAction).not.toHaveBeenCalled();
+
+  await save();
+  expect(handleStageAll).toHaveBeenLastCalledWith(false, [
+    'course/slide.md',
+    'course/RC5.yaml',
+  ]);
+  expect(handleModalAction).toHaveBeenCalled();
 });

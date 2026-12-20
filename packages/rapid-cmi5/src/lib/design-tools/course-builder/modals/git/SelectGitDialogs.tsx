@@ -1,5 +1,5 @@
 import { useDispatch, useSelector } from 'react-redux';
-import { modal, setModal } from '@rapid-cmi5/ui';
+import { modal, setModal, useToaster } from '@rapid-cmi5/ui';
 
 /* Branded */
 import {
@@ -36,6 +36,7 @@ import {
 import { basename } from 'path-browserify';
 import { MessageType } from '../../CourseBuilderTypes';
 import { GitContext } from '../../GitViewer/session/GitContext';
+import { errorMessage } from '../../GitViewer/utils/gitErrors';
 import { slugifyPath } from '../../GitViewer/utils/useCourseOperationsUtils';
 import CourseSelector from '../../selectors/CourseSelector';
 import CreateCourseForm from '../courses/CreateCourseForm';
@@ -60,6 +61,7 @@ import { useRapidCmi5Opts } from '../../GitViewer/session/RapidCmi5OptsContext';
  */
 export function SelectGitDialogs() {
   const dispatch = useDispatch();
+  const displayToaster = useToaster();
   const modalObj = useSelector(modal);
   // need to fix
   // TODO
@@ -318,7 +320,13 @@ export function SelectGitDialogs() {
           if (whichButton === 0) {
             return;
           }
-          handleGitCommitReset(modalObj?.meta?.commitHash);
+          handleGitCommitReset(modalObj?.meta?.commitHash).catch((error) =>
+            displayToaster({
+              message: errorMessage(error, 'Could not finish the revert.'),
+              severity: 'error',
+              autoHideDuration: 8000,
+            }),
+          );
         }}
         maxWidth="sm"
       >

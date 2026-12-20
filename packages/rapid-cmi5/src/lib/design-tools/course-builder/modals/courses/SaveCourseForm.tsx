@@ -22,7 +22,7 @@ import {
   cacheWarning,
   saveCourseFileModalId,
 } from '../../../rapidcmi5_mdx/modals/constants';
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { GitContext } from '../../GitViewer/session/GitContext';
 import { useDispatch, useSelector } from 'react-redux';
 import { RC5Context } from '../../../rapidcmi5_mdx/contexts/RC5Context';
@@ -69,6 +69,13 @@ export function SaveCourseForm({
   const [saveError, setSaveErrorMessage] = useState<string | null>(null);
   const [saveProgressMessage, setSaveProgressMessage] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  // A save reports its files only once, so they are kept until they are staged.
+  const filesToStage = useRef<string[]>([]);
+  const isOpen = modalObj.type === modalId;
+  useEffect(() => {
+    // Another project can be open the next time that the form is shown.
+    if (!isOpen) filesToStage.current = [];
+  }, [isOpen]);
 
   const handleFormChanges = (data: SuperSaveFormType) => {
     setSuperData(data);
@@ -136,9 +143,12 @@ export function SaveCourseForm({
 
         // Stage
         setSaveProgressMessage('Staging Files...');
-        const stagePath = changedFiles;
+        filesToStage.current = [
+          ...new Set([...filesToStage.current, ...changedFiles]),
+        ];
 
-        await handleStageAll(false, stagePath);
+        await handleStageAll(false, filesToStage.current);
+        filesToStage.current = [];
 
         //Commit
         if (superSaveData.shouldAutoCommit) {
