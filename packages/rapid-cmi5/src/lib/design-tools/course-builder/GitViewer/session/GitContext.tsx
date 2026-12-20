@@ -1007,7 +1007,8 @@ export const GitContextProvider = (props: tProviderProps) => {
   // It needs to not use the handle functions as most of those use the current repo variable set in redux,
   // instead this function expliciltly calls filesystem functions itself to get around having to wait for redux state
   const handleCreateSandBox = async () => {
-    const r = { repoName: sandBoxName, fileSystemType };
+    // The current file system can still be that of a local project at this point.
+    const r = { repoName: sandBoxName, fileSystemType: fsType.inBrowser };
     await gitOperator.initGitRepo(r);
 
     await createNewCourseInFs({

@@ -7,7 +7,11 @@ import { Provider } from 'react-redux';
 import { GitContextProvider } from '../../course-builder/GitViewer/session/GitContext';
 import { GitFS } from '../../course-builder/GitViewer/utils/fileSystem';
 import { createNewFsInstance } from '../../course-builder/GitViewer/utils/gitFsInstance';
-import { setCurrentRepo } from '../../../redux/repoManagerReducer';
+import {
+  fsType,
+  setCurrentFileSystemType,
+  setCurrentRepo,
+} from '../../../redux/repoManagerReducer';
 import { store } from '../../../redux/store';
 import SelectProjectHomePage from './SelectProject';
 
@@ -28,6 +32,7 @@ describe('launching the sandbox', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    store.dispatch(setCurrentFileSystemType(fsType.inBrowser));
     store.dispatch(setCurrentRepo(null));
     gitFs = createNewFsInstance(false);
     // This stands in for the in-memory root that is writable without a mount.
@@ -97,5 +102,18 @@ describe('launching the sandbox', () => {
     expect(gitFs.isBrowserFsLoaded).toBe(true);
     expect(await sandboxExists()).toBe(true);
     expect(mockToaster).not.toHaveBeenCalled();
+  });
+
+  it('creates the sandbox in the browser storage after a local project was open', async () => {
+    jest.mocked(IndexedDB.create).mockResolvedValue({} as never);
+    store.dispatch(setCurrentFileSystemType(fsType.localFileSystem));
+    renderPage();
+
+    await launch();
+
+    expect(
+      await gitFs.fileExists('/inBrowser/sandbox/sandbox/RC5.yaml'),
+    ).toBe(true);
+    expect(await gitFs.dirExists('/localFileSystem/sandbox')).toBe(false);
   });
 });
