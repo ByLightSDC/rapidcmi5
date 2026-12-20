@@ -1,3 +1,4 @@
+import type { Stats } from '@zenfs/core';
 import type { FileSystemObject } from './fileSystem';
 import { isBrowserLocalPath, isGitMetadataPath } from './gitMetadata';
 import { withTimeout } from './withTimeout';
@@ -26,21 +27,36 @@ export function wrapBrowserGitFs(fs: FileSystemObject): FileSystemObject {
   const cached = adapters.get(fs);
   if (cached) return cached;
 
+  let lastRacyCtime = 0;
   const promises = new Proxy(fs.promises, {
     get(target, method) {
       const original = Reflect.get(target, method);
       if (typeof original !== 'function') return original;
       return (...args: unknown[]) => {
         const filepath = typeof args[0] === 'string' ? args[0] : '';
-        const operation = Reflect.apply(original, target, args);
+        let result = Reflect.apply(original, target, args);
+        if (method === 'lstat' || method === 'stat') {
+          result = (result as Promise<Stats | undefined>).then((stats) => {
+            if (!stats) return stats;
+            // ZenFS advances ctime on reads, invalidating Git's file and index caches.
+            // Until the write millisecond ends, force a fresh comparison so a
+            // second write of the same size cannot reuse the staged hash.
+            if (stats.mtimeMs === Date.now()) {
+              lastRacyCtime = Math.max(lastRacyCtime, stats.mtimeMs) + 1;
+              stats.ctimeMs = lastRacyCtime;
+            } else {
+              stats.ctimeMs = stats.mtimeMs;
+            }
+            return stats;
+          });
+        }
         // Git normally ignores .git itself. Also hide our custom directory
         // during working-tree walks, including recursive add and stash.
-        const result =
-          method === 'readdir'
-            ? Promise.resolve(operation as Promise<string[]>).then((entries) =>
-                entries.filter((entry) => !isGitMetadataPath(String(entry))),
-              )
-            : operation;
+        if (method === 'readdir') {
+          result = Promise.resolve(result as Promise<string[]>).then((entries) =>
+            entries.filter((entry) => !isGitMetadataPath(String(entry))),
+          );
+        }
         return isBrowserLocalPath(filepath) && result instanceof Promise
           ? watchFsOp(`${String(method)} ${String(args[0])}`, result)
           : result;
