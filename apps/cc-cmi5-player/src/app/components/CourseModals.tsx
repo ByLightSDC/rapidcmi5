@@ -1,14 +1,11 @@
+import type { InitScenarioResponse } from '../types/SlideState';
 import { httpStatus } from '../utils/httpStatus';
 import { useDispatch, useSelector } from 'react-redux';
 
 /* Constants */
 import { useEffect, useState } from 'react';
-import { cmi5Instance } from '../session/cmi5';
-import {
-  setClassId,
-  setIsSessionInitialized,
-  setRangeData,
-} from '../redux/auReducer';
+import { readStoredClassId, storeClassId } from '../session/classRegistration';
+import { setClassId, setIsSessionInitialized } from '../redux/auReducer';
 import theForm from './ClassPromptForm';
 import { defaultClassEntryData } from '../session/constants';
 import { sendClassEventVerb } from '../utils/LmsStatementManager';
@@ -30,16 +27,18 @@ export const classPromptWarningModalId = 'prompt-class-warning';
  * @param {tSelectionModalProps} props
  * @returns
  */
-export default function CourseModals() {
+export default function CourseModals({
+  onClassScenarios,
+}: {
+  onClassScenarios: (
+    data: Partial<InitScenarioResponse>,
+    classId: string,
+  ) => void;
+}) {
   const modalObj = useSelector(modal);
   const dispatch = useDispatch();
 
-  const previousRegistrationId = window.localStorage.getItem('cmi5-reg');
-  const previousClassId = window.localStorage.getItem('cmi5-classId');
-
-  const localRegistration = cmi5Instance?.getLaunchParameters
-    ? `${cmi5Instance.getLaunchParameters().registration}-${cmi5Instance.getLaunchParameters()?.activityId?.split('/').pop()}`
-    : '';
+  const previousClassId = readStoredClassId();
 
   const [localClassId, setLocalClassId] = useState(previousClassId);
 
@@ -75,18 +74,18 @@ export default function CourseModals() {
 
   const handleSubmitResponse = async (
     isSuccess: boolean,
-    data: any,
+    data: Partial<InitScenarioResponse> | null,
     message: string,
-    payload?: any,
+    payload?: { classId: string },
   ) => {
     if (isSuccess) {
-      dispatch(setRangeData(data));
+      const assignedClassId =
+        (typeof data?.classId === 'string' && data.classId) ||
+        payload?.classId ||
+        '';
+      onClassScenarios(data ?? {}, assignedClassId);
 
-      const assignedClassId = data.classId || payload.classId || '';
-
-      // persist reg & class
-      window.localStorage.setItem('cmi5-reg', localRegistration);
-      window.localStorage.setItem('cmi5-classId', assignedClassId);
+      storeClassId(assignedClassId);
       dispatch(setClassId(assignedClassId));
       dispatch(setModal({ type: '', id: null, name: null }));
       dispatch(setIsSessionInitialized(true));
@@ -101,18 +100,11 @@ export default function CourseModals() {
   };
 
   useEffect(() => {
-    if (previousRegistrationId) {
-      if (localRegistration === previousRegistrationId) {
-        setLocalClassId(previousClassId);
-        dispatch(setClassId(previousClassId));
-      } else {
-        setLocalClassId('');
-        dispatch(setClassId(''));
-      }
-    } else {
-      //console.log('nothing found');
+    if (previousClassId !== null) {
+      setLocalClassId(previousClassId);
+      dispatch(setClassId(previousClassId));
     }
-  }, [previousRegistrationId, previousClassId]);
+  }, [dispatch, previousClassId]);
 
   useEffect(() => {
     //console.log('inject localClassId', localClassId);

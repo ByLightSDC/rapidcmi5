@@ -4,6 +4,7 @@ import { useOverrideConfigs } from '../hooks/useOverrideConfig';
 import { config, debugLog } from '@rapid-cmi5/ui';
 import { Alert, AlertTitle, CircularProgress, Typography } from '@mui/material';
 
+import CourseModals from '../components/CourseModals';
 import ScenarioConsoleTab from '../components/scenario/ScenarioConsoleTab';
 import { useCMI5Session } from '../hooks/useCMI5Session';
 import { checkForDevMode } from '../utils/DevMode';
@@ -38,13 +39,14 @@ function NoAuManager() {
   const dispatch = useDispatch();
 
   const {
+    acceptClassScenarios,
     initializeCmi5WithRange,
     initializeSessionCmi5,
     testCmi5,
     isCmi5RangeConnectionComplete,
     isInitSessionCmi5Complete,
     cmi5ErrorMessage,
-  } = useCMI5Session();
+  } = useCMI5Session({ ownsScenarios: true });
 
   const { isOverridesLoaded, loadOverrides } = useOverrideConfigs();
   const { isContentLoaded, contentErrorMessage, loadContent } = useAuContent();
@@ -186,6 +188,7 @@ function NoAuManager() {
   return (
     <>
       {getReadyDisplay()}
+      <CourseModals onClassScenarios={acceptClassScenarios} />
       {noAuManagerState === NoAuManagerState.ready && <ScenarioConsoleTab />}
     </>
   );

@@ -16,7 +16,8 @@ export type InitScenarioResponse = {
 
 export type ScenarioConsolesResponse = Array<{
   username: string;
-  password: string;
+  password?: string;
+  scenarioUUID?: string;
 }>;
 
 // This is an array of slides which has been viewed by the browser, it is per AU and

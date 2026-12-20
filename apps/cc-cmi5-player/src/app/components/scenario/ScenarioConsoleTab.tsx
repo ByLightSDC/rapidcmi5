@@ -2,11 +2,18 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { Alert } from '@mui/material';
+import { Alert, AlertTitle } from '@mui/material';
 import { useSelector } from 'react-redux';
-import { rangeConsoleDataSel, rangeDataSel } from '../../redux/auReducer';
+import {
+  rangeConsoleDataErrorSel,
+  rangeConsoleDataSel,
+  rangeDataErrorSel,
+  rangeDataSel,
+  scenarioAccessIssueSel,
+} from '../../redux/auReducer';
 import { useGetRangeResourceConsolesGraph } from '@rangeos-nx/frontend/clients/hooks';
 import { config, debugLog, LoadingUi, useQueryDetails } from '@rapid-cmi5/ui';
+import ScenarioAccessAlert from './ScenarioAccessAlert';
 import ConsolePopup from './console/ConsolePopup';
 
 export const routeDelim = 'A';
@@ -27,6 +34,10 @@ export function ScenarioConsoleTab() {
   const [isAccessDisabled, setAccessDisabled] = useState(true);
   const [currentZIndex, setCurrentZIndex] = useState<number>(999);
   const rangeData = useSelector(rangeDataSel);
+  const accessIssue = useSelector(scenarioAccessIssueSel);
+  const rangeDataError = useSelector(rangeDataErrorSel);
+  const credentialError = useSelector(rangeConsoleDataErrorSel);
+  const scenarioError = rangeDataError || credentialError;
   const rangeConsoleData = useSelector(rangeConsoleDataSel);
   const [isConsoleInitialized, setIsConsoleInitialized] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
@@ -75,8 +86,7 @@ export function ScenarioConsoleTab() {
   const getBasicAuthConsoleDisabled = useCallback(() => {
     return Boolean(
       rangeData?.rangeId &&
-        rangeData.deployedScenarios &&
-        rangeData.deployedScenarios.length > 0 &&
+        rangeData.deployedScenarios?.length &&
         rangeConsoleData?.credentials &&
         rangeConsoleData.credentials.length > 0
         ? false
@@ -100,7 +110,7 @@ export function ScenarioConsoleTab() {
         );
 
         const found = rangeConsoleData?.credentials.find(
-          (creds) => creds.scenarioUUID === rangeData?.deployedScenarios[0],
+          (creds) => creds.scenarioUUID === rangeData?.deployedScenarios?.[0],
         );
 
         // work around for older version of api in pcte
@@ -133,16 +143,29 @@ export function ScenarioConsoleTab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     rangeData.rangeId,
-    rangeData.deployedScenarios.length,
+    rangeData.deployedScenarios?.length,
     rangeConsoleData.credentials.length,
   ]);
+
+  if (accessIssue) return <ScenarioAccessAlert issue={accessIssue} />;
 
   const hasConsole =
     isConsoleInitialized && !isAccessDisabled && consoleRef.current;
 
   return (
     <div>
-      {!isConsoleInitialized && <LoadingUi message={'Loading...'} />}
+      {!hasConsole && !scenarioError && !errorMessage && (
+        <LoadingUi message={'Loading...'} />
+      )}
+      {/* This tab has no scenario slide, so it shows the scenario error itself. */}
+      {scenarioError && (
+        <Alert
+          sx={{ backgroundColor: 'transparent', borderStyle: 'none' }}
+          severity="error"
+        >
+          <AlertTitle>{scenarioError}</AlertTitle>
+        </Alert>
+      )}
       {errorMessage && <Alert severity="error">{errorMessage}</Alert>}
       {hasConsole && (
         <ConsolePopup

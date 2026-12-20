@@ -118,11 +118,9 @@ jest.mock('@rapid-cmi5/cmi5-build-common', () => ({
   getActivityTypeFromDisplayName: jest.fn(),
 }));
 
-jest.mock(
-  '@rapid-cmi5/ui',
-  () => ({ config: { AUTH_URL: 'https://example.com/auth' } }),
-  { virtual: true },
-);
+jest.mock('@rapid-cmi5/ui', () => ({
+  config: { AUTH_URL: 'https://example.com/auth' },
+}));
 
 jest.mock('uuid', () => ({ v4: () => 'statement-id' }));
 

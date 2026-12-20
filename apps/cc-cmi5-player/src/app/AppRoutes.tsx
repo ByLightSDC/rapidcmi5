@@ -1,5 +1,4 @@
 import AuManager from './session/AuManager';
-import CourseModals from './components/CourseModals';
 import NoAuManager from './session/NoAuManager';
 import ProgressToaster from './components/ProgressToaster';
 import UnitResultDialog from './components/UnitResultDialog';
@@ -24,7 +23,6 @@ export default function AppRoutes() {
       >
         {hasConsoleTab ? <NoAuManager /> : <AuManager />}
 
-        <CourseModals />
         <UnitResultDialog />
         <ProgressToaster />
       </div>
