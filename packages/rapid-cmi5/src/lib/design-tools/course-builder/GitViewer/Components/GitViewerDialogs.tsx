@@ -52,16 +52,20 @@ export function PublishPcteDialogs() {
   };
 
   useEffect(() => {
+    let cancelled = false;
     async function getAvailablePcteProjects() {
       try {
         const projects = await resolvePCTEProjects();
-        setPcteProjects(projects);
+        if (!cancelled) setPcteProjects(projects);
       } catch (e) {
         console.error('Could not get available projects from PCTE');
       }
     }
     void getAvailablePcteProjects();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [resolvePCTEProjects]);
 
   return (
     <div data-testid="modals">

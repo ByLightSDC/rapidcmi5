@@ -57,7 +57,23 @@ export const useCourseOperations = (
       if (!courses || courses.length === 0) return null;
       return courses[0];
     },
-    [dispatch],
+    [dispatch, fsInstance],
+  );
+
+  const getCourseData = useCallback(
+    async (
+      r: RepoAccessObject,
+      coursePath: string,
+      getContents = true,
+    ): Promise<CourseData | null> => {
+      return await getCourseDataInFs({
+        r,
+        fsInstance,
+        coursePath,
+        getContents,
+      });
+    },
+    [fsInstance],
   );
 
   const findCourse = useCallback(
@@ -76,7 +92,7 @@ export const useCourseOperations = (
 
       return { course, courseData };
     },
-    [dispatch],
+    [dispatch, fsInstance, getCourseData],
   );
 
   const loadCourse = useCallback(
@@ -98,7 +114,10 @@ export const useCourseOperations = (
           }),
         );
 
-        if (viewMode === ViewModeEnum.Designer) {
+        const activeView = dispatch((_, getState) =>
+          currentViewMode(getState()),
+        );
+        if (activeView === ViewModeEnum.Designer) {
           dispatch(updateCourseData(courseData));
           dispatch(setIsLessonMounted(false));
           dispatch(updateDirtyDisplay({ counter: 0 }));
@@ -107,7 +126,7 @@ export const useCourseOperations = (
         throw Error(error);
       }
     },
-    [dispatch, findCourse, viewMode],
+    [dispatch, findCourse],
   );
 
   const renameCourse = async (
@@ -257,26 +276,6 @@ export const useCourseOperations = (
       }
       throw Error(errorMessage + `@${r.repoName}`);
     }
-  };
-
-  /**
-   * Returns a list of all courses present in a repo
-   *
-   * @param repoName - The name of the directory where the repo exists.
-   * @param coursePath - The path to directory which contains the RC5.yaml file
-   *
-   */
-  const getCourseData = async (
-    r: RepoAccessObject,
-    coursePath: string,
-    getContents = true,
-  ): Promise<CourseData | null> => {
-    return await getCourseDataInFs({
-      r,
-      fsInstance,
-      coursePath: coursePath,
-      getContents,
-    });
   };
 
   /**

@@ -36,7 +36,7 @@ import {
 } from '../../../../redux/courseBuilderReducer';
 import JSZip from 'jszip';
 import { getRepoAccess } from './GitContext';
-import { GitOperations } from '../utils/gitOperations';
+import { useGitOperator } from './useGitOperator';
 import { GitFS } from '../utils/fileSystem';
 import { slugifyPath } from '../utils/useCourseOperationsUtils';
 
@@ -47,7 +47,7 @@ export const useGitOperations = (
   const [isPerformingOperation, setIsPerformingOperation] = useState(false);
 
   const dispatch = useDispatch<AppDispatch>();
-  const gitOperator = new GitOperations(fsInstance);
+  const gitOperator = useGitOperator(fsInstance, repoAccessObject);
 
   const { currentBranch, fileSystemType }: RepoState = useSelector(
     (state: RootState) => state.repoManager,
@@ -150,7 +150,7 @@ export const useGitOperations = (
       const r: RepoAccessObject = getRepoAccess(repoAccessObject);
       await gitOperator.revertFileToHEAD(r, filepath);
     },
-    [repoAccessObject],
+    [gitOperator, repoAccessObject],
   );
 
   const getFileDiff = useCallback(
@@ -159,7 +159,7 @@ export const useGitOperations = (
 
       return await gitOperator.handleGetFileDiff(r, filepath);
     },
-    [repoAccessObject],
+    [gitOperator, repoAccessObject],
   );
 
   const stageFile = useCallback(
@@ -172,7 +172,7 @@ export const useGitOperations = (
         setIsPerformingOperation(false);
       }
     },
-    [repoAccessObject, setIsPerformingOperation],
+    [gitOperator, repoAccessObject, setIsPerformingOperation],
   );
 
   const unStageFile = useCallback(
@@ -185,7 +185,7 @@ export const useGitOperations = (
         setIsPerformingOperation(false);
       }
     },
-    [repoAccessObject, setIsPerformingOperation],
+    [gitOperator, repoAccessObject, setIsPerformingOperation],
   );
 
   const stageFiles = useCallback(
@@ -201,7 +201,7 @@ export const useGitOperations = (
         setIsPerformingOperation(false);
       }
     },
-    [repoAccessObject, setIsPerformingOperation],
+    [gitOperator, repoAccessObject, setIsPerformingOperation],
   );
 
   const unstageFiles = useCallback(
@@ -214,7 +214,7 @@ export const useGitOperations = (
         setIsPerformingOperation(false);
       }
     },
-    [repoAccessObject, isPerformingOperation, setIsPerformingOperation],
+    [gitOperator, repoAccessObject, setIsPerformingOperation],
   );
 
   const commit = useCallback(
@@ -240,12 +240,12 @@ export const useGitOperations = (
   const stashChanges = useCallback(async () => {
     const r: RepoAccessObject = getRepoAccess(repoAccessObject);
     await gitOperator.gitStash(r);
-  }, [repoAccessObject]);
+  }, [gitOperator, repoAccessObject]);
 
   const stashPopChanges = useCallback(async (): Promise<ModifiedFile[]> => {
     const r: RepoAccessObject = getRepoAccess(repoAccessObject);
     return await gitOperator.gitStashPop(r);
-  }, [repoAccessObject]);
+  }, [gitOperator, repoAccessObject]);
 
   const pushRepo = useCallback(
     async (req: PushType) => {
@@ -257,7 +257,7 @@ export const useGitOperations = (
         req.force,
       );
     },
-    [repoAccessObject],
+    [gitOperator, repoAccessObject],
   );
 
   const setConfig = useCallback(
@@ -265,7 +265,7 @@ export const useGitOperations = (
       await gitOperator.setGitConfig(r, req);
       setCurrentGitConfig(req);
     },
-    [setCurrentGitConfig],
+    [gitOperator],
   );
 
   const changeRepo = async (name: string) => {

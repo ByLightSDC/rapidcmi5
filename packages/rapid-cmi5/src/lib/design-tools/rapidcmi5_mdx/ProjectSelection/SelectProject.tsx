@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Box, Container, useTheme } from '@mui/material';
 import { useSelector } from 'react-redux';
 import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
@@ -106,7 +106,7 @@ export default function SelectProjectHomePage() {
     null,
   );
 
-  const populateRecentProjects = async () => {
+  const populateRecentProjects = useCallback(async () => {
     try {
       setRecentProjects(await getLocalFolders());
     } catch (e: unknown) {
@@ -117,11 +117,11 @@ export default function SelectProjectHomePage() {
         autoHideDuration: 8000,
       });
     }
-  };
+  }, [displayToaster, getLocalFolders]);
 
   useEffect(() => {
     void populateRecentProjects();
-  }, []);
+  }, [populateRecentProjects]);
 
   const handleOpenRecentProject = async (id: string) => {
     try {

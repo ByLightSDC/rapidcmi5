@@ -42,7 +42,7 @@ import { usePublishActions } from './usePublishActions';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 import { INode } from 'react-accessible-treeview';
 import { FileContent, getRepoPath } from '../utils/fileSystem';
-import { GitOperations } from '../utils/gitOperations';
+import { useGitOperator } from './useGitOperator';
 import { withTimeout } from '../utils/withTimeout';
 import type { RepositoryCompatibilityWarning } from '../utils/repositoryCompatibility';
 
@@ -319,8 +319,6 @@ export const GitContextProvider = (props: tProviderProps) => {
 
   const dispatch = useDispatch<AppDispatch>();
 
-  const gitOperator = new GitOperations(gitFs);
-
   const {
     availableRepos,
     repoAccessObject,
@@ -330,6 +328,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     fileSystemType,
   }: RepoState = useSelector((state: RootState) => state.repoManager);
 
+  const gitOperator = useGitOperator(gitFs, repoAccessObject);
   const availableCourses = fileState?.availableCourses ?? [];
   const currentCourse = fileState.selectedCourse;
   const directoryTree = fileState.directoryTree;
@@ -424,40 +423,43 @@ export const GitContextProvider = (props: tProviderProps) => {
     dispatch(changeViewMode(ViewModeEnum.Designer));
   };
 
-  const setUpCourseData = async (r: RepoAccessObject) => {
-    let courseDataToUse = defaultCourseData;
-
-    if (currentCourse) {
-      await loadCourse(currentCourse.basePath, r);
-      const courseData = await getCourseData(r, currentCourse.basePath);
-      if (courseData) {
-        courseDataToUse = courseData;
-      }
-    } else {
-      const firstCourse = await getFirstCoursePath(r);
-      if (firstCourse) {
-        await loadCourse(firstCourse.basePath, r);
-        const courseData = await getCourseData(r, firstCourse.basePath);
-
-        if (courseData) {
-          courseDataToUse = courseData;
-        }
-      }
-    }
-
-    void dispatch(recalculateFileTree(r));
-    dispatch(updateCourseData(courseDataToUse));
-    dispatch(setIsLessonMounted(false));
-  };
+  const coursePath = currentCourse?.basePath;
 
   useEffect(() => {
     if (!repoAccessObject) return;
-    const r = getRepoAccess(repoAccessObject);
-    setUpCourseData(r).catch((err) => {
-      debugLogError('Error in use effect for setup course data');
-      throw err;
+    const r = repoAccessObject;
+    let cancelled = false;
+
+    async function setUpCourseData() {
+      const path = coursePath ?? (await getFirstCoursePath(r))?.basePath;
+      if (cancelled) return;
+      let data = defaultCourseData;
+      if (path !== undefined) {
+        await loadCourse(path, r);
+        if (cancelled) return;
+        data = (await getCourseData(r, path)) ?? defaultCourseData;
+      }
+
+      if (cancelled) return;
+      void dispatch(recalculateFileTree(r));
+      dispatch(updateCourseData(data));
+      dispatch(setIsLessonMounted(false));
+    }
+
+    setUpCourseData().catch(() => {
+      debugLogError('Could not set up course data');
     });
-  }, [currentCourse?.basePath, repoAccessObject]);
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    coursePath,
+    dispatch,
+    getCourseData,
+    getFirstCoursePath,
+    loadCourse,
+    repoAccessObject,
+  ]);
 
   const handleDeleteCurrentRepo = async () => {
     const r = getRepoAccess(repoAccessObject);
@@ -503,7 +505,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         throw Error('Could not stage all files');
       }
     },
-    [repoAccessObject, modifiedFiles, resolveFile, stageFiles],
+    [gitOperator, repoAccessObject, modifiedFiles, resolveFile, stageFiles],
   );
 
   const handleUnstageAll = async () => {
@@ -639,9 +641,9 @@ export const GitContextProvider = (props: tProviderProps) => {
     setIsGitLoaded(false);
   };
 
-  const getLocalFolders = async () => {
+  const getLocalFolders = useCallback(async () => {
     return await gitFs.getRecentProjects();
-  };
+  }, [gitFs]);
 
   const populateSandBox = async () => {
     if (!(await gitOperator.checkSandBox())) {
@@ -996,13 +998,16 @@ export const GitContextProvider = (props: tProviderProps) => {
     return await gitFs.dirExists(path);
   };
 
-  const handleBlobImageFile = async (
-    r: RepoAccessObject,
-    filePath: string,
-    fileType: string,
-  ) => {
-    return await gitFs.blobImageFile(r, filePath, fileType);
-  };
+  const handleBlobImageFile = useCallback(
+    async (
+      r: RepoAccessObject,
+      filePath: string,
+      fileType: string,
+    ) => {
+      return await gitFs.blobImageFile(r, filePath, fileType);
+    },
+    [gitFs],
+  );
 
   // This function creates an environment where the user can test changes without being connected to a remote git repo
   // It needs to not use the handle functions as most of those use the current repo variable set in redux,

@@ -12,6 +12,7 @@ jest.mock('../utils/gitOperations', () => ({
 }));
 
 const mockGitOperator = {
+  clearCache: jest.fn(),
   gitResolveFile: jest.fn(),
   gitRepoStatus: jest.fn(),
   listRepoRemotes: jest.fn(),
@@ -23,6 +24,23 @@ const repo = { repoName: 'course', fileSystemType: fsType.localFileSystem };
 
 describe('staging status updates', () => {
   beforeEach(() => jest.clearAllMocks());
+
+  it('reuses the operator across renders and clears its cache on a repository change', () => {
+    const fs = {} as GitFS;
+    const { result, rerender } = renderHook(
+      (currentRepo) => useGitRepoStatus(currentRepo, false, fs),
+      { initialProps: repo },
+    );
+    const resolve = result.current.resolveGitRepoStatus;
+    mockGitOperator.clearCache.mockClear();
+    rerender(repo);
+    expect(result.current.resolveGitRepoStatus).toBe(resolve);
+    expect(mockGitOperator.clearCache).not.toHaveBeenCalled();
+
+    rerender({ ...repo, repoName: 'other' });
+    expect(mockGitOperator.clearCache).toHaveBeenCalledTimes(1);
+    expect(GitOperations).toHaveBeenCalledTimes(1);
+  });
 
   it('reuses bulk staging results without scanning files or reloading history', async () => {
     const fs = { getFolderStructureWithMtime: jest.fn() } as unknown as GitFS;

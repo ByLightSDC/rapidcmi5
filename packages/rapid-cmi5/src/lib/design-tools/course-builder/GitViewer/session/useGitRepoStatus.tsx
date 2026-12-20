@@ -1,6 +1,6 @@
 import { getFailedMergePath } from '../utils/gitMetadata';
 import { ReadCommitResult } from 'isomorphic-git';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ModifiedFile } from '../Components/GitActions/GitFileStatus';
 
 import { stagedStatuses } from '../utils/StatusMatrix';
@@ -12,7 +12,7 @@ import {
 } from '../../../../redux/repoManagerReducer';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import { FolderStructWithMtime, getRepoPath, GitFS } from '../utils/fileSystem';
-import { GitOperations } from '../utils/gitOperations';
+import { useGitOperator } from './useGitOperator';
 
 export function useGitRepoStatus(
   repoAccessObject: RepoAccessObject | null,
@@ -22,10 +22,7 @@ export function useGitRepoStatus(
   const { currentBranch }: RepoState = useSelector(
     (state: RootState) => state.repoManager,
   );
-  const gitOperator = useMemo(
-    () => new GitOperations(fsInstance),
-    [fsInstance, repoAccessObject],
-  );
+  const gitOperator = useGitOperator(fsInstance, repoAccessObject);
 
   const inFlightRef = useRef(false);
   const [isGettingRepoStatus, setIsGettingRepoStatus] = useState(false);
@@ -123,6 +120,33 @@ export function useGitRepoStatus(
     recurse(folders);
     return result;
   };
+
+  const resolveStashStatus = useCallback(
+    async (
+      r: RepoAccessObject,
+      status: ModifiedFile[],
+    ) => {
+      const stashList = await gitOperator.gitListStash(r);
+
+      const stashStatus = await gitOperator.getStashStatus(r);
+
+      if (stashStatus) {
+        setStashFiles((prev) => {
+          const isSame = JSON.stringify(prev) === JSON.stringify(stashStatus);
+          return isSame ? prev : stashStatus;
+        });
+      }
+
+      const stashableFiles = status.filter((f) => f.status != 'untracked');
+
+      const hasModified = stashableFiles.length > 0;
+      const hasStashes = stashList.length > 0;
+
+      setCanStash(hasModified && !hasStashes);
+      setCanPop(hasStashes);
+    },
+    [gitOperator],
+  );
 
   const resolveGitRepoStatus = useCallback(
     async (r: RepoAccessObject) => {
@@ -234,32 +258,8 @@ export function useGitRepoStatus(
         setIsGettingRepoStatus(false);
       }
     },
-    [modifiedFiles],
+    [fsInstance, gitOperator, resolveStashStatus],
   );
-
-  const resolveStashStatus = async (
-    r: RepoAccessObject,
-    status: ModifiedFile[],
-  ) => {
-    const stashList = await gitOperator.gitListStash(r);
-
-    const stashStatus = await gitOperator.getStashStatus(r);
-
-    if (stashStatus) {
-      setStashFiles((prev) => {
-        const isSame = JSON.stringify(prev) === JSON.stringify(stashStatus);
-        return isSame ? prev : stashStatus;
-      });
-    }
-
-    const stashableFiles = status.filter((f) => f.status != 'untracked');
-
-    const hasModified = stashableFiles.length > 0;
-    const hasStashes = stashList.length > 0;
-
-    setCanStash(hasModified && !hasStashes);
-    setCanPop(hasStashes);
-  };
 
   const resolveRemoteRepoStatus = async (r: RepoAccessObject) => {
     try {
@@ -299,7 +299,7 @@ export function useGitRepoStatus(
         setCanPop(false);
       });
     }
-  }, [modifiedFiles, isGitLoaded, repoAccessObject]);
+  }, [modifiedFiles, isGitLoaded, repoAccessObject, resolveStashStatus]);
 
   return {
     modifiedFiles,

@@ -140,7 +140,7 @@ export const usePublishActions = (
     }
 
     return zip;
-  }, []);
+  }, [fsInstance, repoAccessObject]);
 
   const publishToPCTE = useCallback(
     async (repoSrc: string, repoDest: string) => {
