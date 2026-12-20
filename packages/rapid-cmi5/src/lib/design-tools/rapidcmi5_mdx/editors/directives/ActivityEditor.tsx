@@ -137,7 +137,7 @@ export const ActivityEditor: React.FC<
       removeNode();
     }
     return false;
-  }, []);
+  }, [dispatch, removeNode]);
 
   /**
    * Update lexical node with form data
@@ -224,7 +224,7 @@ export const ActivityEditor: React.FC<
         attributes: attrs,
       });
     },
-    [],
+    [mdastNode, setContentWidth, updateMdastNode],
   );
 
   /** Shared context menu */
@@ -263,7 +263,14 @@ export const ActivityEditor: React.FC<
       );
     }
     return undefined;
-  }, [muiTheme.palette.mode]);
+  }, [
+    isPlayback,
+    lexicalNode,
+    muiTheme.palette.mode,
+    onDelete,
+    parentEditor,
+    setBlockAppearanceOpen,
+  ]);
 
   /** Get Default Form Data from MDAST Node */
   React.useEffect(() => {
@@ -300,7 +307,7 @@ export const ActivityEditor: React.FC<
         debugLogError('Missing activity children');
       }
     }
-  }, [fromJson, mdastNode?.children]);
+  }, [fromJson, generateId, mdastNode?.children]);
 
   return (
     <>

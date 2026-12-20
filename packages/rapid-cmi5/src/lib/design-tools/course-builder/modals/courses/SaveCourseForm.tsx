@@ -55,7 +55,7 @@ export function SaveCourseForm({
     handleStageAll,
     isRepoConnectedToRemote,
   } = useContext(GitContext);
-  const { discardLessonChanges, saveCourseFile, sendMessage } =
+  const { discardLessonChanges, saveCourseFile } =
     useContext(RC5Context);
 
   const displayToaster = useToaster();
@@ -81,20 +81,13 @@ export function SaveCourseForm({
     );
     const defaultCommit = courseOperationsList.join('\n');
 
-    if (
-      !superSaveData.commit.commitMessage ||
-      superSaveData.commit.commitMessage === ''
-    ) {
-      setSuperData((prev) => {
-        return {
-          ...prev,
-          commit: {
-            ...prev.commit,
-            commitMessage: defaultCommit,
-          },
-        };
-      });
-    }
+    setSuperData((prev) => {
+      if (prev.commit.commitMessage || !defaultCommit) return prev;
+      return {
+        ...prev,
+        commit: { ...prev.commit, commitMessage: defaultCommit },
+      };
+    });
   }, [courseOperationsSet]);
 
   const handleSaveFileActions = useCallback(
@@ -185,7 +178,6 @@ export function SaveCourseForm({
       handleStageAll,
       modalId,
       saveCourseFile,
-      sendMessage,
       setIsSaving,
       isRepoConnectedToRemote,
     ],

@@ -72,7 +72,7 @@ function ScenarioMock({
         />
       </Stack>
     );
-  }, []);
+  }, [scenarioName]);
 
   return (
     <Box

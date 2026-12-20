@@ -114,7 +114,7 @@ export const ScenarioActivityForm = ({
       ...defaultFormData,
       scenarioType: getScenarioDeploymentType(directiveName, defaultFormData),
     }),
-    [defaultFormData],
+    [defaultFormData, directiveName],
   );
 
   const validationSchema = yup.object().shape({
@@ -175,7 +175,7 @@ export const ScenarioActivityForm = ({
       if (watchPromptClass) {
         trigger('defaultClassId').catch((err) => debugLogError(err));
       }
-    }, [watchPromptClass]);
+    }, [trigger, watchPromptClass]);
 
     const onSelectType = (type: ScenarioDeploymentType) => {
       setValue('scenarioType', type, { shouldDirty: true });

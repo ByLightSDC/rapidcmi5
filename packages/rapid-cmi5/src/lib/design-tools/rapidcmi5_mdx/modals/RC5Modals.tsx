@@ -208,6 +208,8 @@ export default function RC5Modals() {
 
     return theDefaultData;
   }, [
+    currentAuth?.gitCredentials?.username,
+    currentAuth?.gitCredentials?.password,
     currentGitConfig?.authorEmail,
     currentGitConfig?.authorName,
     superSaveDataCache,
