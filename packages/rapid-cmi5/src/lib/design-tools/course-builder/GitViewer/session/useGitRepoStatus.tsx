@@ -175,7 +175,6 @@ export function useGitRepoStatus(
           const flattenedStruct = flattenFolders(folderStructure).filter(
             (node) => !node.isBranch,
           );
-          const lastCommitTime = await gitOperator.gitGetLastCommitTime(r);
 
           // Get all file paths
           const allFilePaths = flattenedStruct.map((folder) => folder.id);
@@ -186,20 +185,9 @@ export function useGitRepoStatus(
 
           const untrackedSet = new Set(untracked);
 
-          // Filter to only tracked files modified after last commit
-          const recentlyModified = flattenedStruct
-            .filter((folder) => {
-              // Only include files (not directories)
-              if (folder.isBranch) return false;
-              if (!folder.mtime) return false;
-
-              // Exclude untracked files
-              if (untrackedSet.has(folder.id)) return false;
-
-              // Include if modified after last commit
-              return folder.mtime > lastCommitTime;
-            })
-            .map((folder) => folder.id);
+          const trackedFiles = allFilePaths.filter(
+            (path) => !untrackedSet.has(path),
+          );
 
           const untrackedStatus: ModifiedFile[] = untracked.map((file) => {
             return { name: file, status: 'untracked' };
@@ -209,9 +197,7 @@ export function useGitRepoStatus(
           const unstageFiles = await gitOperator.gitRepoStatus(r, needsUnstage);
           await gitOperator.gitRemoveAllModified(r, unstageFiles);
 
-          // Only check recently modified tracked files
-
-          const combined = [...deleted, ...recentlyModified];
+          const combined = [...deleted, ...trackedFiles];
           status =
             combined.length > 0
               ? await gitOperator.gitRepoStatus(r, combined)

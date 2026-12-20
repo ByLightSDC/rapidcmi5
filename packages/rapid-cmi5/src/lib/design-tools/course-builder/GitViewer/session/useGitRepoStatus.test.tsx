@@ -15,6 +15,8 @@ const mockGitOperator = {
   clearCache: jest.fn(),
   gitResolveFile: jest.fn(),
   gitRepoStatus: jest.fn(),
+  gitGetUntrackedAndDeletedFiles: jest.fn(),
+  gitRemoveAllModified: jest.fn().mockResolvedValue([]),
   listRepoRemotes: jest.fn(),
   gitCommits: jest.fn(),
   gitListStash: jest.fn().mockResolvedValue([]),
@@ -162,5 +164,35 @@ describe('staging status updates', () => {
       { name: 'other.md', status: 'modified' },
     ]);
     expect(result.current.canCommit).toBe(false);
+  });
+
+  it('shows tracked browser edits older than the last commit', async () => {
+    const fs = {
+      isElectron: false,
+      getFolderStructureWithMtime: jest.fn().mockResolvedValue([
+        { id: 'old.md', name: 'old.md', isBranch: false, mtime: 1000 },
+      ]),
+      getFileContent: jest.fn().mockResolvedValue(null),
+    } as unknown as GitFS;
+    mockGitOperator.gitGetUntrackedAndDeletedFiles.mockResolvedValue({
+      untracked: [],
+      deleted: [],
+      needsUnstage: [],
+    });
+    mockGitOperator.gitCommits.mockResolvedValue([]);
+    mockGitOperator.gitRepoStatus.mockImplementation(
+      async (_repo, paths: string[]) =>
+        paths.includes('old.md') ? [{ name: 'old.md', status: 'modified' }] : [],
+    );
+
+    const { result } = renderHook(() => useGitRepoStatus(repo, false, fs));
+    await act(async () => {
+      await result.current.resolveGitRepoStatus(repo);
+    });
+
+    expect(result.current.modifiedFiles).toEqual([
+      { name: 'old.md', status: 'modified' },
+    ]);
+    expect(result.current.canStage).toBe(true);
   });
 });
