@@ -1,18 +1,13 @@
 import {
   DirectiveEditorProps,
-  insertMarkdown$,
   NestedLexicalEditor,
   readOnly$,
   syntaxExtensions$,
   useCellValues,
-  usePublisher,
 } from '@mdxeditor/editor';
-import * as Mdast from 'mdast';
 import type { BlockContent, DefinitionContent } from 'mdast';
 import { ContainerDirective } from 'mdast-util-directive';
 import { CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
-
-import { $getRoot } from 'lexical';
 
 import {
   Box,
@@ -44,13 +39,11 @@ import { TextFieldMainUi } from '../../../../inputs/textfields/textfields';
 import { TabsContext } from './TabsContext';
 import { TabContentDirectiveNode, TabDirectiveNode } from './types';
 
-import { $isElementNode } from 'lexical';
 import { DEFAULT_TAB } from './constants';
-import ModalDialog from '../../../../modals/ModalDialog';
 import { ButtonMinorUi, ButtonOptions } from '../../../../utility/buttons';
 import { parseStyleString } from '../../../markdown/MarkDownParser';
 import { editorInPlayback$ } from '../../state/vars';
-import { convertMdastToMarkdown } from '../../util/conversion';
+import { BlockEditDialog } from '../shared/BlockEditDialog';
 import { useCoursePresentation } from '../../contexts/PresentationContext';
 import {
   resolveLessonThemeCSS,
@@ -83,13 +76,11 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
   const blockPadding = resolvedThemeCSS
     ? (resolvedThemeCSS.blockPadding ?? '0px')
     : '32px';
-  const delay = (ms: number) => new Promise((res) => setTimeout(res, ms));
   const [tab, setTab] = useState(0);
 
   const [formData, setFormData] = useState<Array<TabContentDirectiveNode>>(
     structuredClone(mdastNode.children),
   );
-  const insertMarkdown = usePublisher(insertMarkdown$);
   const [isConfiguring, setIsConfiguring] = useState(false);
   const [sxProps, setSxProps] = useState<SxProps>({});
 
@@ -190,13 +181,6 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
   }, [formData]);
 
   /**
-   * Reverts changes
-   */
-  const handleCancel = () => {
-    setIsConfiguring(false);
-  };
-
-  /**
    * Removes tab at tab index
    */
   const handleRemoveTab = useCallback(
@@ -207,82 +191,6 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
     },
     [formData],
   );
-
-  /**
-   * Core rebuild: inserts a new tabs node with given data then removes old node.
-   * Used by both handleSubmit (tab management) and handleApplyColor.
-   */
-  const rebuildNode = useCallback(
-    async (
-      children: TabContentDirectiveNode[],
-      bgColor: string,
-      blockContentWidth?: ContentWidthEnum,
-    ) => {
-      if (!parentEditor) return;
-
-      // select AFTER the current tab first
-      parentEditor.update(() => {
-        const nextSibling = lexicalNode.getNextSibling();
-        if (nextSibling) {
-          nextSibling.selectStart();
-        } else {
-          const root = $getRoot();
-          const lastChild = root.getChildren().at(-1);
-          if (lastChild) {
-            if ($isElementNode(lastChild)) {
-              const lastText = lastChild.getLastDescendant();
-              if (lastText) {
-                lastText.selectEnd();
-              } else {
-                lastChild.selectEnd();
-              }
-            } else {
-              lastChild.selectEnd();
-            }
-          }
-        }
-      });
-
-      await delay(50);
-
-      parentEditor.update(() => {
-        const attributes: Record<string, string> = {};
-        if (bgColor) {
-          attributes['backgroundColor'] = bgColor;
-        }
-        if (blockContentWidth) {
-          attributes['contentWidth'] = blockContentWidth;
-        }
-
-        const mdast: ContainerDirective = {
-          type: 'containerDirective',
-          name: 'tabs',
-          attributes,
-          children: [...children],
-        };
-
-        const childMarkdown = convertMdastToMarkdown(
-          mdast as Mdast.RootContent,
-        );
-        insertMarkdown(childMarkdown);
-      });
-
-      await delay(50);
-
-      parentEditor.update(() => {
-        lexicalNode.remove();
-      });
-    },
-    [insertMarkdown, lexicalNode, parentEditor],
-  );
-
-  /**
-   * Saves tab structure changes (from configure modal)
-   */
-  const handleSubmit = useCallback(async () => {
-    setIsConfiguring(false);
-    await rebuildNode(formData, backgroundColor, contentWidth);
-  }, [rebuildNode, formData, backgroundColor, contentWidth]);
 
   /**
    * Clears the background color
@@ -334,8 +242,11 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
    * Turns editing on
    */
   const handleConfigure = useCallback(() => {
-    setIsConfiguring(!isConfiguring);
-  }, [isConfiguring]);
+    // Load a fresh copy so the dialog starts from the current bodies and
+    // Cancel can discard its edits.
+    setFormData(structuredClone(mdastNode.children));
+    setIsConfiguring(true);
+  }, [mdastNode]);
 
   /**
    * Syncs style and backgroundColor from mdastNode on change
@@ -580,20 +491,16 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
       />
 
       {isConfiguring && (
-        <ModalDialog
-          maxWidth="md"
+        <BlockEditDialog
           title="Edit Tabs"
-          buttons={['Cancel', 'Apply']}
-          dialogProps={{
-            open: true,
-          }}
-          handleAction={(index: number) => {
-            if (index === 0) {
-              handleCancel();
-            } else {
-              handleSubmit();
-            }
-          }}
+          name="tabs"
+          lexicalNode={lexicalNode}
+          parentEditor={parentEditor}
+          style={mdastNode.attributes?.style}
+          backgroundColor={backgroundColor}
+          contentWidth={contentWidth}
+          sections={formData}
+          onClose={() => setIsConfiguring(false)}
         >
           <Paper
             variant="outlined"
@@ -755,7 +662,7 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
               </>
             </Stack>
           </Paper>
-        </ModalDialog>
+        </BlockEditDialog>
       )}
     </>
   );

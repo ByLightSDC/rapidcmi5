@@ -45,6 +45,10 @@ export const ImageTextEditor: React.FC<
   const currentPositionRef = useRef<number[]>([0, 0]);
   const currentDimensionsRef = useRef<number[]>([0, 0]);
   const boxRef = useRef<HTMLDivElement | null>(null);
+  // The mouse up listener can outlive the render that registered it, so it
+  // reads the current node and updater from here.
+  const latestRef = useRef({ mdastNode, updateMdastNode });
+  latestRef.current = { mdastNode, updateMdastNode };
 
   /**
    * Safely retrieves the value of a specific attribute from a node's attributes object.
@@ -169,10 +173,11 @@ export const ImageTextEditor: React.FC<
 
       if (isDraggingRef.current) {
         isDraggingRef.current = false;
-        updateMdastNode({
-          ...mdastNode,
+        const latest = latestRef.current;
+        latest.updateMdastNode({
+          ...latest.mdastNode,
           attributes: {
-            ...mdastNode.attributes,
+            ...latest.mdastNode.attributes,
             x: '' + currentPositionRef.current[0],
             y: '' + currentPositionRef.current[1],
           },

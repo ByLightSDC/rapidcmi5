@@ -1,4 +1,7 @@
 import { mdxJsxFromMarkdown, mdxJsxToMarkdown } from 'mdast-util-mdx-jsx';
+import { gfmFootnoteToMarkdown } from 'mdast-util-gfm-footnote';
+import { highlightMarkToMarkdown } from 'mdast-util-highlight-mark';
+import { mathToMarkdown } from 'mdast-util-math';
 import {
   gfmStrikethroughFromMarkdown,
   gfmStrikethroughToMarkdown,
@@ -76,6 +79,9 @@ export const defaultToMarkdownExtensions = [
   directiveToMarkdown(),
   mdxJsxToMarkdown(),
   gfmStrikethroughToMarkdown(),
+  highlightMarkToMarkdown,
+  mathToMarkdown(),
+  gfmFootnoteToMarkdown(),
   frontmatterToMarkdown('yaml'),
   gfmTaskListItemToMarkdown(),
   gfmTableToMarkdown(),
