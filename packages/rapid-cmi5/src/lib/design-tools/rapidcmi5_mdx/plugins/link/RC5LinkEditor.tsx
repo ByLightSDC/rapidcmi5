@@ -1,9 +1,3 @@
-
-
-
-import  { useState } from 'react';
-
-
 import { IconButton, Stack } from '@mui/material';
 import FileCopyIcon from '@mui/icons-material/FileCopy';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
@@ -37,7 +31,6 @@ export default function RC5LinkEditor({
 }) {
   const theme = useTheme();
   const displayToaster = useToaster();
-  const [copyUrlTooltipOpen, setCopyUrlTooltipOpen] = useState(false);
 
   return (
     <Popper
@@ -95,8 +88,6 @@ export default function RC5LinkEditor({
               onClick={async () => {
                 try {
                   await window.navigator.clipboard.writeText(url);
-                  setCopyUrlTooltipOpen(true);
-                  setTimeout(() => setCopyUrlTooltipOpen(false), 1000);
                 } catch {
                   displayToaster({
                     message: 'Could not copy the link to the clipboard.',

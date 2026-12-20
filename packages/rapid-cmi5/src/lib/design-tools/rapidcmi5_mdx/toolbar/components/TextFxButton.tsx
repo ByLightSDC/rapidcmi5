@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  ButtonWithTooltip,
   activeEditor$,
   Cell,
   DirectiveNode,
@@ -35,9 +34,7 @@ import { TextFxPopover } from './TextFxPopover';
 
 /** MUI  */
 import RttIcon from '@mui/icons-material/Rtt';
-import { Box, Stack } from '@mui/material';
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
-import CircleIcon from '@mui/icons-material/Circle';
 import { useSelector } from 'react-redux';
 import {
   FxDirectiveAttributes,

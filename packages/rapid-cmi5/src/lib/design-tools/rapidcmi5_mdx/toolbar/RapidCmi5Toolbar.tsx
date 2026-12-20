@@ -78,12 +78,6 @@ import { InsertStatements } from './components/InsertStatements';
 import { useRC5Prompts } from '../modals/useRC5Prompts';
 
 /**
- * Layout Constants
- *
- */
-const rightToolbarMargin = 25;
-
-/**
  * A toolbar component that includes all toolbar components.
  * Notice that some of the buttons will work only if you have the corresponding plugin enabled, so you should use it only for testing purposes.
  * You'll probably want to create your own toolbar component that includes only the buttons that you need.
@@ -99,7 +93,6 @@ export const RapidCmi5Toolbar: React.FC = () => {
   const [editor] = useLexicalComposerContext();
   const toolbarRef = useRef<HTMLDivElement>(null);
   const extraToolbarRef = useRef<HTMLDivElement>(null);
-  const [leftToolbarPos, setLeftToolbarPos] = useState<number | 0>(0);
 
   const [isMoreTextTools, setIsMoreTextTools] = useState(false);
 
@@ -146,11 +139,6 @@ export const RapidCmi5Toolbar: React.FC = () => {
     debugLog('viewmode', viewmode);
   }, [viewmode]);
 
-  /**
-   * Prevent mode buttons from positioning off screen
-   * Mode button parent div has a width that is calculated by screen width minus toolbar left adjusted to create a right margin
-   * Observer ensures it gets updated when the lesson drawer is resized byt he user
-   */
   useLayoutEffect(() => {
     if (!toolbarRef.current) return;
 
@@ -161,12 +149,6 @@ export const RapidCmi5Toolbar: React.FC = () => {
 
         //store for other components
         toolbarRect$.value = rect;
-
-        // Calculate the absolute position relative to the document
-        const left = rect.left + window.scrollX;
-
-        //tool bar left plus 24 px right margin
-        setLeftToolbarPos(left + rightToolbarMargin);
 
         //set width in css so we can tell activities to ignore content width settings
         document.documentElement.style.setProperty(

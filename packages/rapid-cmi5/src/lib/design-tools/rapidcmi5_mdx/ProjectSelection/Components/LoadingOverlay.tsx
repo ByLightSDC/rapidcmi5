@@ -2,7 +2,6 @@ import {
   Box,
   CircularProgress,
   Typography,
-  LinearProgress,
 } from '@mui/material';
 import { CloudDownload } from '@mui/icons-material';
 import { alpha, keyframes, useTheme } from '@mui/system';

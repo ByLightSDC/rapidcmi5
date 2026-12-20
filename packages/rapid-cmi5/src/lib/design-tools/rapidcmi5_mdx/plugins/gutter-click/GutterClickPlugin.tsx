@@ -1,4 +1,4 @@
-import { useContext, useEffect } from 'react';
+import { useEffect } from 'react';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import {
   $createParagraphNode,
@@ -7,11 +7,7 @@ import {
   DecoratorNode,
 } from 'lexical';
 import { realmPlugin, addComposerChild$ } from '@mdxeditor/editor';
-import {
-  CoursePresentationContext,
-  useCoursePresentation,
-} from '@rapid-cmi5/ui';
-import { resolveLessonThemeCSS } from '@rapid-cmi5/ui';
+import { resolveLessonThemeCSS, useCoursePresentation } from '@rapid-cmi5/ui';
 
 function getContentColumnBounds(
   editorRoot: HTMLElement,

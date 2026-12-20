@@ -3,15 +3,8 @@ import React, { useState, useRef, useEffect, ChangeEvent } from 'react';
 import {
   DirectiveEditorProps,
   NestedLexicalEditor,
-  useCellValues,
   useLexicalNodeRemove,
   useMdastNodeUpdater,
-  activeEditor$,
-  jsxComponentDescriptors$,
-  directiveDescriptors$,
-  codeBlockEditorDescriptors$,
-  syntaxExtensions$,
-  importVisitors$,
   usePublisher,
   insertMarkdown$,
 } from '@mdxeditor/editor';

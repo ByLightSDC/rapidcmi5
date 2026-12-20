@@ -26,20 +26,6 @@ export const tooltipStyle: Partial<TooltipProps> = {
 export const iconButtonSize = undefined;
 
 /**
- * REF handy for debugging
- */
-const testOverrideStyle = {
-  '& .MuiOutlinedInput-notchedOutline': {
-    border: `5px solid red`,
-  },
-  '&.Mui-focused': {
-    '& .MuiOutlinedInput-notchedOutline': {
-      border: `5px dotted red`,
-    },
-  },
-};
-
-/**
  * default text field style with no border
  * to override the blue highlighted default focus
  * its distracting in this context

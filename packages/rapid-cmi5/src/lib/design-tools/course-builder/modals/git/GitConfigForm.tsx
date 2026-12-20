@@ -71,8 +71,8 @@ export function GitConfigForm({
     formMethods: UseFormReturn,
     formState: FormStateType,
   ): JSX.Element => {
-    const { control, getValues, setValue, trigger } = formMethods;
-    const { errors, isValid } = formState;
+    const { control } = formMethods;
+    const { errors } = formState;
     return (
       <>
         <Grid size={12}>

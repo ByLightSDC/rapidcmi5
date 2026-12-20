@@ -155,7 +155,6 @@ export function useGitRepoStatus(
             await gitOperator.gitGetUntrackedAndDeletedFiles(r, allFilePaths);
 
           const untrackedSet = new Set(untracked);
-          const needsUnstageSet = new Set(needsUnstage);
 
           // Filter to only tracked files modified after last commit
           const recentlyModified = flattenedStruct
@@ -178,10 +177,7 @@ export function useGitRepoStatus(
 
           // unstage these files
           const unstageFiles = await gitOperator.gitRepoStatus(r, needsUnstage);
-          const removedFiles = await gitOperator.gitRemoveAllModified(
-            r,
-            unstageFiles,
-          );
+          await gitOperator.gitRemoveAllModified(r, unstageFiles);
 
           // Only check recently modified tracked files
 

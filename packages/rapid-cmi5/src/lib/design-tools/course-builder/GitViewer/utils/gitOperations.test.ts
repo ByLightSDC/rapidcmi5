@@ -31,11 +31,6 @@ import { repoNameInUseMessage } from '../session/constants';
 
 const memfs = createFsFromVolume(vol);
 
-const DEFAULT_REPO: RepoAccessObject = {
-  fileSystemType: fsType.inBrowser,
-  repoName: 'test-repo',
-};
-
 const DEFAULT_GIT_CONFIG = {
   authorName: 'Test User',
   authorEmail: 'test@example.com',

@@ -1,4 +1,3 @@
-
 import { usePublisher } from '@mdxeditor/gurx';
 
 import IntegrationInstructionsIcon from '@mui/icons-material/IntegrationInstructions';
@@ -9,10 +8,7 @@ import { ButtonMinorUi } from '@rapid-cmi5/ui';
  * Icons
  */
 import AddIcon from '@mui/icons-material/Add';
-import {
-  ButtonWithTooltip,
-  insertCodeBlock$,
-} from '@mdxeditor/editor';
+import { insertCodeBlock$ } from '@mdxeditor/editor';
 import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 
 /**

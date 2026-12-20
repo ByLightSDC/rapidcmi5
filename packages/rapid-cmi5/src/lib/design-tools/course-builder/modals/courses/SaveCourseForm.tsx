@@ -205,8 +205,8 @@ export function SaveCourseForm({
     formMethods: UseFormReturn,
     formState: FormStateType,
   ): JSX.Element => {
-    const { control, getValues, setValue, trigger, watch } = formMethods;
-    const { errors, isValid } = formState;
+    const { control, getValues, watch } = formMethods;
+    const { errors } = formState;
 
     const theData = getValues();
     if (Object.keys(theData).length === 0) {

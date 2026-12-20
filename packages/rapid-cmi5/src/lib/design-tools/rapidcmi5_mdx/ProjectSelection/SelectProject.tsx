@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState } from 'react';
-import { alpha, Box, Container, useTheme } from '@mui/material';
+import { Box, Container, useTheme } from '@mui/material';
 import { useSelector } from 'react-redux';
 import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
 import DocumentationDialog from './Dialogs/DocumentationDialog';
@@ -30,7 +30,6 @@ export default function SelectProjectHomePage() {
   const [docDialogOpen, setDocDialogOpen] = useState(false);
 
   const theme: CustomTheme = useTheme();
-  const { palette } = theme;
 
   const displayToaster = useToaster();
 

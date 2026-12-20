@@ -1,6 +1,5 @@
 import React, {
   useCallback,
-  useContext,
   useMemo,
   useRef,
   useState,
@@ -100,7 +99,6 @@ export const ActivityEditor: React.FC<
   const {
     blockAppearanceOpen,
     contentWidthDisplay,
-    innerSx,
     innerActivitySx,
     outerSx,
     outerStyle,

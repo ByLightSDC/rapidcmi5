@@ -1,9 +1,6 @@
 import {
   $createParagraphNode,
-  $getRoot,
   $getSelection,
-  $isRangeSelection,
-  BaseSelection,
   RangeSelection,
 } from 'lexical';
 

@@ -19,7 +19,6 @@ import { Stack } from '@mui/system';
 import AddIcon from '@mui/icons-material/Add';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
-import SpokeIcon from '@mui/icons-material/Spoke';
 
 import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
 
@@ -47,11 +46,9 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
     modifiedFiles,
     stashFiles,
     canPop,
-    canStash,
     canPush,
     canCommit,
     gitRepoCommits,
-    handleGitStashChanges,
     handleGitStashPopChanges,
     unpushedCommits,
     isRepoConnectedToRemote,
@@ -76,25 +73,6 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
     promptPush,
     promptRevertToCommit,
   } = useRC5Prompts();
-
-  //@Aaron these should move to git context
-  const handeGitStash = async () => {
-    try {
-      await handleGitStashChanges();
-      displayToaster({
-        autoHideDuration: 5000,
-        message: 'Changes have been stashed',
-        severity: 'success',
-      });
-    } catch (error: any) {
-      displayToaster({
-        autoHideDuration: 8000,
-        message: error.message,
-        severity: 'error',
-      });
-      return;
-    }
-  };
 
   const handeGitStashPop = async () => {
     try {
@@ -254,14 +232,6 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
             >
               Pull from Remote
             </ButtonMinorUi>
-
-            {/* <ButtonMinorUi
-              disabled={!canStash || !isFsLoaded}
-              onClick={handeGitStash}
-              startIcon={<SpokeIcon />}
-            >
-              Stash Changes
-            </ButtonMinorUi> */}
           </Stack>
 
           {currentTab === 0 && (

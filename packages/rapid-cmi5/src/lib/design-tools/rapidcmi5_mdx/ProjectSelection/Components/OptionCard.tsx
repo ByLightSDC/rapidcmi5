@@ -1,6 +1,5 @@
 import { Info } from '@mui/icons-material';
 import {
-  ListItem,
   ListItemButton,
   ListItemIcon,
   ListItemText,

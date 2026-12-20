@@ -23,7 +23,6 @@ import {
 /* MUI */
 import Grid from '@mui/material/Grid2';
 import Popper from '@mui/material/Popper';
-import { useTheme } from '@mui/system';
 
 import { $setSelection } from 'lexical';
 import { useClickOutside } from './useClickOutside';

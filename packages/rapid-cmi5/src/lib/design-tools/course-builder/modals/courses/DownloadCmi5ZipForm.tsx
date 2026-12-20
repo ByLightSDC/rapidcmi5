@@ -13,7 +13,7 @@ import Grid from '@mui/material/Grid2';
 import { UseFormReturn } from 'react-hook-form';
 import { NAME_GROUP_OPT } from '@rapid-cmi5/ui';
 import { DownloadCmi5Type } from '../../CourseBuilderApiTypes';
-import { useContext, useState } from 'react';
+import { useContext } from 'react';
 import { GitContext } from '../../GitViewer/session/GitContext';
 import { downloadCmi5ZipModalId } from '../../../rapidcmi5_mdx/modals/constants';
 
@@ -33,9 +33,6 @@ export function DownloadCmi5ZipForm({
   ) => void;
 }) {
   const { handleDownloadCmi5Zip } = useContext(GitContext);
-
-  const [currentCourseId, setCurrentCourseId] = useState<string>('');
-  const [courseHasUUID, setCourseHasUUID] = useState(true);
 
   const validationSchema = yup.object().shape({
     username: NAME_GROUP_OPT,

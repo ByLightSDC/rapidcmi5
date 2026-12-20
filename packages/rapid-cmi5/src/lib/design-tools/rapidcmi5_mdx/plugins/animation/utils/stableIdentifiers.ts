@@ -1,4 +1,4 @@
-import { $getNodeByKey, $getRoot, LexicalEditor, LexicalNode } from 'lexical';
+import { $getNodeByKey, $getRoot, LexicalEditor } from 'lexical';
 
 import { findDirectiveNodeKeyById } from './directiveResolver';
 import { debugLog, AnimationConfig } from '@rapid-cmi5/ui';

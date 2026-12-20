@@ -25,7 +25,6 @@ import {
   $isRangeSelection,
   $isNodeSelection,
   $setSelection,
-  $getNodeByKey,
 } from 'lexical';
 import type { ContainerDirective, TextDirective } from 'mdast-util-directive';
 import { SelectionValidator } from './SelectionValidator';
@@ -343,11 +342,6 @@ export class DirectiveWrapper {
         };
       }
 
-      // Verify the node exists in the editor state
-      editor.getEditorState().read(() => {
-        const node = $getNodeByKey(directiveKey!);
-      });
-
       // CRITICAL: Place caret inside the directive to trigger markdown export
       // This performs additional editor.update() calls that trigger the export visitors
 
@@ -498,11 +492,6 @@ export class DirectiveWrapper {
           error: 'Failed to get inline directive key after insertion',
         };
       }
-
-      // Verify node exists
-      editor.getEditorState().read(() => {
-        const node = $getNodeByKey(directiveKey!);
-      });
 
       // Place caret after the inline directive
       placeCaretInsideDirective(editor, directiveKey);

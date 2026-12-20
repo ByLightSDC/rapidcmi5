@@ -2,7 +2,7 @@ import './styles/draggable-block.css';
 
 import React, { useCallback, useEffect, useRef } from 'react';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
-import { $getNodeByKey, $getRoot, LexicalEditor } from 'lexical';
+import { $getNodeByKey } from 'lexical';
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 import {
   findKeyForDOMElement,

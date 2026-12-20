@@ -1,7 +1,6 @@
 import React, { useEffect } from 'react';
 import { Cell, map, useCellValue, usePublisher } from '@mdxeditor/gurx';
 import {
-  ButtonWithTooltip,
   TableNode,
   activeEditor$,
   iconComponentFor$,

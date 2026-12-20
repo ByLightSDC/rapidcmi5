@@ -1,11 +1,6 @@
-import { CircularProgress, IconButton, Tooltip, useTheme } from '@mui/material';
+import { CircularProgress, Tooltip, useTheme } from '@mui/material';
 
 import { useSelector } from 'react-redux';
-import {
-  iconButtonSize,
-  iconButtonStyle,
-  tooltipStyle,
-} from '../../styles/styles';
 
 /** Icons */
 import SaveIcon from '@mui/icons-material/Save';

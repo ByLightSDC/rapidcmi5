@@ -112,7 +112,7 @@ export class GitFS {
 
     try {
       // @ts-expect-error The DOM typings do not declare entries on a directory handle.
-      for await (const [name, entry] of handle.entries()) {
+      for await (const [name] of handle.entries()) {
         try {
           // The second argument makes it recursive for directories
           await handle.removeEntry(name, { recursive: true });
@@ -366,7 +366,6 @@ export class GitFS {
       }
 
       // Second pass: write all files
-      let successCount = 0;
       let failCount = 0;
 
       for (const relativePath of fileNames) {
@@ -404,8 +403,6 @@ export class GitFS {
                 `Size mismatch for ${fullPath}: expected ${content.length}, got ${actualSize}`,
               );
               failCount++;
-            } else {
-              successCount++;
             }
           } catch (verifyError) {
             console.error(`Failed to verify ${fullPath}:`, verifyError);
@@ -417,7 +414,7 @@ export class GitFS {
         }
       }
 
-      const folders = await this.getFolderStructure(cmi5BuildCache, '', false);
+      await this.getFolderStructure(cmi5BuildCache, '', false);
 
       if (failCount > 0) {
         throw new Error(`Failed to extract ${failCount} files`);
@@ -1138,12 +1135,7 @@ export class GitFS {
     const zip = new JSZip();
     const courseRoot = zip.folder(basePath);
     const fullPath = join(path);
-    const files = await this.getFolderStructure(
-      fullPath,
-      path,
-      true,
-      courseRoot,
-    );
+    await this.getFolderStructure(fullPath, path, true, courseRoot);
 
     return zip;
   };

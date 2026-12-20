@@ -22,9 +22,6 @@ import {
 } from 'lexical';
 import { $isHeadingNode, type HeadingNode } from '@lexical/rich-text';
 
-// Import custom node types and type guards
-// We'll adapt the conversion logic from existing export visitors
-import type { SupportedMdastContent } from './types/Wrapping.types';
 import { debugLog } from '@rapid-cmi5/ui';
 
 /**

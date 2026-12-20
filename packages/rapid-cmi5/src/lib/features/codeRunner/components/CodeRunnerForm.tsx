@@ -45,7 +45,6 @@ export const CodeRunnerForm = ({
   outerStyle?: any;
   onSave: (activity: RC5ActivityTypeEnum, data: any) => void;
 }) => {
-  const rc5id = defaultFormData?.rc5id;
   const { getLanguages } = useCodeRunnerApi();
 
   const { error, data: runTimes } = getLanguages();

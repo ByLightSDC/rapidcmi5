@@ -1,5 +1,4 @@
-import { readOnly$ } from '@mdxeditor/editor';
-import { useCellValues, usePublisher } from '@mdxeditor/gurx';
+import { usePublisher } from '@mdxeditor/gurx';
 
 import { insertActivityDirective$ } from '../../plugins/Activity';
 import { ContainerDirective } from 'mdast-util-directive';
@@ -21,7 +20,6 @@ import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
  * @group Toolbar Components
  */
 export const InsertFile = ({ isDrawer }: { isDrawer?: boolean }) => {
-  const [readOnly] = useCellValues(readOnly$);
   const insertActivity = usePublisher(insertActivityDirective$);
   const theme = useTheme();
 

@@ -1,9 +1,7 @@
 import {
-  useContext,
   useMemo,
   useState,
   useCallback,
-  CSSProperties,
 } from 'react';
 
 /* MUI */
@@ -12,7 +10,6 @@ import {
   Box,
   Divider,
   IconButton,
-  Paper,
   Stack,
   SxProps,
   Tabs,

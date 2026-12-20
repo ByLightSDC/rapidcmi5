@@ -8,7 +8,6 @@ import {
 import {
   $getSelection,
   $isRangeSelection,
-  $createParagraphNode,
 } from 'lexical';
 import type { LexicalEditor } from 'lexical';
 import { useCellValue, useCellValues } from '@mdxeditor/gurx';

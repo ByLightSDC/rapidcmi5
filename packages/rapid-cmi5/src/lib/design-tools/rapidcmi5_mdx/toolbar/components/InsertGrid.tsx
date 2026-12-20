@@ -1,5 +1,4 @@
 import {
-  ButtonWithTooltip,
   rootEditor$,
   $createDirectiveNode,
   DirectiveNode,

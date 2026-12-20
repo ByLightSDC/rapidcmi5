@@ -13,7 +13,6 @@ import {
   $getNodeByKey,
   $insertNodes,
   $isRootOrShadowRoot,
-  COMMAND_PRIORITY_EDITOR,
   LexicalCommand,
   createCommand,
 } from 'lexical';

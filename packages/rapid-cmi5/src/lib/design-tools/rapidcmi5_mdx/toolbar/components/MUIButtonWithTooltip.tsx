@@ -2,7 +2,6 @@ import {
   alpha,
   ButtonProps,
   IconButton,
-  SxProps,
   Tooltip,
   useTheme,
 } from '@mui/material';

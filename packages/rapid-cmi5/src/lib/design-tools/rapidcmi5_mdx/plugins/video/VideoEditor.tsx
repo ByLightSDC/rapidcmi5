@@ -3,7 +3,6 @@ import {
   $getNodeByKey,
   $getSelection,
   $isNodeSelection,
-  $setSelection,
   CLICK_COMMAND,
   COMMAND_PRIORITY_LOW,
   DRAGSTART_COMMAND,
@@ -11,9 +10,7 @@ import {
   KEY_DELETE_COMMAND,
   KEY_ENTER_COMMAND,
   KEY_ESCAPE_COMMAND,
-  LexicalEditor,
   NodeKey,
-  SELECTION_CHANGE_COMMAND,
 } from 'lexical';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { useLexicalNodeSelection } from '@lexical/react/useLexicalNodeSelection';
@@ -28,7 +25,7 @@ import {
 } from './index';
 import { $isVideoNode } from './VideoNode';
 import styles from './styles/video-plugin.module.css';
-import { useCellValues, usePublisher } from '@mdxeditor/gurx';
+import { useCellValues } from '@mdxeditor/gurx';
 import VideoResizer from './VideoResizer';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
 
@@ -113,8 +110,6 @@ function VideoComponent({
     useLexicalNodeSelection(nodeKey);
   const [isResizing, setIsResizing] = React.useState(false);
   const [editor] = useLexicalComposerContext();
-  const [selection, setSelection] = React.useState<any>(null);
-  const activeEditorRef = React.useRef<LexicalEditor | null>(null);
 
   const onDelete = React.useCallback(
     (payload: KeyboardEvent) => {
@@ -208,9 +203,7 @@ function VideoComponent({
   );
 
   React.useEffect(() => {
-    let isMounted = true;
-    const rootElement = editor.getRootElement();
-    const unregister = mergeRegister(
+    return mergeRegister(
       editor.registerCommand<MouseEvent>(
         CLICK_COMMAND,
         onClick,
@@ -243,23 +236,7 @@ function VideoComponent({
         onEscape,
         COMMAND_PRIORITY_LOW,
       ),
-      editor.registerCommand(
-        SELECTION_CHANGE_COMMAND,
-        () => {
-          const latestSelection = $getSelection();
-          if (isMounted) {
-            setSelection(latestSelection);
-          }
-          return false;
-        },
-        COMMAND_PRIORITY_LOW,
-      ),
     );
-
-    return () => {
-      isMounted = false;
-      unregister();
-    };
   }, [
     clearSelection,
     editor,
@@ -371,8 +348,7 @@ export function VideoEditor({
   const [disableSettingsButton] = useCellValues(disableVideoSettingsButton$);
   const previewSrc = useVideoPreview(src);
   const previewCaptionSrc = useVideoPreview(captionSrc);
-  const [isSelected, setSelected, clearSelection] =
-    useLexicalNodeSelection(nodeKey);
+  const [isSelected] = useLexicalNodeSelection(nodeKey);
 
   const isLocal = src.startsWith('./');
   const initialVideoPath = isLocal ? src : null;
