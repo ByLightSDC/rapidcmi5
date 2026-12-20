@@ -10,6 +10,7 @@ import {
 
 import { Buffer } from 'buffer';
 
+import { dirname, join } from 'path-browserify';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   CourseData,
@@ -36,6 +37,7 @@ import {
   debugLogError,
   defaultCourseData,
   setModal,
+  useToaster,
 } from '@rapid-cmi5/ui';
 import { warningModalId } from '../../../rapidcmi5_mdx/modals/constants';
 import { ModifiedFile } from '../Components/GitActions/GitFileStatus';
@@ -44,7 +46,9 @@ import { sandboxIntro } from '../../../rapidcmi5_mdx/constants/sandboxIntro';
 import { useGitRepoStatus } from './useGitRepoStatus';
 import { useGitOperations } from './useGitOperations';
 import {
+  courseCreatedNotStagedMessage,
   courseNotReadMessage,
+  courseRenamedNotStagedMessage,
   gitStatusNotReadMessage,
   gitStatusNotReadTitle,
   sandBoxName,
@@ -132,7 +136,7 @@ interface IGitContext {
   handleUnstageAll: () => Promise<void>;
   handleGitStashChanges: () => Promise<void>;
   handleGitStashPopChanges: () => Promise<void>;
-  handleGitCommitReset: (commitHash: string) => void;
+  handleGitCommitReset: (commitHash: string) => Promise<void>;
   handlePull: (req: PullType) => Promise<void>;
   handleDownloadCmi5Zip: (
     req: DownloadCmi5Type,
@@ -162,7 +166,7 @@ interface IGitContext {
     currentAuDir: string,
   ) => Promise<string>;
   handleRevertFile: (filepath: string) => void;
-  handleRemoveFile: (filepath: string) => void;
+  handleRemoveFile: (filepath: string) => Promise<void>;
   handleCreateFile: (
     filepath: string,
     isDir: boolean,
@@ -170,7 +174,11 @@ interface IGitContext {
   ) => Promise<void>;
   handleUpdateFile: (filepath: string, data: string) => Promise<void>;
   handleDeleteFile: (filepath: string, isDir: boolean) => Promise<void>;
-  handleRenameFile: (oldFilepath: string, newName: string) => Promise<void>;
+  handleRenameFile: (
+    oldFilepath: string,
+    newName: string,
+    isDir: boolean,
+  ) => Promise<void>;
   handleGetFileContents: (filepath: string) => Promise<FileContent | null>;
   handleCopyFile: (src: string, dest: string) => Promise<void>;
   handleNavToDesigner: () => void;
@@ -233,7 +241,7 @@ const defaultGitContext: IGitContext = {
   deletingCourse: null,
   handleGitStashChanges: async () => {},
   handleGitStashPopChanges: async () => {},
-  handleGitCommitReset: () => {},
+  handleGitCommitReset: async () => {},
   handleChangeRepo: () => {},
   handleChangeFileSystem: () => {},
   handleChangeRepoName: () => {},
@@ -271,6 +279,7 @@ const defaultGitContext: IGitContext = {
   handleRenameFile: async (
     _oldpath: string,
     _newname: string,
+    _isDir: boolean,
   ): Promise<void> => {},
   handleUpdateFile: async (
     _filePath: string,
@@ -290,7 +299,7 @@ const defaultGitContext: IGitContext = {
   ): Promise<FileContent | null> => null,
   handleCopyFile: async (_src: string, _dest: string): Promise<void> => {},
   handleRevertFile: () => {},
-  handleRemoveFile: () => {},
+  handleRemoveFile: async () => {},
   syncCurrentCourseWithGit: async () => [],
   handleCreateCourse: async () => {},
   handlePushRepo: async () => {},
@@ -333,6 +342,7 @@ export const GitContextProvider = (props: tProviderProps) => {
   const isElectron = gitFs.isElectron;
 
   const dispatch = useDispatch<AppDispatch>();
+  const displayToaster = useToaster();
 
   const {
     availableRepos,
@@ -636,13 +646,24 @@ export const GitContextProvider = (props: tProviderProps) => {
     const r = getRepoAccess(repoAccessObject);
 
     const course = await createCourse(req);
-    const modifiedFiles: ModifiedFile[] = await gitOperator.gitRepoStatus(r, [
-      course.basePath,
-    ]);
-    await handleStageAll(
-      false,
-      modifiedFiles.map((f) => f.name),
-    );
+    // The course exists from here on, so a failure must not read as if it does
+    // not. A second attempt would be refused because the name is in use.
+    try {
+      const modifiedFiles: ModifiedFile[] = await gitOperator.gitRepoStatus(r, [
+        course.basePath,
+      ]);
+      await handleStageAll(
+        false,
+        modifiedFiles.map((f) => f.name),
+      );
+    } catch (error) {
+      debugLogError(`Created ${course.basePath} without staging it: ${error}`);
+      displayToaster({
+        message: courseCreatedNotStagedMessage,
+        severity: 'warning',
+        autoHideDuration: 8000,
+      });
+    }
   };
   /*
     This function will get the course data object associated with the course name in your current 
@@ -790,7 +811,14 @@ export const GitContextProvider = (props: tProviderProps) => {
     const r = getRepoAccess(repoAccessObject);
     const cleanedCourseNewName = slugifyPath(newCourseName);
     await renameCourse(r, newCourseName);
-    await handleStageAll(false, [cleanedCourseNewName, currentCourse.basePath]);
+    try {
+      await handleStageAll(false, [
+        cleanedCourseNewName,
+        currentCourse.basePath,
+      ]);
+    } catch {
+      throw new AuthorError(courseRenamedNotStagedMessage);
+    }
   };
 
   const handleChangeRepoName = async (name: string) => {
@@ -925,12 +953,19 @@ export const GitContextProvider = (props: tProviderProps) => {
     await dispatch(recalculateFileTree(r));
   };
 
-  const handleRenameFile = async (oldPath: string, newName: string) => {
+  const handleRenameFile = async (
+    oldPath: string,
+    newName: string,
+    isDir: boolean,
+  ) => {
     const r = getRepoAccess(repoAccessObject);
+    const newPath = join(dirname(oldPath), newName);
 
     await gitFs.renameFileOrFolder(r, oldPath, newName);
-    await resolveFile(r, newName);
-    await resolveFile(r, oldPath);
+    // Git has no status for a folder, only for the files in it.
+    const resolve = isDir ? resolveDir : resolveFile;
+    await resolve(r, newPath);
+    await resolve(r, oldPath);
 
     await dispatch(recalculateFileTree(r));
   };

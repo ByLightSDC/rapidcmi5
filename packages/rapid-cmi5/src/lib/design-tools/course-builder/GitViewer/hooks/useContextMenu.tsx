@@ -2,6 +2,7 @@ import { useContext, useState } from 'react';
 import { INode } from 'react-accessible-treeview';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 
+import { debugLogError, useToaster } from '@rapid-cmi5/ui';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   RepoState,
@@ -21,6 +22,7 @@ import { GitContext } from '../session/GitContext';
 
 export const useContextMenu = () => {
   const dispatch = useDispatch<AppDispatch>();
+  const displayToaster = useToaster();
 
   const { fileState }: RepoState = useSelector(
     (state: RootState) => state.repoManager,
@@ -36,6 +38,16 @@ export const useContextMenu = () => {
   const [contextItem, setContextItem] = useState<INode<IFlatMetadata> | null>(
     null,
   );
+
+  // The menu does not wait for an action, so a failure is reported here.
+  const showFailure = (action: string, error: unknown) => {
+    debugLogError(`${action} failed: ${error}`);
+    displayToaster({
+      message: `${action} did not finish. Check the files in the project.`,
+      severity: 'error',
+      autoHideDuration: 8000,
+    });
+  };
 
   const handleOpenMenu = (
     event: React.MouseEvent<HTMLElement>,
@@ -68,7 +80,15 @@ export const useContextMenu = () => {
         );
       }
 
-      await handleRenameFile(element.id.toString(), newName);
+      try {
+        await handleRenameFile(
+          element.id.toString(),
+          newName,
+          Boolean(element.isBranch),
+        );
+      } catch (error) {
+        showFailure(`Renaming "${element.name}"`, error);
+      }
       // need to toggle to remember scrollbar
       dispatch(toggleRepoFolderChange(!repoFolderChangeSel));
     }
@@ -91,9 +111,11 @@ export const useContextMenu = () => {
           nodeList: currentlyExpanded,
         }),
       );
-      await handleDeleteFile(element.id.toString(), true);
-    } else {
-      await handleDeleteFile(element.id.toString(), false);
+    }
+    try {
+      await handleDeleteFile(element.id.toString(), Boolean(element.isBranch));
+    } catch (error) {
+      showFailure(`Deleting "${element.name}"`, error);
     }
     // need to toggle to rember scrollbar
     dispatch(toggleRepoFolderChange(!repoFolderChangeSel));
@@ -109,7 +131,11 @@ export const useContextMenu = () => {
       return;
     }
     if (!clipBoard) return;
-    await handleCopyFile(clipBoard, element.id.toString());
+    try {
+      await handleCopyFile(clipBoard, element.id.toString());
+    } catch (error) {
+      showFailure(`Pasting into "${element.name}"`, error);
+    }
   };
 
   return {

@@ -75,6 +75,9 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
     promptRevertToCommit,
   } = useRC5Prompts();
 
+  const showError = (message: string) =>
+    displayToaster({ autoHideDuration: 8000, message, severity: 'error' });
+
   const handeGitStashPop = async () => {
     try {
       await handleGitStashPopChanges();
@@ -168,7 +171,13 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
             <Stack direction="row" sx={{ position: 'relative' }}>
               {isInMerge ? (
                 <ButtonMinorUi
-                  onClick={() => handleResolveMerge()}
+                  onClick={() =>
+                    handleResolveMerge().catch((error) =>
+                      showError(
+                        errorMessage(error, 'Could not finish the merge.'),
+                      ),
+                    )
+                  }
                   disabled={!canCommit || !isFsLoaded}
                   startIcon={<AddIcon />}
                 >
@@ -243,7 +252,11 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
               handeleStageFile={handleStageFile}
               handeleUnStageFile={handleUnStageFile}
               handleRevertFile={handeGitResetFile}
-              handleRemoveFile={handleRemoveFile}
+              handleRemoveFile={(filepath) =>
+                handleRemoveFile(filepath).catch(() =>
+                  showError(`Could not finish removing ${filepath}.`),
+                )
+              }
               handleGetDiff={handleGetDiff}
               handleNavToFile={handleNavToFile}
               gettingRepoStatus={gettingRepoStatus}

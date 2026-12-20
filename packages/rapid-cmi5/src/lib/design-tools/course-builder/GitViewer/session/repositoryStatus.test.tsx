@@ -18,6 +18,11 @@ import { GitOperations } from '../utils/gitOperations';
 import { createNewCourseInFs } from '../utils/useCourseOperationsUtils';
 import { GitContext, GitContextProvider } from './GitContext';
 
+const mockToast = jest.fn();
+jest.mock('@rapid-cmi5/ui', () => ({
+  ...jest.requireActual('@rapid-cmi5/ui'),
+  useToaster: () => mockToast,
+}));
 jest.mock('./usePublishActions', () => ({ usePublishActions: () => ({}) }));
 
 const repo = { repoName: 'repo', fileSystemType: fsType.localFileSystem };
@@ -110,6 +115,40 @@ describe('pasting into a committed folder', () => {
   });
 });
 
+describe('renaming in the file tree', () => {
+  beforeEach(() => run(() => git.openLocalRepo()));
+
+  it('shows a top-level folder that gets its old name back', async () => {
+    await run(() => git.handleRenameFile('media', 'assets', true));
+    expect(treePaths()).toContain('assets/images/logo.svg');
+    expect(git.modifiedFiles).toEqual(
+      expect.arrayContaining([
+        { name: 'assets/images/logo.svg', status: 'untracked' },
+        { name: 'media/images/logo.svg', status: 'deleted_unstaged' },
+      ]),
+    );
+
+    await run(() => git.handleRenameFile('assets', 'media', true));
+    expect(treePaths()).toContain('media/images/logo.svg');
+    expect(treePaths()).not.toContain('assets');
+    expect(git.modifiedFiles).toEqual([]);
+  });
+
+  it('lists a renamed file in a folder under its full path', async () => {
+    await run(() =>
+      git.handleRenameFile('media/images/logo.svg', 'brand.svg', false),
+    );
+
+    expect(treePaths()).toContain('media/images/brand.svg');
+    expect(git.modifiedFiles).toEqual(
+      expect.arrayContaining([
+        { name: 'media/images/brand.svg', status: 'untracked' },
+        { name: 'media/images/logo.svg', status: 'deleted_unstaged' },
+      ]),
+    );
+  });
+});
+
 describe('a project of which the git status cannot be read', () => {
   beforeEach(() => {
     volume.writeFileSync(`${disk}.rapid-git/index`, 'this is not an index');
@@ -136,6 +175,35 @@ describe('a project of which the git status cannot be read', () => {
     await expect(
       run(() => git.handleStageAll(false, ['course/RC5.yaml'])),
     ).rejects.toThrow('Could not stage all files');
+  });
+
+  it('keeps a created course and says that it is not staged', async () => {
+    await run(() => git.openLocalRepo());
+    await run(() =>
+      git.handleCreateCourse({
+        courseName: 'Second',
+        courseDescription: 'Second',
+        courseId: 'https://example.com/second',
+        firstAuName: 'Intro',
+      }),
+    );
+
+    expect(volume.existsSync(`${disk}second/RC5.yaml`)).toBe(true);
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.stringContaining('The course was created'),
+      }),
+    );
+  });
+
+  it('says that a renamed course is renamed but not staged', async () => {
+    await run(() => git.openLocalRepo());
+    await run(() => git.handleLoadCourse('course'));
+    await expect(run(() => git.handleRenameCourse('Renamed'))).rejects.toThrow(
+      'The course was renamed',
+    );
+
+    expect(volume.existsSync(`${disk}renamed/RC5.yaml`)).toBe(true);
   });
 });
 
