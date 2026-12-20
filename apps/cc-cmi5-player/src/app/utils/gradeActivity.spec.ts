@@ -342,6 +342,28 @@ describe('gradeActivity', () => {
     expect(mockSendPassed).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    { raw: 80, passed: true, status: 503 },
+    { raw: 20, passed: false, status: undefined },
+  ])(
+    'keeps the grade when the grading statement rejects for score $raw',
+    async ({ raw, passed, status }) => {
+      const send = passed ? mockSendPassed : mockSendFailed;
+      send.mockRejectedValueOnce(
+        status ? { response: { status } } : new Error('Request timed out'),
+      );
+
+      await expect(
+        grade(SlideActivityType.QUIZ, 'passed', createSlideActivityScore(raw)),
+      ).resolves.toMatchObject({ completed: true, passed });
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        'Error sending activity grading statement',
+        { status },
+        'lms',
+      );
+    },
+  );
+
   it('does not send statements when persisting activity status fails', async () => {
     const error = new Error('status update failed');
     mockUpdateActivityStatus.mockRejectedValueOnce(error);
