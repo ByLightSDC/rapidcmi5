@@ -1,3 +1,4 @@
+import { normalizeRangeData } from '../utils/rangeData';
 import { httpStatus } from '../utils/httpStatus';
 import { useDispatch, useSelector } from 'react-redux';
 import axios, { AxiosError } from 'axios';
@@ -12,6 +13,7 @@ import {
   rangeDataAttemptsSel,
   rangeDataSel,
   setClassId,
+  setIsRangeDataRetryPending,
   setIsSessionInitialized,
   setRangeConsoleData,
   setRangeConsoleDataAttempts,
@@ -30,6 +32,7 @@ import {
 } from '../types/SlideState';
 import { config, useToaster } from '@rapid-cmi5/ui';
 import { cmi5Instance } from '../session/cmi5';
+import { storeClassId } from '../session/classRegistration';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { setModal } from '@rapid-cmi5/ui';
 import { classPromptModalId } from '../components/CourseModals';
@@ -45,6 +48,8 @@ type sessionState = {
 
 export const numRetries = 5;
 export const retryDelay = 20000;
+// A deployment request that never settles would otherwise block the unit.
+const scenarioRequestTimeoutMs = 120_000;
 const featureFlagSkipClassPromptIfCached = true;
 
 /**
@@ -52,7 +57,7 @@ const featureFlagSkipClassPromptIfCached = true;
  * Initialized CMI5
  * @returns
  */
-export const useCMI5Session = () => {
+export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
   const dispatch = useDispatch();
   const classId = useSelector(classIdSel);
   const displayToaster = useToaster();
@@ -61,8 +66,38 @@ export const useCMI5Session = () => {
   const savedRangeConsoleDataAttempts = useSelector(
     rangeConsoleDataAttemptsSel,
   );
+  const credentialRequest = useRef(0);
+  const credentialTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  const cancelCredentials = useCallback(() => {
+    credentialRequest.current += 1;
+    clearTimeout(credentialTimer.current);
+  }, []);
+
+  const scenarioRequest = useRef(0);
+  const startingRange = useRef(false);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  const cancelScenarios = useCallback(() => {
+    scenarioRequest.current += 1;
+    clearTimeout(retryTimer.current);
+    retryTimer.current = undefined;
+    cancelCredentials();
+    dispatch(setRangeConsoleDataAttempts(0));
+  }, [cancelCredentials, dispatch]);
+
+  useEffect(() => {
+    if (!ownsScenarios) return;
+    return () => {
+      startingRange.current = false;
+      cancelScenarios();
+      dispatch(setIsRangeDataRetryPending(false));
+    };
+  }, [cancelScenarios, dispatch, ownsScenarios]);
+
   const rangeDataAttempts = useRef<number>(0);
-  const rangeConsoleDataAttempts = useRef<number>(0);
 
   const [isTestMode, setIsTestMode] = useState(checkForDevMode());
   const [cmi5ErrorMessage, setCMI5ErrorMessage] = useState('');
@@ -80,12 +115,36 @@ export const useCMI5Session = () => {
    *
    * @param cmi5Instance - The active CMI5 instance, used for registration ID and auth token.
    * @param rangeData - Current range data; provides the deployed scenarios list.
+   * @param retry - The scheduled retry number, or zero for the initial request.
    */
   const getConsoleCredentials = useCallback(
-    async (cmi5Instance: Cmi5, rangeData: rangeDataType) => {
-      if (rangeData.deployedScenarios.length === 0) {
+    async (cmi5Instance: Cmi5, rangeData: rangeDataType, retry = 0) => {
+      cancelCredentials();
+      const request = credentialRequest.current;
+      if (retry === 0) {
+        dispatch(setRangeConsoleDataError(''));
+        dispatch(setRangeConsoleDataAttempts(0));
+      }
+      if (!rangeData.deployedScenarios?.length) {
         return;
       }
+
+      const retryOrFail = (message: string) => {
+        if (retry === numRetries) {
+          dispatch(setRangeConsoleDataAttempts(0));
+          dispatch(
+            setRangeConsoleDataError(`${message}. Maximum attempts reached.`),
+          );
+          return;
+        }
+        const nextRetry = retry + 1;
+        credentialTimer.current = setTimeout(
+          () => getConsoleCredentials(cmi5Instance, rangeData, nextRetry),
+          retryDelay,
+        );
+        // The retry stays pending through the delay and the request itself.
+        dispatch(setRangeConsoleDataAttempts(nextRetry));
+      };
 
       try {
         const response = await axios.get<ScenarioConsolesResponse>(
@@ -96,67 +155,40 @@ export const useCMI5Session = () => {
             headers: { Authorization: `Basic ${cmi5Instance.getAuthToken()}` },
           },
         );
+        if (request !== credentialRequest.current) return;
         debugLog('Console request', response);
-        if (response.data.length === 0 || response.data[0].password === '') {
-          let errorMessage =
-            'Error getting guacamole credentials (data not found)';
-          if (rangeConsoleDataAttempts.current < numRetries) {
-            errorMessage =
-              errorMessage +
-              '. Retrying...' +
-              rangeConsoleDataAttempts.current +
-              '/' +
-              numRetries;
-            rangeConsoleDataAttempts.current =
-              rangeConsoleDataAttempts.current + 1;
-            setTimeout(() => {
-              getConsoleCredentials(cmi5Instance, rangeData);
-            }, retryDelay);
-            dispatch(
-              setRangeConsoleDataAttempts(rangeConsoleDataAttempts.current),
-            );
-          } else {
-            errorMessage = errorMessage + '. Maximum attempts reached.';
-          }
-          dispatch(setRangeConsoleDataError(errorMessage));
+        const credentials = Array.isArray(response.data)
+          ? response.data.filter(
+              (entry) => typeof entry?.password === 'string' && entry.password,
+            )
+          : [];
+        // Older deployments omit the scenario UUID from every account.
+        const hasAccount =
+          credentials.length > 0 &&
+          (response.data.every((entry) => !entry?.scenarioUUID) ||
+            credentials.some(
+              (entry) => entry.scenarioUUID === rangeData.deployedScenarios[0],
+            ));
+        if (!hasAccount) {
+          retryOrFail('Error getting guacamole credentials (data not found)');
         } else {
-          dispatch(setRangeConsoleData({ credentials: response.data }));
-          dispatch(setRangeConsoleDataError(''));
+          dispatch(setRangeConsoleData({ credentials }));
+          dispatch(setRangeConsoleDataAttempts(0));
         }
       } catch (error) {
-        // a denial won't change on retry; show the access warning instead
+        if (request !== credentialRequest.current) return;
         const accessKind = classifyAccessError(error);
         if (accessKind) {
           debugLog('Console credentials denied', { status: httpStatus(error) });
           dispatch(setScenarioAccessIssue({ kind: accessKind }));
-          dispatch(setRangeConsoleDataError(''));
+          dispatch(setRangeConsoleDataAttempts(0));
           return;
         }
 
-        let errorMessage = 'Error getting guacamole credentials';
-        if (rangeConsoleDataAttempts.current < numRetries) {
-          errorMessage =
-            errorMessage +
-            '. Retrying...' +
-            rangeConsoleDataAttempts.current +
-            '/' +
-            numRetries;
-
-          rangeConsoleDataAttempts.current =
-            rangeConsoleDataAttempts.current + 1;
-          setTimeout(() => {
-            getConsoleCredentials(cmi5Instance, rangeData);
-          }, retryDelay);
-          dispatch(
-            setRangeConsoleDataAttempts(rangeConsoleDataAttempts.current),
-          );
-        } else {
-          errorMessage = errorMessage + '. Maximum attempts reached.';
-        }
-        dispatch(setRangeConsoleDataError(errorMessage));
+        retryOrFail('Error getting guacamole credentials');
       }
     },
-    [dispatch],
+    [cancelCredentials, dispatch],
   );
 
   /**
@@ -368,71 +400,93 @@ export const useCMI5Session = () => {
    *
    * POSTs to `/scenarios` with the current `classId` to trigger a RangeOS scenario deployment
    * for this registration. Retries up to {@link numRetries} times with a {@link retryDelay}ms
-   * delay if the response contains no deployed scenarios.
+   * delay if the response contains no deployed scenarios. A response without a range id or a
+   * deployed scenario list is handled as a failed request.
    *
-   * On success: persists the assigned `classId` to localStorage, dispatches it to Redux,
-   * clears  any existing errors, and shows a success toast.
+   * On success, dispatches the assigned `classId` to Redux, clears any existing errors,
+   * and shows a success toast. Caching the class for later launches is optional.
    * On failure: dispatches the error message to Redux and retries if attempts remain.
+   * Each call records whether a retry is pending, which tells the slide if the error is final.
+   * The scenario slide shows that message. `cmi5ErrorMessage` is only for session failures,
+   * because it stops the whole unit.
    */
-  const initializeScenarios = useCallback(async () => {
-    debugLog('Calling init scenarios', classId);
-    // a new attempt (Try Again, Change Classroom) starts without a previous denial
+  const initializeScenarios = useCallback(async (
+    requestedClassId = classId,
+    classResponse?: Partial<InitScenarioResponse>,
+  ): Promise<void> => {
+    if (!ownsScenarios) return;
+    cancelScenarios();
+    const request = scenarioRequest.current;
+    const scheduleRetry = () => {
+      rangeDataAttempts.current += 1;
+      retryTimer.current = setTimeout(
+        () => initializeScenarios(requestedClassId),
+        retryDelay,
+      );
+      dispatch(setRangeDataAttempts(rangeDataAttempts.current));
+    };
     dispatch(setScenarioAccessIssue(undefined));
     try {
-      const response = await axios.post<InitScenarioResponse>(
-        `${config.DEVOPS_API_URL}${config.DEVOPS_API_CMI_VERSION}/scenarios`,
-        { classId: classId ? classId : undefined },
-        { headers: { Authorization: `Basic ${cmi5Instance.getAuthToken()}` } },
-      );
+      let body = classResponse;
+      if (body === undefined) {
+        const response = await axios.post<Partial<InitScenarioResponse> | null>(
+          `${config.DEVOPS_API_URL}${config.DEVOPS_API_CMI_VERSION}/scenarios`,
+          { classId: requestedClassId || undefined },
+          {
+            headers: { Authorization: `Basic ${cmi5Instance.getAuthToken()}` },
+            timeout: scenarioRequestTimeoutMs,
+          },
+        );
+        body = response.data ?? {};
+      }
 
-      // this may be a timing thing
-      if (response.data.scheduledScenarios?.length > 0) {
+      if (request !== scenarioRequest.current) return;
+      const data = normalizeRangeData(body);
+      if (data.scheduledScenarios.length > 0) {
         if (rangeDataAttempts.current < numRetries) {
-          rangeDataAttempts.current += 1;
-          debugLog(
-            'Waiting for a scheduled scenario',
-            response.data.scheduledScenarios[0],
-          );
-          setTimeout(() => initializeScenarios(), retryDelay);
-          dispatch(setRangeDataAttempts(rangeDataAttempts.current));
+          dispatch(setRangeDataError(''));
+          scheduleRetry();
         } else {
           const errorMessage =
             'Scenario still scheduled. Maximum attempts reached.';
-          setCMI5ErrorMessage(errorMessage);
           dispatch(setRangeDataError(errorMessage));
         }
-      } else if (response.data.deployedScenarios?.length === 0) {
+      } else if (
+        Array.isArray(body.deployedScenarios) &&
+        body.deployedScenarios.length === 0
+      ) {
         let errorMessage = `No deployed or scheduled scenarios found`;
-        if (classId) {
-          errorMessage = `No deployed scenarios found for Class Id ${classId}`;
+        if (requestedClassId) {
+          errorMessage = `No deployed scenarios found for Class Id ${requestedClassId}`;
         }
 
         if (rangeDataAttempts.current < numRetries) {
-          rangeDataAttempts.current = rangeDataAttempts.current + 1;
-          debugLog('rangeDataAttempts.current', rangeDataAttempts.current);
+          scheduleRetry();
           errorMessage =
             errorMessage +
             '. Retrying...' +
             rangeDataAttempts.current +
             '/' +
             numRetries;
-          setTimeout(() => {
-            initializeScenarios();
-          }, retryDelay);
-          dispatch(setRangeDataAttempts(rangeDataAttempts.current));
         } else {
           errorMessage = errorMessage + '. Maximum attempts reached.';
         }
 
-        setCMI5ErrorMessage(errorMessage);
         dispatch(setRangeDataError(errorMessage));
-      } else {
-        // success - clear errors
-
-        const assignedClassId = response.data.classId || classId || '';
-        window.localStorage.setItem('cmi5-classId', assignedClassId);
+      } else if (!data.rangeId || !data.deployedScenarios[0]) {
+        // The slide needs both values to show a scenario. Without them the
+        // request is handled as a failed one by the catch block below.
+        throw new AxiosError(
+          'The scenario response has no range data',
+          AxiosError.ERR_BAD_RESPONSE,
+        );
+      } else if (classResponse === undefined) {
+        const assignedClassId =
+          (typeof body.classId === 'string' && body.classId) ||
+          requestedClassId ||
+          '';
+        storeClassId(assignedClassId);
         dispatch(setClassId(assignedClassId));
-        setCMI5ErrorMessage('');
         dispatch(setRangeDataError(''));
         displayToaster({
           message: `Scenario Initialized! (classId: ${assignedClassId})`,
@@ -440,8 +494,9 @@ export const useCMI5Session = () => {
         });
       }
 
-      dispatch(setRangeData(response.data));
+      dispatch(setRangeData(data));
     } catch (error) {
+      if (request !== scenarioRequest.current) return;
       // A denial won't change on retry. Show the access warning on the scenario
       // slide and leave cmi5ErrorMessage alone so the rest of the lesson stays usable.
       const accessKind = classifyAccessError(error);
@@ -464,27 +519,47 @@ export const useCMI5Session = () => {
         }
 
         if (rangeDataAttempts.current < numRetries) {
-          rangeDataAttempts.current = rangeDataAttempts.current + 1;
+          scheduleRetry();
           errorMessage =
             'Error initializing scenarios Retrying... ' +
             rangeDataAttempts.current +
             '/' +
             numRetries;
-
-          setTimeout(() => {
-            console.log('debug recall method');
-            initializeScenarios();
-          }, retryDelay);
-          dispatch(setRangeDataAttempts(rangeDataAttempts.current));
         } else {
           errorMessage = 'Maximum attempts reached. ' + errorMessage;
         }
       }
 
-      setCMI5ErrorMessage(errorMessage);
       dispatch(setRangeDataError(errorMessage));
+    } finally {
+      if (request === scenarioRequest.current) {
+        dispatch(setIsRangeDataRetryPending(retryTimer.current !== undefined));
+      }
     }
-  }, [classId, dispatch, displayToaster]);
+  }, [cancelScenarios, classId, dispatch, displayToaster, ownsScenarios]);
+
+  const acceptClassScenarios = (
+    data: Partial<InitScenarioResponse>,
+    assignedClassId: string,
+  ) => {
+    if (!ownsScenarios) return;
+    rangeDataAttempts.current = 0;
+    dispatch(setRangeDataAttempts(0));
+    dispatch(setRangeDataError(''));
+    dispatch(setRangeConsoleDataError(''));
+    dispatch(setRangeConsoleData({ credentials: [] }));
+    dispatch(setRangeData(normalizeRangeData({})));
+    initializeScenarios(assignedClassId, data);
+  };
+
+  const startScenarios = useCallback(async () => {
+    const pending = initializeScenarios();
+    const request = scenarioRequest.current;
+    await pending;
+    if (request === scenarioRequest.current) {
+      dispatch(setIsSessionInitialized(true));
+    }
+  }, [dispatch, initializeScenarios]);
 
   /**
    * Connects the authenticated CMI5 session to RangeOS.
@@ -507,14 +582,19 @@ export const useCMI5Session = () => {
     shouldPromptClassId: boolean,
     auHasScenario: boolean,
   ) => {
+    // Slide changes can run the manager effect again while startup is pending.
+    if (!ownsScenarios || startingRange.current) return;
+    startingRange.current = true;
+    cancelScenarios();
+    const request = scenarioRequest.current;
+    dispatch(setIsRangeDataRetryPending(false));
     debugLog('initialize CMI5 session', shouldPromptClassId);
     try {
       await postAuAuth();
+      if (request !== scenarioRequest.current) return;
       debugLog('has scenario', auHasScenario);
       rangeDataAttempts.current = 0;
-      rangeConsoleDataAttempts.current = 0;
       dispatch(setRangeDataAttempts(rangeDataAttempts.current));
-      dispatch(setRangeConsoleDataAttempts(rangeConsoleDataAttempts.current));
       if (auHasScenario) {
         if (shouldPromptClassId) {
           debugLog('should prompt classId', classId);
@@ -522,16 +602,14 @@ export const useCMI5Session = () => {
           // If we don't want to annoy the user with repetitive prompts, we can skip
           if (featureFlagSkipClassPromptIfCached && classId) {
             debugLog('continue with cached class id');
-            await initializeScenarios();
-            dispatch(setIsSessionInitialized(true));
+            await startScenarios();
           } else {
             debugLog('prompt class id');
             dispatch(setModal({ type: classPromptModalId, id: '', name: '' }));
           }
         } else {
           debugLog('do not prompt class id');
-          await initializeScenarios();
-          dispatch(setIsSessionInitialized(true));
+          await startScenarios();
         }
       } else {
         debugLog('no scenario, class id skipped');
@@ -543,6 +621,8 @@ export const useCMI5Session = () => {
       // reload without query params
       document.location.search =
         'endpoint=test&fetch=test&actor=test&activityId=test&registration=test';
+    } finally {
+      startingRange.current = false;
     }
   };
 
@@ -550,51 +630,48 @@ export const useCMI5Session = () => {
     setIsTestMode(isTest);
   };
 
-  /**
-   *
-   */
   useEffect(() => {
-    const retry = async () => {
-      debugLog('UE retry load rangeData');
-      rangeDataAttempts.current = 0;
-      await initializeScenarios();
-      dispatch(setIsSessionInitialized(true));
-    };
-    if (savedRangeDataAttempts === -1) {
-      retry();
-    }
-  }, [savedRangeDataAttempts, dispatch, initializeScenarios]);
+    if (!ownsScenarios || savedRangeDataAttempts !== -1) return;
+    rangeDataAttempts.current = 0;
+    dispatch(setRangeDataAttempts(0));
+    dispatch(setIsRangeDataRetryPending(true));
+    startScenarios();
+  }, [ownsScenarios, savedRangeDataAttempts, dispatch, startScenarios]);
 
   /**
    *
    */
   useEffect(() => {
-    if (isTestMode) {
+    if (!ownsScenarios || isTestMode) {
       return;
     }
     if (rangeData) {
       debugLog('UE rangeData loaded, get console creds', rangeData);
       getConsoleCredentials(cmi5Instance, rangeData);
     }
-  }, [rangeData, getConsoleCredentials]);
+  }, [ownsScenarios, isTestMode, rangeData, getConsoleCredentials]);
 
   /**
    *
    */
   useEffect(() => {
-    if (isTestMode) {
+    if (!ownsScenarios || isTestMode) {
       return;
     }
-    if (savedRangeConsoleDataAttempts === -1) {
-      rangeConsoleDataAttempts.current = 0;
-      if (rangeData) {
-        debugLog('UE retry get console creds ');
-        getConsoleCredentials(cmi5Instance, rangeData);
-      }
+    if (savedRangeConsoleDataAttempts === -1 && rangeData) {
+      debugLog('UE retry get console creds ');
+      getConsoleCredentials(cmi5Instance, rangeData);
     }
-  }, [savedRangeConsoleDataAttempts, getConsoleCredentials, rangeData, isTestMode]);
+  }, [
+    ownsScenarios,
+    savedRangeConsoleDataAttempts,
+    getConsoleCredentials,
+    rangeData,
+    isTestMode,
+  ]);
 
   return {
+    acceptClassScenarios,
     initializeCmi5WithRange,
     initializeSessionCmi5,
     initializeScenarios,

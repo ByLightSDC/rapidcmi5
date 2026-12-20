@@ -1,6 +1,7 @@
 import { useContext, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
+  isRangeDataRetryPendingSel,
   rangeConsoleDataAttemptsSel,
   rangeConsoleDataErrorSel,
   rangeDataAttemptsSel,
@@ -92,8 +93,16 @@ function ScenarioConsoles({
   const dispatch = useDispatch();
   const rangeDataError = useSelector(rangeDataErrorSel);
   const rangeConsoleDataError = useSelector(rangeConsoleDataErrorSel);
-  const numRangeDataAttempts = useSelector(rangeDataAttemptsSel);
+  const isRangeDataRetryPending = useSelector(isRangeDataRetryPendingSel);
+  const attempts = useSelector(rangeDataAttemptsSel);
+  const lastRetry = isRangeDataRetryPending && attempts === numRetries;
   const numRangeConsoleDataAttempts = useSelector(rangeConsoleDataAttemptsSel);
+  const isCredentialRetryPending = numRangeConsoleDataAttempts > 0;
+  const loadingMessage = isCredentialRetryPending
+    ? `Retrying... ${numRangeConsoleDataAttempts}/${numRetries}`
+    : lastRetry
+      ? rangeDataError || `Retrying... ${attempts}/${numRetries}`
+      : 'Loading the scenario...';
   const accessIssue = useSelector(scenarioAccessIssueSel);
   const [currentTab, setCurrentTab] = useState(0);
 
@@ -153,10 +162,9 @@ function ScenarioConsoles({
         )}
 
         {!accessIssue &&
-          (!rangeDataError || numRangeDataAttempts < numRetries) &&
-          (!rangeConsoleDataError ||
-            numRangeConsoleDataAttempts < numRetries) &&
-          !scenarioId && (
+          (!rangeDataError || isRangeDataRetryPending) &&
+          !rangeConsoleDataError &&
+          (!scenarioId || isCredentialRetryPending) && (
             // A spinner beside the words shows that work is going on; role
             // "status" has a screen reader announce it.
             <Box
@@ -170,49 +178,47 @@ function ScenarioConsoles({
             >
               <CircularProgress size={16} thickness={5} />
               <Typography color="text.secondary" variant="body2">
-                Loading the scenario...
+                {loadingMessage}
               </Typography>
             </Box>
           )}
 
-        {!accessIssue &&
-          rangeDataError &&
-          numRangeDataAttempts === numRetries && (
-            <Alert
-              sx={{ backgroundColor: 'transparent', borderStyle: 'none' }}
-              severity="error"
+        {!accessIssue && rangeDataError && !isRangeDataRetryPending && (
+          <Alert
+            sx={{ backgroundColor: 'transparent', borderStyle: 'none' }}
+            severity="error"
+          >
+            <AlertTitle>{rangeDataError}</AlertTitle>
+            <ButtonMainUi
+              startIcon={<ReplayIcon />}
+              onClick={() => {
+                dispatch(setRangeDataAttempts(-1));
+              }}
             >
-              <AlertTitle>{rangeDataError}</AlertTitle>
-              <ButtonMainUi
-                startIcon={<ReplayIcon />}
-                onClick={() => {
-                  dispatch(setRangeDataAttempts(-1));
-                }}
-              >
-                Try Again
-              </ButtonMainUi>
-              <br />
-              <br />
-              <ButtonMainUi
-                startIcon={<AssignmentIndIcon />}
-                onClick={() => {
-                  dispatch(
-                    setModal({
-                      type: classChangeModalId,
-                      id: '',
-                      name: '',
-                    }),
-                  );
-                }}
-              >
-                Change ClassRoom
-              </ButtonMainUi>
-            </Alert>
-          )}
+              Try Again
+            </ButtonMainUi>
+            <br />
+            <br />
+            <ButtonMainUi
+              startIcon={<AssignmentIndIcon />}
+              onClick={() => {
+                dispatch(
+                  setModal({
+                    type: classChangeModalId,
+                    id: '',
+                    name: '',
+                  }),
+                );
+              }}
+            >
+              Change ClassRoom
+            </ButtonMainUi>
+          </Alert>
+        )}
         {!accessIssue &&
           !rangeDataError &&
           rangeConsoleDataError &&
-          numRangeConsoleDataAttempts === numRetries && (
+          !isCredentialRetryPending && (
             <Alert
               sx={{ backgroundColor: 'transparent', borderStyle: 'none' }}
               severity="error"

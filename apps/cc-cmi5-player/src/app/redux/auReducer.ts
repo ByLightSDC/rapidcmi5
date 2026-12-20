@@ -28,6 +28,8 @@ type tAuState = {
   rangeDataError?: string;
   rangeConsoleDataError?: string;
   rangeDataAttempts: number;
+  // True while a retry will follow a scenario failure. When it is false, rangeDataError is final.
+  isRangeDataRetryPending: boolean;
   rangeConsoleDataAttempts: number;
   // Set when RangeOS denies the learner the AU's scenario (shown as a warning, not an error)
   scenarioAccessIssue?: ScenarioAccessIssue;
@@ -64,6 +66,7 @@ export const initialState: tAuState = {
     credentials: [],
   },
   rangeDataAttempts: 0,
+  isRangeDataRetryPending: false,
   rangeConsoleDataAttempts: 0,
   slideWidth: 800,
   studentId: '',
@@ -122,6 +125,9 @@ export const auSlice = createSlice({
     },
     setRangeDataAttempts: (state, action) => {
       state.rangeDataAttempts = action.payload;
+    },
+    setIsRangeDataRetryPending: (state, action: PayloadAction<boolean>) => {
+      state.isRangeDataRetryPending = action.payload;
     },
     setRangeConsoleDataAttempts: (state, action) => {
       state.rangeConsoleDataAttempts = action.payload;
@@ -236,6 +242,7 @@ export const {
   setRangeDataError,
   setRangeConsoleDataError,
   setRangeDataAttempts,
+  setIsRangeDataRetryPending,
   setRangeConsoleDataAttempts,
   setScenarioAccessIssue,
   setStudentId,
@@ -272,6 +279,8 @@ export const rangeConsoleDataErrorSel = (state: RootState) =>
   state.au.rangeConsoleDataError;
 export const rangeDataAttemptsSel = (state: RootState) =>
   state.au.rangeDataAttempts;
+export const isRangeDataRetryPendingSel = (state: RootState) =>
+  state.au.isRangeDataRetryPending;
 export const rangeConsoleDataAttemptsSel = (state: RootState) =>
   state.au.rangeConsoleDataAttempts;
 export const scenarioAccessIssueSel = (state: RootState) =>

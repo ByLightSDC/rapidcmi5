@@ -46,7 +46,7 @@ import {
 import MenuLayout from '../components/Menu/MenuLayout';
 
 import { ButtonInfoField, modal, setModal } from '@rapid-cmi5/ui';
-import {
+import CourseModals, {
   classChangeModalId,
   classPromptModalId,
 } from '../components/CourseModals';
@@ -103,13 +103,14 @@ function AuManager() {
   const {
     isAuthenticated,
     isTestMode,
+    acceptClassScenarios,
     initializeCmi5WithRange,
     initializeSessionCmi5,
     testCmi5,
     isCmi5RangeConnectionComplete,
     cmi5ErrorMessage,
     isInitSessionCmi5Complete,
-  } = useCMI5Session();
+  } = useCMI5Session({ ownsScenarios: true });
 
   const {
     handleGetCTFProgress,
@@ -561,6 +562,7 @@ function AuManager() {
     >
       <>
         {getReadyDisplay()}
+        <CourseModals onClassScenarios={acceptClassScenarios} />
         {isDisplayInitialized && <MenuLayout />}
         {!isDisplayInitialized && (
           <Typography color="textPrimary">Authenticating...</Typography>
