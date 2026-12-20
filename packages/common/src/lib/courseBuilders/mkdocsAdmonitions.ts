@@ -14,7 +14,7 @@ export function convertMkdocsAdmonitions(md: string): string {
     let s = String(raw);
 
     // Remove Markdown-style backslash escapes, but keep the escaped char
-    s = s.replace(/\\([\\`*_{}\[\]()>#+\-.!|:~/])/g, '$1');
+    s = s.replace(/\\([\\`*_{}[\]()>#+\-.!|:~/])/g, '$1');
 
     // Drop any remaining backslashes (if you want to be strict)
     s = s.replace(/\\/g, '');

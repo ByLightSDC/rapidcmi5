@@ -88,7 +88,9 @@ export default function CollapsibleThing({
       setAdType(adType);
       setAdColor(getAdmonitionColor(adType));
       setAdHexColor(getAdmonitionHexColor(adType));
-    } catch (e) {}
+    } catch (e) {
+      // A failed lookup leaves the admonition type and colors unchanged.
+    }
 
     return () => {
       lookupState.current.accordions = 0;

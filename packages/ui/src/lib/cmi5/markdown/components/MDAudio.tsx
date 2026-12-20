@@ -96,7 +96,7 @@ function parseTranscript(raw: string): ParsedTranscript {
     return { kind: 'vtt', cues };
   }
   // Strip a leading `WEBVTT` header line so header-only files don't leak it.
-  const text = raw.replace(/^﻿?WEBVTT[^\n]*\n?/, '').trim();
+  const text = raw.replace(/^\uFEFF?WEBVTT[^\n]*\n?/, '').trim();
   return { kind: 'text', text };
 }
 

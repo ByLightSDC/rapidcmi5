@@ -435,7 +435,7 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
             {getAdmonitionIcon(adType)}
             <div
               style={{
-                // @ts-ignore
+                // @ts-expect-error CSS custom properties are not part of the React style types.
                 '--basePageBg': 'transparent',
               }}
             >

@@ -1,4 +1,3 @@
-// @ts-nocheck
 //TODO upgrading from MUI 5 to 6 broke List with component property
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import React, { useEffect, useRef } from 'react';
@@ -184,6 +183,7 @@ export function ListView({
 
   const getListItem = (index: number, item: any) => {
     return (
+      // @ts-expect-error The button property is no longer part of the ListItem types.
       <ListItem
         id={testId + '-' + index}
         disablePadding
