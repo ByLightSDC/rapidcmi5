@@ -1,4 +1,4 @@
-import { filterTreeHelper, filterCourseTreeHelper, filterTreePath } from './treeHelpers';
+import { filterTreeHelper, filterTreePath } from './treeHelpers';
 import { INode } from 'react-accessible-treeview';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 
@@ -89,8 +89,8 @@ describe('filterTreeHelper', () => {
   });
 });
 
-describe('filterCourseTreeHelper', () => {
-  it('returns only nodes that begin with the course path + parant', () => {
+describe('filterTreePath', () => {
+  it('returns the matching course subtree and its parent', () => {
     const result = filterTreePath('test', mockTree);
     expect(result).toHaveLength(6);
   });
