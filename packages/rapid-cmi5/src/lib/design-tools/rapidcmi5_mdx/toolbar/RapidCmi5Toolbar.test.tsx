@@ -37,6 +37,15 @@ function mockCellHooks() {
   const useCellValues = (...cells: string[]) => cells.map(useCellValue);
   return { useCellValue, useCellValues };
 }
+// The real publishers and realm keep their identity between renders.
+const mockPublishers = new Map<string, (value: unknown) => void>();
+const mockUsePublisher = (cell: string) => {
+  const publish =
+    mockPublishers.get(cell) ?? ((value: unknown) => mockPublish(cell, value));
+  mockPublishers.set(cell, publish);
+  return publish;
+};
+const mockRealm = { pub: mockPublish };
 const mockCommands = new Map<unknown, (payload: boolean) => boolean>();
 const mockEditor = {
   dispatchCommand: jest.fn(),
@@ -59,15 +68,15 @@ jest.mock('@mdxeditor/editor', () => ({
   activeEditor$: 'activeEditor',
   iconComponentFor$: 'iconComponentFor',
   ...mockCellHooks(),
-  usePublisher: (cell: string) => (value: unknown) => mockPublish(cell, value),
-  useRealm: () => ({ pub: mockPublish }),
+  usePublisher: (cell: string) => mockUsePublisher(cell),
+  useRealm: () => mockRealm,
   useTranslation: () => (_key: string, fallback: string) => fallback,
   Separator: () => null,
   StrikeThroughSupSubToggles: mockButton('Strikethrough'),
 }));
 jest.mock('@mdxeditor/gurx', () => ({
   ...mockCellHooks(),
-  usePublisher: (cell: string) => (value: unknown) => mockPublish(cell, value),
+  usePublisher: (cell: string) => mockUsePublisher(cell),
 }));
 jest.mock('@rapid-cmi5/ui', () => ({
   editorInPlayback$: 'editorInPlayback',
