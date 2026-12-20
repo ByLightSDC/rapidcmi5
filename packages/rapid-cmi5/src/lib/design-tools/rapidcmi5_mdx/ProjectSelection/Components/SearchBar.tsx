@@ -18,58 +18,56 @@ export default function SearchBar({
   const theme = useTheme();
   const { palette } = theme;
   return (
-    <>
-      <TextField
-        size="small"
-        placeholder="Search projects..."
-        inputProps={{ 'aria-label': 'Search projects' }}
-        value={searchQuery}
-        onChange={handleSearchChange}
-        disabled={isDisabled}
-        sx={{
-          mb: 2,
-          flexShrink: 0,
-          '& .MuiOutlinedInput-root': {
-            fontFamily: '"IBM Plex Sans", sans-serif',
-            fontSize: '0.875rem',
-            backgroundColor: alpha(palette.background.paper, 0.5),
-            backdropFilter: 'blur(10px)',
-            transition: 'all 0.2s ease',
-            '&:hover': {
-              backgroundColor: alpha(palette.background.paper, 0.7),
-            },
-            '&.Mui-focused': {
-              backgroundColor: alpha(palette.background.paper, 0.8),
-              boxShadow: `0 0 0 2px ${alpha(palette.primary.main, 0.2)}`,
-            },
+    <TextField
+      size="small"
+      placeholder="Search projects..."
+      inputProps={{ 'aria-label': 'Search projects' }}
+      value={searchQuery}
+      onChange={handleSearchChange}
+      disabled={isDisabled}
+      sx={{
+        mb: 2,
+        flexShrink: 0,
+        '& .MuiOutlinedInput-root': {
+          fontFamily: '"IBM Plex Sans", sans-serif',
+          fontSize: '0.875rem',
+          backgroundColor: alpha(palette.background.paper, 0.5),
+          backdropFilter: 'blur(10px)',
+          transition: 'all 0.2s ease',
+          '&:hover': {
+            backgroundColor: alpha(palette.background.paper, 0.7),
           },
-        }}
-        InputProps={{
-          startAdornment: (
-            <InputAdornment position="start">
-              <Search sx={{ fontSize: 18, color: 'text.secondary' }} />
-            </InputAdornment>
-          ),
-          endAdornment: searchQuery && (
-            <InputAdornment position="end">
-              <IconButton
-                size="small"
-                onClick={handleClearSearch}
-                edge="end"
-                disabled={isDisabled}
-                aria-label="Clear search"
-                sx={{
-                  width: 24,
-                  height: 24,
-                  '&:hover': { color: 'primary.main' },
-                }}
-              >
-                <Clear sx={{ fontSize: 16 }} />
-              </IconButton>
-            </InputAdornment>
-          ),
-        }}
-      />
-    </>
+          '&.Mui-focused': {
+            backgroundColor: alpha(palette.background.paper, 0.8),
+            boxShadow: `0 0 0 2px ${alpha(palette.primary.main, 0.2)}`,
+          },
+        },
+      }}
+      InputProps={{
+        startAdornment: (
+          <InputAdornment position="start">
+            <Search sx={{ fontSize: 18, color: 'text.secondary' }} />
+          </InputAdornment>
+        ),
+        endAdornment: searchQuery && (
+          <InputAdornment position="end">
+            <IconButton
+              size="small"
+              onClick={handleClearSearch}
+              edge="end"
+              disabled={isDisabled}
+              aria-label="Clear search"
+              sx={{
+                width: 24,
+                height: 24,
+                '&:hover': { color: 'primary.main' },
+              }}
+            >
+              <Clear sx={{ fontSize: 16 }} />
+            </IconButton>
+          </InputAdornment>
+        ),
+      }}
+    />
   );
 }

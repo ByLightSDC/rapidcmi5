@@ -54,54 +54,50 @@ export const InsertTable = ({ isDrawer }: { isDrawer?: boolean }) => {
     });
   }, [editor]);
 
-  return (
-    <>
-      {isDrawer ? (
-        <ButtonMinorUi
-          title="Insert Table"
-          aria-label="insert-table"
-          //startIcon={iconComponentFor('table')}
-          startIcon={
-            <>
-              <AddIcon
-                fontSize="large"
-                sx={{
-                  color: theme.palette.primary.main,
-                  fill: theme.palette.primary.main,
-                }}
-              />
-              <TableChartIcon
-                fontSize="small"
-                sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
-              />
-            </>
-          }
-          sx={{
-            display: 'flex',
-            justifyContent: 'flex-start',
-            alignItems: 'center',
-            margin: 1,
-            padding: 1,
-          }}
-          onClick={() => {
-            insertTable({ rows: 3, columns: 3 });
-          }}
-        >
-          Table
-        </ButtonMinorUi>
-      ) : (
-        <MUIButtonWithTooltip
-          title={t('toolbar.table', 'Insert Table')}
-          onClick={() => {
-            insertTable({ rows: 3, columns: 3 });
-          }}
-          {...(isDisabled
-            ? { 'aria-disabled': true, 'data-disabled': true, disabled: true }
-            : {})}
-        >
-          {iconComponentFor('table')}
-        </MUIButtonWithTooltip>
-      )}
-    </>
+  return isDrawer ? (
+    <ButtonMinorUi
+      title="Insert Table"
+      aria-label="insert-table"
+      //startIcon={iconComponentFor('table')}
+      startIcon={
+        <>
+          <AddIcon
+            fontSize="large"
+            sx={{
+              color: theme.palette.primary.main,
+              fill: theme.palette.primary.main,
+            }}
+          />
+          <TableChartIcon
+            fontSize="small"
+            sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
+          />
+        </>
+      }
+      sx={{
+        display: 'flex',
+        justifyContent: 'flex-start',
+        alignItems: 'center',
+        margin: 1,
+        padding: 1,
+      }}
+      onClick={() => {
+        insertTable({ rows: 3, columns: 3 });
+      }}
+    >
+      Table
+    </ButtonMinorUi>
+  ) : (
+    <MUIButtonWithTooltip
+      title={t('toolbar.table', 'Insert Table')}
+      onClick={() => {
+        insertTable({ rows: 3, columns: 3 });
+      }}
+      {...(isDisabled
+        ? { 'aria-disabled': true, 'data-disabled': true, disabled: true }
+        : {})}
+    >
+      {iconComponentFor('table')}
+    </MUIButtonWithTooltip>
   );
 };

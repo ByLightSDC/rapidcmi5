@@ -931,7 +931,7 @@ export class GitOperations {
       try {
         stat = await this.gitFs.fs.promises.stat(absPath);
       } catch (error: any) {
-        if (error.code != 'ENOENT') throw error;
+        if (error.code !== 'ENOENT') throw error;
       }
       if (stat) {
         if (this.gitFs.isElectron) {

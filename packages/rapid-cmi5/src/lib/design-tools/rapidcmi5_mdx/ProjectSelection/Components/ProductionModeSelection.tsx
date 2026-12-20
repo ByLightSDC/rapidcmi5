@@ -107,12 +107,10 @@ export default function ProductionModeSelection({
             handleSelect={cloneRepo}
             handleShowDocs={() => handleShowDocs('clone')}
             disabled={isDisabled}
-            icon={
-              getSvgStyleIcon(StyleIconTypeEnum.GIT, {
-                fontSize: 'inherit',
-                color: alpha(palette.primary.main, 0.9),
-              }) || <></>
-            }
+            icon={getSvgStyleIcon(StyleIconTypeEnum.GIT, {
+              fontSize: 'inherit',
+              color: alpha(palette.primary.main, 0.9),
+            })}
             subText={<>Clone remote git repository to your desktop</>}
           />
           {/* Open Existing Repository */}

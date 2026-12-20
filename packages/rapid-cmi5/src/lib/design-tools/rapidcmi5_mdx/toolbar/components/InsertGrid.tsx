@@ -121,52 +121,48 @@ export const InsertGrid = ({ isDrawer }: { isDrawer?: boolean }) => {
     });
   };
 
-  return (
-    <>
-      {isDrawer ? (
-        <ButtonMinorUi
-          title="Insert Layout Grid"
-          aria-label="insert-layout"
-          startIcon={
-            <>
-              <AddIcon
-                fontSize="large"
-                sx={{
-                  color: theme.palette.primary.main,
-                  fill: theme.palette.primary.main,
-                }}
-              />
+  return isDrawer ? (
+    <ButtonMinorUi
+      title="Insert Layout Grid"
+      aria-label="insert-layout"
+      startIcon={
+        <>
+          <AddIcon
+            fontSize="large"
+            sx={{
+              color: theme.palette.primary.main,
+              fill: theme.palette.primary.main,
+            }}
+          />
 
-              <GridViewIcon
-                fontSize="small"
-                sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
-              />
-            </>
-          }
-          sx={{
-            display: 'flex',
-            justifyContent: 'flex-start',
-            alignItems: 'center',
-            margin: 1,
-            padding: 1,
-          }}
-          onClick={() => {
-            insertAtSelection();
-          }}
-        >
-          Layout Grid
-        </ButtonMinorUi>
-      ) : (
-        <MUIButtonWithTooltip
-          title="Insert Layout Grid"
-          aria-label="insert-layout-grid"
-          onClick={() => {
-            insertAtSelection();
-          }}
-        >
-          <GridViewIcon fontSize="small" />
-        </MUIButtonWithTooltip>
-      )}
-    </>
+          <GridViewIcon
+            fontSize="small"
+            sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
+          />
+        </>
+      }
+      sx={{
+        display: 'flex',
+        justifyContent: 'flex-start',
+        alignItems: 'center',
+        margin: 1,
+        padding: 1,
+      }}
+      onClick={() => {
+        insertAtSelection();
+      }}
+    >
+      Layout Grid
+    </ButtonMinorUi>
+  ) : (
+    <MUIButtonWithTooltip
+      title="Insert Layout Grid"
+      aria-label="insert-layout-grid"
+      onClick={() => {
+        insertAtSelection();
+      }}
+    >
+      <GridViewIcon fontSize="small" />
+    </MUIButtonWithTooltip>
   );
 };

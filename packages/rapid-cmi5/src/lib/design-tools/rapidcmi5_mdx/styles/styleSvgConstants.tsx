@@ -83,24 +83,18 @@ export const gitForkSvg = (color?: string) => (
 export const StyleIconTypeEnum = {
   H1: 'H1',
   GIT: 'gitForkSvg',
-};
+} as const;
 
 export const getSvgStyleIcon = (
-  iconType: string | undefined,
+  iconType: (typeof StyleIconTypeEnum)[keyof typeof StyleIconTypeEnum],
   sxProps?: CSSProperties,
-): JSX.Element | undefined => {
-  if (!sxProps) {
-    sxProps = { color: 'black', fontSize: '24px' };
-  }
+): JSX.Element => {
   const iconColor = sxProps?.color || 'black';
 
-  if (iconType) {
-    switch (iconType) {
-      case StyleIconTypeEnum.H1:
-        return svgWrapper(H1Svg(iconColor));
-      case StyleIconTypeEnum.GIT:
-        return svgWrapper(gitForkSvg(iconColor));
-    }
+  switch (iconType) {
+    case StyleIconTypeEnum.H1:
+      return svgWrapper(H1Svg(iconColor));
+    case StyleIconTypeEnum.GIT:
+      return svgWrapper(gitForkSvg(iconColor));
   }
-  return getSvgStyleIcon(iconType, sxProps);
 };

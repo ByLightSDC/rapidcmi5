@@ -20,50 +20,46 @@ export const InsertVideo = ({ isDrawer }: { isDrawer?: boolean }) => {
   const openNewVideoDialog = usePublisher(openNewVideoDialog$);
   const theme = useTheme();
 
-  return (
-    <>
-      {isDrawer ? (
-        <ButtonMinorUi
-          title="Insert Video"
-          aria-label="insert-video"
-          startIcon={
-            <>
-              <AddIcon
-                fontSize="large"
-                sx={{
-                  color: theme.palette.primary.main,
-                  fill: theme.palette.primary.main,
-                }}
-              />
-              <VideocamIcon
-                fontSize="small"
-                sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
-              />
-            </>
-          }
-          sx={{
-            display: 'flex',
-            justifyContent: 'flex-start',
-            alignItems: 'center',
-            padding: 1,
-          }}
-          onClick={() => {
-            openNewVideoDialog();
-          }}
-        >
-          Video
-        </ButtonMinorUi>
-      ) : (
-        <MUIButtonWithTooltip
-          title="Insert Video"
-          aria-label="insert-video"
-          onClick={() => {
-            openNewVideoDialog();
-          }}
-        >
-          <VideocamIcon fontSize="small" />
-        </MUIButtonWithTooltip>
-      )}
-    </>
+  return isDrawer ? (
+    <ButtonMinorUi
+      title="Insert Video"
+      aria-label="insert-video"
+      startIcon={
+        <>
+          <AddIcon
+            fontSize="large"
+            sx={{
+              color: theme.palette.primary.main,
+              fill: theme.palette.primary.main,
+            }}
+          />
+          <VideocamIcon
+            fontSize="small"
+            sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
+          />
+        </>
+      }
+      sx={{
+        display: 'flex',
+        justifyContent: 'flex-start',
+        alignItems: 'center',
+        padding: 1,
+      }}
+      onClick={() => {
+        openNewVideoDialog();
+      }}
+    >
+      Video
+    </ButtonMinorUi>
+  ) : (
+    <MUIButtonWithTooltip
+      title="Insert Video"
+      aria-label="insert-video"
+      onClick={() => {
+        openNewVideoDialog();
+      }}
+    >
+      <VideocamIcon fontSize="small" />
+    </MUIButtonWithTooltip>
   );
 };

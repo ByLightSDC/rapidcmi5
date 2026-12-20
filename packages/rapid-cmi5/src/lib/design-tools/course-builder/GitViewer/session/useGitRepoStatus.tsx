@@ -137,7 +137,7 @@ export function useGitRepoStatus(
         });
       }
 
-      const stashableFiles = status.filter((f) => f.status != 'untracked');
+      const stashableFiles = status.filter((f) => f.status !== 'untracked');
 
       const hasModified = stashableFiles.length > 0;
       const hasStashes = stashList.length > 0;

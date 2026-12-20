@@ -24,50 +24,46 @@ export const InsertImage = ({ isDrawer }: { isDrawer?: boolean }) => {
   const openNewImageDialog = usePublisher(openNewImageDialog$);
   const theme = useTheme();
 
-  return (
-    <>
-      {isDrawer ? (
-        <ButtonMinorUi
-          title="Insert Image"
-          aria-label="insert-image"
-          startIcon={
-            <>
-              <AddIcon
-                fontSize="large"
-                sx={{
-                  color: theme.palette.primary.main,
-                  fill: theme.palette.primary.main,
-                }}
-              />
-              <ImageIcon
-                fontSize="small"
-                sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
-              />
-            </>
-          }
-          sx={{
-            display: 'flex',
-            justifyContent: 'flex-start',
-            alignItems: 'center',
-            padding: 1,
-          }}
-          onClick={() => {
-            openNewImageDialog();
-          }}
-        >
-          Image
-        </ButtonMinorUi>
-      ) : (
-        <MUIButtonWithTooltip
-          title="Insert Image"
-          aria-label="insert-image"
-          onClick={() => {
-            openNewImageDialog();
-          }}
-        >
-          <ImageIcon fontSize="small" />
-        </MUIButtonWithTooltip>
-      )}
-    </>
+  return isDrawer ? (
+    <ButtonMinorUi
+      title="Insert Image"
+      aria-label="insert-image"
+      startIcon={
+        <>
+          <AddIcon
+            fontSize="large"
+            sx={{
+              color: theme.palette.primary.main,
+              fill: theme.palette.primary.main,
+            }}
+          />
+          <ImageIcon
+            fontSize="small"
+            sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
+          />
+        </>
+      }
+      sx={{
+        display: 'flex',
+        justifyContent: 'flex-start',
+        alignItems: 'center',
+        padding: 1,
+      }}
+      onClick={() => {
+        openNewImageDialog();
+      }}
+    >
+      Image
+    </ButtonMinorUi>
+  ) : (
+    <MUIButtonWithTooltip
+      title="Insert Image"
+      aria-label="insert-image"
+      onClick={() => {
+        openNewImageDialog();
+      }}
+    >
+      <ImageIcon fontSize="small" />
+    </MUIButtonWithTooltip>
   );
 };

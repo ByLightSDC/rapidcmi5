@@ -414,42 +414,40 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
               <Typography sx={{ marginLeft: '12px' }} variant="caption">
                 {element.name}
               </Typography>
-              {slideNodeActions.map((option: RowAction, index: number) => (
-                <>
-                  {!option.hidden && (
-                    <React.Fragment key={option.tooltip}>
-                      <>
-                        {index > 0 && <Divider />}
-                        <ListItemButton
-                          sx={{
-                            height: 30,
-                          }}
-                          onClick={(event) => {
-                            if (onAction) {
-                              onAction(event, element, index);
-                            }
-                          }}
-                        >
-                          <ListItemIcon
-                            sx={{
-                              padding: '0px',
-                              margin: '0px',
-                              marginRight: '2px',
-                              minWidth: '0px',
-                            }}
-                          >
-                            {option.icon}
-                          </ListItemIcon>
-                          <ListItemText
-                            primary={option.tooltip}
-                            slotProps={{ primary: listItemProps }}
-                          />
-                        </ListItemButton>
-                      </>
-                    </React.Fragment>
-                  )}
-                </>
-              ))}
+              {slideNodeActions.map((option: RowAction, index: number) => {
+                if (option.hidden) return null;
+
+                return (
+                  <React.Fragment key={option.tooltip}>
+                    {index > 0 && <Divider />}
+                    <ListItemButton
+                      sx={{
+                        height: 30,
+                      }}
+                      onClick={(event) => {
+                        if (onAction) {
+                          onAction(event, element, index);
+                        }
+                      }}
+                    >
+                      <ListItemIcon
+                        sx={{
+                          padding: '0px',
+                          margin: '0px',
+                          marginRight: '2px',
+                          minWidth: '0px',
+                        }}
+                      >
+                        {option.icon}
+                      </ListItemIcon>
+                      <ListItemText
+                        primary={option.tooltip}
+                        slotProps={{ primary: listItemProps }}
+                      />
+                    </ListItemButton>
+                  </React.Fragment>
+                );
+              })}
             </List>
           </ButtonOptions>
         )}

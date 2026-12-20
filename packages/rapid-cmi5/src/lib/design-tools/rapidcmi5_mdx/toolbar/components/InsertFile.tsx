@@ -37,50 +37,46 @@ export const InsertFile = ({ isDrawer }: { isDrawer?: boolean }) => {
       ],
     } as ContainerDirective);
   };
-  return (
-    <>
-      {isDrawer ? (
-        <ButtonMinorUi
-          title="File"
-          aria-label="insert-file"
-          startIcon={
-            <>
-              <AddIcon
-                fontSize="large"
-                sx={{
-                  color: theme.palette.primary.main,
-                  fill: theme.palette.primary.main,
-                }}
-              />
-              <AttachFileIcon
-                fontSize="small"
-                sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
-              />
-            </>
-          }
-          sx={{
-            display: 'flex',
-            justifyContent: 'flex-start',
-            alignItems: 'center',
-            padding: 1,
-          }}
-          onClick={() => {
-            handleInsert();
-          }}
-        >
-          File
-        </ButtonMinorUi>
-      ) : (
-        <MUIButtonWithTooltip
-          title="Insert File"
-          aria-label="insert-file"
-          onClick={() => {
-            handleInsert();
-          }}
-        >
-          <AttachFileIcon fontSize="small" />
-        </MUIButtonWithTooltip>
-      )}
-    </>
+  return isDrawer ? (
+    <ButtonMinorUi
+      title="File"
+      aria-label="insert-file"
+      startIcon={
+        <>
+          <AddIcon
+            fontSize="large"
+            sx={{
+              color: theme.palette.primary.main,
+              fill: theme.palette.primary.main,
+            }}
+          />
+          <AttachFileIcon
+            fontSize="small"
+            sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
+          />
+        </>
+      }
+      sx={{
+        display: 'flex',
+        justifyContent: 'flex-start',
+        alignItems: 'center',
+        padding: 1,
+      }}
+      onClick={() => {
+        handleInsert();
+      }}
+    >
+      File
+    </ButtonMinorUi>
+  ) : (
+    <MUIButtonWithTooltip
+      title="Insert File"
+      aria-label="insert-file"
+      onClick={() => {
+        handleInsert();
+      }}
+    >
+      <AttachFileIcon fontSize="small" />
+    </MUIButtonWithTooltip>
   );
 };

@@ -110,7 +110,7 @@ export const RapidCmi5Toolbar: React.FC = () => {
    * themed icon
    */
   const markDownIcon = useMemo(() => {
-    if (viewMode == 'source') {
+    if (viewMode === 'source') {
       return MarkdownIconSvg(disabledIconColor);
     }
     return MarkdownIconSvg(activeIconColor);

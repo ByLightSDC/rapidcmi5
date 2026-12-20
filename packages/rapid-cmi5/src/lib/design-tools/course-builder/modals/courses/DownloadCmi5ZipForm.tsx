@@ -66,19 +66,17 @@ export function DownloadCmi5ZipForm({
     const { errors } = formState;
 
     return (
-      <>
-        <Grid size={6} sx={{ marginTop: '8px' }}>
-          <FormControlTextField
-            control={control}
-            error={Boolean(errors?.zipName)}
-            helperText={errors?.zipName?.message}
-            name="zipName"
-            required
-            label="Zip Name"
-            readOnly={false}
-          />
-        </Grid>
-      </>
+      <Grid size={6} sx={{ marginTop: '8px' }}>
+        <FormControlTextField
+          control={control}
+          error={Boolean(errors?.zipName)}
+          helperText={errors?.zipName?.message}
+          name="zipName"
+          required
+          label="Zip Name"
+          readOnly={false}
+        />
+      </Grid>
     );
   };
 

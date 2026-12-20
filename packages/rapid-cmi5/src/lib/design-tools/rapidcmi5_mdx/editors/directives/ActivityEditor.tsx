@@ -375,30 +375,27 @@ export const ActivityEditor: React.FC<
           )}
           {name === 'ctf' && fromJson && (
             <>
-              {isPlayback && (
-                <>
-                  {fromJson.questions.length === 0 ? (
-                    <Stack
-                      direction="column"
-                      sx={{ ...outerStyle }}
-                      {...outerStyle}
-                    >
-                      <Box sx={{ ...innerActivitySx }}>
-                        <Typography sx={{ fontWeight: 'bold' }}>CTF</Typography>
-                        <Typography>{'CTF has no questions.'}</Typography>
-                      </Box>
-                    </Stack>
-                  ) : (
-                    <AuCTF
-                      auProps={auProps}
-                      content={fromJson as CTFContent}
-                      innerSx={innerActivitySx}
-                      outerSx={outerSx}
-                      outerStyle={outerStyle}
-                    />
-                  )}
-                </>
-              )}
+              {isPlayback &&
+                (fromJson.questions.length === 0 ? (
+                  <Stack
+                    direction="column"
+                    sx={{ ...outerStyle }}
+                    {...outerStyle}
+                  >
+                    <Box sx={{ ...innerActivitySx }}>
+                      <Typography sx={{ fontWeight: 'bold' }}>CTF</Typography>
+                      <Typography>{'CTF has no questions.'}</Typography>
+                    </Box>
+                  </Stack>
+                ) : (
+                  <AuCTF
+                    auProps={auProps}
+                    content={fromJson as CTFContent}
+                    innerSx={innerActivitySx}
+                    outerSx={outerSx}
+                    outerStyle={outerStyle}
+                  />
+                ))}
               {!isPlayback && (
                 <QuizForm
                   activityType={RC5ActivityTypeEnum.ctf}
@@ -479,16 +476,10 @@ const ActivityThemeWrapper = ({
   children: JSX.Element | JSX.Element[];
   isPlayback: boolean;
 }) => {
-  if (isPlayback) {
-    // This hook runs only during playback, so the number of hooks changes if
-    // isPlayback changes while the component is mounted.
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    const { currentTheme } = useCoursePresentation();
+  const { currentTheme } = useCoursePresentation();
 
-    if (currentTheme?.palette?.info?.light) {
-      return <ThemeProvider theme={currentTheme}>{children}</ThemeProvider>;
-    }
-    return <>{children}</>;
+  if (isPlayback && currentTheme?.palette?.info?.light) {
+    return <ThemeProvider theme={currentTheme}>{children}</ThemeProvider>;
   }
-  return <>{children}</>;
+  return children;
 };

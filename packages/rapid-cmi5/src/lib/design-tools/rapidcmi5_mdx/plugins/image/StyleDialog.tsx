@@ -407,6 +407,7 @@ export const StyleDialog: React.FC<StyleProps> = ({
                 <Typography>Style Preview</Typography>
                 <div>
                   <img
+                    alt="Preview of the selected styles"
                     width={`${77 + borderWidth * 2}px`}
                     height={`${77 + borderWidth * 2}px`}
                     src={ImagePreviewPNG}

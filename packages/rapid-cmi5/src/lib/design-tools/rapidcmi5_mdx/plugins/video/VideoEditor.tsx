@@ -254,42 +254,40 @@ function VideoComponent({
 
   return (
     <React.Suspense fallback={null}>
-      <>
-        <div style={{ position: 'relative', display: 'inline-block' }}>
-          <video
-            className={
-              isFocused
-                ? `${styles.focusedVideo} ${styles.videoNode}`
-                : styles.videoNode
-            }
-            src={src}
-            title={title}
-            ref={videoRef}
-            style={{
-              height: height === 'inherit' ? 'inherit' : `${height}px`,
-              maxWidth: '100%',
-              width: width === 'inherit' ? 'inherit' : `${width}px`,
-            }}
-            controls
-            muted={false}
-            draggable={false}
-            data-video-id={videoId}
-            data-caption-src={captionSrc}
-          >
-            {captionSrc && (
-              <track kind="captions" src={captionSrc} srcLang="en" label="English" default />
-            )}
-          </video>
-          {resizable && isFocused && (
-            <VideoResizer
-              editor={editor}
-              videoRef={videoRef}
-              onResizeStart={onResizeStart}
-              onResizeEnd={onResizeEnd}
-            />
+      <div style={{ position: 'relative', display: 'inline-block' }}>
+        <video
+          className={
+            isFocused
+              ? `${styles.focusedVideo} ${styles.videoNode}`
+              : styles.videoNode
+          }
+          src={src}
+          title={title}
+          ref={videoRef}
+          style={{
+            height: height === 'inherit' ? 'inherit' : `${height}px`,
+            maxWidth: '100%',
+            width: width === 'inherit' ? 'inherit' : `${width}px`,
+          }}
+          controls
+          muted={false}
+          draggable={false}
+          data-video-id={videoId}
+          data-caption-src={captionSrc}
+        >
+          {captionSrc && (
+            <track kind="captions" src={captionSrc} srcLang="en" label="English" default />
           )}
-        </div>
-      </>
+        </video>
+        {resizable && isFocused && (
+          <VideoResizer
+            editor={editor}
+            videoRef={videoRef}
+            onResizeStart={onResizeStart}
+            onResizeEnd={onResizeEnd}
+          />
+        )}
+      </div>
     </React.Suspense>
   );
 }

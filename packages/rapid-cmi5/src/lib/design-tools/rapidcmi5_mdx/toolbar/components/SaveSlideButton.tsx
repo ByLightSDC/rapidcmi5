@@ -25,40 +25,36 @@ export const SaveSlideButton = () => {
   const { promptSaveCourseFile } = useRC5Prompts();
   const { saveSlide } = useContext(RC5Context);
   const theme = useTheme();
-  return (
-    <>
-      {isGitLoaded ? (
-        <MUIButtonWithTooltip
-          className={isDirty ? 'blink-animation' : undefined}
-          disabled={!isDirty}
-          sx={{
-            boxShadow: isDirty
-              ? '0 0 0 3px rgba(234, 147, 16, .50)'
-              : undefined,
-          }}
-          title="Save Files"
-          aria-label="save files"
-          onClick={() => {
-            saveSlide();
-            promptSaveCourseFile(undefined, undefined, {
-              notify: MessageType.remountLesson,
-            });
-          }}
-        >
-          <SaveIcon
-            color="inherit"
-            style={{
-              fill: !isDirty
-                ? theme.palette.action.disabled
-                : theme.palette.primary.main,
-            }}
-          />
-        </MUIButtonWithTooltip>
-      ) : (
-        <Tooltip title="Initializing Git repository - save functionality will be enabled soon.">
-          <CircularProgress size="1.5rem" />
-        </Tooltip>
-      )}
-    </>
+  return isGitLoaded ? (
+    <MUIButtonWithTooltip
+      className={isDirty ? 'blink-animation' : undefined}
+      disabled={!isDirty}
+      sx={{
+        boxShadow: isDirty
+          ? '0 0 0 3px rgba(234, 147, 16, .50)'
+          : undefined,
+      }}
+      title="Save Files"
+      aria-label="save files"
+      onClick={() => {
+        saveSlide();
+        promptSaveCourseFile(undefined, undefined, {
+          notify: MessageType.remountLesson,
+        });
+      }}
+    >
+      <SaveIcon
+        color="inherit"
+        style={{
+          fill: !isDirty
+            ? theme.palette.action.disabled
+            : theme.palette.primary.main,
+        }}
+      />
+    </MUIButtonWithTooltip>
+  ) : (
+    <Tooltip title="Initializing Git repository - save functionality will be enabled soon.">
+      <CircularProgress size="1.5rem" />
+    </Tooltip>
   );
 };

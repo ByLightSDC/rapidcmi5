@@ -241,215 +241,211 @@ export const ImageDialog: React.FC = () => {
 
   // the dialog is open, so show the form
   return (
-    <>
-      <ModalDialog
-        title={state.type === 'editing' ? 'Edit Image' : 'Insert Image'}
-        buttons={['Cancel', state.type === 'editing' ? 'apply' : 'insert']}
-        dialogProps={{
-          open: true,
-          fullWidth: true,
-        }}
-        handleAction={(index: number) => {
-          if (index === 0) {
-            handleCancel();
-          } else {
-            handleSubmit();
-          }
-        }}
-      >
-        {/*<DialogContent sx={{ paddingTop: '20px' }}>*/}
-        <>
+    <ModalDialog
+      title={state.type === 'editing' ? 'Edit Image' : 'Insert Image'}
+      buttons={['Cancel', state.type === 'editing' ? 'apply' : 'insert']}
+      dialogProps={{
+        open: true,
+        fullWidth: true,
+      }}
+      handleAction={(index: number) => {
+        if (index === 0) {
+          handleCancel();
+        } else {
+          handleSubmit();
+        }
+      }}
+    >
+      {/*<DialogContent sx={{ paddingTop: '20px' }}>*/}
+      <Stack spacing={2}>
+        <Paper
+          variant="outlined"
+          sx={{
+            p: 2,
+          }}
+        >
           <Stack spacing={2}>
-            <Paper
-              variant="outlined"
-              sx={{
-                p: 2,
-              }}
-            >
-              <Stack spacing={2}>
-                {/* Files upload section */}
-                <Stack direction="row" spacing={2}>
-                  <ButtonModalMainUi
-                    component="label"
-                    role={undefined}
-                    tabIndex={-1}
-                    startIcon={<UploadFileIcon />}
-                  >
-                    Upload File
-                    <VisuallyHiddenInput
-                      type="file"
-                      accept="image/*" // restrict to image files only
-                      onChange={handleFileSelected}
-                      multiple
-                    />
-                  </ButtonModalMainUi>
-                  <Box /* vertically center the text */
-                    sx={{
-                      display: 'flex',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <Typography variant="caption" align="center">
-                      {selectedFiles && selectedFiles.length > 0 ? (
-                        <Box component="span">
-                          {Array.from(selectedFiles).map(
-                            (file: File, index: number) => (
-                              <span key={file.name}>
-                                {file.name}
-                                {index < selectedFiles.length - 1 && ', '}
-                              </span>
-                            ),
-                          )}
-                        </Box>
-                      ) : (
-                        'No image file chosen'
-                      )}
-                    </Typography>
-                  </Box>
-                </Stack>
-              </Stack>
-            </Paper>
-
-            {/* URL section */}
-            <ComboBoxSelectorUi
-              label="Image"
-              id="image"
-              options={fileOptions}
-              defaultValue={src.replace(IMAGE_DIR, '')}
-              showAllOptions={true}
-              autocompleteProps={{
-                freeSolo: true,
-              }}
-              onSelect={(selectionValue: any) => {
-                if (selectionValue.startsWith('http')) {
-                  // if this is not a file system image
-                  setSrc(selectionValue);
-                } else {
-                  setSrc(`${IMAGE_DIR}${selectionValue}`);
-                  setAltText(selectionValue.replace(/\.[^/.]+$/, '')); // removes file extension
-                }
-              }}
-              infoText={`Specify URL or choose from uploaded files. Images that appear here can be found in Course Files. Expand the lesson folder and look for 'Assets/Images'.`}
-            />
-
-            {/* Alt section */}
-            <TextFieldMainUi
-              margin="dense"
-              label="Alt Text"
-              name="alt-text"
-              type="text"
-              fullWidth
-              value={altText}
-              onChange={(textValue: string) => setAltText(textValue)}
-              infoText={'Text to display when image is not visible'}
-            />
-
-            {/* Title section */}
-            <TextFieldMainUi
-              autoFocus
-              margin="dense"
-              label="Title"
-              name="image-title"
-              type="text"
-              fullWidth
-              value={title}
-              onChange={(textValue: string) => setTitle(textValue)}
-              infoText={'Image Tooltip Text'}
-            />
-
-            {/* Link URL section */}
-            <TextFieldMainUi
-              margin="dense"
-              label="Link URL"
-              type="url"
-              fullWidth
-              value={linkUrl}
-              onChange={(textValue: string) => setLinkUrl(textValue)}
-              placeholder="https://example.com"
-              infoText={'Optional URL to navigate to when image is clicked'}
-            />
-
-            {/* Width/Height section */}
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <Box sx={{ flex: '1 1 0', minWidth: 0 }}>
-                <TextFieldMainUi
-                  margin="dense"
-                  label="Width (px)"
-                  name="image-width"
-                  type="number"
-                  fullWidth
-                  value={width}
-                  onChange={(textValue: string) => {
-                    setWidth(textValue);
-                    if (
-                      aspectLocked &&
-                      naturalDimsRef.current &&
-                      textValue !== ''
-                    ) {
-                      const ratio =
-                        naturalDimsRef.current.height /
-                        naturalDimsRef.current.width;
-                      const computed = Math.round(
-                        parseInt(textValue, 10) * ratio,
-                      );
-                      setHeight(isNaN(computed) ? '' : String(computed));
-                    }
-                  }}
-                  infoText={'Optional image width in pixels'}
-                />
-              </Box>
-              <Tooltip
-                title={
-                  aspectLocked ? 'Unlock aspect ratio' : 'Lock aspect ratio'
-                }
+            {/* Files upload section */}
+            <Stack direction="row" spacing={2}>
+              <ButtonModalMainUi
+                component="label"
+                role={undefined}
+                tabIndex={-1}
+                startIcon={<UploadFileIcon />}
               >
-                <IconButton
-                  size="small"
-                  onClick={() => setAspectLocked((prev) => !prev)}
-                  color={aspectLocked ? 'primary' : 'default'}
-                  aria-label={
-                    aspectLocked ? 'Unlock aspect ratio' : 'Lock aspect ratio'
-                  }
-                  sx={{ mt: '4px', flexShrink: 0 }}
-                >
-                  {aspectLocked ? (
-                    <LockIcon fontSize="small" />
-                  ) : (
-                    <LockOpenIcon fontSize="small" />
-                  )}
-                </IconButton>
-              </Tooltip>
-              <Box sx={{ flex: '1 1 0', minWidth: 0 }}>
-                <TextFieldMainUi
-                  margin="dense"
-                  label="Height (px)"
-                  name="image-height"
-                  type="number"
-                  fullWidth
-                  value={height}
-                  onChange={(textValue: string) => {
-                    setHeight(textValue);
-                    if (
-                      aspectLocked &&
-                      naturalDimsRef.current &&
-                      textValue !== ''
-                    ) {
-                      const ratio =
-                        naturalDimsRef.current.width /
-                        naturalDimsRef.current.height;
-                      const computed = Math.round(
-                        parseInt(textValue, 10) * ratio,
-                      );
-                      setWidth(isNaN(computed) ? '' : String(computed));
-                    }
-                  }}
-                  infoText={'Optional image height in pixels'}
+                Upload File
+                <VisuallyHiddenInput
+                  type="file"
+                  accept="image/*" // restrict to image files only
+                  onChange={handleFileSelected}
+                  multiple
                 />
+              </ButtonModalMainUi>
+              <Box /* vertically center the text */
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                }}
+              >
+                <Typography variant="caption" align="center">
+                  {selectedFiles && selectedFiles.length > 0 ? (
+                    <Box component="span">
+                      {Array.from(selectedFiles).map(
+                        (file: File, index: number) => (
+                          <span key={file.name}>
+                            {file.name}
+                            {index < selectedFiles.length - 1 && ', '}
+                          </span>
+                        ),
+                      )}
+                    </Box>
+                  ) : (
+                    'No image file chosen'
+                  )}
+                </Typography>
               </Box>
-            </Box>
+            </Stack>
           </Stack>
-        </>
-      </ModalDialog>
-    </>
+        </Paper>
+
+        {/* URL section */}
+        <ComboBoxSelectorUi
+          label="Image"
+          id="image"
+          options={fileOptions}
+          defaultValue={src.replace(IMAGE_DIR, '')}
+          showAllOptions={true}
+          autocompleteProps={{
+            freeSolo: true,
+          }}
+          onSelect={(selectionValue: any) => {
+            if (selectionValue.startsWith('http')) {
+              // if this is not a file system image
+              setSrc(selectionValue);
+            } else {
+              setSrc(`${IMAGE_DIR}${selectionValue}`);
+              setAltText(selectionValue.replace(/\.[^/.]+$/, '')); // removes file extension
+            }
+          }}
+          infoText={`Specify URL or choose from uploaded files. Images that appear here can be found in Course Files. Expand the lesson folder and look for 'Assets/Images'.`}
+        />
+
+        {/* Alt section */}
+        <TextFieldMainUi
+          margin="dense"
+          label="Alt Text"
+          name="alt-text"
+          type="text"
+          fullWidth
+          value={altText}
+          onChange={(textValue: string) => setAltText(textValue)}
+          infoText={'Text to display when image is not visible'}
+        />
+
+        {/* Title section */}
+        <TextFieldMainUi
+          autoFocus
+          margin="dense"
+          label="Title"
+          name="image-title"
+          type="text"
+          fullWidth
+          value={title}
+          onChange={(textValue: string) => setTitle(textValue)}
+          infoText={'Image Tooltip Text'}
+        />
+
+        {/* Link URL section */}
+        <TextFieldMainUi
+          margin="dense"
+          label="Link URL"
+          type="url"
+          fullWidth
+          value={linkUrl}
+          onChange={(textValue: string) => setLinkUrl(textValue)}
+          placeholder="https://example.com"
+          infoText={'Optional URL to navigate to when image is clicked'}
+        />
+
+        {/* Width/Height section */}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+          <Box sx={{ flex: '1 1 0', minWidth: 0 }}>
+            <TextFieldMainUi
+              margin="dense"
+              label="Width (px)"
+              name="image-width"
+              type="number"
+              fullWidth
+              value={width}
+              onChange={(textValue: string) => {
+                setWidth(textValue);
+                if (
+                  aspectLocked &&
+                  naturalDimsRef.current &&
+                  textValue !== ''
+                ) {
+                  const ratio =
+                    naturalDimsRef.current.height /
+                    naturalDimsRef.current.width;
+                  const computed = Math.round(
+                    parseInt(textValue, 10) * ratio,
+                  );
+                  setHeight(isNaN(computed) ? '' : String(computed));
+                }
+              }}
+              infoText={'Optional image width in pixels'}
+            />
+          </Box>
+          <Tooltip
+            title={
+              aspectLocked ? 'Unlock aspect ratio' : 'Lock aspect ratio'
+            }
+          >
+            <IconButton
+              size="small"
+              onClick={() => setAspectLocked((prev) => !prev)}
+              color={aspectLocked ? 'primary' : 'default'}
+              aria-label={
+                aspectLocked ? 'Unlock aspect ratio' : 'Lock aspect ratio'
+              }
+              sx={{ mt: '4px', flexShrink: 0 }}
+            >
+              {aspectLocked ? (
+                <LockIcon fontSize="small" />
+              ) : (
+                <LockOpenIcon fontSize="small" />
+              )}
+            </IconButton>
+          </Tooltip>
+          <Box sx={{ flex: '1 1 0', minWidth: 0 }}>
+            <TextFieldMainUi
+              margin="dense"
+              label="Height (px)"
+              name="image-height"
+              type="number"
+              fullWidth
+              value={height}
+              onChange={(textValue: string) => {
+                setHeight(textValue);
+                if (
+                  aspectLocked &&
+                  naturalDimsRef.current &&
+                  textValue !== ''
+                ) {
+                  const ratio =
+                    naturalDimsRef.current.width /
+                    naturalDimsRef.current.height;
+                  const computed = Math.round(
+                    parseInt(textValue, 10) * ratio,
+                  );
+                  setWidth(isNaN(computed) ? '' : String(computed));
+                }
+              }}
+              infoText={'Optional image height in pixels'}
+            />
+          </Box>
+        </Box>
+      </Stack>
+    </ModalDialog>
   );
 };

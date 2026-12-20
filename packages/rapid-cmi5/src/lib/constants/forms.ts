@@ -69,7 +69,7 @@ export const ltiCourseSortBy = {
  */
 export const menuOptionData: MenuOptions = {
   //#endregion
-  ['ksats']: {
+  ksats: {
     arrayFieldName: '',
     dataIdField: 'element_identifier',
     renderItem: ActionRowKsat,

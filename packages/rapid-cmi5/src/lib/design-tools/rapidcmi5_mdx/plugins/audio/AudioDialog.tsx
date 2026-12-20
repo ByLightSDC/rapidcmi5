@@ -236,183 +236,179 @@ export const AudioDialog: React.FC = () => {
 
   // the dialog is open, so show the form
   return (
-    <>
-      <ModalDialog
-        title={state.type === 'editing' ? 'Edit Audio' : 'Insert Audio'}
-        buttons={['Cancel', state.type === 'editing' ? 'apply' : 'insert']}
-        dialogProps={{
-          open: true,
-        }}
-        handleAction={(index: number) => {
-          if (index === 0) {
-            handleCancel();
-          } else {
-            handleSubmit();
-          }
-        }}
-      >
-        <>
+    <ModalDialog
+      title={state.type === 'editing' ? 'Edit Audio' : 'Insert Audio'}
+      buttons={['Cancel', state.type === 'editing' ? 'apply' : 'insert']}
+      dialogProps={{
+        open: true,
+      }}
+      handleAction={(index: number) => {
+        if (index === 0) {
+          handleCancel();
+        } else {
+          handleSubmit();
+        }
+      }}
+    >
+      <Stack spacing={2}>
+        <Paper
+          variant="outlined"
+          sx={{
+            p: 2,
+          }}
+        >
           <Stack spacing={2}>
-            <Paper
-              variant="outlined"
-              sx={{
-                p: 2,
-              }}
-            >
-              <Stack spacing={2}>
-                {/* Files upload section */}
-                <Stack direction="row" spacing={2}>
-                  <ButtonModalMainUi
-                    component="label"
-                    role={undefined}
-                    tabIndex={-1}
-                    startIcon={<UploadFileIcon />}
-                  >
-                    Upload File
-                    <VisuallyHiddenInput
-                      type="file"
-                      accept="audio/*" // restrict to audio files only
-                      onChange={handleFileSelected}
-                    />
-                  </ButtonModalMainUi>
-                  <Box /* vertically center the text */
-                    sx={{
-                      display: 'flex',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <Typography variant="caption" align="center">
-                      {selectedFiles && selectedFiles.length > 0 ? (
-                        <Box component="span">
-                          {Array.from(selectedFiles).map(
-                            (file: File, index: number) => (
-                              <span key={file.name}>
-                                {file.name}
-                                {index < selectedFiles.length - 1 && ', '}
-                              </span>
-                            ),
-                          )}
-                        </Box>
-                      ) : (
-                        'No audio file chosen'
+            {/* Files upload section */}
+            <Stack direction="row" spacing={2}>
+              <ButtonModalMainUi
+                component="label"
+                role={undefined}
+                tabIndex={-1}
+                startIcon={<UploadFileIcon />}
+              >
+                Upload File
+                <VisuallyHiddenInput
+                  type="file"
+                  accept="audio/*" // restrict to audio files only
+                  onChange={handleFileSelected}
+                />
+              </ButtonModalMainUi>
+              <Box /* vertically center the text */
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                }}
+              >
+                <Typography variant="caption" align="center">
+                  {selectedFiles && selectedFiles.length > 0 ? (
+                    <Box component="span">
+                      {Array.from(selectedFiles).map(
+                        (file: File, index: number) => (
+                          <span key={file.name}>
+                            {file.name}
+                            {index < selectedFiles.length - 1 && ', '}
+                          </span>
+                        ),
                       )}
-                    </Typography>
-                  </Box>
-                </Stack>
-              </Stack>
-            </Paper>
+                    </Box>
+                  ) : (
+                    'No audio file chosen'
+                  )}
+                </Typography>
+              </Box>
+            </Stack>
+          </Stack>
+        </Paper>
 
-            {/* URL section */}
+        {/* URL section */}
+        <ComboBoxSelectorUi
+          label="Audio"
+          id="audio"
+          options={fileOptions}
+          defaultValue={src.replace(AUDIO_DIR, '')}
+          showAllOptions={true}
+          autocompleteProps={{
+            freeSolo: true,
+          }}
+          onSelect={(selectionValue: any) => {
+            if (selectionValue.startsWith('http')) {
+              // if this is not a file system audio
+              setSrc(selectionValue);
+            } else {
+              setSrc(`${AUDIO_DIR}${selectionValue}`);
+              setTitle(selectionValue.replace(/\.[^/.]+$/, '')); // removes file extension
+            }
+          }}
+          infoText={`Specify URL or choose from uploaded files. Audio files that appear here can be found in Course Files. Expand the lesson folder and look for 'Assets/Audio'.`}
+        />
+
+        {/* Title section */}
+        <TextFieldMainUi
+          autoFocus
+          margin="dense"
+          label="Title"
+          name="audio-title"
+          type="text"
+          fullWidth
+          value={title}
+          onChange={(textValue: string) => setTitle(textValue)}
+          infoText={'Audio Tooltip Text'}
+        />
+
+        {/* Style section */}
+        <TextFieldMainUi
+          margin="dense"
+          label="Styles"
+          name="audio-styles"
+          type="text"
+          fullWidth
+          value={audioStyle}
+          onChange={(textValue: string) => setAudioStyle(textValue)}
+          infoText="Inline styles Ex. border-radius:8px;"
+        />
+
+        {/* Transcript section — a single caption file, either a timed
+            WebVTT (.vtt) or a plain-text (.txt) transcript. The file's
+            content decides how it renders in the player, so authors just
+            pick a file without choosing a mode. */}
+        <Paper variant="outlined" sx={{ p: 2 }}>
+          <Stack spacing={2}>
+            <Typography variant="subtitle2">Transcript / Captions</Typography>
+            <Stack direction="row" spacing={2}>
+              <ButtonModalMainUi
+                component="label"
+                role={undefined}
+                tabIndex={-1}
+                startIcon={<UploadFileIcon />}
+              >
+                Upload Transcript
+                <VisuallyHiddenInput
+                  type="file"
+                  accept=".vtt,.txt"
+                  onChange={handleCaptionFileSelected}
+                />
+              </ButtonModalMainUi>
+              <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                <Typography variant="caption">
+                  {selectedCaptionFiles && selectedCaptionFiles.length > 0
+                    ? selectedCaptionFiles[0].name
+                    : 'No transcript file chosen'}
+                </Typography>
+              </Box>
+            </Stack>
             <ComboBoxSelectorUi
-              label="Audio"
-              id="audio"
-              options={fileOptions}
-              defaultValue={src.replace(AUDIO_DIR, '')}
+              label="Transcript File"
+              id="audio-caption"
+              options={captionFileOptions}
+              defaultValue={captionSrc.replace(AUDIO_DIR, '')}
               showAllOptions={true}
-              autocompleteProps={{
-                freeSolo: true,
-              }}
+              autocompleteProps={{ freeSolo: true }}
               onSelect={(selectionValue: any) => {
-                if (selectionValue.startsWith('http')) {
-                  // if this is not a file system audio
-                  setSrc(selectionValue);
+                if (!selectionValue) {
+                  setCaptionSrc('');
+                } else if (selectionValue.startsWith('http')) {
+                  setCaptionSrc(selectionValue);
                 } else {
-                  setSrc(`${AUDIO_DIR}${selectionValue}`);
-                  setTitle(selectionValue.replace(/\.[^/.]+$/, '')); // removes file extension
+                  setCaptionSrc(`${AUDIO_DIR}${selectionValue}`);
                 }
               }}
-              infoText={`Specify URL or choose from uploaded files. Audio files that appear here can be found in Course Files. Expand the lesson folder and look for 'Assets/Audio'.`}
-            />
-
-            {/* Title section */}
-            <TextFieldMainUi
-              autoFocus
-              margin="dense"
-              label="Title"
-              name="audio-title"
-              type="text"
-              fullWidth
-              value={title}
-              onChange={(textValue: string) => setTitle(textValue)}
-              infoText={'Audio Tooltip Text'}
-            />
-
-            {/* Style section */}
-            <TextFieldMainUi
-              margin="dense"
-              label="Styles"
-              name="audio-styles"
-              type="text"
-              fullWidth
-              value={audioStyle}
-              onChange={(textValue: string) => setAudioStyle(textValue)}
-              infoText="Inline styles Ex. border-radius:8px;"
-            />
-
-            {/* Transcript section — a single caption file, either a timed
-                WebVTT (.vtt) or a plain-text (.txt) transcript. The file's
-                content decides how it renders in the player, so authors just
-                pick a file without choosing a mode. */}
-            <Paper variant="outlined" sx={{ p: 2 }}>
-              <Stack spacing={2}>
-                <Typography variant="subtitle2">Transcript / Captions</Typography>
-                <Stack direction="row" spacing={2}>
-                  <ButtonModalMainUi
-                    component="label"
-                    role={undefined}
-                    tabIndex={-1}
-                    startIcon={<UploadFileIcon />}
-                  >
-                    Upload Transcript
-                    <VisuallyHiddenInput
-                      type="file"
-                      accept=".vtt,.txt"
-                      onChange={handleCaptionFileSelected}
-                    />
-                  </ButtonModalMainUi>
-                  <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                    <Typography variant="caption">
-                      {selectedCaptionFiles && selectedCaptionFiles.length > 0
-                        ? selectedCaptionFiles[0].name
-                        : 'No transcript file chosen'}
-                    </Typography>
-                  </Box>
-                </Stack>
-                <ComboBoxSelectorUi
-                  label="Transcript File"
-                  id="audio-caption"
-                  options={captionFileOptions}
-                  defaultValue={captionSrc.replace(AUDIO_DIR, '')}
-                  showAllOptions={true}
-                  autocompleteProps={{ freeSolo: true }}
-                  onSelect={(selectionValue: any) => {
-                    if (!selectionValue) {
-                      setCaptionSrc('');
-                    } else if (selectionValue.startsWith('http')) {
-                      setCaptionSrc(selectionValue);
-                    } else {
-                      setCaptionSrc(`${AUDIO_DIR}${selectionValue}`);
-                    }
-                  }}
-                  infoText="Associate a transcript file with this audio. A timed WebVTT (.vtt) file shows a clickable, highlighted transcript; a plain-text (.txt) file shows a static transcript. Either way it appears below the audio player."
-                />
-              </Stack>
-            </Paper>
-
-            {/* Autoplay section */}
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={autoplay}
-                  onChange={(e) => setAutoplay(e.target.checked)}
-                  name="audio-autoplay"
-                />
-              }
-              label="Autoplay"
+              infoText="Associate a transcript file with this audio. A timed WebVTT (.vtt) file shows a clickable, highlighted transcript; a plain-text (.txt) file shows a static transcript. Either way it appears below the audio player."
             />
           </Stack>
-        </>
-      </ModalDialog>
-    </>
+        </Paper>
+
+        {/* Autoplay section */}
+        <FormControlLabel
+          control={
+            <Switch
+              checked={autoplay}
+              onChange={(e) => setAutoplay(e.target.checked)}
+              name="audio-autoplay"
+            />
+          }
+          label="Autoplay"
+        />
+      </Stack>
+    </ModalDialog>
   );
 };
