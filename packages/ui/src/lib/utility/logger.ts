@@ -1,4 +1,4 @@
-import { config } from "../environments/FrontendEnvironment.env";
+import { config } from '../environments/FrontendEnvironment.env';
 
 export const debugColorSuccess = 'background:lightgreen';
 export const debugColor2 = 'background:lightblue';

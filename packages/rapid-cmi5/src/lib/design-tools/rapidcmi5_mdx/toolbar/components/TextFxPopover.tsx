@@ -13,16 +13,12 @@ import {
 } from '@mui/material';
 import { MuiColorInput } from 'mui-color-input';
 
-
 import { RoughNotation, types } from 'react-rough-notation';
 
 import DoneIcon from '@mui/icons-material/Done';
 import RefreshIcon from '@mui/icons-material/Refresh';
 
-import {
-  activeEditor$,
-  useCellValue,
-} from '@mdxeditor/editor';
+import { activeEditor$, useCellValue } from '@mdxeditor/editor';
 import {
   FxDirectiveAttributes,
   SHAPE_PRESET_COLORS,

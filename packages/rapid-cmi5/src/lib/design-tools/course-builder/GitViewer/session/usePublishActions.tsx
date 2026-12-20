@@ -87,8 +87,11 @@ export const usePublishActions = (
         if (!courseData) {
           throw new Error('Course data was null');
         }
-        const failedAus: Array<{ au: CourseAU; blockId: string; error: unknown }> =
-          [];
+        const failedAus: Array<{
+          au: CourseAU;
+          blockId: string;
+          error: unknown;
+        }> = [];
         for (const block of courseData.blocks) {
           const blockId = generateBlockId({
             courseId: courseData.courseId,

@@ -8,13 +8,7 @@ import { ContentWidthEnum } from '../ui';
  * which can contain one or more `tabContent` children.
  */
 export interface ActivityDirectiveNode extends ContainerDirective {
-  name:
-    | 'download'
-    | 'consoles'
-    | 'ctf'
-    | 'quiz'
-    | 'codeRunner'
-    | 'scenario';
+  name: 'download' | 'consoles' | 'ctf' | 'quiz' | 'codeRunner' | 'scenario';
 
   /**
    * Optional attributes for customizing the tab container.

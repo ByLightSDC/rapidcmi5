@@ -2,7 +2,6 @@ import { useCellValues } from '@mdxeditor/editor';
 import React, { createContext, useCallback, useEffect, useState } from 'react';
 import { imagePreviewHandler$ } from '../image/methods';
 
-
 /**
  * Quotes context for sharing carousel state & resolved image path
  */

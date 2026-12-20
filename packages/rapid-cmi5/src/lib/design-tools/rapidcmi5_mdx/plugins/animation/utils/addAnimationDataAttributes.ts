@@ -1,4 +1,4 @@
-import { debugLog } from "@rapid-cmi5/ui";
+import { debugLog } from '@rapid-cmi5/ui';
 
 /**
  * Add data attributes to elements for animation targeting
@@ -19,7 +19,7 @@ export function addAnimationDataAttributes(): void {
     '🏷️ Found',
     `${elementsWithKeys.length} elements with data-lexical-key in editor`,
     undefined,
-    'bridge'
+    'bridge',
   );
 
   let addedCount = 0;
@@ -104,13 +104,14 @@ export function startAnimationDataAttributeObserver(): () => void {
       return null;
     }
 
-    console.log('✅ Found editor root, starting animation data attribute observer');
+    console.log(
+      '✅ Found editor root, starting animation data attribute observer',
+    );
     debugLog(
-
       '✅ Found editor root, starting animation data attribute observer',
       undefined,
       undefined,
-      'bridge'
+      'bridge',
     );
 
     // Initial pass

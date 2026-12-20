@@ -229,12 +229,7 @@ export const useGitOperations = (
 
   const pushRepo = async (req: PushType) => {
     const r: RepoAccessObject = getRepoAccess(repoAccessObject);
-    await gitOperator.gitPush(
-      r,
-      req.repoUsername,
-      req.repoPassword,
-      req.force,
-    );
+    await gitOperator.gitPush(r, req.repoUsername, req.repoPassword, req.force);
   };
 
   const setConfig = async (r: RepoAccessObject, req: GitConfigType) => {

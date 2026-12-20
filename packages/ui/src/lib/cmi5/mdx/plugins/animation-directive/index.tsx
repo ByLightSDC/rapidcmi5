@@ -24,7 +24,6 @@ import { usePublisher } from '@mdxeditor/gurx';
 import AnimationDirectiveRegistry from '../../editors/AnimationDirectiveRegistry';
 import { AnimationConfig } from '../../animation/types/Animation.types';
 
-
 /**
  * Cell for storing current slide's animations (published from app layer)
  * Directives subscribe to this to get their order numbers

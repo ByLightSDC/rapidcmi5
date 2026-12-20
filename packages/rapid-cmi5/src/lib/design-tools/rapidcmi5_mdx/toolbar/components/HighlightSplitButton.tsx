@@ -38,11 +38,7 @@ export function HighlightSplitButton() {
       if (!$isRangeSelection(selection)) return;
       const prop = 'background-color';
       if (color) {
-        const current = $getSelectionStyleValueForProperty(
-          selection,
-          prop,
-          '',
-        );
+        const current = $getSelectionStyleValueForProperty(selection, prop, '');
         const same = (current || '').toLowerCase() === color.toLowerCase();
         $patchStyleText(selection, { [prop]: same ? null : color });
       } else {

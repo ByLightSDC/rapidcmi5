@@ -169,9 +169,11 @@ describe('staging status updates', () => {
   it('shows tracked browser edits older than the last commit', async () => {
     const fs = {
       isElectron: false,
-      getFolderStructureWithMtime: jest.fn().mockResolvedValue([
-        { id: 'old.md', name: 'old.md', isBranch: false, mtime: 1000 },
-      ]),
+      getFolderStructureWithMtime: jest
+        .fn()
+        .mockResolvedValue([
+          { id: 'old.md', name: 'old.md', isBranch: false, mtime: 1000 },
+        ]),
       getFileContent: jest.fn().mockResolvedValue(null),
     } as unknown as GitFS;
     mockGitOperator.gitGetUntrackedAndDeletedFiles.mockResolvedValue({
@@ -182,7 +184,9 @@ describe('staging status updates', () => {
     mockGitOperator.gitCommits.mockResolvedValue([]);
     mockGitOperator.gitRepoStatus.mockImplementation(
       async (_repo, paths: string[]) =>
-        paths.includes('old.md') ? [{ name: 'old.md', status: 'modified' }] : [],
+        paths.includes('old.md')
+          ? [{ name: 'old.md', status: 'modified' }]
+          : [],
     );
 
     const { result } = renderHook(() => useGitRepoStatus(repo, false, fs));

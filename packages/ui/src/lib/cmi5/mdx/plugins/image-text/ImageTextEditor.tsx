@@ -75,9 +75,9 @@ export const ImageTextEditor: React.FC<
   const imageId: string =
     getAttributeValue(mdastNode.attributes, 'imageId') || '';
 
-    /**
-     * Background color context menu
-     */
+  /**
+   * Background color context menu
+   */
   const bgColor =
     !readOnly && !isPlayback && isHovered
       ? muiTheme.palette.mode === 'dark'

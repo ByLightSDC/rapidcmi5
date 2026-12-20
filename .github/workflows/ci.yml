@@ -6,7 +6,7 @@ on:
   pull_request:
     branches: [main, master, develop, 'release/**']
     types: [opened, synchronize, reopened, ready_for_review]
-  workflow_dispatch:  # Allow manual triggering
+  workflow_dispatch: # Allow manual triggering
 
 # Every job only reads the repository.
 permissions:
@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0  # needed for nx affected to compare branches
+          fetch-depth: 0 # needed for nx affected to compare branches
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -54,6 +54,9 @@ jobs:
           key: nx-lint-${{ runner.os }}-${{ github.sha }}
           restore-keys: |
             nx-lint-${{ runner.os }}-
+
+      - name: Check formatting
+        run: npx nx format:check --all
 
       - name: Lint (affected)
         if: github.event_name == 'pull_request'

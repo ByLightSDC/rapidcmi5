@@ -18,7 +18,6 @@ export const imageTextKeys$ = signal<Record<string, string | null>>({});
  */
 export const isTextDropping$ = signal<boolean>(false);
 
-
 /**
  * Stores the last click position within the image
  *

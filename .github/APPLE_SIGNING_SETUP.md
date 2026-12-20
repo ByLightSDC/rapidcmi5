@@ -51,6 +51,7 @@ base64 -i ~/Desktop/apple-cert.p12 | pbcopy
 This copies the base64-encoded certificate to your clipboard. This is your `APPLE_CERTIFICATE` value.
 
 **Important:** Delete the .p12 file from your Desktop after encoding it:
+
 ```bash
 rm ~/Desktop/apple-cert.p12
 ```
@@ -76,13 +77,13 @@ Apple requires an app-specific password for notarization (not your regular Apple
 1. Go to https://github.com/ByLightSDC/rapidcmi5/settings/secrets/actions
 2. Click **New repository secret** for each of these:
 
-| Secret Name | Value | Example |
-|------------|-------|---------|
-| `APPLE_CERTIFICATE` | Base64-encoded .p12 certificate | `MIIKZgIBAzCCCi...` (very long) |
-| `APPLE_CERTIFICATE_PASSWORD` | Password you used when exporting .p12 | `MySecurePassword123` |
-| `APPLE_ID` | Your Apple Developer email | `developer@example.com` |
-| `APPLE_ID_PASSWORD` | App-specific password from Apple ID | `abcd-efgh-ijkl-mnop` |
-| `APPLE_TEAM_ID` | Your Apple Developer Team ID | `ABCDEFGH12` |
+| Secret Name                  | Value                                 | Example                         |
+| ---------------------------- | ------------------------------------- | ------------------------------- |
+| `APPLE_CERTIFICATE`          | Base64-encoded .p12 certificate       | `MIIKZgIBAzCCCi...` (very long) |
+| `APPLE_CERTIFICATE_PASSWORD` | Password you used when exporting .p12 | `MySecurePassword123`           |
+| `APPLE_ID`                   | Your Apple Developer email            | `developer@example.com`         |
+| `APPLE_ID_PASSWORD`          | App-specific password from Apple ID   | `abcd-efgh-ijkl-mnop`           |
+| `APPLE_TEAM_ID`              | Your Apple Developer Team ID          | `ABCDEFGH12`                    |
 
 ## Step 6: Verify Setup
 
@@ -92,6 +93,7 @@ After adding all secrets, you can test by:
 2. Or manually triggering the release workflow in GitHub Actions
 
 The workflow will:
+
 - Build your app for both Intel and Apple Silicon
 - Sign the .app bundle with your Developer ID
 - Create DMG installers
@@ -101,16 +103,19 @@ The workflow will:
 ## Troubleshooting
 
 ### "No signing identity found"
+
 - Make sure the certificate is installed in Keychain Access
 - Verify the base64 encoding was done correctly
 - Check that APPLE_CERTIFICATE_PASSWORD is correct
 
 ### "Notarization failed"
+
 - Verify APPLE_ID and APPLE_ID_PASSWORD are correct
 - Make sure APPLE_TEAM_ID matches your Apple Developer account
 - Check that your app is properly signed before notarization
 
 ### "Certificate has expired"
+
 - Developer ID certificates are valid for 5 years
 - You'll need to create a new certificate and update the secrets
 

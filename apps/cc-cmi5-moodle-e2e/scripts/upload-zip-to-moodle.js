@@ -168,7 +168,9 @@ async function main() {
     ) || ''
   ).replace(/\/$/, '');
   const courseId = arg('course-id', process.env.MOODLE_COURSE_ID);
-  const sectionId = Number(arg('section-id', process.env.MOODLE_SECTION_ID ?? '0'));
+  const sectionId = Number(
+    arg('section-id', process.env.MOODLE_SECTION_ID ?? '0'),
+  );
   const wstoken = process.env.MOODLE_WS_TOKEN;
   // Default version = build timestamp (e.g. 2026.06.24-1532). Override --version.
   const now = new Date();

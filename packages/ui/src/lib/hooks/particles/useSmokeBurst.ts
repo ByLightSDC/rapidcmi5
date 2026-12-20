@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef } from 'react';
 
 export function useSmokeBurst(trigger: boolean) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -33,7 +33,7 @@ export function useSmokeBurst(trigger: boolean) {
     let animId: number;
     const animate = () => {
       ctx.clearRect(0, 0, SIZE, SIZE);
-      puffs = puffs.filter(p => p.alpha > 0.01);
+      puffs = puffs.filter((p) => p.alpha > 0.01);
       for (const p of puffs) {
         const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.radius);
         grad.addColorStop(0, `rgba(${p.gray},${p.gray},${p.gray},${p.alpha})`);

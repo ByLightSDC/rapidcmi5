@@ -7,9 +7,7 @@
   "targets": {
     "build": {
       "executor": "@nx/webpack:webpack",
-      "outputs": [
-        "{options.outputPath}"
-      ],
+      "outputs": ["{options.outputPath}"],
       "defaultConfiguration": "production",
       "options": {
         "postcssConfig": "apps/rapid-cmi5-electron-frontend/postcss.config.js",
@@ -29,9 +27,7 @@
             "output": "assets/fonts"
           }
         ],
-        "styles": [
-          "apps/rapid-cmi5-electron-frontend/src/styles.css"
-        ],
+        "styles": ["apps/rapid-cmi5-electron-frontend/src/styles.css"],
         "scripts": [],
         "webpackConfig": "apps/rapid-cmi5-electron-frontend/webpack.config.js",
         "memoryLimit": 4096
@@ -95,15 +91,11 @@
     },
     "lint": {
       "executor": "@nx/eslint:lint",
-      "outputs": [
-        "{options.outputFile}"
-      ]
+      "outputs": ["{options.outputFile}"]
     },
     "test": {
       "executor": "@nx/jest:jest",
-      "outputs": [
-        "{workspaceRoot}/coverage/apps/rapid-cmi5-electron-frontend"
-      ],
+      "outputs": ["{workspaceRoot}/coverage/apps/rapid-cmi5-electron-frontend"],
       "options": {
         "jestConfig": "apps/rapid-cmi5-electron-frontend/jest.config.ts"
       }
@@ -122,9 +114,7 @@
     },
     "build-storybook": {
       "executor": "@nx/storybook:build",
-      "outputs": [
-        "{options.outputDir}"
-      ],
+      "outputs": ["{options.outputDir}"],
       "options": {
         "outputDir": "dist/storybook/rapid-cmi5-electron-frontend",
         "configDir": "apps/rapid-cmi5-electron-frontend/.storybook"
@@ -143,9 +133,7 @@
     },
     "static-storybook": {
       "executor": "@nx/web:file-server",
-      "dependsOn": [
-        "build-storybook"
-      ],
+      "dependsOn": ["build-storybook"],
       "options": {
         "buildTarget": "rapid-cmi5-electron-frontend:build-storybook",
         "staticFilePath": "dist/storybook/rapid-cmi5-electron-frontend",

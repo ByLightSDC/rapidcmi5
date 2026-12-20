@@ -47,13 +47,8 @@ export const TabsContext = createContext<iTabsContext>({} as iTabsContext);
  * @param children - React elements that will consume the context
  * @param tab - The index of the currently active tab
  */
-export function TabsContextProvider({
-  children,
-  tab,
-}: tProviderProps) {
+export function TabsContextProvider({ children, tab }: tProviderProps) {
   return (
-    <TabsContext.Provider value={{ tab }}>
-      {children}
-    </TabsContext.Provider>
+    <TabsContext.Provider value={{ tab }}>{children}</TabsContext.Provider>
   );
 }

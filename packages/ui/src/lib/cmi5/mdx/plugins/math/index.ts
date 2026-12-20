@@ -43,7 +43,7 @@ declare module 'mdast' {
 export const mathEditorDescriptors$ = Cell<MathEditorDescriptor[]>([]);
 
 /**
- * A plugin that adds support for rendering math 
+ * A plugin that adds support for rendering math
  * supports both inline and display
  * see Mdast visitors for md examples
  * @group Math
@@ -65,7 +65,6 @@ export const mathPlugin = realmPlugin<{
   },
 });
 
-
 /**
  * How to Create a Plugin
  * 1. Create index file
@@ -77,7 +76,7 @@ export const mathPlugin = realmPlugin<{
  *    you can most often import the syntax from an existing utility ex. micromark-extension-math
  * inject plugin to MDXEditor plugins list
  * verify a use case can be typed in raw mode, switch to lexical view and verify your custom visitor
- * 
+ *
  * export a variable to contain descriptors for the plugin
  * create a custom node with create method
  *     create new descriptor for rendering/editing your custom node

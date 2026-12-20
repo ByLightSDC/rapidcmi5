@@ -23,11 +23,7 @@ export async function writeConfigViaIpc(
   playerUrl: string,
   configPath: string,
 ): Promise<void> {
-  const result = await window.ipc.testInPlayer(
-    auJson,
-    playerUrl,
-    configPath,
-  );
+  const result = await window.ipc.testInPlayer(auJson, playerUrl, configPath);
   if (!result?.success) {
     throw new Error(result?.error ?? 'IPC call returned success:false');
   }

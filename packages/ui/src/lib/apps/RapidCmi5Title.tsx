@@ -1,6 +1,5 @@
 import { useTheme } from '@mui/material';
 
-
 /**
  * RapidCMI5 Title Text
  */

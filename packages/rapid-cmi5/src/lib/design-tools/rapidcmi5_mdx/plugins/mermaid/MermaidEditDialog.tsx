@@ -125,7 +125,9 @@ export function MermaidEditDialog({
             ) : (
               <Typography
                 variant="body2"
-                color={check.status === 'valid' ? 'success.main' : 'text.secondary'}
+                color={
+                  check.status === 'valid' ? 'success.main' : 'text.secondary'
+                }
               >
                 {check.status === 'valid' ? 'Valid diagram' : 'Checking…'}
               </Typography>
@@ -186,7 +188,11 @@ export function MermaidEditDialog({
           <Stack
             direction="row"
             spacing={1}
-            sx={{ flex: '1 1 320px', alignItems: 'center', color: 'warning.main' }}
+            sx={{
+              flex: '1 1 320px',
+              alignItems: 'center',
+              color: 'warning.main',
+            }}
           >
             <WarningAmberIcon fontSize="small" />
             <Typography variant="body2">

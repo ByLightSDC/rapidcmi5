@@ -11,12 +11,20 @@ export function usePositiveParticleBurst(trigger: boolean) {
     canvas.width = SIZE;
     canvas.height = SIZE;
 
-    const COLORS = ['#1D9E75','#639922','#378ADD','#7F77DD','#FAC775','#F0997B'];
+    const COLORS = [
+      '#1D9E75',
+      '#639922',
+      '#378ADD',
+      '#7F77DD',
+      '#FAC775',
+      '#F0997B',
+    ];
     let particles = Array.from({ length: 32 }, (_, i) => {
       const angle = (Math.PI * 2 * i) / 32 + (Math.random() - 0.5) * 0.4;
       const speed = 2.5 + Math.random() * 3;
       return {
-        x: SIZE / 2, y: SIZE / 2,
+        x: SIZE / 2,
+        y: SIZE / 2,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
         alpha: 1,
@@ -32,7 +40,7 @@ export function usePositiveParticleBurst(trigger: boolean) {
     let animId: number;
     const animate = () => {
       ctx.clearRect(0, 0, SIZE, SIZE);
-      particles = particles.filter(p => p.alpha > 0);
+      particles = particles.filter((p) => p.alpha > 0);
       for (const p of particles) {
         ctx.save();
         ctx.globalAlpha = p.alpha;
@@ -47,8 +55,12 @@ export function usePositiveParticleBurst(trigger: boolean) {
           ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
         }
         ctx.restore();
-        p.x += p.vx; p.y += p.vy; p.vy += 0.08;
-        p.alpha -= p.decay; p.rotation += p.rotSpeed; p.vx *= 0.98;
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.08;
+        p.alpha -= p.decay;
+        p.rotation += p.rotSpeed;
+        p.vx *= 0.98;
       }
       if (particles.length > 0) animId = requestAnimationFrame(animate);
       else ctx.clearRect(0, 0, SIZE, SIZE);

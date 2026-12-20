@@ -1,7 +1,5 @@
 import { DirectiveDescriptor } from '@mdxeditor/editor';
 
-
-
 import { ImageLabelEditor } from './ImageLabelEditor';
 import { ImageLabelDirectiveNode } from './types';
 
@@ -21,13 +19,14 @@ Image Label
  * containerDirective because labels have content 
  * NestedLexicalEditor ContainerDirective because tabs can contain multiple blocks 
  */
-export const ImageLabelDirectiveDescriptor: DirectiveDescriptor<ImageLabelDirectiveNode> = {
-  name: 'imageLabel',
-  type: 'containerDirective',
-  testNode(node) {
-    return node.name === 'imageLabel';
-  },
-  attributes: ['imageId', 'x', 'y', 'title'],
-  hasChildren: true,
-  Editor: ImageLabelEditor
-};
+export const ImageLabelDirectiveDescriptor: DirectiveDescriptor<ImageLabelDirectiveNode> =
+  {
+    name: 'imageLabel',
+    type: 'containerDirective',
+    testNode(node) {
+      return node.name === 'imageLabel';
+    },
+    attributes: ['imageId', 'x', 'y', 'title'],
+    hasChildren: true,
+    Editor: ImageLabelEditor,
+  };

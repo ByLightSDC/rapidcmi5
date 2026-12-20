@@ -457,7 +457,6 @@ export default function QuestionCard({
                   </IconButton>
                 </Tooltip>
               )}
-
             </Box>
           </CardContent>
         </CardActionArea>

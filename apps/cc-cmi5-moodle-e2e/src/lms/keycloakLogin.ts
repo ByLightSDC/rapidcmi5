@@ -39,13 +39,16 @@ export async function loginToKeycloak(page: Page): Promise<void> {
       moodleEnv.keycloakBotUser;
     await usernameField.fill(formUsername);
     await page.locator('#password').fill(moodleEnv.keycloakBotPass);
-    await page.locator('#kc-login, input[type="submit"], button[type="submit"]')
+    await page
+      .locator('#kc-login, input[type="submit"], button[type="submit"]')
       .first()
       .click();
     await page.waitForLoadState('domcontentloaded');
 
     // A Keycloak login error re-renders the form with an alert.
-    const kcError = page.locator('#input-error, .alert-error, .kc-feedback-text');
+    const kcError = page.locator(
+      '#input-error, .alert-error, .kc-feedback-text',
+    );
     if (await kcError.isVisible().catch(() => false)) {
       throw new Error(
         `Keycloak login failed for KEYCLOAK_BOT_USER — check creds / role. ` +

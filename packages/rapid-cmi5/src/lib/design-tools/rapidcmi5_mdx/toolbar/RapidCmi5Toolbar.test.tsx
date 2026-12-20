@@ -262,12 +262,7 @@ describe('RapidCmi5Toolbar', () => {
     render(<RapidCmi5Toolbar />);
 
     expect(buttonNames().sort()).toEqual(
-      [
-        ...editingRow,
-        courseAppearance,
-        ...undoRedo,
-        ...alwaysAvailable,
-      ].sort(),
+      [...editingRow, courseAppearance, ...undoRedo, ...alwaysAvailable].sort(),
     );
   });
 

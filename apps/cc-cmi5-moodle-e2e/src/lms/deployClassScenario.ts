@@ -147,7 +147,11 @@ export async function deployClassScenario(args?: {
 export async function deployTeamScenario(args?: {
   scenarioUuid?: string;
   expiresInMinutes?: number;
-}): Promise<{ classId: string; jobUuid: string | undefined; response: unknown }> {
+}): Promise<{
+  classId: string;
+  jobUuid: string | undefined;
+  response: unknown;
+}> {
   const scenarioUuid = args?.scenarioUuid ?? E2E_TEAM_SCENARIO_UUID;
   const expiresInMinutes = args?.expiresInMinutes ?? DEFAULT_EXPIRES_MIN;
   const classId = `e2e-team-${Date.now()}`;
@@ -194,9 +198,7 @@ export async function waitForDeployedScenarioReady(
       const recs = data?.data ?? [];
       lastStatuses = recs.map((r) => r.status).join(',') || '(empty)';
       if (recs.some((r) => r.status === 'Ready')) {
-        console.log(
-          `[waitForDeployedScenarioReady] ${scenarioName} is Ready`,
-        );
+        console.log(`[waitForDeployedScenarioReady] ${scenarioName} is Ready`);
         return;
       }
     }
@@ -243,9 +245,7 @@ export async function waitForClassDeploymentReady(
       }
       if (lastState === 'Failed') {
         const msg = job?.history?.slice(-1)[0]?.message ?? '';
-        throw new Error(
-          `Class deploy job ${jobUuid} Failed. ${msg}`.trim(),
-        );
+        throw new Error(`Class deploy job ${jobUuid} Failed. ${msg}`.trim());
       }
     }
     await new Promise((r) => setTimeout(r, pollMs));

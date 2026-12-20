@@ -16,7 +16,11 @@ import {
   RangeVMKubevirtVmStatusEnum,
 } from '@rangeos-nx/frontend/clients/devops-api';
 import { getVmStatusIcon } from '@rangeos-nx/frontend/clients/hooks';
-import { listStyles, OverflowTypography, actionRowHeaderColor } from '@rapid-cmi5/ui';
+import {
+  listStyles,
+  OverflowTypography,
+  actionRowHeaderColor,
+} from '@rapid-cmi5/ui';
 import ConsoleList from '../console/ConsoleList';
 import { getVmImageIcon } from '../icons/iconConstants';
 

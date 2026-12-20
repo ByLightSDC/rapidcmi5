@@ -1,7 +1,6 @@
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router';
 
-
 /* MUI */
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';

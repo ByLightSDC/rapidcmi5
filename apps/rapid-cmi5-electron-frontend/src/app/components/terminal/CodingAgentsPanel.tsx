@@ -2,18 +2,17 @@ import { useCallback, useEffect, useState } from 'react';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import { PanelRightCloseIcon, PackageXIcon } from 'lucide-react';
-import {
-  SessionStatus,
-  TabButton,
-  TerminalView,
-} from './TerminalView';
+import { SessionStatus, TabButton, TerminalView } from './TerminalView';
 
 interface NotInstalledOverlayProps {
   name: string;
   installCommand: string;
 }
 
-function NotInstalledOverlay({ name, installCommand }: NotInstalledOverlayProps) {
+function NotInstalledOverlay({
+  name,
+  installCommand,
+}: NotInstalledOverlayProps) {
   return (
     <div
       style={{

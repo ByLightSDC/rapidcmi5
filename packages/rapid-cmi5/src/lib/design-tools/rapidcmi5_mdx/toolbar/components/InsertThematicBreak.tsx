@@ -1,7 +1,5 @@
 import { usePublisher } from '@mdxeditor/gurx';
-import {
-  insertThematicBreak$,
-} from '@mdxeditor/editor';
+import { insertThematicBreak$ } from '@mdxeditor/editor';
 
 /**
  * Icons
@@ -44,7 +42,7 @@ export const InsertThematicBreak = ({ isDrawer }: { isDrawer?: boolean }) => {
         display: 'flex',
         justifyContent: 'flex-start',
         alignItems: 'center',
-         margin: 1,
+        margin: 1,
         padding: 1,
       }}
       onClick={() => {

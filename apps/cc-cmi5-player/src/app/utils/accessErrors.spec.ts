@@ -19,7 +19,12 @@ describe('getErrorStatus', () => {
     const error = {
       response: {
         status: 200,
-        errors: [{ message: 'Access denied', extensions: { code: 'FORBIDDEN', status: 403 } }],
+        errors: [
+          {
+            message: 'Access denied',
+            extensions: { code: 'FORBIDDEN', status: 403 },
+          },
+        ],
       },
     };
     expect(getErrorStatus(error)).toBe(403);
@@ -43,7 +48,9 @@ describe('getErrorStatus', () => {
 
 describe('classifyAccessError', () => {
   it('classifies 403 and 401', () => {
-    expect(classifyAccessError({ response: { status: 403 } })).toBe('forbidden');
+    expect(classifyAccessError({ response: { status: 403 } })).toBe(
+      'forbidden',
+    );
     expect(classifyAccessError({ response: { status: 401 } })).toBe(
       'unauthenticated',
     );
@@ -58,7 +65,9 @@ describe('classifyAccessError', () => {
 describe('isNotFoundError', () => {
   it('detects REST and GraphQL 404s', () => {
     expect(isNotFoundError({ status: 404 })).toBe(true);
-    expect(isNotFoundError({ errors: [{ extensions: { code: 'NOT_FOUND' } }] })).toBe(true);
+    expect(
+      isNotFoundError({ errors: [{ extensions: { code: 'NOT_FOUND' } }] }),
+    ).toBe(true);
     expect(isNotFoundError({ status: 403 })).toBe(false);
   });
 });
@@ -66,7 +75,9 @@ describe('isNotFoundError', () => {
 describe('isScenarioAccessIssue', () => {
   it('accepts known kinds only', () => {
     expect(isScenarioAccessIssue({ kind: 'forbidden' })).toBe(true);
-    expect(isScenarioAccessIssue({ kind: 'notAvailable', scenarioName: 'x' })).toBe(true);
+    expect(
+      isScenarioAccessIssue({ kind: 'notAvailable', scenarioName: 'x' }),
+    ).toBe(true);
     expect(isScenarioAccessIssue({ kind: 'other' })).toBe(false);
     expect(isScenarioAccessIssue('forbidden')).toBe(false);
   });

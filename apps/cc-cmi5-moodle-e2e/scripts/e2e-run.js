@@ -75,13 +75,21 @@ const c = {
 
 function heading(step, total, title) {
   console.log('');
-  console.log(c.b(`── ${step}/${total}  ${title} ` + '─'.repeat(Math.max(0, 46 - title.length))));
+  console.log(
+    c.b(
+      `── ${step}/${total}  ${title} ` +
+        '─'.repeat(Math.max(0, 46 - title.length)),
+    ),
+  );
 }
 
 let rl;
 function prompt(question) {
   if (!rl) {
-    rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    rl = readline.createInterface({
+      input: process.stdin,
+      output: process.stdout,
+    });
   }
   return new Promise((resolve) => rl.question(question, resolve));
 }
@@ -90,7 +98,9 @@ function prompt(question) {
 async function confirm(question, defaultYes) {
   const suffix = defaultYes ? c.dim('[Y/n]') : c.dim('[y/N]');
   if (opts.yes) {
-    console.log(`${question} ${suffix} ${c.dim(defaultYes ? '→ yes' : '→ no')}`);
+    console.log(
+      `${question} ${suffix} ${c.dim(defaultYes ? '→ yes' : '→ no')}`,
+    );
     return defaultYes;
   }
   const answer = (await prompt(`${question} ${suffix} `)).trim().toLowerCase();
@@ -145,7 +155,8 @@ function run(cmd, args, label, capture = false) {
  * Best-effort: failures are reported, not fatal, since globalSetup retries.
  */
 async function resetProgress(cmid) {
-  const base = (process.env.MOODLE_BASE_URL || '').replace(/\/$/, '') ||
+  const base =
+    (process.env.MOODLE_BASE_URL || '').replace(/\/$/, '') ||
     'https://moodle5.develop-cp.rangeos.engineering';
   const token =
     process.env.MOODLE_RESET_WS_TOKEN || process.env.MOODLE_WS_TOKEN;
@@ -188,9 +199,7 @@ async function resetProgress(cmid) {
       }
       throw new Error(`${data.errorcode || 'error'} — ${data.message || ''}`);
     }
-    console.log(
-      c.green(`  ✓ Cleared progress: cmid=${cmid} userid=${userid}`),
-    );
+    console.log(c.green(`  ✓ Cleared progress: cmid=${cmid} userid=${userid}`));
   } catch (err) {
     console.log(c.yellow(`  ⚠  Could not clear progress (${err.message}).`));
     console.log(c.dim('     The test run will retry it in globalSetup.'));
@@ -232,7 +241,9 @@ async function main() {
     c.dim('  The tests run against REMOTE Moodle, so player changes are only'),
   );
   console.log(
-    c.dim('  visible after a build + upload. See apps/cc-cmi5-moodle-e2e/README.md'),
+    c.dim(
+      '  visible after a build + upload. See apps/cc-cmi5-moodle-e2e/README.md',
+    ),
   );
 
   // ---- 1. build the player ----
@@ -252,9 +263,7 @@ async function main() {
 
   // ---- 2. upload the course zip ----
   heading(2, 3, 'Upload the course to Moodle?');
-  console.log(
-    c.dim('  Needed if the player or the course content changed.'),
-  );
+  console.log(c.dim('  Needed if the player or the course content changed.'));
   if (doBuild) {
     console.log(
       c.yellow(
@@ -268,7 +277,9 @@ async function main() {
   if (doUpload) {
     if (doBuild) {
       console.log('');
-      console.log(c.yellow('  ⚠  First export the course from the editor UI.'));
+      console.log(
+        c.yellow('  ⚠  First export the course from the editor UI.'),
+      );
       console.log(
         c.dim(
           '     The zip must bundle the player you just built WITH the course\n' +
@@ -276,7 +287,10 @@ async function main() {
             '     not enough.',
         ),
       );
-      if (!opts.yes) await prompt(c.dim('     Press Enter once the export has downloaded… '));
+      if (!opts.yes)
+        await prompt(
+          c.dim('     Press Enter once the export has downloaded… '),
+        );
     }
 
     let zip = opts.zip;
@@ -287,9 +301,15 @@ async function main() {
         console.log('');
         console.log(`  Newest zip: ${c.cyan(guess)} ${c.dim(`(${when})`)}`);
         const ok = await confirm('  Use this zip?', true);
-        zip = ok ? guess : (await prompt('  Path to zip: ')).trim().replace(/^["']|["']$/g, '');
+        zip = ok
+          ? guess
+          : (await prompt('  Path to zip: '))
+              .trim()
+              .replace(/^["']|["']$/g, '');
       } else {
-        zip = (await prompt('  Path to zip: ')).trim().replace(/^["']|["']$/g, '');
+        zip = (await prompt('  Path to zip: '))
+          .trim()
+          .replace(/^["']|["']$/g, '');
       }
     }
 
@@ -299,7 +319,11 @@ async function main() {
 
     const uploadOut = await run(
       'node',
-      [path.join(__dirname, 'upload-zip-to-moodle.js'), '--zip', `"${path.resolve(zip)}"`],
+      [
+        path.join(__dirname, 'upload-zip-to-moodle.js'),
+        '--zip',
+        `"${path.resolve(zip)}"`,
+      ],
       'Course upload',
       true, // capture stdout so we can read back the resulting cmid
     );

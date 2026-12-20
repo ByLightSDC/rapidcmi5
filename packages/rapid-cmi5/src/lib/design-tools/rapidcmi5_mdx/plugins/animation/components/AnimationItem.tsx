@@ -1,9 +1,4 @@
-import React, {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Stack,
   Typography,
@@ -25,7 +20,6 @@ import {
   SelectorMainUi,
   animDeletePortalTargets$,
 } from '@rapid-cmi5/ui';
-
 
 interface Props {
   animation: AnimationConfig;

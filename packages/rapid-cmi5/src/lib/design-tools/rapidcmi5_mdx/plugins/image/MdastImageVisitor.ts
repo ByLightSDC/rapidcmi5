@@ -336,7 +336,7 @@ export const MdastJsxImageVisitor: MdastImportVisitor<
       height: height ? parseInt(height, 10) : undefined,
       rest,
       href,
-      id, 
+      id,
     });
 
     if (lexicalParent.getType() === 'root') {
@@ -403,15 +403,13 @@ export const MdastHtmlLinkedImageVisitor: MdastImportVisitor<Mdast.Html> = {
     const title = img.title ?? '';
     const width = img.width || undefined;
     const height = img.height || undefined;
-    const id = img.getAttribute('id') || undefined; 
+    const id = img.getAttribute('id') || undefined;
 
     // Collect other img attributes as 'rest' (excluding data-image-id)
     const rest = Array.from(img.attributes)
       .filter(
         (attr) =>
-          !['src', 'alt', 'title', 'width', 'height', 'id'].includes(
-            attr.name,
-          ),
+          !['src', 'alt', 'title', 'width', 'height', 'id'].includes(attr.name),
       )
       .map((attr) => ({
         type: 'mdxJsxAttribute' as const,

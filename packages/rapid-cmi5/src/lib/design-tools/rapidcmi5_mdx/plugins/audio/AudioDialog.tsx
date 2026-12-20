@@ -62,14 +62,12 @@ export const AudioDialog: React.FC = () => {
   const [fileOptions, setFileOptions] = useState<string[]>([]);
   const [autoplay, setAutoplay] = useState<boolean>(false);
 
-
   useMediaUploadError(audioUploadError$);
   const { getAllAssets } = useLessonAssets();
   const [captionSrc, setCaptionSrc] = useState<string>('');
-  const [selectedCaptionFiles, setSelectedCaptionFiles] = useState<FileList | null>(null);
+  const [selectedCaptionFiles, setSelectedCaptionFiles] =
+    useState<FileList | null>(null);
   const [captionFileOptions, setCaptionFileOptions] = useState<string[]>([]);
-
-
 
   // get the state from Gurx
   const [state, audioFilePath, pending] = useCellValues(

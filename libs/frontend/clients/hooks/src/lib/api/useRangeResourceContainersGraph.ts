@@ -64,8 +64,7 @@ export const useGetRangeResourceContainersGraph = (
       return response;
     } catch (error: any) {
       //Supports Mocking GraphQL Queries Using Rest Methods
-     
-      
+
       throw getErrorMessage(
         error,
         'An error occurred retrieving the Range Scenario Containers',

@@ -514,7 +514,6 @@ export function exportMarkdownFromLexical({
     {
       extensions: toMarkdownExtensions,
       ...toMarkdownOptions,
-      
     },
   );
 }

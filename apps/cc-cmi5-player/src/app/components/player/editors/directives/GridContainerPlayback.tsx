@@ -33,7 +33,9 @@ export const GridContainerPlayback: React.FC<
       styles.clipPath = 'inset(0 -100vmax 0)';
     }
 
-    const blockContentWidth = mdastNode.attributes?.contentWidth as ContentWidthEnum | undefined;
+    const blockContentWidth = mdastNode.attributes?.contentWidth as
+      | ContentWidthEnum
+      | undefined;
     const maxWidth = resolveBlockMaxWidth(blockContentWidth);
     if (maxWidth) {
       styles.maxWidth = maxWidth;
@@ -42,7 +44,11 @@ export const GridContainerPlayback: React.FC<
     }
 
     return styles;
-  }, [mdastNode.attributes?.style, mdastNode.attributes?.backgroundColor, mdastNode.attributes?.contentWidth]);
+  }, [
+    mdastNode.attributes?.style,
+    mdastNode.attributes?.backgroundColor,
+    mdastNode.attributes?.contentWidth,
+  ]);
 
   return (
     <div

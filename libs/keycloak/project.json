@@ -7,28 +7,21 @@
   "targets": {
     "build": {
       "executor": "@nx/js:tsc",
-      "outputs": [
-        "{options.outputPath}"
-      ],
+      "outputs": ["{options.outputPath}"],
       "options": {
         "outputPath": "dist/libs/keycloak/branded",
         "main": "libs/keycloak/src/index.ts",
         "tsConfig": "libs/keycloak/tsconfig.lib.json",
         "package.json": "libs/keycloak/package.json"
-
       }
     },
     "lint": {
       "executor": "@nx/eslint:lint",
-      "outputs": [
-        "{options.outputFile}"
-      ]
+      "outputs": ["{options.outputFile}"]
     },
     "test": {
       "executor": "@nx/jest:jest",
-      "outputs": [
-        "{workspaceRoot}/coverage/libs/keycloak"
-      ],
+      "outputs": ["{workspaceRoot}/coverage/libs/keycloak"],
       "options": {
         "jestConfig": "libs/keycloak/jest.config.ts"
       }

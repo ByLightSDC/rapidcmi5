@@ -23,5 +23,4 @@ export interface ImageTextDirectiveNode extends ContainerDirective {
     x: string;
     y: string;
   };
-
 }

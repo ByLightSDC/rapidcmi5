@@ -302,11 +302,7 @@ export const VideoDialog: React.FC = () => {
             }}
           >
             <Stack direction="column">
-              <Stack
-                direction="row"
-                spacing={2}
-                sx={{ mb: 2, width: '100%' }}
-              >
+              <Stack direction="row" spacing={2} sx={{ mb: 2, width: '100%' }}>
                 <ButtonModalMainUi
                   component="label"
                   role={undefined}

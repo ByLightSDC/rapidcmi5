@@ -92,23 +92,38 @@ export function AnimationPreview() {
     );
 
     // Log each animation's details for debugging (with current order from slideAnimations$)
-    debugLog('🔍 [AnimationPreview] Current animations from slideAnimations$ cell:', animations.map((anim, index) => ({
-      position: index + 1,
-      order: anim.order,
-      label: anim.targetLabel,
-      id: anim.id,
-    })), undefined, 'preview');
+    debugLog(
+      '🔍 [AnimationPreview] Current animations from slideAnimations$ cell:',
+      animations.map((anim, index) => ({
+        position: index + 1,
+        order: anim.order,
+        label: anim.targetLabel,
+        id: anim.id,
+      })),
+      undefined,
+      'preview',
+    );
 
     // CRITICAL: Always cleanup old engine before creating new one
     // This ensures we don't have stale animation data from before deletion/reordering
     if (engineRef.current) {
-      debugLog('🧹 [AnimationPreview] Cleaning up old engine instance before creating new one', undefined, undefined, 'preview');
+      debugLog(
+        '🧹 [AnimationPreview] Cleaning up old engine instance before creating new one',
+        undefined,
+        undefined,
+        'preview',
+      );
       engineRef.current.cleanup();
       engineRef.current = null;
     }
 
     // Create new engine instance with CURRENT animations (fresh snapshot)
-    debugLog('🏗️ [AnimationPreview] Creating NEW AnimationEngine with current animations', undefined, undefined, 'preview');
+    debugLog(
+      '🏗️ [AnimationPreview] Creating NEW AnimationEngine with current animations',
+      undefined,
+      undefined,
+      'preview',
+    );
     const prefersReducedMotion = AnimationEngine.prefersReducedMotion();
     engineRef.current = new AnimationEngine(animations, {
       prefersReducedMotion,
@@ -117,7 +132,10 @@ export function AnimationPreview() {
         // Find the animation config to get directiveId
         const anim = animations.find((a) => a.targetNodeKey === targetNodeKey);
         if (!anim?.directiveId) {
-          console.warn('Animation missing directiveId for preview:', targetNodeKey);
+          console.warn(
+            'Animation missing directiveId for preview:',
+            targetNodeKey,
+          );
           return null;
         }
 

@@ -15,7 +15,7 @@
         "entryFile": "libs/frontend/clients/hooks/src/index.ts",
         "external": ["react/jsx-runtime"],
         "rollupConfig": "@nx/react/plugins/bundle-rollup",
-        "package.json" : "libs/frontend/clients/hooks/package.json",
+        "package.json": "libs/frontend/clients/hooks/package.json",
         "compiler": "babel",
         "assets": [
           {
