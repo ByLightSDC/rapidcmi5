@@ -10,7 +10,6 @@ import {
 import path from 'path-browserify';
 import { GitContext } from '../session/GitContext';
 import { currentRepoAccessObjectSel } from '../../../../redux/repoManagerReducer';
-import { getRepoPath } from '../utils/fileSystem';
 
 export const usePopup = () => {
   const dispatch = useDispatch<AppDispatch>();
@@ -44,7 +43,7 @@ export const usePopup = () => {
     const parsedPath = path.parse(`${element.id}/${dirName}`);
     const basePath = parsedPath.dir;
     const name = parsedPath.name;
-    if (!repoAccessObject) return;
+    if (!repoAccessObject) throw new Error('No repository selected');
     const uniquePath = await handleGetUniqueDirPath(
       repoAccessObject,
       name,
@@ -54,6 +53,7 @@ export const usePopup = () => {
     await handleCreateFile(uniquePath, true);
     // need to toggle to remember scrollbar
     dispatch(toggleRepoFolderChange(!repoFolderChangeSel));
+    return path.join(path.dirname(dirName), path.basename(uniquePath));
   };
 
   const handleNewFile = async (
@@ -66,7 +66,7 @@ export const usePopup = () => {
     const name = parsedPath.name;
     const extension = parsedPath.ext;
 
-    if (!repoAccessObject) return;
+    if (!repoAccessObject) throw new Error('No repository selected');
     const uniquePath = await handleGetUniqueFilePath(
       repoAccessObject,
       name,

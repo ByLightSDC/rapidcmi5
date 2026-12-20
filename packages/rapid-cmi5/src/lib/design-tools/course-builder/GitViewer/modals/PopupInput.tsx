@@ -6,28 +6,30 @@ import {
   Stack,
   Alert,
 } from '@mui/material';
-import { ButtonInfoField, ButtonInfoFormHeaderLayout, useToaster } from '@rapid-cmi5/ui';
+import {
+  ButtonInfoField,
+  ButtonInfoFormHeaderLayout,
+  useToaster,
+} from '@rapid-cmi5/ui';
 import {
   ButtonModalCancelUi,
   ButtonModalMainUi,
   FileUpload,
 } from '@rapid-cmi5/ui';
 import { dirname } from 'path-browserify';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 interface PopupInputProps {
   anchorEl: HTMLElement | null;
   onClose: () => void;
-  onSubmit: (name: string, fileData?: string | Uint8Array) => void;
-  onCreateFile: (name: string, fileData: string | Uint8Array) => void;
-  onCreateFolder: (name: string) => void;
+  onCreateFile: (name: string, fileData: string | Uint8Array) => Promise<void>;
+  onCreateFolder: (name: string) => Promise<string>;
   type: 'file' | 'dir';
 }
 
 const PopupInput: React.FC<PopupInputProps> = ({
   anchorEl,
   onClose,
-  onSubmit,
   onCreateFile,
   onCreateFolder,
   type,
@@ -36,29 +38,22 @@ const PopupInput: React.FC<PopupInputProps> = ({
   const [fileFormData, setFileFormData] = useState<File | null>(null);
   const [folderFormData, setFolderFormData] = useState<File[]>([]);
 
-  const [percentComplete, setPercentComplete] = useState(0);
   const [isFileSelected, setIsFileSelected] = useState(false);
   const [isFolderSelected, setIsFolderSelected] = useState(false);
   const displayToaster = useToaster();
 
-  useEffect(() => {
-    //console.log(folderFormData);
-  }, [folderFormData]);
-  /**
-   * If a file was imported, add it to the project,
-   * Otherwise create a new blank file
-   * @returns
-   */
+  const [isSaving, setIsSaving] = useState(false);
+
   const resetState = () => {
     setName('');
     setFileFormData(null);
     setFolderFormData([]);
     setIsFileSelected(false);
     setIsFolderSelected(false);
-    setPercentComplete(0);
     onClose();
   };
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    if (isSaving) return;
     if (!name?.trim()) {
       displayToaster({
         autoHideDuration: 5000,
@@ -67,43 +62,34 @@ const PopupInput: React.FC<PopupInputProps> = ({
       });
       return;
     }
-    if (isFileSelected) {
-      if (fileFormData) {
-        const fileReader = new FileReader();
-        fileReader.onload = function (event: any) {
-          if (fileReader.result) {
-            const imgData = new Uint8Array(fileReader.result as ArrayBuffer);
-            onCreateFile(name, imgData);
+    setIsSaving(true);
+    try {
+      if (type === 'file') {
+        const data =
+          isFileSelected && fileFormData
+            ? new Uint8Array(await fileFormData.arrayBuffer())
+            : '';
+        await onCreateFile(name, data);
+      } else {
+        const folder = await onCreateFolder(name);
+        if (isFolderSelected) {
+          for (const file of folderFormData) {
+            const data = new Uint8Array(await file.arrayBuffer());
+            await onCreateFile(`${folder}/${file.name}`, data);
           }
-        };
-        fileReader.readAsArrayBuffer(fileFormData);
-      }
-      resetState();
-      return;
-    } else if (isFolderSelected) {
-      onCreateFolder(name);
-      if (folderFormData) {
-        for (const subfileFormData of folderFormData) {
-          const fileReader = new FileReader();
-          fileReader.onload = function (event: any) {
-            if (fileReader.result) {
-              const imgData = new Uint8Array(fileReader.result as ArrayBuffer);
-              onCreateFile(`${name}/${subfileFormData.name}`, imgData);
-            }
-          };
-          fileReader.readAsArrayBuffer(subfileFormData);
         }
       }
-
       resetState();
-
-      return;
-    }
-    // There was no upload, just an empty file or folder has been created
-    else if (name.trim()) {
-      onSubmit(name);
-
-      resetState();
+    } catch {
+      displayToaster({
+        message:
+          type === 'file'
+            ? 'Could not save the file.'
+            : 'Could not finish saving the folder. Check its contents before retrying.',
+        severity: 'error',
+      });
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -111,7 +97,7 @@ const PopupInput: React.FC<PopupInputProps> = ({
     <Popover
       open={Boolean(anchorEl)}
       anchorEl={anchorEl}
-      onClose={resetState}
+      onClose={isSaving ? undefined : resetState}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
       transformOrigin={{ vertical: 'top', horizontal: 'left' }}
       PaperProps={{
@@ -175,6 +161,7 @@ const PopupInput: React.FC<PopupInputProps> = ({
           )}
         </Stack>
         <TextField
+          disabled={isSaving}
           autoFocus
           size="small"
           variant="outlined"
@@ -184,7 +171,7 @@ const PopupInput: React.FC<PopupInputProps> = ({
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
-              handleSubmit();
+              void handleSubmit();
             }
           }}
           sx={{ width: '180px' }}
@@ -194,9 +181,8 @@ const PopupInput: React.FC<PopupInputProps> = ({
           buttonTitle="Import..."
           dataCache={fileFormData ? [fileFormData] : []}
           fileTypes=".png,.txt,.json,.jpg,.zip"
-          isUploading={false}
+          enabled={!isSaving}
           noFileSelectedMessage=""
-          percentLoaded={percentComplete}
           {...(type === 'file'
             ? {
                 onFileSelected: (file: File, selected: boolean) => {
@@ -229,8 +215,12 @@ const PopupInput: React.FC<PopupInputProps> = ({
           sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}
           onClick={(e) => e.stopPropagation()} // Ensure button clicks don't affect parent
         >
-          <ButtonModalCancelUi onClick={resetState}>Cancel</ButtonModalCancelUi>
-          <ButtonModalMainUi onClick={handleSubmit}>Save</ButtonModalMainUi>
+          <ButtonModalCancelUi disabled={isSaving} onClick={resetState}>
+            Cancel
+          </ButtonModalCancelUi>
+          <ButtonModalMainUi disabled={isSaving} onClick={handleSubmit}>
+            {isSaving ? 'Saving…' : 'Save'}
+          </ButtonModalMainUi>
         </Box>
       </Box>
     </Popover>
