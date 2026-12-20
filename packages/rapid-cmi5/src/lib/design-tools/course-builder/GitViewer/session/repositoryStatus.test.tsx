@@ -13,6 +13,7 @@ import repoManager, {
 import { warningModalId } from '../../../rapidcmi5_mdx/modals/constants';
 import { ViewModeEnum } from '../../CourseBuilderTypes';
 import { createNewFsInstance } from '../utils/gitFsInstance';
+import { useContextMenu } from '../hooks/useContextMenu';
 import { GitFS } from '../utils/fileSystem';
 import { GitOperations } from '../utils/gitOperations';
 import { createNewCourseInFs } from '../utils/useCourseOperationsUtils';
@@ -38,9 +39,11 @@ let store: ReturnType<typeof createStore>;
 let volume: InstanceType<typeof Volume>;
 let fs: GitFS;
 let git: React.ContextType<typeof GitContext>;
+let menu: ReturnType<typeof useContextMenu>;
 
 const Probe = () => {
   git = useContext(GitContext);
+  menu = useContextMenu();
   return null;
 };
 
@@ -107,6 +110,41 @@ describe('pasting into a committed folder', () => {
     await run(() => git.handleCopyFile(source, 'course/intro'));
 
     expect(volume.existsSync(disk + copy)).toBe(true);
+    expect(treePaths()).toContain(copy);
+    expect(git.modifiedFiles).toContainEqual({
+      name: copy,
+      status: 'untracked',
+    });
+  });
+
+  it('reports a paste that stops halfway and shows what was written', async () => {
+    await run(() => fs.createFile(repo, 'media/images/photo.svg', '<svg/>'));
+    const write = fs.fs.promises.writeFile;
+    jest
+      .spyOn(fs.fs.promises, 'writeFile')
+      .mockImplementation(async (...args: unknown[]) => {
+        if (args[0] === `${disk}course/intro/images/photo.svg`) {
+          throw new Error('Disk full');
+        }
+        return Reflect.apply(write, fs.fs.promises, args);
+      });
+    const node = (id: string, name: string) => ({
+      id,
+      name,
+      parent: null,
+      children: [],
+    });
+
+    await run(() => menu.onCopy(node('media/images', 'images')));
+    await run(() => menu.onPaste(node('course/intro', 'intro')));
+
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'error',
+        message: expect.stringContaining('images'),
+      }),
+    );
+    const copy = 'course/intro/images/logo.svg';
     expect(treePaths()).toContain(copy);
     expect(git.modifiedFiles).toContainEqual({
       name: copy,

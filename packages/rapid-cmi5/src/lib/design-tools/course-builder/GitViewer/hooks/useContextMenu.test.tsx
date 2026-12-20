@@ -30,7 +30,7 @@ afterEach(() => jest.restoreAllMocks());
 it.each([
   ['onRename', 'Renaming "media"'],
   ['onDelete', 'Deleting "media"'],
-  ['onPaste', 'Pasting into "media"'],
+  ['onPaste', 'Pasting "notes.txt" into "media"'],
 ] as const)('reports a failure of %s', async (action, text) => {
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
   const fail = jest.fn().mockRejectedValue(new Error('Disk full'));

@@ -19,7 +19,7 @@ import type { RepositoryCompatibilityWarning } from './repositoryCompatibility';
 import { fsType, RepoAccessObject } from '../../../../redux/repoManagerReducer';
 import { set, get, keys, getMany, del } from 'idb-keyval';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
-import { electronFs } from './ElectronFsApi';
+import { DirEntry, electronFs } from './ElectronFsApi';
 import { IFs } from 'memfs';
 import saveAs from 'file-saver';
 import {
@@ -1451,15 +1451,13 @@ export class GitFS {
     if (stat.isFile()) {
       await this.copyFile(absSrcPath, absDestDirPath);
     } else if (stat.isDirectory()) {
-      const items = await this.getFolderStructure(absSrcPath, '', true);
       const folderName = absSrcPath.split('/').pop();
       if (!folderName) return;
 
-      if (includeTopLevelFolder) {
-        await this.copyFolder(absDestDirPath, folderName, items);
-      } else {
-        await this.copyFolder(absDestDirPath, '', items); // No folder nesting
-      }
+      const targetPath = includeTopLevelFolder
+        ? path.join(absDestDirPath, folderName)
+        : absDestDirPath;
+      await this.copyFolderContent(absSrcPath, targetPath);
     } else {
       throw new Error(`Unknown file type for: ${absSrcPath}`);
     }
@@ -1497,33 +1495,63 @@ export class GitFS {
     }
   }
 
-  copyFolder = async (
-    destDirPath: string,
-    folderName: string,
-    items: FolderStruct[],
-  ): Promise<void> => {
-    const basePath = folderName
-      ? path.join(destDirPath, folderName)
-      : destDirPath;
+  /** Lists a folder. A link is neither a file nor a directory here. */
+  private async listEntries(dir: string): Promise<DirEntry[]> {
+    if (this.isElectron) return window.fsApi.readdir(dir);
 
-    if (folderName) {
-      await this.createDirRecursive(basePath);
+    const entries: DirEntry[] = [];
+    for (const item of await this.fs.promises.readdir(dir)) {
+      const name = item.toString();
+      const stat = await this.fs.promises.lstat(join(dir, name));
+      entries.push({
+        name,
+        isFile: stat.isFile(),
+        isDirectory: stat.isDirectory(),
+      });
     }
+    return entries;
+  }
 
-    for (const item of items) {
-      const targetPath = path.join(basePath, item.name);
+  /**
+   * Copies the raw bytes of every regular file in a folder, without git
+   * metadata. Links and other special entries are left out.
+   */
+  private async copyFolderContent(src: string, dest: string) {
+    // A folder pasted where it already is has nothing to copy.
+    if (src === dest) return;
 
-      if (item.isBranch) {
-        if (item.children) {
-          await this.copyFolder(basePath, item.name, item.children);
-        } else {
-          await this.fs.promises.readdir(targetPath); // Just ensure directory exists
-        }
-      } else {
-        await this.fs.promises.writeFile(targetPath, item?.content || '');
+    const fs = this.fs.promises;
+    const folders = [''];
+    const files: string[] = [];
+
+    // The whole folder is listed before the first write, so that a folder
+    // copied into itself does not copy its own copy again without end.
+    for (const folder of folders) {
+      for (const entry of await this.listEntries(join(src, folder))) {
+        if (isGitMetadataPath(entry.name)) continue;
+        if (entry.isDirectory) folders.push(join(folder, entry.name));
+        else if (entry.isFile) files.push(join(folder, entry.name));
       }
     }
-  };
+
+    // Inside the source, a copied file can replace a deeper file that is still
+    // to be copied. The deepest files go first so that each is read in time.
+    if (dest.startsWith(`${src}/`)) files.reverse();
+
+    for (const folder of folders) {
+      await this.createDirRecursive(join(dest, folder));
+    }
+    for (const file of files) {
+      const from = join(src, file);
+      const to = join(dest, file);
+      if (this.isElectron) {
+        // The desktop app copies on disk, so a large file is never loaded here.
+        await window.fsApi.copyFile(from, to);
+      } else {
+        await fs.writeFile(to, await fs.readFile(from));
+      }
+    }
+  }
 
   copyFile = async (srcPath: string, destDirPath: string): Promise<void> => {
     const fileName = srcPath.split('/').pop();

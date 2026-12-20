@@ -134,7 +134,10 @@ export const useContextMenu = () => {
     try {
       await handleCopyFile(clipBoard, element.id.toString());
     } catch (error) {
-      showFailure(`Pasting into "${element.name}"`, error);
+      showFailure(
+        `Pasting "${clipBoard.split('/').pop()}" into "${element.name}"`,
+        error,
+      );
     }
   };
 

@@ -946,11 +946,17 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleCopyFile = async (src: string, dest: string) => {
     const r = getRepoAccess(repoAccessObject);
 
-    await gitFs.copyToDir(r, src, dest);
-    // The destination is always a folder, and git has no status for a folder.
-    await resolveDir(r, dest);
-
-    await dispatch(recalculateFileTree(r));
+    try {
+      await gitFs.copyToDir(r, src, dest);
+    } finally {
+      // A copy that stopped halfway also leaves files that must be shown.
+      try {
+        // The destination is always a folder, and git has no status for a folder.
+        await resolveDir(r, dest);
+      } finally {
+        await dispatch(recalculateFileTree(r));
+      }
+    }
   };
 
   const handleRenameFile = async (
