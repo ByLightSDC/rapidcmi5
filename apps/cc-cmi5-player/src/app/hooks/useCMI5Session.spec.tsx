@@ -1,7 +1,12 @@
 import { act, renderHook } from '@testing-library/react';
 import axios, { AxiosError, AxiosResponse } from 'axios';
 
-import { setRangeData, setRangeDataError } from '../redux/auReducer';
+import {
+  setIsSessionInitialized,
+  setRangeData,
+  setRangeDataError,
+} from '../redux/auReducer';
+import { sendRangeosAuthVerb } from '../utils/LmsStatementManager';
 import { numRetries, retryDelay, useCMI5Session } from './useCMI5Session';
 
 const mockDispatch = jest.fn();
@@ -48,6 +53,7 @@ jest.mock('../utils/LmsStatementManager', () => ({
 jest.mock('../debug', () => ({ debugLog: jest.fn() }));
 
 const post = axios.post as jest.Mock;
+const sendAuthStatement = sendRangeosAuthVerb as jest.Mock;
 
 describe('useCMI5Session initializeScenarios', () => {
   beforeEach(() => {
@@ -216,5 +222,60 @@ describe('useCMI5Session initializeScenarios', () => {
     );
     expect(mockDisplayToaster).toHaveBeenCalledTimes(1);
     expect(jest.getTimerCount()).toBe(0);
+  });
+});
+
+describe('useCMI5Session initializeCmi5WithRange', () => {
+  let consoleError: jest.SpyInstance;
+
+  beforeEach(() => {
+    consoleError = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    mockDispatch.mockClear();
+    sendAuthStatement.mockReset();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  // jsdom cannot navigate. It reports each attempt as an error on the console.
+  const navigationAttempts = () =>
+    consoleError.mock.calls
+      .map(([message]) => String(message))
+      .filter((message) => message.includes('Not implemented: navigation'));
+
+  it('tells the learner that progress is not recorded when the auth statement fails', async () => {
+    sendAuthStatement.mockRejectedValue({ response: { status: 503 } });
+    const { result } = renderHook(() =>
+      useCMI5Session({ ownsScenarios: true }),
+    );
+
+    await act(() => result.current.initializeCmi5WithRange(false, false));
+
+    expect(navigationAttempts()).toEqual([]);
+    expect(result.current.cmi5ErrorMessage).toBe(
+      'Your session could not be connected, so your progress will not be recorded. Close this unit and launch it again from the LMS.',
+    );
+    expect(result.current.isTestMode).toBe(false);
+    expect(mockDispatch).not.toHaveBeenCalledWith(
+      setIsSessionInitialized(true),
+    );
+    expect(consoleError).toHaveBeenCalledWith(expect.any(String), {
+      status: 503,
+    });
+  });
+
+  it('marks the session initialized when the auth statement succeeds', async () => {
+    sendAuthStatement.mockResolvedValue(undefined);
+    const { result } = renderHook(() =>
+      useCMI5Session({ ownsScenarios: true }),
+    );
+
+    await act(() => result.current.initializeCmi5WithRange(false, false));
+
+    expect(mockDispatch).toHaveBeenCalledWith(setIsSessionInitialized(true));
+    expect(result.current.cmi5ErrorMessage).toBe('');
   });
 });

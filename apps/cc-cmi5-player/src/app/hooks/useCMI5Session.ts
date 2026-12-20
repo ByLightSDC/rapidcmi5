@@ -76,7 +76,7 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
   }, []);
 
   const scenarioRequest = useRef(0);
-  const startingRange = useRef(false);
+  const hasStartedRange = useRef(false);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
@@ -91,7 +91,6 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
   useEffect(() => {
     if (!ownsScenarios) return;
     return () => {
-      startingRange.current = false;
       cancelScenarios();
       dispatch(setIsRangeDataRetryPending(false));
     };
@@ -104,6 +103,12 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
   const [isInitSessionCmi5Complete, setIsInitSessionCmi5Complete] =
     useState(false);
   const isCmi5RangeConnectionComplete = useSelector(auSessionInitializedSel);
+  const [isAuthAccepted, setIsAuthAccepted] = useState(false);
+  // Sign-on mounts the manager again after the session is connected. Only the store
+  // still knows about that connection, and this mount repeats just the first step.
+  const isSessionConnected =
+    isInitSessionCmi5Complete &&
+    (isAuthAccepted || isCmi5RangeConnectionComplete);
 
   /**
    * Fetches Guacamole console credentials from the DevOps API for a deployed scenario.
@@ -225,7 +230,8 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
    *    and returns early.
    * 4. Sends the `Initialized` xAPI verb to the LRS (non-fatal if this fails).
    * 5. Stores the auth token (unless SSO is enabled) and persists session data to sessionStorage
-   *    so subsequent page loads can skip the fetch step.
+   *    so subsequent page loads can skip the fetch step. The launch continues if the storage
+   *    cannot be read or written.
    * 6. Sets `isInitSessionCmi5Complete` to `true` to signal downstream state machines.
    */
   const initializeSessionCmi5 = async () => {
@@ -251,40 +257,60 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
       cmi5Instance.getLaunchParameters().registration
     }-${cmi5Instance.getLaunchParameters().activityId.split('/').pop()}`;
     // If AU has been initialized before, we can use the session storage data
-    const cmi5InitSessionString = sessionStorage.getItem(sessionStorageId);
-
-    // ENHANCED LOGGING: Track session initialization for debugging
-    console.log('🔍 CMI5 Session Initialization Debug:', {
-      registration: launchParams.registration,
-      activityId: launchParams.activityId,
-      sessionStorageId,
-      hasExistingSession: !!cmi5InitSessionString,
-      sessionStorageKeys: Object.keys(sessionStorage).filter((key) =>
-        key.startsWith('cmi5-'),
-      ),
-      auId: launchParams.activityId.split('/').pop(),
-    });
-
-    debugLog('Existing session id', sessionStorageId);
-    debugLog('Existing session string', cmi5InitSessionString);
     let cmi5InitSession: sessionState | undefined = undefined;
+    try {
+      const cmi5InitSessionString = sessionStorage.getItem(sessionStorageId);
 
-    if (cmi5InitSessionString !== null) {
-      const cmi5InitSessionObj = JSON.parse(
-        cmi5InitSessionString,
-      ) as sessionState;
+      // ENHANCED LOGGING: Track session initialization for debugging
+      console.log('🔍 CMI5 Session Initialization Debug:', {
+        registration: launchParams.registration,
+        activityId: launchParams.activityId,
+        sessionStorageId,
+        hasExistingSession: !!cmi5InitSessionString,
+        sessionStorageKeys: Object.keys(sessionStorage).filter((key) =>
+          key.startsWith('cmi5-'),
+        ),
+        auId: launchParams.activityId.split('/').pop(),
+      });
 
-      if (cmi5InitSessionObj.fetchUrl !== launchParams.fetch) {
-        cmi5InitSession = undefined;
+      debugLog('Existing session id', sessionStorageId);
+      debugLog('Existing session string', cmi5InitSessionString);
+
+      if (cmi5InitSessionString !== null) {
+        const cmi5InitSessionObj = JSON.parse(
+          cmi5InitSessionString,
+        ) as sessionState;
+
+        const initializedDate = new Date(cmi5InitSessionObj.initializedDate);
+
+        if (
+          cmi5InitSessionObj.fetchUrl === launchParams.fetch &&
+          !Number.isNaN(initializedDate.getTime())
+        ) {
+          cmi5InitSession = {
+            authToken: cmi5InitSessionObj.authToken,
+            initializedDate,
+            fetchUrl: launchParams.fetch,
+          };
+        }
       } else {
-        cmi5InitSession = {
-          authToken: cmi5InitSessionObj.authToken,
-          initializedDate: new Date(cmi5InitSessionObj.initializedDate),
-          fetchUrl: launchParams.fetch,
-        };
+        console.log('🆕 No existing session found, will create new session');
       }
-    } else {
-      console.log('🆕 No existing session found, will create new session');
+    } catch {
+      // The launch continues without the stored session. A parse error is not logged,
+      // because its text can contain a part of the token.
+      console.warn('Could not read the stored CMI5 session');
+    }
+
+    const pageInitializedDate = cmi5Instance.getInitializedDate();
+    if (!cmi5InitSession && pageInitializedDate) {
+      // Sign-on mounted the player again. The library still has the session of this page,
+      // and the LMS gives the token for a new one only once.
+      cmi5InitSession = {
+        authToken: cmi5Instance.getAuthToken(),
+        initializedDate: pageInitializedDate,
+        fetchUrl: launchParams.fetch,
+      };
     }
 
     // Try to initialize the CMI5 session with the session storage data, it might not be valid
@@ -378,7 +404,12 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
       initializedDate: initializedDate.toISOString(),
       activityId: sessionData.activityId,
     });
-    sessionStorage.setItem(sessionStorageId, JSON.stringify(sessionData));
+    try {
+      sessionStorage.setItem(sessionStorageId, JSON.stringify(sessionData));
+    } catch {
+      // The session is connected. Only a page refresh needs the stored copy.
+      console.warn('Could not store the CMI5 session');
+    }
 
     setIsInitSessionCmi5Complete(true);
   };
@@ -573,7 +604,9 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
    *    - Otherwise calls `initializeScenarios` directly and marks the session initialized.
    * 4. If the AU has no scenario, marks the session initialized immediately.
    *
-   * On error, sets `cmi5ErrorMessage` and reloads the page with test query params as a fallback.
+   * On error, sets `cmi5ErrorMessage` and leaves the session uninitialized. The learner is told
+   * that progress is not recorded and that the unit has to be launched again from the LMS.
+   * Only the first call of a page load connects. Later calls do nothing.
    *
    * @param shouldPromptClassId - Whether this AU requires a class ID before initializing scenarios.
    * @param auHasScenario - Whether this AU has an associated RangeOS scenario.
@@ -582,15 +615,17 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
     shouldPromptClassId: boolean,
     auHasScenario: boolean,
   ) => {
-    // Slide changes can run the manager effect again while startup is pending.
-    if (!ownsScenarios || startingRange.current) return;
-    startingRange.current = true;
+    // Slide changes and the error itself run the manager effect again. Each page load
+    // gets one attempt, so a later success cannot continue the startup behind an error.
+    if (!ownsScenarios || hasStartedRange.current) return;
+    hasStartedRange.current = true;
     cancelScenarios();
     const request = scenarioRequest.current;
     dispatch(setIsRangeDataRetryPending(false));
     debugLog('initialize CMI5 session', shouldPromptClassId);
     try {
       await postAuAuth();
+      setIsAuthAccepted(true);
       if (request !== scenarioRequest.current) return;
       debugLog('has scenario', auHasScenario);
       rangeDataAttempts.current = 0;
@@ -616,13 +651,12 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
         dispatch(setIsSessionInitialized(true));
       }
     } catch (error) {
-      //TODO
-      setCMI5ErrorMessage('Cmi5 params not working');
-      // reload without query params
-      document.location.search =
-        'endpoint=test&fetch=test&actor=test&activityId=test&registration=test';
-    } finally {
-      startingRange.current = false;
+      console.error('Could not connect the CMI5 session', {
+        status: httpStatus(error),
+      });
+      setCMI5ErrorMessage(
+        'Your session could not be connected, so your progress will not be recorded. Close this unit and launch it again from the LMS.',
+      );
     }
   };
 
@@ -677,6 +711,7 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
     initializeScenarios,
     isAuthenticated: cmi5Instance?.isAuthenticated,
     isCmi5RangeConnectionComplete,
+    isSessionConnected,
     setIsInitSessionCmi5Complete,
     isInitSessionCmi5Complete,
     isTestMode,

@@ -44,6 +44,7 @@ import {
   RC5ActivityTypeEnum,
 } from '@rapid-cmi5/cmi5-build-common';
 import MenuLayout from '../components/Menu/MenuLayout';
+import SlowConnectionNotice from '../components/SlowConnectionNotice';
 
 import { ButtonInfoField, modal, setModal } from '@rapid-cmi5/ui';
 import CourseModals, {
@@ -95,6 +96,13 @@ function AuManager() {
   const dispatch = useDispatch();
 
   const isInitializedProgressData = useRef(false);
+  const isMounted = useRef(false);
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
   const [auManagerState, setAuManagerState] = useState(AuManagerState.waiting);
   const [portalTarget, setPortalTarget] = useState<any>(null);
   const [loadingMessage, setLoadingMessage] = useState('');
@@ -108,6 +116,7 @@ function AuManager() {
     initializeSessionCmi5,
     testCmi5,
     isCmi5RangeConnectionComplete,
+    isSessionConnected,
     cmi5ErrorMessage,
     isInitSessionCmi5Complete,
   } = useCMI5Session({ ownsScenarios: true });
@@ -261,19 +270,12 @@ function AuManager() {
 
   const getReadyDisplay = useCallback(() => {
     if (auManagerState === AuManagerState.error) {
-      if (portalTarget) {
-        return createPortal(
-          <Stack direction="row" sx={{ padding: 1, width: '70%' }}>
-            <Alert severity="error">
-              <AlertTitle>{loadingMessage}</AlertTitle>
-            </Alert>
-            <Box sx={{ minWidth: '48px' }} />
-          </Stack>,
-          portalTarget, // Render the children into the portalTarget DOM node
-        );
-      } else {
-        return null;
-      }
+      // The toolbar is not always on the page, so the error does not depend on it.
+      return (
+        <Alert severity="error" sx={{ alignSelf: 'flex-start', margin: 2 }}>
+          <AlertTitle>{loadingMessage}</AlertTitle>
+        </Alert>
+      );
     }
     if (auManagerState !== AuManagerState.ready) {
       if (portalTarget) {
@@ -313,6 +315,7 @@ function AuManager() {
     if (cmi5ErrorMessage) {
       setLoadingMessage(cmi5ErrorMessage);
       setAuManagerState(AuManagerState.error);
+      return;
     }
     if (auManagerState === AuManagerState.waiting) {
       loadContent();
@@ -400,7 +403,13 @@ function AuManager() {
             undefined,
             'auManager',
           );
-          resumeAU(dispatch, isInitializedProgressData, auJson); // gets cmi5 progress and sets active tab
+          // gets cmi5 progress and sets active tab
+          resumeAU(
+            dispatch,
+            isInitializedProgressData,
+            auJson,
+            () => isMounted.current,
+          );
           setAuManagerState(AuManagerState.ready);
 
           logger.debug(
@@ -431,7 +440,12 @@ function AuManager() {
               undefined,
               'auManager',
             );
-            resumeAU(dispatch, isInitializedProgressData, auJson);
+            resumeAU(
+              dispatch,
+              isInitializedProgressData,
+              auJson,
+              () => isMounted.current,
+            );
             setAuManagerState(AuManagerState.ready);
 
             logger.debug(
@@ -527,11 +541,15 @@ function AuManager() {
     }
   }, [modalObj.type, auJson, shouldRequireClassId, dispatch]);
 
+  const hasFailed = auManagerState === AuManagerState.error;
+
   /**
-   * Find toolbar div to port errors into
+   * Find toolbar div to port the loading status into
    * Retrieved with imageId
+   * The toolbar cannot mount after an error, so the search ends there
    */
   useEffect(() => {
+    if (hasFailed) return;
     const interval = setInterval(() => {
       const el = document.getElementById('error-portal');
       if (el) {
@@ -540,7 +558,13 @@ function AuManager() {
       }
     }, 50);
     return () => clearInterval(interval);
-  }, []);
+  }, [hasFailed]);
+
+  // Everything that writes progress runs inside the lesson: the dwell and scroll timers,
+  // the activities, the media events and the exit slide. The lesson waits for the
+  // connection, so a connection that fails leaves nothing behind that can write.
+  const canShowLesson =
+    !hasFailed && isDisplayInitialized && (isTestMode || isSessionConnected);
 
   return (
     <AuManagerContext.Provider
@@ -562,10 +586,15 @@ function AuManager() {
     >
       <>
         {getReadyDisplay()}
-        <CourseModals onClassScenarios={acceptClassScenarios} />
-        {isDisplayInitialized && <MenuLayout />}
-        {!isDisplayInitialized && (
-          <Typography color="textPrimary">Authenticating...</Typography>
+        {!hasFailed && <CourseModals onClassScenarios={acceptClassScenarios} />}
+        {canShowLesson && <MenuLayout />}
+        {!canShowLesson && !hasFailed && (
+          <Box>
+            <Typography color="textPrimary">Authenticating...</Typography>
+            <SlowConnectionNotice>
+              close this unit and launch it again from the LMS
+            </SlowConnectionNotice>
+          </Box>
         )}
       </>
     </AuManagerContext.Provider>

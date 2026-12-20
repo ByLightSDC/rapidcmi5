@@ -556,6 +556,24 @@ export function mergeRestoredProgress(
   return merged;
 }
 
+/** Tells if the merged record holds work that the stored record does not have. */
+export function hasUnsavedWork(
+  merged: CourseAUProgress,
+  stored: CourseAUProgress,
+): boolean {
+  const { slideStatus, activityStatus } = stored.progress;
+  return (
+    Object.entries(merged.progress.slideStatus).some(([key, status]) =>
+      SLIDE_FLAGS.some((flag) => status[flag] && !slideStatus[key]?.[flag]),
+    ) ||
+    // Every graded result has its own time.
+    Object.entries(merged.progress.activityStatus).some(
+      ([key, { completedAt }]) =>
+        completedAt !== activityStatus[key]?.completedAt,
+    )
+  );
+}
+
 /**
  * One load of the unit, from the blank record that the content loader puts in
  * the store until the next one. Mounting the player again loads the unit again
@@ -578,6 +596,8 @@ interface ProgressLoad {
   gradings: Set<{ slideGuid: string }>;
   /** Slides whose passing statement is being sent. */
   slidePassingInFlight: Set<string>;
+  /** Slides finished while the stored record was unknown, without their view. */
+  finishedSlides: Set<string>;
 }
 
 const createProgressLoad = (slideGuids: string[] = []): ProgressLoad => ({
@@ -587,6 +607,7 @@ const createProgressLoad = (slideGuids: string[] = []): ProgressLoad => ({
   heldSave: null,
   gradings: new Set(),
   slidePassingInFlight: new Set(),
+  finishedSlides: new Set(),
 });
 
 let currentLoad = createProgressLoad();
@@ -652,6 +673,18 @@ export function isStoredProgressKnown(): boolean {
   return currentLoad.isStoredProgressKnown;
 }
 
+/** Keeps a slide until the stored record tells if its view is still missing. */
+export function rememberFinishedSlide(slideGuid: string): void {
+  currentLoad.finishedSlides.add(slideGuid);
+}
+
+/** Returns the remembered slides once and forgets them. */
+export function takeFinishedSlides(): string[] {
+  const slideGuids = [...currentLoad.finishedSlides];
+  currentLoad.finishedSlides.clear();
+  return slideGuids;
+}
+
 /**
  * Reads the stored progress again and merges it into the record in the store.
  * Resolves to false, and changes nothing, when the read fails or the unit has
@@ -666,7 +699,7 @@ async function recoverStoredProgress(
   const [
     { store },
     { courseAUProgressSel, setCourseAUProgress },
-    { reportResumedCompletion },
+    { recordFinishedSlides, reportResumedCompletion },
   ] = await Promise.all([
     import('../redux/store'),
     import('../redux/auReducer'),
@@ -696,7 +729,10 @@ async function recoverStoredProgress(
     markStoredProgressApplied();
     load.progressBeforeRecovery = session.progress.auProgress;
 
+    recordFinishedSlides(store.dispatch, store.getState);
     reportResumedCompletion(restored, merged, session);
+  } else if (load.isStoredProgressKnown) {
+    recordFinishedSlides(store.dispatch, store.getState);
   }
   return load.isStoredProgressKnown;
 }

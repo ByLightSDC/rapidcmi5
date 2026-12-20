@@ -62,6 +62,7 @@ jest.mock('./DevMode', () => ({
 jest.mock('./LmsStatementManager', () => ({
   handleSlideViewed: jest.fn(),
   handleSlideEngaged: jest.fn().mockResolvedValue(undefined),
+  recordFinishedSlides: jest.fn(() => false),
   reportResumedCompletion: jest.fn(),
 }));
 
@@ -344,6 +345,60 @@ describe('resumeAU', () => {
       { status: 503 },
       'auManager',
     );
+  });
+
+  it.each([
+    ['finds no bookmark', () => Promise.reject(new Error('No bookmark'))],
+    ['finds a bookmark', () => Promise.resolve({ currentSlide: 4 })],
+  ])(
+    'changes nothing when the fallback %s after the caller is gone',
+    async (_, answer) => {
+      const dispatch = jest.fn();
+      let isCurrent = true;
+      mockGetStoredProgress.mockRejectedValue({ response: { status: 503 } });
+      mockGetSlideState.mockImplementation(() => {
+        isCurrent = false;
+        return answer();
+      });
+
+      await resumeAU(dispatch, { current: false }, auJson, () => isCurrent);
+
+      expect(mockGetSlideState).toHaveBeenCalledTimes(1);
+      expect(dispatch).not.toHaveBeenCalled();
+    },
+  );
+
+  describe.each([
+    ['before the unit is loaded again', false],
+    ['after the unit is loaded again', true],
+  ])('when the caller is gone %s', (_, isLoadedAgain) => {
+    it.each([
+      ['finds progress', async () => makeProgress()],
+      ['finds no progress', async () => null],
+      ['fails', () => Promise.reject({ response: { status: 503 } })],
+    ])('changes nothing when the read %s', async (_result, answer) => {
+      const dispatch = jest.fn();
+      const initialized = { current: false };
+      let isCurrent = true;
+      mockCourseProgressSelector.mockReturnValue(makeProgress());
+      mockStoreGetState.mockReturnValue({
+        au: { courseAUProgress: makeProgress() },
+        navigation: { activeTab: 0 },
+      });
+      mockGetStoredProgress.mockImplementation(() => {
+        isCurrent = false;
+        if (isLoadedAgain) helpers.beginCourseAUProgress({ auJson });
+        return answer();
+      });
+
+      await resumeAU(dispatch, initialized, auJson, () => isCurrent);
+
+      expect(initialized.current).toBe(false);
+      expect(dispatch).not.toHaveBeenCalled();
+      expect(mockHandleSlideViewed).not.toHaveBeenCalled();
+      expect(mockGetSlideState).not.toHaveBeenCalled();
+      expect(helpers.isStoredProgressKnown()).toBe(false);
+    });
   });
 
   it('records the open slide and later navigation when restoration fails', async () => {
