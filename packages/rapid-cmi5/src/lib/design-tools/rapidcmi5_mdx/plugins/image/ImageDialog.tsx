@@ -26,7 +26,6 @@ import LockOpenIcon from '@mui/icons-material/LockOpen';
 import {
   ButtonModalMainUi,
   ComboBoxSelectorUi,
-  debugLogError,
   ModalDialog,
   TextFieldMainUi,
 } from '@rapid-cmi5/ui';
@@ -47,6 +46,19 @@ const VisuallyHiddenInput = styled('input')({
 });
 
 const IMAGE_DIR = './Assets/Images/';
+
+export function mergeImageAttributes(
+  rest: SaveImageParameters['rest'],
+  style: string,
+) {
+  const attributes = (rest ?? []).filter(
+    (attr) => attr.type !== 'mdxJsxAttribute' || attr.name !== 'style',
+  );
+  if (style !== '') {
+    attributes.push({ type: 'mdxJsxAttribute', name: 'style', value: style });
+  }
+  return attributes;
+}
 
 /**
  * A custom Image Dialog for image settings.
@@ -70,6 +82,7 @@ export const ImageDialog: React.FC = () => {
   const [aspectLocked, setAspectLocked] = useState<boolean>(true);
   // natural dims of the current image — loaded from the resolved blob URL
   const naturalDimsRef = useRef<{ width: number; height: number } | null>(null);
+  const sizeEdited = useRef(false);
 
   const { getAllAssets } = useLessonAssets();
 
@@ -120,44 +133,50 @@ export const ImageDialog: React.FC = () => {
     // clear the file regardless of the editing state
     setSelectedFiles(null);
 
-    // reset lock and natural dims so stale ratios don't carry over
-    naturalDimsRef.current = null;
+    sizeEdited.current = false;
     setAspectLocked(true);
   }, [state]);
 
   // Load natural dims from the resolved blob URL when the dialog opens.
   // If no stored px dims, also pre-populate the width/height fields.
   useEffect(() => {
-    if (state.type !== 'editing') return;
+    naturalDimsRef.current = null;
+    if (
+      state.type !== 'editing' ||
+      src !== (state.initialValues.src ?? '') ||
+      selectedFiles?.length
+    )
+      return;
     const urlToLoad =
       state.initialValues.resolvedSrc ?? state.initialValues.src;
     if (!urlToLoad) return;
     const img = new Image();
     img.onload = () => {
+      if (sizeEdited.current) return;
       naturalDimsRef.current = {
         width: img.naturalWidth,
         height: img.naturalHeight,
       };
       const storedW = state.initialValues.width;
       const storedH = state.initialValues.height;
-      const hasBothDims =
-        typeof storedW === 'number' && typeof storedH === 'number';
-      if (hasBothDims) {
+      if (typeof storedW === 'number' && typeof storedH === 'number') {
         // If the stored ratio differs from the natural ratio by more than 1%, the
         // user intentionally broke the aspect ratio — open the dialog unlocked.
         const naturalRatio = img.naturalWidth / img.naturalHeight;
-        const storedRatio = (storedW as number) / (storedH as number);
+        const storedRatio = storedW / storedH;
         if (Math.abs(naturalRatio - storedRatio) / naturalRatio > 0.01) {
           setAspectLocked(false);
         }
-      } else {
-        // No stored dims — pre-populate from natural size
+      } else if (typeof storedW !== 'number' && typeof storedH !== 'number') {
         setWidth(String(img.naturalWidth));
         setHeight(String(img.naturalHeight));
       }
     };
     img.src = urlToLoad;
-  }, [state]);
+    return () => {
+      img.onload = null;
+    };
+  }, [state, src, selectedFiles]);
 
   // set up publishers, etc.
   const saveImage = usePublisher(saveImage$);
@@ -170,23 +189,14 @@ export const ImageDialog: React.FC = () => {
 
   // the user is submitting the image, so insert it
   const handleSubmit = () => {
-    let restParams: SaveImageParameters['rest'] = [];
-    if (imageStyle !== '') {
-      restParams = [
-        {
-          type: 'mdxJsxAttribute',
-          name: 'style',
-          value: imageStyle,
-        },
-      ];
-    }
+    const rest = state.type === 'editing' ? state.initialValues.rest : undefined;
 
     const imageParams: SaveImageParameters = {
-      file: selectedFiles ?? undefined,
+      file: selectedFiles?.length ? selectedFiles : undefined,
       src: src,
       altText: altText,
       title: title,
-      rest: restParams,
+      rest: mergeImageAttributes(rest, imageStyle),
       width: width ? parseInt(width, 10) : undefined,
       height: height ? parseInt(height, 10) : undefined,
       href: linkUrl || undefined,
@@ -197,31 +207,26 @@ export const ImageDialog: React.FC = () => {
 
   // fill in the list of file options
   useEffect(() => {
-    let cancelled = false;
-    async function fetchData() {
-      try {
-        const files = await getAllAssets('image');
-        // add the current source value
-        if (state.type === 'editing' && state.initialValues.src) {
-          files.push(state.initialValues.src.replace(IMAGE_DIR, ''));
-        }
-        // ensure unique
-        const imageFiles = [...new Set(files)];
-        if (!cancelled) setFileOptions(imageFiles);
-      } catch (error) {
-        // Directory doesn't exist yet - this is okay, it will be created when first image is uploaded
-        console.debug('Image directory does not exist yet or fs is not ready');
-        if (!cancelled) setFileOptions([]);
-      }
-    }
+    if (state.type === 'inactive') return;
+    let current = true;
+    setFileOptions([]);
+    const initialSrc = state.type === 'editing' && state.initialValues.src;
+    getAllAssets('image')
+      .then((files) => {
+        if (!current) return;
+        const options = new Set(files);
+        if (initialSrc) options.add(initialSrc.replace(IMAGE_DIR, ''));
+        setFileOptions([...options]);
+      })
+      .catch(() => {
+        // The directory may not exist until the first upload.
+        if (current) setFileOptions([]);
+      });
 
-    fetchData().catch((err) => {
-      debugLogError(`"Could not fetch images ${err}`);
-    });
     return () => {
-      cancelled = true;
+      current = false;
     };
-  }, [src, state, getAllAssets]);
+  }, [getAllAssets, state]);
 
   // handle file selection
   const handleFileSelected = (e: ChangeEvent<HTMLInputElement>) => {
@@ -380,6 +385,7 @@ export const ImageDialog: React.FC = () => {
               fullWidth
               value={width}
               onChange={(textValue: string) => {
+                sizeEdited.current = true;
                 setWidth(textValue);
                 if (
                   aspectLocked &&
@@ -428,6 +434,7 @@ export const ImageDialog: React.FC = () => {
               fullWidth
               value={height}
               onChange={(textValue: string) => {
+                sizeEdited.current = true;
                 setHeight(textValue);
                 if (
                   aspectLocked &&

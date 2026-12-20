@@ -1,0 +1,255 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { ImageDialog, mergeImageAttributes } from './ImageDialog';
+import type { EditingImageDialogState, SaveImageParameters } from './index';
+
+const attribute = (name: string, value: string) => ({
+  type: 'mdxJsxAttribute' as const,
+  name,
+  value,
+});
+const layout = [
+  attribute('textAlign', 'center'),
+  attribute('contentWidth', 'wide'),
+];
+const rest = [...layout, attribute('style', 'a')];
+let mockState: EditingImageDialogState;
+
+beforeEach(() => {
+  mockSaveImage.mockClear();
+  mockGetAllAssets.mockResolvedValue([]);
+  mockState = {
+    type: 'editing',
+    nodeKey: 'image',
+    initialValues: { src: 'image.png', rest },
+  };
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+const mockSaveImage = jest.fn<void, [SaveImageParameters]>();
+jest.mock('./index', () => ({ saveImage$: 'saveImage' }));
+jest.mock('@mdxeditor/gurx', () => ({
+  useCellValues: () => [mockState],
+  usePublisher: (publisher: string) =>
+    publisher === 'saveImage' ? mockSaveImage : undefined,
+}));
+const mockGetAllAssets = jest.fn<Promise<string[]>, []>();
+jest.mock('../../../../contexts/LessonAssetsContext', () => ({
+  useLessonAssets: () => ({ getAllAssets: mockGetAllAssets }),
+}));
+jest.mock('@rapid-cmi5/ui', () => ({
+  ButtonModalMainUi: ({ children }: { children: ReactNode }) => (
+    <label>{children}</label>
+  ),
+  ComboBoxSelectorUi: ({ options }: { options: string[] }) => (
+    <select aria-label="Image">
+      {options.map((file) => (
+        <option key={file}>{file}</option>
+      ))}
+    </select>
+  ),
+  TextFieldMainUi: ({
+    label,
+    value,
+    onChange,
+  }: {
+    label: string;
+    value: string;
+    onChange: (value: string) => void;
+  }) => (
+    <input
+      aria-label={label}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  ),
+  ModalDialog: ({
+    children,
+    handleAction,
+  }: {
+    children: ReactNode;
+    handleAction: (index: number) => void;
+  }) => (
+    <>
+      {children}
+      <button onClick={() => handleAction(1)}>Apply</button>
+    </>
+  ),
+}));
+
+function preview() {
+  const image = document.createElement('img');
+  Object.defineProperties(image, {
+    naturalWidth: { value: 1200 },
+    naturalHeight: { value: 800 },
+  });
+  jest.spyOn(window, 'Image').mockReturnValueOnce(image);
+  return image;
+}
+
+function submit() {
+  mockSaveImage.mockClear();
+  fireEvent.click(screen.getByText('Apply'));
+  return mockSaveImage.mock.calls[0][0];
+}
+
+it.each([
+  { width: 300, height: undefined },
+  { width: undefined, height: 200 },
+  { width: 300, height: 100 },
+])('keeps $width by $height across two saves', async (dimensions) => {
+  mockState.initialValues = { src: 'image.png', ...dimensions };
+  const first = preview();
+  const dialog = render(<ImageDialog />);
+  fireEvent.load(first);
+  fireEvent.change(screen.getByLabelText('Alt Text'), {
+    target: { value: 'Updated' },
+  });
+  const saved = submit();
+  expect(saved).toMatchObject({ ...dimensions, altText: 'Updated' });
+
+  dialog.unmount();
+  const initialValues: SaveImageParameters = JSON.parse(JSON.stringify(saved));
+  mockState = { ...mockState, initialValues };
+  const reopened = preview();
+  await act(async () => {
+    render(<ImageDialog />);
+  });
+  fireEvent.load(reopened);
+  expect(submit()).toEqual(saved);
+});
+
+it('defaults to the natural size when neither dimension was supplied', async () => {
+  const image = preview();
+  await act(async () => {
+    render(<ImageDialog />);
+  });
+  fireEvent.load(image);
+  expect(submit()).toMatchObject({ width: 1200, height: 800 });
+});
+
+it('uses the natural ratio for a manual resize', async () => {
+  mockState.initialValues.width = 300;
+  const image = preview();
+  await act(async () => {
+    render(<ImageDialog />);
+  });
+  fireEvent.load(image);
+  fireEvent.change(screen.getByLabelText('Width (px)'), {
+    target: { value: '600' },
+  });
+  expect(submit()).toMatchObject({ width: 600, height: 400 });
+});
+
+it('keeps a size entered before the preview loaded', async () => {
+  const image = preview();
+  await act(async () => {
+    render(<ImageDialog />);
+  });
+  fireEvent.change(screen.getByLabelText('Width (px)'), {
+    target: { value: '375' },
+  });
+  fireEvent.load(image);
+  expect(submit()).toMatchObject({ width: 375, height: undefined });
+});
+
+it('ignores a preview loaded after opening a different image', async () => {
+  const first = preview();
+  const dialog = render(<ImageDialog />);
+  mockState = { ...mockState, initialValues: { src: 'other.png', width: 400 } };
+  await act(async () => {
+    dialog.rerender(<ImageDialog />);
+  });
+  fireEvent.load(first);
+  expect(submit()).toMatchObject({
+    src: 'other.png',
+    width: 400,
+    height: undefined,
+  });
+});
+
+it.each(['resolve', 'reject'])(
+  'ignores a late asset list on %s',
+  async (result) => {
+    let finish: () => void;
+    mockGetAllAssets.mockReturnValue(
+      new Promise((resolve, reject) => {
+        finish = () =>
+          result === 'resolve'
+            ? resolve(['stale.png'])
+            : reject(new Error('unavailable'));
+      }),
+    );
+    const dialog = render(<ImageDialog />);
+    mockState = { ...mockState, initialValues: { src: 'new.png' } };
+    mockGetAllAssets.mockResolvedValue(['current.png']);
+    dialog.rerender(<ImageDialog />);
+    await screen.findByText('current.png');
+    await act(async () => finish());
+    expect(
+      screen.getAllByRole('option').map((option) => option.textContent),
+    ).toEqual(['current.png', 'new.png']);
+  },
+);
+
+it('clears old asset choices if the current directory is unavailable', async () => {
+  mockGetAllAssets.mockResolvedValue(['old.png']);
+  const dialog = render(<ImageDialog />);
+  await screen.findByText('old.png');
+  mockState = { ...mockState, initialValues: { src: 'new.png' } };
+  mockGetAllAssets.mockRejectedValue(new Error('unavailable'));
+  await act(async () => {
+    dialog.rerender(<ImageDialog />);
+  });
+  expect(screen.queryAllByRole('option')).toHaveLength(0);
+});
+
+it('submits no file when the picker is untouched or cleared', async () => {
+  await act(async () => {
+    render(<ImageDialog />);
+  });
+  expect(submit().file).toBeUndefined();
+  fireEvent.change(screen.getByLabelText('Upload File'), {
+    target: { files: [] },
+  });
+  expect(submit().file).toBeUndefined();
+});
+
+it('includes the selected upload in the submission', async () => {
+  await act(async () => {
+    render(<ImageDialog />);
+  });
+  const file = new File(['image'], 'replacement.png', { type: 'image/png' });
+  fireEvent.change(screen.getByLabelText('Upload File'), {
+    target: { files: [file] },
+  });
+  expect(submit().file?.[0]).toBe(file);
+});
+
+it('keeps image layout and style when editing alt text', async () => {
+  await act(async () => {
+    render(<ImageDialog />);
+  });
+  fireEvent.change(screen.getByLabelText('Alt Text'), {
+    target: { value: 'Updated' },
+  });
+  fireEvent.click(screen.getByText('Apply'));
+
+  expect(mockSaveImage).toHaveBeenCalledWith(
+    expect.objectContaining({ altText: 'Updated', rest }),
+  );
+});
+
+it('replaces only the style attribute', () => {
+  expect(mergeImageAttributes(rest, 'b')).toEqual([
+    ...layout,
+    attribute('style', 'b'),
+  ]);
+});
+
+it('removes only the style attribute when cleared', () => {
+  expect(mergeImageAttributes(rest, '')).toEqual(layout);
+});

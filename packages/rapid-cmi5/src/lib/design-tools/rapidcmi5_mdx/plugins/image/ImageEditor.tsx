@@ -209,9 +209,6 @@ export function ImageEditor({
   const activeEditorRef = React.useRef<LexicalEditor | null>(null);
   const [isResizing, setIsResizing] = React.useState<boolean>(false);
   const [imageSource, setImageSource] = React.useState<string | null>(null);
-  const [initialImagePath, setInitialImagePath] = React.useState<string | null>(
-    null,
-  );
   const [isUrlShowing, setIsUrlShowing] = React.useState<boolean>(false);
   const anchorRef = useRef(null);
   const { generateId } = useTimeStampUUID();
@@ -431,19 +428,35 @@ export function ImageEditor({
   );
 
   useEffect(() => {
-    if (imagePreviewHandler) {
-      const callPreviewHandler = async () => {
-        if (!initialImagePath) setInitialImagePath(src);
-        const updatedSrc = await imagePreviewHandler(src);
-        setImageSource(updatedSrc);
-      };
-      callPreviewHandler().catch((e: unknown) => {
-        console.error(e);
-      });
-    } else {
+    if (!imagePreviewHandler) {
       setImageSource(src);
+      return;
     }
-  }, [src, imagePreviewHandler, initialImagePath]);
+
+    let current = true;
+    let objectUrl: string | undefined;
+    setImageSource(null);
+    const loadPreview = async () => {
+      const url = await imagePreviewHandler(src);
+      // The editor creates a new object URL only for local lesson paths.
+      if (src.startsWith('./') && url.startsWith('blob:')) {
+        if (!current) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        objectUrl = url;
+      }
+      if (current) setImageSource(url);
+    };
+    loadPreview().catch(() => {
+      if (current) setImageSource(BROKEN_IMG_URI);
+    });
+
+    return () => {
+      current = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [src, imagePreviewHandler]);
 
   useEffect(() => {
     let isMounted = true;
@@ -633,7 +646,7 @@ export function ImageEditor({
             <EditImageToolbar
               nodeKey={nodeKey}
               imageSource={imageSource}
-              initialImagePath={initialImagePath}
+              initialImagePath={src}
               title={title ?? ''}
               alt={alt ?? ''}
               rest={rest ?? []}
