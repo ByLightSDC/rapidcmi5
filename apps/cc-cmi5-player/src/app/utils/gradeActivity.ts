@@ -217,6 +217,12 @@ export async function gradeActivity(
         passed,
         score,
         statementMetadata,
+      ).catch((error) =>
+        logger.error(
+          'Error sending activity grading statement',
+          { status: httpStatus(error) },
+          'lms',
+        ),
       );
     }
 
