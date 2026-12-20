@@ -764,10 +764,9 @@ describe('Course Operations', () => {
         creation.resume();
         expect((await creation.error)?.message).toBe('Quota exceeded');
 
-        const folder = refusal ? 'prior' : 'test';
-        expect(exists(`${folder}/notes.txt`)).toBe(true);
-        expect(exists(`${folder}/test/slide-1.md`)).toBe(true);
         expect(refusal?.message).toContain('already being saved');
+        expect(exists('prior/notes.txt')).toBe(true);
+        expect(exists('prior/test/slide-1.md')).toBe(true);
 
         await renamePrior();
         expect(listRepo()).toEqual(['test']);
@@ -793,8 +792,8 @@ describe('Course Operations', () => {
           first.resume();
           expect(await first.error).not.toBeNull();
 
-          expect(exists('test/RC5.yaml')).toBe(!refusal);
           expect(refusal?.message).toContain('already being saved');
+          expect(exists('test/RC5.yaml')).toBe(false);
 
           await createSecond();
           expect(exists('test/RC5.yaml')).toBe(true);
