@@ -41,7 +41,6 @@ import {
 } from './MdastAudioVisitor';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
 
-
 export const audioUploadError$ = Signal<string>();
 export const pendingAudioDialog$ = Cell<
   NewAudioDialogState | EditingAudioDialogState | null
