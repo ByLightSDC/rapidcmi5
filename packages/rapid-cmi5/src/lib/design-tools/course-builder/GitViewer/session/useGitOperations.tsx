@@ -104,6 +104,13 @@ export const useGitOperations = (
     const r: RepoAccessObject = { repoName: cleanedName, fileSystemType };
 
     if (!req.zipFile) return;
+
+    // This check stays outside the try block because the catch deletes the repo.
+    const currentRepos = await gitOperator.listRepos(fileSystemType);
+    if (currentRepos.includes(cleanedName)) {
+      throw Error(repoNameInUseMessage);
+    }
+
     try {
       const arrayBuffer = await req.zipFile.arrayBuffer();
 
