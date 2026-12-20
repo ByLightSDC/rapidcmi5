@@ -8,6 +8,7 @@ import { ImportRepoZipType } from '../../CourseBuilderApiTypes';
 
 const mockDispatch = jest.fn();
 const mockGitOperator = {
+  clearCache: jest.fn(),
   listRepos: jest.fn(),
   listRepoRemotes: jest.fn(),
   setGitConfig: jest.fn(),
