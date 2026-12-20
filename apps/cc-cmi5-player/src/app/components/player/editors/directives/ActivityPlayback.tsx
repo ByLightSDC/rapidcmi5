@@ -29,7 +29,6 @@ import {
   useLessonStyles,
   maxFormWidths,
   ActivityDirectiveNode,
-  darkTheme,
   useCoursePresentation,
 } from '@rapid-cmi5/ui';
 import { auConfigInitializedSel } from '../../../../redux/auReducer';
