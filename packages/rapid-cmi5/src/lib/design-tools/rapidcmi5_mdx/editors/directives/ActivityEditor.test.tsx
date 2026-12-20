@@ -399,6 +399,18 @@ describe('ActivityEditor', () => {
       expect(au.rangeosScenarioUUID).toBeUndefined();
     });
 
+    it('gives the form the chosen scenario after a switch to a team exercise', () => {
+      const chosen = { rc5id: 'id-1', uuid: 'uuid-2', name: 'Chosen' };
+      act(() => {
+        mockProps['ScenarioActivityForm'].onSave(
+          RC5ActivityTypeEnum.consoles,
+          chosen,
+        );
+      });
+      // The form reloads from its default data when the directive is renamed.
+      expect(mockProps['ScenarioActivityForm'].defaultFormData).toEqual(chosen);
+    });
+
     it.each([RC5ActivityTypeEnum.scenario, RC5ActivityTypeEnum.consoles])(
       'writes no %s after the author clicked Delete',
       (activity) => {

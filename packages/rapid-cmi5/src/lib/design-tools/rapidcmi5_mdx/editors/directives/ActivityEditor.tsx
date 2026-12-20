@@ -1,9 +1,4 @@
-import React, {
-  useCallback,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   DirectiveEditorProps,
   useCellValue,
@@ -253,8 +248,10 @@ export const ActivityEditor: React.FC<
         dispatch(updateScenario({ scenario: undefined }));
       }
     }
-    if (directiveName) {
+    if (directiveName && directiveName !== previousName) {
       directiveNameRef.current = directiveName;
+      // The form reloads when the name changes, so it needs the content just saved.
+      setFromJson(data);
     }
     saveFormDataToLexical(data, directiveName);
   };
