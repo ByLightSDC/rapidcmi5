@@ -22,12 +22,14 @@ const mockCmi5 = {
     registration: 'registration-id',
   }),
   getLaunchData: () => ({
+    launchMode: 'Normal',
     contextTemplate: { extensions: {}, contextActivities: {} },
   }),
   getAuthToken: () => 'token',
   progress: jest.fn(),
   pass: jest.fn(),
   complete: jest.fn(),
+  fail: jest.fn(),
 };
 
 const mockLogger = {
@@ -50,7 +52,10 @@ jest.mock('@rapid-cmi5/cmi5-build-common', () => ({
       ? content
           .slice(5)
           .split(',')
-          .map((cmi5QuizId) => ({ cmi5QuizId, completionRequired: 'passed' }))
+          .map((quiz) => {
+            const [cmi5QuizId, completionRequired = 'passed'] = quiz.split('=');
+            return { cmi5QuizId, completionRequired };
+          })
       : [],
     ctf: [],
     codeRunner: [],
@@ -581,6 +586,135 @@ describe('when the first read succeeds', () => {
     },
   );
 
+  it.each([
+    ['stays open', [ONE], TWO],
+    ['is left for an earlier slide', [], ONE],
+  ])(
+    'credits the open slide when only its view is not stored and it %s',
+    async (_name, finished, resumed) => {
+      // An earlier version could save the dwell time without the view.
+      const stored = storedRecord(player, { slides: finished });
+      stored.progress.slideStatus['two.md'].dwellCompleted = true;
+      const first = pendingRead();
+      scriptReads(first.read);
+      const resuming = player.resume();
+      player.openSlide(TWO, { current: false });
+
+      first.answer(stored);
+      await resuming;
+      await settle();
+
+      expect(player.activeTab()).toBe(resumed);
+      expect(lastSaved().progress.slideStatus['two.md']).toMatchObject({
+        viewed: true,
+        completed: true,
+        passed: true,
+      });
+      expect(lastSaved().progress).toEqual(player.progress().progress);
+      expect(
+        statementVerbs().filter((verb) => verb === player.verbs.SLIDE_VIEWED),
+      ).toHaveLength(1);
+    },
+  );
+
+  describe('and the learner already worked in this load', () => {
+    const viewed = (record: CourseAUProgress, ...slides: number[]) => {
+      for (const index of slides) {
+        record.progress.slideStatus[
+          auJson.slides[index].filepath as string
+        ].viewed = true;
+      }
+      return record;
+    };
+
+    /** Works while the save fails to read, then restores the stored record. */
+    async function resumeAfterFailedSave(
+      record: CourseAUProgress,
+      work: () => unknown,
+      openTab: number,
+    ) {
+      scriptReads(unavailable, found(record));
+      await work();
+      await settle();
+      player.openSlide(openTab, { current: false });
+      expect(saved()).toEqual([]);
+
+      await player.resume();
+      await settle();
+    }
+
+    it('saves a new credit once when the learner stays on the slide', async () => {
+      const record = viewed(storedRecord(player, {}), ONE, TWO);
+      await resumeAfterFailedSave(record, () => player.readSlide(ONE), TWO);
+
+      expect(player.activeTab()).toBe(TWO);
+      expect(saved()).toHaveLength(1);
+      expect(lastSaved().progress).toEqual(player.progress().progress);
+      expect(lastSaved().progress.slideStatus['one.md'].passed).toBe(true);
+      expect(Date.parse(lastSaved().lastUpdated)).toBeGreaterThan(
+        Date.parse(record.lastUpdated),
+      );
+    });
+
+    it('saves the view of the open slide together with the earlier work', async () => {
+      await resumeAfterFailedSave(
+        storedRecord(player, { slides: [ONE] }),
+        () => player.readSlide(TWO),
+        TWO,
+      );
+
+      expect(saved()).toHaveLength(1);
+      expect(lastSaved().progress.slideStatus['two.md']).toMatchObject({
+        viewed: true,
+        passed: true,
+      });
+    });
+
+    it('saves an activity result once when the exit page is open', async () => {
+      await resumeAfterFailedSave(
+        storedRecord(player, { slides: [ONE] }),
+        () => player.submitQuiz(QUIZ_A, 100),
+        auJson.slides.length,
+      );
+
+      expect(saved()).toHaveLength(1);
+      expect(
+        lastSaved().progress.activityStatus[quizKey(QUIZ_A)].passed,
+      ).toBe(true);
+    });
+
+    it('saves a unit once that only the merged record finishes', async () => {
+      await resumeAfterFailedSave(
+        storedRecord(player, {
+          slides: [ONE, TWO],
+          quizzes: { [QUIZ_A]: true },
+        }),
+        () => player.submitQuiz(QUIZ_B, 100),
+        ONE,
+      );
+
+      expect(saved()).toHaveLength(1);
+      expect(lastSaved().progress.auPassed).toBe(true);
+      expect(mockCmi5.pass).toHaveBeenCalledTimes(1);
+    });
+
+    it('saves nothing when the stored record has that work already', async () => {
+      const stored = storedRecord(player, { slides: [ONE] });
+      scriptReads(found(stored));
+      player.readSlide(TWO);
+      await player.submitQuiz(QUIZ_A, 100);
+      await settle();
+      const before = saved().length;
+      expect(before).toBeGreaterThan(0);
+      scriptReads(found(JSON.parse(JSON.stringify(lastSaved()))));
+
+      await player.resume();
+      await settle();
+
+      expect(saved()).toHaveLength(before);
+    });
+  });
+
   it('writes the record in the store and not an older copy', async () => {
     scriptReads(found(storedRecord(player, { slides: [ONE] })));
     await player.resume();
@@ -1065,6 +1199,249 @@ describe('when a stored record has members of another type', () => {
       'two.md': { dwellCompleted: true },
       'quiz-a.md': { passed: true },
     });
+  });
+});
+
+describe('when a slide is finished before the stored record is known', () => {
+  const VIEW_AND_CREDIT = () => [
+    player.verbs.SLIDE_VIEWED,
+    player.verbs.SLIDE_EVENT,
+    player.verbs.SLIDE_COMPLETED,
+    player.verbs.SLIDE_PASSING,
+  ];
+  const isRestore = [
+    ['the restore', true],
+    ['the recovery that a save starts', false],
+  ] as Array<[string, boolean]>;
+
+  /** Finishes the open slide while the first read is still open. */
+  async function finishBeforeAnswer(hasRestore: boolean, slides = [ONE]) {
+    const first = pendingRead();
+    scriptReads(first.read);
+    const resumed = hasRestore ? player.resume() : Promise.resolve();
+    for (const index of slides) {
+      player.openSlide(index, { current: false });
+      player.readSlide(index);
+      await settle();
+    }
+    const finish = async () => {
+      await resumed;
+      await settle();
+    };
+    return {
+      answer: (record: unknown) => {
+        first.answer(record);
+        return finish();
+      },
+      fail: (status: number) => {
+        first.fail({ response: { status } });
+        return finish();
+      },
+    };
+  }
+
+  describe.each(isRestore)('and %s reads the record', (_name, hasRestore) => {
+    it('does not report a passed unit of one slide again', async () => {
+      player = await loadPlayer({ ...auJson, slides: [auJson.slides[ONE]] });
+      const stored = storedRecord(player, { slides: [ONE] });
+      const { slideStatus } = stored.progress;
+      Object.assign(stored.progress, {
+        auProgress: 100,
+        auCompleted: true,
+        auPassed: true,
+        slideStatus: { 'one.md': slideStatus['one.md'] },
+        activityStatus: {},
+      });
+      const expectNothingReported = () => {
+        expect(statementVerbs()).toEqual([player.verbs.SLIDE_EVENT]);
+        expect(mockCmi5.progress).not.toHaveBeenCalled();
+        expect(mockCmi5.pass).not.toHaveBeenCalled();
+        expect(mockCmi5.complete).not.toHaveBeenCalled();
+        expect(player.unitResult()).toBeNull();
+      };
+
+      const { answer } = await finishBeforeAnswer(hasRestore);
+      expectNothingReported();
+      expect(saved()).toEqual([]);
+
+      await answer(stored);
+      expectNothingReported();
+      expect(player.progress().progress.auPassed).toBe(true);
+    });
+
+    it('adds nothing to a slide that is stored as passed without a view', async () => {
+      const stored = storedRecord(player, { slides: [ONE] });
+      stored.progress.slideStatus['one.md'].viewed = false;
+      const { answer } = await finishBeforeAnswer(hasRestore, [ONE]);
+      player.openSlide(TWO, { current: false });
+      await answer(stored);
+
+      expect(
+        player.progress().progress.slideStatus['one.md'],
+      ).toMatchObject({ viewed: false, passed: true });
+      expect(mockCmi5.progress).not.toHaveBeenCalledWith(17);
+    });
+
+    it('sends no percentage below the stored one', async () => {
+      const { answer } = await finishBeforeAnswer(hasRestore);
+      expect(mockCmi5.progress).not.toHaveBeenCalled();
+
+      await answer(storedRecord(player, { slides: [ONE, TWO] }));
+      expect(player.progress().progress.auProgress).toBe(33);
+      expect(mockCmi5.progress).not.toHaveBeenCalled();
+      expect(statementVerbs()).toEqual([player.verbs.SLIDE_EVENT]);
+
+      await player.submitQuiz(QUIZ_A, 100);
+      await settle();
+      expect(mockCmi5.progress.mock.calls).toEqual([[67]]);
+    });
+
+    it.each([
+      ['no record', 'missing'],
+      ['a record without the slide', 'found'],
+    ])('reports a new slide once after %s', async (_record, answerWith) => {
+      const { answer, fail } = await finishBeforeAnswer(hasRestore);
+      expect(statementVerbs()).toEqual([player.verbs.SLIDE_EVENT]);
+      expect(mockCmi5.progress).not.toHaveBeenCalled();
+      expect(saved()).toEqual([]);
+
+      if (answerWith === 'missing') await fail(404);
+      else await answer(storedRecord(player, {}));
+      // The learner can still be reading, so the slide stays open.
+      expect(player.activeTab()).toBe(ONE);
+      player.openSlide(ONE, { current: true });
+      await settle();
+
+      expect(statementVerbs()).toEqual([
+        player.verbs.SLIDE_EVENT,
+        ...VIEW_AND_CREDIT(),
+      ]);
+      expect(mockCmi5.progress.mock.calls).toEqual([[17]]);
+      expect(lastSaved().progress.slideStatus['one.md']).toMatchObject({
+        viewed: true,
+        dwellCompleted: true,
+        passed: true,
+      });
+    });
+
+    it.each([
+      ['no record', 'missing'],
+      ['a record without the slides', 'found'],
+    ])('credits slides that were left after %s', async (_record, answerWith) => {
+      const { answer, fail } = await finishBeforeAnswer(hasRestore, [ONE, TWO]);
+      player.openSlide(QUIZ_A, { current: false });
+
+      if (answerWith === 'missing') await fail(404);
+      else await answer(storedRecord(player, {}));
+
+      expect(player.activeTab()).toBe(QUIZ_A);
+      expect(lastSaved().progress.slideStatus).toMatchObject({
+        'one.md': { viewed: true, passed: true },
+        'two.md': { viewed: true, passed: true },
+        'quiz-a.md': { passed: false },
+      });
+      expect(player.progress().progress).toEqual(lastSaved().progress);
+      expect(mockCmi5.progress.mock.calls).toEqual([[17], [33]]);
+    });
+  });
+
+  it.each([
+    ['no record', missing],
+    ['a record without the slide', () => found(storedRecord(player, {}))()],
+  ])(
+    'credits a slide that was left once a later read finds %s',
+    async (_name, later) => {
+      const { fail } = await finishBeforeAnswer(true);
+      player.openSlide(TWO, { current: false });
+      scriptReads(unavailable);
+      await fail(503);
+      expect(player.progress().progress.slideStatus['one.md']).toMatchObject({
+        viewed: false,
+        dwellCompleted: true,
+      });
+      expect(mockCmi5.progress).not.toHaveBeenCalled();
+      expect(saved()).toEqual([]);
+
+      scriptReads(later);
+      player.setProgress(TWO);
+      await settle();
+
+      expect(lastSaved().progress.slideStatus).toMatchObject({
+        'one.md': { viewed: true, passed: true },
+        'two.md': { viewed: true, passed: false },
+      });
+      expect(mockCmi5.progress.mock.calls).toEqual([[17]]);
+    },
+  );
+
+  it.each([
+    ['no record', missing],
+    ['a record without the slide', () => found(storedRecord(player, {}))()],
+  ])(
+    'credits the slide in one save when only the restore finds %s',
+    async (_name, later) => {
+      scriptReads(unavailable, later);
+      player.readSlide(ONE);
+      await settle();
+      player.openSlide(auJson.slides.length, { current: false });
+      expect(saved()).toEqual([]);
+
+      await player.resume();
+      await settle();
+
+      expect(saved()).toHaveLength(1);
+      expect(lastSaved().progress.slideStatus['one.md']).toMatchObject({
+        viewed: true,
+        passed: true,
+      });
+      expect(mockCmi5.progress.mock.calls).toEqual([[17]]);
+    },
+  );
+
+  it('forgets the slides when the unit is loaded again', async () => {
+    const { fail } = await finishBeforeAnswer(false, [TWO]);
+    player.openSlide(ONE, { current: false });
+    await player.loadContent();
+    await fail(404);
+    scriptReads(missing);
+    await player.resume();
+    await settle();
+
+    expect(lastSaved().progress.slideStatus).toMatchObject({
+      'one.md': { viewed: true, passed: false },
+      'two.md': { viewed: false, dwellCompleted: false, passed: false },
+    });
+  });
+
+  it('adds no view to a slide of which only the dwell time is stored', async () => {
+    const stored = storedRecord(player, {});
+    stored.progress.slideStatus['two.md'].dwellCompleted = true;
+    const { answer } = await finishBeforeAnswer(true);
+    await answer(stored);
+
+    expect(player.progress().progress.slideStatus).toMatchObject({
+      'one.md': { viewed: true, passed: true },
+      'two.md': { viewed: false, dwellCompleted: true, passed: false },
+    });
+  });
+
+  it('records the view at once when a save made the record known', async () => {
+    // The manager has not restored yet, so it records no navigation.
+    const { fail } = await finishBeforeAnswer(false);
+    await fail(404);
+    mockClient.sendStatement.mockClear();
+    player.openSlide(TWO, { current: false });
+    player.readSlide(TWO);
+
+    expect(lastSaved().progress.slideStatus['two.md']).toMatchObject({
+      viewed: true,
+      dwellCompleted: true,
+      passed: true,
+    });
+    await settle();
+    expect(
+      statementVerbs().filter((verb) => verb === player.verbs.SLIDE_VIEWED),
+    ).toHaveLength(1);
   });
 });
 
@@ -1692,7 +2069,7 @@ describe('when writes of the progress are slow', () => {
   );
 
   it('requests the view and the grade of an activity without an answer', async () => {
-    scriptReads(found(storedRecord(player, {})));
+    scriptReads(found(storedRecord(player, { slides: [ONE] })));
     await player.resume();
     answerNoSaves();
 
@@ -1710,14 +2087,26 @@ describe('when writes of the progress are slow', () => {
   describe('and the last quiz of the unit is graded', () => {
     /** Leaves every save without an answer until the test gives one. */
     function holdSaves() {
-      const answers: Array<{ accept: () => void; reject: () => void }> = [];
+      const answers: Array<{
+        isOpen: boolean;
+        accept: () => void;
+        reject: () => void;
+      }> = [];
       mockClient.createState.mockImplementation(({ stateId }) =>
         stateId === PROGRESS_STATE_ID
           ? new Promise<void>((resolve, reject) => {
-              answers.push({
-                accept: resolve,
-                reject: () => reject({ response: { status: 503 } }),
-              });
+              const save = {
+                isOpen: true,
+                accept: () => {
+                  save.isOpen = false;
+                  resolve();
+                },
+                reject: () => {
+                  save.isOpen = false;
+                  reject({ response: { status: 503 } });
+                },
+              };
+              answers.push(save);
             })
           : Promise.resolve(),
       );
@@ -1764,6 +2153,47 @@ describe('when writes of the progress are slow', () => {
         expect(saves).toHaveLength(2);
         expect(lastSaved().progress.auPassed).toBe(true);
         expectUnitReportedOnce();
+      },
+    );
+
+    it.each([
+      ['passes it again', 100],
+      ['fails it', 0],
+    ])(
+      'reports nothing while it waits when the learner %s',
+      async (_name, secondScore) => {
+        scriptReads(found(lastQuizLeft()));
+        await player.resume();
+        const saves = holdSaves();
+        // A quiz sets the progress before it submits a passing score.
+        player.setProgress(QUIZ_B);
+        void player.submitQuiz(QUIZ_B, 100);
+        await settle();
+        expectUnitNotReported();
+
+        if (secondScore) player.setProgress(QUIZ_B);
+        void player.submitQuiz(QUIZ_B, secondScore);
+        await settle();
+
+        // This is a known limit. Closing the page now loses the unit result for
+        // this session, because it goes out after the save of the grade.
+        expectUnitNotReported();
+        expect(statementVerbs()).not.toContain(player.verbs.AU_PASSED);
+        expect(statementVerbs()).not.toContain(player.verbs.SLIDE_PASSING);
+
+        while (saves.some(({ isOpen }) => isOpen)) {
+          for (const save of saves) save.accept();
+          await settle();
+        }
+
+        if (!secondScore) return expectUnitNotReported();
+        expectUnitReportedOnce();
+        expect(mockCmi5.pass).toHaveBeenCalledWith(
+          expect.objectContaining({ raw: 95 }),
+        );
+        expect(
+          statementVerbs().filter((verb) => verb === player.verbs.AU_PASSED),
+        ).toHaveLength(1);
       },
     );
 
@@ -1860,16 +2290,473 @@ describe('when writes of the progress are slow', () => {
   });
 
   it('keeps saving after a write that failed', async () => {
-    scriptReads(found(storedRecord(player, {})));
+    scriptReads(found(storedRecord(player, { slides: [ONE] })));
     await player.resume();
     mockClient.createState.mockRejectedValueOnce({ response: { status: 503 } });
 
-    player.setProgress(ONE);
-    player.readSlide(ONE);
+    player.setProgress(TWO);
+    player.readSlide(TWO);
     await settle();
 
     expect(saved()).toHaveLength(2);
     expect(lastSaved().progress).toEqual(player.progress().progress);
+  });
+});
+
+describe('when the only quiz of a unit is taken again', () => {
+  const failure = { response: { status: 503 } };
+
+  /** A unit with one quiz that the player itself passes at 70 percent. */
+  async function openQuiz(masteryScore?: number, unit: Partial<CourseAU> = {}) {
+    jest.spyOn(mockCmi5, 'getLaunchData').mockImplementation(() => ({
+      launchMode: 'Normal',
+      contextTemplate: { extensions: {}, contextActivities: {} },
+      masteryScore,
+    }));
+    player = await loadPlayer({
+      ...auJson,
+      moveOn: 'Passed',
+      slides: auJson.slides.slice(QUIZ_B),
+      ...unit,
+    });
+    scriptReads(missing);
+    await player.resume();
+  }
+
+  /** The quiz sets the progress first, but only for a score that passes. */
+  function attempt(score: number) {
+    if (score >= 70) player.setProgress(0);
+    return player.submitQuiz(QUIZ_B, score);
+  }
+
+  const passedScores = () =>
+    mockCmi5.pass.mock.calls.map(([score]) => score.scaled);
+
+  /** Leaves the first progress statement without an answer until it is given. */
+  function holdProgress(): () => void {
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    mockCmi5.progress.mockImplementationOnce(() => held);
+    return answer;
+  }
+
+  afterEach(() => {
+    jest.useRealTimers();
+    mockCmi5.pass.mockReset();
+  });
+
+  it.each([
+    [[75, 50, 100], [1]],
+    // This is a known limit. The player passes the unit at 75 already, so the
+    // better score changes no flag of the unit, and only a change is reported.
+    [[75, 100], []],
+    [[75], []],
+    [[100, 50, 100], [1]],
+  ])('settled attempts of %j percent send passed with %j', async (scores, sent) => {
+    await openQuiz(0.8);
+
+    for (const score of scores) {
+      await attempt(score);
+      await settle();
+    }
+
+    expect(passedScores()).toEqual(sent);
+    expect(mockCmi5.fail).not.toHaveBeenCalled();
+    expect(mockCmi5.complete).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['completed', 50, 0],
+    ['passed', 88, 75],
+  ])(
+    'a quiz that must be %s keeps its first score of %i while the report waits',
+    async (completionRequired, first, second) => {
+      const [quiz] = auJson.slides.slice(QUIZ_B);
+      await openQuiz(undefined, {
+        moveOn: 'CompletedOrPassed',
+        slides: [{ ...quiz, content: `quiz:b=${completionRequired}` }],
+      });
+      const answer = holdProgress();
+      void player.submitQuiz(QUIZ_B, first);
+      await settle();
+      expect(player.unitResult()).toMatchObject({ outcome: 'passed' });
+
+      void attempt(second);
+      await settle();
+      expect(
+        player.progress().progress.activityStatus[quizKey(QUIZ_B)].score?.raw,
+      ).toBe(second);
+      answer();
+      await settle();
+
+      expect(passedScores()).toEqual([first / 100]);
+    },
+  );
+
+  it.each([
+    ['completed', 0, 100],
+    ['completed', 50, 100],
+    ['completed-and-passed', 75, 100],
+  ])(
+    'a quiz set to %s and corrected from %i to %i during a slow save reports the new score',
+    async (completionRequired, first, second) => {
+      const [quiz] = auJson.slides.slice(QUIZ_B);
+      await openQuiz(undefined, {
+        moveOn: 'CompletedOrPassed',
+        slides: [{ ...quiz, content: `quiz:b=${completionRequired}` }],
+      });
+      await settle();
+      let answerSave: (() => void) | undefined;
+      mockClient.createState.mockImplementation(({ stateId }) =>
+        stateId === PROGRESS_STATE_ID && !answerSave
+          ? new Promise<void>((resolve) => {
+              answerSave = resolve;
+            })
+          : Promise.resolve(),
+      );
+
+      // With these settings the quiz submits its score without setting progress.
+      void player.submitQuiz(QUIZ_B, first);
+      await settle();
+      expect(
+        lastSaved().progress.activityStatus[quizKey(QUIZ_B)].score?.raw,
+      ).toBe(first);
+      expect(player.unitResult()).toBeNull();
+      void player.submitQuiz(QUIZ_B, second);
+      await settle();
+      answerSave?.();
+      await settle();
+
+      expect(passedScores()).toEqual([second / 100]);
+      expect(
+        mockClient.sendStatement.mock.calls
+          .map(([{ statement }]) => statement)
+          .filter(({ verb }) => verb.id === player.verbs.AU_PASSED)
+          .map(({ result }) => result.score.scaled),
+      ).toEqual([second / 100]);
+      expect(
+        lastSaved().progress.activityStatus[quizKey(QUIZ_B)].score?.raw,
+      ).toBe(second);
+      expect(player.unitResult()).toMatchObject({ outcome: 'passed' });
+    },
+  );
+
+  it('does not report a better score while the first report waits', async () => {
+    await openQuiz(0.8);
+    const answer = holdProgress();
+    void player.submitQuiz(QUIZ_B, 75);
+    await settle();
+    void attempt(100);
+    await settle();
+    answer();
+    await settle();
+
+    // The report keeps the score of 75, which the mastery score does not allow.
+    expect(passedScores()).toEqual([]);
+  });
+
+  it('does not repeat a pass from an earlier session', async () => {
+    await openQuiz(0.8);
+    const stored = JSON.parse(JSON.stringify(player.progress()));
+    Object.assign(stored.progress.activityStatus[quizKey(QUIZ_B)], {
+      completed: true,
+      passed: true,
+      meetsCriteria: true,
+      score: { raw: 90, min: 0, max: 100, scaled: 0.9 },
+    });
+    Object.assign(stored.progress.slideStatus['quiz-b.md'], {
+      completed: true,
+      passed: true,
+    });
+    Object.assign(stored.progress, {
+      auProgress: 100,
+      auCompleted: true,
+      auPassed: true,
+    });
+    player = await loadPlayer({
+      ...auJson,
+      moveOn: 'Passed',
+      slides: auJson.slides.slice(QUIZ_B),
+    });
+    scriptReads(found(stored));
+    await player.resume();
+
+    await attempt(100);
+    await settle();
+
+    expect(passedScores()).toEqual([]);
+  });
+
+  describe('and a pass has to be sent again', () => {
+    /** Lets promises run on without moving the clock to the next attempt. */
+    const settleNow = () => jest.advanceTimersByTimeAsync(0);
+
+    it.each([
+      ['a better score', 0.8, 100, [0.85, 1]],
+      ['a score below the mastery score', 0.8, 75, [0.85]],
+      ['a score that fails the unit', undefined, 50, [0.85]],
+    ])('follows %s', async (_name, masteryScore, next, sent) => {
+      await openQuiz(masteryScore);
+      mockCmi5.pass.mockRejectedValueOnce(failure).mockResolvedValue(undefined);
+      jest.useFakeTimers();
+      void attempt(85);
+      await settleNow();
+      expect(passedScores()).toEqual([0.85]);
+
+      void attempt(next);
+      await settleNow();
+      expect(passedScores()).toEqual([0.85]);
+      await jest.advanceTimersByTimeAsync(10000);
+      expect(passedScores()).toEqual(sent);
+
+      // The unit changes from failed to passed, which reports it once more.
+      void attempt(50);
+      await jest.advanceTimersByTimeAsync(10000);
+      void attempt(100);
+      await jest.advanceTimersByTimeAsync(10000);
+      expect(passedScores()).toEqual([0.85, 1]);
+    });
+
+    it('waits for the unit to change when every send failed', async () => {
+      await openQuiz();
+      mockCmi5.pass.mockRejectedValue(failure);
+      jest.useFakeTimers();
+      void attempt(85);
+      await jest.advanceTimersByTimeAsync(10000);
+      expect(passedScores()).toEqual([0.85, 0.85, 0.85]);
+
+      mockCmi5.pass.mockReset();
+      void attempt(90);
+      await jest.advanceTimersByTimeAsync(10000);
+      // This is a known limit. The unit was passed before, so nothing changes.
+      expect(passedScores()).toEqual([]);
+
+      void attempt(50);
+      await jest.advanceTimersByTimeAsync(10000);
+      void attempt(100);
+      await jest.advanceTimersByTimeAsync(10000);
+      expect(passedScores()).toEqual([1]);
+    });
+  });
+});
+
+describe('when the stored record decides about the unit', () => {
+  type Launch = { launchMode: string; masteryScore?: number };
+  const failure = { response: { status: 503 } };
+
+  function launchWith(launch: Launch) {
+    jest.spyOn(mockCmi5, 'getLaunchData').mockImplementation(() => ({
+      contextTemplate: { extensions: {}, contextActivities: {} },
+      ...launch,
+    }));
+  }
+
+  const bothQuizzesPassed = { [QUIZ_A]: true, [QUIZ_B]: true };
+  const unitVerbs = () => [
+    ...mockCmi5.pass.mock.calls.map(() => 'pass'),
+    ...mockCmi5.complete.mock.calls.map(() => 'complete'),
+    ...mockCmi5.fail.mock.calls.map(() => 'fail'),
+  ];
+  const unitStatements = () =>
+    statementVerbs().filter((verb) =>
+      [player.verbs.AU_PASSED, player.verbs.AU_COMPLETED].includes(verb),
+    );
+
+  function expectNothingReported() {
+    expect(unitStatements()).toEqual([]);
+    expect(unitVerbs()).toEqual([]);
+  }
+
+  /** Works while no read succeeds. Later reads find the stored record. */
+  async function workOffline(stored: unknown, work: () => unknown) {
+    let isOnline = false;
+    scriptReads(() => (isOnline ? found(stored)() : unavailable()));
+    await work();
+    await settle();
+    expectNothingReported();
+    isOnline = true;
+  }
+
+  const passLastQuizOffline = () =>
+    workOffline(
+      storedRecord(player, {
+        slides: [ONE, TWO],
+        quizzes: { [QUIZ_A]: true },
+      }),
+      () => player.submitQuiz(QUIZ_B, 100),
+    );
+
+  const readFirstSlideOffline = () =>
+    workOffline(
+      storedRecord(player, { slides: [TWO], quizzes: bothQuizzesPassed }),
+      () => player.readSlide(ONE),
+    );
+
+  /** Finishes the first slide while the read of the record is still open. */
+  async function finishFirstSlideEarly(
+    hasRestore: boolean,
+    storedSlides: number[],
+  ) {
+    const first = pendingRead();
+    scriptReads(first.read);
+    const resumed = hasRestore ? player.resume() : Promise.resolve();
+    player.readSlide(ONE);
+    await settle();
+    expectNothingReported();
+    first.answer(
+      storedRecord(player, {
+        slides: storedSlides,
+        quizzes: bothQuizzesPassed,
+      }),
+    );
+    await resumed;
+    await settle();
+  }
+
+  /** Each path finishes the unit with an average score of at least 0.9. */
+  const paths: Array<[string, () => Promise<void>]> = [
+    [
+      'a restore that finds the unit finished',
+      async () => {
+        await passLastQuizOffline();
+        await player.resume();
+      },
+    ],
+    [
+      'a recovery that finds the unit finished',
+      async () => {
+        await passLastQuizOffline();
+        player.setProgress(ONE);
+      },
+    ],
+    [
+      'an early slide that is still open at the restore',
+      async () => {
+        await readFirstSlideOffline();
+        await player.resume();
+      },
+    ],
+    [
+      'an early slide that was left before the restore',
+      async () => {
+        await readFirstSlideOffline();
+        player.openSlide(QUIZ_A, { current: false });
+        await player.resume();
+      },
+    ],
+    [
+      'an early slide when the restore and a save share the read',
+      () => finishFirstSlideEarly(true, [TWO]),
+    ],
+    [
+      'an early slide that the recovery credits',
+      () => finishFirstSlideEarly(false, [TWO]),
+    ],
+    [
+      'a view that is recorded together with the dwell time',
+      async () => {
+        // The manager has not restored yet, so it records no navigation.
+        await finishFirstSlideEarly(false, []);
+        expectNothingReported();
+        player.openSlide(TWO, { current: false });
+        player.readSlide(TWO);
+      },
+    ],
+  ];
+
+  afterEach(() => {
+    jest.useRealTimers();
+    mockCmi5.pass.mockReset();
+  });
+
+  describe.each(paths)('by %s', (_name, finishUnit) => {
+    it.each<[string, string, Launch, string[]]>([
+      [
+        'passed in a Normal launch',
+        'CompletedOrPassed',
+        { launchMode: 'Normal' },
+        ['pass'],
+      ],
+      [
+        'passed for a score that meets the mastery score',
+        'CompletedOrPassed',
+        { launchMode: 'Normal', masteryScore: 0.9 },
+        ['pass'],
+      ],
+      [
+        'completed instead of a pass below the mastery score',
+        'CompletedOrPassed',
+        { launchMode: 'Normal', masteryScore: 0.99 },
+        ['complete'],
+      ],
+      [
+        'nothing below the mastery score when only a pass counts',
+        'Passed',
+        { launchMode: 'Normal', masteryScore: 0.99 },
+        [],
+      ],
+      [
+        'nothing in a Browse launch',
+        'CompletedOrPassed',
+        { launchMode: 'Browse' },
+        [],
+      ],
+      [
+        'nothing in a Browse launch that asks for both',
+        'CompletedAndPassed',
+        { launchMode: 'Browse' },
+        [],
+      ],
+    ])('tells the LMS %s', async (_result, moveOn, launch, sent) => {
+      launchWith(launch);
+      player = await loadPlayer({ ...auJson, moveOn } as CourseAU);
+
+      await finishUnit();
+      await settle();
+
+      expect(unitVerbs()).toEqual(sent);
+      // The own verbs of the player do not depend on the rules of the launch.
+      expect(unitStatements()).toEqual(
+        moveOn === 'CompletedAndPassed'
+          ? [player.verbs.AU_COMPLETED, player.verbs.AU_PASSED]
+          : [player.verbs.AU_PASSED],
+      );
+      expect(lastSaved().progress).toMatchObject({
+        auProgress: 100,
+        auCompleted: true,
+        auPassed: true,
+      });
+    });
+
+    it('sends a rejected pass again', async () => {
+      launchWith({ launchMode: 'Normal' });
+      mockCmi5.pass.mockRejectedValueOnce(failure).mockResolvedValue(undefined);
+      // The clock also moves by itself, because the path waits for timers.
+      jest.useFakeTimers({ advanceTimers: true });
+
+      await finishUnit();
+      await settle();
+      expect(unitVerbs()).toEqual(['pass']);
+      await jest.advanceTimersByTimeAsync(10000);
+
+      expect(unitVerbs()).toEqual(['pass', 'pass']);
+    });
+
+    it('sends no second pass when the last quiz is failed and passed again', async () => {
+      launchWith({ launchMode: 'Normal' });
+      await finishUnit();
+      await settle();
+
+      await player.submitQuiz(QUIZ_B, 10);
+      expect(player.progress().progress.auPassed).toBe(false);
+      await player.submitQuiz(QUIZ_B, 100);
+      await settle();
+
+      expect(player.progress().progress.auPassed).toBe(true);
+      expect(unitVerbs()).toEqual(['pass']);
+    });
   });
 });
 
@@ -1928,13 +2815,14 @@ describe('when the player is mounted again', () => {
 
     second.answer(storedRecord(player, { slides: [ONE] }));
     await secondResume;
+    expect(player.progress().progress.slideStatus['two.md'].passed).toBe(false);
     player.readSlide(TWO);
     await settle();
 
     expect(player.activeTab()).toBe(TWO);
     expect(lastSaved().progress.slideStatus).toMatchObject({
       'one.md': { passed: true },
-      'two.md': { dwellCompleted: true, passed: false },
+      'two.md': { dwellCompleted: true },
     });
   });
 

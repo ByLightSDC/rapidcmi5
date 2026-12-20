@@ -7,7 +7,9 @@ import {
   getSlideChangedStatus,
   isAUCompletedCheck,
   isAUPassed,
+  rememberFinishedSlide,
   saveCourseAUProgressToLRS,
+  trackProgressLoad,
   updateSlideStatus,
 } from './CourseAUProgressHelpers';
 import { getActivityStatusKey } from './ActivityStatusKey';
@@ -51,6 +53,7 @@ jest.mock('../session/cmi5', () => ({
       registration: 'registration-id',
     })),
     getLaunchData: jest.fn(() => ({
+      launchMode: 'Normal',
       contextTemplate: {
         extensions: { 'https://example.com/context': true },
         contextActivities: {},
@@ -60,6 +63,7 @@ jest.mock('../session/cmi5', () => ({
     progress: jest.fn().mockResolvedValue(undefined),
     pass: jest.fn(),
     complete: jest.fn(),
+    fail: jest.fn(),
   },
 }));
 
@@ -76,6 +80,11 @@ jest.mock('./DevMode', () => ({
   checkForDevMode: jest.fn(() => false),
 }));
 
+// Without a record in the store, another attempt keeps the score it had.
+jest.mock('../redux/store', () => ({
+  store: { getState: () => ({ au: { courseAUProgress: null } }) },
+}));
+
 jest.mock('../redux/auReducer', () => ({
   setAuProgress: jest.fn((payload) => ({ type: 'setAuProgress', payload })),
   setCourseAUProgress: jest.fn((payload) => ({
@@ -84,16 +93,21 @@ jest.mock('../redux/auReducer', () => ({
   })),
 }));
 
+let mockIsStoredProgressKnown = true;
 jest.mock('./CourseAUProgressHelpers', () => ({
   beginGrading: () => () => undefined,
   isProgressUnreported: () => false,
   isSlideBeingGraded: () => false,
+  isStoredProgressKnown: () => mockIsStoredProgressKnown,
   markProgressReported: () => undefined,
+  rememberFinishedSlide: jest.fn(),
   calculateProgressPercentage: jest.fn(),
   getSlideChangedStatus: jest.fn(),
   isAUCompletedCheck: jest.fn(),
   isAUPassed: jest.fn(),
   saveCourseAUProgressToLRS: jest.fn().mockResolvedValue(undefined),
+  // Every report belongs to a new load, so that no test sees an earlier one.
+  trackProgressLoad: jest.fn(() => () => false),
   updateSlideStatus: jest.fn().mockResolvedValue(undefined),
 }));
 
@@ -757,6 +771,200 @@ describe('AU pass/complete reporting by moveOn', () => {
 
     expect(cmi5Instance.progress).not.toHaveBeenCalled();
     expect(cmi5Instance.pass).not.toHaveBeenCalled();
+  });
+
+  describe('under the rules of the launch', () => {
+    const score = (raw: number) => ({
+      raw,
+      min: 0,
+      max: 100,
+      scaled: raw / 100,
+    });
+    const withScore = (raw: number) => ({
+      'quiz-1': { completed: true, passed: true, score: score(raw) },
+    });
+    const withoutScore = { 'quiz-1': { completed: true } };
+    const unavailable = () => Promise.reject({ response: { status: 503 } });
+
+    function launchWith(rules: Record<string, unknown>) {
+      (cmi5Instance.getLaunchData as jest.Mock).mockReturnValue({
+        launchMode: 'Normal',
+        contextTemplate: { extensions: {}, contextActivities: {} },
+        ...rules,
+      });
+    }
+
+    /** The cmi5 verbs that were handed to the client, in order. */
+    function sentCmi5Verbs() {
+      return (['pass', 'fail', 'complete'] as const)
+        .flatMap((verb) =>
+          (cmi5Instance[verb] as jest.Mock).mock.invocationCallOrder.map(
+            (order) => ({ verb, order }),
+          ),
+        )
+        .sort((a, b) => a.order - b.order)
+        .map(({ verb }) => verb);
+    }
+
+    const finished = {
+      moveOn: 'CompletedOrPassed',
+      auPassed: true,
+      auCompleted: true,
+    };
+
+    beforeEach(() => {
+      launchWith({});
+      (trackProgressLoad as jest.Mock).mockReturnValue(() => false);
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+      for (const verb of ['pass', 'fail', 'complete'] as const) {
+        (cmi5Instance[verb] as jest.Mock).mockReset();
+      }
+    });
+
+    it.each(['pass', 'complete'] as const)(
+      'sends %s again after a failure',
+      async (verb) => {
+        jest.useFakeTimers();
+        const send = cmi5Instance[verb] as jest.Mock;
+        send.mockImplementationOnce(unavailable).mockResolvedValue(undefined);
+
+        const report = reportAu({ ...finished, auPassed: verb === 'pass' });
+        await jest.advanceTimersByTimeAsync(999);
+        expect(send).toHaveBeenCalledTimes(1);
+        await jest.advanceTimersByTimeAsync(10000);
+        await report;
+
+        expect(send).toHaveBeenCalledTimes(2);
+        expect(logger.error).not.toHaveBeenCalled();
+      },
+    );
+
+    it('stops after two more attempts and logs only the status', async () => {
+      jest.useFakeTimers();
+      (cmi5Instance.complete as jest.Mock).mockImplementation(unavailable);
+
+      const report = reportAu({ ...finished, auPassed: false });
+      await jest.advanceTimersByTimeAsync(60000);
+      await report;
+
+      expect(cmi5Instance.complete).toHaveBeenCalledTimes(3);
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledWith(
+        'Failed to send the completed statement',
+        { status: 503, attempt: 3 },
+        'lms',
+      );
+    });
+
+    it('does not repeat a statement that the client refuses', async () => {
+      (cmi5Instance.pass as jest.Mock).mockImplementation(() => {
+        throw new Error('refused');
+      });
+
+      await reportAu(finished);
+
+      expect(sentCmi5Verbs()).toEqual(['pass', 'complete']);
+    });
+
+    it('sends completed when the LMS never accepts passed', async () => {
+      jest.useFakeTimers();
+      (cmi5Instance.pass as jest.Mock).mockImplementation(unavailable);
+
+      const report = reportAu(finished);
+      await jest.advanceTimersByTimeAsync(60000);
+      await report;
+
+      expect(sentCmi5Verbs()).toEqual(['pass', 'pass', 'pass', 'complete']);
+    });
+
+    it('does not hold passed back while completed has no answer', async () => {
+      (cmi5Instance.complete as jest.Mock).mockReturnValue(
+        new Promise(() => undefined),
+      );
+
+      void reportAu({ ...finished, moveOn: 'CompletedAndPassed' });
+      await flushPromises();
+
+      expect(sentCmi5Verbs()).toEqual(['complete', 'pass']);
+    });
+
+    it.each(['Browse', 'Review', undefined])(
+      'sends no cmi5 verb when the launch mode is %s',
+      async (launchMode) => {
+        launchWith({ launchMode });
+
+        for (const moveOn of ['CompletedAndPassed', 'CompletedOrPassed']) {
+          await reportAu({ ...finished, moveOn });
+        }
+
+        expect(sentCmi5Verbs()).toEqual([]);
+        expect(logger.info).toHaveBeenCalled();
+        expect(logger.error).not.toHaveBeenCalled();
+        expect(sentVerbIds()).toContain(RANGEOS_VERBS.AU_PASSED);
+      },
+    );
+
+    it.each([
+      ['CompletedOrPassed', 80, ['pass']],
+      ['CompletedOrPassed', 60, ['complete']],
+      ['CompletedAndPassed', 60, ['complete']],
+      ['CompletedAndPassed', 80, ['complete', 'pass']],
+      ['Passed', 60, []],
+      ['Completed', 60, ['complete']],
+    ])(
+      'under %s with a mastery score of 0.8, a score of %i sends %j',
+      async (moveOn, raw, verbs) => {
+        launchWith({ masteryScore: 0.8 });
+
+        await reportAu({
+          ...finished,
+          moveOn,
+          activityStatus: withScore(raw as number),
+        });
+
+        expect(sentCmi5Verbs()).toEqual(verbs);
+        // An expected outcome is not an error, so it is only explained.
+        expect(logger.error).not.toHaveBeenCalled();
+        if (moveOn !== 'Completed') {
+          expect((logger.info as jest.Mock).mock.calls.flat()).toEqual(
+            raw === 60
+              ? expect.arrayContaining([
+                  'Passed is not sent because the score is below the mastery score',
+                ])
+              : [],
+          );
+        }
+      },
+    );
+
+    it('still sends completed when a mastery score has no score to judge', async () => {
+      launchWith({ masteryScore: 0.8 });
+
+      const verbs = await reportAu({
+        ...finished,
+        activityStatus: withoutScore,
+      });
+
+      expect(sentCmi5Verbs()).toEqual(['complete']);
+      expect(verbs).toEqual([RANGEOS_VERBS.AU_PASSED]);
+    });
+
+    it('sends a pass that an earlier score did not allow, and only once', async () => {
+      (trackProgressLoad as jest.Mock).mockReturnValue(() => true);
+      launchWith({ masteryScore: 0.8 });
+      const unit = { ...finished, moveOn: 'CompletedAndPassed' };
+
+      await reportAu({ ...unit, activityStatus: withScore(60) });
+      expect(sentCmi5Verbs()).toEqual(['complete']);
+      await reportAu({ ...unit, activityStatus: withScore(90) });
+      await reportAu({ ...unit, activityStatus: withScore(95) });
+
+      expect(sentCmi5Verbs()).toEqual(['complete', 'pass']);
+      expect(cmi5Instance.pass).toHaveBeenCalledWith(score(90));
+    });
   });
 });
 
@@ -1676,13 +1884,21 @@ describe('statement transport failures', () => {
 });
 
 describe('handleSlideEngaged', () => {
-  const engage = (eventType: 'scroll_complete' | 'dwell_complete', status: any) => {
+  const engage = (
+    eventType: 'scroll_complete' | 'dwell_complete',
+    status: any,
+    activeTab = 2,
+  ) => {
     const progress = makeCourseAUProgress({ slideStatus: { 'slide.md': status } });
     const dispatch = jest.fn();
     return handleSlideEngaged(
       { slideGuid: 'slide.md', slideName: 'Slide', slideNumber: 2, eventType },
       dispatch,
-      () => ({ au: { courseAUProgress: progress } }) as any,
+      () =>
+        ({
+          au: { courseAUProgress: progress },
+          navigation: { activeTab },
+        }) as any,
     ).then(() => ({ dispatch }));
   };
 
@@ -1724,6 +1940,60 @@ describe('handleSlideEngaged', () => {
     const saved = (saveCourseAUProgressToLRS as jest.Mock).mock.calls[0][0];
     expect(saved.progress.slideStatus['slide.md'][flag]).toBe(true);
     expect(dispatch).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['together with the first engagement', false, ['navigation', 'dwell_complete']],
+    ['alone when the engagement is already recorded', true, ['navigation']],
+  ])(
+    'records the missing view of the open slide %s',
+    async (_name, dwellCompleted, events) => {
+      await engage('dwell_complete', {
+        viewed: false,
+        dwellCompleted,
+        completed: false,
+        passed: false,
+        failed: false,
+      });
+
+      expect(sentVerbIds()).toEqual([
+        RANGEOS_VERBS.SLIDE_VIEWED,
+        ...events.map(() => RANGEOS_VERBS.SLIDE_EVENT),
+        RANGEOS_VERBS.SLIDE_COMPLETED,
+        RANGEOS_VERBS.SLIDE_PASSING,
+      ]);
+      const saves = (saveCourseAUProgressToLRS as jest.Mock).mock.calls;
+      expect(saves).toHaveLength(1);
+      expect(saves[0][0].progress.slideStatus['slide.md']).toMatchObject({
+        viewed: true,
+        dwellCompleted: true,
+      });
+    },
+  );
+
+  it('only remembers the slide while the stored record is unknown', async () => {
+    mockIsStoredProgressKnown = false;
+    await engage('dwell_complete', { viewed: false, passed: false });
+    mockIsStoredProgressKnown = true;
+
+    expect(rememberFinishedSlide).toHaveBeenCalledWith('slide.md');
+    expect(sentVerbIds()).not.toContain(RANGEOS_VERBS.SLIDE_VIEWED);
+    const saved = (saveCourseAUProgressToLRS as jest.Mock).mock.calls[0][0];
+    expect(saved.progress.slideStatus['slide.md']).toMatchObject({
+      viewed: false,
+      dwellCompleted: true,
+    });
+  });
+
+  it('records no view for a slide that is not open', async () => {
+    await engage('dwell_complete', { viewed: false, passed: false }, 1);
+
+    expect(sentVerbIds()).not.toContain(RANGEOS_VERBS.SLIDE_VIEWED);
+    const saved = (saveCourseAUProgressToLRS as jest.Mock).mock.calls[0][0];
+    expect(saved.progress.slideStatus['slide.md']).toMatchObject({
+      viewed: false,
+      dwellCompleted: true,
+    });
   });
 
   it('does nothing when the slide was already engaged that way', async () => {

@@ -2,9 +2,16 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { useOverrideConfigs } from '../hooks/useOverrideConfig';
 import { config, debugLog } from '@rapid-cmi5/ui';
-import { Alert, AlertTitle, CircularProgress, Typography } from '@mui/material';
+import {
+  Alert,
+  AlertTitle,
+  Box,
+  CircularProgress,
+  Typography,
+} from '@mui/material';
 
 import CourseModals from '../components/CourseModals';
+import SlowConnectionNotice from '../components/SlowConnectionNotice';
 import ScenarioConsoleTab from '../components/scenario/ScenarioConsoleTab';
 import { useCMI5Session } from '../hooks/useCMI5Session';
 import { checkForDevMode } from '../utils/DevMode';
@@ -45,6 +52,7 @@ function NoAuManager() {
     testCmi5,
     isCmi5RangeConnectionComplete,
     isInitSessionCmi5Complete,
+    isSessionConnected,
     cmi5ErrorMessage,
   } = useCMI5Session({ ownsScenarios: true });
 
@@ -97,8 +105,12 @@ function NoAuManager() {
     }
 
     if (cmi5ErrorMessage) {
-      setLoadingMessage(cmi5ErrorMessage);
+      // This window records no slide progress, so it has its own text.
+      setLoadingMessage(
+        'This console could not be connected. Close this window and open the console again from the lesson.',
+      );
       setNoAuManagerState(NoAuManagerState.error);
+      return;
     }
 
     if (noAuManagerState === NoAuManagerState.waiting) {
@@ -185,9 +197,21 @@ function NoAuManager() {
     token,
   ]);
 
+  const isConnecting =
+    !isSessionConnected &&
+    noAuManagerState !== NoAuManagerState.ready &&
+    noAuManagerState !== NoAuManagerState.error;
+
   return (
     <>
       {getReadyDisplay()}
+      {isConnecting && (
+        <Box sx={{ marginTop: 6 }}>
+          <SlowConnectionNotice>
+            close this window and open the console again from the lesson
+          </SlowConnectionNotice>
+        </Box>
+      )}
       <CourseModals onClassScenarios={acceptClassScenarios} />
       {noAuManagerState === NoAuManagerState.ready && <ScenarioConsoleTab />}
     </>

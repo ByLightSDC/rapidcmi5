@@ -34,8 +34,11 @@ import {
   isAUPassed,
   isProgressUnreported,
   isSlideBeingGraded,
+  isStoredProgressKnown,
   markProgressReported,
+  rememberFinishedSlide,
   saveCourseAUProgressToLRS,
+  takeFinishedSlides,
   updateSlideStatus,
 } from './CourseAUProgressHelpers';
 import { checkForDevMode } from './DevMode';
@@ -45,6 +48,11 @@ import {
   buildUnitResult,
   getActivityTitle,
 } from './ProgressNotifications';
+import {
+  sendUnitCompleted,
+  sendUnitPassed,
+  UnitGrade,
+} from './UnitStatements';
 
 export type SlideEventType =
   | 'navigation'
@@ -486,29 +494,42 @@ function logAsyncError(promise: Promise<unknown>, message: string): void {
   );
 }
 
-async function sendAuPassed(
+function announceAuPassed(
   averageScores: SlideActivityScore | null,
 ): Promise<void> {
-  await sendAuPassedVerb(averageScores || undefined).catch((error) => {
+  return sendAuPassedVerb(averageScores || undefined).catch((error) => {
     logger.error(
       'Error sending AU passed verb',
       { status: httpStatus(error) },
       'lms',
     );
   });
-  if (averageScores) cmi5Instance.pass(averageScores as ResultScore);
-  else cmi5Instance.pass();
 }
 
-async function sendAuCompleted(): Promise<void> {
-  await sendAuCompleteVerb().catch((error) => {
+function announceAuCompleted(): Promise<void> {
+  return sendAuCompleteVerb().catch((error) => {
     logger.error(
       'Error sending AU completed verb',
       { status: httpStatus(error) },
       'lms',
     );
   });
-  cmi5Instance.complete();
+}
+
+/** Reads the grade that the activities of this moment give the unit. */
+async function readUnitGrade(): Promise<UnitGrade | null> {
+  // The store imports modules that import this one, so it is loaded on demand.
+  const { store } = await import('../redux/store');
+  const { courseAUProgress } = store.getState().au;
+  if (!courseAUProgress) return null;
+
+  const unit = cloneForSlideUpdate(courseAUProgress);
+  // The credit of a slide is recorded only after its grading, so that the record
+  // can still hold the credit of an earlier attempt.
+  for (const { slideGuid } of unit.courseStructure.slides) {
+    getSlideChangedStatus(unit, slideGuid);
+  }
+  return { isPassed: isAUPassed(unit), score: calculateAverageScores(unit) };
 }
 
 async function handleAuLMSProgress(
@@ -534,25 +555,44 @@ async function handleAuLMSProgress(
   if (!courseAUProgress || (!auPassed && !auCompleted)) return;
 
   // Which verbs we may send is decided by moveOn; whether we actually send them
-  // is decided by auPassed/auCompleted. averageScores only decides whether a
-  // score rides along with a pass - never whether the learner passed.
+  // is decided by auPassed/auCompleted. The mastery score of the LMS can still
+  // hold a pass back.
   const averageScores = calculateAverageScores(courseAUProgress);
+  const reportCompleted = async () => {
+    await announceAuCompleted();
+    return { sent: sendUnitCompleted() };
+  };
+  const reportPassed = async () => {
+    await announceAuPassed(averageScores);
+    return { sent: sendUnitPassed(averageScores, readUnitGrade) };
+  };
+
   switch (courseAUProgress.courseStructure.moveOn || 'CompletedOrPassed') {
     case 'Passed':
-      if (auPassed) await sendAuPassed(averageScores);
+      if (auPassed) await (await reportPassed()).sent;
       break;
     case 'Completed':
     case 'NotApplicable':
-      if (auCompleted) await sendAuCompleted();
+      if (auCompleted) await (await reportCompleted()).sent;
       break;
-    case 'CompletedAndPassed':
-      if (auCompleted) await sendAuCompleted();
-      if (auPassed) await sendAuPassed(averageScores);
+    case 'CompletedAndPassed': {
+      // A statement that is being sent again must not hold back the other one.
+      const completed = auCompleted ? await reportCompleted() : undefined;
+      const passed = auPassed ? await reportPassed() : undefined;
+      await Promise.all([completed?.sent, passed?.sent]);
       break;
+    }
     case 'CompletedOrPassed':
-    default:
-      if (auPassed) await sendAuPassed(averageScores);
-      else if (auCompleted) await sendAuCompleted();
+    default: {
+      if (!auPassed) {
+        if (auCompleted) await (await reportCompleted()).sent;
+        break;
+      }
+      const isPassed = await (await reportPassed()).sent;
+      // The unit moves on with either verb, so completed stands in for a pass
+      // that the LMS does not have.
+      if (!isPassed && auCompleted) await sendUnitCompleted();
+    }
   }
 }
 
@@ -560,19 +600,20 @@ async function handleAuLMSProgress(
  * Reports a unit that only the merged record finishes. Removing an unfinished
  * slide can do that, and so can the stored and the session progress together.
  * What either record finished by itself has already been reported.
+ * Returns true when it reports the unit, which also saves the record.
  */
 export function reportResumedCompletion(
   restored: CourseAUProgress,
   merged: CourseAUProgress,
   session: CourseAUProgress,
-): void {
+): boolean {
   const isNew = (flag: 'auCompleted' | 'auPassed') =>
     merged.progress[flag] &&
     !restored.progress[flag] &&
     !session.progress[flag];
   const completed = isNew('auCompleted');
   const passed = isNew('auPassed');
-  if (!completed && !passed) return;
+  if (!completed && !passed) return false;
 
   logAsyncError(
     saveCourseAUProgressToLRS(merged),
@@ -588,6 +629,7 @@ export function reportResumedCompletion(
     ),
     'Error reporting completion on resume',
   );
+  return true;
 }
 
 /**
@@ -678,6 +720,10 @@ export async function handleSlideViewed(
 /**
  * Records that the learner reached the bottom of a slide or stayed on it for
  * the dwell time — either one credits a slide that has no activities.
+ * Opening a slide records no view until the stored progress has been restored,
+ * and the learner can leave the slide before that. So the view that is missing
+ * for the slide on display is recorded here too, or is remembered while nobody
+ * knows if the stored record already has it.
  */
 export async function handleSlideEngaged(
   params: SlideEngagedParams,
@@ -690,14 +736,72 @@ export async function handleSlideEngaged(
       : 'dwellCompleted';
 
   await updateSlideProgress(params, dispatch, getState, (slideStatus) => {
-    if (slideStatus[flag]) return false;
-    slideStatus[flag] = true;
-    logAsyncError(
-      sendSlideEventVerb(params.slideNumber, params.eventType, params.slideName),
-      'Error sending slideEvent to LRS',
-    );
+    const isViewMissing =
+      !slideStatus.viewed &&
+      getState().navigation.activeTab === params.slideNumber;
+    const canRecordView = isViewMissing && isStoredProgressKnown();
+    if (isViewMissing && !canRecordView) {
+      rememberFinishedSlide(params.slideGuid);
+    }
+    if (slideStatus[flag] && !canRecordView) return false;
+
+    if (canRecordView) {
+      slideStatus.viewed = true;
+      sendSlideViewedStatements({ ...params, eventType: 'navigation' });
+    }
+    if (!slideStatus[flag]) {
+      slideStatus[flag] = true;
+      logAsyncError(
+        sendSlideEventVerb(
+          params.slideNumber,
+          params.eventType,
+          params.slideName,
+        ),
+        'Error sending slideEvent to LRS',
+      );
+    }
     return true;
   });
+}
+
+/**
+ * Records the views of the slides that the learner finished before the stored
+ * record was known. Call this when the record in the store is based on it, so
+ * that only what is new earns credit and is reported. Returns true when it
+ * recorded a view, which also saves the record.
+ *
+ * @param skippedSlide - The index of a slide that the caller records itself.
+ */
+export function recordFinishedSlides(
+  dispatch: Dispatch,
+  getState: () => RootState,
+  skippedSlide?: number,
+): boolean {
+  const { courseStructure, progress } = getState().au.courseAUProgress ?? {};
+  const finishedSlides = takeFinishedSlides();
+  // A finished slide that already has its view counts as passed.
+  const slides = (courseStructure?.slides ?? []).filter(
+    ({ slideGuid, slideIndex }) =>
+      slideIndex !== skippedSlide &&
+      finishedSlides.includes(slideGuid) &&
+      !progress?.slideStatus[slideGuid]?.passed,
+  );
+  for (const { slideGuid, slideIndex, slideTitle } of slides) {
+    logAsyncError(
+      handleSlideViewed(
+        {
+          slideGuid,
+          slideName: slideTitle,
+          slideNumber: slideIndex,
+          eventType: 'navigation',
+        },
+        dispatch,
+        getState,
+      ),
+      'Error recording the view of a finished slide',
+    );
+  }
+  return slides.length > 0;
 }
 
 /**
