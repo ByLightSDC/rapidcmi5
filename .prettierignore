@@ -5,3 +5,19 @@
 
 /.nx/cache
 /.nx/workspace-data
+
+# Lock files are written by npm.
+package-lock.json
+
+# Build and test output.
+/report.html
+/test-results
+
+# Changelogs are written by nx release.
+CHANGELOG.md
+
+# Generated or vendored sources.
+libs/frontend/clients/devops-api/src/lib
+libs/frontend/clients/lms-api/src/lib
+**/mockServiceWorker.js
+apps/cc-cmi5-player/src/app/components/scenario/console/virtual-keyboard/osk.css
