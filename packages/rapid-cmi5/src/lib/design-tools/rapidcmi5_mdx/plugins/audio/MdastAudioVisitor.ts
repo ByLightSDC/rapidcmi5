@@ -17,6 +17,48 @@ function getAttributeValue(
   return attribute.value as string | undefined;
 }
 
+const isSource = (element: MdxJsxTextElement | MdxJsxFlowElement) =>
+  element.name === 'source';
+
+/**
+ * Tells a caption track from chapters, metadata and other timed text. A track
+ * without a kind holds subtitles, and one with an unknown kind holds metadata.
+ */
+const isCaptionTrack = (element: MdxJsxTextElement | MdxJsxFlowElement) => {
+  const kind = getAttributeValue(element, 'kind');
+  return (
+    element.name === 'track' &&
+    (kind === undefined ||
+      ['captions', 'subtitles'].includes(String(kind).toLowerCase()))
+  );
+};
+
+/**
+ * Finds the first nested element that is accepted and has a src attribute.
+ * Such an element can sit inside a paragraph when it shares a line with text.
+ * A src written as a JSX expression has an object as its value and is skipped.
+ */
+function getNestedSrc(
+  node: Mdast.Parents,
+  accepts: (element: MdxJsxTextElement | MdxJsxFlowElement) => boolean,
+): string | undefined {
+  for (const child of node.children) {
+    if (!('children' in child)) {
+      continue;
+    }
+    const src =
+      (child.type === 'mdxJsxTextElement' ||
+        child.type === 'mdxJsxFlowElement') &&
+      accepts(child)
+        ? getAttributeValue(child, 'src')
+        : getNestedSrc(child, accepts);
+    if (typeof src === 'string' && src) {
+      return src;
+    }
+  }
+  return undefined;
+}
+
 export const MdastHtmlAudioVisitor: MdastImportVisitor<Mdast.Html> = {
   testNode: (node) => {
     return node.type === 'html' && node.value.trim().startsWith('<audio');
@@ -69,7 +111,8 @@ export const MdastJsxAudioVisitor: MdastImportVisitor<
     );
   },
   visitNode({ mdastNode, lexicalParent }) {
-    const src = getAttributeValue(mdastNode, 'src');
+    const src =
+      getAttributeValue(mdastNode, 'src') || getNestedSrc(mdastNode, isSource);
     if (!src) {
       return;
     }
@@ -78,9 +121,13 @@ export const MdastJsxAudioVisitor: MdastImportVisitor<
     const id = getAttributeValue(mdastNode, 'data-audio-id');
     const autoplayAttr = getAttributeValue(mdastNode, 'autoplay');
     const autoplay = autoplayAttr !== undefined;
-    const captionSrc = getAttributeValue(mdastNode, 'data-caption-src');
     // Back-compat: legacy inline transcript text (no file).
     const captionText = getAttributeValue(mdastNode, 'data-caption-text');
+    // A track does not replace an inline transcript, because the text is not
+    // saved once the audio has a caption file.
+    const captionSrc =
+      getAttributeValue(mdastNode, 'data-caption-src') ||
+      (captionText ? undefined : getNestedSrc(mdastNode, isCaptionTrack));
 
     const rest = mdastNode.attributes.filter((a) => {
       return (
@@ -105,7 +152,7 @@ export const MdastJsxAudioVisitor: MdastImportVisitor<
       rest,
       id,
       autoplay,
-      captionSrc: captionSrc || undefined,
+      captionSrc,
       captionText: captionText || undefined,
     });
 

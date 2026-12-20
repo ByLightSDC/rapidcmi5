@@ -1,9 +1,10 @@
 import type { MdxJsxAttribute } from 'mdast-util-mdx-jsx';
 import * as Mdast from 'mdast';
 import { MdastImportVisitor } from '@mdxeditor/editor';
+import { $createLinkNode } from '@lexical/link';
 import { $createImageNode } from './ImageNode';
 import { MdxJsxTextElement, MdxJsxFlowElement } from 'mdast-util-mdx';
-import { $createParagraphNode, RootNode } from 'lexical';
+import { $createParagraphNode, ElementNode, RootNode } from 'lexical';
 
 // data-* HTML attribute names → camelCase rest attr names
 const dataAttrToNameMap: Record<string, string> = {
@@ -94,6 +95,183 @@ function getAttributeValue(
   return attribute.value as string | undefined;
 }
 
+type JsxElement = MdxJsxTextElement | MdxJsxFlowElement;
+
+const isJsxElement = (node: Mdast.Nodes): node is JsxElement =>
+  node.type === 'mdxJsxTextElement' || node.type === 'mdxJsxFlowElement';
+
+/**
+ * Moves a link that spans several lines into the blocks it contains, because a
+ * link node can hold only inline content. Blocks without inline content, such
+ * as code, are kept without the link.
+ */
+const moveLinkIntoBlock = (
+  link: JsxElement,
+  block: Mdast.Nodes,
+): Mdast.Nodes => {
+  const wrap = (children: Mdast.Nodes[]) =>
+    ({ ...link, type: 'mdxJsxTextElement', children }) as MdxJsxTextElement;
+
+  if (
+    block.type === 'paragraph' ||
+    block.type === 'heading' ||
+    block.type === 'tableCell'
+  ) {
+    return { ...block, children: [wrap(block.children)] };
+  }
+  if (
+    isJsxElement(block) &&
+    ['img', 'video', 'audio'].includes(block.name ?? '')
+  ) {
+    return { type: 'paragraph', children: [wrap([block])] };
+  }
+  if ('children' in block) {
+    return {
+      ...block,
+      children: block.children.map((child) => moveLinkIntoBlock(link, child)),
+    } as Mdast.Nodes;
+  }
+  return block;
+};
+
+type JsxVisitParams = Parameters<
+  MdastImportVisitor<JsxElement>['visitNode']
+>[0];
+
+/**
+ * Imports an <a> element as the same link node that a Markdown link becomes.
+ * An anchor without a target keeps its content and adds no link.
+ */
+const $importLink = ({ mdastNode, lexicalParent, actions }: JsxVisitParams) => {
+  // An attribute written as a JSX expression has an object as its value.
+  const href = getAttributeValue(mdastNode, 'href');
+  const title = getAttributeValue(mdastNode, 'title');
+
+  // The children read their formatting from this element, so it has to pass on
+  // what it inherits.
+  actions.addFormatting(
+    actions.getParentFormatting() as Parameters<
+      typeof actions.addFormatting
+    >[0],
+    mdastNode,
+  );
+  actions.addStyle(actions.getParentStyle(), mdastNode);
+
+  if (typeof href !== 'string') {
+    actions.visitChildren(mdastNode, lexicalParent);
+  } else if (mdastNode.type === 'mdxJsxFlowElement') {
+    const children = mdastNode.children.map((child) =>
+      moveLinkIntoBlock(mdastNode, child),
+    );
+    actions.visitChildren(
+      { ...mdastNode, children } as MdxJsxFlowElement,
+      lexicalParent,
+    );
+  } else {
+    const link = $createLinkNode(href, {
+      title: typeof title === 'string' ? title : undefined,
+    });
+    (lexicalParent as ElementNode).append(link);
+    actions.visitChildren(mdastNode, link);
+  }
+};
+
+/**
+ * Runs an import and tells whether the editor supports every node in it. Nodes
+ * that were added before an unsupported one are left for the caller to remove.
+ */
+const $canImport = (runImport: () => void) => {
+  try {
+    runImport();
+    return true;
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      error.name === 'UnrecognizedMarkdownConstructError'
+    ) {
+      return false;
+    }
+    throw error;
+  }
+};
+
+const isDirective = (node: Mdast.Nodes) =>
+  ['textDirective', 'leafDirective', 'containerDirective'].includes(node.type);
+
+/**
+ * Removes the nodes that the editor cannot import, at any depth, and keeps what
+ * is next to them. A node is tested by importing it into a paragraph that is
+ * never added to the document. Only elements, directives and nodes without a
+ * list of children are tested, because others, such as a list item, can be
+ * imported only into their own parent.
+ */
+const $removeUnsupported = (
+  nodes: Mdast.Nodes[],
+  actions: JsxVisitParams['actions'],
+): Mdast.Nodes[] => {
+  const $isSupported = (node: Mdast.Nodes) =>
+    $canImport(() =>
+      actions.visitChildren(
+        { type: 'paragraph', children: [node] } as Mdast.Paragraph,
+        $createParagraphNode(),
+      ),
+    );
+
+  return nodes.flatMap((node) => {
+    if (!('children' in node) || isDirective(node)) {
+      return $isSupported(node) ? [node] : [];
+    }
+    const isElement = isJsxElement(node);
+    if (isElement ? $isSupported(node) : node.children.length === 0) {
+      return [node];
+    }
+    const children = $removeUnsupported(node.children, actions);
+    const remaining = { ...node, children } as Mdast.Nodes;
+    return children.length > 0 && (!isElement || $isSupported(remaining))
+      ? [remaining]
+      : [];
+  });
+};
+
+const isBlank = (node: Mdast.Nodes): boolean => {
+  if (node.type === 'text') {
+    return node.value.trim() === '';
+  }
+  if (!('children' in node) || isDirective(node)) {
+    return false;
+  }
+  // An element without children, such as an image, shows something itself.
+  return node.children.length > 0
+    ? node.children.every(isBlank)
+    : !isJsxElement(node);
+};
+
+/**
+ * Imports a link without the elements that the editor cannot import, such as an
+ * inline svg, because their error would stop the whole slide from being edited
+ * and saved. The link is left out when nothing else is in it.
+ */
+const $importSupportedLink = (params: JsxVisitParams) => {
+  const { mdastNode, actions } = params;
+  const parent = params.lexicalParent as ElementNode;
+  const size = parent.getChildrenSize();
+  const $undo = () => parent.splice(size, parent.getChildrenSize() - size, []);
+
+  if ($canImport(() => $importLink(params))) {
+    return;
+  }
+  $undo();
+
+  const children = $removeUnsupported(mdastNode.children, actions);
+  const link = { ...mdastNode, children } as JsxElement;
+  if (
+    !children.every(isBlank) &&
+    !$canImport(() => $importLink({ ...params, mdastNode: link }))
+  ) {
+    $undo();
+  }
+};
+
 //<img <a href
 export const MdastJsxImageVisitor: MdastImportVisitor<
   MdxJsxTextElement | MdxJsxFlowElement
@@ -105,19 +283,23 @@ export const MdastJsxImageVisitor: MdastImportVisitor<
       (node.name === 'img' || node.name === 'a')
     );
   },
-  visitNode({ mdastNode, lexicalParent }) {
-    let imageNode: MdxJsxFlowElement | MdxJsxTextElement = mdastNode;
+  visitNode(params) {
+    const { mdastNode, lexicalParent } = params;
+    let imageNode: JsxElement = mdastNode;
     let href = undefined;
     if (mdastNode.name === 'a') {
+      const [child] = mdastNode.children;
       if (
-        mdastNode.children.length === 1 &&
-        mdastNode.children[0].type === 'mdxJsxFlowElement'
+        mdastNode.children.length !== 1 ||
+        !isJsxElement(child) ||
+        child.name !== 'img' ||
+        typeof getAttributeValue(mdastNode, 'title') === 'string'
       ) {
-        if (mdastNode.children[0].name === 'img') {
-          imageNode = mdastNode.children[0]; // as MdxJsxFlowElement;
-          href = getAttributeValue(mdastNode, 'href');
-        }
+        $importSupportedLink(params);
+        return;
       }
+      imageNode = child;
+      href = getAttributeValue(mdastNode, 'href');
     }
 
     const src = getAttributeValue(imageNode, 'src');
