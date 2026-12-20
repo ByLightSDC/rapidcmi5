@@ -1,5 +1,5 @@
 import { useDispatch, useSelector } from 'react-redux';
-import { modal, setModal, useToaster } from '@rapid-cmi5/ui';
+import { modal, setModal } from '@rapid-cmi5/ui';
 
 /* Branded */
 import {
@@ -33,7 +33,10 @@ import {
   gitPushModalId,
   testInPlayerModalId,
 } from '../../../rapidcmi5_mdx/modals/constants';
+import { basename } from 'path-browserify';
+import { MessageType } from '../../CourseBuilderTypes';
 import { GitContext } from '../../GitViewer/session/GitContext';
+import { slugifyPath } from '../../GitViewer/utils/useCourseOperationsUtils';
 import CourseSelector from '../../selectors/CourseSelector';
 import CreateCourseForm from '../courses/CreateCourseForm';
 import CreateLessonForm from '../courses/CreateLessonForm';
@@ -57,7 +60,6 @@ import { useRapidCmi5Opts } from '../../GitViewer/session/RapidCmi5OptsContext';
  */
 export function SelectGitDialogs() {
   const dispatch = useDispatch();
-  const displayToaster = useToaster();
   const modalObj = useSelector(modal);
   // need to fix
   // TODO
@@ -70,7 +72,6 @@ export function SelectGitDialogs() {
   const {
     currentCourse,
     availableCourses,
-    handleLoadCourse,
     currentRepo,
     availableRepos,
     currentGitConfig,
@@ -205,11 +206,9 @@ export function SelectGitDialogs() {
                 promptCreateCourse();
               }}
               onSelect={(coursePath: string) => {
-                handleLoadCourse(coursePath).catch(() => {
-                  displayToaster({
-                    message: 'Could not load the selected course.',
-                    severity: 'error',
-                  });
+                sendMessage({
+                  type: MessageType.changeCourse,
+                  meta: { coursePath },
                 });
               }}
             />
@@ -443,10 +442,15 @@ export function SelectGitDialogs() {
             coursePath: modalObj.meta.coursePath,
             existingAuNames:
               courseData?.blocks
-                ?.find(
-                  (block) => block.blockName === modalObj.meta.blockName,
-                )
+                ?.find((block) => block.blockName === modalObj.meta.blockName)
                 ?.aus?.map((au) => au.auName) ?? [],
+            existingAuFolders: courseData?.blocks?.flatMap((block) =>
+              block.aus.flatMap((au) =>
+                [basename(au.dirPath), slugifyPath(au.auName)].map((folder) =>
+                  folder.toLowerCase(),
+                ),
+              ),
+            ),
           }}
           modalObj={modalObj}
           handleCloseModal={handleCloseModal}

@@ -25,6 +25,9 @@ export function useGitRepoStatus(
   const gitOperator = useGitOperator(fsInstance, repoAccessObject);
 
   const inFlightRef = useRef(false);
+  // Work that started in an earlier render reads here which project is open.
+  const openRepoRef = useRef(repoAccessObject);
+  openRepoRef.current = repoAccessObject;
   const [isGettingRepoStatus, setIsGettingRepoStatus] = useState(false);
 
   const [modifiedFiles, setModifiedFiles] = useState<ModifiedFile[]>([]);
@@ -95,14 +98,20 @@ export function useGitRepoStatus(
 
   const resolveDir = async (r: RepoAccessObject, dirpath: string) => {
     const changedFiles = await gitOperator.gitRepoStatus(r, [dirpath]);
+    const open = openRepoRef.current;
+    // Another project can be opened while the status is read.
+    if (!open || getRepoPath(open) !== getRepoPath(r)) return;
 
-    const newFiles = changedFiles.map((f) => f.name);
-    let status = [...modifiedFiles];
-    status = status.filter((f) => !newFiles.includes(f.name));
-    status = [...status, ...changedFiles];
-
-    setModifiedFiles(status);
+    const changed = new Set(changedFiles.map(({ name }) => name));
+    // A new file that was removed again has no status, so it leaves the list.
+    setModifiedFiles((previous) => [
+      ...previous.filter(
+        ({ name }) => !changed.has(name) && !name.startsWith(`${dirpath}/`),
+      ),
+      ...changedFiles,
+    ]);
   };
+
   const flattenFolders = (
     folders: FolderStructWithMtime[],
   ): FolderStructWithMtime[] => {
@@ -122,10 +131,7 @@ export function useGitRepoStatus(
   };
 
   const resolveStashStatus = useCallback(
-    async (
-      r: RepoAccessObject,
-      status: ModifiedFile[],
-    ) => {
+    async (r: RepoAccessObject, status: ModifiedFile[]) => {
       const stashList = await gitOperator.gitListStash(r);
 
       const stashStatus = await gitOperator.getStashStatus(r);

@@ -13,6 +13,7 @@ import {
 
 import Grid from '@mui/material/Grid2';
 import React, { useContext, useMemo, useState } from 'react';
+import { AuthorError } from '../../course-builder/GitViewer/utils/authorError';
 import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
 
 import CourseSelector from '../../course-builder/selectors/CourseSelector';
@@ -36,7 +37,7 @@ import MoreVertIcon from '@mui/icons-material/MoreVert';
 import IosShareIcon from '@mui/icons-material/IosShare';
 import MenuBookIcon from '@mui/icons-material/MenuBook';
 
-import { debugLogError, RowAction } from '@rapid-cmi5/ui';
+import { debugLogError, RowAction, useToaster } from '@rapid-cmi5/ui';
 import { listItemProps } from './components/LessonTreeNode';
 import { useSelector } from 'react-redux';
 import { Renamer } from './components/Renamer';
@@ -133,8 +134,8 @@ export const LessonDrawer = () => {
     }
     promptCreateLesson(
       courseData.courseTitle,
+      currentCourse.basePath,
       courseData.blocks[currentBlockIndex].blockName,
-      currentCourse?.basePath,
     );
   };
 
@@ -171,8 +172,21 @@ export const LessonDrawer = () => {
     setMenuAnchor(null);
   };
 
-  const updateCourseName = (newName: string) => {
-    changeCourseName(newName);
+  const displayToaster = useToaster();
+  const updateCourseName = async (newName: string) => {
+    try {
+      await changeCourseName(newName);
+    } catch (error) {
+      console.error('Failed to rename course', error);
+      displayToaster({
+        message:
+          error instanceof AuthorError
+            ? error.message
+            : 'Failed to rename course. Please check the course folder.',
+        severity: 'error',
+        autoHideDuration: 8000,
+      });
+    }
   };
 
   return (

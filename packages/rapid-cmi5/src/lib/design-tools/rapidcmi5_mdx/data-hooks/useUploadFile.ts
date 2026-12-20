@@ -3,7 +3,7 @@ import {
   AssetType,
   useLessonAssets,
 } from '../../../contexts/LessonAssetsContext';
-import { debugLogError } from '@rapid-cmi5/ui';
+import { debugLogError, useToaster } from '@rapid-cmi5/ui';
 
 export type AssetUploadHandler = (file: File) => Promise<string>;
 
@@ -33,6 +33,7 @@ export const useAssetUploadHandlers = (): Record<
   AssetType,
   AssetUploadHandler
 > => {
+  const displayToaster = useToaster();
   const { uploadAsset } = useLessonAssets();
 
   return useMemo(() => {
@@ -44,6 +45,10 @@ export const useAssetUploadHandlers = (): Record<
           return await uploadAsset(type, file.name, data);
         } catch (error) {
           debugLogError(`[useAssetUploadHandlers] Error saving file: ${error}`);
+          displayToaster({
+            message: `Failed to upload ${file.name}. Please try again.`,
+            severity: 'error',
+          });
           return '';
         }
       };
@@ -54,5 +59,5 @@ export const useAssetUploadHandlers = (): Record<
       audio: make('audio'),
       file: make('file'),
     };
-  }, [uploadAsset]);
+  }, [uploadAsset, displayToaster]);
 };

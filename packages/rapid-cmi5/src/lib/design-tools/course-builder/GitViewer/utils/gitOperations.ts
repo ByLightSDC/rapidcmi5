@@ -250,11 +250,16 @@ export class GitOperations {
       });
     } catch (error) {
       const message = errorMessage(error, 'Merge has failed.');
-      await this.gitFs.createFile(
-        r,
-        getFailedMergePath(this.gitFs.isElectron),
-        message,
-      );
+      try {
+        await this.gitFs.createFile(
+          r,
+          getFailedMergePath(this.gitFs.isElectron),
+          message,
+        );
+      } catch (markerError) {
+        // A failed marker write must not hide the merge error from the author.
+        debugLogError(`Could not write the merge marker file: ${markerError}`);
+      }
 
       const mergeError = error instanceof Error ? error : new Error(message);
       mergeError.message = [
@@ -350,42 +355,39 @@ export class GitOperations {
     changedFiles?: string[],
   ): Promise<ModifiedFile[]> => {
     const dir = getRepoPath(r);
-    try {
-      let status;
+    let status;
 
-      if (this.gitFs.isElectron) {
-        status = await window.fsApi.getStatus(dir);
-      } else {
-        status = await git.statusMatrix({
-          fs: this.gitFs.getFs(),
-          gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-          dir,
-          filepaths: changedFiles,
-          // This is super needed, please do not remove
-          // The file system access api does not allow the . operator
-          // when it is the base mounted directory
-          cache: this.cache,
-          filter: (filepath) =>
-            filepath !== '.' && !isGitMetadataPath(filepath),
-        });
-      }
-
-      if (status === undefined) return [];
-
-      return status
-        .map(([file, HEAD, WORKDIR, STAGE]) => ({
-          name: file,
-          status: getFileStatus(HEAD, WORKDIR, STAGE),
-        }))
-        .filter(
-          (file) =>
-            !isGitMetadataPath(file.name) &&
-            file.status !== 'unmodified' &&
-            file.status !== 'unknown',
-        );
-    } catch (error) {
-      return [];
+    if (this.gitFs.isElectron) {
+      status = await window.fsApi.getStatus(dir);
+    } else {
+      // With no paths to walk, statusMatrix returns undefined.
+      if (changedFiles?.length === 0) return [];
+      status = await git.statusMatrix({
+        fs: this.gitFs.getFs(),
+        gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+        dir,
+        filepaths: changedFiles,
+        // This is super needed, please do not remove
+        // The file system access api does not allow the . operator
+        // when it is the base mounted directory
+        cache: this.cache,
+        filter: (filepath) => filepath !== '.' && !isGitMetadataPath(filepath),
+      });
     }
+
+    if (!status) throw new Error('Could not read repository status');
+
+    return status
+      .map(([file, HEAD, WORKDIR, STAGE]) => ({
+        name: file,
+        status: getFileStatus(HEAD, WORKDIR, STAGE),
+      }))
+      .filter(
+        (file) =>
+          !isGitMetadataPath(file.name) &&
+          file.status !== 'unmodified' &&
+          file.status !== 'unknown',
+      );
   };
 
   getStashStatus = async (r: RepoAccessObject): Promise<ModifiedFile[]> => {
@@ -423,8 +425,7 @@ export class GitOperations {
               right?.oid?.(),
             ]);
 
-            if (!left && right)
-              return { name: filepath, status: 'added' };
+            if (!left && right) return { name: filepath, status: 'added' };
             if (left && !right)
               return { name: filepath, status: 'deleted_staged' };
             if (left && right && lOid !== rOid) {
@@ -444,32 +445,24 @@ export class GitOperations {
     filepath: string,
   ): Promise<ModifiedFile> => {
     const dir = getRepoPath(r);
-    try {
-      let status;
-      if (this.gitFs.isElectron) {
-        status = await window.fsApi.gitResolveFile(dir, filepath);
-      } else {
-        status = await git.status({
-          fs: this.gitFs.getFs(),
-          gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-          dir,
-          filepath,
-          cache: this.cache,
-        });
-      }
-
-      const res: ModifiedFile = {
-        name: filepath,
-        status: mapGitStatus(status),
-      };
-      return res;
-    } catch (error) {
-      debugLogError(errorMessage(error));
-      return {
-        name: filepath,
-        status: 'unmodified',
-      };
+    let status;
+    if (this.gitFs.isElectron) {
+      status = await window.fsApi.gitResolveFile(dir, filepath);
+    } else {
+      status = await git.status({
+        fs: this.gitFs.getFs(),
+        gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+        dir,
+        filepath,
+        cache: this.cache,
+      });
     }
+
+    const res: ModifiedFile = {
+      name: filepath,
+      status: mapGitStatus(status),
+    };
+    return res;
   };
 
   gitAddAllModified = async (
@@ -498,20 +491,11 @@ export class GitOperations {
 
     try {
       if (this.gitFs.isElectron) {
-        // Electron path - process in parallel
         for (const file of filesToRemove) {
-          await window.fsApi
-            .gitRemove(dir, file.name)
-            .catch((error) =>
-              debugLogError(`Error removing ${file.name}, ${error}`),
-            );
+          await window.fsApi.gitRemove(dir, file.name);
         }
         for (const file of filesToAdd) {
-          await window.fsApi
-            .gitAdd(dir, file.name)
-            .catch((error) =>
-              debugLogError(`Error staging ${file.name}, ${error}`),
-            );
+          await window.fsApi.gitAdd(dir, file.name);
         }
       } else {
         // Browser path with shared cache
@@ -526,21 +510,15 @@ export class GitOperations {
           });
         }
 
-        // Remove files in parallel
-        // Remove files sequentially - parallel git.remove calls share the index
-        // file and cause read-modify-write races, silently dropping all but one removal
+        // Each removal reads and rewrites the index, so they must run in sequence.
         for (const file of filesToRemove) {
-          await git
-            .remove({
-              fs: this.gitFs.getFs(),
-              gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-              dir,
-              cache: this.cache,
-              filepath: file.name,
-            })
-            .catch((error) => {
-              debugLogError(`Error removing ${file.name}, ${error}`);
-            });
+          await git.remove({
+            fs: this.gitFs.getFs(),
+            gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+            dir,
+            cache: this.cache,
+            filepath: file.name,
+          });
         }
       }
     } catch (error) {
@@ -1136,7 +1114,9 @@ export class GitOperations {
 
       return { untracked, deleted, needsUnstage };
     } catch (error) {
-      debugLogError(`Failed to get untracked/deleted files: ${errorMessage(error)}`);
+      debugLogError(
+        `Failed to get untracked/deleted files: ${errorMessage(error)}`,
+      );
       return { untracked: [], deleted: [], needsUnstage: [] };
     }
   };

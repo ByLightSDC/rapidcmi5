@@ -15,6 +15,7 @@ import Grid from '@mui/material/Grid2';
 import { UseFormReturn } from 'react-hook-form';
 
 import { CreateLessonType } from '../../CourseBuilderApiTypes';
+import { slugifyPath } from '../../GitViewer/utils/useCourseOperationsUtils';
 import { UNIQUE_NAME_GROUP } from '@rapid-cmi5/ui';
 import { createNewLessonModalId } from '../../../rapidcmi5_mdx/modals/constants';
 
@@ -39,9 +40,18 @@ export function CreateLessonForm({
     auName: UNIQUE_NAME_GROUP(
       'existingAuNames',
       'A lesson with this name already exists',
+    ).test(
+      // Every lesson folder is in the course folder, so this covers all blocks.
+      'is-unique-folder',
+      'A lesson with a similar name already exists in this course',
+      function (value) {
+        const folders: string[] = this.parent.existingAuFolders ?? [];
+        return !value || !folders.includes(slugifyPath(value).toLowerCase());
+      },
     ),
     // courseName: auto-filled in - readOnly
     // existingAuNames: sibling list read by UNIQUE_NAME_GROUP - not validated
+    // existingAuFolders: list read by the folder test - not validated
   });
 
   const onCancel = () => {

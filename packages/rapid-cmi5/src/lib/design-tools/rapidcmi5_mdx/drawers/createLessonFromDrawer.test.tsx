@@ -1,0 +1,227 @@
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { createTheme, ThemeProvider } from '@mui/material';
+import { configureStore } from '@reduxjs/toolkit';
+import { commonAppReducer, commonAppTransReducer } from '@rapid-cmi5/ui';
+import { NotificationsProvider } from '@toolpad/core';
+import { createFsFromVolume, Volume } from 'memfs';
+import { Provider } from 'react-redux';
+
+import courseBuilder, {
+  updateBlockIndex,
+  updateCourseAuData,
+  updateCourseData,
+} from '../../../redux/courseBuilderReducer';
+import repoManager, {
+  fsType,
+  setCurrentRepo,
+} from '../../../redux/repoManagerReducer';
+import { GitContextProvider } from '../../course-builder/GitViewer/session/GitContext';
+import { runExclusiveSave } from '../../course-builder/GitViewer/utils/exclusiveSave';
+import { GitOperations } from '../../course-builder/GitViewer/utils/gitOperations';
+import { createNewFsInstance } from '../../course-builder/GitViewer/utils/gitFsInstance';
+import { createNewCourseInFs } from '../../course-builder/GitViewer/utils/useCourseOperationsUtils';
+import SelectGitDialogs from '../../course-builder/modals/git/SelectGitDialogs';
+import { RC5ContextProvider } from '../contexts/RC5Context';
+import { LessonDrawer } from './LessonDrawer';
+
+jest.mock('@rapid-cmi5/ui', () => ({
+  ...jest.requireActual('@rapid-cmi5/ui'),
+  ButtonOptions: () => null,
+}));
+jest.mock('../../course-builder/GitViewer/session/usePublishActions', () => ({
+  usePublishActions: () => ({}),
+}));
+jest.mock('../../course-builder/selectors/CourseSelector', () => () => null);
+jest.mock(
+  '../../course-builder/GitViewer/Components/SelectedRepo/DirectoryTree',
+  () => () => null,
+);
+jest.mock(
+  '../../course-builder/modals/courses/cmi5PlayerTests/TestInPlayerDialog',
+  () => () => null,
+);
+jest.mock('./components/LessonTree', () => () => null);
+jest.mock('./components/LessonTreeNode', () => ({}));
+
+const createStore = () =>
+  configureStore({
+    reducer: {
+      commonApp: commonAppReducer,
+      commonAppTrans: commonAppTransReducer,
+      courseBuilder,
+      repoManager,
+    },
+    middleware: (getDefault) => getDefault({ serializableCheck: false }),
+  });
+
+let store: ReturnType<typeof createStore>;
+const blocks = () => store.getState().courseBuilder.courseData.blocks;
+const lessonsByBlock = () =>
+  blocks().map(({ blockName, aus }) => [
+    blockName,
+    aus.map(({ auName, dirPath }) => [auName, dirPath]),
+  ]);
+
+beforeEach(async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  const fs = createNewFsInstance(false);
+  fs.fs = createFsFromVolume(new Volume());
+  const r = { repoName: 'repo', fileSystemType: fsType.inBrowser };
+  await new GitOperations(fs).initGitRepo(r);
+  await createNewCourseInFs({
+    r,
+    fsInstance: fs,
+    courseTitle: 'Course',
+    coursePath: 'course',
+    courseAu: 'intro',
+    courseDescription: 'Course',
+    courseId: 'course',
+  });
+  store = createStore();
+  store.dispatch(setCurrentRepo(r.repoName));
+  const theme = {
+    ...createTheme(),
+    nav: { fill: 'white', icon: 'black' },
+    button: {},
+    input: {},
+  };
+  render(
+    <Provider store={store}>
+      <ThemeProvider theme={theme}>
+        <NotificationsProvider>
+          <GitContextProvider>
+            <RC5ContextProvider>
+              <LessonDrawer />
+              <SelectGitDialogs />
+            </RC5ContextProvider>
+          </GitContextProvider>
+        </NotificationsProvider>
+      </ThemeProvider>
+    </Provider>,
+  );
+  await waitFor(() =>
+    expect(store.getState().courseBuilder.courseSource?.basePath).toBe(
+      'course',
+    ),
+  );
+  // Selecting the course loads it a second time.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+
+  // None of the block names is the path of the course.
+  act(() => {
+    const { courseData } = store.getState().courseBuilder;
+    const [{ aus }] = courseData.blocks;
+    store.dispatch(
+      updateCourseData({
+        ...courseData,
+        blocks: [
+          { blockName: 'Module 1', aus },
+          {
+            blockName: 'Module 2',
+            aus: [{ auName: 'Start', dirPath: 'course/start', slides: [] }],
+          },
+        ],
+      }),
+    );
+    store.dispatch(updateBlockIndex(1));
+  });
+});
+
+afterEach(() => jest.restoreAllMocks());
+
+const openForm = async (name: string) => {
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('create-lesson'));
+  });
+  const input = await screen.findByRole('textbox', { name: /Lesson Name/ });
+  await act(async () => {
+    fireEvent.change(input, { target: { value: name } });
+  });
+};
+
+const submit = () =>
+  act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+  });
+
+const isRefused = () =>
+  waitFor(() =>
+    expect(
+      screen.getByText(
+        'A lesson with a similar name already exists in this course',
+      ),
+    ).toBeTruthy(),
+  );
+
+it('creates the lesson in the current block and under the course', async () => {
+  await openForm('Topic');
+  await submit();
+
+  await waitFor(() =>
+    expect(lessonsByBlock()).toEqual([
+      ['Module 1', [['intro', 'course/intro']]],
+      [
+        'Module 2',
+        [
+          ['Start', 'course/start'],
+          ['Topic', 'course/topic'],
+        ],
+      ],
+    ]),
+  );
+});
+
+it('refuses the folder of a lesson that is not saved yet', async () => {
+  await openForm('My Lab');
+  await submit();
+  await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+  expect(blocks()[1].aus[1].dirPath).toBe('course/my-lab');
+  await openForm('My-Lab');
+
+  await isRefused();
+});
+
+it.each(['Intro', 'Renamed'])(
+  'refuses the folder and the new name of a lesson in another block (%s)',
+  async (name) => {
+    // The folder of this lesson gets its new name in the next save.
+    act(() => {
+      store.dispatch(
+        updateCourseAuData({
+          blockIndex: 0,
+          lessonIndex: 0,
+          au: { ...blocks()[0].aus[0], auName: 'Renamed' },
+        }),
+      );
+    });
+    await openForm(name);
+
+    await isRefused();
+  },
+);
+
+it('does not create a lesson while the course is being saved', async () => {
+  let finish: () => void = () => undefined;
+  const saving = runExclusiveSave(
+    () => new Promise<void>((resolve) => (finish = resolve)),
+  );
+  await openForm('Topic');
+  await submit();
+
+  expect(
+    await screen.findByText(/The course is already being saved/),
+  ).toBeTruthy();
+  expect(blocks()[1].aus).toHaveLength(1);
+
+  finish();
+  await saving;
+  await submit();
+  await waitFor(() => expect(blocks()[1].aus).toHaveLength(2));
+});

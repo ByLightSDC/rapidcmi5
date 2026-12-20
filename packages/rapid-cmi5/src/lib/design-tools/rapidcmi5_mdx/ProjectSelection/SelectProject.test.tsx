@@ -1,118 +1,91 @@
-import { createTheme, ThemeOptions, ThemeProvider } from '@mui/material';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { IndexedDB } from '@zenfs/dom';
-import { createFsFromVolume, Volume } from 'memfs';
+import { act, render } from '@testing-library/react';
+import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
-
+import { createFsFromVolume, Volume } from 'memfs';
+import courseBuilder from '../../../redux/courseBuilderReducer';
+import repoManager from '../../../redux/repoManagerReducer';
 import { GitContextProvider } from '../../course-builder/GitViewer/session/GitContext';
-import { GitFS } from '../../course-builder/GitViewer/utils/fileSystem';
+import { GitOperations } from '../../course-builder/GitViewer/utils/gitOperations';
 import { createNewFsInstance } from '../../course-builder/GitViewer/utils/gitFsInstance';
-import {
-  fsType,
-  setCurrentFileSystemType,
-  setCurrentRepo,
-} from '../../../redux/repoManagerReducer';
-import { store } from '../../../redux/store';
 import SelectProjectHomePage from './SelectProject';
 
-const mockToaster = jest.fn();
-
+const mockToast = jest.fn();
+const mockSelection = jest.fn();
 jest.mock('@rapid-cmi5/ui', () => ({
   ...jest.requireActual('@rapid-cmi5/ui'),
-  useToaster: () => mockToaster,
+  useToaster: () => mockToast,
 }));
-jest.mock('../modals/useRC5Prompts', () => ({
-  useRC5Prompts: () => ({}),
+jest.mock('@mui/material', () => ({
+  ...jest.requireActual('@mui/material'),
+  useTheme: () => ({ gradients: {} }),
 }));
+jest.mock('../../course-builder/GitViewer/session/usePublishActions', () => ({
+  usePublishActions: () => ({}),
+}));
+jest.mock('../modals/useRC5Prompts', () => ({ useRC5Prompts: () => ({}) }));
+jest.mock('./Dialogs/DocumentationDialog', () => () => null);
+jest.mock('./Dialogs/RepositoryCompatibilityDialog', () => () => null);
+jest.mock('./Components/LoadingOverlay', () => () => null);
+jest.mock('./Components/ElectronSelection', () => () => null);
+jest.mock('./Components/WebAppSelection', () => (props: unknown) => {
+  mockSelection(props);
+  return null;
+});
 
-const theme = createTheme({ gradients: {} } as ThemeOptions);
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.clearAllMocks();
+});
 
-describe('launching the sandbox', () => {
-  let gitFs: GitFS;
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-    store.dispatch(setCurrentFileSystemType(fsType.inBrowser));
-    store.dispatch(setCurrentRepo(null));
-    gitFs = createNewFsInstance(false);
-    // This stands in for the in-memory root that is writable without a mount.
-    gitFs.fs = createFsFromVolume(new Volume());
-    jest.spyOn(gitFs, 'getRecentProjects').mockResolvedValue([]);
-  });
-
-  afterEach(() => jest.restoreAllMocks());
-
-  async function launch() {
-    const button = await screen.findByRole('button', {
-      name: 'Launch Sandbox',
+function renderProjects() {
+  const fs = createNewFsInstance(false);
+  fs.fs = createFsFromVolume(new Volume());
+  fs.isBrowserFsLoaded = true;
+  jest.spyOn(fs, 'getRecentProjects').mockResolvedValue([]);
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  const write = jest
+    .spyOn(fs, 'createFile')
+    .mockRejectedValueOnce(new Error('Quota exceeded'));
+  const store = configureStore({ reducer: { courseBuilder, repoManager } });
+  render(
+    <Provider store={store}>
+      <GitContextProvider>
+        <SelectProjectHomePage />
+      </GitContextProvider>
+    </Provider>,
+  );
+  const selection = () =>
+    mockSelection.mock.calls[mockSelection.mock.calls.length - 1][0];
+  const launch = () =>
+    act(async () => {
+      await selection().onOpenSandbox();
     });
-    fireEvent.click(button);
-    await screen.findByRole('button', { name: 'Launching Sandbox...' });
-    await screen.findByRole(
-      'button',
-      { name: 'Launch Sandbox' },
-      { timeout: 10_000 },
-    );
-  }
+  return { fs, write, store, launch, selection };
+}
 
-  const sandboxExists = () => gitFs.dirExists('/inBrowser/sandbox');
+it('reports a failed sandbox write and clears the loading overlay', async () => {
+  const { launch, selection, store } = renderProjects();
+  await launch();
+  expect(mockToast).toHaveBeenCalledWith(
+    expect.objectContaining({ severity: 'error' }),
+  );
+  expect(selection().isSandboxLaunching).toBe(false);
+  expect(store.getState().repoManager.repoAccessObject).toBeNull();
+});
 
-  function renderPage() {
-    render(
-      <Provider store={store}>
-        <ThemeProvider theme={theme}>
-          <GitContextProvider>
-            <SelectProjectHomePage />
-          </GitContextProvider>
-        </ThemeProvider>
-      </Provider>,
-    );
-  }
-
-  it('stops with a message, on every attempt, when the project storage cannot be mounted', async () => {
-    jest
-      .mocked(IndexedDB.create)
-      .mockRejectedValue(new Error('Storage is blocked'));
-    renderPage();
-
-    for (let attempt = 0; attempt < 2; attempt++) {
-      mockToaster.mockClear();
-      await launch();
-
-      expect(await sandboxExists()).toBe(false);
-      expect(store.getState().repoManager.repoAccessObject).toBeNull();
-      expect(mockToaster).toHaveBeenCalledWith(
-        expect.objectContaining({
-          severity: 'error',
-          message: expect.stringContaining('Storage is blocked'),
-        }),
-      );
-    }
-  });
-
-  it('opens the sandbox from the project storage when only the cache fails', async () => {
-    jest.mocked(IndexedDB.create).mockResolvedValue({} as never);
-    jest
-      .mocked(navigator.storage.getDirectory)
-      .mockRejectedValueOnce(new Error('The cache is blocked'));
-    renderPage();
-
-    await launch();
-
-    expect(gitFs.isBrowserFsLoaded).toBe(true);
-    expect(await sandboxExists()).toBe(true);
-    expect(mockToaster).not.toHaveBeenCalled();
-  });
-
-  it('creates the sandbox in the browser storage after a local project was open', async () => {
-    jest.mocked(IndexedDB.create).mockResolvedValue({} as never);
-    store.dispatch(setCurrentFileSystemType(fsType.localFileSystem));
-    renderPage();
-
-    await launch();
-
-    const sandbox = { repoName: 'sandbox', fileSystemType: fsType.inBrowser };
-    expect(await gitFs.fileExists(sandbox, 'sandbox/RC5.yaml')).toBe(true);
-    expect(await gitFs.dirExists('/localFileSystem/sandbox')).toBe(false);
-  });
+it('retries an incomplete sandbox and preserves a completed one', async () => {
+  const { launch, fs, write, store } = renderProjects();
+  const git = new GitOperations(fs);
+  await launch();
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(await git.checkSandBox()).toBe(false);
+  await launch();
+  expect(await git.checkSandBox()).toBe(true);
+  expect(store.getState().repoManager.fileState.selectedCourse?.basePath).toBe(
+    'sandbox',
+  );
+  expect(mockToast).toHaveBeenCalledTimes(1);
+  expect(write).toHaveBeenCalledTimes(3);
+  await launch();
+  expect(write).toHaveBeenCalledTimes(3);
 });

@@ -24,7 +24,6 @@ import ReplayIcon from '@mui/icons-material/Replay';
 import RocketLaunchIcon from '@mui/icons-material/RocketLaunch';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 
-
 import { ButtonModalCancelUi } from '../inputs/buttons/buttonsmodal';
 import React, { Fragment } from 'react';
 import { ButtonLoadingUi } from '../utility/buttons';
@@ -39,6 +38,7 @@ import { ButtonLoadingUi } from '../utility/buttons';
  * @prop {JSX.Element} [children] Additional item(s) to render in dialog
  * @prop {boolean} [disableSubmit] Indication to disable the Submit button (should be last button in button array prop)
  * @prop {boolean} [disableButtons] Indication to disable ALL buttons in the dialog
+ * @prop {string[]} [disabledButtons] The buttons, by their text, that cannot be used now
  * @prop {boolean} [isLoading] Indication that data is currently loading
  * @prop {any} [maxWidth] Override maximum width of dialog
  * @prop {string | JSX.Element} [message] Message to display at top of dialog
@@ -59,6 +59,7 @@ interface ModalDialogProps {
 
   disableSubmit?: boolean;
   disableButtons?: boolean;
+  disabledButtons?: string[];
   isLoading?: boolean;
   maxWidth?: any;
   message?: string | JSX.Element;
@@ -93,6 +94,7 @@ export function ModalDialog(props: ModalDialogProps) {
     dialogContentProps,
     disableSubmit = false,
     disableButtons = false,
+    disabledButtons = [],
     isLoading = false,
     shouldBlockInteraction = true,
     shouldClickAway = false,
@@ -269,7 +271,9 @@ export function ModalDialog(props: ModalDialogProps) {
                 <Fragment key={`button_${index}`}>
                   <ButtonModalCancelUi
                     startIcon={buttonIcon}
-                    disabled={disableButtons}
+                    disabled={
+                      disableButtons || disabledButtons.includes(button)
+                    }
                     onClick={(event) => {
                       //  solves issue where click on modal button fires an action row click
                       event.stopPropagation();

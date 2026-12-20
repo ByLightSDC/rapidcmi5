@@ -112,8 +112,8 @@ export default function GitFileStatus({
   modifiedFiles: ModifiedFile[];
   handleStageAll?: () => Promise<void>;
   handleUnstageAll?: () => Promise<void>;
-  handeleStageFile?: (filepath: string) => void;
-  handeleUnStageFile?: (filepath: string) => void;
+  handeleStageFile?: (filepath: string) => Promise<void>;
+  handeleUnStageFile?: (filepath: string) => Promise<void>;
   handleRevertFile?: (filepath: string) => Promise<void>;
   handleRemoveFile?: (filepath: string) => void;
   handleNavToFile?: (filepath: string) => void;
@@ -126,6 +126,12 @@ export default function GitFileStatus({
   const shouldStageAll =
     modifiedFiles.length > 0 &&
     modifiedFiles.every((file) => stagedStatuses.includes(file.status));
+
+  const showStageError = (isStaging: boolean, name: string) =>
+    displayToaster({
+      message: `Could not ${isStaging ? 'stage' : 'unstage'} ${name}.`,
+      severity: 'error',
+    });
 
   return (
     <TableContainer
@@ -177,16 +183,9 @@ export default function GitFileStatus({
             size="small"
             checked={shouldStageAll}
             disabled={modifiedFiles.length <= 0 || gettingRepoStatus}
-            onChange={(event, value) => {
+            onChange={(_, value) => {
               const update = value ? handleStageAll : handleUnstageAll;
-              update().catch(() => {
-                displayToaster({
-                  message: value
-                    ? 'Could not stage all files.'
-                    : 'Could not unstage all files.',
-                  severity: 'error',
-                });
-              });
+              update().catch(() => showStageError(value, 'all files'));
             }}
           />
         )}
@@ -280,12 +279,13 @@ export default function GitFileStatus({
                         size="small"
                         checked={stagedStatuses.includes(file.status)}
                         disabled={gettingRepoStatus}
-                        onChange={(event, value) => {
-                          if (value) {
-                            handeleStageFile(file.name);
-                          } else {
-                            handeleUnStageFile(file.name);
-                          }
+                        onChange={(_, value) => {
+                          const update = value
+                            ? handeleStageFile
+                            : handeleUnStageFile;
+                          update(file.name).catch(() =>
+                            showStageError(value, file.name),
+                          );
                         }}
                       />
                     </TableCell>

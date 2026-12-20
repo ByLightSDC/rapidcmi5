@@ -32,3 +32,28 @@ it.each(['modified', 'staged'] as const)(
     expect(checkbox.checked).toBe(staged);
   },
 );
+
+it.each(['modified', 'staged'] as const)(
+  'names the file when a single %s file cannot be updated',
+  async (status) => {
+    mockToaster.mockClear();
+    const update = jest.fn().mockRejectedValue(new Error('Access denied'));
+    render(
+      <GitFileStatus
+        modifiedFiles={[{ name: 'lesson/slide.md', status }]}
+        gettingRepoStatus={false}
+        handeleStageFile={update}
+        handeleUnStageFile={update}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(update).toHaveBeenCalledWith('lesson/slide.md');
+    await waitFor(() =>
+      expect(mockToaster).toHaveBeenCalledWith({
+        message: expect.stringContaining('lesson/slide.md'),
+        severity: 'error',
+      }),
+    );
+  },
+);

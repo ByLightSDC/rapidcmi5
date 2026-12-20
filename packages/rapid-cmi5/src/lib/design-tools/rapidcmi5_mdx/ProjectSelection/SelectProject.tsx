@@ -13,7 +13,10 @@ import CloneLoadingOverlay from './Components/LoadingOverlay';
 import { HiddenHeader, useToaster } from '@rapid-cmi5/ui';
 import { DirMeta } from '@rapid-cmi5/cmi5-build-common';
 import { CustomTheme } from '../styles/createPalette';
-import { errorMessage, hasErrorName } from '../../course-builder/GitViewer/utils/gitErrors';
+import {
+  errorMessage,
+  hasErrorName,
+} from '../../course-builder/GitViewer/utils/gitErrors';
 import { StepTimeoutError } from '../../course-builder/GitViewer/utils/withTimeout';
 import type {
   RepositoryCompatibilityWarning,
@@ -168,10 +171,11 @@ export default function SelectProjectHomePage() {
     setIsSandboxLaunching(true);
     try {
       await openSandbox();
-    } catch (e: unknown) {
-      console.error('Failed to open the sandbox', e);
+    } catch (error: unknown) {
+      console.error('Failed to launch sandbox', error);
+      const reason = error instanceof Error ? error.message : String(error);
       displayToaster({
-        message: `Open sandbox failed: ${e instanceof Error ? e.message : String(e)}. Reload the page and try again.`,
+        message: `Failed to launch sandbox. Please try again. Reason: ${reason}`,
         severity: 'error',
         autoHideDuration: 10000,
       });

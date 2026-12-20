@@ -28,6 +28,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { RC5Context } from '../../../rapidcmi5_mdx/contexts/RC5Context';
 import {
   courseOperations,
+  hasUnfinishedSave,
   updateDirtyDisplay,
 } from '../../../../redux/courseBuilderReducer';
 
@@ -55,12 +56,12 @@ export function SaveCourseForm({
     handleStageAll,
     isRepoConnectedToRemote,
   } = useContext(GitContext);
-  const { discardLessonChanges, saveCourseFile } =
-    useContext(RC5Context);
+  const { discardLessonChanges, saveCourseFile } = useContext(RC5Context);
 
   const displayToaster = useToaster();
   const dispatch = useDispatch();
   const courseOperationsSet = useSelector(courseOperations);
+  const isDiscardBlocked = useSelector(hasUnfinishedSave);
 
   const [superSaveData, setSuperData] =
     useState<SuperSaveFormType>(defaultData);
@@ -93,8 +94,18 @@ export function SaveCourseForm({
   const handleSaveFileActions = async (whichButton: number) => {
     setIsSaving(false);
     if (whichButton === 0) {
-      handleCloseModal();
-      await discardLessonChanges();
+      setIsSaving(true);
+      try {
+        await discardLessonChanges();
+      } catch (e) {
+        setSaveErrorMessage(
+          e instanceof Error ? e.message : 'Unable to discard the changes.',
+        );
+        return;
+      } finally {
+        setIsSaving(false);
+      }
+      dispatch(updateDirtyDisplay({ counter: 0 }));
     } else if (whichButton === 1) {
       handleCloseModal();
       return;
@@ -155,8 +166,6 @@ export function SaveCourseForm({
         severity: 'success',
       });
     }
-
-    dispatch(updateDirtyDisplay({ counter: 0 }));
 
     handleModalAction(modalId, 2, superSaveData);
   };
@@ -284,6 +293,15 @@ export function SaveCourseForm({
           )}
         </>
 
+        {isDiscardBlocked && (
+          <Grid size={12}>
+            <Alert severity="warning">
+              The last save stopped part way, so the files on disk do not match
+              the course yet. Discard is not available until a save succeeds.
+            </Alert>
+          </Grid>
+        )}
+
         {saveError && (
           <Grid size={12}>
             <Alert
@@ -310,6 +328,7 @@ export function SaveCourseForm({
         open: modalObj.type === modalId,
       }}
       disableButtons={isSaving}
+      disabledButtons={isDiscardBlocked ? ['Discard'] : []}
       handleAction={handleSaveFileActions}
       maxWidth={saveError ? 'lg' : 'sm'}
     >

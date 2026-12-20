@@ -40,6 +40,7 @@ import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 
 import { GitContext } from '../../../course-builder/GitViewer/session/GitContext';
+import { addSlideFailMessage } from '../../../course-builder/GitViewer/session/constants';
 import { currentRepoAccessObjectSel } from '../../../../redux/repoManagerReducer';
 import { slugifyPath } from '../../../course-builder/GitViewer/utils/useCourseOperationsUtils';
 import { appHeaderVisible, useToaster } from '@rapid-cmi5/ui';
@@ -167,12 +168,19 @@ function LessonTree({
             throw new Error('Slide could not be added: missing block');
           }
 
-          const filepath = await handleGetUniqueFilePath(
-            repoAccessObject,
-            slugifyPath(slideTitle),
-            courseData.blocks[currentBlockIndex].aus[Number(element.id)]
-              .dirPath,
-          );
+          let filepath: string;
+          try {
+            filepath = await handleGetUniqueFilePath(
+              repoAccessObject,
+              slugifyPath(slideTitle),
+              courseData.blocks[currentBlockIndex].aus[Number(element.id)]
+                .dirPath,
+            );
+          } catch (error) {
+            console.error('Failed to find a file name', error);
+            displayToaster({ message: addSlideFailMessage, severity: 'error' });
+            return;
+          }
 
           dispatch(
             addASlide({

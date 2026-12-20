@@ -5,6 +5,8 @@ export type CreateLessonType = {
   blockName: string;
   /** Existing AU names in the target block, used to enforce name uniqueness */
   existingAuNames?: string[];
+  /** Folder names that the lessons of the whole course have now or get in the next save */
+  existingAuFolders?: string[];
 };
 
 export type CreateCloneType = {
