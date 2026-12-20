@@ -41,7 +41,7 @@ import {
   useQuizBankApi,
 } from '@rapid-cmi5/ui';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { featureFlagShouldShowKSATs } from '../../../featureFlags';
 import { toTitleCase } from '../../../shared/forms/formUtils';
 import LrsHeaderWithDetails from '../../../shared/forms/LrsStatementHelper';
@@ -49,6 +49,10 @@ import { KSATsFieldGroup } from '../../ksats/components/KSATsFieldGroup';
 import AddToQuizBankForm from '../../quizBank/components/AddToQuizBankModal';
 import QuizBankSearchForm from '../../quizBank/components/SearchQuizBankModal';
 import { QuizQuestionsFieldGroup } from './QuizQuestionsFieldGroup';
+import {
+  isMissingCorrectOption,
+  NO_CORRECT_OPTION_ERROR,
+} from './quizQuestionRules';
 
 export function requireField<T>(value: T | undefined | null, field: string): T {
   if (value === undefined || value === null) {
@@ -56,6 +60,18 @@ export function requireField<T>(value: T | undefined | null, field: string): T {
   }
   return value;
 }
+
+const MIN_PASSING_SCORE = 0;
+const MAX_PASSING_SCORE = 100;
+const MIN_PASSING_SCORE_ERROR = `There is a minimum value of ${MIN_PASSING_SCORE}`;
+const MAX_PASSING_SCORE_ERROR = `There is a maximum value of ${MAX_PASSING_SCORE}`;
+
+const getPassingScoreRangeError = (score: unknown): string | undefined => {
+  if (typeof score !== 'number') return undefined;
+  if (score < MIN_PASSING_SCORE) return MIN_PASSING_SCORE_ERROR;
+  if (score > MAX_PASSING_SCORE) return MAX_PASSING_SCORE_ERROR;
+  return undefined;
+};
 
 const completionByCriteria: Record<MoveOnCriteriaEnum, QuizCompletionEnum> = {
   [MoveOnCriteriaEnum.Completed]: QuizCompletionEnum.Completed,
@@ -93,6 +109,12 @@ export const QuizForm = ({
   const [isSearchBankOpen, setIsSearchBankOpen] = useState(false);
   const [bankQuestion, setBankQuestion] = useState<QuizQuestion | null>(null);
   const { isQuizBankEnabled } = useQuizBankApi();
+  // This is the score of the last save, or undefined when it had none. It is
+  // saved again while the field holds a score that is out of range.
+  const storedPassingScore = useRef(defaultFormData.passingScore);
+  useEffect(() => {
+    storedPassingScore.current = defaultFormData.passingScore;
+  }, [defaultFormData]);
   /* Lesson Theme */
   const validationSchema = yup.object().shape({
     //cmi5QuizId: read-only field auto populated/updated
@@ -103,8 +125,8 @@ export const QuizForm = ({
       .typeError('Must be an integer')
       .required(REQUIRED_ERROR)
       .integer('Must be an integer')
-      .min(0, 'There is a minimum value of 0')
-      .max(100, 'There is a maximum value of 100'),
+      .min(MIN_PASSING_SCORE, MIN_PASSING_SCORE_ERROR)
+      .max(MAX_PASSING_SCORE, MAX_PASSING_SCORE_ERROR),
     ksats: yup.array().of(
       yup.object().optional().shape({
         element_identifier: REQUIRED_ENTRY,
@@ -113,22 +135,36 @@ export const QuizForm = ({
     questions: yup
       .array()
       .of(
-        yup.object().shape({
-          question: REQUIRED_ENTRY,
-          type: ENUM_GROUP(QuestionResponse, true),
-          typeAttributes: yup.object().shape({
-            correctAnswer: yup.mixed(), // string or number
-            grading: ENUM_GROUP(QuestionGrading, true),
-            options: yup
-              .array()
-              .of(
-                yup.object().shape({
-                  text: REQUIRED_ENTRY,
-                }),
-              )
-              .min(1, SPECIFY_AT_LEAST_ONE_ERROR),
+        yup
+          .object()
+          .shape({
+            question: REQUIRED_ENTRY,
+            type: ENUM_GROUP(QuestionResponse, true),
+            typeAttributes: yup.object().shape({
+              correctAnswer: yup.mixed(), // string or number
+              grading: ENUM_GROUP(QuestionGrading, true),
+              options: yup
+                .array()
+                .of(
+                  yup.object().shape({
+                    text: REQUIRED_ENTRY,
+                  }),
+                )
+                .min(1, SPECIFY_AT_LEAST_ONE_ERROR),
+            }),
+          })
+          .test('has-correct-option', (value, context) => {
+            return isMissingCorrectOption(
+              value?.type,
+              value?.typeAttributes?.grading,
+              value?.typeAttributes?.options,
+            )
+              ? context.createError({
+                  path: `${context.path}.typeAttributes.options`,
+                  message: NO_CORRECT_OPTION_ERROR,
+                })
+              : true;
           }),
-        }),
       )
       .min(1, SPECIFY_AT_LEAST_ONE_ERROR),
   });
@@ -148,6 +184,15 @@ export const QuizForm = ({
       data.completionRequired = completionByCriteria[data.moveOnCriteria];
     }
 
+    // Autosave does not validate, so an out of range score is not saved here.
+    // The stored score is kept as it is, even when it is out of range itself,
+    // because changing it would change which learners pass.
+    if (getPassingScoreRangeError(data?.passingScore)) {
+      data.passingScore = storedPassingScore.current;
+    } else {
+      storedPassingScore.current = data?.passingScore;
+    }
+
     if (onSave) {
       onSave(RC5ActivityTypeEnum.quiz, data);
     }
@@ -165,6 +210,11 @@ export const QuizForm = ({
   ): JSX.Element => {
     const { control, getValues, setValue } = formMethods;
     const { errors } = formState;
+    // An autosave clears the form errors, so the range is checked again here to
+    // keep the author informed that the score in the field is not saved.
+    const passingScoreError =
+      errors?.passingScore?.message ??
+      getPassingScoreRangeError(getValues('passingScore'));
 
     /**
      * Renumbers the question ids based on reordering
@@ -226,8 +276,8 @@ export const QuizForm = ({
           <FormControlIntegerField
             {...formMethods}
             control={control}
-            error={Boolean(errors?.passingScore)}
-            helperText={errors?.passingScore?.message}
+            error={Boolean(passingScoreError)}
+            helperText={passingScoreError}
             name={'passingScore'}
             label="Passing %"
             readOnly={crudType === FormCrudType.view}
@@ -301,7 +351,12 @@ export const QuizForm = ({
               return (
                 <QuizQuestionsFieldGroup
                   crudType={crudType}
-                  formProps={props}
+                  formProps={{
+                    ...props,
+                    // The list looks for its errors under the array name, so
+                    // the errors of each question are passed on here.
+                    indexedErrors: errors?.questions?.[props.rowIndex ?? 0],
+                  }}
                   activityType={activityType}
                   onAddToBank={
                     isQuizBankEnabled ? (q) => setBankQuestion(q) : undefined

@@ -14,6 +14,8 @@ import {
   debugLogError,
   ButtonMinorUi,
   getDefaultContentWidth,
+  jsonFormatSpaces,
+  useTimeStampUUID,
 } from '@rapid-cmi5/ui';
 import { scenario, teamScenario } from '../../../../redux/courseBuilderReducer';
 
@@ -21,6 +23,14 @@ import { scenario, teamScenario } from '../../../../redux/courseBuilderReducer';
  * Icons
  */
 import AddIcon from '@mui/icons-material/Add';
+
+/** Activities whose progress is stored under cmi5QuizId, with their id prefix */
+const activityIdPrefixes: Partial<Record<RC5ActivityTypeEnum, string>> = {
+  [RC5ActivityTypeEnum.quiz]: 'quiz',
+  [RC5ActivityTypeEnum.ctf]: 'ctf',
+  [RC5ActivityTypeEnum.codeRunner]: 'code-runner',
+};
+
 /**
  *
  * A toolbar dropdown button that allows the user to insert activities.
@@ -33,14 +43,26 @@ export const InsertActivities = () => {
   const scenarioSel = useSelector(scenario);
   const teamScenarioSel = useSelector(teamScenario);
   const theme = useTheme();
+  const { generateId } = useTimeStampUUID();
 
   const handleSelect = (activityLabel: RC5ActivityTypeEnum) => {
-    const jsonStr = getDefaultData(activityLabel);
+    let jsonStr = getDefaultData(activityLabel);
 
     if (!jsonStr) {
       debugLogError('No JSON found for activity ' + activityLabel);
       return;
     }
+
+    // Activities on one slide must not share an id, or they share progress.
+    const idPrefix = activityIdPrefixes[activityLabel];
+    if (idPrefix) {
+      jsonStr = JSON.stringify(
+        { ...JSON.parse(jsonStr), cmi5QuizId: `${idPrefix}-${generateId()}` },
+        null,
+        jsonFormatSpaces,
+      );
+    }
+
     const data = {
       type: 'code' as const,
       lang: 'json',
