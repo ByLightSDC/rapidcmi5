@@ -62,7 +62,7 @@ describe('exporting a package from the desktop app', () => {
   it('creates no mappings when the save dialog is cancelled', async () => {
     cmi5Build.mockResolvedValue({ success: false, canceled: true });
 
-    await expect(exportCourse()).resolves.toBeUndefined();
+    await expect(exportCourse()).resolves.toBe('canceled');
 
     expect(cmi5Build).toHaveBeenCalledTimes(1);
     expect(mockProcessAu).not.toHaveBeenCalled();
@@ -79,6 +79,14 @@ describe('exporting a package from the desktop app', () => {
     expect(mockProcessAu).not.toHaveBeenCalled();
   });
 
+  it('reports a package that could not be written and creates no mappings', async () => {
+    cmi5Build.mockRejectedValue(new Error('The disk is full'));
+
+    await expect(exportCourse()).rejects.toThrow('The disk is full');
+
+    expect(mockProcessAu).not.toHaveBeenCalled();
+  });
+
   it('creates one mapping per unit after the package is saved', async () => {
     cmi5Build.mockResolvedValue({
       success: true,
@@ -86,7 +94,7 @@ describe('exporting a package from the desktop app', () => {
       filePath: '/downloads/package.zip',
     });
 
-    await exportCourse();
+    await expect(exportCourse()).resolves.toBe('completed');
 
     expect(cmi5Build).toHaveBeenCalledTimes(1);
     expect(mockProcessAu).toHaveBeenCalledTimes(1);

@@ -4,7 +4,10 @@ import axios from 'axios';
 import { useSelector } from 'react-redux';
 import { config, useRangeApi } from '@rapid-cmi5/ui';
 import { debugLog } from '@rapid-cmi5/ui';
-import { DownloadCmi5Type } from '../../CourseBuilderApiTypes';
+import {
+  DownloadCmi5Outcome,
+  DownloadCmi5Type,
+} from '../../CourseBuilderApiTypes';
 import {
   RepoAccessObject,
   RepoState,
@@ -31,7 +34,9 @@ export const usePublishActions = (
   const currentCourse = fileState.selectedCourse;
   const { isRangeEnabled, processAu } = useRangeApi();
 
-  const handleDownloadCmi5Zip = async (req: DownloadCmi5Type) => {
+  const handleDownloadCmi5Zip = async (
+    req: DownloadCmi5Type,
+  ): Promise<DownloadCmi5Outcome> => {
     const r = getRepoAccess(repoAccessObject);
     if (!currentBranch || !currentCourse) {
       throw Error(
@@ -59,7 +64,7 @@ export const usePublishActions = (
           req.zipName,
         );
         // RangeOS mappings are only created for a package that was saved.
-        if (buildResult.canceled) return;
+        if (buildResult.canceled) return 'canceled';
         if (!buildResult.success) {
           throw new Error('The package could not be built');
         }
@@ -112,7 +117,7 @@ export const usePublishActions = (
       throw Error(err);
     }
 
-    return;
+    return 'completed';
   };
 
   const resolvePCTEProjects = useCallback(async (): Promise<any[]> => {
