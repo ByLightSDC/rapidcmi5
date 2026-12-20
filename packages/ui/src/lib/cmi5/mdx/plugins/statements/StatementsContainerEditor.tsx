@@ -83,15 +83,12 @@ export const StatementsContainerEditor: React.FC<
   const [carouselIndex, setCarouselIndex] = useState<number>(0);
 
   /** Avatar */
-  const currentAvatar = useMemo(() => {
-    if (
-      mdastNode.children.length > 0 &&
-      mdastNode.children[0].name === 'statement'
-    ) {
-      return mdastNode.children[0].attributes.avatar;
-    }
-    return undefined;
-  }, [mdastNode.children[0].attributes.avatar]);
+  const firstChild = mdastNode.children[0];
+  const firstAvatar = firstChild?.attributes?.avatar;
+  const currentAvatar = useMemo(
+    () => (firstChild?.name === 'statement' ? firstAvatar : undefined),
+    [firstChild?.name, firstAvatar],
+  );
 
   /**
    * Reverts changes and closes modal

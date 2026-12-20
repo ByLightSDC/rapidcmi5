@@ -12,12 +12,12 @@ import {
 } from '@mdxeditor/editor';
 import { LexicalEditor } from 'lexical';
 import { ContainerDirective, Directives } from 'mdast-util-directive';
-import type { Paragraph } from 'mdast';
 
 import {
   Accordion,
   AccordionDetails,
   AccordionSummary,
+  Alert,
   Box,
   IconButton,
   Popover,
@@ -38,7 +38,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { toMarkdown } from 'mdast-util-to-markdown';
+import { useInlineMarkdown } from '../plugins/shared/inlineToMarkdown';
 
 import {
   getAdmonitionColor,
@@ -55,7 +55,6 @@ import { AdmonitionTypeEnum } from '@rapid-cmi5/cmi5-build-common';
 import { SelectorMainUi } from '../../../inputs/selectors/selectors';
 import { debugLogError } from '../../../utility/logger';
 import { editorInPlayback$ } from '../state/vars';
-import { convertMarkdownToMdast } from '../util/conversion';
 import { useCoursePresentation } from '../contexts/PresentationContext';
 import {
   resolveLessonThemeCSS,
@@ -123,7 +122,6 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
   const [isPlaceholderAllowed, setIsPlaceholderAllowed] = useState(false); //editor focused
 
   const [isOpen, setIsOpen] = useState(true);
-  const [title, setTitle] = useState('');
   const [adHexColor, setAdHexColor] = useState<string>('');
   const [adSeverityHexColor, setAdSeverityHexColor] = useState<string>('');
   const [adSeverityHexBorderColor, setAdSeverityHexBorderColor] =
@@ -229,6 +227,9 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
     }
     return 'Title Goes Here';
   };
+  const savedTitle = getTitle(mdastNode.attributes);
+  const [title, setTitle] = useState<string>(savedTitle);
+  const titleField = useInlineMarkdown(savedTitle, syntaxExtensions);
 
   /**
    * update mdast node attributes when local state changes
@@ -439,39 +440,29 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
                 '--basePageBg': 'transparent',
               }}
             >
-              <NestedLexicalEditor<Paragraph>
-                getContent={(node) => {
-                  const theNode = convertMarkdownToMdast(
-                    getTitle(mdastNode.attributes),
-                    syntaxExtensions,
-                  );
-                  return theNode.children;
-                }}
-                getUpdatedMdastNode={(
-                  mdastParagraphNode,
-                  paragraphChildren: any,
-                ) => {
-                  if (paragraphChildren.length > 0) {
-                    const titleStr = toMarkdown(paragraphChildren[0]);
-                    if (titleStr === title) {
-                      return mdastParagraphNode;
-                    }
-
-                    setTitle(titleStr);
-
-                    return {
-                      ...mdastParagraphNode,
-                      attributes: {
-                        collapse: attCollapse,
-                        title: titleStr,
-                      },
-                    };
+              <NestedLexicalEditor<ContainerDirective>
+                getContent={titleField.getContent}
+                getUpdatedMdastNode={(node, paragraphChildren) => {
+                  const titleStr = titleField.serialize(paragraphChildren);
+                  if (titleStr === undefined || titleStr === title) {
+                    return node;
                   }
 
-                  return mdastParagraphNode;
+                  setTitle(titleStr);
+
+                  return {
+                    ...node,
+                    attributes: {
+                      ...node.attributes,
+                      title: titleStr,
+                    },
+                  };
                 }}
                 contentEditableProps={{ 'aria-label': 'Admonition Title' }}
               />
+              {titleField.error && (
+                <Alert severity="error">{titleField.error}</Alert>
+              )}
             </div>
           </AccordionSummary>
 
