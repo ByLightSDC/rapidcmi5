@@ -1,5 +1,4 @@
 import React, {
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -112,86 +111,71 @@ export function AnimationItem({ animation }: Props) {
     };
   }, [isSelected, isExpanded, selectedId, animation.id]);
 
-  const handleEntranceChange = useCallback(
-    (value: string) => {
-      console.log('🎬 Entrance effect change:', value);
+  const handleEntranceChange = (value: string) => {
+    console.log('🎬 Entrance effect change:', value);
+    updateAnim({
+      id: animation.id,
+      updates: { entranceEffect: value as EntranceEffect },
+    });
+  };
+
+  const handleExitChange = (value: string) => {
+    updateAnim({
+      id: animation.id,
+      updates: { exitEffect: value as ExitEffect },
+    });
+  };
+
+  const handleTriggerChange = (value: string) => {
+    updateAnim({
+      id: animation.id,
+      updates: { trigger: value as AnimationTrigger },
+    });
+  };
+
+  const handleDurationChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    console.log('⏱️ Duration change event:', event.target.value);
+    const value = parseFloat(event.target.value);
+    if (!isNaN(value) && value >= 0.1 && value <= 10) {
+      console.log('⏱️ Updating duration to:', value);
       updateAnim({
         id: animation.id,
-        updates: { entranceEffect: value as EntranceEffect },
+        updates: { duration: value },
       });
-    },
-    [updateAnim, animation.id],
-  );
+    }
+  };
 
-  const handleExitChange = useCallback(
-    (value: string) => {
+  const handleDelayChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const value = parseFloat(event.target.value);
+    if (!isNaN(value) && value >= 0 && value <= 10) {
       updateAnim({
         id: animation.id,
-        updates: { exitEffect: value as ExitEffect },
+        updates: { delay: value },
       });
-    },
-    [updateAnim, animation.id],
-  );
+    }
+  };
 
-  const handleTriggerChange = useCallback(
-    (value: string) => {
-      updateAnim({
-        id: animation.id,
-        updates: { trigger: value as AnimationTrigger },
-      });
-    },
-    [updateAnim, animation.id],
-  );
-
-  const handleDurationChange = useCallback(
-    (event: React.ChangeEvent<HTMLInputElement>) => {
-      console.log('⏱️ Duration change event:', event.target.value);
-      const value = parseFloat(event.target.value);
-      if (!isNaN(value) && value >= 0.1 && value <= 10) {
-        console.log('⏱️ Updating duration to:', value);
-        updateAnim({
-          id: animation.id,
-          updates: { duration: value },
-        });
-      }
-    },
-    [updateAnim, animation.id],
-  );
-
-  const handleDelayChange = useCallback(
-    (event: React.ChangeEvent<HTMLInputElement>) => {
-      const value = parseFloat(event.target.value);
-      if (!isNaN(value) && value >= 0 && value <= 10) {
-        updateAnim({
-          id: animation.id,
-          updates: { delay: value },
-        });
-      }
-    },
-    [updateAnim, animation.id],
-  );
-
-  const handleToggleExpand = useCallback(() => {
+  const handleToggleExpand = () => {
     setIsExpanded((prev) => !prev);
     // Select this animation when expanding
     if (!isSelected) {
       selectAnimation(animation.id);
     }
-  }, [isSelected, selectAnimation, animation.id]);
+  };
 
   // Prevent Lexical key handlers (tab/enter) from firing when typing in fields
-  const handleFieldKeyDown = useCallback((event: React.KeyboardEvent) => {
+  const handleFieldKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === 'Tab' || event.key === 'Enter') {
       event.stopPropagation();
     }
-  }, []);
+  };
 
   // Catch-all for any child control inside the expanded panel
-  const handleControlsKeyDown = useCallback((event: React.KeyboardEvent) => {
+  const handleControlsKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === 'Tab' || event.key === 'Enter') {
       event.stopPropagation();
     }
-  }, []);
+  };
 
   // Keep select menus above the high-zindex drawer paper so they stay clickable
   const selectMenuProps = useMemo(

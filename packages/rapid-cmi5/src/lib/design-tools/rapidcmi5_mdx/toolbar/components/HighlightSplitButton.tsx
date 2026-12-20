@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { activeEditor$, Cell } from '@mdxeditor/editor';
 import { useCellValue, usePublisher } from '@mdxeditor/gurx';
 import { $getSelection, $isRangeSelection } from 'lexical';
@@ -31,52 +31,46 @@ export function HighlightSplitButton() {
   const disabled = !editor;
 
   // highlight a selection of text by setting the text's background color
-  const applyHighlight = useCallback(
-    (color: string | null) => {
-      if (!editor) return;
-      editor.update(() => {
-        const selection = $getSelection();
-        if (!$isRangeSelection(selection)) return;
-        const prop = 'background-color';
-        if (color) {
-          const current = $getSelectionStyleValueForProperty(
-            selection,
-            prop,
-            '',
-          );
-          const same = (current || '').toLowerCase() === color.toLowerCase();
-          $patchStyleText(selection, { [prop]: same ? null : color } as any);
-        } else {
-          $patchStyleText(selection, { [prop]: null } as any);
-        }
-      });
-    },
-    [editor],
-  );
+  const applyHighlight = (color: string | null) => {
+    if (!editor) return;
+    editor.update(() => {
+      const selection = $getSelection();
+      if (!$isRangeSelection(selection)) return;
+      const prop = 'background-color';
+      if (color) {
+        const current = $getSelectionStyleValueForProperty(
+          selection,
+          prop,
+          '',
+        );
+        const same = (current || '').toLowerCase() === color.toLowerCase();
+        $patchStyleText(selection, { [prop]: same ? null : color });
+      } else {
+        $patchStyleText(selection, { [prop]: null });
+      }
+    });
+  };
 
-  const handleMainClick = useCallback(() => {
+  const handleMainClick = () => {
     applyHighlight(lastColor);
-  }, [applyHighlight, lastColor]);
+  };
 
-  const openPicker = useCallback((e: React.MouseEvent<HTMLElement>) => {
+  const openPicker = (e: React.MouseEvent<HTMLElement>) => {
     setAnchorEl(e.currentTarget);
-  }, []);
+  };
 
-  const closePicker = useCallback(() => setAnchorEl(null), []);
+  const closePicker = () => setAnchorEl(null);
 
-  const onPickColor = useCallback(
-    (c: string) => {
-      publishLastColor(c);
-      setShowDefaultIcon(false);
-      applyHighlight(c);
-    },
-    [publishLastColor, applyHighlight],
-  );
+  const onPickColor = (c: string) => {
+    publishLastColor(c);
+    setShowDefaultIcon(false);
+    applyHighlight(c);
+  };
 
-  const onClear = useCallback(() => {
+  const onClear = () => {
     setShowDefaultIcon(true);
     applyHighlight(null);
-  }, [applyHighlight]);
+  };
 
   return (
     <>

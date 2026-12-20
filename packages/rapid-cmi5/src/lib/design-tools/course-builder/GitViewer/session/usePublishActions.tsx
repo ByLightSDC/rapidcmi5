@@ -19,11 +19,15 @@ import {
   generateCourseJson,
 } from '@rapid-cmi5/cmi5-build-common';
 
+export interface PcteProject {
+  name: string;
+}
+
 export const usePublishActions = (
   fsInstance: GitFS,
   repoAccessObject: RepoAccessObject | null,
   token?: string,
-  downloadCmi5Zip?: () => Promise<any>,
+  downloadCmi5Zip?: () => Promise<Pick<Response, 'blob'>>,
 ) => {
   const { currentBranch, fileState }: RepoState = useSelector(
     (state: RootState) => state.repoManager,
@@ -73,7 +77,7 @@ export const usePublishActions = (
         if (!courseData) {
           throw new Error('Course data was null');
         }
-        const failedAus: Array<{ au: CourseAU; blockId: string; error: any }> =
+        const failedAus: Array<{ au: CourseAU; blockId: string; error: unknown }> =
           [];
         for (const block of courseData.blocks) {
           const blockId = generateBlockId({
@@ -102,17 +106,17 @@ export const usePublishActions = (
           );
         }
       }
-    } catch (err: any) {
+    } catch (err) {
       debugLog('Failed downloading cmi5 zip', currentCourse.basePath);
-      throw Error(err);
+      throw Error(String(err));
     }
 
     return;
   };
 
-  const resolvePCTEProjects = useCallback(async (): Promise<any[]> => {
+  const resolvePCTEProjects = useCallback(async (): Promise<PcteProject[]> => {
     try {
-      const response = await axios.get(
+      const response = await axios.get<PcteProject[]>(
         `${config.DEVOPS_API_URL}/v1/cmi5/courses`,
         {
           headers: { Authorization: `Bearer ${token}` },
@@ -125,7 +129,7 @@ export const usePublishActions = (
     }
   }, [token]);
 
-  const generatePCTEZip = useCallback(async (repo: string) => {
+  const generatePCTEZip = async (repo: string) => {
     const r = getRepoAccess(repoAccessObject);
 
     if (!repo) {
@@ -140,39 +144,36 @@ export const usePublishActions = (
     }
 
     return zip;
-  }, [fsInstance, repoAccessObject]);
+  };
 
-  const publishToPCTE = useCallback(
-    async (repoSrc: string, repoDest: string) => {
-      const zip = await generatePCTEZip(repoSrc);
-      if (!zip) return;
+  const publishToPCTE = async (repoSrc: string, repoDest: string) => {
+    const zip = await generatePCTEZip(repoSrc);
+    if (!zip) return;
 
-      const zipBlob = await zip.generateAsync({ type: 'blob' });
-      if (zipBlob.size === 0) {
-        console.error('Generated ZIP blob is empty');
-        return;
-      }
+    const zipBlob = await zip.generateAsync({ type: 'blob' });
+    if (zipBlob.size === 0) {
+      console.error('Generated ZIP blob is empty');
+      return;
+    }
 
-      const formData = new FormData();
-      formData.append(
-        'file',
-        new File([zipBlob], `${repoSrc}.zip`, { type: 'application/zip' }),
-      );
-      formData.append('project', repoDest);
+    const formData = new FormData();
+    formData.append(
+      'file',
+      new File([zipBlob], `${repoSrc}.zip`, { type: 'application/zip' }),
+    );
+    formData.append('project', repoDest);
 
-      try {
-        await axios.post(`${config.DEVOPS_API_URL}/v1/cmi5/courses`, formData, {
-          headers: {
-            'Content-Type': 'multipart/form-data',
-            Authorization: `Bearer ${token}`,
-          },
-        });
-      } catch (error) {
-        console.error('Upload failed:', error);
-      }
-    },
-    [generatePCTEZip, token],
-  );
+    try {
+      await axios.post(`${config.DEVOPS_API_URL}/v1/cmi5/courses`, formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+          Authorization: `Bearer ${token}`,
+        },
+      });
+    } catch (error) {
+      console.error('Upload failed:', error);
+    }
+  };
 
   return {
     resolvePCTEProjects,

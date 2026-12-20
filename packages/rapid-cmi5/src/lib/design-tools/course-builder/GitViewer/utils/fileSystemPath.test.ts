@@ -24,7 +24,7 @@ describe('useCourseLoader utility functions', () => {
     try {
       await instance.deleteRepo(r);
       console.log('Removing the old repo');
-    } catch (error: any) {
+    } catch (error) {
       console.log(error);
     }
   });

@@ -18,7 +18,7 @@ import { ContainerDirective } from 'mdast-util-directive';
  * Icons
  */
 import AddIcon from '@mui/icons-material/Add';
-import { useTheme } from '@emotion/react';
+import { useTheme } from '@mui/material';
 import {
   convertMarkdownToMdast,
   ButtonMinorUi,
@@ -27,7 +27,7 @@ import {
   QuotePreset,
 } from '@rapid-cmi5/ui';
 import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 
 import quoteAuthorPlaceholder from './assets/quoteAuthorPlaceholder.png';
 import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
@@ -43,7 +43,7 @@ const PLACEHOLDER_AVATAR_FILENAME = 'quoteAuthorPlaceholder.png';
 export const InsertQuotes = ({ isDrawer }: { isDrawer?: boolean }) => {
   const editor = useCellValue(rootEditor$) as LexicalEditor | null;
   const [syntaxExtensions] = useCellValues(syntaxExtensions$);
-  const theme: any = useTheme();
+  const theme = useTheme();
   const selectionHelper = useSelectionHelper();
   const [isConfiguring, setIsConfiguring] = useState(false);
   const { getAsset, uploadAsset } = useLessonAssets();
@@ -52,50 +52,47 @@ export const InsertQuotes = ({ isDrawer }: { isDrawer?: boolean }) => {
    * Inserts default Quotes at the current selection
    * If it is NOT empty, nothing is inserted
    */
-  const insertAtSelection = useCallback(
-    (preset: string, avatar?: string) => {
-      if (!editor) return;
+  const insertAtSelection = (preset: string, avatar?: string) => {
+    if (!editor) return;
 
-      // Re-focus the editor so Lexical restores its last known selection,
-      // then run the insert inside that callback.
-      editor.focus(() => {
-        editor.update(() => {
-          let selection = $getSelection();
-          if (!$isRangeSelection(selection) || !selection.isCollapsed()) return;
-          selection = selectionHelper.getInsertSelection(selection);
+    // Re-focus the editor so Lexical restores its last known selection,
+    // then run the insert inside that callback.
+    editor.focus(() => {
+      editor.update(() => {
+        let selection = $getSelection();
+        if (!$isRangeSelection(selection) || !selection.isCollapsed()) return;
+        selection = selectionHelper.getInsertSelection(selection);
 
-          // create child quotes content
-          const theChildMDast = convertMarkdownToMdast(
-            DEFAULT_QUOTES,
-            syntaxExtensions,
-          );
-          // set avatar based on current settings
-          let quoteContent = theChildMDast.children[0] as ContainerDirective;
-          if (avatar) {
-            quoteContent = {
-              ...quoteContent,
-              attributes: { ...quoteContent.attributes, avatar },
-            };
-          }
-
-          // create quotes node
-          const mdastQuotes: ContainerDirective = {
-            type: 'containerDirective',
-            name: 'quotes',
-            attributes: {
-              preset,
-              style: 'margin: 4px;',
-            },
-            children: [quoteContent],
+        // create child quotes content
+        const theChildMDast = convertMarkdownToMdast(
+          DEFAULT_QUOTES,
+          syntaxExtensions,
+        );
+        // set avatar based on current settings
+        let quoteContent = theChildMDast.children[0] as ContainerDirective;
+        if (avatar) {
+          quoteContent = {
+            ...quoteContent,
+            attributes: { ...quoteContent.attributes, avatar },
           };
+        }
 
-          const quotesNode = $createDirectiveNode(mdastQuotes) as DirectiveNode;
-          selection.insertNodes([quotesNode]);
-        });
+        // create quotes node
+        const mdastQuotes: ContainerDirective = {
+          type: 'containerDirective',
+          name: 'quotes',
+          attributes: {
+            preset,
+            style: 'margin: 4px;',
+          },
+          children: [quoteContent],
+        };
+
+        const quotesNode = $createDirectiveNode(mdastQuotes) as DirectiveNode;
+        selection.insertNodes([quotesNode]);
       });
-    },
-    [editor, selectionHelper, syntaxExtensions],
-  );
+    });
+  };
 
   const handleCancel = () => {
     setIsConfiguring(false);
@@ -104,24 +101,21 @@ export const InsertQuotes = ({ isDrawer }: { isDrawer?: boolean }) => {
   /**
    * Saves changes by inserting new node and removing original.
    */
-  const handleSelect = useCallback(
-    async (preset: QuotePreset, avatar: string) => {
-      let finalAvatar =
-        avatar || (await getAsset('image', PLACEHOLDER_AVATAR_FILENAME));
-      // ensure the defualt avatar is uploaded if no avatar was supplied
-      if (!finalAvatar) {
-        const res = await fetch(quoteAuthorPlaceholder);
-        finalAvatar = await uploadAsset(
-          'image',
-          PLACEHOLDER_AVATAR_FILENAME,
-          new Uint8Array(await res.arrayBuffer()),
-        );
-      }
-      insertAtSelection(preset.id, finalAvatar);
-      setIsConfiguring(false);
-    },
-    [insertAtSelection, getAsset, uploadAsset],
-  );
+  const handleSelect = async (preset: QuotePreset, avatar: string) => {
+    let finalAvatar =
+      avatar || (await getAsset('image', PLACEHOLDER_AVATAR_FILENAME));
+    // ensure the defualt avatar is uploaded if no avatar was supplied
+    if (!finalAvatar) {
+      const res = await fetch(quoteAuthorPlaceholder);
+      finalAvatar = await uploadAsset(
+        'image',
+        PLACEHOLDER_AVATAR_FILENAME,
+        new Uint8Array(await res.arrayBuffer()),
+      );
+    }
+    insertAtSelection(preset.id, finalAvatar);
+    setIsConfiguring(false);
+  };
 
   /**
    * Set flag for configuring layout

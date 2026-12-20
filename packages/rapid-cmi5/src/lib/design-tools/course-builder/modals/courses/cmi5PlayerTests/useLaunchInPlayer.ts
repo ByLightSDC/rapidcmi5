@@ -29,7 +29,7 @@ export interface LaunchInPlayerOptions {
   rebuildPlayerZip: boolean;
   repoAccessObject: RepoAccessObject | null;
   currentCourse: Course | null | undefined;
-  downloadCmi5Player?: () => Promise<unknown>;
+  downloadCmi5Player?: () => Promise<Pick<Response, 'blob'>>;
   useRealLaunchLink: boolean;
   lmsApiBase: string;
   lmsCourseId: string;
@@ -176,8 +176,8 @@ export function useLaunchInPlayer() {
 
       window.open(playerUrl, '_blank');
       onSuccess();
-    } catch (err: any) {
-      setError(err?.message ?? String(err));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
       setIsLoading(false);
       setStatusMsg(null);

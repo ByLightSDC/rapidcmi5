@@ -291,7 +291,7 @@ describe('GitOperations', () => {
         { name: 'file1.txt', content: 'Content 1', status: 'added' },
         { name: 'file2.txt', content: 'Content 2', status: 'added' },
         { name: 'file3.txt', content: 'Content 3', status: 'added' },
-      ];
+      ] as const;
 
       for (const file of files) {
         await createTestFile(ctx, file.name, file.content);
@@ -299,7 +299,7 @@ describe('GitOperations', () => {
 
       const modifiedFiles = files.map((f) => ({
         name: f.name,
-        status: f.status as any,
+        status: f.status,
       }));
 
       await ctx.gitOps.gitAddAllModified(ctx.r, modifiedFiles);
@@ -321,7 +321,7 @@ describe('GitOperations', () => {
 
       const modifiedFiles = files.map((name) => ({
         name,
-        status: 'added' as any,
+        status: 'added' as const,
       }));
 
       await ctx.gitOps.gitRemoveAllModified(ctx.r, modifiedFiles);
@@ -550,7 +550,7 @@ describe('GitOperations', () => {
       await ctx.gitOps.gitStash(ctx.r);
 
       const stashStatus = await ctx.gitOps.getStashStatus(ctx.r);
-      expect(stashStatus.find((f) => f.name === 'test.txt')).toBeDefined();
+      expect(stashStatus).toContainEqual({ name: 'test.txt', status: 'added' });
     });
 
     it('should handle multiple stashes', async () => {

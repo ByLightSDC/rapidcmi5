@@ -36,7 +36,7 @@ export function ImportRepoZipForm({
   handleModalAction: (
     modalId: string,
     buttonAction: number,
-    data?: any,
+    data?: ImportRepoZipType,
   ) => void;
 }) {
   const validationSchema = yup.object().shape({
@@ -59,7 +59,7 @@ export function ImportRepoZipForm({
     handleCloseModal();
   };
 
-  const onResponse = (isSuccess: boolean, data: any, message: string) => {
+  const onResponse = (isSuccess: boolean, data: ImportRepoZipType) => {
     if (isSuccess) {
       handleModalAction(modalObj.type, 1, data);
     }

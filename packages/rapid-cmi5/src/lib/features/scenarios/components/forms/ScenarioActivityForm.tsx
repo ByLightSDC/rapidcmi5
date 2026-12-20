@@ -103,7 +103,7 @@ export const ScenarioActivityForm = ({
   innerSx?: SxProps;
   outerSx?: SxProps;
   outerStyle?: OuterStyle;
-  onSave: (activity: RC5ActivityTypeEnum, data: any) => void;
+  onSave: (activity: RC5ActivityTypeEnum, data: ScenarioContent) => void;
 }) => {
   const isReadOnly = crudType === FormCrudType.view;
 
@@ -127,7 +127,7 @@ export const ScenarioActivityForm = ({
     }),
   });
 
-  const onSaveAction = (data: any) => {
+  const onSaveAction = (data: typeof formData) => {
     const { scenarioType, ...content } = data;
     if (!scenarioType) return;
 
@@ -141,10 +141,7 @@ export const ScenarioActivityForm = ({
         delete content.defaultClassId;
       }
     }
-    onSave(
-      getActivityForDeploymentType(scenarioType),
-      content as ScenarioContent,
-    );
+    onSave(getActivityForDeploymentType(scenarioType), content);
   };
 
   /**

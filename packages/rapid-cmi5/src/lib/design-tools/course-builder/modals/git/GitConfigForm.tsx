@@ -35,7 +35,7 @@ export function GitConfigForm({
   handleModalAction: (
     modalId: string,
     buttonAction: number,
-    data?: any,
+    data?: GitConfigType,
   ) => void;
 }) {
   const { handleGitSetConfig } = useContext(GitContext);
@@ -55,7 +55,7 @@ export function GitConfigForm({
     handleCloseModal();
   };
 
-  const onResponse = (isSuccess: boolean, data: any, message: string) => {
+  const onResponse = (isSuccess: boolean, data: GitConfigType) => {
     if (isSuccess) {
       handleModalAction(modalObj.type, 1, data);
     }

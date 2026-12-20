@@ -1,5 +1,6 @@
 // hooks/useCourseLoader.ts
 import { useCallback } from 'react';
+import { gitErrorMessage } from '../utils/gitErrors';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   setCourseList,
@@ -76,36 +77,20 @@ export const useCourseOperations = (
     [fsInstance],
   );
 
-  const findCourse = useCallback(
-    async (r: RepoAccessObject, coursePath: string) => {
-      const courses = await findAllCourses({ r, fsInstance });
-      dispatch(setCourseList(courses));
-
-      if (!courses || courses.length === 0) return null;
-
-      const course = courses.find((c) => c.basePath === coursePath);
-      if (!course) return null;
-
-      const courseData = await getCourseData(r, course.basePath);
-
-      if (!courseData) return null;
-
-      return { course, courseData };
-    },
-    [dispatch, fsInstance, getCourseData],
-  );
-
   const loadCourse = useCallback(
     async (coursePath: string, r: RepoAccessObject) => {
       try {
-        const result = await findCourse(r, coursePath);
+        const courses = await findAllCourses({ r, fsInstance });
+        dispatch(setCourseList(courses));
+        const course = courses?.find((c) => c.basePath === coursePath);
+        const courseData = course
+          ? await getCourseData(r, course.basePath)
+          : null;
 
-        if (!result) {
+        if (!course || !courseData) {
           debugLogError('Course not found or could not fetch course data');
           return;
         }
-
-        const { course, courseData } = result;
 
         dispatch(
           selectCourse({
@@ -122,11 +107,11 @@ export const useCourseOperations = (
           dispatch(setIsLessonMounted(false));
           dispatch(updateDirtyDisplay({ counter: 0 }));
         }
-      } catch (error: any) {
-        throw Error(error);
+      } catch (error) {
+        throw Error(String(error));
       }
     },
-    [dispatch, findCourse],
+    [dispatch, fsInstance, getCourseData],
   );
 
   const renameCourse = async (
@@ -162,18 +147,15 @@ export const useCourseOperations = (
     dispatch(renameCurrentCourse(newCourseName));
   };
 
-  const handleAutoSelectCourse = useCallback(
-    async (r: RepoAccessObject) => {
-      const firstCourse = await getFirstCoursePath(r);
-      if (!firstCourse) {
-        return;
-      }
+  const handleAutoSelectCourse = async (r: RepoAccessObject) => {
+    const firstCourse = await getFirstCoursePath(r);
+    if (!firstCourse) {
+      return;
+    }
 
-      await loadCourse(firstCourse.basePath, r);
-      // dispatch(recalculateFileTree(r));
-    },
-    [getFirstCoursePath, loadCourse],
-  );
+    await loadCourse(firstCourse.basePath, r);
+    // dispatch(recalculateFileTree(r));
+  };
 
   /**
    * Saves course
@@ -267,13 +249,8 @@ export const useCourseOperations = (
         await handleAutoSelectCourse(r);
       }
       dispatch(updateDirtyDisplay({ reason: 'delete course' }));
-    } catch (error: any) {
-      let errorMessage = deleteCourseFailMessage;
-      if (error.data?.response) {
-        errorMessage = error?.data?.response;
-      } else if (error?.message) {
-        errorMessage = error?.message;
-      }
+    } catch (error) {
+      const errorMessage = gitErrorMessage(error, deleteCourseFailMessage);
       throw Error(errorMessage + `@${r.repoName}`);
     }
   };
@@ -306,7 +283,7 @@ export const useCourseOperations = (
       // update our current course data in visual designer
       dispatch(updateCourseData(courseData));
       return changedFiles;
-    } catch (err: any) {
+    } catch (err) {
       debugLogError(
         `Could not compute from course object to directory structure, ${err}`,
       );

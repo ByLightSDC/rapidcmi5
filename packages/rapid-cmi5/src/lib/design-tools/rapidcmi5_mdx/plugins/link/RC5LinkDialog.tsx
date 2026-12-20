@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   activeEditor$,
   currentSelection$,
@@ -76,18 +76,18 @@ export const RC5LinkDialog: React.FC = () => {
   const urlIsExternal =
     linkDialogState?.type === 'preview' && theURL.startsWith('http');
 
-  const onEditLink = useCallback(() => {
+  const onEditLink = () => {
     activeEditor?.update(() => {
       $setSelection(null);
       switchFromPreviewToLinkEdit();
     });
-  }, [activeEditor, switchFromPreviewToLinkEdit]);
+  };
 
-  const onRemoveLink = useCallback(() => {
+  const onRemoveLink = () => {
     activeEditor?.update(() => {
       removeLink();
     });
-  }, [activeEditor, removeLink]);
+  };
 
   /**
    * Open link in playback mode
@@ -109,7 +109,7 @@ export const RC5LinkDialog: React.FC = () => {
    * Handle click outside of popper
    * ignore if preview was triggered recently
    */
-  const onClickOutside = useCallback(() => {
+  const onClickOutside = () => {
     const elapsed = Date.now() - secondsSincePreviewTrigger.current;
     if (linkDialogState?.type === 'preview') {
       if (elapsed > 1200) {
@@ -119,8 +119,7 @@ export const RC5LinkDialog: React.FC = () => {
         });
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [theURL]);
+  };
 
   const onMouseDownWindow = (evt: MouseEvent) => {
     mouseDownRef.current = evt.clientX;

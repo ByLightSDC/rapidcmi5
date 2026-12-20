@@ -35,6 +35,9 @@ import type { BlockContent, PhrasingContent } from 'mdast';
 import type { Options as ToMarkdownOptions } from 'mdast-util-to-markdown';
 import { convertMarkdownToMdast, debugLog, defaultToMarkdownExtensions, exportMarkdownFromLexical, placeCaretInsideDirective } from '@rapid-cmi5/ui';
 
+type ExportOptions = Parameters<typeof exportMarkdownFromLexical>[0];
+type SyntaxExtensions = Parameters<typeof convertMarkdownToMdast>[1];
+
 const DEFAULT_MARKDOWN_OPTIONS: ToMarkdownOptions = {
   listItemIndent: 'one',
 };
@@ -62,10 +65,10 @@ export class DirectiveWrapper {
     editor: LexicalEditor,
     options: WrapOptions,
     animationDrawerOpen: boolean,
-    exportVisitors: any,
-    jsxComponentDescriptors: any,
+    exportVisitors: ExportOptions['visitors'],
+    jsxComponentDescriptors: ExportOptions['jsxComponentDescriptors'],
     jsxIsAvailable: boolean,
-    syntaxExtensions: any,
+    syntaxExtensions: SyntaxExtensions,
   ): WrapResult {
     try {
       // Step 1: Validate selection
@@ -382,10 +385,10 @@ export class DirectiveWrapper {
   static wrapInlineSelection(
     editor: LexicalEditor,
     options: WrapOptions,
-    exportVisitors: any,
-    jsxComponentDescriptors: any,
+    exportVisitors: ExportOptions['visitors'],
+    jsxComponentDescriptors: ExportOptions['jsxComponentDescriptors'],
     jsxIsAvailable: boolean,
-    syntaxExtensions: any,
+    syntaxExtensions: SyntaxExtensions,
   ): WrapResult {
     try {
       let directiveKey: string | null = null;

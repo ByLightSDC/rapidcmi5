@@ -5,15 +5,19 @@ import styles from './styles/ui.module.css';
 import { useCellValue } from '@mdxeditor/gurx'
 import { iconComponentFor$ } from '@mdxeditor/editor'
 
+import type { EditLinkDialog } from './index'
+
 const MAX_SUGGESTIONS = 20
+
+type LinkFields = Pick<EditLinkDialog, 'url' | 'title' | 'text'>
 
 interface DownshiftAutoCompleteProps {
   suggestions: string[]
-  control: Control<any>
-  setValue: UseFormSetValue<any>
-  register: UseFormRegister<any>
+  control: Control<LinkFields>
+  setValue: UseFormSetValue<LinkFields>
+  register: UseFormRegister<LinkFields>
   placeholder: string
-  inputName: string
+  inputName: keyof LinkFields
   autofocus?: boolean
   initialInputValue: string
 }

@@ -222,7 +222,8 @@ export const imageDialogState$ = Cell<
           ? (src: string) => {
               theEditor?.update(() => {
                 const { nodeKey } = dialogState;
-                const imageNode = $getNodeByKey(nodeKey)! as ImageNode;
+                const imageNode = $getNodeByKey(nodeKey);
+                if (!$isImageNode(imageNode)) return;
 
                 imageNode.setTitle(values.title);
                 imageNode.setAltText(values.altText);
@@ -241,8 +242,9 @@ export const imageDialogState$ = Cell<
               r.pub(imageDialogState$, { type: 'inactive' });
             };
 
-      if (values.file && values.file.length > 0) {
-        imageUploadHandler?.(values.file.item(0)!)
+      const file = values.file?.item(0);
+      if (file) {
+        imageUploadHandler?.(file)
           .then(handler)
           .catch((e: unknown) => {
             throw e;
@@ -294,7 +296,8 @@ export const imageDialogState$ = Cell<
       editor.registerCommand(
         PASTE_COMMAND,
         (event: ClipboardEvent) => {
-          if (!theUploadHandler) {
+          const upload = r.getValue(imageUploadHandler$);
+          if (!upload) {
             let fromWeb = Array.from(event.clipboardData?.items ?? []);
             fromWeb = fromWeb.filter((i) => i.type.includes('text')); // Strip out the non-image bits
 
@@ -314,11 +317,12 @@ export const imageDialogState$ = Cell<
             return false;
           } // If no image was present in the collection, bail.
 
-          const imageUploadHandlerValue = r.getValue(imageUploadHandler$)!;
+          const files = cbPayload
+            .map((item) => item.getAsFile())
+            .filter((file): file is File => file !== null);
+          if (!files.length) return false;
 
-          Promise.all(
-            cbPayload.map((file) => imageUploadHandlerValue(file.getAsFile()!)),
-          )
+          Promise.all(files.map((file) => upload(file)))
             .then((urls) => {
               urls.forEach((url) => {
                 editor.dispatchCommand(INSERT_IMAGE_COMMAND, {
@@ -531,11 +535,13 @@ function onDrop(
               image.getAsString(rs);
             });
           }
-          return imageUploadHandler(image.getAsFile()!);
+          const file = image.getAsFile();
+          return file ? imageUploadHandler(file) : null;
         }),
       )
         .then((urls) => {
           urls.forEach((url) => {
+            if (url === null) return;
             editor.dispatchCommand(INSERT_IMAGE_COMMAND, {
               src: url,
               altText: '',

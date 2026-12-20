@@ -22,6 +22,9 @@ import {
 } from 'lexical';
 import { $isHeadingNode, type HeadingNode } from '@lexical/rich-text';
 
+import { $isAudioNode, type AudioNode } from '../../audio/AudioNode';
+import { $isImageNode, type ImageNode } from '../../image/ImageNode';
+import { $isVideoNode, type VideoNode } from '../../video/VideoNode';
 import { debugLog } from '@rapid-cmi5/ui';
 
 /**
@@ -84,38 +87,15 @@ export class MdastExtractor {
       return this.convertText(node);
     }
 
-    // Directives (block or inline) - preserve existing mdast
-    if ($isDirectiveNode(node as any)) {
-      try {
-        const mdastNode = (node as any).getMdastNode?.();
-        if (mdastNode) {
-          return mdastNode as Mdast.Content;
-        }
-      } catch (e) {
-        console.warn('Failed to convert directive node', e);
-      }
+    if ($isDirectiveNode(node)) {
+      return node.getMdastNode();
     }
+    if ($isImageNode(node)) return this.convertImage(node);
+    if ($isVideoNode(node)) return this.convertVideo(node);
+    if ($isAudioNode(node)) return this.convertAudio(node);
 
-    // For custom nodes, check type string
-    switch (type) {
-      case 'toc-heading':
-        // TOCHeadingNode is a custom heading node with an ID
-        // Treat it like a regular heading
-        return this.convertHeading(node as any);
-
-      case 'image':
-        return this.convertImage(node);
-
-      case 'video':
-        return this.convertVideo(node);
-
-      case 'audio':
-        return this.convertAudio(node);
-
-      default:
-        console.warn(`Unsupported node type for MDAST extraction: ${type}`);
-        return null;
-    }
+    console.warn('Unsupported node type for MDAST extraction:', type);
+    return null;
   }
 
   /**
@@ -222,17 +202,19 @@ export class MdastExtractor {
    *
    * Adapted from LexicalImageVisitor.ts
    */
-  private static convertImage(node: any): Mdast.Image | Mdast.HTML {
-    const src = node.getSrc?.();
-    const alt = node.getAltText?.();
-    const title = node.getTitle?.();
-    const href = node.getHref?.();
-    const width = node.getWidth?.();
-    const height = node.getHeight?.();
-    const id = node.getId?.(); // Persistent ID
+  private static convertImage(
+    node: ImageNode,
+  ): Mdast.Image | Mdast.Link | Mdast.HTML {
+    const src = node.getSrc();
+    const alt = node.getAltText();
+    const title = node.getTitle();
+    const href = node.getHref();
+    const width = node.getWidth();
+    const height = node.getHeight();
+    const id = node.getId(); // Persistent ID
 
     // Simple case: Just an image (no complex attributes)
-    if (!node.shouldBeSerializedAsElement?.()) {
+    if (!node.shouldBeSerializedAsElement()) {
       const imageMdast: Mdast.Image = {
         type: 'image',
         url: src || '',
@@ -249,7 +231,7 @@ export class MdastExtractor {
           type: 'link',
           url: href,
           children: [imageMdast],
-        } as any; // Link containing image
+        };
       }
 
       return imageMdast;
@@ -280,11 +262,14 @@ export class MdastExtractor {
    * Convert video node to MDAST (as HTML)
    * Videos are stored as HTML in MDAST
    */
-  private static convertVideo(node: any): Mdast.HTML {
-    const src = node.getSrc?.();
-    const poster = node.getPoster?.();
-    const width = node.getWidth?.();
-    const height = node.getHeight?.();
+  private static convertVideo(node: VideoNode): Mdast.HTML {
+    const src = node.getSrc();
+    const poster: unknown =
+      'getPoster' in node && typeof node.getPoster === 'function'
+        ? node.getPoster()
+        : undefined;
+    const width = node.getWidth();
+    const height = node.getHeight();
 
     let html = '<video';
 
@@ -313,8 +298,8 @@ export class MdastExtractor {
    * Convert audio node to MDAST (as HTML)
    * Audio is stored as HTML in MDAST
    */
-  private static convertAudio(node: any): Mdast.HTML {
-    const src = node.getSrc?.();
+  private static convertAudio(node: AudioNode): Mdast.HTML {
+    const src = node.getSrc();
 
     const html = src
       ? `<audio src="${src}" controls></audio>`

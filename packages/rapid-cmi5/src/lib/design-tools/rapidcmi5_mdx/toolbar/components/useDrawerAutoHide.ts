@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const STORAGE_KEY_PREFIX = 'rc5_drawer_autohide_';
 
@@ -57,7 +57,7 @@ export function useDrawerAutoHide(
   // Timer ref to debounce mouse-leave slightly (prevents flicker on inner elements)
   const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const toggleAutoHide = useCallback(() => {
+  const toggleAutoHide = () => {
     setAutoHideState((prev) => {
       const next = !prev;
       try {
@@ -69,21 +69,21 @@ export function useDrawerAutoHide(
       setHoverVisible(true);
       return next;
     });
-  }, [storageKey]);
+  };
 
-  const handleMouseEnter = useCallback(() => {
+  const handleMouseEnter = () => {
     if (leaveTimer.current) {
       clearTimeout(leaveTimer.current);
       leaveTimer.current = null;
     }
     setHoverVisible(true);
-  }, []);
+  };
 
-  const handleMouseLeave = useCallback(() => {
+  const handleMouseLeave = () => {
     leaveTimer.current = setTimeout(() => {
       setHoverVisible(false);
     }, 300);
-  }, []);
+  };
 
   // The effective open state: activated + (autohide off OR mouse inside)
   const effectiveOpen = isActivated && (!autoHide || hoverVisible);
@@ -93,19 +93,16 @@ export function useDrawerAutoHide(
    * When effectively closed, suppress Paper pointer events so the off-screen
    * Paper can't be accidentally hovered.
    */
-  const getDrawerSx = useCallback(
-    (baseSx: Record<string, unknown> = {}) => {
-      if (effectiveOpen) return baseSx;
-      return {
-        ...baseSx,
-        '& .MuiDrawer-paper': {
-          ...((baseSx['& .MuiDrawer-paper'] as Record<string, unknown>) ?? {}),
-          pointerEvents: 'none',
-        },
-      };
-    },
-    [effectiveOpen],
-  );
+  const getDrawerSx = (baseSx: Record<string, unknown> = {}) => {
+    if (effectiveOpen) return baseSx;
+    return {
+      ...baseSx,
+      '& .MuiDrawer-paper': {
+        ...((baseSx['& .MuiDrawer-paper'] as Record<string, unknown>) ?? {}),
+        pointerEvents: 'none',
+      },
+    };
+  };
 
   return {
     autoHide,

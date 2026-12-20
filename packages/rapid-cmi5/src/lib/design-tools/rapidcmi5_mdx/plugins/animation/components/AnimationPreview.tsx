@@ -1,4 +1,4 @@
-import React, { useCallback, useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Box, IconButton, Tooltip, Stack } from '@mui/material';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import StopIcon from '@mui/icons-material/Stop';
@@ -78,7 +78,7 @@ export function AnimationPreview() {
     };
   }, []);
 
-  const handlePlay = useCallback(() => {
+  const handlePlay = () => {
     if (animations.length === 0) {
       console.warn('❌ No animations to play');
       return;
@@ -179,17 +179,17 @@ export function AnimationPreview() {
         console.error('❌ Animation playback error:', error);
         setIsPlaying(false);
       });
-  }, [animations, playAll, stop]);
+  };
 
-  const handleStop = useCallback(() => {
+  const handleStop = () => {
     if (engineRef.current) {
       engineRef.current.stop();
     }
     setIsPlaying(false);
     stop();
-  }, [stop]);
+  };
 
-  const handleReset = useCallback(() => {
+  const handleReset = () => {
     debugLog(
       '🔄 Reset button clicked - cleaning up and restoring elements',
       undefined,
@@ -205,7 +205,7 @@ export function AnimationPreview() {
     // Clear and restore animation indicators
     clearAnimationIndicators();
     setTimeout(() => updateAnimationIndicators(animations), 100);
-  }, [stop, animations]);
+  };
 
   const hasAnimations = animations.length > 0;
   const enabledAnimations = animations.filter((a) => a.enabled);

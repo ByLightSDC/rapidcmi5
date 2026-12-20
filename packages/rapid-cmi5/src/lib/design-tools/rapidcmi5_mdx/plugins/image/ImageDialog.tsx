@@ -1,6 +1,11 @@
 import React, { ChangeEvent, useEffect, useRef, useState } from 'react';
 
-import { closeImageDialog$, saveImage$, imageDialogState$ } from './index';
+import {
+  type SaveImageParameters,
+  closeImageDialog$,
+  saveImage$,
+  imageDialogState$,
+} from './index';
 
 import { useCellValues, usePublisher } from '@mdxeditor/gurx';
 
@@ -95,15 +100,12 @@ export const ImageDialog: React.FC = () => {
           : '';
       setWidth(storedWidth);
       setHeight(storedHeight);
-      if (state.initialValues.rest) {
-        const styleAttribute = state.initialValues.rest.find(
-          // @ts-expect-error Expression attributes have no name property.
-          (attribute) => attribute.name === 'style',
-        );
-        if (styleAttribute) {
-          // @ts-expect-error The attribute value is not always a string.
-          setImageStyle(styleAttribute.value);
-        }
+      const styleAttribute = state.initialValues.rest?.find(
+        (attribute) =>
+          attribute.type === 'mdxJsxAttribute' && attribute.name === 'style',
+      );
+      if (typeof styleAttribute?.value === 'string') {
+        setImageStyle(styleAttribute.value);
       }
     } else {
       setSrc('');
@@ -168,7 +170,7 @@ export const ImageDialog: React.FC = () => {
 
   // the user is submitting the image, so insert it
   const handleSubmit = () => {
-    let restParams: any = [];
+    let restParams: SaveImageParameters['rest'] = [];
     if (imageStyle !== '') {
       restParams = [
         {
@@ -179,8 +181,8 @@ export const ImageDialog: React.FC = () => {
       ];
     }
 
-    const imageParams: any = {
-      file: selectedFiles,
+    const imageParams: SaveImageParameters = {
+      file: selectedFiles ?? undefined,
       src: src,
       altText: altText,
       title: title,
@@ -318,7 +320,7 @@ export const ImageDialog: React.FC = () => {
           autocompleteProps={{
             freeSolo: true,
           }}
-          onSelect={(selectionValue: any) => {
+          onSelect={(selectionValue: string) => {
             if (selectionValue.startsWith('http')) {
               // if this is not a file system image
               setSrc(selectionValue);

@@ -1,6 +1,7 @@
 import React, { ChangeEvent, useEffect, useState } from 'react';
 
 import {
+  type SaveVideoParameters,
   closeVideoDialog$,
   saveVideo$,
   videoDialogState$,
@@ -68,6 +69,7 @@ export const VideoDialog: React.FC = () => {
   const [captionFileOptions, setCaptionFileOptions] = useState<string[]>([]);
   const [dialogOpenCount, setDialogOpenCount] = useState(0);
   const theme = useTheme();
+  const inputFill = theme.input?.fill ?? theme.palette.background.paper;
 
   // get the state from Gurx
   const [state, videoFilePath] = useCellValues(
@@ -96,15 +98,12 @@ export const VideoDialog: React.FC = () => {
       setAutoplay(state.initialValues.autoplay ?? false);
       setCaptionSrc(state.initialValues.captionSrc ?? '');
       setDialogOpenCount((c) => c + 1);
-      if (state.initialValues.rest) {
-        const styleAttribute = state.initialValues.rest.find(
-          // @ts-expect-error Expression attributes have no name property.
-          (attribute) => attribute.name === 'style',
-        );
-        if (styleAttribute) {
-          // @ts-expect-error The attribute value is not always a string.
-          setVideoStyle(styleAttribute.value);
-        }
+      const styleAttribute = state.initialValues.rest?.find(
+        (attribute) =>
+          attribute.type === 'mdxJsxAttribute' && attribute.name === 'style',
+      );
+      if (typeof styleAttribute?.value === 'string') {
+        setVideoStyle(styleAttribute.value);
       }
     } else {
       setSrc('');
@@ -164,7 +163,7 @@ export const VideoDialog: React.FC = () => {
 
   // the user is submitting the video, so insert it
   const handleSubmit = () => {
-    let restParams: any = [];
+    let restParams: SaveVideoParameters['rest'] = [];
     if (videoStyle !== '') {
       restParams = [
         {
@@ -175,8 +174,8 @@ export const VideoDialog: React.FC = () => {
       ];
     }
 
-    const videoParams: any = {
-      file: selectedFiles,
+    const videoParams: SaveVideoParameters = {
+      file: selectedFiles ?? undefined,
       src: src,
       title: title,
       rest: restParams,
@@ -184,7 +183,7 @@ export const VideoDialog: React.FC = () => {
       height: roundToPositiveInteger(height),
       autoplay: autoplay,
       captionSrc: captionSrc || undefined,
-      captionFile: selectedCaptionFiles,
+      captionFile: selectedCaptionFiles ?? undefined,
     };
 
     saveVideo(videoParams);
@@ -292,7 +291,7 @@ export const VideoDialog: React.FC = () => {
               p: 2,
               mb: 1,
               borderRadius: 2,
-              backgroundColor: alpha((theme as any).input.fill, 1.0),
+              backgroundColor: alpha(inputFill, 1.0),
             }}
           >
             <Stack direction="column">
@@ -348,7 +347,7 @@ export const VideoDialog: React.FC = () => {
                 autocompleteProps={{
                   freeSolo: true,
                 }}
-                onSelect={(selectionValue: any) => {
+                onSelect={(selectionValue: string) => {
                   if (selectionValue.startsWith('http')) {
                     // if this is not a file system video
                     setSrc(selectionValue);
@@ -422,7 +421,7 @@ export const VideoDialog: React.FC = () => {
               sx={{
                 p: 0,
                 borderRadius: 2,
-                backgroundColor: alpha((theme as any).input.fill, 1.0),
+                backgroundColor: alpha(inputFill, 1.0),
                 // backgroundColor: alpha(theme.palette.background.paper, .8),
                 mb: 2,
               }}
@@ -461,7 +460,7 @@ export const VideoDialog: React.FC = () => {
                   autocompleteProps={{
                     freeSolo: true,
                   }}
-                  onSelect={(selectionValue: any) => {
+                  onSelect={(selectionValue: string) => {
                     if (!selectionValue) {
                       setCaptionSrc('');
                     } else if (

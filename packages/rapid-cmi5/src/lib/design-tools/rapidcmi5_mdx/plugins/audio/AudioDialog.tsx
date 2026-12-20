@@ -1,6 +1,7 @@
 import React, { ChangeEvent, useEffect, useState } from 'react';
 
 import {
+  type SaveAudioParameters,
   closeAudioDialog$,
   saveAudio$,
   audioDialogState$,
@@ -82,15 +83,12 @@ export const AudioDialog: React.FC = () => {
       setAudioStyle('');
       setAutoplay(state.initialValues.autoplay ?? false);
       setCaptionSrc(state.initialValues.captionSrc ?? '');
-      if (state.initialValues.rest) {
-        const styleAttribute = state.initialValues.rest.find(
-          // @ts-expect-error Expression attributes have no name property.
-          (attribute) => attribute.name === 'style',
-        );
-        if (styleAttribute) {
-          // @ts-expect-error The attribute value is not always a string.
-          setAudioStyle(styleAttribute.value);
-        }
+      const styleAttribute = state.initialValues.rest?.find(
+        (attribute) =>
+          attribute.type === 'mdxJsxAttribute' && attribute.name === 'style',
+      );
+      if (typeof styleAttribute?.value === 'string') {
+        setAudioStyle(styleAttribute.value);
       }
     } else {
       setSrc('');
@@ -116,7 +114,7 @@ export const AudioDialog: React.FC = () => {
 
   // the user is submitting the audio, so insert it
   const handleSubmit = () => {
-    let restParams: any = [];
+    let restParams: SaveAudioParameters['rest'] = [];
     if (audioStyle !== '') {
       restParams = [
         {
@@ -127,8 +125,8 @@ export const AudioDialog: React.FC = () => {
       ];
     }
 
-    const audioParams: any = {
-      file: selectedFiles,
+    const audioParams: SaveAudioParameters = {
+      file: selectedFiles ?? undefined,
       src: src,
       title: title,
       rest: restParams,
@@ -136,7 +134,7 @@ export const AudioDialog: React.FC = () => {
       // Single caption file (`.vtt` or `.txt`); newly uploaded file takes
       // precedence over an existing path in the save handler.
       captionSrc: captionSrc || undefined,
-      captionFile: selectedCaptionFiles,
+      captionFile: selectedCaptionFiles ?? undefined,
     };
 
     saveAudio(audioParams);
@@ -310,7 +308,7 @@ export const AudioDialog: React.FC = () => {
           autocompleteProps={{
             freeSolo: true,
           }}
-          onSelect={(selectionValue: any) => {
+          onSelect={(selectionValue: string) => {
             if (selectionValue.startsWith('http')) {
               // if this is not a file system audio
               setSrc(selectionValue);
@@ -383,7 +381,7 @@ export const AudioDialog: React.FC = () => {
               defaultValue={captionSrc.replace(AUDIO_DIR, '')}
               showAllOptions={true}
               autocompleteProps={{ freeSolo: true }}
-              onSelect={(selectionValue: any) => {
+              onSelect={(selectionValue: string) => {
                 if (!selectionValue) {
                   setCaptionSrc('');
                 } else if (selectionValue.startsWith('http')) {

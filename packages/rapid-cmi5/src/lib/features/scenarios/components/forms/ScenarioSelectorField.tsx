@@ -8,8 +8,7 @@ import { useState } from 'react';
 import {
   Control,
   FieldErrors,
-  UseFormSetValue,
-  UseFormTrigger,
+  UseFormReturn,
 } from 'react-hook-form';
 
 import { ScenarioApi } from '@rapid-cmi5/cmi5-build-common';
@@ -20,8 +19,8 @@ import { ScenarioStatusCard } from './ScenarioStatusCard';
 interface ScenarioSelectorFieldProps {
   control: Control;
   errors: FieldErrors;
-  setValue: UseFormSetValue<any>;
-  trigger: UseFormTrigger<any>;
+  setValue: UseFormReturn['setValue'];
+  trigger: UseFormReturn['trigger'];
   scenarioUuid: string;
   scenarioName: string;
 }

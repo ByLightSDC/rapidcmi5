@@ -1,3 +1,4 @@
+import { errorMessage, hasErrorCode } from './gitErrors';
 import {
   FolderStruct,
   generateCourseJson,
@@ -137,8 +138,8 @@ export class GitFS {
 
     try {
       await this.fs.promises.mkdir('/inBrowser', { recursive: true });
-    } catch (error: any) {
-      debugLogError(error);
+    } catch (error) {
+      debugLogError(errorMessage(error));
     }
 
     await this.migrateBrowserStorage();
@@ -314,7 +315,7 @@ export class GitFS {
    * @returns Promise<void>
    */
   downloadCmi5PlayerIfNeeded = async (
-    downloadPlayer: () => Promise<any>,
+    downloadPlayer: () => Promise<Pick<Response, 'blob'>>,
   ): Promise<void> => {
     try {
       await this.clearDirectory(cmi5BuildCache);
@@ -420,7 +421,7 @@ export class GitFS {
         throw new Error(`Failed to extract ${failCount} files`);
       }
       debugLog('cmi5-player downloaded and extracted successfully');
-    } catch (error: any) {
+    } catch (error) {
       debugLogError(`Error downloading cmi5-player: ${error}`);
       throw new Error(`Failed to download cmi5-player: ${error}`);
     }
@@ -603,7 +604,7 @@ export class GitFS {
           this.openLocalDirectory(repoDir),
           FS_STEP_TIMEOUT_MS,
         );
-      } catch (error: any) {
+      } catch (error) {
         console.error(error);
         this.currentProjectRecentsId = undefined;
         throw Error(
@@ -1197,8 +1198,8 @@ export class GitFS {
 
           if (getContents || zip) {
             const raw = await this.fs.promises.readFile(itemPath);
-            const array = Uint8Array.from(raw as any);
-            const text = new TextDecoder().decode(array);
+            const text =
+              typeof raw === 'string' ? raw : new TextDecoder().decode(raw);
 
             node.content = text;
             if (zip) {
@@ -1217,8 +1218,8 @@ export class GitFS {
 
         childItems.push(node);
       }
-    } catch (error: any) {
-      if (error?.code !== 'ENOENT') {
+    } catch (error) {
+      if (!hasErrorCode(error, 'ENOENT')) {
         console.error(`Error reading directory: ${dir}`, error);
       }
     }
@@ -1301,8 +1302,8 @@ export class GitFS {
           node.isBranch = false;
           if (getContents || zip) {
             const raw = await this.fs.promises.readFile(itemPath);
-            const array = Uint8Array.from(raw as any);
-            const text = new TextDecoder().decode(array);
+            const text =
+              typeof raw === 'string' ? raw : new TextDecoder().decode(raw);
 
             node.content = text;
             if (zip) {
@@ -1322,9 +1323,9 @@ export class GitFS {
 
         childItems.push(node);
       }
-    } catch (error: any) {
+    } catch (error) {
       // Only log unexpected errors (ENOENT is expected when checking if directories exist)
-      if (error?.code !== 'ENOENT') {
+      if (!hasErrorCode(error, 'ENOENT')) {
         console.error(`Error reading directory: ${dir}`, error);
       }
     }
@@ -1375,9 +1376,9 @@ export class GitFS {
       if (!(await this.dirExists(currentPath))) {
         try {
           await this.fs.promises.mkdir(currentPath); // Create directory with POSIX mode
-        } catch (error: any) {
+        } catch (error) {
           // In this case its not an error if it already exists
-          if (error.code !== 'EEXIST') {
+          if (!hasErrorCode(error, 'EEXIST')) {
             console.error(`Error creating directory: ${currentPath}`, error);
             throw error;
           }
@@ -1645,9 +1646,9 @@ export class GitFS {
 
       const fileType = filePath.split('.').pop() || 'plaintext';
       return { content, type: fileType };
-    } catch (error: any) {
+    } catch (error) {
       // Only log unexpected errors (ENOENT is expected when checking if files exist)
-      if (error?.code !== 'ENOENT') {
+      if (!hasErrorCode(error, 'ENOENT')) {
         console.error('Error reading file:', error);
       }
       return null;

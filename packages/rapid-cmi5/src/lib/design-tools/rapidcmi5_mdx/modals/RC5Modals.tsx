@@ -138,7 +138,7 @@ export default function RC5Modals() {
   const handleDeleteActions = async (
     type: string,
     whichButton: number,
-    meta?: any,
+    meta?: { lessonIndex?: number; coursePath?: string },
   ) => {
     handleCloseModal();
 
@@ -149,10 +149,10 @@ export default function RC5Modals() {
     if (whichButton === 1) {
       switch (type) {
         case deleteLessonModalId:
-          deleteLesson(meta.lessonIndex);
+          if (meta?.lessonIndex !== undefined) deleteLesson(meta.lessonIndex);
           break;
         case deleteCourseModalId:
-          handleDeleteCourse(meta.coursePath);
+          if (meta?.coursePath) handleDeleteCourse(meta.coursePath);
           break;
         case deleteRepoModalId:
           await handleDeleteCurrentRepo();
@@ -166,12 +166,12 @@ export default function RC5Modals() {
   const handleModalResponse = (
     modalId: string,
     buttonAction: number,
-    data?: any,
+    data?: SuperSaveFormType,
   ) => {
     if (modalId === saveCourseFileModalId) {
       //store username and password for later
       //console.log('setSuperDataCache', data);
-      setSuperDataCache(data);
+      setSuperDataCache(data ?? null);
     }
     handleCloseModal();
     if (modalObj.meta.notify) {
@@ -323,7 +323,7 @@ export default function RC5Modals() {
                 InputLabelProps={{ shrink: true }} // always put label above box even if empty
                 InputProps={{
                   sx: {
-                    backgroundColor: (theme: any) => `${theme.input.fill}`,
+                    backgroundColor: (theme) => theme.input.fill,
                   },
                   inputProps: {
                     'data-testid': 'field-name-confirmation',

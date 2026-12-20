@@ -20,6 +20,11 @@ import {
   prepareLocalGitDirectory,
 } from './gitMetadata';
 
+const testWindow: {
+  fsApi?: Partial<Window['fsApi']>;
+  showDirectoryPicker?: () => Promise<FileSystemDirectoryHandle>;
+} = window;
+
 describe('Local Git metadata', () => {
   const r: RepoAccessObject = {
     repoName: 'course',
@@ -446,7 +451,7 @@ describe('Local Git metadata', () => {
   it('keeps desktop initialization on the native .git flow', async () => {
     const gitInitRepo = jest.fn().mockResolvedValue(undefined);
     const previous = window.fsApi;
-    (window as any).fsApi = { gitInitRepo };
+    testWindow.fsApi = { gitInitRepo };
     try {
       const desktop = new GitFS(true);
       await new GitOperations(desktop).initGitRepo(r);
@@ -454,7 +459,7 @@ describe('Local Git metadata', () => {
       expect(getGitDirectory(dir, true)).toBe(`${dir}/.git`);
       expect(getFailedMergePath(true)).toBe('.git/failedMerge.txt');
     } finally {
-      (window as any).fsApi = previous;
+      testWindow.fsApi = previous;
     }
   });
 
@@ -744,8 +749,8 @@ describe('Local Git metadata', () => {
     async (proceed) => {
       await git.init({ fs, dir, defaultBranch: 'main' });
       const parent = handle(dir);
-      const originalPicker = (window as any).showDirectoryPicker;
-      (window as any).showDirectoryPicker = jest.fn().mockResolvedValue(parent);
+      const originalPicker = testWindow.showDirectoryPicker;
+      testWindow.showDirectoryPicker = jest.fn().mockResolvedValue(parent);
       jest.spyOn(instance, 'setDirHandle').mockResolvedValue(undefined);
       jest.spyOn(instance, 'openLocalDirectory').mockResolvedValue(undefined);
       const warning = jest.fn(async () => {
@@ -767,7 +772,7 @@ describe('Local Git metadata', () => {
         expect(warning).toHaveBeenCalledWith('browser');
         expect(fs.existsSync(`${dir}/.git/HEAD`)).toBe(true);
       } finally {
-        (window as any).showDirectoryPicker = originalPicker;
+        testWindow.showDirectoryPicker = originalPicker;
       }
     },
   );
@@ -776,8 +781,8 @@ describe('Local Git metadata', () => {
     await ops.initGitRepo(r);
     // Reopening also protects projects created before the ignore fix.
     await fs.promises.unlink(`${gitdir}/.gitignore`);
-    const originalPicker = (window as any).showDirectoryPicker;
-    (window as any).showDirectoryPicker = jest
+    const originalPicker = testWindow.showDirectoryPicker;
+    testWindow.showDirectoryPicker = jest
       .fn()
       .mockResolvedValue(handle(dir));
     jest.spyOn(instance, 'setDirHandle').mockResolvedValue(undefined);
@@ -790,7 +795,7 @@ describe('Local Git metadata', () => {
         '*\n',
       );
     } finally {
-      (window as any).showDirectoryPicker = originalPicker;
+      testWindow.showDirectoryPicker = originalPicker;
     }
   });
 
@@ -801,7 +806,7 @@ describe('Local Git metadata', () => {
       instance.isElectron = true;
       const previous = window.fsApi;
       const addRecentProject = jest.fn();
-      (window as any).fsApi = {
+      testWindow.fsApi = {
         chooseProject: jest.fn().mockResolvedValue('course'),
         addRecentProject,
       };
@@ -815,7 +820,7 @@ describe('Local Git metadata', () => {
         expect(fs.existsSync(`${dir}/.git`)).toBe(false);
         expect(fs.existsSync(`${dir}/.rapid-git/HEAD`)).toBe(true);
       } finally {
-        (window as any).fsApi = previous;
+        testWindow.fsApi = previous;
       }
     },
   );
@@ -826,7 +831,7 @@ describe('Local Git metadata', () => {
     instance.isElectron = true;
     const previous = window.fsApi;
     const addRecentProject = jest.fn();
-    (window as any).fsApi = { addRecentProject };
+    testWindow.fsApi = { addRecentProject };
     const warning = jest.fn();
     try {
       await expect(instance.openLocalRepo('course', warning)).resolves.toBe(
@@ -835,7 +840,7 @@ describe('Local Git metadata', () => {
       expect(warning).not.toHaveBeenCalled();
       expect(addRecentProject).toHaveBeenCalledWith('course');
     } finally {
-      (window as any).fsApi = previous;
+      testWindow.fsApi = previous;
     }
   });
 

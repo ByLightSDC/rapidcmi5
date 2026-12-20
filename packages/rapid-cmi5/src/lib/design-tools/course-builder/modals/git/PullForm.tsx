@@ -36,7 +36,7 @@ export function PullForm({
   handleModalAction: (
     modalId: string,
     buttonAction: number,
-    data?: any,
+    data?: PullType,
   ) => void;
 }) {
   const { handlePull } = useContext(GitContext);
@@ -53,7 +53,7 @@ export function PullForm({
     handleCloseModal();
   };
 
-  const onResponse = (isSuccess: boolean, data: any, message: string) => {
+  const onResponse = (isSuccess: boolean, data: PullType) => {
     if (isSuccess) {
       handleModalAction(modalObj.type, 1, data);
     }

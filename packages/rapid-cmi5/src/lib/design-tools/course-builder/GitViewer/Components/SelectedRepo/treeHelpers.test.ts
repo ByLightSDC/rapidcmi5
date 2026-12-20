@@ -85,7 +85,7 @@ describe('filterTreeHelper', () => {
     const result = filterTreeHelper(mockTree);
     const testNode = result.find((n) => n.id === 'test');
     expect(testNode).toBeDefined();
-    expect(testNode!.children).toEqual(['test/another']); // only valid child kept
+    expect(testNode?.children).toEqual(['test/another']); // only valid child kept
   });
 });
 

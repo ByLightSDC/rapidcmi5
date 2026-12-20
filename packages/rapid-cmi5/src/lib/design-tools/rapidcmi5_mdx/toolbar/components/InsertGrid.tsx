@@ -30,7 +30,7 @@ import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
  * Checks if the current selection is inside a grid container or grid cell.
  * Used to prevent nested grids.
  */
-const isInsideGrid = (editor: any): boolean => {
+const isInsideGrid = (editor: LexicalEditor): boolean => {
   let result = false;
 
   editor.getEditorState().read(() => {

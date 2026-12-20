@@ -101,7 +101,7 @@ export const RapidCmi5Toolbar: React.FC = () => {
   const t = useTranslation();
   const theme = useTheme();
 
-  const disabledIconColor = alpha((theme as any).palette.divider, 0.25);
+  const disabledIconColor = alpha(theme.palette.divider, 0.25);
   const activeIconColor = theme.palette.text.primary;
 
   const { promptTestInPlayer } = useRC5Prompts();

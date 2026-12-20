@@ -41,7 +41,7 @@ export function CreateCourseForm({
   handleModalAction: (
     modalId: string,
     buttonAction: number,
-    data?: any,
+    data?: CreateCourseType,
   ) => void;
 }) {
   const { handleCreateCourse } = useContext(GitContext);
@@ -81,7 +81,7 @@ export function CreateCourseForm({
     handleCloseModal();
   };
 
-  const onResponse = (isSuccess: boolean, data: any, message: string) => {
+  const onResponse = (isSuccess: boolean, data: CreateCourseType) => {
     if (isSuccess) {
       handleModalAction(modalObj.type, 1, data);
     }

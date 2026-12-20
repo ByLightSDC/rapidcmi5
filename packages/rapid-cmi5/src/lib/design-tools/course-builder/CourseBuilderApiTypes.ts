@@ -15,7 +15,7 @@ export type CreateCloneType = {
   repoPassword: string;
   authorName: string;
   authorEmail: string;
-  shallowClone: false;
+  shallowClone: boolean;
 };
 
 export type CreateLocalRepoType = {

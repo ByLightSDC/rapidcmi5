@@ -56,10 +56,20 @@ function AudioComponent({
     useLexicalNodeSelection(nodeKey);
   const [editor] = useLexicalComposerContext();
 
-  const onDelete = React.useCallback(
-    (payload: KeyboardEvent) => {
+  const containerRef = React.useRef<HTMLDivElement | null>(null);
+
+  const selectAudio = (shiftKey: boolean) => {
+    if (shiftKey) {
+      setSelected(!isSelected);
+    } else {
+      clearSelection();
+      setSelected(true);
+    }
+  };
+
+  React.useEffect(() => {
+    const onDelete = (event: KeyboardEvent) => {
       if (isSelected && $isNodeSelection($getSelection())) {
-        const event: KeyboardEvent = payload;
         event.preventDefault();
         const node = $getNodeByKey(nodeKey);
         if ($isAudioNode(node)) {
@@ -68,12 +78,9 @@ function AudioComponent({
         }
       }
       return false;
-    },
-    [isSelected, nodeKey],
-  );
+    };
 
-  const onEnter = React.useCallback(
-    (event: KeyboardEvent) => {
+    const onEnter = (event: KeyboardEvent) => {
       const latestSelection = $getSelection();
       if (
         isSelected &&
@@ -87,12 +94,9 @@ function AudioComponent({
         }
       }
       return false;
-    },
-    [isSelected, nodeKey],
-  );
+    };
 
-  const onEscape = React.useCallback(
-    (event: KeyboardEvent) => {
+    const onEscape = () => {
       if (isSelected) {
         const node = $getNodeByKey(nodeKey);
         if ($isAudioNode(node)) {
@@ -102,25 +106,8 @@ function AudioComponent({
         }
       }
       return false;
-    },
-    [isSelected, nodeKey, clearSelection, setSelected],
-  );
+    };
 
-  const containerRef = React.useRef<HTMLDivElement | null>(null);
-
-  const selectAudio = React.useCallback(
-    (shiftKey: boolean) => {
-      if (shiftKey) {
-        setSelected(!isSelected);
-      } else {
-        clearSelection();
-        setSelected(true);
-      }
-    },
-    [isSelected, setSelected, clearSelection],
-  );
-
-  React.useEffect(() => {
     const unregister = mergeRegister(
       editor.registerCommand<MouseEvent>(
         CLICK_COMMAND,
@@ -175,7 +162,7 @@ function AudioComponent({
     return () => {
       unregister();
     };
-  }, [editor, isSelected, nodeKey, onDelete, onEnter, onEscape]);
+  }, [clearSelection, editor, isSelected, nodeKey, setSelected]);
 
   const isFocused = isSelected;
 

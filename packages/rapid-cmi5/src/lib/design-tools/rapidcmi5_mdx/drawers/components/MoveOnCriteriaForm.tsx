@@ -73,7 +73,7 @@ export function MoveOnCriteriaForm({
     handleCloseModal();
   };
 
-  const onResponse = (isSuccess: boolean, data: any, message: string) => {
+  const onResponse = (isSuccess: boolean) => {
     if (isSuccess && isDwellValid) {
       handleModalAction(moveOnCriteria, parsedDwellSeconds);
     }

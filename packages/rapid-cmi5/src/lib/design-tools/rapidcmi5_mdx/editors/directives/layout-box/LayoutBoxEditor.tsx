@@ -265,7 +265,10 @@ export const LayoutBoxEditor: React.FC<
       <NestedLexicalEditor<ContainerDirective>
         block={true}
         getContent={(node) => node.children}
-        getUpdatedMdastNode={(node, children: any) => ({ ...node, children })}
+        getUpdatedMdastNode={(node, children) => ({
+          ...node,
+          children: children as ContainerDirective['children'],
+        })}
         contentEditableProps={{
           className: ceClass,
           style: editorStyles,

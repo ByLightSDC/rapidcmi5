@@ -26,13 +26,17 @@ export enum MessageType {
 /**
  * @typedef {Object} Message
  * @property {string} type MessageType
- * @property {string} [meta] Additional information based on message type
- * @property {string} [event] Mouse Event Associated with message
+ * @property {object} [meta] Additional information based on message type
+ * @property {React.MouseEvent} [event] Mouse Event Associated with message
  */
 export type Message = {
   type: string;
-  meta?: any;
-  event?: any;
+  meta?: {
+    coursePath?: string;
+    message?: string;
+    meta?: { destination?: ViewModeEnum };
+  };
+  event?: React.MouseEvent;
   topicId?: string;
 };
 

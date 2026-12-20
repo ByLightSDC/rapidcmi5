@@ -73,6 +73,6 @@ export type AppDispatch = typeof store.dispatch;
 export type AppThunk<ReturnType = void> = ThunkAction<
   ReturnType,
   RootState,
-  any,
+  undefined,
   Action<string>
 >;

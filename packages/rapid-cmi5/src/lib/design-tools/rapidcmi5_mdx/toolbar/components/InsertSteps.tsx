@@ -15,7 +15,7 @@ import {
   DEFAULT_STEPS,
   ButtonMinorUi,
 } from '@rapid-cmi5/ui';
-import { useTheme } from '@emotion/react';
+import { useTheme } from '@mui/material';
 
 /**
  * Icons
@@ -33,7 +33,7 @@ import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
 export const InsertSteps = ({ isDrawer }: { isDrawer?: boolean }) => {
   const editor = useCellValue(rootEditor$) as LexicalEditor | null;
   const [syntaxExtensions] = useCellValues(syntaxExtensions$);
-  const theme: any = useTheme();
+  const theme = useTheme();
   const selectionHelper = useSelectionHelper();
 
   /**

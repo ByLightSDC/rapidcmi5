@@ -45,9 +45,10 @@ export default function ViewFile() {
     try {
       const errorMarkers = validateMarkdownDirectives(content);
       setNumberOfErrors(errorMarkers.length);
-      if (editorRef?.getModel()) {
+      const model = editorRef?.getModel();
+      if (model) {
         monacoRef?.editor.setModelMarkers(
-          editorRef.getModel()!,
+          model,
           'directive-validator',
           errorMarkers,
         );

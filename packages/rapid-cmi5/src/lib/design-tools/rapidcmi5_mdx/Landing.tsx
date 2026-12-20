@@ -46,7 +46,6 @@ import { GitDrawer } from './drawers/GitDrawer';
 import { dividerColor } from '@rapid-cmi5/ui';
 import SelectProjectHomePage from './ProjectSelection/SelectProject';
 import React, {
-  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -94,7 +93,7 @@ export function Landing() {
   const leftPanelRef = useRef<ImperativePanelHandle>(null);
   const [isLeftPanelCollapsed, setIsLeftPanelCollapsed] = useState(false);
 
-  const toggleLeftPanel = useCallback(() => {
+  const toggleLeftPanel = () => {
     const panel = leftPanelRef.current;
     if (!panel) return;
     if (panel.isCollapsed()) {
@@ -102,7 +101,7 @@ export function Landing() {
     } else {
       panel.collapse();
     }
-  }, []);
+  };
 
   const gitIcon = useMemo(() => {
     return getSvgStyleIcon(StyleIconTypeEnum.GIT, {
@@ -125,7 +124,7 @@ export function Landing() {
     },
   ];
 
-  const onRepoContextAction = (event: any, whichAction: number) => {
+  const onRepoContextAction = (whichAction: number) => {
     if (!currentRepo) {
       return;
     }
@@ -215,7 +214,7 @@ export function Landing() {
               </Typography>
               <Stack direction="row" sx={{ marginRight: 2 }}>
                 <ButtonOptions
-                  optionButton={(handleClick: any, tooltip: string) => {
+                  optionButton={(handleClick: React.MouseEventHandler<HTMLButtonElement>) => {
                     return (
                       <Box
                         sx={{
@@ -246,8 +245,8 @@ export function Landing() {
                 >
                   <List
                     sx={{
-                      backgroundColor: (theme: any) => `${theme.nav.fill}`,
-                      color: (theme: any) => `${theme.nav.icon}`,
+                      backgroundColor: theme.nav.fill,
+                      color: theme.nav.icon,
                       display: 'flex',
                       flexDirection: 'column',
                       width: '100%',
@@ -261,9 +260,7 @@ export function Landing() {
                           <>
                             {index > 0 && <Divider />}
                             <ListItemButton
-                              onClick={(event) => {
-                                onRepoContextAction(event, index);
-                              }}
+                              onClick={() => onRepoContextAction(index)}
                             >
                               <ListItemIcon
                                 sx={{

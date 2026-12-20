@@ -18,8 +18,6 @@ export type ElementElementTypeEnum =
   (typeof ElementElementTypeEnum)[keyof typeof ElementElementTypeEnum];
 
 export interface Element {
-  [key: string]: any;
-
   /**
    * the short name of the related document
    * @type {string}

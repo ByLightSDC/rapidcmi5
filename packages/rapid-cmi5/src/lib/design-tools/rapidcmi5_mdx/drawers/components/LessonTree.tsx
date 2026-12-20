@@ -5,7 +5,7 @@ import TreeView, {
   NodeId,
 } from 'react-accessible-treeview';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   addASlide,
@@ -90,7 +90,7 @@ function LessonTree({
   const { handleGetUniqueFilePath } = useContext(GitContext);
 
   const [menuNode, setMenuNode] = useState<ILessonNode | null>(null);
-  const [menuAnchor, setMenuAnchor] = useState<any>(null);
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [menuAnchorPos, setMenuAnchorPos] = useState<number[]>([0, 0]);
   const [moveOnCriteriaForm, setMoveOnCriteriaForm] =
     useState<ILessonNode | null>(null);
@@ -141,7 +141,7 @@ function LessonTree({
    * @param whichAction
    */
   const handleNodeAction = async (
-    event: any,
+    event: React.MouseEvent<HTMLElement>,
     element: ILessonNode,
     whichAction: number,
   ) => {
@@ -189,7 +189,7 @@ function LessonTree({
           break;
         }
         case LessonNodeActionEnum.Rename:
-          setMenuAnchor(event.target);
+          setMenuAnchor(event.currentTarget);
           break;
 
         case LessonNodeActionEnum.SetMoveOnCriteria:
@@ -223,7 +223,7 @@ function LessonTree({
           setMenuNode(element);
           break;
         case SlideNodeActionEnum.Rename:
-          setMenuAnchor(event.target);
+          setMenuAnchor(event.currentTarget);
           break;
       }
     }
@@ -376,7 +376,7 @@ function LessonTree({
     }
   }, [currentSlideIndex, currentAuIndex, courseData]);
 
-  const moveNode = useCallback((drag: ILessonNode, hover: ILessonNode) => {
+  const moveNode = (drag: ILessonNode, hover: ILessonNode) => {
     // === Lesson Reordering ===
     if (
       drag.type === LessonTreeNodeType.Lesson &&
@@ -425,7 +425,7 @@ function LessonTree({
 
       return;
     }
-  }, [handleReorderLesson, handleReorderSlide]);
+  };
 
   return (
     <nav aria-label="Lesson Navigation">

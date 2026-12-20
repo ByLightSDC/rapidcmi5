@@ -38,7 +38,8 @@ import { useGitRepoStatus } from './useGitRepoStatus';
 import { useGitOperations } from './useGitOperations';
 import { sandBoxName } from './constants';
 import { useCourseOperations } from './useCourseOperations';
-import { usePublishActions } from './usePublishActions';
+import { errorMessage } from '../utils/gitErrors';
+import { type PcteProject, usePublishActions } from './usePublishActions';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 import { INode } from 'react-accessible-treeview';
 import { FileContent, getRepoPath } from '../utils/fileSystem';
@@ -165,7 +166,7 @@ interface IGitContext {
   stashFiles: ModifiedFile[];
   isInMerge: boolean;
   numStaged: number;
-  resolvePCTEProjects: () => Promise<any[]>;
+  resolvePCTEProjects: () => Promise<PcteProject[]>;
   publishToPCTE: (repoSrc: string, repoDest: string) => void;
   handleGetCourseData: (coursePath: string) => Promise<CourseData>;
   directoryTree: INode<IFlatMetadata>[];
@@ -181,7 +182,7 @@ interface IGitContext {
   deleteRecentProject: (id: string) => Promise<void>;
   getDirHandle: () => Promise<FileSystemDirectoryHandle | null>;
   gettingRepoStatus: boolean;
-  downloadCmi5Player?: () => Promise<any>;
+  downloadCmi5Player?: () => Promise<Pick<Response, 'blob'>>;
 }
 
 interface tProviderProps {
@@ -232,9 +233,7 @@ const defaultGitContext: IGitContext = {
   handleNavToGitView: async () => {},
   handleNavToFile: () => {},
   handleStageAll: async () => {},
-  handleGetDiff: async (_filePath: string): Promise<any> => {
-    // The default context has no diff to return.
-  },
+  handleGetDiff: async () => ({ oldFile: '', newFile: '' }),
   handleUnstageAll: async () => {},
   modifiedFiles: [],
   isElectron: false,
@@ -482,31 +481,28 @@ export const GitContextProvider = (props: tProviderProps) => {
     await resolvePushStatus(r);
   };
 
-  const handleStageAll = useCallback(
-    async (useCache = false, changedFiles?: string[]) => {
-      try {
-        const r = getRepoAccess(repoAccessObject);
+  const handleStageAll = async (useCache = false, changedFiles?: string[]) => {
+    try {
+      const r = getRepoAccess(repoAccessObject);
 
-        // This is required due to timing issues, the exported modified files above is based on state
-        // this is good for eventual consistency in the UI, but to get the most current we need to use
-        // this helper for functions that require real time data
-        const filesForStaging: ModifiedFile[] = useCache
-          ? modifiedFiles
-          : await gitOperator.gitRepoStatus(r, changedFiles);
+      // This is required due to timing issues, the exported modified files above is based on state
+      // this is good for eventual consistency in the UI, but to get the most current we need to use
+      // this helper for functions that require real time data
+      const filesForStaging: ModifiedFile[] = useCache
+        ? modifiedFiles
+        : await gitOperator.gitRepoStatus(r, changedFiles);
 
-        const stagedFiles = await stageFiles(filesForStaging);
-        await resolveFile(
-          r,
-          filesForStaging.map((file) => file.name),
-          stagedFiles,
-        );
-      } catch (error) {
-        debugLogError('Failed to stage all files' + error);
-        throw Error('Could not stage all files');
-      }
-    },
-    [gitOperator, repoAccessObject, modifiedFiles, resolveFile, stageFiles],
-  );
+      const stagedFiles = await stageFiles(filesForStaging);
+      await resolveFile(
+        r,
+        filesForStaging.map((file) => file.name),
+        stagedFiles,
+      );
+    } catch (error) {
+      debugLogError('Failed to stage all files' + error);
+      throw Error('Could not stage all files');
+    }
+  };
 
   const handleUnstageAll = async () => {
     const r = getRepoAccess(repoAccessObject);
@@ -747,7 +743,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         setLocalFileSystemLoaded(true);
         return;
       }
-    } catch (error: any) {
+    } catch (error) {
       debugLog('Error changing file system:', error);
     }
   };
@@ -761,8 +757,8 @@ export const GitContextProvider = (props: tProviderProps) => {
 
         setBrowserFileSystemLoaded(true);
       }
-    } catch (error: any) {
-      debugLog(error);
+    } catch (error) {
+      debugLog(errorMessage(error));
     }
   };
 
@@ -1089,7 +1085,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         });
 
         if (req.repoRemoteUrl) setIsRepoConnectedToRemote(true);
-      } catch (error: any) {
+      } catch (error) {
         debugLogError('Error creating the local file system');
         throw error;
       }
@@ -1126,7 +1122,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     try {
       await gitOperator.gitCheckout(r, branch);
       dispatch(setCurrentBranch(branch));
-    } catch (error: any) {
+    } catch (error) {
       console.error('Could not checkout branch ', branch);
       throw error;
     }

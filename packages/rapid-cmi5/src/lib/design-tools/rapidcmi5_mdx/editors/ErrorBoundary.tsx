@@ -25,7 +25,7 @@ export class ErrorBoundary extends React.Component<
     return { hasError: true };
   }
 
-  override componentDidCatch(error: any, info: any) {
+  override componentDidCatch(error: Error, info: React.ErrorInfo) {
     console.error('Editor crashed:', error, info);
   }
 

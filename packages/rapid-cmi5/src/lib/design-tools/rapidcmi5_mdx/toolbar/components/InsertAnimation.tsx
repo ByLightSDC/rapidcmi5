@@ -1,4 +1,3 @@
-import { useCallback } from 'react';
 import { useCellValue, usePublisher } from '@mdxeditor/gurx';
 import MotionPhotosAutoIcon from '@mui/icons-material/MotionPhotosAuto';
 import { animationDrawerOpen$ } from '../../plugins/animation';
@@ -13,10 +12,10 @@ export const InsertAnimation = () => {
   const publishShowSeq = usePublisher(animationShowSeq$);
   const showSeq = useCellValue(animationShowSeq$);
 
-  const handleClick = useCallback(() => {
+  const handleClick = () => {
     publishOpen(true);
     publishShowSeq(showSeq + 1);
-  }, [publishOpen, publishShowSeq, showSeq]);
+  };
 
   return (
     <MUIButtonWithTooltip

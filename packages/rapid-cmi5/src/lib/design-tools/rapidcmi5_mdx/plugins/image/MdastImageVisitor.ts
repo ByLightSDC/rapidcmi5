@@ -1,3 +1,4 @@
+import type { MdxJsxAttribute } from 'mdast-util-mdx-jsx';
 import * as Mdast from 'mdast';
 import { MdastImportVisitor } from '@mdxeditor/editor';
 import { $createImageNode } from './ImageNode';
@@ -136,8 +137,11 @@ export const MdastJsxImageVisitor: MdastImportVisitor<
 
     const excluded = ['src', 'alt', 'title', 'height', 'width', 'href', 'id'];
     const rest = imageNode.attributes
-      .filter((a) => a.type === 'mdxJsxAttribute' && !excluded.includes(a.name))
-      .map((a: any) => ({
+      .filter(
+        (a): a is MdxJsxAttribute =>
+          a.type === 'mdxJsxAttribute' && !excluded.includes(a.name),
+      )
+      .map((a) => ({
         ...a,
         name: dataAttrToNameMap[a.name] ?? a.name,
       }));

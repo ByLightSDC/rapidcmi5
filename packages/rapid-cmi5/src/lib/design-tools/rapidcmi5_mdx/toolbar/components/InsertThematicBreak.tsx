@@ -19,7 +19,7 @@ import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
  */
 export const InsertThematicBreak = ({ isDrawer }: { isDrawer?: boolean }) => {
   const insertThematicBreak = usePublisher(insertThematicBreak$);
-  const theme: any = useTheme();
+  const theme = useTheme();
 
   return isDrawer ? (
     <ButtonMinorUi

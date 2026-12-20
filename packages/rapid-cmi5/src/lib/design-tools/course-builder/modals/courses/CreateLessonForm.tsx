@@ -31,7 +31,7 @@ export function CreateLessonForm({
   handleModalAction: (
     modalId: string,
     buttonAction: number,
-    data?: any,
+    data?: CreateLessonType,
   ) => void;
   onCreateLesson: (req: CreateLessonType) => void;
 }) {
@@ -52,7 +52,7 @@ export function CreateLessonForm({
     handleCloseModal();
   };
 
-  const onResponse = (isSuccess: boolean, data: any, message: string) => {
+  const onResponse = (isSuccess: boolean, data: CreateLessonType) => {
     if (isSuccess) {
       handleModalAction(modalObj.type, 1, data);
     }

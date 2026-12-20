@@ -96,17 +96,14 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
    * @returns The AU-relative path (e.g. `./Assets/Images/foo.png`) if the file
    * exists, otherwise `undefined`.
    */
-  const getAsset = useCallback(
-    async (type: AssetType, fileName: string): Promise<string | undefined> => {
-      const { auPath, repo } = getRequiredContext();
+  const getAsset = async (type: AssetType, fileName: string): Promise<string | undefined> => {
+    const { auPath, repo } = getRequiredContext();
 
-      const dir = ASSET_DIRS[type];
-      const exists = await gitFs.fileExists(repo, join(auPath, dir, fileName));
-      if (exists) return `./${dir}/${fileName}`;
-      return undefined;
-    },
-    [getRequiredContext, gitFs],
-  );
+    const dir = ASSET_DIRS[type];
+    const exists = await gitFs.fileExists(repo, join(auPath, dir, fileName));
+    if (exists) return `./${dir}/${fileName}`;
+    return undefined;
+  };
 
   /**
    * Writes a new asset into the current AU's asset directory for the given

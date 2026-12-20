@@ -24,10 +24,10 @@ export default function RC5LinkEditor({
   onEditLink?: () => void;
   onRemoveLink?: () => void;
   linkNodeKey: string;
-  ref?: any;
+  ref?: React.Ref<HTMLDivElement>;
   url: string;
   urlIsExternal: boolean;
-  virtualElement: any;
+  virtualElement: React.ComponentProps<typeof Popper>['anchorEl'];
 }) {
   const theme = useTheme();
   const displayToaster = useToaster();

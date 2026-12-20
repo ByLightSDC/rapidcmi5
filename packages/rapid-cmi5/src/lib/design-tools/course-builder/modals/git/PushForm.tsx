@@ -35,7 +35,7 @@ export function PushForm({
   handleModalAction: (
     modalId: string,
     buttonAction: number,
-    data?: any,
+    data?: PushType,
   ) => void;
 }) {
   const { handlePushRepo } = useContext(GitContext);
@@ -52,7 +52,7 @@ export function PushForm({
     handleCloseModal();
   };
 
-  const onResponse = (isSuccess: boolean, data: any, message: string) => {
+  const onResponse = (isSuccess: boolean, data: PushType) => {
     if (isSuccess) {
       handleModalAction(modalObj.type, 1, data);
     }

@@ -18,7 +18,7 @@ import {
   updateDirtyDisplay,
   updateScenario,
 } from '../../../redux/courseBuilderReducer';
-import { useCallback, useContext, useEffect } from 'react';
+import { useContext, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
 import { RC5Context } from '../contexts/RC5Context';
@@ -46,7 +46,7 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
   const repoAccessObject = useSelector(currentRepoAccessObjectSel);
 
   const { lessonSlides, saveSlide, getMarkdownData } = useContext(RC5Context);
-  const getAuName = useCallback(() => {
+  const getAuName = () => {
     if (currentAuIndex < 0) {
       debugLogError('Negative AU Index');
       return '';
@@ -61,7 +61,7 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
       }
     }
     return '';
-  }, [courseData.blocks, currentBlockIndex, currentAuIndex]);
+  };
 
   /**
    * Updates courseData with new lesson
@@ -115,20 +115,17 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
    * @param currentAuIndex - The current index of the AU to move.
    * @param newAuIndex - The index to move the AU to.
    */
-  const handleReorderLesson = useCallback(
-    (currentAuIndex: number, newAuIndex: number) => {
-      //before changing lesson, we should save the current slide data
-      dispatch(
-        reorderLesson({
-          currentAuIndex,
-          currentBlockIndex,
-          newAuIndex,
-        }),
-      );
-      dispatch(updateDirtyDisplay({ reason: 'aus reordered' }));
-    },
-    [currentBlockIndex, dispatch],
-  );
+  const handleReorderLesson = (currentAuIndex: number, newAuIndex: number) => {
+    //before changing lesson, we should save the current slide data
+    dispatch(
+      reorderLesson({
+        currentAuIndex,
+        currentBlockIndex,
+        newAuIndex,
+      }),
+    );
+    dispatch(updateDirtyDisplay({ reason: 'aus reordered' }));
+  };
 
   /**
    * Reorders a slide from one position to another, potentially across AUs (Assignable Units),
@@ -144,34 +141,31 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
    * @param slideIndex - Current index of the slide within its AU.
    * @param newSlideIndex - Desired index for the slide in the new AU.
    */
-  const handleReorderSlide = useCallback(
-    (
-      auIndex: number,
-      newAuIndex: number,
-      slideIndex: number,
-      newSlideIndex: number,
-    ) => {
-      //before changing lesson, we should save the current slide data
+  const handleReorderSlide = (
+    auIndex: number,
+    newAuIndex: number,
+    slideIndex: number,
+    newSlideIndex: number,
+  ) => {
+    //before changing lesson, we should save the current slide data
 
-      // We need to save the current file we are on
+    // We need to save the current file we are on
 
-      const currentSlideMarkdown = getMarkdownData();
+    const currentSlideMarkdown = getMarkdownData();
 
-      dispatch(
-        reorderSlide({
-          currentAuIndex: auIndex,
-          currentBlockIndex,
-          currentSlideIndex: slideIndex,
-          newAuIndex,
-          newSlideIndex,
-          currentSlideMarkdown,
-        }),
-      );
+    dispatch(
+      reorderSlide({
+        currentAuIndex: auIndex,
+        currentBlockIndex,
+        currentSlideIndex: slideIndex,
+        newAuIndex,
+        newSlideIndex,
+        currentSlideMarkdown,
+      }),
+    );
 
-      dispatch(updateDirtyDisplay({ reason: 'slides reordered' }));
-    },
-    [currentBlockIndex, dispatch, getMarkdownData],
-  );
+    dispatch(updateDirtyDisplay({ reason: 'slides reordered' }));
+  };
 
   /**
    *  Handle Selection
@@ -180,68 +174,65 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
    * @param auName
    * @returns
    */
-  const changeLesson = useCallback(
-    (blockName: string, auName: string, slideIndex?: number) => {
-      //before changing lesson, we should save the current slide data
-      saveSlide();
+  const changeLesson = (blockName: string, auName: string, slideIndex?: number) => {
+    //before changing lesson, we should save the current slide data
+    saveSlide();
 
-      debugLog('changeLesson blockName= ', blockName);
-      debugLog('auName= ', auName);
-      if (!blockName || !auName) {
-        debugLog('Could not change lesson, missing block or au name');
+    debugLog('changeLesson blockName= ', blockName);
+    debugLog('auName= ', auName);
+    if (!blockName || !auName) {
+      debugLog('Could not change lesson, missing block or au name');
 
-        return;
-      }
-      const blockIndex = courseData.blocks.findIndex(
-        (block) => block.blockName === blockName,
-      );
-      debugLog('blockIndex', blockIndex);
-      if (blockIndex) {
-        console.log('missing', courseData);
-      }
-      if (courseData.blocks.length <= blockIndex) {
-        console.error(`Block of index ${blockIndex} is invalid`);
-        return;
-      }
+      return;
+    }
+    const blockIndex = courseData.blocks.findIndex(
+      (block) => block.blockName === blockName,
+    );
+    debugLog('blockIndex', blockIndex);
+    if (blockIndex) {
+      console.log('missing', courseData);
+    }
+    if (courseData.blocks.length <= blockIndex) {
+      console.error(`Block of index ${blockIndex} is invalid`);
+      return;
+    }
 
-      const auIndex = courseData.blocks[blockIndex].aus.findIndex(
-        (au) => au.auName === auName,
-      );
-      debugLog('auIndex', auIndex);
-      if (courseData.blocks[blockIndex].aus.length <= auIndex) {
-        console.error(`AU of index ${auIndex} is invalid`);
-        return;
-      }
+    const auIndex = courseData.blocks[blockIndex].aus.findIndex(
+      (au) => au.auName === auName,
+    );
+    debugLog('auIndex', auIndex);
+    if (courseData.blocks[blockIndex].aus.length <= auIndex) {
+      console.error(`AU of index ${auIndex} is invalid`);
+      return;
+    }
 
-      if (typeof slideIndex !== 'undefined') {
-        dispatch(updateAuAndSlideIndex([auIndex, slideIndex]));
-        // }
-      } else {
-        dispatch(updateAuIndex(auIndex));
-      }
-      dispatch(updateBlockIndex(blockIndex));
-      dispatch(setIsLessonMounted(false));
-    },
-    [courseData, dispatch, saveSlide],
-  );
+    if (typeof slideIndex !== 'undefined') {
+      dispatch(updateAuAndSlideIndex([auIndex, slideIndex]));
+      // }
+    } else {
+      dispatch(updateAuIndex(auIndex));
+    }
+    dispatch(updateBlockIndex(blockIndex));
+    dispatch(setIsLessonMounted(false));
+  };
 
   /**
    *  reverts course data in redux to git FILES system
    */
-  const discardLessonChanges = useCallback(async () => {
+  const discardLessonChanges = async () => {
     await syncCurrentCourseWithGit(courseData);
-  }, [courseData, syncCurrentCourseWithGit]);
+  };
 
   /**
    * For Course Builder Only
    * saves course data in redux to git FILES system
    */
-  const saveLessonToFiles = useCallback(async () => {
+  const saveLessonToFiles = async () => {
     dispatch(updateDirtyDisplay({ counter: 0 }));
     //console.log('save with ', formData || courseData);
     //save course data to files
     await syncCurrentCourseWithGit(courseData);
-  }, [courseData, dispatch, syncCurrentCourseWithGit]);
+  };
 
   /**
    * REFMounts course data when lesson changes (depends on lesson name, block name)

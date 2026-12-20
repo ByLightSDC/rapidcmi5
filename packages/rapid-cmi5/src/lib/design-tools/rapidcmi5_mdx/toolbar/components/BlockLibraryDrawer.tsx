@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   alpha,
@@ -94,9 +94,9 @@ export function BlockLibraryDrawer() {
     return drawerMode === DRAWER_TYPE.BLOCK;
   }, [drawerMode]);
 
-  const handleClose = useCallback(() => {
+  const handleClose = () => {
     changeViewMode(DRAWER_TYPE.NONE);
-  }, [changeViewMode]);
+  };
 
   const {
     autoHide,

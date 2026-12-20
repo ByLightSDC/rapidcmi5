@@ -6,7 +6,9 @@ import {
   tFormFieldRendererProps,
   DynamicSelectorFieldGroup,
 } from '@rapid-cmi5/ui';
-import KsatFieldDetail from './KsatFieldDetail';
+import KsatFieldDetail, { type Element as KsatElement } from './KsatFieldDetail';
+
+type KsatSelection = { meta: KsatElement };
 
 const queryKeyKSATs = 'ksats';
 const TopicKsat = 'KSAT';
@@ -62,11 +64,8 @@ export function KSATsFieldGroup(props: tFieldGroupProps) {
   /**
    * Applies multi selected KSAT elements
    */
-  const handleSelectMultipleKsats = (selectedItems: any[]) => {
-    const newList: Element[] = [];
-    selectedItems.forEach((item) => {
-      newList.push(item.meta);
-    });
+  const handleSelectMultipleKsats = (selectedItems: KsatSelection[]) => {
+    const newList = selectedItems.map((item) => item.meta);
 
     // console.log('🔄 handleSelectMultipleKsats:', {
     //   scopedKsatsFieldName,
@@ -88,7 +87,7 @@ export function KSATsFieldGroup(props: tFieldGroupProps) {
    */
   const handleApplyKsatSelection = (
     indexedFieldArray: string,
-    selection: any,
+    selection: KsatSelection | '',
   ) => {
     // console.log('🔄 handleApplyKsatSelection:', {
     //   indexedFieldArray,
@@ -98,7 +97,8 @@ export function KSATsFieldGroup(props: tFieldGroupProps) {
     // });
 
     // Set the individual field value
-    setValue(indexedFieldArray, selection.meta, {
+    const element = selection ? selection.meta : undefined;
+    setValue(indexedFieldArray, element, {
       shouldDirty: true, // Explicitly mark as dirty
       shouldTouch: true, // Mark as touched
       shouldValidate: true, // Trigger validation
@@ -108,7 +108,7 @@ export function KSATsFieldGroup(props: tFieldGroupProps) {
     const currentScopedKsats = getValues(scopedKsatsFieldName) || [];
     const fieldIndex = parseInt(indexedFieldArray.split('[')[1].split(']')[0]);
     const updatedScopedKsats = [...currentScopedKsats];
-    updatedScopedKsats[fieldIndex] = selection.meta;
+    updatedScopedKsats[fieldIndex] = element;
 
     // console.log('🔄 Updated scoped KSATs:', {
     //   fieldIndex,
@@ -162,7 +162,7 @@ export function KSATsFieldGroup(props: tFieldGroupProps) {
               readOnly: crudType === FormCrudType.view,
             }}
             queryKey={queryKeyKSATs}
-            getRenderItems={(data: any, index: number) => {
+            getRenderItems={(_data, index) => {
               if (index === 1) {
                 const fieldData = getValues(props.indexedArrayField);
                 return (

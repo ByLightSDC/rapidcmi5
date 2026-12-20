@@ -81,9 +81,10 @@ describe('resolveCourseZipPaths', () => {
       'NewCourse',
     );
 
-    expect(result).not.toBeNull();
-    expect(result!.pathInZip).toBe('OrigCourse/au1/lesson.md');
-    expect(result!.pathInRepo).toBe('NewCourse/au1/lesson.md');
+    expect(result).toEqual({
+      pathInZip: 'OrigCourse/au1/lesson.md',
+      pathInRepo: 'NewCourse/au1/lesson.md',
+    });
   });
 
   it('maps a directory entry to the new course name', () => {
@@ -92,9 +93,10 @@ describe('resolveCourseZipPaths', () => {
       'NewCourse',
     );
 
-    expect(result).not.toBeNull();
-    expect(result!.pathInZip).toBe('OrigCourse/au1/');
-    expect(result!.pathInRepo).toBe('NewCourse/au1/');
+    expect(result).toEqual({
+      pathInZip: 'OrigCourse/au1/',
+      pathInRepo: 'NewCourse/au1/',
+    });
   });
 
   it('preserves deeply nested paths', () => {
@@ -104,7 +106,7 @@ describe('resolveCourseZipPaths', () => {
     );
 
     expect(result).not.toBeNull();
-    expect(result!.pathInRepo).toBe('NewCourse/au1/assets/img/photo.png');
+    expect(result?.pathInRepo).toBe('NewCourse/au1/assets/img/photo.png');
   });
 
   it('uses the new course name exactly as provided', () => {
@@ -113,7 +115,7 @@ describe('resolveCourseZipPaths', () => {
       'my-renamed-course',
     );
 
-    expect(result!.pathInRepo.startsWith('my-renamed-course')).toBe(true);
+    expect(result?.pathInRepo).toBe('my-renamed-course/au1/file.md');
   });
 
   it('preserves the original course name in pathInZip for AU dir matching', () => {
@@ -122,8 +124,10 @@ describe('resolveCourseZipPaths', () => {
       'NewName',
     );
 
-    expect(result!.pathInZip).toBe('OldName/au1/config.json');
-    expect(result!.pathInRepo).not.toContain('OldName');
+    expect(result).toEqual({
+      pathInZip: 'OldName/au1/config.json',
+      pathInRepo: 'NewName/au1/config.json',
+    });
   });
 });
 

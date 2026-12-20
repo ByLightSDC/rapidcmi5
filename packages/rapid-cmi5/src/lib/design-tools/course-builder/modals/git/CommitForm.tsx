@@ -37,7 +37,7 @@ export function CommitForm({
   handleModalAction: (
     modalId: string,
     buttonAction: number,
-    data?: any,
+    data?: CreateCommitType,
   ) => void;
 }) {
   const { handleCommit } = useContext(GitContext);
@@ -56,7 +56,7 @@ export function CommitForm({
     handleCloseModal();
   };
 
-  const onResponse = (isSuccess: boolean, data: any, message: string) => {
+  const onResponse = (isSuccess: boolean, data: CreateCommitType) => {
     if (isSuccess) {
       handleModalAction(modalObj.type, 1, data);
     }

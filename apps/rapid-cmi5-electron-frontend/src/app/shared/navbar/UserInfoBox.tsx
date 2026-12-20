@@ -22,7 +22,6 @@ import Box from '@mui/material/Box';
 import ListIcon from '@mui/icons-material/List';
 import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
 import Brightness6Icon from '@mui/icons-material/Brightness6';
-import InfoIcon from '@mui/icons-material/Info';
 import SecurityIcon from '@mui/icons-material/Security';
 import ExitToAppIcon from '@mui/icons-material/ExitToApp';
 import KeyIcon from '@mui/icons-material/Key';
@@ -77,7 +76,8 @@ export default function UserInfoBox({ anchorEl, onClose }: UserInfoBoxProps) {
     setGitCredentials,
   } = useContext(UserConfigContext);
 
-  const [playerConfigContents, setPlayerConfigContents] = useState('');
+  const [playerConfigContents, setPlayerConfigContents] =
+    useState<Record<string, unknown>>({});
   const [aboutDialogOpen, setAboutDialogOpen] = useState(false);
   const theme: CustomTheme = useTheme();
 

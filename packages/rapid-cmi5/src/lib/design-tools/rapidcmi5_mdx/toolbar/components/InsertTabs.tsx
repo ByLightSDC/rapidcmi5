@@ -19,7 +19,7 @@ import { ContainerDirective } from 'mdast-util-directive';
  * Icons
  */
 import AddIcon from '@mui/icons-material/Add';
-import { useTheme } from '@emotion/react';
+import { useTheme } from '@mui/material';
 import {
   convertMarkdownToMdast,
   ButtonMinorUi,
@@ -36,7 +36,7 @@ import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
 export const InsertTabs = ({ isDrawer }: { isDrawer?: boolean }) => {
   const editor = useCellValue(rootEditor$) as LexicalEditor | null;
   const [syntaxExtensions] = useCellValues(syntaxExtensions$);
-  const theme: any = useTheme();
+  const theme = useTheme();
   const selectionHelper = useSelectionHelper();
   /**
    * Inserts default Tabs at the current selection

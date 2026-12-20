@@ -84,7 +84,7 @@ export function TestInPlayerDialog() {
 
   const selectedBlock = courseData?.blocks?.[currentBlockIndex];
   const currentLesson = selectedBlock?.aus?.[currentAuIndex];
-  const hasIpc = typeof (window as any).ipc?.testInPlayer === 'function';
+  const hasIpc = typeof window.ipc?.testInPlayer === 'function';
   const resolvedActorName =
     actorName || userAuth?.userName || userAuth?.userEmail || '';
   const [isScenarioModalOpen, setIsScenarioModalOpen] = useState(false);

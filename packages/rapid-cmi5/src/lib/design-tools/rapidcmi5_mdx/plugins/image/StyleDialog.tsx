@@ -110,7 +110,7 @@ export const StyleDialog: React.FC<StyleProps> = ({
   useEffect(() => {
     const styles = parse(style);
 
-    styles.forEach((style: any) => {
+    styles.forEach((style) => {
       if (style.type === 'declaration') {
         if (style.property === 'opacity') {
           const numberValue = parseFloat(style.value);

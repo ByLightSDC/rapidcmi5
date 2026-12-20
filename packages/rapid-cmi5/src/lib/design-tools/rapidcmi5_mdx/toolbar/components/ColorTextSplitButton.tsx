@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import {
   activeEditor$,
   Cell,
@@ -44,52 +44,46 @@ export function ColorTextSplitButton() {
   const disabled = !editor;
 
   // set the color of a selection of text
-  const applyColor = useCallback(
-    (color: string | null) => {
-      if (!editor) return;
-      editor.update(() => {
-        const selection = $getSelection();
-        if (!$isRangeSelection(selection)) return;
+  const applyColor = (color: string | null) => {
+    if (!editor) return;
+    editor.update(() => {
+      const selection = $getSelection();
+      if (!$isRangeSelection(selection)) return;
 
-        if (color) {
-          const current = $getSelectionStyleValueForProperty(
-            selection,
-            'color',
-            '',
-          );
-          const same = (current || '').toLowerCase() === color.toLowerCase();
-          $patchStyleText(selection, { color: same ? (null as any) : color });
-        } else {
-          $patchStyleText(selection, { color: null } as any);
-        }
-      });
-    },
-    [editor],
-  );
+      if (color) {
+        const current = $getSelectionStyleValueForProperty(
+          selection,
+          'color',
+          '',
+        );
+        const same = (current || '').toLowerCase() === color.toLowerCase();
+        $patchStyleText(selection, { color: same ? null : color });
+      } else {
+        $patchStyleText(selection, { color: null });
+      }
+    });
+  };
 
-  const handleMainClick = useCallback(() => {
+  const handleMainClick = () => {
     applyColor(lastColor);
-  }, [applyColor, lastColor]);
+  };
 
-  const openPicker = useCallback((e: React.MouseEvent<HTMLElement>) => {
+  const openPicker = (e: React.MouseEvent<HTMLElement>) => {
     setAnchorEl(e.currentTarget);
-  }, []);
+  };
 
-  const closePicker = useCallback(() => setAnchorEl(null), []);
+  const closePicker = () => setAnchorEl(null);
 
-  const onPickColor = useCallback(
-    (c: string) => {
-      publishLastColor(c);
-      setShowDefaultIcon(false);
-      applyColor(c);
-    },
-    [publishLastColor, applyColor],
-  );
+  const onPickColor = (c: string) => {
+    publishLastColor(c);
+    setShowDefaultIcon(false);
+    applyColor(c);
+  };
 
-  const onClear = useCallback(() => {
+  const onClear = () => {
     setShowDefaultIcon(true);
     applyColor(null);
-  }, [applyColor]);
+  };
 
   return (
     <>

@@ -4,9 +4,10 @@ import Grid from '@mui/material/Grid2';
 import MenuItem from '@mui/material/MenuItem';
 import * as yup from 'yup';
 
-import { Alert } from '@mui/material';
+import { Alert, SxProps } from '@mui/material';
 import {
   CodeRunnerContent,
+  OuterStyle,
   moveOnCriteriaOptions,
   RC5ActivityTypeEnum,
 } from '@rapid-cmi5/cmi5-build-common';
@@ -40,10 +41,10 @@ export const CodeRunnerForm = ({
   defaultFormData: CodeRunnerContent;
   deleteButton?: JSX.Element;
   handleCloseModal?: () => void;
-  innerSx?: any;
-  outerSx?: any;
-  outerStyle?: any;
-  onSave: (activity: RC5ActivityTypeEnum, data: any) => void;
+  innerSx?: SxProps;
+  outerSx?: SxProps;
+  outerStyle?: OuterStyle;
+  onSave: (activity: RC5ActivityTypeEnum, data: CodeRunnerContent) => void;
 }) => {
   const { getLanguages } = useCodeRunnerApi();
 
@@ -57,9 +58,9 @@ export const CodeRunnerForm = ({
     ),
   });
 
-  const onSaveAction = (data: any) => {
+  const onSaveAction = (data: CodeRunnerContent) => {
     if (onSave) {
-      onSave(RC5ActivityTypeEnum.codeRunner, data as CodeRunnerContent);
+      onSave(RC5ActivityTypeEnum.codeRunner, data);
     }
   };
 

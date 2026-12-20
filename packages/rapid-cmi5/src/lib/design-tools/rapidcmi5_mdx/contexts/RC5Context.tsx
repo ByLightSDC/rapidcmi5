@@ -59,7 +59,7 @@ import {
 
 interface tProviderProps {
   isEnabled?: boolean;
-  children?: JSX.Element;
+  children?: React.ReactNode;
 }
 
 interface IRC5Context {
@@ -134,7 +134,7 @@ export const RC5Context = createContext<IRC5Context>({
 });
 
 // Project Context Provider
-export const RC5ContextProvider: any = (props: tProviderProps) => {
+export const RC5ContextProvider = (props: tProviderProps) => {
   const { children, isEnabled = true } = props;
   const dispatch = useDispatch();
   const { handleLoadCourse, syncCurrentCourseWithGit, handleRenameCourse } =
@@ -218,216 +218,198 @@ export const RC5ContextProvider: any = (props: tProviderProps) => {
     return editorRef.current?.current?.getMarkdown();
   }, []);
 
-  const onDeleteLesson = useCallback(
-    (lessonIndex: number) => {
-      debugLog('onDeleteLesson', lessonIndex);
+  const onDeleteLesson = (lessonIndex: number) => {
+    debugLog('onDeleteLesson', lessonIndex);
 
-      if (
-        !courseData ||
-        !courseData.blocks ||
-        !courseData.blocks[currentBlockIndex]
-      ) {
-        debugLogError('Course data not available for lesson deletion');
-        return;
-      }
+    if (
+      !courseData ||
+      !courseData.blocks ||
+      !courseData.blocks[currentBlockIndex]
+    ) {
+      debugLogError('Course data not available for lesson deletion');
+      return;
+    }
 
-      const block = courseData.blocks[currentBlockIndex];
-      if (!block || !block.aus) {
-        debugLogError('Block or aus not available for lesson deletion');
-        return;
-      }
+    const block = courseData.blocks[currentBlockIndex];
+    if (!block || !block.aus) {
+      debugLogError('Block or aus not available for lesson deletion');
+      return;
+    }
 
-      const au = block.aus[lessonIndex];
-      if (!au) {
-        debugLogError('AU not found at lesson index');
-        return;
-      }
+    const au = block.aus[lessonIndex];
+    if (!au) {
+      debugLogError('AU not found at lesson index');
+      return;
+    }
 
-      const lessonCount = block.aus.length;
-      if (lessonCount <= 1) {
-        dispatch(
-          setModal({
-            type: warningModalId,
-            id: '',
-            name: '',
-            meta: {
-              message: 'You MUST have at least one lesson in your course.',
-              title: 'Error Deleting Lesson',
-            },
-          }),
-        );
-        return;
-      }
-
-      const currentAu = block.aus[currentAuIndex];
-      if (!currentAu) {
-        debugLogError('Current AU not found');
-        return;
-      }
-
+    const lessonCount = block.aus.length;
+    if (lessonCount <= 1) {
       dispatch(
-        addCourseOperation({
-          filepath: au.dirPath,
-          operation: Operation.Delete,
+        setModal({
+          type: warningModalId,
+          id: '',
+          name: '',
+          meta: {
+            message: 'You MUST have at least one lesson in your course.',
+            title: 'Error Deleting Lesson',
+          },
         }),
       );
+      return;
+    }
 
-      const newLessonIndex = block.aus.findIndex(
-        (lesson) => lesson.dirPath === currentAu.dirPath,
+    const currentAu = block.aus[currentAuIndex];
+    if (!currentAu) {
+      debugLogError('Current AU not found');
+      return;
+    }
+
+    dispatch(
+      addCourseOperation({
+        filepath: au.dirPath,
+        operation: Operation.Delete,
+      }),
+    );
+
+    const newLessonIndex = block.aus.findIndex(
+      (lesson) => lesson.dirPath === currentAu.dirPath,
+    );
+
+    dispatch(updateAuIndex(newLessonIndex));
+
+    dispatch(
+      removeCourseAu({
+        blockIndex: currentBlockIndex,
+        lessonIndex: lessonIndex,
+      }),
+    );
+    dispatch(updateDirtyDisplay({ reason: 'delete lesson' }));
+  };
+
+  const onChangeCourseName = (newName: string) => {
+    if (!newName) {
+      return;
+    }
+
+    const newCourseData: CourseData = {
+      ...courseData,
+    };
+
+    dispatch(updateCourseData(newCourseData));
+
+    dispatch(updateDirtyDisplay({ reason: 'change course name' }));
+    handleRenameCourse(newName, newCourseData);
+  };
+
+  const onChangeLessonMoveOn = (
+    moveOnCriteria: MoveOnCriteriaEnum,
+    element: ILessonNode,
+    slideDwellSeconds?: number,
+  ) => {
+    if (element.id === undefined) {
+      return;
+    }
+    const lessonIndex = element.id as number;
+
+    const au: CourseAU = {
+      ...courseData.blocks[currentBlockIndex].aus[lessonIndex],
+      moveOnCriteria: moveOnCriteria,
+      ...(slideDwellSeconds !== undefined && { slideDwellSeconds }),
+    };
+
+    dispatch(
+      updateCourseAuData({
+        au,
+        blockIndex: currentBlockIndex,
+        lessonIndex,
+      }),
+    );
+    dispatch(
+      updateDirtyDisplay({ reason: 'change lesson move on criteria' }),
+    );
+  };
+
+  const onChangeCourseTheme = (theme: Rc5Theme) => {
+    dispatch(updateCourseData({ ...courseData, courseTheme: theme }));
+    dispatch(updateDirtyDisplay({ reason: 'change course theme settings' }));
+  };
+
+  const onChangeLessonName = (newName: string, element: ILessonNode) => {
+    if (element.id === undefined) {
+      return;
+    }
+    const lessonIndex = element.id as number;
+
+    if (
+      !courseData ||
+      !courseData.blocks ||
+      !courseData.blocks[currentBlockIndex] ||
+      !courseData.blocks[currentBlockIndex].aus ||
+      !courseData.blocks[currentBlockIndex].aus[lessonIndex]
+    ) {
+      debugLogError('Course data or AU not available for lesson name change');
+      return;
+    }
+
+    const au: CourseAU = {
+      ...courseData.blocks[currentBlockIndex].aus[lessonIndex],
+      auName: newName,
+    };
+
+    dispatch(
+      updateCourseAuData({
+        au,
+        blockIndex: currentBlockIndex,
+        lessonIndex,
+      }),
+    );
+    dispatch(updateDirtyDisplay({ reason: 'change lesson name' }));
+  };
+
+  const onChangeSlideName = (newName: string, element: ILessonNode) => {
+    if (element.lesson === undefined || element.slide === undefined) {
+      return;
+    }
+
+    if (
+      !courseData ||
+      !courseData.blocks ||
+      !courseData.blocks[currentBlockIndex] ||
+      !courseData.blocks[currentBlockIndex].aus ||
+      !courseData.blocks[currentBlockIndex].aus[element.lesson] ||
+      !courseData.blocks[currentBlockIndex].aus[element.lesson].slides ||
+      !courseData.blocks[currentBlockIndex].aus[element.lesson].slides[
+        element.slide
+      ]
+    ) {
+      debugLogError(
+        'Course data or slide not available for slide name change',
       );
+      return;
+    }
 
-      dispatch(updateAuIndex(newLessonIndex));
+    const slide = {
+      ...courseData.blocks[currentBlockIndex].aus[element.lesson].slides[
+        element.slide
+      ],
+      slideTitle: newName,
+    };
 
-      dispatch(
-        removeCourseAu({
-          blockIndex: currentBlockIndex,
-          lessonIndex: lessonIndex,
-        }),
-      );
-      dispatch(updateDirtyDisplay({ reason: 'delete lesson' }));
-    },
-    [courseData, currentAuIndex, currentBlockIndex, dispatch],
-  );
+    dispatch(
+      updateCourseSlideData({
+        blockIndex: currentBlockIndex,
+        lessonIndex: element.lesson,
+        slide,
+        slideIndex: element.slide,
+      }),
+    );
+    dispatch(updateDirtyDisplay({ reason: 'change slide name' }));
+  };
 
-  const onChangeCourseName = useCallback(
-    (newName: string) => {
-      if (!newName) {
-        return;
-      }
-
-      const newCourseData: CourseData = {
-        ...courseData,
-      };
-
-      dispatch(updateCourseData(newCourseData));
-
-      dispatch(updateDirtyDisplay({ reason: 'change course name' }));
-      handleRenameCourse(newName, newCourseData);
-    },
-    [courseData, dispatch, handleRenameCourse],
-  );
-
-  const onChangeLessonMoveOn = useCallback(
-    (
-      moveOnCriteria: MoveOnCriteriaEnum,
-      element: ILessonNode,
-      slideDwellSeconds?: number,
-    ) => {
-      if (element.id === undefined) {
-        return;
-      }
-      const lessonIndex = element.id as number;
-
-      const au: CourseAU = {
-        ...courseData.blocks[currentBlockIndex].aus[lessonIndex],
-        moveOnCriteria: moveOnCriteria,
-        ...(slideDwellSeconds !== undefined && { slideDwellSeconds }),
-      };
-
-      dispatch(
-        updateCourseAuData({
-          au,
-          blockIndex: currentBlockIndex,
-          lessonIndex,
-        }),
-      );
-      dispatch(
-        updateDirtyDisplay({ reason: 'change lesson move on criteria' }),
-      );
-    },
-    [courseData, currentBlockIndex, dispatch],
-  );
-
-  const onChangeCourseTheme = useCallback(
-    (theme: Rc5Theme) => {
-      dispatch(updateCourseData({ ...courseData, courseTheme: theme }));
-      dispatch(updateDirtyDisplay({ reason: 'change course theme settings' }));
-    },
-    [courseData, dispatch],
-  );
-
-  const onChangeLessonName = useCallback(
-    (newName: string, element: ILessonNode) => {
-      if (element.id === undefined) {
-        return;
-      }
-      const lessonIndex = element.id as number;
-
-      if (
-        !courseData ||
-        !courseData.blocks ||
-        !courseData.blocks[currentBlockIndex] ||
-        !courseData.blocks[currentBlockIndex].aus ||
-        !courseData.blocks[currentBlockIndex].aus[lessonIndex]
-      ) {
-        debugLogError('Course data or AU not available for lesson name change');
-        return;
-      }
-
-      const au: CourseAU = {
-        ...courseData.blocks[currentBlockIndex].aus[lessonIndex],
-        auName: newName,
-      };
-
-      dispatch(
-        updateCourseAuData({
-          au,
-          blockIndex: currentBlockIndex,
-          lessonIndex,
-        }),
-      );
-      dispatch(updateDirtyDisplay({ reason: 'change lesson name' }));
-    },
-    [courseData, currentBlockIndex, dispatch],
-  );
-
-  const onChangeSlideName = useCallback(
-    (newName: string, element: ILessonNode) => {
-      if (element.lesson === undefined || element.slide === undefined) {
-        return;
-      }
-
-      if (
-        !courseData ||
-        !courseData.blocks ||
-        !courseData.blocks[currentBlockIndex] ||
-        !courseData.blocks[currentBlockIndex].aus ||
-        !courseData.blocks[currentBlockIndex].aus[element.lesson] ||
-        !courseData.blocks[currentBlockIndex].aus[element.lesson].slides ||
-        !courseData.blocks[currentBlockIndex].aus[element.lesson].slides[
-          element.slide
-        ]
-      ) {
-        debugLogError(
-          'Course data or slide not available for slide name change',
-        );
-        return;
-      }
-
-      const slide = {
-        ...courseData.blocks[currentBlockIndex].aus[element.lesson].slides[
-          element.slide
-        ],
-        slideTitle: newName,
-      };
-
-      dispatch(
-        updateCourseSlideData({
-          blockIndex: currentBlockIndex,
-          lessonIndex: element.lesson,
-          slide,
-          slideIndex: element.slide,
-        }),
-      );
-      dispatch(updateDirtyDisplay({ reason: 'change slide name' }));
-    },
-    [courseData, currentBlockIndex, dispatch],
-  );
-
-  const onDiscardLessonChanges = useCallback(async () => {
+  const onDiscardLessonChanges = async () => {
     dispatch(resetCourseOperations());
     await handleLoadCourse(currentCourseName);
-  }, [currentCourseName, dispatch, handleLoadCourse]);
+  };
 
   /**
    * updates slide data in redux
@@ -475,43 +457,40 @@ export const RC5ContextProvider: any = (props: tProviderProps) => {
     }
   };
 
-  const saveMarkdownToCurrentSlide = useCallback(
-    (markdown: string) => {
-      const validationResult = validateYamlFrontmatter(markdown);
+  const saveMarkdownToCurrentSlide = (markdown: string) => {
+    const validationResult = validateYamlFrontmatter(markdown);
 
-      if (!validationResult.isValid) {
-        const errorMsg = validationResult.lineNumber
-          ? `Cannot save slide: Invalid YAML frontmatter at line ${validationResult.lineNumber}\n\n${validationResult.details}`
-          : `Cannot save slide: Invalid YAML frontmatter\n\n${validationResult.details}`;
+    if (!validationResult.isValid) {
+      const errorMsg = validationResult.lineNumber
+        ? `Cannot save slide: Invalid YAML frontmatter at line ${validationResult.lineNumber}\n\n${validationResult.details}`
+        : `Cannot save slide: Invalid YAML frontmatter\n\n${validationResult.details}`;
 
-        console.error('YAML validation error:', validationResult);
-
-        dispatch(
-          setModal({
-            type: warningModalId,
-            id: null,
-            name: null,
-            meta: {
-              title: 'Invalid YAML Frontmatter',
-              message: errorMsg,
-            },
-          }),
-        );
-        return false;
-      }
+      console.error('YAML validation error:', validationResult);
 
       dispatch(
-        saveSlideContent({
-          position: currentSlideIndex,
-          content: markdown,
-          skipShouldDirty: true,
+        setModal({
+          type: warningModalId,
+          id: null,
+          name: null,
+          meta: {
+            title: 'Invalid YAML Frontmatter',
+            message: errorMsg,
+          },
         }),
       );
-      dispatch(updateDisplayText(markdown));
-      return true;
-    },
-    [currentSlideIndex, dispatch],
-  );
+      return false;
+    }
+
+    dispatch(
+      saveSlideContent({
+        position: currentSlideIndex,
+        content: markdown,
+        skipShouldDirty: true,
+      }),
+    );
+    dispatch(updateDisplayText(markdown));
+    return true;
+  };
 
   const containsUuid = (str: string): boolean => {
     const lastSegment = str.split('/').pop() ?? '';
@@ -522,7 +501,7 @@ export const RC5ContextProvider: any = (props: tProviderProps) => {
     return uuidRegex.test(lastSegment);
   };
 
-  const onSaveCourseFile = useCallback(async () => {
+  const onSaveCourseFile = async () => {
     // correct old courses without uuid
     const newCourseData: CourseData = {
       ...courseData,
@@ -534,7 +513,7 @@ export const RC5ContextProvider: any = (props: tProviderProps) => {
     const changedFiles = await syncCurrentCourseWithGit(newCourseData);
     dispatch(updateDirtyDisplay({ counter: 0 }));
     return changedFiles;
-  }, [courseData, dispatch, syncCurrentCourseWithGit]);
+  };
 
   //#region Message Bus
   /**
@@ -548,7 +527,7 @@ export const RC5ContextProvider: any = (props: tProviderProps) => {
         dispatch(setIsLessonMounted(false));
         break;
       case MessageType.changeCourse:
-        if (message.meta.coursePath) {
+        if (message.meta?.coursePath) {
           await handleLoadCourse(message.meta.coursePath);
         }
         break;

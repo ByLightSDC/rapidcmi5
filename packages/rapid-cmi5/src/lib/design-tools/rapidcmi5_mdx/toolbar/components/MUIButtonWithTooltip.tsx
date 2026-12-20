@@ -21,7 +21,7 @@ export const MUIButtonWithTooltip = ({
   onClick,
   sx,
   styles,
-}: ButtonProps & { styles?: any; testId?: string }) => {
+}: ButtonProps & { styles?: ButtonProps['style']; testId?: string }) => {
   const theme = useTheme();
   return (
     <Tooltip title={title} {...tooltipStyle}>
@@ -45,17 +45,7 @@ export const MUIButtonWithTooltip = ({
             fill: theme.palette.action.disabled,
           },
         }}
-        style={{
-          ...styles,
-          '&.disabled': {
-            color: theme.palette.action.disabled,
-          },
-
-          /* ensure the icon itself matches disabled color */
-          '&.disabled svg': {
-            fill: theme.palette.action.disabled,
-          },
-        }}
+        style={styles}
         disabled={disabled}
         size={'small'}
         onClick={onClick}

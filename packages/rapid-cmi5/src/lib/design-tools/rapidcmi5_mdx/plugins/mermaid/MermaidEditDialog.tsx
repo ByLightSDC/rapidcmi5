@@ -230,8 +230,10 @@ function MermaidSourceEditor({
   const isDark = muiTheme.palette.mode === 'dark';
 
   useEffect(() => {
+    const parent = elRef.current;
+    if (!parent) return;
     const view = new EditorView({
-      parent: elRef.current!,
+      parent,
       state: EditorState.create({
         doc: initialCode,
         extensions: [

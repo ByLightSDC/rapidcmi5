@@ -14,7 +14,7 @@ import { ButtonMinorUi, insertTable$ } from '@rapid-cmi5/ui';
  */
 import AddIcon from '@mui/icons-material/Add';
 import TableChartIcon from '@mui/icons-material/TableChart';
-import { useTheme } from '@emotion/react';
+import { useTheme } from '@mui/material';
 import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 
 const disableInsertTableButton$ = Cell<boolean>(false, (r) => {
@@ -39,7 +39,7 @@ const disableInsertTableButton$ = Cell<boolean>(false, (r) => {
 export const InsertTable = ({ isDrawer }: { isDrawer?: boolean }) => {
   const iconComponentFor = useCellValue(iconComponentFor$);
   const insertTable = usePublisher(insertTable$);
-  const theme: any = useTheme();
+  const theme = useTheme();
   const t = useTranslation();
 
   // Do not allow inserting a table inside a table cell, markdown does not support it

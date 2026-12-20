@@ -128,15 +128,12 @@ function GutterClickHandler() {
           };
 
           const canHostCaret = nodeCanHostCaret(node);
-          const siblingCanHostCaret = (
-            sibling: ReturnType<typeof node.getNextSibling>,
-          ): boolean => !!sibling && nodeCanHostCaret(sibling);
 
           if (!canHostCaret) {
             if (nearest.isAboveMidpoint) {
               const prev = node.getPreviousSibling();
-              if (siblingCanHostCaret(prev)) {
-                prev!.selectEnd();
+              if (prev && nodeCanHostCaret(prev)) {
+                prev.selectEnd();
               } else {
                 const para = $createParagraphNode();
                 node.insertBefore(para);
@@ -144,8 +141,8 @@ function GutterClickHandler() {
               }
             } else {
               const next = node.getNextSibling();
-              if (siblingCanHostCaret(next)) {
-                next!.selectStart();
+              if (next && nodeCanHostCaret(next)) {
+                next.selectStart();
               } else {
                 const para = $createParagraphNode();
                 node.insertAfter(para);

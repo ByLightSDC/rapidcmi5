@@ -1,7 +1,6 @@
 import {
   useMemo,
   useState,
-  useCallback,
 } from 'react';
 
 /* MUI */
@@ -45,12 +44,9 @@ function ScenarioMock({
 }) {
   const [currentTab, setCurrentTab] = useState(0);
 
-  const handleChangeTab = useCallback(
-    (event: React.SyntheticEvent, newValue: number) => {
-      setCurrentTab(newValue);
-    },
-    [setCurrentTab],
-  );
+  const handleChangeTab = (event: React.SyntheticEvent, newValue: number) => {
+    setCurrentTab(newValue);
+  };
 
   const scenarioStatus = useMemo(() => {
     return (

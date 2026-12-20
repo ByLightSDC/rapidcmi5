@@ -111,80 +111,9 @@ function VideoComponent({
   const [isResizing, setIsResizing] = React.useState(false);
   const [editor] = useLexicalComposerContext();
 
-  const onDelete = React.useCallback(
-    (payload: KeyboardEvent) => {
-      if (isSelected && $isNodeSelection($getSelection())) {
-        const event: KeyboardEvent = payload;
-        event.preventDefault();
-        const node = $getNodeByKey(nodeKey);
-        if ($isVideoNode(node)) {
-          node.remove();
-          return true;
-        }
-      }
-      return false;
-    },
-    [isSelected, nodeKey],
-  );
-
-  const onEnter = React.useCallback(
-    (event: KeyboardEvent) => {
-      const latestSelection = $getSelection();
-      if (
-        isSelected &&
-        $isNodeSelection(latestSelection) &&
-        latestSelection.getNodes().length === 1
-      ) {
-        const node = $getNodeByKey(nodeKey);
-        if ($isVideoNode(node)) {
-          event.preventDefault();
-          // Handle enter key if needed
-          return true;
-        }
-      }
-      return false;
-    },
-    [isSelected, nodeKey],
-  );
-
-  const onEscape = React.useCallback(
-    (event: KeyboardEvent) => {
-      if (isSelected) {
-        const node = $getNodeByKey(nodeKey);
-        if ($isVideoNode(node)) {
-          clearSelection();
-          setSelected(false);
-          return true;
-        }
-      }
-      return false;
-    },
-    [isSelected, nodeKey, clearSelection, setSelected],
-  );
-
-  const onClick = React.useCallback(
-    (payload: MouseEvent) => {
-      const event = payload;
-      if (isResizing) {
-        return true;
-      }
-      if (event.target === videoRef.current) {
-        if (event.shiftKey) {
-          setSelected(!isSelected);
-        } else {
-          clearSelection();
-          setSelected(true);
-        }
-        return true;
-      }
-      return false;
-    },
-    [isResizing, isSelected, setSelected, clearSelection],
-  );
-
-  const onResizeStart = React.useCallback(() => {
+  const onResizeStart = () => {
     setIsResizing(true);
-  }, []);
+  };
 
   const onResizeEnd = React.useCallback(
     (nextWidth: 'inherit' | number, nextHeight: 'inherit' | number) => {
@@ -203,6 +132,63 @@ function VideoComponent({
   );
 
   React.useEffect(() => {
+    const onDelete = (event: KeyboardEvent) => {
+      if (isSelected && $isNodeSelection($getSelection())) {
+        event.preventDefault();
+        const node = $getNodeByKey(nodeKey);
+        if ($isVideoNode(node)) {
+          node.remove();
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const onEnter = (event: KeyboardEvent) => {
+      const latestSelection = $getSelection();
+      if (
+        isSelected &&
+        $isNodeSelection(latestSelection) &&
+        latestSelection.getNodes().length === 1
+      ) {
+        const node = $getNodeByKey(nodeKey);
+        if ($isVideoNode(node)) {
+          event.preventDefault();
+          // Handle enter key if needed
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const onEscape = () => {
+      if (isSelected) {
+        const node = $getNodeByKey(nodeKey);
+        if ($isVideoNode(node)) {
+          clearSelection();
+          setSelected(false);
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const onClick = (event: MouseEvent) => {
+      if (isResizing) {
+        return true;
+      }
+      if (event.target === videoRef.current) {
+        if (event.shiftKey) {
+          setSelected(!isSelected);
+        } else {
+          clearSelection();
+          setSelected(true);
+        }
+        return true;
+      }
+      return false;
+    };
+
     return mergeRegister(
       editor.registerCommand<MouseEvent>(
         CLICK_COMMAND,
@@ -237,18 +223,7 @@ function VideoComponent({
         COMMAND_PRIORITY_LOW,
       ),
     );
-  }, [
-    clearSelection,
-    editor,
-    isResizing,
-    isSelected,
-    nodeKey,
-    onDelete,
-    onEnter,
-    onEscape,
-    onClick,
-    setSelected,
-  ]);
+  }, [clearSelection, editor, isResizing, isSelected, nodeKey, setSelected]);
 
   const isFocused = isSelected;
 
@@ -276,7 +251,13 @@ function VideoComponent({
           data-caption-src={captionSrc}
         >
           {captionSrc && (
-            <track kind="captions" src={captionSrc} srcLang="en" label="English" default />
+            <track
+              kind="captions"
+              src={captionSrc}
+              srcLang="en"
+              label="English"
+              default
+            />
           )}
         </video>
         {resizable && isFocused && (

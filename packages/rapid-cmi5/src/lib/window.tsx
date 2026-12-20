@@ -12,6 +12,11 @@ import { DirEntry } from './design-tools/course-builder/GitViewer/utils/Electron
 import { ReadCommitResult, StatusRow } from 'isomorphic-git';
 
 export interface ipc {
+  testInPlayer: (
+    auJson: string,
+    playerUrl: string,
+    configDestPath: string,
+  ) => Promise<{ success: boolean; error?: string }>;
   cmi5Build: (
     projectPath: string,
     courseFolder: string,
@@ -81,7 +86,7 @@ export interface fsApi {
   gitAdd: (path: string, filePath: string) => Promise<void>;
   gitRemove: (path: string, filePath: string) => Promise<void>;
   gitAddRemote: (path: string, remoteUrl: string) => Promise<void>;
-  getGitConfig: (path: string, configPath: string) => Promise<any>;
+  getGitConfig: (path: string, configPath: string) => Promise<string | undefined>;
   setGitConfig: (
     path: string,
     configPath: string,
@@ -179,7 +184,7 @@ export interface fsApi {
   getRecentProjects: () => Promise<DirMeta[]>;
   removeRecentProject: (id: string) => Promise<void>;
   addRecentProject: (id: string) => Promise<void>;
-  readPlayerConfig: () => Promise<any>;
+  readPlayerConfig: () => Promise<Record<string, unknown>>;
   writePlayerConfig: (content: string) => void;
 }
 
@@ -191,7 +196,9 @@ declare global {
     claudeApi: PtyApi;
     codexApi: PtyApi;
     terminalApi: PtyApi;
-    electronEvents: any;
-    electronAPI: any;
+    electronEvents?: {
+      on: <T>(channel: string, handler: (data: T) => void) => () => void;
+      send: <T>(channel: string, data: T) => void;
+    };
   }
 }

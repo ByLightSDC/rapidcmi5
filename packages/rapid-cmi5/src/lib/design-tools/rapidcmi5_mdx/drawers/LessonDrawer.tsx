@@ -12,7 +12,7 @@ import {
 } from '@mui/material';
 
 import Grid from '@mui/material/Grid2';
-import React, { useCallback, useContext, useMemo, useState } from 'react';
+import React, { useContext, useMemo, useState } from 'react';
 import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
 
 import CourseSelector from '../../course-builder/selectors/CourseSelector';
@@ -74,7 +74,7 @@ export const LessonDrawer = () => {
     promptDownloadCourseCMI5Zip,
   } = useRC5Prompts();
 
-  const [menuAnchor, setMenuAnchor] = useState<any>(null);
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [menuAnchorPos, setMenuAnchorPos] = useState<number[]>([0, 0]);
 
   /**
@@ -117,7 +117,7 @@ export const LessonDrawer = () => {
     [currentCourse?.basePath],
   );
 
-  const onCreateLesson = useCallback(() => {
+  const onCreateLesson = () => {
     saveSlide();
     if (!currentCourse) {
       debugLogError('No course selected');
@@ -136,19 +136,16 @@ export const LessonDrawer = () => {
       courseData.blocks[currentBlockIndex].blockName,
       currentCourse?.basePath,
     );
-  }, [
-    courseData,
-    currentBlockIndex,
-    currentCourse,
-    promptCreateLesson,
-    saveSlide,
-  ]);
+  };
 
   const publishCourse = () => {
     saveSlide();
     promptDownloadCourseCMI5Zip();
   };
-  const onCourseContextAction = (event: any, whichAction: number) => {
+  const onCourseContextAction = (
+    event: React.MouseEvent<HTMLElement>,
+    whichAction: number,
+  ) => {
     switch (whichAction) {
       case CourseActionEnum.TriggerRename:
         setMenuAnchorPos([event.clientX - 60, event.clientY + 20]);
@@ -157,7 +154,7 @@ export const LessonDrawer = () => {
         promptCreateCourse();
         break;
       case CourseActionEnum.Rename:
-        setMenuAnchor(event.target);
+        setMenuAnchor(event.currentTarget);
         break;
       case CourseActionEnum.Delete:
         if (currentCourse?.basePath) {
@@ -174,7 +171,7 @@ export const LessonDrawer = () => {
     setMenuAnchor(null);
   };
 
-  const updateCourseName = (newName: string, record: any) => {
+  const updateCourseName = (newName: string) => {
     changeCourseName(newName);
   };
 
@@ -326,7 +323,9 @@ export const LessonDrawer = () => {
             </Tooltip>
 
             <ButtonOptions
-              optionButton={(handleClick: any) => (
+              optionButton={(
+                handleClick: React.MouseEventHandler<HTMLButtonElement>,
+              ) => (
                 <Tooltip title="Course Options">
                   <span>
                     <IconButton
@@ -350,14 +349,14 @@ export const LessonDrawer = () => {
                 </Tooltip>
               )}
               closeOnClick
-              onTrigger={(event?: any) => {
+              onTrigger={(event: React.MouseEvent<HTMLButtonElement>) => {
                 onCourseContextAction(event, CourseActionEnum.TriggerRename);
               }}
             >
               <List
                 sx={{
-                  backgroundColor: (theme: any) => `${theme.nav.fill}`,
-                  color: (theme: any) => `${theme.nav.icon}`,
+                  backgroundColor: (theme) => theme.nav.fill,
+                  color: (theme) => theme.nav.icon,
                   display: 'flex',
                   flexDirection: 'column',
                   width: '100%',

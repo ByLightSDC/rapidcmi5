@@ -52,7 +52,7 @@ export function useGitRepoStatus(
       );
       setCanPush(numberCommits > 0);
       setUnpushedCommits(numberCommits);
-    } catch (error: any) {
+    } catch (error) {
       debugLogError('Could not retrieve push status');
       setCanPush(false);
       setUnpushedCommits(0);
@@ -247,10 +247,10 @@ export function useGitRepoStatus(
               }
             }
           }
-        } catch (error: any) {
+        } catch (error) {
           setIsInMerge(false);
         }
-      } catch (error: any) {
+      } catch (error) {
         debugLogError('Failed to get repo status: ' + error);
         throw error;
       } finally {

@@ -1,4 +1,5 @@
 import { useContext } from 'react';
+import { errorMessage } from '../../course-builder/GitViewer/utils/gitErrors';
 import { useDispatch, useSelector } from 'react-redux';
 import { AppDispatch } from '../../../redux/store';
 import {
@@ -82,10 +83,10 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
         message: 'Changes have been popped from stash',
         severity: 'success',
       });
-    } catch (error: any) {
+    } catch (error) {
       displayToaster({
         autoHideDuration: 8000,
-        message: error.message,
+        message: errorMessage(error),
         severity: 'error',
       });
       return;
@@ -100,10 +101,10 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
         message: `${filepath} has been reverted`,
         severity: 'success',
       });
-    } catch (error: any) {
+    } catch (error) {
       displayToaster({
         autoHideDuration: 8000,
-        message: error.message,
+        message: errorMessage(error),
         severity: 'error',
       });
       return;
@@ -116,7 +117,7 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
         throw new Error('No repo selected');
       }
       promptRevertToCommit(currentRepo, commitHash);
-    } catch (error: any) {
+    } catch {
       return;
     }
   };

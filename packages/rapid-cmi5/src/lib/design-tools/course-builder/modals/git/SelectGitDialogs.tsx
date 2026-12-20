@@ -124,11 +124,7 @@ export function SelectGitDialogs() {
     );
   };
 
-  const handleModalResponse = (
-    modalId: string,
-    buttonAction: number,
-    data?: any,
-  ) => {
+  const handleModalResponse = (modalId: string) => {
     if (modalObj.meta.notify) {
       sendMessage({
         type: modalObj.meta.notify,
@@ -267,7 +263,6 @@ export function SelectGitDialogs() {
             authorName: currentAuth?.userName || '',
             repoUsername: currentAuth?.gitCredentials?.username || '',
             repoPassword: currentAuth?.gitCredentials?.password || '',
-            shallowClone: false,
           }}
           modalObj={modalObj}
           handleCloseModal={handleCloseModal}
@@ -339,7 +334,7 @@ export function SelectGitDialogs() {
             InputLabelProps={{ shrink: true }} // always put label above box even if empty
             InputProps={{
               sx: {
-                backgroundColor: (theme: any) => `${theme.input.fill}`,
+                backgroundColor: (theme) => theme.input.fill,
               },
               inputProps: {
                 'data-testid': 'field-name-confirmation',

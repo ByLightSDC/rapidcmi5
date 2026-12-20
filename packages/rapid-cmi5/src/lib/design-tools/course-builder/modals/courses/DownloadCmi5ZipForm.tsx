@@ -29,7 +29,7 @@ export function DownloadCmi5ZipForm({
   handleModalAction: (
     modalId: string,
     buttonAction: number,
-    data?: any,
+    data?: DownloadCmi5Type,
   ) => void;
 }) {
   const { handleDownloadCmi5Zip } = useContext(GitContext);
@@ -46,7 +46,7 @@ export function DownloadCmi5ZipForm({
     handleCloseModal();
   };
 
-  const onResponse = (isSuccess: boolean, data: any, message: string) => {
+  const onResponse = (isSuccess: boolean, data: DownloadCmi5Type) => {
     if (isSuccess) {
       handleModalAction(modalObj.type, 1, data);
     }

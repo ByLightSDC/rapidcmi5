@@ -4,7 +4,7 @@ export const svgWrapper = (
   icon: JSX.Element,
   size?: string,
   fontSize?: 'small' | 'inherit' | 'medium' | 'large' | undefined,
-  sxProps?: any,
+  sxProps?: CSSProperties,
   id?: string,
 ) => {
   return (

@@ -32,9 +32,9 @@ export default function AnySelector({
   iconButton?: JSX.Element;
   iconButtonDisabled?: boolean;
   iconButtonTooltip?: string;
-  iconButtonHandler?: (event: any) => void;
-  styleProps?: any;
-  selectorStyleProps?: any;
+  iconButtonHandler?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  styleProps?: React.CSSProperties;
+  selectorStyleProps?: React.CSSProperties;
   onChange?: (theSelection: string) => void;
 }) {
   const options = children

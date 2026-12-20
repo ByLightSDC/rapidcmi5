@@ -10,7 +10,7 @@ import SubjectIcon from '@mui/icons-material/Subject';
 import { ContainerDirective } from 'mdast-util-directive';
 
 import AddIcon from '@mui/icons-material/Add';
-import { useTheme } from '@emotion/react';
+import { useTheme } from '@mui/material';
 import {
   ButtonMinorUi,
   StatementsSettings,
@@ -18,7 +18,7 @@ import {
   DEFAULT_STATEMENT,
 } from '@rapid-cmi5/ui';
 import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
 
 /**
@@ -28,7 +28,7 @@ import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
  */
 export const InsertStatements = ({ isDrawer }: { isDrawer?: boolean }) => {
   const editor = useCellValue(rootEditor$) as LexicalEditor | null;
-  const theme: any = useTheme();
+  const theme = useTheme();
   const selectionHelper = useSelectionHelper();
   const [isConfiguring, setIsConfiguring] = useState(false);
 
@@ -37,51 +37,48 @@ export const InsertStatements = ({ isDrawer }: { isDrawer?: boolean }) => {
    * Re-focuses the editor so Lexical restores its last known selection,
    * then runs the insert inside that callback.
    */
-  const insertAtSelection = useCallback(
-    (preset: string) => {
-      if (!editor) return;
+  const insertAtSelection = (preset: string) => {
+    if (!editor) return;
 
-      editor.focus(() => {
-        editor.update(() => {
-          let selection = $getSelection();
-          if (!$isRangeSelection(selection) || !selection.isCollapsed()) return;
+    editor.focus(() => {
+      editor.update(() => {
+        let selection = $getSelection();
+        if (!$isRangeSelection(selection) || !selection.isCollapsed()) return;
 
-          selection = selectionHelper.getInsertSelection(selection);
+        selection = selectionHelper.getInsertSelection(selection);
 
-          // create statements node
-          const mdastStatements: ContainerDirective = {
-            type: 'containerDirective',
-            name: 'statements',
-            attributes: {
-              preset,
+        // create statements node
+        const mdastStatements: ContainerDirective = {
+          type: 'containerDirective',
+          name: 'statements',
+          attributes: {
+            preset,
+          },
+          children: [
+            {
+              type: 'containerDirective',
+              name: 'statement',
+              attributes: {},
+              children: [
+                {
+                  type: 'paragraph',
+                  children: [
+                    {
+                      type: 'text',
+                      value: DEFAULT_STATEMENT,
+                    },
+                  ],
+                },
+              ],
             },
-            children: [
-              {
-                type: 'containerDirective',
-                name: 'statement',
-                attributes: {},
-                children: [
-                  {
-                    type: 'paragraph',
-                    children: [
-                      {
-                        type: 'text',
-                        value: DEFAULT_STATEMENT,
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          };
+          ],
+        };
 
-          const statementsNode = $createDirectiveNode(mdastStatements);
-          selection.insertNodes([statementsNode]);
-        });
+        const statementsNode = $createDirectiveNode(mdastStatements);
+        selection.insertNodes([statementsNode]);
       });
-    },
-    [editor, selectionHelper],
-  );
+    });
+  };
 
   const handleCancel = () => {
     setIsConfiguring(false);
@@ -90,13 +87,10 @@ export const InsertStatements = ({ isDrawer }: { isDrawer?: boolean }) => {
   /**
    * Saves changes by inserting new node.
    */
-  const handleSelect = useCallback(
-    (preset: StatementPreset) => {
-      insertAtSelection(preset.id);
-      setIsConfiguring(false);
-    },
-    [insertAtSelection],
-  );
+  const handleSelect = (preset: StatementPreset) => {
+    insertAtSelection(preset.id);
+    setIsConfiguring(false);
+  };
 
   /**
    * Set flag for configuring layout

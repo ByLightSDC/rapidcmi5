@@ -21,6 +21,7 @@ import {
 } from './constants';
 import { useDispatch, useSelector } from 'react-redux';
 import {
+  Message,
   MessageType,
   ViewModeEnum,
 } from '../../course-builder/CourseBuilderTypes';
@@ -54,7 +55,7 @@ export const useRC5Prompts = () => {
   const promptSaveCourseFile = (
     title?: string,
     message?: string,
-    meta?: any,
+    meta?: Message['meta'] & { notify?: MessageType },
     modalId?: string,
   ) => {
     dispatch(

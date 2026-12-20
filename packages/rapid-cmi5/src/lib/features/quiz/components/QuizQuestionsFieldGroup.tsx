@@ -11,6 +11,7 @@ import {
   responseOptions,
   gradingOptions,
   QuizOption,
+  QuizQuestion,
   MatchingOption,
   RC5ActivityTypeEnum,
   QuizVarations,
@@ -31,13 +32,11 @@ import {
  * @interface fieldGroupProps
  * @extends tFormFieldRendererProps
  * @property {FormCrudType} crudType Mode for displaying data
- * @property {*} [formErrors] Top level form errors
  */
 interface fieldGroupProps {
   crudType: FormCrudType;
-  formErrors?: any;
   formProps: tFormFieldRendererProps;
-  onAddToBank?: (question: any) => void;
+  onAddToBank?: (question: QuizQuestion) => void;
   rowIndex?: number;
   activityType: QuizVarations;
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   Popover,
@@ -102,7 +102,7 @@ export function TextFxPopover({
   const [borderColor, setBorderColor] = useState(defaultFxColor);
   const [borderPickerColor, setBorderPickerColor] = useState(defaultFxColor);
 
-  const handleApply = useCallback(() => {
+  const handleApply = () => {
     if (selFxNode) {
       debugLog('apply update to selected fx' + borderColor, shapeType);
 
@@ -127,7 +127,7 @@ export function TextFxPopover({
       });
     }
     onClose();
-  }, [borderColor, editor, onApplyNew, onClose, selFxNode, shapeType]);
+  };
 
   const onShapeChange = (
     _event: React.MouseEvent<HTMLElement>,

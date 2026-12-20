@@ -73,7 +73,7 @@ export const InsertAdmonitions = () => {
     <Stack direction="column">
       <>
         {admonitionLabels.map((option: string, index) => {
-          const startIcon: any = (
+          const startIcon = (
             <>
               <AddIcon
                 sx={{
