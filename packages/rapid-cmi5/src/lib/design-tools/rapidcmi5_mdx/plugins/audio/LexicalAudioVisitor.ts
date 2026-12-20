@@ -21,8 +21,9 @@ export const LexicalAudioVisitor: LexicalExportVisitor<AudioNode, Mdast.Html> =
       audio.setAttribute('controls', 'true');
       audio.setAttribute('data-audio-id', id); // ✅ Add id for persistence
 
-      if (lexicalNode.getTitle()) {
-        audio.setAttribute('title', lexicalNode.getTitle()!);
+      const title = lexicalNode.getTitle();
+      if (title) {
+        audio.setAttribute('title', title);
       }
 
       if (lexicalNode.getAutoplay()) {

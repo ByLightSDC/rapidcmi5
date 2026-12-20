@@ -1,9 +1,6 @@
 import {
-  useContext,
   useMemo,
   useState,
-  useCallback,
-  CSSProperties,
 } from 'react';
 
 /* MUI */
@@ -12,7 +9,6 @@ import {
   Box,
   Divider,
   IconButton,
-  Paper,
   Stack,
   SxProps,
   Tabs,
@@ -48,12 +44,9 @@ function ScenarioMock({
 }) {
   const [currentTab, setCurrentTab] = useState(0);
 
-  const handleChangeTab = useCallback(
-    (event: React.SyntheticEvent, newValue: number) => {
-      setCurrentTab(newValue);
-    },
-    [setCurrentTab],
-  );
+  const handleChangeTab = (event: React.SyntheticEvent, newValue: number) => {
+    setCurrentTab(newValue);
+  };
 
   const scenarioStatus = useMemo(() => {
     return (
@@ -75,7 +68,7 @@ function ScenarioMock({
         />
       </Stack>
     );
-  }, []);
+  }, [scenarioName]);
 
   return (
     <Box

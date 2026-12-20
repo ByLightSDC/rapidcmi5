@@ -103,7 +103,7 @@ async function copyDirectory(
   onProgress: () => void,
 ) {
   // Never copy embedded Git metadata or executable hooks into the browser repo.
-  // @ts-ignore FileSystemDirectoryHandle.values is not in older DOM typings.
+  // @ts-expect-error FileSystemDirectoryHandle.values is not in older DOM typings.
   for await (const entry of source.values()) {
     onProgress();
     if (isGitMetadataPath(entry.name)) continue;

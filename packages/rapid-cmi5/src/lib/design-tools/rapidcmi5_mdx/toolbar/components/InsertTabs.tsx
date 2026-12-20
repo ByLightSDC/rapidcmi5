@@ -19,7 +19,7 @@ import { ContainerDirective } from 'mdast-util-directive';
  * Icons
  */
 import AddIcon from '@mui/icons-material/Add';
-import { useTheme } from '@emotion/react';
+import { useTheme } from '@mui/material';
 import {
   convertMarkdownToMdast,
   ButtonMinorUi,
@@ -36,7 +36,7 @@ import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
 export const InsertTabs = ({ isDrawer }: { isDrawer?: boolean }) => {
   const editor = useCellValue(rootEditor$) as LexicalEditor | null;
   const [syntaxExtensions] = useCellValues(syntaxExtensions$);
-  const theme: any = useTheme();
+  const theme = useTheme();
   const selectionHelper = useSelectionHelper();
   /**
    * Inserts default Tabs at the current selection
@@ -80,52 +80,48 @@ export const InsertTabs = ({ isDrawer }: { isDrawer?: boolean }) => {
     });
   };
 
-  return (
-    <>
-      {isDrawer ? (
-        <ButtonMinorUi
-          title="Insert Tabs"
-          aria-label="insert-tabs"
-          startIcon={
-            <>
-              <AddIcon
-                fontSize="large"
-                sx={{
-                  color: theme.palette.primary.main,
-                  fill: theme.palette.primary.main,
-                }}
-              />
+  return isDrawer ? (
+    <ButtonMinorUi
+      title="Insert Tabs"
+      aria-label="insert-tabs"
+      startIcon={
+        <>
+          <AddIcon
+            fontSize="large"
+            sx={{
+              color: theme.palette.primary.main,
+              fill: theme.palette.primary.main,
+            }}
+          />
 
-              <TabIcon
-                fontSize="small"
-                sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
-              />
-            </>
-          }
-          sx={{
-            display: 'flex',
-            justifyContent: 'flex-start',
-            alignItems: 'center',
-            margin: 1,
-            padding: 1,
-          }}
-          onClick={() => {
-            insertAtSelection();
-          }}
-        >
-          Tabs
-        </ButtonMinorUi>
-      ) : (
-        <MUIButtonWithTooltip
-          title="Insert Tabs"
-          aria-label="insert-tabs"
-          onClick={() => {
-            insertAtSelection();
-          }}
-        >
-          <TabIcon fontSize="small" />
-        </MUIButtonWithTooltip>
-      )}
-    </>
+          <TabIcon
+            fontSize="small"
+            sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
+          />
+        </>
+      }
+      sx={{
+        display: 'flex',
+        justifyContent: 'flex-start',
+        alignItems: 'center',
+        margin: 1,
+        padding: 1,
+      }}
+      onClick={() => {
+        insertAtSelection();
+      }}
+    >
+      Tabs
+    </ButtonMinorUi>
+  ) : (
+    <MUIButtonWithTooltip
+      title="Insert Tabs"
+      aria-label="insert-tabs"
+      onClick={() => {
+        insertAtSelection();
+      }}
+    >
+      <TabIcon fontSize="small" />
+    </MUIButtonWithTooltip>
   );
 };

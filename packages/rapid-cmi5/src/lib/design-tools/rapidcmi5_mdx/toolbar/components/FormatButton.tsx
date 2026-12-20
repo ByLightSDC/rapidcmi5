@@ -4,12 +4,8 @@ import {
   FORMAT,
   iconComponentFor$,
   IconKey,
-  IS_BOLD,
-  IS_ITALIC,
-  IS_UNDERLINE,
   useCellValues,
   usePublisher,
-  useTranslation,
 } from '@mdxeditor/editor';
 import { TextFormatType } from 'lexical';
 import { MUIToggleSingleGroupWithItem } from './MUIToggleSingleGroupWithItem';

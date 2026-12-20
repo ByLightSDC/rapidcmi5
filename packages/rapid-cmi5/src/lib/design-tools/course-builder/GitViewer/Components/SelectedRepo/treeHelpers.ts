@@ -55,8 +55,6 @@ export const auFilterCourseTreeHelper = (
 ): INode<IFlatMetadata>[] => {
   const nodeMap = Object.fromEntries(tree.map((node) => [node.id, node]));
 
-  const newList: INode<IFlatMetadata>[] = [];
-
   const slideNodes: INode<IFlatMetadata>[] = sorter.slides
     .map((slide) => nodeMap[slide.filepath])
     .filter(Boolean)

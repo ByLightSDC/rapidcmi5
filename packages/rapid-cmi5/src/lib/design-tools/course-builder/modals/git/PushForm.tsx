@@ -35,7 +35,7 @@ export function PushForm({
   handleModalAction: (
     modalId: string,
     buttonAction: number,
-    data?: any,
+    data?: PushType,
   ) => void;
 }) {
   const { handlePushRepo } = useContext(GitContext);
@@ -52,7 +52,7 @@ export function PushForm({
     handleCloseModal();
   };
 
-  const onResponse = (isSuccess: boolean, data: any, message: string) => {
+  const onResponse = (isSuccess: boolean, data: PushType) => {
     if (isSuccess) {
       handleModalAction(modalObj.type, 1, data);
     }
@@ -122,8 +122,9 @@ export function PushForm({
               color="warning.main"
               sx={{ mt: 1, ml: 4 }}
             >
-              ⚠️ Warning: Force push will overwrite remote history. This cannot
-              be undone and may affect other collaborators.
+              <span aria-hidden="true">⚠️</span> Warning: Force push will
+              overwrite remote history. This cannot be undone and may affect
+              other collaborators.
             </Typography>
           )}
         </Grid>

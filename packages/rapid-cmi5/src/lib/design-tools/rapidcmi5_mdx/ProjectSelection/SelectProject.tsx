@@ -1,5 +1,5 @@
-import { useContext, useEffect, useRef, useState } from 'react';
-import { alpha, Box, Container, useTheme } from '@mui/material';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Box, Container, useTheme } from '@mui/material';
 import { useSelector } from 'react-redux';
 import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
 import DocumentationDialog from './Dialogs/DocumentationDialog';
@@ -13,6 +13,7 @@ import CloneLoadingOverlay from './Components/LoadingOverlay';
 import { HiddenHeader, useToaster } from '@rapid-cmi5/ui';
 import { DirMeta } from '@rapid-cmi5/cmi5-build-common';
 import { CustomTheme } from '../styles/createPalette';
+import { errorMessage, hasErrorName } from '../../course-builder/GitViewer/utils/gitErrors';
 import { StepTimeoutError } from '../../course-builder/GitViewer/utils/withTimeout';
 import type {
   RepositoryCompatibilityWarning,
@@ -24,13 +25,12 @@ interface OptionDocumentation {
   content: string;
 }
 
-export default function SelectProjectHomePage({}: {}) {
+export default function SelectProjectHomePage() {
   const [recentProjects, setRecentProjects] = useState<DirMeta[]>([]);
   const [isSandboxLaunching, setIsSandboxLaunching] = useState(false);
   const [docDialogOpen, setDocDialogOpen] = useState(false);
 
   const theme: CustomTheme = useTheme();
-  const { palette } = theme;
 
   const displayToaster = useToaster();
 
@@ -107,7 +107,7 @@ export default function SelectProjectHomePage({}: {}) {
     null,
   );
 
-  const populateRecentProjects = async () => {
+  const populateRecentProjects = useCallback(async () => {
     try {
       setRecentProjects(await getLocalFolders());
     } catch (e: unknown) {
@@ -118,11 +118,11 @@ export default function SelectProjectHomePage({}: {}) {
         autoHideDuration: 8000,
       });
     }
-  };
+  }, [displayToaster, getLocalFolders]);
 
   useEffect(() => {
-    populateRecentProjects();
-  }, []);
+    void populateRecentProjects();
+  }, [populateRecentProjects]);
 
   const handleOpenRecentProject = async (id: string) => {
     try {
@@ -133,8 +133,8 @@ export default function SelectProjectHomePage({}: {}) {
         severity: 'success',
         autoHideDuration: 3000,
       });
-    } catch (e: any) {
-      if (e?.name === 'AbortError') return;
+    } catch (e) {
+      if (hasErrorName(e, 'AbortError')) return;
       // A stall says nothing about the folder itself — keep it in recents
       if (e instanceof StepTimeoutError) {
         console.error(e);
@@ -146,10 +146,12 @@ export default function SelectProjectHomePage({}: {}) {
         return;
       }
 
-      const msg =
-        e?.message ||
-        e?.name ||
-        'Failed to open repository. Removing from recents.';
+      const msg = errorMessage(
+        e,
+        e instanceof Error && e.name
+          ? e.name
+          : 'Failed to open repository. Removing from recents.',
+      );
 
       await deleteRecentProject(id);
       await populateRecentProjects();

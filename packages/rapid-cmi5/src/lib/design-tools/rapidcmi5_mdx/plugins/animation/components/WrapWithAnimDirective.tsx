@@ -3,7 +3,7 @@
  *   All rights reserved.
  */
 
-import React, { useCallback, useRef } from 'react';
+import React, { useRef } from 'react';
 import { Button } from '@mui/material';
 import AddCircleOutlineIcon from '@mui/icons-material/AddCircleOutline';
 import { usePublisher, useCellValue, useCellValues } from '@mdxeditor/gurx';
@@ -63,7 +63,7 @@ export function WrapWithAnimDirective() {
 
   const { isAnimatable, selectedInfo } = useLexicalSelection();
 
-  const handleWrap = useCallback(() => {
+  const handleWrap = () => {
     // Early checks
     const editor =
       (activeEditor as LexicalEditor | null) ?? lastActiveEditorRef.current;
@@ -149,7 +149,7 @@ export function WrapWithAnimDirective() {
         syntaxExtensions,
       );
 
-      if (!result.success) {
+      if (!result.success || !result.targetNodeKey) {
         debugLog('❌ wrapSelection failed', result.error, undefined, 'wrap');
         console.error('Failed to wrap selection:', result.error);
         return;
@@ -163,7 +163,7 @@ export function WrapWithAnimDirective() {
       );
 
       // NEW: targetNodeKey is available immediately!
-      const targetNodeKey = result.targetNodeKey!;
+      const targetNodeKey = result.targetNodeKey;
 
       // RACE CONDITION FIX: Defer frontmatter update to next frame
       // This allows the Lexical transaction to complete and the directive to be
@@ -203,16 +203,7 @@ export function WrapWithAnimDirective() {
     } catch (err) {
       console.error('❌ Error wrapping with animation directive:', err);
     }
-  }, [
-    activeEditor,
-    addAnimation,
-    animations,
-    selectedInfo,
-    exportVisitors,
-    jsxComponentDescriptors,
-    jsxIsAvailable,
-    syntaxExtensions,
-  ]);
+  };
 
   return (
     <Button

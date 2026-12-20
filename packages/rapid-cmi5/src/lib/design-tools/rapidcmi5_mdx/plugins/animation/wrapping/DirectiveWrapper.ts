@@ -25,7 +25,6 @@ import {
   $isRangeSelection,
   $isNodeSelection,
   $setSelection,
-  $getNodeByKey,
 } from 'lexical';
 import type { ContainerDirective, TextDirective } from 'mdast-util-directive';
 import { SelectionValidator } from './SelectionValidator';
@@ -35,6 +34,9 @@ import { $createDirectiveNode, type DirectiveNode } from '@mdxeditor/editor';
 import type { BlockContent, PhrasingContent } from 'mdast';
 import type { Options as ToMarkdownOptions } from 'mdast-util-to-markdown';
 import { convertMarkdownToMdast, debugLog, defaultToMarkdownExtensions, exportMarkdownFromLexical, placeCaretInsideDirective } from '@rapid-cmi5/ui';
+
+type ExportOptions = Parameters<typeof exportMarkdownFromLexical>[0];
+type SyntaxExtensions = Parameters<typeof convertMarkdownToMdast>[1];
 
 const DEFAULT_MARKDOWN_OPTIONS: ToMarkdownOptions = {
   listItemIndent: 'one',
@@ -63,10 +65,10 @@ export class DirectiveWrapper {
     editor: LexicalEditor,
     options: WrapOptions,
     animationDrawerOpen: boolean,
-    exportVisitors: any,
-    jsxComponentDescriptors: any,
+    exportVisitors: ExportOptions['visitors'],
+    jsxComponentDescriptors: ExportOptions['jsxComponentDescriptors'],
     jsxIsAvailable: boolean,
-    syntaxExtensions: any,
+    syntaxExtensions: SyntaxExtensions,
   ): WrapResult {
     try {
       // Step 1: Validate selection
@@ -343,11 +345,6 @@ export class DirectiveWrapper {
         };
       }
 
-      // Verify the node exists in the editor state
-      editor.getEditorState().read(() => {
-        const node = $getNodeByKey(directiveKey!);
-      });
-
       // CRITICAL: Place caret inside the directive to trigger markdown export
       // This performs additional editor.update() calls that trigger the export visitors
 
@@ -388,10 +385,10 @@ export class DirectiveWrapper {
   static wrapInlineSelection(
     editor: LexicalEditor,
     options: WrapOptions,
-    exportVisitors: any,
-    jsxComponentDescriptors: any,
+    exportVisitors: ExportOptions['visitors'],
+    jsxComponentDescriptors: ExportOptions['jsxComponentDescriptors'],
     jsxIsAvailable: boolean,
-    syntaxExtensions: any,
+    syntaxExtensions: SyntaxExtensions,
   ): WrapResult {
     try {
       let directiveKey: string | null = null;
@@ -498,11 +495,6 @@ export class DirectiveWrapper {
           error: 'Failed to get inline directive key after insertion',
         };
       }
-
-      // Verify node exists
-      editor.getEditorState().read(() => {
-        const node = $getNodeByKey(directiveKey!);
-      });
 
       // Place caret after the inline directive
       placeCaretInsideDirective(editor, directiveKey);

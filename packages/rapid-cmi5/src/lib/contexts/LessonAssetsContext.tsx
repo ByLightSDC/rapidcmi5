@@ -3,7 +3,13 @@
   The purpose of the context is to upload and retrieve assets based on your current AU while in design mode.
 */
 
-import { createContext, useContext, useEffect, useRef } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+} from 'react';
 
 import { useSelector } from 'react-redux';
 import { getFsInstance } from '../design-tools/course-builder/GitViewer/utils/gitFsInstance';
@@ -50,7 +56,7 @@ export const CurrentLessonAssetsContext =
   createContext<CurrentLessonAssetsContext>(defaultFsAssetsContext);
 
 interface tProviderProps {
-  children?: JSX.Element;
+  children?: React.ReactNode;
 }
 
 export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
@@ -72,7 +78,7 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
    *
    * @throws If there is no current AU path or no current repo access object.
    */
-  const getRequiredContext = () => {
+  const getRequiredContext = useCallback(() => {
     if (!currentAuPathSel) throw new Error('No au path');
     if (!currentRepoAccessObject) throw new Error('No Repo Access Object');
 
@@ -80,7 +86,7 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
       auPath: currentAuPathSel,
       repo: currentRepoAccessObject,
     };
-  };
+  }, [currentAuPathSel, currentRepoAccessObject]);
 
   /**
    * Looks up an asset by type and file name within the current AU.
@@ -90,10 +96,7 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
    * @returns The AU-relative path (e.g. `./Assets/Images/foo.png`) if the file
    * exists, otherwise `undefined`.
    */
-  const getAsset = async (
-    type: AssetType,
-    fileName: string,
-  ): Promise<string | undefined> => {
+  const getAsset = async (type: AssetType, fileName: string): Promise<string | undefined> => {
     const { auPath, repo } = getRequiredContext();
 
     const dir = ASSET_DIRS[type];
@@ -112,19 +115,22 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
    * @returns The AU-relative path to the saved asset
    * (e.g. `./Assets/Images/foo.png`).
    */
-  const uploadAsset = async (
-    type: AssetType,
-    fileName: string,
-    data: Uint8Array<ArrayBuffer>,
-  ): Promise<string> => {
-    const { auPath, repo } = getRequiredContext();
+  const uploadAsset = useCallback(
+    async (
+      type: AssetType,
+      fileName: string,
+      data: Uint8Array<ArrayBuffer>,
+    ): Promise<string> => {
+      const { auPath, repo } = getRequiredContext();
 
-    const dir = ASSET_DIRS[type];
-    const relativePath = join(auPath, dir, fileName);
-    await gitFs.createFile(repo, relativePath, data);
-    await stageFile(relativePath);
-    return `./${dir}/${fileName}`;
-  };
+      const dir = ASSET_DIRS[type];
+      const relativePath = join(auPath, dir, fileName);
+      await gitFs.createFile(repo, relativePath, data);
+      await stageFile(relativePath);
+      return `./${dir}/${fileName}`;
+    },
+    [getRequiredContext, gitFs, stageFile],
+  );
 
   /**
    * Lists every file name in the current AU's asset directory for the given
@@ -133,11 +139,14 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
    * @param type - Which asset bucket to list.
    * @returns An array of file names contained directly in that directory.
    */
-  const getAllAssets = async (type: AssetType): Promise<string[]> => {
-    const { auPath, repo } = getRequiredContext();
-    const path = join(auPath, ASSET_DIRS[type]);
-    return await gitFs.listDirectoryFiles(repo, path);
-  };
+  const getAllAssets = useCallback(
+    async (type: AssetType): Promise<string[]> => {
+      const { auPath, repo } = getRequiredContext();
+      const path = join(auPath, ASSET_DIRS[type]);
+      return await gitFs.listDirectoryFiles(repo, path);
+    },
+    [getRequiredContext, gitFs],
+  );
 
   /**
    * Reads an asset out of the current AU as a Blob. Does not cache — every
@@ -148,15 +157,18 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
    * `'image/png'`.
    * @returns The Blob, or `null` if the file could not be read.
    */
-  const getLocalFileBlob = async (
-    filePath: string,
-    fileType?: string,
-  ): Promise<Blob | MediaSource | null> => {
-    const { auPath, repo } = getRequiredContext();
+  const getLocalFileBlob = useCallback(
+    async (
+      filePath: string,
+      fileType?: string,
+    ): Promise<Blob | MediaSource | null> => {
+      const { auPath, repo } = getRequiredContext();
 
-    const pathto = join(auPath, filePath);
-    return await gitFs.blobImageFile(repo, pathto, fileType || 'image/png');
-  };
+      const pathto = join(auPath, filePath);
+      return await gitFs.blobImageFile(repo, pathto, fileType || 'image/png');
+    },
+    [getRequiredContext, gitFs],
+  );
 
   /**
    * Returns a cached object URL for an asset, creating one if needed. The
@@ -169,33 +181,32 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
    * @returns A blob URL safe to assign to `src`, or `null` if the file could
    * not be read.
    */
-  const getLocalFileBlobUrl = async (
-    filePath: string,
-    fileType?: string,
-  ): Promise<string | null> => {
-    const cached = imageCache.current.get(filePath);
-    if (cached) return cached;
+  const getLocalFileBlobUrl = useCallback(
+    async (filePath: string, fileType?: string): Promise<string | null> => {
+      const cache = imageCache.current;
+      const key = `${slideNumber}:${filePath}`;
+      const cached = cache.get(key);
+      if (cached) return cached;
 
-    const theBlob = await getLocalFileBlob(filePath, fileType);
-    if (theBlob === null) return null;
+      const theBlob = await getLocalFileBlob(filePath, fileType);
+      if (theBlob === null || cache !== imageCache.current) return null;
+      const existing = cache.get(key);
+      if (existing) return existing;
 
-    const blobUrl = URL.createObjectURL(theBlob as Blob);
-    imageCache.current.set(filePath, blobUrl);
-    return blobUrl;
-  };
+      const blobUrl = URL.createObjectURL(theBlob as Blob);
+      cache.set(key, blobUrl);
+      return blobUrl;
+    },
+    [getLocalFileBlob, slideNumber],
+  );
 
-  // We will cleanup the image cache anytime the slide, au, or repo changes
   useEffect(() => {
-    if (!currentRepoAccessObject) return;
-    imageCache.current.forEach((url) => URL.revokeObjectURL(url));
-    imageCache.current = new Map();
-
+    const cache = imageCache.current;
     return () => {
-      if (imageCache.current) {
-        imageCache.current.forEach((url) => URL.revokeObjectURL(url));
-      }
+      cache.forEach((url) => URL.revokeObjectURL(url));
+      imageCache.current = new Map();
     };
-  }, [slideNumber, currentAuPathSel, currentRepoAccessObject]);
+  }, [getLocalFileBlobUrl]);
 
   return (
     <CurrentLessonAssetsContext.Provider

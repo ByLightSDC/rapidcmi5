@@ -70,7 +70,7 @@ export const getCourseDataInFs = async ({
 
     const courseData = generateCourseJson(folderStructure);
     return courseData || null;
-  } catch (error: any) {
+  } catch (error) {
     debugLogError(`Error getting course data: ${error}`);
     return null;
   }
@@ -178,7 +178,7 @@ export const createNewCourseInFs = async ({
     };
 
     return course;
-  } catch (error: any) {
+  } catch (error) {
     debugLog('Could not create course');
     throw error;
   }
@@ -336,7 +336,7 @@ export const createUniquePath = async ({
 }: CreateUniquePathOptions): Promise<string> => {
   let copyNumber = 0;
 
-  while (true) {
+  for (;;) {
     const suffix = copyNumber === 0 ? '' : `-${copyNumber}`;
     const candidate = isFile
       ? `${basePath}/${name}${suffix}${extension}`
@@ -738,11 +738,11 @@ export const computeCourseFromJsonFs = async ({
       changedFiles: [...new Set(changedFiles)],
       courseData: editableCourseData,
     };
-  } catch (err: any) {
+  } catch (err) {
     debugLogError(
       `Could not compute from course object to directory structure, ${err}`,
     );
-    throw Error(err);
+    throw Error(String(err));
   }
 };
 

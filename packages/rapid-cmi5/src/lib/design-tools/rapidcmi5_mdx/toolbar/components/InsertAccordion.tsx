@@ -8,7 +8,6 @@ import {
 import {
   $getSelection,
   $isRangeSelection,
-  $createParagraphNode,
 } from 'lexical';
 import type { LexicalEditor } from 'lexical';
 import { useCellValue, useCellValues } from '@mdxeditor/gurx';
@@ -91,52 +90,48 @@ export const InsertAccordion = ({ isDrawer }: { isDrawer?: boolean }) => {
     });
   };
 
-  return (
-    <>
-      {isDrawer ? (
-        <ButtonMinorUi
-          title="Insert Accordion"
-          aria-label="insert-accordion"
-          startIcon={
-            <>
-              <AddIcon
-                fontSize="large"
-                sx={{
-                  color: theme.palette.primary.main,
-                  fill: theme.palette.primary.main,
-                }}
-              />
+  return isDrawer ? (
+    <ButtonMinorUi
+      title="Insert Accordion"
+      aria-label="insert-accordion"
+      startIcon={
+        <>
+          <AddIcon
+            fontSize="large"
+            sx={{
+              color: theme.palette.primary.main,
+              fill: theme.palette.primary.main,
+            }}
+          />
 
-              <ViewStreamIcon
-                fontSize="small"
-                sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
-              />
-            </>
-          }
-          sx={{
-            display: 'flex',
-            justifyContent: 'flex-start',
-            alignItems: 'center',
-            margin: 1,
-            padding: 1,
-          }}
-          onClick={() => {
-            insertAtSelection();
-          }}
-        >
-          Accordion
-        </ButtonMinorUi>
-      ) : (
-        <MUIButtonWithTooltip
-          title="Insert Accordion"
-          aria-label="insert-accordion"
-          onClick={() => {
-            insertAtSelection();
-          }}
-        >
-          <ViewStreamIcon fontSize="small" />
-        </MUIButtonWithTooltip>
-      )}
-    </>
+          <ViewStreamIcon
+            fontSize="small"
+            sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
+          />
+        </>
+      }
+      sx={{
+        display: 'flex',
+        justifyContent: 'flex-start',
+        alignItems: 'center',
+        margin: 1,
+        padding: 1,
+      }}
+      onClick={() => {
+        insertAtSelection();
+      }}
+    >
+      Accordion
+    </ButtonMinorUi>
+  ) : (
+    <MUIButtonWithTooltip
+      title="Insert Accordion"
+      aria-label="insert-accordion"
+      onClick={() => {
+        insertAtSelection();
+      }}
+    >
+      <ViewStreamIcon fontSize="small" />
+    </MUIButtonWithTooltip>
   );
 };

@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 
 import {
   Drawer,
@@ -78,9 +78,9 @@ export function LessonStyleDrawer() {
 
   const showSeq = useCellValue(stylesShowSeq$);
 
-  const handleClose = useCallback(() => {
+  const handleClose = () => {
     changeViewMode(DRAWER_TYPE.NONE);
-  }, [changeViewMode]);
+  };
 
   const {
     autoHide,
@@ -91,45 +91,30 @@ export function LessonStyleDrawer() {
     getDrawerSx,
   } = useDrawerAutoHide('styles', isOpen, showSeq);
 
-  const handleSetContentWidth = useCallback(
-    (val: ContentWidthEnum) => {
-      setContentWidth(val);
-      changeCourseTheme({ ...courseTheme, contentWidth: val });
-    },
-    [courseTheme, changeCourseTheme],
-  );
+  const handleSetContentWidth = (val: ContentWidthEnum) => {
+    setContentWidth(val);
+    changeCourseTheme({ ...courseTheme, contentWidth: val });
+  };
 
-  const handleSetBlockPadding = useCallback(
-    (val: BlockPaddingEnum) => {
-      setBlockPadding(val);
-      changeCourseTheme({ ...courseTheme, blockPadding: val });
-    },
-    [courseTheme, changeCourseTheme],
-  );
+  const handleSetBlockPadding = (val: BlockPaddingEnum) => {
+    setBlockPadding(val);
+    changeCourseTheme({ ...courseTheme, blockPadding: val });
+  };
 
-  const handleSetCustomPadding = useCallback(
-    (val: number) => {
-      setCustomPadding(val);
-      changeCourseTheme({ ...courseTheme, blockPaddingCustomValue: val });
-    },
-    [courseTheme, changeCourseTheme],
-  );
+  const handleSetCustomPadding = (val: number) => {
+    setCustomPadding(val);
+    changeCourseTheme({ ...courseTheme, blockPaddingCustomValue: val });
+  };
 
-  const handleSetDefaultAlignment = useCallback(
-    (val: DefaultAlignmentEnum) => {
-      setDefaultAlignment(val);
-      changeCourseTheme({ ...courseTheme, defaultAlignment: val });
-    },
-    [courseTheme, changeCourseTheme],
-  );
+  const handleSetDefaultAlignment = (val: DefaultAlignmentEnum) => {
+    setDefaultAlignment(val);
+    changeCourseTheme({ ...courseTheme, defaultAlignment: val });
+  };
 
-  const handleSetDefaultActivityAlignment = useCallback(
-    (val: DefaultAlignmentEnum) => {
-      setDefaultActivityAlignment(val);
-      changeCourseTheme({ ...courseTheme, defaultActivityAlignment: val });
-    },
-    [courseTheme, changeCourseTheme],
-  );
+  const handleSetDefaultActivityAlignment = (val: DefaultAlignmentEnum) => {
+    setDefaultActivityAlignment(val);
+    changeCourseTheme({ ...courseTheme, defaultActivityAlignment: val });
+  };
 
   useEffect(() => {
     if (courseTheme) {

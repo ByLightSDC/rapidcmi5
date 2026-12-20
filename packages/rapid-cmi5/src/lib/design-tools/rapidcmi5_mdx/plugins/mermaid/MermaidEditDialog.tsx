@@ -29,6 +29,7 @@ const PREVIEW_DEBOUNCE_MS = 400;
 type CheckState =
   | { status: 'checking' }
   | { status: 'valid' }
+  | { status: 'unavailable' }
   | { status: 'invalid'; message: string };
 
 /**
@@ -52,16 +53,21 @@ export function MermaidEditDialog({
     // error message doesn't flicker while typing
     let cancelled = false;
     const timer = setTimeout(() => {
-      parseMermaid(draft).then((message) => {
-        // a newer draft has been typed since; ignore this result
-        if (cancelled) return;
-        if (message === null) {
-          setCheck({ status: 'valid' });
-          setLastValid(draft);
-        } else {
-          setCheck({ status: 'invalid', message });
-        }
-      });
+      parseMermaid(draft)
+        .then((message) => {
+          if (cancelled) return;
+          if (message === null) {
+            setCheck({ status: 'valid' });
+            setLastValid(draft);
+          } else {
+            setCheck({ status: 'invalid', message });
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setCheck({ status: 'unavailable' });
+          }
+        });
     }, PREVIEW_DEBOUNCE_MS);
     return () => {
       cancelled = true;
@@ -71,6 +77,7 @@ export function MermaidEditDialog({
 
   const isDirty = draft !== code;
   const isInvalid = check.status === 'invalid';
+  const showPrevious = isInvalid || check.status === 'unavailable';
 
   return (
     <Dialog
@@ -97,7 +104,11 @@ export function MermaidEditDialog({
               Mermaid source
             </Typography>
             <MermaidSourceEditor initialCode={code} onChange={setDraft} />
-            {isInvalid ? (
+            {check.status === 'unavailable' ? (
+              <Alert severity="warning">
+                Could not load Mermaid to validate or preview this diagram.
+              </Alert>
+            ) : isInvalid ? (
               <Alert severity="error" role="alert">
                 <Typography
                   component="pre"
@@ -136,7 +147,7 @@ export function MermaidEditDialog({
                 overflow: 'hidden',
               }}
             >
-              {isInvalid && lastValid !== null && (
+              {showPrevious && lastValid !== null && (
                 <Alert severity="warning" sx={{ borderRadius: 0 }}>
                   Showing the last version that worked
                 </Alert>
@@ -148,7 +159,7 @@ export function MermaidEditDialog({
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  opacity: isInvalid ? 0.45 : 1,
+                  opacity: showPrevious ? 0.45 : 1,
                 }}
               >
                 {lastValid !== null ? (
@@ -219,8 +230,10 @@ function MermaidSourceEditor({
   const isDark = muiTheme.palette.mode === 'dark';
 
   useEffect(() => {
+    const parent = elRef.current;
+    if (!parent) return;
     const view = new EditorView({
-      parent: elRef.current!,
+      parent,
       state: EditorState.create({
         doc: initialCode,
         extensions: [

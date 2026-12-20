@@ -13,7 +13,6 @@ import {
   $getNodeByKey,
   $insertNodes,
   $isRootOrShadowRoot,
-  COMMAND_PRIORITY_EDITOR,
   LexicalCommand,
   createCommand,
 } from 'lexical';
@@ -31,6 +30,7 @@ import { EditAudioToolbar, EditAudioToolbarProps } from './EditAudioToolbar';
 import { AudioDialog } from './AudioDialog';
 import {
   $createAudioNode,
+  $isAudioNode,
   CreateAudioNodeParameters,
   AudioNode,
 } from './AudioNode';
@@ -209,7 +209,8 @@ export const audioDialogState$ = Cell<
         if (dialogState.type === 'editing') {
           theEditor?.update(() => {
             const { nodeKey } = dialogState;
-            const audioNode = $getNodeByKey(nodeKey)! as AudioNode;
+            const audioNode = $getNodeByKey(nodeKey);
+            if (!$isAudioNode(audioNode)) return;
 
             audioNode.setTitle(values.title);
             audioNode.setSrc(src);
@@ -231,20 +232,18 @@ export const audioDialogState$ = Cell<
       const resolveCaption = async (src: string) => {
         // A newly uploaded caption file must be persisted first; otherwise use
         // the path already chosen in the picker (which may be empty).
-        if (
-          values.captionFile &&
-          values.captionFile.length > 0 &&
-          audioUploadHandler
-        ) {
-          const captionSrc = await audioUploadHandler(values.captionFile.item(0)!);
+        const captionFile = values.captionFile?.item(0);
+        if (captionFile && audioUploadHandler) {
+          const captionSrc = await audioUploadHandler(captionFile);
           applyAudioNode(src, captionSrc);
         } else {
           applyAudioNode(src, values.captionSrc || undefined);
         }
       };
 
-      if (values.file && values.file.length > 0) {
-        audioUploadHandler?.(values.file.item(0)!)
+      const file = values.file?.item(0);
+      if (file) {
+        audioUploadHandler?.(file)
           .then(resolveCaption)
           .catch((e: unknown) => {
             throw e;

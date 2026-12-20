@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import type { BaseSelection, LexicalEditor } from 'lexical';
 import { $isLinkNode } from '@lexical/link';
@@ -23,7 +23,6 @@ import {
   SELECTION_CHANGE_COMMAND,
 } from 'lexical';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
-import type { ContainerDirective } from 'mdast-util-directive';
 import type { BlockContent } from 'mdast';
 import {
   disableImageResize$,
@@ -36,7 +35,6 @@ import {
   readOnly$,
   syntaxExtensions$,
   viewMode$,
-  DirectiveNode,
 } from '@mdxeditor/editor';
 import { $isImageNode, ImageNode } from './ImageNode';
 import ImageResizer from './ImageResizer';
@@ -47,7 +45,6 @@ import {
   debugLogError,
   editorInPlayback$,
   useTimeStampUUID,
-  debugLog,
   convertMarkdownToMdast,
   DEFAULT_IMAGE_LABEL_CONTENT,
   MARKER_HALF_WIDTH,
@@ -115,29 +112,28 @@ function LazyImage({
       return;
     }
 
-    let loadAttemptCtr = 0;
-    const MAX_LOAD_ATTEMPTS = 2;
-
-    // Note: When a user uploads a new image, the LazyImage can be displayed
-    // before the upload exists locally. Thus, it is necessary to do another
-    // attempt in loading the local image.
-    const loadImage = async () => {
-      const blobUrl = await getLocalFileBlobUrl(src);
-      if (!blobUrl && loadAttemptCtr < MAX_LOAD_ATTEMPTS) {
-        setTimeout(async () => {
-          // console.log('load image attempt', loadAttemptCtr);
-          loadAttemptCtr++;
-          await loadImage();
-        }, 100);
-      } else {
-        setUrl(blobUrl ? blobUrl : '');
+    let cancelled = false;
+    let retry: ReturnType<typeof setTimeout>;
+    const loadImage = async (attempt = 0) => {
+      try {
+        const blobUrl = await getLocalFileBlobUrl(src);
+        if (cancelled) return;
+        if (!blobUrl && attempt < 2) {
+          retry = setTimeout(() => void loadImage(attempt + 1), 100);
+        } else {
+          setUrl(blobUrl ?? '');
+        }
+      } catch (err) {
+        debugLogError(`Could not load image ${err}`);
       }
     };
 
-    loadImage().catch((err) => {
-      debugLogError(`Could not load image ${err}`);
-    });
-  }, [src]);
+    void loadImage();
+    return () => {
+      cancelled = true;
+      clearTimeout(retry);
+    };
+  }, [src, getLocalFileBlobUrl]);
 
   // Build dimension styles that work correctly with the CSS max-width: 100% rule.
   // - width only: cap at that pixel value, height auto (natural AR preserved)
@@ -265,7 +261,7 @@ export function ImageEditor({
    * Check click outside for Image Label feature
    * For images with links, flag to show url panel
    */
-  const onClickImage = useCallback(() => {
+  const onClickImage = () => {
     editor.update(() => {
       let node = $getNodeByKey(nodeKey);
 
@@ -293,17 +289,16 @@ export function ImageEditor({
         }
       }
     });
-  }, [isPlayback]);
+  };
 
-  const onDelete = React.useCallback(
-    (payload: KeyboardEvent) => {
-      const target = payload.target as HTMLElement;
-      if (target.role === 'textbox') {
+  useEffect(() => {
+    const onDelete = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && target.role === 'textbox') {
         return false;
       }
 
       if (isSelected && $isNodeSelection($getSelection())) {
-        const event: KeyboardEvent = payload;
         event.preventDefault();
         const node = $getNodeByKey(nodeKey);
         if ($isImageNode(node)) {
@@ -311,12 +306,9 @@ export function ImageEditor({
         }
       }
       return false;
-    },
-    [isSelected, nodeKey],
-  );
+    };
 
-  const onEnter = React.useCallback(
-    (event: KeyboardEvent) => {
+    const onEnter = (event: KeyboardEvent) => {
       const latestSelection = $getSelection();
       const buttonElem = buttonRef.current;
       if (
@@ -331,12 +323,9 @@ export function ImageEditor({
         }
       }
       return false;
-    },
-    [isSelected],
-  );
+    };
 
-  const onEscape = React.useCallback(
-    (event: KeyboardEvent) => {
+    const onEscape = (event: KeyboardEvent) => {
       if (buttonRef.current === event.target) {
         $setSelection(null);
         editor.update(() => {
@@ -349,9 +338,27 @@ export function ImageEditor({
         return true;
       }
       return false;
-    },
-    [editor, setSelected],
-  );
+    };
+
+    return mergeRegister(
+      editor.registerCommand(
+        KEY_DELETE_COMMAND,
+        onDelete,
+        COMMAND_PRIORITY_LOW,
+      ),
+      editor.registerCommand(
+        KEY_BACKSPACE_COMMAND,
+        onDelete,
+        COMMAND_PRIORITY_LOW,
+      ),
+      editor.registerCommand(KEY_ENTER_COMMAND, onEnter, COMMAND_PRIORITY_LOW),
+      editor.registerCommand(
+        KEY_ESCAPE_COMMAND,
+        onEscape,
+        COMMAND_PRIORITY_LOW,
+      ),
+    );
+  }, [editor, isSelected, nodeKey, setSelected]);
 
   const onResizeEnd = (
     nextWidth: 'inherit' | number,
@@ -423,103 +430,6 @@ export function ImageEditor({
     />
   );
 
-  /**
-   * Insert Image Label Directive
-   * @param xPos X position relative to image top left corner
-   * @param yPos Y position relative to image top left corner
-   * @returns
-   */
-  const insertImageLabel = (xPos: string, yPos: string) => {
-    if (!editor) return;
-
-    editor.update(() => {
-      const targetNode = $getNodeByKey(nodeKey);
-
-      if (!targetNode) return;
-      let targetImageId = id;
-      if (!targetImageId) {
-        debugLog('set image id for label');
-        targetImageId = generateId();
-        (targetNode as ImageNode).setId(targetImageId);
-      }
-
-      // create children tabs content nodes
-      const theChildMDast = convertMarkdownToMdast(
-        DEFAULT_IMAGE_LABEL_CONTENT,
-        syntaxExtensions,
-      );
-
-      // create image label node
-      const mdastAccordion: ContainerDirective = {
-        type: 'containerDirective',
-        name: 'imageLabel',
-        attributes: {
-          title: '**Label Title**',
-          imageId: targetImageId,
-          x: xPos,
-          y: yPos,
-        },
-        children: (theChildMDast?.children as BlockContent[]) || [],
-      };
-      //insert after image (ordering not important)
-      const labelNode = $createDirectiveNode(mdastAccordion) as DirectiveNode;
-      const lineBreakNode = $createLineBreakNode();
-      targetNode.insertAfter(lineBreakNode);
-      lineBreakNode.insertAfter(labelNode);
-
-      //turn off dropping flag
-      isLabelDropping$.value = false;
-    });
-  };
-
-  /**
-   * Insert Image Text Directive
-   * @param xPos X position relative to image top left corner
-   * @param yPos Y position relative to image top left corner
-   * @returns
-   */
-  const insertImageText = (xPos: string, yPos: string) => {
-    if (!editor) return;
-
-    editor.update(() => {
-      const targetNode = $getNodeByKey(nodeKey);
-
-      if (!targetNode) return;
-      let targetImageId = id;
-      if (!targetImageId) {
-        debugLog('set image id for text');
-        targetImageId = generateId();
-        (targetNode as ImageNode).setId(targetImageId);
-      }
-
-      // create children tabs content nodes
-      const theChildMDast = convertMarkdownToMdast(
-        DEFAULT_IMAGE_TEXT_CONTENT,
-        syntaxExtensions,
-      );
-
-      // create image label node
-      const mdastAccordion: ContainerDirective = {
-        type: 'containerDirective',
-        name: 'imageText',
-        attributes: {
-          imageId: targetImageId,
-          x: xPos,
-          y: yPos,
-        },
-        children: (theChildMDast?.children as BlockContent[]) || [],
-      };
-      //insert after image (ordering not important)
-      const textNode = $createDirectiveNode(mdastAccordion) as DirectiveNode;
-      const lineBreakNode = $createLineBreakNode();
-      targetNode.insertAfter(lineBreakNode);
-      lineBreakNode.insertAfter(textNode);
-
-      //turn off dropping flag
-      isTextDropping$.value = false;
-    });
-  };
-
   useEffect(() => {
     if (imagePreviewHandler) {
       const callPreviewHandler = async () => {
@@ -551,53 +461,6 @@ export function ImageEditor({
         },
         COMMAND_PRIORITY_LOW,
       ),
-      editor.registerCommand<MouseEvent>(
-        CLICK_COMMAND,
-        (payload) => {
-          const event = payload;
-          if (isResizing) {
-            return true;
-          }
-
-          const hitImage = event.target === imageRef.current;
-          const hitLabels = !!(
-            labelsRef.current &&
-            labelsRef.current.contains(event.target as Node)
-          );
-
-          if (hitImage || hitLabels) {
-            if (event.shiftKey) {
-              setSelected(!isSelected);
-            } else {
-              clearSelection();
-              setSelected(true);
-            }
-
-            //these checks are needed because the mouse up command propogates to the image first
-            //check label drop
-            if (isLabelDropping$.value && event.currentTarget) {
-              const target = event.target as HTMLElement;
-              const rect = target.getBoundingClientRect();
-              const xx = event.clientX - rect.left - MARKER_HALF_WIDTH;
-              const yy = event.clientY - rect.top - MARKER_HALF_HEIGHT;
-              insertImageLabel('' + xx, '' + yy);
-            }
-            //check text drop
-            if (isTextDropping$.value && event.currentTarget) {
-              const target = event.target as HTMLElement;
-              const rect = target.getBoundingClientRect();
-              const xx = event.clientX - rect.left - MARKER_HALF_WIDTH;
-              const yy = event.clientY - rect.top - MARKER_HALF_HEIGHT;
-              insertImageText('' + xx, '' + yy);
-            }
-
-            return true;
-          }
-
-          return false;
-        },
-        COMMAND_PRIORITY_LOW,
-      ),
       editor.registerCommand(
         DRAGSTART_COMMAND,
         (event) => {
@@ -611,37 +474,90 @@ export function ImageEditor({
         },
         COMMAND_PRIORITY_LOW,
       ),
-      editor.registerCommand(
-        KEY_DELETE_COMMAND,
-        onDelete,
-        COMMAND_PRIORITY_LOW,
-      ),
-      editor.registerCommand(
-        KEY_BACKSPACE_COMMAND,
-        onDelete,
-        COMMAND_PRIORITY_LOW,
-      ),
-      editor.registerCommand(KEY_ENTER_COMMAND, onEnter, COMMAND_PRIORITY_LOW),
-      editor.registerCommand(
-        KEY_ESCAPE_COMMAND,
-        onEscape,
-        COMMAND_PRIORITY_LOW,
-      ),
     );
     return () => {
       isMounted = false;
       unregister();
     };
+  }, [editor]);
+
+  useEffect(() => {
+    const insertAnnotation = (
+      name: 'imageLabel' | 'imageText',
+      event: MouseEvent,
+    ) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const rect = target.getBoundingClientRect();
+      const x = String(event.clientX - rect.left - MARKER_HALF_WIDTH);
+      const y = String(event.clientY - rect.top - MARKER_HALF_HEIGHT);
+      const isLabel = name === 'imageLabel';
+      editor.update(() => {
+        const image = $getNodeByKey(nodeKey);
+        if (!$isImageNode(image)) return;
+        let imageId = image.getId();
+        if (!imageId) {
+          imageId = generateId();
+          image.setId(imageId);
+        }
+
+        const content = convertMarkdownToMdast(
+          isLabel ? DEFAULT_IMAGE_LABEL_CONTENT : DEFAULT_IMAGE_TEXT_CONTENT,
+          syntaxExtensions,
+        );
+        const annotation = $createDirectiveNode({
+          type: 'containerDirective',
+          name,
+          attributes: {
+            ...(isLabel && { title: '**Label Title**' }),
+            imageId,
+            x,
+            y,
+          },
+          children: content.children as BlockContent[],
+        });
+        const lineBreak = $createLineBreakNode();
+        image.insertAfter(lineBreak);
+        lineBreak.insertAfter(annotation);
+        if (isLabel) isLabelDropping$.value = false;
+        else isTextDropping$.value = false;
+      });
+    };
+
+    return editor.registerCommand<MouseEvent>(
+      CLICK_COMMAND,
+      (event) => {
+        if (isResizing) return true;
+        const hitImage = event.target === imageRef.current;
+        const hitLabels = labelsRef.current?.contains(event.target as Node);
+        if (!hitImage && !hitLabels) return false;
+
+        if (event.shiftKey) {
+          setSelected(!isSelected);
+        } else {
+          clearSelection();
+          setSelected(true);
+        }
+
+        if (isLabelDropping$.value && event.currentTarget) {
+          insertAnnotation('imageLabel', event);
+        }
+        if (isTextDropping$.value && event.currentTarget) {
+          insertAnnotation('imageText', event);
+        }
+        return true;
+      },
+      COMMAND_PRIORITY_LOW,
+    );
   }, [
     clearSelection,
     editor,
+    generateId,
     isResizing,
     isSelected,
     nodeKey,
-    onDelete,
-    onEnter,
-    onEscape,
     setSelected,
+    syntaxExtensions,
   ]);
 
   /**

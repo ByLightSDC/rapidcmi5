@@ -103,7 +103,7 @@ export const ScenarioActivityForm = ({
   innerSx?: SxProps;
   outerSx?: SxProps;
   outerStyle?: OuterStyle;
-  onSave: (activity: RC5ActivityTypeEnum, data: any) => void;
+  onSave: (activity: RC5ActivityTypeEnum, data: ScenarioContent) => void;
 }) => {
   const isReadOnly = crudType === FormCrudType.view;
 
@@ -114,7 +114,7 @@ export const ScenarioActivityForm = ({
       ...defaultFormData,
       scenarioType: getScenarioDeploymentType(directiveName, defaultFormData),
     }),
-    [defaultFormData],
+    [defaultFormData, directiveName],
   );
 
   const validationSchema = yup.object().shape({
@@ -127,7 +127,7 @@ export const ScenarioActivityForm = ({
     }),
   });
 
-  const onSaveAction = (data: any) => {
+  const onSaveAction = (data: typeof formData) => {
     const { scenarioType, ...content } = data;
     if (!scenarioType) return;
 
@@ -141,10 +141,7 @@ export const ScenarioActivityForm = ({
         delete content.defaultClassId;
       }
     }
-    onSave(
-      getActivityForDeploymentType(scenarioType),
-      content as ScenarioContent,
-    );
+    onSave(getActivityForDeploymentType(scenarioType), content);
   };
 
   /**
@@ -168,11 +165,14 @@ export const ScenarioActivityForm = ({
       (option) => option.type === scenarioType,
     );
 
+    // This hook runs inside a render callback instead of a component, so its order
+    // depends on the form calling the callback on every render.
+    // eslint-disable-next-line react-hooks/rules-of-hooks
     useEffect(() => {
       if (watchPromptClass) {
         trigger('defaultClassId').catch((err) => debugLogError(err));
       }
-    }, [watchPromptClass]);
+    }, [trigger, watchPromptClass]);
 
     const onSelectType = (type: ScenarioDeploymentType) => {
       setValue('scenarioType', type, { shouldDirty: true });

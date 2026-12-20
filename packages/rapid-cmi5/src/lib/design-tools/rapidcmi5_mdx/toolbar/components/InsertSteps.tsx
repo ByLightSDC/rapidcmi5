@@ -15,7 +15,7 @@ import {
   DEFAULT_STEPS,
   ButtonMinorUi,
 } from '@rapid-cmi5/ui';
-import { useTheme } from '@emotion/react';
+import { useTheme } from '@mui/material';
 
 /**
  * Icons
@@ -33,7 +33,7 @@ import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
 export const InsertSteps = ({ isDrawer }: { isDrawer?: boolean }) => {
   const editor = useCellValue(rootEditor$) as LexicalEditor | null;
   const [syntaxExtensions] = useCellValues(syntaxExtensions$);
-  const theme: any = useTheme();
+  const theme = useTheme();
   const selectionHelper = useSelectionHelper();
 
   /**
@@ -78,51 +78,47 @@ export const InsertSteps = ({ isDrawer }: { isDrawer?: boolean }) => {
     });
   };
 
-  return (
-    <>
-      {isDrawer ? (
-        <ButtonMinorUi
-          title="Insert Steps"
-          aria-label="insert-steps"
-          startIcon={
-            <>
-              <AddIcon
-                fontSize="large"
-                sx={{
-                  color: theme.palette.primary.main,
-                  fill: theme.palette.primary.main,
-                }}
-              />
-              <InputIcon
-                fontSize="small"
-                sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
-              />
-            </>
-          }
-          sx={{
-            display: 'flex',
-            justifyContent: 'flex-start',
-            alignItems: 'center',
-            margin: 1,
-            padding: 1,
-          }}
-          onClick={() => {
-            insertAtSelection();
-          }}
-        >
-          Stepper
-        </ButtonMinorUi>
-      ) : (
-        <MUIButtonWithTooltip
-          title="Insert Steps"
-          aria-label="insert-steps"
-          onClick={() => {
-            insertAtSelection();
-          }}
-        >
-          <InputIcon fontSize="small" />
-        </MUIButtonWithTooltip>
-      )}
-    </>
+  return isDrawer ? (
+    <ButtonMinorUi
+      title="Insert Steps"
+      aria-label="insert-steps"
+      startIcon={
+        <>
+          <AddIcon
+            fontSize="large"
+            sx={{
+              color: theme.palette.primary.main,
+              fill: theme.palette.primary.main,
+            }}
+          />
+          <InputIcon
+            fontSize="small"
+            sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
+          />
+        </>
+      }
+      sx={{
+        display: 'flex',
+        justifyContent: 'flex-start',
+        alignItems: 'center',
+        margin: 1,
+        padding: 1,
+      }}
+      onClick={() => {
+        insertAtSelection();
+      }}
+    >
+      Stepper
+    </ButtonMinorUi>
+  ) : (
+    <MUIButtonWithTooltip
+      title="Insert Steps"
+      aria-label="insert-steps"
+      onClick={() => {
+        insertAtSelection();
+      }}
+    >
+      <InputIcon fontSize="small" />
+    </MUIButtonWithTooltip>
   );
 };

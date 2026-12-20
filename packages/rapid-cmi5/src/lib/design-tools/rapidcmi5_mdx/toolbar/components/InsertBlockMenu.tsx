@@ -1,5 +1,3 @@
-import { useCallback } from 'react';
-import { ButtonWithTooltip } from '@mdxeditor/editor';
 import { useCellValue, usePublisher } from '@mdxeditor/gurx';
 import WidgetsIcon from '@mui/icons-material/Widgets';
 import { drawerMode$, DRAWER_TYPE, blockShowSeq$ } from './drawers';
@@ -15,10 +13,10 @@ export const InsertBlockMenu = () => {
   const showSeq = useCellValue(blockShowSeq$);
   const theme = useTheme();
 
-  const handleClick = useCallback(() => {
+  const handleClick = () => {
     changeViewMode(DRAWER_TYPE.BLOCK);
     publishShowSeq(showSeq + 1);
-  }, [changeViewMode, publishShowSeq, showSeq]);
+  };
 
   return (
     <MUIButtonWithTooltip

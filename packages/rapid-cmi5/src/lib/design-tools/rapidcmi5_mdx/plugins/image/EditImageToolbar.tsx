@@ -32,7 +32,10 @@ import {
   AlignmentToolbarControls,
 } from '@rapid-cmi5/ui';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
-import { MdxJsxAttribute } from 'mdast-util-mdx-jsx';
+import type {
+  MdxJsxAttribute,
+  MdxJsxExpressionAttribute,
+} from 'mdast-util-mdx-jsx';
 import { $isImageNode } from './ImageNode';
 
 import { StyleDialog } from './StyleDialog';
@@ -44,7 +47,7 @@ export interface EditImageToolbarProps {
   initialImagePath: string | null;
   title: string;
   alt: string;
-  rest: any;
+  rest: (MdxJsxAttribute | MdxJsxExpressionAttribute)[];
   width?: number;
   height?: number;
   href?: string;
@@ -306,14 +309,15 @@ export function EditImageToolbar({
                 const node = $getNodeByKey(nodeKey);
                 if ($isImageNode(node)) {
                   const filteredRest = (rest ?? []).filter(
-                    (a: MdxJsxAttribute) => a.name !== 'textAlign',
+                    (a) =>
+                      a.type !== 'mdxJsxAttribute' || a.name !== 'textAlign',
                   );
                   if (value !== 'left') {
                     filteredRest.push({
                       type: 'mdxJsxAttribute',
                       name: 'textAlign',
                       value,
-                    } as MdxJsxAttribute);
+                    });
                   }
                   node.setRest(filteredRest);
                 }
@@ -336,14 +340,15 @@ export function EditImageToolbar({
             const node = $getNodeByKey(nodeKey);
             if ($isImageNode(node)) {
               const filteredRest = (rest ?? []).filter(
-                (a: MdxJsxAttribute) => a.name !== 'contentWidth',
+                (a) =>
+                  a.type !== 'mdxJsxAttribute' || a.name !== 'contentWidth',
               );
               if (newContentWidth !== undefined) {
                 filteredRest.push({
                   type: 'mdxJsxAttribute',
                   name: 'contentWidth',
                   value: newContentWidth,
-                } as MdxJsxAttribute);
+                });
               }
               node.setRest(filteredRest);
             }

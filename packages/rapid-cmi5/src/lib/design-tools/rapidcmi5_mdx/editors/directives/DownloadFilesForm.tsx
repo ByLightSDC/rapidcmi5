@@ -46,7 +46,7 @@ export const DownloadFilesForm = ({
   defaultFormData: DownloadFilesContent;
   deleteButton?: JSX.Element;
   handleCloseModal?: () => void;
-  onSave?: (activity: RC5ActivityTypeEnum, data: any) => void;
+  onSave?: (activity: RC5ActivityTypeEnum, data: DownloadFilesContent) => void;
   testId?: string;
   innerSx?: SxProps;
   outerSx?: SxProps;
@@ -74,9 +74,9 @@ export const DownloadFilesForm = ({
     return theBlob;
   };
 
-  const onSaveAction = (data: any) => {
+  const onSaveAction = (data: DownloadFilesContent) => {
     if (onSave) {
-      onSave(RC5ActivityTypeEnum.download, data as DownloadFilesContent);
+      onSave(RC5ActivityTypeEnum.download, data);
     }
   };
 

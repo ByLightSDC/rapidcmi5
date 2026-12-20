@@ -1,3 +1,4 @@
+import { errorMessage, hasErrorCode } from './gitErrors';
 import {
   FolderStruct,
   generateCourseJson,
@@ -80,16 +81,16 @@ export class GitFS {
     return this.isElectron ? this.fs : wrapBrowserGitFs(this.fs);
   }
 
-  public isBrowserFsLoaded: boolean = false;
-  public isLocalFsLoaded: boolean = false;
-  public isMountStarted: boolean = false;
-  public isElectron: boolean = false;
+  public isBrowserFsLoaded = false;
+  public isLocalFsLoaded = false;
+  public isMountStarted = false;
+  public isElectron = false;
   public cache = {};
   // This allows us to remove a recent project from the recents list
   // If we delete it in the UI
   public currentProjectRecentsId?: string = undefined;
 
-  constructor(isElectron: boolean = false) {
+  constructor(isElectron = false) {
     if (isElectron) {
       this.fs = electronFs;
       this.isElectron = true;
@@ -111,8 +112,8 @@ export class GitFS {
     const handle = await navigator.storage.getDirectory();
 
     try {
-      //@ts-ignore
-      for await (const [name, entry] of handle.entries()) {
+      // @ts-expect-error The DOM typings do not declare entries on a directory handle.
+      for await (const [name] of handle.entries()) {
         try {
           // The second argument makes it recursive for directories
           await handle.removeEntry(name, { recursive: true });
@@ -120,7 +121,9 @@ export class GitFS {
           console.error(`Failed to remove ${name}:`, err);
         }
       }
-    } catch {}
+    } catch {
+      // Clearing old entries is best effort, so the mount still goes ahead.
+    }
 
     const webacess = await WebAccess.create({ handle });
 
@@ -135,8 +138,8 @@ export class GitFS {
 
     try {
       await this.fs.promises.mkdir('/inBrowser', { recursive: true });
-    } catch (error: any) {
-      debugLogError(error);
+    } catch (error) {
+      debugLogError(errorMessage(error));
     }
 
     await this.migrateBrowserStorage();
@@ -189,10 +192,14 @@ export class GitFS {
   seedPlayerCacheFromDevServer = async (playerUrl: string): Promise<void> => {
     try {
       await this.clearDirectory(cmi5BuildCache);
-    } catch {}
+    } catch {
+      // The cache folder may not exist yet, so there is nothing to clear.
+    }
     try {
       await this.fs.promises.rmdir(cmi5BuildCache);
-    } catch {}
+    } catch {
+      // The cache folder may not exist yet, so there is nothing to remove.
+    }
     await this.createDirRecursive(cmi5BuildCache);
 
     for (const filename of ['index.html', 'cfg.json', 'favicon.ico']) {
@@ -289,11 +296,15 @@ export class GitFS {
     } finally {
       try {
         await this.clearDirectory(join(cmi5BuildCache, 'compiled_course'));
-      } catch {}
+      } catch {
+        // Cleanup is best effort and must not hide the build result.
+      }
 
       try {
         await this.fs.promises.rmdir(join(cmi5BuildCache, 'compiled_course'));
-      } catch {}
+      } catch {
+        // Cleanup is best effort and must not hide the build result.
+      }
     }
   };
   /**
@@ -304,15 +315,19 @@ export class GitFS {
    * @returns Promise<void>
    */
   downloadCmi5PlayerIfNeeded = async (
-    downloadPlayer: () => Promise<any>,
+    downloadPlayer: () => Promise<Pick<Response, 'blob'>>,
   ): Promise<void> => {
     try {
       await this.clearDirectory(cmi5BuildCache);
-    } catch {}
+    } catch {
+      // The cache folder may not exist yet, so there is nothing to clear.
+    }
 
     try {
       await this.fs.promises.rmdir(cmi5BuildCache);
-    } catch {}
+    } catch {
+      // The cache folder may not exist yet, so there is nothing to remove.
+    }
 
     try {
       const response = await downloadPlayer();
@@ -352,7 +367,6 @@ export class GitFS {
       }
 
       // Second pass: write all files
-      let successCount = 0;
       let failCount = 0;
 
       for (const relativePath of fileNames) {
@@ -390,8 +404,6 @@ export class GitFS {
                 `Size mismatch for ${fullPath}: expected ${content.length}, got ${actualSize}`,
               );
               failCount++;
-            } else {
-              successCount++;
             }
           } catch (verifyError) {
             console.error(`Failed to verify ${fullPath}:`, verifyError);
@@ -403,13 +415,13 @@ export class GitFS {
         }
       }
 
-      const folders = await this.getFolderStructure(cmi5BuildCache, '', false);
+      await this.getFolderStructure(cmi5BuildCache, '', false);
 
       if (failCount > 0) {
         throw new Error(`Failed to extract ${failCount} files`);
       }
       debugLog('cmi5-player downloaded and extracted successfully');
-    } catch (error: any) {
+    } catch (error) {
       debugLogError(`Error downloading cmi5-player: ${error}`);
       throw new Error(`Failed to download cmi5-player: ${error}`);
     }
@@ -479,7 +491,7 @@ export class GitFS {
       }
       if (!dirHandle) {
         try {
-          // @ts-ignore
+          // @ts-expect-error The DOM typings do not declare showDirectoryPicker.
           dirHandle = await window.showDirectoryPicker({
             mode: 'readwrite',
             startIn: 'documents',
@@ -551,8 +563,8 @@ export class GitFS {
       await createFunction();
       // We don't need to take care of recents here, thats an electron backend job
     } else {
-      // @ts-ignore
-      let dirHandle = (await window.showDirectoryPicker({
+      // @ts-expect-error The DOM typings do not declare showDirectoryPicker.
+      const dirHandle = (await window.showDirectoryPicker({
         mode: 'readwrite',
         startIn: 'documents',
       })) as FileSystemDirectoryHandle;
@@ -569,7 +581,9 @@ export class GitFS {
       // to the new parent directory, not a leftover WebAccess handle.
       try {
         zenFs.umount('/localFileSystem/' + parentDir);
-      } catch {}
+      } catch {
+        // Nothing was mounted at this path, so there is nothing to unmount.
+      }
 
       // Not bounded here: clone time depends on repo size and network. Its
       // individual file operations are bounded in wrapBrowserGitFs.
@@ -590,7 +604,7 @@ export class GitFS {
           this.openLocalDirectory(repoDir),
           FS_STEP_TIMEOUT_MS,
         );
-      } catch (error: any) {
+      } catch (error) {
         console.error(error);
         this.currentProjectRecentsId = undefined;
         throw Error(
@@ -809,7 +823,7 @@ export class GitFS {
       }
       if (!valid) {
         // Not bounded: this waits on the user answering Chrome's prompt
-        //@ts-ignore
+        // @ts-expect-error The DOM typings do not declare requestPermission.
         const permission = await saved.dirHandle.requestPermission({
           mode: 'readwrite',
         });
@@ -851,7 +865,9 @@ export class GitFS {
     // so clearDirectory won't see it. Delete it explicitly by name.
     try {
       await this.fs.promises.rmdir(`${repoPath}/.git`);
-    } catch {}
+    } catch {
+      // The folder may have no .git directory, so there is nothing to remove.
+    }
 
     await this.fs.promises.rmdir(repoPath);
 
@@ -1120,12 +1136,7 @@ export class GitFS {
     const zip = new JSZip();
     const courseRoot = zip.folder(basePath);
     const fullPath = join(path);
-    const files = await this.getFolderStructure(
-      fullPath,
-      path,
-      true,
-      courseRoot,
-    );
+    await this.getFolderStructure(fullPath, path, true, courseRoot);
 
     return zip;
   };
@@ -1187,8 +1198,8 @@ export class GitFS {
 
           if (getContents || zip) {
             const raw = await this.fs.promises.readFile(itemPath);
-            const array = Uint8Array.from(raw as any);
-            const text = new TextDecoder().decode(array);
+            const text =
+              typeof raw === 'string' ? raw : new TextDecoder().decode(raw);
 
             node.content = text;
             if (zip) {
@@ -1207,8 +1218,8 @@ export class GitFS {
 
         childItems.push(node);
       }
-    } catch (error: any) {
-      if (error?.code !== 'ENOENT') {
+    } catch (error) {
+      if (!hasErrorCode(error, 'ENOENT')) {
         console.error(`Error reading directory: ${dir}`, error);
       }
     }
@@ -1291,8 +1302,8 @@ export class GitFS {
           node.isBranch = false;
           if (getContents || zip) {
             const raw = await this.fs.promises.readFile(itemPath);
-            const array = Uint8Array.from(raw as any);
-            const text = new TextDecoder().decode(array);
+            const text =
+              typeof raw === 'string' ? raw : new TextDecoder().decode(raw);
 
             node.content = text;
             if (zip) {
@@ -1312,9 +1323,9 @@ export class GitFS {
 
         childItems.push(node);
       }
-    } catch (error: any) {
+    } catch (error) {
       // Only log unexpected errors (ENOENT is expected when checking if directories exist)
-      if (error?.code !== 'ENOENT') {
+      if (!hasErrorCode(error, 'ENOENT')) {
         console.error(`Error reading directory: ${dir}`, error);
       }
     }
@@ -1365,9 +1376,9 @@ export class GitFS {
       if (!(await this.dirExists(currentPath))) {
         try {
           await this.fs.promises.mkdir(currentPath); // Create directory with POSIX mode
-        } catch (error: any) {
+        } catch (error) {
           // In this case its not an error if it already exists
-          if (error.code !== 'EEXIST') {
+          if (!hasErrorCode(error, 'EEXIST')) {
             console.error(`Error creating directory: ${currentPath}`, error);
             throw error;
           }
@@ -1635,9 +1646,9 @@ export class GitFS {
 
       const fileType = filePath.split('.').pop() || 'plaintext';
       return { content, type: fileType };
-    } catch (error: any) {
+    } catch (error) {
       // Only log unexpected errors (ENOENT is expected when checking if files exist)
-      if (error?.code !== 'ENOENT') {
+      if (!hasErrorCode(error, 'ENOENT')) {
         console.error('Error reading file:', error);
       }
       return null;
@@ -1771,7 +1782,7 @@ export async function verifyHandlePermission(
   const options = { mode: 'readwrite' };
 
   // Check if permission was already granted. If so, return true.
-  //@ts-ignore
+  // @ts-expect-error The DOM typings do not declare queryPermission.
   if ((await fileHandle.queryPermission(options)) === 'granted') {
     return true;
   }

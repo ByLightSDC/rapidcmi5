@@ -1,5 +1,6 @@
 // hooks/useGitOperations.ts
 import { useCallback, useState } from 'react';
+import { gitErrorMessage } from '../utils/gitErrors';
 import { ModifiedFile } from '../Components/GitActions/GitFileStatus';
 import {
   CreateCloneType,
@@ -36,7 +37,7 @@ import {
 } from '../../../../redux/courseBuilderReducer';
 import JSZip from 'jszip';
 import { getRepoAccess } from './GitContext';
-import { GitOperations } from '../utils/gitOperations';
+import { useGitOperator } from './useGitOperator';
 import { GitFS } from '../utils/fileSystem';
 import { slugifyPath } from '../utils/useCourseOperationsUtils';
 
@@ -47,7 +48,7 @@ export const useGitOperations = (
   const [isPerformingOperation, setIsPerformingOperation] = useState(false);
 
   const dispatch = useDispatch<AppDispatch>();
-  const gitOperator = new GitOperations(fsInstance);
+  const gitOperator = useGitOperator(fsInstance, repoAccessObject);
 
   const { currentBranch, fileSystemType }: RepoState = useSelector(
     (state: RootState) => state.repoManager,
@@ -88,14 +89,9 @@ export const useGitOperations = (
         authorName: req.authorName,
         remoteRepoUrl: req.repoRemoteUrl,
       });
-    } catch (error: any) {
+    } catch (error) {
       debugLog('Failed to add repo ', req.repoDirName);
-      let errorMessage = cloneFailMessage;
-      if (error.data?.response) {
-        errorMessage = error?.data?.response;
-      } else if (error?.message) {
-        errorMessage = error?.message;
-      }
+      const errorMessage = gitErrorMessage(error, cloneFailMessage);
       throw Error(errorMessage);
     }
   };
@@ -114,27 +110,21 @@ export const useGitOperations = (
       const zip = await JSZip.loadAsync(arrayBuffer);
       await fsInstance.importGitRepoZip(zip, r);
 
-      debugLog('adding repo', cleanedName);
-      dispatch(setRepoViewScrollTop(0));
-      dispatch(addRepo(cleanedName));
-      dispatch(setCurrentRepo(cleanedName));
-
       const remoteRepoUrls = await gitOperator.listRepoRemotes(r);
-
-      removeRepoFileSelection();
-      setConfig(r, {
+      await setConfig(r, {
         authorEmail: req.authorEmail,
         authorName: req.authorName,
         remoteRepoUrl: remoteRepoUrls[0]?.url || '',
       });
-    } catch (error: any) {
+
+      debugLog('adding repo', cleanedName);
+      dispatch(setRepoViewScrollTop(0));
+      dispatch(addRepo(cleanedName));
+      removeRepoFileSelection();
+      dispatch(setCurrentRepo(cleanedName));
+    } catch (error) {
       debugLog('Failed to import repo ', cleanedName);
-      let errorMessage = importFailMessage;
-      if (error.data?.response) {
-        errorMessage = error?.data?.response;
-      } else if (error?.message) {
-        errorMessage = error?.message;
-      }
+      const errorMessage = gitErrorMessage(error, importFailMessage);
       await fsInstance.deleteRepo(r);
       throw Error(errorMessage);
     }
@@ -146,22 +136,16 @@ export const useGitOperations = (
     remoteRepoUrl: '',
   });
 
-  const revertFile = useCallback(
-    async (filepath: string) => {
-      const r: RepoAccessObject = getRepoAccess(repoAccessObject);
-      await gitOperator.revertFileToHEAD(r, filepath);
-    },
-    [repoAccessObject],
-  );
+  const revertFile = async (filepath: string) => {
+    const r: RepoAccessObject = getRepoAccess(repoAccessObject);
+    await gitOperator.revertFileToHEAD(r, filepath);
+  };
 
-  const getFileDiff = useCallback(
-    async (filepath: string) => {
-      const r: RepoAccessObject = getRepoAccess(repoAccessObject);
+  const getFileDiff = async (filepath: string) => {
+    const r: RepoAccessObject = getRepoAccess(repoAccessObject);
 
-      return await gitOperator.handleGetFileDiff(r, filepath);
-    },
-    [repoAccessObject],
-  );
+    return await gitOperator.handleGetFileDiff(r, filepath);
+  };
 
   const stageFile = useCallback(
     async (filepath: string) => {
@@ -173,101 +157,83 @@ export const useGitOperations = (
         setIsPerformingOperation(false);
       }
     },
-    [repoAccessObject, setIsPerformingOperation],
+    [gitOperator, repoAccessObject, setIsPerformingOperation],
   );
 
-  const unStageFile = useCallback(
-    async (filepath: string) => {
-      try {
-        setIsPerformingOperation(true);
-        const r: RepoAccessObject = getRepoAccess(repoAccessObject);
-        await gitOperator.gitUnStageFile(r, filepath);
-      } finally {
-        setIsPerformingOperation(false);
-      }
-    },
-    [repoAccessObject, setIsPerformingOperation],
-  );
-
-  const stageFiles = useCallback(
-    async (modifiedFiles: ModifiedFile[]) => {
-      try {
-        setIsPerformingOperation(true);
-        const r: RepoAccessObject = getRepoAccess(repoAccessObject);
-        return await gitOperator.gitAddAllModified(r, modifiedFiles);
-      } catch (error) {
-        debugLogError('Could not stage files: ' + error);
-        throw error;
-      } finally {
-        setIsPerformingOperation(false);
-      }
-    },
-    [repoAccessObject, setIsPerformingOperation],
-  );
-
-  const unstageFiles = useCallback(
-    async (modifiedFiles: ModifiedFile[]) => {
-      try {
-        setIsPerformingOperation(true);
-        const r: RepoAccessObject = getRepoAccess(repoAccessObject);
-        return await gitOperator.gitRemoveAllModified(r, modifiedFiles);
-      } finally {
-        setIsPerformingOperation(false);
-      }
-    },
-    [repoAccessObject, isPerformingOperation, setIsPerformingOperation],
-  );
-
-  const commit = useCallback(
-    async (req: CreateCommitType) => {
+  const unStageFile = async (filepath: string) => {
+    try {
+      setIsPerformingOperation(true);
       const r: RepoAccessObject = getRepoAccess(repoAccessObject);
+      await gitOperator.gitUnStageFile(r, filepath);
+    } finally {
+      setIsPerformingOperation(false);
+    }
+  };
 
-      await gitOperator.setGitConfig(r, {
-        authorEmail: req.authorEmail,
-        authorName: req.authorName,
-        remoteRepoUrl: currentGitConfig.remoteRepoUrl,
-      });
+  const stageFiles = async (modifiedFiles: ModifiedFile[]) => {
+    try {
+      setIsPerformingOperation(true);
+      const r: RepoAccessObject = getRepoAccess(repoAccessObject);
+      return await gitOperator.gitAddAllModified(r, modifiedFiles);
+    } catch (error) {
+      debugLogError('Could not stage files: ' + error);
+      throw error;
+    } finally {
+      setIsPerformingOperation(false);
+    }
+  };
 
-      await gitOperator.gitCommit(
-        r,
-        req.commitMessage,
-        req.authorEmail,
-        req.authorName,
-      );
-    },
-    [repoAccessObject, currentGitConfig, gitOperator],
-  );
+  const unstageFiles = async (modifiedFiles: ModifiedFile[]) => {
+    try {
+      setIsPerformingOperation(true);
+      const r: RepoAccessObject = getRepoAccess(repoAccessObject);
+      return await gitOperator.gitRemoveAllModified(r, modifiedFiles);
+    } finally {
+      setIsPerformingOperation(false);
+    }
+  };
 
-  const stashChanges = useCallback(async () => {
+  const commit = async (req: CreateCommitType) => {
+    const r: RepoAccessObject = getRepoAccess(repoAccessObject);
+
+    await gitOperator.setGitConfig(r, {
+      authorEmail: req.authorEmail,
+      authorName: req.authorName,
+      remoteRepoUrl: currentGitConfig.remoteRepoUrl,
+    });
+
+    await gitOperator.gitCommit(
+      r,
+      req.commitMessage,
+      req.authorEmail,
+      req.authorName,
+    );
+  };
+
+  const stashChanges = async () => {
     const r: RepoAccessObject = getRepoAccess(repoAccessObject);
     await gitOperator.gitStash(r);
-  }, [repoAccessObject]);
+  };
 
-  const stashPopChanges = useCallback(async (): Promise<ModifiedFile[]> => {
+  const stashPopChanges = async (): Promise<ModifiedFile[]> => {
     const r: RepoAccessObject = getRepoAccess(repoAccessObject);
     return await gitOperator.gitStashPop(r);
-  }, [repoAccessObject]);
+  };
 
-  const pushRepo = useCallback(
-    async (req: PushType) => {
-      const r: RepoAccessObject = getRepoAccess(repoAccessObject);
-      await gitOperator.gitPush(
-        r,
-        req.repoUsername,
-        req.repoPassword,
-        req.force,
-      );
-    },
-    [repoAccessObject],
-  );
+  const pushRepo = async (req: PushType) => {
+    const r: RepoAccessObject = getRepoAccess(repoAccessObject);
+    await gitOperator.gitPush(
+      r,
+      req.repoUsername,
+      req.repoPassword,
+      req.force,
+    );
+  };
 
-  const setConfig = useCallback(
-    async (r: RepoAccessObject, req: GitConfigType) => {
-      await gitOperator.setGitConfig(r, req);
-      setCurrentGitConfig(req);
-    },
-    [setCurrentGitConfig],
-  );
+  const setConfig = async (r: RepoAccessObject, req: GitConfigType) => {
+    await gitOperator.setGitConfig(r, req);
+    setCurrentGitConfig(req);
+  };
 
   const changeRepo = async (name: string) => {
     const cleanedName = slugifyPath(name);
@@ -308,17 +274,12 @@ export const useGitOperations = (
         req.allowConflicts,
       );
       // Need to show the new files created or deleted from the pull
-    } catch (error: any) {
+    } catch (error) {
       debugLog('Failed to pull repo', r.repoName);
-      let errorMessage = pullFailMessage;
-      if (error.data?.response) {
-        errorMessage = error?.data?.response;
-      } else if (error?.message) {
-        errorMessage = error?.message;
-      }
+      const errorMessage = gitErrorMessage(error, pullFailMessage);
       throw Error(errorMessage);
     } finally {
-      dispatch(recalculateFileTree(r));
+      void dispatch(recalculateFileTree(r));
     }
   };
 
@@ -330,7 +291,7 @@ export const useGitOperations = (
       dispatch(removeRepo(srcR.repoName));
       dispatch(addRepo(destR.repoName));
       dispatch(setCurrentRepo(destR.repoName));
-    } catch (error: any) {
+    } catch (error) {
       debugLogError('Could not change the repo name');
       throw error;
     }

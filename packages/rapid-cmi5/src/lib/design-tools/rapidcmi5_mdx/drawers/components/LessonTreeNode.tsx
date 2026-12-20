@@ -14,7 +14,7 @@ import {
   TypographyOwnProps,
 } from '@mui/material';
 import type { Identifier } from 'dnd-core';
-import { useDrag, useDrop, XYCoord } from 'react-dnd';
+import { useDrag, useDrop } from 'react-dnd';
 
 /**
  * Icons
@@ -41,7 +41,11 @@ interface NodeProps {
   currentCourse?: string;
   currentLesson?: number;
   currentSlide?: number;
-  onAction?: (event: any, element: any, whichAction: number) => void;
+  onAction?: (
+    event: React.MouseEvent<HTMLElement>,
+    element: ILessonNode,
+    whichAction: number,
+  ) => void;
   moveNode: (dragIndex: ILessonNode, hoverIndex: ILessonNode) => void;
 }
 
@@ -185,15 +189,16 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
       const hoverMiddleY =
         (hoverBoundingRect.bottom - hoverBoundingRect.top) / 2;
       const clientOffset = monitor.getClientOffset();
-      const hoverClientY = (clientOffset as XYCoord).y - hoverBoundingRect.top;
+      if (!clientOffset) return;
+      const hoverClientY = clientOffset.y - hoverBoundingRect.top;
 
       setInsertionDirection(hoverClientY < hoverMiddleY ? 'above' : 'below');
 
       // Calculate drag & hover indexes
-      const dragIndex = isLesson ? (item.id as number) : (item.slide as number);
-      const hoverIndex = isLesson
-        ? (element.id as number)
-        : (element.slide as number);
+      const dragIndex = isLesson ? item.id : item.slide;
+      const hoverIndex = isLesson ? element.id : element.slide;
+      if (typeof dragIndex !== 'number' || typeof hoverIndex !== 'number')
+        return;
 
       // Prevent premature reorder
       const isDraggingUp = dragIndex > hoverIndex;
@@ -213,7 +218,8 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
       const hoverMiddleY =
         (hoverBoundingRect.bottom - hoverBoundingRect.top) / 2;
       const clientOffset = monitor.getClientOffset();
-      const hoverClientY = (clientOffset as XYCoord).y - hoverBoundingRect.top;
+      if (!clientOffset) return;
+      const hoverClientY = clientOffset.y - hoverBoundingRect.top;
       const insertAbove = hoverClientY < hoverMiddleY;
 
       // === Lesson Drop Logic ===
@@ -221,8 +227,13 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
         item.type === LessonTreeNodeType.Lesson &&
         element.type === LessonTreeNodeType.Lesson
       ) {
-        const dragLessonIndex = item.id as number;
-        const hoverLessonIndex = element.id as number;
+        const dragLessonIndex = item.id;
+        const hoverLessonIndex = element.id;
+        if (
+          typeof dragLessonIndex !== 'number' ||
+          typeof hoverLessonIndex !== 'number'
+        )
+          return;
         if (dragLessonIndex === hoverLessonIndex) return;
 
         let dropIndex = hoverLessonIndex;
@@ -244,8 +255,9 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
       ) {
         if (item.lesson !== element.lesson) return;
 
-        const dragIndex = item.slide!;
-        const hoverIndex = element.slide!;
+        const dragIndex = item.slide;
+        const hoverIndex = element.slide;
+        if (dragIndex === undefined || hoverIndex === undefined) return;
         if (dragIndex === hoverIndex) return;
 
         let dropIndex = hoverIndex;
@@ -344,8 +356,7 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
               display: 'flex',
               justifyContent: 'center',
               marginLeft: '1px',
-              color: (theme: any) =>
-                `${element.isBranch ? theme.palette.text.hint : isCurrentSlide ? focusColor : theme.palette.text.hint}`,
+              color: isCurrentSlide ? focusColor : 'text.hint',
             }}
           >
             {element.type === LessonTreeNodeType.Slide &&
@@ -369,8 +380,9 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
           sx={{
             ...fontStyle,
             lineHeight: 1.2,
-            color: (theme: any) =>
-              `${element.isBranch ? (isCurrentLessonFolder ? focusColor : theme.palette.text.hint) : isCurrentSlide ? focusColor : theme.palette.text.hint}`,
+            color: (element.isBranch ? isCurrentLessonFolder : isCurrentSlide)
+              ? focusColor
+              : 'text.hint',
           }}
         >
           {element.name}
@@ -379,7 +391,9 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
         <Box sx={{ flexGrow: 1 }} />
         {element.type === LessonTreeNodeType.Slide && (
           <ButtonOptions
-            optionButton={(handleClick: any, tooltip: string) => {
+            optionButton={(
+              handleClick: React.MouseEventHandler<HTMLButtonElement>,
+            ) => {
               return (
                 <IconButton
                   aria-label="slide options"
@@ -394,7 +408,7 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
               );
             }}
             closeOnClick={true}
-            onTrigger={(event?: any) => {
+            onTrigger={(event: React.MouseEvent<HTMLButtonElement>) => {
               if (onAction) {
                 onAction(event, element, SlideNodeActionEnum.TriggerRename);
               }
@@ -402,8 +416,8 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
           >
             <List
               sx={{
-                backgroundColor: (theme: any) => `${theme.nav.fill}`,
-                color: (theme: any) => `${theme.nav.icon}`,
+                backgroundColor: (theme) => theme.nav.fill,
+                color: (theme) => theme.nav.icon,
                 display: 'flex',
                 flexDirection: 'column',
                 width: '100%',
@@ -414,42 +428,40 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
               <Typography sx={{ marginLeft: '12px' }} variant="caption">
                 {element.name}
               </Typography>
-              {slideNodeActions.map((option: RowAction, index: number) => (
-                <>
-                  {!option.hidden && (
-                    <React.Fragment key={option.tooltip}>
-                      <>
-                        {index > 0 && <Divider />}
-                        <ListItemButton
-                          sx={{
-                            height: 30,
-                          }}
-                          onClick={(event) => {
-                            if (onAction) {
-                              onAction(event, element, index);
-                            }
-                          }}
-                        >
-                          <ListItemIcon
-                            sx={{
-                              padding: '0px',
-                              margin: '0px',
-                              marginRight: '2px',
-                              minWidth: '0px',
-                            }}
-                          >
-                            {option.icon}
-                          </ListItemIcon>
-                          <ListItemText
-                            primary={option.tooltip}
-                            slotProps={{ primary: listItemProps }}
-                          />
-                        </ListItemButton>
-                      </>
-                    </React.Fragment>
-                  )}
-                </>
-              ))}
+              {slideNodeActions.map((option: RowAction, index: number) => {
+                if (option.hidden) return null;
+
+                return (
+                  <React.Fragment key={option.tooltip}>
+                    {index > 0 && <Divider />}
+                    <ListItemButton
+                      sx={{
+                        height: 30,
+                      }}
+                      onClick={(event) => {
+                        if (onAction) {
+                          onAction(event, element, index);
+                        }
+                      }}
+                    >
+                      <ListItemIcon
+                        sx={{
+                          padding: '0px',
+                          margin: '0px',
+                          marginRight: '2px',
+                          minWidth: '0px',
+                        }}
+                      >
+                        {option.icon}
+                      </ListItemIcon>
+                      <ListItemText
+                        primary={option.tooltip}
+                        slotProps={{ primary: listItemProps }}
+                      />
+                    </ListItemButton>
+                  </React.Fragment>
+                );
+              })}
             </List>
           </ButtonOptions>
         )}
@@ -477,7 +489,9 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
               </Tooltip>
             )}
             <ButtonOptions
-              optionButton={(handleClick: any, tooltip: string) => {
+              optionButton={(
+                handleClick: React.MouseEventHandler<HTMLButtonElement>,
+              ) => {
                 return (
                   <Tooltip title="Lesson Options">
                     <span>
@@ -496,7 +510,7 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
                 );
               }}
               closeOnClick={true}
-              onTrigger={(event?: any) => {
+              onTrigger={(event: React.MouseEvent<HTMLButtonElement>) => {
                 if (onAction) {
                   onAction(event, element, LessonNodeActionEnum.TriggerRename);
                 }
@@ -504,8 +518,8 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
             >
               <List
                 sx={{
-                  backgroundColor: (theme: any) => `${theme.nav.fill}`,
-                  color: (theme: any) => `${theme.nav.icon}`,
+                  backgroundColor: (theme) => theme.nav.fill,
+                  color: (theme) => theme.nav.icon,
                   display: 'flex',
                   flexDirection: 'column',
                   width: '100%',

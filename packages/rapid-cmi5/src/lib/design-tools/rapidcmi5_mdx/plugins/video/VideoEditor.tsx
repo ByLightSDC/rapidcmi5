@@ -3,7 +3,6 @@ import {
   $getNodeByKey,
   $getSelection,
   $isNodeSelection,
-  $setSelection,
   CLICK_COMMAND,
   COMMAND_PRIORITY_LOW,
   DRAGSTART_COMMAND,
@@ -11,9 +10,7 @@ import {
   KEY_DELETE_COMMAND,
   KEY_ENTER_COMMAND,
   KEY_ESCAPE_COMMAND,
-  LexicalEditor,
   NodeKey,
-  SELECTION_CHANGE_COMMAND,
 } from 'lexical';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { useLexicalNodeSelection } from '@lexical/react/useLexicalNodeSelection';
@@ -28,7 +25,7 @@ import {
 } from './index';
 import { $isVideoNode } from './VideoNode';
 import styles from './styles/video-plugin.module.css';
-import { useCellValues, usePublisher } from '@mdxeditor/gurx';
+import { useCellValues } from '@mdxeditor/gurx';
 import VideoResizer from './VideoResizer';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
 
@@ -113,83 +110,10 @@ function VideoComponent({
     useLexicalNodeSelection(nodeKey);
   const [isResizing, setIsResizing] = React.useState(false);
   const [editor] = useLexicalComposerContext();
-  const [selection, setSelection] = React.useState<any>(null);
-  const activeEditorRef = React.useRef<LexicalEditor | null>(null);
 
-  const onDelete = React.useCallback(
-    (payload: KeyboardEvent) => {
-      if (isSelected && $isNodeSelection($getSelection())) {
-        const event: KeyboardEvent = payload;
-        event.preventDefault();
-        const node = $getNodeByKey(nodeKey);
-        if ($isVideoNode(node)) {
-          node.remove();
-          return true;
-        }
-      }
-      return false;
-    },
-    [isSelected, nodeKey],
-  );
-
-  const onEnter = React.useCallback(
-    (event: KeyboardEvent) => {
-      const latestSelection = $getSelection();
-      if (
-        isSelected &&
-        $isNodeSelection(latestSelection) &&
-        latestSelection.getNodes().length === 1
-      ) {
-        const node = $getNodeByKey(nodeKey);
-        if ($isVideoNode(node)) {
-          event.preventDefault();
-          // Handle enter key if needed
-          return true;
-        }
-      }
-      return false;
-    },
-    [isSelected, nodeKey],
-  );
-
-  const onEscape = React.useCallback(
-    (event: KeyboardEvent) => {
-      if (isSelected) {
-        const node = $getNodeByKey(nodeKey);
-        if ($isVideoNode(node)) {
-          clearSelection();
-          setSelected(false);
-          return true;
-        }
-      }
-      return false;
-    },
-    [isSelected, nodeKey, clearSelection, setSelected],
-  );
-
-  const onClick = React.useCallback(
-    (payload: MouseEvent) => {
-      const event = payload;
-      if (isResizing) {
-        return true;
-      }
-      if (event.target === videoRef.current) {
-        if (event.shiftKey) {
-          setSelected(!isSelected);
-        } else {
-          clearSelection();
-          setSelected(true);
-        }
-        return true;
-      }
-      return false;
-    },
-    [isResizing, isSelected, setSelected, clearSelection],
-  );
-
-  const onResizeStart = React.useCallback(() => {
+  const onResizeStart = () => {
     setIsResizing(true);
-  }, []);
+  };
 
   const onResizeEnd = React.useCallback(
     (nextWidth: 'inherit' | number, nextHeight: 'inherit' | number) => {
@@ -208,9 +132,64 @@ function VideoComponent({
   );
 
   React.useEffect(() => {
-    let isMounted = true;
-    const rootElement = editor.getRootElement();
-    const unregister = mergeRegister(
+    const onDelete = (event: KeyboardEvent) => {
+      if (isSelected && $isNodeSelection($getSelection())) {
+        event.preventDefault();
+        const node = $getNodeByKey(nodeKey);
+        if ($isVideoNode(node)) {
+          node.remove();
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const onEnter = (event: KeyboardEvent) => {
+      const latestSelection = $getSelection();
+      if (
+        isSelected &&
+        $isNodeSelection(latestSelection) &&
+        latestSelection.getNodes().length === 1
+      ) {
+        const node = $getNodeByKey(nodeKey);
+        if ($isVideoNode(node)) {
+          event.preventDefault();
+          // Handle enter key if needed
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const onEscape = () => {
+      if (isSelected) {
+        const node = $getNodeByKey(nodeKey);
+        if ($isVideoNode(node)) {
+          clearSelection();
+          setSelected(false);
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const onClick = (event: MouseEvent) => {
+      if (isResizing) {
+        return true;
+      }
+      if (event.target === videoRef.current) {
+        if (event.shiftKey) {
+          setSelected(!isSelected);
+        } else {
+          clearSelection();
+          setSelected(true);
+        }
+        return true;
+      }
+      return false;
+    };
+
+    return mergeRegister(
       editor.registerCommand<MouseEvent>(
         CLICK_COMMAND,
         onClick,
@@ -243,76 +222,53 @@ function VideoComponent({
         onEscape,
         COMMAND_PRIORITY_LOW,
       ),
-      editor.registerCommand(
-        SELECTION_CHANGE_COMMAND,
-        () => {
-          const latestSelection = $getSelection();
-          if (isMounted) {
-            setSelection(latestSelection);
-          }
-          return false;
-        },
-        COMMAND_PRIORITY_LOW,
-      ),
     );
-
-    return () => {
-      isMounted = false;
-      unregister();
-    };
-  }, [
-    clearSelection,
-    editor,
-    isResizing,
-    isSelected,
-    nodeKey,
-    onDelete,
-    onEnter,
-    onEscape,
-    onClick,
-    setSelected,
-  ]);
+  }, [clearSelection, editor, isResizing, isSelected, nodeKey, setSelected]);
 
   const isFocused = isSelected;
 
   return (
     <React.Suspense fallback={null}>
-      <>
-        <div style={{ position: 'relative', display: 'inline-block' }}>
-          <video
-            className={
-              isFocused
-                ? `${styles.focusedVideo} ${styles.videoNode}`
-                : styles.videoNode
-            }
-            src={src}
-            title={title}
-            ref={videoRef}
-            style={{
-              height: height === 'inherit' ? 'inherit' : `${height}px`,
-              maxWidth: '100%',
-              width: width === 'inherit' ? 'inherit' : `${width}px`,
-            }}
-            controls
-            muted={false}
-            draggable={false}
-            data-video-id={videoId}
-            data-caption-src={captionSrc}
-          >
-            {captionSrc && (
-              <track kind="captions" src={captionSrc} srcLang="en" label="English" default />
-            )}
-          </video>
-          {resizable && isFocused && (
-            <VideoResizer
-              editor={editor}
-              videoRef={videoRef}
-              onResizeStart={onResizeStart}
-              onResizeEnd={onResizeEnd}
+      <div style={{ position: 'relative', display: 'inline-block' }}>
+        <video
+          className={
+            isFocused
+              ? `${styles.focusedVideo} ${styles.videoNode}`
+              : styles.videoNode
+          }
+          src={src}
+          title={title}
+          ref={videoRef}
+          style={{
+            height: height === 'inherit' ? 'inherit' : `${height}px`,
+            maxWidth: '100%',
+            width: width === 'inherit' ? 'inherit' : `${width}px`,
+          }}
+          controls
+          muted={false}
+          draggable={false}
+          data-video-id={videoId}
+          data-caption-src={captionSrc}
+        >
+          {captionSrc && (
+            <track
+              kind="captions"
+              src={captionSrc}
+              srcLang="en"
+              label="English"
+              default
             />
           )}
-        </div>
-      </>
+        </video>
+        {resizable && isFocused && (
+          <VideoResizer
+            editor={editor}
+            videoRef={videoRef}
+            onResizeStart={onResizeStart}
+            onResizeEnd={onResizeEnd}
+          />
+        )}
+      </div>
     </React.Suspense>
   );
 }
@@ -327,6 +283,30 @@ export interface VideoEditorProps {
   videoId: string;
   autoplay: boolean;
   captionSrc?: string;
+}
+
+function useVideoPreview(source?: string) {
+  const [videoPreviewHandler] = useCellValues(videoPreviewHandler$);
+  const [preview, setPreview] = React.useState(source);
+
+  React.useEffect(() => {
+    setPreview(source);
+    if (!videoPreviewHandler || !source?.startsWith('./')) return;
+
+    let cancelled = false;
+    videoPreviewHandler(source)
+      .then((url) => {
+        if (!cancelled) setPreview(url);
+      })
+      .catch(() => {
+        if (!cancelled) setPreview(undefined);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [source, videoPreviewHandler]);
+
+  return preview;
 }
 
 export function VideoEditor({
@@ -345,33 +325,9 @@ export function VideoEditor({
   const [disableResize] = useCellValues(disableVideoResize$);
   const [EditVideoToolbar] = useCellValues(editVideoToolbarComponent$);
   const [disableSettingsButton] = useCellValues(disableVideoSettingsButton$);
-  const [videoPreviewHandler] = useCellValues(videoPreviewHandler$);
-  const [previewSrc, setPreviewSrc] = React.useState(src);
-  const [previewCaptionSrc, setPreviewCaptionSrc] = React.useState<
-    string | undefined
-  >(captionSrc);
-  const [isSelected, setSelected, clearSelection] =
-    useLexicalNodeSelection(nodeKey);
-
-  React.useEffect(() => {
-    if (videoPreviewHandler && src.startsWith('./')) {
-      videoPreviewHandler(src).then(setPreviewSrc);
-    } else {
-      setPreviewSrc(src);
-    }
-  }, [src, videoPreviewHandler]);
-
-  React.useEffect(() => {
-    if (!captionSrc) {
-      setPreviewCaptionSrc(undefined);
-      return;
-    }
-    if (videoPreviewHandler && captionSrc.startsWith('./')) {
-      videoPreviewHandler(captionSrc).then(setPreviewCaptionSrc);
-    } else {
-      setPreviewCaptionSrc(captionSrc);
-    }
-  }, [captionSrc, videoPreviewHandler]);
+  const previewSrc = useVideoPreview(src);
+  const previewCaptionSrc = useVideoPreview(captionSrc);
+  const [isSelected] = useLexicalNodeSelection(nodeKey);
 
   const isLocal = src.startsWith('./');
   const initialVideoPath = isLocal ? src : null;

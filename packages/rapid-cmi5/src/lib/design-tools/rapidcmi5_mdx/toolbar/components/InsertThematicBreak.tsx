@@ -19,53 +19,49 @@ import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
  */
 export const InsertThematicBreak = ({ isDrawer }: { isDrawer?: boolean }) => {
   const insertThematicBreak = usePublisher(insertThematicBreak$);
-  const theme: any = useTheme();
+  const theme = useTheme();
 
-  return (
-    <>
-      {isDrawer ? (
-        <ButtonMinorUi
-          title="Insert Thematic Break"
-          aria-label="insert-thematic-break"
-          startIcon={
-            <>
-              <AddIcon
-                fontSize="large"
-                sx={{
-                  color: theme.palette.primary.main,
-                  fill: theme.palette.primary.main,
-                }}
-              />
-              <HorizontalRuleIcon
-                fontSize="small"
-                sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
-              />
-            </>
-          }
-          sx={{
-            display: 'flex',
-            justifyContent: 'flex-start',
-            alignItems: 'center',
-             margin: 1,
-            padding: 1,
-          }}
-          onClick={() => {
-            insertThematicBreak();
-          }}
-        >
-          Thematic Break
-        </ButtonMinorUi>
-      ) : (
-        <MUIButtonWithTooltip
-          title="Insert Thematic Break"
-          aria-label="insert-thematic-break"
-          onClick={() => {
-            insertThematicBreak();
-          }}
-        >
-          <HorizontalRuleIcon fontSize="small" />
-        </MUIButtonWithTooltip>
-      )}
-    </>
+  return isDrawer ? (
+    <ButtonMinorUi
+      title="Insert Thematic Break"
+      aria-label="insert-thematic-break"
+      startIcon={
+        <>
+          <AddIcon
+            fontSize="large"
+            sx={{
+              color: theme.palette.primary.main,
+              fill: theme.palette.primary.main,
+            }}
+          />
+          <HorizontalRuleIcon
+            fontSize="small"
+            sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
+          />
+        </>
+      }
+      sx={{
+        display: 'flex',
+        justifyContent: 'flex-start',
+        alignItems: 'center',
+         margin: 1,
+        padding: 1,
+      }}
+      onClick={() => {
+        insertThematicBreak();
+      }}
+    >
+      Thematic Break
+    </ButtonMinorUi>
+  ) : (
+    <MUIButtonWithTooltip
+      title="Insert Thematic Break"
+      aria-label="insert-thematic-break"
+      onClick={() => {
+        insertThematicBreak();
+      }}
+    >
+      <HorizontalRuleIcon fontSize="small" />
+    </MUIButtonWithTooltip>
   );
 };

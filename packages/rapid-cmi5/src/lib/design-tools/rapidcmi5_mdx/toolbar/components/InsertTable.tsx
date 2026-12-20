@@ -1,7 +1,6 @@
 import React, { useEffect } from 'react';
 import { Cell, map, useCellValue, usePublisher } from '@mdxeditor/gurx';
 import {
-  ButtonWithTooltip,
   TableNode,
   activeEditor$,
   iconComponentFor$,
@@ -15,7 +14,7 @@ import { ButtonMinorUi, insertTable$ } from '@rapid-cmi5/ui';
  */
 import AddIcon from '@mui/icons-material/Add';
 import TableChartIcon from '@mui/icons-material/TableChart';
-import { useTheme } from '@emotion/react';
+import { useTheme } from '@mui/material';
 import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 
 const disableInsertTableButton$ = Cell<boolean>(false, (r) => {
@@ -40,7 +39,7 @@ const disableInsertTableButton$ = Cell<boolean>(false, (r) => {
 export const InsertTable = ({ isDrawer }: { isDrawer?: boolean }) => {
   const iconComponentFor = useCellValue(iconComponentFor$);
   const insertTable = usePublisher(insertTable$);
-  const theme: any = useTheme();
+  const theme = useTheme();
   const t = useTranslation();
 
   // Do not allow inserting a table inside a table cell, markdown does not support it
@@ -55,54 +54,50 @@ export const InsertTable = ({ isDrawer }: { isDrawer?: boolean }) => {
     });
   }, [editor]);
 
-  return (
-    <>
-      {isDrawer ? (
-        <ButtonMinorUi
-          title="Insert Table"
-          aria-label="insert-table"
-          //startIcon={iconComponentFor('table')}
-          startIcon={
-            <>
-              <AddIcon
-                fontSize="large"
-                sx={{
-                  color: theme.palette.primary.main,
-                  fill: theme.palette.primary.main,
-                }}
-              />
-              <TableChartIcon
-                fontSize="small"
-                sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
-              />
-            </>
-          }
-          sx={{
-            display: 'flex',
-            justifyContent: 'flex-start',
-            alignItems: 'center',
-            margin: 1,
-            padding: 1,
-          }}
-          onClick={() => {
-            insertTable({ rows: 3, columns: 3 });
-          }}
-        >
-          Table
-        </ButtonMinorUi>
-      ) : (
-        <MUIButtonWithTooltip
-          title={t('toolbar.table', 'Insert Table')}
-          onClick={() => {
-            insertTable({ rows: 3, columns: 3 });
-          }}
-          {...(isDisabled
-            ? { 'aria-disabled': true, 'data-disabled': true, disabled: true }
-            : {})}
-        >
-          {iconComponentFor('table')}
-        </MUIButtonWithTooltip>
-      )}
-    </>
+  return isDrawer ? (
+    <ButtonMinorUi
+      title="Insert Table"
+      aria-label="insert-table"
+      //startIcon={iconComponentFor('table')}
+      startIcon={
+        <>
+          <AddIcon
+            fontSize="large"
+            sx={{
+              color: theme.palette.primary.main,
+              fill: theme.palette.primary.main,
+            }}
+          />
+          <TableChartIcon
+            fontSize="small"
+            sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
+          />
+        </>
+      }
+      sx={{
+        display: 'flex',
+        justifyContent: 'flex-start',
+        alignItems: 'center',
+        margin: 1,
+        padding: 1,
+      }}
+      onClick={() => {
+        insertTable({ rows: 3, columns: 3 });
+      }}
+    >
+      Table
+    </ButtonMinorUi>
+  ) : (
+    <MUIButtonWithTooltip
+      title={t('toolbar.table', 'Insert Table')}
+      onClick={() => {
+        insertTable({ rows: 3, columns: 3 });
+      }}
+      {...(isDisabled
+        ? { 'aria-disabled': true, 'data-disabled': true, disabled: true }
+        : {})}
+    >
+      {iconComponentFor('table')}
+    </MUIButtonWithTooltip>
   );
 };

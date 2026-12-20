@@ -1,4 +1,5 @@
-import { DragEvent, useEffect } from 'react';
+import { DragEvent } from 'react';
+import { useToaster } from '@rapid-cmi5/ui';
 
 /** MUI */
 import { Box, IconButton, Tooltip, Typography } from '@mui/material';
@@ -47,22 +48,18 @@ export const TreeFolderIcon: React.FC<FolderIconProps> = ({
     handleNewFile,
   } = usePopup();
 
-  /**
-   * Create File/s from files data
-   * @param files
-   */
-  const dropImageIntoFolder = async (files?: any) => {
-    if (files && files.length > 0) {
-      for (let i = 0; i < files.length; i++) {
-        const fileReader = new FileReader();
-        fileReader.onload = function (event: any) {
-          if (fileReader.result) {
-            // console.log('b file', files[i]);
-            const imgData = new Uint8Array(fileReader.result as ArrayBuffer);
-            handleNewFile(element, files[i].name, imgData);
-          }
-        };
-        fileReader.readAsArrayBuffer(files[i]);
+  const displayToaster = useToaster();
+
+  const importFiles = async (files: File[]) => {
+    for (const file of files) {
+      try {
+        const data = new Uint8Array(await file.arrayBuffer());
+        await handleNewFile(element, file.name, data);
+      } catch {
+        displayToaster({
+          message: `Could not import ${file.name}.`,
+          severity: 'error',
+        });
       }
     }
   };
@@ -81,7 +78,7 @@ export const TreeFolderIcon: React.FC<FolderIconProps> = ({
     const { files } = event.dataTransfer;
     event.preventDefault();
     event.stopPropagation();
-    dropImageIntoFolder(files);
+    void importFiles(Array.from(files));
   };
 
   return (
@@ -175,22 +172,8 @@ export const TreeFolderIcon: React.FC<FolderIconProps> = ({
       <PopupInput
         anchorEl={popupAnchorEl}
         onClose={handleClosePopup}
-        onCreateFile={(name: string, fileData: string | Uint8Array) => {
-
-          handleNewFile(element, name, fileData);
-        }}
-        onCreateFolder={(name: string) => {
-          handleNewDir(element, name);
-        }}
-        // Used for creating empty file or folder, not for imports
-        onSubmit={(name: string) => {
-          if (popupType === 'file') {
-            handleNewFile(element, name, '');
-          } else {
-            handleNewDir(element, name);
-          }
-          handleClosePopup();
-        }}
+        onCreateFile={(name, data) => handleNewFile(element, name, data)}
+        onCreateFolder={(name) => handleNewDir(element, name)}
         type={popupType || 'file'}
       />
     </Box>

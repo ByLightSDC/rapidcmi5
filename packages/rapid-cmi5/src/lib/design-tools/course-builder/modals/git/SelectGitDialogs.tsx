@@ -1,5 +1,5 @@
 import { useDispatch, useSelector } from 'react-redux';
-import { modal, setModal } from '@rapid-cmi5/ui';
+import { modal, setModal, useToaster } from '@rapid-cmi5/ui';
 
 /* Branded */
 import {
@@ -47,7 +47,8 @@ import GitConfigForm from './GitConfigForm';
 import PullForm from './PullForm';
 import PushForm from './PushForm';
 import DirectoryTree from '../../GitViewer/Components/SelectedRepo/DirectoryTree';
-import { RepoState, RootState } from '@rapid-cmi5/react-editor';
+import { RepoState } from '../../../../redux/repoManagerReducer';
+import { RootState } from '../../../../redux/store';
 import { useRapidCmi5Opts } from '../../GitViewer/session/RapidCmi5OptsContext';
 
 /**
@@ -56,6 +57,7 @@ import { useRapidCmi5Opts } from '../../GitViewer/session/RapidCmi5OptsContext';
  */
 export function SelectGitDialogs() {
   const dispatch = useDispatch();
+  const displayToaster = useToaster();
   const modalObj = useSelector(modal);
   // need to fix
   // TODO
@@ -122,11 +124,7 @@ export function SelectGitDialogs() {
     );
   };
 
-  const handleModalResponse = (
-    modalId: string,
-    buttonAction: number,
-    data?: any,
-  ) => {
+  const handleModalResponse = (modalId: string) => {
     if (modalObj.meta.notify) {
       sendMessage({
         type: modalObj.meta.notify,
@@ -207,9 +205,12 @@ export function SelectGitDialogs() {
                 promptCreateCourse();
               }}
               onSelect={(coursePath: string) => {
-                console.log('onSelect', coursePath);
-                //saveCurrentLesson();
-                handleLoadCourse(coursePath);
+                handleLoadCourse(coursePath).catch(() => {
+                  displayToaster({
+                    message: 'Could not load the selected course.',
+                    severity: 'error',
+                  });
+                });
               }}
             />
             {currentRepo && (
@@ -262,7 +263,6 @@ export function SelectGitDialogs() {
             authorName: currentAuth?.userName || '',
             repoUsername: currentAuth?.gitCredentials?.username || '',
             repoPassword: currentAuth?.gitCredentials?.password || '',
-            shallowClone: false,
           }}
           modalObj={modalObj}
           handleCloseModal={handleCloseModal}
@@ -334,7 +334,7 @@ export function SelectGitDialogs() {
             InputLabelProps={{ shrink: true }} // always put label above box even if empty
             InputProps={{
               sx: {
-                backgroundColor: (theme: any) => `${theme.input.fill}`,
+                backgroundColor: (theme) => theme.input.fill,
               },
               inputProps: {
                 'data-testid': 'field-name-confirmation',

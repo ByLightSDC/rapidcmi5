@@ -1,18 +1,13 @@
-import { CircularProgress, IconButton, Tooltip, useTheme } from '@mui/material';
+import { CircularProgress, Tooltip, useTheme } from '@mui/material';
 
 import { useSelector } from 'react-redux';
-import {
-  iconButtonSize,
-  iconButtonStyle,
-  tooltipStyle,
-} from '../../styles/styles';
 
 /** Icons */
 import SaveIcon from '@mui/icons-material/Save';
 
 import { useContext } from 'react';
 import { GitContext } from '../../../course-builder/GitViewer/session/GitContext';
-import { isDisplayDirty } from '@rapid-cmi5/react-editor';
+import { isDisplayDirty } from '../../../../redux/courseBuilderReducer';
 import { useRC5Prompts } from '../../modals/useRC5Prompts';
 import { RC5Context } from '../../contexts/RC5Context';
 import { MessageType } from '../../../course-builder/CourseBuilderTypes';
@@ -30,40 +25,36 @@ export const SaveSlideButton = () => {
   const { promptSaveCourseFile } = useRC5Prompts();
   const { saveSlide } = useContext(RC5Context);
   const theme = useTheme();
-  return (
-    <>
-      {isGitLoaded ? (
-        <MUIButtonWithTooltip
-          className={isDirty ? 'blink-animation' : undefined}
-          disabled={!isDirty}
-          sx={{
-            boxShadow: isDirty
-              ? '0 0 0 3px rgba(234, 147, 16, .50)'
-              : undefined,
-          }}
-          title="Save Files"
-          aria-label="save files"
-          onClick={() => {
-            saveSlide();
-            promptSaveCourseFile(undefined, undefined, {
-              notify: MessageType.remountLesson,
-            });
-          }}
-        >
-          <SaveIcon
-            color="inherit"
-            style={{
-              fill: !isDirty
-                ? theme.palette.action.disabled
-                : theme.palette.primary.main,
-            }}
-          />
-        </MUIButtonWithTooltip>
-      ) : (
-        <Tooltip title="Initializing Git repository - save functionality will be enabled soon.">
-          <CircularProgress size="1.5rem" />
-        </Tooltip>
-      )}
-    </>
+  return isGitLoaded ? (
+    <MUIButtonWithTooltip
+      className={isDirty ? 'blink-animation' : undefined}
+      disabled={!isDirty}
+      sx={{
+        boxShadow: isDirty
+          ? '0 0 0 3px rgba(234, 147, 16, .50)'
+          : undefined,
+      }}
+      title="Save Files"
+      aria-label="save files"
+      onClick={() => {
+        saveSlide();
+        promptSaveCourseFile(undefined, undefined, {
+          notify: MessageType.remountLesson,
+        });
+      }}
+    >
+      <SaveIcon
+        color="inherit"
+        style={{
+          fill: !isDirty
+            ? theme.palette.action.disabled
+            : theme.palette.primary.main,
+        }}
+      />
+    </MUIButtonWithTooltip>
+  ) : (
+    <Tooltip title="Initializing Git repository - save functionality will be enabled soon.">
+      <CircularProgress size="1.5rem" />
+    </Tooltip>
   );
 };

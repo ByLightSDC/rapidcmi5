@@ -41,8 +41,8 @@ export const InsertActivities = () => {
       debugLogError('No JSON found for activity ' + activityLabel);
       return;
     }
-    const data: any = {
-      type: 'code',
+    const data = {
+      type: 'code' as const,
       lang: 'json',
       value: jsonStr,
     };
@@ -71,7 +71,7 @@ export const InsertActivities = () => {
   return (
     <Stack direction="column">
       <>
-        {activityLabels.map((option: any, index) => {
+        {activityLabels.map((option, index) => {
           //skip download file
           if (option.indexOf('Download') >= 0) {
             return null;

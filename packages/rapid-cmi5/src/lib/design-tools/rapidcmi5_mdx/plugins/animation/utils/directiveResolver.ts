@@ -3,10 +3,24 @@
  *   All rights reserved.
  */
 
-import { $getRoot, LexicalEditor } from 'lexical';
+import {
+  $getRoot,
+  $isElementNode,
+  type LexicalEditor,
+  type LexicalNode,
+} from 'lexical';
 import { $isDirectiveNode } from '@mdxeditor/editor';
 import { debugLog, AnimationConfig } from '@rapid-cmi5/ui';
 
+export function $getEditorNodes(): LexicalNode[] {
+  const nodes: LexicalNode[] = [];
+  const collect = (node: LexicalNode) => {
+    nodes.push(node);
+    if ($isElementNode(node)) node.getChildren().forEach(collect);
+  };
+  $getRoot().getChildren().forEach(collect);
+  return nodes;
+}
 
 /**
  * Find a directive node by its id attribute
@@ -21,21 +35,8 @@ export function findDirectiveNodeKeyById(
 
   editor.getEditorState().read(() => {
     try {
-      const root = $getRoot();
-      const allNodes: any[] = [];
-
-      // Recursively collect all nodes
-      function collectAllNodes(node: any): void {
-        allNodes.push(node);
-        if (typeof node.getChildren === 'function') {
-          node.getChildren().forEach(collectAllNodes);
-        }
-      }
-
-      root.getChildren().forEach(collectAllNodes);
-
       // Find directive node with matching id
-      for (const node of allNodes) {
+      for (const node of $getEditorNodes()) {
         if ($isDirectiveNode(node)) {
           const mdastNode = node.getMdastNode();
           if (
@@ -114,19 +115,7 @@ export function getAllDirectiveIds(editor: LexicalEditor): Set<string> {
 
   editor.getEditorState().read(() => {
     try {
-      const root = $getRoot();
-      const allNodes: any[] = [];
-
-      function collectAllNodes(node: any): void {
-        allNodes.push(node);
-        if (typeof node.getChildren === 'function') {
-          node.getChildren().forEach(collectAllNodes);
-        }
-      }
-
-      root.getChildren().forEach(collectAllNodes);
-
-      for (const node of allNodes) {
+      for (const node of $getEditorNodes()) {
         if ($isDirectiveNode(node)) {
           const mdastNode = node.getMdastNode();
           if (mdastNode.name === 'anim' && mdastNode.attributes?.id) {

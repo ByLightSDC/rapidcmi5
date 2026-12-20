@@ -1,6 +1,4 @@
 import React, {
-  useCallback,
-  useContext,
   useMemo,
   useRef,
   useState,
@@ -34,9 +32,8 @@ import { DownloadFilesForm } from './DownloadFilesForm';
 import {
   RC5ActivityTypeEnum,
   ActivityJsonNode,
-  QuizContent,
-  CTFContent,
-  CodeRunnerContent,
+  ActivityContent,
+  DirectiveToActivityMapping,
   ContentWidthEnum,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
@@ -80,8 +77,8 @@ export const ActivityEditor: React.FC<
   const { name } = mdastNode; //scenario, quiz, etc.
   const dispatch = useDispatch();
   const removeNode = useLexicalNodeRemove();
-  const [rc5id, setRC5Id] = useState<any>(undefined);
-  const [fromJson, setFromJson] = useState<any>(undefined);
+  const [rc5id, setRC5Id] = useState<string>();
+  const [fromJson, setFromJson] = useState<DirectiveToActivityMapping>();
   const updateMdastNode = useMdastNodeUpdater();
   const isEditable = parentEditor.isEditable();
   const isPlayback = useCellValue(editorInPlayback$);
@@ -89,18 +86,19 @@ export const ActivityEditor: React.FC<
   // so memoized callbacks read the current name from here
   const directiveNameRef = useRef(name);
   directiveNameRef.current = name;
-  const isScenarioActivity =
-    name === scenarioDirectiveName || name === teamDirectiveName;
+  const scenario =
+    fromJson?.name === scenarioDirectiveName || fromJson?.name === teamDirectiveName
+      ? fromJson.content
+      : undefined;
 
   const auProps = useAuContext();
 
-  const muiTheme: any = useTheme();
+  const muiTheme = useTheme();
 
   const { rc5Theme } = useCoursePresentation();
   const {
     blockAppearanceOpen,
     contentWidthDisplay,
-    innerSx,
     innerActivitySx,
     outerSx,
     outerStyle,
@@ -117,37 +115,12 @@ export const ActivityEditor: React.FC<
   );
 
   /**
-   * Handle Activity Deletion
-   */
-  const onDelete = useCallback((payload?: KeyboardEvent) => {
-    if (directiveNameRef.current === scenarioDirectiveName) {
-      dispatch(
-        updateScenario({
-          scenario: undefined,
-        }),
-      );
-    } else if (directiveNameRef.current === teamDirectiveName) {
-      dispatch(
-        updateTeamScenario({
-          scenario: undefined,
-        }),
-      );
-    }
-    if (payload) {
-      //FUTURE handle keyboard shortcut deletion
-    } else {
-      removeNode();
-    }
-    return false;
-  }, []);
-
-  /**
    * Update lexical node with form data
    * @param {*} data Form Data
    * @param {string} [directiveName] Rename the directive (scenario <-> consoles)
    */
   const saveFormDataToLexical = (
-    data: any,
+    data: ActivityContent,
     directiveName?: ActivityDirectiveNode['name'],
   ) => {
     if (!mdastNode.children || mdastNode.children.length === 0) {
@@ -174,7 +147,7 @@ export const ActivityEditor: React.FC<
     updateMdastNode({
       ...mdastNode,
       name: directiveName ?? mdastNode.name,
-      children: [updatedCodeBlock as any],
+      children: [updatedCodeBlock],
     });
   };
 
@@ -183,9 +156,11 @@ export const ActivityEditor: React.FC<
    * @param {ActivityKind} activity
    * @param {*} data Form Data
    */
-  const onSave = (activity: RC5ActivityTypeEnum, data: any) => {
+  const onSave = (activity: RC5ActivityTypeEnum, data: ActivityContent) => {
     //update scenario in redux & course data if im a scenario activity
-    const scenarioRef = { uuid: data?.uuid || undefined, name: data?.name };
+    const scenarioRef = 'uuid' in data && data.uuid
+      ? { uuid: data.uuid, name: data.name }
+      : undefined;
     const previousName = directiveNameRef.current;
     let directiveName: ActivityDirectiveNode['name'] | undefined;
     if (activity === RC5ActivityTypeEnum.scenario) {
@@ -209,28 +184,34 @@ export const ActivityEditor: React.FC<
   };
 
   /** Update mdast node when content width changes */
-  const onContentWidthChange = useCallback(
-    (newContentWidth?: ContentWidthEnum) => {
-      setContentWidth(newContentWidth);
+  const onContentWidthChange = (newContentWidth?: ContentWidthEnum) => {
+    setContentWidth(newContentWidth);
 
-      const attrs = { ...mdastNode.attributes } as Record<string, string>;
+    const attrs = { ...mdastNode.attributes } as Record<string, string>;
 
-      if (newContentWidth) {
-        attrs['contentWidth'] = newContentWidth;
-      } else {
-        delete attrs['contentWidth'];
-      }
+    if (newContentWidth) {
+      attrs['contentWidth'] = newContentWidth;
+    } else {
+      delete attrs['contentWidth'];
+    }
 
-      updateMdastNode({
-        ...mdastNode,
-        attributes: attrs,
-      });
-    },
-    [],
-  );
+    updateMdastNode({
+      ...mdastNode,
+      attributes: attrs,
+    });
+  };
 
   /** Shared context menu */
   const contextMenu = useMemo(() => {
+    const onDelete = () => {
+      if (directiveNameRef.current === scenarioDirectiveName) {
+        dispatch(updateScenario({ scenario: undefined }));
+      } else if (directiveNameRef.current === teamDirectiveName) {
+        dispatch(updateTeamScenario({ scenario: undefined }));
+      }
+      removeNode();
+    };
+
     /* Gutter buttons — absolutely positioned to the right of the decorator */
     if (!isPlayback) {
       return (
@@ -256,16 +237,20 @@ export const ActivityEditor: React.FC<
             parentEditor={parentEditor}
             lexicalNode={lexicalNode}
           />
-          <DeleteIconButton
-            onDelete={() => {
-              onDelete();
-            }}
-          />
+          <DeleteIconButton onDelete={onDelete} />
         </Box>
       );
     }
     return undefined;
-  }, [muiTheme.palette.mode]);
+  }, [
+    isPlayback,
+    lexicalNode,
+    muiTheme.palette.mode,
+    dispatch,
+    removeNode,
+    parentEditor,
+    setBlockAppearanceOpen,
+  ]);
 
   /** Get Default Form Data from MDAST Node */
   React.useEffect(() => {
@@ -286,14 +271,15 @@ export const ActivityEditor: React.FC<
 
           if (!jsonNode) return;
 
-          const json = JSON.parse(jsonNode.value);
+          const json: ActivityContent = JSON.parse(jsonNode.value);
+          if (!json || typeof json !== 'object' || Array.isArray(json)) return;
           // stash local rc5 id, pull from json OR generate
           if (Object.prototype.hasOwnProperty.call(json, 'rc5id')) {
             setRC5Id(json['rc5id']);
           } else {
             setRC5Id(generateId());
           }
-          setFromJson(json);
+          setFromJson({ name, content: json } as DirectiveToActivityMapping);
         } catch (e) {
           //TODO validation here like we do in source view
           console.log(e);
@@ -302,7 +288,7 @@ export const ActivityEditor: React.FC<
         debugLogError('Missing activity children');
       }
     }
-  }, [fromJson, mdastNode?.children]);
+  }, [fromJson, generateId, mdastNode?.children, name]);
 
   return (
     <>
@@ -314,7 +300,7 @@ export const ActivityEditor: React.FC<
         }}
       >
         <ActivityThemeWrapper isPlayback={isPlayback}>
-          {isScenarioActivity && fromJson && (
+          {scenario && (
             <>
               {isPlayback && (
                 <ScenarioMock
@@ -323,7 +309,7 @@ export const ActivityEditor: React.FC<
                       ? RC5ActivityTypeEnum.consoles
                       : RC5ActivityTypeEnum.scenario
                   }
-                  scenarioName={fromJson?.name}
+                  scenarioName={scenario.name}
                   innerSx={innerActivitySx}
                   outerSx={outerSx}
                   outerStyle={outerStyle}
@@ -333,7 +319,7 @@ export const ActivityEditor: React.FC<
                 <ScenarioActivityForm
                   contextMenu={contextMenu}
                   crudType={isEditable ? FormCrudType.edit : FormCrudType.view}
-                  defaultFormData={fromJson}
+                  defaultFormData={scenario}
                   directiveName={name}
                   innerSx={innerActivitySx}
                   outerSx={outerSx}
@@ -343,12 +329,12 @@ export const ActivityEditor: React.FC<
               )}
             </>
           )}
-          {name === 'quiz' && fromJson && (
+          {fromJson?.name === 'quiz' && (
             <>
               {isPlayback && (
                 <AuQuiz
                   auProps={auProps}
-                  content={fromJson as QuizContent}
+                  content={fromJson.content}
                   innerSx={innerActivitySx}
                   outerSx={outerSx}
                   outerStyle={outerStyle}
@@ -359,7 +345,7 @@ export const ActivityEditor: React.FC<
                   activityType={RC5ActivityTypeEnum.quiz}
                   contextMenu={contextMenu}
                   crudType={isEditable ? FormCrudType.edit : FormCrudType.view}
-                  defaultFormData={fromJson}
+                  defaultFormData={fromJson.content}
                   innerSx={innerActivitySx}
                   outerSx={outerSx}
                   outerStyle={outerStyle}
@@ -368,38 +354,35 @@ export const ActivityEditor: React.FC<
               )}
             </>
           )}
-          {name === 'ctf' && fromJson && (
+          {fromJson?.name === 'ctf' && (
             <>
-              {isPlayback && (
-                <>
-                  {fromJson.questions.length === 0 ? (
-                    <Stack
-                      direction="column"
-                      sx={{ ...outerStyle }}
-                      {...outerStyle}
-                    >
-                      <Box sx={{ ...innerActivitySx }}>
-                        <Typography sx={{ fontWeight: 'bold' }}>CTF</Typography>
-                        <Typography>{'CTF has no questions.'}</Typography>
-                      </Box>
-                    </Stack>
-                  ) : (
-                    <AuCTF
-                      auProps={auProps}
-                      content={fromJson as CTFContent}
-                      innerSx={innerActivitySx}
-                      outerSx={outerSx}
-                      outerStyle={outerStyle}
-                    />
-                  )}
-                </>
-              )}
+              {isPlayback &&
+                (fromJson.content.questions.length === 0 ? (
+                  <Stack
+                    direction="column"
+                    sx={{ ...outerStyle }}
+                    {...outerStyle}
+                  >
+                    <Box sx={{ ...innerActivitySx }}>
+                      <Typography sx={{ fontWeight: 'bold' }}>CTF</Typography>
+                      <Typography>{'CTF has no questions.'}</Typography>
+                    </Box>
+                  </Stack>
+                ) : (
+                  <AuCTF
+                    auProps={auProps}
+                    content={fromJson.content}
+                    innerSx={innerActivitySx}
+                    outerSx={outerSx}
+                    outerStyle={outerStyle}
+                  />
+                ))}
               {!isPlayback && (
                 <QuizForm
                   activityType={RC5ActivityTypeEnum.ctf}
                   contextMenu={contextMenu}
                   crudType={isEditable ? FormCrudType.edit : FormCrudType.view}
-                  defaultFormData={fromJson}
+                  defaultFormData={fromJson.content}
                   innerSx={innerActivitySx}
                   outerSx={outerSx}
                   outerStyle={outerStyle}
@@ -408,12 +391,12 @@ export const ActivityEditor: React.FC<
               )}
             </>
           )}
-          {name === 'codeRunner' && fromJson && (
+          {fromJson?.name === 'codeRunner' && (
             <>
               {isPlayback && (
                 <CodeRunner
                   auProps={auProps}
-                  content={fromJson as CodeRunnerContent}
+                  content={fromJson.content}
                   innerSx={innerActivitySx}
                   outerSx={outerSx}
                   outerStyle={outerStyle}
@@ -423,7 +406,7 @@ export const ActivityEditor: React.FC<
                 <CodeRunnerForm
                   contextMenu={contextMenu}
                   crudType={isEditable ? FormCrudType.edit : FormCrudType.view}
-                  defaultFormData={fromJson}
+                  defaultFormData={fromJson.content}
                   innerSx={innerActivitySx}
                   outerSx={outerSx}
                   outerStyle={outerStyle}
@@ -433,7 +416,7 @@ export const ActivityEditor: React.FC<
             </>
           )}
         </ActivityThemeWrapper>
-        {name === 'download' && fromJson && (
+        {fromJson?.name === 'download' && (
           <DownloadFilesForm
             contextMenu={contextMenu}
             crudType={
@@ -441,7 +424,7 @@ export const ActivityEditor: React.FC<
                 ? FormCrudType.edit
                 : FormCrudType.preview
             }
-            defaultFormData={fromJson}
+            defaultFormData={fromJson.content}
             testId={rc5id}
             onSave={onSave}
             innerSx={innerActivitySx}
@@ -454,10 +437,7 @@ export const ActivityEditor: React.FC<
         open={blockAppearanceOpen}
         currentContentWidth={contentWidthDisplay}
         onClose={() => setBlockAppearanceOpen(false)}
-        onSave={(newContentWidth) => {
-          setContentWidth(newContentWidth);
-          onContentWidthChange(newContentWidth);
-        }}
+        onSave={onContentWidthChange}
       />
     </>
   );
@@ -471,16 +451,13 @@ const ActivityThemeWrapper = ({
   children,
   isPlayback,
 }: {
-  children: JSX.Element | JSX.Element[];
+  children: React.ReactNode;
   isPlayback: boolean;
 }) => {
-  if (isPlayback) {
-    const { currentTheme } = useCoursePresentation();
+  const { currentTheme } = useCoursePresentation();
 
-    if (currentTheme?.palette?.info?.light) {
-      return <ThemeProvider theme={currentTheme}>{children}</ThemeProvider>;
-    }
-    return <>{children}</>;
+  if (isPlayback && currentTheme?.palette?.info?.light) {
+    return <ThemeProvider theme={currentTheme}>{children}</ThemeProvider>;
   }
-  return <>{children}</>;
+  return children;
 };

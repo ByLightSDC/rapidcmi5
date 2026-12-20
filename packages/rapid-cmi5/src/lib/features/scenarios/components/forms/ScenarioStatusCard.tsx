@@ -56,7 +56,7 @@ const getAlertMeta = (state: ValidationState) => {
           />
         ),
         borderColor: 'info.main',
-        bgColor: (theme: any) => alpha(theme.palette.info.main, 0.05),
+        bgColor: (theme: Theme) => alpha(theme.palette.info.main, 0.05),
       };
 
     case 'not-found':
@@ -70,7 +70,7 @@ const getAlertMeta = (state: ValidationState) => {
           />
         ),
         borderColor: 'warning.main',
-        bgColor: (theme: any) => alpha(theme.palette.warning.main, 0.05),
+        bgColor: (theme: Theme) => alpha(theme.palette.warning.main, 0.05),
       };
   }
 };

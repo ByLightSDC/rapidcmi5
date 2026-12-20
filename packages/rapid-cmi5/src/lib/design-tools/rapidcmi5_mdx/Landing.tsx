@@ -46,7 +46,6 @@ import { GitDrawer } from './drawers/GitDrawer';
 import { dividerColor } from '@rapid-cmi5/ui';
 import SelectProjectHomePage from './ProjectSelection/SelectProject';
 import React, {
-  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -85,7 +84,7 @@ export function Landing() {
   const dispatch = useDispatch();
   useEffect(() => {
     dispatch(changeViewMode(ViewModeEnum.RepoSelector));
-  }, []);
+  }, [dispatch]);
   const { currentRepo } = useContext(GitContext);
   const { promptDeleteRepo, promptGitConfig } = useRC5Prompts();
 
@@ -94,7 +93,7 @@ export function Landing() {
   const leftPanelRef = useRef<ImperativePanelHandle>(null);
   const [isLeftPanelCollapsed, setIsLeftPanelCollapsed] = useState(false);
 
-  const toggleLeftPanel = useCallback(() => {
+  const toggleLeftPanel = () => {
     const panel = leftPanelRef.current;
     if (!panel) return;
     if (panel.isCollapsed()) {
@@ -102,7 +101,7 @@ export function Landing() {
     } else {
       panel.collapse();
     }
-  }, []);
+  };
 
   const gitIcon = useMemo(() => {
     return getSvgStyleIcon(StyleIconTypeEnum.GIT, {
@@ -125,7 +124,7 @@ export function Landing() {
     },
   ];
 
-  const onRepoContextAction = (event: any, whichAction: number) => {
+  const onRepoContextAction = (whichAction: number) => {
     if (!currentRepo) {
       return;
     }
@@ -147,177 +146,171 @@ export function Landing() {
     dispatch(setModal({ type: '', id: '', name: '' }));
   }, [dispatch]);
 
-  return (
-    <>
-      {viewMode === ViewModeEnum.RepoSelector ? (
-        <SelectProjectHomePage />
-      ) : (
-        <Stack
-          direction="column"
-          sx={{
-            width: '100%',
-            height: '100%',
-            minHeight: 0,
-          }}
-        >
-          <Stack
-            direction="row"
-            sx={{
-              width: '100%',
-              height: '100%',
-              minHeight: 0,
+  return viewMode === ViewModeEnum.RepoSelector ? (
+    <SelectProjectHomePage />
+  ) : (
+    <Stack
+      direction="column"
+      sx={{
+        width: '100%',
+        height: '100%',
+        minHeight: 0,
+      }}
+    >
+      <Stack
+        direction="row"
+        sx={{
+          width: '100%',
+          height: '100%',
+          minHeight: 0,
+        }}
+      >
+        <NavViewMenu
+          isLeftPanelCollapsed={isLeftPanelCollapsed}
+          onToggleLeftPanel={toggleLeftPanel}
+        />
+        <Divider orientation="vertical" />
+        <PanelGroup direction="horizontal">
+          <Panel
+            ref={leftPanelRef}
+            defaultSize={26}
+            minSize={0}
+            collapsible
+            collapsedSize={0}
+            onCollapse={() => setIsLeftPanelCollapsed(true)}
+            onExpand={() => setIsLeftPanelCollapsed(false)}
+            style={{
+              overflow: 'hidden',
+              transition: 'flex 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
             }}
           >
-            <NavViewMenu
-              isLeftPanelCollapsed={isLeftPanelCollapsed}
-              onToggleLeftPanel={toggleLeftPanel}
-            />
-            <Divider orientation="vertical" />
-            <PanelGroup direction="horizontal">
-              <Panel
-                ref={leftPanelRef}
-                defaultSize={26}
-                minSize={0}
-                collapsible
-                collapsedSize={0}
-                onCollapse={() => setIsLeftPanelCollapsed(true)}
-                onExpand={() => setIsLeftPanelCollapsed(false)}
-                style={{
-                  overflow: 'hidden',
-                  transition: 'flex 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+            <Stack
+              direction="row"
+              sx={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                width: '100%',
+                background: theme.palette.background.default,
+                borderBottom: `1px solid ${alpha(theme.palette.divider, 0.15)}`,
+                transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+              }}
+            >
+              <HiddenHeader pageTitle={currentRepo || undefined} />
+              <Typography
+                color="primary.main"
+                variant="h1"
+                sx={{
+                  padding: 2,
+                  margin: 0,
+                  flex: 1,
+                  fontFamily: '"IBM Plex Sans", sans-serif',
+                  fontWeight: 'bold',
+                  fontSize: '16px',
+                  letterSpacing: '0.01em',
+                  textTransform: 'uppercase', //'capitalize',
                 }}
               >
-                <Stack
-                  direction="row"
-                  sx={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    width: '100%',
-                    background: theme.palette.background.default,
-                    borderBottom: `1px solid ${alpha(theme.palette.divider, 0.15)}`,
-                    transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                  }}
-                >
-                  <HiddenHeader pageTitle={currentRepo || undefined} />
-                  <Typography
-                    color="primary.main"
-                    variant="h1"
-                    sx={{
-                      padding: 2,
-                      margin: 0,
-                      flex: 1,
-                      fontFamily: '"IBM Plex Sans", sans-serif',
-                      fontWeight: 'bold',
-                      fontSize: '16px',
-                      letterSpacing: '0.01em',
-                      textTransform: 'uppercase', //'capitalize',
-                    }}
-                  >
-                    {currentRepo}
-                  </Typography>
-                  <Stack direction="row" sx={{ marginRight: 2 }}>
-                    <ButtonOptions
-                      optionButton={(handleClick: any, tooltip: string) => {
-                        return (
-                          <Box
-                            sx={{
-                              height: '100%',
-                              display: 'flex',
-                              justifyContent: 'center',
-                            }}
-                          >
-                            <IconButton
-                              aria-label="options-menu"
-                              disabled={!currentRepo}
-                              sx={{
-                                color: 'primary',
-                                maxHeight: '30px',
-                                margin: 'auto',
-                              }}
-                              onClick={handleClick}
-                            >
-                              <SettingsIcon
-                                fontSize="inherit"
-                                color="inherit"
-                              />
-                            </IconButton>
-                          </Box>
-                        );
-                      }}
-                      closeOnClick={true}
-                    >
-                      <List
+                {currentRepo}
+              </Typography>
+              <Stack direction="row" sx={{ marginRight: 2 }}>
+                <ButtonOptions
+                  optionButton={(handleClick: React.MouseEventHandler<HTMLButtonElement>) => {
+                    return (
+                      <Box
                         sx={{
-                          backgroundColor: (theme: any) => `${theme.nav.fill}`,
-                          color: (theme: any) => `${theme.nav.icon}`,
+                          height: '100%',
                           display: 'flex',
-                          flexDirection: 'column',
-                          width: '100%',
-                          height: 'auto',
+                          justifyContent: 'center',
                         }}
-                        component="nav"
                       >
-                        {repoActions.map((option: RowAction, index: number) => (
-                          <React.Fragment key={option.tooltip}>
-                            {!option.hidden && (
-                              <>
-                                {index > 0 && <Divider />}
-                                <ListItemButton
-                                  onClick={(event) => {
-                                    onRepoContextAction(event, index);
-                                  }}
-                                >
-                                  <ListItemIcon
-                                    sx={{
-                                      padding: '0px',
-                                      margin: '0px',
-                                      marginRight: '2px',
-                                      minWidth: '0px',
-                                    }}
-                                  >
-                                    {option.icon}
-                                  </ListItemIcon>
-                                  <ListItemText
-                                    primary={option.tooltip}
-                                    slotProps={{ primary: listItemProps }}
-                                  />
-                                </ListItemButton>
-                              </>
-                            )}
-                          </React.Fragment>
-                        ))}
-                      </List>
-                    </ButtonOptions>
-                  </Stack>
-                </Stack>
+                        <IconButton
+                          aria-label="options-menu"
+                          disabled={!currentRepo}
+                          sx={{
+                            color: 'primary',
+                            maxHeight: '30px',
+                            margin: 'auto',
+                          }}
+                          onClick={handleClick}
+                        >
+                          <SettingsIcon
+                            fontSize="inherit"
+                            color="inherit"
+                          />
+                        </IconButton>
+                      </Box>
+                    );
+                  }}
+                  closeOnClick={true}
+                >
+                  <List
+                    sx={{
+                      backgroundColor: theme.nav.fill,
+                      color: theme.nav.icon,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      width: '100%',
+                      height: 'auto',
+                    }}
+                    component="nav"
+                  >
+                    {repoActions.map((option: RowAction, index: number) => (
+                      <React.Fragment key={option.tooltip}>
+                        {!option.hidden && (
+                          <>
+                            {index > 0 && <Divider />}
+                            <ListItemButton
+                              onClick={() => onRepoContextAction(index)}
+                            >
+                              <ListItemIcon
+                                sx={{
+                                  padding: '0px',
+                                  margin: '0px',
+                                  marginRight: '2px',
+                                  minWidth: '0px',
+                                }}
+                              >
+                                {option.icon}
+                              </ListItemIcon>
+                              <ListItemText
+                                primary={option.tooltip}
+                                slotProps={{ primary: listItemProps }}
+                              />
+                            </ListItemButton>
+                          </>
+                        )}
+                      </React.Fragment>
+                    ))}
+                  </List>
+                </ButtonOptions>
+              </Stack>
+            </Stack>
 
-                {viewMode === ViewModeEnum.Designer && <LessonDrawer />}
-                {viewMode === ViewModeEnum.CodeEditor && <FileDrawer />}
-                {viewMode === ViewModeEnum.GitEditor && <GitDrawer />}
-              </Panel>
+            {viewMode === ViewModeEnum.Designer && <LessonDrawer />}
+            {viewMode === ViewModeEnum.CodeEditor && <FileDrawer />}
+            {viewMode === ViewModeEnum.GitEditor && <GitDrawer />}
+          </Panel>
 
-              <PanelResizeHandle
-                style={{
-                  backgroundColor: themedDividerColor,
-                  opacity: 0.4,
-                  width: 1,
-                }}
-              />
-              <Panel>
-                {viewMode === ViewModeEnum.Designer && (
-                  // Only the visual editor uses current lesson asset context
-                  <CurrentLessonAssetsContextProvider>
-                    <RC5VisualEditor />
-                  </CurrentLessonAssetsContextProvider>
-                )}
-                {viewMode === ViewModeEnum.CodeEditor && <RC5FileEditor />}
-                {viewMode === ViewModeEnum.GitEditor && <RC5GitEditor />}
-              </Panel>
-            </PanelGroup>
-          </Stack>
-        </Stack>
-      )}
-    </>
+          <PanelResizeHandle
+            style={{
+              backgroundColor: themedDividerColor,
+              opacity: 0.4,
+              width: 1,
+            }}
+          />
+          <Panel>
+            {viewMode === ViewModeEnum.Designer && (
+              // Only the visual editor uses current lesson asset context
+              <CurrentLessonAssetsContextProvider>
+                <RC5VisualEditor />
+              </CurrentLessonAssetsContextProvider>
+            )}
+            {viewMode === ViewModeEnum.CodeEditor && <RC5FileEditor />}
+            {viewMode === ViewModeEnum.GitEditor && <RC5GitEditor />}
+          </Panel>
+        </PanelGroup>
+      </Stack>
+    </Stack>
   );
 }
 

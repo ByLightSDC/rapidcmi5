@@ -30,8 +30,9 @@ export const LexicalVideoVisitor: LexicalExportVisitor<VideoNode, Mdast.Html> =
         video.setAttribute('width', String(lexicalNode.getWidth()));
       }
 
-      if (lexicalNode.getTitle()) {
-        video.setAttribute('title', lexicalNode.getTitle()!);
+      const title = lexicalNode.getTitle();
+      if (title) {
+        video.setAttribute('title', title);
       }
 
       if (lexicalNode.getAutoplay()) {

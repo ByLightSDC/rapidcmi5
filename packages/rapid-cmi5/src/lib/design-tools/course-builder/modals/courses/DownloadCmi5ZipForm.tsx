@@ -5,6 +5,7 @@ import {
   MiniForm,
   ModalDialog,
   CommonAppModalState,
+  useToaster,
 } from '@rapid-cmi5/ui';
 import * as yup from 'yup';
 
@@ -13,7 +14,7 @@ import Grid from '@mui/material/Grid2';
 import { UseFormReturn } from 'react-hook-form';
 import { NAME_GROUP_OPT } from '@rapid-cmi5/ui';
 import { DownloadCmi5Type } from '../../CourseBuilderApiTypes';
-import { useContext, useState } from 'react';
+import { useContext } from 'react';
 import { GitContext } from '../../GitViewer/session/GitContext';
 import { downloadCmi5ZipModalId } from '../../../rapidcmi5_mdx/modals/constants';
 
@@ -29,13 +30,11 @@ export function DownloadCmi5ZipForm({
   handleModalAction: (
     modalId: string,
     buttonAction: number,
-    data?: any,
+    data?: DownloadCmi5Type,
   ) => void;
 }) {
   const { handleDownloadCmi5Zip } = useContext(GitContext);
-
-  const [currentCourseId, setCurrentCourseId] = useState<string>('');
-  const [courseHasUUID, setCourseHasUUID] = useState(true);
+  const displayToaster = useToaster();
 
   const validationSchema = yup.object().shape({
     username: NAME_GROUP_OPT,
@@ -49,10 +48,12 @@ export function DownloadCmi5ZipForm({
     handleCloseModal();
   };
 
-  const onResponse = (isSuccess: boolean, data: any, message: string) => {
-    if (isSuccess) {
-      handleModalAction(modalObj.type, 1, data);
-    }
+  const exportCourse = async (data: DownloadCmi5Type) => {
+    const outcome = await handleDownloadCmi5Zip(data);
+    // The form treats every resolved action as a success, so a completed export is announced here.
+    if (outcome === 'canceled') return;
+    displayToaster({ message: 'Download Succeeded', severity: 'success' });
+    handleModalAction(modalObj.type, 1, data);
   };
 
   /**
@@ -69,19 +70,17 @@ export function DownloadCmi5ZipForm({
     const { errors } = formState;
 
     return (
-      <>
-        <Grid size={6} sx={{ marginTop: '8px' }}>
-          <FormControlTextField
-            control={control}
-            error={Boolean(errors?.zipName)}
-            helperText={errors?.zipName?.message}
-            name="zipName"
-            required
-            label="Zip Name"
-            readOnly={false}
-          />
-        </Grid>
-      </>
+      <Grid size={6} sx={{ marginTop: '8px' }}>
+        <FormControlTextField
+          control={control}
+          error={Boolean(errors?.zipName)}
+          helperText={errors?.zipName?.message}
+          name="zipName"
+          required
+          label="Zip Name"
+          readOnly={false}
+        />
+      </Grid>
     );
   };
 
@@ -97,15 +96,13 @@ export function DownloadCmi5ZipForm({
       <FormControlUIProvider>
         <MiniForm
           dataCache={defaultData}
-          doAction={handleDownloadCmi5Zip}
+          doAction={exportCourse}
           formTitle="Publish Course"
           getFormFields={pullFormFields}
           instructions="Download a CMI5 zip file containing all of the lessons in this course. The downloaded file can be uploaded to a RangeOS LMS course activity."
           submitButtonText="Download"
-          successToasterMessage="Download Succeeded"
           onClose={onClose}
           onCancel={onCancel}
-          onResponse={onResponse}
           validationSchema={validationSchema}
         />
       </FormControlUIProvider>

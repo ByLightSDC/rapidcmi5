@@ -1,6 +1,6 @@
 import { getFailedMergePath } from '../utils/gitMetadata';
 import { ReadCommitResult } from 'isomorphic-git';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ModifiedFile } from '../Components/GitActions/GitFileStatus';
 
 import { stagedStatuses } from '../utils/StatusMatrix';
@@ -12,7 +12,7 @@ import {
 } from '../../../../redux/repoManagerReducer';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import { FolderStructWithMtime, getRepoPath, GitFS } from '../utils/fileSystem';
-import { GitOperations } from '../utils/gitOperations';
+import { useGitOperator } from './useGitOperator';
 
 export function useGitRepoStatus(
   repoAccessObject: RepoAccessObject | null,
@@ -22,10 +22,7 @@ export function useGitRepoStatus(
   const { currentBranch }: RepoState = useSelector(
     (state: RootState) => state.repoManager,
   );
-  const gitOperator = useMemo(
-    () => new GitOperations(fsInstance),
-    [fsInstance, repoAccessObject],
-  );
+  const gitOperator = useGitOperator(fsInstance, repoAccessObject);
 
   const inFlightRef = useRef(false);
   const [isGettingRepoStatus, setIsGettingRepoStatus] = useState(false);
@@ -55,7 +52,7 @@ export function useGitRepoStatus(
       );
       setCanPush(numberCommits > 0);
       setUnpushedCommits(numberCommits);
-    } catch (error: any) {
+    } catch (error) {
       debugLogError('Could not retrieve push status');
       setCanPush(false);
       setUnpushedCommits(0);
@@ -97,7 +94,7 @@ export function useGitRepoStatus(
   };
 
   const resolveDir = async (r: RepoAccessObject, dirpath: string) => {
-    let changedFiles = await gitOperator.gitRepoStatus(r, [dirpath]);
+    const changedFiles = await gitOperator.gitRepoStatus(r, [dirpath]);
 
     const newFiles = changedFiles.map((f) => f.name);
     let status = [...modifiedFiles];
@@ -123,6 +120,33 @@ export function useGitRepoStatus(
     recurse(folders);
     return result;
   };
+
+  const resolveStashStatus = useCallback(
+    async (
+      r: RepoAccessObject,
+      status: ModifiedFile[],
+    ) => {
+      const stashList = await gitOperator.gitListStash(r);
+
+      const stashStatus = await gitOperator.getStashStatus(r);
+
+      if (stashStatus) {
+        setStashFiles((prev) => {
+          const isSame = JSON.stringify(prev) === JSON.stringify(stashStatus);
+          return isSame ? prev : stashStatus;
+        });
+      }
+
+      const stashableFiles = status.filter((f) => f.status !== 'untracked');
+
+      const hasModified = stashableFiles.length > 0;
+      const hasStashes = stashList.length > 0;
+
+      setCanStash(hasModified && !hasStashes);
+      setCanPop(hasStashes);
+    },
+    [gitOperator],
+  );
 
   const resolveGitRepoStatus = useCallback(
     async (r: RepoAccessObject) => {
@@ -155,7 +179,6 @@ export function useGitRepoStatus(
             await gitOperator.gitGetUntrackedAndDeletedFiles(r, allFilePaths);
 
           const untrackedSet = new Set(untracked);
-          const needsUnstageSet = new Set(needsUnstage);
 
           // Filter to only tracked files modified after last commit
           const recentlyModified = flattenedStruct
@@ -178,10 +201,7 @@ export function useGitRepoStatus(
 
           // unstage these files
           const unstageFiles = await gitOperator.gitRepoStatus(r, needsUnstage);
-          const removedFiles = await gitOperator.gitRemoveAllModified(
-            r,
-            unstageFiles,
-          );
+          await gitOperator.gitRemoveAllModified(r, unstageFiles);
 
           // Only check recently modified tracked files
 
@@ -227,10 +247,10 @@ export function useGitRepoStatus(
               }
             }
           }
-        } catch (error: any) {
+        } catch (error) {
           setIsInMerge(false);
         }
-      } catch (error: any) {
+      } catch (error) {
         debugLogError('Failed to get repo status: ' + error);
         throw error;
       } finally {
@@ -238,49 +258,16 @@ export function useGitRepoStatus(
         setIsGettingRepoStatus(false);
       }
     },
-    [modifiedFiles],
+    [fsInstance, gitOperator, resolveStashStatus],
   );
-
-  const resolveStashStatus = async (
-    r: RepoAccessObject,
-    status: ModifiedFile[],
-  ) => {
-    const stashList = await gitOperator.gitListStash(r);
-
-    const stashStatus = await gitOperator.getStashStatus(r);
-
-    if (stashStatus) {
-      setStashFiles((prev) => {
-        const isSame = JSON.stringify(prev) === JSON.stringify(stashStatus);
-        return isSame ? prev : stashStatus;
-      });
-    }
-
-    const stashableFiles = status.filter((f) => f.status != 'untracked');
-
-    const hasModified = stashableFiles.length > 0;
-    const hasStashes = stashList.length > 0;
-
-    setCanStash(hasModified && !hasStashes);
-    setCanPop(hasStashes);
-  };
 
   const resolveRemoteRepoStatus = async (r: RepoAccessObject) => {
     try {
-      const checkRemoteRepo = async () => {
-        try {
-          const remoteRepos = await gitOperator.listRepoRemotes(r);
-          const hasRemotes = remoteRepos.length > 0;
-          setIsRepoConnectedToRemote(hasRemotes);
-        } catch (error: any) {
-          debugLog('Failed to list repo remotes:', error);
-          setIsRepoConnectedToRemote(false);
-        }
-      };
-
-      checkRemoteRepo();
-    } catch (error: any) {
-      debugLog(error);
+      const remoteRepos = await gitOperator.listRepoRemotes(r);
+      setIsRepoConnectedToRemote(remoteRepos.length > 0);
+    } catch (error) {
+      debugLog('Failed to list repo remotes:', error);
+      setIsRepoConnectedToRemote(false);
     }
   };
 
@@ -292,7 +279,7 @@ export function useGitRepoStatus(
     let hasUnstaged = false;
     let numOfStaged = 0;
 
-    for (let file of modifiedFiles) {
+    for (const file of modifiedFiles) {
       if (stagedStatuses.includes(file.status)) {
         hasStaged = true;
         numOfStaged++;
@@ -305,9 +292,14 @@ export function useGitRepoStatus(
     setCanStage(hasUnstaged);
 
     if (repoAccessObject && isGitLoaded) {
-      resolveStashStatus(repoAccessObject, modifiedFiles);
+      resolveStashStatus(repoAccessObject, modifiedFiles).catch(() => {
+        debugLogError('Could not retrieve stash status');
+        setStashFiles([]);
+        setCanStash(false);
+        setCanPop(false);
+      });
     }
-  }, [modifiedFiles, isGitLoaded, repoAccessObject]);
+  }, [modifiedFiles, isGitLoaded, repoAccessObject, resolveStashStatus]);
 
   return {
     modifiedFiles,

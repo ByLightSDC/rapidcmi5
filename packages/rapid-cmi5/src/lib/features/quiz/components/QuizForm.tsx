@@ -10,6 +10,7 @@ import * as yup from 'yup';
 import {
   RC5ActivityTypeEnum,
   QuizContent,
+  CTFContent,
   QuizCompletionEnum,
   MoveOnCriteriaEnum,
   QuestionResponse,
@@ -56,6 +57,14 @@ export function requireField<T>(value: T | undefined | null, field: string): T {
   return value;
 }
 
+const completionByCriteria: Record<MoveOnCriteriaEnum, QuizCompletionEnum> = {
+  [MoveOnCriteriaEnum.Completed]: QuizCompletionEnum.Completed,
+  [MoveOnCriteriaEnum.Passed]: QuizCompletionEnum.Passed,
+  [MoveOnCriteriaEnum.CompletedAndPassed]:
+    QuizCompletionEnum.CompletedAndPassed,
+  [MoveOnCriteriaEnum.NotApplicable]: QuizCompletionEnum.NotApplicable,
+};
+
 export const QuizForm = ({
   activityType,
   contextMenu,
@@ -70,13 +79,16 @@ export const QuizForm = ({
   activityType: QuizVarations;
   contextMenu?: JSX.Element;
   crudType: FormCrudType;
-  defaultFormData: QuizContent;
+  defaultFormData: QuizContent | CTFContent;
   deleteButton?: JSX.Element;
   handleCloseModal?: () => void;
   innerSx?: SxProps;
   outerSx?: SxProps;
   outerStyle?: OuterStyle;
-  onSave: (activity: RC5ActivityTypeEnum, data: any) => void;
+  onSave: (
+    activity: RC5ActivityTypeEnum,
+    data: QuizContent | CTFContent,
+  ) => void;
 }) => {
   const [isSearchBankOpen, setIsSearchBankOpen] = useState(false);
   const [bankQuestion, setBankQuestion] = useState<QuizQuestion | null>(null);
@@ -121,11 +133,11 @@ export const QuizForm = ({
       .min(1, SPECIFY_AT_LEAST_ONE_ERROR),
   });
 
-  const onSaveAction = (data: any) => {
+  const onSaveAction = (data: QuizContent | CTFContent) => {
     // rename questionids to match quizName
     if (data?.questions && data.questions.length > 0) {
       const idPrefix = `${data.cmi5QuizId}_q`;
-      data.questions.forEach((question: any, index: number) => {
+      data.questions.forEach((question, index) => {
         question.cmi5QuestionId = `${idPrefix}${index + 1}`;
       });
     }
@@ -133,11 +145,11 @@ export const QuizForm = ({
     // Sync completionRequired with moveOnCriteria for backward compatibility
     // This ensures both fields have the same value so existing code that reads completionRequired will work
     if (data?.moveOnCriteria) {
-      data.completionRequired = data.moveOnCriteria;
+      data.completionRequired = completionByCriteria[data.moveOnCriteria];
     }
 
     if (onSave) {
-      onSave(RC5ActivityTypeEnum.quiz, data as QuizContent);
+      onSave(RC5ActivityTypeEnum.quiz, data);
     }
   };
 
@@ -158,8 +170,9 @@ export const QuizForm = ({
      * Renumbers the question ids based on reordering
      */
     const handleReorderQuestions = () => {
-      const questions = getValues('questions');
-      questions.forEach((_question: any, index: number) => {
+      const questions: (QuizContent | CTFContent)['questions'] =
+        getValues('questions');
+      questions.forEach((_question, index) => {
         setValue(`questions[${index}].cmi5QuestionId`, `q${index + 1}`);
       });
     };

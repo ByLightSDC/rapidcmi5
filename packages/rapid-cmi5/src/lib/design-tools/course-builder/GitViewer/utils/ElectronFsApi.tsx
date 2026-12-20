@@ -1,4 +1,5 @@
-import { BufferEncodingOption, RmOptions } from 'fs';
+import { hasErrorCode, hasErrorName } from './gitErrors';
+import { RmOptions } from 'fs';
 
 export interface FileStat {
   size: number;
@@ -50,8 +51,8 @@ export const electronFs = {
         const enc = options.encoding.toLowerCase();
         if (enc === 'utf8' || enc === 'utf-8') {
           // Node:
-          if (typeof Buffer !== 'undefined' && (data as any).buffer) {
-            return Buffer.from(data as Uint8Array).toString('utf8');
+          if (typeof Buffer !== 'undefined' && data.buffer) {
+            return Buffer.from(data).toString('utf8');
           }
           // Browser:
           return new TextDecoder('utf-8').decode(
@@ -90,15 +91,12 @@ export const electronFs = {
       try {
         const entries = await window.fsApi.readdir(path);
         return entries.map((e: { name: string }) => e.name);
-      } catch (e: any) {
-        if (e?.code === 'ENOENT' || e?.name === 'NotFoundError') {
-          // rethrow as ENOENT
-
-          const err = new Error(
-            `ENOENT: no such file or directory, stat '${path}'`,
+      } catch (e) {
+        if (hasErrorCode(e, 'ENOENT') || hasErrorName(e, 'NotFoundError')) {
+          throw Object.assign(
+            new Error(`ENOENT: no such file or directory, stat '${path}'`),
+            { code: 'ENOENT' },
           );
-          (err as any).code = 'ENOENT';
-          throw err;
         }
         throw e;
       }
@@ -138,44 +136,37 @@ export const electronFs = {
           mode: s.mode,
           size: s.size,
         };
-      } catch (e: any) {
-        if (e?.code === 'ENOENT' || e?.name === 'NotFoundError') {
-          // rethrow as ENOENT
-
-          const err = new Error(
-            `ENOENT: no such file or directory, stat '${path}'`,
+      } catch (e) {
+        if (hasErrorCode(e, 'ENOENT') || hasErrorName(e, 'NotFoundError')) {
+          throw Object.assign(
+            new Error(`ENOENT: no such file or directory, stat '${path}'`),
+            { code: 'ENOENT' },
           );
-          (err as any).code = 'ENOENT';
-          throw err;
         }
         throw e;
       }
     },
     async lstat(path: string): Promise<StatLike> {
-      try {
-        const s = await window.fsApi.stat(path);
-        if (!s) {
-          throw Object.assign(
-            new Error(`ENOENT: no such file or directory, open '${path}'`),
-            {
-              code: 'ENOENT',
-            },
-          );
-        }
-        const now = Date.now();
-
-        return {
-          isFile: () => s.isFile,
-          isSymbolicLink: () => s.isSymbolicLink,
-          isDirectory: () => s.isDirectory,
-          mtimeMs: Number.isFinite(s.mtimeMs) ? s.mtimeMs : now,
-          ctimeMs: s.ctimeMs,
-          mode: s.mode,
-          size: s.size,
-        };
-      } catch (e: any) {
-        throw e;
+      const s = await window.fsApi.stat(path);
+      if (!s) {
+        throw Object.assign(
+          new Error(`ENOENT: no such file or directory, open '${path}'`),
+          {
+            code: 'ENOENT',
+          },
+        );
       }
+      const now = Date.now();
+
+      return {
+        isFile: () => s.isFile,
+        isSymbolicLink: () => s.isSymbolicLink,
+        isDirectory: () => s.isDirectory,
+        mtimeMs: Number.isFinite(s.mtimeMs) ? s.mtimeMs : now,
+        ctimeMs: s.ctimeMs,
+        mode: s.mode,
+        size: s.size,
+      };
     },
     async rename(oldpath: string, newpath: string) {
       await window.fsApi.rename(oldpath, newpath);

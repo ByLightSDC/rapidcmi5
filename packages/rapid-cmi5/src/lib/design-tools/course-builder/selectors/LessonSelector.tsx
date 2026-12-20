@@ -1,4 +1,4 @@
-import { MenuItem, SxProps } from '@mui/material';
+import { MenuItem } from '@mui/material';
 import AnySelector from '../AnySelector';
 import { useEffect } from 'react';
 import { CourseAU } from '@rapid-cmi5/cmi5-build-common';
@@ -8,7 +8,7 @@ interface LessonSelectorProps {
   currentLessonPath?: string;
   currentRepo?: string;
   disabled?: boolean;
-  styleProps?: SxProps;
+  styleProps?: React.CSSProperties;
   onAction?: () => void;
   onSelect?: (lessonPath: string) => void;
 }

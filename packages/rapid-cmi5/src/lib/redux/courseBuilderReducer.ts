@@ -3,7 +3,6 @@ import {
   SlideType,
   Operation,
   CourseAU,
-  Rc5Theme,
   ScenarioContent,
 } from '@rapid-cmi5/cmi5-build-common';
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';

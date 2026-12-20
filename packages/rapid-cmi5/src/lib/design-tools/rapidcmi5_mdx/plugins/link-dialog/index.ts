@@ -367,7 +367,8 @@ export const openLinkEditDialog$ = Action((r) => {
         setTimeout(() => {
           editor.getEditorState().read(() => {
             const node = getLinkNodeInSelection(selection);
-            const rectangle = getSelectionRectangle(editor)!;
+            const rectangle = getSelectionRectangle(editor);
+            if (!rectangle) return;
             if (node) {
               r.pub(linkDialogState$, {
                 type: 'edit',

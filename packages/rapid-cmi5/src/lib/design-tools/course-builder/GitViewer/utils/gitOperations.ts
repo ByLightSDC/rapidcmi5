@@ -1,3 +1,9 @@
+import {
+  errorMessage,
+  gitErrorData,
+  hasErrorCode,
+  hasErrorName,
+} from './gitErrors';
 import { FileStatus, getFileStatus, mapGitStatus } from './StatusMatrix';
 import { GitFS } from './fileSystem';
 import {
@@ -45,7 +51,7 @@ export class GitOperations {
       );
       const repos = raw.map((repo) => repo.toString());
       return repos;
-    } catch (error: any) {
+    } catch (error) {
       debugLogError(`Could not list repos ${error}`);
       return [];
     }
@@ -59,7 +65,7 @@ export class GitOperations {
 
       const folders = raw.map((folder) => folder.toString());
       return folders.some((folder) => folder === sandBoxName);
-    } catch (error: any) {
+    } catch (error) {
       debugLogError(`Could not list repos ${error}`);
       return false;
     }
@@ -108,7 +114,7 @@ export class GitOperations {
         });
         await this.gitFs.ignoreBrowserGitDirectory(dir);
       }
-    } catch (err: any) {
+    } catch (err) {
       // If there was an error lets clean up anything that was created
       try {
         // Bounded so a stalled cleanup can't swallow the original clone error
@@ -143,7 +149,7 @@ export class GitOperations {
         });
         await this.gitFs.ignoreBrowserGitDirectory(dir);
       }
-    } catch (err: any) {
+    } catch (err) {
       debugLogError(
         `Git init failed for file system: ${r.fileSystemType}, repo: ${r.repoName}`,
       );
@@ -165,7 +171,7 @@ export class GitOperations {
           dir,
         });
       }
-    } catch (error: any) {
+    } catch (error) {
       debugLogError(`Could not list remote repos ${error}`);
       return [];
     }
@@ -188,7 +194,7 @@ export class GitOperations {
           url: remoteUrl,
         });
       }
-    } catch (error: any) {
+    } catch (error) {
       throw new Error(
         `Git add remote failed for filesystem: ${r.fileSystemType}, repo: ${r.repoName} to remote ${remoteUrl}, ${error}`,
       );
@@ -208,8 +214,8 @@ export class GitOperations {
           cache: this.cache,
         });
       }
-    } catch (error: any) {
-      debugLogError(error);
+    } catch (error) {
+      debugLogError(errorMessage(error));
       return [];
     }
   };
@@ -242,21 +248,23 @@ export class GitOperations {
         theirs: '/remotes/origin/' + branch,
         abortOnConflict: false,
       });
-    } catch (error: any) {
+    } catch (error) {
+      const message = errorMessage(error, 'Merge has failed.');
       await this.gitFs.createFile(
         r,
         getFailedMergePath(this.gitFs.isElectron),
-        error?.message,
+        message,
       );
 
-      error.message = [
-        error?.message || 'Merge has failed.',
+      const mergeError = error instanceof Error ? error : new Error(message);
+      mergeError.message = [
+        message,
         'The merge conflicts will be displayed in the file status tab.',
         'Please manually fix the files by clicking the red merge conflict button.',
         'Once complete, click the "Merge Changes" button to finalize the merge.',
       ].join('\n');
 
-      throw error;
+      throw mergeError;
     }
   };
 
@@ -306,10 +314,10 @@ export class GitOperations {
           onAuth: () => ({ username, password }),
         });
       }
-    } catch (error: any) {
+    } catch (error) {
       if (
-        error.name === 'MergeConflictError' ||
-        error.name === 'MergeNotSupportedError'
+        hasErrorName(error, 'MergeConflictError') ||
+        hasErrorName(error, 'MergeNotSupportedError')
       ) {
         if (attemptMerge) {
           await this.gitAttemptConflictedMerge(r, branch, username, password);
@@ -319,17 +327,19 @@ export class GitOperations {
           );
         }
       }
-      if (error?.data?.statusCode === 404) {
+      const { response, statusCode } = gitErrorData(error);
+      if (statusCode === 404) {
         throw Error(
-          error.data?.response ||
-            'The repository could not be found or you do not have permission to view it',
+          typeof response === 'string' && response
+            ? response
+            : 'The repository could not be found or you do not have permission to view it',
         );
       }
-      if (error?.data?.statusCode === 401) {
+      if (statusCode === 401) {
         throw Error(AuthenticationErrorMessage);
       }
 
-      if (error?.data?.statusCode === 403) {
+      if (statusCode === 403) {
         throw Error(AuthorizationErrorMessage);
       }
       throw error;
@@ -373,7 +383,7 @@ export class GitOperations {
             file.status !== 'unmodified' &&
             file.status !== 'unknown',
         );
-    } catch (error: any) {
+    } catch (error) {
       return [];
     }
   };
@@ -385,7 +395,7 @@ export class GitOperations {
       if (this.gitFs.isElectron) {
         return await window.fsApi.getStashStatus(dir);
       } else {
-        const raw = await git.walk({
+        return await git.walk({
           fs: this.gitFs.getFs(),
           gitdir: getGitDirectory(dir, this.gitFs.isElectron),
           dir,
@@ -393,7 +403,10 @@ export class GitOperations {
 
           trees: [git.TREE({ ref: 'HEAD' }), git.TREE({ ref: 'refs/stash' })],
 
-          map: async (filepath, [left, right]) => {
+          map: async (
+            filepath,
+            [left, right],
+          ): Promise<ModifiedFile | undefined> => {
             if (filepath === '.') return undefined;
 
             const [lt, rt] = await Promise.all([
@@ -411,22 +424,17 @@ export class GitOperations {
             ]);
 
             if (!left && right)
-              return { path: filepath, change: 'added' as const };
+              return { name: filepath, status: 'added' };
             if (left && !right)
-              return { path: filepath, change: 'deleted_staged' as const };
+              return { name: filepath, status: 'deleted_staged' };
             if (left && right && lOid !== rOid) {
-              return { path: filepath, change: 'modified' as const };
+              return { name: filepath, status: 'modified' };
             }
             return undefined;
           },
         });
-
-        return raw.map((file: any) => ({
-          name: file.path,
-          status: file.change,
-        }));
       }
-    } catch (error: any) {
+    } catch (error) {
       return [];
     }
   };
@@ -455,8 +463,8 @@ export class GitOperations {
         status: mapGitStatus(status),
       };
       return res;
-    } catch (error: any) {
-      debugLogError(error);
+    } catch (error) {
+      debugLogError(errorMessage(error));
       return {
         name: filepath,
         status: 'unmodified',
@@ -535,7 +543,7 @@ export class GitOperations {
             });
         }
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error('Could not stage files: ', error);
       throw new Error(`Could not stage files`);
     }
@@ -585,8 +593,8 @@ export class GitOperations {
         r,
         files.map((f) => f.name),
       );
-    } catch (error: any) {
-      throw new Error(`Could not unstage files: ${error.message}`);
+    } catch (error) {
+      throw new Error(`Could not unstage files: ${errorMessage(error)}`);
     }
   };
 
@@ -621,7 +629,7 @@ export class GitOperations {
       if (req.remoteRepoUrl !== '') {
         await this.gitAttachRemoteRepo(r, req.remoteRepoUrl);
       }
-    } catch (error: any) {
+    } catch (error) {
       debugLogError(`Error setting config ${error}`);
     }
   };
@@ -653,8 +661,8 @@ export class GitOperations {
     }
 
     return {
-      authorName,
-      authorEmail,
+      authorName: authorName ?? '',
+      authorEmail: authorEmail ?? '',
       remoteRepoUrl: remoteRepoUrls[0]?.url || '',
     };
   };
@@ -718,8 +726,8 @@ export class GitOperations {
         r,
         stashFiles.map((f) => f.name),
       );
-    } catch (error: any) {
-      throw Error(error);
+    } catch (error) {
+      throw Error(String(error));
     }
   };
 
@@ -758,7 +766,7 @@ export class GitOperations {
           author: { name: committerName, email: committerEmail },
         });
       }
-    } catch (error: any) {
+    } catch (error) {
       debugLog('Could not create commit');
       throw error;
     }
@@ -785,29 +793,30 @@ export class GitOperations {
           cache: this.cache,
         });
       }
-    } catch (error: any) {
-      if (error?.code === 'NotFoundError') {
+    } catch (error) {
+      if (hasErrorCode(error, 'NotFoundError')) {
         throw Error(
           'No branch was found to push. Please ensure your course has a branch to be pushed to the remote.',
         );
       }
-      if (error?.data?.reason === 'not-fast-forward') {
+      const { reason, statusCode } = gitErrorData(error);
+      if (reason === 'not-fast-forward') {
         throw Error(
           'Push failed because it was not a simple fast forward. Additional commits exist on the remote; please pull and try again.',
         );
       }
 
-      if (error?.message === 'Failed to fetch') {
+      if (errorMessage(error, '') === 'Failed to fetch') {
         throw Error(
           'Push failed because it could not reach the remote URL. Please check that your network connection is stable and that the remote URL is correct.',
         );
       }
 
-      if (error?.data?.statusCode === 401) {
+      if (statusCode === 401) {
         throw Error(AuthenticationErrorMessage);
       }
 
-      if (error?.data?.statusCode === 403) {
+      if (statusCode === 403) {
         throw Error(AuthorizationErrorMessage);
       }
 
@@ -842,9 +851,9 @@ export class GitOperations {
           dir,
         });
       }
-    } catch (error: any) {
+    } catch (error) {
       //TODO UI handle error
-      debugLogError(error);
+      debugLogError(errorMessage(error));
       return null;
     }
   };
@@ -930,8 +939,8 @@ export class GitOperations {
       // if the file does not exist, we will try to remove it from the git index, assuming its a delete
       try {
         stat = await this.gitFs.fs.promises.stat(absPath);
-      } catch (error: any) {
-        if (error.code != 'ENOENT') throw error;
+      } catch (error) {
+        if (!hasErrorCode(error, 'ENOENT')) throw error;
       }
       if (stat) {
         if (this.gitFs.isElectron) {
@@ -979,8 +988,8 @@ export class GitOperations {
           cache: this.cache,
         });
       }
-    } catch (err: any) {
-      debugLogError(err);
+    } catch (err) {
+      debugLogError(errorMessage(err));
       throw Error('Could not unstage file');
     }
   }
@@ -1015,7 +1024,7 @@ export class GitOperations {
           cache: this.cache,
         });
       }
-    } catch (error: any) {
+    } catch (error) {
       debugLogError(`Failed to reset branch to ${commitHash}`);
       throw error;
     }
@@ -1081,8 +1090,8 @@ export class GitOperations {
       const timestamp = lastCommit.commit.committer.timestamp * 1000;
 
       return timestamp;
-    } catch (error: any) {
-      debugLogError(`Failed to get last commit time: ${error.message}`);
+    } catch (error) {
+      debugLogError(`Failed to get last commit time: ${errorMessage(error)}`);
       return 0;
     }
   };
@@ -1159,8 +1168,8 @@ export class GitOperations {
       const needsUnstage = trackedFiles.filter((file) => !workingSet.has(file));
 
       return { untracked, deleted, needsUnstage };
-    } catch (error: any) {
-      debugLogError(`Failed to get untracked/deleted files: ${error.message}`);
+    } catch (error) {
+      debugLogError(`Failed to get untracked/deleted files: ${errorMessage(error)}`);
       return { untracked: [], deleted: [], needsUnstage: [] };
     }
   };
@@ -1196,7 +1205,7 @@ export class GitOperations {
       const newFile = newBlob.content;
 
       return { oldFile, newFile };
-    } catch (err: any) {
+    } catch (err) {
       throw Error(`File diff is not available for ${filepath}`);
     }
   };

@@ -1,9 +1,3 @@
-
-
-
-import  { useState } from 'react';
-
-
 import { IconButton, Stack } from '@mui/material';
 import FileCopyIcon from '@mui/icons-material/FileCopy';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
@@ -13,7 +7,7 @@ import { useTheme } from '@mui/system';
 
 import LaunchIcon from '@mui/icons-material/Launch';
 import EditIcon from '@mui/icons-material/Edit';
-import { ButtonTooltip } from '@rapid-cmi5/ui';
+import { ButtonTooltip, useToaster } from '@rapid-cmi5/ui';
 
 
 export default function RC5LinkEditor({
@@ -30,13 +24,13 @@ export default function RC5LinkEditor({
   onEditLink?: () => void;
   onRemoveLink?: () => void;
   linkNodeKey: string;
-  ref?: any;
+  ref?: React.Ref<HTMLDivElement>;
   url: string;
   urlIsExternal: boolean;
-  virtualElement: any;
+  virtualElement: React.ComponentProps<typeof Popper>['anchorEl'];
 }) {
   const theme = useTheme();
-  const [copyUrlTooltipOpen, setCopyUrlTooltipOpen] = useState(false);
+  const displayToaster = useToaster();
 
   return (
     <Popper
@@ -53,7 +47,7 @@ export default function RC5LinkEditor({
           backgroundColor: theme.palette['background']['paper'],
           borderStyle: 'solid',
           //TODO
-          // @ts-ignore
+          // @ts-expect-error The base theme type does not declare the input section.
           borderColor: theme.input.outlineColor,
           borderWidth: '1px',
           padding: '8px',
@@ -91,13 +85,15 @@ export default function RC5LinkEditor({
               </ButtonTooltip>
             </IconButton>
             <IconButton
-              onClick={() => {
-                window.navigator.clipboard.writeText(url).then(() => {
-                  setCopyUrlTooltipOpen(true);
-                  setTimeout(() => {
-                    setCopyUrlTooltipOpen(false);
-                  }, 1000);
-                });
+              onClick={async () => {
+                try {
+                  await window.navigator.clipboard.writeText(url);
+                } catch {
+                  displayToaster({
+                    message: 'Could not copy the link to the clipboard.',
+                    severity: 'error',
+                  });
+                }
               }}
             >
               <ButtonTooltip title="Copy Link">

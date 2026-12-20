@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { useGitRepoStatus } from './useGitRepoStatus';
 import { GitFS } from '../utils/fileSystem';
 import { GitOperations } from '../utils/gitOperations';
@@ -12,8 +12,10 @@ jest.mock('../utils/gitOperations', () => ({
 }));
 
 const mockGitOperator = {
+  clearCache: jest.fn(),
   gitResolveFile: jest.fn(),
   gitRepoStatus: jest.fn(),
+  listRepoRemotes: jest.fn(),
   gitCommits: jest.fn(),
   gitListStash: jest.fn().mockResolvedValue([]),
   getStashStatus: jest.fn().mockResolvedValue(undefined),
@@ -22,6 +24,23 @@ const repo = { repoName: 'course', fileSystemType: fsType.localFileSystem };
 
 describe('staging status updates', () => {
   beforeEach(() => jest.clearAllMocks());
+
+  it('reuses the operator across renders and clears its cache on a repository change', () => {
+    const fs = {} as GitFS;
+    const { result, rerender } = renderHook(
+      (currentRepo) => useGitRepoStatus(currentRepo, false, fs),
+      { initialProps: repo },
+    );
+    const resolve = result.current.resolveGitRepoStatus;
+    mockGitOperator.clearCache.mockClear();
+    rerender(repo);
+    expect(result.current.resolveGitRepoStatus).toBe(resolve);
+    expect(mockGitOperator.clearCache).not.toHaveBeenCalled();
+
+    rerender({ ...repo, repoName: 'other' });
+    expect(mockGitOperator.clearCache).toHaveBeenCalledTimes(1);
+    expect(GitOperations).toHaveBeenCalledTimes(1);
+  });
 
   it('reuses bulk staging results without scanning files or reloading history', async () => {
     const fs = { getFolderStructureWithMtime: jest.fn() } as unknown as GitFS;
@@ -64,7 +83,9 @@ describe('staging status updates', () => {
     const { result } = renderHook(() =>
       useGitRepoStatus(repo, true, {} as GitFS),
     );
-    await act(async () => {});
+    await act(async () => {
+      // An empty act lets the pending effects settle.
+    });
     mockGitOperator.gitListStash.mockClear();
     mockGitOperator.getStashStatus.mockClear();
     await act(async () => {
@@ -78,6 +99,46 @@ describe('staging status updates', () => {
     expect(mockGitOperator.getStashStatus).toHaveBeenCalledTimes(1);
     expect(mockGitOperator.gitRepoStatus).not.toHaveBeenCalled();
     expect(result.current.numStaged).toBe(1);
+  });
+
+  it('waits for the remote lookup before reporting completion', async () => {
+    let finish!: () => void;
+    const lookup = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    mockGitOperator.listRepoRemotes.mockReturnValueOnce(lookup.then(() => []));
+    const { result } = renderHook(() =>
+      useGitRepoStatus(repo, false, {} as GitFS),
+    );
+    const done = jest.fn();
+    await act(async () => {
+      const pending = result.current.resolveRemoteRepoStatus(repo).then(done);
+      await Promise.resolve();
+      expect(done).not.toHaveBeenCalled();
+      finish();
+      await pending;
+    });
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(result.current.isRepoConnectedToRemote).toBe(false);
+  });
+
+  it('disables stash actions when the stash lookup fails', async () => {
+    mockGitOperator.gitListStash.mockResolvedValueOnce(['saved']);
+    const { result } = renderHook(() =>
+      useGitRepoStatus(repo, true, {} as GitFS),
+    );
+    await waitFor(() => expect(result.current.canPop).toBe(true));
+
+    mockGitOperator.gitListStash.mockRejectedValueOnce(
+      new Error('Unavailable'),
+    );
+    await act(async () => {
+      await result.current.resolveFile(repo, 'lesson.md', [
+        { name: 'lesson.md', status: 'modified' },
+      ]);
+    });
+    expect(result.current.canPop).toBe(false);
+    expect(result.current.canStash).toBe(false);
   });
 
   it('removes files no longer changed without dropping unrelated changes', async () => {

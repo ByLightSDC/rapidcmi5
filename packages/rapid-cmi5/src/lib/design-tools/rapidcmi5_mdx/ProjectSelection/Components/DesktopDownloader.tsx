@@ -1,4 +1,4 @@
-import { Box, Button, Menu, MenuItem, Typography } from '@mui/material';
+import { Box, Button, Menu, MenuItem } from '@mui/material';
 import {
   Download as DownloadIcon,
   Apple,
@@ -61,11 +61,12 @@ export default function DesktopDownload({
       case 'windows':
         downloadUrl = `${baseUrl}/${version}/${windowsName}.${windowsExt}`;
         break;
-      case 'mac':
+      case 'mac': {
         const arch = detectMacArchitecture();
         const macFileName = arch === 'arm64' ? macArmName : macName;
         downloadUrl = `${baseUrl}/${version}/${macFileName}.${macExt}`;
         break;
+      }
       case 'linux':
         downloadUrl = `${baseUrl}/${version}/${linuxName}.${linuxExt}`;
         break;

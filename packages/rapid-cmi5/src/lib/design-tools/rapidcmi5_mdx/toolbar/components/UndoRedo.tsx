@@ -10,30 +10,17 @@ import {
 import React, { useEffect } from 'react';
 import UndoIcon from '@mui/icons-material/Undo';
 
-//import { IS_APPLE } from '../../../utils/detectMac';
-//import { activeEditor$, iconComponentFor$, useTranslation } from '../../core';
-//import { MultipleChoiceToggleGroup } from '.././primitives/toolbar';
 import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
-import {
-  activeEditor$,
-  iconComponentFor$,
-  IS_APPLE,
-  MultipleChoiceToggleGroup,
-  useTranslation,
-} from '@mdxeditor/editor';
+import { activeEditor$ } from '@mdxeditor/editor';
 
 /**
  * A toolbar component that lets the user undo and redo changes in the editor.
  * @group Toolbar Components
  */
 export function UndoRedo() {
-  const [iconComponentFor, activeEditor] = useCellValues(
-    iconComponentFor$,
-    activeEditor$,
-  );
+  const [activeEditor] = useCellValues(activeEditor$);
   const [canUndo, setCanUndo] = React.useState(false);
   const [canRedo, setCanRedo] = React.useState(false);
-  const t = useTranslation();
 
   useEffect(() => {
     if (!activeEditor) {

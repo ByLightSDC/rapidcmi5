@@ -1,5 +1,7 @@
 /* Branded */
 
+import { tFormFieldRendererProps, ReadOnlyTextField } from '@rapid-cmi5/ui';
+
 // TODO
 // pass in the form through the UI
 export const ElementElementTypeEnum = {
@@ -16,8 +18,6 @@ export type ElementElementTypeEnum =
   (typeof ElementElementTypeEnum)[keyof typeof ElementElementTypeEnum];
 
 export interface Element {
-  [key: string]: any;
-
   /**
    * the short name of the related document
    * @type {string}
@@ -49,7 +49,6 @@ export interface Element {
    */
   text?: string;
 }
-import { tFormFieldRendererProps, ReadOnlyTextField } from '@rapid-cmi5/ui';
 
 /**
  * @typedef tFormProps

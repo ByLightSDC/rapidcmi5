@@ -28,7 +28,7 @@ export type AiPanelMode = 'claude' | 'codex' | 'terminal';
 
 export interface RapidCmi5Opts {
   userAuth?: UserAuth;
-  downloadCmi5Player?: () => Promise<any>;
+  downloadCmi5Player?: () => Promise<Pick<Response, 'blob'>>;
   fetchScenario?: (uuid: string) => Promise<ScenarioApi>;
   handleOverrideGlobalGitConfig?: (
     config?: GitUserConfig,

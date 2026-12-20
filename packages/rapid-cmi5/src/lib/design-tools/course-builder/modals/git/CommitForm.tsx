@@ -1,6 +1,5 @@
 /* eslint-disable react/jsx-no-useless-fragment */
 import {
-  FormControlPassword,
   FormControlTextField,
   FormControlUIProvider,
   FormStateType,
@@ -12,7 +11,6 @@ import * as yup from 'yup';
 
 import { CommonAppModalState } from '@rapid-cmi5/ui';
 
-import { Box } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 import { UseFormReturn } from 'react-hook-form';
 
@@ -39,7 +37,7 @@ export function CommitForm({
   handleModalAction: (
     modalId: string,
     buttonAction: number,
-    data?: any,
+    data?: CreateCommitType,
   ) => void;
 }) {
   const { handleCommit } = useContext(GitContext);
@@ -58,7 +56,7 @@ export function CommitForm({
     handleCloseModal();
   };
 
-  const onResponse = (isSuccess: boolean, data: any, message: string) => {
+  const onResponse = (isSuccess: boolean, data: CreateCommitType) => {
     if (isSuccess) {
       handleModalAction(modalObj.type, 1, data);
     }
@@ -74,8 +72,8 @@ export function CommitForm({
     formMethods: UseFormReturn,
     formState: FormStateType,
   ): JSX.Element => {
-    const { control, getValues, setValue, trigger } = formMethods;
-    const { errors, isValid } = formState;
+    const { control } = formMethods;
+    const { errors } = formState;
     return (
       <>
         <Grid size={11.5}>

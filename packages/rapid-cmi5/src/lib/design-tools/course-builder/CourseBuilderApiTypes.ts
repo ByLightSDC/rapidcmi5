@@ -15,7 +15,7 @@ export type CreateCloneType = {
   repoPassword: string;
   authorName: string;
   authorEmail: string;
-  shallowClone: false;
+  shallowClone: boolean;
 };
 
 export type CreateLocalRepoType = {
@@ -63,6 +63,9 @@ export type PullType = {
 export type DownloadCmi5Type = {
   zipName: string;
 };
+
+/** How an export ended when it did not fail. A failed export rejects. */
+export type DownloadCmi5Outcome = 'completed' | 'canceled';
 
 export type GitConfigType = {
   authorName: string;

@@ -1,3 +1,4 @@
+import type { PcteProject } from '../session/usePublishActions';
 import { useDispatch, useSelector } from 'react-redux';
 import { modal, setModal } from '@rapid-cmi5/ui';
 
@@ -28,7 +29,7 @@ export function PublishPcteDialogs() {
 
   const [isCreatingNewRepo, setIsCreatingNewRepo] = useState<boolean>(false);
   const [newRepoName, setNewRepoName] = useState<string>('');
-  const [pcteProjects, setPcteProjects] = useState<any[]>([]);
+  const [pcteProjects, setPcteProjects] = useState<PcteProject[]>([]);
   const [selectedRepoDest, setSelectedRepoDest] = useState<string>('');
 
   const handleRepoDestChange = (value: string) => {
@@ -52,16 +53,20 @@ export function PublishPcteDialogs() {
   };
 
   useEffect(() => {
+    let cancelled = false;
     async function getAvailablePcteProjects() {
       try {
         const projects = await resolvePCTEProjects();
-        setPcteProjects(projects);
+        if (!cancelled) setPcteProjects(projects);
       } catch (e) {
         console.error('Could not get available projects from PCTE');
       }
     }
-    getAvailablePcteProjects();
-  }, []);
+    void getAvailablePcteProjects();
+    return () => {
+      cancelled = true;
+    };
+  }, [resolvePCTEProjects]);
 
   return (
     <div data-testid="modals">

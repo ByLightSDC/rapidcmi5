@@ -1,4 +1,4 @@
-import { MenuItem, SxProps } from '@mui/material';
+import { MenuItem } from '@mui/material';
 
 import AnySelector from '../AnySelector';
 
@@ -24,7 +24,7 @@ export default function CourseSelector({
   currentRepo?: string;
   availableCourses: Course[];
   disabled?: boolean;
-  styleProps?: SxProps;
+  styleProps?: React.CSSProperties;
   onAction?: () => void;
   onSelect?: (coursePath: string) => void;
 }) {

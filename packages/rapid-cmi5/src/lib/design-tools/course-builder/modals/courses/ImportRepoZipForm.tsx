@@ -12,14 +12,14 @@ import * as yup from 'yup';
 import { importRepoZipModalId } from '../../../rapidcmi5_mdx/modals/constants';
 import { CommonAppModalState } from '@rapid-cmi5/ui';
 
-import { Alert, Typography } from '@mui/material';
+import { Typography } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 
 import { UseFormReturn } from 'react-hook-form';
 
 import { NAME_GROUP } from '@rapid-cmi5/ui';
 import { ImportRepoZipType } from '../../CourseBuilderApiTypes';
-import { useContext, useState } from 'react';
+import { useContext } from 'react';
 import { GitContext } from '../../GitViewer/session/GitContext';
 
 export function ImportRepoZipForm({
@@ -36,7 +36,7 @@ export function ImportRepoZipForm({
   handleModalAction: (
     modalId: string,
     buttonAction: number,
-    data?: any,
+    data?: ImportRepoZipType,
   ) => void;
 }) {
   const validationSchema = yup.object().shape({
@@ -59,7 +59,7 @@ export function ImportRepoZipForm({
     handleCloseModal();
   };
 
-  const onResponse = (isSuccess: boolean, data: any, message: string) => {
+  const onResponse = (isSuccess: boolean, data: ImportRepoZipType) => {
     if (isSuccess) {
       handleModalAction(modalObj.type, 1, data);
     }
@@ -75,7 +75,7 @@ export function ImportRepoZipForm({
     formMethods: UseFormReturn,
     formState: FormStateType,
   ): JSX.Element => {
-    const { control, setValue, trigger } = formMethods;
+    const { control, setValue } = formMethods;
     const { errors } = formState;
 
     return (
@@ -88,10 +88,9 @@ export function ImportRepoZipForm({
             fileTypes=".zip"
             isUploading={false}
             noFileSelectedMessage="Please select a .zip file"
-            onFileSelected={async (file: File, selected: boolean) => {
+            onFileSelected={(file: File, selected: boolean) => {
               if (selected && file instanceof File) {
                 setValue('zipFile', file, { shouldValidate: true });
-                trigger('zipFile');
               } else {
                 setValue('zipFile', undefined, { shouldValidate: true });
               }

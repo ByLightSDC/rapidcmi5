@@ -1,4 +1,4 @@
-import { useContext, useEffect } from 'react';
+import { useEffect } from 'react';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import {
   $createParagraphNode,
@@ -7,11 +7,7 @@ import {
   DecoratorNode,
 } from 'lexical';
 import { realmPlugin, addComposerChild$ } from '@mdxeditor/editor';
-import {
-  CoursePresentationContext,
-  useCoursePresentation,
-} from '@rapid-cmi5/ui';
-import { resolveLessonThemeCSS } from '@rapid-cmi5/ui';
+import { resolveLessonThemeCSS, useCoursePresentation } from '@rapid-cmi5/ui';
 
 function getContentColumnBounds(
   editorRoot: HTMLElement,
@@ -85,12 +81,11 @@ function getNearestBlock(
 function GutterClickHandler() {
   const [editor] = useLexicalComposerContext();
   const { rc5Theme } = useCoursePresentation();
-  const editorRoot = editor.getRootElement();
-
-  if (!editorRoot) return;
 
   useEffect(() => {
     const handleMouseDown = (e: MouseEvent) => {
+      const editorRoot = editor.getRootElement();
+      if (!editorRoot) return;
       const css = resolveLessonThemeCSS(rc5Theme);
       const maxWidthCss = css?.maxWidth ?? null;
       const { left: contentLeft, right: contentRight } = getContentColumnBounds(
@@ -133,15 +128,12 @@ function GutterClickHandler() {
           };
 
           const canHostCaret = nodeCanHostCaret(node);
-          const siblingCanHostCaret = (
-            sibling: ReturnType<typeof node.getNextSibling>,
-          ): boolean => !!sibling && nodeCanHostCaret(sibling);
 
           if (!canHostCaret) {
             if (nearest.isAboveMidpoint) {
               const prev = node.getPreviousSibling();
-              if (siblingCanHostCaret(prev)) {
-                prev!.selectEnd();
+              if (prev && nodeCanHostCaret(prev)) {
+                prev.selectEnd();
               } else {
                 const para = $createParagraphNode();
                 node.insertBefore(para);
@@ -149,8 +141,8 @@ function GutterClickHandler() {
               }
             } else {
               const next = node.getNextSibling();
-              if (siblingCanHostCaret(next)) {
-                next!.selectStart();
+              if (next && nodeCanHostCaret(next)) {
+                next.selectStart();
               } else {
                 const para = $createParagraphNode();
                 node.insertAfter(para);
@@ -171,9 +163,10 @@ function GutterClickHandler() {
       );
     };
 
-    editorRoot.addEventListener('mousedown', handleMouseDown, true);
-    return () =>
-      editorRoot.removeEventListener('mousedown', handleMouseDown, true);
+    return editor.registerRootListener((root, previousRoot) => {
+      previousRoot?.removeEventListener('mousedown', handleMouseDown, true);
+      root?.addEventListener('mousedown', handleMouseDown, true);
+    });
   }, [editor, rc5Theme]);
 
   return null;

@@ -17,7 +17,7 @@ import { CommonAppModalState } from '@rapid-cmi5/ui';
 import { Alert, Box, IconButton, Tooltip } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 
-import { useForm, UseFormReturn } from 'react-hook-form';
+import { UseFormReturn } from 'react-hook-form';
 
 import {
   DESCRIPTION_GROUP_OPT,
@@ -25,7 +25,7 @@ import {
   STARTS_WITH_HTTPS_GROUP,
 } from '@rapid-cmi5/ui';
 import { CreateCourseType } from '../../CourseBuilderApiTypes';
-import { useContext, useMemo, useState } from 'react';
+import { useContext, useMemo } from 'react';
 import { GitContext } from '../../GitViewer/session/GitContext';
 
 export function CreateCourseForm({
@@ -41,7 +41,7 @@ export function CreateCourseForm({
   handleModalAction: (
     modalId: string,
     buttonAction: number,
-    data?: any,
+    data?: CreateCourseType,
   ) => void;
 }) {
   const { handleCreateCourse } = useContext(GitContext);
@@ -81,7 +81,7 @@ export function CreateCourseForm({
     handleCloseModal();
   };
 
-  const onResponse = (isSuccess: boolean, data: any, message: string) => {
+  const onResponse = (isSuccess: boolean, data: CreateCourseType) => {
     if (isSuccess) {
       handleModalAction(modalObj.type, 1, data);
     }
@@ -97,7 +97,7 @@ export function CreateCourseForm({
     formMethods: UseFormReturn,
     formState: FormStateType,
   ): JSX.Element => {
-    const { control, watch, setValue, trigger } = formMethods;
+    const { control, watch, setValue } = formMethods;
     const { errors } = formState;
     const isUploading = watch('zipFile');
 
@@ -129,13 +129,12 @@ export function CreateCourseForm({
           fileTypes=".zip"
           isUploading={false}
           noFileSelectedMessage="Import from CMI5 zip"
-          onFileSelected={async (file: File, selected: boolean) => {
+          onFileSelected={(file: File, selected: boolean) => {
             if (selected && file instanceof File) {
               setValue('zipFile', file, { shouldValidate: true });
             } else {
               setValue('zipFile', undefined, { shouldValidate: true });
             }
-            trigger('zipFile');
           }}
         />
         {errors?.zipFile && (

@@ -22,7 +22,7 @@ import {
   cacheWarning,
   saveCourseFileModalId,
 } from '../../../rapidcmi5_mdx/modals/constants';
-import { useCallback, useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { GitContext } from '../../GitViewer/session/GitContext';
 import { useDispatch, useSelector } from 'react-redux';
 import { RC5Context } from '../../../rapidcmi5_mdx/contexts/RC5Context';
@@ -45,7 +45,7 @@ export function SaveCourseForm({
   handleModalAction: (
     modalId: string,
     buttonAction: number,
-    data?: any,
+    data?: SuperSaveFormType,
   ) => void;
 }) {
   const {
@@ -55,7 +55,7 @@ export function SaveCourseForm({
     handleStageAll,
     isRepoConnectedToRemote,
   } = useContext(GitContext);
-  const { discardLessonChanges, saveCourseFile, sendMessage } =
+  const { discardLessonChanges, saveCourseFile } =
     useContext(RC5Context);
 
   const displayToaster = useToaster();
@@ -68,9 +68,8 @@ export function SaveCourseForm({
   const [saveError, setSaveErrorMessage] = useState<string | null>(null);
   const [saveProgressMessage, setSaveProgressMessage] = useState('');
   const [isSaving, setIsSaving] = useState(false);
-  const delay = (ms: number) => new Promise((res) => setTimeout(res, ms));
 
-  const handleFormChanges = (data: any) => {
+  const handleFormChanges = (data: SuperSaveFormType) => {
     setSuperData(data);
   };
 
@@ -82,117 +81,85 @@ export function SaveCourseForm({
     );
     const defaultCommit = courseOperationsList.join('\n');
 
-    if (
-      !superSaveData.commit.commitMessage ||
-      superSaveData.commit.commitMessage === ''
-    ) {
-      setSuperData((prev) => {
-        return {
-          ...prev,
-          commit: {
-            ...prev.commit,
-            commitMessage: defaultCommit,
-          },
-        };
-      });
-    }
+    setSuperData((prev) => {
+      if (prev.commit.commitMessage || !defaultCommit) return prev;
+      return {
+        ...prev,
+        commit: { ...prev.commit, commitMessage: defaultCommit },
+      };
+    });
   }, [courseOperationsSet]);
 
-  const handleSaveFileActions = useCallback(
-    async (whichButton: number, meta?: any) => {
-      setIsSaving(false);
-      if (whichButton === 0) {
-        handleCloseModal();
-        await discardLessonChanges();
-      } else if (whichButton === 1) {
-        handleCloseModal();
-        return;
-      } else if (whichButton === 2) {
-        console.time('saveCourseFile');
-        setIsSaving(true);
+  const handleSaveFileActions = async (whichButton: number) => {
+    setIsSaving(false);
+    if (whichButton === 0) {
+      handleCloseModal();
+      await discardLessonChanges();
+    } else if (whichButton === 1) {
+      handleCloseModal();
+      return;
+    } else if (whichButton === 2) {
+      console.time('saveCourseFile');
+      setIsSaving(true);
 
-        let successMessage = 'Files Saved Locally';
-        if (
-          isRepoConnectedToRemote &&
-          superSaveData.shouldAutoCommit &&
-          superSaveData.shouldAutoPush
-        ) {
-          successMessage = 'Files Saved & Pushed to Remote';
-        } else if (isRepoConnectedToRemote && superSaveData.shouldAutoPush) {
-          successMessage = 'Files Saved & Pushed to Remote';
-        } else if (superSaveData.shouldAutoCommit) {
-          successMessage = 'Files Saved & Committed Locally';
-        }
-        try {
-          setSaveProgressMessage('Saving Course Files...');
-
-          const changedFiles = await saveCourseFile();
-          console.timeEnd('saveCourseFile');
-
-          setSaveProgressMessage('Updating Modified Files...');
-          // @Aaron My Attempt to fix a bug where all files do not get staged
-
-          // Stage
-          setSaveProgressMessage('Staging Files...');
-          const stagePath = changedFiles;
-
-          await handleStageAll(false, stagePath);
-
-          //Commit
-          if (superSaveData.shouldAutoCommit) {
-            setSaveProgressMessage('Committing Changes...');
-            await handleCommit(superSaveData.commit);
-          }
-
-          //Push
-          if (superSaveData.shouldAutoPush && isRepoConnectedToRemote) {
-            setSaveProgressMessage('Pushing to Remote...');
-            // Never log superSaveData.push: it carries the git password/token
-            await handlePushRepo(superSaveData.push);
-          }
-
-          setIsSaving(false);
-        } catch (e: any) {
-          console.log('e while saving', e);
-          //setSaveProgressMessage('Error ' + saveProgressMessage);
-          const errorInfo = {
-            name: e?.name,
-            message: e?.message,
-            stack: e?.stack,
-          };
-          setSaveErrorMessage(errorInfo.message);
-          setIsSaving(false);
-          return;
-        }
-        displayToaster({
-          message: successMessage,
-          severity: 'success',
-        });
+      let successMessage = 'Files Saved Locally';
+      if (
+        isRepoConnectedToRemote &&
+        superSaveData.shouldAutoCommit &&
+        superSaveData.shouldAutoPush
+      ) {
+        successMessage = 'Files Saved & Pushed to Remote';
+      } else if (isRepoConnectedToRemote && superSaveData.shouldAutoPush) {
+        successMessage = 'Files Saved & Pushed to Remote';
+      } else if (superSaveData.shouldAutoCommit) {
+        successMessage = 'Files Saved & Committed Locally';
       }
+      try {
+        setSaveProgressMessage('Saving Course Files...');
 
-      delay(2000);
+        const changedFiles = await saveCourseFile();
+        console.timeEnd('saveCourseFile');
 
-      dispatch(updateDirtyDisplay({ counter: 0 }));
+        setSaveProgressMessage('Updating Modified Files...');
+        // @Aaron My Attempt to fix a bug where all files do not get staged
 
-      handleModalAction(modalId, 2, superSaveData);
-    },
-    [
-      superSaveData,
-      discardLessonChanges,
-      dispatch,
-      displayToaster,
-      handleCloseModal,
-      handleCommit,
-      handleModalAction,
-      handlePushRepo,
-      handleStageAll,
-      modalId,
-      saveCourseFile,
-      sendMessage,
-      setIsSaving,
-      isRepoConnectedToRemote,
-    ],
-  );
+        // Stage
+        setSaveProgressMessage('Staging Files...');
+        const stagePath = changedFiles;
+
+        await handleStageAll(false, stagePath);
+
+        //Commit
+        if (superSaveData.shouldAutoCommit) {
+          setSaveProgressMessage('Committing Changes...');
+          await handleCommit(superSaveData.commit);
+        }
+
+        //Push
+        if (superSaveData.shouldAutoPush && isRepoConnectedToRemote) {
+          setSaveProgressMessage('Pushing to Remote...');
+          // Never log superSaveData.push: it carries the git password/token
+          await handlePushRepo(superSaveData.push);
+        }
+
+        setIsSaving(false);
+      } catch (e) {
+        setSaveErrorMessage(
+          e instanceof Error ? e.message : 'Unable to save course files.',
+        );
+        setIsSaving(false);
+        return;
+      }
+      displayToaster({
+        message: successMessage,
+        severity: 'success',
+      });
+    }
+
+    dispatch(updateDirtyDisplay({ counter: 0 }));
+
+    handleModalAction(modalId, 2, superSaveData);
+  };
 
   const validationSchema = yup.object().shape({
     username: NAME_GROUP_OPT,
@@ -208,8 +175,8 @@ export function SaveCourseForm({
     formMethods: UseFormReturn,
     formState: FormStateType,
   ): JSX.Element => {
-    const { control, getValues, setValue, trigger, watch } = formMethods;
-    const { errors, isValid } = formState;
+    const { control, getValues, watch } = formMethods;
+    const { errors } = formState;
 
     const theData = getValues();
     if (Object.keys(theData).length === 0) {
@@ -343,9 +310,7 @@ export function SaveCourseForm({
         open: modalObj.type === modalId,
       }}
       disableButtons={isSaving}
-      handleAction={(whichButton) =>
-        handleSaveFileActions(whichButton, modalObj.meta)
-      }
+      handleAction={handleSaveFileActions}
       maxWidth={saveError ? 'lg' : 'sm'}
     >
       <FormControlUIProvider>

@@ -27,7 +27,7 @@ import path from 'path-browserify';
 import RestoreIcon from '@mui/icons-material/Restore';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 
-import { useState } from 'react';
+import { useToaster } from '@rapid-cmi5/ui';
 
 export interface ModifiedFile {
   name: string;
@@ -111,7 +111,7 @@ export default function GitFileStatus({
 }: {
   modifiedFiles: ModifiedFile[];
   handleStageAll?: () => Promise<void>;
-  handleUnstageAll?: () => void;
+  handleUnstageAll?: () => Promise<void>;
   handeleStageFile?: (filepath: string) => void;
   handeleUnStageFile?: (filepath: string) => void;
   handleRevertFile?: (filepath: string) => Promise<void>;
@@ -122,7 +122,10 @@ export default function GitFileStatus({
   ) => Promise<{ oldFile: string; newFile: string }>;
   gettingRepoStatus: boolean;
 }) {
-  const [shouldStageAll, setShouldStageAll] = useState(false);
+  const displayToaster = useToaster();
+  const shouldStageAll =
+    modifiedFiles.length > 0 &&
+    modifiedFiles.every((file) => stagedStatuses.includes(file.status));
 
   return (
     <TableContainer
@@ -175,12 +178,15 @@ export default function GitFileStatus({
             checked={shouldStageAll}
             disabled={modifiedFiles.length <= 0 || gettingRepoStatus}
             onChange={(event, value) => {
-              setShouldStageAll(value);
-              if (value) {
-                handleStageAll();
-              } else {
-                handleUnstageAll();
-              }
+              const update = value ? handleStageAll : handleUnstageAll;
+              update().catch(() => {
+                displayToaster({
+                  message: value
+                    ? 'Could not stage all files.'
+                    : 'Could not unstage all files.',
+                  severity: 'error',
+                });
+              });
             }}
           />
         )}

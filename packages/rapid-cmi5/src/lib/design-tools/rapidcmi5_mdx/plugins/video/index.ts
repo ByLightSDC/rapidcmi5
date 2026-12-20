@@ -277,7 +277,8 @@ export const videoDialogState$ = Cell<
         if (dialogState.type === 'editing') {
           theEditor?.update(() => {
             const { nodeKey } = dialogState;
-            const videoNode = $getNodeByKey(nodeKey)! as VideoNode;
+            const videoNode = $getNodeByKey(nodeKey);
+            if (!$isVideoNode(videoNode)) return;
 
             videoNode.setTitle(values.title);
             videoNode.setSrc(src);
@@ -298,16 +299,18 @@ export const videoDialogState$ = Cell<
       };
 
       const resolveCaption = async (src: string) => {
-        if (values.captionFile && values.captionFile.length > 0 && videoUploadHandler) {
-          const captionSrc = await videoUploadHandler(values.captionFile.item(0)!);
+        const captionFile = values.captionFile?.item(0);
+        if (captionFile && videoUploadHandler) {
+          const captionSrc = await videoUploadHandler(captionFile);
           applyVideoNode(src, captionSrc);
         } else {
           applyVideoNode(src, values.captionSrc);
         }
       };
 
-      if (values.file && values.file.length > 0) {
-        videoUploadHandler?.(values.file.item(0)!)
+      const file = values.file?.item(0);
+      if (file) {
+        videoUploadHandler?.(file)
           .then(resolveCaption)
           .catch((e: unknown) => {
             throw e;
@@ -361,7 +364,8 @@ export const videoDialogState$ = Cell<
       editor.registerCommand(
         PASTE_COMMAND,
         (event: ClipboardEvent) => {
-          if (!theUploadHandler) {
+          const upload = r.getValue(videoUploadHandler$);
+          if (!upload) {
             return false;
           }
 
@@ -374,13 +378,12 @@ export const videoDialogState$ = Cell<
             return false;
           }
 
-          const videoUploadHandlerValue = r.getValue(videoUploadHandler$)!;
+          const files = videoItems
+            .map((item) => item.getAsFile())
+            .filter((file): file is File => file !== null);
+          if (!files.length) return false;
 
-          Promise.all(
-            videoItems.map((file) =>
-              videoUploadHandlerValue(file.getAsFile()!),
-            ),
-          )
+          Promise.all(files.map((file) => upload(file)))
             .then((urls) => {
               urls.forEach((url) => {
                 editor.dispatchCommand(INSERT_VIDEO_COMMAND, {
@@ -592,11 +595,13 @@ function onDrop(
               video.getAsString(rs);
             });
           }
-          return videoUploadHandler(video.getAsFile()!);
+          const file = video.getAsFile();
+          return file ? videoUploadHandler(file) : null;
         }),
       )
         .then((urls) => {
           urls.forEach((url) => {
+            if (url === null) return;
             editor.dispatchCommand(INSERT_VIDEO_COMMAND, {
               src: url,
               title: '',

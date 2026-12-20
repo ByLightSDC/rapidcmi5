@@ -1,5 +1,65 @@
-import { AnimationConfig, debugLog } from '@rapid-cmi5/ui';
+import {
+  AnimationConfig,
+  AnimationTrigger,
+  EntranceEffect,
+  ExitEffect,
+  debugLog,
+} from '@rapid-cmi5/ui';
 import { parse as parseYaml } from 'yaml';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function parseAnimation(value: unknown): AnimationConfig | undefined {
+  if (!isRecord(value)) return;
+  const { id, order, duration, delay, enabled } = value;
+  const trigger = Object.values(AnimationTrigger).find(
+    (t) => t === value.trigger,
+  );
+  if (
+    typeof id !== 'string' ||
+    typeof order !== 'number' ||
+    typeof duration !== 'number' ||
+    typeof delay !== 'number' ||
+    typeof enabled !== 'boolean' ||
+    !trigger
+  )
+    return;
+
+  // Older slides use a node key. Newer slides use a directive ID.
+  const targetNodeKey =
+    typeof value.targetNodeKey === 'string' ? value.targetNodeKey : '';
+  const directiveId =
+    typeof value.directiveId === 'string' ? value.directiveId : '';
+  if (!targetNodeKey && !directiveId) return;
+
+  const directions: AnimationConfig['direction'][] = [
+    'top',
+    'bottom',
+    'left',
+    'right',
+  ];
+  return {
+    id,
+    order,
+    targetNodeKey,
+    directiveId,
+    trigger,
+    duration,
+    delay,
+    enabled,
+    stableId: typeof value.stableId === 'string' ? value.stableId : undefined,
+    targetLabel:
+      typeof value.targetLabel === 'string' ? value.targetLabel : undefined,
+    entranceEffect: Object.values(EntranceEffect).find(
+      (e) => e === value.entranceEffect,
+    ),
+    exitEffect: Object.values(ExitEffect).find((e) => e === value.exitEffect),
+    easing: typeof value.easing === 'string' ? value.easing : undefined,
+    direction: directions.find((d) => d === value.direction),
+  };
+}
 
 /**
  * Parse animations from markdown frontmatter
@@ -17,61 +77,17 @@ export function parseAnimationsFromFrontmatter(
     }
 
     const frontmatter = frontmatterMatch[1];
-    const parsed = parseYaml(frontmatter);
+    const parsed: unknown = parseYaml(frontmatter);
 
-    // Check if animations exist in frontmatter
-    if (parsed && typeof parsed === 'object' && 'animations' in parsed) {
-      const animations = parsed.animations;
+    if (!isRecord(parsed) || !Array.isArray(parsed.animations)) return [];
 
-      // Validate that it's an array
-      if (Array.isArray(animations)) {
-        // Validate and sanitize each animation
-        const validAnimations: AnimationConfig[] = animations
-          .filter((anim: any) => {
-            // Basic validation - must have required fields
-            // Note: targetNodeKey is optional for directive-based animations (V2)
-            // which use directiveId instead
-            const hasValidTargeting =
-              typeof anim.targetNodeKey === 'string' ||
-              typeof anim.directiveId === 'string';
-
-            return (
-              anim &&
-              typeof anim === 'object' &&
-              typeof anim.id === 'string' &&
-              typeof anim.order === 'number' &&
-              hasValidTargeting &&
-              typeof anim.trigger === 'string' &&
-              typeof anim.duration === 'number' &&
-              typeof anim.delay === 'number' &&
-              typeof anim.enabled === 'boolean'
-            );
-          })
-          .map((anim: any) => ({
-            id: anim.id,
-            order: anim.order,
-            // V1: targetNodeKey (required for legacy animations)
-            // V2: may be undefined for directive-based animations
-            targetNodeKey: anim.targetNodeKey || '',
-            stableId: anim.stableId,  // CRITICAL: Load stable ID for resolution!
-            directiveId: anim.directiveId, // CRITICAL: Load directive ID for V2 animations!
-            targetLabel: anim.targetLabel,
-            entranceEffect: anim.entranceEffect,
-            exitEffect: anim.exitEffect,
-            trigger: anim.trigger,
-            duration: anim.duration,
-            delay: anim.delay,
-            easing: anim.easing,
-            direction: anim.direction,
-            enabled: anim.enabled,
-          }));
-
-        debugLog('Loaded animations from frontmatter:', validAnimations);
-        return validAnimations;
-      }
-    }
-
-    return [];
+    const validAnimations = parsed.animations
+      .map(parseAnimation)
+      .filter(
+        (animation): animation is AnimationConfig => animation !== undefined,
+      );
+    debugLog('Loaded animations from frontmatter:', validAnimations);
+    return validAnimations;
   } catch (error) {
     console.error('Error parsing animations from frontmatter:', error);
     return [];

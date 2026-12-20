@@ -11,6 +11,7 @@ import {
   responseOptions,
   gradingOptions,
   QuizOption,
+  QuizQuestion,
   MatchingOption,
   RC5ActivityTypeEnum,
   QuizVarations,
@@ -18,7 +19,6 @@ import {
 import {
   FormCrudType,
   tFormFieldRendererProps,
-  useDisplayFocus,
   FormControlSelectField,
   FormControlTextField,
   FormControlCheckboxField,
@@ -32,13 +32,11 @@ import {
  * @interface fieldGroupProps
  * @extends tFormFieldRendererProps
  * @property {FormCrudType} crudType Mode for displaying data
- * @property {*} [formErrors] Top level form errors
  */
 interface fieldGroupProps {
   crudType: FormCrudType;
-  formErrors?: any;
   formProps: tFormFieldRendererProps;
-  onAddToBank?: (question: any) => void;
+  onAddToBank?: (question: QuizQuestion) => void;
   rowIndex?: number;
   activityType: QuizVarations;
 }
@@ -115,17 +113,20 @@ export function QuizQuestionsFieldGroup(props: fieldGroupProps) {
     watchMatching,
   ]);
 
-  const focusHelper = useDisplayFocus();
   // this effect is for focusing on question field when added as row to array
   useEffect(() => {
     if (isFocused) {
-      focusHelper.focusOnElementById(`${indexedArrayField}.question`);
+      document
+        .getElementById(`${indexedArrayField}.question`)
+        ?.focus({ preventScroll: true });
     }
-  }, [isFocused]);
+  }, [indexedArrayField, isFocused]);
 
   useEffect(() => {
     // Answer field is required as specific selection for true/false question
     if (watchQuestionType === QuestionResponse.TrueFalse) {
+      const answer = getValues(`${indexedArrayField}.typeAttributes.correctAnswer`);
+      if (answer === 'True' || answer === 'False') return;
       setValue(`${indexedArrayField}.typeAttributes.correctAnswer`, 'True');
       trigger(`${indexedArrayField}.typeAttributes.correctAnswer`).catch(
         (err) => debugLogError(err),
@@ -140,7 +141,7 @@ export function QuizQuestionsFieldGroup(props: fieldGroupProps) {
         );
       }
     }
-  }, [watchQuestionType]);
+  }, [getValues, indexedArrayField, setValue, trigger, watchQuestionType]);
 
   return (
     <Grid
@@ -351,13 +352,14 @@ function QuestionOptionsFieldGroup(props: optionFieldGroupProps) {
     formProps;
   const { control, getValues, setValue } = formMethods;
 
-  const focusHelper = useDisplayFocus();
   // this effect is for focusing on text field when added as row to array
   useEffect(() => {
     if (isFocused) {
-      focusHelper.focusOnElementById(`${indexedArrayField}.text`);
+      document
+        .getElementById(`${indexedArrayField}.text`)
+        ?.focus({ preventScroll: true });
     }
-  }, [isFocused]);
+  }, [indexedArrayField, isFocused]);
 
   const handleOptionSelection = (optionIndex: number, newValue: boolean) => {
     // only ONE correct answer for simple multiple choice (vs selectAll)

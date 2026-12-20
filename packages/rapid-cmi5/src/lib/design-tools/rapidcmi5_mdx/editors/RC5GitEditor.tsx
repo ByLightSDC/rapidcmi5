@@ -1,4 +1,5 @@
 import { useContext } from 'react';
+import { errorMessage } from '../../course-builder/GitViewer/utils/gitErrors';
 import { useDispatch, useSelector } from 'react-redux';
 import { AppDispatch } from '../../../redux/store';
 import {
@@ -19,7 +20,6 @@ import { Stack } from '@mui/system';
 import AddIcon from '@mui/icons-material/Add';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
-import SpokeIcon from '@mui/icons-material/Spoke';
 
 import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
 
@@ -47,11 +47,9 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
     modifiedFiles,
     stashFiles,
     canPop,
-    canStash,
     canPush,
     canCommit,
     gitRepoCommits,
-    handleGitStashChanges,
     handleGitStashPopChanges,
     unpushedCommits,
     isRepoConnectedToRemote,
@@ -77,25 +75,6 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
     promptRevertToCommit,
   } = useRC5Prompts();
 
-  //@Aaron these should move to git context
-  const handeGitStash = async () => {
-    try {
-      await handleGitStashChanges();
-      displayToaster({
-        autoHideDuration: 5000,
-        message: 'Changes have been stashed',
-        severity: 'success',
-      });
-    } catch (error: any) {
-      displayToaster({
-        autoHideDuration: 8000,
-        message: error.message,
-        severity: 'error',
-      });
-      return;
-    }
-  };
-
   const handeGitStashPop = async () => {
     try {
       await handleGitStashPopChanges();
@@ -104,10 +83,10 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
         message: 'Changes have been popped from stash',
         severity: 'success',
       });
-    } catch (error: any) {
+    } catch (error) {
       displayToaster({
         autoHideDuration: 8000,
-        message: error.message,
+        message: errorMessage(error),
         severity: 'error',
       });
       return;
@@ -122,10 +101,10 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
         message: `${filepath} has been reverted`,
         severity: 'success',
       });
-    } catch (error: any) {
+    } catch (error) {
       displayToaster({
         autoHideDuration: 8000,
-        message: error.message,
+        message: errorMessage(error),
         severity: 'error',
       });
       return;
@@ -138,7 +117,7 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
         throw new Error('No repo selected');
       }
       promptRevertToCommit(currentRepo, commitHash);
-    } catch (error: any) {
+    } catch {
       return;
     }
   };
@@ -254,14 +233,6 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
             >
               Pull from Remote
             </ButtonMinorUi>
-
-            {/* <ButtonMinorUi
-              disabled={!canStash || !isFsLoaded}
-              onClick={handeGitStash}
-              startIcon={<SpokeIcon />}
-            >
-              Stash Changes
-            </ButtonMinorUi> */}
           </Stack>
 
           {currentTab === 0 && (

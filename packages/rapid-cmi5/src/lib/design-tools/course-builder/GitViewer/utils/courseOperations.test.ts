@@ -1,7 +1,7 @@
 import { vol } from 'memfs';
 import { createFsFromVolume } from 'memfs';
 import { GitOperations } from './gitOperations';
-import { Operation } from '@rapid-cmi5/cmi5-build-common';
+import { CourseData, Operation } from '@rapid-cmi5/cmi5-build-common';
 import {
   computeCourseFromJsonFs,
   createCourseInFs,
@@ -111,12 +111,12 @@ export async function verifyCourseStructure(
     getContents: true,
   });
 
-  expect(courseData).toBeTruthy();
-  expect(courseData?.courseTitle).toBe(expectedTitle);
-  expect(courseData?.blocks).toBeDefined();
-  expect(Array.isArray(courseData?.blocks)).toBe(true);
+  if (!courseData) throw new Error('Failed to read the course.');
+  expect(courseData.courseTitle).toBe(expectedTitle);
+  expect(courseData.blocks).toBeDefined();
+  expect(Array.isArray(courseData.blocks)).toBe(true);
 
-  return courseData!;
+  return courseData;
 }
 
 /**
@@ -125,9 +125,9 @@ export async function verifyCourseStructure(
 export async function createAndVerifyLesson(
   ctx: TestContext,
   coursePath: string,
-  courseData: any,
+  courseData: CourseData,
   lessonName: string,
-  blockIndex: number = 0,
+  blockIndex = 0,
 ) {
   const updatedCourseData = await createLesson({
     auName: lessonName,
@@ -139,9 +139,9 @@ export async function createAndVerifyLesson(
   });
 
   expect(updatedCourseData).toBeTruthy();
-  expect(updatedCourseData!.blocks[blockIndex].aus).toBeDefined();
+  expect(updatedCourseData.blocks[blockIndex].aus).toBeDefined();
 
-  return updatedCourseData!;
+  return updatedCourseData;
 }
 
 /**
@@ -150,7 +150,7 @@ export async function createAndVerifyLesson(
 export async function syncCourseToFs(
   ctx: TestContext,
   coursePath: string,
-  courseData: any,
+  courseData: CourseData,
   operations: Record<string, Operation>,
 ) {
   await computeCourseFromJsonFs({
@@ -160,12 +160,14 @@ export async function syncCourseToFs(
     r: ctx.r,
   });
 
-  return await getCourseDataInFs({
+  const syncedCourse = await getCourseDataInFs({
     r: ctx.r,
     fsInstance: ctx.instance,
     coursePath,
     getContents: true,
   });
+  if (!syncedCourse) throw new Error('Failed to read the synced course.');
+  return syncedCourse;
 }
 
 // ============================================================================
@@ -303,7 +305,7 @@ describe('Course Operations', () => {
         lessonsToAdd.length,
       );
 
-      const lessonNames = courseData.blocks[0].aus.map((au: any) => au.auName);
+      const lessonNames = courseData.blocks[0].aus.map((au) => au.auName);
       lessonsToAdd.forEach((name) => {
         expect(lessonNames).toContain(name);
       });
@@ -340,12 +342,12 @@ describe('Course Operations', () => {
       );
 
       expect(syncedCourseData).toBeTruthy();
-      expect(syncedCourseData!.blocks[0].aus.length).toBe(
+      expect(syncedCourseData.blocks[0].aus.length).toBe(
         newCourseData.blocks[0].aus.length,
       );
 
-      const syncedLesson = syncedCourseData!.blocks[0].aus.find(
-        (au: any) => au.auName === 'Synced Lesson',
+      const syncedLesson = syncedCourseData.blocks[0].aus.find(
+        (au) => au.auName === 'Synced Lesson',
       );
       expect(syncedLesson).toBeDefined();
     });
@@ -417,8 +419,8 @@ describe('Course Operations', () => {
 
       // 3. Sync to filesystem
       const operations: Record<string, Operation> = {};
-      courseData.blocks[0].aus.forEach((au: any) => {
-        au.slides.forEach((slide: any) => {
+      courseData.blocks[0].aus.forEach((au) => {
+        au.slides.forEach((slide) => {
           operations[slide.filepath] = Operation.Add;
         });
       });
@@ -432,13 +434,13 @@ describe('Course Operations', () => {
 
       // 4. Verify final state
       expect(syncedData).toBeTruthy();
-      expect(syncedData!.blocks[0].aus.length).toBeGreaterThanOrEqual(
+      expect(syncedData.blocks[0].aus.length).toBeGreaterThanOrEqual(
         lessons.length,
       );
 
       lessons.forEach((lessonName) => {
-        const lesson = syncedData!.blocks[0].aus.find(
-          (au: any) => au.auName === lessonName,
+        const lesson = syncedData.blocks[0].aus.find(
+          (au) => au.auName === lessonName,
         );
         expect(lesson).toBeDefined();
       });

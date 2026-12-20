@@ -94,10 +94,12 @@ function removeAnimationsFromFrontmatter(markdown: string): string {
 /**
  * Parse YAML safely, returning empty object on error
  */
-function parseYamlSafe(yamlString: string): any {
+function parseYamlSafe(yamlString: string): Record<string, unknown> {
   try {
     const parsed = parseYaml(yamlString);
-    return parsed || {};
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed
+      : {};
   } catch (error) {
     console.warn('Error parsing existing YAML, starting fresh:', error);
     return {};

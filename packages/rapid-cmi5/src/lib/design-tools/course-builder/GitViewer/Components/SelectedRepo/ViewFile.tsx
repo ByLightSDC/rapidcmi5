@@ -1,7 +1,7 @@
 import { useDispatch, useSelector } from 'react-redux';
 import * as monaco from 'monaco-editor';
 import { Editor } from '@monaco-editor/react';
-import { useState, useEffect, useRef, useContext } from 'react';
+import { useCallback, useState, useEffect, useRef, useContext } from 'react';
 import { Box, Typography } from '@mui/material';
 import {
   RepoState,
@@ -15,10 +15,7 @@ import { ButtonModalCancelUi } from '@rapid-cmi5/ui';
 import { Stack, useTheme } from '@mui/system';
 import path from 'path-browserify';
 import { validateMarkdownDirectives } from '@rapid-cmi5/cmi5-build-common';
-import {
-  ConflictBlock,
-  parseConflictBlocksFromModel,
-} from './mergeConflictHelpers';
+import { parseConflictBlocksFromModel } from './mergeConflictHelpers';
 import { GitContext } from '../../session/GitContext';
 
 const titleSxProps = { fontFamily: 'monospace' };
@@ -42,6 +39,25 @@ export default function ViewFile() {
   const [monacoRef, setMonacoRef] = useState<typeof monaco | null>(null);
   const [editorRef, setEditorRef] =
     useState<monaco.editor.IStandaloneCodeEditor | null>(null);
+  const validateEditorContent = useCallback((content: string) => {
+    if (!fileState.selectedFile?.endsWith('.md') && !monacoRef && !editorRef)
+      return;
+    try {
+      const errorMarkers = validateMarkdownDirectives(content);
+      setNumberOfErrors(errorMarkers.length);
+      const model = editorRef?.getModel();
+      if (model) {
+        monacoRef?.editor.setModelMarkers(
+          model,
+          'directive-validator',
+          errorMarkers,
+        );
+      }
+    } catch (e) {
+      console.error('Validation parse error:', e);
+    }
+  }, [editorRef, fileState.selectedFile, monacoRef]);
+
   const decorationsRef =
     useRef<monaco.editor.IEditorDecorationsCollection | null>(null);
 
@@ -51,7 +67,7 @@ export default function ViewFile() {
   useEffect(() => {
     setEditorContent(fileState.fileContent as string);
     validateEditorContent(fileState.fileContent as string);
-  }, [fileState.fileContent, monacoRef, editorRef]);
+  }, [fileState.fileContent, validateEditorContent]);
 
   /**
    * UE sets mdx theme when MUI theme changes
@@ -64,7 +80,9 @@ export default function ViewFile() {
     setIsSaveable(false);
   }, [fileState.selectedFile]);
 
-  function applyMergeHighlights(blocks: ConflictBlock[]) {
+  useEffect(() => {
+    if (!editorRef) return;
+    const blocks = parseConflictBlocksFromModel(editorContent);
     const decos: monaco.editor.IModelDeltaDecoration[] = [];
 
     for (const b of blocks) {
@@ -92,34 +110,8 @@ export default function ViewFile() {
       }
     }
 
-    if (!editorRef || !decos) return;
-
     decorationsRef.current?.set(decos);
-  }
-
-  useEffect(() => {
-    const blocks = parseConflictBlocksFromModel(editorContent);
-    applyMergeHighlights(blocks);
   }, [editorRef, editorContent]);
-
-  const validateEditorContent = (content: string) => {
-    if (!fileState.selectedFile?.endsWith('.md') && !monacoRef && !editorRef)
-      return;
-    try {
-      const errorMarkers = validateMarkdownDirectives(content);
-      setNumberOfErrors(errorMarkers.length);
-      // Set the markers
-      if (editorRef?.getModel()) {
-        monacoRef?.editor.setModelMarkers(
-          editorRef.getModel()!,
-          'directive-validator',
-          errorMarkers,
-        );
-      }
-    } catch (e) {
-      console.error('Validation parse error:', e);
-    }
-  };
 
   const handleSave = async () => {
     if (!fileState.selectedFile) {

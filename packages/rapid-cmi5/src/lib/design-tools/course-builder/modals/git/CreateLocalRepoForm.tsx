@@ -23,7 +23,7 @@ import { Alert, Typography } from '@mui/material';
 import CheckIcon from '@mui/icons-material/Check';
 import ReportProblemIcon from '@mui/icons-material/ReportProblem';
 import { createLocalRepoModalId } from '../../../rapidcmi5_mdx/modals/constants';
-import { CreateCloneType } from '../../CourseBuilderApiTypes';
+import { CreateLocalRepoType } from '../../CourseBuilderApiTypes';
 import { GitContext } from '../../GitViewer/session/GitContext';
 
 export function CreateLocalRepoForm({
@@ -33,14 +33,14 @@ export function CreateLocalRepoForm({
   handleCloseModal,
   handleModalAction,
 }: {
-  defaultData: CreateCloneType;
+  defaultData: CreateLocalRepoType;
   modalObj: CommonAppModalState;
   shouldOpenRepoSelectAfterClone?: boolean;
   handleCloseModal: () => void;
   handleModalAction: (
     modalId: string,
     buttonAction: number,
-    data?: any,
+    data?: CreateLocalRepoType,
   ) => void;
 }) {
   const { handleCreateLocalRepo } = useContext(GitContext);
@@ -61,7 +61,7 @@ export function CreateLocalRepoForm({
     handleCloseModal();
   };
 
-  const onResponse = (isSuccess: boolean, data: any, message: string) => {
+  const onResponse = (isSuccess: boolean, data: CreateLocalRepoType) => {
     if (isSuccess) {
       handleModalAction(modalObj.type, 1, data);
     }
@@ -77,7 +77,7 @@ export function CreateLocalRepoForm({
     formMethods: UseFormReturn,
     formState: FormStateType,
   ): JSX.Element => {
-    const { control, getValues, setValue, trigger, watch } = formMethods;
+    const { control, getValues, setValue, watch } = formMethods;
     const { errors } = formState;
 
     /**
@@ -98,12 +98,14 @@ export function CreateLocalRepoForm({
         const defaultName = watchRepoUrl
           .substring(lastSlash + 1)
           .replace('.git', '');
-        setValue('repoDirName', defaultName);
-        trigger('repoDirName');
+        setValue('repoDirName', defaultName, { shouldValidate: true });
       }
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [watchRepoUrl, errors['repoRemoteUrl']]);
 
+    // This hook runs inside a render callback instead of a component, so its order
+    // depends on the form calling the callback on every render.
+    // eslint-disable-next-line react-hooks/rules-of-hooks
     const hasRequiredErrors = useMemo(() => {
       if (
         errors?.repoUsername ||

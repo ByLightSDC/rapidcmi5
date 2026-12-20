@@ -23,7 +23,7 @@ export async function writeConfigViaIpc(
   playerUrl: string,
   configPath: string,
 ): Promise<void> {
-  const result = await (window as any).ipc.testInPlayer(
+  const result = await window.ipc.testInPlayer(
     auJson,
     playerUrl,
     configPath,

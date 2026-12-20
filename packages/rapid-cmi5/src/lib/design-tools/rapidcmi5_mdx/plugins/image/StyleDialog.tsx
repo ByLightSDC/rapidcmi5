@@ -1,5 +1,4 @@
-import React, { ChangeEvent, CSSProperties, useEffect, useState } from 'react';
-// @ts-ignore - inline-style-parser has type declaration issues
+import React, { ChangeEvent, useEffect, useState } from 'react';
 import parse from 'inline-style-parser';
 import ImagePreviewPNG from './icons/image-preview.png';
 
@@ -18,11 +17,6 @@ import {
 import Grid from '@mui/material/Grid2';
 import { MuiColorInput } from 'mui-color-input';
 
-// icons
-import FormatAlignLeftIcon from '@mui/icons-material/FormatAlignLeft';
-import FormatAlignCenterIcon from '@mui/icons-material/FormatAlignCenter';
-import FormatAlignRightIcon from '@mui/icons-material/FormatAlignRight';
-import BlockIcon from '@mui/icons-material/Block';
 import { BlockWidthValue, BLOCK_WIDTH_INHERIT, ModalDialog, SelectorMainUi } from '@rapid-cmi5/ui';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 
@@ -88,7 +82,6 @@ export const StyleDialog: React.FC<StyleProps> = ({
   onContentWidthSave,
 }) => {
   // misc styles
-  const [alignment, setAlignment] = useState<string | null>('');
   const [opacity, setOpacity] = useState(1);
   const [blockWidthValue, setBlockWidthValue] = useState<BlockWidthValue>(
     contentWidth ?? BLOCK_WIDTH_INHERIT,
@@ -117,7 +110,7 @@ export const StyleDialog: React.FC<StyleProps> = ({
   useEffect(() => {
     const styles = parse(style);
 
-    styles.forEach((style: any) => {
+    styles.forEach((style) => {
       if (style.type === 'declaration') {
         if (style.property === 'opacity') {
           const numberValue = parseFloat(style.value);
@@ -125,9 +118,6 @@ export const StyleDialog: React.FC<StyleProps> = ({
         } else if (style.property === 'border-width') {
           const numberValue = parseFloat(removeUnit(style.value));
           setBorderWidth(numberValue);
-        // text-align is now handled via the textAlign attribute (toolbar controls), not the style string
-        // } else if (style.property === 'text-align') {
-        //   setAlignment(style.value);
         } else if (style.property === 'border-color') {
           setBorderColor(style.value);
         } else if (style.property === 'border-style') {
@@ -270,11 +260,6 @@ export const StyleDialog: React.FC<StyleProps> = ({
       styleString += `filter: drop-shadow(${dropShadowOffsetX}px ${dropShadowOffsetY}px ${dropShadowBlurRadius}px ${dropShadowColor}); `;
     }
 
-    // text-align is now handled via the textAlign attribute (toolbar controls), not the style string
-    // if (alignment !== 'none' && alignment !== '') {
-    //   styleString += `text-align: ${alignment}; `;
-    // }
-
     if (transformValue) {
       styleString += `transform: ${transformValue}; `;
     }
@@ -286,13 +271,6 @@ export const StyleDialog: React.FC<StyleProps> = ({
 
   const handleStyleCancel = () => {
     setIsStyleDialogOpen(false);
-  };
-
-  const handleAlignmentToggle = (
-    event: React.MouseEvent<HTMLElement>,
-    newAlignment: string | null,
-  ) => {
-    setAlignment(newAlignment);
   };
 
   const handleBorderStyleSelect = (value: string) => {
@@ -334,39 +312,6 @@ export const StyleDialog: React.FC<StyleProps> = ({
                   width: '50%',
                 }}
               >
-                {/* Alignment is now handled via toolbar controls (textAlign attribute), not style string */}
-                {/* <Grid
-                  container
-                  alignItems="center"
-                  spacing={3}
-                  sx={{ width: '100%' }}
-                >
-                  <Grid size={2}>
-                    <Typography gutterBottom>Alignment</Typography>
-                  </Grid>
-                  <Grid size={10}>
-                    <ToggleButtonGroup
-                      value={alignment}
-                      exclusive
-                      onChange={handleAlignmentToggle}
-                      aria-label="text alignment"
-                    >
-                      <ToggleButton value="" aria-label="not aligned">
-                        <BlockIcon />
-                      </ToggleButton>
-                      <ToggleButton value="left" aria-label="left aligned">
-                        <FormatAlignLeftIcon />
-                      </ToggleButton>
-                      <ToggleButton value="center" aria-label="centered">
-                        <FormatAlignCenterIcon />
-                      </ToggleButton>
-                      <ToggleButton value="right" aria-label="right aligned">
-                        <FormatAlignRightIcon />
-                      </ToggleButton>
-                    </ToggleButtonGroup>
-                  </Grid>
-                </Grid> */}
-
                 <Grid
                   container
                   alignItems="center"
@@ -460,15 +405,9 @@ export const StyleDialog: React.FC<StyleProps> = ({
                 }}
               >
                 <Typography>Style Preview</Typography>
-                <div
-                  style={{
-                    // alignment
-                    textAlign: alignment
-                      ? (alignment as CSSProperties['textAlign'])
-                      : undefined,
-                  }}
-                >
+                <div>
                   <img
+                    alt="Preview of the selected styles"
                     width={`${77 + borderWidth * 2}px`}
                     height={`${77 + borderWidth * 2}px`}
                     src={ImagePreviewPNG}

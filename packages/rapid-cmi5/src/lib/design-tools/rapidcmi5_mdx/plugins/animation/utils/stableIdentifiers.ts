@@ -1,6 +1,11 @@
-import { $getNodeByKey, $getRoot, LexicalEditor, LexicalNode } from 'lexical';
+import {
+  $getNodeByKey,
+  $getRoot,
+  type LexicalEditor,
+  type LexicalNode,
+} from 'lexical';
 
-import { findDirectiveNodeKeyById } from './directiveResolver';
+import { $getEditorNodes, findDirectiveNodeKeyById } from './directiveResolver';
 import { debugLog, AnimationConfig } from '@rapid-cmi5/ui';
 
 /**
@@ -16,55 +21,21 @@ function simpleHash(str: string): string {
   return Math.abs(hash).toString(16);
 }
 
-/**
- * Get a unique identifier for media nodes (images, videos, audio)
- * For images: use the persistent id (GUID)
- * For videos: use the persistent videoId (GUID)
- * For audio: use the persistent id (GUID)
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function getMediaIdentifier(node: any, nodeType: string): string {
-  try {
-    // For images, use the persistent GUID-based id
-    if (
-      nodeType.toLowerCase() === 'image' &&
-      typeof node.getId === 'function'
-    ) {
-      const id = node.getId();
-      debugLog(`🖼️ Using persistent id for stable ID: ${id}`);
-      return id.substring(0, 8); // Use first 8 chars of GUID for stable ID
-    }
+function isMediaType(type: string) {
+  return type === 'image' || type === 'video' || type === 'audio';
+}
 
-    // For videos, use the persistent GUID-based videoId
-    if (
-      nodeType.toLowerCase() === 'video' &&
-      typeof node.getVideoId === 'function'
-    ) {
-      const videoId = node.getVideoId();
-      debugLog(`🎥 Using persistent videoId for stable ID: ${videoId}`);
-      return videoId.substring(0, 8); // Use first 8 chars of GUID for stable ID
+function getMediaId(node: LexicalNode, type: string): string | undefined {
+  if (type === 'video') {
+    if ('getVideoId' in node && typeof node.getVideoId === 'function') {
+      const id: unknown = node.getVideoId();
+      if (typeof id === 'string') return id.slice(0, 8);
     }
-
-    // For audio, use the persistent GUID-based id
-    if (
-      nodeType.toLowerCase() === 'audio' &&
-      typeof node.getId === 'function'
-    ) {
-      const id = node.getId();
-      debugLog(`🎵 Using persistent id for stable ID: ${id}`);
-      return id.substring(0, 8); // Use first 8 chars of GUID for stable ID
-    }
-
-    // Fallback for media without GUID
-    if (typeof node.getSrc === 'function') {
-      const src = node.getSrc();
-      const filename = src.split('/').pop() || src;
-      return simpleHash(filename).substring(0, 4);
-    }
-  } catch (error) {
-    console.warn('Could not get media identifier:', error);
+  } else if ('getId' in node && typeof node.getId === 'function') {
+    const id: unknown = node.getId();
+    if (typeof id === 'string') return id.slice(0, 8);
   }
-  return '0000'; // Default hash for media without identifier
+  return undefined;
 }
 
 /**
@@ -88,55 +59,11 @@ export function generateStableId(
 
       const nodeType = node.getType();
 
-      // SIMPLIFIED APPROACH FOR IMAGES: Use GUID directly, no tree searching needed!
-      if (nodeType.toLowerCase() === 'image') {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const imageNode = node as any;
-        if (typeof imageNode.getId === 'function') {
-          const id = imageNode.getId();
-          const guidHash = id.substring(0, 8); // Use first 8 chars of GUID
-          // Use index 0 for simplicity - the GUID makes it unique anyway
-          stableId = `image:0:${guidHash}`;
-          debugLog(`🖼️ Generated stable ID for image using GUID: ${stableId}`);
-          return;
-        } else {
-          console.warn('Image node does not have getId method');
-          return;
-        }
-      }
-
-      // SIMPLIFIED APPROACH FOR VIDEOS: Use GUID directly, no tree searching needed!
-      if (nodeType.toLowerCase() === 'video') {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const videoNode = node as any;
-        if (typeof videoNode.getVideoId === 'function') {
-          const videoId = videoNode.getVideoId();
-          const guidHash = videoId.substring(0, 8); // Use first 8 chars of GUID
-          // Use index 0 for simplicity - the GUID makes it unique anyway
-          stableId = `video:0:${guidHash}`;
-          debugLog(`🎥 Generated stable ID for video using GUID: ${stableId}`);
-          return;
-        } else {
-          console.warn('Video node does not have getVideoId method');
-          return;
-        }
-      }
-
-      // SIMPLIFIED APPROACH FOR AUDIO: Use GUID directly, no tree searching needed!
-      if (nodeType.toLowerCase() === 'audio') {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const audioNode = node as any;
-        if (typeof audioNode.getId === 'function') {
-          const id = audioNode.getId();
-          const guidHash = id.substring(0, 8); // Use first 8 chars of GUID
-          // Use index 0 for simplicity - the GUID makes it unique anyway
-          stableId = `audio:0:${guidHash}`;
-          debugLog(`🎵 Generated stable ID for audio using GUID: ${stableId}`);
-          return;
-        } else {
-          console.warn('Audio node does not have getId method');
-          return;
-        }
+      const type = nodeType.toLowerCase();
+      if (isMediaType(type)) {
+        const id = getMediaId(node, type);
+        if (id) stableId = [type, 0, id].join(':');
+        return;
       }
 
       // FOR OTHER NODES: Use the hierarchical approach (search root children)
@@ -164,18 +91,7 @@ export function generateStableId(
         return;
       }
 
-      // Get a short hash based on content
-      let contentHash: string;
-
-      // For video/audio, use src hash (fallback for legacy media types)
-      if (['video', 'audio'].includes(nodeType.toLowerCase())) {
-        contentHash = getMediaIdentifier(node, nodeType);
-        debugLog(`🎥 Using media identifier for ${nodeType}:`, contentHash);
-      } else {
-        // For text nodes, use text content
-        const textContent = node.getTextContent();
-        contentHash = simpleHash(textContent).substring(0, 4);
-      }
+      const contentHash = simpleHash(node.getTextContent()).substring(0, 4);
 
       stableId = `${nodeType}:${index}:${contentHash}`;
       debugLog(
@@ -210,117 +126,18 @@ export function findNodeKeyByStableId(
       const [targetType, indexStr, expectedHash] = parts;
       const targetIndex = parseInt(indexStr, 10);
 
-      // SIMPLIFIED APPROACH FOR IMAGES: Search by GUID, not by tree position!
-      if (targetType.toLowerCase() === 'image') {
-        // Recursively search ALL nodes to find image with matching GUID
-        const root = $getRoot();
-        const allNodes: any[] = [];
-
-        function collectAllNodes(node: any): void {
-          allNodes.push(node);
-          if (typeof node.getChildren === 'function') {
-            node.getChildren().forEach(collectAllNodes);
-          }
-        }
-
-        root.getChildren().forEach(collectAllNodes);
-
-        // Find image with matching GUID hash
-        for (const node of allNodes) {
-          if (node.getType() === 'image' && typeof node.getId === 'function') {
-            const id = node.getId();
-            const guidHash = id.substring(0, 8);
-
-            if (guidHash === expectedHash) {
-              foundKey = node.getKey();
-              debugLog(
-                `✅ Resolved image stable ID ${stableId} → node key ${foundKey} (GUID match)`,
-              );
-              return;
-            }
-          }
-        }
-
-        console.warn(
-          `❌ Could not resolve image stable ID: ${stableId} (no matching GUID)`,
-        );
-        return;
-      }
-
-      // SIMPLIFIED APPROACH FOR VIDEOS: Search by GUID, not by tree position!
-      if (targetType.toLowerCase() === 'video') {
-        // Recursively search ALL nodes to find video with matching GUID
-        const root = $getRoot();
-        const allNodes: any[] = [];
-
-        function collectAllNodes(node: any): void {
-          allNodes.push(node);
-          if (typeof node.getChildren === 'function') {
-            node.getChildren().forEach(collectAllNodes);
-          }
-        }
-
-        root.getChildren().forEach(collectAllNodes);
-
-        // Find video with matching GUID hash
-        for (const node of allNodes) {
+      const type = targetType.toLowerCase();
+      if (isMediaType(type)) {
+        for (const node of $getEditorNodes()) {
           if (
-            node.getType() === 'video' &&
-            typeof node.getVideoId === 'function'
+            node.getType() === type &&
+            getMediaId(node, type) === expectedHash
           ) {
-            const videoId = node.getVideoId();
-            const guidHash = videoId.substring(0, 8);
-
-            if (guidHash === expectedHash) {
-              foundKey = node.getKey();
-              debugLog(
-                `✅ Resolved video stable ID ${stableId} → node key ${foundKey} (GUID match)`,
-              );
-              return;
-            }
+            foundKey = node.getKey();
+            return;
           }
         }
-
-        console.warn(
-          `❌ Could not resolve video stable ID: ${stableId} (no matching GUID)`,
-        );
-        return;
-      }
-
-      // SIMPLIFIED APPROACH FOR AUDIO: Search by GUID, not by tree position!
-      if (targetType.toLowerCase() === 'audio') {
-        // Recursively search ALL nodes to find audio with matching GUID
-        const root = $getRoot();
-        const allNodes: any[] = [];
-
-        function collectAllNodes(node: any): void {
-          allNodes.push(node);
-          if (typeof node.getChildren === 'function') {
-            node.getChildren().forEach(collectAllNodes);
-          }
-        }
-
-        root.getChildren().forEach(collectAllNodes);
-
-        // Find audio with matching GUID hash
-        for (const node of allNodes) {
-          if (node.getType() === 'audio' && typeof node.getId === 'function') {
-            const id = node.getId();
-            const guidHash = id.substring(0, 8);
-
-            if (guidHash === expectedHash) {
-              foundKey = node.getKey();
-              debugLog(
-                `✅ Resolved audio stable ID ${stableId} → node key ${foundKey} (GUID match)`,
-              );
-              return;
-            }
-          }
-        }
-
-        console.warn(
-          `❌ Could not resolve audio stable ID: ${stableId} (no matching GUID)`,
-        );
+        console.warn('Could not resolve media stable ID:', stableId);
         return;
       }
 
@@ -333,16 +150,10 @@ export function findNodeKeyByStableId(
         if (child.getType() === targetType) {
           if (currentIndex === targetIndex) {
             // Found the right position, verify hash
-            let actualHash: string;
-
-            // For video/audio, use src hash
-            if (['video', 'audio'].includes(targetType.toLowerCase())) {
-              actualHash = getMediaIdentifier(child, targetType);
-            } else {
-              // For text nodes, use text content
-              const textContent = child.getTextContent();
-              actualHash = simpleHash(textContent).substring(0, 4);
-            }
+            const actualHash = simpleHash(child.getTextContent()).substring(
+              0,
+              4,
+            );
 
             if (actualHash === expectedHash) {
               foundKey = child.getKey();

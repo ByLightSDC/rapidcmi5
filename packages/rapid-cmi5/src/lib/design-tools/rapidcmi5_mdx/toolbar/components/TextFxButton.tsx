@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  ButtonWithTooltip,
   activeEditor$,
   Cell,
   DirectiveNode,
@@ -35,9 +34,7 @@ import { TextFxPopover } from './TextFxPopover';
 
 /** MUI  */
 import RttIcon from '@mui/icons-material/Rtt';
-import { Box, Stack } from '@mui/material';
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
-import CircleIcon from '@mui/icons-material/Circle';
 import { useSelector } from 'react-redux';
 import {
   FxDirectiveAttributes,
@@ -55,6 +52,12 @@ import {
 } from '@rapid-cmi5/ui';
 import { dirtyDisplay } from '../../../../redux/courseBuilderReducer';
 import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
+
+const DEFAULT_MARKDOWN_OPTIONS: ToMarkdownOptions = {
+  emphasis: '*',
+  listItemIndent: 'one',
+  strong: '*',
+};
 
 export const shapeStyleLast$ = Cell<FxDirectiveAttributes>(DEFAULT_SHAPE);
 
@@ -82,160 +85,149 @@ export function TextFxButton() {
   const dirtyDisplayCount = useSelector(dirtyDisplay);
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const disabled = !editor;
-  const delay = (ms: number) => new Promise((res) => setTimeout(res, ms));
-  const DEFAULT_MARKDOWN_OPTIONS: ToMarkdownOptions = {
-    emphasis: '*',
-    listItemIndent: 'one',
-    strong: '*',
-  };
-
-  const openPicker = useCallback((e: React.MouseEvent<HTMLElement>) => {
+  const openPicker = (e: React.MouseEvent<HTMLElement>) => {
     const storeTarget = e.currentTarget;
     setAnchorEl(storeTarget);
-  }, []);
+  };
 
-  const closePicker = useCallback(() => setAnchorEl(null), []);
+  const closePicker = () => setAnchorEl(null);
 
   /**
    * Force redraw of rough notation fx
    */
-  const onRefreshFx = useCallback(async () => {
+  const onRefreshFx = useCallback(() => {
     publishShowFx(false);
-    await delay(refreshDelay);
-    publishShowFx(true);
+    setTimeout(() => publishShowFx(true), refreshDelay);
   }, [publishShowFx]);
 
   /**
    * Apply shape styling to a selection of text
    * there is no direct method to convert from lexical to mdast, so you have to bridge to markdown first
    * */
-  const InsertTextFx = useCallback(
-    (shape: FxDirectiveAttributes | null) => {
-      if (!editor) {
-        debugLog('No Editor');
+  const InsertTextFx = (shape: FxDirectiveAttributes | null) => {
+    if (!editor) {
+      debugLog('No Editor');
+      return;
+    }
+    if (selFxNode) {
+      debugLog('Fx Already Exists');
+      return;
+    }
+    if (!shape) {
+      debugLog('No Fx Selected');
+      return;
+    }
+    editor.update(() => {
+      //selection inside fx
+      const selection = $getSelection();
+      if (!selection) {
+        debugLog('No Selection');
         return;
       }
-      if (selFxNode) {
-        debugLog('Fx Already Exists');
+      if (!$isRangeSelection(selection)) {
+        debugLog('No Selection Range');
         return;
       }
-      if (!shape) {
-        debugLog('No Fx Selected');
+
+      //get top level element from current selection
+      const block = selection.anchor.getNode().getTopLevelElementOrThrow();
+
+      const tt = block.getType();
+      if (tt !== 'paragraph' && tt !== 'heading' && tt !== 'toc-heading') {
+        debugLog('block must be a paragraph or a heading was ', tt);
         return;
       }
-      editor.update(() => {
-        //selection inside fx
-        const selection = $getSelection();
-        if (!selection) {
-          debugLog('No Selection');
-          return;
-        }
-        if (!$isRangeSelection(selection)) {
-          debugLog('No Selection Range');
-          return;
-        }
 
-        //get top level element from current selection
-        const block = selection.anchor.getNode().getTopLevelElementOrThrow();
+      let theNodes: LexicalNode[] = [];
+      let replaceBlock = false;
 
-        const tt = block.getType();
-        if (tt !== 'paragraph' && tt !== 'heading' && tt !== 'toc-heading') {
-          debugLog('block must be a paragraph or a heading was ', tt);
-          return;
-        }
+      if (selection.isCollapsed()) {
+        debugLog('Selection Collapsed - Nothing to Apply To');
+        return;
+      } else if (selection.getTextContent() === block.getTextContent()) {
+        //must be paragraph node
+        theNodes = [block];
+        replaceBlock = true;
+      } else {
+        // extract the selected nodes
+        theNodes = selection.extract();
+      }
 
-        let theNodes: LexicalNode[] = [];
-        let replaceBlock = false;
+      let theMarkDown = '';
+      if (theNodes.length > 0) {
+        const selectedKeys = new Set(theNodes.map((node) => node.getKey()));
+        // filter to top-level nodes
+        const topLevelNodes = theNodes.filter((node) => {
+          const parent = node.getParent();
+          return !parent || !selectedKeys.has(parent.getKey());
+        });
 
-        if (selection.isCollapsed()) {
-          debugLog('Selection Collapsed - Nothing to Apply To');
-          return;
-        } else if (selection.getTextContent() === block.getTextContent()) {
-          //must be paragraph node
-          theNodes = [block];
-          replaceBlock = true;
-        } else {
-          // extract the selected nodes
-          theNodes = selection.extract();
-        }
-
-        let theMarkDown = '';
-        if (theNodes.length > 0) {
-          const selectedKeys = new Set(theNodes.map((node) => node.getKey()));
-          // filter to top-level nodes
-          const topLevelNodes = theNodes.filter((node) => {
-            const parent = node.getParent();
-            return !parent || !selectedKeys.has(parent.getKey());
+        // export markdown from top-level nodes only
+        for (const node of topLevelNodes) {
+          const theNewMarkdownValue = exportMarkdownFromLexical({
+            root: node,
+            visitors: exportVisitors,
+            jsxComponentDescriptors,
+            toMarkdownExtensions: defaultToMarkdownExtensions,
+            toMarkdownOptions: DEFAULT_MARKDOWN_OPTIONS,
+            jsxIsAvailable,
           });
-
-          // export markdown from top-level nodes only
-          for (const node of topLevelNodes) {
-            const theNewMarkdownValue = exportMarkdownFromLexical({
-              root: node,
-              visitors: exportVisitors,
-              jsxComponentDescriptors,
-              toMarkdownExtensions: defaultToMarkdownExtensions,
-              toMarkdownOptions: DEFAULT_MARKDOWN_OPTIONS,
-              jsxIsAvailable,
-            });
-            //REF console.log('theNewMarkdownValue *' + theNewMarkdownValue + '*');
-            //export method adds line return on every markdowns string regardless on node type
-            //remove these extra line feeds
-            theMarkDown += theNewMarkdownValue.replace(/[\r\n]+$/, '');
-          }
+          //REF console.log('theNewMarkdownValue *' + theNewMarkdownValue + '*');
+          //export method adds line return on every markdowns string regardless on node type
+          //remove these extra line feeds
+          theMarkDown += theNewMarkdownValue.replace(/[\r\n]+$/, '');
         }
+      }
 
-        const theChildMDast = convertMarkdownToMdast(
-          theMarkDown,
-          syntaxExtensions,
-        );
+      const theChildMDast = convertMarkdownToMdast(
+        theMarkDown,
+        syntaxExtensions,
+      );
 
-        //console.log('theChildMDast', theChildMDast);
+      //console.log('theChildMDast', theChildMDast);
 
-        //create new text directive
-        //must cast mast children to the correct type based on mdast type
-        const mdast: TextDirective = {
-          type: 'textDirective',
-          name: 'fx',
-          attributes: {
-            type: shape.type as string,
-            color: shape.color,
-          },
-          children: (theChildMDast?.children as PhrasingContent[]) || [],
-        };
+      //create new text directive
+      //must cast mast children to the correct type based on mdast type
+      const mdast: TextDirective = {
+        type: 'textDirective',
+        name: 'fx',
+        attributes: {
+          type: shape.type as string,
+          color: shape.color,
+        },
+        children: (theChildMDast?.children as PhrasingContent[]) || [],
+      };
 
-        //create a paragraph node with the fx directive now
-        const dir = $createDirectiveNode(mdast) as DirectiveNode;
+      //create a paragraph node with the fx directive now
+      const dir = $createDirectiveNode(mdast) as DirectiveNode;
 
-        if (replaceBlock) {
-          // for whole block, replace it entirely
-          // you must replace the pragraph to preserve the line return
-          const paragraph = $createParagraphNode();
-          paragraph.append(dir);
+      if (replaceBlock) {
+        // for whole block, replace it entirely
+        // you must replace the pragraph to preserve the line return
+        const paragraph = $createParagraphNode();
+        paragraph.append(dir);
 
-          $setSelection(null);
-          theNodes[0].replace(paragraph);
-        } else {
-          // for selection, insert in place
-          selection.insertNodes([dir]);
-        }
+        $setSelection(null);
+        theNodes[0].replace(paragraph);
+      } else {
+        // for selection, insert in place
+        selection.insertNodes([dir]);
+      }
 
-        // move caret inside the new directive
-        const insertedKey = dir.getKey();
-        //console.log(' move caret', insertedKey);
-        placeCaretInsideDirective(editor, insertedKey);
-        onRefreshFx();
-      });
-    },
-    [editor, selFxNode],
-  );
+      // move caret inside the new directive
+      const insertedKey = dir.getKey();
+      //console.log(' move caret', insertedKey);
+      placeCaretInsideDirective(editor, insertedKey);
+      onRefreshFx();
+    });
+  };
 
   /**
    * UE registers refresh fxn with the realm
    */
   useEffect(() => {
     realm.pub(refreshTextFx$, onRefreshFx);
-  }, []);
+  }, [onRefreshFx, realm]);
 
   useEffect(() => {
     if (dirtyDisplayCount > 1) {

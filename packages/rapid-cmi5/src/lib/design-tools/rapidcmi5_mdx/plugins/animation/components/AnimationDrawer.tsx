@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import {
   Box,
   Drawer,
@@ -82,9 +82,9 @@ export function AnimationDrawer() {
     selectedAnimIndex >= 0 &&
     selectedAnimIndex < animations.length - 1;
 
-  const handleClose = useCallback(() => {
+  const handleClose = () => {
     toggleDrawer();
-  }, [toggleDrawer]);
+  };
 
   // Keep the active animation badge in sync with the currently expanded item
   useEffect(() => {
@@ -100,17 +100,17 @@ export function AnimationDrawer() {
     );
   }, [isOpen, animations, selectedAnimationId]);
 
-  const handleMoveUp = useCallback(() => {
+  const handleMoveUp = () => {
     if (selectedAnimationId) {
       moveUp(selectedAnimationId);
     }
-  }, [moveUp, selectedAnimationId]);
+  };
 
-  const handleMoveDown = useCallback(() => {
+  const handleMoveDown = () => {
     if (selectedAnimationId) {
       moveDown(selectedAnimationId);
     }
-  }, [moveDown, selectedAnimationId]);
+  };
 
   if (!isOpen) {
     highlightAnimatedElement(null);

@@ -3,7 +3,7 @@
 import { GitFS } from './fileSystem';
 
 export function detectIsElectron(): boolean {
-  return typeof window !== 'undefined' && !!(window as any).fsApi;
+  return typeof window !== 'undefined' && !!window.fsApi;
 }
 
 let gitFs: GitFS;

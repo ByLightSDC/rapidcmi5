@@ -1,3 +1,4 @@
+import { $isImageNode } from './ImageNode';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { $getNodeByKey } from 'lexical';
 import { useEffect, useState } from 'react';
@@ -18,30 +19,14 @@ export function useImageStyle(nodeKey: string) {
     // Otherwise, update.
     editor.update(() => {
       const node = $getNodeByKey(nodeKey);
-      if (!node) return;
+      if (!$isImageNode(node)) return;
 
-      // Attributes such as style and width exist in'rest'.
-      if (
-        'getRest' in node &&
-        'setRest' in node &&
-        typeof node.getRest === 'function' &&
-        typeof node.setRest === 'function'
-      ) {
-        //Get the current set attributes.
-        const rest = node.getRest() ?? [];
-
-        // Update them with changes.
-        const nextRest = [
-          ...rest.filter((attr: any) => attr.name !== 'style'),
-          {
-            type: 'mdxJsxAttribute',
-            name: 'style',
-            value: imageStyle,
-          },
-        ];
-        // Set and render update.
-        node.setRest(nextRest);
-      }
+      node.setRest([
+        ...node.getRest().filter(
+          (attr) => attr.type !== 'mdxJsxAttribute' || attr.name !== 'style',
+        ),
+        { type: 'mdxJsxAttribute', name: 'style', value: imageStyle },
+      ]);
     });
   }, [imageStyle, editor, nodeKey]);
 

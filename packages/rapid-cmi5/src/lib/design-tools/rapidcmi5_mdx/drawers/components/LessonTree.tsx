@@ -5,7 +5,7 @@ import TreeView, {
   NodeId,
 } from 'react-accessible-treeview';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   addASlide,
@@ -30,7 +30,6 @@ import {
   CourseData,
   defaultSlideContent,
   MoveOnCriteriaEnum,
-  Rc5Theme,
 } from '@rapid-cmi5/cmi5-build-common';
 
 import { RC5Context } from '../../contexts/RC5Context';
@@ -91,7 +90,7 @@ function LessonTree({
   const { handleGetUniqueFilePath } = useContext(GitContext);
 
   const [menuNode, setMenuNode] = useState<ILessonNode | null>(null);
-  const [menuAnchor, setMenuAnchor] = useState<any>(null);
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [menuAnchorPos, setMenuAnchorPos] = useState<number[]>([0, 0]);
   const [moveOnCriteriaForm, setMoveOnCriteriaForm] =
     useState<ILessonNode | null>(null);
@@ -142,7 +141,7 @@ function LessonTree({
    * @param whichAction
    */
   const handleNodeAction = async (
-    event: any,
+    event: React.MouseEvent<HTMLElement>,
     element: ILessonNode,
     whichAction: number,
   ) => {
@@ -152,7 +151,7 @@ function LessonTree({
           setMenuAnchorPos([event.clientX - 60, event.clientY + 20]);
           setMenuNode(element);
           break;
-        case LessonNodeActionEnum.AddSlide:
+        case LessonNodeActionEnum.AddSlide: {
           saveSlide(); //save before navigating away from this slide
           const slideTitle = `Slide ${element.children.length + 1}`;
 
@@ -188,8 +187,9 @@ function LessonTree({
           );
 
           break;
+        }
         case LessonNodeActionEnum.Rename:
-          setMenuAnchor(event.target);
+          setMenuAnchor(event.currentTarget);
           break;
 
         case LessonNodeActionEnum.SetMoveOnCriteria:
@@ -223,7 +223,7 @@ function LessonTree({
           setMenuNode(element);
           break;
         case SlideNodeActionEnum.Rename:
-          setMenuAnchor(event.target);
+          setMenuAnchor(event.currentTarget);
           break;
       }
     }
@@ -254,7 +254,6 @@ function LessonTree({
           saveSlide();
           dispatch(navigateSlide(element.slide));
         }
-        ``;
       }
     }
   };
@@ -303,7 +302,7 @@ function LessonTree({
         type: LessonTreeNodeType.Course,
       };
 
-      currentExpandedNodes.current = [currentAuIndex];
+      currentExpandedNodes.current = [];
 
       let theSlidesChildren: string[] = [];
       theTreeData.push(theCourse);
@@ -375,9 +374,9 @@ function LessonTree({
       currentlyExpanded.push(currentAuIndex);
       currentExpandedNodes.current = currentlyExpanded;
     }
-  }, [currentSlideIndex, currentAuIndex, courseData?.courseId]);
+  }, [currentSlideIndex, currentAuIndex, courseData]);
 
-  const moveNode = useCallback((drag: ILessonNode, hover: ILessonNode) => {
+  const moveNode = (drag: ILessonNode, hover: ILessonNode) => {
     // === Lesson Reordering ===
     if (
       drag.type === LessonTreeNodeType.Lesson &&
@@ -426,7 +425,7 @@ function LessonTree({
 
       return;
     }
-  }, []);
+  };
 
   return (
     <nav aria-label="Lesson Navigation">

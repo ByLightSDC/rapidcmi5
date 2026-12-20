@@ -3,13 +3,12 @@
 */
 import SearchIcon from '@mui/icons-material/Search';
 import { Box } from '@mui/material';
-import { ButtonMinorUi, useRangeClient } from '@rapid-cmi5/ui';
+import { ButtonMinorUi, debugLogError, useRangeClient } from '@rapid-cmi5/ui';
 import { useState } from 'react';
 import {
   Control,
   FieldErrors,
-  UseFormSetValue,
-  UseFormTrigger,
+  UseFormReturn,
 } from 'react-hook-form';
 
 import { ScenarioApi } from '@rapid-cmi5/cmi5-build-common';
@@ -20,8 +19,8 @@ import { ScenarioStatusCard } from './ScenarioStatusCard';
 interface ScenarioSelectorFieldProps {
   control: Control;
   errors: FieldErrors;
-  setValue: UseFormSetValue<any>;
-  trigger: UseFormTrigger<any>;
+  setValue: UseFormReturn['setValue'];
+  trigger: UseFormReturn['trigger'];
   scenarioUuid: string;
   scenarioName: string;
 }
@@ -41,7 +40,7 @@ export const ScenarioSelectorField = ({
     if (!item) return;
     setValue('uuid', item.uuid, { shouldDirty: true });
     setValue('name', item.name, { shouldDirty: true });
-    trigger('uuid');
+    trigger('uuid').catch((err) => debugLogError(err));
     setIsScenarioModalOpen(false);
   };
 
