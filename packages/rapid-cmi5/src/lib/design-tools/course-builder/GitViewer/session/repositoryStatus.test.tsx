@@ -228,6 +228,212 @@ describe('renaming in the file tree', () => {
   });
 });
 
+const treeNode = (id: string, isBranch = false) => ({
+  id,
+  name: id.split('/').pop() ?? id,
+  isBranch,
+  parent: null,
+  children: [],
+});
+
+/** Reads every file of the project, without git metadata. */
+const projectFiles = () =>
+  Object.fromEntries(
+    Object.entries(volume.toJSON(disk)).filter(
+      ([path]) => !path.includes('/.rapid-git/'),
+    ),
+  );
+
+const takenMessage = (name: string) =>
+  `A file or folder named "${name}" already exists there. Nothing was changed.`;
+
+describe('renaming or pasting onto a name that is taken', () => {
+  beforeEach(async () => {
+    mockToast.mockClear();
+    await run(() => git.openLocalRepo());
+    await run(() =>
+      createNewCourseInFs({
+        r: repo,
+        fsInstance: fs,
+        courseTitle: 'Other',
+        coursePath: 'other',
+        courseAu: 'intro',
+        courseDescription: 'Other',
+        courseId: 'other',
+      }),
+    );
+    await run(() => fs.createFile(repo, 'media/images/brand.svg', 'brand'));
+    await run(() => fs.createFile(repo, 'course/intro/images/logo.svg', 'old'));
+    await run(() => fs.createFile(repo, 'course/notes.txt', 'old notes'));
+  });
+
+  it.each([
+    ['a folder onto another course', 'other', 'course', true],
+    ['a file onto another file', 'media/images/brand.svg', 'logo.svg', false],
+  ])('refuses to rename %s', async (_what, path, newName, isBranch) => {
+    const before = projectFiles();
+
+    await run(() => menu.onRename(newName, treeNode(path, isBranch)));
+
+    expect(projectFiles()).toEqual(before);
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'error',
+        message: takenMessage(newName),
+      }),
+    );
+  });
+
+  it.each([
+    ['a folder', 'media/images', 'course/intro', 'images'],
+    ['a file', 'notes.txt', 'course', 'notes.txt'],
+    [
+      'a file into its own folder',
+      'media/images/logo.svg',
+      'media/images',
+      'logo.svg',
+    ],
+  ])(
+    'refuses to paste %s onto a taken name',
+    async (_what, source, folder, name) => {
+      const before = projectFiles();
+
+      await run(() => menu.onCopy(treeNode(source)));
+      await run(() => menu.onPaste(treeNode(folder, true)));
+
+      expect(projectFiles()).toEqual(before);
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+          message: takenMessage(name),
+        }),
+      );
+    },
+  );
+
+  it('still renames and pastes onto a free name', async () => {
+    await run(() => menu.onRename('assets', treeNode('media', true)));
+    await run(() => menu.onCopy(treeNode('notes.txt')));
+    await run(() => menu.onPaste(treeNode('other', true)));
+
+    expect(mockToast).not.toHaveBeenCalled();
+    expect(treePaths()).toContain('assets/images/brand.svg');
+    expect(treePaths()).not.toContain('media/images/brand.svg');
+    expect(projectFiles()[`${disk}other/notes.txt`]).toBe('notes');
+  });
+});
+
+describe('renaming to another case only', () => {
+  const entries = (folder = '') =>
+    volume.readdirSync(disk + folder).map(String);
+
+  it.each([
+    ['a file', 'notes.txt', 'Notes.txt', false, 'Notes.txt'],
+    ['a folder', 'media', 'Media', true, 'Media/images/logo.svg'],
+  ])(
+    'renames %s on a case-sensitive disk',
+    async (_what, path, newName, isDir, moved) => {
+      await run(() => git.openLocalRepo());
+      const before = String(
+        volume.readFileSync(disk + (isDir ? 'media/images/logo.svg' : path)),
+      );
+
+      await run(() => git.handleRenameFile(path, newName, isDir));
+
+      expect(entries()).toContain(newName);
+      expect(entries()).not.toContain(path);
+      expect(String(volume.readFileSync(disk + moved))).toBe(before);
+      expect(treePaths()).toContain(moved);
+    },
+  );
+
+  it('says where the files are when the second step fails', async () => {
+    await run(() => git.openLocalRepo());
+    const write = fs.fs.promises.writeFile;
+    jest
+      .spyOn(fs.fs.promises, 'writeFile')
+      .mockImplementation(async (...args: unknown[]) => {
+        if (args[0] === `${disk}Notes.txt`) throw new Error('Disk full');
+        return Reflect.apply(write, fs.fs.promises, args);
+      });
+
+    await run(() => menu.onRename('Notes.txt', treeNode('notes.txt')));
+
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'error',
+        message:
+          'Renaming to "Notes.txt" stopped halfway. Check "Notes.txt" and ".notes.txt.renaming" for the files.',
+      }),
+    );
+    expect(String(volume.readFileSync(`${disk}.notes.txt.renaming`))).toBe(
+      'notes',
+    );
+    expect(treePaths()).toContain('.notes.txt.renaming');
+  });
+
+  describe('on a case-insensitive disk', () => {
+    // Finds each part of a path the way a case-insensitive disk that keeps the
+    // case of new names does: an exact match first, then a match in any case.
+    const fold = (path: string) => {
+      let current = '';
+      for (const part of path.split('/').filter(Boolean)) {
+        const names = volume.existsSync(current || '/')
+          ? volume.readdirSync(current || '/').map(String)
+          : [];
+        const match =
+          names.find((name) => name === part) ??
+          names.find((name) => name.toLowerCase() === part.toLowerCase());
+        current = `${current}/${match ?? part}`;
+      }
+      return current || '/';
+    };
+
+    beforeEach(async () => {
+      await run(() => git.openLocalRepo());
+      // Each test has its own file system, so the methods are not restored.
+      const { promises } = fs.fs;
+      for (const method of [
+        'stat',
+        'lstat',
+        'readdir',
+        'readFile',
+        'writeFile',
+        'mkdir',
+        'rm',
+        'rmdir',
+        'unlink',
+      ]) {
+        const original: unknown = Reflect.get(promises, method);
+        if (typeof original !== 'function') throw Error(`No ${method}`);
+        Reflect.set(promises, method, (path: unknown, ...rest: unknown[]) =>
+          Reflect.apply(original, promises, [
+            typeof path === 'string' ? fold(path) : path,
+            ...rest,
+          ]),
+        );
+      }
+    });
+
+    it('renames a file to another case only', async () => {
+      await run(() => git.handleRenameFile('notes.txt', 'Notes.txt', false));
+
+      expect(entries()).toContain('Notes.txt');
+      expect(entries()).not.toContain('notes.txt');
+      expect(String(volume.readFileSync(`${disk}Notes.txt`))).toBe('notes');
+    });
+
+    it('still refuses a name that differs from a taken one in case only', async () => {
+      const before = projectFiles();
+
+      await expect(
+        run(() => git.handleRenameFile('notes.txt', 'MEDIA', false)),
+      ).rejects.toThrow(takenMessage('MEDIA'));
+      expect(projectFiles()).toEqual(before);
+    });
+  });
+});
+
 describe('a project of which the git status cannot be read', () => {
   beforeEach(() => {
     volume.writeFileSync(`${disk}.rapid-git/index`, 'this is not an index');
