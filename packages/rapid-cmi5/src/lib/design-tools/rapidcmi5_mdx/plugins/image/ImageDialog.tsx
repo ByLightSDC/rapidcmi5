@@ -28,6 +28,7 @@ import {
   ComboBoxSelectorUi,
   ModalDialog,
   TextFieldMainUi,
+  debugLog,
 } from '@rapid-cmi5/ui';
 
 import { useLessonAssets } from '../../../../contexts/LessonAssetsContext';
@@ -80,11 +81,11 @@ export const ImageDialog: React.FC = () => {
   const [width, setWidth] = useState<string>('');
   const [height, setHeight] = useState<string>('');
   const [aspectLocked, setAspectLocked] = useState<boolean>(true);
-  // natural dims of the current image — loaded from the resolved blob URL
+  // The natural size of the chosen image gives the ratio for the aspect lock.
   const naturalDimsRef = useRef<{ width: number; height: number } | null>(null);
   const sizeEdited = useRef(false);
 
-  const { getAllAssets } = useLessonAssets();
+  const { getAllAssets, getLocalFileBlobUrl } = useLessonAssets();
 
   // get the state from Gurx
   const [state] = useCellValues(imageDialogState$);
@@ -137,26 +138,21 @@ export const ImageDialog: React.FC = () => {
     setAspectLocked(true);
   }, [state]);
 
-  // Load natural dims from the resolved blob URL when the dialog opens.
-  // If no stored px dims, also pre-populate the width/height fields.
+  // Load the natural size of the original image, or of the image that replaces it.
+  // Only the original image can fill empty size fields or open the dialog unlocked.
   useEffect(() => {
     naturalDimsRef.current = null;
-    if (
-      state.type !== 'editing' ||
-      src !== (state.initialValues.src ?? '') ||
-      selectedFiles?.length
-    )
-      return;
-    const urlToLoad =
-      state.initialValues.resolvedSrc ?? state.initialValues.src;
-    if (!urlToLoad) return;
+    const replacement = selectedFiles?.[0];
+    if (state.type !== 'editing' || (!src && !replacement)) return;
+    const isOriginal = !replacement && src === (state.initialValues.src ?? '');
+
     const img = new Image();
     img.onload = () => {
-      if (sizeEdited.current) return;
       naturalDimsRef.current = {
         width: img.naturalWidth,
         height: img.naturalHeight,
       };
+      if (!isOriginal) return;
       const storedW = state.initialValues.width;
       const storedH = state.initialValues.height;
       if (typeof storedW === 'number' && typeof storedH === 'number') {
@@ -167,16 +163,41 @@ export const ImageDialog: React.FC = () => {
         if (Math.abs(naturalRatio - storedRatio) / naturalRatio > 0.01) {
           setAspectLocked(false);
         }
-      } else if (typeof storedW !== 'number' && typeof storedH !== 'number') {
+      } else if (
+        !sizeEdited.current &&
+        typeof storedW !== 'number' &&
+        typeof storedH !== 'number'
+      ) {
         setWidth(String(img.naturalWidth));
         setHeight(String(img.naturalHeight));
       }
     };
-    img.src = urlToLoad;
+
+    let current = true;
+    let fileUrl: string | undefined;
+    if (replacement) {
+      fileUrl = URL.createObjectURL(replacement);
+      img.src = fileUrl;
+    } else if (isOriginal) {
+      img.src = state.initialValues.resolvedSrc ?? src;
+    } else if (src.startsWith('http')) {
+      img.src = src;
+    } else {
+      // The lesson assets own this URL and release it.
+      getLocalFileBlobUrl(src)
+        .then((url) => {
+          if (current && url) img.src = url;
+        })
+        .catch((error) => {
+          debugLog('Could not read the size of the image', error);
+        });
+    }
     return () => {
+      current = false;
       img.onload = null;
+      if (fileUrl) URL.revokeObjectURL(fileUrl);
     };
-  }, [state, src, selectedFiles]);
+  }, [state, src, selectedFiles, getLocalFileBlobUrl]);
 
   // set up publishers, etc.
   const saveImage = usePublisher(saveImage$);
@@ -189,7 +210,8 @@ export const ImageDialog: React.FC = () => {
 
   // the user is submitting the image, so insert it
   const handleSubmit = () => {
-    const rest = state.type === 'editing' ? state.initialValues.rest : undefined;
+    const rest =
+      state.type === 'editing' ? state.initialValues.rest : undefined;
 
     const imageParams: SaveImageParameters = {
       file: selectedFiles?.length ? selectedFiles : undefined,
@@ -395,9 +417,7 @@ export const ImageDialog: React.FC = () => {
                   const ratio =
                     naturalDimsRef.current.height /
                     naturalDimsRef.current.width;
-                  const computed = Math.round(
-                    parseInt(textValue, 10) * ratio,
-                  );
+                  const computed = Math.round(parseInt(textValue, 10) * ratio);
                   setHeight(isNaN(computed) ? '' : String(computed));
                 }
               }}
@@ -405,9 +425,7 @@ export const ImageDialog: React.FC = () => {
             />
           </Box>
           <Tooltip
-            title={
-              aspectLocked ? 'Unlock aspect ratio' : 'Lock aspect ratio'
-            }
+            title={aspectLocked ? 'Unlock aspect ratio' : 'Lock aspect ratio'}
           >
             <IconButton
               size="small"
@@ -444,9 +462,7 @@ export const ImageDialog: React.FC = () => {
                   const ratio =
                     naturalDimsRef.current.width /
                     naturalDimsRef.current.height;
-                  const computed = Math.round(
-                    parseInt(textValue, 10) * ratio,
-                  );
+                  const computed = Math.round(parseInt(textValue, 10) * ratio);
                   setWidth(isNaN(computed) ? '' : String(computed));
                 }
               }}

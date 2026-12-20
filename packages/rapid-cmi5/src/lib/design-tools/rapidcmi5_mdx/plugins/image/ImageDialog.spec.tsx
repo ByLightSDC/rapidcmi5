@@ -1,4 +1,10 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { ImageDialog, mergeImageAttributes } from './ImageDialog';
 import type { EditingImageDialogState, SaveImageParameters } from './index';
@@ -18,6 +24,9 @@ let mockState: EditingImageDialogState;
 beforeEach(() => {
   mockSaveImage.mockClear();
   mockGetAllAssets.mockResolvedValue([]);
+  mockGetLocalFileBlobUrl.mockResolvedValue('blob:local');
+  URL.createObjectURL = jest.fn(() => 'blob:file');
+  URL.revokeObjectURL = jest.fn();
   mockState = {
     type: 'editing',
     nodeKey: 'image',
@@ -25,8 +34,10 @@ beforeEach(() => {
   };
 });
 
+const { createObjectURL, revokeObjectURL } = URL;
 afterEach(() => {
   jest.restoreAllMocks();
+  Object.assign(URL, { createObjectURL, revokeObjectURL });
 });
 
 const mockSaveImage = jest.fn<void, [SaveImageParameters]>();
@@ -37,15 +48,26 @@ jest.mock('@mdxeditor/gurx', () => ({
     publisher === 'saveImage' ? mockSaveImage : undefined,
 }));
 const mockGetAllAssets = jest.fn<Promise<string[]>, []>();
+const mockGetLocalFileBlobUrl = jest.fn<Promise<string | null>, [string]>();
 jest.mock('../../../../contexts/LessonAssetsContext', () => ({
-  useLessonAssets: () => ({ getAllAssets: mockGetAllAssets }),
+  useLessonAssets: () => ({
+    getAllAssets: mockGetAllAssets,
+    getLocalFileBlobUrl: mockGetLocalFileBlobUrl,
+  }),
 }));
 jest.mock('@rapid-cmi5/ui', () => ({
   ButtonModalMainUi: ({ children }: { children: ReactNode }) => (
     <label>{children}</label>
   ),
-  ComboBoxSelectorUi: ({ options }: { options: string[] }) => (
-    <select aria-label="Image">
+  debugLog: jest.fn(),
+  ComboBoxSelectorUi: ({
+    options,
+    onSelect,
+  }: {
+    options: string[];
+    onSelect: (value: string) => void;
+  }) => (
+    <select aria-label="Image" onChange={(e) => onSelect(e.target.value)}>
       {options.map((file) => (
         <option key={file}>{file}</option>
       ))}
@@ -80,11 +102,11 @@ jest.mock('@rapid-cmi5/ui', () => ({
   ),
 }));
 
-function preview() {
+function preview(naturalWidth = 1200, naturalHeight = 800) {
   const image = document.createElement('img');
   Object.defineProperties(image, {
-    naturalWidth: { value: 1200 },
-    naturalHeight: { value: 800 },
+    naturalWidth: { value: naturalWidth },
+    naturalHeight: { value: naturalHeight },
   });
   jest.spyOn(window, 'Image').mockReturnValueOnce(image);
   return image;
@@ -154,6 +176,76 @@ it('keeps a size entered before the preview loaded', async () => {
   });
   fireEvent.load(image);
   expect(submit()).toMatchObject({ width: 375, height: undefined });
+});
+
+it('keeps the ratio when typing continues after the preview loads', async () => {
+  mockState.initialValues = { src: 'image.png', width: 300, height: 200 };
+  const image = preview();
+  await act(async () => {
+    render(<ImageDialog />);
+  });
+  const width = screen.getByLabelText('Width (px)');
+  fireEvent.change(width, { target: { value: '6' } });
+  fireEvent.load(image);
+  fireEvent.change(width, { target: { value: '600' } });
+  expect(submit()).toMatchObject({ width: 600, height: 400 });
+});
+
+describe('after the image is replaced', () => {
+  const resizeTo = (value: string) =>
+    fireEvent.change(screen.getByLabelText('Width (px)'), {
+      target: { value },
+    });
+
+  async function open() {
+    mockState.initialValues = { src: 'image.png', width: 300, height: 200 };
+    mockGetAllAssets.mockResolvedValue(['square.png']);
+    fireEvent.load(await renderWithPreview());
+    return preview(500, 500);
+  }
+
+  async function renderWithPreview() {
+    const image = preview();
+    await act(async () => {
+      render(<ImageDialog />);
+    });
+    return image;
+  }
+
+  it('locks the size to the ratio of an uploaded file', async () => {
+    const replacement = await open();
+    fireEvent.change(screen.getByLabelText('Upload File'), {
+      target: { files: [new File(['image'], 'square.png')] },
+    });
+    expect(replacement.src).toBe('blob:file');
+    fireEvent.load(replacement);
+    expect(submit()).toMatchObject({ width: 300, height: 200 });
+    resizeTo('600');
+    expect(submit()).toMatchObject({ width: 600, height: 600 });
+
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    cleanup();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:file');
+  });
+
+  it('locks the size to the ratio of an image from the list', async () => {
+    const replacement = await open();
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Image'), {
+        target: { value: 'square.png' },
+      });
+    });
+    expect(mockGetLocalFileBlobUrl).toHaveBeenCalledWith(
+      './Assets/Images/square.png',
+    );
+    expect(replacement.src).toBe('blob:local');
+    fireEvent.load(replacement);
+    resizeTo('600');
+    expect(submit()).toMatchObject({ width: 600, height: 600 });
+
+    cleanup();
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+  });
 });
 
 it('ignores a preview loaded after opening a different image', async () => {
