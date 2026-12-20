@@ -6,7 +6,7 @@ import {
 } from '../redux/auReducer';
 import { useDispatch } from 'react-redux';
 
-import { initializeCourseAUProgress } from '../utils/CourseAUProgressHelpers';
+import { beginCourseAUProgress } from '../utils/CourseAUProgressHelpers';
 import { logger } from '../debug';
 import { join } from 'path-browserify';
 import {
@@ -26,6 +26,11 @@ const lessonConfigPath = LESSON_CONFIG_FILENAME;
 // The RC5.yaml file is inside of the block name folder, one level up from the config.json
 const courseConfigPath = join('..', RC5_FILENAME);
 
+// The player can be mounted again while an older request is still running. Only
+// the newest one may change the store, or a late answer would put a blank record
+// over the progress that was already resumed.
+let newestRequest = 0;
+
 /**
  * Load AU lesson config
  * @returns
@@ -36,8 +41,10 @@ export const useAuContent = () => {
   const dispatch = useDispatch();
 
   const loadContent = async () => {
-    // load course level config
+    const request = ++newestRequest;
+    const isSuperseded = () => request !== newestRequest;
 
+    // load course level config
     try {
       const response = await fetch(courseConfigPath);
       if (!response.ok) {
@@ -46,9 +53,11 @@ export const useAuContent = () => {
         );
       }
       const yamlText = await response.text();
+      if (isSuperseded()) return;
       const courseContent = parseCourseDataYaml(yamlText);
       dispatch(setCourseData(courseContent));
     } catch (err) {
+      if (isSuperseded()) return;
       logger.error(
         'Exception loading course content',
         { error: err, courseConfigPath },
@@ -66,10 +75,11 @@ export const useAuContent = () => {
         );
       }
       const rawContent = await response.json();
+      if (isSuperseded()) return;
       const content = parseAuConfigJson(rawContent);
       dispatch(setAuJson(content));
 
-      const initialCourseAUProgress = initializeCourseAUProgress({
+      const initialCourseAUProgress = beginCourseAUProgress({
         auJson: content,
         auProgress: 0,
         auViewedSlides: [],
@@ -80,6 +90,7 @@ export const useAuContent = () => {
       setIsLoaded(true);
       setContentErrorMessage('');
     } catch (err) {
+      if (isSuperseded()) return;
       logger.error(
         'Exception loading AU content',
         { error: err, lessonConfigPath },
