@@ -9,6 +9,12 @@ import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { RootState } from './store';
 import { defaultCourseData, resetPersistance } from '@rapid-cmi5/ui';
 import { ViewModeEnum } from '../design-tools/course-builder/CourseBuilderTypes';
+import {
+  applySaveSteps,
+  dropFolderOperations,
+  PendingMove,
+  SaveProgress,
+} from '../design-tools/course-builder/GitViewer/utils/saveProgress';
 
 /**
  * Before user is connected to repo, they can play in slides sandbox
@@ -22,8 +28,20 @@ export type CourseSandbox = {
   wasAuIndex: number;
 };
 
+/** The folder of the project and of the course that the editor holds. */
+export type CourseSource = {
+  repoPath: string;
+  basePath: string;
+};
+
 export type CourseBuilderState = {
+  // Where the course data was read from. Nothing is saved to another place.
+  courseSource: CourseSource | null;
   courseOperations: Record<string, Operation>;
+  // Paths that a failed save already changed on disk and that are not staged yet
+  unstagedSavedFiles: string[];
+  // A move by a failed save that may or may not have happened
+  pendingMove?: PendingMove;
   courseData: CourseData;
   currentRepo: string;
   currentCourse: string;
@@ -80,7 +98,9 @@ export type RepoCache = {
     @default
 */
 export const initialStateCourseBuilder: CourseBuilderState = {
+  courseSource: null,
   courseOperations: {},
+  unstagedSavedFiles: [],
   currentSlideIndex: 0,
   currentRepo: '',
   currentCourse: '',
@@ -135,8 +155,38 @@ export const courseBuilderSlice = createSlice({
       const { filepath, operation } = action.payload;
       state.courseOperations[filepath] = operation;
     },
+    /**
+     * Shows a course that was read from disk. The pending work belonged to the
+     * course data that is replaced, so it must not reach the opened course.
+     */
+    openCourse: (
+      state,
+      action: PayloadAction<{
+        courseData: CourseData;
+        source: CourseSource | null;
+      }>,
+    ) => {
+      state.courseData = action.payload.courseData;
+      state.courseSource = action.payload.source;
+      state.courseOperations = {};
+      state.unstagedSavedFiles = [];
+      state.pendingMove = undefined;
+    },
     resetCourseOperations: (state) => {
       state.courseOperations = {};
+      state.unstagedSavedFiles = [];
+      state.pendingMove = undefined;
+    },
+    /**
+     * Takes over what a save did on disk, without replacing edits that were made
+     * while it was running. The next save continues from there.
+     */
+    recordSaveProgress: (state, action: PayloadAction<SaveProgress>) => {
+      applySaveSteps(state, action.payload.steps);
+      state.unstagedSavedFiles = action.payload.changedFiles;
+      state.pendingMove = action.payload.pendingMove;
+      // There is still something to save, so leaving the course has to warn.
+      state.dirtyDisplay = Math.max(state.dirtyDisplay, 1);
     },
     addASlide: (
       state,
@@ -358,7 +408,11 @@ export const courseBuilderSlice = createSlice({
     ) => {
       const { blockIndex, lessonIndex } = action.payload;
 
-      state.courseData.blocks[blockIndex].aus.splice(lessonIndex, 1);
+      const [removedAu] = state.courseData.blocks[blockIndex].aus.splice(
+        lessonIndex,
+        1,
+      );
+      if (removedAu) dropFolderOperations(state, removedAu.dirPath);
     },
     updateDirtyDisplay: (state, action: PayloadAction<tDirtyState>) => {
       state.dirtyReason = action.payload.reason || '';
@@ -666,7 +720,9 @@ function updateLastAuPath(state: CourseBuilderState) {
 
 // Export actions to dispatch from components
 export const {
+  openCourse,
   resetCourseOperations,
+  recordSaveProgress,
   addCourseOperation,
   addASlide,
   changeViewMode,
@@ -706,6 +762,12 @@ export const currentSlideNum = (state: RootState) =>
   state.courseBuilder.currentSlideIndex;
 export const courseOperations = (state: RootState) =>
   state.courseBuilder.courseOperations;
+/**
+ * Tells whether a failed save has changed files. The course file on disk can
+ * list files that were moved or deleted, until a save succeeds.
+ */
+export const hasUnfinishedSave = (state: RootState) =>
+  state.courseBuilder.unstagedSavedFiles.length > 0;
 export const dirtyDisplay = (state: RootState) =>
   state.courseBuilder.dirtyDisplay;
 export const gitViewCurrentTab = (state: RootState) =>

@@ -23,6 +23,7 @@ import { electronFs } from './ElectronFsApi';
 import { IFs } from 'memfs';
 import saveAs from 'file-saver';
 import {
+  isBrowserLocalPath,
   getLocalGitDirectory,
   getLocalGitConfig,
   isGitMetadataPath,
@@ -61,6 +62,19 @@ export const getRepoPath = (r: RepoAccessObject) =>
   `/${r.fileSystemType}/${r.repoName}`;
 
 export type FileSystemObject = typeof zenFs | typeof electronFs | IFs;
+
+/**
+ * Returns the stats of a path, or null when it is confirmed that nothing
+ * exists there. Any other error, such as a denied access, is thrown.
+ */
+export const statIfExists = async (fs: FileSystemObject, path: string) => {
+  try {
+    return await fs.promises.stat(path);
+  } catch (error: any) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return null;
+    throw error;
+  }
+};
 
 export const cmi5BuildCache = `/gitfs/cmi5-player`;
 export const cmi5BuildOutput = `/gitfs/outPut`;
@@ -1381,13 +1395,14 @@ export class GitFS {
         await this.fs.promises.stat(fullPath); // If this succeeds, the file exists
       } catch (error) {
         console.error('File does not exist, cannot update:', error);
-        return;
+        throw error;
       }
 
       // Update the file
       await this.fs.promises.writeFile(fullPath, newContent);
     } catch (error) {
       console.error('Error updating file:', error);
+      throw error;
     }
   };
 
@@ -1520,6 +1535,86 @@ export class GitFS {
     await this.fs.promises.writeFile(destPath, content);
   };
 
+  private async moveLocalFolder(source: string, target: string) {
+    const fs = this.fs.promises;
+    const folders = [''];
+    const files: string[] = [];
+
+    const copyFile = async (from: string, to: string, restore = false) => {
+      const size = (await fs.stat(from)).size;
+      const bytes = await fs.readFile(from);
+      if (!restore || !(await statIfExists(this.fs, to))) {
+        await fs.writeFile(to, bytes);
+      }
+      const copy = await fs.stat(to);
+      const saved = await fs.readFile(to);
+      if (
+        !copy.isFile() ||
+        copy.size !== size ||
+        typeof bytes === 'string' ||
+        typeof saved === 'string' ||
+        bytes.length !== size ||
+        saved.length !== size ||
+        bytes.some((byte: number, index: number) => saved[index] !== byte)
+      ) {
+        throw new Error(`Could not verify the copy of ${from}`);
+      }
+    };
+
+    // Only a newly created folder belongs to this move.
+    if (await statIfExists(this.fs, target)) {
+      throw new Error(`Destination already exists: ${target}`);
+    }
+    await fs.mkdir(target);
+    try {
+      for (const folder of folders) {
+        for (const name of await fs.readdir(join(source, folder))) {
+          const entry = join(folder, name.toString());
+          const from = join(source, entry);
+          const to = join(target, entry);
+          const stat = await fs.stat(from);
+          if (stat.isDirectory()) {
+            await fs.mkdir(to);
+            folders.push(entry);
+          } else if (stat.isFile()) {
+            await copyFile(from, to);
+            files.push(entry);
+          } else {
+            throw new Error(`Cannot move ${entry}`);
+          }
+        }
+      }
+    } catch (error) {
+      await fs.rm(target, { recursive: true });
+      throw error;
+    }
+
+    // Remove only what was copied. A new entry must stop directory removal.
+    try {
+      for (const file of files) await fs.unlink(join(source, file));
+      for (const folder of [...folders].reverse()) {
+        await fs.rmdir(join(source, folder));
+      }
+    } catch (error) {
+      // If access is lost during removal, keep the verified copy until restoration succeeds.
+      try {
+        for (const folder of folders) {
+          const dir = join(source, folder);
+          if (!(await statIfExists(this.fs, dir))) await fs.mkdir(dir);
+        }
+        for (const file of files) {
+          await copyFile(join(target, file), join(source, file), true);
+        }
+      } catch {
+        throw new Error(
+          `Could not restore ${source}. The complete copy is at ${target}.`,
+        );
+      }
+      await fs.rm(target, { recursive: true });
+      throw error;
+    }
+  }
+
   /**
    * Moves a file or folder to a new location within the same repository.
    *
@@ -1533,29 +1628,29 @@ export class GitFS {
     destPath: string,
   ): Promise<void> => {
     try {
-      const fullSrcPath = `/${repoName}/${srcPath}`;
-      const fullDestPath = `/${repoName}/${destPath}`;
-
-      // Ensure source exists
-      const srcStat = await this.fs.promises
-        .stat(fullSrcPath)
-        .catch(() => null);
-      if (!srcStat) {
-        console.error(`Source path does not exist: ${fullSrcPath}`);
-        return;
+      const fullSrcPath = join('/', repoName, srcPath);
+      const fullDestPath = join('/', repoName, destPath);
+      const srcStat = await this.fs.promises.stat(fullSrcPath);
+      const localFolder =
+        !this.isElectron &&
+        isBrowserLocalPath(fullSrcPath) &&
+        srcStat.isDirectory();
+      if (localFolder && fullDestPath.startsWith(fullSrcPath + '/')) {
+        throw new Error('Cannot move a folder inside itself.');
       }
 
-      // Ensure destination directory exists
-      const destDir = fullDestPath.substring(0, fullDestPath.lastIndexOf('/'));
-      await this.createDirRecursive(destDir);
-
-      // Perform the move
-      await this.fs.promises.rename(fullSrcPath, fullDestPath);
+      await this.createDirRecursive(dirname(fullDestPath));
+      if (localFolder) {
+        await this.moveLocalFolder(fullSrcPath, fullDestPath);
+      } else {
+        await this.fs.promises.rename(fullSrcPath, fullDestPath);
+      }
     } catch (error) {
       console.error(
         `Error moving file or folder from ${srcPath} to ${destPath}:`,
         error,
       );
+      throw error;
     }
   };
 
@@ -1608,6 +1703,7 @@ export class GitFS {
       await this.fs.promises.writeFile(fullPath, content);
     } catch (error) {
       console.error('Error writing file:', error);
+      throw error;
     }
   };
 

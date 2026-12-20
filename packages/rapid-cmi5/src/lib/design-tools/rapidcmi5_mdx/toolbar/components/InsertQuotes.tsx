@@ -25,6 +25,7 @@ import {
   QuotesSettings,
   DEFAULT_QUOTES,
   QuotePreset,
+  useToaster,
 } from '@rapid-cmi5/ui';
 import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 import { useState } from 'react';
@@ -46,6 +47,7 @@ export const InsertQuotes = ({ isDrawer }: { isDrawer?: boolean }) => {
   const theme = useTheme();
   const selectionHelper = useSelectionHelper();
   const [isConfiguring, setIsConfiguring] = useState(false);
+  const displayToaster = useToaster();
   const { getAsset, uploadAsset } = useLessonAssets();
 
   /**
@@ -102,19 +104,27 @@ export const InsertQuotes = ({ isDrawer }: { isDrawer?: boolean }) => {
    * Saves changes by inserting new node and removing original.
    */
   const handleSelect = async (preset: QuotePreset, avatar: string) => {
-    let finalAvatar =
-      avatar || (await getAsset('image', PLACEHOLDER_AVATAR_FILENAME));
-    // ensure the defualt avatar is uploaded if no avatar was supplied
-    if (!finalAvatar) {
-      const res = await fetch(quoteAuthorPlaceholder);
-      finalAvatar = await uploadAsset(
-        'image',
-        PLACEHOLDER_AVATAR_FILENAME,
-        new Uint8Array(await res.arrayBuffer()),
-      );
+    try {
+      let finalAvatar =
+        avatar || (await getAsset('image', PLACEHOLDER_AVATAR_FILENAME));
+      // Upload the default avatar if none was supplied.
+      if (!finalAvatar) {
+        const res = await fetch(quoteAuthorPlaceholder);
+        finalAvatar = await uploadAsset(
+          'image',
+          PLACEHOLDER_AVATAR_FILENAME,
+          new Uint8Array(await res.arrayBuffer()),
+        );
+      }
+      insertAtSelection(preset.id, finalAvatar);
+      setIsConfiguring(false);
+    } catch (error) {
+      console.error('Failed to insert quotes', error);
+      displayToaster({
+        message: 'Failed to insert quotes. Please try again.',
+        severity: 'error',
+      });
     }
-    insertAtSelection(preset.id, finalAvatar);
-    setIsConfiguring(false);
   };
 
   /**

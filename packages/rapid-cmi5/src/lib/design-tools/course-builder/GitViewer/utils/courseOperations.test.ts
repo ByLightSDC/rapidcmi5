@@ -391,6 +391,76 @@ describe('Course Operations', () => {
   });
 
   // --------------------------------------------------------------------------
+  // Failed Save Tests
+  // --------------------------------------------------------------------------
+
+  describe('Failed Saves', () => {
+    const setupSave = async () => {
+      const course = await createTestCourse(ctx);
+      const courseData = await verifyCourseStructure(
+        ctx,
+        course.basePath,
+        'test',
+      );
+      const { filepath } = courseData.blocks[0].aus[0].slides[0];
+      const save = (operation: Operation) => {
+        if (operation === Operation.Delete) {
+          courseData.blocks[0].aus[0].slides = [];
+        }
+        return computeCourseFromJsonFs({
+          course: { basePath: course.basePath, courseData },
+          courseOperationsSet: { [filepath]: operation },
+          fsInstance: ctx.instance,
+          r: ctx.r,
+        });
+      };
+      return { filepath, save };
+    };
+
+    beforeEach(() => {
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it.each([Operation.Add, Operation.Edit])(
+      'should reject when a slide cannot be written (%s)',
+      async (operation) => {
+        const { filepath, save } = await setupSave();
+        const { promises } = memfs;
+        const writeFile = promises.writeFile.bind(promises);
+        jest
+          .spyOn(promises, 'writeFile')
+          .mockImplementation(async (...args) => {
+            if (String(args[0]).endsWith(filepath)) {
+              throw new Error('Quota exceeded');
+            }
+            return writeFile(...args);
+          });
+
+        await expect(save(operation)).rejects.toThrow('Quota exceeded');
+      },
+    );
+
+    it('should reject when a slide cannot be deleted', async () => {
+      const { filepath, save } = await setupSave();
+      jest
+        .spyOn(ctx.instance.fs.promises, 'unlink')
+        .mockRejectedValue(new Error('Permission denied'));
+
+      await expect(save(Operation.Delete)).rejects.toThrow(filepath);
+    });
+
+    it('should reject when updating a file that does not exist', async () => {
+      await expect(
+        ctx.instance.updateFile(ctx.r, 'missing.md', 'content'),
+      ).rejects.toThrow();
+    });
+  });
+
+  // --------------------------------------------------------------------------
   // Integration Tests
   // --------------------------------------------------------------------------
 

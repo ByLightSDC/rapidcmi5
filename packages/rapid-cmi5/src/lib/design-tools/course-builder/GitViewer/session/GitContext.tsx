@@ -31,13 +31,25 @@ import {
 } from '../../CourseBuilderApiTypes';
 
 import { ViewModeEnum } from '../../CourseBuilderTypes';
-import { debugLog, debugLogError, defaultCourseData } from '@rapid-cmi5/ui';
+import {
+  debugLog,
+  debugLogError,
+  defaultCourseData,
+  setModal,
+} from '@rapid-cmi5/ui';
+import { warningModalId } from '../../../rapidcmi5_mdx/modals/constants';
 import { ModifiedFile } from '../Components/GitActions/GitFileStatus';
 import { ReadCommitResult } from 'isomorphic-git';
 import { sandboxIntro } from '../../../rapidcmi5_mdx/constants/sandboxIntro';
 import { useGitRepoStatus } from './useGitRepoStatus';
 import { useGitOperations } from './useGitOperations';
-import { sandBoxName } from './constants';
+import {
+  courseNotReadMessage,
+  gitStatusNotReadMessage,
+  gitStatusNotReadTitle,
+  sandBoxName,
+} from './constants';
+import { AuthorError } from '../utils/authorError';
 import { useCourseOperations } from './useCourseOperations';
 import { type PcteProject, usePublishActions } from './usePublishActions';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
@@ -48,11 +60,10 @@ import { withTimeout } from '../utils/withTimeout';
 import type { RepositoryCompatibilityWarning } from '../utils/repositoryCompatibility';
 
 import {
-  updateCourseData,
+  openCourse,
   setIsLessonMounted,
   setRepoViewScrollTop,
   changeViewMode,
-  courseOperations,
 } from '../../../../redux/courseBuilderReducer';
 import {
   RepoAccessObject,
@@ -129,14 +140,16 @@ interface IGitContext {
   syncCurrentCourseWithGit: (courseData: CourseData) => Promise<string[]>;
   handleCloneRepo: (req: CreateCloneType) => Promise<void>;
   handleDeleteCurrentRepo: () => Promise<void>;
-  handleDeleteCourse: (courseName: string) => void;
+  handleDeleteCourse: (courseName: string) => Promise<void>;
+  /** The course that is being deleted now, or null. */
+  deletingCourse: string | null;
   handleCommit: (req: CreateCommitType) => Promise<void>;
   handleCheckoutBranch: (branch: string) => Promise<void>;
   handleResolveMerge: () => Promise<void>;
   handleGitSetConfig: (req: GitConfigType) => void;
   handleCreateCourse: (req: CreateCourseType) => Promise<void>;
   handleStageFile: (filepath: string) => Promise<void>;
-  handleUnStageFile: (filepath: string) => void;
+  handleUnStageFile: (filepath: string) => Promise<void>;
   handleGetUniqueFilePath: (
     r: RepoAccessObject,
     slideTitle: string,
@@ -172,7 +185,7 @@ interface IGitContext {
   publishToPCTE: (repoSrc: string, repoDest: string) => void;
   handleGetCourseData: (coursePath: string) => Promise<CourseData>;
   directoryTree: INode<IFlatMetadata>[];
-  handleRenameCourse: (newCourseName: string, courseData: CourseData) => void;
+  handleRenameCourse: (newCourseName: string) => Promise<void>;
   handleImportRepoZip: (req: ImportRepoZipType) => void;
   handleCreateLocalRepo: (req: CreateLocalRepoType) => Promise<void>;
   openSandbox: () => Promise<void>;
@@ -216,7 +229,8 @@ const defaultGitContext: IGitContext = {
   handlePathExists: async () => false,
   handleBlobImageFile: async (r, filePath, fileType) => null,
   handleDeleteCurrentRepo: async () => {},
-  handleDeleteCourse: () => {},
+  handleDeleteCourse: async () => {},
+  deletingCourse: null,
   handleGitStashChanges: async () => {},
   handleGitStashPopChanges: async () => {},
   handleGitCommitReset: () => {},
@@ -242,7 +256,7 @@ const defaultGitContext: IGitContext = {
   isInMerge: false,
   stashFiles: [],
   handleStageFile: async () => {},
-  handleUnStageFile: () => {},
+  handleUnStageFile: async () => {},
   handleGetUniqueFilePath: async (
     r: RepoAccessObject,
     slideTitle: string,
@@ -285,7 +299,7 @@ const defaultGitContext: IGitContext = {
   handleGetCourseData: async (_coursePath: string): Promise<CourseData> =>
     defaultCourseData,
   directoryTree: [],
-  handleRenameCourse: () => {},
+  handleRenameCourse: async () => {},
   handleImportRepoZip: () => {},
   handleCreateLocalRepo: async () => {},
   numStaged: 0,
@@ -378,23 +392,19 @@ export const GitContextProvider = (props: tProviderProps) => {
     gettingRepoStatus,
   } = useGitRepoStatus(repoAccessObject, isGitLoaded, gitFs);
 
-  const courseOperationsSet = useSelector(courseOperations);
-
   const {
+    assertCourseCanBeReplaced,
     loadCourse,
+    isCourseInEditor,
     handleAutoSelectCourse,
     getCourseData,
     createCourse,
     syncCurrentCourseWithGit,
     deleteCourse,
+    deletingCourse,
     renameCourse,
     getFirstCoursePath,
-  } = useCourseOperations(
-    gitFs,
-    repoAccessObject,
-    fileState,
-    courseOperationsSet,
-  );
+  } = useCourseOperations(gitFs, repoAccessObject, fileState);
 
   const {
     cloneRemoteRepo,
@@ -432,18 +442,33 @@ export const GitContextProvider = (props: tProviderProps) => {
     let cancelled = false;
 
     async function setUpCourseData() {
+      if (isCourseInEditor()) {
+        void dispatch(recalculateFileTree(r));
+        // The lesson can be mounted before the last position in the course is set.
+        dispatch(setIsLessonMounted(false));
+        return;
+      }
+
       const path = coursePath ?? (await getFirstCoursePath(r))?.basePath;
       if (cancelled) return;
-      let data = defaultCourseData;
+      let courseData: CourseData | null = null;
       if (path !== undefined) {
-        await loadCourse(path, r);
+        await loadCourse(path, r, () => !cancelled);
         if (cancelled) return;
-        data = (await getCourseData(r, path)) ?? defaultCourseData;
+        courseData = await getCourseData(r, path);
       }
 
       if (cancelled) return;
       void dispatch(recalculateFileTree(r));
-      dispatch(updateCourseData(data));
+      dispatch(
+        openCourse({
+          courseData: courseData ?? defaultCourseData,
+          source:
+            path !== undefined && courseData
+              ? { repoPath: getRepoPath(r), basePath: path }
+              : null,
+        }),
+      );
       dispatch(setIsLessonMounted(false));
     }
 
@@ -458,6 +483,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     dispatch,
     getCourseData,
     getFirstCoursePath,
+    isCourseInEditor,
     loadCourse,
     repoAccessObject,
   ]);
@@ -528,12 +554,15 @@ export const GitContextProvider = (props: tProviderProps) => {
 
   const handleDeleteCourse = async (courseName: string) => {
     const r = getRepoAccess(repoAccessObject);
-    await deleteCourse(r, courseName);
+    await deleteCourse(r, courseName, () => resolveDir(r, courseName));
   };
 
   const handleLoadCourse = async (coursePath: string) => {
     const r = getRepoAccess(repoAccessObject);
-    await loadCourse(coursePath, r);
+    assertCourseCanBeReplaced();
+    if (!(await loadCourse(coursePath, r))) {
+      throw new AuthorError(courseNotReadMessage);
+    }
   };
 
   const attemptGlobalGitConfigOverride = (
@@ -643,29 +672,17 @@ export const GitContextProvider = (props: tProviderProps) => {
     return await gitFs.getRecentProjects();
   }, [gitFs]);
 
-  const populateSandBox = async () => {
-    if (!(await gitOperator.checkSandBox())) {
-      await handleCreateSandBox();
-      await resolveCurrentRepo({
-        fileSystemType: fsType.inBrowser,
-        repoName: sandBoxName,
-      });
-    }
-  };
-
   const openSandbox = async () => {
     await handleBrowserFileSystemAccess();
     await handleChangeFileSystem(fsType.inBrowser);
-    await resetRepoStatus();
-    dispatch(setCurrentRepo(sandBoxName));
     setIsGitLoaded(false);
-    await populateSandBox();
-    setLocalFileSystemLoaded(true);
-
-    await resolveCurrentRepo({
-      fileSystemType: fsType.inBrowser,
-      repoName: sandBoxName,
-    });
+    const repo = { fileSystemType: fsType.inBrowser, repoName: sandBoxName };
+    if (await gitOperator.checkSandBox()) {
+      dispatch(setCurrentRepo(sandBoxName));
+    } else {
+      await handleCreateSandBox(repo);
+    }
+    await resolveCurrentRepo(repo);
   };
 
   const openLocalRepo = async (
@@ -768,14 +785,11 @@ export const GitContextProvider = (props: tProviderProps) => {
     void dispatch(recalculateFileTree(r));
   };
 
-  const handleRenameCourse = async (
-    newCourseName: string,
-    courseData: CourseData,
-  ) => {
+  const handleRenameCourse = async (newCourseName: string) => {
     if (!currentCourse) throw Error('No course is currently selected.');
     const r = getRepoAccess(repoAccessObject);
     const cleanedCourseNewName = slugifyPath(newCourseName);
-    await renameCourse(r, newCourseName, courseData);
+    await renameCourse(r, newCourseName);
     await handleStageAll(false, [cleanedCourseNewName, currentCourse.basePath]);
   };
 
@@ -905,7 +919,8 @@ export const GitContextProvider = (props: tProviderProps) => {
     const r = getRepoAccess(repoAccessObject);
 
     await gitFs.copyToDir(r, src, dest);
-    await resolveFile(r, dest);
+    // The destination is always a folder, and git has no status for a folder.
+    await resolveDir(r, dest);
 
     await dispatch(recalculateFileTree(r));
   };
@@ -993,11 +1008,7 @@ export const GitContextProvider = (props: tProviderProps) => {
   };
 
   const handleBlobImageFile = useCallback(
-    async (
-      r: RepoAccessObject,
-      filePath: string,
-      fileType: string,
-    ) => {
+    async (r: RepoAccessObject, filePath: string, fileType: string) => {
       return await gitFs.blobImageFile(r, filePath, fileType);
     },
     [gitFs],
@@ -1006,9 +1017,9 @@ export const GitContextProvider = (props: tProviderProps) => {
   // This function creates an environment where the user can test changes without being connected to a remote git repo
   // It needs to not use the handle functions as most of those use the current repo variable set in redux,
   // instead this function expliciltly calls filesystem functions itself to get around having to wait for redux state
-  const handleCreateSandBox = async () => {
-    // The current file system can still be that of a local project at this point.
-    const r = { repoName: sandBoxName, fileSystemType: fsType.inBrowser };
+  const handleCreateSandBox = async (repo: RepoAccessObject) => {
+    // Only the finished repository should be visible to checkSandBox.
+    const r = { ...repo, repoName: '.sandbox-setup' };
     await gitOperator.initGitRepo(r);
 
     await createNewCourseInFs({
@@ -1035,7 +1046,8 @@ export const GitContextProvider = (props: tProviderProps) => {
       'admin@bylight.com',
       'Admin',
     );
-    await configureNewCourse(r);
+    await gitFs.fs.promises.rename(getRepoPath(r), getRepoPath(repo));
+    await configureNewCourse(repo);
   };
 
   const configureNewCourse = async (
@@ -1155,7 +1167,25 @@ export const GitContextProvider = (props: tProviderProps) => {
     if (allBranches) {
       dispatch(setAllBranches(allBranches));
     }
-    await step('computing git status', resolveGitRepoStatus(r));
+    // The course can be edited without the status, so a failure only warns. A
+    // call that never answers still stops the opening, because storage stalled.
+    await step(
+      'computing git status',
+      resolveGitRepoStatus(r).catch((error) => {
+        debugLogError(`Opened ${r.repoName} without a git status: ${error}`);
+        dispatch(
+          setModal({
+            type: warningModalId,
+            id: null,
+            name: null,
+            meta: {
+              title: gitStatusNotReadTitle,
+              message: gitStatusNotReadMessage,
+            },
+          }),
+        );
+      }),
+    );
 
     setIsGitLoaded(true);
 
@@ -1210,6 +1240,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         handleChangeRepoName,
         handleDeleteCurrentRepo,
         handleDeleteCourse,
+        deletingCourse,
         handleCloneRepo,
         handlePull,
         handleDownloadCmi5Zip,

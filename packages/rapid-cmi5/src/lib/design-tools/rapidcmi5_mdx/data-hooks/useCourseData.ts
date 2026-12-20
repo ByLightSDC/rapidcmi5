@@ -26,6 +26,7 @@ import { Operation, ScenarioContent } from '@rapid-cmi5/cmi5-build-common';
 import { CreateLessonType } from '../../course-builder/CourseBuilderApiTypes';
 
 import { currentRepoAccessObjectSel } from '../../../redux/repoManagerReducer';
+import { runExclusiveSave } from '../../course-builder/GitViewer/utils/exclusiveSave';
 import { createLesson } from '../../course-builder/GitViewer/utils/useCourseOperationsUtils';
 import { getFsInstance } from '../../course-builder/GitViewer/utils/gitFsInstance';
 
@@ -73,36 +74,44 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
     if (!repoAccessObject) return;
     const fsInstance = getFsInstance();
 
-    const blockIndex = courseData.blocks.findIndex(
-      (block) => block.blockName === req.blockName,
-    );
+    // A save that is running can move another lesson to the folder that is chosen
+    // here, and the course data below would replace the paths that it changed.
+    await runExclusiveSave(async () => {
+      const blockIndex = courseData.blocks.findIndex(
+        (block) => block.blockName === req.blockName,
+      );
 
-    const newCourseData = await createLesson({
-      auName: req.auName,
-      blockIndex: blockIndex,
-      courseData: courseData,
-      coursePath: req.coursePath,
-      fsInstance: fsInstance,
-      r: repoAccessObject,
-      defaultLessonTheme: defaultTheme,
+      const newCourseData = await createLesson({
+        auName: req.auName,
+        blockIndex: blockIndex,
+        courseData: courseData,
+        coursePath: req.coursePath,
+        fsInstance: fsInstance,
+        r: repoAccessObject,
+        defaultLessonTheme: defaultTheme,
+      });
+
+      if (!newCourseData) {
+        throw Error('Could not create a new lesson');
+      }
+
+      // A new lesson is always appended to the end of its block.
+      const newAuIndex = newCourseData.blocks[blockIndex].aus.length - 1;
+
+      dispatch(
+        addCourseOperation({
+          filepath:
+            newCourseData.blocks[blockIndex].aus[newAuIndex].slides[0].filepath,
+          operation: Operation.Add,
+        }),
+      );
+
+      dispatch(updateCourseData(newCourseData));
+      dispatch(updateAuIndex(newAuIndex));
+      dispatch(updateBlockIndex(blockIndex));
+      dispatch(setIsLessonMounted(false));
+      dispatch(updateDirtyDisplay({ reason: 'created lesson' }));
     });
-
-    if (!newCourseData) {
-      throw Error('Could not create a new lesson');
-    }
-
-    dispatch(
-      addCourseOperation({
-        filepath: newCourseData?.blocks[0].aus[0].slides[0].filepath,
-        operation: Operation.Add,
-      }),
-    );
-
-    dispatch(updateCourseData(newCourseData));
-    dispatch(updateAuIndex(newCourseData.blocks[blockIndex].aus.length - 1));
-    dispatch(updateBlockIndex(blockIndex));
-    dispatch(setIsLessonMounted(false));
-    dispatch(updateDirtyDisplay({ reason: 'created lesson' }));
   };
 
   /**
@@ -174,7 +183,11 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
    * @param auName
    * @returns
    */
-  const changeLesson = (blockName: string, auName: string, slideIndex?: number) => {
+  const changeLesson = (
+    blockName: string,
+    auName: string,
+    slideIndex?: number,
+  ) => {
     //before changing lesson, we should save the current slide data
     saveSlide();
 

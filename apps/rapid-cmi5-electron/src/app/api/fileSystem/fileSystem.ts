@@ -27,6 +27,14 @@ const fsp = fs.promises;
 function toPosix(p: string) {
   return path.posix.normalize(p.replace(/\\/g, '/'));
 }
+
+function projectPath(p: string) {
+  const parts = toPosix(p).split('/').filter(Boolean);
+  if (parts.includes('..')) return 'project';
+  if (parts[0] === 'localFileSystem') parts.shift();
+  return parts.slice(1).join('/') || 'project';
+}
+
 // Type aliases for readability
 export type FileData = string | Uint8Array;
 export interface FileStat {
@@ -126,20 +134,47 @@ export class ElectronFsHandler {
     return resolveSafe(p, this.isTestMode);
   }
 
+  private async withProjectPath<T>(
+    p: string,
+    action: string,
+    run: (full: string) => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await run(await this.getFullPath(p));
+    } catch (error) {
+      const message = `Could not ${action} ${projectPath(p)}`;
+      console.error(message, error);
+      const code = (error as NodeJS.ErrnoException)?.code;
+      const knownCodes = [
+        'EACCES',
+        'EPERM',
+        'ENOSPC',
+        'EROFS',
+        'EIO',
+        'ENOENT',
+        'ENOTDIR',
+        'EEXIST',
+      ];
+      const reason = code && knownCodes.includes(code) ? ` (${code})` : '';
+      throw new Error(`${message}${reason}.`);
+    }
+  }
+
   async writeFile(p: string, data: FileData) {
-    const full = await this.getFullPath(p);
-    await fsp.mkdir(path.dirname(full), { recursive: true });
-    await fsp.writeFile(full, data);
-    return true;
+    return this.withProjectPath(p, 'write', async (full) => {
+      await fsp.mkdir(path.dirname(full), { recursive: true });
+      await fsp.writeFile(full, data);
+      return true;
+    });
   }
 
   async readFile(
     p: string,
     encoding?: BufferEncoding,
   ): Promise<string | Buffer<ArrayBufferLike>> {
-    const full = await this.getFullPath(p);
-    const data = await fsp.readFile(full, { encoding });
-    return data;
+    return this.withProjectPath(p, 'read', (full) =>
+      fsp.readFile(full, { encoding }),
+    );
   }
 
   async exists(p: string) {
@@ -153,9 +188,12 @@ export class ElectronFsHandler {
   }
 
   async stat(p: string): Promise<FileStat | null> {
-    const full = await this.getFullPath(p);
-    try {
-      const s = await fsp.stat(full);
+    return this.withProjectPath(p, 'inspect', async (full) => {
+      const s = await fsp.stat(full).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
+        throw error;
+      });
+      if (!s) return null;
 
       return {
         size: s.size,
@@ -165,12 +203,10 @@ export class ElectronFsHandler {
         mode: s.mode,
         isFile: s.isFile(),
         isDirectory: s.isDirectory(),
-        path: full,
+        path: projectPath(p),
         isSymbolicLink: s.isSymbolicLink(),
       };
-    } catch {
-      return null;
-    }
+    });
   }
 
   async copyFile(src: string, dest: string) {
@@ -188,17 +224,19 @@ export class ElectronFsHandler {
   }
 
   async rename(oldPath: string, newPath: string) {
-    const fullOld = await this.getFullPath(oldPath);
-    const fullNew = await this.getFullPath(newPath);
-    await fsp.mkdir(path.dirname(fullNew), { recursive: true });
-    await fsp.rename(fullOld, fullNew);
-    return true;
+    return this.withProjectPath(oldPath, 'move', async (fullOld) => {
+      const fullNew = await this.getFullPath(newPath);
+      await fsp.mkdir(path.dirname(fullNew), { recursive: true });
+      await fsp.rename(fullOld, fullNew);
+      return true;
+    });
   }
 
   async mkdir(p: string, recursive = false) {
-    const full = await this.getFullPath(p);
-    await fsp.mkdir(full, { recursive });
-    return true;
+    return this.withProjectPath(p, 'create', async (full) => {
+      await fsp.mkdir(full, { recursive });
+      return true;
+    });
   }
 
   async readdir(p: string): Promise<DirEntry[]> {
@@ -434,12 +472,9 @@ export class ElectronFsHandler {
   }
 
   async getCurrentBranch(p: string): Promise<string | void> {
-    const fullPath = await this.getFullPath(p);
-
-    return await git.currentBranch({
-      fs: fsp,
-      dir: fullPath,
-    });
+    return this.withProjectPath(p, 'read branch for', (dir) =>
+      git.currentBranch({ fs: fsp, dir }),
+    );
   }
 
   async chmod(vpath: string, mode: number | string): Promise<void> {
@@ -460,12 +495,9 @@ export class ElectronFsHandler {
   }
 
   async getStatus(p: string): Promise<any[]> {
-    const fullPath = await this.getFullPath(p);
-
-    return await git.statusMatrix({
-      fs,
-      dir: fullPath,
-    });
+    return this.withProjectPath(p, 'read status for', (dir) =>
+      git.statusMatrix({ fs, dir }),
+    );
   }
 
   async gitInitRepo(p: string, defaultBranch: string) {
@@ -601,47 +633,33 @@ export class ElectronFsHandler {
   }
 
   async listRepoRemotes(p: string) {
-    const fullPath = await this.getFullPath(p);
-
-    return await git.listRemotes({ fs, dir: fullPath });
+    return this.withProjectPath(p, 'read remotes for', (dir) =>
+      git.listRemotes({ fs, dir }),
+    );
   }
 
   async gitResolveFile(p: string, filepath: string) {
-    const fullPath = await this.getFullPath(p);
-    return await git.status({
-      fs,
-      dir: fullPath,
-      filepath,
-    });
+    return this.withProjectPath(p, 'read file status for', (dir) =>
+      git.status({ fs, dir, filepath }),
+    );
   }
 
   async gitRemove(p: string, filepath: string) {
-    const fullPath = await this.getFullPath(p);
-
-    await git.remove({
-      fs,
-      dir: fullPath,
-      filepath: filepath,
-    });
+    return this.withProjectPath(p, 'stage deletion in', (dir) =>
+      git.remove({ fs, dir, filepath }),
+    );
   }
 
   async gitAdd(p: string, filepath: string) {
-    const fullPath = await this.getFullPath(p);
-    await git.add({
-      fs,
-      dir: fullPath,
-      filepath,
-    });
+    return this.withProjectPath(p, 'stage file in', (dir) =>
+      git.add({ fs, dir, filepath }),
+    );
   }
 
   async gitResetIndex(p: string, filepath: string) {
-    const fullPath = await this.getFullPath(p);
-
-    await git.resetIndex({
-      fs,
-      dir: fullPath,
-      filepath,
-    });
+    return this.withProjectPath(p, 'unstage file in', (dir) =>
+      git.resetIndex({ fs, dir, filepath }),
+    );
   }
 
   async getStashStatus(p: string) {
@@ -684,7 +702,10 @@ export class ElectronFsHandler {
     const metas: DirMeta[] = [];
     for (const project of recentProjects) {
       try {
-        const stats = await this.stat(join('localFileSystem', project.id));
+        // A project that cannot be checked is skipped, but stays in the list.
+        const stats = await this.stat(
+          join('localFileSystem', project.id),
+        ).catch(() => null);
         if (!stats) continue;
 
         metas.push({

@@ -5,6 +5,7 @@ import type { CourseData } from '@rapid-cmi5/cmi5-build-common';
 import { GitContext } from '../design-tools/course-builder/GitViewer/session/GitContext';
 import { RC5Context } from '../design-tools/rapidcmi5_mdx/contexts/RC5Context';
 import { currentCourse } from '../redux/courseBuilderReducer';
+import { AuthorError } from '../design-tools/course-builder/GitViewer/utils/authorError';
 import { useElectronEvent } from '../hooks/useElectronEvents';
 import {
   createNewCourseFS,
@@ -32,16 +33,34 @@ export const ElectronEventsBridge = () => {
   const repoAccessObject = useSelector(currentRepoAccessObjectSel);
   const fsInstance = getFsInstance();
 
-  const sendNoCourseError = (channel: string, requestId: string) => {
-    window.electronEvents?.send(channel, {
-      requestId,
-      ok: false,
-      error:
-        'No course is currently loaded in the editor. Open or create a course before using this tool.',
-    });
+  const sendError = (
+    channel: string,
+    requestId: string | undefined,
+    message: string,
+    cause?: unknown,
+  ) => {
+    if (cause !== undefined) console.error(message, cause);
+    if (requestId) {
+      window.electronEvents?.send(channel, {
+        requestId,
+        ok: false,
+        error: message,
+      });
+    }
   };
 
-  const { loadCourse } = useCourseOperations(fsInstance, null);
+  const sendNoCourseError = (channel: string, requestId: string) => {
+    sendError(
+      channel,
+      requestId,
+      'No course is currently loaded in the editor. Open or create a course before using this tool.',
+    );
+  };
+
+  const { assertCourseCanBeReplaced, loadCourse } = useCourseOperations(
+    fsInstance,
+    null,
+  );
 
   useElectronEvent<{ requestId?: string }>(
     'course:saveCourse',
@@ -61,19 +80,24 @@ export const ElectronEventsBridge = () => {
           });
         }
       } catch (error) {
-        if (data?.requestId) {
-          window.electronEvents?.send('course:saveCourse:done', {
-            requestId: data.requestId,
-            ok: false,
-            error: error instanceof Error ? error.message : String(error),
-          });
-        }
+        sendError(
+          'course:saveCourse:done',
+          data?.requestId,
+          error instanceof AuthorError
+            ? error.message
+            : 'Failed to save course.',
+          error,
+        );
       }
     },
   );
 
   useElectronEvent('course:refreshFrontend', async () => {
-    await handleLoadCourse(currentCourseName);
+    try {
+      await handleLoadCourse(currentCourseName);
+    } catch (error) {
+      console.error('Failed to refresh the course.', error);
+    }
   });
 
   useElectronEvent<{ requestId?: string }>(
@@ -88,7 +112,9 @@ export const ElectronEventsBridge = () => {
       try {
         const markdown = getMarkdownData();
         if (markdown == null) {
-          throw new Error(
+          return sendError(
+            'slide:readCurrent:done',
+            data.requestId,
             'No slide is currently active in the editor.',
           );
         }
@@ -98,11 +124,12 @@ export const ElectronEventsBridge = () => {
           markdown,
         });
       } catch (error) {
-        window.electronEvents?.send('slide:readCurrent:done', {
-          requestId: data.requestId,
-          ok: false,
-          error: error instanceof Error ? error.message : String(error),
-        });
+        sendError(
+          'slide:readCurrent:done',
+          data?.requestId,
+          'Failed to read the current slide.',
+          error,
+        );
       }
     },
   );
@@ -118,17 +145,27 @@ export const ElectronEventsBridge = () => {
 
       try {
         if (typeof data.markdown !== 'string') {
-          throw new Error('slide:updateCurrent requires markdown.');
+          return sendError(
+            'slide:updateCurrent:done',
+            data.requestId,
+            'slide:updateCurrent requires markdown.',
+          );
         }
         if (getMarkdownData() == null) {
-          throw new Error(
+          return sendError(
+            'slide:updateCurrent:done',
+            data.requestId,
             'No slide is currently active in the editor.',
           );
         }
 
         const saved = saveMarkdownToCurrentSlide(data.markdown);
         if (!saved) {
-          throw new Error('The editor rejected the markdown.');
+          return sendError(
+            'slide:updateCurrent:done',
+            data.requestId,
+            'The editor rejected the markdown.',
+          );
         }
 
         window.electronEvents?.send('slide:updateCurrent:done', {
@@ -136,11 +173,14 @@ export const ElectronEventsBridge = () => {
           ok: true,
         });
       } catch (error) {
-        window.electronEvents?.send('slide:updateCurrent:done', {
-          requestId: data.requestId,
-          ok: false,
-          error: error instanceof Error ? error.message : String(error),
-        });
+        sendError(
+          'slide:updateCurrent:done',
+          data?.requestId,
+          error instanceof AuthorError
+            ? error.message
+            : 'Failed to update the current slide.',
+          error,
+        );
       }
     },
   );
@@ -155,6 +195,7 @@ export const ElectronEventsBridge = () => {
       repoName: data.repoName,
     };
     try {
+      assertCourseCanBeReplaced();
       await createNewCourseFS({
         course: data.course,
         fsInstance,
@@ -170,13 +211,14 @@ export const ElectronEventsBridge = () => {
         });
       }
     } catch (error) {
-      if (data?.requestId) {
-        window.electronEvents?.send('course:createCourse:done', {
-          requestId: data.requestId,
-          ok: false,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
+      sendError(
+        'course:createCourse:done',
+        data?.requestId,
+        error instanceof AuthorError
+          ? error.message
+          : 'Failed to create course.',
+        error,
+      );
     }
   });
 

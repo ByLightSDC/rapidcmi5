@@ -15,7 +15,19 @@ import {
   parseCourseDataYaml,
 } from '@rapid-cmi5/cmi5-build-common';
 import { courseNameInUseMessage } from '../session/constants';
-import { GitFS, MAX_FS_SLUG_LENGTH } from './fileSystem';
+import { GitFS, MAX_FS_SLUG_LENGTH, statIfExists } from './fileSystem';
+import { AuthorError } from './authorError';
+import { CourseRenameError, PartialSaveError } from './partialSaveError';
+import {
+  applyMove,
+  EditorCourse,
+  isInside,
+  Move,
+  PendingMove,
+  SaveProgress,
+  SaveStep,
+  slideText,
+} from './saveProgress';
 import {
   flattenFolders,
   generateCourseJson,
@@ -313,6 +325,7 @@ export interface CreateUniquePathOptions {
   isFile?: boolean; // Whether the path refers to a file (default: true)
   extension?: string; // Optional file extension (default: '.md' if isFile is true)
   overWriteName?: string; // If provided, will return early if candidate matches this path
+  takenPaths?: Set<string>; // Paths that belong to something else, even if no file exists there
   fsInstance: GitFS; // Custom FS instance (default: gitFs)
 }
 
@@ -324,6 +337,8 @@ export interface CreateUniquePathOptions {
  *
  * @param options - Configuration object containing path generation parameters
  * @returns A unique relative path string under the provided base path
+ * @throws When it is not certain that a path is free, because a move to that
+ * path could replace the file of another slide.
  */
 export const createUniquePath = async ({
   name,
@@ -332,6 +347,7 @@ export const createUniquePath = async ({
   isFile = true,
   extension = '.md',
   overWriteName,
+  takenPaths,
   fsInstance,
 }: CreateUniquePathOptions): Promise<string> => {
   let copyNumber = 0;
@@ -345,9 +361,11 @@ export const createUniquePath = async ({
     if (candidate === overWriteName) return candidate;
 
     const fullPath = `/${repoPath}/${candidate}`;
-    const exists = await fsInstance.fs.promises
-      .stat(fullPath)
-      .catch(() => null);
+    const exists =
+      takenPaths?.has(candidate) ||
+      (await statIfExists(fsInstance.fs, fullPath).catch(() => {
+        throw Error(`Could not check whether ${candidate} is free`);
+      }));
 
     if (exists) {
       copyNumber++;
@@ -373,11 +391,45 @@ export const slugifyPath = (path: string) => {
   return slug(path).slice(0, MAX_FS_SLUG_LENGTH);
 };
 
+/** A save while it runs. */
+interface SaveRun {
+  editor: EditorCourse;
+  repo: string;
+  fsInstance: GitFS;
+  progress: SaveProgress;
+}
+
+/** Lists the paths that belong to a lesson or a slide of the course. */
+const pathsInUse = (courseData: CourseData) =>
+  new Set([
+    ...courseData.blocks.flatMap((block) => block.aus.map((au) => au.dirPath)),
+    ...flattenSlides(courseData).map((slide) => slide.filepath),
+  ]);
+
+/**
+ * Gives every slide its own file. Two new slides can get the same file name,
+ * because neither of them is on disk when the second name is chosen.
+ */
+async function separateSharedFiles({ editor, repo, fsInstance }: SaveRun) {
+  const owners = new Map<string, SlideType>();
+  for (const slide of flattenSlides(editor.courseData)) {
+    const owner = owners.get(slide.filepath);
+    if (owner && slideText(owner) !== slideText(slide)) {
+      slide.filepath = await createUniquePath({
+        name: slugifyPath(slide.slideTitle),
+        basePath: dirname(slide.filepath),
+        repoPath: repo,
+        takenPaths: pathsInUse(editor.courseData),
+        fsInstance,
+      });
+      editor.courseOperations[slide.filepath] = Operation.Add;
+    }
+    owners.set(slide.filepath, owners.get(slide.filepath) ?? slide);
+  }
+}
+
 /**
  * Updates the directory and file paths for all AUs and their slides in the course.
- *
- * @param courseData - The full course data object containing blocks, AUs, and slides.
- * @param currentRepo - The name of the current repository where the course is stored.
  *
  * @remarks
  * This function iterates through all blocks and AUs in the course and:
@@ -389,63 +441,122 @@ export const slugifyPath = (path: string) => {
  * reflects updated AU or slide titles.
  *
  * Uses `createUniquePath()` to avoid name collisions and `mvFile()` to perform moves.
+ * The course data and the progress are updated after each move, so they match the
+ * disk when a later step fails.
  */
-export async function updatePaths(
-  courseData: CourseData,
-  currentRepo: string,
-  fsInstance: GitFS,
-  changedFiles: string[],
-) {
-  for (const block of courseData.blocks) {
+export async function updatePaths(run: SaveRun) {
+  for (const block of run.editor.courseData.blocks) {
     for (const au of block.aus) {
-      await updateAUPath(au, currentRepo, fsInstance, changedFiles);
+      await updateAUPath(au, run);
     }
   }
 }
 
+/** Records a move that was made on disk. */
+const recordMove = ({ editor, progress }: SaveRun, move: Move) => {
+  applyMove(editor, move);
+  progress.steps.push({ type: 'move', move });
+};
+
+/**
+ * Finds out whether a move that failed was made, and follows the files. The
+ * move stays pending, and an error is thrown, as long as that is not certain.
+ */
+async function settlePendingMove(run: SaveRun) {
+  const { repo, fsInstance, progress } = run;
+  if (!progress.pendingMove) return;
+  const { from, to, isCourseFolder } = progress.pendingMove;
+  const exists = (path: string) =>
+    statIfExists(fsInstance.fs, join('/', repo, path)).catch(() => {
+      throw Error(`Could not check whether "${from}" was moved to "${to}"`);
+    });
+
+  const isAtSource = await exists(from);
+  const isAtTarget = await exists(to);
+  if (isAtSource && isAtTarget) {
+    throw Error(
+      `"${from}" and "${to}" both exist. Keep the one that is complete, remove the other one and save again`,
+    );
+  }
+  if (isCourseFolder) {
+    if (isAtTarget) await fsInstance.mvFile(repo, to, from);
+  } else if (!isAtSource) {
+    recordMove(run, { from, to });
+  }
+  progress.pendingMove = undefined;
+}
+
+/** Moves a lesson folder or a slide file, and records the move. */
+async function moveAndRecord(run: SaveRun, move: Move) {
+  const { editor, repo, fsInstance, progress } = run;
+  const { from, to } = move;
+  const slides = flattenSlides(editor.courseData).filter((slide) =>
+    isInside(from, slide.filepath),
+  );
+  // The next save writes these slides again from the text in the editor.
+  const rewrite = (lostSlides: SlideType[]) =>
+    lostSlides.forEach((slide) =>
+      progress.steps.push({ type: 'write', path: slide.filepath }),
+    );
+  progress.changedFiles.push(from, to);
+
+  if (!(await statIfExists(fsInstance.fs, join('/', repo, from)))) {
+    if (slides.length > 0) {
+      rewrite(slides);
+      throw Error(
+        `"${from}" is missing, so it could not be renamed. Save again to write its slides from the editor, and check its other files`,
+      );
+    }
+    recordMove(run, move);
+    return;
+  }
+
+  try {
+    await fsInstance.mvFile(repo, from, to);
+  } catch (error) {
+    // Some file systems move by removing every file and writing it again, so an
+    // interrupted move can lose files.
+    rewrite(slides.filter((slide) => typeof slide.content === 'string'));
+    const isFolder = !slides.some((slide) => slide.filepath === from);
+    progress.pendingMove = move;
+    let hint = `It is not certain whether "${from}" was moved to "${to}"`;
+    try {
+      await settlePendingMove(run);
+      const isMoved = progress.steps.at(-1)?.type === 'move';
+      hint = isFolder
+        ? `The lesson is in "${isMoved ? to : from}" now. Check its images and other files there`
+        : '';
+    } catch (err) {
+      debugLogError(`${err}`);
+    }
+    const reason = error instanceof Error ? error.message : String(error);
+    throw Error([reason, hint].filter(Boolean).join('. '));
+  }
+
+  recordMove(run, move);
+}
+
 /**
  * Update paths based on whats in course file
- * @param au
- * @param repo
- * @param fsInstance
  */
-export async function updateAUPath(
-  au: CourseAU,
-  repo: string,
-  fsInstance: GitFS,
-  changedFiles: string[],
-): Promise<void> {
-  const baseFolder = dirname(au.dirPath);
-  const auSlug = slugifyPath(au.auName);
-
+export async function updateAUPath(au: CourseAU, run: SaveRun): Promise<void> {
+  const oldDirPath = au.dirPath;
   const newDirPath = await createUniquePath({
-    name: auSlug,
-    basePath: baseFolder,
-    repoPath: repo,
+    name: slugifyPath(au.auName),
+    basePath: dirname(oldDirPath),
+    repoPath: run.repo,
     isFile: false,
-    overWriteName: au.dirPath,
-    fsInstance,
+    overWriteName: oldDirPath,
+    takenPaths: pathsInUse(run.editor.courseData),
+    fsInstance: run.fsInstance,
   });
 
-  const oldDirPath = au.dirPath;
-
-  const isPathChanged = newDirPath !== oldDirPath;
-  if (isPathChanged) {
-    await fsInstance.mvFile(repo, oldDirPath, newDirPath);
-    changedFiles.push(oldDirPath);
-    changedFiles.push(newDirPath);
-
-    au.dirPath = newDirPath;
+  if (newDirPath !== oldDirPath) {
+    await moveAndRecord(run, { from: oldDirPath, to: newDirPath });
   }
 
   //update indivisual & team scenarios at the root
-  const response = await updateSlidePaths(
-    au,
-    repo,
-    isPathChanged,
-    fsInstance,
-    changedFiles,
-  );
+  const response = await updateSlidePaths(au, run);
 
   au.rangeosScenarioName = response.firstScenario?.name;
   au.rangeosScenarioUUID = response.firstScenario?.uuid;
@@ -459,10 +570,7 @@ export async function updateAUPath(
 
 export async function updateSlidePaths(
   au: CourseAU,
-  repo: string,
-  isAuPathChanged: boolean,
-  fsInstance: GitFS,
-  changedFiles: string[],
+  run: SaveRun,
 ): Promise<{
   firstScenario?: ScenarioContent;
   firstTeamScenario?: ScenarioContent;
@@ -474,32 +582,23 @@ export async function updateSlidePaths(
     const fileName = slugifyPath(slide.slideTitle);
     const expectedPath = join(au.dirPath, fileName + '.md');
 
-    const currentPath = isAuPathChanged
-      ? join(au.dirPath, basename(slide.filepath))
-      : slide.filepath;
+    const currentPath = slide.filepath;
 
-    const needsRename = slide.filepath !== expectedPath;
-
-    if (needsRename) {
+    if (currentPath !== expectedPath) {
       const uniquePath = await createUniquePath({
         name: fileName,
         basePath: au.dirPath,
-        repoPath: repo,
+        repoPath: run.repo,
         isFile: true,
         extension: '.md',
         overWriteName: currentPath,
-        fsInstance,
+        takenPaths: pathsInUse(run.editor.courseData),
+        fsInstance: run.fsInstance,
       });
 
-      const isDifferentFile = currentPath !== uniquePath;
-
-      if (isDifferentFile) {
-        await fsInstance.mvFile(repo, currentPath, uniquePath);
-        changedFiles.push(currentPath);
-        changedFiles.push(uniquePath);
+      if (currentPath !== uniquePath) {
+        await moveAndRecord(run, { from: currentPath, to: uniquePath });
       }
-
-      slide.filepath = uniquePath;
     }
 
     if (typeof slide.content === 'string') {
@@ -565,6 +664,7 @@ export const createLesson = async ({
     basePath: coursePath,
     repoPath,
     isFile: false,
+    takenPaths: pathsInUse(courseData),
     fsInstance,
   });
 
@@ -611,6 +711,10 @@ export const createLesson = async ({
 export interface ComputeCourseJsonOptions extends FsContextOptions {
   course: Course;
   courseOperationsSet: Record<string, Operation>;
+  /** Paths that earlier failed attempts changed, which are still to be staged. */
+  earlierChangedFiles?: string[];
+  /** A move by an earlier failed attempt, which may or may not have happened. */
+  pendingMove?: PendingMove;
 }
 
 /**
@@ -621,15 +725,20 @@ export interface ComputeCourseJsonOptions extends FsContextOptions {
  * @param repoName - The name of the directory where the repo exists.
  * @param course - The CourseData object which you wish to seed the file system from.
  *
+ * @throws {PartialSaveError} When a step fails. The error holds the state on disk, from
+ * which the next attempt has to continue.
  */
 export const computeCourseFromJsonFs = async ({
   r,
   fsInstance,
   course,
   courseOperationsSet,
+  earlierChangedFiles = [],
+  pendingMove,
 }: ComputeCourseJsonOptions): Promise<{
   changedFiles: string[];
   courseData: CourseData;
+  steps: SaveStep[];
 }> => {
   const editableCourseData = structuredClone(course.courseData);
 
@@ -645,43 +754,82 @@ export const computeCourseFromJsonFs = async ({
     join(course.basePath, RC5_FILENAME),
   );
 
-  if (!rc5Meta) throw Error('RC5 file is empty');
-  const flatSlides = flattenSlides(editableCourseData);
-  const changedFiles: string[] = [];
+  const metaPath = `${course.basePath}/${RC5_FILENAME}`;
 
-  const courseOperationsList = Object.entries(courseOperationsSet).map(
-    ([filepath, operation]) => ({
-      filepath,
-      operation,
-    }),
-  );
+  // An earlier attempt may have left this file half written. The editor holds the
+  // whole course, so in that case the file is written again.
+  if (!rc5Meta && !earlierChangedFiles.includes(metaPath)) {
+    throw Error('RC5 file is empty');
+  }
+  const progress: SaveProgress = {
+    steps: [],
+    changedFiles: [...earlierChangedFiles],
+    pendingMove,
+  };
+  const { changedFiles, steps } = progress;
+  const run: SaveRun = {
+    editor: {
+      courseData: editableCourseData,
+      courseOperations: { ...courseOperationsSet },
+    },
+    repo: repoPath,
+    fsInstance,
+    progress,
+  };
 
   // If there are no course operations, then we are not updating any files, only things such as ordering
   try {
-    for (const { filepath, operation } of courseOperationsList) {
+    // This has to be first. Every later step relies on the paths in the course.
+    await settlePendingMove(run);
+    await separateSharedFiles(run);
+    const flatSlides = flattenSlides(editableCourseData);
+
+    for (const [filepath, operation] of Object.entries(
+      run.editor.courseOperations,
+    )) {
       const absPath = `${repoPath}/${filepath}`;
 
       const slide = flatSlides.find((s) => s.filepath === filepath);
 
-      switch (operation) {
+      // A file that belongs to a slide is never deleted.
+      switch (slide ? Operation.Edit : operation) {
         case Operation.Delete:
+          // A folder that still holds a lesson or a slide is not deleted either.
+          if (
+            [...pathsInUse(editableCourseData)].some((path) =>
+              isInside(filepath, path),
+            )
+          ) {
+            debugLogError(`Kept ${filepath}, because the course uses it`);
+            break;
+          }
+
           try {
-            const stat = await fsInstance.fs.promises
-              .stat(absPath)
-              .catch(() => null);
+            const checkPath = () =>
+              statIfExists(fsInstance.fs, absPath).catch(() => {
+                throw Error(`Could not confirm the deletion of ${filepath}`);
+              });
+
+            const stat = await checkPath();
             if (!stat) {
               debugLogError(`Path not found for deletion: ${filepath}`);
-              continue;
+              steps.push({ type: 'delete', path: filepath });
+              break;
             }
 
+            changedFiles.push(filepath);
             if (stat.isDirectory()) {
               await fsInstance.deleteDir(r, filepath);
             } else {
               await fsInstance.deleteFile(r, filepath);
             }
-            changedFiles.push(filepath);
+
+            // The delete helpers only log their errors, so confirm the path is gone.
+            if (await checkPath()) throw Error(`Could not delete ${filepath}`);
+            steps.push({ type: 'delete', path: filepath });
           } catch (err) {
             debugLogError(`Failed to delete ${filepath}, ${err}`);
+            throw err;
           }
           break;
 
@@ -693,14 +841,18 @@ export const computeCourseFromJsonFs = async ({
           }
 
           try {
-            const content = slide.content?.toString() || '';
+            const content = slideText(slide);
 
-            await fsInstance.createFile(r, filepath, content);
+            // A write that fails can still have cut the file short.
             changedFiles.push(filepath);
+            await fsInstance.createFile(r, filepath, content);
+            steps.push({ type: 'write', path: filepath, content });
           } catch (err) {
             debugLogError(
               `Failed to handle ${operation} for ${filepath}, ${err}`,
             );
+            steps.push({ type: 'write', path: filepath });
+            throw err;
           }
           break;
 
@@ -708,7 +860,7 @@ export const computeCourseFromJsonFs = async ({
           debugLogError(`Unknown operation type for ${filepath}: ${operation}`);
       }
     }
-    await updatePaths(editableCourseData, repoPath, fsInstance, changedFiles);
+    await updatePaths(run);
 
     editableCourseData.rc5Version = RC5_VERSION;
 
@@ -726,23 +878,28 @@ export const computeCourseFromJsonFs = async ({
     editableCourseData.buildTime = new Date().toISOString();
 
     // update the file system
-    await fsInstance.updateFile(
+    changedFiles.push(metaPath);
+    // The file can be missing after a course rename that stopped halfway.
+    const write = rc5Meta ? fsInstance.updateFile : fsInstance.createFile;
+    await write(
       r,
-      `${course.basePath}/${RC5_FILENAME}`,
+      metaPath,
       YAML.stringify(stripSlideContent(editableCourseData)),
     );
-
-    changedFiles.push(`${course.basePath}/${RC5_FILENAME}`);
 
     return {
       changedFiles: [...new Set(changedFiles)],
       courseData: editableCourseData,
+      steps,
     };
   } catch (err) {
     debugLogError(
       `Could not compute from course object to directory structure, ${err}`,
     );
-    throw Error(String(err));
+    throw new PartialSaveError(String(err), {
+      ...progress,
+      changedFiles: [...new Set(changedFiles)],
+    });
   }
 };
 
@@ -868,6 +1025,7 @@ export interface RenameCourseInFsOptions extends FsContextOptions {
  * @param oldCoursePath - Current course directory path
  * @param newCourseTitle - New title for the course (will be slugified)
  * @returns Updated Course object with new paths
+ * @throws {CourseRenameError} When the rename stops after the folder may have moved.
  */
 export const renameCourseInFs = async ({
   r,
@@ -932,15 +1090,39 @@ export const renameCourseInFs = async ({
     }
   }
 
-  // Rename the course directory in the filesystem
-  await fsInstance.mvFile(repoPath, oldCoursePath, cleanedCourseName);
-
-  // Update the RC5.yaml with new paths and title
-  await fsInstance.updateFile(
-    r,
-    `${cleanedCourseName}/${RC5_FILENAME}`,
-    YAML.stringify(stripSlideContent(courseData)),
+  // Moving onto an existing folder could replace the files in it.
+  const isInUse = await statIfExists(
+    fsInstance.fs,
+    join('/', repoPath, cleanedCourseName),
   );
+  if (isInUse) throw new AuthorError(courseNameInUseMessage);
+
+  const move = { from: oldCoursePath, to: cleanedCourseName };
+  try {
+    // Rename the course directory in the filesystem
+    await fsInstance.mvFile(repoPath, oldCoursePath, cleanedCourseName);
+
+    // Update the RC5.yaml with new paths and title
+    await fsInstance.updateFile(
+      r,
+      `${cleanedCourseName}/${RC5_FILENAME}`,
+      YAML.stringify(stripSlideContent(courseData)),
+    );
+  } catch (error) {
+    debugLogError(`Could not rename ${oldCoursePath}, ${error}`);
+    const progress: SaveProgress = {
+      steps: [],
+      changedFiles: [],
+      pendingMove: { ...move, isCourseFolder: true },
+    };
+    await settlePendingMove({
+      editor: { courseData, courseOperations: {} },
+      repo: repoPath,
+      fsInstance,
+      progress,
+    }).catch((err) => debugLogError(`${err}`));
+    throw new CourseRenameError(move, !progress.pendingMove);
+  }
 
   return {
     basePath: cleanedCourseName,

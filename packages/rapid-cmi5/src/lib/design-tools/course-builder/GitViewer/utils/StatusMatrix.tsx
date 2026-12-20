@@ -92,7 +92,8 @@ export const getFileStatus = (
   if (HEAD === 1 && WORKDIR === 2 && STAGE === 1) return 'modified'; // Modified, unstaged
   if (HEAD === 1 && WORKDIR === 2 && STAGE === 2) return 'staged'; // Modified, staged
   if (HEAD === 1 && WORKDIR === 2 && STAGE === 3) return 'staged_with_changes'; // Modified, staged, with unstaged changes
-  if (HEAD === 1 && WORKDIR === 0 && STAGE === 1) return 'deleted_unstaged'; // Deleted, unstaged
+  if (HEAD === 1 && WORKDIR === 0 && (STAGE === 1 || STAGE === 3))
+    return 'deleted_unstaged';
   if (HEAD === 1 && WORKDIR === 0 && STAGE === 0) return 'deleted_staged'; // Deleted, staged
   if (HEAD === 0 && WORKDIR === 0 && STAGE === 3) return 'added_then_deleted';
   if (HEAD === 1 && WORKDIR === 2 && STAGE === 0)

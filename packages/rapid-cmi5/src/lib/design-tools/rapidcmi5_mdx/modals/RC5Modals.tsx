@@ -27,8 +27,12 @@ export default function RC5Modals() {
   const modalObj = useSelector(modal);
   const dispatch = useDispatch();
   const { deleteLesson, sendMessage } = useContext(RC5Context);
-  const { currentGitConfig, handleDeleteCourse, handleDeleteCurrentRepo } =
-    useContext(GitContext);
+  const {
+    currentGitConfig,
+    deletingCourse,
+    handleDeleteCourse,
+    handleDeleteCurrentRepo,
+  } = useContext(GitContext);
   const { userAuth: currentAuth } = useRapidCmi5Opts();
 
   const { currentBranch }: RepoState = useSelector(
@@ -152,7 +156,7 @@ export default function RC5Modals() {
           if (meta?.lessonIndex !== undefined) deleteLesson(meta.lessonIndex);
           break;
         case deleteCourseModalId:
-          if (meta?.coursePath) handleDeleteCourse(meta.coursePath);
+          if (meta?.coursePath) await handleDeleteCourse(meta.coursePath);
           break;
         case deleteRepoModalId:
           await handleDeleteCurrentRepo();
@@ -184,7 +188,7 @@ export default function RC5Modals() {
   };
 
   const defaultSaveData = useMemo(() => {
-    const theDefaultData : SuperSaveFormType = {
+    const theDefaultData: SuperSaveFormType = {
       commit: {
         ...defaultCommitData,
         authorEmail: currentGitConfig?.authorEmail?.toLowerCase(),
@@ -219,6 +223,37 @@ export default function RC5Modals() {
   return (
     // eslint-disable-next-line react/jsx-no-useless-fragment
     <>
+      {/* delete course, which covers the editor until the deletion has settled */}
+      {(deletingCourse || modalObj.type === deleteCourseModalId) && (
+        <ModalDialog
+          testId={deleteCourseModalId}
+          buttons={['Cancel', 'Delete']}
+          dialogProps={{ open: true }}
+          disableButtons={!!deletingCourse}
+          message={
+            deletingCourse ? (
+              <>
+                The course <strong>{deletingCourse}</strong> is being deleted.
+                You can go on when this has finished.
+              </>
+            ) : (
+              confirmMessage(modalObj?.name || '', modalObj.meta?.message || '')
+            )
+          }
+          specialCancelLayout="2%"
+          title={
+            deletingCourse ? 'Delete Course' : modalObj.meta?.title || 'Warning'
+          }
+          handleAction={async (whichButton) => {
+            await handleDeleteActions(
+              deleteCourseModalId,
+              whichButton,
+              modalObj.meta,
+            );
+          }}
+          maxWidth="xs"
+        />
+      )}
       {modalObj.type !== '' && (
         <>
           <SelectGitDialogs />
@@ -241,28 +276,6 @@ export default function RC5Modals() {
             modalObj={modalObj}
             handleCloseModal={handleCloseModal}
             handleModalAction={handleModalResponse}
-          />
-          {/* delete course */}
-          <ModalDialog
-            testId={deleteCourseModalId}
-            buttons={['Cancel', 'Delete']}
-            dialogProps={{
-              open: modalObj.type === deleteCourseModalId,
-            }}
-            message={confirmMessage(
-              modalObj?.name || '',
-              modalObj.meta?.message || '',
-            )}
-            specialCancelLayout="2%"
-            title={modalObj.meta?.title || 'Warning'}
-            handleAction={async (whichButton) => {
-              await handleDeleteActions(
-                deleteCourseModalId,
-                whichButton,
-                modalObj.meta,
-              );
-            }}
-            maxWidth="xs"
           />
           {/* delete lesson */}
           <ModalDialog

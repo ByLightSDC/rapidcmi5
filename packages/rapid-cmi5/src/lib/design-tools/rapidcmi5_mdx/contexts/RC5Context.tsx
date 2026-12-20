@@ -12,6 +12,9 @@ import { Message, MessageType } from '../../course-builder/CourseBuilderTypes';
 import { useDispatch, useSelector } from 'react-redux';
 
 import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
+import { courseNotReadMessage } from '../../course-builder/GitViewer/session/constants';
+import { AuthorError } from '../../course-builder/GitViewer/utils/authorError';
+import { assertNoCourseDeletion } from '../../course-builder/GitViewer/utils/exclusiveSave';
 
 import {
   createCourseModalId,
@@ -51,7 +54,6 @@ import {
   updateCourseData,
   updateCourseAuData,
   updateCourseSlideData,
-  resetCourseOperations,
   saveSlideContent,
   setIsLessonMounted,
   changeViewMode,
@@ -67,7 +69,7 @@ interface IRC5Context {
   lessonSlides: SlideType[];
   addEditor: (ref: RefObject<MDXEditorMethods>) => void;
   removeEditor: () => void;
-  changeCourseName: (newName: string) => void;
+  changeCourseName: (newName: string) => Promise<void>;
   changeLessonMoveOn: (
     moveOn: MoveOnCriteriaEnum,
     element: ILessonNode,
@@ -77,7 +79,7 @@ interface IRC5Context {
   changeSlideName: (newName: string, element: ILessonNode) => void;
   changeCourseTheme: (theme: Rc5Theme) => void;
   deleteLesson: (lessonIndex: number) => void;
-  discardLessonChanges: () => void;
+  discardLessonChanges: () => Promise<void>;
   saveCourseFile: () => Promise<string[]>;
   saveSlide: () => void;
   saveMarkdownToCurrentSlide: (markdown: string) => boolean;
@@ -99,7 +101,7 @@ export const RC5Context = createContext<IRC5Context>({
   removeEditor: () => {
     // The default context does nothing until a provider supplies this.
   },
-  changeCourseName: (newName: string) => {
+  changeCourseName: async (newName: string) => {
     // The default context does nothing until a provider supplies this.
   },
   changeLessonMoveOn: (moveOn: MoveOnCriteriaEnum, element: ILessonNode) => {
@@ -117,7 +119,7 @@ export const RC5Context = createContext<IRC5Context>({
   deleteLesson: (lessonIndex: number) => {
     // The default context does nothing until a provider supplies this.
   },
-  discardLessonChanges: () => {
+  discardLessonChanges: async () => {
     // The default context does nothing until a provider supplies this.
   },
   saveCourseFile: async () => [],
@@ -286,19 +288,12 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     dispatch(updateDirtyDisplay({ reason: 'delete lesson' }));
   };
 
-  const onChangeCourseName = (newName: string) => {
+  const onChangeCourseName = async (newName: string) => {
     if (!newName) {
       return;
     }
 
-    const newCourseData: CourseData = {
-      ...courseData,
-    };
-
-    dispatch(updateCourseData(newCourseData));
-
-    dispatch(updateDirtyDisplay({ reason: 'change course name' }));
-    handleRenameCourse(newName, newCourseData);
+    await handleRenameCourse(newName);
   };
 
   const onChangeLessonMoveOn = (
@@ -324,9 +319,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
         lessonIndex,
       }),
     );
-    dispatch(
-      updateDirtyDisplay({ reason: 'change lesson move on criteria' }),
-    );
+    dispatch(updateDirtyDisplay({ reason: 'change lesson move on criteria' }));
   };
 
   const onChangeCourseTheme = (theme: Rc5Theme) => {
@@ -382,9 +375,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
         element.slide
       ]
     ) {
-      debugLogError(
-        'Course data or slide not available for slide name change',
-      );
+      debugLogError('Course data or slide not available for slide name change');
       return;
     }
 
@@ -407,7 +398,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   };
 
   const onDiscardLessonChanges = async () => {
-    dispatch(resetCourseOperations());
+    // Opening the saved course also drops the pending operations.
     await handleLoadCourse(currentCourseName);
   };
 
@@ -458,6 +449,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   };
 
   const saveMarkdownToCurrentSlide = (markdown: string) => {
+    assertNoCourseDeletion();
     const validationResult = validateYamlFrontmatter(markdown);
 
     if (!validationResult.isValid) {
@@ -510,9 +502,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       newCourseData.courseId = `${courseData.courseId ?? ''}/${crypto.randomUUID()}`;
     }
 
-    const changedFiles = await syncCurrentCourseWithGit(newCourseData);
-    dispatch(updateDirtyDisplay({ counter: 0 }));
-    return changedFiles;
+    return await syncCurrentCourseWithGit(newCourseData);
   };
 
   //#region Message Bus
@@ -528,7 +518,25 @@ export const RC5ContextProvider = (props: tProviderProps) => {
         break;
       case MessageType.changeCourse:
         if (message.meta?.coursePath) {
-          await handleLoadCourse(message.meta.coursePath);
+          try {
+            await handleLoadCourse(message.meta.coursePath);
+          } catch (error) {
+            console.error('Failed to open course', error);
+            dispatch(
+              setModal({
+                type: warningModalId,
+                id: null,
+                name: null,
+                meta: {
+                  title: 'Error Opening Course',
+                  message:
+                    error instanceof AuthorError
+                      ? error.message
+                      : courseNotReadMessage,
+                },
+              }),
+            );
+          }
         }
         break;
       case MessageType.createCourse:

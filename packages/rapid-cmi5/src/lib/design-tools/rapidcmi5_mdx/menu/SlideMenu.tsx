@@ -1,8 +1,4 @@
-import {
-  Stack,
-  Typography,
-  useTheme,
-} from '@mui/material';
+import { Stack, Typography, useTheme } from '@mui/material';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
@@ -23,6 +19,8 @@ import { defaultSlideContent } from '@rapid-cmi5/cmi5-build-common';
 import { RC5Context } from '../contexts/RC5Context';
 import { useContext } from 'react';
 import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
+import { addSlideFailMessage } from '../../course-builder/GitViewer/session/constants';
+import { useToaster } from '@rapid-cmi5/ui';
 
 /**
  * Icons
@@ -47,6 +45,7 @@ export const SlideMenu = () => {
   const { currentRepo, handleGetUniqueFilePath } = useContext(GitContext);
   const { saveSlide, lessonSlides } = useContext(RC5Context);
   const repoAccessObject = useSelector(currentRepoAccessObjectSel);
+  const displayToaster = useToaster();
 
   const onAddSlide = async () => {
     if (!currentRepo) return;
@@ -64,11 +63,18 @@ export const SlideMenu = () => {
       throw new Error('Repo access object is required');
     }
 
-    const filepath = await handleGetUniqueFilePath(
-      repoAccessObject,
-      slugifyPath(slideTitle),
-      currentAuDir,
-    );
+    let filepath: string;
+    try {
+      filepath = await handleGetUniqueFilePath(
+        repoAccessObject,
+        slugifyPath(slideTitle),
+        currentAuDir,
+      );
+    } catch (error) {
+      console.error('Failed to find a file name', error);
+      displayToaster({ message: addSlideFailMessage, severity: 'error' });
+      return;
+    }
 
     dispatch(
       addASlide({
