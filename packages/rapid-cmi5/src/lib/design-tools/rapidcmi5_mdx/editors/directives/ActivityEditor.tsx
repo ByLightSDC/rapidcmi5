@@ -1,8 +1,4 @@
-import React, {
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   DirectiveEditorProps,
   useCellValue,
@@ -11,6 +7,7 @@ import {
 } from '@mdxeditor/editor';
 
 import {
+  Alert,
   Box,
   IconButton,
   Stack,
@@ -26,6 +23,7 @@ import { QuizForm } from '../../../../features/quiz/components/QuizForm';
 import { useAuContext } from '../../data-hooks/useAuContext';
 import DeleteIconButton from '../components/DeleteIconButton';
 import { useDispatch } from 'react-redux';
+import { $getNodeByKey } from 'lexical';
 import PaletteIcon from '@mui/icons-material/Palette';
 
 import { DownloadFilesForm } from './DownloadFilesForm';
@@ -34,6 +32,7 @@ import {
   ActivityJsonNode,
   ActivityContent,
   DirectiveToActivityMapping,
+  ScenarioContent,
   ContentWidthEnum,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
@@ -66,6 +65,40 @@ import {
 } from '../../../../features/scenarios/components/forms/scenarioDeploymentType';
 
 /**
+ * Returns the JSON text of an activity. Older versions saved it as a paragraph
+ * instead of a code block.
+ */
+const getActivityText = (
+  children: ActivityDirectiveNode['children'] | undefined,
+): string | undefined => {
+  const childNode = children?.[0];
+  if (childNode?.type === 'code') {
+    return (childNode as ActivityJsonNode).value;
+  }
+  if (childNode?.type === 'paragraph') {
+    const textNode = childNode.children[0];
+    return textNode?.type === 'text' ? textNode.value : undefined;
+  }
+  return undefined;
+};
+
+/** Returns the activity content, or undefined when it cannot be read. */
+const parseActivityText = (
+  text: string | undefined,
+): ActivityContent | undefined => {
+  if (text === undefined) return undefined;
+  try {
+    const json: unknown = JSON.parse(text);
+    return json && typeof json === 'object' && !Array.isArray(json)
+      ? (json as ActivityContent)
+      : undefined;
+  } catch {
+    debugLogError('Could not parse activity JSON');
+    return undefined;
+  }
+};
+
+/**
  * MDX Editor for Activities
  * @param param0 <ActivityDirectiveNode>
  * @returns
@@ -78,7 +111,7 @@ export const ActivityEditor: React.FC<
   const dispatch = useDispatch();
   const removeNode = useLexicalNodeRemove();
   const [rc5id, setRC5Id] = useState<string>();
-  const [fromJson, setFromJson] = useState<DirectiveToActivityMapping>();
+  const [fromJson, setFromJson] = useState<ActivityContent>();
   const updateMdastNode = useMdastNodeUpdater();
   const isEditable = parentEditor.isEditable();
   const isPlayback = useCellValue(editorInPlayback$);
@@ -86,9 +119,31 @@ export const ActivityEditor: React.FC<
   // so memoized callbacks read the current name from here
   const directiveNameRef = useRef(name);
   directiveNameRef.current = name;
+
+  // The last saved content. It keeps its identity while the text is unchanged,
+  // so that other updates of the node do not restart a preview.
+  const savedText = getActivityText(mdastNode?.children);
+  const savedJson = useMemo(() => parseActivityText(savedText), [savedText]);
+  const unreadable = savedText !== undefined && savedJson === undefined;
+
+  // The form resets when its default data changes, so fromJson stays the same
+  // while the author edits and is replaced once when the preview closes.
+  const [wasPlayback, setWasPlayback] = useState(isPlayback);
+  if (wasPlayback !== isPlayback) {
+    setWasPlayback(isPlayback);
+    if (!isPlayback) {
+      setFromJson(savedJson);
+    }
+  }
+  const activityJson = isPlayback ? savedJson : fromJson;
+  // The directive name says which kind of content the JSON holds.
+  const activity = activityJson
+    ? ({ name, content: activityJson } as DirectiveToActivityMapping)
+    : undefined;
   const scenario =
-    fromJson?.name === scenarioDirectiveName || fromJson?.name === teamDirectiveName
-      ? fromJson.content
+    activity?.name === scenarioDirectiveName ||
+    activity?.name === teamDirectiveName
+      ? activity.content
       : undefined;
 
   const auProps = useAuContext();
@@ -152,15 +207,31 @@ export const ActivityEditor: React.FC<
   };
 
   /**
+   * A form can save late, after its block was removed. The scenario would then
+   * be restored on the lesson although no block refers to it. This read also
+   * applies a removal that is still queued.
+   */
+  const isBlockPresent = () =>
+    parentEditor.read(
+      () => $getNodeByKey(lexicalNode.getKey())?.isAttached() ?? false,
+    );
+
+  /**
    * Save callback for all activities
    * @param {ActivityKind} activity
    * @param {*} data Form Data
    */
   const onSave = (activity: RC5ActivityTypeEnum, data: ActivityContent) => {
+    if (!isBlockPresent()) {
+      debugLog('Skipped saving an activity that was removed');
+      return;
+    }
+
     //update scenario in redux & course data if im a scenario activity
-    const scenarioRef = 'uuid' in data && data.uuid
-      ? { uuid: data.uuid, name: data.name }
-      : undefined;
+    // A new block has no uuid until a scenario is chosen, but the lesson still
+    // has to know about it, so that a second one cannot be inserted.
+    const { uuid, name: scenarioName } = data as ScenarioContent;
+    const scenarioRef = { uuid, name: scenarioName };
     const previousName = directiveNameRef.current;
     let directiveName: ActivityDirectiveNode['name'] | undefined;
     if (activity === RC5ActivityTypeEnum.scenario) {
@@ -177,8 +248,10 @@ export const ActivityEditor: React.FC<
         dispatch(updateScenario({ scenario: undefined }));
       }
     }
-    if (directiveName) {
+    if (directiveName && directiveName !== previousName) {
       directiveNameRef.current = directiveName;
+      // The form reloads when the name changes, so it needs the content just saved.
+      setFromJson(data);
     }
     saveFormDataToLexical(data, directiveName);
   };
@@ -201,17 +274,17 @@ export const ActivityEditor: React.FC<
     });
   };
 
+  const onDelete = useCallback(() => {
+    if (directiveNameRef.current === scenarioDirectiveName) {
+      dispatch(updateScenario({ scenario: undefined }));
+    } else if (directiveNameRef.current === teamDirectiveName) {
+      dispatch(updateTeamScenario({ scenario: undefined }));
+    }
+    removeNode();
+  }, [dispatch, removeNode]);
+
   /** Shared context menu */
   const contextMenu = useMemo(() => {
-    const onDelete = () => {
-      if (directiveNameRef.current === scenarioDirectiveName) {
-        dispatch(updateScenario({ scenario: undefined }));
-      } else if (directiveNameRef.current === teamDirectiveName) {
-        dispatch(updateTeamScenario({ scenario: undefined }));
-      }
-      removeNode();
-    };
-
     /* Gutter buttons — absolutely positioned to the right of the decorator */
     if (!isPlayback) {
       return (
@@ -246,49 +319,37 @@ export const ActivityEditor: React.FC<
     isPlayback,
     lexicalNode,
     muiTheme.palette.mode,
-    dispatch,
-    removeNode,
+    onDelete,
     parentEditor,
     setBlockAppearanceOpen,
   ]);
 
   /** Get Default Form Data from MDAST Node */
   React.useEffect(() => {
-    if (!fromJson) {
-      if (mdastNode?.children?.length > 0) {
-        try {
-          let jsonNode;
-          const childNode = mdastNode.children[0];
-          if (childNode.type === 'code') {
-            jsonNode = childNode as ActivityJsonNode;
-          }
-          // We need to support the old style not in code blocks
-          else if (childNode.type === 'paragraph') {
-            const textNode = childNode.children[0];
-            if (textNode.type !== 'text') return;
-            jsonNode = textNode as ActivityJsonNode;
-          }
-
-          if (!jsonNode) return;
-
-          const json: ActivityContent = JSON.parse(jsonNode.value);
-          if (!json || typeof json !== 'object' || Array.isArray(json)) return;
-          // stash local rc5 id, pull from json OR generate
-          if (Object.prototype.hasOwnProperty.call(json, 'rc5id')) {
-            setRC5Id(json['rc5id']);
-          } else {
-            setRC5Id(generateId());
-          }
-          setFromJson({ name, content: json } as DirectiveToActivityMapping);
-        } catch (e) {
-          //TODO validation here like we do in source view
-          console.log(e);
-        }
-      } else {
-        debugLogError('Missing activity children');
-      }
+    if (fromJson || unreadable) return;
+    if (!savedJson) {
+      debugLogError('Missing activity content');
+      return;
     }
-  }, [fromJson, generateId, mdastNode?.children, name]);
+    // stash local rc5 id, pull from json OR generate
+    if (Object.prototype.hasOwnProperty.call(savedJson, 'rc5id')) {
+      setRC5Id(savedJson['rc5id']);
+    } else {
+      setRC5Id(generateId());
+    }
+    setFromJson(savedJson);
+  }, [fromJson, generateId, savedJson, unreadable]);
+
+  if (unreadable) {
+    return (
+      <Alert
+        severity="error"
+        action={!isPlayback && <DeleteIconButton onDelete={onDelete} />}
+      >
+        This activity could not be read. Use Edit Markdown to repair it.
+      </Alert>
+    );
+  }
 
   return (
     <>
@@ -329,12 +390,12 @@ export const ActivityEditor: React.FC<
               )}
             </>
           )}
-          {fromJson?.name === 'quiz' && (
+          {activity?.name === 'quiz' && (
             <>
               {isPlayback && (
                 <AuQuiz
                   auProps={auProps}
-                  content={fromJson.content}
+                  content={activity.content}
                   innerSx={innerActivitySx}
                   outerSx={outerSx}
                   outerStyle={outerStyle}
@@ -345,7 +406,7 @@ export const ActivityEditor: React.FC<
                   activityType={RC5ActivityTypeEnum.quiz}
                   contextMenu={contextMenu}
                   crudType={isEditable ? FormCrudType.edit : FormCrudType.view}
-                  defaultFormData={fromJson.content}
+                  defaultFormData={activity.content}
                   innerSx={innerActivitySx}
                   outerSx={outerSx}
                   outerStyle={outerStyle}
@@ -354,10 +415,11 @@ export const ActivityEditor: React.FC<
               )}
             </>
           )}
-          {fromJson?.name === 'ctf' && (
+          {activity?.name === 'ctf' && (
             <>
               {isPlayback &&
-                (fromJson.content.questions.length === 0 ? (
+                (!Array.isArray(activity.content.questions) ||
+                activity.content.questions.length === 0 ? (
                   <Stack
                     direction="column"
                     sx={{ ...outerStyle }}
@@ -371,7 +433,7 @@ export const ActivityEditor: React.FC<
                 ) : (
                   <AuCTF
                     auProps={auProps}
-                    content={fromJson.content}
+                    content={activity.content}
                     innerSx={innerActivitySx}
                     outerSx={outerSx}
                     outerStyle={outerStyle}
@@ -382,7 +444,7 @@ export const ActivityEditor: React.FC<
                   activityType={RC5ActivityTypeEnum.ctf}
                   contextMenu={contextMenu}
                   crudType={isEditable ? FormCrudType.edit : FormCrudType.view}
-                  defaultFormData={fromJson.content}
+                  defaultFormData={activity.content}
                   innerSx={innerActivitySx}
                   outerSx={outerSx}
                   outerStyle={outerStyle}
@@ -391,12 +453,12 @@ export const ActivityEditor: React.FC<
               )}
             </>
           )}
-          {fromJson?.name === 'codeRunner' && (
+          {activity?.name === 'codeRunner' && (
             <>
               {isPlayback && (
                 <CodeRunner
                   auProps={auProps}
-                  content={fromJson.content}
+                  content={activity.content}
                   innerSx={innerActivitySx}
                   outerSx={outerSx}
                   outerStyle={outerStyle}
@@ -406,7 +468,7 @@ export const ActivityEditor: React.FC<
                 <CodeRunnerForm
                   contextMenu={contextMenu}
                   crudType={isEditable ? FormCrudType.edit : FormCrudType.view}
-                  defaultFormData={fromJson.content}
+                  defaultFormData={activity.content}
                   innerSx={innerActivitySx}
                   outerSx={outerSx}
                   outerStyle={outerStyle}
@@ -416,7 +478,7 @@ export const ActivityEditor: React.FC<
             </>
           )}
         </ActivityThemeWrapper>
-        {fromJson?.name === 'download' && (
+        {activity?.name === 'download' && (
           <DownloadFilesForm
             contextMenu={contextMenu}
             crudType={
@@ -424,7 +486,7 @@ export const ActivityEditor: React.FC<
                 ? FormCrudType.edit
                 : FormCrudType.preview
             }
-            defaultFormData={fromJson.content}
+            defaultFormData={activity.content}
             testId={rc5id}
             onSave={onSave}
             innerSx={innerActivitySx}

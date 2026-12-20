@@ -407,7 +407,7 @@ export const courseBuilderSlice = createSlice({
                     ? {
                         ...au,
                         rangeosScenarioName: state.scenario?.name,
-                        rangeosScenarioUUID: state.scenario?.uuid,
+                        rangeosScenarioUUID: state.scenario?.uuid || undefined,
                       }
                     : au,
                 ),
