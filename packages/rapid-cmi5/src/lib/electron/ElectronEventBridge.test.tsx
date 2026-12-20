@@ -72,7 +72,7 @@ it.each([
   expect(log).toHaveBeenCalledWith(expect.any(String), error);
 });
 
-it.each(['course:saveCourse', 'slide:updateCurrent'])(
+it.each(['course:saveCourse', 'course:createCourse', 'slide:updateCurrent'])(
   'tells a desktop client why %s was refused',
   async (channel) => {
     const send = jest.fn();

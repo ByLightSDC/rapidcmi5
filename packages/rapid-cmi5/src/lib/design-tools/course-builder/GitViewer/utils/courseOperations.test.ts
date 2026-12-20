@@ -2,11 +2,18 @@ import { vol } from 'memfs';
 import { createFsFromVolume } from 'memfs';
 import { GitOperations } from './gitOperations';
 import { CourseData, Operation } from '@rapid-cmi5/cmi5-build-common';
+import JSZip from 'jszip';
+import YAML from 'yaml';
+import { COMPILED_COURSE_PREFIX } from './courseImport';
+import { runExclusiveSave } from './exclusiveSave';
 import {
   computeCourseFromJsonFs,
   createCourseInFs,
   createLesson,
+  createNewCourseFS,
+  findAllCourses,
   getCourseDataInFs,
+  renameCourseInFs,
   slugifyPath,
 } from './useCourseOperationsUtils';
 
@@ -457,6 +464,388 @@ describe('Course Operations', () => {
       await expect(
         ctx.instance.updateFile(ctx.r, 'missing.md', 'content'),
       ).rejects.toThrow();
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // Failed Creation Tests
+  // --------------------------------------------------------------------------
+
+  describe('Failed Creations', () => {
+    const rc5Entry = `${COMPILED_COURSE_PREFIX}/original/RC5.yaml`;
+    const slideEntry = `${COMPILED_COURSE_PREFIX}/original/intro/slide-1.md`;
+
+    const makeCourse = (courseTitle: string): CourseData => ({
+      courseTitle,
+      courseId: 'https://test',
+      courseDescription: 'test',
+      rc5Version: '0.0.1',
+      blocks: [
+        {
+          blockName: 'original',
+          blockDescription: '',
+          aus: [
+            {
+              auName: 'Intro',
+              dirPath: 'original/intro',
+              slides: ['Slide 1', 'Slide 2'].map((slideTitle) => ({
+                slideTitle,
+                filepath: `original/intro/${slugifyPath(slideTitle)}.md`,
+                content: slideTitle,
+              })),
+            },
+          ],
+        },
+      ],
+    });
+
+    const importFile = (
+      courseTitle: string,
+      arrayBuffer: () => Promise<ArrayBuffer>,
+    ) =>
+      createCourseInFs({
+        availableCourses: [],
+        courseTitle,
+        // The File of the test environment cannot be read as an array buffer.
+        zipFile: { arrayBuffer } as File,
+        fsInstance: ctx.instance,
+        r: ctx.r,
+        courseAu: '',
+        courseId: 'https://test',
+        courseDescription: 'test',
+      });
+
+    const importZip = async (
+      courseTitle: string,
+      entries = [rc5Entry, slideEntry],
+    ) => {
+      const zip = new JSZip();
+      for (const entry of entries) {
+        const isCourseFile = entry.endsWith('RC5.yaml');
+        zip.file(
+          entry,
+          isCourseFile ? YAML.stringify(makeCourse('Original')) : '# Slide',
+        );
+      }
+      const content = await zip.generateAsync({ type: 'arraybuffer' });
+      return importFile(courseTitle, async () => content);
+    };
+
+    const createFromDesktop = (courseTitle: string) =>
+      createNewCourseFS({
+        course: makeCourse(courseTitle),
+        fsInstance: ctx.instance,
+        r: ctx.r,
+      });
+
+    /** Makes the write of one file fail, and lets the author try again later. */
+    const failToWrite = (filePath: string) => {
+      const { createFile } = ctx.instance;
+      const spy = jest
+        .spyOn(ctx.instance, 'createFile')
+        .mockImplementation(async (r, path, content) => {
+          if (path === filePath) throw new Error('Quota exceeded');
+          return createFile(r, path, content);
+        });
+      return () => spy.mockRestore();
+    };
+
+    const listRepo = () =>
+      (memfs.readdirSync('/inBrowser/repo') as string[]).filter(
+        (name) => !name.includes('git'),
+      );
+
+    beforeEach(() => {
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      // The encoder of the test environment returns an array of another realm,
+      // which the file system in memory would write as a list of numbers.
+      const { encode } = TextEncoder.prototype;
+      jest.spyOn(TextEncoder.prototype, 'encode').mockImplementation(function (
+        this: TextEncoder,
+        text,
+      ) {
+        return Uint8Array.from(encode.call(this, text));
+      });
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('should keep a course that was imported completely', async () => {
+      const course = await importZip('test');
+
+      expect(course.courseData?.courseTitle).toBe('test');
+      expect(memfs.readdirSync('/inBrowser/repo/test')).toEqual([
+        'RC5.yaml',
+        'intro',
+      ]);
+    });
+
+    it('should leave no folder when the first slide cannot be written', async () => {
+      const allowWrites = failToWrite('test/test/slide-1.md');
+
+      await expect(createTestCourse(ctx)).rejects.toThrow('Quota exceeded');
+      expect(listRepo()).toEqual([]);
+
+      allowWrites();
+      const course = await createTestCourse(ctx);
+      expect(course.courseData?.blocks[0].aus[0].dirPath).toBe('test/test');
+    });
+
+    it.each(['test', 'My Course'])(
+      'should leave no folder when an entry of the zip cannot be written (%s)',
+      async (courseTitle) => {
+        failToWrite(`${courseTitle}/intro/slide-1.md`);
+
+        await expect(importZip(courseTitle)).rejects.toThrow(
+          'Could not complete the course import process',
+        );
+        expect(listRepo()).toEqual([]);
+      },
+    );
+
+    it.each(['test', 'My Course'])(
+      'should leave no folder when the zip gives no readable course (%s)',
+      async (courseTitle) => {
+        await expect(
+          importZip(courseTitle, ['original/RC5.yaml', slideEntry]),
+        ).rejects.toThrow('Course Data Could Not Be Created');
+        expect(listRepo()).toEqual([]);
+      },
+    );
+
+    it('should keep a complete course in a folder that is named after the title', async () => {
+      await expect(importZip('My Course')).rejects.toThrow(
+        'Course Data Could Not Be Created',
+      );
+      expect(
+        await findAllCourses({ r: ctx.r, fsInstance: ctx.instance }),
+      ).toEqual([{ basePath: 'My Course' }]);
+    });
+
+    it('should leave no folder when a slide of a desktop client cannot be written', async () => {
+      const allowWrites = failToWrite('test/intro/slide-2.md');
+
+      await expect(createFromDesktop('test')).rejects.toThrow('Quota exceeded');
+      expect(listRepo()).toEqual([]);
+
+      allowWrites();
+      await createFromDesktop('test');
+      expect(memfs.readdirSync('/inBrowser/repo/test')).toEqual([
+        'RC5.yaml',
+        'intro',
+      ]);
+    });
+
+    it.each([
+      ['a new course', 'test/test/slide-1.md', () => createTestCourse(ctx)],
+      ['a zip', 'test/intro/slide-1.md', () => importZip('test')],
+      [
+        'a desktop client',
+        'test/intro/slide-2.md',
+        () => createFromDesktop('test'),
+      ],
+    ])(
+      'should keep a folder that was there before (%s)',
+      async (_source, filePath, create) => {
+        await ctx.instance.createFile(ctx.r, 'test/notes.txt', 'My notes');
+        failToWrite(filePath);
+
+        await expect(create()).rejects.toThrow();
+
+        expect(
+          memfs.readFileSync('/inBrowser/repo/test/notes.txt', 'utf8'),
+        ).toBe('My notes');
+      },
+    );
+
+    it('should keep the folder when it is unknown whether it was there before', async () => {
+      await ctx.instance.createFile(ctx.r, 'test/notes.txt', 'My notes');
+      failToWrite('test/test/slide-1.md');
+      jest
+        .spyOn(memfs.promises, 'stat')
+        .mockRejectedValueOnce(
+          Object.assign(new Error('Denied'), { code: 'EACCES' }),
+        );
+
+      await expect(createTestCourse(ctx)).rejects.toThrow('Quota exceeded');
+
+      expect(listRepo()).toEqual(['test']);
+    });
+
+    it('should report the first error when the folder cannot be removed', async () => {
+      failToWrite('test/test/slide-1.md');
+      jest
+        .spyOn(memfs.promises, 'unlink')
+        .mockRejectedValue(new Error('Permission denied'));
+
+      await expect(createTestCourse(ctx)).rejects.toThrow('Quota exceeded');
+
+      // A course that is still listed can be opened.
+      const options = { r: ctx.r, fsInstance: ctx.instance };
+      for (const { basePath } of await findAllCourses(options)) {
+        expect(
+          await getCourseDataInFs({ ...options, coursePath: basePath }),
+        ).not.toBeNull();
+      }
+    });
+
+    describe('while something else happens', () => {
+      const exists = (path: string) =>
+        memfs.existsSync(`/inBrowser/repo/${path}`);
+
+      /** Waits for work to end, and returns its error or null. */
+      const errorOf = (work: Promise<unknown>) =>
+        work.then(
+          () => null,
+          (error: Error) => error,
+        );
+
+      /** Holds back work at one place until the test lets it go on. */
+      const createPause = () => {
+        let resume = () => undefined as void;
+        let arrive = () => undefined as void;
+        const resumed = new Promise<void>((resolve) => (resume = resolve));
+        const reached = new Promise<void>((resolve) => (arrive = resolve));
+        const wait = () => {
+          arrive();
+          return resumed;
+        };
+        return { wait, reached, resume };
+      };
+
+      /** Starts a desktop creation that stops before its first folder and fails later. */
+      const startFailingDesktopCreation = async () => {
+        failToWrite('test/intro/slide-2.md');
+        const pause = createPause();
+        const { createDir } = ctx.instance;
+        jest
+          .spyOn(ctx.instance, 'createDir')
+          .mockImplementationOnce(async (...args) => {
+            await pause.wait();
+            return createDir(...args);
+          });
+        const error = errorOf(createFromDesktop('test'));
+        await pause.reached;
+        return { error, resume: pause.resume };
+      };
+
+      /** Starts an import of a file that cannot be read in the end. */
+      const startFailingZipRead = async (courseTitle = 'test') => {
+        const pause = createPause();
+        const error = errorOf(
+          importFile(courseTitle, async () => {
+            await pause.wait();
+            throw new Error('File is gone');
+          }),
+        );
+        await pause.reached;
+        return { error, resume: pause.resume };
+      };
+
+      const renamePrior = () =>
+        runExclusiveSave(() =>
+          renameCourseInFs({
+            r: ctx.r,
+            fsInstance: ctx.instance,
+            oldCoursePath: 'prior',
+            newCourseTitle: 'test',
+          }),
+        );
+
+      it('should not remove a course that is renamed to the same name', async () => {
+        await createTestCourse(ctx, { courseTitle: 'prior' });
+        await ctx.instance.createFile(ctx.r, 'prior/notes.txt', 'My notes');
+        const creation = await startFailingDesktopCreation();
+
+        const refusal = await errorOf(renamePrior());
+        creation.resume();
+        expect((await creation.error)?.message).toBe('Quota exceeded');
+
+        const folder = refusal ? 'prior' : 'test';
+        expect(exists(`${folder}/notes.txt`)).toBe(true);
+        expect(exists(`${folder}/test/slide-1.md`)).toBe(true);
+        expect(refusal?.message).toContain('already being saved');
+
+        await renamePrior();
+        expect(listRepo()).toEqual(['test']);
+      });
+
+      it.each([
+        [
+          'a desktop creation that fails',
+          startFailingDesktopCreation,
+          () => createTestCourse(ctx),
+        ],
+        [
+          'a zip that cannot be read',
+          startFailingZipRead,
+          () => createFromDesktop('test'),
+        ],
+      ])(
+        'should not remove a second course of the same title (%s)',
+        async (_first, startFirst, createSecond) => {
+          const first = await startFirst();
+
+          const refusal = await errorOf(createSecond());
+          first.resume();
+          expect(await first.error).not.toBeNull();
+
+          expect(exists('test/RC5.yaml')).toBe(!refusal);
+          expect(refusal?.message).toContain('already being saved');
+
+          await createSecond();
+          expect(exists('test/RC5.yaml')).toBe(true);
+        },
+      );
+
+      it('should not remove a folder that appears while the zip is read', async () => {
+        const first = await startFailingZipRead();
+        await ctx.instance.createFile(ctx.r, 'test/notes.txt', 'My notes');
+        first.resume();
+
+        expect((await first.error)?.message).toBe('File is gone');
+        expect(exists('test/notes.txt')).toBe(true);
+      });
+
+      it('should not remove the folder of the slug when the zip is written elsewhere', async () => {
+        const pause = createPause();
+        const { createFile } = ctx.instance;
+        jest
+          .spyOn(ctx.instance, 'createFile')
+          .mockImplementationOnce(async () => {
+            await pause.wait();
+            throw new Error('Quota exceeded');
+          });
+        const error = errorOf(importZip('My Course'));
+        await pause.reached;
+        await createFile(ctx.r, 'my-course/notes.txt', 'My notes');
+        pause.resume();
+
+        expect((await error)?.message).toContain('Could not complete');
+        expect(listRepo()).toEqual(['my-course']);
+      });
+
+      it.each([
+        ['a new course', () => createTestCourse(ctx)],
+        ['a zip', () => importZip('test')],
+        ['a desktop client', () => createFromDesktop('test')],
+      ])('should refuse to create a course (%s)', async (_source, create) => {
+        const pause = createPause();
+        const saving = runExclusiveSave(pause.wait);
+
+        expect((await errorOf(create()))?.message).toContain(
+          'already being saved',
+        );
+        expect(listRepo()).toEqual([]);
+
+        pause.resume();
+        await saving;
+        await create();
+        expect(listRepo()).toEqual(['test']);
+      });
     });
   });
 
