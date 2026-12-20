@@ -6,12 +6,10 @@ import {
 import { useContext, useMemo, useRef, useState } from 'react';
 import { ContainerDirective } from 'mdast-util-directive';
 import { QuoteContentDirectiveNode } from './types';
-import { Box, Stack, Typography } from '@mui/material';
-import type { Paragraph } from 'mdast';
+import { Alert, Box, Stack, Typography } from '@mui/material';
 import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 import { QuotesContext } from './QuotesContext';
-import { convertMarkdownToMdast } from '../../util/conversion';
-import { toMarkdown } from 'mdast-util-to-markdown';
+import { useInlineMarkdown } from '../shared/inlineToMarkdown';
 import { imgCache } from '../image/constants';
 import { useCoursePresentation } from '../../contexts/PresentationContext';
 import { fontPresets } from './constants';
@@ -25,6 +23,10 @@ export const QuoteContentEditor: React.FC<
   DirectiveEditorProps<QuoteContentDirectiveNode>
 > = ({ lexicalNode, mdastNode, parentEditor }) => {
   const [syntaxExtensions] = useCellValues(syntaxExtensions$);
+  const authorField = useInlineMarkdown(
+    mdastNode.attributes.author || '',
+    syntaxExtensions,
+  );
   const [cellIndex, setCellIndex] = useState(-1);
   const { avatar, carouselIndex, imageSource, preset } =
     useContext(QuotesContext);
@@ -107,32 +109,26 @@ export const QuoteContentEditor: React.FC<
   );
 
   const authorEl = (
-    <RC5NestedLexicalEditor<Paragraph>
-      getContent={(node) => {
-        const theNode = convertMarkdownToMdast(
-          mdastNode.attributes.author || '',
-          syntaxExtensions,
-        );
-        return theNode.children;
-      }}
-      getUpdatedMdastNode={(mdastParagraphNode, paragraphChildren: any) => {
-        if (paragraphChildren.length > 0) {
-          const authorStr = toMarkdown(paragraphChildren[0]);
-          if (authorStr === mdastNode.attributes.author) {
-            return mdastParagraphNode;
-          }
-
-          return {
-            ...mdastParagraphNode,
-            attributes: {
-              ...mdastNode.attributes,
-              author: authorStr,
-              avatar: avatar,
-            },
-          };
+    <RC5NestedLexicalEditor<QuoteContentDirectiveNode>
+      getContent={authorField.getContent}
+      getUpdatedMdastNode={(node, paragraphChildren) => {
+        const { author, avatar: savedAvatar } = node.attributes;
+        const nextAuthor = authorField.serialize(paragraphChildren);
+        if (nextAuthor === undefined) return node;
+        const nextAvatar =
+          cellIndex === carouselIndex ? (avatar ?? savedAvatar) : savedAvatar;
+        if (nextAuthor === (author ?? '') && nextAvatar === savedAvatar) {
+          return node;
         }
 
-        return mdastParagraphNode;
+        return {
+          ...node,
+          attributes: {
+            ...node.attributes,
+            author: nextAuthor,
+            avatar: nextAvatar,
+          },
+        };
       }}
       contentEditableProps={{
         className: scopedAuthorClass,
@@ -245,6 +241,7 @@ export const QuoteContentEditor: React.FC<
           </Stack>
         </Stack>
       )}
+      {authorField.error && <Alert severity="error">{authorField.error}</Alert>}
     </Box>
   );
 };

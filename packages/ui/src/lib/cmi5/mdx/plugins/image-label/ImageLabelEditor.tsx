@@ -7,8 +7,7 @@ import {
 } from '@mdxeditor/editor';
 import type { ContainerDirective } from 'mdast-util-directive';
 
-import { Paragraph } from 'mdast';
-import { toMarkdown } from 'mdast-util-to-markdown';
+import { useInlineMarkdown } from '../shared/inlineToMarkdown';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import Popper, { PopperPlacementType } from '@mui/material/Popper';
@@ -17,6 +16,7 @@ import { useSignalEffect } from '@preact/signals-react';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 
 import {
+  Alert,
   Box,
   Divider,
   IconButton,
@@ -44,7 +44,6 @@ import {
   onCheckClickOutsideImageLabel,
   toolbarRect$,
 } from '@rapid-cmi5/ui';
-import { convertMarkdownToMdast } from '../../util/conversion';
 
 /**
  * Accordion Editor for accordion directives
@@ -106,6 +105,10 @@ export const ImageLabelEditor: React.FC<
    */
   const theTitle: string =
     getAttributeValue(mdastNode.attributes, 'title') || '';
+  const titleField = useInlineMarkdown(theTitle, syntaxExtensions);
+  const titleAlert = titleField.error && (
+    <Alert severity="error">{titleField.error}</Alert>
+  );
   const transientId = lexicalNode.getKey();
 
   /**
@@ -331,6 +334,7 @@ export const ImageLabelEditor: React.FC<
               <DeleteForeverIcon />
             </IconButton>
           )}
+          {!isOpen && titleAlert}
         </Stack>
         {/* disablePortal prevents breaking theme and layout */}
         <Popper
@@ -360,39 +364,27 @@ export const ImageLabelEditor: React.FC<
               >
                 {/* title editor */}
                 <Box sx={{ padding: 2 }}>
-                  <NestedLexicalEditor<Paragraph>
-                    getContent={(node) => {
-                      const theNode = convertMarkdownToMdast(
-                        theTitle,
-                        syntaxExtensions,
-                      );
-                      return theNode.children;
-                    }}
-                    getUpdatedMdastNode={(
-                      mdastParagraphNode,
-                      paragraphChildren: any,
-                    ) => {
-                      if (paragraphChildren.length > 0) {
-                        const titleStr = toMarkdown(paragraphChildren[0]);
-                        if (titleStr === title) {
-                          return mdastParagraphNode;
-                        }
-
-                        setTitle(titleStr);
-
-                        return {
-                          ...mdastParagraphNode,
-                          attributes: {
-                            ...mdastNode.attributes,
-                            title: titleStr,
-                          },
-                        };
+                  <NestedLexicalEditor<ImageLabelDirectiveNode>
+                    getContent={titleField.getContent}
+                    getUpdatedMdastNode={(node, paragraphChildren) => {
+                      const titleStr = titleField.serialize(paragraphChildren);
+                      if (titleStr === undefined || titleStr === (title ?? '')) {
+                        return node;
                       }
 
-                      return mdastParagraphNode;
+                      setTitle(titleStr);
+
+                      return {
+                        ...node,
+                        attributes: {
+                          ...node.attributes,
+                          title: titleStr,
+                        },
+                      };
                     }}
                     contentEditableProps={{ 'aria-label': 'Image label title' }}
                   />
+                  {isOpen && titleAlert}
                 </Box>
                 <Divider sx={{ paddingTop: 0, marginBottom: 0 }} />
                 {/* content editor */}
