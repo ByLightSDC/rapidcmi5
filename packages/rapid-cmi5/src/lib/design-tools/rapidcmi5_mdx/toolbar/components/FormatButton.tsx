@@ -10,7 +10,6 @@ import {
 import { TextFormatType } from 'lexical';
 import { MUIToggleSingleGroupWithItem } from './MUIToggleSingleGroupWithItem';
 
-
 interface FormatButtonProps {
   format: FORMAT;
   addTitle: string;

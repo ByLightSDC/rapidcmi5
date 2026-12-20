@@ -1,4 +1,4 @@
-import { createEmptyHistoryState } from '@lexical/react/LexicalHistoryPlugin.js'
-import { Cell } from '@mdxeditor/editor'
+import { createEmptyHistoryState } from '@lexical/react/LexicalHistoryPlugin.js';
+import { Cell } from '@mdxeditor/editor';
 
-export const historyState$ = Cell(createEmptyHistoryState())
+export const historyState$ = Cell(createEmptyHistoryState());

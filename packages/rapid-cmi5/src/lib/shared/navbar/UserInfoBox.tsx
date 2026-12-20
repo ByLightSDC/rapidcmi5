@@ -39,7 +39,7 @@
 //   //#region About
 //   const [isAboutDisabled, setAboutDisabled] = useState(false);
 //   const [aboutDialogOpen, setAboutDialogOpen] = useState(false);
- 
+
 //   const handleAboutClick = () => {
 //     onClose();
 //     setAboutDialogOpen(true);
@@ -223,7 +223,7 @@
 //             paddingLeft: '24px',
 //           }}
 //         >
-        
+
 //         </Box>
 //       </ModalDialog>
 //     </div>

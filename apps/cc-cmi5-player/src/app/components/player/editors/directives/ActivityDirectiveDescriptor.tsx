@@ -7,12 +7,13 @@ import { ActivityDirectiveNode } from '@rapid-cmi5/ui';
  * Non editor version of ActivityDirectiveDescriptor
  * Renders activities in lexical view
  */
-export const ActivityDirectiveDescriptor: DirectiveDescriptor<ActivityDirectiveNode> = {
-  name: 'activity',
-  testNode(node) {
-    return ActivityType.includes(node.name);
-  },
-  attributes: [],
-  hasChildren: false,
-  Editor: ActivityPlayback,
-};
+export const ActivityDirectiveDescriptor: DirectiveDescriptor<ActivityDirectiveNode> =
+  {
+    name: 'activity',
+    testNode(node) {
+      return ActivityType.includes(node.name);
+    },
+    attributes: [],
+    hasChildren: false,
+    Editor: ActivityPlayback,
+  };

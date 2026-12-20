@@ -22,9 +22,11 @@ export function useImageStyle(nodeKey: string) {
       if (!$isImageNode(node)) return;
 
       node.setRest([
-        ...node.getRest().filter(
-          (attr) => attr.type !== 'mdxJsxAttribute' || attr.name !== 'style',
-        ),
+        ...node
+          .getRest()
+          .filter(
+            (attr) => attr.type !== 'mdxJsxAttribute' || attr.name !== 'style',
+          ),
         { type: 'mdxJsxAttribute', name: 'style', value: imageStyle },
       ]);
     });

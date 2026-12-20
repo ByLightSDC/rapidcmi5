@@ -20,7 +20,7 @@ export const initialCommonAppTransState: tCommonAppTransState = {
   plugins: [],
 };
 
-export const commonAppTransSlice : Slice = createSlice({
+export const commonAppTransSlice: Slice = createSlice({
   name: 'commonAppTrans',
   initialState: initialCommonAppTransState,
 

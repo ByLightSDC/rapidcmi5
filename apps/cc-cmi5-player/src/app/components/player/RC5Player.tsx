@@ -119,9 +119,8 @@ function RC5Player() {
       // BEFORE the editor's focusables, so a single Shift+Tab from here reaches
       // the slide controls. Focusing the editor itself put the controls behind
       // the user's position, effectively burying the WCAG 2.2.2 pause control.
-      const el = slideContentRef.current?.querySelector<HTMLElement>(
-        '#main-content',
-      );
+      const el =
+        slideContentRef.current?.querySelector<HTMLElement>('#main-content');
       if (el) {
         // preventScroll stops the page from jumping visually when focus moves.
         el.focus({ preventScroll: true });

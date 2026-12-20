@@ -19,7 +19,12 @@ import {
   defaultMetadataTags,
   uuidFilter,
 } from './paginationFiltersConstants';
-import { pageFilters, pageSettings, setPageFilters, setPageSettings } from './paginationReducer';
+import {
+  pageFilters,
+  pageSettings,
+  setPageFilters,
+  setPageSettings,
+} from './paginationReducer';
 
 export const pageProperty = 'page';
 export const rowsPerPageProperty = 'rowsPerPage';

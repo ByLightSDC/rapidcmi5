@@ -2,10 +2,12 @@
 
 import { useContext } from 'react';
 
-
 import { ScenarioUpdatesContext } from '../ScenarioUpdatesContext';
 import VMSubscription from './VMSubscription';
-import { useGetRangeResourceVmsGraph, Topic } from '@rangeos-nx/frontend/clients/hooks';
+import {
+  useGetRangeResourceVmsGraph,
+  Topic,
+} from '@rangeos-nx/frontend/clients/hooks';
 import { useQueryDetails } from '@rapid-cmi5/ui';
 
 /**

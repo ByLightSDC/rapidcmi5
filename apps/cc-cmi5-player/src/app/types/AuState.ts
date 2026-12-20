@@ -1,5 +1,3 @@
-
-
 // export type ScenarioProgressType = {
 //   labName: string;
 //   testId: string;

@@ -11,10 +11,7 @@ import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
  * Manually converts a Table Row Mdast node to a HAST <tr> element
  * preserving styles and structure.
  */
-function rowToHast(
-  row: Mdast.TableRow,
-  tagName: 'td' | 'th'
-): Element {
+function rowToHast(row: Mdast.TableRow, tagName: 'td' | 'th'): Element {
   return {
     type: 'element',
     tagName: 'tr',
@@ -22,19 +19,30 @@ function rowToHast(
     children: row.children.map((cell) => {
       // 1. Extract style and text-align from our custom data storage
       let style = cell.data?.hProperties?.['style'] as string | undefined;
-      const textAlign = (cell.data?.hProperties as any)?.['data-text-align'] as string | undefined;
+      const textAlign = (cell.data?.hProperties as any)?.['data-text-align'] as
+        | string
+        | undefined;
       const properties: any = {};
 
       // Strip transparent background-color so it doesn't override CSS stripe rules in the player
       if (style) {
-        style = style.replace(/background-color:\s*transparent\s*;?/i, '').trim().replace(/;$/, '').trim() || undefined;
+        style =
+          style
+            .replace(/background-color:\s*transparent\s*;?/i, '')
+            .trim()
+            .replace(/;$/, '')
+            .trim() || undefined;
       }
 
       // Merge text-align into the style string so it round-trips through HTML
       const styleWithAlign = [
         style,
-        textAlign && textAlign !== 'left' ? `text-align: ${textAlign}` : undefined,
-      ].filter(Boolean).join('; ');
+        textAlign && textAlign !== 'left'
+          ? `text-align: ${textAlign}`
+          : undefined,
+      ]
+        .filter(Boolean)
+        .join('; ');
 
       if (styleWithAlign) {
         properties.style = styleWithAlign;
@@ -46,7 +54,9 @@ function rowToHast(
           const result = toHast(child, cellToHastOptions);
           return result.type === 'root' ? result.children : [result];
         })
-        .filter((child) => child.type !== 'doctype' && child.type !== 'mdxjsEsm');
+        .filter(
+          (child) => child.type !== 'doctype' && child.type !== 'mdxjsEsm',
+        );
 
       // 3. Create the TH/TD element
       return {
@@ -88,7 +98,7 @@ export const LexicalTableVisitor: LexicalExportVisitor<TableNode, Mdast.HTML> =
       // 2. Handle Body (Remaining Rows)
       if (rows.length > 1) {
         const bodyRows = rows.slice(1);
-        const bodyHastChildren = bodyRows.map(row => rowToHast(row, 'td'));
+        const bodyHastChildren = bodyRows.map((row) => rowToHast(row, 'td'));
 
         tableChildren.push({
           type: 'element',
@@ -99,8 +109,13 @@ export const LexicalTableVisitor: LexicalExportVisitor<TableNode, Mdast.HTML> =
       }
 
       // 3. Build hProperties without contentWidth (don't put it on the <table> element)
-      const hProps = { ...(mdastNode.data?.hProperties || {}) } as Record<string, unknown>;
-      const contentWidth = hProps['contentWidth'] as ContentWidthEnum | undefined;
+      const hProps = { ...(mdastNode.data?.hProperties || {}) } as Record<
+        string,
+        unknown
+      >;
+      const contentWidth = hProps['contentWidth'] as
+        | ContentWidthEnum
+        | undefined;
       delete hProps['contentWidth'];
 
       // If striped rows are enabled, expose colors as CSS custom properties so
@@ -123,7 +138,9 @@ export const LexicalTableVisitor: LexicalExportVisitor<TableNode, Mdast.HTML> =
         properties: {
           ...hProps,
           className: ['rc5-table'],
-          ...(contentWidth !== undefined ? { 'data-content-width': contentWidth } : {}),
+          ...(contentWidth !== undefined
+            ? { 'data-content-width': contentWidth }
+            : {}),
         },
         children: tableChildren,
       };

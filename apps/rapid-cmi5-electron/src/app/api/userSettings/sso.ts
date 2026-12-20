@@ -170,14 +170,10 @@ export async function loginSSORedirect(): Promise<TokenResponse> {
       win.close();
 
       try {
-        const tokens = await oidc.authorizationCodeGrant(
-          config,
-          new URL(url),
-          {
-            pkceCodeVerifier: codeVerifier,
-            expectedState: state,
-          },
-        );
+        const tokens = await oidc.authorizationCodeGrant(config, new URL(url), {
+          pkceCodeVerifier: codeVerifier,
+          expectedState: state,
+        });
         resolve(tokens as unknown as TokenResponse);
       } catch (err) {
         reject(err as Error);

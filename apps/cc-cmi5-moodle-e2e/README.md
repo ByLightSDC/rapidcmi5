@@ -17,13 +17,13 @@ Everything from §4 down is background you only need when something breaks.
 There are two, and they are not the same. Picking the wrong one gives you a
 **false pass** — a green suite that never saw your change.
 
-| | **A. Verifying the suite** | **B. Testing a player/course change** |
-| --- | --- | --- |
-| You are… | checking the tests still work, or debugging a spec | changing the player or the course content |
-| Build the player | not needed | **required** |
-| Export + upload to Moodle | not needed | **required** |
-| Steps below | 1 → 2 → 3 | 1 → 2 → **§5** → 3 |
-| One-command version | `npm run e2e` | `npm run e2e -- --all` |
+|                           | **A. Verifying the suite**                         | **B. Testing a player/course change**     |
+| ------------------------- | -------------------------------------------------- | ----------------------------------------- |
+| You are…                  | checking the tests still work, or debugging a spec | changing the player or the course content |
+| Build the player          | not needed                                         | **required**                              |
+| Export + upload to Moodle | not needed                                         | **required**                              |
+| Steps below               | 1 → 2 → 3                                          | 1 → 2 → **§5** → 3                        |
+| One-command version       | `npm run e2e`                                      | `npm run e2e -- --all`                    |
 
 > ⚠️ **Nothing in the test run picks up local player changes.** There is no
 > `webServer` in the Playwright config — the tests log into remote Moodle and
@@ -137,18 +137,18 @@ back to Step 2. For anything else, see §6 Troubleshooting.
 
 ### The commands you'll actually use
 
-| I want to… | Command |
-| --- | --- |
-| **The guided loop** (asks build / upload / test) | `npm run e2e` |
-| **The whole loop B, no prompts** | `npm run e2e -- --all` |
-| **Run the normal suite** (media + components + quiz) | `npx nx e2e cc-cmi5-moodle-e2e --configuration=chromium` |
-| Watch it run / debug it | `npx nx e2e cc-cmi5-moodle-e2e --configuration=chromium-debug` |
-| Pick individual tests, time-travel | `npx nx e2e cc-cmi5-moodle-e2e --configuration=chromium-ui` |
-| Run just the content tests | `npx nx e2e cc-cmi5-moodle-e2e --configuration=content` |
-| Run just the quiz tests | `npx nx e2e cc-cmi5-moodle-e2e --configuration=quizzes` |
-| Run the slow VM/scenario tests (§3) | `npx nx e2e cc-cmi5-moodle-e2e --configuration=scenario` |
-| Watch the scenario tests deploy VMs | `npx nx e2e cc-cmi5-moodle-e2e --configuration=scenario-debug` |
-| See the report from the last run | `npx nx e2e-report cc-cmi5-moodle-e2e` |
+| I want to…                                           | Command                                                        |
+| ---------------------------------------------------- | -------------------------------------------------------------- |
+| **The guided loop** (asks build / upload / test)     | `npm run e2e`                                                  |
+| **The whole loop B, no prompts**                     | `npm run e2e -- --all`                                         |
+| **Run the normal suite** (media + components + quiz) | `npx nx e2e cc-cmi5-moodle-e2e --configuration=chromium`       |
+| Watch it run / debug it                              | `npx nx e2e cc-cmi5-moodle-e2e --configuration=chromium-debug` |
+| Pick individual tests, time-travel                   | `npx nx e2e cc-cmi5-moodle-e2e --configuration=chromium-ui`    |
+| Run just the content tests                           | `npx nx e2e cc-cmi5-moodle-e2e --configuration=content`        |
+| Run just the quiz tests                              | `npx nx e2e cc-cmi5-moodle-e2e --configuration=quizzes`        |
+| Run the slow VM/scenario tests (§3)                  | `npx nx e2e cc-cmi5-moodle-e2e --configuration=scenario`       |
+| Watch the scenario tests deploy VMs                  | `npx nx e2e cc-cmi5-moodle-e2e --configuration=scenario-debug` |
+| See the report from the last run                     | `npx nx e2e-report cc-cmi5-moodle-e2e`                         |
 
 You can also run and debug individual tests straight from the **Playwright Test
 extension** in VS Code — that's the day-to-day loop for most of us.
@@ -166,15 +166,15 @@ The e2e course is split into functionality-grouped **AUs** (lessons) — each on
 a launchable row in Moodle's Assignable Units table. A spec picks its AU with
 `test.use({ auName: '…' })`.
 
-| AU (`auName`) | Spec | Tag | What it verifies |
-| --- | --- | --- | --- |
-| `Media:Basic` | `media-basic.spec.ts` | `@content` | Image `<img>`, Video `<video>`, Audio `<audio>` slides render |
-| `Components:Basic` | `components-basic.spec.ts` | `@content` | tabs, accordion, layout grid, statements, quote admonition, table — render + expected content |
-| `Components:Mermaid` | `components-mermaid.spec.ts` | `@content` | `mermaid` code blocks render as SVG (flowchart + accTitle, grey space DNS sequence), lazy render in an inactive tab, error card for invalid syntax |
-| `Quiz:Basic` | `quiz-basic.spec.ts` | `@quizzes` | quiz renders; submit → 100% / 0% scored via the real LRS; Review Answers hint |
-| `Scenario:Individual` | `scenario-individual.spec.ts` | `@scenario` | auto-deploys a VM on launch → reaches Ready → HYPERVISOR console connects (Guacamole) |
-| `Scenario:Class` | `scenario-class.spec.ts` | `@scenario` | deploy a class scenario via API → "Enter Class" prompt → console connects |
-| `Scenario:Team` | `scenario-team.spec.ts` | `@scenario` | deploy a shared team instance via API + Keycloak SSO → console connects |
+| AU (`auName`)         | Spec                          | Tag         | What it verifies                                                                                                                                   |
+| --------------------- | ----------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Media:Basic`         | `media-basic.spec.ts`         | `@content`  | Image `<img>`, Video `<video>`, Audio `<audio>` slides render                                                                                      |
+| `Components:Basic`    | `components-basic.spec.ts`    | `@content`  | tabs, accordion, layout grid, statements, quote admonition, table — render + expected content                                                      |
+| `Components:Mermaid`  | `components-mermaid.spec.ts`  | `@content`  | `mermaid` code blocks render as SVG (flowchart + accTitle, grey space DNS sequence), lazy render in an inactive tab, error card for invalid syntax |
+| `Quiz:Basic`          | `quiz-basic.spec.ts`          | `@quizzes`  | quiz renders; submit → 100% / 0% scored via the real LRS; Review Answers hint                                                                      |
+| `Scenario:Individual` | `scenario-individual.spec.ts` | `@scenario` | auto-deploys a VM on launch → reaches Ready → HYPERVISOR console connects (Guacamole)                                                              |
+| `Scenario:Class`      | `scenario-class.spec.ts`      | `@scenario` | deploy a class scenario via API → "Enter Class" prompt → console connects                                                                          |
+| `Scenario:Team`       | `scenario-team.spec.ts`       | `@scenario` | deploy a shared team instance via API + Keycloak SSO → console connects                                                                            |
 
 Individual and Class scenarios can't live in the same cmi5 lesson, which is the
 main reason the course is split this way.
@@ -315,7 +315,7 @@ up). Scenarios follow the naming convention `e2e-<typeoftest>-<testdetails>`
 
 Four steps. Step 2 is a manual step in the editor UI — there is currently no
 script that goes straight from a player build to a course zip, because the zip
-has to bundle the player *and* the course content together.
+has to bundle the player _and_ the course content together.
 
 ```bash
 # 1. Build the production player and stage it into the editor's assets
@@ -360,18 +360,18 @@ Needs `MOODLE_WS_TOKEN` (on the "RapidCMI5 Integration" service, with the
 
 ## 6. Troubleshooting
 
-| Symptom | Cause / fix |
-| --- | --- |
-| `Missing required env var MOODLE_BOT_USER` (or similar) | `.env.local` is missing, or it's in this app folder instead of the **repo root**. |
-| Every test fails at login | Bot password rotated, or Moodle is down. Open `MOODLE_BASE_URL` in a browser and log in by hand. |
-| Player iframe is blank | The course zip bundles a **dev** player build (404s `vendor.js`). Re-run the §5 refresh flow. |
-| **Tests pass but your change isn't there** | You skipped §5. The suite ran against the previously-uploaded player. Build → export → upload, then re-run. |
-| A spec can't find a test-id | The bundled player predates that test-id. Rebuild + re-upload the course (§5). |
-| Tests pass individually but fail as a suite | Progress state leaking between tests — confirm you see the `[resetRegistration] … clean slate` line at the start of the run. |
-| Scenario AU skips to the End Slide | The registration reset didn't run (missing `MOODLE_BOT_USER_ID` / `MOODLE_RESET_WS_TOKEN`, or you're running via the VS Code extension, which skips `globalSetup`). |
-| Scenario test hangs at "never Ready" | Usually the range backend, not your change. Retry; check RangeOS is up. |
-| Wrong course / weird failures everywhere | `MOODLE_ACTIVITY_ID` points at the wrong activity. Confirm it against `mod/cmi5/view.php?id=<id>`. |
-| `npm run e2e` warns "Activity id changed" | The upsert created a NEW activity (new project, or the `courseId` IRI changed). Set `MOODLE_ACTIVITY_ID` to the cmid it printed. |
+| Symptom                                                 | Cause / fix                                                                                                                                                         |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Missing required env var MOODLE_BOT_USER` (or similar) | `.env.local` is missing, or it's in this app folder instead of the **repo root**.                                                                                   |
+| Every test fails at login                               | Bot password rotated, or Moodle is down. Open `MOODLE_BASE_URL` in a browser and log in by hand.                                                                    |
+| Player iframe is blank                                  | The course zip bundles a **dev** player build (404s `vendor.js`). Re-run the §5 refresh flow.                                                                       |
+| **Tests pass but your change isn't there**              | You skipped §5. The suite ran against the previously-uploaded player. Build → export → upload, then re-run.                                                         |
+| A spec can't find a test-id                             | The bundled player predates that test-id. Rebuild + re-upload the course (§5).                                                                                      |
+| Tests pass individually but fail as a suite             | Progress state leaking between tests — confirm you see the `[resetRegistration] … clean slate` line at the start of the run.                                        |
+| Scenario AU skips to the End Slide                      | The registration reset didn't run (missing `MOODLE_BOT_USER_ID` / `MOODLE_RESET_WS_TOKEN`, or you're running via the VS Code extension, which skips `globalSetup`). |
+| Scenario test hangs at "never Ready"                    | Usually the range backend, not your change. Retry; check RangeOS is up.                                                                                             |
+| Wrong course / weird failures everywhere                | `MOODLE_ACTIVITY_ID` points at the wrong activity. Confirm it against `mod/cmi5/view.php?id=<id>`.                                                                  |
+| `npm run e2e` warns "Activity id changed"               | The upsert created a NEW activity (new project, or the `courseId` IRI changed). Set `MOODLE_ACTIVITY_ID` to the cmid it printed.                                    |
 
 ### Setting up the reset token (one time)
 
@@ -386,11 +386,11 @@ both functions ever live on one service.
 
 ## 7. Todo / upcoming
 
-| Todo | Notes |
-| --- | --- |
-| LMS statement tests | none yet |
-| Resume lesson tests | none yet |
-| More detailed scenario checks (autograder etc.) | none yet |
-| Quiz runner scenario test | none yet |
-| Tests to check scores in Moodle and the gradebook | none yet |
-| Run the suite in CI | currently local / on-demand only |
+| Todo                                              | Notes                            |
+| ------------------------------------------------- | -------------------------------- |
+| LMS statement tests                               | none yet                         |
+| Resume lesson tests                               | none yet                         |
+| More detailed scenario checks (autograder etc.)   | none yet                         |
+| Quiz runner scenario test                         | none yet                         |
+| Tests to check scores in Moodle and the gradebook | none yet                         |
+| Run the suite in CI                               | currently local / on-demand only |

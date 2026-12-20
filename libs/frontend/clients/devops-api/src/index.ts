@@ -1009,4 +1009,7 @@ export {
   BootDetailsMachineTypeEnum,
 } from './lib';
 
-export { InvalidAutoGraderPageError, loadAutoGraderPages } from './lib/loadAutoGraderPages';
+export {
+  InvalidAutoGraderPageError,
+  loadAutoGraderPages,
+} from './lib/loadAutoGraderPages';

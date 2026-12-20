@@ -36,7 +36,10 @@ export function FormControlMonacoField({
   return (
     <FormControl
       error={error}
-      style={{ width: hidden ? '0px' : '100%', display: hidden ? 'none' : undefined }}
+      style={{
+        width: hidden ? '0px' : '100%',
+        display: hidden ? 'none' : undefined,
+      }}
     >
       <Controller
         key={name}

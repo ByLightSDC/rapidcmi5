@@ -25,7 +25,6 @@ export const queryHooksConfig: any = {
   headers: { Authorization: `Bearer <put the token here>` },
 };
 
-
 export function getGraphQLUrl(): string {
   return config.DEVOPS_GQL_URL || 'http://localhost';
 }
@@ -33,7 +32,6 @@ export function getGraphQLUrl(): string {
 export function getGraphQLSubscriptionsUrl(): string {
   return config.DEVOPS_GQL_SUBSCRIPTIONS_URL || 'http://localhost';
 }
-
 
 export const infiniteRecordLimit = 9999;
 

@@ -1,8 +1,4 @@
-import {
-  $createParagraphNode,
-  $getSelection,
-  RangeSelection,
-} from 'lexical';
+import { $createParagraphNode, $getSelection, RangeSelection } from 'lexical';
 
 // TOCHeadingNode.insertAfter calls getParentOrThrow(), which throws when
 // Lexical's insertNodes tries to splice a block next to a heading node.

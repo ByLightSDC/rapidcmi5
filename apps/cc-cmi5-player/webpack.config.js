@@ -82,10 +82,7 @@ module.exports = composePlugins(withNx(), withReact(), (config) => {
   // .ttf references as-is (the files are copied as static assets, see above).
   config.module.rules.unshift({
     test: FONT_CSS,
-    use: [
-      'style-loader',
-      { loader: 'css-loader', options: { url: false } },
-    ],
+    use: ['style-loader', { loader: 'css-loader', options: { url: false } }],
   });
 
   // Handle monaco-editor CSS without postcss-loader

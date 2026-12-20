@@ -9,7 +9,6 @@ import LaunchIcon from '@mui/icons-material/Launch';
 import EditIcon from '@mui/icons-material/Edit';
 import { ButtonTooltip, useToaster } from '@rapid-cmi5/ui';
 
-
 export default function RC5LinkEditor({
   isOpen,
   onEditLink,

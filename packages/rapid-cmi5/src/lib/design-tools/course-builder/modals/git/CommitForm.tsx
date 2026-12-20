@@ -8,18 +8,12 @@ import {
 } from '@rapid-cmi5/ui';
 import * as yup from 'yup';
 
-
 import { CommonAppModalState } from '@rapid-cmi5/ui';
 
 import Grid from '@mui/material/Grid2';
 import { UseFormReturn } from 'react-hook-form';
 
-import {
-  DESCRIPTION_GROUP,
-  EMAIL_BASE,
-
-  NAME_GROUP_OPT,
-} from '@rapid-cmi5/ui';
+import { DESCRIPTION_GROUP, EMAIL_BASE, NAME_GROUP_OPT } from '@rapid-cmi5/ui';
 import { useContext } from 'react';
 import { commitChangesModalId } from '../../../rapidcmi5_mdx/modals/constants';
 import { CreateCommitType } from '../../CourseBuilderApiTypes';

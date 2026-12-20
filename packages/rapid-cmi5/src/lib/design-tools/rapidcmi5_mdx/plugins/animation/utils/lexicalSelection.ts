@@ -30,19 +30,49 @@ export function getSelectedElementInfo(
 
   editor.getEditorState().read(() => {
     const selection = $getSelection();
-    debugLog('🔍 getSelectedElementInfo - selection:', selection, undefined, 'selection');
+    debugLog(
+      '🔍 getSelectedElementInfo - selection:',
+      selection,
+      undefined,
+      'selection',
+    );
 
     // If no selection exists, return null
     if (!selection) {
-      debugLog('⚠️ No selection found, returning null', undefined, undefined, 'selection');
+      debugLog(
+        '⚠️ No selection found, returning null',
+        undefined,
+        undefined,
+        'selection',
+      );
       return;
     }
 
-    debugLog('🔍 Selection type:', selection.constructor.name, undefined, 'selection');
-    debugLog('🔍 Is RangeSelection?', $isRangeSelection(selection), undefined, 'selection');
+    debugLog(
+      '🔍 Selection type:',
+      selection.constructor.name,
+      undefined,
+      'selection',
+    );
+    debugLog(
+      '🔍 Is RangeSelection?',
+      $isRangeSelection(selection),
+      undefined,
+      'selection',
+    );
     if ($isRangeSelection(selection)) {
-      debugLog('🔍 Is collapsed?', selection.isCollapsed(), undefined, 'selection');
-      debugLog(`🔍 Anchor offset: ${selection.anchor.offset}, Focus offset: ${selection.focus.offset}`, undefined, undefined, 'selection');
+      debugLog(
+        '🔍 Is collapsed?',
+        selection.isCollapsed(),
+        undefined,
+        'selection',
+      );
+      debugLog(
+        `🔍 Anchor offset: ${selection.anchor.offset}, Focus offset: ${selection.focus.offset}`,
+        undefined,
+        undefined,
+        'selection',
+      );
     }
 
     // Handle NodeSelection (for images, videos, etc. - decorator nodes)
@@ -95,7 +125,12 @@ export function getSelectedElementInfo(
 
     // Handle RangeSelection (for text)
     if (!$isRangeSelection(selection)) {
-      debugLog('⚠️ Not a RangeSelection, returning null', undefined, undefined, 'selection');
+      debugLog(
+        '⚠️ Not a RangeSelection, returning null',
+        undefined,
+        undefined,
+        'selection',
+      );
       return;
     }
 
@@ -103,18 +138,46 @@ export function getSelectedElementInfo(
     if (selection.isCollapsed()) {
       // Check if the browser actually has a text selection (double-click case)
       const domSelection = window.getSelection();
-      const hasTextSelected = domSelection && !domSelection.isCollapsed && domSelection.toString().trim().length > 0;
+      const hasTextSelected =
+        domSelection &&
+        !domSelection.isCollapsed &&
+        domSelection.toString().trim().length > 0;
 
-      debugLog('⚠️ Lexical selection is collapsed, checking browser selection...', undefined, undefined, 'selection');
-      debugLog('   Browser has selection?', hasTextSelected, undefined, 'selection');
-      debugLog('   Selected text:', domSelection?.toString(), undefined, 'selection');
+      debugLog(
+        '⚠️ Lexical selection is collapsed, checking browser selection...',
+        undefined,
+        undefined,
+        'selection',
+      );
+      debugLog(
+        '   Browser has selection?',
+        hasTextSelected,
+        undefined,
+        'selection',
+      );
+      debugLog(
+        '   Selected text:',
+        domSelection?.toString(),
+        undefined,
+        'selection',
+      );
 
       if (!hasTextSelected) {
-        debugLog('⚠️ No browser selection either, returning null', undefined, undefined, 'selection');
+        debugLog(
+          '⚠️ No browser selection either, returning null',
+          undefined,
+          undefined,
+          'selection',
+        );
         return;
       }
 
-      debugLog('✅ Browser has selection despite Lexical being collapsed, continuing...', undefined, undefined, 'selection');
+      debugLog(
+        '✅ Browser has selection despite Lexical being collapsed, continuing...',
+        undefined,
+        undefined,
+        'selection',
+      );
       // Continue processing - the selection is real even though Lexical thinks it's collapsed
     }
 
@@ -137,7 +200,12 @@ export function getSelectedElementInfo(
       return;
     }
 
-    debugLog('✅ Valid RangeSelection with actual range, proceeding...', undefined, undefined, 'selection');
+    debugLog(
+      '✅ Valid RangeSelection with actual range, proceeding...',
+      undefined,
+      undefined,
+      'selection',
+    );
 
     // Get the anchor node (where selection starts/cursor is)
     const anchorNode = selection.anchor.getNode();

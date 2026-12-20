@@ -22,7 +22,7 @@ export const minPort = 0;
 export const maxPort = 65535;
 
 // BASE VALIDATION TYPE CONFIG ______________________________________
-export const NAME_BASE = function () {
+export const NAME_BASE = (function () {
   const minCount = 0;
   const minCountError = `There is a minimal ${minCount} character limit`;
   const maxCount = 100;
@@ -41,10 +41,10 @@ export const NAME_BASE = function () {
     regex,
     regexError,
   };
-}();
+})();
 
 // @see https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#syntax-and-character-set
-export const LABEL_NAME_BASE = function () {
+export const LABEL_NAME_BASE = (function () {
   const maxCount = 63;
   const maxCountError = `There is a ${maxCount} character limit`;
   const regex = labelNameRegex;
@@ -58,9 +58,9 @@ export const LABEL_NAME_BASE = function () {
     regexError,
     spacesError,
   };
-}();
+})();
 
-export const LONG_NAME_BASE = function () {
+export const LONG_NAME_BASE = (function () {
   const minCount = 0;
   const minCountError = `There is a minimal ${minCount} character limit`;
   const maxCount = 255;
@@ -79,9 +79,9 @@ export const LONG_NAME_BASE = function () {
     regex,
     regexError,
   };
-}();
+})();
 
-export const DESCRIPTION_BASE = function () {
+export const DESCRIPTION_BASE = (function () {
   const minCount = 0;
   const minCountError = `There is a minimal ${minCount} character limit`;
   const maxCount = 2048;
@@ -100,9 +100,9 @@ export const DESCRIPTION_BASE = function () {
     regex,
     regexError,
   };
-}();
+})();
 
-export const EMAIL_BASE = function () {
+export const EMAIL_BASE = (function () {
   const requiredError = REQUIRED_ERROR;
   const regex = emailRegex;
   const regexError = 'Must be a valid email address';
@@ -111,9 +111,9 @@ export const EMAIL_BASE = function () {
     regex,
     regexError,
   };
-}();
+})();
 
-export const INTEGER_BASE = function () {
+export const INTEGER_BASE = (function () {
   const requiredError = REQUIRED_ERROR;
   const minPosInteger = 0;
   const maxPosInteger = 2147483647; // from BE error returned if bigger
@@ -130,9 +130,9 @@ export const INTEGER_BASE = function () {
     posIntegerError,
     requiredError,
   };
-}();
+})();
 
-export const LATITUDE_BASE = function () {
+export const LATITUDE_BASE = (function () {
   const requiredError = REQUIRED_ERROR;
   const regex = latitudeRegex;
   const regexError = 'Invalid latitude';
@@ -143,9 +143,9 @@ export const LATITUDE_BASE = function () {
     regexError,
     dependentError,
   };
-}();
+})();
 
-export const LONGITUDE_BASE = function () {
+export const LONGITUDE_BASE = (function () {
   const requiredError = REQUIRED_ERROR;
   const regex = longitudeRegex;
   const regexError = 'Invalid longitude';
@@ -156,18 +156,18 @@ export const LONGITUDE_BASE = function () {
     regexError,
     dependentError,
   };
-}();
+})();
 
-export const UUID_BASE = function () {
+export const UUID_BASE = (function () {
   const requiredError = REQUIRED_ERROR;
   const regexError = 'Must be a valid UUID'; //  (5 alpha-numeric sections separated by a dash)
   return {
     requiredError,
     regexError,
   };
-}();
+})();
 
-export const URL_BASE = function () {
+export const URL_BASE = (function () {
   const requiredError = REQUIRED_ERROR;
   const spacesError = SPACES_ERROR;
   const urlError = 'Must be a valid url'; // needs help
@@ -176,4 +176,4 @@ export const URL_BASE = function () {
     spacesError,
     urlError,
   };
-}();
+})();

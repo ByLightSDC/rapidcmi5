@@ -1,10 +1,9 @@
+import type { JSX } from 'react';
 
-import type {JSX} from 'react';
+import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
+import { HeadingTagType } from '@lexical/rich-text';
 
-import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
-import { HeadingTagType} from '@lexical/rich-text';
-
-import {$getNextRightPreorderNode} from '@lexical/utils';
+import { $getNextRightPreorderNode } from '@lexical/utils';
 
 import {
   $getNodeByKey,
@@ -16,18 +15,23 @@ import {
   NodeMutation,
   TextNode,
 } from 'lexical';
-import {useEffect, useState} from 'react';
+import { useEffect, useState } from 'react';
 import { $isTOCHeadingNode, TOCHeadingNode } from './TocHeading';
 
 export type TableOfContentsEntry = [
   key: NodeKey,
   text: string,
   tag: HeadingTagType,
-  id: string
+  id: string,
 ];
 
 function toEntry(heading: TOCHeadingNode): TableOfContentsEntry {
-  return [heading.getKey(), heading.getTextContent(), heading.getTag(), heading.getId()];
+  return [
+    heading.getKey(),
+    heading.getTextContent(),
+    heading.getTag(),
+    heading.getId(),
+  ];
 }
 
 function $insertHeadingIntoTableOfContents(
@@ -143,10 +147,10 @@ type Props = {
  * This plugin is based off of a Lexical plugin built around the lexical Heading Node.
  * This plugin instead uses the TOCHeadingNode which allows us to have anchor links in page.
  * The format is nearly the same despite changing the types.
- * This plugin does not change any nodes, it simply keeps live track of all headings and generates a list 
+ * This plugin does not change any nodes, it simply keeps live track of all headings and generates a list
  * of headings in order with their key, text, header tag, and ID (for allowing us to use anchor tags)
  */
-export function TableOfContentsPlugin({children}: Props): JSX.Element {
+export function TableOfContentsPlugin({ children }: Props): JSX.Element {
   const [tableOfContents, setTableOfContents] = useState<
     Array<TableOfContentsEntry>
   >([]);
@@ -162,7 +166,7 @@ export function TableOfContentsPlugin({children}: Props): JSX.Element {
               child.getKey(),
               child.getTextContent(),
               child.getTag(),
-              child.getId()
+              child.getId(),
             ]);
           } else if ($isElementNode(child)) {
             updateCurrentTableOfContents(child);
@@ -175,7 +179,7 @@ export function TableOfContentsPlugin({children}: Props): JSX.Element {
     });
 
     const removeRootUpdateListener = editor.registerUpdateListener(
-      ({editorState, dirtyElements}) => {
+      ({ editorState, dirtyElements }) => {
         editorState.read(() => {
           const updateChildHeadings = (node: ElementNode) => {
             for (const child of node.getChildren()) {
@@ -242,7 +246,7 @@ export function TableOfContentsPlugin({children}: Props): JSX.Element {
         });
       },
       // Initialization is handled separately
-      {skipInitialization: true},
+      { skipInitialization: true },
     );
 
     // Listen to text node mutation updates
@@ -268,7 +272,7 @@ export function TableOfContentsPlugin({children}: Props): JSX.Element {
         });
       },
       // Initialization is handled separately
-      {skipInitialization: true},
+      { skipInitialization: true },
     );
 
     return () => {

@@ -31,7 +31,12 @@ Hello2
  */
 export interface AdmonitionDirectiveNode extends ContainerDirective {
   name: 'admonition';
-  attributes: { collapsed?: string; title?: string; backgroundColor?: string; contentWidth?: string };
+  attributes: {
+    collapsed?: string;
+    title?: string;
+    backgroundColor?: string;
+    contentWidth?: string;
+  };
 }
 
 /**

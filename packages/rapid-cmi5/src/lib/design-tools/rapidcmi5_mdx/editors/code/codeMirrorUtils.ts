@@ -2,7 +2,6 @@ import { Text } from '@codemirror/state';
 import { Diagnostic, linter } from '@codemirror/lint';
 import { validateMarkdownDirectives } from '@rapid-cmi5/cmi5-build-common';
 
-
 function getOffset(doc: Text, line: number, column: number) {
   const lineObj = doc.line(line);
   return lineObj.from + column;

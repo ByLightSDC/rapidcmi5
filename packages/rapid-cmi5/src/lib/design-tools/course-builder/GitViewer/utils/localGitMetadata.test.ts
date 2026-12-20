@@ -782,9 +782,7 @@ describe('Local Git metadata', () => {
     // Reopening also protects projects created before the ignore fix.
     await fs.promises.unlink(`${gitdir}/.gitignore`);
     const originalPicker = testWindow.showDirectoryPicker;
-    testWindow.showDirectoryPicker = jest
-      .fn()
-      .mockResolvedValue(handle(dir));
+    testWindow.showDirectoryPicker = jest.fn().mockResolvedValue(handle(dir));
     jest.spyOn(instance, 'setDirHandle').mockResolvedValue(undefined);
     jest.spyOn(instance, 'openLocalDirectory').mockResolvedValue(undefined);
     const warning = jest.fn();

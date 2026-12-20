@@ -17,7 +17,12 @@ import {
 import Grid from '@mui/material/Grid2';
 import { MuiColorInput } from 'mui-color-input';
 
-import { BlockWidthValue, BLOCK_WIDTH_INHERIT, ModalDialog, SelectorMainUi } from '@rapid-cmi5/ui';
+import {
+  BlockWidthValue,
+  BLOCK_WIDTH_INHERIT,
+  ModalDialog,
+  SelectorMainUi,
+} from '@rapid-cmi5/ui';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 
 const blockWidthDescriptions: Record<BlockWidthValue, string> = {
@@ -265,7 +270,9 @@ export const StyleDialog: React.FC<StyleProps> = ({
     }
 
     setImageStyle(styleString);
-    onContentWidthSave(blockWidthValue === BLOCK_WIDTH_INHERIT ? undefined : blockWidthValue);
+    onContentWidthSave(
+      blockWidthValue === BLOCK_WIDTH_INHERIT ? undefined : blockWidthValue,
+    );
     setIsStyleDialogOpen(false);
   };
 
@@ -807,7 +814,9 @@ export const StyleDialog: React.FC<StyleProps> = ({
 
             {/* Content Width section */}
             <Paper variant="outlined" sx={{ p: 2 }}>
-              <Typography variant="body1" sx={{ mb: 1 }}>Content Width</Typography>
+              <Typography variant="body1" sx={{ mb: 1 }}>
+                Content Width
+              </Typography>
               <Box style={{ display: 'flex', justifyContent: 'center' }}>
                 <ToggleButtonGroup
                   value={blockWidthValue}
@@ -818,11 +827,33 @@ export const StyleDialog: React.FC<StyleProps> = ({
                   size="small"
                   style={{ width: '60%' }}
                 >
-                  <ToggleButton value={BLOCK_WIDTH_INHERIT} style={{ flex: 1 }}>Lesson</ToggleButton>
-                  <ToggleButton value={ContentWidthEnum.None} style={{ flex: 1 }}>None</ToggleButton>
-                  <ToggleButton value={ContentWidthEnum.Small} style={{ flex: 1 }}>S</ToggleButton>
-                  <ToggleButton value={ContentWidthEnum.Medium} style={{ flex: 1 }}>M</ToggleButton>
-                  <ToggleButton value={ContentWidthEnum.Large} style={{ flex: 1 }}>L</ToggleButton>
+                  <ToggleButton value={BLOCK_WIDTH_INHERIT} style={{ flex: 1 }}>
+                    Lesson
+                  </ToggleButton>
+                  <ToggleButton
+                    value={ContentWidthEnum.None}
+                    style={{ flex: 1 }}
+                  >
+                    None
+                  </ToggleButton>
+                  <ToggleButton
+                    value={ContentWidthEnum.Small}
+                    style={{ flex: 1 }}
+                  >
+                    S
+                  </ToggleButton>
+                  <ToggleButton
+                    value={ContentWidthEnum.Medium}
+                    style={{ flex: 1 }}
+                  >
+                    M
+                  </ToggleButton>
+                  <ToggleButton
+                    value={ContentWidthEnum.Large}
+                    style={{ flex: 1 }}
+                  >
+                    L
+                  </ToggleButton>
                 </ToggleButtonGroup>
               </Box>
               <Typography variant="body2" sx={{ mt: 0.5, textAlign: 'center' }}>

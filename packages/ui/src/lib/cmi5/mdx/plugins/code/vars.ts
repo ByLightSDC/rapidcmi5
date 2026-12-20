@@ -19,7 +19,10 @@ export const languageList = langNames
  */
 const pickerOnlyLanguages = ['mermaid'];
 
-export const languageOptions = [...Object.keys(languageList), ...pickerOnlyLanguages]
+export const languageOptions = [
+  ...Object.keys(languageList),
+  ...pickerOnlyLanguages,
+]
   .sort()
   .map((k) => ({
     value: k,

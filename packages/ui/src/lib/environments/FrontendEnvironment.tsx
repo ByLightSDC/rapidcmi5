@@ -102,7 +102,6 @@ export function FrontendEnvironment() {
 
     uuid.current = urlParams.get('uuid');
     // Dispatch updates
-
   }, [dispatch]);
 
   // Add opendash support

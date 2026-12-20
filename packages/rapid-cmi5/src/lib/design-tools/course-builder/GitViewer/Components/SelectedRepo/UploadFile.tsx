@@ -90,7 +90,7 @@
 //     <div className="max-w-md mx-auto">
 //       <div
 //         {...getRootProps()}
-//         className={`border-2 rounded-xl p-6 text-center cursor-pointer transition-all 
+//         className={`border-2 rounded-xl p-6 text-center cursor-pointer transition-all
 //         ${
 //           isDragActive
 //             ? "border-blue-500 bg-blue-50"

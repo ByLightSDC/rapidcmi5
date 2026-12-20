@@ -19,13 +19,14 @@ My Image Text
  * containerDirective because labels have content 
  * NestedLexicalEditor ContainerDirective because tabs can contain multiple blocks 
  */
-export const ImageTextDirectiveDescriptor: DirectiveDescriptor<ImageTextDirectiveNode> = {
-  name: 'imageText',
-  type: 'containerDirective',
-  testNode(node) {
-    return node.name === 'imageText';
-  },
-  attributes: ['imageId', 'x', 'y', 'title'],
-  hasChildren: true,
-  Editor: ImageTextEditor
-};
+export const ImageTextDirectiveDescriptor: DirectiveDescriptor<ImageTextDirectiveNode> =
+  {
+    name: 'imageText',
+    type: 'containerDirective',
+    testNode(node) {
+      return node.name === 'imageText';
+    },
+    attributes: ['imageId', 'x', 'y', 'title'],
+    hasChildren: true,
+    Editor: ImageTextEditor,
+  };

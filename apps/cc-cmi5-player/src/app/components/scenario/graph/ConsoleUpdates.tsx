@@ -6,7 +6,10 @@ import { useContext } from 'react';
 
 import { ScenarioUpdatesContext } from '../ScenarioUpdatesContext';
 import ConsoleSubscription from './ConsoleSubscription';
-import { Topic, useGetRangeResourceConsolesGraph } from '@rangeos-nx/frontend/clients/hooks';
+import {
+  Topic,
+  useGetRangeResourceConsolesGraph,
+} from '@rangeos-nx/frontend/clients/hooks';
 import { useQueryDetails } from '@rapid-cmi5/ui';
 
 /**

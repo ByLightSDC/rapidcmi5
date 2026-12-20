@@ -10,9 +10,13 @@ function parseRows(tbody: Element): Mdast.TableRow[] {
   const rows: Mdast.TableRow[] = [];
   for (const tr of Array.from(tbody.querySelectorAll(':scope > tr'))) {
     const cells: Mdast.TableCell[] = [];
-    for (const cell of Array.from(tr.querySelectorAll(':scope > td, :scope > th'))) {
+    for (const cell of Array.from(
+      tr.querySelectorAll(':scope > td, :scope > th'),
+    )) {
       const styleAttr = cell.getAttribute('style') ?? '';
-      const textAlignMatch = styleAttr.match(/text-align:\s*(left|center|right)/i);
+      const textAlignMatch = styleAttr.match(
+        /text-align:\s*(left|center|right)/i,
+      );
       const textAlign = textAlignMatch ? textAlignMatch[1] : undefined;
       const strippedStyle = styleAttr
         .replace(/;?\s*text-align:\s*(left|center|right)\s*/i, '')
@@ -20,7 +24,8 @@ function parseRows(tbody: Element): Mdast.TableRow[] {
         .trim();
       const hProperties: Record<string, string> = {};
       if (strippedStyle) hProperties['style'] = strippedStyle;
-      if (textAlign && textAlign !== 'left') hProperties['data-text-align'] = textAlign;
+      if (textAlign && textAlign !== 'left')
+        hProperties['data-text-align'] = textAlign;
 
       cells.push({
         type: 'tableCell',
@@ -36,7 +41,8 @@ function parseRows(tbody: Element): Mdast.TableRow[] {
 export const MdastHtmlTableVisitor: MdastImportVisitor<HtmlNode> = {
   testNode: (node) =>
     node.type === 'html' &&
-    (node.value.includes('class="rc5-table"') || node.value.includes("class='rc5-table'")),
+    (node.value.includes('class="rc5-table"') ||
+      node.value.includes("class='rc5-table'")),
 
   visitNode({ mdastNode, lexicalParent }) {
     const parser = new DOMParser();
@@ -45,7 +51,9 @@ export const MdastHtmlTableVisitor: MdastImportVisitor<HtmlNode> = {
     const table = doc.querySelector('table.rc5-table');
     if (!table) return;
 
-    const contentWidthAttr = table.getAttribute('data-content-width') as ContentWidthEnum | null;
+    const contentWidthAttr = table.getAttribute(
+      'data-content-width',
+    ) as ContentWidthEnum | null;
     const styleAttr = table.getAttribute('style') ?? undefined;
 
     const hProperties: Record<string, string> = {};

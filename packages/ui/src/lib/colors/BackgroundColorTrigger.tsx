@@ -1,16 +1,12 @@
-
-import {
-  IconButton,
-  Tooltip,
-} from '@mui/material';
+import { IconButton, Tooltip } from '@mui/material';
 
 import WidthFullIcon from '@mui/icons-material/WidthFull';
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 
 /**
  * Background button with color indicator
- * @param param0 
- * @returns 
+ * @param param0
+ * @returns
  */
 export function BackgroundColorTrigger({
   currentColor,

@@ -13,7 +13,7 @@ module.exports = {
   addons: [
     '@storybook/addon-webpack5-compiler-babel',
     '@chromatic-com/storybook',
-    '@storybook/addon-docs'
+    '@storybook/addon-docs',
   ],
 
   framework: {

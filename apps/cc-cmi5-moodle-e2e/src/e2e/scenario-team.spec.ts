@@ -50,7 +50,9 @@ test.describe('team scenario @scenario @slow', () => {
       run: async () => {
         const { jobUuid } = await deployTeamScenario();
         if (!jobUuid) throw new Error('team deploy returned no job uuid');
-        await waitForClassDeploymentReady(jobUuid, { timeoutMs: READY_TIMEOUT });
+        await waitForClassDeploymentReady(jobUuid, {
+          timeoutMs: READY_TIMEOUT,
+        });
         await waitForDeployedScenarioReady(TEAM_SCENARIO_NAME, {
           timeoutMs: READY_TIMEOUT,
         });
@@ -68,9 +70,9 @@ test.describe('team scenario @scenario @slow', () => {
       timeout: 30_000,
     });
     await expect(player.getByTestId('team-scenario-error')).toHaveCount(0);
-    await expect(
-      player.getByTestId('team-scenario-access-alert'),
-    ).toHaveCount(0);
+    await expect(player.getByTestId('team-scenario-access-alert')).toHaveCount(
+      0,
+    );
 
     // The team-ready header renders once the deployed scenario is found.
     await expect(player.getByTestId('team-scenario-ready')).toBeVisible({

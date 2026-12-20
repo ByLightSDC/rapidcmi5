@@ -1,4 +1,3 @@
-
 import { MigrationManifest } from 'redux-persist/es/types';
 
 export const CURRENT_STORE_VERSION = 0;
@@ -9,6 +8,4 @@ export const CURRENT_STORE_VERSION = 0;
  * To add a migration, increment the version in persistConfig below
  * and define data migrations in this switch case
  */
-export const storeMigrations: MigrationManifest = {
-
-};
+export const storeMigrations: MigrationManifest = {};

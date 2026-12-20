@@ -48,11 +48,7 @@ import {
   buildUnitResult,
   getActivityTitle,
 } from './ProgressNotifications';
-import {
-  sendUnitCompleted,
-  sendUnitPassed,
-  UnitGrade,
-} from './UnitStatements';
+import { sendUnitCompleted, sendUnitPassed, UnitGrade } from './UnitStatements';
 
 export type SlideEventType =
   | 'navigation'
@@ -84,10 +80,8 @@ export interface SlideViewedParams {
 /** Ways a learner can earn credit for a slide that has no activities. */
 export type SlideEngagementType = 'scroll_complete' | 'dwell_complete';
 
-export interface SlideEngagedParams extends Omit<
-  SlideViewedParams,
-  'eventType'
-> {
+export interface SlideEngagedParams
+  extends Omit<SlideViewedParams, 'eventType'> {
   eventType: SlideEngagementType;
 }
 
@@ -1056,7 +1050,8 @@ export async function handleActivityScoring(
     // Team progress is keyed by the scenario UUID even when statements use a quiz ID.
     const activityId =
       activityType === SlideActivityType.CONSOLES
-        ? (activityData.activityContent as ActivityIdentifiers).uuid || outcomeId
+        ? (activityData.activityContent as ActivityIdentifiers).uuid ||
+          outcomeId
         : outcomeId;
     const slideGuid = resolveSlideGuid(
       courseAUProgress,

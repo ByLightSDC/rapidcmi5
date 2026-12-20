@@ -176,7 +176,6 @@ jest.mock('mdast-util-gfm-strikethrough', () => ({
   gfmStrikethroughToMarkdown: jest.fn(),
 }));
 
-
 jest.mock('mdast-util-frontmatter', () => ({
   __esModule: true,
   frontmatterFromMarkdown: jest.fn(),

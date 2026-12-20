@@ -90,7 +90,6 @@ Install Microsoft ESLint Plugin Visual Studio Extension
 Test locally by following the URL output in console after serving, typically localhost:4200\
 ENV variables can be changed to point to alternate API versions
 
-
 ```js
 NX_PUBLIC_DEVOPS_API_URL=https://rangeos-api.develop-cp.rangeos.engineering
 NX_PUBLIC_DEVOPS_GQL_URL=https://rangeos-graphql.develop-cp.rangeos.engineering/

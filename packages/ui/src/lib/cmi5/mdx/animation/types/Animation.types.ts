@@ -23,8 +23,8 @@ export type Direction = 'top' | 'bottom' | 'left' | 'right';
 export interface AnimationConfig {
   id: string;
   order: number;
-  targetNodeKey: string;     // Runtime Lexical key (internal use, changes per session)
-  directiveId: string;       // Animation directive ID (e.g., "anim_fadeIn_1") - REQUIRED for V2
+  targetNodeKey: string; // Runtime Lexical key (internal use, changes per session)
+  directiveId: string; // Animation directive ID (e.g., "anim_fadeIn_1") - REQUIRED for V2
   /** @deprecated Legacy V1 - no longer used. All animations must use directiveId */
   stableId?: string;
   targetLabel?: string;

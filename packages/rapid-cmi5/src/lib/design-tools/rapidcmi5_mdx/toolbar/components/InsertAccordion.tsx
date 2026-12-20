@@ -5,10 +5,7 @@ import {
   syntaxExtensions$,
 } from '@mdxeditor/editor';
 
-import {
-  $getSelection,
-  $isRangeSelection,
-} from 'lexical';
+import { $getSelection, $isRangeSelection } from 'lexical';
 import type { LexicalEditor } from 'lexical';
 import { useCellValue, useCellValues } from '@mdxeditor/gurx';
 import type { BlockContent } from 'mdast';

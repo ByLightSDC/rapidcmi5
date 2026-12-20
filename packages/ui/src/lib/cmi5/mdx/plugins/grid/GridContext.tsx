@@ -45,8 +45,13 @@ export const GridContext = createContext<IGridContext>({} as IGridContext);
  * @param children - React elements that will consume the context
  * @param columnCount - The total number of columns in the grid
  */
-export function GridContextProvider({ children, columnCount }: GridProviderProps) {
+export function GridContextProvider({
+  children,
+  columnCount,
+}: GridProviderProps) {
   return (
-    <GridContext.Provider value={{ columnCount }}>{children}</GridContext.Provider>
+    <GridContext.Provider value={{ columnCount }}>
+      {children}
+    </GridContext.Provider>
   );
 }

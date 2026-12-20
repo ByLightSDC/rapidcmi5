@@ -13,17 +13,24 @@ export default function MonacoDiff({
   height?: number | string;
 }) {
   return (
-    <Box sx={{ height, border: 1, borderColor: 'divider', borderRadius: 2, overflow: 'hidden' }}>
+    <Box
+      sx={{
+        height,
+        border: 1,
+        borderColor: 'divider',
+        borderRadius: 2,
+        overflow: 'hidden',
+      }}
+    >
       <DiffEditor
         original={original}
         modified={modified}
         language={language}
-        theme="vs-dark"             // or 'light', or switch from MUI theme
+        theme="vs-dark" // or 'light', or switch from MUI theme
         options={{
-          
           readOnly: true,
-          renderSideBySide: true,   // false = unified
-          wordWrap: 'off',          // 'on' | 'bounded' | 'off'
+          renderSideBySide: true, // false = unified
+          wordWrap: 'off', // 'on' | 'bounded' | 'off'
           minimap: { enabled: false },
           renderIndicators: true,
           ignoreTrimWhitespace: true,

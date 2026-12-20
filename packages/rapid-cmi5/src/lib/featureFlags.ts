@@ -1,1 +1,1 @@
-export const featureFlagShouldShowKSATs = false
+export const featureFlagShouldShowKSATs = false;

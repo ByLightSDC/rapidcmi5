@@ -391,42 +391,42 @@ export const AnimDirectiveDescriptor: DirectiveDescriptor<ContainerDirective> =
             {!isReadOnly &&
               !deletePortalTarget &&
               (isHovered || isSelected) && (
-              <Box
-                sx={{
-                  backgroundColor: '#EEEEEEe6',
-                  position: 'absolute',
-                  left: '16px', // Badge at left:-10px + 24px width + 2px gap = 16px
-                  top: '-10px', // Align with badge top
-                  display: 'flex',
-                  borderRadius: '4px',
-                }}
-              >
-                <Tooltip
-                  title={
-                    isLastAnimation
-                      ? 'Clear Animation (unwrap content)'
-                      : 'Remove Animation'
-                  }
+                <Box
+                  sx={{
+                    backgroundColor: '#EEEEEEe6',
+                    position: 'absolute',
+                    left: '16px', // Badge at left:-10px + 24px width + 2px gap = 16px
+                    top: '-10px', // Align with badge top
+                    display: 'flex',
+                    borderRadius: '4px',
+                  }}
                 >
-                  <IconButton
-                    size="small"
-                    disabled={!isLastAnimation}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      if (isLastAnimation) {
-                        handleRemoveAnimation();
-                      }
-                    }}
-                    sx={{
-                      opacity: isLastAnimation ? 1 : 0.3,
-                    }}
+                  <Tooltip
+                    title={
+                      isLastAnimation
+                        ? 'Clear Animation (unwrap content)'
+                        : 'Remove Animation'
+                    }
                   >
-                    <DeleteForeverIcon fontSize="small" color="primary" />
-                  </IconButton>
-                </Tooltip>
-              </Box>
-            )}
+                    <IconButton
+                      size="small"
+                      disabled={!isLastAnimation}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (isLastAnimation) {
+                          handleRemoveAnimation();
+                        }
+                      }}
+                      sx={{
+                        opacity: isLastAnimation ? 1 : 0.3,
+                      }}
+                    >
+                      <DeleteForeverIcon fontSize="small" color="primary" />
+                    </IconButton>
+                  </Tooltip>
+                </Box>
+              )}
           </Stack>
         </div>
       );
@@ -812,9 +812,7 @@ export const InlineAnimDirectiveDescriptor: DirectiveDescriptor<TextDirective> =
               </Tooltip>,
               deletePortalTarget,
             )}
-          {!isReadOnly &&
-            !deletePortalTarget &&
-            (isHovered || isSelected) && (
+          {!isReadOnly && !deletePortalTarget && (isHovered || isSelected) && (
             <Box
               sx={{
                 position: 'absolute',

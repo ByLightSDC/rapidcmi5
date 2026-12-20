@@ -48,7 +48,15 @@ test.describe('Web App', () => {
   });
 
   test('Should create repo', async ({ page }) => {
-    await createRepo(page, 'e2e-test-repo', 'main', 'test', 'test@gmail.com', undefined, true);
+    await createRepo(
+      page,
+      'e2e-test-repo',
+      'main',
+      'test',
+      'test@gmail.com',
+      undefined,
+      true,
+    );
   });
 
   test('Should be able to select a recent repo', async ({ page }) => {

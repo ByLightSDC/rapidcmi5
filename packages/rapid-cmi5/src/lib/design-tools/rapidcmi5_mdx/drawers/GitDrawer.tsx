@@ -6,7 +6,6 @@ import { RootState } from '../../../redux/store';
 
 import { TabMainUi } from '@rapid-cmi5/ui';
 
-
 import {
   gitViewCurrentTab,
   setGitViewCurrentTab,

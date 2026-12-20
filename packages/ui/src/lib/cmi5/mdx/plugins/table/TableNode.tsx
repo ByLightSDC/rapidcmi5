@@ -243,9 +243,9 @@ export class TableNode extends DecoratorNode<JSX.Element> {
         ...data,
         hProperties: {
           ...hProperties,
-          style: styleString
-        }
-      }
+          style: styleString,
+        },
+      },
     };
   }
 
@@ -404,7 +404,6 @@ export function $isTableNode(
  * @group Table
  */
 export function $createTableNode(mdastNode: Mdast.Table): TableNode {
-
   return new TableNode(mdastNode);
 }
 
@@ -420,7 +419,6 @@ export function $createTableNode(mdastNode: Mdast.Table): TableNode {
 export function $convertTableElement(
   element: HTMLElement,
 ): DOMConversionOutput {
-
   const rows = element.querySelectorAll('tr');
   const children = Array.from(rows).map((row) => {
     return {

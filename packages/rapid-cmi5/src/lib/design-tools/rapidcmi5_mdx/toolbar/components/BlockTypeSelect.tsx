@@ -83,7 +83,7 @@ export const BlockTypeSelect = () => {
   }
 
   return (
-    <Tooltip title="Select Block Type"  {...tooltipStyle}>
+    <Tooltip title="Select Block Type" {...tooltipStyle}>
       <span>
         <Select<RC5BlockType>
           value={currentBlockType}
@@ -149,7 +149,7 @@ export const BlockTypeSelect = () => {
                 }
             }
           }}
-          triggerTitle=''
+          triggerTitle=""
           placeholder={t('toolbar.blockTypeSelect.placeholder', 'Block type')}
           items={items}
         />

@@ -30,9 +30,7 @@ export const SaveSlideButton = () => {
       className={isDirty ? 'blink-animation' : undefined}
       disabled={!isDirty}
       sx={{
-        boxShadow: isDirty
-          ? '0 0 0 3px rgba(234, 147, 16, .50)'
-          : undefined,
+        boxShadow: isDirty ? '0 0 0 3px rgba(234, 147, 16, .50)' : undefined,
       }}
       title="Save Files"
       aria-label="save files"

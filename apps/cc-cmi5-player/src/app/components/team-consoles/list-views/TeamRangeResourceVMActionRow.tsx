@@ -4,7 +4,6 @@
 /* CCMI5 Flavor */
 import { useEffect, useMemo } from 'react';
 
-
 /* MUI */
 import ListItemIcon from '@mui/material/ListItemIcon';
 
@@ -14,7 +13,11 @@ import {
   RangeVMStatusEnum,
   RangeVMKubevirtVmStatusEnum,
 } from '@rangeos-nx/frontend/clients/devops-api';
-import { listStyles, OverflowTypography, actionRowHeaderColor } from '@rapid-cmi5/ui';
+import {
+  listStyles,
+  OverflowTypography,
+  actionRowHeaderColor,
+} from '@rapid-cmi5/ui';
 import ConsoleList from '../../scenario/console/ConsoleList';
 import { getVmImageIcon } from '../../scenario/icons/iconConstants';
 import { getVmStatusIcon } from '@rangeos-nx/frontend/clients/hooks';
@@ -162,7 +165,11 @@ export default function TeamRangeResourceVMActionRow(props: Props) {
                 marginBottom: '4px', //not sure why buttons dont align
               }}
             >
-              <ConsoleList consoles={vmConsoles} overrideRangeId={rangeId} overrideScenarioId={scenarioId}/>
+              <ConsoleList
+                consoles={vmConsoles}
+                overrideRangeId={rangeId}
+                overrideScenarioId={scenarioId}
+              />
             </div>
           </div>
         </div>

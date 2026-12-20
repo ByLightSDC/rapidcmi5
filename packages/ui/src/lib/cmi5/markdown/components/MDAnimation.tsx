@@ -36,7 +36,9 @@ export default function MDAnimation(props: any) {
       if (Object.hasOwnProperty.call(rest, key)) {
         const value = rest[key];
         if (typeof value === 'string' && value.includes(',')) {
-          (processedRest as any)[key] = value.split(',').map(item => item.trim());
+          (processedRest as any)[key] = value
+            .split(',')
+            .map((item) => item.trim());
         } else if (typeof value === 'string' && value === 'true') {
           (processedRest as any)[key] = true; // handle booleans
         } else {
@@ -59,7 +61,7 @@ export default function MDAnimation(props: any) {
       if (trigger === SlideTrigger.InView) {
         playAnimation();
       }
-    }
+    },
   );
 
   // does this animation trigger from a tag?
@@ -82,7 +84,9 @@ export default function MDAnimation(props: any) {
       ...processedProps,
     }).finished.then(() => {
       // console.log('animation complete', id);
-      window.dispatchEvent(new CustomEvent(SlideEvent.AnimationComplete, { detail: { tag: tag } }));
+      window.dispatchEvent(
+        new CustomEvent(SlideEvent.AnimationComplete, { detail: { tag: tag } }),
+      );
     });
   };
 
@@ -123,23 +127,35 @@ export default function MDAnimation(props: any) {
 
     // add event listeners appropriate for the trigger type
     if (trigger === SlideTrigger.ButtonClick) {
-      window.addEventListener(SlideEvent.ButtonClick, handleMarkdownButtonClick);
+      window.addEventListener(
+        SlideEvent.ButtonClick,
+        handleMarkdownButtonClick,
+      );
     } else if (trigger === SlideTrigger.SlideClick) {
       window.addEventListener(SlideEvent.SlideClick, handleSlideClick);
     } else if (trigger === SlideTrigger.TagComplete) {
-      window.addEventListener(SlideEvent.AnimationComplete, handleAnimationComplete);
+      window.addEventListener(
+        SlideEvent.AnimationComplete,
+        handleAnimationComplete,
+      );
     }
 
     // clean up any event listeners or timers
     return () => {
       if (trigger === SlideTrigger.ButtonClick) {
-        window.removeEventListener(SlideEvent.ButtonClick, handleMarkdownButtonClick);
+        window.removeEventListener(
+          SlideEvent.ButtonClick,
+          handleMarkdownButtonClick,
+        );
       } else if (trigger === SlideTrigger.SlideClick) {
         window.removeEventListener(SlideEvent.SlideClick, handleSlideClick);
       } else if (trigger === SlideTrigger.TagComplete) {
-        window.removeEventListener(SlideEvent.AnimationComplete, handleAnimationComplete);
+        window.removeEventListener(
+          SlideEvent.AnimationComplete,
+          handleAnimationComplete,
+        );
       }
-    }
+    };
   }, [playAnimation, props.waitForTag, trigger, waitForTag]);
 
   return (

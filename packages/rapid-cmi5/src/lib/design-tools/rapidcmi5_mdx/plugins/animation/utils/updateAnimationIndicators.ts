@@ -1,13 +1,10 @@
-import { AnimationConfig, debugLog } from "@rapid-cmi5/ui";
-
+import { AnimationConfig, debugLog } from '@rapid-cmi5/ui';
 
 /**
  * Update visual indicators on elements to show they have animations
  * @param animations - Animations to display indicators for
  */
-export function updateAnimationIndicators(
-  animations: AnimationConfig[],
-): void {
+export function updateAnimationIndicators(animations: AnimationConfig[]): void {
   debugLog(
     `🔄 [updateAnimationIndicators] Updating animation indicators`,
     {
