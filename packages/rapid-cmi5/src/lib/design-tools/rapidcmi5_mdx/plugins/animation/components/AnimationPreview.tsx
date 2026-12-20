@@ -179,7 +179,7 @@ export function AnimationPreview() {
         console.error('❌ Animation playback error:', error);
         setIsPlaying(false);
       });
-  }, [animations, playAll]);
+  }, [animations, playAll, stop]);
 
   const handleStop = useCallback(() => {
     if (engineRef.current) {

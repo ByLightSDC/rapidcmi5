@@ -94,7 +94,7 @@ export const InsertQuotes = ({ isDrawer }: { isDrawer?: boolean }) => {
         });
       });
     },
-    [editor, syntaxExtensions],
+    [editor, selectionHelper, syntaxExtensions],
   );
 
   const handleCancel = () => {

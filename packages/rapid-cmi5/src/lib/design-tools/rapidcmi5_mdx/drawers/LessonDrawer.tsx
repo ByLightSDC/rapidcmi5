@@ -136,7 +136,13 @@ export const LessonDrawer = () => {
       courseData.blocks[currentBlockIndex].blockName,
       currentCourse?.basePath,
     );
-  }, [courseData, currentBlockIndex, promptCreateLesson, saveSlide]);
+  }, [
+    courseData,
+    currentBlockIndex,
+    currentCourse,
+    promptCreateLesson,
+    saveSlide,
+  ]);
 
   const publishCourse = () => {
     saveSlide();

@@ -1,13 +1,9 @@
-import {
-  rootEditor$,
-  $createDirectiveNode,
-  syntaxExtensions$,
-} from '@mdxeditor/editor';
+import { rootEditor$, $createDirectiveNode } from '@mdxeditor/editor';
 
 import { $getSelection, $isRangeSelection } from 'lexical';
 import type { LexicalEditor } from 'lexical';
 
-import { useCellValue, useCellValues } from '@mdxeditor/gurx';
+import { useCellValue } from '@mdxeditor/gurx';
 
 import SubjectIcon from '@mui/icons-material/Subject';
 
@@ -32,7 +28,6 @@ import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
  */
 export const InsertStatements = ({ isDrawer }: { isDrawer?: boolean }) => {
   const editor = useCellValue(rootEditor$) as LexicalEditor | null;
-  const [syntaxExtensions] = useCellValues(syntaxExtensions$);
   const theme: any = useTheme();
   const selectionHelper = useSelectionHelper();
   const [isConfiguring, setIsConfiguring] = useState(false);
@@ -85,7 +80,7 @@ export const InsertStatements = ({ isDrawer }: { isDrawer?: boolean }) => {
         });
       });
     },
-    [editor, syntaxExtensions],
+    [editor, selectionHelper],
   );
 
   const handleCancel = () => {

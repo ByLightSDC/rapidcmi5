@@ -23,7 +23,18 @@ import {
   activeEditor$,
   useCellValue,
 } from '@mdxeditor/editor';
-import { FxDirectiveAttributes, SHAPE_PRESET_COLORS, refreshTextFx$, selFxNode$, applyFx$, defaultFxColor, debugLog, CHANGE_TEXT_FX, ButtonMinorUi, ButtonModalCancelUi, ButtonLoadingUi } from '@rapid-cmi5/ui';
+import {
+  FxDirectiveAttributes,
+  SHAPE_PRESET_COLORS,
+  refreshTextFx$,
+  selFxNode$,
+  defaultFxColor,
+  debugLog,
+  CHANGE_TEXT_FX,
+  ButtonMinorUi,
+  ButtonModalCancelUi,
+  ButtonLoadingUi,
+} from '@rapid-cmi5/ui';
 
 /**
  * A color square on which to click
@@ -86,7 +97,6 @@ export function TextFxPopover({
   const editor = useCellValue(activeEditor$); //required for commands
   const refreshTextFx = useCellValue(refreshTextFx$);
   const selFxNode = useCellValue(selFxNode$);
-  const applyFx = useCellValue(applyFx$);
 
   const [shapeType, setShapeType] = useState<types | 'none'>('none');
   const [borderColor, setBorderColor] = useState(defaultFxColor);
@@ -117,7 +127,7 @@ export function TextFxPopover({
       });
     }
     onClose();
-  }, [applyFx, selFxNode, borderColor, shapeType]);
+  }, [borderColor, editor, onApplyNew, onClose, selFxNode, shapeType]);
 
   const onShapeChange = (
     _event: React.MouseEvent<HTMLElement>,

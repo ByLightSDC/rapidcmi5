@@ -64,16 +64,6 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
   }, [courseData.blocks, currentBlockIndex, currentAuIndex]);
 
   /**
-   * rebuilds course json with latest slide deck
-   */
-  const getCoursePayload = useCallback(
-    (shouldIgnoreDisplay?: boolean) => {
-      return courseData;
-    },
-    [courseData],
-  );
-
-  /**
    * Updates courseData with new lesson
    * AND syncs with file system
    * @param req
@@ -137,7 +127,7 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
       );
       dispatch(updateDirtyDisplay({ reason: 'aus reordered' }));
     },
-    [courseData, dispatch, saveSlide],
+    [currentBlockIndex, dispatch],
   );
 
   /**
@@ -180,7 +170,7 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
 
       dispatch(updateDirtyDisplay({ reason: 'slides reordered' }));
     },
-    [courseData, dispatch, getMarkdownData, currentSlideIndex],
+    [currentBlockIndex, dispatch, getMarkdownData],
   );
 
   /**
@@ -251,7 +241,7 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
     //console.log('save with ', formData || courseData);
     //save course data to files
     await syncCurrentCourseWithGit(courseData);
-  }, [courseData, dispatch, getCoursePayload, syncCurrentCourseWithGit]);
+  }, [courseData, dispatch, syncCurrentCourseWithGit]);
 
   /**
    * REFMounts course data when lesson changes (depends on lesson name, block name)
@@ -307,7 +297,7 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
         }),
       );
     }
-  }, [repoAccessObject, currentCourse]);
+  }, [repoAccessObject, currentCourse, dispatch]);
 
   return {
     getAuName,

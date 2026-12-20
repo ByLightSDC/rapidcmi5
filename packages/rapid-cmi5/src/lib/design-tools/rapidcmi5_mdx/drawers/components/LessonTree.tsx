@@ -302,7 +302,7 @@ function LessonTree({
         type: LessonTreeNodeType.Course,
       };
 
-      currentExpandedNodes.current = [currentAuIndex];
+      currentExpandedNodes.current = [];
 
       let theSlidesChildren: string[] = [];
       theTreeData.push(theCourse);
@@ -374,7 +374,7 @@ function LessonTree({
       currentlyExpanded.push(currentAuIndex);
       currentExpandedNodes.current = currentlyExpanded;
     }
-  }, [currentSlideIndex, currentAuIndex, courseData?.courseId]);
+  }, [currentSlideIndex, currentAuIndex, courseData]);
 
   const moveNode = useCallback((drag: ILessonNode, hover: ILessonNode) => {
     // === Lesson Reordering ===
@@ -425,7 +425,7 @@ function LessonTree({
 
       return;
     }
-  }, []);
+  }, [handleReorderLesson, handleReorderSlide]);
 
   return (
     <nav aria-label="Lesson Navigation">

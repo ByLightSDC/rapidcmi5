@@ -21,7 +21,6 @@ import { autocompletion } from '@codemirror/autocomplete';
 import '@mdxeditor/editor/style.css';
 
 import React, {
-  RefObject,
   useCallback,
   useContext,
   useEffect,
@@ -160,17 +159,14 @@ function RC5VisualEditor() {
 
   // Store animations per slide (keyed by slide index)
   const slideAnimationsRef = useRef<Map<number, AnimationConfig[]>>(new Map());
-  const [animationsVersion, setAnimationsVersion] = useState(0);
-  const initialAnimationsForSlide = useMemo(() => {
-    const cached = slideAnimationsRef.current.get(currentSlideIndex) || [];
-    debugLog(
-      `[RC5] build plugins: initialAnimationsForSlide for slide ${currentSlideIndex}`,
-      { count: cached.length },
-      undefined,
-      'plugin',
-    );
-    return cached;
-  }, [currentSlideIndex, animationsVersion]);
+  // Save callbacks need immediate reads, while the plugin needs a snapshot on change.
+  const [pluginAnimations, setPluginAnimations] = useState(
+    () => new Map<number, AnimationConfig[]>(),
+  );
+  const initialAnimationsForSlide = useMemo(
+    () => pluginAnimations.get(currentSlideIndex) ?? [],
+    [currentSlideIndex, pluginAnimations],
+  );
 
   const getMarkdownCb = useCallback(() => ref.current?.getMarkdown() || '', []);
 
@@ -206,17 +202,7 @@ function RC5VisualEditor() {
         return; // Don't rebuild plugins or mark as dirty if nothing changed
       }
 
-      // Only increment version (triggers plugin rebuild) when animations actually changed
-      setAnimationsVersion((v) => {
-        const newVersion = v + 1;
-        debugLog(
-          `🔢 animationsVersion: ${v} → ${newVersion} (slide ${currentSlideIndex}, reason: onAnimationsChange)`,
-          undefined,
-          undefined,
-          'plugin',
-        );
-        return newVersion;
-      });
+      setPluginAnimations(new Map(slideAnimationsRef.current));
 
       debugLog('✅ Animations have changed, marking as dirty');
 
@@ -288,7 +274,7 @@ function RC5VisualEditor() {
       debugLog('No blob found');
       return imageSrc;
     },
-    [currentRepoAccessObject, currentAuPathSel],
+    [currentRepoAccessObject, currentAuPathSel, handleBlobImageFile, isFsLoaded],
   );
 
   const audioPreviewHandler = useCallback(
@@ -311,7 +297,7 @@ function RC5VisualEditor() {
 
       return audioSrc;
     },
-    [currentRepoAccessObject, currentAuPathSel],
+    [currentRepoAccessObject, currentAuPathSel, handleBlobImageFile, isFsLoaded],
   );
 
   const videoPreviewHandler = useCallback(
@@ -331,7 +317,7 @@ function RC5VisualEditor() {
       }
       return videoSrc;
     },
-    [currentAuPathSel, currentRepoAccessObject, isFsLoaded],
+    [currentAuPathSel, currentRepoAccessObject, handleBlobImageFile, isFsLoaded],
   );
 
   const thePlugins = useMemo(() => {
@@ -466,27 +452,17 @@ function RC5VisualEditor() {
     imagePreviewHandler,
     videoUploadHandler,
     videoPreviewHandler,
-    muiTheme.palette.mode,
     audioUploadHandler,
     audioPreviewHandler,
-    // NOTE: currentAnimations is intentionally NOT in the dependency array
-    // to prevent plugin rebuilds on animation changes. The onAnimationsChange
-    // callback handles animation updates via the cell/signal system.
     currentSlideIndex,
-    dispatch,
     initialAnimationsForSlide,
     getMarkdownCb,
     setMarkdownCb,
     onAnimationsChangeCb,
-    animationsVersion,
   ]);
 
   const onChange = (e: string) => {
-    // Keep the in-memory animation cache in sync with the markdown.
-    //
-    // IMPORTANT: Save uses wrappedRef.getMarkdown() which injects animations from slideAnimationsRef.
-    // If the user edits markdown source and removes/changes animations, but we don't sync slideAnimationsRef,
-    // stale animations can be re-injected on save (appearing like "old markdown got reloaded").
+    // Source edits must replace cached animations before the next save.
     try {
       const frontmatterMatch = e.match(/^---\s*\n([\s\S]*?)\n---/);
       const frontmatter = frontmatterMatch?.[1] ?? '';
@@ -515,9 +491,7 @@ function RC5VisualEditor() {
           );
           slideAnimationsRef.current.set(currentSlideIndex, parsed);
 
-          // CRITICAL: Increment version to trigger useMemo recompute of initialAnimationsForSlide
-          // Without this, the plugin never receives the updated animations from frontmatter changes
-          setAnimationsVersion((v) => v + 1);
+          setPluginAnimations(new Map(slideAnimationsRef.current));
         }
       }
     } catch (err) {
@@ -547,60 +521,47 @@ function RC5VisualEditor() {
     return css;
   }, [themeClass, currentCourseTheme]);
 
-  /**
-   * Create a wrapped ref that intercepts getMarkdown to inject animations
-   */
-  const wrappedRef = useMemo(() => {
-    return {
-      current: ref.current
-        ? {
-            ...ref.current,
-            getMarkdown: () => {
-              const baseMarkdown = ref.current?.getMarkdown() || '';
-              const cachedAnims =
-                slideAnimationsRef.current.get(currentSlideIndex) || [];
-
-              // IMPORTANT: If the user modified animations in source mode (or otherwise),
-              // the markdown frontmatter is the source of truth. Do NOT resurrect stale
-              // in-memory animations by injecting the cache over the markdown.
-              const parsedFromMarkdown =
-                parseAnimationsFromFrontmatter(baseMarkdown);
-              const animsToPersist = areAnimationsEqual(
-                cachedAnims,
-                parsedFromMarkdown,
-              )
-                ? cachedAnims
-                : parsedFromMarkdown;
-
-              // Keep cache aligned for subsequent saves/publishes
-              if (!areAnimationsEqual(cachedAnims, animsToPersist)) {
-                slideAnimationsRef.current.set(
-                  currentSlideIndex,
-                  animsToPersist,
-                );
-              }
-
-              const markdownWithAnimations = injectAnimationsIntoFrontmatter(
-                baseMarkdown,
-                animsToPersist,
-              );
-              debugLog(
-                `Injecting animations into markdown for slide ${currentSlideIndex}:`,
-                animsToPersist,
-              );
-              return markdownWithAnimations;
-            },
-          }
-        : null,
-    };
-  }, [ref.current, currentSlideIndex]);
-
-  /**
-   * Persist reference to editor so we can save data
-   */
   useEffect(() => {
     if (ref.current) {
-      addEditor(wrappedRef as RefObject<MDXEditorMethods>);
+      addEditor({
+        current: {
+          ...ref.current,
+          getMarkdown: () => {
+            const baseMarkdown = ref.current?.getMarkdown() || '';
+            const cachedAnims =
+              slideAnimationsRef.current.get(currentSlideIndex) || [];
+
+            // IMPORTANT: If the user modified animations in source mode (or otherwise),
+            // the markdown frontmatter is the source of truth. Do NOT resurrect stale
+            // in-memory animations by injecting the cache over the markdown.
+            const parsedFromMarkdown =
+              parseAnimationsFromFrontmatter(baseMarkdown);
+            const animsToPersist = areAnimationsEqual(
+              cachedAnims,
+              parsedFromMarkdown,
+            )
+              ? cachedAnims
+              : parsedFromMarkdown;
+
+            if (!areAnimationsEqual(cachedAnims, animsToPersist)) {
+              slideAnimationsRef.current.set(
+                currentSlideIndex,
+                animsToPersist,
+              );
+            }
+
+            const markdownWithAnimations = injectAnimationsIntoFrontmatter(
+              baseMarkdown,
+              animsToPersist,
+            );
+            debugLog(
+              `Injecting animations into markdown for slide ${currentSlideIndex}:`,
+              animsToPersist,
+            );
+            return markdownWithAnimations;
+          },
+        },
+      });
     }
     return () => {
       removeEditor();
@@ -608,7 +569,7 @@ function RC5VisualEditor() {
         clearTimeout(debouncer.current);
       }
     };
-  }, [ref?.current, wrappedRef]);
+  }, [addEditor, currentSlideIndex, removeEditor]);
 
   /**
    * UE sets mdx theme when MUI theme changes
@@ -710,23 +671,7 @@ function RC5VisualEditor() {
                 currentSlideIndex,
                 animationsToUse,
               );
-              setAnimationsVersion((v) => {
-                const newVersion = v + 1;
-                debugLog(
-                  `🔢 animationsVersion: ${v} → ${newVersion} (loading slide ${currentSlideIndex}, ${animationsToUse.length} animations, keepExisting=${shouldKeepExisting})`,
-                  undefined,
-                  undefined,
-                  'plugin',
-                );
-                return newVersion;
-              });
-            } else {
-              debugLog(
-                `⏭️ Skipping animationsVersion update - animations unchanged for slide ${currentSlideIndex}`,
-                undefined,
-                undefined,
-                'plugin',
-              );
+              setPluginAnimations(new Map(slideAnimationsRef.current));
             }
 
             debugLog(
@@ -749,7 +694,7 @@ function RC5VisualEditor() {
 
       ref.current?.focus();
     }
-  }, [content, currentSlideIndex, currentCourse]); //DO NOT REMOVE currentSlideIndex
+  }, [content, currentSlideIndex, currentCourse, dispatch]);
 
   /**
    * Note: Animation indicators are now updated by AnimationResolver

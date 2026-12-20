@@ -122,18 +122,18 @@ export const RapidCmi5Toolbar: React.FC = () => {
   useEffect(() => {
     realm.pub(editorInPlayback$, false);
     changeViewMode('rich-text');
-  }, []);
+  }, [changeViewMode, realm]);
 
   useEffect(() => {
     realm.pub(courseTheme$, rc5Theme);
-  }, [rc5Theme]);
+  }, [rc5Theme, realm]);
 
   useEffect(() => {
     if (getMarkdownData() !== content) {
       editor.dispatchCommand(CONTENT_UPDATED_COMMAND, undefined);
       editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
     }
-  }, [content]);
+  }, [content, editor, getMarkdownData]);
 
   useEffect(() => {
     debugLog('viewmode', viewmode);

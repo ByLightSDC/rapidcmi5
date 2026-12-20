@@ -206,17 +206,17 @@ export const RC5ContextProvider: any = (props: tProviderProps) => {
     dispatch,
   ]);
 
-  const onAddEditor = (ref: RefObject<MDXEditorMethods>) => {
+  const onAddEditor = useCallback((ref: RefObject<MDXEditorMethods>) => {
     editorRef.current = ref;
-  };
+  }, []);
 
-  const onRemoveEditor = () => {
+  const onRemoveEditor = useCallback(() => {
     editorRef.current = null;
-  };
+  }, []);
 
-  const getMarkdownData = () => {
+  const getMarkdownData = useCallback(() => {
     return editorRef.current?.current?.getMarkdown();
-  };
+  }, []);
 
   const onDeleteLesson = useCallback(
     (lessonIndex: number) => {
@@ -286,7 +286,7 @@ export const RC5ContextProvider: any = (props: tProviderProps) => {
       );
       dispatch(updateDirtyDisplay({ reason: 'delete lesson' }));
     },
-    [courseData, currentBlockIndex, dispatch],
+    [courseData, currentAuIndex, currentBlockIndex, dispatch],
   );
 
   const onChangeCourseName = useCallback(
@@ -304,7 +304,7 @@ export const RC5ContextProvider: any = (props: tProviderProps) => {
       dispatch(updateDirtyDisplay({ reason: 'change course name' }));
       handleRenameCourse(newName, newCourseData);
     },
-    [courseData, dispatch],
+    [courseData, dispatch, handleRenameCourse],
   );
 
   const onChangeLessonMoveOn = useCallback(
@@ -343,7 +343,7 @@ export const RC5ContextProvider: any = (props: tProviderProps) => {
       dispatch(updateCourseData({ ...courseData, courseTheme: theme }));
       dispatch(updateDirtyDisplay({ reason: 'change course theme settings' }));
     },
-    [courseData],
+    [courseData, dispatch],
   );
 
   const onChangeLessonName = useCallback(
@@ -427,7 +427,7 @@ export const RC5ContextProvider: any = (props: tProviderProps) => {
   const onDiscardLessonChanges = useCallback(async () => {
     dispatch(resetCourseOperations());
     await handleLoadCourse(currentCourseName);
-  }, [currentCourseName, handleLoadCourse]);
+  }, [currentCourseName, dispatch, handleLoadCourse]);
 
   /**
    * updates slide data in redux
@@ -522,20 +522,13 @@ export const RC5ContextProvider: any = (props: tProviderProps) => {
     return uuidRegex.test(lastSegment);
   };
 
-  const generateNewCourseId = async () => {
-    const uuid = crypto.randomUUID();
-    const courseId = courseData?.courseId ?? '';
-    const newCourseId = `${courseId}/${uuid}`;
-    return newCourseId;
-  };
-
   const onSaveCourseFile = useCallback(async () => {
     // correct old courses without uuid
     const newCourseData: CourseData = {
       ...courseData,
     };
     if (!containsUuid(courseData.courseId)) {
-      newCourseData.courseId = await generateNewCourseId();
+      newCourseData.courseId = `${courseData.courseId ?? ''}/${crypto.randomUUID()}`;
     }
 
     const changedFiles = await syncCurrentCourseWithGit(newCourseData);

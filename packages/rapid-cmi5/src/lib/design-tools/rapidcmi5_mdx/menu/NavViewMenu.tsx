@@ -139,7 +139,7 @@ export const NavViewMenu = ({
     return () => {
       dispatch(setBreadCrumbVisible(true));
     };
-  }, []);
+  }, [dispatch]);
 
   return (
     <nav aria-label="Editor Drawer Navigation">

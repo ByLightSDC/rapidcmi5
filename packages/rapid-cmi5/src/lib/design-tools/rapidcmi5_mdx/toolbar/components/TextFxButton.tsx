@@ -53,6 +53,12 @@ import {
 import { dirtyDisplay } from '../../../../redux/courseBuilderReducer';
 import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 
+const DEFAULT_MARKDOWN_OPTIONS: ToMarkdownOptions = {
+  emphasis: '*',
+  listItemIndent: 'one',
+  strong: '*',
+};
+
 export const shapeStyleLast$ = Cell<FxDirectiveAttributes>(DEFAULT_SHAPE);
 
 /**
@@ -79,12 +85,6 @@ export function TextFxButton() {
   const dirtyDisplayCount = useSelector(dirtyDisplay);
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const disabled = !editor;
-  const DEFAULT_MARKDOWN_OPTIONS: ToMarkdownOptions = {
-    emphasis: '*',
-    listItemIndent: 'one',
-    strong: '*',
-  };
-
   const openPicker = useCallback((e: React.MouseEvent<HTMLElement>) => {
     const storeTarget = e.currentTarget;
     setAnchorEl(storeTarget);
@@ -222,7 +222,15 @@ export function TextFxButton() {
         onRefreshFx();
       });
     },
-    [editor, selFxNode],
+    [
+      editor,
+      exportVisitors,
+      jsxComponentDescriptors,
+      jsxIsAvailable,
+      onRefreshFx,
+      selFxNode,
+      syntaxExtensions,
+    ],
   );
 
   /**
@@ -230,7 +238,7 @@ export function TextFxButton() {
    */
   useEffect(() => {
     realm.pub(refreshTextFx$, onRefreshFx);
-  }, []);
+  }, [onRefreshFx, realm]);
 
   useEffect(() => {
     if (dirtyDisplayCount > 1) {

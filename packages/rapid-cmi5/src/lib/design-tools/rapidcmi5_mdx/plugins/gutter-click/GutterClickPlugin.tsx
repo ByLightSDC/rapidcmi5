@@ -81,15 +81,11 @@ function getNearestBlock(
 function GutterClickHandler() {
   const [editor] = useLexicalComposerContext();
   const { rc5Theme } = useCoursePresentation();
-  const editorRoot = editor.getRootElement();
 
-  if (!editorRoot) return;
-
-  // This hook runs after an early return, so the number of hooks changes when the
-  // editor root element appears or goes away.
-  // eslint-disable-next-line react-hooks/rules-of-hooks
   useEffect(() => {
     const handleMouseDown = (e: MouseEvent) => {
+      const editorRoot = editor.getRootElement();
+      if (!editorRoot) return;
       const css = resolveLessonThemeCSS(rc5Theme);
       const maxWidthCss = css?.maxWidth ?? null;
       const { left: contentLeft, right: contentRight } = getContentColumnBounds(
@@ -170,9 +166,10 @@ function GutterClickHandler() {
       );
     };
 
-    editorRoot.addEventListener('mousedown', handleMouseDown, true);
-    return () =>
-      editorRoot.removeEventListener('mousedown', handleMouseDown, true);
+    return editor.registerRootListener((root, previousRoot) => {
+      previousRoot?.removeEventListener('mousedown', handleMouseDown, true);
+      root?.addEventListener('mousedown', handleMouseDown, true);
+    });
   }, [editor, rc5Theme]);
 
   return null;

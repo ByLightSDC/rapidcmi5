@@ -85,7 +85,7 @@ export function Landing() {
   const dispatch = useDispatch();
   useEffect(() => {
     dispatch(changeViewMode(ViewModeEnum.RepoSelector));
-  }, []);
+  }, [dispatch]);
   const { currentRepo } = useContext(GitContext);
   const { promptDeleteRepo, promptGitConfig } = useRC5Prompts();
 
