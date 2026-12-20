@@ -329,6 +329,30 @@ export interface VideoEditorProps {
   captionSrc?: string;
 }
 
+function useVideoPreview(source?: string) {
+  const [videoPreviewHandler] = useCellValues(videoPreviewHandler$);
+  const [preview, setPreview] = React.useState(source);
+
+  React.useEffect(() => {
+    setPreview(source);
+    if (!videoPreviewHandler || !source?.startsWith('./')) return;
+
+    let cancelled = false;
+    videoPreviewHandler(source)
+      .then((url) => {
+        if (!cancelled) setPreview(url);
+      })
+      .catch(() => {
+        if (!cancelled) setPreview(undefined);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [source, videoPreviewHandler]);
+
+  return preview;
+}
+
 export function VideoEditor({
   src,
   title,
@@ -345,33 +369,10 @@ export function VideoEditor({
   const [disableResize] = useCellValues(disableVideoResize$);
   const [EditVideoToolbar] = useCellValues(editVideoToolbarComponent$);
   const [disableSettingsButton] = useCellValues(disableVideoSettingsButton$);
-  const [videoPreviewHandler] = useCellValues(videoPreviewHandler$);
-  const [previewSrc, setPreviewSrc] = React.useState(src);
-  const [previewCaptionSrc, setPreviewCaptionSrc] = React.useState<
-    string | undefined
-  >(captionSrc);
+  const previewSrc = useVideoPreview(src);
+  const previewCaptionSrc = useVideoPreview(captionSrc);
   const [isSelected, setSelected, clearSelection] =
     useLexicalNodeSelection(nodeKey);
-
-  React.useEffect(() => {
-    if (videoPreviewHandler && src.startsWith('./')) {
-      void videoPreviewHandler(src).then(setPreviewSrc);
-    } else {
-      setPreviewSrc(src);
-    }
-  }, [src, videoPreviewHandler]);
-
-  React.useEffect(() => {
-    if (!captionSrc) {
-      setPreviewCaptionSrc(undefined);
-      return;
-    }
-    if (videoPreviewHandler && captionSrc.startsWith('./')) {
-      void videoPreviewHandler(captionSrc).then(setPreviewCaptionSrc);
-    } else {
-      setPreviewCaptionSrc(captionSrc);
-    }
-  }, [captionSrc, videoPreviewHandler]);
 
   const isLocal = src.startsWith('./');
   const initialVideoPath = isLocal ? src : null;

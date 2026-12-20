@@ -30,17 +30,14 @@ export const FileDrawer = () => {
   const [curDirectoryTree, setCurDirectoryTree] = useState(directoryTree);
 
   useEffect(() => {
-    const getCmi5 = async () => {
-      if (!currentRepo) return;
-      if (!selectedCourseFilter) {
-        setCurDirectoryTree(directoryTree);
-        return;
-      }
+    if (!currentRepo) return;
+    if (!selectedCourseFilter) {
+      setCurDirectoryTree(directoryTree);
+      return;
+    }
 
-      const filter = selectedLessonFilter || selectedCourseFilter;
-      setCurDirectoryTree(filterTreePath(filter, directoryTree));
-    };
-    void getCmi5();
+    const filter = selectedLessonFilter || selectedCourseFilter;
+    setCurDirectoryTree(filterTreePath(filter, directoryTree));
   }, [selectedCourseFilter, selectedLessonFilter, currentRepo, directoryTree]);
 
   const filterCount =

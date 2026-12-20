@@ -13,7 +13,7 @@ import { useTheme } from '@mui/system';
 
 import LaunchIcon from '@mui/icons-material/Launch';
 import EditIcon from '@mui/icons-material/Edit';
-import { ButtonTooltip } from '@rapid-cmi5/ui';
+import { ButtonTooltip, useToaster } from '@rapid-cmi5/ui';
 
 
 export default function RC5LinkEditor({
@@ -36,6 +36,7 @@ export default function RC5LinkEditor({
   virtualElement: any;
 }) {
   const theme = useTheme();
+  const displayToaster = useToaster();
   const [copyUrlTooltipOpen, setCopyUrlTooltipOpen] = useState(false);
 
   return (
@@ -91,13 +92,17 @@ export default function RC5LinkEditor({
               </ButtonTooltip>
             </IconButton>
             <IconButton
-              onClick={() => {
-                void window.navigator.clipboard.writeText(url).then(() => {
+              onClick={async () => {
+                try {
+                  await window.navigator.clipboard.writeText(url);
                   setCopyUrlTooltipOpen(true);
-                  setTimeout(() => {
-                    setCopyUrlTooltipOpen(false);
-                  }, 1000);
-                });
+                  setTimeout(() => setCopyUrlTooltipOpen(false), 1000);
+                } catch {
+                  displayToaster({
+                    message: 'Could not copy the link to the clipboard.',
+                    severity: 'error',
+                  });
+                }
               }}
             >
               <ButtonTooltip title="Copy Link">

@@ -37,7 +37,6 @@ import {
   ModalDialog,
   FormControlUIProvider,
   MiniForm,
-  delay,
 } from '@rapid-cmi5/ui';
 import { currentSlideNum } from '../../../../redux/courseBuilderReducer';
 
@@ -167,13 +166,10 @@ export const RC5LinkDialog: React.FC = () => {
    */
   useEffect(() => {
     debugLog('set link state to inactive');
-    const hideLink = async () => {
-      await delay(100);
-      updateLinkDialogState({
-        type: 'inactive',
-      });
-    };
-    void hideLink();
+    const timer = setTimeout(() => {
+      updateLinkDialogState({ type: 'inactive' });
+    }, 100);
+    return () => clearTimeout(timer);
   }, [viewMode, updateLinkDialogState, currentSlideIndex]);
 
   //nothing to display

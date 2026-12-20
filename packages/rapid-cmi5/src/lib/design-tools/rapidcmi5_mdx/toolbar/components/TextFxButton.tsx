@@ -82,7 +82,6 @@ export function TextFxButton() {
   const dirtyDisplayCount = useSelector(dirtyDisplay);
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const disabled = !editor;
-  const delay = (ms: number) => new Promise((res) => setTimeout(res, ms));
   const DEFAULT_MARKDOWN_OPTIONS: ToMarkdownOptions = {
     emphasis: '*',
     listItemIndent: 'one',
@@ -99,10 +98,9 @@ export function TextFxButton() {
   /**
    * Force redraw of rough notation fx
    */
-  const onRefreshFx = useCallback(async () => {
+  const onRefreshFx = useCallback(() => {
     publishShowFx(false);
-    await delay(refreshDelay);
-    publishShowFx(true);
+    setTimeout(() => publishShowFx(true), refreshDelay);
   }, [publishShowFx]);
 
   /**
@@ -224,7 +222,7 @@ export function TextFxButton() {
         const insertedKey = dir.getKey();
         //console.log(' move caret', insertedKey);
         placeCaretInsideDirective(editor, insertedKey);
-        void onRefreshFx();
+        onRefreshFx();
       });
     },
     [editor, selFxNode],
@@ -239,7 +237,7 @@ export function TextFxButton() {
 
   useEffect(() => {
     if (dirtyDisplayCount > 1) {
-      void onRefreshFx();
+      onRefreshFx();
     }
   }, [dirtyDisplayCount, onRefreshFx]);
 
