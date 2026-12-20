@@ -27,10 +27,14 @@ import {
   sendDetailedInteractionStatements,
 } from './Cmi5Helpers';
 import {
+  beginGrading,
   calculateProgressPercentage,
   getSlideChangedStatus,
   isAUCompletedCheck,
   isAUPassed,
+  isProgressUnreported,
+  isSlideBeingGraded,
+  markProgressReported,
   saveCourseAUProgressToLRS,
   updateSlideStatus,
 } from './CourseAUProgressHelpers';
@@ -516,6 +520,7 @@ async function handleAuLMSProgress(
 ): Promise<void> {
   if (checkForDevMode() || !makeProgress) return;
 
+  markProgressReported();
   try {
     await cmi5Instance.progress(progressPercentage);
   } catch (error) {
@@ -551,13 +556,22 @@ async function handleAuLMSProgress(
   }
 }
 
+/**
+ * Reports a unit that only the merged record finishes. Removing an unfinished
+ * slide can do that, and so can the stored and the session progress together.
+ * What either record finished by itself has already been reported.
+ */
 export function reportResumedCompletion(
   restored: CourseAUProgress,
   merged: CourseAUProgress,
+  session: CourseAUProgress,
 ): void {
-  // Removing an unfinished slide can complete the unit before the next view.
-  const completed = merged.progress.auCompleted && !restored.progress.auCompleted;
-  const passed = merged.progress.auPassed && !restored.progress.auPassed;
+  const isNew = (flag: 'auCompleted' | 'auPassed') =>
+    merged.progress[flag] &&
+    !restored.progress[flag] &&
+    !session.progress[flag];
+  const completed = isNew('auCompleted');
+  const passed = isNew('auPassed');
   if (!completed && !passed) return;
 
   logAsyncError(
@@ -717,6 +731,17 @@ async function updateSlideProgress(
     const wasCompleted = slideStatus.completed;
     if (!applyChange(slideStatus)) return;
 
+    // Scoring reports what the activity changes, so only keep the event here.
+    if (isSlideBeingGraded(slideGuid)) {
+      updatedProgress.lastUpdated = new Date().toISOString();
+      dispatch(setCourseAUProgress(updatedProgress));
+      logAsyncError(
+        saveCourseAUProgressToLRS(updatedProgress),
+        'Error saving CourseAUProgress to LRS',
+      );
+      return;
+    }
+
     const changes = getSlideChangedStatus(updatedProgress, slideGuid);
     if (makeProgress || !wasCompleted) updateAuStatus(updatedProgress);
     else updatedProgress.lastUpdated = new Date().toISOString();
@@ -748,6 +773,11 @@ async function updateSlideProgress(
           currentAu.passed,
           updatedProgress,
         ),
+        'Error reporting AU progress',
+      );
+    } else if (isProgressUnreported(currentAu.progress)) {
+      logAsyncError(
+        handleAuLMSProgress(makeProgress, currentAu.progress, false, false),
         'Error reporting AU progress',
       );
     }
@@ -913,6 +943,7 @@ export async function handleActivityScoring(
     return;
   }
 
+  let endGrading: (() => void) | undefined;
   try {
     const outcomeId = getActivityId(activityData.activityContent);
     const activityType = getActivityTypeFromDisplayName(
@@ -938,6 +969,7 @@ export async function handleActivityScoring(
       activityData,
       activityType,
     );
+    endGrading = beginGrading(slideGuid);
 
     const gradeResult = await gradeActivity(
       activityId,
@@ -1029,6 +1061,9 @@ export async function handleActivityScoring(
         currentAu.passed,
         updatedProgress,
       );
+    } else if (isProgressUnreported(currentAu.progress)) {
+      // The unit did not change, so only the percentage is sent.
+      await handleAuLMSProgress(true, currentAu.progress, false, false);
     }
   } catch (error) {
     logger.error(
@@ -1036,5 +1071,7 @@ export async function handleActivityScoring(
       { status: httpStatus(error) },
       'lms',
     );
+  } finally {
+    endGrading?.();
   }
 }

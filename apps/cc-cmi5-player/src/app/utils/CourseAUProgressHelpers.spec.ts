@@ -6,6 +6,7 @@ import {
   initializeCourseAUProgress,
   isAUCompletedByMoveOn,
   isAUPassed,
+  markStoredProgressApplied,
   saveCourseAUProgressToLRS,
   updateSlideStatus,
 } from './CourseAUProgressHelpers';
@@ -60,6 +61,9 @@ jest.mock('../debug', () => ({
   },
 }));
 
+// An empty store makes a save write the record that it is given.
+jest.mock('../redux/store', () => ({ store: { getState: () => ({ au: {} }) } }));
+
 jest.mock('./LmsStatementManager', () => ({
   sendSlideCompletedVerb: jest.fn().mockResolvedValue(undefined),
   sendSlidePassingVerb: jest.fn().mockResolvedValue(undefined),
@@ -107,6 +111,14 @@ function finishQuiz(
 }
 
 describe('CourseAUProgressHelpers', () => {
+  // Saves are held back until a read has shown what the LRS holds.
+  beforeAll(async () => {
+    (cmi5Instance as any).xapi = {
+      getState: jest.fn().mockRejectedValue({ response: { status: 404 } }),
+    };
+    await getCourseAUProgressFromLRS('https://example.com/course');
+  });
+
   afterEach(() => {
     (cmi5Instance as any).xapi = null;
     jest.clearAllMocks();
@@ -371,31 +383,63 @@ describe('CourseAUProgressHelpers', () => {
     });
   });
 
-  it('logs only the status when a course progress request fails', async () => {
+  it('logs only the status when a course progress save fails', async () => {
     const failure = {
       response: { status: 403 },
       config: { headers: { Authorization: 'dummy' } },
     };
     (cmi5Instance as any).xapi = {
       createState: jest.fn().mockRejectedValue(failure),
-      getState: jest.fn().mockRejectedValue(failure),
     };
     const progress = initializeCourseAUProgress({
       auJson: courseWithDuplicateQuizIds(),
     });
 
     await expect(saveCourseAUProgressToLRS(progress)).rejects.toBe(failure);
-    await expect(getCourseAUProgressFromLRS('course')).resolves.toBeNull();
     expect(logger.error).toHaveBeenCalledWith(
       'Error saving CourseAUProgress to LRS',
       { status: 403 },
       'lms',
     );
-    expect(logger.warn).toHaveBeenCalledWith(
-      'Could not read CourseAUProgress from LRS',
-      { status: 403 },
-      'lms',
-    );
+  });
+
+  it.each([
+    [
+      'is forbidden',
+      {
+        response: { status: 403 },
+        config: { headers: { Authorization: 'dummy' } },
+      },
+      403,
+    ],
+    ['is unavailable', { response: { status: 503 } }, 503],
+    [
+      'times out',
+      Object.assign(new Error('timeout exceeded'), { code: 'ECONNABORTED' }),
+      undefined,
+    ],
+  ])(
+    'rejects and logs only the status when the progress read %s',
+    async (_reason, failure, status) => {
+      (cmi5Instance as any).xapi = {
+        getState: jest.fn().mockRejectedValue(failure),
+      };
+
+      await expect(getCourseAUProgressFromLRS('course')).rejects.toBe(failure);
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Could not read CourseAUProgress from LRS',
+        { status },
+        'lms',
+      );
+    },
+  );
+
+  it('treats a missing progress document as no saved progress', async () => {
+    (cmi5Instance as any).xapi = {
+      getState: jest.fn().mockRejectedValue({ response: { status: 404 } }),
+    };
+
+    await expect(getCourseAUProgressFromLRS('course')).resolves.toBeNull();
   });
 
   it('retrieves the course progress State API document', async () => {
@@ -462,10 +506,43 @@ describe('CourseAUProgressHelpers', () => {
 
     const change = getSlideChangedStatus(progress, 'slides/01.md');
     await updateSlideStatus(progress, 'slides/01.md', 0, change);
+    // The save is started without being awaited.
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(sendSlideCompletedVerb).toHaveBeenCalledWith(0);
     expect(sendSlidePassingVerb).toHaveBeenCalledWith(0);
     expect(createState).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the pass of a completed slide before it waits for the save', async () => {
+    let answerSave: () => void = () => undefined;
+    const createState = jest.fn(
+      () => new Promise<void>((resolve) => (answerSave = resolve)),
+    );
+    Object.assign(cmi5Instance, { xapi: { createState } });
+    const progress = initializeCourseAUProgress({
+      auJson: courseWithDuplicateQuizIds(),
+    });
+    markStoredProgressApplied();
+    const activityKey = getActivityStatusKey('slides/01.md', 'quiz');
+    progress.progress.activityStatus[activityKey].completed = true;
+    progress.progress.activityStatus[activityKey].passed = true;
+    const onReturn = jest.fn();
+
+    const updated = updateSlideStatus(progress, 'slides/01.md', 0, {
+      wasCompleted: true,
+      wasPassed: false,
+    }).then(onReturn);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(createState).toHaveBeenCalledTimes(1);
+    expect(sendSlideCompletedVerb).not.toHaveBeenCalled();
+    expect(sendSlidePassingVerb).toHaveBeenCalledWith(0);
+    expect(onReturn).not.toHaveBeenCalled();
+
+    answerSave();
+    await updated;
+    expect(onReturn).toHaveBeenCalled();
   });
 
   describe('slides without activities', () => {
