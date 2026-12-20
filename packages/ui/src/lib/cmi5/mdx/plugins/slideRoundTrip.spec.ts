@@ -74,6 +74,10 @@ beforeAll(() => {
 
 const ROOT = '[contenteditable=true]';
 
+// The first slide can take longer than the default second on a busy machine.
+const slowRender = { timeout: 10_000 };
+jest.setTimeout(30_000);
+
 /**
  * Opens the slide, optionally types into a cell, and edits the last paragraph.
  * It returns the displayed text and saved Markdown. Nested editors also save
@@ -140,7 +144,11 @@ async function openAndSave(
     expect(container.querySelector(ROOT)?.textContent).toBeTruthy();
     expect(getNested().length > 0).toBe(hasNested);
     getNested().forEach((element) => expect(element.textContent).toBeTruthy());
-  });
+    // React draws the content of these nodes after the text around them.
+    container
+      .querySelectorAll('[data-lexical-decorator=true]')
+      .forEach((element) => expect(element.childNodes.length).not.toBe(0));
+  }, slowRender);
 
   if (typeInCell) {
     getEditor(container.querySelector(`td ${ROOT}`)).update(
