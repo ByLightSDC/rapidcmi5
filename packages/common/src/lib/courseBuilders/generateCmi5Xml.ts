@@ -20,7 +20,120 @@ export function generateAuId(params: {
   return `${params.blockId}/${sanitizedAuName}`;
 }
 
+export interface Cmi5IdCollision {
+  kind: 'block' | 'unit';
+  id: string;
+  /** The original names that produce the id, in course order. */
+  names: string[];
+}
+
+/** Returns every block id and unit id that more than one name produces. */
+export function findCmi5IdCollisions(
+  courseData: CourseData,
+): Cmi5IdCollision[] {
+  const blockNamesById = new Map<string, string[]>();
+  const auNamesById = new Map<string, string[]>();
+
+  const addName = (
+    namesById: Map<string, string[]>,
+    id: string,
+    name: string,
+  ) => {
+    namesById.set(id, [...(namesById.get(id) ?? []), name]);
+  };
+
+  for (const { blockName, aus } of courseData.blocks) {
+    const blockId = generateBlockId({
+      courseId: courseData.courseId,
+      blockName,
+    });
+    addName(blockNamesById, blockId, blockName);
+
+    for (const { auName } of aus) {
+      addName(auNamesById, generateAuId({ blockId, auName }), auName);
+    }
+  }
+
+  const toCollisions = (
+    kind: Cmi5IdCollision['kind'],
+    namesById: Map<string, string[]>,
+  ) =>
+    [...namesById]
+      .filter(([, names]) => names.length > 1)
+      .map(([id, names]) => ({ kind, id, names }));
+
+  return [
+    ...toCollisions('block', blockNamesById),
+    ...toCollisions('unit', auNamesById),
+  ];
+}
+
+function quoteNames(names: string[]): string {
+  return names.map((name) => `"${name}"`).join(' and ');
+}
+
+/**
+ * Names the units that share an id. Units of different blocks collide only
+ * when their blocks share an id, so each of those is named with its block.
+ */
+function describeUnitCollision(
+  { id, names }: Cmi5IdCollision,
+  { courseId, blocks }: CourseData,
+): string {
+  const namesByBlock = blocks
+    .map(({ blockName, aus }) => {
+      const blockId = generateBlockId({ courseId, blockName });
+      return {
+        blockName,
+        auNames: aus
+          .map(({ auName }) => auName)
+          .filter((auName) => generateAuId({ blockId, auName }) === id),
+      };
+    })
+    .filter(({ auNames }) => auNames.length > 0);
+
+  if (namesByBlock.length === 1) return `lessons ${quoteNames(names)}`;
+
+  const lessons = namesByBlock.flatMap(({ blockName, auNames }) =>
+    auNames.map((auName) => `"${auName}" in block "${blockName}"`),
+  );
+  return `lessons ${lessons.join(' and ')}`;
+}
+
+/**
+ * Throws when two units share an id, because they would share one record of
+ * progress and credit. Blocks that share an id only cause a warning.
+ */
+function checkCmi5Ids(courseData: CourseData) {
+  const collisions = findCmi5IdCollisions(courseData);
+  const blockCollisions = collisions.filter(({ kind }) => kind === 'block');
+  const unitCollisions = collisions.filter(({ kind }) => kind === 'unit');
+
+  if (unitCollisions.length > 0) {
+    const lessons = unitCollisions
+      .map((collision) => describeUnitCollision(collision, courseData))
+      .join('; ');
+    throw new Error(
+      `The course cannot be built because some names produce the same cmi5 id: ${lessons}. ` +
+        'Rename one of them so that the names differ in the letters a-z or the digits 0-9. ' +
+        'Capital letters, spaces and punctuation do not make a name different.',
+    );
+  }
+
+  if (blockCollisions.length > 0) {
+    const blocks = blockCollisions
+      .map(({ names }) => `blocks ${quoteNames(names)}`)
+      .join('; ');
+    console.warn(
+      `Some blocks of the course have the same cmi5 id: ${blocks}. ` +
+        'The course is still built, because every lesson has its own id.',
+    );
+  }
+}
+
 export function generateCmi5Xml(courseData: CourseData) {
+  checkCmi5Ids(courseData);
+
   let cmi5XmlContent = `<?xml version="1.0" encoding="UTF-8"?>
     <courseStructure xmlns="https://w3id.org/xapi/profiles/cmi5/v1/CourseStructure.xsd">
         <course id="${courseData.courseId}">
