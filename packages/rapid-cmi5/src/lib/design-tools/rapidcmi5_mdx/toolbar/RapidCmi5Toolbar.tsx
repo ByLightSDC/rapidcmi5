@@ -11,6 +11,7 @@ import {
   StrikeThroughSupSubToggles,
   Separator,
   usePublisher,
+  markdownProcessingError$,
   viewMode$,
   useCellValue,
   useRealm,
@@ -97,7 +98,13 @@ export const RapidCmi5Toolbar: React.FC = () => {
   const [isMoreTextTools, setIsMoreTextTools] = useState(false);
 
   const isPlayback = useCellValue(editorInPlayback$);
-  const [viewMode] = useCellValues(viewMode$);
+  const [viewMode, importError] = useCellValues(
+    viewMode$,
+    markdownProcessingError$,
+  );
+  // Edits made while the slide failed to import are never exported, so the
+  // controls that change its content are only offered without an import error.
+  const hasImportError = importError !== null;
   const t = useTranslation();
   const theme = useTheme();
 
@@ -192,7 +199,25 @@ export const RapidCmi5Toolbar: React.FC = () => {
         }}
       >
         <Stack direction="column" spacing={1} sx={{ padding: 1 }}>
-          {viewmode === 'rich-text' && !isPlayback && (
+          {viewmode === 'rich-text' && !isPlayback && hasImportError && (
+            // Course Appearance changes the course and not the slide, so it stays
+            // in the place it has in the editing row.
+            <Stack
+              direction="row"
+              sx={{
+                minHeight: '32px',
+                alignItems: 'center',
+                justifyContent: 'flex-end',
+              }}
+            >
+              <LessonStyleButton />
+              <Stack direction="row" sx={{ visibility: 'hidden' }}>
+                <InsertAnimation />
+                <InsertBlockMenu />
+              </Stack>
+            </Stack>
+          )}
+          {viewmode === 'rich-text' && !isPlayback && !hasImportError && (
             <Stack direction="row" spacing={1}>
               <Stack
                 direction="row"
@@ -314,7 +339,18 @@ export const RapidCmi5Toolbar: React.FC = () => {
                 maxHeight: '32px',
               }}
             >
-              <UndoRedo />
+              {/* Undo and Redo stay mounted while hidden, because they only learn
+                  what can be undone from events sent while they are mounted. */}
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: 'center',
+                  visibility: hasImportError ? 'hidden' : 'visible',
+                }}
+              >
+                <UndoRedo />
+              </Stack>
               <SaveSlideButton />
             </Stack>
             <Stack
