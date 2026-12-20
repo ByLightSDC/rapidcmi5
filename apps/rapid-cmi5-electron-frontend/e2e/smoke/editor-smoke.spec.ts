@@ -1,0 +1,163 @@
+import { test, expect, Page } from '@playwright/test';
+
+// Every test gets a fresh browser context, so each one starts from an empty
+// sandbox that the editor keeps in the browser's own storage.
+
+const courseTitle = 'Smoke Course';
+const courseDir = 'smoke-course';
+const renamedTitle = 'Renamed Smoke';
+const renamedDir = 'renamed-smoke';
+const marker = 'Smoke test marker text';
+
+function saveButton(page: Page) {
+  return page.getByRole('button', { name: 'Save Files', exact: true });
+}
+
+function courseDirectory(page: Page) {
+  return page.getByRole('combobox', { name: 'Course Directory' });
+}
+
+function slideItem(page: Page, name: string) {
+  return page
+    .getByRole('tree', { name: 'directory tree' })
+    .getByRole('treeitem', { name: new RegExp(`^${name} `) });
+}
+
+function slideEditor(page: Page) {
+  return page.getByRole('textbox', { name: 'editable markdown' });
+}
+
+async function launchSandbox(page: Page) {
+  await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await expect(page.getByRole('tree', { name: 'directory tree' })).toBeVisible({
+    timeout: 60_000,
+  });
+  // The save button replaces its spinner once Git has loaded the project.
+  await expect(saveButton(page)).toBeVisible({ timeout: 60_000 });
+}
+
+async function createCourse(page: Page) {
+  await page.getByRole('button', { name: 'create new course' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(
+    dialog.getByRole('heading', { name: 'Create Course' }),
+  ).toBeVisible();
+  await dialog.getByRole('textbox', { name: 'Course Name' }).fill(courseTitle);
+  await dialog
+    .getByRole('textbox', { name: 'Course ID' })
+    .fill('https://example.com/smoke');
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(courseDirectory(page)).toHaveValue(courseDir);
+}
+
+async function replaceSlideMarkdown(page: Page, markdown: string) {
+  await page
+    .getByRole('button', { name: 'Edit Markdown', exact: true })
+    .click();
+  await page.locator('.cm-content').first().fill(markdown);
+  await page
+    .getByRole('button', { name: 'Edit Rich Text', exact: true })
+    .click();
+}
+
+/** Saves through the toolbar without committing, so the change stays in the working tree. */
+async function saveWithoutCommit(page: Page, expectedChange: RegExp) {
+  await expect(saveButton(page)).toBeEnabled();
+  await saveButton(page).click();
+  const dialog = page.getByRole('dialog');
+  await expect(
+    dialog.getByRole('heading', { name: 'Save Course?' }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole('textbox', { name: 'Commit Message' }),
+  ).toHaveValue(expectedChange);
+  await dialog.getByRole('checkbox').uncheck();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toBeHidden();
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await launchSandbox(page);
+  await expect(courseDirectory(page)).toHaveValue('sandbox');
+});
+
+test('author edits a slide, sees it in Git, renames the course and reloads', async ({
+  page,
+}) => {
+  await test.step('create a course', async () => {
+    await createCourse(page);
+    await expect(slideItem(page, 'Slide 1')).toBeVisible();
+  });
+
+  await test.step('edit the first slide and save', async () => {
+    await slideItem(page, 'Slide 1').click();
+    await replaceSlideMarkdown(page, `# Smoke slide\n\n${marker}\n`);
+    await expect(
+      slideEditor(page).getByRole('heading', { name: 'Smoke slide' }),
+    ).toBeVisible();
+    await saveWithoutCommit(
+      page,
+      new RegExp(`${courseDir}/introduction/slide-1\\.md, Operation: Edit`),
+    );
+    await expect(saveButton(page)).toBeDisabled();
+  });
+
+  await test.step('see the saved slide in the Git view', async () => {
+    await page.getByRole('button', { name: 'select-git' }).click();
+    const gitView = page.getByTestId('git-editor');
+    await expect(gitView).toBeVisible();
+    await expect(
+      gitView.getByRole('row', {
+        name: new RegExp(
+          `slide-1\\.md ${courseDir}/introduction/slide-1\\.md `,
+        ),
+      }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'select-design' }).click();
+    await expect(courseDirectory(page)).toHaveValue(courseDir);
+  });
+
+  await test.step('rename the course', async () => {
+    await page.getByRole('button', { name: 'course options' }).click();
+    await page
+      .getByRole('menu')
+      .getByRole('button', { name: 'Rename Course' })
+      .click();
+    const nameField = page.getByRole('menuitem').getByRole('textbox');
+    await expect(nameField).toHaveValue(courseTitle);
+    await nameField.fill(renamedTitle);
+    await nameField.press('Enter');
+    await expect(courseDirectory(page)).toHaveValue(renamedDir);
+    await expect(saveButton(page)).toBeDisabled();
+  });
+
+  await test.step('reload and find the work still there', async () => {
+    await page.reload();
+    await launchSandbox(page);
+    await expect(courseDirectory(page)).toHaveValue(renamedDir);
+    await expect(saveButton(page)).toBeDisabled();
+    await expect(slideEditor(page)).toContainText(marker);
+
+    await page.getByRole('button', { name: 'course options' }).click();
+    await expect(page.getByRole('menu')).toContainText(renamedTitle);
+  });
+});
+
+test('author adds a slide, edits and saves it, and nothing is left unsaved', async ({
+  page,
+}) => {
+  test.fail(
+    true,
+    'Saving a newly added slide right after editing it leaves the editor marked unsaved with nothing to save.',
+  );
+
+  await page.getByRole('button', { name: 'Add Slide', exact: true }).click();
+  await expect(slideItem(page, 'Slide 2')).toBeVisible();
+  await replaceSlideMarkdown(page, `# Smoke slide\n\n${marker}\n`);
+  await expect(slideEditor(page)).toContainText(marker);
+
+  await saveWithoutCommit(page, /sandbox\/intro\/slide-2\.md, Operation: Add/);
+  await expect(saveButton(page)).toBeDisabled();
+});
