@@ -1,4 +1,3 @@
-//@ts-nocheck
 import { createTheme } from '@mui/material/styles';
 
 export const primaryDateStyle = 'MM/dd/yyyy';
@@ -38,6 +37,7 @@ export const darkTheme = createTheme({
       primary: '#fff',
       secondary: 'rgba(255, 255, 255, 0.85)',
       disabled: 'rgba(255, 255, 255, 0.6)',
+      // @ts-expect-error The hint colour is not declared in the theme types.
       hint: 'rgba(255, 255, 255, 0.6)',
       interactable: '#ffffffe8', // white @ 90% opacity
     },
@@ -55,6 +55,7 @@ export const darkTheme = createTheme({
   activity: { backgroundColor: '#1e2d54' },
   breadcrumbs: {
     default: '#C8C8C8', //disabled breadcrumb text
+    // @ts-expect-error The underline key is not declared in the theme types.
     underline: mainColor,
     hoverColor: '#a8a7a7',
     hoverBackground: '#FFC84020',
@@ -64,6 +65,7 @@ export const darkTheme = createTheme({
     disabledColor: '#C1C9DB99',
     gradient: 'linear-gradient(180deg, #405CA7 0%, #2C4B93 100%)',
     minorBackgroundColor: '#213157', //'#333333',
+    // @ts-expect-error The indicatorColor key is not declared in the theme types.
     indicatorColor: mainColor, //leading action row icon, should match override in MUIListItem
     iconColor: mainColor, //action row icon color, should match override MUIIconButton
   },
@@ -91,6 +93,7 @@ export const darkTheme = createTheme({
   header: {
     border: '#ffffffb0',
     buttonColor: '#C5C5C5',
+    // @ts-expect-error The selColor key is not declared in the theme types.
     selColor: '#A5BEFF',
     default: '#282b30',
     hoverColor: '#FFFFFF',
@@ -103,6 +106,7 @@ export const darkTheme = createTheme({
     outlineColor: '#464646', //see overrides below MuiFilledInput, MuiFilledInput+MuiOutlinedInput
     fill: '#26272C',
     disabledFill: '#26272C',
+    // @ts-expect-error The disabledOutline key is not declared in the theme types.
     disabledOutline: '#26272C',
     disabledOutlineColor: '#26272C', //before making outline color match fill  '#36393E',
   },

@@ -1,7 +1,6 @@
 import React from 'react';
 import { useCellValues } from '@mdxeditor/gurx';
-import { viewMode$ } from '@mdxeditor/editor';
-import { markdownProcessingError$ } from './vars';
+import { markdownProcessingError$, viewMode$ } from '@mdxeditor/editor';
 import { DiffViewer } from './DiffViewer';
 import { SourceEditor } from './SourceEditor';
 

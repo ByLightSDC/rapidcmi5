@@ -142,7 +142,9 @@ export default function MDTextEffects(props: any) {
         }}
       >
         <RoughNotation
-          getAnnotationObject={(annotation) => {}}
+          getAnnotationObject={(annotation) => {
+            // The annotation object is not used here.
+          }}
           show={isShow}
           {...rest}
         >

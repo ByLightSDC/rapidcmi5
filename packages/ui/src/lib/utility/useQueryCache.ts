@@ -81,8 +81,9 @@ export const useCache = () => {
       //
       // Example - RangeDnsRecord has a field named ‘data’ that represents ip information
       if (
-        records?.hasOwnProperty('data') &&
-        records?.hasOwnProperty('totalPages') // part of what identifies a paged data object
+        records &&
+        Object.prototype.hasOwnProperty.call(records, 'data') &&
+        Object.prototype.hasOwnProperty.call(records, 'totalPages') // part of what identifies a paged data object
       ) {
         records = records.data;
       }
@@ -144,7 +145,7 @@ export const useCache = () => {
     // }
 
     //if not found above, check in "pagination" cache
-    let pagedResults: Array<string> = [];
+    const pagedResults: Array<string> = [];
     // The queries are stored in cache as a map by queryKey and reqOptions
     const entries = queryClient
       .getQueryCache()
@@ -155,13 +156,13 @@ export const useCache = () => {
     while (!result.done) {
       let records: any = (result.value as Query)?.state?.data;
       // check if this is "paged data"
-      if (records?.hasOwnProperty('data')) {
+      if (records && Object.prototype.hasOwnProperty.call(records, 'data')) {
         records = records.data;
       }
       if (records && records.length > 0) {
         let localPageResults: Array<string> = [];
         localPageResults = records.reduce((acc: string[], obj: any) => {
-          if (obj.hasOwnProperty(propName)) {
+          if (Object.prototype.hasOwnProperty.call(obj, propName)) {
             if (obj[propName].startsWith(propValue)) {
               // to prevent duplicates
               const foundPageIndex = localPageResults.indexOf(obj[propName]);
@@ -209,7 +210,7 @@ export const useCache = () => {
       dataList.map((obj: any) => {
         if (obj.uuid === id) {
           Object.entries(data).map(([key, value]) => {
-            if (obj.hasOwnProperty(key)) {
+            if (Object.prototype.hasOwnProperty.call(obj, key)) {
               obj[key] = value;
             }
           });
@@ -234,7 +235,7 @@ export const useCache = () => {
         if (obj.uuid === data?.uuid) {
           //queryObj[index] = data;
           Object.entries(data).map(([key, value]) => {
-            if (obj.hasOwnProperty(key)) {
+            if (Object.prototype.hasOwnProperty.call(obj, key)) {
               obj[key] = value;
             }
           });
@@ -263,7 +264,7 @@ export const useCache = () => {
       const props = atDepth ? queryObj[atDepth] : queryObj;
       if (props) {
         Object.entries(data).map(([key, value]) => {
-          if (props.hasOwnProperty(key)) {
+          if (Object.prototype.hasOwnProperty.call(props, key)) {
             props[key] = value;
           }
         });

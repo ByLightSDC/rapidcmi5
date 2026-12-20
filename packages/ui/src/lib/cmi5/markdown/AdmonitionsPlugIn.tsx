@@ -1,3 +1,5 @@
+// Type checking is off because this plugin reads node fields that the base syntax tree types do not declare.
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-nocheck
 import { Plugin } from 'unified';
 import { visit, SKIP } from 'unist-util-visit';

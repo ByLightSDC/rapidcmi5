@@ -180,7 +180,8 @@ export function DynamicSelectorFieldGroup(
     fieldError = indexedErrors?.name;
     if (!fieldError) {
       fieldError =
-        indexedErrors && indexedErrors.hasOwnProperty(propertyKey)
+        indexedErrors &&
+        Object.prototype.hasOwnProperty.call(indexedErrors, propertyKey)
           ? indexedErrors[propertyKey]
           : null;
     }

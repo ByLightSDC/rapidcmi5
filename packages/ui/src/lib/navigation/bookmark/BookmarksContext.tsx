@@ -115,7 +115,7 @@ export const BookmarksContextProvider: any = (props: tProviderProps) => {
    * @return {*} Persisted Form Data
    */
   const getFormDataByKey = (key: string): any => {
-    if (formData?.hasOwnProperty(key)) {
+    if (formData && Object.prototype.hasOwnProperty.call(formData, key)) {
       return formData[key];
     } else {
       return null;
@@ -166,7 +166,7 @@ export const BookmarksContextProvider: any = (props: tProviderProps) => {
    * @return {*} Persisted Form Data
    */
   const getGlobalDataByKey = (key: string): any => {
-    if (globalData?.hasOwnProperty(key)) {
+    if (globalData && Object.prototype.hasOwnProperty.call(globalData, key)) {
       return globalData[key];
     } else {
       return null;
@@ -292,10 +292,16 @@ export const BookmarksContextProvider: any = (props: tProviderProps) => {
    */
   const getMetaDataFromBookmark = (metaProperty: string) => {
     if (bookmarkData?.length > 0) {
-      if (bookmarkData[bookmarkData.length - 1].hasOwnProperty('meta')) {
+      if (
+        Object.prototype.hasOwnProperty.call(
+          bookmarkData[bookmarkData.length - 1],
+          'meta',
+        )
+      ) {
         if (
           bookmarkData[bookmarkData.length - 1].meta &&
-          bookmarkData[bookmarkData.length - 1].meta.hasOwnProperty(
+          Object.prototype.hasOwnProperty.call(
+            bookmarkData[bookmarkData.length - 1].meta,
             metaProperty,
           )
         ) {

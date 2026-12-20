@@ -38,7 +38,7 @@ export const customRemarkToc: Plugin = () => {
 
     // Insert TOC as a normal Markdown AST node (div with children)
     if (tocEntries.length > 0) {
-      //@ts-ignore
+      // @ts-expect-error The base syntax tree node type does not declare children.
       tree.children.unshift({
         type: 'paragraph',
         children: [

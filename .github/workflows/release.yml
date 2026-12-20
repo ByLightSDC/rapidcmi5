@@ -92,8 +92,12 @@ jobs:
   # publish to the npm registry
   publish:
     runs-on: ubuntu-latest
+    needs: create-release
     steps:
+      # The full ref makes sure that a branch with the same name is never used.
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/v${{ needs.create-release.outputs.version }}
 
       - uses: actions/setup-node@v4
         with:
@@ -114,6 +118,22 @@ jobs:
 
       - name: Build packages
         run: npx nx run-many --target=build --projects=packages/* --parallel=3
+
+      - name: Verify package versions match the release
+        env:
+          VERSION: ${{ needs.create-release.outputs.version }}
+        run: |
+          failed=0
+          for dir in rapid-cmi5 common ui; do
+            manifest="dist/packages/$dir/package.json"
+            name=$(jq -r .name "$manifest")
+            version=$(jq -r .version "$manifest")
+            if [ "$version" != "$VERSION" ]; then
+              echo "::error::$name has version $version but the release version is $VERSION"
+              failed=1
+            fi
+          done
+          exit "$failed"
 
       - name: Publish @rapid-cmi5/react-editor
         run: npm publish --provenance
