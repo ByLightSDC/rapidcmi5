@@ -1062,39 +1062,6 @@ export class GitOperations {
       });
     }
   };
-  /**
-   * Gets the timestamp of the last commit in the current branch
-   * @returns timestamp in milliseconds, or 0 if no commits exist
-   */
-  gitGetLastCommitTime = async (r: RepoAccessObject): Promise<number> => {
-    const dir = getRepoPath(r);
-
-    try {
-      // Get the most recent commit
-      const log = await git.log({
-        fs: this.gitFs.getFs(),
-        gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-        dir,
-        cache: this.cache,
-        depth: 1, // Only get the last commit
-      });
-
-      if (log.length === 0) {
-        // No commits yet
-        return 0;
-      }
-
-      const lastCommit = log[0];
-
-      // Get committer timestamp (in seconds) and convert to milliseconds
-      const timestamp = lastCommit.commit.committer.timestamp * 1000;
-
-      return timestamp;
-    } catch (error) {
-      debugLogError(`Failed to get last commit time: ${errorMessage(error)}`);
-      return 0;
-    }
-  };
 
   private async walkTree(
     dir: string,
