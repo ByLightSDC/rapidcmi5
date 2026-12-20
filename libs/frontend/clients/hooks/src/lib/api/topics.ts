@@ -32,12 +32,7 @@ import {
 
 import {
   useGetRangeResourceScenario,
-  useGetRangeResourceScenarios,
-  useGetRangeResourceScenarioOverrides,
   queryKeyRangeResourceScenarios,
-  useGetRangeResourceScenarioPermissions,
-  queryKeyRangeResourceScenarioPermissions,
-  useDeleteRangeResourceScenario,
 } from './useRangeResourceScenarios';
 
 import {
@@ -386,14 +381,8 @@ export const apiTopicsHookData: iApiHooks = {
   },
   [Topic.ResourceScenario]: {
     apiHook: useGetRangeResourceScenario,
-    listApiHook: useGetRangeResourceScenarios,
-    overrideApiHook: useGetRangeResourceScenarioOverrides,
+    listApiHook: null,
     queryKey: queryKeyRangeResourceScenarios,
-  },
-  [Topic.ResourceScenarioPermissions]: {
-    apiHook: null,
-    listApiHook: useGetRangeResourceScenarioPermissions,
-    queryKey: queryKeyRangeResourceScenarioPermissions,
   },
 
   //#endregion Resources
@@ -428,7 +417,6 @@ export const apiTopicsHookData: iApiHooks = {
     apiHook: null,
     listApiHook: useGetCMI5Scenarios,
     queryKey: queryKeyCMI5Scenarios,
-    deleteApiHook: useDeleteRangeResourceScenario, // although we fetch
   },
   //#endregion CMI5
 
@@ -464,7 +452,6 @@ export const allowsBulkDelete = [
   Topic.BGP,
   Topic.Certificate,
   Topic.ClusterNetwork,
-  Topic.CMI5Scenario,
   Topic.Console,
   Topic.ContainerSpec,
   Topic.CPE,
