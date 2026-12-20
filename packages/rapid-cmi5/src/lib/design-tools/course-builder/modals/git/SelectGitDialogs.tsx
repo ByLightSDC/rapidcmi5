@@ -1,5 +1,5 @@
 import { useDispatch, useSelector } from 'react-redux';
-import { modal, setModal } from '@rapid-cmi5/ui';
+import { modal, setModal, useToaster } from '@rapid-cmi5/ui';
 
 /* Branded */
 import {
@@ -57,6 +57,7 @@ import { useRapidCmi5Opts } from '../../GitViewer/session/RapidCmi5OptsContext';
  */
 export function SelectGitDialogs() {
   const dispatch = useDispatch();
+  const displayToaster = useToaster();
   const modalObj = useSelector(modal);
   // need to fix
   // TODO
@@ -208,9 +209,12 @@ export function SelectGitDialogs() {
                 promptCreateCourse();
               }}
               onSelect={(coursePath: string) => {
-                console.log('onSelect', coursePath);
-                //saveCurrentLesson();
-                void handleLoadCourse(coursePath);
+                handleLoadCourse(coursePath).catch(() => {
+                  displayToaster({
+                    message: 'Could not load the selected course.',
+                    severity: 'error',
+                  });
+                });
               }}
             />
             {currentRepo && (

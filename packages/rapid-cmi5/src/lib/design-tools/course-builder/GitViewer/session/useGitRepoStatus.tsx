@@ -267,20 +267,11 @@ export function useGitRepoStatus(
 
   const resolveRemoteRepoStatus = async (r: RepoAccessObject) => {
     try {
-      const checkRemoteRepo = async () => {
-        try {
-          const remoteRepos = await gitOperator.listRepoRemotes(r);
-          const hasRemotes = remoteRepos.length > 0;
-          setIsRepoConnectedToRemote(hasRemotes);
-        } catch (error: any) {
-          debugLog('Failed to list repo remotes:', error);
-          setIsRepoConnectedToRemote(false);
-        }
-      };
-
-      void checkRemoteRepo();
-    } catch (error: any) {
-      debugLog(error);
+      const remoteRepos = await gitOperator.listRepoRemotes(r);
+      setIsRepoConnectedToRemote(remoteRepos.length > 0);
+    } catch (error) {
+      debugLog('Failed to list repo remotes:', error);
+      setIsRepoConnectedToRemote(false);
     }
   };
 
@@ -305,7 +296,12 @@ export function useGitRepoStatus(
     setCanStage(hasUnstaged);
 
     if (repoAccessObject && isGitLoaded) {
-      void resolveStashStatus(repoAccessObject, modifiedFiles);
+      resolveStashStatus(repoAccessObject, modifiedFiles).catch(() => {
+        debugLogError('Could not retrieve stash status');
+        setStashFiles([]);
+        setCanStash(false);
+        setCanPop(false);
+      });
     }
   }, [modifiedFiles, isGitLoaded, repoAccessObject]);
 

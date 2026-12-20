@@ -25,6 +25,7 @@ import {
   setSelectedFile,
   setFileContent,
 } from '../../../../../redux/repoManagerReducer';
+import { useToaster } from '@rapid-cmi5/ui';
 import { GitContext } from '../../session/GitContext';
 
 const textColor = 'text.hint';
@@ -49,7 +50,15 @@ function DirectoryTree({
 
   const expandedFileTreeNodesSel = useSelector(expandedFileTreeNodes) || {};
   const currentExpandedFileTreeNodes = useRef<string[]>([]);
+  const displayToaster = useToaster();
+  const pendingFile = useRef(0);
   const { handleGetFileContents } = useContext(GitContext);
+
+  useEffect(() => {
+    return () => {
+      pendingFile.current++;
+    };
+  }, [currentRepo]);
 
   const handleFileClick = async (
     element: INode<IFlatMetadata>,
@@ -66,12 +75,20 @@ function DirectoryTree({
       dispatch(setCurrentWorkingDir(parentPath));
     }
 
+    const request = ++pendingFile.current;
+    dispatch(setFileContent({ content: null, type: null }));
     dispatch(setSelectedFile(filePath));
     dispatch(setLastSelectedPath(filePath));
 
-    const fileContent = await handleGetFileContents(filePath);
-    if (fileContent) {
+    try {
+      const fileContent = await handleGetFileContents(filePath);
+      if (request !== pendingFile.current) return;
+      if (!fileContent) throw new Error('File not found');
       dispatch(setFileContent(fileContent));
+    } catch {
+      if (request !== pendingFile.current) return;
+      dispatch(setSelectedFile(null));
+      displayToaster({ message: 'Could not open the file.', severity: 'error' });
     }
   };
 

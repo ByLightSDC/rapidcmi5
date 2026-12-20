@@ -117,7 +117,7 @@ interface IGitContext {
   handleGetDiff: (
     filepath: string,
   ) => Promise<{ oldFile: string; newFile: string }>;
-  handleUnstageAll: () => void;
+  handleUnstageAll: () => Promise<void>;
   handleGitStashChanges: () => Promise<void>;
   handleGitStashPopChanges: () => Promise<void>;
   handleGitCommitReset: (commitHash: string) => void;
@@ -235,7 +235,7 @@ const defaultGitContext: IGitContext = {
   handleGetDiff: async (_filePath: string): Promise<any> => {
     // The default context has no diff to return.
   },
-  handleUnstageAll: () => {},
+  handleUnstageAll: async () => {},
   modifiedFiles: [],
   isElectron: false,
   isInMerge: false,

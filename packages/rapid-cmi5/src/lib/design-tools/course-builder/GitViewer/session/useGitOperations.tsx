@@ -114,19 +114,18 @@ export const useGitOperations = (
       const zip = await JSZip.loadAsync(arrayBuffer);
       await fsInstance.importGitRepoZip(zip, r);
 
-      debugLog('adding repo', cleanedName);
-      dispatch(setRepoViewScrollTop(0));
-      dispatch(addRepo(cleanedName));
-      dispatch(setCurrentRepo(cleanedName));
-
       const remoteRepoUrls = await gitOperator.listRepoRemotes(r);
-
-      removeRepoFileSelection();
-      void setConfig(r, {
+      await setConfig(r, {
         authorEmail: req.authorEmail,
         authorName: req.authorName,
         remoteRepoUrl: remoteRepoUrls[0]?.url || '',
       });
+
+      debugLog('adding repo', cleanedName);
+      dispatch(setRepoViewScrollTop(0));
+      dispatch(addRepo(cleanedName));
+      removeRepoFileSelection();
+      dispatch(setCurrentRepo(cleanedName));
     } catch (error: any) {
       debugLog('Failed to import repo ', cleanedName);
       let errorMessage = importFailMessage;
