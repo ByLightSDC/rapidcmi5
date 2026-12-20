@@ -1,14 +1,10 @@
 import {
   DirectiveEditorProps,
-  insertMarkdown$,
   NestedLexicalEditor,
   readOnly$,
   syntaxExtensions$,
   useCellValues,
-  usePublisher,
 } from '@mdxeditor/editor';
-import * as Mdast from 'mdast';
-import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import type { BlockContent, DefinitionContent } from 'mdast';
 import { ContainerDirective } from 'mdast-util-directive';
 import {
@@ -19,8 +15,6 @@ import {
   useRef,
   useState,
 } from 'react';
-
-import { $getRoot } from 'lexical';
 
 import {
   Box,
@@ -49,13 +43,11 @@ import InsertLineReturnButton from '../../components/InsertLineReturnButton';
 import { TextFieldMainUi } from '../../../../inputs/textfields/textfields';
 import { AccordionContentDirectiveNode, AccordionDirectiveNode } from './types';
 
-import { $isElementNode } from 'lexical';
 import { DEFAULT_ACCORDION } from './constants';
-import ModalDialog from '../../../../modals/ModalDialog';
 import { ButtonMinorUi, ButtonOptions } from '../../../../utility/buttons';
 import { parseStyleString } from '../../../markdown/MarkDownParser';
 import { editorInPlayback$ } from '../../state/vars';
-import { convertMdastToMarkdown } from '../../util/conversion';
+import { BlockEditDialog } from '../shared/BlockEditDialog';
 import { useCoursePresentation } from '../../contexts/PresentationContext';
 import {
   resolveLessonThemeCSS,
@@ -76,8 +68,6 @@ import { BackgroundColorTrigger, useBackgroundColors } from '@rapid-cmi5/ui';
 export const AccordionEditor: React.FC<
   DirectiveEditorProps<AccordionDirectiveNode>
 > = ({ lexicalNode, mdastNode, parentEditor }) => {
-  const delay = (ms: number) => new Promise((res) => setTimeout(res, ms));
-
   const muiTheme = useTheme();
   const { rc5Theme } = useCoursePresentation();
   const resolvedThemeCSS = resolveLessonThemeCSS(rc5Theme);
@@ -88,8 +78,6 @@ export const AccordionEditor: React.FC<
   const [formData, setFormData] = useState<
     Array<AccordionContentDirectiveNode>
   >(structuredClone(mdastNode.children));
-  const insertMarkdown = usePublisher(insertMarkdown$);
-  const [editor] = useLexicalComposerContext();
   const [isConfiguring, setIsConfiguring] = useState(false);
   const {
     backgroundColor,
@@ -166,13 +154,6 @@ export const AccordionEditor: React.FC<
   );
 
   /**
-   * Reverts changes
-   */
-  const handleCancel = () => {
-    setIsConfiguring(false);
-  };
-
-  /**
    * Adds an accordion to the end
    */
   const handleAddAccordion = useCallback(() => {
@@ -193,81 +174,6 @@ export const AccordionEditor: React.FC<
     },
     [formData],
   );
-
-  /**
-   * Core rebuild: inserts a new accordion node with given data then removes old node.
-   * Used by both handleSubmit (section management) and handleApplyColor.
-   */
-  const rebuildNode = useCallback(
-    async (
-      children: AccordionContentDirectiveNode[],
-      bgColor: string,
-      blockContentWidth?: ContentWidthEnum,
-    ) => {
-      if (!parentEditor) return;
-
-      parentEditor.update(() => {
-        const nextSibling = lexicalNode.getNextSibling();
-        if (nextSibling) {
-          nextSibling.selectStart();
-        } else {
-          const root = $getRoot();
-          const lastChild = root.getChildren().at(-1);
-          if (lastChild) {
-            if ($isElementNode(lastChild)) {
-              const lastText = lastChild.getLastDescendant();
-              if (lastText) {
-                lastText.selectEnd();
-              } else {
-                lastChild.selectEnd();
-              }
-            } else {
-              lastChild.selectEnd();
-            }
-          }
-        }
-      });
-
-      await delay(50);
-
-      parentEditor.update(() => {
-        const attributes: Record<string, string> = {};
-        if (bgColor) {
-          attributes['backgroundColor'] = bgColor;
-        }
-        if (blockContentWidth) {
-          attributes['contentWidth'] = blockContentWidth;
-        }
-
-        const mdast: ContainerDirective = {
-          type: 'containerDirective',
-          name: 'accordion',
-          attributes,
-          children: [...children],
-        };
-
-        const childMarkdown = convertMdastToMarkdown(
-          mdast as Mdast.RootContent,
-        );
-        insertMarkdown(childMarkdown);
-      });
-
-      await delay(50);
-
-      parentEditor.update(() => {
-        lexicalNode.remove();
-      });
-    },
-    [insertMarkdown, lexicalNode, parentEditor],
-  );
-
-  /**
-   * Saves accordion structure changes (from configure modal)
-   */
-  const handleSubmit = useCallback(async () => {
-    setIsConfiguring(false);
-    await rebuildNode(formData, backgroundColor, contentWidth);
-  }, [rebuildNode, formData, backgroundColor, contentWidth]);
 
   /**
    * Clears the background color
@@ -313,14 +219,17 @@ export const AccordionEditor: React.FC<
    * Triggers Modal
    */
   const handleConfigure = useCallback(() => {
-    setIsConfiguring(!isConfiguring);
-  }, [isConfiguring]);
+    // Load a fresh copy so the dialog starts from the current bodies and
+    // Cancel can discard its edits.
+    setFormData(structuredClone(mdastNode.children));
+    setIsConfiguring(true);
+  }, [mdastNode]);
 
   /**
    * UE Synchs form data
    */
   useEffect(() => {
-    setFormData(mdastNode.children);
+    setFormData(structuredClone(mdastNode.children));
 
     if (mdastNode.attributes.style) {
       try {
@@ -510,20 +419,16 @@ export const AccordionEditor: React.FC<
       />
 
       {isConfiguring && (
-        <ModalDialog
-          maxWidth="md"
+        <BlockEditDialog
           title="Edit Accordion"
-          buttons={['Cancel', 'Apply']}
-          dialogProps={{
-            open: true,
-          }}
-          handleAction={(index: number) => {
-            if (index === 0) {
-              handleCancel();
-            } else {
-              handleSubmit();
-            }
-          }}
+          name="accordion"
+          lexicalNode={lexicalNode}
+          parentEditor={parentEditor}
+          style={mdastNode.attributes?.style}
+          backgroundColor={backgroundColor}
+          contentWidth={contentWidth}
+          sections={formData}
+          onClose={() => setIsConfiguring(false)}
         >
           <Paper
             variant="outlined"
@@ -688,7 +593,7 @@ export const AccordionEditor: React.FC<
               </>
             </Stack>
           </Paper>
-        </ModalDialog>
+        </BlockEditDialog>
       )}
     </>
   );

@@ -1,13 +1,9 @@
 import {
   DirectiveEditorProps,
-  insertMarkdown$,
   NestedLexicalEditor,
   readOnly$,
   useCellValues,
-  usePublisher,
 } from '@mdxeditor/editor';
-import * as Mdast from 'mdast';
-import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import type { BlockContent, DefinitionContent } from 'mdast';
 import { ContainerDirective } from 'mdast-util-directive';
 import {
@@ -52,7 +48,6 @@ import { StepsContext } from './StepsContext';
 import { StepContentDirectiveNode, StepDirectiveNode } from './types';
 
 import { DEFAULT_STEP } from './constants';
-import ModalDialog from '../../../../modals/ModalDialog';
 import {
   ButtonIcon,
   ButtonMinorUi,
@@ -60,7 +55,7 @@ import {
 } from '../../../../utility/buttons';
 import { parseStyleString } from '../../../markdown/MarkDownParser';
 import { editorInPlayback$ } from '../../state/vars';
-import { convertMdastToMarkdown } from '../../util/conversion';
+import { BlockEditDialog } from '../shared/BlockEditDialog';
 import { useCoursePresentation } from '../../contexts/PresentationContext';
 import {
   resolveLessonThemeCSS,
@@ -84,9 +79,6 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
   parentEditor,
 }) => {
   const muiTheme = useTheme();
-  const delay = (ms: number) => new Promise((res) => setTimeout(res, ms));
-  const insertMarkdown = usePublisher(insertMarkdown$);
-  const [editor] = useLexicalComposerContext();
 
   const [formData, setFormData] = useState<Array<StepContentDirectiveNode>>(
     structuredClone(mdastNode.children),
@@ -215,13 +207,6 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
   }, [formData]);
 
   /**
-   * Reverts changes
-   */
-  const handleCancel = () => {
-    setIsConfiguring(false);
-  };
-
-  /**
    * Removes step at tab index
    * @param index - Step index.
    */
@@ -233,64 +218,6 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
     },
     [formData],
   );
-
-  /**
-   * Saves changes
-   * inserts new node with updated content
-   * removes the original
-   * this flow is work around for not being able to create custom directive node without cloning the directives plugin
-   * the tabContent directives dont appear in the lexical tree, probably because the lexical DirectiveNode extends DecoratorNode which does not support children
-   * the hasChildren property specifies that a directive can have children, but this does not add implementing append, getChildren, etc to the lexical node
-   */
-  const handleSubmit = useCallback(async () => {
-    setIsConfiguring(false);
-    if (!parentEditor) return;
-
-    parentEditor.update(() => {
-      const nextSibling = lexicalNode.getNextSibling();
-      if (nextSibling) {
-        nextSibling.selectStart();
-      } else {
-        lexicalNode.selectEnd();
-      }
-    });
-    //selection is not immediate
-    await delay(50);
-
-    // Insert a brand new stepper directive node with updated tabs using markdown
-    // using the insertMarkdown method ensures new node will have correct position information so nested content displays correctly
-    // tried hard to find an alternate solution that would allow me to simply update existing mdastnode, but no solution found
-    // since position data is generated from markdown and mdast utilities during parsing
-    parentEditor.update(() => {
-      const attributes: Record<string, string> = { color: 'transparent' };
-      if (backgroundColor) attributes['backgroundColor'] = backgroundColor;
-      if (contentWidth) attributes['contentWidth'] = contentWidth;
-      const mdast: ContainerDirective = {
-        type: 'containerDirective',
-        name: 'steps',
-        attributes,
-        children: [...formData],
-      };
-
-      const childMarkdown = convertMdastToMarkdown(mdast as Mdast.RootContent);
-      insertMarkdown(childMarkdown);
-    });
-
-    //selection is not immediate
-    await delay(50);
-
-    //remove original node
-    parentEditor.update(() => {
-      lexicalNode.remove();
-    });
-  }, [
-    insertMarkdown,
-    formData,
-    backgroundColor,
-    contentWidth,
-    lexicalNode,
-    parentEditor,
-  ]);
 
   const handleClearColor = useCallback(() => {
     setColorPickerAnchor(null);
@@ -372,8 +299,11 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
    * Triggers Modal
    */
   const handleConfigure = useCallback(() => {
-    setIsConfiguring(!isConfiguring);
-  }, [isConfiguring]);
+    // Load a fresh copy so the dialog starts from the current bodies and
+    // Cancel can discard its edits.
+    setFormData(structuredClone(mdastNode.children));
+    setIsConfiguring(true);
+  }, [mdastNode]);
 
   /**
    * UE Applies block style overrides
@@ -742,20 +672,16 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
       />
 
       {isConfiguring && (
-        <ModalDialog
-          maxWidth="md"
+        <BlockEditDialog
           title="Edit Steps"
-          buttons={['Cancel', 'Apply']}
-          dialogProps={{
-            open: true,
-          }}
-          handleAction={(index: number) => {
-            if (index === 0) {
-              handleCancel();
-            } else {
-              handleSubmit();
-            }
-          }}
+          name="steps"
+          lexicalNode={lexicalNode}
+          parentEditor={parentEditor}
+          style={mdastNode.attributes?.style}
+          backgroundColor={backgroundColor}
+          contentWidth={contentWidth}
+          sections={formData}
+          onClose={() => setIsConfiguring(false)}
         >
           <Paper
             variant="outlined"
@@ -920,7 +846,7 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
               </>
             </Stack>
           </Paper>
-        </ModalDialog>
+        </BlockEditDialog>
       )}
     </>
   );
