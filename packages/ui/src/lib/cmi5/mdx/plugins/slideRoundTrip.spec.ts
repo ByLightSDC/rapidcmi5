@@ -97,6 +97,16 @@ async function openAndSave(
     (element as unknown as { __lexicalEditor: Lexical.LexicalEditor })
       .__lexicalEditor;
 
+  // Stands in for the text effect and the inline animation of the app.
+  const effects: Editor.DirectiveDescriptor = {
+    name: 'effects',
+    testNode: ({ name }) => name === 'fx' || name === 'anim',
+    attributes: [],
+    hasChildren: true,
+    Editor: ({ mdastNode }) =>
+      createElement('span', null, `<${mdastNode.name}>`),
+  };
+
   const slide = createElement(editor.MDXEditor, {
     ref,
     markdown,
@@ -111,7 +121,7 @@ async function openAndSave(
         ],
       }),
       editor.directivesPlugin({
-        directiveDescriptors: [editor.AdmonitionDirectiveDescriptor],
+        directiveDescriptors: [editor.AdmonitionDirectiveDescriptor, effects],
         escapeUnknownTextDirectives: true,
       }),
       editor.htmlPlugin(),
@@ -135,7 +145,9 @@ async function openAndSave(
   if (typeInCell) {
     getEditor(container.querySelector(`td ${ROOT}`)).update(
       () => {
-        const paragraph = editor.$getRoot().getFirstChild<Lexical.ElementNode>();
+        const paragraph = editor
+          .$getRoot()
+          .getFirstChild<Lexical.ElementNode>();
         paragraph?.clear().append(editor.$createTextNode(typeInCell));
       },
       { discrete: true },
@@ -168,7 +180,9 @@ const expand = (content: string) =>
 
 /** Saves the content twice and returns what the slide shows and contains. */
 async function saveTwice(content: string, saveNested = true) {
-  const first = await openAndSave(`${expand(content)}\n\nOther`, { saveNested });
+  const first = await openAndSave(`${expand(content)}\n\nOther`, {
+    saveNested,
+  });
   const second = await openAndSave(first.saved, { saveNested });
   const getContent = (saved: string) => saved.replace(/\s+Other!+\s*$/, '');
   return {
@@ -424,7 +438,12 @@ describe('styled text in a table cell', () => {
 
   it.each([
     ['nginx:latest', 'nginx:latest'],
-    ['a :fx[hello]{type=glow} b', 'a :fx[hello]{type=glow} b'],
+    ['a :foo[hello]{type=glow} b', 'a :foo[hello]{type=glow} b'],
+    [
+      'a :fx[nginx\\:latest \\*x\\*]{type=glow} b',
+      'a :fx[nginx\\:latest \\*x\\*]{type=glow} b',
+    ],
+    ['a :anim[hello]{id=a1} b', 'a :anim[hello]{#a1} b'],
     ['<p>para text</p>', 'para text'],
     ['a <div>text</div>', 'a text'],
     ['a<script>hidden</script>b', 'ab'],

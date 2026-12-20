@@ -5,7 +5,11 @@ import { gfmStrikethroughToMarkdown } from 'mdast-util-gfm-strikethrough';
 import { mathToMarkdown } from 'mdast-util-math';
 import type { MdxJsxFlowElement, MdxJsxTextElement } from 'mdast-util-mdx';
 import { mdxJsxToMarkdown } from 'mdast-util-mdx-jsx';
-import { defaultHandlers, type Handler, type Options } from 'mdast-util-to-hast';
+import {
+  defaultHandlers,
+  type Handler,
+  type Options,
+} from 'mdast-util-to-hast';
 import { toMarkdown } from 'mdast-util-to-markdown';
 
 type JsxElement = MdxJsxFlowElement | MdxJsxTextElement;
@@ -30,18 +34,25 @@ export const isCellElement = (node: JsxElement) =>
 export const discardCellContents = (node: JsxElement) =>
   /^(script|style)$/i.test(node.name ?? '');
 
-/** The directive visitor would otherwise show only the name of an unknown directive. */
-const directiveText = (node: TextDirective): Mdast.Text => ({
-  type: 'text',
-  value: toMarkdown(node, {
+const directiveMarkdown = (node: TextDirective | Mdast.Paragraph) =>
+  toMarkdown(node, {
     extensions: [
       directiveToMarkdown({ preferUnquoted: true }),
       gfmStrikethroughToMarkdown(),
       mathToMarkdown(),
       mdxJsxToMarkdown(),
     ],
-  }).trimEnd(),
+  }).trimEnd();
+
+/** The directive visitor would otherwise show only the name of an unknown directive. */
+const directiveText = (node: TextDirective): Mdast.Text => ({
+  type: 'text',
+  value: directiveMarkdown(node),
 });
+
+/** The editor and the player show text effects and inline animations. */
+const isEffect = (node: TextDirective) =>
+  node.name === 'fx' || node.name === 'anim';
 
 /** Keep inline elements and unwrap other elements without exposing their attributes. */
 const elementToHast: Handler = (state, node: JsxElement) => {
@@ -68,11 +79,13 @@ const elementToHast: Handler = (state, node: JsxElement) => {
  * generated references are raw so the HTML writer still escapes user text.
  */
 function cellText(value: string): ElementContent[] {
-  return value.split(/([*_~=$[\]\\`]|:(?!\s))/g).map((part, index) =>
-    index % 2 === 0
-      ? { type: 'text', value: part }
-      : { type: 'raw', value: `&#${part.charCodeAt(0)};` },
-  );
+  return value
+    .split(/([*_~=$[\]\\`]|:(?!\s))/g)
+    .map((part, index) =>
+      index % 2 === 0
+        ? { type: 'text', value: part }
+        : { type: 'raw', value: `&#${part.charCodeAt(0)};` },
+    );
 }
 
 const cellHandlers: Record<string, Handler> = {
@@ -86,7 +99,13 @@ const cellHandlers: Record<string, Handler> = {
     return code;
   },
   textDirective: (state, node: TextDirective, parent) =>
-    state.one(directiveText(node), parent),
+    isEffect(node)
+      ? // Special characters of the label are only escaped inside a paragraph.
+        {
+          type: 'raw',
+          value: directiveMarkdown({ type: 'paragraph', children: [node] }),
+        }
+      : state.one(directiveText(node), parent),
   mdxJsxFlowElement: elementToHast,
   mdxJsxTextElement: elementToHast,
   highlight: (state, node) => ({
@@ -227,7 +246,7 @@ export function cellContentsForEditor(
 ): Mdast.PhrasingContent[] {
   return replaceNodes(contents, (node) => {
     if (node.type === 'textDirective') {
-      return [directiveText(node)];
+      return isEffect(node) ? [node] : [directiveText(node)];
     }
     if (isCellLineBreak(node)) {
       return [{ type: 'break' }];
