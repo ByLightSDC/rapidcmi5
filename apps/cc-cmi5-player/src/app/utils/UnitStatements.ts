@@ -86,7 +86,7 @@ async function sendWithRetry(
       // again.
       logger.error(
         `The cmi5 client refused the ${verb} statement`,
-        { reason: (error as Error)?.message },
+        { reason: error instanceof Error ? error.message : String(error) },
         'lms',
       );
       return false;
