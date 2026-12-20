@@ -168,6 +168,13 @@ export default function SelectProjectHomePage() {
     setIsSandboxLaunching(true);
     try {
       await openSandbox();
+    } catch (e: unknown) {
+      console.error('Failed to open the sandbox', e);
+      displayToaster({
+        message: `Open sandbox failed: ${e instanceof Error ? e.message : String(e)}. Reload the page and try again.`,
+        severity: 'error',
+        autoHideDuration: 10000,
+      });
     } finally {
       setIsSandboxLaunching(false);
     }

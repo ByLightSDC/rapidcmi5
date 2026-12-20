@@ -39,7 +39,6 @@ import { useGitRepoStatus } from './useGitRepoStatus';
 import { useGitOperations } from './useGitOperations';
 import { sandBoxName } from './constants';
 import { useCourseOperations } from './useCourseOperations';
-import { errorMessage } from '../utils/gitErrors';
 import { type PcteProject, usePublishActions } from './usePublishActions';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 import { INode } from 'react-accessible-treeview';
@@ -752,17 +751,13 @@ export const GitContextProvider = (props: tProviderProps) => {
   };
 
   const handleBrowserFileSystemAccess = async () => {
-    try {
-      if (!gitFs.isMountStarted) {
-        if (!gitFs.isBrowserFsLoaded) {
-          await gitFs.init();
-        }
-
-        setBrowserFileSystemLoaded(true);
-      }
-    } catch (error) {
-      debugLog(errorMessage(error));
+    // A failure has to reach the caller. Without the mount, a new project would
+    // be written to memory and lost on reload.
+    if (!gitFs.isBrowserFsLoaded) {
+      await gitFs.init();
     }
+
+    setBrowserFileSystemLoaded(true);
   };
 
   const handleRemoveFile = async (filepath: string) => {
