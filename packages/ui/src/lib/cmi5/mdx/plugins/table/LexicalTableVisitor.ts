@@ -1,5 +1,6 @@
 import * as Mdast from 'mdast';
 import { TableNode, $isTableNode } from './TableNode';
+import { cellToHastOptions } from './cellContents';
 import { LexicalExportVisitor } from '@mdxeditor/editor';
 import { toHast } from 'mdast-util-to-hast';
 import { toHtml } from 'hast-util-to-html';
@@ -39,27 +40,13 @@ function rowToHast(
         properties.style = styleWithAlign;
       }
 
-      // 2. Convert cell content to HAST
-      const cellChildrenHast: any[] = [];
-
-      cell.children.forEach((child) => {
-        // cast to unknown first to bypass strict overlap check
-        if ((child as any).type === 'paragraph') {
-          // If it's a paragraph, convert ITS children (the text) instead of the <p> tag
-          const pNode = child as unknown as Mdast.Paragraph;
-
-          const pChildren = pNode.children.map(pChild =>
-            toHast(pChild, { allowDangerousHtml: true })
-          );
-          cellChildrenHast.push(...pChildren);
-        } else {
-          // otherwise convert the node normally
-          cellChildrenHast.push(toHast(child, { allowDangerousHtml: true }));
-        }
-      });
-
-      // filter out any nulls/undefineds
-      const validChildren = cellChildrenHast.filter(Boolean);
+      // A handler that returns text and character references produces a root.
+      const validChildren = cell.children
+        .flatMap((child) => {
+          const result = toHast(child, cellToHastOptions);
+          return result.type === 'root' ? result.children : [result];
+        })
+        .filter((child) => child.type !== 'doctype' && child.type !== 'mdxjsEsm');
 
       // 3. Create the TH/TD element
       return {
@@ -119,9 +106,14 @@ export const LexicalTableVisitor: LexicalExportVisitor<TableNode, Mdast.HTML> =
       // If striped rows are enabled, expose colors as CSS custom properties so
       // the player's :nth-child rules can consume them via var().
       if (hProps['data-striped'] === 'true') {
-        const existingStyle = (hProps['style'] as string) || '';
+        // The style of a reopened table still has the colors of its last save.
+        const existingStyle = ((hProps['style'] as string) || '')
+          .replace(/--stripe-(odd|even):[^;]*(;|$)\s*/g, '')
+          .trim();
         const stripeVars = `--stripe-odd: ${hProps['data-stripe-odd'] || '#d6e4f7'}; --stripe-even: ${hProps['data-stripe-even'] || '#ffffff'};`;
-        hProps['style'] = existingStyle ? `${existingStyle} ${stripeVars}` : stripeVars;
+        hProps['style'] = existingStyle
+          ? `${existingStyle.replace(/;?$/, ';')} ${stripeVars}`
+          : stripeVars;
       }
 
       // 4. Wrap in Table
@@ -137,7 +129,11 @@ export const LexicalTableVisitor: LexicalExportVisitor<TableNode, Mdast.HTML> =
       };
 
       // 5. Convert HAST to HTML String
-      const htmlString = toHtml(tableHast, { allowDangerousHtml: true });
+      const htmlString = toHtml(tableHast, {
+        allowDangerousHtml: true,
+        // The MDX parser cannot read `<br>` or `<img>` without the slash.
+        closeSelfClosing: true,
+      });
 
       // 6. Append as an HTML node
       actions.appendToParent(mdastParent, {

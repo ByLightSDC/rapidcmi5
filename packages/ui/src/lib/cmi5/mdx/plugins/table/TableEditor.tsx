@@ -43,6 +43,7 @@ import {
 } from '../../../../styles/lessonThemeStyles';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import { useCoursePresentation } from '../../contexts/PresentationContext';
+import { MdastCellSpanVisitor } from './MdastCellSpanVisitor';
 import { TableNode } from './TableNode';
 
 import { HistoryPlugin } from '@lexical/react/LexicalHistoryPlugin';
@@ -78,6 +79,7 @@ import { useCellValues } from '@mdxeditor/gurx';
 
 import ColorPickerButton from './ColorPickerButton';
 import { TableStyleDialog } from './TableStyleDialog';
+import { cellContentsForEditor, cellContentsFromBlocks } from './cellContents';
 import { editorInPlayback$ } from '../../state/vars';
 
 // helper to extract background color
@@ -947,9 +949,11 @@ const CellEditor: React.FC<CellProps> = ({
         root: $getRoot(),
         mdastRoot: {
           type: 'root',
-          children: [{ type: 'paragraph', children: contents }],
+          children: [
+            { type: 'paragraph', children: cellContentsForEditor(contents) },
+          ],
         },
-        visitors: importVisitors,
+        visitors: [...importVisitors, MdastCellSpanVisitor],
         jsxComponentDescriptors,
         directiveDescriptors,
         codeBlockEditorDescriptors,
@@ -991,7 +995,7 @@ const CellEditor: React.FC<CellProps> = ({
             lexicalTable.updateCellContents(
               colIndex,
               rowIndex,
-              (mdast.children[0] as Mdast.Paragraph).children,
+              cellContentsFromBlocks(mdast.children),
             );
           },
           { discrete: true },

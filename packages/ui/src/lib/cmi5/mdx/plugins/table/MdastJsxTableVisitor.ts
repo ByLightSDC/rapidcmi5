@@ -39,6 +39,18 @@ export const MdastJsxTableVisitor: MdastImportVisitor<MdxJsxFlowElement | MdxJsx
         hProperties['contentWidth'] = contentWidthAttr.value;
       }
 
+      // The other data attributes hold table settings such as striped rows.
+      for (const attribute of mdastNode.attributes) {
+        if (
+          attribute.type === 'mdxJsxAttribute' &&
+          attribute.name.startsWith('data-') &&
+          attribute.name !== 'data-content-width' &&
+          typeof attribute.value === 'string'
+        ) {
+          hProperties[attribute.name] = attribute.value;
+        }
+      }
+
       if (Object.keys(hProperties).length > 0) {
         data = { hProperties };
       }

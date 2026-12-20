@@ -1,5 +1,11 @@
 import { MdxJsxTextElement, MdxJsxFlowElement } from 'mdast-util-mdx';
 import * as Mdast from 'mdast';
+import {
+  createCellLineBreak,
+  discardCellContents,
+  isCellElement,
+  isJsxElement,
+} from '../plugins/table/cellContents';
 
 export function getAttributeValue(
   node: MdxJsxTextElement | MdxJsxFlowElement,
@@ -14,50 +20,51 @@ export function getAttributeValue(
   return attribute.value as string | undefined;
 }
 
-//
+/**
+ * Returns the content of an HTML table cell as inline nodes. A cell is edited
+ * as a single paragraph, so paragraphs and unsupported elements are unwrapped.
+ * Scripts and styles are discarded with their contents.
+ */
 export function normalizeTableCellChildren(
   nodes: (Mdast.BlockContent | Mdast.DefinitionContent)[] = [],
 ): Mdast.PhrasingContent[] {
   console.log('normalizeTableCellChildren', nodes);
 
-  const result: Mdast.PhrasingContent[] = [];
-
-  for (const n of nodes) {
-    // allow phrasing content directly
-    if (isTableContent(n)) {
-      result.push(n);
-      continue;
-    }
-
-    // paragraph → flatten text
-    if (n.type === 'paragraph') {
-      for (const child of n.children) {
-        if (isTableContent(child)) {
-          result.push(child);
-        }
-      }
-      continue;
-    }
-
-    // // JSX flow → flatten it to plain text
-    // if (n.type === 'mdxJsxFlowElement' || n.type === 'mdxJsxTextElement') {
-    //   result.push({
-    //     type: 'text',
-    //     value: n.toString(),
-    //   });
-    //   continue;
-    // }
-
-    // fallback: dump any block node as text
-    // if ('children' in n) {
-    //   result.push({
-    //     type: 'text',
-    //     value: n.toString(),
-    //   });
-    // }
-  }
+  const result = nodes.flatMap(toCellContent);
   console.log('result', result);
   return result;
+}
+
+function toCellContent(node: Mdast.RootContent): Mdast.PhrasingContent[] {
+  if (node.type === 'paragraph') {
+    return node.children.flatMap(toCellContent);
+  }
+  if (isTag(node, 'br')) {
+    return [createCellLineBreak()];
+  }
+  if (isJsxElement(node)) {
+    if (discardCellContents(node)) return [];
+    const children = node.children.flatMap(toCellContent);
+    return isCellElement(node)
+      ? [{ ...node, type: 'mdxJsxTextElement', children }]
+      : children;
+  }
+  if (node.type === 'containerDirective') {
+    // The block content of a directive is not inline, so it is not filtered.
+    return [node as unknown as Mdast.PhrasingContent];
+  }
+  if (!isTableContent(node)) {
+    return [];
+  }
+  if (!('children' in node)) {
+    return [node];
+  }
+  return [
+    {
+      ...node,
+      children: node.children.flatMap(toCellContent),
+    } as unknown as Mdast.PhrasingContent,
+  ];
 }
 
 function isTableContent(node: any): node is Mdast.TableContent {
@@ -70,9 +77,7 @@ function isTableContent(node: any): node is Mdast.TableContent {
     node.type !== 'list' &&
     node.type !== 'code' &&
     node.type !== 'definition' &&
-    node.type !== 'footnoteDefinition' &&
-    node.type !== 'mdxJsxFlowElement' &&
-    node.type !== 'mdxJsxTextElement'
+    node.type !== 'footnoteDefinition'
   );
 }
 

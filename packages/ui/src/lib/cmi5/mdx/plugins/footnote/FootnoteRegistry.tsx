@@ -175,7 +175,8 @@ export default function FootnoteRegistry() {
   }, []);
 
   /**
-   * Remove matching definition by reference key
+   * Remove matching definition by reference key,
+   * unless another reference still uses it
    */
   const updateRemoveDefinition = useCallback((refKey: string) => {
     debugLog('remove matching definition from ref=', refKey);
@@ -185,6 +186,11 @@ export default function FootnoteRegistry() {
       return;
     }
     const defKey = fnDefsByRefs.current[refKey];
+    delete fnDefsByRefs.current[refKey];
+    if (Object.values(fnDefsByRefs.current).includes(defKey)) {
+      // Another reference still uses this definition.
+      return;
+    }
     const defNode = $getNodeByKey(defKey);
     if (defNode) {
       defNode.remove();
@@ -192,7 +198,6 @@ export default function FootnoteRegistry() {
     } else {
       // did not find def to delete
     }
-    delete fnDefsByRefs.current[refKey];
   }, []);
 
   /**
