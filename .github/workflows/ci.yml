@@ -28,8 +28,28 @@ jobs:
         with:
           python-version: '3.11'
 
+      # The installed packages are kept between runs, so they are only installed
+      # again when the lock file changes.
+      - name: Restore installed packages
+        id: node-modules
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
+
       - name: Install dependencies
+        if: steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci
+
+      # Nx skips a target whose inputs it has seen before. The newest results of
+      # this job, from this branch or the base branch, are restored.
+      - name: Restore Nx results
+        uses: actions/cache@v6
+        with:
+          path: .nx/cache
+          key: nx-lint-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            nx-lint-${{ runner.os }}-
 
       - name: Lint (affected)
         if: github.event_name == 'pull_request'
@@ -58,7 +78,17 @@ jobs:
         with:
           python-version: '3.11'
 
+      # The installed packages are kept between runs, so they are only installed
+      # again when the lock file changes.
+      - name: Restore installed packages
+        id: node-modules
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
+
       - name: Install dependencies
+        if: steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci
 
       - name: Typecheck (all projects)
@@ -97,8 +127,28 @@ jobs:
         with:
           python-version: '3.11'
 
+      # The installed packages are kept between runs, so they are only installed
+      # again when the lock file changes.
+      - name: Restore installed packages
+        id: node-modules
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
+
       - name: Install dependencies
+        if: steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci
+
+      # Nx skips a target whose inputs it has seen before. The newest results of
+      # this job, from this branch or the base branch, are restored.
+      - name: Restore Nx results
+        uses: actions/cache@v6
+        with:
+          path: .nx/cache
+          key: nx-test-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            nx-test-${{ runner.os }}-
 
       - name: Test (affected)
         if: github.event_name == 'pull_request'
@@ -111,7 +161,6 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
-    needs: [test]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -128,8 +177,28 @@ jobs:
         with:
           python-version: '3.11'
 
+      # The installed packages are kept between runs, so they are only installed
+      # again when the lock file changes.
+      - name: Restore installed packages
+        id: node-modules
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
+
       - name: Install dependencies
+        if: steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci
+
+      # Nx skips a target whose inputs it has seen before. The newest results of
+      # this job, from this branch or the base branch, are restored.
+      - name: Restore Nx results
+        uses: actions/cache@v6
+        with:
+          path: .nx/cache
+          key: nx-build-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            nx-build-${{ runner.os }}-
 
       - name: Build (affected)
         if: github.event_name == 'pull_request'
