@@ -13,7 +13,6 @@ import {
   useState,
 } from 'react';
 import { useForm, UseFormReturn, useWatch } from 'react-hook-form';
-import { NumberSchema } from 'yup';
 
 /* Icons */
 import Check from '@mui/icons-material/Check';
@@ -175,41 +174,16 @@ export function MiniForm({
   });
 
   const allFormValues = useWatch({ control });
-  const validNumbers = useRef<Record<string, number | undefined>>({});
-  const latestSave = useRef({ doAction, validationSchema });
+  const latestAction = useRef(doAction);
   useLayoutEffect(() => {
-    latestSave.current = { doAction, validationSchema };
-    if (!shouldAutoSave) return;
-
-    // Keep the last valid input even when several edits share one timer.
-    const values = getValues();
-    for (const [name, field] of Object.entries(validationSchema?.fields ?? {})) {
-      if (
-        field instanceof NumberSchema &&
-        field.isValidSync(values[name], { strict: true })
-      ) {
-        validNumbers.current[name] = values[name];
-      }
-    }
-  }, [allFormValues, doAction, getValues, shouldAutoSave, validationSchema]);
+    latestAction.current = doAction;
+  }, [doAction]);
 
   const inFlight = useRef(new Set<Promise<void>>());
   const autoSave = useCallback(() => {
-    const { doAction: action, validationSchema: schema } = latestSave.current;
+    const action = latestAction.current;
     if (action) {
-      const values = { ...getValues() };
-      for (const [name, field] of Object.entries(schema?.fields ?? {})) {
-        if (!(field instanceof NumberSchema)) continue;
-        if (field.isValidSync(values[name], { strict: true })) continue;
-        const fallback = validNumbers.current[name];
-        if (!field.isValidSync(fallback, { strict: true })) {
-          // A malformed initial draft may have no valid value to save yet.
-          setIsSubmitting(false);
-          return;
-        }
-        values[name] = fallback;
-      }
-      const save = action(values);
+      const save = action(getValues());
       if (save) {
         inFlight.current.add(save);
         const done = () => inFlight.current.delete(save);
@@ -359,7 +333,6 @@ export function MiniForm({
    */
   useEffect(() => {
     if (initialData) {
-      validNumbers.current = {};
       reset(initialData);
       setIsLoaded(true);
       // do an initial validation for edit mode only

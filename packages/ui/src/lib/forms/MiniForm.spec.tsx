@@ -22,7 +22,7 @@ const validationSchema = yup.object().shape({
 const renderForm = (
   doAction: jest.Mock,
   shouldAutoSave = true,
-  data = dataCache,
+  data: { title: string; passingScore?: number | string } = dataCache,
 ) =>
   render(
     <ThemeProvider theme={lightTheme}>
@@ -235,72 +235,58 @@ describe('MiniForm autosave', () => {
     });
   });
 
-  it('holds the draft until a valid score exists if the loaded score is invalid', async () => {
-    renderForm(doAction, true, { ...dataCache, passingScore: 101 });
-    await settle();
-    await change('title', 'New title');
-    await advance(500);
-    expect(doAction).not.toHaveBeenCalled();
-
-    await change('passingScore', '70');
-    await act(flushPendingAutoSaves);
-    expect(doAction).toHaveBeenCalledWith({
-      title: 'New title',
-      passingScore: 70,
-    });
-  });
-
-  it.each([
-    ['101', 'Above maximum'],
-    ['-1', 'Below minimum'],
-    ['', 'Score required'],
-    ['3.5', 'Whole numbers only'],
-  ])(
-    'saves the title but keeps the last valid score for "%s"',
-    async (value, error) => {
-      renderForm(doAction);
+  it.each([101, -5, 66.5, '80', undefined])(
+    'passes the title edit and the original score %p to the caller',
+    async (passingScore) => {
+      const score = passingScore === undefined ? {} : { passingScore };
+      renderForm(doAction, true, { title: 'Old title', ...score });
       await settle();
-      await change('passingScore', value);
       await change('title', 'New title');
       await advance(500);
 
-      expect(doAction).toHaveBeenCalledWith({
-        title: 'New title',
-        passingScore: 80,
-      });
-      expect(
-        (screen.getByTestId('field-passingScore') as HTMLInputElement).value,
-      ).toBe(value);
-      expect(screen.getByText(error)).toBeTruthy();
-      await advance(500);
       expect(doAction).toHaveBeenCalledTimes(1);
+      expect(doAction).toHaveBeenCalledWith({ title: 'New title', ...score });
     },
   );
 
-  it('remembers a valid score entered before the debounce and after a flush', async () => {
+  it('passes each raw score when typing pauses after each digit', async () => {
     renderForm(doAction);
     await settle();
-    await change('passingScore', '0');
+    for (const value of ['1', '10', '101']) {
+      await change('passingScore', value);
+      await advance(500);
+    }
+    expect(doAction.mock.calls.map(([data]) => data.passingScore)).toEqual([
+      1, 10, 101,
+    ]);
+    expect(screen.getByText('Above maximum')).toBeTruthy();
+  });
+
+  it('flushes the final invalid score after rapid typing', async () => {
+    renderForm(doAction);
+    await settle();
+    await change('passingScore', '1');
+    await change('passingScore', '10');
     await change('passingScore', '101');
+    expect(doAction).not.toHaveBeenCalled();
+
     await act(flushPendingAutoSaves);
-    expect(doAction).toHaveBeenLastCalledWith({
-      ...dataCache,
-      passingScore: 0,
-    });
-
-    await change('title', 'New title');
-    act(() => screen.getByText('Outside').focus());
-    expect(doAction).toHaveBeenLastCalledWith({
-      title: 'New title',
-      passingScore: 0,
-    });
-
-    await change('passingScore', '100');
+    expect(doAction).toHaveBeenCalledWith({ ...dataCache, passingScore: 101 });
+    expect(screen.getByText('Above maximum')).toBeTruthy();
     await advance(500);
-    expect(doAction).toHaveBeenLastCalledWith({
-      title: 'New title',
-      passingScore: 100,
+    expect(doAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes a cleared score on blur after two backspaces', async () => {
+    renderForm(doAction);
+    await settle();
+    await change('passingScore', '8');
+    await change('passingScore', '');
+    act(() => screen.getByText('Outside').focus());
+    expect(doAction).toHaveBeenCalledWith({
+      ...dataCache,
+      passingScore: undefined,
     });
-    expect(screen.queryByText('Above maximum')).toBeNull();
+    expect(screen.getByText('Score required')).toBeTruthy();
   });
 });
