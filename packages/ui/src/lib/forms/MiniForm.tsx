@@ -179,21 +179,71 @@ export function MiniForm({
     latestAction.current = doAction;
   }, [doAction]);
 
+  const reportSubmitError = useCallback(
+    (error: unknown) => {
+      const serverMessage =
+        error instanceof AxiosError && error.response?.data?.message;
+      const message =
+        error && typeof error === 'object' && 'message' in error
+          ? error.message
+          : undefined;
+      let errorMessage =
+        (typeof serverMessage === 'string' && serverMessage) ||
+        (typeof message === 'string' && message) ||
+        failToasterMessage;
+      if (!errorMessage) {
+        try {
+          errorMessage = JSON.stringify(error) || 'Save failed';
+        } catch {
+          errorMessage = 'Save failed';
+        }
+      }
+
+      setSubmitError(errorMessage);
+      if (failToasterMessage) {
+        displayToaster({ message: errorMessage, severity: 'error' });
+      }
+    },
+    [displayToaster, failToasterMessage],
+  );
+
   const inFlight = useRef(new Set<Promise<void>>());
+  const currentSave = useRef<Promise<void>>();
   const autoSave = useCallback(() => {
     const action = latestAction.current;
-    if (action) {
-      const save = action(getValues());
-      if (save) {
-        inFlight.current.add(save);
-        const done = () => inFlight.current.delete(save);
-        save.then(done, done);
-      }
+    if (!action) return;
+
+    const markSaved = () => {
       // Callers may mutate the snapshot, so reset from the current inputs.
       reset(getValues(), { keepValues: true, keepErrors: true });
-      setIsSubmitting(false);
+    };
+    setSubmitError('');
+    let save: Promise<void> | void;
+    try {
+      save = action(getValues());
+    } catch (error) {
+      // A flush must observe a thrown error just like a rejected save.
+      save = Promise.reject(error);
     }
-  }, [getValues, reset]);
+    setIsSubmitting(false);
+    if (!save) {
+      markSaved();
+      return;
+    }
+
+    currentSave.current = save;
+    inFlight.current.add(save);
+    const finish = (applyResult: () => void) => {
+      inFlight.current.delete(save);
+      if (currentSave.current !== save) return;
+      currentSave.current = undefined;
+      applyResult();
+    };
+    save.then(
+      () => finish(markSaved),
+      (error: unknown) => finish(() => reportSubmitError(error)),
+    );
+  }, [getValues, reset, reportSubmitError]);
 
   /**
    * Cancels the scheduled auto save
@@ -220,6 +270,7 @@ export function MiniForm({
     });
     return () => {
       // Only the editor knows whether the original target still exists.
+      currentSave.current = undefined;
       cancelPendingAutoSave();
       unregister();
     };
@@ -272,27 +323,8 @@ export function MiniForm({
           reset(data, { keepValues: true });
 
           setIsSubmitting(false);
-        } catch (error: any) {
-          let errorMessage = '';
-
-          if (error instanceof AxiosError && error.response?.data?.message) {
-            errorMessage = error.response.data.message;
-          } else if (error.message) {
-            errorMessage = error.message;
-          } else if (failToasterMessage) {
-            errorMessage = failToasterMessage;
-          } else {
-            errorMessage = JSON.stringify(error);
-          }
-
-          setSubmitError(errorMessage);
-
-          if (failToasterMessage) {
-            displayToaster({
-              message: errorMessage,
-              severity: 'error',
-            });
-          }
+        } catch (error) {
+          reportSubmitError(error);
 
           if (onResponse) {
             onResponse(false, data, '');
@@ -306,7 +338,7 @@ export function MiniForm({
       crudType,
       displayToaster,
       doAction,
-      failToasterMessage,
+      reportSubmitError,
       onClose,
       onResponse,
       successToasterMessage,
@@ -361,6 +393,8 @@ export function MiniForm({
    */
   useLayoutEffect(() => {
     if (!shouldAutoSave) return;
+    // A previous save cannot confirm or reject the newly edited values.
+    currentSave.current = undefined;
     cancelPendingAutoSave();
     if (!isDirty) return;
     if (autoSaveDebounceTime > 0) {

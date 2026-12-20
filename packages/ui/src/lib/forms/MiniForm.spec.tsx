@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material';
+import { NotificationsProvider } from '@toolpad/core';
 import * as yup from 'yup';
 
 import { lightTheme } from '../styles/muiTheme';
@@ -23,6 +24,7 @@ const renderForm = (
   doAction: jest.Mock,
   shouldAutoSave = true,
   data: { title: string; passingScore?: number | string } = dataCache,
+  failToasterMessage?: string,
 ) =>
   render(
     <ThemeProvider theme={lightTheme}>
@@ -30,8 +32,12 @@ const renderForm = (
         <MiniForm
           dataCache={data}
           doAction={doAction}
+          failToasterMessage={failToasterMessage}
           getFormFields={(formMethods, { errors }) => (
             <>
+              <output>
+                {formMethods.formState.isDirty ? 'Unsaved' : 'Saved'}
+              </output>
               <FormControlTextField
                 control={formMethods.control}
                 name="title"
@@ -54,6 +60,7 @@ const renderForm = (
       </FormControlUIProvider>
       <button>Outside</button>
     </ThemeProvider>,
+    { wrapper: NotificationsProvider },
   );
 
 /** Let the resolver promises settle without moving the fake clock. */
@@ -81,6 +88,109 @@ describe('MiniForm autosave', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  it('keeps a rejected timer save dirty until a later edit succeeds', async () => {
+    let stored = dataCache;
+    doAction
+      .mockRejectedValueOnce(new Error('Save failed'))
+      .mockImplementation((data) => {
+        stored = data;
+      });
+    renderForm(doAction);
+    await settle();
+    await change('title', 'New title');
+    await advance(500);
+
+    expect(screen.getByText('Save failed')).toBeTruthy();
+    expect(screen.getByText('Unsaved')).toBeTruthy();
+    await act(flushPendingAutoSaves);
+    await advance(500);
+    expect(stored).toEqual(dataCache);
+
+    await change('passingScore', '90');
+    await advance(500);
+    expect(stored).toEqual({ title: 'New title', passingScore: 90 });
+    expect(screen.getByText('Saved')).toBeTruthy();
+    expect(screen.queryByText('Save failed')).toBeNull();
+  });
+
+  it('shows a synchronous blur failure in the form and toaster', async () => {
+    doAction.mockImplementation(() => {
+      throw new Error('Cannot save');
+    });
+    renderForm(doAction, true, dataCache, 'Save failed');
+    await settle();
+    await change('title', 'New title');
+    act(() => screen.getByText('Outside').focus());
+    await settle();
+
+    expect(screen.getAllByText('Cannot save')).toHaveLength(2);
+    expect(screen.getByText('Unsaved')).toBeTruthy();
+    await act(flushPendingAutoSaves);
+  });
+
+  it('reports a synchronous failure to the flush that started it', async () => {
+    const error = new Error('Save failed');
+    doAction.mockImplementation(() => {
+      throw error;
+    });
+    renderForm(doAction);
+    await settle();
+    await change('title', 'New title');
+
+    await act(async () => {
+      await expect(flushPendingAutoSaves()).rejects.toBe(error);
+    });
+    expect(screen.getByText('Save failed')).toBeTruthy();
+    expect(screen.getByText('Unsaved')).toBeTruthy();
+    await act(flushPendingAutoSaves);
+  });
+
+  it.each([true, false])(
+    'rejects a flush waiting on blur and only shows the failure while mounted (unmount: %s)',
+    async (unmount) => {
+      const error = new Error('Save failed');
+      doAction.mockImplementation(
+        () =>
+          new Promise<void>((_, reject) =>
+            setTimeout(() => reject(error), 100),
+          ),
+      );
+      const { rerender } = renderForm(doAction, true, dataCache, 'Cannot save');
+      await settle();
+      await change('title', 'New title');
+      act(() => screen.getByText('Outside').focus());
+      const result = expect(flushPendingAutoSaves()).rejects.toBe(error);
+      // Keep the notification provider mounted so a late toast would be visible.
+      if (unmount) rerender(<div />);
+      await advance(100);
+      await result;
+
+      if (unmount) {
+        expect(screen.queryByText('Save failed')).toBeNull();
+      } else {
+        expect(screen.getAllByText('Save failed')).toHaveLength(2);
+        expect(screen.getByText('Unsaved')).toBeTruthy();
+      }
+      await act(flushPendingAutoSaves);
+    },
+  );
+
+  it('marks only a completed save clean and preserves a newer edit', async () => {
+    doAction.mockImplementation(
+      () => new Promise<void>((resolve) => setTimeout(resolve, 100)),
+    );
+    renderForm(doAction);
+    await settle();
+    await change('title', 'First');
+    await advance(500);
+    expect(screen.getByText('Unsaved')).toBeTruthy();
+    await change('title', 'Second');
+    await advance(100);
+    expect(screen.getByText('Unsaved')).toBeTruthy();
+    await advance(500);
+    expect(screen.getByText('Saved')).toBeTruthy();
   });
 
   it('flushes immediately and waits for the save callback', async () => {
