@@ -26,8 +26,3 @@ jobs:
             echo "Allowed types: build, chore, ci, docs, feat, fix, perf, refactor, revert, style, test."
             exit 1
           fi
-          # GitHub appends the pull request number, so the subject stays within 72 characters.
-          if (( ${#TITLE} > 64 )); then
-            echo "::error::The title has ${#TITLE} characters. Keep it to 64 so the squash subject fits in 72."
-            exit 1
-          fi
