@@ -17,6 +17,7 @@ import {
 import { courseNameInUseMessage } from '../session/constants';
 import { GitFS, MAX_FS_SLUG_LENGTH, statIfExists } from './fileSystem';
 import { AuthorError } from './authorError';
+import { runExclusiveSave } from './exclusiveSave';
 import { CourseRenameError, PartialSaveError } from './partialSaveError';
 import {
   applyMove,
@@ -85,6 +86,36 @@ export const getCourseDataInFs = async ({
   } catch (error) {
     debugLogError(`Error getting course data: ${error}`);
     return null;
+  }
+};
+
+const courseNotCreatedMessage = 'Course Data Could Not Be Created';
+
+/**
+ * Runs work that creates a folder in the project. If the work fails, a folder
+ * that was not there before is removed, so that no half course is left and the
+ * next try gets the same paths. Any other folder is never removed.
+ *
+ * Call this with the lock of a save, and only around the work that writes to
+ * the folder. Otherwise a course that gets this name in the meantime is removed.
+ */
+const removeNewFolderOnError = async <T>(
+  { r, fsInstance }: FsContextOptions,
+  folder: string,
+  create: () => Promise<T>,
+): Promise<T> => {
+  const repoPath = getRepoPath(r);
+  const fullPath = join(repoPath, folder);
+  const exists = () =>
+    // A folder that cannot be checked could hold the work of the author.
+    statIfExists(fsInstance.fs, fullPath).then(Boolean, () => true);
+  const isNew = isInside(repoPath, fullPath) && !(await exists());
+
+  try {
+    return await create();
+  } catch (error) {
+    if (isNew && (await exists())) await fsInstance.deleteDir(r, folder);
+    throw error;
   }
 };
 
@@ -205,7 +236,14 @@ export interface CreateCourseInFsOptions extends FsContextOptions {
   courseAu: string;
 }
 
-export const createCourseInFs = async ({
+/**
+ * Creates a course, or imports it from a zip file. No save, rename, deletion or
+ * other creation can run until this has settled, and it is refused during one.
+ */
+export const createCourseInFs = async (options: CreateCourseInFsOptions) =>
+  runExclusiveSave(() => writeCourse(options));
+
+const writeCourse = async ({
   availableCourses,
   courseTitle,
   zipFile,
@@ -223,42 +261,52 @@ export const createCourseInFs = async ({
     throw Error(courseNameInUseMessage);
   }
 
-  let course: Course;
-  if (zipFile) {
-    const arrayBuffer = await zipFile.arrayBuffer();
-
-    const zip = await JSZip.loadAsync(arrayBuffer);
-
-    await fsInstance.importCmi5CourseZip(
-      zip,
-      r,
-      courseTitle,
-      courseDescription,
-      courseId,
-    );
-
-    const courseData = await getCourseDataInFs({ r, fsInstance, coursePath });
-
-    course = {
-      basePath: coursePath,
-      courseData: courseData,
-    };
-  } else {
-    course = await createNewCourseInFs({
-      r,
-      fsInstance,
-      coursePath,
-      courseTitle,
-      courseAu,
-      courseDescription,
-      courseId,
+  if (!zipFile) {
+    return removeNewFolderOnError({ r, fsInstance }, coursePath, async () => {
+      const course = await createNewCourseInFs({
+        r,
+        fsInstance,
+        coursePath,
+        courseTitle,
+        courseAu,
+        courseDescription,
+        courseId,
+      });
+      if (!course.courseData) throw Error(courseNotCreatedMessage);
+      return course;
     });
   }
 
-  if (!course || !course.courseData) {
-    throw Error('Course Data Could Not Be Created');
-  }
+  const arrayBuffer = await zipFile.arrayBuffer();
 
+  const zip = await JSZip.loadAsync(arrayBuffer);
+
+  // The import names its folder after the title, not after the course path.
+  const courseData = await removeNewFolderOnError(
+    { r, fsInstance },
+    courseTitle,
+    async () => {
+      await fsInstance.importCmi5CourseZip(
+        zip,
+        r,
+        courseTitle,
+        courseDescription,
+        courseId,
+      );
+
+      const data = await getCourseDataInFs({ r, fsInstance, coursePath });
+      const metaPath = join(courseTitle, RC5_FILENAME);
+      if (!data && !(await readRC5Meta(r, fsInstance, metaPath))) {
+        throw Error(courseNotCreatedMessage);
+      }
+      return data;
+    },
+  );
+  // The course is complete here, but it is not in the folder of its path. It is
+  // kept, because the author finds it when the project is opened again.
+  if (!courseData) throw Error(courseNotCreatedMessage);
+
+  const course: Course = { basePath: coursePath, courseData };
   return course;
 };
 
@@ -949,15 +997,25 @@ const extractKsatsFromSlide = (slideContent: string): KSATElementType[] => {
   return [];
 };
 
-export const createNewCourseFS = async ({
+interface CreateNewCourseFSOptions extends FsContextOptions {
+  course: CourseData;
+}
+
+/** Creates a course for a desktop client, with the same lock as the editor. */
+export const createNewCourseFS = async (options: CreateNewCourseFSOptions) =>
+  runExclusiveSave(() =>
+    removeNewFolderOnError(
+      options,
+      slugifyPath(options.course.courseTitle),
+      () => writeNewCourse(options),
+    ),
+  );
+
+const writeNewCourse = async ({
   course,
   r,
   fsInstance,
-}: {
-  course: CourseData;
-  r: RepoAccessObject;
-  fsInstance: GitFS;
-}) => {
+}: CreateNewCourseFSOptions) => {
   const repoPath = getRepoPath(r);
   const courseSlug = slugifyPath(course.courseTitle);
 
