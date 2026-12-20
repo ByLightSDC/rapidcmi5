@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { NodeRef, useRealm } from '@mdxeditor/gurx';
+import { useEffect, useMemo } from 'react';
 import {
   AssetType,
   useLessonAssets,
@@ -6,6 +7,21 @@ import {
 import { debugLogError, useToaster } from '@rapid-cmi5/ui';
 
 export type AssetUploadHandler = (file: File) => Promise<string>;
+
+const uploadError = (name: string) => ({
+  message: `Failed to upload ${name}. Please try again.`,
+  severity: 'error' as const,
+});
+
+// Custom plugin handlers can reject without going through the lesson upload hook.
+export function useMediaUploadError(error$: NodeRef<string>) {
+  const realm = useRealm();
+  const displayToaster = useToaster();
+  useEffect(
+    () => realm.sub(error$, (name) => displayToaster(uploadError(name))),
+    [realm, error$, displayToaster],
+  );
+}
 
 const readFileAsBytes = (file: File): Promise<Uint8Array<ArrayBuffer>> =>
   new Promise((resolve, reject) => {
@@ -20,7 +36,7 @@ const readFileAsBytes = (file: File): Promise<Uint8Array<ArrayBuffer>> =>
       resolve(new Uint8Array(reader.result as ArrayBuffer));
     };
 
-    reader.onerror = () => reject(reader.error);
+    reader.onabort = reader.onerror = () => reject(reader.error);
     reader.readAsArrayBuffer(file);
   });
 
@@ -42,13 +58,12 @@ export const useAssetUploadHandlers = (): Record<
       async (file) => {
         try {
           const data = await readFileAsBytes(file);
-          return await uploadAsset(type, file.name, data);
+          const path = await uploadAsset(type, file.name, data);
+          if (!path) throw new Error('No saved path');
+          return path;
         } catch (error) {
           debugLogError(`[useAssetUploadHandlers] Error saving file: ${error}`);
-          displayToaster({
-            message: `Failed to upload ${file.name}. Please try again.`,
-            severity: 'error',
-          });
+          displayToaster(uploadError(file.name));
           return '';
         }
       };

@@ -97,15 +97,12 @@ export const QuotesContainerEditor: React.FC<
   }, [mdastNode?.attributes?.preset]);
 
   /** Current Avatar */
-  const currentAvatar = useMemo(() => {
-    if (
-      mdastNode.children.length > 0 &&
-      mdastNode.children[0].name === 'quoteContent'
-    ) {
-      return mdastNode.children[0].attributes.avatar;
-    }
-    return undefined;
-  }, [mdastNode.children[0].attributes.avatar]);
+  const firstChild = mdastNode.children[0];
+  const firstAvatar = firstChild?.attributes?.avatar;
+  const currentAvatar = useMemo(
+    () => (firstChild?.name === 'quoteContent' ? firstAvatar : undefined),
+    [firstChild?.name, firstAvatar],
+  );
   const [selectedAvatar, setSelectedAvatar] = useState(currentAvatar);
 
   /** Carousel index

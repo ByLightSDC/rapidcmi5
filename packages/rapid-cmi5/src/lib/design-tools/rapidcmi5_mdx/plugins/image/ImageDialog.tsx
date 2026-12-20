@@ -2,6 +2,8 @@ import React, { ChangeEvent, useEffect, useRef, useState } from 'react';
 
 import {
   type SaveImageParameters,
+  imageUploadError$,
+  pendingImageDialog$,
   closeImageDialog$,
   saveImage$,
   imageDialogState$,
@@ -31,6 +33,7 @@ import {
   debugLog,
 } from '@rapid-cmi5/ui';
 
+import { useMediaUploadError } from '../../data-hooks/useUploadFile';
 import { useLessonAssets } from '../../../../contexts/LessonAssetsContext';
 
 // used for uploading files
@@ -85,10 +88,14 @@ export const ImageDialog: React.FC = () => {
   const naturalDimsRef = useRef<{ width: number; height: number } | null>(null);
   const sizeEdited = useRef(false);
 
+  useMediaUploadError(imageUploadError$);
   const { getAllAssets, getLocalFileBlobUrl } = useLessonAssets();
 
   // get the state from Gurx
-  const [state] = useCellValues(imageDialogState$);
+  const [state, pending] = useCellValues(
+    imageDialogState$,
+    pendingImageDialog$,
+  );
 
   // set the initial values based on if the user is inserting a new image or
   // editing an existing image
@@ -272,6 +279,8 @@ export const ImageDialog: React.FC = () => {
   return (
     <ModalDialog
       title={state.type === 'editing' ? 'Edit Image' : 'Insert Image'}
+      disableSubmit={pending === state}
+      isLoading={pending === state}
       buttons={['Cancel', state.type === 'editing' ? 'apply' : 'insert']}
       dialogProps={{
         open: true,

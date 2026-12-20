@@ -2,6 +2,8 @@ import React, { ChangeEvent, useEffect, useState } from 'react';
 
 import {
   type SaveAudioParameters,
+  audioUploadError$,
+  pendingAudioDialog$,
   closeAudioDialog$,
   saveAudio$,
   audioDialogState$,
@@ -29,6 +31,7 @@ import {
   ModalDialog,
   TextFieldMainUi,
 } from '@rapid-cmi5/ui';
+import { useMediaUploadError } from '../../data-hooks/useUploadFile';
 import { useLessonAssets } from '../../../../contexts/LessonAssetsContext';
 
 // used for uploading files
@@ -59,16 +62,20 @@ export const AudioDialog: React.FC = () => {
   const [fileOptions, setFileOptions] = useState<string[]>([]);
   const [autoplay, setAutoplay] = useState<boolean>(false);
 
+
+  useMediaUploadError(audioUploadError$);
   const { getAllAssets } = useLessonAssets();
   const [captionSrc, setCaptionSrc] = useState<string>('');
-  const [selectedCaptionFiles, setSelectedCaptionFiles] =
-    useState<FileList | null>(null);
+  const [selectedCaptionFiles, setSelectedCaptionFiles] = useState<FileList | null>(null);
   const [captionFileOptions, setCaptionFileOptions] = useState<string[]>([]);
 
+
+
   // get the state from Gurx
-  const [state, audioFilePath] = useCellValues(
+  const [state, audioFilePath, pending] = useCellValues(
     audioDialogState$,
     audioFilePath$,
+    pendingAudioDialog$,
   );
 
   // set the initial values based on if the user is inserting a new audio or
@@ -234,6 +241,8 @@ export const AudioDialog: React.FC = () => {
   return (
     <ModalDialog
       title={state.type === 'editing' ? 'Edit Audio' : 'Insert Audio'}
+      disableSubmit={pending === state}
+      isLoading={pending === state}
       buttons={['Cancel', state.type === 'editing' ? 'apply' : 'insert']}
       dialogProps={{
         open: true,

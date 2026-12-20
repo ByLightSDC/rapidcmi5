@@ -2,6 +2,8 @@ import React, { ChangeEvent, useEffect, useState } from 'react';
 
 import {
   type SaveVideoParameters,
+  videoUploadError$,
+  pendingVideoDialog$,
   closeVideoDialog$,
   saveVideo$,
   videoDialogState$,
@@ -31,6 +33,7 @@ import {
   TextFieldMainUi,
   ViewExpander,
 } from '@rapid-cmi5/ui';
+import { useMediaUploadError } from '../../data-hooks/useUploadFile';
 import { useLessonAssets } from '../../../../contexts/LessonAssetsContext';
 
 // used for uploading files
@@ -62,6 +65,7 @@ export const VideoDialog: React.FC = () => {
   const [width, setWidth] = useState<string>('');
   const [height, setHeight] = useState<string>('');
   const [autoplay, setAutoplay] = useState<boolean>(false);
+  useMediaUploadError(videoUploadError$);
   const { getAllAssets } = useLessonAssets();
   const [captionSrc, setCaptionSrc] = useState<string>('');
   const [selectedCaptionFiles, setSelectedCaptionFiles] =
@@ -72,9 +76,10 @@ export const VideoDialog: React.FC = () => {
   const inputFill = theme.input?.fill ?? theme.palette.background.paper;
 
   // get the state from Gurx
-  const [state, videoFilePath] = useCellValues(
+  const [state, videoFilePath, pending] = useCellValues(
     videoDialogState$,
     videoFilePath$,
+    pendingVideoDialog$,
   );
 
   // set the initial values based on if the user is inserting a new video or
@@ -269,6 +274,8 @@ export const VideoDialog: React.FC = () => {
   return (
     <ModalDialog
       title={state.type === 'editing' ? 'Edit Video' : 'Insert Video'}
+      disableSubmit={pending === state}
+      isLoading={pending === state}
       buttons={['Cancel', state.type === 'editing' ? 'apply' : 'insert']}
       dialogProps={{
         open: true,

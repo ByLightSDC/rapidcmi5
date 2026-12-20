@@ -41,6 +41,12 @@ import {
 } from './MdastAudioVisitor';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
 
+
+export const audioUploadError$ = Signal<string>();
+export const pendingAudioDialog$ = Cell<
+  NewAudioDialogState | EditingAudioDialogState | null
+>(null);
+
 /**
  * @group Audio
  */
@@ -150,15 +156,14 @@ export const insertAudio$ = Signal<InsertAudioParameters>((r) => {
     r.pipe(insertAudio$, withLatestFrom(audioUploadHandler$)),
     ([values, audioUploadHandler]) => {
       const handler = (src: string) => {
+        if (!src) return;
         r.pub(internalInsertAudio$, { ...values, src });
       };
 
       if ('file' in values) {
         audioUploadHandler?.(values.file)
           .then(handler)
-          .catch((e: unknown) => {
-            throw e;
-          });
+          .catch(() => r.pub(audioUploadError$, values.file.name));
       } else {
         handler(values.src);
       }
@@ -201,23 +206,49 @@ export const audioDialogState$ = Cell<
       saveAudio$,
       withLatestFrom(activeEditor$, audioUploadHandler$, audioDialogState$),
     ),
-    ([values, theEditor, audioUploadHandler, dialogState]) => {
-      // The transcript is a single caption file (`.vtt` or `.txt`), referenced
-      // by captionSrc. Its content decides timed-vs-plain at render time.
-      const applyAudioNode = (src: string, captionSrc: string | undefined) => {
+    async ([values, theEditor, audioUploadHandler, dialogState]) => {
+      if (
+        !theEditor ||
+        dialogState.type === 'inactive' ||
+        r.getValue(pendingAudioDialog$) === dialogState
+      ) {
+        return;
+      }
+
+      const root = theEditor.getRootElement();
+      const isCurrent = () =>
+        r.getValue(audioDialogState$) === dialogState &&
+        r.getValue(activeEditor$) === theEditor &&
+        theEditor.getRootElement() === root;
+
+      let file = values.file?.item(0);
+      r.pub(pendingAudioDialog$, dialogState);
+      try {
+        const src = file ? await audioUploadHandler?.(file) : values.src;
+        if (!src || !isCurrent()) return;
+
+        // The transcript is a single caption file (`.vtt` or `.txt`). A new one
+        // is stored first; otherwise the path from the picker is used, which
+        // may be empty. Its content decides timed-vs-plain at render time.
+        file = values.captionFile?.item(0);
+        const captionSrc = file
+          ? await audioUploadHandler?.(file)
+          : values.captionSrc || undefined;
+        if ((file && !captionSrc) || !isCurrent()) return;
+
         if (dialogState.type === 'editing') {
-          theEditor?.update(() => {
+          theEditor.update(() => {
             const { nodeKey } = dialogState;
             const audioNode = $getNodeByKey(nodeKey);
-            if (!$isAudioNode(audioNode)) return;
+            if (!$isAudioNode(audioNode) || !audioNode.isAttached()) return;
 
             audioNode.setTitle(values.title);
             audioNode.setSrc(src);
             audioNode.setRest(values.rest);
             audioNode.setAutoplay(values.autoplay ?? false);
             audioNode.setCaptionSrc(captionSrc);
+            r.pub(audioDialogState$, { type: 'inactive' });
           });
-          r.pub(audioDialogState$, { type: 'inactive' });
         } else {
           r.pub(internalInsertAudio$, {
             ...values,
@@ -226,31 +257,12 @@ export const audioDialogState$ = Cell<
           });
           r.pub(audioDialogState$, { type: 'inactive' });
         }
-      };
-
-      const resolveCaption = async (src: string) => {
-        // A newly uploaded caption file must be persisted first; otherwise use
-        // the path already chosen in the picker (which may be empty).
-        const captionFile = values.captionFile?.item(0);
-        if (captionFile && audioUploadHandler) {
-          const captionSrc = await audioUploadHandler(captionFile);
-          applyAudioNode(src, captionSrc);
-        } else {
-          applyAudioNode(src, values.captionSrc || undefined);
+      } catch {
+        if (isCurrent()) r.pub(audioUploadError$, file?.name ?? 'audio');
+      } finally {
+        if (r.getValue(pendingAudioDialog$) === dialogState) {
+          r.pub(pendingAudioDialog$, null);
         }
-      };
-
-      const file = values.file?.item(0);
-      if (file) {
-        audioUploadHandler?.(file)
-          .then(resolveCaption)
-          .catch((e: unknown) => {
-            throw e;
-          });
-      } else if (values.src) {
-        resolveCaption(values.src).catch((e: unknown) => {
-          throw e;
-        });
       }
     },
   );
@@ -262,7 +274,10 @@ export const audioDialogState$ = Cell<
  */
 export const openNewAudioDialog$ = Action((r) => {
   r.link(
-    r.pipe(openNewAudioDialog$, mapTo({ type: 'new' })),
+    r.pipe(
+      openNewAudioDialog$,
+      map(() => ({ type: 'new' as const })),
+    ),
     audioDialogState$,
   );
 });
