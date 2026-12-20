@@ -172,6 +172,47 @@ describe('renaming in the file tree', () => {
     expect(git.modifiedFiles).toEqual([]);
   });
 
+  it('reports a folder rename that stops halfway and shows both folders', async () => {
+    jest
+      .spyOn(fs.fs.promises, 'rmdir')
+      .mockRejectedValue(new Error('Disk busy'));
+
+    await expect(
+      run(() => git.handleRenameFile('media', 'assets', true)),
+    ).rejects.toThrow('Disk busy');
+    // A rejected act leaves the last state update unrendered.
+    await run(() => undefined);
+
+    expect(treePaths()).toContain('assets/images/logo.svg');
+    expect(git.modifiedFiles).toContainEqual({
+      name: 'assets/images/logo.svg',
+      status: 'untracked',
+    });
+  });
+
+  it.each([
+    ['in the file tree', () => git.handleDeleteFile('notes.txt', false)],
+    ['from the list of changes', () => git.handleRemoveFile('notes.txt')],
+  ])('reports a file that cannot be deleted %s', async (_where, remove) => {
+    jest
+      .spyOn(fs.fs.promises, 'unlink')
+      .mockRejectedValue(new Error('Disk busy'));
+
+    await expect(run(remove)).rejects.toThrow('notes.txt could not be deleted');
+    expect(volume.existsSync(`${disk}notes.txt`)).toBe(true);
+    expect(treePaths()).toContain('notes.txt');
+  });
+
+  it('reports a folder that cannot be deleted', async () => {
+    jest
+      .spyOn(fs.fs.promises, 'rmdir')
+      .mockRejectedValue(new Error('Disk busy'));
+
+    await expect(
+      run(() => git.handleDeleteFile('media', true)),
+    ).rejects.toThrow('media could not be deleted');
+  });
+
   it('lists a renamed file in a folder under its full path', async () => {
     await run(() =>
       git.handleRenameFile('media/images/logo.svg', 'brand.svg', false),

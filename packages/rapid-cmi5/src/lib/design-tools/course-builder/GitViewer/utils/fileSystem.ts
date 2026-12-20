@@ -1788,6 +1788,7 @@ export class GitFS {
       }
     } catch (error) {
       console.error('Error renaming file or folder:', error);
+      throw error;
     }
   };
 

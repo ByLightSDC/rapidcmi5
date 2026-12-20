@@ -58,7 +58,7 @@ import { useCourseOperations } from './useCourseOperations';
 import { type PcteProject, usePublishActions } from './usePublishActions';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 import { INode } from 'react-accessible-treeview';
-import { FileContent, getRepoPath } from '../utils/fileSystem';
+import { FileContent, getRepoPath, statIfExists } from '../utils/fileSystem';
 import { useGitOperator } from './useGitOperator';
 import { withTimeout } from '../utils/withTimeout';
 import type { RepositoryCompatibilityWarning } from '../utils/repositoryCompatibility';
@@ -798,12 +798,20 @@ export const GitContextProvider = (props: tProviderProps) => {
     setBrowserFileSystemLoaded(true);
   };
 
+  // Deleting only logs a failure, so the caller checks that the path is gone.
+  const assertDeleted = async (r: RepoAccessObject, path: string) => {
+    if (await statIfExists(gitFs.fs, join(getRepoPath(r), path))) {
+      throw new Error(`${path} could not be deleted.`);
+    }
+  };
+
   const handleRemoveFile = async (filepath: string) => {
     const r = getRepoAccess(repoAccessObject);
 
     await gitFs.deleteFile(r, filepath);
     await resolveFile(r, filepath);
-    void dispatch(recalculateFileTree(r));
+    await dispatch(recalculateFileTree(r));
+    await assertDeleted(r, filepath);
   };
 
   const handleRenameCourse = async (newCourseName: string) => {
@@ -816,7 +824,8 @@ export const GitContextProvider = (props: tProviderProps) => {
         cleanedCourseNewName,
         currentCourse.basePath,
       ]);
-    } catch {
+    } catch (error) {
+      debugLogError(`Renamed the course without staging it: ${error}`);
       throw new AuthorError(courseRenamedNotStagedMessage);
     }
   };
@@ -941,6 +950,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     }
 
     await dispatch(recalculateFileTree(r));
+    await assertDeleted(r, filePath);
   };
 
   const handleCopyFile = async (src: string, dest: string) => {
@@ -967,13 +977,19 @@ export const GitContextProvider = (props: tProviderProps) => {
     const r = getRepoAccess(repoAccessObject);
     const newPath = join(dirname(oldPath), newName);
 
-    await gitFs.renameFileOrFolder(r, oldPath, newName);
-    // Git has no status for a folder, only for the files in it.
-    const resolve = isDir ? resolveDir : resolveFile;
-    await resolve(r, newPath);
-    await resolve(r, oldPath);
-
-    await dispatch(recalculateFileTree(r));
+    try {
+      await gitFs.renameFileOrFolder(r, oldPath, newName);
+    } finally {
+      // A rename that stopped halfway can leave files under both names.
+      try {
+        // Git has no status for a folder, only for the files in it.
+        const resolve = isDir ? resolveDir : resolveFile;
+        await resolve(r, newPath);
+        await resolve(r, oldPath);
+      } finally {
+        await dispatch(recalculateFileTree(r));
+      }
+    }
   };
 
   const handleResolveMerge = async () => {
