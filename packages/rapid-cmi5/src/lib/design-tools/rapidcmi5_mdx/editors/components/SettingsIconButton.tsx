@@ -7,10 +7,16 @@ import { tooltipStyle } from '../../styles/styles';
  * @param param0
  * @returns
  */
-function SettingsIconButton({ tooltipText, onConfigure }: { tooltipText?: string; onConfigure: () => void }) {
+function SettingsIconButton({
+  tooltipText,
+  onConfigure,
+}: {
+  tooltipText?: string;
+  onConfigure: () => void;
+}) {
   return (
     <IconButton aria-label="configure" onClick={onConfigure}>
-      <Tooltip arrow title={tooltipText}  {...tooltipStyle}>
+      <Tooltip arrow title={tooltipText} {...tooltipStyle}>
         <EditIcon />
       </Tooltip>
     </IconButton>

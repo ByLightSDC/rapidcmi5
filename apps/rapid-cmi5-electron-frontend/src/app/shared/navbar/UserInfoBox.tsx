@@ -76,8 +76,9 @@ export default function UserInfoBox({ anchorEl, onClose }: UserInfoBoxProps) {
     setGitCredentials,
   } = useContext(UserConfigContext);
 
-  const [playerConfigContents, setPlayerConfigContents] =
-    useState<Record<string, unknown>>({});
+  const [playerConfigContents, setPlayerConfigContents] = useState<
+    Record<string, unknown>
+  >({});
   const [aboutDialogOpen, setAboutDialogOpen] = useState(false);
   const theme: CustomTheme = useTheme();
 
@@ -268,7 +269,6 @@ export default function UserInfoBox({ anchorEl, onClose }: UserInfoBoxProps) {
           }}
         >
           <ListItemIcon>
-
             <RapidCmi5Icon />
           </ListItemIcon>
           <MenuItemText label="About RapidCMI5" />

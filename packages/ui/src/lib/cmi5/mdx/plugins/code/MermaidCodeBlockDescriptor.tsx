@@ -166,7 +166,9 @@ function MermaidBlockEditor({
         >
           <AlignmentToolbarControls
             currentAlignment={align}
-            onAlignmentChange={(value) => setMeta(withMermaidAlign(meta, value))}
+            onAlignmentChange={(value) =>
+              setMeta(withMermaidAlign(meta, value))
+            }
           />
         </Box>
       )}

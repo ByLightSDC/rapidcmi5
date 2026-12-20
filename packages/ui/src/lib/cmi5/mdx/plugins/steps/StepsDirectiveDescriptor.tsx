@@ -22,13 +22,14 @@ Hello World
  * containerDirective because steps can contain multiple children
  * NestedLexicalEditor ContainerDirective because steps can contain multiple blocks 
  */
-export const StepsDirectiveDescriptor: DirectiveDescriptor<StepDirectiveNode> = {
-  name: 'steps',
-  type: 'containerDirective',
-  testNode(node) {
-    return node.name === 'steps';
-  },
-  attributes: ['style', 'backgroundColor', 'contentWidth'],
-  hasChildren: true,
-  Editor: StepsEditor
-};
+export const StepsDirectiveDescriptor: DirectiveDescriptor<StepDirectiveNode> =
+  {
+    name: 'steps',
+    type: 'containerDirective',
+    testNode(node) {
+      return node.name === 'steps';
+    },
+    attributes: ['style', 'backgroundColor', 'contentWidth'],
+    hasChildren: true,
+    Editor: StepsEditor,
+  };

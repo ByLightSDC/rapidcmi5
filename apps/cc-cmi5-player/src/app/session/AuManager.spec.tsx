@@ -87,9 +87,7 @@ jest.mock('@rapid-cmi5/ui', () => {
     }: {
       children?: ReactNode;
       onClick?: () => void;
-    }) => (
-      <button onClick={onClick}>{children}</button>
-    ),
+    }) => <button onClick={onClick}>{children}</button>,
     config: {
       AUTH_URL: 'http://localhost/auth',
       DEVOPS_API_URL: 'http://localhost',
@@ -181,8 +179,11 @@ jest.mock('../components/scenario/console/ConsoleContext', () => ({
     </>
   ),
 }));
-jest.mock('../components/scenario/console/ConsolesDisplay', () =>
-  ({ children }: any) => children,
+jest.mock(
+  '../components/scenario/console/ConsolesDisplay',
+  () =>
+    ({ children }: any) =>
+      children,
 );
 jest.mock('../components/scenario/ScenarioUpdatesContext', () => ({
   ScenarioUpdatesContextProvider: ({ children, scenarioIdSel }: any) => (
@@ -308,8 +309,7 @@ const isConnectionStatement = ({
   statement,
 }: {
   statement: { verb: { id: string } };
-}) =>
-  statement.verb.id.startsWith('http://localhost/auth/');
+}) => statement.verb.id.startsWith('http://localhost/auth/');
 const connectionAttempts = () =>
   sendStatement.mock.calls.filter(([call]) => isConnectionStatement(call));
 
@@ -489,7 +489,11 @@ describe('AuManager', () => {
   it('waits for a matching account when only some accounts have scenario IDs', async () => {
     post.mockResolvedValue({ data: deployment });
     const legacy = { username: 'first', password: 'pass' };
-    const other = { username: 'second', password: 'pass', scenarioUUID: 'other' };
+    const other = {
+      username: 'second',
+      password: 'pass',
+      scenarioUUID: 'other',
+    };
     get.mockResolvedValueOnce({ data: [legacy, other] }).mockResolvedValueOnce({
       data: [legacy, { ...other, scenarioUUID: 'scenario-1' }],
     });
@@ -1072,13 +1076,8 @@ describe('AuManager', () => {
     );
 
     it('credits the first slide of a new learner without another visit', async () => {
-      const {
-        lrs,
-        answerFirstRead,
-        dwell,
-        holdNextRead,
-        answerConfiguration,
-      } = await openLessonBeforeRestore();
+      const { lrs, answerFirstRead, dwell, holdNextRead, answerConfiguration } =
+        await openLessonBeforeRestore();
       await answerFirstRead(lrs.read);
       await dwell();
       // The save of the dwell time finds no record, which supplies the view.
@@ -1109,13 +1108,8 @@ describe('AuManager', () => {
       const record = savedProgress();
       record.progress.slideStatus['intro.md'].viewed = true;
       record.progress.slideStatus['lab.md'].viewed = true;
-      const {
-        lrs,
-        answerFirstRead,
-        dwell,
-        holdNextRead,
-        answerConfiguration,
-      } = await openLessonBeforeRestore(record);
+      const { lrs, answerFirstRead, dwell, holdNextRead, answerConfiguration } =
+        await openLessonBeforeRestore(record);
       await answerFirstRead(lrs.read);
       const { read } = lrs;
       lrs.read = () => Promise.reject({ response: { status: 503 } });

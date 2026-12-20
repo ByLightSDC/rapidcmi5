@@ -23,9 +23,7 @@ export const InsertAnimation = () => {
       onClick={handleClick}
       aria-label="Toggle Animation Library"
     >
-      <MotionPhotosAutoIcon
-        fontSize="medium"
-      />
+      <MotionPhotosAutoIcon fontSize="medium" />
     </MUIButtonWithTooltip>
   );
 };

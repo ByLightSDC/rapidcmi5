@@ -1,5 +1,12 @@
 import { Search, Clear } from '@mui/icons-material';
-import { alpha, CircularProgress, IconButton, InputAdornment, TextField, useTheme } from '@mui/material';
+import {
+  alpha,
+  CircularProgress,
+  IconButton,
+  InputAdornment,
+  TextField,
+  useTheme,
+} from '@mui/material';
 
 export function SearchBar({
   searchQuery,

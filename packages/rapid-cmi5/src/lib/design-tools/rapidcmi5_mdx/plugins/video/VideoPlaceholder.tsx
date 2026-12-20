@@ -19,7 +19,10 @@ export function VideoPlaceholder() {
       }}
     >
       <div style={{ textAlign: 'center', color: '#666' }}>
-        <div aria-hidden="true" style={{ fontSize: '48px', marginBottom: '8px' }}>
+        <div
+          aria-hidden="true"
+          style={{ fontSize: '48px', marginBottom: '8px' }}
+        >
           🎬
         </div>
         <div>Loading video...</div>

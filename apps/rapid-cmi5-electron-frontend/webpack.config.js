@@ -15,7 +15,11 @@ module.exports = composePlugins(withNx(), withReact(), (config) => {
           if (Array.isArray(oneOfRule.exclude)) {
             oneOfRule.exclude.push(/monaco-editor/, fontStylesheet);
           } else if (oneOfRule.exclude) {
-            oneOfRule.exclude = [oneOfRule.exclude, /monaco-editor/, fontStylesheet];
+            oneOfRule.exclude = [
+              oneOfRule.exclude,
+              /monaco-editor/,
+              fontStylesheet,
+            ];
           } else {
             oneOfRule.exclude = [/monaco-editor/, fontStylesheet];
           }

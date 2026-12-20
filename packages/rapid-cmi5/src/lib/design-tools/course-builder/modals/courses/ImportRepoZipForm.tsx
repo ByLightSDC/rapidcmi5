@@ -114,7 +114,7 @@ export function ImportRepoZipForm({
           />
         </Grid>
 
-        <Grid size={{xs: 12, sm: 6}}>
+        <Grid size={{ xs: 12, sm: 6 }}>
           <FormControlTextField
             control={control}
             error={Boolean(errors?.authorName)}
@@ -125,7 +125,7 @@ export function ImportRepoZipForm({
           />
         </Grid>
 
-        <Grid size={{xs: 12, sm: 6}}>
+        <Grid size={{ xs: 12, sm: 6 }}>
           <FormControlTextField
             control={control}
             error={Boolean(errors?.authorEmail)}

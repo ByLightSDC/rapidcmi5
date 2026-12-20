@@ -4,7 +4,6 @@ import { MdastImportVisitor } from '@mdxeditor/editor';
 
 import { realmPlugin, addImportVisitor$ } from '@mdxeditor/editor';
 
-
 /**
  * A plugin that allows you to debug the syntax tree when you are creating a custom plugin
  * @group Debug

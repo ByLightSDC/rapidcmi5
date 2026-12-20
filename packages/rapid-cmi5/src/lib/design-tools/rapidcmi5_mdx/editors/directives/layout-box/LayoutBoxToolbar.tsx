@@ -90,7 +90,10 @@ export function LayoutBoxToolbar({
           />
         </Tooltip>
       </IconButton>
-      <SettingsIconButton tooltipText='Edit Layout' onConfigure={() => onOpenStyleDialog?.()} />
+      <SettingsIconButton
+        tooltipText="Edit Layout"
+        onConfigure={() => onOpenStyleDialog?.()}
+      />
       <IconButton
         aria-label="clear"
         disabled={readOnly}
@@ -104,12 +107,11 @@ export function LayoutBoxToolbar({
       </IconButton>
 
       <DeleteIconButton
-        tooltipText='Delete Layout Box'
+        tooltipText="Delete Layout Box"
         onDelete={() => {
           onDelete();
         }}
       />
-
     </RightMenuContainer>
   );
 }

@@ -88,5 +88,3 @@ export function isTag(node: any, tagName: string): node is MdxJsxFlowElement {
     node.name === tagName
   );
 }
-
-

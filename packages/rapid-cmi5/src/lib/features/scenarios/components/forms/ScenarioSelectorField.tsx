@@ -5,11 +5,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import { Box } from '@mui/material';
 import { ButtonMinorUi, debugLogError, useRangeClient } from '@rapid-cmi5/ui';
 import { useState } from 'react';
-import {
-  Control,
-  FieldErrors,
-  UseFormReturn,
-} from 'react-hook-form';
+import { Control, FieldErrors, UseFormReturn } from 'react-hook-form';
 
 import { ScenarioApi } from '@rapid-cmi5/cmi5-build-common';
 import { ScenarioSelectionModal } from '../modals/ScenarioSelectionModal';

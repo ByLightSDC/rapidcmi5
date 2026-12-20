@@ -62,7 +62,9 @@ jest.mock('../debug', () => ({
 }));
 
 // An empty store makes a save write the record that it is given.
-jest.mock('../redux/store', () => ({ store: { getState: () => ({ au: {} }) } }));
+jest.mock('../redux/store', () => ({
+  store: { getState: () => ({ au: {} }) },
+}));
 
 jest.mock('./LmsStatementManager', () => ({
   sendSlideCompletedVerb: jest.fn().mockResolvedValue(undefined),
@@ -186,10 +188,13 @@ describe('CourseAUProgressHelpers', () => {
     const au = initializeCourseAUProgress({
       auJson: {
         ...courseWithDuplicateQuizIds(),
-        slides: [{
-          filepath: 'runner.md',
-          content: ':::codeRunner\n```json\n{"cmi5QuizId":"run","moveOnCriteria":"completed"}\n```\n:::',
-        }],
+        slides: [
+          {
+            filepath: 'runner.md',
+            content:
+              ':::codeRunner\n```json\n{"cmi5QuizId":"run","moveOnCriteria":"completed"}\n```\n:::',
+          },
+        ],
       },
     });
     const key = getActivityStatusKey('runner.md', 'run');
@@ -551,7 +556,9 @@ describe('CourseAUProgressHelpers', () => {
         auName: 'content-au',
         title: 'Content AU',
         moveOn: 'CompletedAndPassed',
-        slides: [{ filepath: 'slides/01.md', slideTitle: 'One', content: '# Hi' }],
+        slides: [
+          { filepath: 'slides/01.md', slideTitle: 'One', content: '# Hi' },
+        ],
       }) as any;
 
     const withStatus = (status: Record<string, boolean>) => {
@@ -566,7 +573,10 @@ describe('CourseAUProgressHelpers', () => {
         'slides/01.md',
       );
 
-      expect(change).toMatchObject({ isNowCompleted: false, isNowPassed: false });
+      expect(change).toMatchObject({
+        isNowCompleted: false,
+        isNowPassed: false,
+      });
     });
 
     it.each(['scrolledToBottom', 'dwellCompleted'])(
@@ -577,7 +587,10 @@ describe('CourseAUProgressHelpers', () => {
           'slides/01.md',
         );
 
-        expect(change).toMatchObject({ isNowCompleted: true, isNowPassed: true });
+        expect(change).toMatchObject({
+          isNowCompleted: true,
+          isNowPassed: true,
+        });
       },
     );
 

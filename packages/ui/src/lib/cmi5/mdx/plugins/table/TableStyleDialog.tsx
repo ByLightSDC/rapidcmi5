@@ -205,7 +205,9 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
 
     setTableStyle(styleString);
     setStripedRows(stripedEnabled, stripeOddColor, stripeEvenColor);
-    onContentWidthSave(blockWidthValue === BLOCK_WIDTH_INHERIT ? undefined : blockWidthValue);
+    onContentWidthSave(
+      blockWidthValue === BLOCK_WIDTH_INHERIT ? undefined : blockWidthValue,
+    );
     setIsStyleDialogOpen(false);
   };
 
@@ -292,7 +294,9 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
                   <Grid container spacing={2}>
                     <Grid size={6}>
                       <Stack spacing={1}>
-                        <Typography variant="caption">Odd rows (1st, 3rd…)</Typography>
+                        <Typography variant="caption">
+                          Odd rows (1st, 3rd…)
+                        </Typography>
                         <MuiColorInput
                           format="hex"
                           value={stripeOddColor}
@@ -304,7 +308,9 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
                     </Grid>
                     <Grid size={6}>
                       <Stack spacing={1}>
-                        <Typography variant="caption">Even rows (2nd, 4th…)</Typography>
+                        <Typography variant="caption">
+                          Even rows (2nd, 4th…)
+                        </Typography>
                         <MuiColorInput
                           format="hex"
                           value={stripeEvenColor}
@@ -685,7 +691,12 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
           {/* --- CONTENT WIDTH --- */}
           <Grid size={12}>
             <Paper variant="outlined" sx={{ p: 2 }}>
-              <Typography variant={drawerTitleVariant} sx={{ ...drawerTitleStyles, mb: 1 }}>Content Width</Typography>
+              <Typography
+                variant={drawerTitleVariant}
+                sx={{ ...drawerTitleStyles, mb: 1 }}
+              >
+                Content Width
+              </Typography>
               <Box sx={{ display: 'flex', justifyContent: 'center' }}>
                 <ToggleButtonGroup
                   value={blockWidthValue}
@@ -696,11 +707,24 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
                   size="small"
                   sx={{ width: '60%' }}
                 >
-                  <ToggleButton value={BLOCK_WIDTH_INHERIT} sx={{ flex: 1 }}>Lesson</ToggleButton>
-                  <ToggleButton value={ContentWidthEnum.None} sx={{ flex: 1 }}>None</ToggleButton>
-                  <ToggleButton value={ContentWidthEnum.Small} sx={{ flex: 1 }}>S</ToggleButton>
-                  <ToggleButton value={ContentWidthEnum.Medium} sx={{ flex: 1 }}>M</ToggleButton>
-                  <ToggleButton value={ContentWidthEnum.Large} sx={{ flex: 1 }}>L</ToggleButton>
+                  <ToggleButton value={BLOCK_WIDTH_INHERIT} sx={{ flex: 1 }}>
+                    Lesson
+                  </ToggleButton>
+                  <ToggleButton value={ContentWidthEnum.None} sx={{ flex: 1 }}>
+                    None
+                  </ToggleButton>
+                  <ToggleButton value={ContentWidthEnum.Small} sx={{ flex: 1 }}>
+                    S
+                  </ToggleButton>
+                  <ToggleButton
+                    value={ContentWidthEnum.Medium}
+                    sx={{ flex: 1 }}
+                  >
+                    M
+                  </ToggleButton>
+                  <ToggleButton value={ContentWidthEnum.Large} sx={{ flex: 1 }}>
+                    L
+                  </ToggleButton>
                 </ToggleButtonGroup>
               </Box>
               <Typography variant="body2" sx={{ mt: 0.5, textAlign: 'center' }}>
@@ -708,7 +732,6 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
               </Typography>
             </Paper>
           </Grid>
-
         </Grid>
       </div>
     </ModalDialog>

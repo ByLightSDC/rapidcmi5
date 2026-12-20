@@ -23,7 +23,9 @@ export const currentSlideIndex$ = Cell<number>(-1);
  * Callback to notify React component of animation changes
  * Stored as a cell so it can be updated without recreating subscriptions
  */
-export const onAnimationsChangeCb$ = Cell<((animations: AnimationConfig[]) => void) | null>(null);
+export const onAnimationsChangeCb$ = Cell<
+  ((animations: AnimationConfig[]) => void) | null
+>(null);
 
 /**
  * All animations for the current slide
@@ -41,13 +43,45 @@ export const slideAnimations$ = Cell<AnimationConfig[]>([], (r) => {
         order: nextOrder,
       };
 
-      debugLog('➕ [addAnimation$] Adding new animation with order:', nextOrder, undefined, 'plugin');
-      debugLog('➕ [addAnimation$] Current animations before add:', currentAnims.map(a => ({ id: a.id, order: a.order, label: a.targetLabel })), undefined, 'plugin');
-      debugLog('➕ [addAnimation$] New animation:', { id: animation.id, order: animation.order, label: animation.targetLabel }, undefined, 'plugin');
+      debugLog(
+        '➕ [addAnimation$] Adding new animation with order:',
+        nextOrder,
+        undefined,
+        'plugin',
+      );
+      debugLog(
+        '➕ [addAnimation$] Current animations before add:',
+        currentAnims.map((a) => ({
+          id: a.id,
+          order: a.order,
+          label: a.targetLabel,
+        })),
+        undefined,
+        'plugin',
+      );
+      debugLog(
+        '➕ [addAnimation$] New animation:',
+        {
+          id: animation.id,
+          order: animation.order,
+          label: animation.targetLabel,
+        },
+        undefined,
+        'plugin',
+      );
 
       const updated = [...currentAnims, animation];
 
-      debugLog('➕ [addAnimation$] After adding:', updated.map(a => ({ id: a.id, order: a.order, label: a.targetLabel })), undefined, 'plugin');
+      debugLog(
+        '➕ [addAnimation$] After adding:',
+        updated.map((a) => ({
+          id: a.id,
+          order: a.order,
+          label: a.targetLabel,
+        })),
+        undefined,
+        'plugin',
+      );
 
       logAnimationsUpdate('addAnimation$', updated);
       r.pub(slideAnimations$, updated);
@@ -71,8 +105,22 @@ export const slideAnimations$ = Cell<AnimationConfig[]>([], (r) => {
   r.sub(
     r.pipe(deleteAnimation$, withLatestFrom(slideAnimations$)),
     ([id, currentAnims]) => {
-      debugLog('🗑️ [deleteAnimation$] Deleting animation:', id, undefined, 'plugin');
-      debugLog('🗑️ [deleteAnimation$] Before deletion:', currentAnims.map(a => ({ id: a.id, order: a.order, label: a.targetLabel })), undefined, 'plugin');
+      debugLog(
+        '🗑️ [deleteAnimation$] Deleting animation:',
+        id,
+        undefined,
+        'plugin',
+      );
+      debugLog(
+        '🗑️ [deleteAnimation$] Before deletion:',
+        currentAnims.map((a) => ({
+          id: a.id,
+          order: a.order,
+          label: a.targetLabel,
+        })),
+        undefined,
+        'plugin',
+      );
 
       const filtered = currentAnims.filter((anim) => anim.id !== id);
       // Reorder remaining animations
@@ -81,7 +129,16 @@ export const slideAnimations$ = Cell<AnimationConfig[]>([], (r) => {
         order: index + 1,
       }));
 
-      debugLog('🗑️ [deleteAnimation$] After deletion & reordering:', reordered.map(a => ({ id: a.id, order: a.order, label: a.targetLabel })), undefined, 'plugin');
+      debugLog(
+        '🗑️ [deleteAnimation$] After deletion & reordering:',
+        reordered.map((a) => ({
+          id: a.id,
+          order: a.order,
+          label: a.targetLabel,
+        })),
+        undefined,
+        'plugin',
+      );
 
       logAnimationsUpdate('deleteAnimation$', reordered);
       r.pub(slideAnimations$, reordered);

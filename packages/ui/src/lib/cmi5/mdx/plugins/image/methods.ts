@@ -1,4 +1,8 @@
-import { Cell, ImagePreviewHandler, ImageUploadHandler } from "@mdxeditor/editor";
+import {
+  Cell,
+  ImagePreviewHandler,
+  ImageUploadHandler,
+} from '@mdxeditor/editor';
 
 /**
  * Holds the image preview handler callback.

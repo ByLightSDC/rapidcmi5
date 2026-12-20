@@ -73,13 +73,17 @@ async function closeElectronWindow(): Promise<void> {
 // ============================================================================
 
 test.describe('Electron App', () => {
-   test('Should create repo', async () => {
+  test('Should create repo', async () => {
     const window = await getElectronWindow();
 
     try {
-     
-      await createRepo(window, 'e2e-test-repo', 'main', 'test', 'test@gmai.com')
-     
+      await createRepo(
+        window,
+        'e2e-test-repo',
+        'main',
+        'test',
+        'test@gmai.com',
+      );
     } finally {
       await closeElectronWindow();
     }
@@ -88,7 +92,6 @@ test.describe('Electron App', () => {
     const window = await getElectronWindow();
 
     try {
-
       await navigateToGitEditor(window);
 
       // Get repository name

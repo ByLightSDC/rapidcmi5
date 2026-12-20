@@ -39,8 +39,7 @@ export function GitConfigForm({
   ) => void;
 }) {
   const { handleGitSetConfig } = useContext(GitContext);
-  const { isRepoConnectedToRemote} =
-    useContext(GitContext);
+  const { isRepoConnectedToRemote } = useContext(GitContext);
 
   const validationSchema = yup.object().shape({
     remoteRepoUrl: GIT_URL_GROUP(false),

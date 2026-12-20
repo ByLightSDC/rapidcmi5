@@ -4,7 +4,10 @@ import { useContext } from 'react';
 
 import { ScenarioUpdatesContext } from '../ScenarioUpdatesContext';
 import ScenarioSubscription from './ScenarioSubscription';
-import { Topic, useGetRangeResourceScenarioGraph } from '@rangeos-nx/frontend/clients/hooks';
+import {
+  Topic,
+  useGetRangeResourceScenarioGraph,
+} from '@rangeos-nx/frontend/clients/hooks';
 import { useQueryDetails, formatQueryError } from '@rapid-cmi5/ui';
 
 /**

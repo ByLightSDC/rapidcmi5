@@ -242,7 +242,13 @@ export function useLexicalSelection() {
       // clearInterval(cleanupInterval);
       unregister();
     };
-  }, [editor, publishSelectedElement, setAnimations, setSelectedAnimation, publishInsideAnim]);
+  }, [
+    editor,
+    publishSelectedElement,
+    setAnimations,
+    setSelectedAnimation,
+    publishInsideAnim,
+  ]);
 
   return {
     selectedInfo,

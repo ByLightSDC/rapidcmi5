@@ -288,7 +288,10 @@ export default function MDAudio(
             {/* Decorative CC glyph — hidden from assistive tech so the button's
                 accessible name stays "Show/Hide transcript" and NVDA announces
                 it as a button, not "CC Show transcript". */}
-            <ClosedCaptionIcon aria-hidden="true" style={{ fontSize: '1.1em' }} />
+            <ClosedCaptionIcon
+              aria-hidden="true"
+              style={{ fontSize: '1.1em' }}
+            />
             {expanded ? 'Hide transcript' : 'Show transcript'}
           </button>
           {expanded && (
@@ -302,36 +305,36 @@ export default function MDAudio(
               {hasCues ? (
                 <ol style={{ listStyle: 'none', padding: 0, marginTop: 4 }}>
                   {cues.map((cue, index) => (
-                  <li key={`${cue.start}-${index}`}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (audioRef.current) {
-                          audioRef.current.currentTime = cue.start;
-                        }
-                        announce(`Jumped to ${formatTime(cue.start)}`);
-                      }}
-                      style={{
-                        display: 'flex',
-                        gap: 8,
-                        background:
-                          index === activeIndex
-                            ? 'rgba(60, 132, 244, 0.15)'
-                            : 'none',
-                        border: 'none',
-                        padding: '2px 4px',
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        font: 'inherit',
-                        width: '100%',
-                      }}
-                    >
-                      <span style={{ opacity: 0.6, minWidth: 40 }}>
-                        {formatTime(cue.start)}
-                      </span>
-                      <span>{cue.text}</span>
-                    </button>
-                  </li>
+                    <li key={`${cue.start}-${index}`}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (audioRef.current) {
+                            audioRef.current.currentTime = cue.start;
+                          }
+                          announce(`Jumped to ${formatTime(cue.start)}`);
+                        }}
+                        style={{
+                          display: 'flex',
+                          gap: 8,
+                          background:
+                            index === activeIndex
+                              ? 'rgba(60, 132, 244, 0.15)'
+                              : 'none',
+                          border: 'none',
+                          padding: '2px 4px',
+                          cursor: 'pointer',
+                          textAlign: 'left',
+                          font: 'inherit',
+                          width: '100%',
+                        }}
+                      >
+                        <span style={{ opacity: 0.6, minWidth: 40 }}>
+                          {formatTime(cue.start)}
+                        </span>
+                        <span>{cue.text}</span>
+                      </button>
+                    </li>
                   ))}
                 </ol>
               ) : (

@@ -50,7 +50,9 @@ describe('ErrorBoundary', () => {
   });
 
   it('recovers when the resetKey changes, e.g. another course is picked', () => {
-    const { rerender } = render(renderTree(duplicateIdTree, 'multi-block-course'));
+    const { rerender } = render(
+      renderTree(duplicateIdTree, 'multi-block-course'),
+    );
     expect(screen.getByText('tree unavailable')).toBeTruthy();
 
     rerender(renderTree(validTree, 'single-block-course'));

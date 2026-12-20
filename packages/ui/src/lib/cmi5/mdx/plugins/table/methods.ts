@@ -2,10 +2,7 @@ import { Signal, map } from '@mdxeditor/gurx';
 import * as Mdast from 'mdast';
 import { $createTableNode, TableNode } from './TableNode';
 import { insertDecoratorNode$ } from '@mdxeditor/editor';
-import type {
-  TableRow,
-  TableCell,
-} from 'mdast';
+import type { TableRow, TableCell } from 'mdast';
 
 import type { MdxJsxFlowElement, MdxJsxTextElement } from 'mdast-util-mdx';
 import { normalizeTableCellChildren } from '../../util/mdastHelpers';
@@ -66,7 +63,9 @@ export const insertTable$ = Signal<{
  * Return mdast table rows from html element (MdxJsx).
  * Accept both Flow (Block) and Text (Inline) elements.
  */
-export function extractRows(tableNode: MdxJsxFlowElement | MdxJsxTextElement): TableRow[] {
+export function extractRows(
+  tableNode: MdxJsxFlowElement | MdxJsxTextElement,
+): TableRow[] {
   const rows: TableRow[] = [];
 
   for (const child of tableNode.children) {
@@ -78,7 +77,11 @@ export function extractRows(tableNode: MdxJsxFlowElement | MdxJsxTextElement): T
       });
     }
     // sections (thead, tbody, tfoot): Unwrap them to find their TRs
-    else if (isMdxTag(child, 'thead') || isMdxTag(child, 'tbody') || isMdxTag(child, 'tfoot')) {
+    else if (
+      isMdxTag(child, 'thead') ||
+      isMdxTag(child, 'tbody') ||
+      isMdxTag(child, 'tfoot')
+    ) {
       const nestedRows = extractRows(child as MdxJsxFlowElement);
       rows.push(...nestedRows);
     }
@@ -96,18 +99,19 @@ function extractRowContent(
   for (const child of trNode.children) {
     // 1. <td> or <th>
     if (isMdxTag(child, 'td') || isMdxTag(child, 'th')) {
-
-      const elt = child as (MdxJsxFlowElement | MdxJsxTextElement);
+      const elt = child as MdxJsxFlowElement | MdxJsxTextElement;
       let data = undefined;
 
       if (elt.attributes) {
         const styleAttr = elt.attributes.find(
-          (a) => a.type === 'mdxJsxAttribute' && a.name === 'style'
+          (a) => a.type === 'mdxJsxAttribute' && a.name === 'style',
         );
 
         if (styleAttr && typeof styleAttr.value === 'string') {
           const styleStr = styleAttr.value;
-          const textAlignMatch = styleStr.match(/text-align:\s*(left|center|right)/i);
+          const textAlignMatch = styleStr.match(
+            /text-align:\s*(left|center|right)/i,
+          );
           const textAlign = textAlignMatch ? textAlignMatch[1] : undefined;
           // Strip text-align from the style string — it lives in data-text-align
           const strippedStyle = styleStr
@@ -116,7 +120,8 @@ function extractRowContent(
             .trim();
           const hProperties: Record<string, string> = {};
           if (strippedStyle) hProperties['style'] = strippedStyle;
-          if (textAlign && textAlign !== 'left') hProperties['data-text-align'] = textAlign;
+          if (textAlign && textAlign !== 'left')
+            hProperties['data-text-align'] = textAlign;
           data = { hProperties };
         }
       }

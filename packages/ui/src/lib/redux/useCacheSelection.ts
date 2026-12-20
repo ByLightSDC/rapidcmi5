@@ -5,9 +5,14 @@ Methods included for setting and retrieving selection
 */
 
 import { useDispatch, useSelector } from 'react-redux';
-import { selection, CommonAppSelectionState, setSelection, multipleSelection, CommonAppMultipleSelectionState, setMultipleSelection } from './commonAppReducer';
-
-
+import {
+  selection,
+  CommonAppSelectionState,
+  setSelection,
+  multipleSelection,
+  CommonAppMultipleSelectionState,
+  setMultipleSelection,
+} from './commonAppReducer';
 
 export const useClearCacheSelection = () => {
   const selectionArr = useSelector(selection);

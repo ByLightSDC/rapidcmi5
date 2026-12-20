@@ -274,7 +274,12 @@ function RC5VisualEditor() {
       debugLog('No blob found');
       return imageSrc;
     },
-    [currentRepoAccessObject, currentAuPathSel, handleBlobImageFile, isFsLoaded],
+    [
+      currentRepoAccessObject,
+      currentAuPathSel,
+      handleBlobImageFile,
+      isFsLoaded,
+    ],
   );
 
   const audioPreviewHandler = useCallback(
@@ -297,7 +302,12 @@ function RC5VisualEditor() {
 
       return audioSrc;
     },
-    [currentRepoAccessObject, currentAuPathSel, handleBlobImageFile, isFsLoaded],
+    [
+      currentRepoAccessObject,
+      currentAuPathSel,
+      handleBlobImageFile,
+      isFsLoaded,
+    ],
   );
 
   const videoPreviewHandler = useCallback(
@@ -317,7 +327,12 @@ function RC5VisualEditor() {
       }
       return videoSrc;
     },
-    [currentAuPathSel, currentRepoAccessObject, handleBlobImageFile, isFsLoaded],
+    [
+      currentAuPathSel,
+      currentRepoAccessObject,
+      handleBlobImageFile,
+      isFsLoaded,
+    ],
   );
 
   const thePlugins = useMemo(() => {
@@ -544,10 +559,7 @@ function RC5VisualEditor() {
               : parsedFromMarkdown;
 
             if (!areAnimationsEqual(cachedAnims, animsToPersist)) {
-              slideAnimationsRef.current.set(
-                currentSlideIndex,
-                animsToPersist,
-              );
+              slideAnimationsRef.current.set(currentSlideIndex, animsToPersist);
             }
 
             const markdownWithAnimations = injectAnimationsIntoFrontmatter(

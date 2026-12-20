@@ -103,7 +103,7 @@ export const initialCommonAppState: tCommonAppState = {
   multipleSelection: [],
 };
 
-export const commonAppSlice : Slice = createSlice({
+export const commonAppSlice: Slice = createSlice({
   name: 'commonApp',
   initialState: initialCommonAppState,
   extraReducers: (builder) =>

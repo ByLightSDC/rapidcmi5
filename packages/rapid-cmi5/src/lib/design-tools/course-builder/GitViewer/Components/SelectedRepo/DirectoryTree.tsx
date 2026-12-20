@@ -88,7 +88,10 @@ function DirectoryTree({
     } catch {
       if (request !== pendingFile.current) return;
       dispatch(setSelectedFile(null));
-      displayToaster({ message: 'Could not open the file.', severity: 'error' });
+      displayToaster({
+        message: 'Could not open the file.',
+        severity: 'error',
+      });
     }
   };
 

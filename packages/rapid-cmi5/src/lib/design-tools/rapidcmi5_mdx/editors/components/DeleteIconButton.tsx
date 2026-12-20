@@ -7,14 +7,22 @@ import { tooltipStyle } from '../../styles/styles';
  * @param param0
  * @returns
  */
-function DeleteIconButton({ tooltipText, onDelete }: { tooltipText?: string; onDelete: () => void }) {
+function DeleteIconButton({
+  tooltipText,
+  onDelete,
+}: {
+  tooltipText?: string;
+  onDelete: () => void;
+}) {
   return (
     <IconButton
       aria-label="delete"
       onClick={() => {
         onDelete();
       }}
-    > <Tooltip arrow title={tooltipText} {...tooltipStyle}>
+    >
+      {' '}
+      <Tooltip arrow title={tooltipText} {...tooltipStyle}>
         {rapidIconFor(RapidIconKey.delete)}
       </Tooltip>
     </IconButton>

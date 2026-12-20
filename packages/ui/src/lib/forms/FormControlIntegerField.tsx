@@ -72,7 +72,7 @@ export function FormControlIntegerField(props: tFieldProps) {
     placeholder = '',
     readOnly = false,
     required = false,
-    sxProps = {  marginTop: fieldMarginTop },
+    sxProps = { marginTop: fieldMarginTop },
     onChange,
     setValue,
     trigger,

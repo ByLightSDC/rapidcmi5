@@ -45,13 +45,7 @@ import RC5GitEditor from './editors/RC5GitEditor';
 import { GitDrawer } from './drawers/GitDrawer';
 import { dividerColor } from '@rapid-cmi5/ui';
 import SelectProjectHomePage from './ProjectSelection/SelectProject';
-import React, {
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { GitContext } from '../course-builder/GitViewer/session/GitContext';
 
 /**
@@ -214,7 +208,9 @@ export function Landing() {
               </Typography>
               <Stack direction="row" sx={{ marginRight: 2 }}>
                 <ButtonOptions
-                  optionButton={(handleClick: React.MouseEventHandler<HTMLButtonElement>) => {
+                  optionButton={(
+                    handleClick: React.MouseEventHandler<HTMLButtonElement>,
+                  ) => {
                     return (
                       <Box
                         sx={{
@@ -233,10 +229,7 @@ export function Landing() {
                           }}
                           onClick={handleClick}
                         >
-                          <SettingsIcon
-                            fontSize="inherit"
-                            color="inherit"
-                          />
+                          <SettingsIcon fontSize="inherit" color="inherit" />
                         </IconButton>
                       </Box>
                     );

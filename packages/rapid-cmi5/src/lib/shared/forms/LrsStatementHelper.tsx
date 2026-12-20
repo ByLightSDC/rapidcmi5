@@ -73,8 +73,8 @@ export default function LrsHeaderWithDetails({
         in={open}
         timeout="auto"
         unmountOnExit
-        collapsedSize={0} 
-        sx={{ overflowAnchor: 'none' }} 
+        collapsedSize={0}
+        sx={{ overflowAnchor: 'none' }}
       >
         <Paper
           id="lrs-details"
@@ -85,8 +85,8 @@ export default function LrsHeaderWithDetails({
             borderRadius: '6px',
             border: (t) => `1px solid ${t.palette.divider}`,
             bgcolor: 'background.paper',
-            maxHeight: 360, 
-            overflow: 'auto', 
+            maxHeight: 360,
+            overflow: 'auto',
           }}
         >
           <Typography variant="subtitle2" gutterBottom>
@@ -166,8 +166,8 @@ export default function LrsHeaderWithDetails({
                   normally (e.g., clicks Exit).
                 </li>
                 <li>
-                  <b>abandoned</b> — sent when the session ends without a
-                  normal exit (e.g., browser closed or session timed out).
+                  <b>abandoned</b> — sent when the session ends without a normal
+                  exit (e.g., browser closed or session timed out).
                 </li>
               </ul>
             </Typography>
@@ -223,8 +223,8 @@ export default function LrsHeaderWithDetails({
                   normally.
                 </li>
                 <li>
-                  <b>abandoned</b> — sent when the session ends without a
-                  normal exit (e.g., browser closed or session timed out).
+                  <b>abandoned</b> — sent when the session ends without a normal
+                  exit (e.g., browser closed or session timed out).
                 </li>
               </ul>
             </Typography>
@@ -275,8 +275,8 @@ export default function LrsHeaderWithDetails({
                   scenario normally.
                 </li>
                 <li>
-                  <b>abandoned</b> — sent when the session ends without a
-                  normal exit (e.g., browser closed or session timed out).
+                  <b>abandoned</b> — sent when the session ends without a normal
+                  exit (e.g., browser closed or session timed out).
                 </li>
               </ul>
             </Typography>

@@ -136,7 +136,7 @@ export const TreeFolderIcon: React.FC<FolderIconProps> = ({
         <Box sx={{ display: 'flex', gap: 1 }}>
           <IconButton
             sx={{
-              '&:focus': { outline: 'none' }, 
+              '&:focus': { outline: 'none' },
             }}
             size="small"
             onKeyDown={(e) => e.stopPropagation()}

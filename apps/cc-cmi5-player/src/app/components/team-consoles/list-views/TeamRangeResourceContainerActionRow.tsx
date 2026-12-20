@@ -4,17 +4,20 @@
 /* CCMI5 Flavor */
 import { useContext, useEffect, useMemo } from 'react';
 
-
-
 /* MUI */
 import ListItemIcon from '@mui/material/ListItemIcon';
-import { DeployedRangeConsole, RangeContainerStatusEnum } from '@rangeos-nx/frontend/clients/devops-api';
+import {
+  DeployedRangeConsole,
+  RangeContainerStatusEnum,
+} from '@rangeos-nx/frontend/clients/devops-api';
 import { getContainerStatusIcon } from '@rangeos-nx/frontend/clients/hooks';
-import { listStyles, OverflowTypography, actionRowHeaderColor } from '@rapid-cmi5/ui';
+import {
+  listStyles,
+  OverflowTypography,
+  actionRowHeaderColor,
+} from '@rapid-cmi5/ui';
 import ConsoleList from '../../scenario/console/ConsoleList';
 import { getVmImageIcon } from '../../scenario/icons/iconConstants';
-
-
 
 // widths so name doesn't run into consoles if they exist
 const nameFieldDefaultWidth = '90%';
@@ -147,7 +150,11 @@ export default function TeamRangeResourceContainerActionRow(props: Props) {
                 marginBottom: '4px', //not sure why buttons dont align
               }}
             >
-              <ConsoleList consoles={consoles} overrideRangeId={rangeId} overrideScenarioId={scenarioId} />
+              <ConsoleList
+                consoles={consoles}
+                overrideRangeId={rangeId}
+                overrideScenarioId={scenarioId}
+              />
             </div>
           </div>
         </div>

@@ -39,24 +39,27 @@ export default function ViewFile() {
   const [monacoRef, setMonacoRef] = useState<typeof monaco | null>(null);
   const [editorRef, setEditorRef] =
     useState<monaco.editor.IStandaloneCodeEditor | null>(null);
-  const validateEditorContent = useCallback((content: string) => {
-    if (!fileState.selectedFile?.endsWith('.md') && !monacoRef && !editorRef)
-      return;
-    try {
-      const errorMarkers = validateMarkdownDirectives(content);
-      setNumberOfErrors(errorMarkers.length);
-      const model = editorRef?.getModel();
-      if (model) {
-        monacoRef?.editor.setModelMarkers(
-          model,
-          'directive-validator',
-          errorMarkers,
-        );
+  const validateEditorContent = useCallback(
+    (content: string) => {
+      if (!fileState.selectedFile?.endsWith('.md') && !monacoRef && !editorRef)
+        return;
+      try {
+        const errorMarkers = validateMarkdownDirectives(content);
+        setNumberOfErrors(errorMarkers.length);
+        const model = editorRef?.getModel();
+        if (model) {
+          monacoRef?.editor.setModelMarkers(
+            model,
+            'directive-validator',
+            errorMarkers,
+          );
+        }
+      } catch (e) {
+        console.error('Validation parse error:', e);
       }
-    } catch (e) {
-      console.error('Validation parse error:', e);
-    }
-  }, [editorRef, fileState.selectedFile, monacoRef]);
+    },
+    [editorRef, fileState.selectedFile, monacoRef],
+  );
 
   const decorationsRef =
     useRef<monaco.editor.IEditorDecorationsCollection | null>(null);

@@ -19,7 +19,12 @@ import { ReadCommitResult } from 'isomorphic-git';
 import { gitTableCellHeaderStyle } from './GitFileStatus';
 
 const NoMaxWidthTooltip = styled(({ className, ...props }: TooltipProps) => (
-  <Tooltip placement="right-end" arrow {...props} classes={{ popper: className }} />
+  <Tooltip
+    placement="right-end"
+    arrow
+    {...props}
+    classes={{ popper: className }}
+  />
 ))({
   [`& .${tooltipClasses.tooltip}`]: {
     maxWidth: 'none',
@@ -38,7 +43,7 @@ const GitLogs = ({
       component={Paper}
       sx={{
         width: '100%',
-        //do not set height, let root scroll 
+        //do not set height, let root scroll
         borderRadius: 2,
         overflowY: 'auto',
         padding: 2,
@@ -49,30 +54,44 @@ const GitLogs = ({
         <TableHead>
           <TableRow sx={{ borderBottom: '1px solid rgba(0, 0, 0, 0.12)' }}>
             <TableCell sx={gitTableCellHeaderStyle}>
-              <Typography fontWeight="bold" fontSize="0.875rem">Author</Typography>
+              <Typography fontWeight="bold" fontSize="0.875rem">
+                Author
+              </Typography>
             </TableCell>
             <TableCell sx={gitTableCellHeaderStyle}>
-              <Typography fontWeight="bold" fontSize="0.875rem">Commit</Typography>
+              <Typography fontWeight="bold" fontSize="0.875rem">
+                Commit
+              </Typography>
             </TableCell>
             <TableCell sx={gitTableCellHeaderStyle}>
-              <Typography fontWeight="bold" fontSize="0.875rem">Message</Typography>
+              <Typography fontWeight="bold" fontSize="0.875rem">
+                Message
+              </Typography>
             </TableCell>
             <TableCell sx={gitTableCellHeaderStyle}>
-              <Typography fontWeight="bold" fontSize="0.875rem">Date</Typography>
+              <Typography fontWeight="bold" fontSize="0.875rem">
+                Date
+              </Typography>
             </TableCell>
           </TableRow>
         </TableHead>
         <TableBody>
           {gitRepoCommits.map((commit, index) => {
-            const { oid, commit: { author, committer, message } } = commit;
+            const {
+              oid,
+              commit: { author, committer, message },
+            } = commit;
             const shortMessage = message.split('\n')[0];
             const timestampMs = committer.timestamp * 1000;
             const dateStr = new Date(timestampMs).toLocaleDateString();
-            const timeStr = new Date(timestampMs).toLocaleTimeString(undefined, {
-              hour: '2-digit',
-              minute: '2-digit',
-              hour12: true,
-            });
+            const timeStr = new Date(timestampMs).toLocaleTimeString(
+              undefined,
+              {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: true,
+              },
+            );
 
             return (
               <TableRow key={index} hover sx={{ borderBottom: 'none' }}>

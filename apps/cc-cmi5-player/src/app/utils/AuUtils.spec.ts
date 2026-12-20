@@ -455,12 +455,16 @@ describe('resumeAU', () => {
 
 describe('progressAU', () => {
   const dispatch = jest.fn();
-  const getState = jest.fn().mockReturnValue({ au: { courseAUProgress: makeProgress() } });
+  const getState = jest
+    .fn()
+    .mockReturnValue({ au: { courseAUProgress: makeProgress() } });
 
   it('credits only the visited occurrence of a repeated path', async () => {
     const course = { ...auJson, slides: [auJson.slides[0], auJson.slides[0]] };
     const progress = helpers.initializeCourseAUProgress({ auJson: course });
-    const state = jest.fn().mockReturnValue({ au: { courseAUProgress: progress } });
+    const state = jest
+      .fn()
+      .mockReturnValue({ au: { courseAUProgress: progress } });
     const [first, second] = progress.courseStructure.slides;
     expect(first.slideGuid).not.toBe(second.slideGuid);
     expect(progress.progress.totalProgressSteps).toBe(2);

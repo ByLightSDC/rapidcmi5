@@ -205,9 +205,10 @@ function countProgressSteps(
         activityId,
       );
       // Older grades can record a failed submission as missing completion credit.
-      const credited = metadata.completionRequired === 'completed'
-        ? status?.completed
-        : status?.meetsCriteria;
+      const credited =
+        metadata.completionRequired === 'completed'
+          ? status?.completed
+          : status?.meetsCriteria;
       if (credited) done++;
     }
   }
@@ -262,7 +263,10 @@ export function calculateProgressPercentage(
   if (!total) return 0;
   if (done === total || sessionProgress === 100) return 100;
 
-  return Math.min(99, Math.max(Math.round((done / total) * 100), sessionProgress));
+  return Math.min(
+    99,
+    Math.max(Math.round((done / total) * 100), sessionProgress),
+  );
 }
 
 function getAllSlidesStatus(courseAUProgress: CourseAUProgress): {
@@ -661,7 +665,8 @@ export function markStoredProgressApplied(): void {
 export function isProgressUnreported(percentage: number): boolean {
   const { progressBeforeRecovery } = currentLoad;
   return (
-    progressBeforeRecovery !== undefined && progressBeforeRecovery !== percentage
+    progressBeforeRecovery !== undefined &&
+    progressBeforeRecovery !== percentage
   );
 }
 
@@ -896,7 +901,7 @@ function isProgressRecord(
 function isMissingDocument(error: unknown): boolean {
   if (httpStatus(error) !== 404) return false;
   const body = (error as { response?: { data?: unknown } }).response?.data;
-  const text = typeof body === 'string' ? body : JSON.stringify(body) ?? '';
+  const text = typeof body === 'string' ? body : (JSON.stringify(body) ?? '');
   return !/session not found/i.test(text);
 }
 

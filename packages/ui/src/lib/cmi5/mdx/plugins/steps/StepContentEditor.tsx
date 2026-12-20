@@ -68,7 +68,7 @@ export const StepContentEditor: React.FC<
   }, [lexicalNode, parentEditor, step]);
 
   useEffect(() => {
-    //REF 
+    //REF
   }, [contentIsVisible]);
 
   const handleAlignmentChange = (value: 'left' | 'center' | 'right') => {

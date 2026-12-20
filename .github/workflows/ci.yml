@@ -6,7 +6,7 @@ on:
   pull_request:
     branches: [main, master, develop, 'release/**']
     types: [opened, synchronize, reopened, ready_for_review]
-  workflow_dispatch:  # Allow manual triggering
+  workflow_dispatch: # Allow manual triggering
 
 jobs:
   lint:
@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0  # needed for nx affected to compare branches
+          fetch-depth: 0 # needed for nx affected to compare branches
 
       - name: Set up Node.js
         uses: actions/setup-node@v4

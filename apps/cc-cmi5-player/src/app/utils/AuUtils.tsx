@@ -108,13 +108,7 @@ function recordActiveSlide(auJson: CourseAU, dispatch: Dispatch): void {
   // The trailing Exit tab has an index but no slide.
   if (!slides?.[navigation.activeTab]) return;
 
-  void progressAU(
-    navigation.activeTab,
-    true,
-    auJson,
-    dispatch,
-    store.getState,
-  );
+  void progressAU(navigation.activeTab, true, auJson, dispatch, store.getState);
 }
 
 function saveRestoredProgress(progress: CourseAUProgress): void {
@@ -252,9 +246,7 @@ export async function resumeAU(
     await restoreLegacyBookmark(
       dispatch,
       () =>
-        ownsRestore() &&
-        !isStoredProgressKnown() &&
-        !navigation.hasNavigated(),
+        ownsRestore() && !isStoredProgressKnown() && !navigation.hasNavigated(),
     );
   } finally {
     navigation.stop();
@@ -288,7 +280,8 @@ export async function progressAU(
   }
 
   const slideGuid =
-    getState().au.courseAUProgress?.courseStructure.slides[slideIdx]?.slideGuid ||
+    getState().au.courseAUProgress?.courseStructure.slides[slideIdx]
+      ?.slideGuid ||
     slide.filepath ||
     `slide-${slideIdx}`;
   const slideName = slide.slideTitle;
@@ -332,7 +325,8 @@ export function recordSlideEngagement(
 
   const progress = getState().au.courseAUProgress;
   const slideGuid = progress?.courseStructure.slides[slideIdx]?.slideGuid;
-  if (!progress || !slideGuid || hasSlideActivities(progress, slideGuid)) return;
+  if (!progress || !slideGuid || hasSlideActivities(progress, slideGuid))
+    return;
   if (progress.progress.slideStatus[slideGuid]?.passed) return;
 
   void handleSlideEngaged(

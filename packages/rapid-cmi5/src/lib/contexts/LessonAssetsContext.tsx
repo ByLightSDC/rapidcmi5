@@ -96,7 +96,10 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
    * @returns The AU-relative path (e.g. `./Assets/Images/foo.png`) if the file
    * exists, otherwise `undefined`.
    */
-  const getAsset = async (type: AssetType, fileName: string): Promise<string | undefined> => {
+  const getAsset = async (
+    type: AssetType,
+    fileName: string,
+  ): Promise<string | undefined> => {
     const { auPath, repo } = getRequiredContext();
 
     const dir = ASSET_DIRS[type];

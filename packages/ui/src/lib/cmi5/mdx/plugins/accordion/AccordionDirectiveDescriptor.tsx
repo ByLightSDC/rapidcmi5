@@ -22,13 +22,14 @@ Hello World
  * containerDirective because tabs can contain multiple children
  * NestedLexicalEditor ContainerDirective because tabs can contain multiple blocks 
  */
-export const AccordionDirectiveDescriptor: DirectiveDescriptor<AccordionDirectiveNode> = {
-  name: 'accordion',
-  type: 'containerDirective',
-  testNode(node) {
-    return node.name === 'accordion';
-  },
-  attributes: ['style', 'backgroundColor', 'contentWidth'],
-  hasChildren: true,
-  Editor: AccordionEditor
-};
+export const AccordionDirectiveDescriptor: DirectiveDescriptor<AccordionDirectiveNode> =
+  {
+    name: 'accordion',
+    type: 'containerDirective',
+    testNode(node) {
+      return node.name === 'accordion';
+    },
+    attributes: ['style', 'backgroundColor', 'contentWidth'],
+    hasChildren: true,
+    Editor: AccordionEditor,
+  };
