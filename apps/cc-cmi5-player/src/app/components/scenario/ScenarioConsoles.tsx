@@ -37,7 +37,6 @@ import AutoModeIcon from '@mui/icons-material/AutoMode';
 import ReplayIcon from '@mui/icons-material/Replay';
 import TerminalIcon from '@mui/icons-material/Terminal';
 
-import { debugRangeId, debugScenarioId } from './constants';
 import RangeResources from './list-views/RangeResources';
 import TimeClock from './TimeClock';
 import { numRetries } from '../../hooks/useCMI5Session';
@@ -109,35 +108,12 @@ function ScenarioConsoles({
 
   const { scenarioId } = useContext(ScenarioUpdatesContext);
 
-  //REF debug scnearioId
-  // const rangeId = debugRangeId;
-  // const scenarioId = debugScenarioId;
-
   /* Lesson Theme */
   const { rc5Theme } = useCoursePresentation();
   const { outerActivitySxWithConstrainedWidth } = useLessonThemeStyles(
     rc5Theme,
     maxFormWidths.scenarioPlayback,
   );
-
-  /**
-   * REF UE debug
-   */
-  // useEffect(() => {
-  //   console.log('scenarioId', scenarioId);
-  //   console.log('rangeDataError', rangeDataError);
-  //   console.log('isRangeDataRetryPending', isRangeDataRetryPending);
-  //   console.log('rangeConsoleDataError', rangeConsoleDataError);
-  //   console.log(
-  //     'numRangeConsoleDataAttempts',
-  //     '' + numRangeConsoleDataAttempts + '/5',
-  //   );
-  // }, [
-  //   rangeDataError,
-  //   isRangeDataRetryPending,
-  //   rangeConsoleDataError,
-  //   scenarioId,
-  // ]);
 
   const handleChangeTab = (event: React.SyntheticEvent, newValue: number) => {
     setCurrentTab(newValue);
@@ -343,15 +319,9 @@ function ScenarioStatus({
   };
 
   const getScenarioStatusChild = useMemo(() => {
-    let scenarioWithStatus: Partial<DeployedScenario | null> = null;
-
-    if (debugRangeId && debugScenarioId) {
-      console.log('Debugging');
-      scenarioWithStatus = { status: 'Creating', message: 'Creating' };
-    } else {
-      const scenarios = Object.values(getUpdates(Topic.ResourceScenario));
-      scenarioWithStatus = scenarios.length > 0 ? scenarios[0] : null;
-    }
+    const scenarios = Object.values(getUpdates(Topic.ResourceScenario));
+    const scenarioWithStatus: Partial<DeployedScenario> | undefined =
+      scenarios[0];
 
     // don't want to display icon when Running
     if (scenarioWithStatus) {

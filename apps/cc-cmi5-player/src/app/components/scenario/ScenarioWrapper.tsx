@@ -14,12 +14,6 @@ import { logger } from '../../debug';
 import { ConsoleProvider } from './console/ConsoleContext';
 import ScenarioAccessCheck from './ScenarioAccessCheck';
 import ConsolesDisplay from './console/ConsolesDisplay';
-import {
-  debugPassword,
-  debugRangeId,
-  debugScenarioId,
-  debugUserName,
-} from './constants';
 
 /**
  * Wraps course to persist Scenario Console State across slides
@@ -29,12 +23,8 @@ function ScenarioWrapper({ children }: { children: any }) {
   const rangeData = useSelector(rangeDataSel);
   const { credentials } = useSelector(rangeConsoleDataSel);
   const [accessRevision, setAccessRevision] = useState(0);
-  const debugSession =
-    debugRangeId && debugScenarioId && debugUserName && debugPassword;
-  const rangeId = debugSession ? debugRangeId : rangeData?.rangeId;
-  const scenarioId = debugSession
-    ? debugScenarioId
-    : rangeData?.deployedScenarios?.[0];
+  const rangeId = rangeData?.rangeId;
+  const scenarioId = rangeData?.deployedScenarios?.[0];
   // Older deployments return a single account without a scenario UUID.
   const account =
     credentials?.find((entry) => entry.scenarioUUID === scenarioId) ??
@@ -47,8 +37,8 @@ function ScenarioWrapper({ children }: { children: any }) {
           isRouteRelative={true}
           routeDelim={routeDelim}
           key={scenarioId}
-          guacUser={debugSession ? debugUserName : account?.username}
-          guacPassword={debugSession ? debugPassword : account?.password}
+          guacUser={account?.username}
+          guacPassword={account?.password}
           rangeId={rangeId}
           scenarioId={scenarioId}
           onScenarioEvent={async (

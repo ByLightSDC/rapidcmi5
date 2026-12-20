@@ -97,7 +97,6 @@ jest.mock('@rangeos-nx/frontend/clients/devops-api', () => ({
 jest.mock('../components/Menu/MenuLayout', () =>
   jest.requireActual('../components/scenario/ScenarioWrapper'),
 );
-jest.mock('../components/scenario/constants', () => ({}));
 jest.mock('../components/scenario/ScenarioConsoleTab', () => ({}));
 jest.mock('../components/scenario/ScenarioAccessCheck', () => () => null);
 jest.mock('../components/scenario/console/ConsoleContext', () => ({
@@ -347,9 +346,9 @@ describe('AuManager', () => {
     expect(post).toHaveBeenCalledTimes(1);
     expect(screen.getByText('scenario-1')).toBeTruthy();
     expect(statusArea.textContent).toBe('');
-    expect(savedViewedSlides()).toEqual(['intro.md']);
+    expect(savedViewedSlides()).toEqual(['lab.md']);
     await viewSlide(2);
-    expect(savedViewedSlides()).toEqual(['intro.md', 'summary.md']);
+    expect(savedViewedSlides()).toEqual(['lab.md', 'summary.md']);
   });
 
   it('stops the unit with an error when the session fails', async () => {

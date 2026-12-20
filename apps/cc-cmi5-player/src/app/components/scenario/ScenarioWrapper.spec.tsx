@@ -11,7 +11,6 @@ jest.mock('../../redux/auReducer', () => ({
 }));
 jest.mock('../../utils/LmsStatementManager', () => ({}));
 jest.mock('../../debug', () => ({}));
-jest.mock('./constants', () => ({}));
 jest.mock('./ScenarioConsoleTab', () => ({}));
 jest.mock('./ScenarioUpdatesContext', () => ({
   ScenarioUpdatesContextProvider: jest.fn(() => null),

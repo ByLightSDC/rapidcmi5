@@ -172,11 +172,6 @@ export const ActivityPlayback: React.FC<
               outerSx={outerSx}
               outerStyle={outerStyle}
             />
-            {/* REF keep for testing individual scenario UI with a deployed scenario requires ScenarioWrapper, debugRangeId, debugScenarioId
-           <ScenarioConsoles
-            auProps={auProps}
-            content={fromJson as TeamConsolesContent}
-          /> */}
           </>
         )}
       </ThemeProvider>

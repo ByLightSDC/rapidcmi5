@@ -85,6 +85,10 @@ jest.mock('../redux/auReducer', () => ({
 }));
 
 jest.mock('./CourseAUProgressHelpers', () => ({
+  beginGrading: () => () => undefined,
+  isProgressUnreported: () => false,
+  isSlideBeingGraded: () => false,
+  markProgressReported: () => undefined,
   calculateProgressPercentage: jest.fn(),
   getSlideChangedStatus: jest.fn(),
   isAUCompletedCheck: jest.fn(),
@@ -611,8 +615,9 @@ describe('AU pass/complete reporting by moveOn', () => {
       auCompleted: true,
       auPassed: true,
     });
-    reportResumedCompletion(saved, merged);
-    reportResumedCompletion(merged, merged);
+    reportResumedCompletion(saved, merged, saved);
+    reportResumedCompletion(merged, merged, saved);
+    reportResumedCompletion(saved, merged, merged);
     await flushPromises();
 
     expect(saveCourseAUProgressToLRS).toHaveBeenCalledTimes(1);

@@ -482,6 +482,232 @@ function getCourseProgressStateId(activityId: string): string {
   return activityId + COURSE_PROGRESS_STATE;
 }
 
+/**
+ * Credit from this session is kept, because a stored record also holds an entry
+ * for every slide the learner has not finished yet.
+ */
+function mergeSlideStatus(
+  session: SlideStatus,
+  stored?: SlideStatus,
+): SlideStatus {
+  const earned = Object.fromEntries(
+    Object.entries(session).filter(([, value]) => value),
+  );
+  return { ...session, ...stored, ...earned };
+}
+
+/**
+ * A result from this session is newer than the stored one and replaces it,
+ * unless that would take away credit the learner already had.
+ */
+function mergeActivityStatus(
+  session: SlideActivityStatus,
+  stored?: SlideActivityStatus,
+): SlideActivityStatus {
+  const losesCredit =
+    (stored?.passed && !session.passed) ||
+    (stored?.meetsCriteria && !session.meetsCriteria);
+  return session.completed && !losesCredit
+    ? session
+    : { ...session, ...stored, slideIndex: session.slideIndex };
+}
+
+/** Merging the same stored record again leaves the progress unchanged. */
+export function mergeRestoredProgress(
+  currentProgress: CourseAUProgress,
+  restoredProgress: CourseAUProgress,
+): CourseAUProgress {
+  const current = currentProgress.progress;
+  const saved = restoredProgress.progress;
+  const merged: CourseAUProgress = {
+    ...currentProgress,
+    progress: {
+      ...current,
+      slideStatus: Object.fromEntries(
+        Object.entries(current.slideStatus).map(([key, status]) => [
+          key,
+          mergeSlideStatus(status, saved.slideStatus?.[key]),
+        ]),
+      ),
+      activityStatus: Object.fromEntries(
+        Object.entries(current.activityStatus).map(([key, status]) => [
+          key,
+          mergeActivityStatus(status, saved.activityStatus?.[key]),
+        ]),
+      ),
+    },
+    lastUpdated: restoredProgress.lastUpdated || new Date().toISOString(),
+    version: restoredProgress.version || currentProgress.version,
+  };
+  for (const { slideGuid } of merged.courseStructure.slides) {
+    const slideStatus = merged.progress.slideStatus[slideGuid];
+    const before = { ...slideStatus };
+    getSlideChangedStatus(merged, slideGuid);
+    // The activity result is already in the record, but scoring still has to
+    // see this slide and the unit change, or it would not report them.
+    if (slideStatus && isSlideBeingGraded(slideGuid)) {
+      slideStatus.completed &&= before.completed;
+      slideStatus.passed &&= before.passed;
+    }
+  }
+  merged.progress.auProgress = calculateProgressPercentage(merged);
+  merged.progress.auCompleted = isAUCompletedCheck(merged);
+  merged.progress.auPassed = isAUPassed(merged);
+  return merged;
+}
+
+/**
+ * One load of the unit, from the blank record that the content loader puts in
+ * the store until the next one. Mounting the player again loads the unit again
+ * in the same module, so whatever was learned or started for an earlier record
+ * must not count for the new one.
+ */
+interface ProgressLoad {
+  /** The slides of the unit, as they are named in the stored record. */
+  slideGuids: string[];
+  /** The record in the store is based on what the LRS holds. */
+  isStoredProgressKnown: boolean;
+  readInFlight: Promise<CourseAUProgress | null> | null;
+  /** The one save that all callers share while the stored record is unknown. */
+  heldSave: Promise<void> | null;
+  /** Loaded with the first read, so that a later save can start at once. */
+  store?: (typeof import('../redux/store'))['store'];
+  /** The percentage before a recovery changed it, until one is reported. */
+  progressBeforeRecovery?: number;
+  /** One entry for each activity that is being graded. */
+  gradings: Set<{ slideGuid: string }>;
+  /** Slides whose passing statement is being sent. */
+  slidePassingInFlight: Set<string>;
+}
+
+const createProgressLoad = (slideGuids: string[] = []): ProgressLoad => ({
+  slideGuids,
+  isStoredProgressKnown: false,
+  readInFlight: null,
+  heldSave: null,
+  gradings: new Set(),
+  slidePassingInFlight: new Set(),
+});
+
+let currentLoad = createProgressLoad();
+
+/**
+ * Starts a new load and returns its blank record. Nothing is saved from it
+ * until the stored progress has been read for this load.
+ */
+export function beginCourseAUProgress(
+  init: CourseAUProgressInit,
+): CourseAUProgress {
+  const progress = initializeCourseAUProgress(init);
+  currentLoad = createProgressLoad(
+    progress.courseStructure.slides.map(({ slideGuid }) => slideGuid),
+  );
+  return progress;
+}
+
+/** Returns a check that turns false as soon as the unit is loaded again. */
+export function trackProgressLoad(): () => boolean {
+  const load = currentLoad;
+  return () => load === currentLoad;
+}
+
+/**
+ * Makes scoring the owner of the slide's credit until the returned function is
+ * called. Until then nothing else may complete or pass the slide.
+ */
+export function beginGrading(slideGuid: string): () => void {
+  const { gradings } = currentLoad;
+  const grading = { slideGuid };
+  gradings.add(grading);
+  return () => gradings.delete(grading);
+}
+
+export function isSlideBeingGraded(slideGuid: string): boolean {
+  return [...currentLoad.gradings].some(
+    (grading) => grading.slideGuid === slideGuid,
+  );
+}
+
+/**
+ * Call this only after a stored record has been merged into the record in the
+ * store. A missing document is the other way to know, see readStoredProgress.
+ */
+export function markStoredProgressApplied(): void {
+  currentLoad.isStoredProgressKnown = true;
+}
+
+/** A recovery changes the percentage in the record without reporting it. */
+export function isProgressUnreported(percentage: number): boolean {
+  const { progressBeforeRecovery } = currentLoad;
+  return (
+    progressBeforeRecovery !== undefined && progressBeforeRecovery !== percentage
+  );
+}
+
+export function markProgressReported(): void {
+  currentLoad.progressBeforeRecovery = undefined;
+}
+
+export function isStoredProgressKnown(): boolean {
+  return currentLoad.isStoredProgressKnown;
+}
+
+/**
+ * Reads the stored progress again and merges it into the record in the store.
+ * Resolves to false, and changes nothing, when the read fails or the unit has
+ * been loaded again in the meantime.
+ */
+async function recoverStoredProgress(
+  load: ProgressLoad,
+  activityId: string,
+  unsavedProgress: CourseAUProgress,
+): Promise<boolean> {
+  // These modules import this one, so they can only be loaded on demand.
+  const [
+    { store },
+    { courseAUProgressSel, setCourseAUProgress },
+    { reportResumedCompletion },
+  ] = await Promise.all([
+    import('../redux/store'),
+    import('../redux/auReducer'),
+    import('./LmsStatementManager'),
+  ]);
+  // A read that starts now would belong to the later load.
+  if (load !== currentLoad) return false;
+
+  let restored: CourseAUProgress | null;
+  try {
+    restored = await getCourseAUProgressFromLRS(activityId);
+  } catch (error) {
+    logger.warn(
+      'Course progress was not saved because the stored progress is unknown',
+      { status: httpStatus(error) },
+      'lms',
+    );
+    return false;
+  }
+  if (load !== currentLoad) return false;
+
+  const session = courseAUProgressSel(store.getState()) ?? unsavedProgress;
+  if (restored) {
+    const merged = mergeRestoredProgress(session, restored);
+    merged.lastUpdated = new Date().toISOString();
+    store.dispatch(setCourseAUProgress(merged));
+    markStoredProgressApplied();
+    load.progressBeforeRecovery = session.progress.auProgress;
+
+    reportResumedCompletion(restored, merged, session);
+  }
+  return load.isStoredProgressKnown;
+}
+
+/**
+ * The only way to write the progress document. Nothing is written until
+ * the stored document is known, because the session starts from a blank record
+ * that would replace the progress the learner already had. From then on every
+ * save is requested in the same call, because the page can close before an
+ * earlier save is answered. Two saves can therefore arrive in another order.
+ */
 export async function saveCourseAUProgressToLRS(
   courseAUProgress: CourseAUProgress,
 ): Promise<void> {
@@ -490,17 +716,56 @@ export async function saveCourseAUProgressToLRS(
     throw new Error('An error occurred, XAPI null after authentication');
   }
 
-  const { actor, activityId } = cmi5Instance.getLaunchParameters();
+  const load = currentLoad;
+  if (load.isStoredProgressKnown) {
+    return writeProgressDocument(load, xapi, courseAUProgress);
+  }
 
+  load.heldSave ??= saveOnceKnown(load, xapi, courseAUProgress).finally(() => {
+    load.heldSave = null;
+  });
+  return load.heldSave;
+}
+
+async function saveOnceKnown(
+  load: ProgressLoad,
+  xapi: NonNullable<typeof cmi5Instance.xapi>,
+  courseAUProgress: CourseAUProgress,
+): Promise<void> {
+  const { activityId } = cmi5Instance.getLaunchParameters();
+  const isKnown = await recoverStoredProgress(
+    load,
+    activityId,
+    courseAUProgress,
+  );
+  // The store now holds the record of a later load, which has its own saves.
+  if (!isKnown || load !== currentLoad) return;
+
+  await writeProgressDocument(load, xapi, courseAUProgress);
+}
+
+/**
+ * Writes the record in the store, because the caller can hold a copy from
+ * before the stored progress was merged. The given record is only used while
+ * the store has none.
+ */
+async function writeProgressDocument(
+  load: ProgressLoad,
+  xapi: NonNullable<typeof cmi5Instance.xapi>,
+  givenProgress: CourseAUProgress,
+): Promise<void> {
+  const latestProgress =
+    load.store?.getState().au.courseAUProgress ?? givenProgress;
+  const { actor, activityId } = cmi5Instance.getLaunchParameters();
   try {
     await xapi.createState({
       agent: actor,
       activityId,
       stateId: getCourseProgressStateId(activityId),
       state: {
-        progress: courseAUProgress.progress,
-        lastUpdated: courseAUProgress.lastUpdated,
-        version: courseAUProgress.version,
+        progress: latestProgress.progress,
+        lastUpdated: latestProgress.lastUpdated,
+        version: latestProgress.version,
       },
     });
   } catch (error) {
@@ -513,6 +778,143 @@ export async function saveCourseAUProgressToLRS(
   }
 }
 
+const SLIDE_FLAGS: Array<keyof SlideStatus> = [
+  'viewed',
+  'audioCompleted',
+  'scrolledToBottom',
+  'dwellCompleted',
+  'completed',
+  'passed',
+  'failed',
+];
+/** Every version of the player has written these for each slide. */
+const REQUIRED_SLIDE_FLAGS: Array<keyof SlideStatus> = [
+  'viewed',
+  'completed',
+  'passed',
+  'failed',
+];
+const ACTIVITY_FLAGS: Array<keyof SlideActivityStatus> = [
+  'completed',
+  'passed',
+  'meetsCriteria',
+];
+
+/** A flag can be missing, but text such as "false" would count as true. */
+function hasFlags(value: unknown, flags: string[]): boolean {
+  if (typeof value !== 'object' || value === null) return false;
+  const fields = value as Record<string, unknown>;
+  return flags.every((flag) =>
+    ['boolean', 'undefined'].includes(typeof fields[flag]),
+  );
+}
+
+function isStatusMap(value: unknown, flags: string[]): boolean {
+  // The Moodle plugin returns an empty map as an empty list, which is what it
+  // sends for the activities of a unit that has none.
+  if (Array.isArray(value)) return value.length === 0;
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Object.values(value).every((status) => hasFlags(status, flags))
+  );
+}
+
+/**
+ * The Moodle plugin returns a map with the keys "0" to "n-1" as a list. When the
+ * slides of the unit have exactly these names, entry i belongs to slide "i", and
+ * looking up the name in the list finds it. A list says less about its content
+ * than a map does, so each entry has to show that it is the status of a slide.
+ */
+function isSlideList(value: unknown, slideGuids: string[]): boolean {
+  return (
+    Array.isArray(value) &&
+    slideGuids.length > 0 &&
+    slideGuids.every((_guid, index) => slideGuids.includes(String(index))) &&
+    value.every(
+      (status) =>
+        hasFlags(status, SLIDE_FLAGS) &&
+        REQUIRED_SLIDE_FLAGS.every((flag) => typeof status[flag] === 'boolean'),
+    )
+  );
+}
+
+function isProgressRecord(
+  data: unknown,
+  slideGuids: string[],
+): data is CourseAUProgress {
+  const progress = (data as Partial<CourseAUProgress> | undefined)?.progress;
+  return (
+    hasFlags(progress, ['auCompleted', 'auPassed']) &&
+    (isStatusMap(progress?.slideStatus, SLIDE_FLAGS) ||
+      isSlideList(progress?.slideStatus, slideGuids)) &&
+    isStatusMap(progress?.activityStatus, ACTIVITY_FLAGS)
+  );
+}
+
+/**
+ * Status 404 means that the document does not exist, unless the answer is about
+ * the session. The Moodle plugin sends the same status for a session that it
+ * cannot find, and that says nothing about the document.
+ */
+function isMissingDocument(error: unknown): boolean {
+  if (httpStatus(error) !== 404) return false;
+  const body = (error as { response?: { data?: unknown } }).response?.data;
+  const text = typeof body === 'string' ? body : JSON.stringify(body) ?? '';
+  return !/session not found/i.test(text);
+}
+
+/**
+ * Decides what the LRS holds for the learner. Only two answers settle it:
+ * - A missing document means that there is no record yet. This resolves to null,
+ *   and saving is allowed from here on because there is nothing to lose.
+ * - A document with the slide and activity maps is a record, if their flags are
+ *   booleans. Saving is allowed once the caller has merged it into the store.
+ * Every other answer rejects and leaves the stored progress unknown. That
+ * includes a successful response that is empty or holds something else.
+ */
+async function readStoredProgress(
+  load: ProgressLoad,
+  xapi: NonNullable<typeof cmi5Instance.xapi>,
+  activityId: string,
+): Promise<CourseAUProgress | null> {
+  // This module is imported by the store, so it can only be loaded on demand.
+  const storeModule = import('../redux/store');
+  let data: unknown;
+  try {
+    const { actor } = cmi5Instance.getLaunchParameters();
+    const state = await xapi.getState({
+      agent: actor,
+      activityId,
+      stateId: getCourseProgressStateId(activityId),
+    });
+    data = state?.data;
+    load.store = (await storeModule).store;
+  } catch (error) {
+    if (isMissingDocument(error)) {
+      load.store = (await storeModule).store;
+      load.isStoredProgressKnown = true;
+      return null;
+    }
+
+    logger.warn(
+      'Could not read CourseAUProgress from LRS',
+      { status: httpStatus(error) },
+      'lms',
+    );
+    throw error;
+  }
+
+  if (!isProgressRecord(data, load.slideGuids)) {
+    throw new Error('The LRS response is not a course progress record');
+  }
+  return data;
+}
+
+/**
+ * Callers that ask while a read is in flight share its result. Without a client
+ * this resolves to null as well, but the stored progress stays unknown.
+ */
 export async function getCourseAUProgressFromLRS(
   activityId: string,
 ): Promise<CourseAUProgress | null> {
@@ -526,25 +928,14 @@ export async function getCourseAUProgressFromLRS(
     return null;
   }
 
-  try {
-    const { actor } = cmi5Instance.getLaunchParameters();
-    const state = await xapi.getState({
-      agent: actor,
-      activityId,
-      stateId: getCourseProgressStateId(activityId),
-    });
-    return state?.data ? (state.data as CourseAUProgress) : null;
-  } catch (error) {
-    logger.warn(
-      'Could not read CourseAUProgress from LRS',
-      { status: httpStatus(error) },
-      'lms',
-    );
-    return null;
-  }
+  const load = currentLoad;
+  load.readInFlight ??= readStoredProgress(load, xapi, activityId).finally(
+    () => {
+      load.readInFlight = null;
+    },
+  );
+  return load.readInFlight;
 }
-
-const slidePassingInFlight = new Set<string>();
 
 async function persistSlideProgress(
   courseAUProgress: CourseAUProgress,
@@ -570,6 +961,8 @@ export async function updateSlideStatus(
   const activities = courseAUProgress.slideActivitiesMeta[slideGuid];
   const slideStatus = courseAUProgress.progress.slideStatus[slideGuid];
   if (!activities || !slideStatus) return;
+  const load = currentLoad;
+  const { slidePassingInFlight } = load;
 
   // Share one definition of "done" with getSlideChangedStatus: both must honor
   // each activity's completionRequired, or a slide can be reported complete
@@ -604,15 +997,25 @@ export async function updateSlideStatus(
           'lms',
         );
       });
-      await persistSlideProgress(courseAUProgress);
     }
 
+    // The unit result invites the learner to leave, so the save that carries the
+    // grade is answered first. While the stored progress is unknown nothing is
+    // being written, and the read that a save then waits for may never settle.
+    const gradeSave = persistSlideProgress(courseAUProgress);
+    if (shouldComplete && load.isStoredProgressKnown) await gradeSave;
+
     if (shouldPass) {
-      await sendSlidePassingVerb(slideIndex);
-      if (!shouldComplete) {
-        await persistSlideProgress(courseAUProgress);
-      }
+      // The caller still has to evaluate the unit when this statement fails.
+      await sendSlidePassingVerb(slideIndex).catch((error) => {
+        logger.error(
+          'Error sending slidePassing verb',
+          { status: httpStatus(error) },
+          'lms',
+        );
+      });
     }
+    if (load.isStoredProgressKnown) await gradeSave;
   } finally {
     if (shouldPass) slidePassingInFlight.delete(slideGuid);
   }

@@ -13,14 +13,14 @@ import type { CourseAUProgress } from '../types/CourseAUProgress';
 import type { State } from '../types/SlideState';
 import { getSlideState } from './Cmi5Helpers';
 import {
-  calculateProgressPercentage,
   getCourseAUProgressFromLRS,
   getFirstIncompleteSlideIndex,
-  getSlideChangedStatus,
   hasSlideActivities,
   initializeCourseAUProgress,
-  isAUCompletedCheck,
-  isAUPassed,
+  isStoredProgressKnown,
+  markStoredProgressApplied,
+  mergeRestoredProgress,
+  trackProgressLoad,
 } from './CourseAUProgressHelpers';
 import { checkForDevMode } from './DevMode';
 import {
@@ -29,45 +29,6 @@ import {
   reportResumedCompletion,
   SlideEngagementType,
 } from './LmsStatementManager';
-
-function mergeRestoredProgress(
-  currentProgress: CourseAUProgress,
-  restoredProgress: CourseAUProgress,
-): CourseAUProgress {
-  const current = currentProgress.progress;
-  const saved = restoredProgress.progress;
-  const merged: CourseAUProgress = {
-    ...currentProgress,
-    progress: {
-      ...current,
-      slideStatus: Object.fromEntries(
-        Object.entries(current.slideStatus).map(([key, status]) => [
-          key,
-          { ...status, ...saved.slideStatus?.[key] },
-        ]),
-      ),
-      activityStatus: Object.fromEntries(
-        Object.entries(current.activityStatus).map(([key, status]) => [
-          key,
-          {
-            ...status,
-            ...saved.activityStatus?.[key],
-            slideIndex: status.slideIndex,
-          },
-        ]),
-      ),
-    },
-    lastUpdated: restoredProgress.lastUpdated || new Date().toISOString(),
-    version: restoredProgress.version || currentProgress.version,
-  };
-  for (const { slideGuid } of merged.courseStructure.slides) {
-    getSlideChangedStatus(merged, slideGuid);
-  }
-  merged.progress.auProgress = calculateProgressPercentage(merged);
-  merged.progress.auCompleted = isAUCompletedCheck(merged);
-  merged.progress.auPassed = isAUPassed(merged);
-  return merged;
-}
 
 function shouldForceFreshLaunch(): boolean {
   const browserOverride =
@@ -94,11 +55,30 @@ function getResumeSlideIndex(progress: CourseAUProgress): number {
   return firstIncompleteSlide;
 }
 
-async function restoreLegacyBookmark(dispatch: Dispatch): Promise<void> {
+/** Notices whether the open slide changes from now on, also when it returns. */
+function watchNavigation() {
+  const startTab = store.getState().navigation.activeTab;
+  let hasNavigated = false;
+  const stop = store.subscribe(() => {
+    hasNavigated ||= store.getState().navigation.activeTab !== startTab;
+  });
+  return { hasNavigated: () => hasNavigated, stop };
+}
+
+/**
+ * Opens the bookmarked slide, unless the answer comes too late to move the
+ * learner.
+ */
+async function restoreLegacyBookmark(
+  dispatch: Dispatch,
+  mayMove: () => boolean,
+): Promise<void> {
   try {
     const slideState = (await getSlideState()) as State;
+    if (!mayMove()) return;
     dispatch(setActiveTab(slideState.currentSlide ?? 0));
   } catch (error) {
+    if (!mayMove()) return;
     logger.error(
       'Error in fallback resume - defaulting to first slide',
       { status: httpStatus(error) },
@@ -108,21 +88,38 @@ async function restoreLegacyBookmark(dispatch: Dispatch): Promise<void> {
   }
 }
 
-async function initializeFreshProgress(
-  auJson: CourseAU,
-  dispatch: Dispatch,
-): Promise<void> {
-  const freshProgress = initializeCourseAUProgress({ auJson });
+/** Records the slide that is already open, as no navigation will do it. */
+function recordActiveSlide(auJson: CourseAU, dispatch: Dispatch): void {
+  const { au, navigation } = store.getState();
+  const slides = au.courseAUProgress?.courseStructure.slides;
+  // The trailing Exit tab has an index but no slide.
+  if (!slides?.[navigation.activeTab]) return;
 
-  dispatch(setCourseAUProgress(freshProgress));
-  dispatch(setActiveTab(0));
+  void progressAU(
+    navigation.activeTab,
+    true,
+    auJson,
+    dispatch,
+    store.getState,
+  );
+}
 
-  await progressAU(0, true, auJson, dispatch, store.getState);
+/**
+ * Starts without a stored record. The learner can work while the read is still
+ * pending, so the record in the store and the open slide are kept.
+ */
+function startFreshProgress(auJson: CourseAU, dispatch: Dispatch): void {
+  if (!courseAUProgressSel(store.getState())) {
+    dispatch(setCourseAUProgress(initializeCourseAUProgress({ auJson })));
+  }
+  recordActiveSlide(auJson, dispatch);
 }
 
 /**
  * Restores course progress from the LRS, falling back to the legacy slide
- * bookmark when restoration fails.
+ * bookmark when restoration fails. The bookmark is ignored once the learner has
+ * navigated or the stored progress is known after all. Does nothing when the unit is loaded again
+ * before the answer arrives, because that load resumes by itself.
  */
 export async function resumeAU(
   dispatch: Dispatch,
@@ -149,9 +146,12 @@ export async function resumeAU(
     throw new Error('An error occurred, XAPI null after authentication');
   }
 
+  const isCurrentLoad = trackProgressLoad();
+  const navigation = watchNavigation();
   try {
     const activityId = cmi5Instance.getLaunchParameters().activityId;
     const restoredProgress = await getCourseAUProgressFromLRS(activityId);
+    if (!isCurrentLoad()) return;
     isInitializedProgressDataRef.current = true;
 
     if (!restoredProgress) {
@@ -160,7 +160,7 @@ export async function resumeAU(
         undefined,
         'auManager',
       );
-      await initializeFreshProgress(auJson, dispatch);
+      startFreshProgress(auJson, dispatch);
       return;
     }
 
@@ -176,15 +176,33 @@ export async function resumeAU(
     const resumeSlideIndex = getResumeSlideIndex(mergedProgress);
 
     dispatch(setCourseAUProgress(mergedProgress));
+    markStoredProgressApplied();
     dispatch(setActiveTab(resumeSlideIndex));
-    reportResumedCompletion(restoredProgress, mergedProgress);
+    reportResumedCompletion(
+      restoredProgress,
+      mergedProgress,
+      currentProgress,
+    );
   } catch (error) {
+    if (!isCurrentLoad()) return;
     logger.error(
       'Error during AU resume, falling back to legacy bookmark',
       { status: httpStatus(error) },
       'auManager',
     );
-    await restoreLegacyBookmark(dispatch);
+    // The learner goes on and earns credit in this session. Saves stay blocked
+    // until a later read tells what is stored.
+    isInitializedProgressDataRef.current = true;
+    recordActiveSlide(auJson, dispatch);
+    await restoreLegacyBookmark(
+      dispatch,
+      () =>
+        isCurrentLoad() &&
+        !isStoredProgressKnown() &&
+        !navigation.hasNavigated(),
+    );
+  } finally {
+    navigation.stop();
   }
 }
 

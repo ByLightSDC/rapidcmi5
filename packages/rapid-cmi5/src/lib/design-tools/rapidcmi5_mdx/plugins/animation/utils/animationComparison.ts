@@ -2,7 +2,8 @@ import { AnimationConfig } from "@rapid-cmi5/ui";
 
 /**
  * Compare two animation arrays to see if they have meaningful changes
- * Ignores targetNodeKey changes (from stable ID resolution) as those don't represent user edits
+ * Ignores targetNodeKey changes (from key resolution) as those don't represent user edits.
+ * Compares directiveId, because an author can retarget an animation by editing it in the source.
  *
  * @param a - First animation array
  * @param b - Second animation array
@@ -24,6 +25,7 @@ export function areAnimationsEqual(
       animA.id === animB.id &&
       animA.order === animB.order &&
       animA.stableId === animB.stableId &&
+      animA.directiveId === animB.directiveId &&
       animA.targetLabel === animB.targetLabel &&
       animA.entranceEffect === animB.entranceEffect &&
       animA.exitEffect === animB.exitEffect &&

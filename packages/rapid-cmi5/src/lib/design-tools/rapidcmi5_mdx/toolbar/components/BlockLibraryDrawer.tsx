@@ -52,7 +52,7 @@ import { InsertTabs } from './InsertTabs';
 import WidgetsIcon from '@mui/icons-material/Widgets';
 import { activitiesTable } from '../../constants/toolbar';
 import { InsertQuotes } from './InsertQuotes';
-import { activeEditor$ } from '@mdxeditor/editor';
+import { activeEditor$, markdownProcessingError$ } from '@mdxeditor/editor';
 import { mergeRegister } from '@lexical/utils';
 import {
   insertNoCursorMessage,
@@ -79,7 +79,10 @@ const headerSxProps = {
  */
 export function BlockLibraryDrawer() {
   useLexicalComposerContext(); // Ensures we are inside a Lexical editor context
-  const [activeEditor] = useCellValues(activeEditor$);
+  const [activeEditor, importError] = useCellValues(
+    activeEditor$,
+    markdownProcessingError$,
+  );
   const showSeq = useCellValue(blockShowSeq$);
   const drawerMode = useCellValue(drawerMode$);
   const changeViewMode = usePublisher(drawerMode$);
@@ -90,9 +93,11 @@ export function BlockLibraryDrawer() {
 
   const theme = useTheme();
 
+  // Blocks inserted while the slide failed to import would be lost, so the
+  // drawer stays closed until the import error is gone.
   const isOpen = useMemo(() => {
-    return drawerMode === DRAWER_TYPE.BLOCK;
-  }, [drawerMode]);
+    return drawerMode === DRAWER_TYPE.BLOCK && importError === null;
+  }, [drawerMode, importError]);
 
   const handleClose = () => {
     changeViewMode(DRAWER_TYPE.NONE);
