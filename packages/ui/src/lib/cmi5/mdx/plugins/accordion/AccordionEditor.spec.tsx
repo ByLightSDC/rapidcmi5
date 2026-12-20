@@ -1,6 +1,7 @@
 import { createTheme, ThemeProvider } from '@mui/material';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { DirectiveEditorProps, DirectiveNode } from '@mdxeditor/editor';
+import { createEditor } from 'lexical';
 import type { ContainerDirective } from 'mdast-util-directive';
 import * as conversion from '../../util/conversion';
 import { StepsEditor } from '../steps/StepsEditor';
@@ -11,6 +12,7 @@ jest.mock('@mdxeditor/editor', () => ({
   $createDirectiveNode: (node: ContainerDirective) => ({
     getMdastNode: () => node,
   }),
+  NESTED_EDITOR_UPDATED_COMMAND: 'nested editor updated',
   NestedLexicalEditor: () => null,
   useCellValues: () => [false, false, []],
 }));
@@ -35,6 +37,7 @@ jest.mock('../../util/conversion', () => {
   const load = process.getBuiltinModule('module').createRequire(__filename);
   for (const name of [
     'mdast-util-directive',
+    'mdast-util-from-markdown',
     'mdast-util-frontmatter',
     'mdast-util-gfm-strikethrough',
     'mdast-util-gfm-table',
@@ -42,6 +45,7 @@ jest.mock('../../util/conversion', () => {
     'mdast-util-math',
     'mdast-util-mdx-jsx',
     'mdast-util-to-markdown',
+    'micromark-extension-gfm-strikethrough',
   ]) {
     jest.doMock(name, () => load(name));
   }
@@ -64,16 +68,24 @@ const { fromMarkdown }: typeof import('mdast-util-from-markdown') = load(
   'mdast-util-from-markdown',
 );
 
+const syntaxExtensions = [
+  load('micromark-extension-directive').directive(),
+  load('micromark-extension-highlight-mark').highlightMark(),
+  load('micromark-extension-math').math(),
+  load('micromark-extension-gfm-footnote').gfmFootnote(),
+  load('micromark-extension-gfm-strikethrough').gfmStrikethrough(),
+  load('micromark-extension-mdx-jsx').mdxJsx(),
+];
+
+/** Writes a block like the slide export, which also supports footnotes. */
+const saveBlock = (block: ContainerDirective) =>
+  conversion.convertMdastToMarkdown(block, [
+    load('mdast-util-gfm-footnote').gfmFootnoteToMarkdown(),
+  ]);
+
 function openBlock(markdown: string) {
   const [block] = fromMarkdown(markdown, {
-    extensions: [
-      load('micromark-extension-directive').directive(),
-      load('micromark-extension-highlight-mark').highlightMark(),
-      load('micromark-extension-math').math(),
-      load('micromark-extension-gfm-footnote').gfmFootnote(),
-      load('micromark-extension-gfm-strikethrough').gfmStrikethrough(),
-      load('micromark-extension-mdx-jsx').mdxJsx(),
-    ],
+    extensions: syntaxExtensions,
     mdastExtensions: [
       load('mdast-util-directive').directiveFromMarkdown(),
       load('mdast-util-highlight-mark').highlightMarkFromMarkdown,
@@ -93,11 +105,28 @@ it.each(['==marked==', '$x^2$', '$$\ny^2\n$$', 'Text[^n]\n\n[^n]: Note'])(
     const block = openBlock(
       `::::accordion\n:::accordionContent\n${body}\n:::\n::::`,
     );
-    const saved = conversion.convertMdastToMarkdown(block);
+    const saved = saveBlock(block);
     expect(saved).toContain(body);
-    expect(conversion.convertMdastToMarkdown(openBlock(saved))).toBe(saved);
+    expect(saveBlock(openBlock(saved))).toBe(saved);
   },
 );
+
+// Layout boxes, grids, text effects and animations write content and parse it again.
+it.each(['See ==this== word', 'The area is $x^2$ today', '$$\ny^2\n$$'])(
+  'keeps %s when content is written and parsed again',
+  (markdown) => {
+    const tree = conversion.convertMarkdownToMdast(markdown, syntaxExtensions);
+    const written = conversion.convertMdastToMarkdown(tree).trimEnd();
+    expect(written).toBe(markdown);
+  },
+);
+
+it('refuses a footnote instead of turning it into text', () => {
+  const block = openBlock(
+    '::::accordion\n:::accordionContent\nText[^n]\n\n[^n]: Note\n:::\n::::',
+  );
+  expect(() => conversion.convertMdastToMarkdown(block)).toThrow(/footnote/);
+});
 
 describe.each([
   {
@@ -127,7 +156,19 @@ describe.each([
       `::::${name}{style="color: red"}\n:::${section}{title="Original"}\n${body}\n:::\n::::`,
     );
     const slide = { block: mdastNode, revisions: 0 };
+    const saveRequests: unknown[] = [];
     const before = structuredClone(slide);
+    const parentEditor = createEditor();
+    jest.spyOn(parentEditor, 'update').mockImplementation((apply) => {
+      apply();
+      slide.revisions++;
+    });
+    jest
+      .spyOn(parentEditor, 'dispatchCommand')
+      .mockImplementation((command) => {
+        saveRequests.push([command, slide.revisions]);
+        return true;
+      });
     const props = {
       mdastNode,
       lexicalNode: {
@@ -139,12 +180,7 @@ describe.each([
           return node;
         },
       },
-      parentEditor: {
-        update: (apply: () => void) => {
-          apply();
-          slide.revisions++;
-        },
-      },
+      parentEditor,
     } as DirectiveEditorProps<ContainerDirective>;
     const BlockEditor = Editor as React.FC<
       DirectiveEditorProps<ContainerDirective>
@@ -159,7 +195,7 @@ describe.each([
       target: { value: 'Renamed' },
     });
     fireEvent.click(screen.getByText(add));
-    return { slide, before };
+    return { slide, before, saveRequests };
   }
 
   it('applies once and preserves the edited block through two saves', () => {
@@ -171,7 +207,7 @@ describe.each([
     fireEvent.click(apply);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(slide.revisions).toBe(1);
-    const saved = conversion.convertMdastToMarkdown(slide.block);
+    const saved = saveBlock(slide.block);
     const reopened = openBlock(saved);
     expect(reopened.name).toBe(name);
     expect(reopened.attributes?.['style']).toBe('color: red');
@@ -181,7 +217,14 @@ describe.each([
       attributes: { title: 'Renamed' },
     });
     expect(saved).toContain(body);
-    expect(conversion.convertMdastToMarkdown(reopened)).toBe(saved);
+    expect(saveBlock(reopened)).toBe(saved);
+  });
+
+  it('asks a surrounding container to save after the block is replaced', () => {
+    const { saveRequests } = editBlock('Original body');
+    expect(saveRequests).toEqual([]);
+    fireEvent.click(screen.getByText('Apply'));
+    expect(saveRequests).toEqual([['nested editor updated', 1]]);
   });
 
   it('keeps the draft and slide intact on conversion failure and allows retry', () => {

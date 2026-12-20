@@ -1,5 +1,10 @@
-import { $createDirectiveNode, DirectiveEditorProps } from '@mdxeditor/editor';
+import {
+  $createDirectiveNode,
+  DirectiveEditorProps,
+  NESTED_EDITOR_UPDATED_COMMAND,
+} from '@mdxeditor/editor';
 import type { ContainerDirective } from 'mdast-util-directive';
+import { gfmFootnoteToMarkdown } from 'mdast-util-gfm-footnote';
 import { ReactElement, useState } from 'react';
 import ModalDialog from '../../../../modals/ModalDialog';
 import { convertMdastToMarkdown } from '../../util/conversion';
@@ -49,7 +54,7 @@ export function BlockEditDialog({
     };
     try {
       // Check that the draft can be saved before changing the slide.
-      convertMdastToMarkdown(block);
+      convertMdastToMarkdown(block, [gfmFootnoteToMarkdown()]);
       // A fresh node reloads the nested editor without reparsing the block in isolation.
       parentEditor.update(
         () => {
@@ -57,6 +62,8 @@ export function BlockEditDialog({
         },
         { discrete: true },
       );
+      // A block inside a layout box or grid reaches the slide only after this command.
+      parentEditor.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
       onClose();
     } catch (cause) {
       setError(
