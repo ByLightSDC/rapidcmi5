@@ -36,15 +36,8 @@ import AutoModeIcon from '@mui/icons-material/AutoMode';
 import ReplayIcon from '@mui/icons-material/Replay';
 import TerminalIcon from '@mui/icons-material/Terminal';
 
-import {
-  confirmDeleteButtonText,
-  debugRangeId,
-  debugScenarioId,
-  deletePrompt,
-  deleteTitle,
-} from './constants';
+import { debugRangeId, debugScenarioId } from './constants';
 import RangeResources from './list-views/RangeResources';
-import ScenarioModals from './ScenarioModals';
 import TimeClock from './TimeClock';
 import { numRetries } from '../../hooks/useCMI5Session';
 import { classChangeModalId } from '../CourseModals';
@@ -105,7 +98,7 @@ function ScenarioConsoles({
   const accessIssue = useSelector(scenarioAccessIssueSel);
   const [currentTab, setCurrentTab] = useState(0);
 
-  const { rangeId, scenarioId } = useContext(ScenarioUpdatesContext);
+  const { scenarioId } = useContext(ScenarioUpdatesContext);
 
   //REF debug scnearioId
   // const rangeId = debugRangeId;
@@ -336,7 +329,7 @@ function ScenarioStatus({
 }) {
   const [isClockShowing, setIsClockShowing] = useState(false);
 
-  const { getUpdates, rangeId, scenarioStatusChangeCounter } = useContext(
+  const { getUpdates, scenarioStatusChangeCounter } = useContext(
     ScenarioUpdatesContext,
   );
 
@@ -468,13 +461,6 @@ function ScenarioStatus({
               />
             </Tabs>
           </Box>
-
-          <ScenarioModals
-            rangeIdSel={rangeId}
-            confirmStopButtonText={confirmDeleteButtonText}
-            stopScenarioMessage={deleteTitle}
-            stopScenarioTitle={deletePrompt}
-          />
         </Stack>
       );
     }
