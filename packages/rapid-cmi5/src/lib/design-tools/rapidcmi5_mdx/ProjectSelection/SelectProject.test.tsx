@@ -111,9 +111,8 @@ describe('launching the sandbox', () => {
 
     await launch();
 
-    expect(
-      await gitFs.fileExists('/inBrowser/sandbox/sandbox/RC5.yaml'),
-    ).toBe(true);
+    const sandbox = { repoName: 'sandbox', fileSystemType: fsType.inBrowser };
+    expect(await gitFs.fileExists(sandbox, 'sandbox/RC5.yaml')).toBe(true);
     expect(await gitFs.dirExists('/localFileSystem/sandbox')).toBe(false);
   });
 });
