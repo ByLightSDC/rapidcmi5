@@ -215,7 +215,9 @@ jobs:
   e2e-smoke:
     name: Editor smoke test
     if: github.event_name == 'pull_request' && startsWith(github.base_ref, 'release/')
-    runs-on: ubuntu-latest
+    # The installed Playwright version has no Chromium build for Ubuntu 26.04, which
+    # is what ubuntu-latest now means.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -232,13 +234,14 @@ jobs:
           python-version: '3.11'
 
       # The installed packages are kept between runs, so they are only installed
-      # again when the lock file changes.
+      # again when the lock file changes. The key names the Ubuntu version, because
+      # native modules compiled by the other jobs on a newer image may not load here.
       - name: Restore installed packages
         id: node-modules
         uses: actions/cache@v6
         with:
           path: node_modules
-          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
+          key: node-modules-ubuntu-24.04-node22-${{ hashFiles('package-lock.json') }}
 
       - name: Install dependencies
         if: steps.node-modules.outputs.cache-hit != 'true'
