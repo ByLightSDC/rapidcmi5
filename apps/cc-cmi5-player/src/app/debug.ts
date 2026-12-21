@@ -1,9 +1,5 @@
 import { config } from '@rapid-cmi5/ui';
 
-const currentMinLogLevel = config.CLIENT_LOG ? 0 : -1;
-export const debugColorSuccess = 'background:lightgreen';
-export const debugColor2 = 'background:lightblue';
-export const debugColor3 = 'background:lightgrey';
 export const debugColorWarning = 'background:lightyellow';
 export const debugColorError = 'background:lightred';
 
@@ -272,53 +268,11 @@ export const logger = {
   },
 };
 
-// Configuration helpers
-export const setLoggingConfig = (newConfig: Partial<LoggingConfig>) => {
-  const updatedConfig = { ...loggingConfig, ...newConfig };
-  localStorage.setItem(
-    'cmi5-player-logging-config',
-    JSON.stringify(updatedConfig),
-  );
-  logger.info('Logging configuration updated', updatedConfig);
-  // Note: Page refresh required for changes to take effect
-};
-
-export const getLoggingConfigForConsole = () => loggingConfig;
-
-export const enableAllLogging = () => {
-  setLoggingConfig({
-    enabled: true,
-    level: LogLevel.DEBUG,
-    components: {
-      auth: true,
-      auManager: true,
-      cmi5: true,
-      redux: true,
-      navigation: true,
-      hooks: true,
-      api: true,
-      performance: true,
-      lms: true,
-      media: true,
-      all: true,
-    },
-  });
-};
-
-export const disableAllLogging = () => {
-  setLoggingConfig({ enabled: false });
-};
-
 // Backward compatibility - keep existing function names
 export const debugLogError = (message: string, data?: any) =>
   logger.error(message, data);
-export const debugLogSuccess = (message: string, data?: any) =>
-  logger.info(message, data);
-export const debugLogWarning = (message: string, data?: any) =>
-  logger.warn(message, data);
 export const debugLog = (message: string, data?: any) =>
   logger.info(message, data);
-export const debugLogObj = (data: any) => logger.debug('Object dump', data);
 
 // Initialize logging
 if (loggingConfig.enabled) {

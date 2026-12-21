@@ -470,18 +470,6 @@ export function getSlideChangedStatus(
   };
 }
 
-export function getActivityMetadata(
-  courseAUProgress: CourseAUProgress,
-  activityId: string,
-): SlideActivityMetadata | null {
-  for (const activities of Object.values(
-    courseAUProgress.slideActivitiesMeta,
-  )) {
-    if (activities[activityId]) return activities[activityId];
-  }
-  return null;
-}
-
 function getCourseProgressStateId(activityId: string): string {
   return activityId + COURSE_PROGRESS_STATE;
 }

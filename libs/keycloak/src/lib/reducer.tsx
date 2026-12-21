@@ -93,7 +93,6 @@ export const {
   setAuthToken,
   setIsAuthenticated,
   setIsLoggingOut,
-  setIsSSOEnabled,
 } = keycloakUiSlice.actions;
 
 //Selectors
@@ -111,8 +110,6 @@ export const auth = (state: {
 
 export const isAuthenticated = (state: State) =>
   state.keycloakUi.isAuthenticated;
-
-export const isLoggingOut = (state: State) => state.keycloakUi.isLoggingOut;
 
 export const isSSOEnabled = (state: State) => state.keycloakUi.isSSOEnabled;
 
