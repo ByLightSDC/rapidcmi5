@@ -18,6 +18,7 @@ import {
 } from '../design-tools/course-builder/GitViewer/utils/fileSystem';
 import { getFsInstance } from '../design-tools/course-builder/GitViewer/utils/gitFsInstance';
 import { join } from 'path-browserify';
+import { debugLogError } from '@rapid-cmi5/ui';
 import { currentRepoAccessObjectSel } from '../redux/repoManagerReducer';
 import { currentAuPath, currentSlideNum } from '../redux/courseBuilderReducer';
 import { GitContext } from '../design-tools/course-builder/GitViewer/session/GitContext';
@@ -162,7 +163,18 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
         );
         const relativePath = join(auPath, dir, name);
         await gitFs.createFile(repo, relativePath, data);
-        await handleStageFile(relativePath);
+        try {
+          await handleStageFile(relativePath);
+        } catch (error) {
+          // The author is told that the upload failed and can repeat it, so
+          // this copy must not stay behind and be committed. Staging a file
+          // that is gone takes it out of the index and out of the list.
+          await gitFs.deleteFile(repo, relativePath);
+          await handleStageFile(relativePath).catch((cleanupError) =>
+            debugLogError(`Could not unstage ${relativePath}: ${cleanupError}`),
+          );
+          throw error;
+        }
         return `./${dir}/${name}`;
       });
       pendingUpload.current = upload.then(

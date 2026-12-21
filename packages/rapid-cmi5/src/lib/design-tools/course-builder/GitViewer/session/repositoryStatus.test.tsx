@@ -4,6 +4,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { commonAppReducer } from '@rapid-cmi5/ui';
 import { createFsFromVolume, Volume } from 'memfs';
 import * as isomorphicGit from 'isomorphic-git';
+import { dirname } from 'path-browserify';
 import { Provider } from 'react-redux';
 
 import {
@@ -759,6 +760,70 @@ describe('uploading media into a lesson', () => {
       run(() => assets.uploadAsset('image', 'photo.png', media)),
     ).rejects.toThrow();
   });
+
+  it.each([
+    ['reading the status fails', 'status' as const, 1],
+    ['writing the index fails', 'index' as const, 2],
+    ['the clean-up cannot write the index either', 'index' as const, Infinity],
+  ])(
+    'keeps one copy when %s and the upload is repeated',
+    async (_what, failing, times) => {
+      const index = `${disk}.rapid-git/index`;
+      const { writeFile, lstat } = fs.fs.promises;
+      let failures = times;
+      let isStaged = false;
+      // The Git library repeats a failed write once, so one error is not enough.
+      const write = jest
+        .spyOn(fs.fs.promises, 'writeFile')
+        .mockImplementation(async (...args: unknown[]) => {
+          if (args[0] === index && failing === 'index' && failures-- > 0) {
+            throw new Error('Disk full');
+          }
+          await Reflect.apply(writeFile, fs.fs.promises, args);
+          if (args[0] === index) isStaged = true;
+        });
+      const stat = jest
+        .spyOn(fs.fs.promises, 'lstat')
+        .mockImplementation(async (...args: unknown[]) => {
+          if (
+            args[0] === disk + image &&
+            failing === 'status' &&
+            isStaged &&
+            failures-- > 0
+          ) {
+            throw new Error('Disk full');
+          }
+          return Reflect.apply(lstat, fs.fs.promises, args);
+        });
+
+      await expect(
+        run(() => assets.uploadAsset('image', 'photo.png', media)),
+      ).rejects.toThrow('Disk full');
+      // A rejected act leaves the last state update unrendered.
+      await run(() => undefined);
+      expect(volume.existsSync(disk + image)).toBe(false);
+      expect(git.modifiedFiles).toEqual([]);
+
+      write.mockRestore();
+      stat.mockRestore();
+      await run(() => assets.uploadAsset('image', 'photo.png', media));
+
+      const inImages = (paths: string[]) =>
+        paths.filter((path) => path.includes('/Assets/Images/'));
+      const options = {
+        fs: fs.getFs(),
+        dir: disk,
+        gitdir: `${disk}.rapid-git`,
+      };
+      expect(volume.readdirSync(dirname(disk + image))).toEqual(['photo.png']);
+      expect(inImages(await isomorphicGit.listFiles(options))).toEqual([image]);
+      expect(git.modifiedFiles).toEqual([{ name: image, status: 'added' }]);
+      await commitAll();
+      expect(
+        inImages(await isomorphicGit.listFiles({ ...options, ref: 'HEAD' })),
+      ).toEqual([image]);
+    },
+  );
 });
 
 it('opens a project with a readable git status without a warning', async () => {
