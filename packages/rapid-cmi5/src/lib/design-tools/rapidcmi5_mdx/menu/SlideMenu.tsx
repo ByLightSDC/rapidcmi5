@@ -43,13 +43,13 @@ export const SlideMenu = () => {
 
   const currentAuDir = useSelector(currentAuPath);
   const { currentRepo, handleGetUniqueFilePath } = useContext(GitContext);
-  const { saveSlide, lessonSlides } = useContext(RC5Context);
+  const { getMarkdownData, saveSlide, lessonSlides } = useContext(RC5Context);
   const repoAccessObject = useSelector(currentRepoAccessObjectSel);
   const displayToaster = useToaster();
 
   const onAddSlide = async () => {
     if (!currentRepo) return;
-    saveSlide(); //save before navigating away from this slide
+    if (!saveSlide()) return;
     // Insert at the next value
     const insertionPoint = currentSlideIndex + 1;
     // Go from index value to actual slide numbering starting at 1
@@ -92,11 +92,15 @@ export const SlideMenu = () => {
 
   const onDeleteSlide = (slideIndex?: number) => {
     const slideToDelete = slideIndex ?? currentSlideIndex;
-    saveSlide();
+    // Deleting the open slide needs no valid text, so only another slide has
+    // the open one stored first.
+    const isOpenSlide = slideToDelete === currentSlideIndex;
+    if (!isOpenSlide && !saveSlide()) return;
     dispatch(
       deleteSlide({
         lessonIndex: currentAuIndex,
         slideIndex: slideToDelete,
+        currentSlideMarkdown: isOpenSlide ? getMarkdownData() : undefined,
       }),
     );
   };
@@ -105,7 +109,7 @@ export const SlideMenu = () => {
    * setCurrentSlideIndex
    */
   const onNextSlide = () => {
-    saveSlide(); //save before navigating away from this slide
+    if (!saveSlide()) return;
     dispatch(navigateSlide(currentSlideIndex + 1));
   };
 
@@ -114,7 +118,7 @@ export const SlideMenu = () => {
    * @param slideNum
    */
   const onPrevSlide = () => {
-    saveSlide(); //save before navigating away from this slide
+    if (!saveSlide()) return;
     dispatch(navigateSlide(currentSlideIndex - 1));
   };
 
