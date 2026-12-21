@@ -48,7 +48,7 @@ type FakeDirectory = ReturnType<typeof fakeDirectory>;
 
 describe('GitFS browser start', () => {
   const originalGetDirectory = navigator.storage.getDirectory;
-  const indexedDbMount = { name: 'indexedDb' };
+  const indexedDbMount = { name: 'indexedDb', attributes: new Map() };
   const webAccessMount = { name: 'webAccess' };
   let root: FakeDirectory;
 
@@ -117,6 +117,14 @@ describe('GitFS browser start', () => {
       '/inBrowser': indexedDbMount,
       '/gitfs': webAccessMount,
     });
+  });
+
+  it('does not record access times, so projects can be read when the storage is full', async () => {
+    indexedDbMount.attributes.clear();
+
+    await start();
+
+    expect(indexedDbMount.attributes.has('no_atime')).toBe(true);
   });
 
   it('clears the build cache that an earlier session left behind', async () => {

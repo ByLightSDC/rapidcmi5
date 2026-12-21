@@ -54,6 +54,7 @@ import {
   AnimDirectiveDescriptor,
   InlineAnimDirectiveDescriptor,
   animationDirectivePlugin,
+  keepBlockPlugin,
   rc5TablePlugin,
   TabsDirectiveDescriptor,
   TabContentDirectiveDescriptor,
@@ -118,11 +119,18 @@ import { draggableBlockPlugin } from '../plugins/draggable-block';
 import { gutterClickPlugin } from '../plugins/gutter-click/GutterClickPlugin';
 import { ScenarioContent } from '@rapid-cmi5/cmi5-build-common';
 
+/** The height that is left below the app header and the editor toolbar. */
+const useEditorHeight = () => {
+  const isAppHeaderShowing = useSelector(appHeaderVisible);
+  return `calc(100vh - ${(isAppHeaderShowing ? 40 : 0) + 87}px)`;
+};
+
 /**
- * Rapid CMI5 Visual Editor
- * @returns
+ * The editor of the open slide. It only exists while a course is open, because
+ * its effects register the text editor and expect it to be there. Without that
+ * registration a save does not see the text of the slide.
  */
-function RC5VisualEditor() {
+function SlideEditor() {
   const ref = React.useRef<MDXEditorMethods>(null);
   const dispatch = useDispatch();
   const { addEditor, removeEditor } = useContext(RC5Context);
@@ -134,7 +142,7 @@ function RC5VisualEditor() {
   const [mdxTheme, setMdxTheme] = useState(
     `${themeMode}-theme ${themeMode}-editor nested-editable-${themeMode}`,
   );
-  const isAppHeaderShowing = useSelector(appHeaderVisible);
+  const editorHeight = useEditorHeight();
   const content = useSelector(displayData); //CAREFUL here, retrieving from context causes inf rendering loop
   const currentAuPathSel = useSelector(currentAuPath);
   const currentRepoAccessObject = useSelector(currentRepoAccessObjectSel);
@@ -144,7 +152,6 @@ function RC5VisualEditor() {
 
   const editorContainerRef = React.useRef<HTMLDivElement>(null);
   const isEditing = true;
-  const pixelTop = (isAppHeaderShowing ? 40 : 0) + (isEditing ? 87 : 0);
 
   const currentCourseTheme = useMemo(() => {
     return courseData?.courseTheme;
@@ -153,7 +160,6 @@ function RC5VisualEditor() {
   const themeClass = useRef(
     `lesson-theme-${Math.random().toString(36).slice(2, 9)}`,
   ).current;
-  //pixelTop = 0;
   //WARNING NOT SURE WHY THIS WORKS-------------------------------------------------------
 
   const {
@@ -400,6 +406,7 @@ function RC5VisualEditor() {
         footnoteReferenceEditorDescriptors: [FootnoteReferenceDescriptor],
       }),
       animationDirectivePlugin(),
+      keepBlockPlugin(),
       imagePlugin({
         imageUploadHandler: imageUploadHandler,
         imagePreviewHandler: imagePreviewHandler,
@@ -750,58 +757,68 @@ function RC5VisualEditor() {
   };
   return (
     // Visual editor will be able to access Images and Assets from the file system
-    thePlugins && thePlugins.length > 0 && currentCourse ? (
-      <Box
-        className={themeClass}
-        sx={{ height: `calc(100vh - ${pixelTop}px)` }}
-        ref={editorContainerRef}
-      >
-        {currentCourseTheme && <style>{lessonStyleCss}</style>}
+    <Box
+      className={themeClass}
+      sx={{ height: editorHeight }}
+      ref={editorContainerRef}
+    >
+      {currentCourseTheme && <style>{lessonStyleCss}</style>}
 
-        <ErrorBoundary
-          onCrash={() => {
-            hasCrashedRef.current = true;
-          }}
-        >
-          <CoursePresentationProvider
-            themeMode={themeMode}
-            courseTheme={currentCourseTheme}
-            baseLightTheme={lightTheme}
-            baseDarkTheme={darkTheme}
-          >
-            <MDXEditor
-              className={mdxTheme}
-              onChange={onChange}
-              ref={ref}
-              markdown={''}
-              plugins={thePlugins}
-              readOnly={!isEditing}
-              onError={onErrorHelper}
-            />
-          </CoursePresentationProvider>
-        </ErrorBoundary>
-      </Box>
-    ) : (
-      <Box
-        sx={{
-          height: `calc(100vh - ${pixelTop}px)`,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
+      <ErrorBoundary
+        onCrash={() => {
+          hasCrashedRef.current = true;
         }}
       >
-        <Typography
-          variant="h6"
-          sx={{
-            color: 'text.secondary',
-            fontWeight: 400,
-            letterSpacing: '0.02em',
-          }}
+        <CoursePresentationProvider
+          themeMode={themeMode}
+          courseTheme={currentCourseTheme}
+          baseLightTheme={lightTheme}
+          baseDarkTheme={darkTheme}
         >
-          Please create or open a course to begin editing
-        </Typography>
-      </Box>
-    )
+          <MDXEditor
+            className={mdxTheme}
+            onChange={onChange}
+            ref={ref}
+            markdown={''}
+            plugins={thePlugins}
+            readOnly={!isEditing}
+            onError={onErrorHelper}
+          />
+        </CoursePresentationProvider>
+      </ErrorBoundary>
+    </Box>
+  );
+}
+
+/**
+ * Rapid CMI5 Visual Editor
+ * @returns
+ */
+function RC5VisualEditor() {
+  const { currentCourse } = useContext(GitContext);
+  const editorHeight = useEditorHeight();
+
+  if (currentCourse) return <SlideEditor />;
+  return (
+    <Box
+      sx={{
+        height: editorHeight,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Typography
+        variant="h6"
+        sx={{
+          color: 'text.secondary',
+          fontWeight: 400,
+          letterSpacing: '0.02em',
+        }}
+      >
+        Please create or open a course to begin editing
+      </Typography>
+    </Box>
   );
 }
 

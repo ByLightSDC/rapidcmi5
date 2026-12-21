@@ -20,6 +20,8 @@ export const repoNameInUseMessage =
   'The directory name chosen is already in use.';
 export const otherCourseOpenMessage =
   'The editor does not hold the course that is selected in this project. Open the course again before you save.';
+export const noCourseToSaveMessage =
+  'No course is open, so nothing was saved. Create or open a course first.';
 export const unfinishedSaveMessage =
   'The last save stopped part way, so the files on disk do not match the course yet. Save the course first.';
 export const courseNotReadMessage =

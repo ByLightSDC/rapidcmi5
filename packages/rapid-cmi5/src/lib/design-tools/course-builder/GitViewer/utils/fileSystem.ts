@@ -133,13 +133,14 @@ export class GitFS {
     this.isMountStarted = true;
 
     try {
+      const projects = await IndexedDB.create({ storeName: 'rc5DB' });
+      // Recording when a file was last read is a write, which the browser refuses
+      // when its storage is full. The projects could then not even be opened.
+      projects.attributes.set('no_atime', undefined);
+
       // The author's projects come first and alone, so that no problem with the
       // build cache can keep them from being mounted.
-      await configure({
-        mounts: {
-          '/inBrowser': await IndexedDB.create({ storeName: 'rc5DB' }),
-        },
-      });
+      await configure({ mounts: { '/inBrowser': projects } });
 
       try {
         await this.fs.promises.mkdir('/inBrowser', { recursive: true });

@@ -161,7 +161,6 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
           },
         );
         if (request !== credentialRequest.current) return;
-        debugLog('Console request', response);
         const credentials = Array.isArray(response.data)
           ? response.data.filter(
               (entry) => typeof entry?.password === 'string' && entry.password,
@@ -237,13 +236,6 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
   const initializeSessionCmi5 = async () => {
     setIsInitSessionCmi5Complete(false);
     const launchParams = cmi5Instance.getLaunchParameters();
-    console.log('🚀 CMI5 Player Launch Parameters:', {
-      fetch: launchParams.fetch,
-      registration: launchParams.registration,
-      activityId: launchParams.activityId,
-      actor: launchParams.actor,
-      endpoint: launchParams.endpoint,
-    });
 
     if (cmi5Instance.getLaunchParameters().fetch === 'test') {
       debugLog('Cmi5 is in test mode');
@@ -274,7 +266,6 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
       });
 
       debugLog('Existing session id', sessionStorageId);
-      debugLog('Existing session string', cmi5InitSessionString);
 
       if (cmi5InitSessionString !== null) {
         const cmi5InitSessionObj = JSON.parse(
@@ -314,10 +305,6 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
     }
 
     // Try to initialize the CMI5 session with the session storage data, it might not be valid
-    let initializeData:
-      | Awaited<ReturnType<typeof cmi5Instance.initialize>>
-      | undefined = undefined;
-
     console.log('🎯 Attempting CMI5 initialization:', {
       hasExistingSession: !!cmi5InitSession,
       currentActivityId: launchParams.activityId,
@@ -329,11 +316,7 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
         console.log(
           '🔄 Calling cmi5Instance.initialize with existing session data...',
         );
-        initializeData = await cmi5Instance.initialize(cmi5InitSession);
-        console.log(
-          '✅ CMI5 initialization with existing session succeeded:',
-          initializeData,
-        );
+        await cmi5Instance.initialize(cmi5InitSession);
       } else {
         debugLog(
           'Cmi5 Data is not available, assuming testing, no progress will be saved',
@@ -349,11 +332,7 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
           console.log(
             '🔄 Fallback: Calling cmi5Instance.initialize() without session data...',
           );
-          initializeData = await cmi5Instance.initialize();
-          console.log(
-            '✅ CMI5 fallback initialization succeeded:',
-            initializeData,
-          );
+          await cmi5Instance.initialize();
         } else {
           debugLog(
             'Cmi5 Data is not available, assuming testing, no progress will be saved',
@@ -370,7 +349,6 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
       }
     }
 
-    debugLog('Successful CMI5 Session initialization', initializeData);
     setCMI5ErrorMessage('');
 
     // CRITICAL LOGGING: Track xAPI instance status
@@ -396,12 +374,6 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
       activityId: cmi5Instance.getLaunchParameters().activityId, // Store the activity ID for comparison
       fetchUrl: launchParams.fetch,
     };
-    console.log('💾 Storing CMI5 session data:', {
-      sessionStorageId,
-      authToken: authToken ? `${authToken.substring(0, 20)}...` : 'null',
-      initializedDate: initializedDate.toISOString(),
-      activityId: sessionData.activityId,
-    });
     try {
       sessionStorage.setItem(sessionStorageId, JSON.stringify(sessionData));
     } catch {

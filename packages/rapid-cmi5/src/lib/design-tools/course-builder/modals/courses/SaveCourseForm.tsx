@@ -307,7 +307,8 @@ export function SaveCourseForm({
           <Grid size={12}>
             <Alert severity="warning">
               The last save stopped part way, so the files on disk do not match
-              the course yet. Discard is not available until a save succeeds.
+              the course yet. Do not reload the page until a save succeeds.
+              Discard is not available until then.
             </Alert>
           </Grid>
         )}

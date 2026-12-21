@@ -44,12 +44,14 @@ jest.mock(
     }),
   }),
 );
-jest.mock(
-  '../design-tools/course-builder/GitViewer/session/useGitOperations',
-  () => ({
-    useGitOperations: () => ({ stageFile: mockStageFile }),
-  }),
-);
+jest.mock('../design-tools/course-builder/GitViewer/session/GitContext', () => {
+  const { createContext } = jest.requireActual<typeof import('react')>('react');
+  return {
+    GitContext: createContext({
+      handleStageFile: (path: string) => mockStageFile(path),
+    }),
+  };
+});
 
 describe('findAvailableAssetName', () => {
   it.each<[string, string[], string]>([
