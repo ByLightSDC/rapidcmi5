@@ -11,8 +11,9 @@ const dirtyDelay = 1000;
 /**
  * Marks the course as unsaved one second after the last edit of a slide.
  * Leaving the editor marks it at once, so that a late edit is not forgotten.
- * @returns schedule, to call on every edit, and flush, which marks a waiting
- * edit now. A save has to flush first, or the mark would follow the save.
+ * @returns schedule, to call on every edit, flush, which marks a waiting edit
+ * now, and cancel, which forgets it together with a slide that is deleted. A
+ * save has to flush first, or the mark would follow the save.
  */
 export function useDebouncedDirtyFlag() {
   const store = useStore<RootState>();
@@ -21,15 +22,19 @@ export function useDebouncedDirtyFlag() {
     courseSource: CourseBuilderState['courseSource'];
   }>();
 
+  const cancel = useCallback(() => {
+    clearTimeout(pending.current?.timer);
+    pending.current = undefined;
+  }, []);
+
   const flush = useCallback(() => {
     if (!pending.current) return;
-    const { timer, courseSource } = pending.current;
-    clearTimeout(timer);
-    pending.current = undefined;
+    const { courseSource } = pending.current;
+    cancel();
     // The edit is gone when its course was reloaded or another one was opened.
     if (store.getState().courseBuilder.courseSource !== courseSource) return;
     store.dispatch(updateDirtyDisplay({ reason: 'slide edited' }));
-  }, [store]);
+  }, [cancel, store]);
 
   const schedule = useCallback(() => {
     clearTimeout(pending.current?.timer);
@@ -41,5 +46,5 @@ export function useDebouncedDirtyFlag() {
 
   useEffect(() => flush, [flush]);
 
-  return { schedule, flush };
+  return { schedule, flush, cancel };
 }

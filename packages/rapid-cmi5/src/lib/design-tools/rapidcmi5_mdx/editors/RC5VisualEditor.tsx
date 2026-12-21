@@ -156,8 +156,11 @@ function RC5VisualEditor() {
   //pixelTop = 0;
   //WARNING NOT SURE WHY THIS WORKS-------------------------------------------------------
 
-  const { schedule: scheduleDirtyFlag, flush: markPendingEdit } =
-    useDebouncedDirtyFlag();
+  const {
+    schedule: scheduleDirtyFlag,
+    flush: markPendingEdit,
+    cancel: cancelPendingEdit,
+  } = useDebouncedDirtyFlag();
   const hasCrashedRef = useRef(false);
   const storedTextRef = useRef(content);
   // The text of the last edit since the open slide was loaded or stored.
@@ -550,6 +553,7 @@ function RC5VisualEditor() {
     if (ref.current || hasCrashedRef.current) {
       addEditor({
         markPendingEdit,
+        cancelPendingEdit,
         takeLostEdit: () => {
           const editedText = editedTextRef.current;
           editedTextRef.current = null;
@@ -603,7 +607,13 @@ function RC5VisualEditor() {
     return () => {
       removeEditor();
     };
-  }, [addEditor, currentSlideIndex, markPendingEdit, removeEditor]);
+  }, [
+    addEditor,
+    cancelPendingEdit,
+    currentSlideIndex,
+    markPendingEdit,
+    removeEditor,
+  ]);
 
   /**
    * UE sets mdx theme when MUI theme changes

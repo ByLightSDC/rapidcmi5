@@ -127,7 +127,7 @@ const Editor = () => {
   const shown = useSelector(displayData);
   const slideIndex = useSelector(currentSlideNum);
   const { addEditor, editorRevision } = lessons;
-  const { schedule, flush } = useDebouncedDirtyFlag();
+  const { schedule, flush, cancel } = useDebouncedDirtyFlag();
   scheduleMark = schedule;
   const { currentCourse } = useContext(GitContext);
   // Like the real editor, it loads the stored text when that text changes,
@@ -148,6 +148,7 @@ const Editor = () => {
     };
     addEditor({
       markPendingEdit: flush,
+      cancelPendingEdit: cancel,
       get current() {
         return hasCrashed ? null : methods;
       },
@@ -157,7 +158,7 @@ const Editor = () => {
         return isLost;
       },
     });
-  }, [addEditor, flush]);
+  }, [addEditor, cancel, flush]);
   return null;
 };
 
@@ -569,6 +570,37 @@ describe('a slide that is left within a second of typing', () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 1100)));
     expect(editor().dirtyDisplay).toBe(0);
     expect(slides()[0].content).toBe('typed text');
+  });
+
+  it.each([
+    ['the last slide from the toolbar', 1, () => click('Delete Slide')],
+    ['the first slide from the toolbar', 0, () => click('Delete Slide')],
+    // The first match in the tree is the first slide.
+    ['the first slide from the tree', 0, () => clickTree('Delete Slide')],
+  ])('forgets the edit when it deletes %s', async (_name, index, remove) => {
+    act(() => {
+      store.dispatch(navigateSlide(index));
+    });
+    jest.useFakeTimers();
+    try {
+      typeJustNow('typed text');
+      await remove();
+      const deleted = editor();
+      expect(deleted).toMatchObject({
+        currentSlideIndex: 0,
+        dirtyDisplay: 1,
+        dirtyReason: 'delete slide',
+      });
+      act(() => {
+        jest.advanceTimersByTime(1100);
+      });
+
+      expect(editor()).toStrictEqual(deleted);
+      expect(slides()).toHaveLength(1);
+      expect(markdown).toBe(index ? 'text of alpha' : 'text of slide 2');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('still warns that the text is lost when the editor crashed', async () => {

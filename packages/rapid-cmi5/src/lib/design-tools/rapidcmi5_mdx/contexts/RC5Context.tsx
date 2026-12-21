@@ -51,6 +51,7 @@ import {
   updateDisplayText,
   addCourseOperation,
   removeCourseAu,
+  deleteSlide,
   updateDirtyDisplay,
   updateCourseData,
   updateCourseAuData,
@@ -69,6 +70,8 @@ interface tProviderProps {
 export interface SlideEditorRef extends RefObject<MDXEditorMethods> {
   /** Marks the course as unsaved now if an edit is still waiting for that. */
   markPendingEdit?: () => void;
+  /** Forgets an edit that is still waiting, because its slide is deleted. */
+  cancelPendingEdit?: () => void;
   /** Tells once that the editor crashed with changes that were not stored. */
   takeLostEdit?: () => boolean;
 }
@@ -90,6 +93,7 @@ interface IRC5Context {
   changeSlideName: (newName: string, element: ILessonNode) => void;
   changeCourseTheme: (theme: Rc5Theme) => void;
   deleteLesson: (lessonIndex: number) => void;
+  deleteSlide: (lessonIndex: number, slideIndex: number) => void;
   discardLessonChanges: () => Promise<void>;
   saveCourseFile: () => Promise<string[]>;
   saveSlide: () => boolean;
@@ -130,6 +134,9 @@ export const RC5Context = createContext<IRC5Context>({
     // The default context does nothing until a provider supplies this.
   },
   deleteLesson: (lessonIndex: number) => {
+    // The default context does nothing until a provider supplies this.
+  },
+  deleteSlide: (lessonIndex: number, slideIndex: number) => {
     // The default context does nothing until a provider supplies this.
   },
   discardLessonChanges: async () => {
@@ -307,6 +314,18 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       }),
     );
     dispatch(updateDirtyDisplay({ reason: 'delete lesson' }));
+  };
+
+  const onDeleteSlide = (lessonIndex: number, slideIndex: number) => {
+    // Deleting the open slide needs no valid text, so only another slide has
+    // the open one stored first.
+    const isOpenSlide =
+      lessonIndex === currentAuIndex && slideIndex === currentSlideIndex;
+    if (!isOpenSlide && !onSaveSlide()) return;
+    const currentSlideMarkdown = isOpenSlide ? getMarkdownData() : undefined;
+    // An edit of the deleted slide must not count as one of the next slide.
+    if (isOpenSlide) editorRef.current?.cancelPendingEdit?.();
+    dispatch(deleteSlide({ lessonIndex, slideIndex, currentSlideMarkdown }));
   };
 
   const onChangeCourseName = async (newName: string) => {
@@ -649,6 +668,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
         changeLessonName: onChangeLessonName,
         changeSlideName: onChangeSlideName,
         deleteLesson: onDeleteLesson,
+        deleteSlide: onDeleteSlide,
         discardLessonChanges: onDiscardLessonChanges,
         removeEditor: onRemoveEditor,
         saveCourseFile: onSaveCourseFile,
