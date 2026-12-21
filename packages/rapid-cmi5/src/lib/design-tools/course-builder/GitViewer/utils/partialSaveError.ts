@@ -28,3 +28,17 @@ export class CourseRenameError extends AuthorError {
     );
   }
 }
+
+/** A file or folder rename that failed on its way through a temporary name. */
+export class FileRenameError extends AuthorError {
+  constructor(
+    newName: string,
+    /** The old name in the first step, and the new name in the second. */
+    otherName: string,
+    readonly temporaryName: string,
+  ) {
+    super(
+      `Renaming to "${newName}" stopped halfway. Check "${otherName}" and "${temporaryName}" for the files.`,
+    );
+  }
+}

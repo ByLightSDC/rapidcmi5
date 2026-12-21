@@ -296,9 +296,13 @@ export const courseBuilderSlice = createSlice({
     },
     deleteSlide: (
       state,
-      action: PayloadAction<{ lessonIndex: number; slideIndex: number }>,
+      action: PayloadAction<{
+        lessonIndex: number;
+        slideIndex: number;
+        currentSlideMarkdown?: string;
+      }>,
     ) => {
-      const { lessonIndex, slideIndex } = action.payload;
+      const { lessonIndex, slideIndex, currentSlideMarkdown } = action.payload;
       const block = state.courseData.blocks[state.currentBlockIndex];
       const au = block.aus[lessonIndex];
       const slides = au.slides;
@@ -306,9 +310,12 @@ export const courseBuilderSlice = createSlice({
 
       deleteSlideOperation(slide.filepath, state);
 
+      // The editor can hold a scenario that was not stored in the slide yet.
+      const content = currentSlideMarkdown ?? slide.content;
+
       //remove scenario if slide with scenario is deleted
-      if (typeof slide.content === 'string') {
-        if (slide.content.includes(':::scenario')) {
+      if (typeof content === 'string') {
+        if (content.includes(':::scenario')) {
           // Clear global scenario state
           state.scenario = undefined;
 
@@ -316,7 +323,7 @@ export const courseBuilderSlice = createSlice({
           au.rangeosScenarioName = undefined;
           au.rangeosScenarioUUID = undefined;
         }
-        if (slide.content.includes(':::consoles')) {
+        if (content.includes(':::consoles')) {
           // Clear global scenario state
           state.teamScenario = undefined;
         }

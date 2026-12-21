@@ -54,6 +54,7 @@ import {
   sandBoxName,
 } from './constants';
 import { AuthorError } from '../utils/authorError';
+import { FileRenameError } from '../utils/partialSaveError';
 import { useCourseOperations } from './useCourseOperations';
 import { type PcteProject, usePublishActions } from './usePublishActions';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
@@ -975,21 +976,32 @@ export const GitContextProvider = (props: tProviderProps) => {
     isDir: boolean,
   ) => {
     const r = getRepoAccess(repoAccessObject);
-    const newPath = join(dirname(oldPath), newName);
+    const paths = [join(dirname(oldPath), newName), oldPath];
 
-    try {
-      await gitFs.renameFileOrFolder(r, oldPath, newName);
-    } finally {
-      // A rename that stopped halfway can leave files under both names.
+    // A rename that stopped halfway can leave files under each of the names.
+    const refresh = async () => {
       try {
         // Git has no status for a folder, only for the files in it.
         const resolve = isDir ? resolveDir : resolveFile;
-        await resolve(r, newPath);
-        await resolve(r, oldPath);
+        for (const path of paths) await resolve(r, path);
       } finally {
         await dispatch(recalculateFileTree(r));
       }
+    };
+
+    try {
+      await gitFs.renameFileOrFolder(r, oldPath, newName);
+    } catch (error) {
+      if (error instanceof FileRenameError) {
+        paths.push(join(dirname(oldPath), error.temporaryName));
+      }
+      // The rename error says where the files are, so it is the one to show.
+      await refresh().catch((refreshError) =>
+        debugLogError(`Could not refresh after the rename: ${refreshError}`),
+      );
+      throw error;
     }
+    await refresh();
   };
 
   const handleResolveMerge = async () => {

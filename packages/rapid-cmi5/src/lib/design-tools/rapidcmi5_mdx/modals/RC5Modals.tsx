@@ -15,10 +15,12 @@ import { RC5Context } from '../contexts/RC5Context';
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { Alert, Box, TextField, Typography } from '@mui/material';
 import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
+import { AuthorError } from '../../course-builder/GitViewer/utils/authorError';
 import { useRapidCmi5Opts } from '../../course-builder/GitViewer/session/RapidCmi5OptsContext';
 
 import { RootState } from '../../../redux/store';
 import { RepoState } from '../../../redux/repoManagerReducer';
+import { updateDirtyDisplay } from '../../../redux/courseBuilderReducer';
 import SaveCourseForm from '../../course-builder/modals/courses/SaveCourseForm';
 import { SuperSaveFormType } from '../../course-builder/CourseBuilderApiTypes';
 import SelectGitDialogs from '../../course-builder/modals/git/SelectGitDialogs';
@@ -26,7 +28,10 @@ import SelectGitDialogs from '../../course-builder/modals/git/SelectGitDialogs';
 export default function RC5Modals() {
   const modalObj = useSelector(modal);
   const dispatch = useDispatch();
-  const { deleteLesson, sendMessage } = useContext(RC5Context);
+  const { deleteLesson, discardLessonChanges, sendMessage } =
+    useContext(RC5Context);
+  const [isDiscarding, setIsDiscarding] = useState(false);
+  const canDiscardCourse = modalObj.meta?.canDiscardCourse === true;
   const {
     currentGitConfig,
     deletingCourse,
@@ -137,6 +142,42 @@ export default function RC5Modals() {
     // clear confirmation name in case of reopen
     setConfirmationName('');
     dispatch(setModal({ type: '', id: null, name: null }));
+  };
+
+  /**
+   * Handles the warning buttons. A slide that cannot be stored offers to
+   * reload the saved course, which drops the edits that block the author.
+   */
+  const handleWarningAction = async (whichButton: number) => {
+    if (!canDiscardCourse || whichButton !== 0) {
+      handleCloseModal();
+      return;
+    }
+
+    setIsDiscarding(true);
+    try {
+      await discardLessonChanges();
+      dispatch(updateDirtyDisplay({ counter: 0 }));
+      handleCloseModal();
+    } catch (error) {
+      console.error('Failed to discard course changes', error);
+      dispatch(
+        setModal({
+          type: warningModalId,
+          id: null,
+          name: null,
+          meta: {
+            title: 'Cannot Discard Changes',
+            message:
+              error instanceof AuthorError
+                ? error.message
+                : 'The saved course could not be loaded. Your changes are still open.',
+          },
+        }),
+      );
+    } finally {
+      setIsDiscarding(false);
+    }
   };
 
   const handleDeleteActions = async (
@@ -380,14 +421,19 @@ export default function RC5Modals() {
           {/* warning */}
           <ModalDialog
             testId={warningModalId}
-            buttons={['Ok']}
+            buttons={
+              canDiscardCourse
+                ? ['Discard all unsaved course changes', 'Ok']
+                : ['Ok']
+            }
+            disableButtons={isDiscarding}
             dialogProps={{
               open: modalObj.type === warningModalId,
             }}
             message={modalObj.meta?.message || ''}
             title={modalObj.meta?.title || 'Warning'}
-            handleAction={handleCloseModal}
-            maxWidth="xs"
+            handleAction={handleWarningAction}
+            maxWidth={canDiscardCourse ? 'sm' : 'xs'}
           />
         </>
       )}

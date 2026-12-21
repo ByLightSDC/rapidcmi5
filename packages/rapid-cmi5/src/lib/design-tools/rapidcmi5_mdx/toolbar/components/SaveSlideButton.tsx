@@ -35,7 +35,7 @@ export const SaveSlideButton = () => {
       title="Save Files"
       aria-label="save files"
       onClick={() => {
-        saveSlide();
+        if (!saveSlide()) return;
         promptSaveCourseFile(undefined, undefined, {
           notify: MessageType.remountLesson,
         });

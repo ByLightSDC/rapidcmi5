@@ -118,8 +118,13 @@ export const LessonDrawer = () => {
     [currentCourse?.basePath],
   );
 
+  const onCreateCourse = () => {
+    if (!saveSlide()) return;
+    promptCreateCourse();
+  };
+
   const onCreateLesson = () => {
-    saveSlide();
+    if (!saveSlide()) return;
     if (!currentCourse) {
       debugLogError('No course selected');
       return;
@@ -140,7 +145,7 @@ export const LessonDrawer = () => {
   };
 
   const publishCourse = () => {
-    saveSlide();
+    if (!saveSlide()) return;
     promptDownloadCourseCMI5Zip();
   };
   const onCourseContextAction = (
@@ -152,7 +157,7 @@ export const LessonDrawer = () => {
         setMenuAnchorPos([event.clientX - 60, event.clientY + 20]);
         break;
       case CourseActionEnum.Create:
-        promptCreateCourse();
+        onCreateCourse();
         break;
       case CourseActionEnum.Rename:
         setMenuAnchor(event.currentTarget);
@@ -176,7 +181,7 @@ export const LessonDrawer = () => {
   const updateCourseName = async (newName: string) => {
     try {
       // The rename writes the stored slide, so the typed text is stored first.
-      saveSlide();
+      if (!saveSlide()) return;
       await changeCourseName(newName);
     } catch (error) {
       console.error('Failed to rename course', error);
@@ -230,7 +235,7 @@ export const LessonDrawer = () => {
             availableCourses={availableCourses}
             disabled={!availableCourses || availableCourses?.length === 0}
             onSelect={(coursePath: string) => {
-              saveSlide();
+              if (!saveSlide()) return;
               promptChangeCourse(coursePath);
             }}
           />
@@ -245,7 +250,7 @@ export const LessonDrawer = () => {
                 id="create-course-button"
                 data-testid="create-course-button"
                 disabled={!currentRepo}
-                onClick={promptCreateCourse}
+                onClick={onCreateCourse}
                 size="small"
                 sx={(theme) => ({
                   backgroundColor: 'primary.main',
