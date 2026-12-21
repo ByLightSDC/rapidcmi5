@@ -4,7 +4,8 @@
  * and `route` says how it is stored:
  *   saved   the text is typed in the source view, shown as rich text, changed
  *           and saved, so the old serializer writes the file (the default)
- *   source  the text is saved from the source view, so it is stored as typed
+ *   source  the text is saved from the source view, so it is stored as typed,
+ *           or as `stored` gives where the release rewrites a part of it
  */
 const fence = (language, text) => `\`\`\`${language}\n${text}\n\`\`\``;
 
@@ -275,7 +276,10 @@ export const nested = [
   ),
   {
     route: 'source',
+    // Every release writes the keys of an animation in its own order when it
+    // saves, also from the source view, so the stored bytes are given too.
     text: `---\nanimations:\n${effect(1, { entranceEffect: 'fadeIn', trigger: 'onSlideOpen' })}\n---\n\n# Animation in a container\n\n:::::gridContainer{style="margin: 4px;"}\n::::grid\n:::anim{#anim_block_1}\nAnimated text in the left column.\n:::\n::::\n\n::::grid\nStill text in the right column.\n::::\n:::::\n`,
+    stored: `---\nanimations:\n  - id: anim_1\n    order: 1\n    targetNodeKey: "1"\n    directiveId: anim_block_1\n    entranceEffect: fadeIn\n    trigger: onSlideOpen\n    duration: 0.5\n    delay: 0\n    enabled: true\n---\n\n# Animation in a container\n\n:::::gridContainer{style="margin: 4px;"}\n::::grid\n:::anim{#anim_block_1}\nAnimated text in the left column.\n:::\n::::\n\n::::grid\nStill text in the right column.\n::::\n:::::\n`,
   },
   slide(
     'A long slide',

@@ -227,9 +227,14 @@ async function collect(host, target) {
       )) {
         problems.push(`${host} ${course.name}: form ${form} lacks ${part}`);
       }
-      // A slide saved from the source view must hold exactly what was typed.
+      // A slide saved from the source view must hold exactly what was typed,
+      // or the bytes that the slide says every release writes for it.
+      const expected =
+        course.lessons
+          .flatMap((entry) => entry.slides)
+          .find((entry) => entry.text === text)?.stored ?? text;
       if (route === 'source' && text !== undefined && !course.windowsLines) {
-        if (stored.replace(/\n+$/, '') !== text.replace(/\n+$/, '')) {
+        if (stored.replace(/\n+$/, '') !== expected.replace(/\n+$/, '')) {
           problems.push(
             `${host} ${course.name}: source slide ${slide} changed`,
           );
