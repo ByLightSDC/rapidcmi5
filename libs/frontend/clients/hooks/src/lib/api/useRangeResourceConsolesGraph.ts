@@ -9,8 +9,6 @@ import {
 } from './config';
 import { request, gql } from 'graphql-request';
 import { getErrorMessage } from './errorMessages';
-export const queryKeyRangeResourceConsolesGraph =
-  'range-resource-consoles-graph';
 
 export const graphqlConsoleFields = `
       name

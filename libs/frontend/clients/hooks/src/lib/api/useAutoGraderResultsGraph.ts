@@ -39,7 +39,6 @@ export type AutoGraderEventResult = {
 // } from './config';
 // import { request, gql } from 'graphql-request';
 // import { getErrorMessage } from './errorMessages';
-export const queryKeyAutoGraderResultsGraph = 'autograder-results-graph';
 
 export const graphqlAutoGraderResultsFields = `
        result {
