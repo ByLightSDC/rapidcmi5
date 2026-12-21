@@ -370,7 +370,73 @@ describe('renaming to another case only', () => {
       'notes',
     );
     expect(treePaths()).toContain('.notes.txt.renaming');
+    expect(git.modifiedFiles).toContainEqual({
+      name: '.notes.txt.renaming',
+      status: 'untracked',
+    });
   });
+
+  it.each([
+    {
+      what: 'a file cannot be removed',
+      path: 'notes.txt',
+      newName: 'Notes.txt',
+      isBranch: false,
+      method: 'rm' as const,
+      failing: 'notes.txt',
+      copy: '.notes.txt.renaming',
+    },
+    {
+      what: 'a folder is only partly removed',
+      path: 'media',
+      newName: 'Media',
+      isBranch: true,
+      method: 'rmdir' as const,
+      failing: 'media/images',
+      copy: '.media.renaming/images/logo.svg',
+    },
+    {
+      what: 'a folder in a folder is only partly copied',
+      path: 'media/images',
+      newName: 'Images',
+      isBranch: true,
+      method: 'writeFile' as const,
+      failing: 'media/.images.renaming/photo.svg',
+      copy: 'media/.images.renaming/logo.svg',
+    },
+  ])(
+    'says where the files are when $what in the first step',
+    async ({ path, newName, isBranch, method, failing, copy }) => {
+      await run(() => fs.createFile(repo, 'media/images/photo.svg', '<svg/>'));
+      await run(() => git.openLocalRepo());
+      const original: unknown = fs.fs.promises[method];
+      if (typeof original !== 'function') throw Error(`No ${method}`);
+      jest
+        .spyOn(fs.fs.promises, method)
+        .mockImplementation(async (...args: unknown[]) => {
+          if (args[0] === disk + failing) throw new Error('Disk busy');
+          return Reflect.apply(original, fs.fs.promises, args);
+        });
+      const node = treeNode(path, isBranch);
+
+      mockToast.mockClear();
+      await run(() => menu.onRename(newName, node));
+
+      expect(mockToast).toHaveBeenCalledTimes(1);
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+          message: `Renaming to "${newName}" stopped halfway. Check "${node.name}" and ".${node.name}.renaming" for the files.`,
+        }),
+      );
+      expect(volume.existsSync(disk + copy)).toBe(true);
+      expect(treePaths()).toContain(copy);
+      expect(git.modifiedFiles).toContainEqual({
+        name: copy,
+        status: 'untracked',
+      });
+    },
+  );
 
   describe('on a case-insensitive disk', () => {
     // Finds each part of a path the way a case-insensitive disk that keeps the
