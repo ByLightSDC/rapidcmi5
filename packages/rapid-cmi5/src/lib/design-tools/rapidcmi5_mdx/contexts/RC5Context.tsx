@@ -67,7 +67,7 @@ interface tProviderProps {
 
 /** The slide editor. Its methods are null while it has crashed. */
 export interface SlideEditorRef extends RefObject<MDXEditorMethods> {
-  /** Tells once that the last edit was not stored before the editor crashed. */
+  /** Tells once that the editor crashed with changes that were not stored. */
   takeLostEdit?: () => boolean;
 }
 
@@ -460,7 +460,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   /**
    * Stores the text of the open slide in redux before the author leaves it.
    * @returns Whether the slide can be left, which is false while its text
-   * cannot be stored. An edit lost in a crash stops the author only once,
+   * cannot be stored. Changes lost in a crash stop the author only once,
    * because there is nothing left to correct.
    */
   const onSaveSlide = () => {
@@ -473,9 +473,9 @@ export const RC5ContextProvider = (props: tProviderProps) => {
           id: null,
           name: null,
           meta: {
-            title: 'Last Edit Not Saved',
+            title: 'Changes Not Saved',
             message:
-              'The slide editor crashed, so your last edit to this slide was not saved. The slide keeps its text from before that edit. To go on, repeat the action.',
+              'The slide editor crashed. All changes made to this slide since you last saved or left it are lost. To go on, repeat the action.',
           },
         }),
       );

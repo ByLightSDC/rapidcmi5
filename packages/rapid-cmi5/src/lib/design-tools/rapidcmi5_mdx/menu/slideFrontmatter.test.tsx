@@ -494,7 +494,7 @@ describe('a slide whose file already has invalid frontmatter', () => {
 });
 
 describe('a slide whose editor has crashed', () => {
-  it('warns once that the last edit was not saved', async () => {
+  it('warns once that the changes since the last save are lost', async () => {
     type('typed text');
     hasCrashed = true;
     hasLostEdit = true;
@@ -503,7 +503,11 @@ describe('a slide whose editor has crashed', () => {
 
     expect(modal()).toMatchObject({
       type: warningModalId,
-      meta: { title: 'Last Edit Not Saved' },
+      meta: {
+        title: 'Changes Not Saved',
+        message:
+          'The slide editor crashed. All changes made to this slide since you last saved or left it are lost. To go on, repeat the action.',
+      },
     });
     expect(screen.queryByRole('button', { name: /discard/i })).toBeNull();
     expect(editor()).toStrictEqual(before);
