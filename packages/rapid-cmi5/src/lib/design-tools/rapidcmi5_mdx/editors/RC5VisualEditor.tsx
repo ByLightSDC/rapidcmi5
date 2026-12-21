@@ -48,6 +48,7 @@ import {
   CodeMirrorEditor,
   htmlPlugin,
   diffSourcePlugin,
+  frontmatterCheckPlugin,
   debugLog,
   FxDirectiveDescriptor,
   AnimDirectiveDescriptor,
@@ -340,6 +341,7 @@ function RC5VisualEditor() {
       //DEBUG
       //catchAllPlugin(),
       frontmatterPlugin(), // ✅ Parse and hide YAML frontmatter
+      frontmatterCheckPlugin(),
       mathPlugin({ mathEditorDescriptors: [MathDescriptor] }),
       codeBlockPlugin({
         defaultCodeBlockLanguage: 'js',
@@ -539,39 +541,48 @@ function RC5VisualEditor() {
   useEffect(() => {
     if (ref.current) {
       addEditor({
-        current: {
-          ...ref.current,
-          getMarkdown: () => {
-            const baseMarkdown = ref.current?.getMarkdown() || '';
-            const cachedAnims =
-              slideAnimationsRef.current.get(currentSlideIndex) || [];
+        // A render error unmounts the editor without a new effect here, so the
+        // editor is read on each use. Its missing text must not be saved.
+        get current() {
+          const methods = ref.current;
+          if (!methods) return null;
+          return {
+            ...methods,
+            getMarkdown: () => {
+              const baseMarkdown = methods.getMarkdown();
+              const cachedAnims =
+                slideAnimationsRef.current.get(currentSlideIndex) || [];
 
-            // IMPORTANT: If the user modified animations in source mode (or otherwise),
-            // the markdown frontmatter is the source of truth. Do NOT resurrect stale
-            // in-memory animations by injecting the cache over the markdown.
-            const parsedFromMarkdown =
-              parseAnimationsFromFrontmatter(baseMarkdown);
-            const animsToPersist = areAnimationsEqual(
-              cachedAnims,
-              parsedFromMarkdown,
-            )
-              ? cachedAnims
-              : parsedFromMarkdown;
+              // IMPORTANT: If the user modified animations in source mode (or otherwise),
+              // the markdown frontmatter is the source of truth. Do NOT resurrect stale
+              // in-memory animations by injecting the cache over the markdown.
+              const parsedFromMarkdown =
+                parseAnimationsFromFrontmatter(baseMarkdown);
+              const animsToPersist = areAnimationsEqual(
+                cachedAnims,
+                parsedFromMarkdown,
+              )
+                ? cachedAnims
+                : parsedFromMarkdown;
 
-            if (!areAnimationsEqual(cachedAnims, animsToPersist)) {
-              slideAnimationsRef.current.set(currentSlideIndex, animsToPersist);
-            }
+              if (!areAnimationsEqual(cachedAnims, animsToPersist)) {
+                slideAnimationsRef.current.set(
+                  currentSlideIndex,
+                  animsToPersist,
+                );
+              }
 
-            const markdownWithAnimations = injectAnimationsIntoFrontmatter(
-              baseMarkdown,
-              animsToPersist,
-            );
-            debugLog(
-              `Injecting animations into markdown for slide ${currentSlideIndex}:`,
-              animsToPersist,
-            );
-            return markdownWithAnimations;
-          },
+              const markdownWithAnimations = injectAnimationsIntoFrontmatter(
+                baseMarkdown,
+                animsToPersist,
+              );
+              debugLog(
+                `Injecting animations into markdown for slide ${currentSlideIndex}:`,
+                animsToPersist,
+              );
+              return markdownWithAnimations;
+            },
+          };
         },
       });
     }

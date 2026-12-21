@@ -8,9 +8,10 @@ import type * as ReactRedux from 'react-redux';
 
 type Bundle = typeof Editor &
   Pick<typeof Lexical, '$createTextNode' | '$getRoot'> &
-  Pick<typeof React, 'createElement' | 'createRef'> &
+  Pick<typeof React, 'Component' | 'createElement' | 'createRef'> &
   Pick<typeof ReactDom, 'createRoot'> &
   Pick<typeof ReactRedux, 'Provider'> & {
+    frontmatterCheckPlugin: typeof import('./frontmatter').frontmatterCheckPlugin;
     htmlPlugin: typeof Editor.linkPlugin;
     mathPlugin: typeof import('./math').mathPlugin;
     rc5TablePlugin: typeof Editor.linkPlugin;
@@ -27,9 +28,10 @@ function loadEditor(): Bundle {
       contents: `
         export * from '@mdxeditor/editor';
         export { $createTextNode, $getRoot } from 'lexical';
-        export { createElement, createRef } from 'react';
+        export { Component, createElement, createRef } from 'react';
         export { createRoot } from 'react-dom/client';
         export { Provider } from 'react-redux';
+        export { frontmatterCheckPlugin } from './frontmatter';
         export { htmlPlugin } from './html';
         export { mathPlugin } from './math';
         export { rc5TablePlugin } from './table';
@@ -513,5 +515,98 @@ describe('styled text in a table cell', () => {
     expect(result.first).toBe(expand(table(saved)));
     expect(result.second).toBe(expand(table(saved)));
     expect(result.textAfter).toBe(result.textBefore);
+  });
+});
+
+/** Opens the slide, and tells whether the editor crashed or refused it. */
+async function openFrontmatter(markdown: string, isChecked: boolean) {
+  const { createElement, createRef, createRoot } = editor;
+  const ref = createRef<Editor.MDXEditorMethods>();
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const errors: string[] = [];
+  /** Shows nothing after a render error, which it keeps from failing the test. */
+  class Boundary extends editor.Component<React.PropsWithChildren> {
+    override state = { isCrashed: false };
+    static getDerivedStateFromError = () => ({ isCrashed: true });
+    override render = () => (this.state.isCrashed ? null : this.props.children);
+  }
+  const slide = createElement(editor.MDXEditor, {
+    ref,
+    markdown: 'Before',
+    onError: ({ error }) => errors.push(error),
+    plugins: [
+      editor.frontmatterPlugin(),
+      ...(isChecked ? [editor.frontmatterCheckPlugin()] : []),
+    ],
+  });
+  root.render(createElement(Boundary, null, slide));
+  await waitFor(() => expect(container.textContent).toBe('Before'), slowRender);
+
+  ref.current?.setMarkdown(markdown);
+  await waitFor(() => {
+    const isOpen = container.textContent === 'Slide text';
+    expect(isOpen || !ref.current || errors.length > 0).toBe(true);
+  }, slowRender);
+  // The frontmatter is drawn after the text around it.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const result = {
+    isCrashed: !ref.current,
+    error: errors[0],
+    saved: ref.current?.getMarkdown(),
+  };
+  root.unmount();
+  return result;
+}
+
+describe('frontmatter that MDXEditor cannot show', () => {
+  // MDXEditor crashes on the slides that are listed as refused. The check has
+  // to agree with it on every slide, also after an update of MDXEditor.
+  it.each([
+    ['bad indentation', 'title: one: two', 'refused'],
+    ['an open list', 'a: [b', 'refused'],
+    ['a duplicate key', 'a: 1\na: 2', 'refused'],
+    ['a tab as indentation', 'a:\n\t- b', 'refused'],
+    ['an unknown alias', 'a: *b', 'refused'],
+    ['an unknown tag', 'a: !foo b', 'refused'],
+    ['bad binary data', 'a: !!binary "!"', 'refused'],
+    ['a bad merge key', '<<: a', 'refused'],
+    ['two documents', 'a: 1\n...\nb: 2', 'refused'],
+    ['a line of four dashes', 'a: b\n----\nc: [d', 'refused'],
+    ['only a comment', '# note', 'refused'],
+    ['only null', 'null', 'refused'],
+    ['only blank lines', '\n', 'refused'],
+    ['one blank line', '', 'opened'],
+    ['entries', 'a: 1\nb: [c, d]', 'opened'],
+    ['nested entries', 'a:\n  - b: 2020-01-01', 'opened'],
+    ['a comment and an entry', '# note\na: 1', 'opened'],
+    ['an empty value', 'a:', 'opened'],
+    ['a list', '- a\n- b', 'opened'],
+    ['only text', 'text', 'opened'],
+    ['only a number', '5', 'opened'],
+  ])('with %s', async (_name, frontmatter, expected) => {
+    jest.spyOn(console, 'error').mockImplementation();
+    const slide = `---\n${frontmatter}\n---\n\nSlide text`;
+
+    const plain = await openFrontmatter(slide, false);
+    expect(plain.isCrashed).toBe(expected === 'refused');
+
+    const checked = await openFrontmatter(slide, true);
+    expect(checked.isCrashed).toBe(false);
+    if (expected === 'refused') {
+      expect(checked.error).toContain('frontmatter of this slide');
+      expect(checked.saved).toBe(slide);
+    } else {
+      expect(checked.error).toBeUndefined();
+      expect(checked.saved).toContain('Slide text');
+    }
+  });
+
+  it('names the line in the slide', async () => {
+    const { error } = await openFrontmatter(
+      '---\na: 1\ntitle: one: two\n---\n\nSlide text',
+      true,
+    );
+    expect(error).toContain('bad indentation of a mapping entry (line 3)');
   });
 });
