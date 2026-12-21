@@ -1,0 +1,134 @@
+name: Security
+
+# These checks stop a pull request that brings in a known vulnerable package, a
+# new static analysis alert or a credential. They judge what the pull request
+# adds, so a problem that is already on the base branch does not block it.
+
+on:
+  push:
+    branches: [main, 'release/**']
+  # A pull request from a fork runs with a read-only token and without secrets.
+  # The pull_request_target event would lift that protection, so it is not used.
+  pull_request:
+    branches: [main, 'release/**']
+  # New CodeQL queries can find problems in code that did not change. GitHub runs
+  # a schedule only from the default branch.
+  schedule:
+    - cron: '23 5 * * 1'
+
+# A new push to a pull request replaces the run of the previous one. Every other
+# run has a group of its own, because each push has different commits to scan.
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+# Each job names the permissions it needs.
+permissions: {}
+
+jobs:
+  dependency-review:
+    name: Dependency review
+    # The review compares the two sides of a pull request.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      # The action reads the comparison from the GitHub API, so there is no checkout.
+      - name: Review added and upgraded packages
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          # By default only runtime packages can fail the review. Build tools run on
+          # developer machines and in the release job, so they count as well.
+          fail-on-scopes: runtime, development, unknown
+          license-check: false
+          # The scorecard rates the upstream projects and never fails the review.
+          show-openssf-scorecard: false
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Uploading the results to code scanning needs this permission.
+      security-events: write
+    strategy:
+      # An error in one language must not hide the results of the other.
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The extended suite adds queries that fit this code, such as a message
+      # handler that does not check the origin, a request to an address that the
+      # user controls and an action that is not pinned to a commit.
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+
+      # This step passes when it finds alerts. GitHub compares the uploaded results
+      # with the base branch and reports new alerts in a separate check.
+      - name: Analyze
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: '/language:${{ matrix.language }}'
+
+  secrets:
+    name: Secret scan
+    # A scheduled run has no new commits.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # needed to read every commit of the pull request or push
+          persist-credentials: false
+
+      # The checksum is the published one for this version. It is kept here, so a
+      # release file that is replaced later does not pass.
+      - name: Install gitleaks
+        env:
+          VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --output "$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  $archive" | sha256sum --check --strict
+          tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP" gitleaks
+
+      # Only new commits are scanned and the values are redacted, because everyone
+      # can read this log.
+      - name: Scan the new commits
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = 'pull_request' ]; then
+            # The checked out commit merges the pull request into its base branch.
+            range="$GITHUB_SHA^1..$GITHUB_SHA^2"
+          elif [[ "$BEFORE" =~ ^0+$ ]]; then
+            # A new branch has no earlier commit, so it is compared with main.
+            range="origin/main..$GITHUB_SHA"
+          else
+            range="$BEFORE..$GITHUB_SHA"
+          fi
+          # gitleaks passes when git cannot read the range, for example after a forced
+          # push. Counting the commits first fails the job in that case.
+          count=$(git rev-list --count "$range")
+          echo "New commits: $count"
+          if ! "$RUNNER_TEMP/gitleaks" git --no-banner --redact --verbose --log-opts="$range" .; then
+            echo "::error::The secret scan failed. If it lists a credential, revoke that credential first: removing it in a later commit does not make it private again."
+            exit 1
+          fi
