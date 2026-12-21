@@ -104,18 +104,12 @@ export function ScenarioConsoleTab() {
       setPassword(undefined);
     } else {
       if (rangeConsoleData?.credentials?.length > 0) {
-        debugLog(
-          'rangeConsoleData?.credentials',
-          rangeConsoleData?.credentials,
-        );
-
         const found = rangeConsoleData?.credentials.find(
           (creds) => creds.scenarioUUID === rangeData?.deployedScenarios?.[0],
         );
 
         // work around for older version of api in pcte
         if (found) {
-          debugLog('found creds for scenario in deployed scenario', found);
           setUsername(found.username);
           setPassword(found.password);
         } else {
