@@ -217,8 +217,11 @@ test('a crash of the slide editor does not empty the slide', async ({
   await replaceSlideMarkdown(page, `${marker}\n`);
   await saveWithoutCommit(page, /slide-1\.md, Operation: Edit/);
 
-  // Text that is not in a step crashes the steps block in rich text. The edit
-  // has to count as unsaved first, so that leaving the slide offers to save it.
+  // This test needs a block that still crashes the editor. Text that is not in
+  // a step crashes the steps block in rich text, so if that block is repaired,
+  // another block that crashes has to take its place here.
+  // The edit has to count as unsaved first, so that leaving the slide offers to
+  // save it.
   await page
     .getByRole('button', { name: 'Edit Markdown', exact: true })
     .click();
