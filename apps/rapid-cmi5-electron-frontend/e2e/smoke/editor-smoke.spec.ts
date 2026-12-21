@@ -352,3 +352,36 @@ test('launching the player saves the slide first and stops on invalid YAML', asy
   await expect(dialog).not.toContainText('Test In Player');
   await expect(source).toContainText('Unsaved text');
 });
+
+test('text typed in a deleted slide does not reach the next slide', async ({
+  page,
+}) => {
+  await createCourse(page);
+  await replaceSlideMarkdown(page, `${marker}\n`);
+  await page.getByRole('button', { name: 'Add Slide', exact: true }).click();
+  await replaceSlideMarkdown(page, `${marker}\n`);
+  await saveWithoutCommit(page, /slide-2\.md, Operation: Add/);
+
+  // Both slides have the same text and the next one takes the same place, so
+  // only the typed text tells them apart.
+  await slideItem(page, 'Slide 1').click();
+  await expect(page.getByText('1 / 2')).toBeVisible();
+  await slideEditor(page).click();
+  await page.keyboard.type('Deleted text');
+  await expect(slideEditor(page)).toContainText('Deleted text');
+  await page.getByRole('button', { name: 'Delete Slide', exact: true }).click();
+  await expect(page.getByText('1 / 1')).toBeVisible();
+  await expect(slideEditor(page)).toHaveText(marker);
+
+  // The dialog still has the commit turned off from the save above.
+  await saveButton(page).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await launchSandbox(page);
+  await courseDirectory(page).click();
+  await page.getByRole('option', { name: courseDir, exact: true }).click();
+  await expect(courseDirectory(page)).toHaveValue(courseDir);
+  await expect(slideEditor(page)).toHaveText(marker);
+});
