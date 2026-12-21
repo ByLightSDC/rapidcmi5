@@ -9,7 +9,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
-import { hostname, userInfo } from 'node:os';
+import { hostname } from 'node:os';
 import { basename, extname, join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -86,7 +86,8 @@ function privateNames() {
     },
   );
   const people = new Set(log.split('\n').map((name) => name.trim()));
-  const names = [...people, userInfo().username, hostname()];
+  // A login can also name a distribution, so we check home paths separately.
+  const names = [...people, hostname()];
   return names
     .map((name) => name.toLowerCase())
     .filter(

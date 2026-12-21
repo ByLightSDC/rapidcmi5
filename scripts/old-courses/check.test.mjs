@@ -26,6 +26,9 @@ const found = {
     'unknown host',
   ],
   'address.md': ['Connect to 10.20.30.40 now.', 'IP address'],
+  'linux.md': ['/home/ubuntu/course', 'path of a home folder'],
+  'mac.md': ['/Users/fixture/course', 'path of a home folder'],
+  'windows.md': ['C:\\Users\\fixture\\course', 'path of a home folder'],
   'key.json': ['{ "password": "canary-value" }', 'password or key'],
 };
 const passed = {
@@ -33,6 +36,7 @@ const passed = {
     'Write to author@example.com or open https://example.com/x and https://www.w3.org/1999/xhtml.',
   'local.md': 'Served from http://localhost:4300/ while it runs.',
   'numbers.md': 'Version 0.28.0 and a ratio of 3:4.',
+  'platform.md': 'Ubuntu 22.04 and 24.04',
 };
 
 const folder = await mkdtemp(join(tmpdir(), 'check-canaries-'));
