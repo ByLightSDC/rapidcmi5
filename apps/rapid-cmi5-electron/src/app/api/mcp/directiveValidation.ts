@@ -24,8 +24,6 @@ const DIRECTIVE_SCHEMAS = {
 
 type DirectiveName = keyof typeof DIRECTIVE_SCHEMAS;
 
-const DIRECTIVE_NAMES = Object.keys(DIRECTIVE_SCHEMAS) as DirectiveName[];
-
 export interface DirectiveError {
   directiveName: string;
   line: number;
