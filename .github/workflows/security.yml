@@ -118,9 +118,11 @@ jobs:
           count=$(git rev-list --count "${commits[@]}")
           echo "New commits: $count"
 
-          # Git can show what a merge changed only when the merge has two parents.
-          if [ "$(git rev-list --count --min-parents=3 "${commits[@]}")" -gt 0 ]; then
-            echo "::error::A merge with more than two parents cannot be scanned. Merge the branches one at a time."
+          # The remerge diff that this scan uses works only for merges with two parents.
+          # The count has its own line, so that a failure of git stops the step.
+          larger=$(git rev-list --count --min-parents=3 "${commits[@]}")
+          if [ "$larger" -gt 0 ]; then
+            echo "::error::This scan cannot read a merge with more than two parents. Merge the branches one at a time."
             exit 1
           fi
 
@@ -132,8 +134,10 @@ jobs:
           work=$(mktemp --directory --tmpdir="$RUNNER_TEMP")
           mkdir "$work/empty"
           cd "$work/empty"
-          # For a merge, --remerge-diff shows only what the author changed beyond the
-          # automatic merge, so content that came in from the base is not reported.
+          # For a merge, --remerge-diff compares the result with Git's automatic merge.
+          # Content from the base is normally part of both, so it is not reported. A
+          # binary conflict is different: the automatic merge keeps the version of the
+          # branch, so taking the version of the base counts as a change.
           # gitleaks can also pass after git stopped with an error. It prints nothing
           # at this log level when all went well, so any output fails the job.
           if ! "$RUNNER_TEMP/gitleaks" git --no-banner --redact --log-level error \
@@ -147,6 +151,6 @@ jobs:
           total=$(jq length "$work/report.json")
           echo "Possible credentials: $total"
           if [ "$total" -gt 0 ]; then
-            echo "::error::The new commits contain $total possible credential(s). Revoke a real credential first: removing it in a later commit does not make it private again. Run gitleaks $GITLEAKS_VERSION on your own clone to see where they are."
+            echo "::error::The new commits contain $total possible credential(s). Revoke a real credential first: removing it in a later commit does not make it private again. To see where they are, use gitleaks $GITLEAKS_VERSION on your own clone: gitleaks git --redact --verbose --log-opts='--text --remerge-diff <base>..<head>'"
             exit 1
           fi
