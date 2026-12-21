@@ -86,7 +86,9 @@ describe('launching the sandbox', () => {
   });
 
   it('opens the sandbox from the project storage when only the cache fails', async () => {
-    jest.mocked(IndexedDB.create).mockResolvedValue({} as never);
+    jest
+      .mocked(IndexedDB.create)
+      .mockResolvedValue({ attributes: new Map() } as never);
     jest
       .mocked(navigator.storage.getDirectory)
       .mockRejectedValueOnce(new Error('The cache is blocked'));

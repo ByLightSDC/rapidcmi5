@@ -22,7 +22,7 @@ describe('serializeDirectoryCreation', () => {
       handles.add(path);
       return {} as Inode;
     });
-    const fs = serializeDirectoryCreation({ mkdir });
+    const fs = serializeDirectoryCreation({ mkdir, index: new Map() });
     const options = { mode: 0o777, uid: 0, gid: 0 };
 
     const parent = fs.mkdir('/Security+', options);
@@ -46,7 +46,7 @@ describe('serializeDirectoryCreation', () => {
       .fn<ReturnType<FileSystem['mkdir']>, Parameters<FileSystem['mkdir']>>()
       .mockRejectedValueOnce(error)
       .mockResolvedValueOnce(inode);
-    const fs = serializeDirectoryCreation({ mkdir });
+    const fs = serializeDirectoryCreation({ mkdir, index: new Map() });
     const options = { mode: 0o777, uid: 0, gid: 0 };
 
     const existing = fs.mkdir('/existing', options);
@@ -73,7 +73,7 @@ describe('directory creation concurrency', () => {
       if (path === '/.rapid-git/objects/aa') await firstReady;
       return {} as Inode;
     });
-    const fs = serializeDirectoryCreation({ mkdir });
+    const fs = serializeDirectoryCreation({ mkdir, index: new Map() });
     const first = fs.mkdir('/.rapid-git/objects/aa', options);
     const second = fs.mkdir('/.rapid-git/objects/bb', options);
     try {
@@ -98,7 +98,7 @@ describe('directory creation concurrency', () => {
         return {} as Inode;
       })
       .mockResolvedValue({} as Inode);
-    const fs = serializeDirectoryCreation({ mkdir });
+    const fs = serializeDirectoryCreation({ mkdir, index: new Map() });
     const first = fs.mkdir('/objects/aa', options);
     const duplicate = fs.mkdir('/objects/aa', options);
     const independent = fs.mkdir('/objects/bb', options);
@@ -117,5 +117,52 @@ describe('directory creation concurrency', () => {
       '/objects/bb',
       '/objects/aa',
     ]);
+  });
+});
+
+describe('a folder that could not be created', () => {
+  const options = { mode: 0o777, uid: 0, gid: 0 };
+
+  /** Lists a folder before creating it on disk, in the order ZenFS uses. */
+  function localFolder() {
+    const index = new Map<string, Inode>();
+    const disk = { refuse: false, folders: new Set<string>() };
+    const mkdir: FileSystem['mkdir'] = async (path) => {
+      if (index.has(path)) {
+        throw Object.assign(new Error('Already exists'), { code: 'EEXIST' });
+      }
+      const inode = {} as Inode;
+      index.set(path, inode);
+      await Promise.resolve();
+      if (disk.refuse) {
+        throw Object.assign(new Error('Permission denied'), { code: 'EACCES' });
+      }
+      disk.folders.add(path);
+      return inode;
+    };
+    return { fs: serializeDirectoryCreation({ mkdir, index }), disk, index };
+  }
+
+  it('is not listed and can be created again', async () => {
+    const { fs, disk, index } = localFolder();
+    disk.refuse = true;
+    await expect(fs.mkdir('/Media', options)).rejects.toMatchObject({
+      code: 'EACCES',
+    });
+    expect(index.has('/Media')).toBe(false);
+
+    disk.refuse = false;
+    await fs.mkdir('/Media', options);
+    expect(disk.folders.has('/Media')).toBe(true);
+  });
+
+  it('stays listed when it already existed', async () => {
+    const { fs, index } = localFolder();
+    await fs.mkdir('/Media', options);
+
+    await expect(fs.mkdir('/Media', options)).rejects.toMatchObject({
+      code: 'EEXIST',
+    });
+    expect(index.has('/Media')).toBe(true);
   });
 });

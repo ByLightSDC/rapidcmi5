@@ -152,7 +152,7 @@ jest.mock('@zenfs/core', () => {
 jest.mock('@zenfs/dom', () => ({
   __esModule: true,
   IndexedDB: {
-    create: jest.fn(),
+    create: jest.fn().mockResolvedValue({ attributes: new Map() }),
   },
   WebAcces: {
     create: jest.fn(),
