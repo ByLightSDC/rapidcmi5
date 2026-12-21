@@ -10,13 +10,13 @@ tools away from them.
 
 ## What is here
 
-| Folder         | Written by                                                       |
-| -------------- | ---------------------------------------------------------------- |
-| `v0.28.0/`     | the released desktop app                                         |
-| `v0.28.0-web/` | the editor built from the tag, in Chrome, in browser storage     |
-| `v0.16.0/`     | the released desktop app, the last with a theme for each lesson  |
-| `v0.11.0/`     | the released desktop app, the last with the `jobe` activity      |
-| `broken/`      | hand, because the old editors do not save such courses           |
+| Folder         | Written by                                                      |
+| -------------- | --------------------------------------------------------------- |
+| `v0.28.0/`     | the released desktop app                                        |
+| `v0.28.0-web/` | the editor built from the tag, in Chrome, in browser storage    |
+| `v0.16.0/`     | the released desktop app, the last with a theme for each lesson |
+| `v0.11.0/`     | the released desktop app, the last with the `jobe` activity     |
+| `broken/`      | hand, because the old editors do not save such courses          |
 
 - `projects/<project>/<course>/` is the course as it was on disk, without Git.
 - `packages/<course>/` belongs to the exported package. It holds the files that
@@ -25,19 +25,44 @@ tools away from them.
   out because it is large and the same in every package.
 - `manifest.json` says what each course is for, and gives the SHA-256 of every
   file and how each slide was made:
+
   - `form`: with the toolbar, the block library and the forms
   - `saved`: typed as Markdown, shown as rich text, changed and saved, so the old
     editor wrote the text
-  - `source`: typed as Markdown and saved from there
+  - `source`: typed as Markdown and saved from there, so the file holds the
+    typed bytes, which the generator checks
+  - `initial`: the slide the editor made, never changed or saved
+
+  A slide whose line endings were changed after the save also has
+  `lineEndings`. Each set lists its courses with notes on what that release
+  could not do, and `package` says how the package was made: `none, never
+exported`, or, for `windows-lines`, whether the export after the last save
+  changed the project. A package marked `pre-conversion` was built from the
+  files as they were before that change.
+
+## What the forms drove
+
+The forms drove one setting of most blocks, not every option. `forms` in the
+manifest lists what each form step set, for example two of the text effects,
+a grid of three columns, one quote layout and one animation. The other options
+appear only where a `saved` or `source` slide has them, so the set does not
+show that the old forms wrote every option. Some cases that the old editors
+lose when they save are kept as `source` slides in `nested`: table cells with a
+line break or an image, linked images with addresses that need escaping and an
+animation inside a container.
 
 The `broken` courses test that a fault does not break the rest. They say nothing
 about compatibility.
 
 ## Make them again
 
-This needs Linux with `bwrap`, a display and Chrome. The windows of the desktop
-apps open while it runs; Chrome runs without one. The old releases run without
-a network and with an empty home folder.
+This needs Linux with `bwrap`, a display, Chrome, Node 22 and the modules of
+this repository installed. The windows of the desktop apps open while it runs;
+Chrome runs without one. The old releases run without a network and with an
+empty home folder, but they can reach the display and X authorization, the
+system folders and the graphics devices, and their browsers run without their
+own sandbox. Run only the releases from this project's releases page, and use
+a work folder that can be thrown away.
 
 Chrome asks the person before a page may write to a folder, and a script cannot
 answer that. The web host therefore gets a folder in the private storage of the
@@ -46,20 +71,33 @@ browser, which has the same interface, and its files are copied out at the end.
 1. Download the AppImage of each release from the releases page and unpack it
    with `--appimage-extract`.
 2. For the web host, build the player and then `rapid-cmi5-electron-frontend`
-   from the `v0.28.0` tag.
+   from the `v0.28.0` tag, which must be available locally.
 3. Run the generator:
 
    ```sh
    node scripts/old-courses/generate.mjs <work folder> <output folder> \
      0.28.0=<app folder> 0.28.0-web=<built editor> \
-     0.16.0=<app folder> 0.11.0=<app folder>
+     0.16.0=<app folder> 0.11.0=<app folder> \
+     --compare <private course>
    ```
+
+The generator checks its inputs before it removes anything and refuses to
+refresh only some of the sets. It writes the new set beside the output and
+replaces the output only when every check passed. Each course is read with the
+reader of the editor, which must find every quiz, and each local file that a
+slide refers to must be in the project and in the package.
 
 The old editors put the time and random ids into courses, images and
 animations, so a second run is not byte for byte the same.
-`scripts/old-courses/compare.mjs` compares two runs without these values.
-`scripts/old-courses/check.mjs` fails when the set holds a real name, a host, a
-secret or text from a private course.
+`scripts/old-courses/compare.mjs` checks each run against its manifest and then
+compares them. Only the times, ids and node keys in the course files, and the
+recorded video, may differ.
+
+`scripts/old-courses/check.mjs` fails when the set holds a real name, an
+address or email domain outside the known examples, a secret, or an IP address.
+It looks for text from a private course only when it is given that course with
+`--compare`. `node scripts/old-courses/check.test.mjs` shows what it finds, and
+`npx eslint scripts/old-courses` lints the scripts.
 
 ## Media
 
