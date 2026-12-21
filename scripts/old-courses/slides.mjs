@@ -260,16 +260,9 @@ export const nested = [
     'Tables',
     '<table class="rc5-table"><thead><tr><th align="left">Command</th><th align="center">Use</th></tr></thead><tbody><tr><td align="left"><code>list -a</code></td><td align="center">All of <code>it</code></td></tr><tr><td align="left"><code>a | b</code></td><td align="center"></td></tr></tbody></table>\n\nBetween the tables.\n\n| Key | Value |\n| --- | --- |\n| `x` | 1 &lt; 2 |',
   ),
-  slide(
-    'A long slide',
-    Array.from(
-      { length: 40 },
-      (_, index) =>
-        `## Part ${index + 1}\n\nParagraph ${index + 1} about a bird that flew ${index + 1} times around the pond before it landed.\n\n* point one\n* point two`,
-    ).join('\n\n'),
-  ),
   // The old writers lose parts of these when they save, so they are stored
-  // as typed, and the generator checks that the files hold these bytes.
+  // as typed, and the generator checks that the files hold these bytes. They
+  // come before the last slide, which leaves the editor showing rich text.
   slide(
     'Table cells with breaks and images',
     '<table class="rc5-table"><thead><tr><th>Step</th><th>Picture</th></tr></thead><tbody><tr><td>First line<br>second line</td><td><img alt="A check pattern" src="./Assets/Images/pattern.png" /></td></tr></tbody></table>\n\n| Key | Value |\n| --- | --- |\n| one<br>two | ![A check pattern](./Assets/Images/pattern.png) |',
@@ -284,6 +277,14 @@ export const nested = [
     route: 'source',
     text: `---\nanimations:\n${effect(1, { entranceEffect: 'fadeIn', trigger: 'onSlideOpen' })}\n---\n\n# Animation in a container\n\n:::::gridContainer{style="margin: 4px;"}\n::::grid\n:::anim{#anim_block_1}\nAnimated text in the left column.\n:::\n::::\n\n::::grid\nStill text in the right column.\n::::\n:::::\n`,
   },
+  slide(
+    'A long slide',
+    Array.from(
+      { length: 40 },
+      (_, index) =>
+        `## Part ${index + 1}\n\nParagraph ${index + 1} about a bird that flew ${index + 1} times around the pond before it landed.\n\n* point one\n* point two`,
+    ).join('\n\n'),
+  ),
 ];
 
 const animated = (title, effects, extra = '') => ({
