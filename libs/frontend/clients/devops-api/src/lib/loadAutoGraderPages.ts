@@ -1,4 +1,4 @@
-import type { AutoGrader, AutoGradersList200Response } from './api';
+import type { AutoGrader, DeployedAutoGradersList200Response } from './api';
 
 export class InvalidAutoGraderPageError extends Error {}
 
@@ -6,7 +6,7 @@ export async function loadAutoGraderPages(
   fetchPage: (
     offset: number,
     limit: number,
-  ) => Promise<{ data: AutoGradersList200Response }>,
+  ) => Promise<{ data: DeployedAutoGradersList200Response }>,
 ): Promise<AutoGrader[]> {
   const graders: AutoGrader[] = [];
   const seen = new Set<string>();
