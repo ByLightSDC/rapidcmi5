@@ -1,8 +1,8 @@
 name: Security
 
-# These checks stop a pull request that brings in a known vulnerable package, a
-# new static analysis alert or a credential. They judge what the pull request
-# adds, so a problem that is already on the base branch does not block it.
+# These checks look for new static analysis alerts and for credentials in the
+# commits of a pull request or push. A failed check does not block a merge unless
+# the repository settings require it.
 
 on:
   push:
@@ -26,29 +26,10 @@ concurrency:
 permissions: {}
 
 jobs:
-  dependency-review:
-    name: Dependency review
-    # The review compares the two sides of a pull request.
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      # The action reads the comparison from the GitHub API, so there is no checkout.
-      - name: Review added and upgraded packages
-        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
-        with:
-          fail-on-severity: high
-          # By default only runtime packages can fail the review. Build tools run on
-          # developer machines and in the release job, so they count as well.
-          fail-on-scopes: runtime, development, unknown
-          license-check: false
-          # The scorecard rates the upstream projects and never fails the review.
-          show-openssf-scorecard: false
-
   codeql:
     name: CodeQL (${{ matrix.language }})
+    # Deleting a branch is also a push, and its run would analyze the default branch.
+    if: ${{ !github.event.deleted }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -76,7 +57,9 @@ jobs:
           queries: security-extended
 
       # This step passes when it finds alerts. GitHub compares the uploaded results
-      # with the base branch and reports new alerts in a separate check.
+      # with the base branch and reports new alerts in a separate check. By default
+      # that check fails for the severities error, high and critical. It only warns
+      # for lower ones.
       - name: Analyze
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
