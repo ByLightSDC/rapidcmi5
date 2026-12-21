@@ -105,11 +105,20 @@ function Components() {
         </IconButton>
       </Stack>
       <TextField label="Lesson name" defaultValue="Getting started" />
+      {/* Missing information takes the warning role, and error stays for a failed action. */}
       <TextField
         label="Course name"
         required
-        error
+        color="warning"
         helperText="Enter a course name."
+        sx={{
+          '& .MuiInputLabel-root, & .MuiFormHelperText-root': {
+            color: 'warning.main',
+          },
+          '& .MuiOutlinedInput-notchedOutline': {
+            borderColor: 'warning.main',
+          },
+        }}
       />
       <Stack sx={{ gap: 'var(--rc-gap)', width: '100%' }}>
         <Alert severity="success">The course was saved.</Alert>

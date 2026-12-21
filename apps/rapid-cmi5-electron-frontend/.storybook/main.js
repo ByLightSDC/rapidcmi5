@@ -21,7 +21,9 @@ module.exports = {
     presets: [
       ...(options.presets || []),
       '@babel/preset-typescript',
-      '@babel/preset-react',
+      // The automatic runtime matches the app's Babel configuration, so shared
+      // modules that create JSX at import time work without importing React.
+      ['@babel/preset-react', { runtime: 'automatic' }],
     ],
     plugins: options.plugins || [],
   }),
