@@ -82,6 +82,172 @@ const scenarioTypeOptions: {
   },
 ];
 
+function ScenarioActivityFields({
+  formMethods,
+  formState,
+  isReadOnly,
+}: {
+  formMethods: UseFormReturn;
+  formState: FormStateType;
+  isReadOnly: boolean;
+}) {
+  const { control, setValue, trigger, watch } = formMethods;
+  const { errors } = formState;
+  const scenarioType: ScenarioDeploymentType | undefined =
+    watch('scenarioType');
+  const watchPromptClass = watch('promptClass');
+  const scenarioName = watch('name');
+  const scenarioUuid = watch('uuid');
+  const selectedOption = scenarioTypeOptions.find(
+    (option) => option.type === scenarioType,
+  );
+
+  useEffect(() => {
+    if (watchPromptClass) {
+      trigger('defaultClassId').catch((err) => debugLogError(err));
+    }
+  }, [trigger, watchPromptClass]);
+
+  const onSelectType = (type: ScenarioDeploymentType) => {
+    setValue('scenarioType', type, { shouldDirty: true });
+    setValue('promptClass', type === ScenarioDeploymentType.Class, {
+      shouldDirty: true,
+    });
+  };
+
+  return (
+    <>
+      <Grid size={SCENARIO_GRID.full}>
+        <Typography variant="body2" color="text.secondary">
+          Give students hands-on console access to a RangeOS scenario. Choose
+          how the scenario gets deployed.
+        </Typography>
+      </Grid>
+      <Grid size={SCENARIO_GRID.full}>
+        <Typography
+          variant="overline"
+          color="text.secondary"
+          component="div"
+          sx={{ marginBottom: 1 }}
+        >
+          Deployment Type
+        </Typography>
+        <Box
+          role="group"
+          aria-label="Deployment type"
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gap: 2,
+          }}
+        >
+          {scenarioTypeOptions.map((option) => (
+            <ScenarioTypeCard
+              key={option.type}
+              id={option.type}
+              icon={option.icon}
+              title={option.title}
+              description={option.description}
+              deployedBy={option.deployedBy}
+              signIn={option.signIn}
+              isSelected={scenarioType === option.type}
+              isDisabled={isReadOnly}
+              onSelect={() => onSelectType(option.type)}
+            />
+          ))}
+        </Box>
+      </Grid>
+
+      {selectedOption && (
+        <>
+          <Grid size={SCENARIO_GRID.full}>
+            <Divider sx={{ marginBottom: 2 }} />
+            <Typography
+              component="h3"
+              variant="subtitle1"
+              sx={{ fontWeight: 600 }}
+            >
+              {selectedOption.title} Settings
+            </Typography>
+          </Grid>
+          <Grid size={SCENARIO_GRID.full}>
+            <Alert severity="info">
+              {scenarioType === ScenarioDeploymentType.Individual && (
+                <>
+                  Nothing to do ahead of time. A copy of this scenario is
+                  deployed for each student when they launch the lesson.
+                </>
+              )}
+              {scenarioType === ScenarioDeploymentType.Class && (
+                <>
+                  Before class, the instructor deploys this scenario from the{' '}
+                  <AssignmentIndIcon
+                    sx={{ position: 'relative', top: 4 }}
+                    fontSize="small"
+                  />
+                  <b> CLASSES</b> dashboard in RangeOS. Students are asked for
+                  the Class Id when they launch.
+                </>
+              )}
+              {scenarioType === ScenarioDeploymentType.Team && (
+                <>
+                  Before the exercise, the instructor deploys this scenario from
+                  the <b>Manage Ranges</b> dashboard in RangeOS.
+                </>
+              )}
+            </Alert>
+          </Grid>
+          <Grid size={SCENARIO_GRID.full}>
+            <ScenarioSelectorField
+              control={control}
+              errors={errors}
+              setValue={setValue}
+              trigger={trigger}
+              scenarioUuid={scenarioUuid}
+              scenarioName={scenarioName}
+            />
+          </Grid>
+          <Grid size={SCENARIO_GRID.moveOnCriteria}>
+            <FormControlSelectField
+              control={control}
+              name={'moveOnCriteria'}
+              required
+              label="Move On Criteria"
+              error={Boolean(errors?.moveOnCriteria)}
+              helperText={errors?.moveOnCriteria?.message}
+              readOnly={isReadOnly}
+            >
+              {moveOnCriteriaOptions.map((item) => (
+                <MenuItem key={item} value={item}>
+                  {toTitleCase(item)}
+                </MenuItem>
+              ))}
+            </FormControlSelectField>
+          </Grid>
+          {scenarioType === ScenarioDeploymentType.Class && (
+            <Grid size={SCENARIO_GRID.classId}>
+              <FormControlTextField
+                control={control}
+                error={Boolean(errors?.defaultClassId)}
+                helperText={errors?.defaultClassId?.message}
+                name="defaultClassId"
+                label="Class Id"
+                required
+                readOnly={isReadOnly}
+              />
+            </Grid>
+          )}
+          <Grid size={SCENARIO_GRID.full}>
+            <LrsHeaderWithDetails
+              activityType={getActivityForDeploymentType(selectedOption.type)}
+            />
+          </Grid>
+        </>
+      )}
+    </>
+  );
+}
+
 /**
  * Single form for all scenario activities. The selected deployment type
  * decides which directive (:::scenario or :::consoles) the data is saved to.
@@ -144,175 +310,16 @@ export const ScenarioActivityForm = ({
     onSave(getActivityForDeploymentType(scenarioType), content);
   };
 
-  /**
-   * Returns form fields unique to this form
-   * @param {UseFormReturn} formMethods React hook form methods
-   * @param {FormStateType} formState React hook form state fields (ex. errors, isValid)
-   * @return {JSX.Element} Render elements
-   */
   const getFormFields = (
     formMethods: UseFormReturn,
     formState: FormStateType,
-  ): JSX.Element => {
-    const { control, setValue, trigger, watch } = formMethods;
-    const { errors } = formState;
-    const scenarioType: ScenarioDeploymentType | undefined =
-      watch('scenarioType');
-    const watchPromptClass = watch('promptClass');
-    const scenarioName = watch('name');
-    const scenarioUuid = watch('uuid');
-    const selectedOption = scenarioTypeOptions.find(
-      (option) => option.type === scenarioType,
-    );
-
-    // This hook runs inside a render callback instead of a component, so its order
-    // depends on the form calling the callback on every render.
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    useEffect(() => {
-      if (watchPromptClass) {
-        trigger('defaultClassId').catch((err) => debugLogError(err));
-      }
-    }, [trigger, watchPromptClass]);
-
-    const onSelectType = (type: ScenarioDeploymentType) => {
-      setValue('scenarioType', type, { shouldDirty: true });
-      setValue('promptClass', type === ScenarioDeploymentType.Class, {
-        shouldDirty: true,
-      });
-    };
-
-    return (
-      <>
-        <Grid size={SCENARIO_GRID.full}>
-          <Typography variant="body2" color="text.secondary">
-            Give students hands-on console access to a RangeOS scenario. Choose
-            how the scenario gets deployed.
-          </Typography>
-        </Grid>
-        <Grid size={SCENARIO_GRID.full}>
-          <Typography
-            variant="overline"
-            color="text.secondary"
-            component="div"
-            sx={{ marginBottom: 1 }}
-          >
-            Deployment Type
-          </Typography>
-          <Box
-            role="group"
-            aria-label="Deployment type"
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-              gap: 2,
-            }}
-          >
-            {scenarioTypeOptions.map((option) => (
-              <ScenarioTypeCard
-                key={option.type}
-                id={option.type}
-                icon={option.icon}
-                title={option.title}
-                description={option.description}
-                deployedBy={option.deployedBy}
-                signIn={option.signIn}
-                isSelected={scenarioType === option.type}
-                isDisabled={isReadOnly}
-                onSelect={() => onSelectType(option.type)}
-              />
-            ))}
-          </Box>
-        </Grid>
-
-        {selectedOption && (
-          <>
-            <Grid size={SCENARIO_GRID.full}>
-              <Divider sx={{ marginBottom: 2 }} />
-              <Typography
-                component="h3"
-                variant="subtitle1"
-                sx={{ fontWeight: 600 }}
-              >
-                {selectedOption.title} Settings
-              </Typography>
-            </Grid>
-            <Grid size={SCENARIO_GRID.full}>
-              <Alert severity="info">
-                {scenarioType === ScenarioDeploymentType.Individual && (
-                  <>
-                    Nothing to do ahead of time. A copy of this scenario is
-                    deployed for each student when they launch the lesson.
-                  </>
-                )}
-                {scenarioType === ScenarioDeploymentType.Class && (
-                  <>
-                    Before class, the instructor deploys this scenario from the{' '}
-                    <AssignmentIndIcon
-                      sx={{ position: 'relative', top: 4 }}
-                      fontSize="small"
-                    />
-                    <b> CLASSES</b> dashboard in RangeOS. Students are asked for
-                    the Class Id when they launch.
-                  </>
-                )}
-                {scenarioType === ScenarioDeploymentType.Team && (
-                  <>
-                    Before the exercise, the instructor deploys this scenario
-                    from the <b>Manage Ranges</b> dashboard in RangeOS.
-                  </>
-                )}
-              </Alert>
-            </Grid>
-            <Grid size={SCENARIO_GRID.full}>
-              <ScenarioSelectorField
-                control={control}
-                errors={errors}
-                setValue={setValue}
-                trigger={trigger}
-                scenarioUuid={scenarioUuid}
-                scenarioName={scenarioName}
-              />
-            </Grid>
-            <Grid size={SCENARIO_GRID.moveOnCriteria}>
-              <FormControlSelectField
-                control={control}
-                name={'moveOnCriteria'}
-                required
-                label="Move On Criteria"
-                error={Boolean(errors?.moveOnCriteria)}
-                helperText={errors?.moveOnCriteria?.message}
-                readOnly={isReadOnly}
-              >
-                {moveOnCriteriaOptions.map((item) => (
-                  <MenuItem key={item} value={item}>
-                    {toTitleCase(item)}
-                  </MenuItem>
-                ))}
-              </FormControlSelectField>
-            </Grid>
-            {scenarioType === ScenarioDeploymentType.Class && (
-              <Grid size={SCENARIO_GRID.classId}>
-                <FormControlTextField
-                  control={control}
-                  error={Boolean(errors?.defaultClassId)}
-                  helperText={errors?.defaultClassId?.message}
-                  name="defaultClassId"
-                  label="Class Id"
-                  required
-                  readOnly={isReadOnly}
-                />
-              </Grid>
-            )}
-            <Grid size={SCENARIO_GRID.full}>
-              <LrsHeaderWithDetails
-                activityType={getActivityForDeploymentType(selectedOption.type)}
-              />
-            </Grid>
-          </>
-        )}
-      </>
-    );
-  };
+  ) => (
+    <ScenarioActivityFields
+      formMethods={formMethods}
+      formState={formState}
+      isReadOnly={isReadOnly}
+    />
+  );
 
   return (
     <FormControlUIProvider>
