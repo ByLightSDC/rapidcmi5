@@ -116,15 +116,15 @@ export function useGitRepoStatus(
   );
 
   const resolveDir = async (r: RepoAccessObject, dirpath: string) => {
-    const changedFiles: ModifiedFile[] = [];
-    for (const file of await gitOperator.gitRepoStatus(r, [dirpath])) {
-      // A deleted new file leaves the index, like in readFileStatus.
-      if (file.status === 'added_then_deleted') {
-        await gitOperator.gitUnStageFile(r, file.name);
-      } else {
-        changedFiles.push(file);
-      }
-    }
+    const status = await gitOperator.gitRepoStatus(r, [dirpath]);
+    const isDeletedNewFile = (file: ModifiedFile) =>
+      file.status === 'added_then_deleted';
+    // A deleted new file leaves the index, like in readFileStatus.
+    await gitOperator.gitRemoveFromIndex(
+      r,
+      status.filter(isDeletedNewFile).map(({ name }) => name),
+    );
+    const changedFiles = status.filter((file) => !isDeletedNewFile(file));
     const open = openRepoRef.current;
     // Another project can be opened while the status is read.
     if (!open || getRepoPath(open) !== getRepoPath(r)) return;

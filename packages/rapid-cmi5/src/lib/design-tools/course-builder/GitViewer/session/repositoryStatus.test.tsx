@@ -824,6 +824,19 @@ describe('uploading media into a lesson', () => {
       ).toEqual([image]);
     },
   );
+
+  it('writes the index once for a deleted folder of new files', async () => {
+    for (const name of ['a.png', 'b.png', 'c.png']) {
+      await run(() => assets.uploadAsset('image', name, media));
+    }
+    const write = jest.spyOn(fs.fs.promises, 'writeFile');
+    await run(() => git.handleDeleteFile('course/intro/Assets', true));
+
+    expect(git.modifiedFiles).toEqual([]);
+    expect(
+      write.mock.calls.filter(([path]) => String(path).endsWith('/index')),
+    ).toHaveLength(1);
+  });
 });
 
 it('opens a project with a readable git status without a warning', async () => {
