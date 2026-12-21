@@ -47,6 +47,7 @@ import { dividerColor } from '@rapid-cmi5/ui';
 import SelectProjectHomePage from './ProjectSelection/SelectProject';
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { GitContext } from '../course-builder/GitViewer/session/GitContext';
+import { RC5Context } from './contexts/RC5Context';
 
 /**
  * Icons
@@ -80,6 +81,7 @@ export function Landing() {
     dispatch(changeViewMode(ViewModeEnum.RepoSelector));
   }, [dispatch]);
   const { currentRepo } = useContext(GitContext);
+  const { editorRevision } = useContext(RC5Context);
   const { promptDeleteRepo, promptGitConfig } = useRC5Prompts();
 
   const theme: CustomTheme = useTheme();
@@ -295,7 +297,7 @@ export function Landing() {
             {viewMode === ViewModeEnum.Designer && (
               // Only the visual editor uses current lesson asset context
               <CurrentLessonAssetsContextProvider>
-                <RC5VisualEditor />
+                <RC5VisualEditor key={editorRevision} />
               </CurrentLessonAssetsContextProvider>
             )}
             {viewMode === ViewModeEnum.CodeEditor && <RC5FileEditor />}

@@ -5,7 +5,7 @@ import TreeView, {
   NodeId,
 } from 'react-accessible-treeview';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useReducer, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   addASlide,
@@ -95,6 +95,9 @@ function LessonTree({
   const [menuAnchorPos, setMenuAnchorPos] = useState<number[]>([0, 0]);
   const [moveOnCriteriaForm, setMoveOnCriteriaForm] =
     useState<ILessonNode | null>(null);
+  // The tree clears a selection only when it renders again, so a refused
+  // selection renders it to let the author pick the same slide again.
+  const [, renderTreeAgain] = useReducer((count: number) => count + 1, 0);
   const handleMoveOn = (
     moveOn: MoveOnCriteriaEnum,
     slideDwellSeconds: number,
@@ -153,7 +156,7 @@ function LessonTree({
           setMenuNode(element);
           break;
         case LessonNodeActionEnum.AddSlide: {
-          saveSlide(); //save before navigating away from this slide
+          if (!saveSlide()) return;
           const slideTitle = `Slide ${element.children.length + 1}`;
 
           if (!courseData) {
@@ -216,7 +219,12 @@ function LessonTree({
               .length || 0) > 1
           ) {
             if (element.slide !== undefined && element.lesson !== undefined) {
-              saveSlide();
+              // The text of the deleted slide is not needed, so only another
+              // slide has to be stored first.
+              const isOpenSlide =
+                element.lesson === currentAuIndex &&
+                element.slide === currentSlideIndex;
+              if (!isOpenSlide && !saveSlide()) return;
               dispatch(
                 deleteSlide({
                   slideIndex: element.slide,
@@ -247,6 +255,10 @@ function LessonTree({
       typeof element.block !== 'undefined' &&
       typeof element.lesson !== 'undefined'
     ) {
+      if (!saveSlide()) {
+        renderTreeAgain();
+        return;
+      }
       if (currentAuIndex !== element.lesson) {
         const blockName = courseData?.blocks[element.block].blockName;
         const lessonName =
@@ -259,7 +271,6 @@ function LessonTree({
         }
       } else {
         if (typeof element.slide !== 'undefined') {
-          saveSlide();
           dispatch(navigateSlide(element.slide));
         }
       }

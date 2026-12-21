@@ -49,7 +49,7 @@ export const SlideMenu = () => {
 
   const onAddSlide = async () => {
     if (!currentRepo) return;
-    saveSlide(); //save before navigating away from this slide
+    if (!saveSlide()) return;
     // Insert at the next value
     const insertionPoint = currentSlideIndex + 1;
     // Go from index value to actual slide numbering starting at 1
@@ -92,7 +92,9 @@ export const SlideMenu = () => {
 
   const onDeleteSlide = (slideIndex?: number) => {
     const slideToDelete = slideIndex ?? currentSlideIndex;
-    saveSlide();
+    // The text of the deleted slide is not needed, so only another slide
+    // has to be stored first.
+    if (slideToDelete !== currentSlideIndex && !saveSlide()) return;
     dispatch(
       deleteSlide({
         lessonIndex: currentAuIndex,
@@ -105,7 +107,7 @@ export const SlideMenu = () => {
    * setCurrentSlideIndex
    */
   const onNextSlide = () => {
-    saveSlide(); //save before navigating away from this slide
+    if (!saveSlide()) return;
     dispatch(navigateSlide(currentSlideIndex + 1));
   };
 
@@ -114,7 +116,7 @@ export const SlideMenu = () => {
    * @param slideNum
    */
   const onPrevSlide = () => {
-    saveSlide(); //save before navigating away from this slide
+    if (!saveSlide()) return;
     dispatch(navigateSlide(currentSlideIndex - 1));
   };
 

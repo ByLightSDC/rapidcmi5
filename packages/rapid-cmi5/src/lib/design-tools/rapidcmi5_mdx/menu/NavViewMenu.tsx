@@ -164,7 +164,7 @@ export const NavViewMenu = ({
           disableRipple
           onClick={() => {
             if (viewMode === ViewModeEnum.Designer) {
-              saveSlide();
+              if (!saveSlide()) return;
               promptNavAway(ViewModeEnum.RepoSelector);
             } else {
               dispatch(changeViewMode(ViewModeEnum.RepoSelector));
@@ -209,7 +209,7 @@ export const NavViewMenu = ({
           disableRipple
           onClick={() => {
             if (viewMode === ViewModeEnum.Designer) {
-              saveSlide();
+              if (!saveSlide()) return;
               promptNavAway(ViewModeEnum.CodeEditor);
             } else {
               dispatch(changeViewMode(ViewModeEnum.CodeEditor));
@@ -230,7 +230,7 @@ export const NavViewMenu = ({
           onClick={() => {
             //REF was promptGitModal();
             if (viewMode === ViewModeEnum.Designer) {
-              saveSlide();
+              if (!saveSlide()) return;
               promptNavAway(ViewModeEnum.GitEditor);
             } else {
               dispatch(changeViewMode(ViewModeEnum.GitEditor));

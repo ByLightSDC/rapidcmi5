@@ -119,7 +119,7 @@ export const LessonDrawer = () => {
   );
 
   const onCreateLesson = () => {
-    saveSlide();
+    if (!saveSlide()) return;
     if (!currentCourse) {
       debugLogError('No course selected');
       return;
@@ -140,7 +140,7 @@ export const LessonDrawer = () => {
   };
 
   const publishCourse = () => {
-    saveSlide();
+    if (!saveSlide()) return;
     promptDownloadCourseCMI5Zip();
   };
   const onCourseContextAction = (
@@ -176,7 +176,7 @@ export const LessonDrawer = () => {
   const updateCourseName = async (newName: string) => {
     try {
       // The rename writes the stored slide, so the typed text is stored first.
-      saveSlide();
+      if (!saveSlide()) return;
       await changeCourseName(newName);
     } catch (error) {
       console.error('Failed to rename course', error);
@@ -230,7 +230,7 @@ export const LessonDrawer = () => {
             availableCourses={availableCourses}
             disabled={!availableCourses || availableCourses?.length === 0}
             onSelect={(coursePath: string) => {
-              saveSlide();
+              if (!saveSlide()) return;
               promptChangeCourse(coursePath);
             }}
           />

@@ -7,6 +7,7 @@ import {
   useContext,
   useMemo,
   useRef,
+  useState,
 } from 'react';
 import { Message, MessageType } from '../../course-builder/CourseBuilderTypes';
 import { useDispatch, useSelector } from 'react-redux';
@@ -66,6 +67,8 @@ interface tProviderProps {
 
 interface IRC5Context {
   isEnabled?: boolean;
+  /** Changes when the slide editor has to be created again. */
+  editorRevision: number;
   lessonSlides: SlideType[];
   addEditor: (ref: RefObject<MDXEditorMethods>) => void;
   removeEditor: () => void;
@@ -81,7 +84,7 @@ interface IRC5Context {
   deleteLesson: (lessonIndex: number) => void;
   discardLessonChanges: () => Promise<void>;
   saveCourseFile: () => Promise<string[]>;
-  saveSlide: () => void;
+  saveSlide: () => boolean;
   saveMarkdownToCurrentSlide: (markdown: string) => boolean;
   getMarkdownData: () => string | undefined;
   sendMessage: (message: Message) => void;
@@ -94,6 +97,7 @@ interface IRC5Context {
  */
 export const RC5Context = createContext<IRC5Context>({
   isEnabled: true,
+  editorRevision: 0,
   lessonSlides: [],
   addEditor: (editorRef: RefObject<MDXEditorMethods>) => {
     // The default context does nothing until a provider supplies this.
@@ -123,9 +127,7 @@ export const RC5Context = createContext<IRC5Context>({
     // The default context does nothing until a provider supplies this.
   },
   saveCourseFile: async () => [],
-  saveSlide: () => {
-    // The default context does nothing until a provider supplies this.
-  },
+  saveSlide: () => true,
   saveMarkdownToCurrentSlide: (markdown: string) => false,
   getMarkdownData: () => {
     return undefined;
@@ -148,6 +150,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   const currentBlockIndex = useSelector(currentBlock);
 
   const editorRef = useRef<RefObject<MDXEditorMethods> | null>(null);
+  const [editorRevision, setEditorRevision] = useState(0);
 
   const lessonSlides = useMemo(() => {
     //defensive
@@ -265,6 +268,9 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       debugLogError('Current AU not found');
       return;
     }
+    // Removing a lesson can reload the open slide, so its text is stored
+    // first unless the open slide is removed with its lesson.
+    if (lessonIndex !== currentAuIndex && !onSaveSlide()) return;
 
     dispatch(
       addCourseOperation({
@@ -400,52 +406,63 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   const onDiscardLessonChanges = async () => {
     // Opening the saved course also drops the pending operations.
     await handleLoadCourse(currentCourseName);
+    // The editor reloads a slide only when its stored text changes, and a
+    // discarded edit was never stored, so a new editor shows the saved text.
+    setEditorRevision((value) => value + 1);
   };
 
   /**
-   * updates slide data in redux
-   * @param slideContent
+   * Shows why the slide text cannot be stored. Before the author leaves a
+   * slide, the warning also offers to discard the unsaved course changes,
+   * which is the only way to leave the slide without fixing it.
+   */
+  const warnInvalidFrontmatter = (
+    validationResult: ReturnType<typeof validateYamlFrontmatter>,
+    canDiscardCourse: boolean,
+  ) => {
+    const errorMsg = validationResult.lineNumber
+      ? `Cannot save slide: Invalid YAML frontmatter at line ${validationResult.lineNumber}\n\n${validationResult.details}`
+      : `Cannot save slide: Invalid YAML frontmatter\n\n${validationResult.details}`;
+
+    console.error('YAML validation error:', validationResult);
+
+    dispatch(
+      setModal({
+        type: warningModalId,
+        id: null,
+        name: null,
+        meta: {
+          title: 'Invalid YAML Frontmatter',
+          message: errorMsg,
+          canDiscardCourse,
+        },
+      }),
+    );
+  };
+
+  /**
+   * Stores the text of the open slide in redux before the author leaves it.
+   * @returns Whether the slide can be left, which is false while its text
+   * cannot be stored.
    */
   const onSaveSlide = () => {
     const slideContent = getMarkdownData();
+    if (slideContent == null) return true;
 
-    if (typeof slideContent !== 'undefined' && slideContent !== null) {
-      // Validate YAML frontmatter before saving
-      const validationResult = validateYamlFrontmatter(slideContent);
-
-      if (!validationResult.isValid) {
-        // Show error modal to user
-        const errorMsg = validationResult.lineNumber
-          ? `Cannot save slide: Invalid YAML frontmatter at line ${validationResult.lineNumber}\n\n${validationResult.details}`
-          : `Cannot save slide: Invalid YAML frontmatter\n\n${validationResult.details}`;
-
-        console.error('YAML validation error:', validationResult);
-
-        dispatch(
-          setModal({
-            type: warningModalId,
-            id: null,
-            name: null,
-            meta: {
-              title: 'Invalid YAML Frontmatter',
-              message: errorMsg,
-            },
-          }),
-        );
-
-        // Do NOT save - return early
-        return;
-      }
-
-      // YAML is valid - proceed with save
-      dispatch(
-        saveSlideContent({
-          position: currentSlideIndex,
-          content: slideContent || '',
-          skipShouldDirty: true,
-        }),
-      );
+    const validationResult = validateYamlFrontmatter(slideContent);
+    if (!validationResult.isValid) {
+      warnInvalidFrontmatter(validationResult, true);
+      return false;
     }
+
+    dispatch(
+      saveSlideContent({
+        position: currentSlideIndex,
+        content: slideContent,
+        skipShouldDirty: true,
+      }),
+    );
+    return true;
   };
 
   const saveMarkdownToCurrentSlide = (markdown: string) => {
@@ -453,23 +470,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     const validationResult = validateYamlFrontmatter(markdown);
 
     if (!validationResult.isValid) {
-      const errorMsg = validationResult.lineNumber
-        ? `Cannot save slide: Invalid YAML frontmatter at line ${validationResult.lineNumber}\n\n${validationResult.details}`
-        : `Cannot save slide: Invalid YAML frontmatter\n\n${validationResult.details}`;
-
-      console.error('YAML validation error:', validationResult);
-
-      dispatch(
-        setModal({
-          type: warningModalId,
-          id: null,
-          name: null,
-          meta: {
-            title: 'Invalid YAML Frontmatter',
-            message: errorMsg,
-          },
-        }),
-      );
+      warnInvalidFrontmatter(validationResult, false);
       return false;
     }
 
@@ -597,6 +598,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     <RC5Context.Provider
       value={{
         isEnabled,
+        editorRevision,
         lessonSlides,
         addEditor: onAddEditor,
         changeCourseName: onChangeCourseName,

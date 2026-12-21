@@ -1,0 +1,374 @@
+import { useContext, useEffect } from 'react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { createTheme, ThemeProvider } from '@mui/material';
+import { configureStore } from '@reduxjs/toolkit';
+import { commonAppReducer, commonAppTransReducer } from '@rapid-cmi5/ui';
+import { createFsFromVolume, Volume } from 'memfs';
+import { Provider, useSelector } from 'react-redux';
+
+import courseBuilder, {
+  addASlide,
+  changeViewMode,
+  currentSlideNum,
+  displayData,
+  navigateSlide,
+  updateDirtyDisplay,
+} from '../../../redux/courseBuilderReducer';
+import repoManager, {
+  fsType,
+  selectCourse,
+  setCurrentRepo,
+} from '../../../redux/repoManagerReducer';
+import { ViewModeEnum } from '../../course-builder/CourseBuilderTypes';
+import { courseNotReadMessage } from '../../course-builder/GitViewer/session/constants';
+import {
+  GitContext,
+  GitContextProvider,
+} from '../../course-builder/GitViewer/session/GitContext';
+import { GitFS } from '../../course-builder/GitViewer/utils/fileSystem';
+import { createNewFsInstance } from '../../course-builder/GitViewer/utils/gitFsInstance';
+import { GitOperations } from '../../course-builder/GitViewer/utils/gitOperations';
+import { createNewCourseInFs } from '../../course-builder/GitViewer/utils/useCourseOperationsUtils';
+import { RC5Context, RC5ContextProvider } from '../contexts/RC5Context';
+import { useCourseData } from '../data-hooks/useCourseData';
+import { LessonDrawer } from '../drawers/LessonDrawer';
+import RC5Modals from '../modals/RC5Modals';
+import { warningModalId } from '../modals/constants';
+import { SaveSlideButton } from '../toolbar/components/SaveSlideButton';
+import { NavViewMenu } from './NavViewMenu';
+import { SlideMenu } from './SlideMenu';
+
+jest.mock('@rapid-cmi5/ui', () => ({
+  ...jest.requireActual('@rapid-cmi5/ui'),
+  useToaster: () => jest.fn(),
+  ButtonOptions: ({ children }: React.PropsWithChildren) => children,
+}));
+jest.mock('../../course-builder/GitViewer/session/usePublishActions', () => ({
+  usePublishActions: () => ({}),
+}));
+jest.mock('../../course-builder/modals/git/SelectGitDialogs', () => () => null);
+jest.mock(
+  '../../course-builder/modals/courses/SaveCourseForm',
+  () => () => null,
+);
+jest.mock(
+  '../../course-builder/selectors/CourseSelector',
+  () =>
+    ({ onSelect }: { onSelect: (coursePath: string) => void }) => (
+      <button onClick={() => onSelect('beta')}>Open beta</button>
+    ),
+);
+jest.mock('../drawers/components/Renamer', () => ({
+  Renamer: ({ onSave }: { onSave: (name: string) => void }) => (
+    <button onClick={() => onSave('Renamed')}>Apply name</button>
+  ),
+}));
+jest.mock('react-dnd', () => ({
+  DndProvider: ({ children }: React.PropsWithChildren) => children,
+  useDrag: () => [{}, jest.fn()],
+  useDrop: () => [{}, jest.fn()],
+}));
+jest.mock('react-dnd-html5-backend', () => ({}));
+
+const repo = { repoName: 'training', fileSystemType: fsType.inBrowser };
+const invalid = '---\ntitle: [\n---\nunsaved text';
+
+const createStore = () =>
+  configureStore({
+    reducer: {
+      commonApp: commonAppReducer,
+      commonAppTrans: commonAppTransReducer,
+      courseBuilder,
+      repoManager,
+    },
+    middleware: (getDefault) => getDefault({ serializableCheck: false }),
+  });
+
+let store: ReturnType<typeof createStore>;
+let fs: GitFS;
+let markdown: string;
+let lessons: React.ContextType<typeof RC5Context>;
+let course: ReturnType<typeof useCourseData>;
+
+/** Stands for a repository whose git data was read, which shows Save Files. */
+const GitLoaded = ({ children }: React.PropsWithChildren) => {
+  const git = useContext(GitContext);
+  return (
+    <GitContext.Provider value={{ ...git, isGitLoaded: true }}>
+      {children}
+    </GitContext.Provider>
+  );
+};
+
+/** Stands for the slide editor, which loads the text of the open slide. */
+const Editor = () => {
+  lessons = useContext(RC5Context);
+  course = useCourseData();
+  const shown = useSelector(displayData);
+  const slideIndex = useSelector(currentSlideNum);
+  const { addEditor, editorRevision } = lessons;
+  const { currentCourse } = useContext(GitContext);
+  // Like the real editor, it loads the stored text when that text changes,
+  // when another slide opens, and when it is created again.
+  useEffect(() => {
+    markdown = shown;
+  }, [shown, slideIndex, currentCourse, editorRevision]);
+  useEffect(() => {
+    addEditor({
+      current: {
+        getMarkdown: () => markdown,
+        setMarkdown: (text: string) => {
+          markdown = text;
+        },
+        insertMarkdown: jest.fn(),
+        focus: jest.fn(),
+        getContentEditableHTML: () => '',
+        getSelectionMarkdown: () => '',
+      },
+    });
+  }, [addEditor]);
+  return null;
+};
+
+const editor = () => store.getState().courseBuilder;
+const modal = () => store.getState().commonApp.modal;
+const slides = () => editor().courseData.blocks[0].aus[0].slides;
+const selected = () =>
+  store.getState().repoManager.fileState.selectedCourse?.basePath;
+const run = async (work: () => unknown) => {
+  await act(async () => {
+    await work();
+  });
+};
+
+/** Types in the open slide without storing the text, as the editor does. */
+const type = (text: string) =>
+  act(() => {
+    markdown = text;
+    store.dispatch(updateDirtyDisplay({ reason: 'typed' }));
+  });
+
+const click = (label: string) =>
+  run(() => fireEvent.click(screen.getByLabelText(label)));
+
+/** Clicks the first match in the lesson tree, whose menus are always open. */
+const clickTree = (text: string) =>
+  run(() => fireEvent.click(screen.getAllByText(text)[0]));
+
+const clickText = (text: string) =>
+  run(() => fireEvent.click(screen.getByText(text)));
+
+const addCourse = (name: string) =>
+  createNewCourseInFs({
+    r: repo,
+    fsInstance: fs,
+    courseTitle: name,
+    coursePath: name,
+    courseAu: 'intro',
+    courseDescription: name,
+    courseId: `https://example.com/${name}`,
+    baseSlideContent: `text of ${name}`,
+  });
+
+beforeEach(async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  fs = createNewFsInstance(false);
+  fs.fs = createFsFromVolume(new Volume());
+  await new GitOperations(fs).initGitRepo(repo);
+  for (const name of ['alpha', 'beta']) await addCourse(name);
+  store = createStore();
+  store.dispatch(changeViewMode(ViewModeEnum.Designer));
+  store.dispatch(setCurrentRepo(repo.repoName));
+  store.dispatch(selectCourse({ basePath: 'alpha', courseData: null }));
+  const theme = {
+    ...createTheme(),
+    nav: { fill: 'white', icon: 'black' },
+    button: {},
+    input: {},
+  };
+  render(
+    <Provider store={store}>
+      <ThemeProvider theme={theme}>
+        <GitContextProvider>
+          <RC5ContextProvider>
+            <Editor />
+            <SlideMenu />
+            <NavViewMenu />
+            <GitLoaded>
+              <SaveSlideButton />
+            </GitLoaded>
+            <LessonDrawer />
+            <RC5Modals />
+          </RC5ContextProvider>
+        </GitContextProvider>
+      </ThemeProvider>
+    </Provider>,
+  );
+  await waitFor(() => expect(editor().courseSource?.basePath).toBe('alpha'));
+  // Selecting the course loads it a second time.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+
+  // The first lesson gets a second slide that is saved, and the first slide is open.
+  act(() => {
+    store.dispatch(
+      addASlide({
+        blockIndex: 0,
+        auIndex: 0,
+        slide: {
+          slideTitle: 'Slide 2',
+          content: 'text of slide 2',
+          filepath: 'alpha/intro/slide-2.md',
+        },
+      }),
+    );
+    store.dispatch(navigateSlide(0));
+  });
+  await run(() => lessons.saveCourseFile());
+  store.dispatch(updateDirtyDisplay({ counter: 0 }));
+  expect(markdown).toBe('text of alpha');
+  expect(slides()).toHaveLength(2);
+});
+
+afterEach(() => jest.restoreAllMocks());
+
+const expectWarning = () =>
+  expect(modal()).toMatchObject({
+    type: warningModalId,
+    meta: { title: 'Invalid YAML Frontmatter', canDiscardCourse: true },
+  });
+
+describe('a slide with invalid frontmatter', () => {
+  // Each row names the action, the slide that is open and the action itself.
+  const attempts: [string, number, () => Promise<void>][] = [
+    ['Next Slide', 0, () => click('Next Slide')],
+    ['Previous Slide', 1, () => click('Previous Slide')],
+    ['Add Slide', 0, () => click('Add Slide')],
+    ['Save Files', 0, () => click('Save Files')],
+    ['another slide in the lesson tree', 0, () => clickTree('Slide 2')],
+    ['Create Lesson', 0, () => click('create new lesson')],
+    ['Publish', 0, () => click('publish course')],
+    ['another course', 0, () => clickText('Open beta')],
+    ['All Projects', 0, () => click('repo-selection-button')],
+    ['Course Files', 0, () => click('select-files')],
+    ['Git', 0, () => click('select-git')],
+    ['deleting another slide', 1, () => clickTree('Delete Slide')],
+    [
+      'reordering slides',
+      0,
+      () => run(() => course.handleReorderSlide(0, 0, 1, 0)),
+    ],
+    [
+      'changing the lesson',
+      0,
+      () =>
+        run(() =>
+          course.changeLesson(
+            editor().courseData.blocks[0].blockName as string,
+            'intro',
+            1,
+          ),
+        ),
+    ],
+  ];
+
+  it.each(attempts)(
+    'keeps the edit and the slide on %s',
+    async (_name, slideIndex, leave) => {
+      act(() => {
+        store.dispatch(navigateSlide(slideIndex));
+      });
+      type(invalid);
+      const before = editor();
+
+      await leave();
+
+      expect(markdown).toBe(invalid);
+      expectWarning();
+      expect(selected()).toBe('alpha');
+      expect(editor()).toStrictEqual(before);
+    },
+  );
+
+  it('keeps the edit and the course folder when the course is renamed', async () => {
+    type(invalid);
+    await clickText('Rename Course');
+    await clickText('Apply name');
+
+    expect(markdown).toBe(invalid);
+    expectWarning();
+    expect(await fs.dirExists('/inBrowser/training/alpha')).toBe(true);
+    expect(await fs.dirExists('/inBrowser/training/renamed')).toBe(false);
+  });
+
+  it('deletes the open slide without a warning', async () => {
+    type(invalid);
+    await click('Delete Slide');
+
+    expect(slides().map((slide) => slide.content)).toEqual(['text of slide 2']);
+    expect(markdown).toBe('text of slide 2');
+    expect(modal().type).toBe('');
+  });
+
+  it('keeps the edit when the author closes the warning', async () => {
+    type(invalid);
+    await click('Next Slide');
+    await clickText('Ok');
+
+    expect(markdown).toBe(invalid);
+    expect(modal().type).toBe('');
+    expect(editor().dirtyDisplay).toBeGreaterThan(0);
+  });
+
+  it('discards the unsaved course changes from the warning', async () => {
+    act(() => {
+      store.dispatch(
+        addASlide({
+          blockIndex: 0,
+          auIndex: 0,
+          slide: {
+            slideTitle: 'Slide 3',
+            content: 'text of slide 3',
+            filepath: 'alpha/intro/slide-3.md',
+          },
+        }),
+      );
+      store.dispatch(navigateSlide(0));
+    });
+    type(invalid);
+    await click('Next Slide');
+    await clickText('Discard all unsaved course changes');
+
+    await waitFor(() => expect(modal().type).toBe(''));
+    expect(markdown).toBe('text of alpha');
+    expect(slides()).toHaveLength(2);
+    expect(editor()).toMatchObject({ dirtyDisplay: 0, courseOperations: {} });
+  });
+
+  it('shows why the course could not be reloaded and keeps the edit', async () => {
+    type(invalid);
+    await click('Next Slide');
+    await fs.fs.promises.unlink('/inBrowser/training/alpha/RC5.yaml');
+    await clickText('Discard all unsaved course changes');
+
+    await waitFor(() =>
+      expect(modal().meta?.title).toBe('Cannot Discard Changes'),
+    );
+    expect(screen.getByText(courseNotReadMessage)).toBeTruthy();
+    expect(markdown).toBe(invalid);
+    expect(editor().dirtyDisplay).toBeGreaterThan(0);
+  });
+
+  it('does not offer to discard the course for rejected source text', async () => {
+    await run(() => lessons.saveMarkdownToCurrentSlide(invalid));
+
+    expect(modal().meta?.title).toBe('Invalid YAML Frontmatter');
+    expect(screen.queryByRole('button', { name: /discard/i })).toBeNull();
+  });
+});
