@@ -47,6 +47,7 @@ import { LessonDrawer } from '../drawers/LessonDrawer';
 import RC5Modals from '../modals/RC5Modals';
 import {
   saveCourseFileBeforeModalId,
+  saveCourseFileModalId,
   warningModalId,
 } from '../modals/constants';
 import { SaveSlideButton } from '../toolbar/components/SaveSlideButton';
@@ -102,6 +103,8 @@ const createStore = () =>
 let store: ReturnType<typeof createStore>;
 let fs: GitFS;
 let markdown: string;
+let hasCrashed: boolean;
+let hasLostEdit: boolean;
 let lessons: React.ContextType<typeof RC5Context>;
 let course: ReturnType<typeof useCourseData>;
 
@@ -129,16 +132,24 @@ const Editor = () => {
     markdown = shown;
   }, [shown, slideIndex, currentCourse, editorRevision]);
   useEffect(() => {
+    const methods = {
+      getMarkdown: () => markdown,
+      setMarkdown: (text: string) => {
+        markdown = text;
+      },
+      insertMarkdown: jest.fn(),
+      focus: jest.fn(),
+      getContentEditableHTML: () => '',
+      getSelectionMarkdown: () => '',
+    };
     addEditor({
-      current: {
-        getMarkdown: () => markdown,
-        setMarkdown: (text: string) => {
-          markdown = text;
-        },
-        insertMarkdown: jest.fn(),
-        focus: jest.fn(),
-        getContentEditableHTML: () => '',
-        getSelectionMarkdown: () => '',
+      get current() {
+        return hasCrashed ? null : methods;
+      },
+      takeLostEdit: () => {
+        const isLost = hasLostEdit;
+        hasLostEdit = false;
+        return isLost;
       },
     });
   }, [addEditor]);
@@ -188,6 +199,8 @@ const addCourse = (name: string) =>
 beforeEach(async () => {
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  hasCrashed = false;
+  hasLostEdit = false;
   fs = createNewFsInstance(false);
   fs.fs = createFsFromVolume(new Volume());
   await new GitOperations(fs).initGitRepo(repo);
@@ -447,6 +460,74 @@ describe('a slide with invalid frontmatter', () => {
 
     expect(modal().meta?.title).toBe('Invalid YAML Frontmatter');
     expect(screen.queryByRole('button', { name: /discard/i })).toBeNull();
+  });
+});
+
+describe('a slide whose file already has invalid frontmatter', () => {
+  const stored = '---\ntitle: one: two\n---\ntext in the file';
+
+  beforeEach(async () => {
+    await fs.fs.promises.writeFile(
+      `/inBrowser/training/${slides()[0].filepath}`,
+      stored,
+    );
+    await run(() => lessons.discardLessonChanges());
+    expect(markdown).toBe(stored);
+  });
+
+  it('can be left without a warning when it was not edited', async () => {
+    await click('Next Slide');
+
+    expect(markdown).toBe('text of slide 2');
+    expect(slides()[0].content).toBe(stored);
+    expect(editor()).toMatchObject({ dirtyDisplay: 0, courseOperations: {} });
+    expect(modal().type).toBe('');
+  });
+
+  it('keeps an edit that leaves it invalid', async () => {
+    type(`${stored} and more`);
+    await click('Next Slide');
+
+    expect(markdown).toBe(`${stored} and more`);
+    expectWarning();
+  });
+});
+
+describe('a slide whose editor has crashed', () => {
+  it('warns once that the changes since the last save are lost', async () => {
+    type('typed text');
+    hasCrashed = true;
+    hasLostEdit = true;
+    const before = editor();
+    await click('Course Files');
+
+    expect(modal()).toMatchObject({
+      type: warningModalId,
+      meta: {
+        title: 'Changes Not Saved',
+        message:
+          'The slide editor crashed. All changes made to this slide since you last saved or left it are lost. To go on, repeat the action.',
+      },
+    });
+    expect(screen.queryByRole('button', { name: /discard/i })).toBeNull();
+    expect(editor()).toStrictEqual(before);
+
+    await clickText('Ok');
+    await click('Course Files');
+
+    expect(modal().type).toBe(saveCourseFileModalId);
+    expect(slides()[0].content).toBe('text of alpha');
+  });
+
+  it('can be left without a warning when nothing was typed', async () => {
+    expect(lessons.hasEditorCrashed()).toBe(false);
+    hasCrashed = true;
+    expect(lessons.hasEditorCrashed()).toBe(true);
+    await click('Next Slide');
+
+    expect(editor().currentSlideIndex).toBe(1);
+    expect(slides()[0].content).toBe('text of alpha');
+    expect(modal().type).toBe('');
   });
 });
 
