@@ -65,6 +65,9 @@ jobs:
         with:
           category: '/language:${{ matrix.language }}'
 
+  # This scan catches a credential that someone commits by accident in ordinary
+  # work. It is not a control against an author who wants to hide one. Such an
+  # author can encode the value or change this workflow in the same pull request.
   secrets:
     name: Secret scan
     # A scheduled run and a deleted branch have no new commits.
@@ -95,7 +98,7 @@ jobs:
           echo "$SHA256  $archive" | sha256sum --check --strict
           tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP" gitleaks
 
-      # Everyone can read this log, so it shows only the number of findings. Even
+      # Everyone can read this log, so it never shows what was found or where. Even
       # redacted output can show a part of a second credential on the same line.
       - name: Scan the new commits
         env:
@@ -110,10 +113,16 @@ jobs:
           else
             commits=("$BEFORE..$GITHUB_SHA")
           fi
-          # gitleaks passes when git cannot read the commits, for example after a
-          # forced push. Counting them first fails the job in that case.
+          # gitleaks passes when git does not know a commit, for example the old tip
+          # after a forced push. Counting the commits first fails the job in that case.
           count=$(git rev-list --count "${commits[@]}")
           echo "New commits: $count"
+
+          # Git can show what a merge changed only when the merge has two parents.
+          if [ "$(git rev-list --count --min-parents=3 "${commits[@]}")" -gt 0 ]; then
+            echo "::error::A merge with more than two parents cannot be scanned. Merge the branches one at a time."
+            exit 1
+          fi
 
           # The scanned content must not set the rules of its own scan. The scan
           # therefore runs in an empty directory on the git directory, where gitleaks
@@ -123,24 +132,19 @@ jobs:
           work=$(mktemp --directory --tmpdir="$RUNNER_TEMP")
           mkdir "$work/empty"
           cd "$work/empty"
-          scan() {
-            local report="$1"
-            shift
-            if ! "$RUNNER_TEMP/gitleaks" git --no-banner --redact --ignore-gitleaks-allow --exit-code 0 \
-              --report-format json --report-path "$report" --log-opts="--text $*" "$git_dir" >"$work/output" 2>&1; then
-              echo "::error::The secret scan could not finish."
-              exit 1
-            fi
-          }
-          scan "$work/commits.json" "${commits[@]}"
-          # The first scan does not see an edit that was made while merging. This one
-          # compares each merge with each of its parents. A finding that is new to only
-          # one parent came in from the other, so only repeated findings count.
-          scan "$work/merges.json" --merges -m "${commits[@]}"
-          found=$(jq length "$work/commits.json")
-          merged=$(jq '[group_by([.Fingerprint, .StartColumn])[] | select(length > 1)] | length' "$work/merges.json")
+          # For a merge, --remerge-diff shows only what the author changed beyond the
+          # automatic merge, so content that came in from the base is not reported.
+          # gitleaks can also pass after git stopped with an error. It prints nothing
+          # at this log level when all went well, so any output fails the job.
+          if ! "$RUNNER_TEMP/gitleaks" git --no-banner --redact --log-level error \
+            --ignore-gitleaks-allow --exit-code 0 --report-format json --report-path "$work/report.json" \
+            --log-opts="--text --remerge-diff ${commits[*]}" "$git_dir" >"$work/output" 2>&1 ||
+            [ -s "$work/output" ]; then
+            echo "::error::The secret scan could not finish."
+            exit 1
+          fi
 
-          total=$((found + merged))
+          total=$(jq length "$work/report.json")
           echo "Possible credentials: $total"
           if [ "$total" -gt 0 ]; then
             echo "::error::The new commits contain $total possible credential(s). Revoke a real credential first: removing it in a later commit does not make it private again. Run gitleaks $GITLEAKS_VERSION on your own clone to see where they are."
