@@ -18,12 +18,14 @@ jest.mock(
     getFsInstance: () => mockFs,
   }),
 );
-jest.mock(
-  '../design-tools/course-builder/GitViewer/session/useGitOperations',
-  () => ({
-    useGitOperations: () => ({ stageFile: jest.fn() }),
-  }),
-);
+jest.mock('../design-tools/course-builder/GitViewer/session/GitContext', () => {
+  const { createContext } = jest.requireActual<typeof import('react')>('react');
+  return {
+    GitContext: createContext({
+      handleStageFile: jest.fn(),
+    }),
+  };
+});
 
 it('keeps loaders stable and ignores an image read that finishes after a slide change', async () => {
   const { result, rerender } = renderHook(() => useLessonAssets(), {

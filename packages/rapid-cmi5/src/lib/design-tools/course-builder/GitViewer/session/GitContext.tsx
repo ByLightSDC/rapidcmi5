@@ -1019,12 +1019,15 @@ export const GitContextProvider = (props: tProviderProps) => {
     await resolvePushStatus(r);
   };
 
-  const handleStageFile = async (filepath: string) => {
-    const r = getRepoAccess(repoAccessObject);
+  const handleStageFile = useCallback(
+    async (filepath: string) => {
+      const r = getRepoAccess(repoAccessObject);
 
-    await stageFile(filepath);
-    await resolveFile(r, filepath);
-  };
+      await stageFile(filepath);
+      await resolveFile(r, filepath);
+    },
+    [repoAccessObject, resolveFile, stageFile],
+  );
 
   const handleUnStageFile = async (filepath: string) => {
     const r = getRepoAccess(repoAccessObject);

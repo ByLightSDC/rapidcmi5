@@ -54,6 +54,7 @@ import {
   AnimDirectiveDescriptor,
   InlineAnimDirectiveDescriptor,
   animationDirectivePlugin,
+  keepBlockPlugin,
   rc5TablePlugin,
   TabsDirectiveDescriptor,
   TabContentDirectiveDescriptor,
@@ -400,6 +401,7 @@ function SlideEditor() {
         footnoteReferenceEditorDescriptors: [FootnoteReferenceDescriptor],
       }),
       animationDirectivePlugin(),
+      keepBlockPlugin(),
       imagePlugin({
         imageUploadHandler: imageUploadHandler,
         imagePreviewHandler: imagePreviewHandler,

@@ -465,6 +465,29 @@ export class GitOperations {
     return res;
   };
 
+  /** Takes files out of the index. The browser writes the index only once. */
+  gitRemoveFromIndex = async (
+    r: RepoAccessObject,
+    filepaths: string[],
+  ): Promise<void> => {
+    if (filepaths.length === 0) return;
+    const dir = getRepoPath(r);
+
+    if (this.gitFs.isElectron) {
+      for (const filepath of filepaths) {
+        await window.fsApi.gitRemove(dir, filepath);
+      }
+    } else {
+      await git.remove({
+        fs: this.gitFs.getFs(),
+        gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+        dir,
+        cache: this.cache,
+        filepath: filepaths,
+      });
+    }
+  };
+
   gitAddAllModified = async (
     r: RepoAccessObject,
     files: ModifiedFile[],
@@ -491,9 +514,6 @@ export class GitOperations {
 
     try {
       if (this.gitFs.isElectron) {
-        for (const file of filesToRemove) {
-          await window.fsApi.gitRemove(dir, file.name);
-        }
         for (const file of filesToAdd) {
           await window.fsApi.gitAdd(dir, file.name);
         }
@@ -509,18 +529,13 @@ export class GitOperations {
             filepath: filesToAdd.map((file) => file.name),
           });
         }
-
-        // Each removal reads and rewrites the index, so they must run in sequence.
-        for (const file of filesToRemove) {
-          await git.remove({
-            fs: this.gitFs.getFs(),
-            gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-            dir,
-            cache: this.cache,
-            filepath: file.name,
-          });
-        }
       }
+      // A renamed file is added under its new name first. If that fails, its old
+      // name must stay in the index, or the next commit would lose the file.
+      await this.gitRemoveFromIndex(
+        r,
+        filesToRemove.map((file) => file.name),
+      );
     } catch (error) {
       console.error('Could not stage files: ', error);
       throw new Error(`Could not stage files`);

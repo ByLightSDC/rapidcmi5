@@ -18,9 +18,10 @@ import {
 } from '../design-tools/course-builder/GitViewer/utils/fileSystem';
 import { getFsInstance } from '../design-tools/course-builder/GitViewer/utils/gitFsInstance';
 import { join } from 'path-browserify';
+import { debugLogError } from '@rapid-cmi5/ui';
 import { currentRepoAccessObjectSel } from '../redux/repoManagerReducer';
 import { currentAuPath, currentSlideNum } from '../redux/courseBuilderReducer';
-import { useGitOperations } from '../design-tools/course-builder/GitViewer/session/useGitOperations';
+import { GitContext } from '../design-tools/course-builder/GitViewer/session/GitContext';
 
 export type AssetType = 'image' | 'video' | 'audio' | 'file';
 
@@ -86,7 +87,7 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
   const slideNumber = useSelector(currentSlideNum);
 
   const gitFs = getFsInstance();
-  const { stageFile } = useGitOperations(gitFs, currentRepoAccessObject);
+  const { handleStageFile } = useContext(GitContext);
 
   const imageCache = useRef<Map<string, string>>(new Map());
   const pendingUpload = useRef(Promise.resolve());
@@ -130,7 +131,7 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
 
   /**
    * Writes a new asset into the current AU's asset directory for the given
-   * type and stages it for commit.
+   * type, stages it for commit and lists it in the Git file status.
    *
    * @param type - Which asset bucket to write into.
    * @param fileName - File name to save the asset as.
@@ -162,7 +163,18 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
         );
         const relativePath = join(auPath, dir, name);
         await gitFs.createFile(repo, relativePath, data);
-        await stageFile(relativePath);
+        try {
+          await handleStageFile(relativePath);
+        } catch (error) {
+          // The author is told that the upload failed and can repeat it, so
+          // this copy must not stay behind and be committed. Staging a file
+          // that is gone takes it out of the index and out of the list.
+          await gitFs.deleteFile(repo, relativePath);
+          await handleStageFile(relativePath).catch((cleanupError) =>
+            debugLogError(`Could not unstage ${relativePath}: ${cleanupError}`),
+          );
+          throw error;
+        }
         return `./${dir}/${name}`;
       });
       pendingUpload.current = upload.then(
@@ -171,7 +183,7 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
       );
       return upload;
     },
-    [getRequiredContext, gitFs, stageFile],
+    [getRequiredContext, gitFs, handleStageFile],
   );
 
   /**
