@@ -484,6 +484,8 @@ function RC5VisualEditor() {
   ]);
 
   const onChange = (e: string) => {
+    // A crashed editor reports its half loaded text once more, which is no edit.
+    if (!ref.current) return;
     editedTextRef.current = e;
     // Source edits must replace cached animations before the next save.
     try {

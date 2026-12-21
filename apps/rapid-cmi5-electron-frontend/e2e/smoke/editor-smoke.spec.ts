@@ -248,6 +248,23 @@ test('a crash of the slide editor does not empty the slide', async ({
   await expect(dialog).toBeHidden();
   await page.getByRole('button', { name: 'select-design' }).click();
   await expect(slideEditor(page)).toContainText(marker);
+
+  // The same crash loses nothing once the text is saved, so nothing is asked.
+  await page
+    .getByRole('button', { name: 'Edit Markdown', exact: true })
+    .click();
+  await page.locator('.cm-content').first().fill('::::steps\ntext\n::::\n');
+  await expect(saveButton(page)).toBeEnabled();
+  await saveButton(page).click();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page
+    .getByRole('button', { name: 'Edit Rich Text', exact: true })
+    .click();
+  await expect(page.getByText('Editor failed to load')).toBeVisible();
+  await page.getByRole('button', { name: 'select-files' }).click();
+  await expect(page.getByText('Editor failed to load')).toBeHidden();
+  await expect(dialog).toBeHidden();
 });
 
 // The steps before the last assertion are the same as in the test above, which
