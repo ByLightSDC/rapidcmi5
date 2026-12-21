@@ -513,10 +513,6 @@ export class GitOperations {
     );
 
     try {
-      await this.gitRemoveFromIndex(
-        r,
-        filesToRemove.map((file) => file.name),
-      );
       if (this.gitFs.isElectron) {
         for (const file of filesToAdd) {
           await window.fsApi.gitAdd(dir, file.name);
@@ -534,6 +530,12 @@ export class GitOperations {
           });
         }
       }
+      // A renamed file is added under its new name first. If that fails, its old
+      // name must stay in the index, or the next commit would lose the file.
+      await this.gitRemoveFromIndex(
+        r,
+        filesToRemove.map((file) => file.name),
+      );
     } catch (error) {
       console.error('Could not stage files: ', error);
       throw new Error(`Could not stage files`);
