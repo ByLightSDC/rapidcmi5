@@ -6,16 +6,19 @@ import { workspaceRoot } from '@nx/devkit';
 // credentials beyond the editor's dev server.
 const port = 4310;
 const baseURL = process.env.BASE_URL || `http://localhost:${port}`;
+const suite = process.env.SMOKE_SUITE;
+const bugSpecs = '**/bug-*.spec.ts';
+const output = suite === 'bugs' ? 'known-bugs' : 'smoke';
+const outputRoot = `../../dist/.playwright/${output}`;
 
 export default defineConfig({
   testDir: './e2e/smoke',
-  outputDir: '../../dist/.playwright/smoke/results',
+  testIgnore: suite === 'editor' ? bugSpecs : undefined,
+  testMatch: suite === 'bugs' ? bugSpecs : undefined,
+  outputDir: `${outputRoot}/results`,
   reporter: [
     ['list'],
-    [
-      'html',
-      { outputFolder: '../../dist/.playwright/smoke/report', open: 'never' },
-    ],
+    ['html', { outputFolder: `${outputRoot}/report`, open: 'never' }],
   ],
   timeout: 120_000,
   expect: { timeout: 15_000 },
