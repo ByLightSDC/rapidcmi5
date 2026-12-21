@@ -49,8 +49,71 @@ const maskedNames = [
 const isMasked = (path) =>
   maskedNames.some((pattern) => pattern.test(basename(path)));
 const isRecording = (path) => basename(path) === 'clip.webm';
-const isVideo = (data) =>
-  data.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
+
+/** Reads a variable size integer of EBML, with or without its marker. */
+function vint(data, at, keepMarker) {
+  const first = data[at];
+  if (first === undefined || first === 0) return undefined;
+  const length = Math.clz32(first) - 23;
+  if (at + length > data.length) return undefined;
+  let value = keepMarker ? first : first & (0xff >> length);
+  for (let index = 1; index < length; index++) {
+    value = value * 256 + data[at + index];
+  }
+  const unknown = !keepMarker && value === 2 ** (7 * length) - 1;
+  return { value, length, unknown };
+}
+
+// The elements of a WebM file that hold the tracks and the frames.
+const ebml = 0x1a45dfa3;
+const containers = new Set([
+  0x18538067, // Segment
+  0x1654ae6b, // Tracks
+  0xae, // TrackEntry
+  0x1f43b675, // Cluster
+  0xa0, // BlockGroup
+]);
+const trackNumber = 0xd7;
+const trackType = 0x83;
+const blocks = new Set([0xa3, 0xa1]); // SimpleBlock and Block
+
+/**
+ * Says whether the data is a WebM file with a video track and at least one
+ * frame of that track. The elements are walked in order, entering the ones
+ * that hold others and skipping the rest.
+ */
+function isVideo(data) {
+  if (data.length < 4 || data.readUInt32BE(0) !== ebml) return false;
+  let at = 0;
+  let track;
+  const videoTracks = new Set();
+  const framedTracks = new Set();
+  while (at < data.length) {
+    const id = vint(data, at, true);
+    const size = id && vint(data, at + id.length, false);
+    if (!size) return false;
+    const start = at + id.length + size.length;
+    if (containers.has(id.value)) {
+      at = start;
+      if (id.value === 0xae) track = {};
+      continue;
+    }
+    if (size.unknown || start + size.value > data.length) return false;
+    const body = data.subarray(start, start + size.value);
+    if (id.value === trackNumber && track)
+      track.number = body.readUIntBE(0, body.length);
+    if (id.value === trackType && track)
+      track.type = body.readUIntBE(0, body.length);
+    if (track?.number !== undefined && track.type === 1) {
+      videoTracks.add(track.number);
+    }
+    if (blocks.has(id.value) && body.length > 4) {
+      framedTracks.add(vint(body, 0, false)?.value);
+    }
+    at = start + size.value;
+  }
+  return [...videoTracks].some((number) => framedTracks.has(number));
+}
 
 async function read(folder) {
   const entries = await readdir(folder, {
@@ -77,8 +140,12 @@ function preConversion(manifest) {
 }
 
 /** Checks a run against its own manifest and its packages against the files. */
+// The number of packaged project files that were checked against a run.
+const checked = { count: 0 };
+
 function validate(folder, files, manifest) {
   const problems = [];
+  const skipped = preConversion(manifest);
   const listed = new Set(Object.keys(manifest.files));
   for (const path of files.keys()) {
     if (path === 'manifest.json' || path === 'README.md') continue;
@@ -92,6 +159,9 @@ function validate(folder, files, manifest) {
     }
     if (sha256(data) !== entry.sha256) {
       problems.push(`${path} does not match its hash in the manifest`);
+    }
+    if (isRecording(path) && !isVideo(data)) {
+      problems.push(`${path} has no video track with a frame`);
     }
     if (entry.route && !/^slide-\d+\.md$/.test(basename(path))) {
       problems.push(`${path} has a route but is not a slide`);
@@ -116,14 +186,17 @@ function validate(folder, files, manifest) {
           `${set}/packages/${course}/${name} is not the packaged file`,
         );
       }
-      // An asset is packaged as it is in the project.
-      const asset = name.match(
-        /^compiled_course\/blocks\/[^/]+\/(.+\/Assets\/.+)$/,
-      );
+      // A file of the project is packaged as it is in the project, unless
+      // the package was built before the project changed.
+      const inProject = name.match(/^compiled_course\/blocks\/[^/]+\/(.+)$/);
       const source =
-        asset && files.get(`${set}/projects/${project}/${course}/${asset[1]}`);
-      if (source && sha256(source) !== hash) {
-        problems.push(`${path}: ${name} is not the asset of the project`);
+        inProject &&
+        files.get(`${set}/projects/${project}/${course}/${inProject[1]}`);
+      if (source && !skipped.has(`${set}/${course}`)) {
+        checked.count++;
+        if (sha256(source) !== hash) {
+          problems.push(`${path}: ${name} is not the file of the project`);
+        }
       }
     }
   }
@@ -222,5 +295,9 @@ for (const path of [...new Set([...a.keys(), ...b.keys()])].sort()) {
   }
 }
 for (const problem of problems) console.log(`different: ${problem}`);
-console.log({ ...counts, different: problems.length });
+console.log({
+  ...counts,
+  'packaged project files checked against their run': checked.count,
+  different: problems.length,
+});
 process.exitCode = problems.length ? 1 : 0;

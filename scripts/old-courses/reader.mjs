@@ -6,6 +6,20 @@ import { existsSync } from 'node:fs';
 import { dirname, join, normalize, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { directiveFromMarkdown } from 'mdast-util-directive';
+import { frontmatterFromMarkdown } from 'mdast-util-frontmatter';
+import { fromMarkdown } from 'mdast-util-from-markdown';
+import { gfmStrikethroughFromMarkdown } from 'mdast-util-gfm-strikethrough';
+import { gfmTableFromMarkdown } from 'mdast-util-gfm-table';
+import { gfmTaskListItemFromMarkdown } from 'mdast-util-gfm-task-list-item';
+import { mdxJsxFromMarkdown } from 'mdast-util-mdx-jsx';
+import { directive } from 'micromark-extension-directive';
+import { frontmatter } from 'micromark-extension-frontmatter';
+import { gfmTable } from 'micromark-extension-gfm-table';
+import { gfmTaskListItem } from 'micromark-extension-gfm-task-list-item';
+import { mdxJsx } from 'micromark-extension-mdx-jsx';
+import { mdxMd } from 'micromark-extension-mdx-md';
+import { slideAt } from './courses.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const validator = join(
@@ -41,13 +55,54 @@ export function expectedQuizzes(course) {
 }
 
 /**
- * Reads the slides of one course and returns what is wrong: errors of the
- * reader, and a number of readable quizzes that differs from the definition.
+ * Parses a slide as MDX, with the extensions of the parse check in
+ * packages/common/src/lib/courseBuilders/courseParser.ts, and gives the
+ * error, or nothing when the slide parses.
+ */
+export function mdxError(text) {
+  try {
+    fromMarkdown(text, {
+      extensions: [
+        mdxJsx(),
+        mdxMd(),
+        directive(),
+        frontmatter(),
+        gfmTaskListItem(),
+        gfmTable(),
+      ],
+      mdastExtensions: [
+        mdxJsxFromMarkdown(),
+        directiveFromMarkdown(),
+        gfmStrikethroughFromMarkdown(),
+        frontmatterFromMarkdown('yaml'),
+        gfmTaskListItemFromMarkdown(),
+        gfmTableFromMarkdown(),
+      ],
+    });
+    return undefined;
+  } catch (error) {
+    return error.message;
+  }
+}
+
+/**
+ * Reads the slides of one course and returns what is wrong: slides that do
+ * not parse as MDX, unless they are expected to fail, errors of the reader,
+ * and a number of readable quizzes that differs from the definition.
  */
 export function readCourse(reader, course, slides) {
   const problems = [];
   let quizzes = 0;
   for (const [path, text] of slides) {
+    const [lesson, name] = path.split('/');
+    const number = Number(name?.match(/^slide-(\d+)\.md$/)?.[1]);
+    const failing = slideAt(course, lesson, number)?.importFails;
+    const error = mdxError(text);
+    if (error && !failing) {
+      problems.push(`${course.name}/${path} does not parse: ${error}`);
+    } else if (!error && failing) {
+      problems.push(`${course.name}/${path} parses, but should fail`);
+    }
     const errors = reader.validateMarkdownDirectives(text);
     if (errors.length) {
       problems.push(`${path}: ${errors.length} errors of the reader`);

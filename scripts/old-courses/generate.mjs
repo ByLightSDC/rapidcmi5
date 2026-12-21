@@ -31,7 +31,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import JSZip from 'jszip';
 import { writeBroken } from './broken.mjs';
-import { coursesFor, knownHosts } from './courses.mjs';
+import { coursesFor, knownHosts, slideAt } from './courses.mjs';
 import { missingBlocks } from './coverage.mjs';
 import { failure } from './outcome.mjs';
 import { formOptions, formResults } from './forms.mjs';
@@ -86,8 +86,10 @@ for (const folder of [workFolder, outputFolder]) {
     refuse(`"${folder}" is not a folder that this script may replace.`);
   }
 }
-if (outputFolder === workFolder || outputFolder.startsWith(workFolder + sep)) {
-  refuse('The output folder must not be inside the work folder.');
+const inside = (folder, parent) =>
+  folder === parent || folder.startsWith(parent + sep);
+if (inside(outputFolder, workFolder) || inside(workFolder, outputFolder)) {
+  refuse('The work folder and the output folder must not overlap.');
 }
 if (values.compare && !existsSync(values.compare)) {
   refuse(`The course to compare with does not exist: "${values.compare}".`);
@@ -99,11 +101,61 @@ if (values.collect) {
     }
   }
 }
+// The output is replaced as a whole, so it must be missing, empty or a set
+// that this script wrote, with nothing in it that its manifest does not list.
+const oldManifest = join(outputFolder, 'manifest.json');
+const oldSet = await ownedOutput();
+async function ownedOutput() {
+  const found = statSync(outputFolder, { throwIfNoEntry: false });
+  if (!found) return undefined;
+  if (!found.isDirectory()) refuse(`"${outputFolder}" is not a folder.`);
+  const entries = await readdir(outputFolder, {
+    recursive: true,
+    withFileTypes: true,
+  });
+  if (!entries.length) return undefined;
+  let manifest;
+  try {
+    manifest = JSON.parse(await readFile(oldManifest, 'utf8'));
+  } catch {
+    refuse(
+      `"${outputFolder}" is not empty and has no readable manifest, so it is not a set that this script wrote.`,
+    );
+  }
+  const listed = new Set([
+    ...Object.keys(manifest.files ?? {}),
+    'manifest.json',
+    'README.md',
+  ]);
+  const folders = new Set(
+    [...listed].flatMap((path) =>
+      path
+        .split('/')
+        .slice(0, -1)
+        .map((_, index, parts) => parts.slice(0, index + 1).join('/')),
+    ),
+  );
+  for (const entry of entries) {
+    const path = join(entry.parentPath, entry.name)
+      .slice(outputFolder.length + 1)
+      .split(sep)
+      .join('/');
+    const owned = entry.isFile()
+      ? listed.has(path)
+      : entry.isDirectory() && folders.has(path);
+    if (!owned) {
+      refuse(
+        `"${outputFolder}" holds ${path}, which its manifest does not list. Move it away first.`,
+      );
+    }
+  }
+  return manifest;
+}
+
 // A set is made as a whole. Leaving out a host that the set already has would
 // drop it from the manifest, so that is refused.
-const oldManifest = join(outputFolder, 'manifest.json');
-if (existsSync(oldManifest)) {
-  const { sets } = JSON.parse(await readFile(oldManifest, 'utf8'));
+if (oldSet) {
+  const { sets } = oldSet;
   const named = new Set(hosts.map(([host]) => `v${host}`));
   const left = Object.keys(sets).filter(
     (set) => set !== 'broken' && !named.has(set),
@@ -234,7 +286,7 @@ async function collect(host, target) {
           .flatMap((entry) => entry.slides)
           .find((entry) => entry.text === text)?.stored ?? text;
       if (route === 'source' && text !== undefined && !course.windowsLines) {
-        if (stored.replace(/\n+$/, '') !== expected.replace(/\n+$/, '')) {
+        if (stored !== expected) {
           problems.push(
             `${host} ${course.name}: source slide ${slide} changed`,
           );
@@ -275,9 +327,18 @@ async function writeManifest(folder, runs, broken) {
     if (path === 'README.md' || path === 'manifest.json') continue;
     const [host, kind, , course, lesson, name] = path.split('/');
     const entry = routeOf(runs, host, course, lesson, name);
+    const definition =
+      kind === 'projects' &&
+      host !== 'broken' &&
+      coursesFor(host.slice(1)).find((item) => item.name === course);
+    const importFails =
+      definition &&
+      slideAt(definition, lesson, Number(name?.match(/^slide-(\d+)\.md$/)?.[1]))
+        ?.importFails;
     files[path] = {
       sha256: sha256(await readFile(join(folder, path))),
       ...(kind === 'projects' && entry?.route && { route: entry.route }),
+      ...(importFails && { expected: `import failure: ${importFails}` }),
       ...(kind === 'projects' &&
         entry?.lineEndings && {
           lineEndings: entry.lineEndings,
@@ -342,7 +403,13 @@ async function replaceOutput(staging) {
   }
   const old = `${staging}.old`;
   await rename(outputFolder, old);
-  await rename(staging, outputFolder);
+  try {
+    await rename(staging, outputFolder);
+  } catch (error) {
+    // The old set goes back in place, and the new one stays in staging.
+    await rename(old, outputFolder);
+    throw error;
+  }
   await rm(old, { recursive: true, force: true });
 }
 
@@ -365,9 +432,11 @@ for (const [host] of hosts) {
   runs[`v${host}`] = await collect(host, join(staging, `v${host}`));
 }
 const broken = await writeBroken(staging);
-if (existsSync(join(outputFolder, 'README.md'))) {
-  await copyFile(join(outputFolder, 'README.md'), join(staging, 'README.md'));
-}
+// The README of the set in the repository goes with every set.
+await copyFile(
+  join(repo, 'test/old-courses/README.md'),
+  join(staging, 'README.md'),
+);
 await writeManifest(staging, runs, broken);
 await checkSizes(staging);
 const check = spawnSync(

@@ -67,35 +67,43 @@ const contentTypes = {
   '.wasm': 'application/wasm',
 };
 
+/** Reads a file and gives the status of the answer when that fails. */
+async function readOrStatus(path, pathname) {
+  try {
+    return { body: await readFile(path) };
+  } catch (error) {
+    const missing = error.code === 'ENOENT' || error.code === 'EISDIR';
+    if (!missing) console.error(`Cannot read ${pathname}: ${error.code}`);
+    return { status: missing ? 404 : 500, missing };
+  }
+}
+
 /**
  * Serves the built editor. A missing path without a file extension is a route
  * of the app and gets the page itself. A missing file is a 404, and any other
- * failure to read is a 500 that is also reported.
+ * failure to read, the page included, is a 500 that is also reported.
  */
 export async function serve(folder) {
   const server = createServer(async (request, response) => {
     const { pathname } = new URL(request.url, 'http://localhost');
     let path = join(folder, normalize(decodeURIComponent(pathname)));
-    let body;
-    try {
-      body = await readFile(path);
-    } catch (error) {
-      const missing = error.code === 'ENOENT' || error.code === 'EISDIR';
-      if (missing && !extname(path)) {
-        path = join(folder, 'index.html');
-        body = await readFile(path);
-      } else {
-        if (!missing) console.error(`Cannot read ${pathname}: ${error.code}`);
-        response.statusCode = missing ? 404 : 500;
-        response.end();
-        return;
-      }
+    let found = await readOrStatus(path, pathname);
+    if (found.missing && !extname(path)) {
+      path = join(folder, 'index.html');
+      found = await readOrStatus(path, '/index.html');
+      // A route always has the page, so a missing page is an error.
+      if (found.missing) found.status = 500;
+    }
+    if (found.status) {
+      response.statusCode = found.status;
+      response.end();
+      return;
     }
     response.setHeader(
       'content-type',
       contentTypes[extname(path)] ?? 'application/octet-stream',
     );
-    response.end(body);
+    response.end(found.body);
   });
   await new Promise((done, fail) => {
     server.once('error', fail);
@@ -115,8 +123,11 @@ async function openBrowser() {
   const server = await serve('/app');
   let browser;
   const shutDown = async () => {
-    await browser?.close();
-    await new Promise((done) => server.close(() => done()));
+    try {
+      await browser?.close();
+    } finally {
+      await new Promise((done) => server.close(() => done()));
+    }
   };
   try {
     browser = await chromium.launch({

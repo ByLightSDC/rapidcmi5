@@ -266,8 +266,20 @@ export const nested = [
   // come before the last slide, which leaves the editor showing rich text.
   slide(
     'Table cells with breaks and images',
-    '<table class="rc5-table"><thead><tr><th>Step</th><th>Picture</th></tr></thead><tbody><tr><td>First line<br>second line</td><td><img alt="A check pattern" src="./Assets/Images/pattern.png" /></td></tr></tbody></table>\n\n| Key | Value |\n| --- | --- |\n| one<br>two | ![A check pattern](./Assets/Images/pattern.png) |',
+    '<table class="rc5-table"><thead><tr><th>Step</th><th>Picture</th></tr></thead><tbody><tr><td>First line<br />second line</td><td><img alt="A check pattern" src="./Assets/Images/pattern.png" /></td></tr></tbody></table>\n\n| Key | Value |\n| --- | --- |\n| one<br />two | ![A check pattern](./Assets/Images/pattern.png) |',
     { route: 'source' },
+  ),
+  // The table writer of every old release puts out a line break or an image
+  // in a cell without a closing slash, as below. The current editor cannot
+  // parse that, so this slide is an expected import failure.
+  slide(
+    'Table cells as the old releases write them',
+    '<table class="rc5-table"><thead><tr><th>Step</th><th>Picture</th></tr></thead><tbody><tr><td>First line<br>\nsecond line</td><td><img src="./Assets/Images/pattern.png" alt="A check pattern"></td></tr></tbody></table>',
+    {
+      route: 'source',
+      importFails:
+        'The table writer of every old release puts out <br> and <img> without a closing slash, which the current editor cannot parse.',
+    },
   ),
   slide(
     'Linked images with odd addresses',

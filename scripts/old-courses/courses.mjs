@@ -235,3 +235,12 @@ export function coursesFor(host) {
       })),
     }));
 }
+
+/** The folder name that the editors give a lesson. */
+export const slug = (name) => name.toLowerCase().replace(/ /g, '-');
+
+/** The definition of a slide of a course, by its lesson folder and number. */
+export const slideAt = (course, lesson, slide) =>
+  course.lessons.find((entry) => slug(entry.name) === lesson)?.slides[
+    slide - 1
+  ];

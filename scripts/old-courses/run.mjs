@@ -4,13 +4,13 @@
  * Projects stay where the app keeps them. Packages go to /work/packages and
  * the route of each slide goes to /work/result.json.
  */
-import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { coursesFor } from './courses.mjs';
+import { coursesFor, slug } from './courses.mjs';
 import { Editor } from './editor.mjs';
 import { forms } from './forms.mjs';
+import { hashes } from './hashes.mjs';
 import { openHost } from './hosts.mjs';
 import { writeMedia } from './media.mjs';
 
@@ -114,14 +114,6 @@ async function exportCourse(course) {
 }
 
 /** The SHA-256 of every file in a folder, by its path in the folder. */
-async function hashes(folder) {
-  const result = {};
-  for (const name of (await readdir(folder, { recursive: true })).sort()) {
-    const data = await readFile(join(folder, name)).catch(() => undefined);
-    if (data) result[name] = createHash('sha256').update(data).digest('hex');
-  }
-  return result;
-}
 
 /** Gives every slide of a project Windows line endings, like Git can. */
 async function useWindowsLines(folder) {
@@ -133,16 +125,14 @@ async function useWindowsLines(folder) {
   }
 }
 
-const slug = (name) => name.toLowerCase().replace(/ /g, '-');
 const packages = {};
 
 await mkdir('/work/packages', { recursive: true });
 let session = await openHost(host);
 let editor = new Editor(session.page);
-if (!existsSync('/work/media')) await writeMedia('/work/media', session.page);
-
 let project;
 try {
+  if (!existsSync('/work/media')) await writeMedia('/work/media', session.page);
   for (const course of courses) {
     if (course.project !== project) {
       if (project) await editor.leaveProject();
