@@ -33,6 +33,7 @@ import {
   gitStatusNotReadMessage,
   gitStatusNotReadTitle,
   lastCourseMessage,
+  noCourseToSaveMessage,
   otherCourseOpenMessage,
   unfinishedSaveMessage,
 } from './constants';
@@ -238,8 +239,7 @@ export const useCourseOperations = (
   ): Promise<string[]> => {
     const r = getRepoAccess(repoAccessObject);
     if (!currentCourse) {
-      debugLog('Current course is null');
-      return [];
+      throw new AuthorError(noCourseToSaveMessage);
     }
 
     return runExclusiveSave(async () => {
