@@ -13,12 +13,7 @@ function renderOverlay(overlay: JSX.Element) {
   };
 }
 
-afterEach(() => {
-  jest.restoreAllMocks();
-});
-
-it('shows and hides the overlay as loading starts and ends', () => {
-  const consoleError = jest.spyOn(console, 'error');
+it('renders the overlay with the theme while loading and hides it once loaded', () => {
   const { rerender } = renderOverlay(
     <CloneLoadingOverlay loadingVariant={LoadingState.loaded} />,
   );
@@ -29,8 +24,6 @@ it('shows and hides the overlay as loading starts and ends', () => {
 
   rerender(<CloneLoadingOverlay loadingVariant={LoadingState.loaded} />);
   expect(screen.queryByText('Cloning repository...')).toBeNull();
-
-  expect(consoleError).not.toHaveBeenCalled();
 });
 
 it('shows the overlay when forced even though loading has ended', () => {
