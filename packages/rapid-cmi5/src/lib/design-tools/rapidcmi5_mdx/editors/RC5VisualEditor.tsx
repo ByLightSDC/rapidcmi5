@@ -82,6 +82,7 @@ import {
   injectAnimationsIntoFrontmatter,
   areAnimationsEqual,
 } from '../plugins/animation';
+import { useDebouncedDirtyFlag } from './useDebouncedDirtyFlag';
 
 import { imagePlugin } from '../plugins/image';
 import { videoPlugin } from '../plugins/video';
@@ -155,7 +156,8 @@ function RC5VisualEditor() {
   //pixelTop = 0;
   //WARNING NOT SURE WHY THIS WORKS-------------------------------------------------------
 
-  const debouncer = useRef<NodeJS.Timeout>();
+  const { schedule: scheduleDirtyFlag, flush: markPendingEdit } =
+    useDebouncedDirtyFlag();
   const hasCrashedRef = useRef(false);
   const storedTextRef = useRef(content);
   // The text of the last edit since the open slide was loaded or stored.
@@ -527,15 +529,7 @@ function RC5VisualEditor() {
       );
     }
 
-    if (debouncer.current !== undefined) {
-      clearTimeout(debouncer.current);
-    }
-    debouncer.current = setTimeout(() => {
-      debugLog(
-        '💾 Setting dirty flag: slide content edited (debounced after 1s)',
-      );
-      dispatch(updateDirtyDisplay({ reason: 'slide edited' }));
-    }, 1000);
+    scheduleDirtyFlag();
   };
 
   /**
@@ -555,6 +549,7 @@ function RC5VisualEditor() {
     // A crashed editor stays registered, so that it is not taken for no editor.
     if (ref.current || hasCrashedRef.current) {
       addEditor({
+        markPendingEdit,
         takeLostEdit: () => {
           const editedText = editedTextRef.current;
           editedTextRef.current = null;
@@ -607,11 +602,8 @@ function RC5VisualEditor() {
     }
     return () => {
       removeEditor();
-      if (debouncer.current !== undefined) {
-        clearTimeout(debouncer.current);
-      }
     };
-  }, [addEditor, currentSlideIndex, removeEditor]);
+  }, [addEditor, currentSlideIndex, markPendingEdit, removeEditor]);
 
   /**
    * UE sets mdx theme when MUI theme changes

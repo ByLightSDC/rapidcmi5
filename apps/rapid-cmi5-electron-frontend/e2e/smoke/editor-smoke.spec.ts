@@ -269,22 +269,21 @@ test('a crash of the slide editor does not empty the slide', async ({
   await expect(dialog).toBeHidden();
 });
 
-// The steps before the last assertion are the same as in the test above, which
-// must pass, so only the final check is expected to fail here.
-test('saving right after an edit leaves nothing unsaved', async ({ page }) => {
-  test.fail(
-    true,
-    "A slide edit saved within about one second of the last keystroke leaves Save Files enabled, because the save does not cancel the editor's pending change timer.",
-  );
-
-  // The editor marks an edit as unsaved one second after the last change. The
-  // page clock is paused before the edit, a minute ahead so that it is never
-  // in the past, and advanced by hand, so the save always lands inside that
-  // second however slow the machine is.
+/**
+ * Reloads with a clock that only moves by hand. The editor marks an edit as
+ * unsaved one second after the last change, so every step that follows an edit
+ * lands inside that second however slow the machine is. The clock starts a
+ * minute ahead, so that it is never in the past.
+ */
+async function reloadWithPausedClock(page: Page) {
   await page.clock.install();
   await page.reload();
   await launchSandbox(page);
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
+}
+
+test('saving right after an edit leaves nothing unsaved', async ({ page }) => {
+  await reloadWithPausedClock(page);
   await page.getByRole('button', { name: 'Add Slide', exact: true }).click();
   await replaceSlideMarkdown(page, `# Smoke slide\n\n${marker}\n`);
 
@@ -299,4 +298,22 @@ test('saving right after an edit leaves nothing unsaved', async ({ page }) => {
 
   await page.clock.runFor(1_500);
   await expect(saveButton(page)).toBeDisabled();
+});
+
+test('changing the course right after an edit asks to save it', async ({
+  page,
+}) => {
+  await createCourse(page);
+  await reloadWithPausedClock(page);
+  await expect(courseDirectory(page)).toHaveValue('sandbox');
+  await replaceSlideMarkdown(page, `# Smoke slide\n\n${marker}\n`);
+  // Nothing else has marked the course, so only the edit can ask for the save.
+  await expect(saveButton(page)).toBeDisabled();
+
+  await courseDirectory(page).click();
+  await page.getByRole('option', { name: courseDir, exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(
+    dialog.getByRole('heading', { name: 'Save Changes First?' }),
+  ).toBeVisible();
 });

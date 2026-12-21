@@ -67,6 +67,8 @@ interface tProviderProps {
 
 /** The slide editor. Its methods are null while it has crashed. */
 export interface SlideEditorRef extends RefObject<MDXEditorMethods> {
+  /** Marks the course as unsaved now if an edit is still waiting for that. */
+  markPendingEdit?: () => void;
   /** Tells once that the editor crashed with changes that were not stored. */
   takeLostEdit?: () => boolean;
 }
@@ -464,6 +466,9 @@ export const RC5ContextProvider = (props: tProviderProps) => {
    * because there is nothing left to correct.
    */
   const onSaveSlide = () => {
+    // The author can leave or save right after typing. The mark must be there
+    // before that, and must not follow once the save has cleared it.
+    editorRef.current?.markPendingEdit?.();
     const slideContent = getMarkdownData();
     if (slideContent == null) {
       if (!editorRef.current?.takeLostEdit?.()) return true;
