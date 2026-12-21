@@ -79,7 +79,6 @@ export const statIfExists = async (fs: FileSystemObject, path: string) => {
 };
 
 export const cmi5BuildCache = `/gitfs/cmi5-player`;
-export const cmi5BuildOutput = `/gitfs/outPut`;
 
 // The origin's private file system is shared with any host application, so the
 // editor keeps its build cache in this subdirectory and never touches the rest.
@@ -1995,10 +1994,6 @@ export async function verifyHandlePermission(
   }
   // The user didn't grant permission, so return false.
   return false;
-}
-
-export function createFS(isElectron: boolean) {
-  return new GitFS(isElectron);
 }
 
 export type FileContent = {

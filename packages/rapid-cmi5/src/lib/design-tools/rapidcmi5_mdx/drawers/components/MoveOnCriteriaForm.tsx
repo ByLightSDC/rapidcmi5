@@ -144,5 +144,3 @@ export function MoveOnCriteriaForm({
     </ModalDialog>
   );
 }
-
-export default MoveOnCriteriaForm;

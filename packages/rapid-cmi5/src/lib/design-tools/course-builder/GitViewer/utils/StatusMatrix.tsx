@@ -1,7 +1,3 @@
-import { StatusRow } from 'isomorphic-git';
-
-export type StatusMatrix = StatusRow[];
-
 export const stagedStatuses = [
   'staged',
   'added',
@@ -32,53 +28,6 @@ export type FileStatus =
   | 'deleted_staged_with_rename'
   | 'added_then_deleted'
   | 'unknown';
-
-const FILE = 0;
-const HEAD = 1;
-const WORKDIR = 2;
-const STAGE = 3;
-
-// The HEAD status is either absent (0) or present (1).
-const HEAD_ABSENT = 0;
-const HEAD_PRESENT = 1;
-
-// The STAGE status is either absent (0), identical to HEAD (1), identical to WORKDIR (2), or different from WORKDIR (3).
-const STAGE_ABSENT = 0;
-const STAGE_IDENTICAL_TO_WORKDIR = 2;
-
-export function getModifiedFilenames(matrix: StatusMatrix) {
-  return matrix
-    .filter((row) => row[HEAD] !== row[WORKDIR])
-    .map((row) => row[FILE]);
-}
-
-export function getUnstagedFilenames(matrix: StatusMatrix) {
-  return matrix
-    .filter((row) => row[WORKDIR] !== row[STAGE])
-    .map((row) => row[FILE]);
-}
-
-export function getStagedFilenames(matrix: StatusMatrix) {
-  return matrix
-    .filter((row) => row[STAGE] >= STAGE_IDENTICAL_TO_WORKDIR)
-    .map((row) => row[FILE]);
-}
-
-export function getRemovableFilenames(matrix: StatusMatrix) {
-  return matrix
-    .filter(
-      (row) => row[WORKDIR] === HEAD_ABSENT && row[STAGE] !== STAGE_ABSENT,
-    )
-    .map((row) => row[FILE]);
-}
-
-export function getRemovedFilenames(matrix: StatusMatrix) {
-  return matrix
-    .filter(
-      (row) => row[WORKDIR] === HEAD_PRESENT && row[STAGE] === STAGE_ABSENT,
-    )
-    .map((row) => row[FILE]);
-}
 
 export const getFileStatus = (
   HEAD: number,

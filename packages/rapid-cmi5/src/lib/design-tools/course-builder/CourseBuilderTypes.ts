@@ -39,13 +39,3 @@ export type Message = {
   event?: React.MouseEvent;
   topicId?: string;
 };
-
-/**
- * @interface IDesignerContext
- * @property {boolean} isEnabled
- * @property {(message: Message) => void} sendMessage
- */
-export interface IDesignerContext {
-  isEnabled: boolean;
-  sendMessage: (message: Message) => void;
-}
