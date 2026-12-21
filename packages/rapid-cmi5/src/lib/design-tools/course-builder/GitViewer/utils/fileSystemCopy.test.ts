@@ -133,19 +133,21 @@ describe.each(['browser', 'desktop'])('copyToDir with a folder (%s)', (app) => {
     },
   );
 
-  it('reads an older copy inside the folder before replacing it', async () => {
+  it('refuses to replace an older copy inside the folder', async () => {
     await write('assets/assets/img.png', text);
 
-    await instance.copyToDir(r, 'assets', 'assets');
-
-    expect(await read('assets/assets/img.png')).toEqual(Array.from(image));
-    expect(await read('assets/assets/assets/img.png')).toEqual(
-      Array.from(text),
+    await expect(instance.copyToDir(r, 'assets', 'assets')).rejects.toThrow(
+      'A file or folder named "assets" already exists there.',
     );
+
+    expect(await read('assets/img.png')).toEqual(Array.from(image));
+    expect(await read('assets/assets/img.png')).toEqual(Array.from(text));
   });
 
-  it('keeps the bytes when the folder is pasted where it already is', async () => {
-    await instance.copyToDir(r, 'assets', '');
+  it('refuses and keeps the bytes when the folder is pasted where it already is', async () => {
+    await expect(instance.copyToDir(r, 'assets', '')).rejects.toThrow(
+      'A file or folder named "assets" already exists there.',
+    );
 
     expect(await read('assets/img.png')).toEqual(Array.from(image));
     expect(await read('assets/sub/a.md')).toEqual(Array.from(text));

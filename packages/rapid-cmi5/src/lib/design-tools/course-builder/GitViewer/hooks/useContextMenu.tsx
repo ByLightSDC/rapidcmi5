@@ -13,6 +13,7 @@ import {
   updateExpandedFileTreeNodes,
 } from '../../../../redux/courseBuilderReducer';
 import { GitContext } from '../session/GitContext';
+import { AuthorError } from '../utils/authorError';
 
 export const useContextMenu = () => {
   const dispatch = useDispatch<AppDispatch>();
@@ -37,7 +38,10 @@ export const useContextMenu = () => {
   const showFailure = (action: string, error: unknown) => {
     debugLogError(`${action} failed: ${error}`);
     displayToaster({
-      message: `${action} did not finish. Check the files in the project.`,
+      message:
+        error instanceof AuthorError
+          ? error.message
+          : `${action} did not finish. Check the files in the project.`,
       severity: 'error',
       autoHideDuration: 8000,
     });
