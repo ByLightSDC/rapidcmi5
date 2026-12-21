@@ -8,7 +8,7 @@ import {
   readProjectFile,
   renameCourse,
   submitCourse,
-} from './support/storage';
+} from './support/project';
 
 async function secondTab(page: Page) {
   await createFirstCourse(page);

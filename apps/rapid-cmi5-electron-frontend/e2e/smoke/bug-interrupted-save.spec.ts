@@ -7,7 +7,7 @@ import {
   readProjectFile,
   renameCourse,
   submitCourse,
-} from './support/storage';
+} from './support/project';
 
 async function saveRevision(
   page: Page,

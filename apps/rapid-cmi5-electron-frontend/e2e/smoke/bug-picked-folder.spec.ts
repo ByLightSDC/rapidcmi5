@@ -5,7 +5,7 @@ import {
   openProject,
   readProjectFile,
   renameCourse,
-} from './support/storage';
+} from './support/project';
 
 test('a refused folder creation leaves the same name available for a retry', async ({
   page,
