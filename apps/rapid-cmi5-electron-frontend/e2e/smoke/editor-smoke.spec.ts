@@ -172,8 +172,26 @@ test('saving right after an edit leaves nothing unsaved', async ({ page }) => {
     "A slide edit saved within about one second of the last keystroke leaves Save Files enabled, because the save does not cancel the editor's pending change timer.",
   );
 
+  // The editor marks an edit as unsaved one second after the last change. The
+  // page clock is paused before the edit, a minute ahead so that it is never
+  // in the past, and advanced by hand, so the save always lands inside that
+  // second however slow the machine is.
+  await page.clock.install();
+  await page.reload();
+  await launchSandbox(page);
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
   await page.getByRole('button', { name: 'Add Slide', exact: true }).click();
   await replaceSlideMarkdown(page, `# Smoke slide\n\n${marker}\n`);
-  await saveWithoutCommit(page, /slide-2\.md, Operation: Add/);
+
+  await expect(saveButton(page)).toBeEnabled();
+  await saveButton(page).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('checkbox').uncheck();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  // The dialog's closing animation runs on timers, well within the second.
+  await page.clock.runFor(400);
+  await expect(dialog).toBeHidden();
+
+  await page.clock.runFor(1_500);
   await expect(saveButton(page)).toBeDisabled();
 });
