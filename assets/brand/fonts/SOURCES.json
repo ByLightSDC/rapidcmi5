@@ -1,0 +1,87 @@
+{
+  "fonts": [
+    {
+      "family": "Manrope",
+      "weight": 600,
+      "style": "normal",
+      "file": "Manrope-600.woff2",
+      "source_url": "https://github.com/google/fonts/blob/main/ofl/manrope/Manrope[wght].ttf",
+      "source_sha256": "3ae11c49db0455a3cc33e37d380f20fdb8c7f8b41dc07625c177e3d87a9d6ae6",
+      "woff2_sha256": "83d558b16784e705f5bf47c61ce7e4352e005812705a407540619db3237a7dfa",
+      "bytes": 31616,
+      "glyph_count": 742,
+      "mapped_codepoints": 678,
+      "subsetting": "None. Full character map retained.",
+      "source_git_blob": "75274da58537d6123b14f2cd0c355ad4681fc2b3",
+      "instance": {
+        "wght": 600
+      },
+      "license": "licenses/Manrope-OFL.txt",
+      "license_sha256": "58172e0c0fac2cda8a37b348164bb55e44b0e69051e557e92b1d3f6910141f7b"
+    },
+    {
+      "family": "Inter",
+      "weight": 400,
+      "style": "normal",
+      "file": "Inter-400.woff2",
+      "source_url": "https://github.com/google/fonts/blob/main/ofl/inter/Inter[opsz,wght].ttf",
+      "source_sha256": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031",
+      "woff2_sha256": "7cfc17a783a8da6b5d95ac636b4822b288ebe6384e4ee5d6032b9986d9cb060c",
+      "bytes": 118136,
+      "glyph_count": 2933,
+      "mapped_codepoints": 2849,
+      "subsetting": "None. Full character map retained.",
+      "source_git_blob": "047c92f6e2212473dc436020afed689527076d44",
+      "instance": {
+        "wght": 400,
+        "opsz": 14
+      },
+      "license": "licenses/Inter-OFL.txt",
+      "license_sha256": "5b9321a4298cfeb6b34354164a1c3afc3db114569984c502b9b35d988fd58c57"
+    },
+    {
+      "family": "Inter",
+      "weight": 500,
+      "style": "normal",
+      "file": "Inter-500.woff2",
+      "source_url": "https://github.com/google/fonts/blob/main/ofl/inter/Inter[opsz,wght].ttf",
+      "source_sha256": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031",
+      "woff2_sha256": "dffd2c76f86c35f96bf7fe0fd63577e7af97184c52b5b5f89f47ac96c6c6359e",
+      "bytes": 121528,
+      "glyph_count": 2933,
+      "mapped_codepoints": 2849,
+      "subsetting": "None. Full character map retained.",
+      "source_git_blob": "047c92f6e2212473dc436020afed689527076d44",
+      "instance": {
+        "wght": 500,
+        "opsz": 14
+      },
+      "license": "licenses/Inter-OFL.txt",
+      "license_sha256": "5b9321a4298cfeb6b34354164a1c3afc3db114569984c502b9b35d988fd58c57"
+    },
+    {
+      "family": "Inter",
+      "weight": 600,
+      "style": "normal",
+      "file": "Inter-600.woff2",
+      "source_url": "https://github.com/google/fonts/blob/main/ofl/inter/Inter[opsz,wght].ttf",
+      "source_sha256": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031",
+      "woff2_sha256": "ec471d476450c45cd3534a3aa6c447587d16dff9ab474041f219e42c24d77c9f",
+      "bytes": 121952,
+      "glyph_count": 2933,
+      "mapped_codepoints": 2849,
+      "subsetting": "None. Full character map retained.",
+      "source_git_blob": "047c92f6e2212473dc436020afed689527076d44",
+      "instance": {
+        "wght": 600,
+        "opsz": 14
+      },
+      "license": "licenses/Inter-OFL.txt",
+      "license_sha256": "5b9321a4298cfeb6b34354164a1c3afc3db114569984c502b9b35d988fd58c57"
+    }
+  ],
+  "licenses": {
+    "Inter": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/OFL.txt",
+    "Manrope": "https://raw.githubusercontent.com/google/fonts/main/ofl/manrope/OFL.txt"
+  }
+}
