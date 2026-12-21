@@ -33,6 +33,7 @@ import JSZip from 'jszip';
 import { writeBroken } from './broken.mjs';
 import { coursesFor, knownHosts, slideAt } from './courses.mjs';
 import { missingBlocks } from './coverage.mjs';
+import { replaceFolder } from './install.mjs';
 import { failure } from './outcome.mjs';
 import { formOptions, formResults } from './forms.mjs';
 import { loadReader, missingAssets, readCourse } from './reader.mjs';
@@ -394,25 +395,6 @@ async function checkSizes(folder) {
   console.log(`${paths.length} files, ${total} bytes`);
 }
 
-/** Puts the new set in place of the old one, keeping the old until then. */
-async function replaceOutput(staging) {
-  if (!existsSync(outputFolder)) {
-    await mkdir(dirname(outputFolder), { recursive: true });
-    await rename(staging, outputFolder);
-    return;
-  }
-  const old = `${staging}.old`;
-  await rename(outputFolder, old);
-  try {
-    await rename(staging, outputFolder);
-  } catch (error) {
-    // The old set goes back in place, and the new one stays in staging.
-    await rename(old, outputFolder);
-    throw error;
-  }
-  await rm(old, { recursive: true, force: true });
-}
-
 if (!values.collect) {
   for (const [host, app] of hosts) {
     if (!(await runHost(host, app))) {
@@ -455,5 +437,5 @@ if (problems.length) {
   console.error(`The set was not changed. The new one is in ${staging}.`);
   process.exitCode = 1;
 } else {
-  await replaceOutput(staging);
+  await replaceFolder(staging, outputFolder);
 }
