@@ -80,6 +80,19 @@ browser, which has the same interface, and its files are copied out at the end.
 
 1. Download the AppImage of each release from the releases page and unpack it
    with `--appimage-extract`.
+
+   The official v0.28.0 Linux x64 AppImage requires glibc 2.42 and fails to
+   start on stock Ubuntu 22.04 and 24.04. To generate these fixtures, we used
+   the official files with only the terminal module
+   `resources/app.asar.unpacked/node_modules/node-pty/build/Release/pty.node`
+   replaced by a build for glibc 2.34. The editor in `app.asar` is unchanged.
+   The fixture generator does not use the terminal.
+
+   | `pty.node` build | SHA-256 |
+   | --- | --- |
+   | Official | `4fa08e2b4dea179483a119f5cd8cc683e516582531e358af68fec55c6f832784` |
+   | Used for fixtures | `b9d2d6d8d52a28450d66103254908463531b52d454b3b546ddae939a27a0f7f8` |
+
 2. For the web host, build the player and then `rapid-cmi5-electron-frontend`
    from the `v0.28.0` tag, which must be available locally.
 3. Run the generator:
