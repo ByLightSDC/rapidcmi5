@@ -87,12 +87,17 @@ test('a save that does not fit in the browser storage is reported', async ({
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
 
   await expect(page.getByText(/no space left|storage is full/i)).toBeVisible();
+  await expect(
+    page.getByText('Do not reload the page until a save succeeds'),
+  ).toBeVisible();
   await expect(page.getByText('Files Saved Locally')).toHaveCount(0);
   await expect(page.locator('.cm-content').first()).toContainText(marker);
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(save).toBeEnabled();
 
-  // The storage is still full, and the project can be read all the same.
+  // The project can still be read while the storage is full. The slide has its
+  // old text only because no room was left at all. With a little room, a refused
+  // save can leave the file empty, so authors are told not to reload.
   await page.reload();
   await launchSandbox(page);
   await expect(
