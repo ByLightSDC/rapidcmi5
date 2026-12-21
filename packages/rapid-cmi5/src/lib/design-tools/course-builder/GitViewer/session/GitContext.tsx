@@ -978,15 +978,8 @@ export const GitContextProvider = (props: tProviderProps) => {
     const r = getRepoAccess(repoAccessObject);
     const paths = [join(dirname(oldPath), newName), oldPath];
 
-    try {
-      await gitFs.renameFileOrFolder(r, oldPath, newName);
-    } catch (error) {
-      if (error instanceof FileRenameError) {
-        paths.push(join(dirname(oldPath), error.temporaryName));
-      }
-      throw error;
-    } finally {
-      // A rename that stopped halfway can leave files under each of the names.
+    // A rename that stopped halfway can leave files under each of the names.
+    const refresh = async () => {
       try {
         // Git has no status for a folder, only for the files in it.
         const resolve = isDir ? resolveDir : resolveFile;
@@ -994,7 +987,21 @@ export const GitContextProvider = (props: tProviderProps) => {
       } finally {
         await dispatch(recalculateFileTree(r));
       }
+    };
+
+    try {
+      await gitFs.renameFileOrFolder(r, oldPath, newName);
+    } catch (error) {
+      if (error instanceof FileRenameError) {
+        paths.push(join(dirname(oldPath), error.temporaryName));
+      }
+      // The rename error says where the files are, so it is the one to show.
+      await refresh().catch((refreshError) =>
+        debugLogError(`Could not refresh after the rename: ${refreshError}`),
+      );
+      throw error;
     }
+    await refresh();
   };
 
   const handleResolveMerge = async () => {

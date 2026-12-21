@@ -438,6 +438,49 @@ describe('renaming to another case only', () => {
     },
   );
 
+  describe('when the git status cannot be read either', () => {
+    beforeEach(async () => {
+      await run(() => git.openLocalRepo());
+      const read = fs.fs.promises.readFile;
+      jest
+        .spyOn(fs.fs.promises, 'readFile')
+        .mockImplementation(async (...args: unknown[]) => {
+          if (String(args[0]).startsWith(`${disk}.rapid-git/`)) {
+            throw new Error('Git folder lost');
+          }
+          return Reflect.apply(read, fs.fs.promises, args);
+        });
+      mockToast.mockClear();
+    });
+
+    it('still says where the files are after a failed rename', async () => {
+      jest
+        .spyOn(fs.fs.promises, 'rm')
+        .mockRejectedValue(new Error('Disk busy'));
+
+      await run(() => menu.onRename('Notes.txt', treeNode('notes.txt')));
+
+      expect(mockToast).toHaveBeenCalledTimes(1);
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+          message:
+            'Renaming to "Notes.txt" stopped halfway. Check "notes.txt" and ".notes.txt.renaming" for the files.',
+        }),
+      );
+      expect(treePaths()).toContain('.notes.txt.renaming');
+    });
+
+    it('reports the status after a rename that worked', async () => {
+      await expect(
+        run(() => git.handleRenameFile('notes.txt', 'Notes.txt', false)),
+      ).rejects.toThrow('Git folder lost');
+
+      expect(entries()).toContain('Notes.txt');
+      expect(treePaths()).toContain('Notes.txt');
+    });
+  });
+
   describe('on a case-insensitive disk', () => {
     // Finds each part of a path the way a case-insensitive disk that keeps the
     // case of new names does: an exact match first, then a match in any case.
