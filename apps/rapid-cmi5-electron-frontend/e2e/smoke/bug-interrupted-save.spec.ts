@@ -9,11 +9,22 @@ import {
   submitCourse,
 } from './support/project';
 
+async function readSlide(page: Page) {
+  const editor = page.getByRole('textbox', { name: 'editable markdown' });
+  await expect(editor).toBeVisible();
+  const item = page.getByRole('treeitem', { name: /slide options/ });
+  return {
+    title: (await item.innerText()).trim(),
+    text: (await editor.innerText()).trim(),
+  };
+}
+
 async function saveRevision(
   page: Page,
   interrupt: 'revised.md' | 'RC5.yaml' | null,
 ) {
   await createFirstCourse(page);
+  const original = await readSlide(page);
   await page.getByRole('button', { name: 'slide options' }).click();
   await page.getByRole('button', { name: 'Rename Slide' }).click();
   const field = page.getByRole('menuitem').getByRole('textbox');
@@ -55,31 +66,24 @@ async function saveRevision(
   await page.close();
   await openProject(other);
   await expect(courseDirectory(other)).toHaveValue('first');
-  const editor = other.getByRole('textbox', { name: 'editable markdown' });
-  await expect(editor).toBeVisible();
-  const item = other.getByRole('treeitem', { name: /slide options/ });
-  return {
-    title: (await item.innerText()).trim(),
-    text: (await editor.innerText()).trim(),
-  };
+  return { original, reopened: await readSlide(other) };
 }
 
 const revised = { title: 'Revised', text: 'New text' };
 
 test('a completed save reopens the revised slide', async ({ page }) => {
-  expect(await saveRevision(page, null)).toEqual(revised);
+  const { reopened } = await saveRevision(page, null);
+  expect(reopened).toEqual(revised);
 });
 
 for (const file of ['revised.md', 'RC5.yaml'] as const) {
   test(`closing before writing ${file} reopens a complete slide revision`, async ({
     page,
   }) => {
-    const revision = await saveRevision(page, file);
+    const { original, reopened } = await saveRevision(page, file);
     // The author can reopen the slide title but loses the text of both revisions.
     test.fail(true, 'An interrupted save leaves the slide unreadable.');
-    expect([{ title: 'Slide 1', text: 'Slide' }, revised]).toContainEqual(
-      revision,
-    );
+    expect([original, revised]).toContainEqual(reopened);
   });
 }
 
