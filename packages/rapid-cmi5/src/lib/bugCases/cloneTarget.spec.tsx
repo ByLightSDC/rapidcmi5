@@ -2,16 +2,20 @@ import { PropsWithChildren } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
+import { configure, fs, InMemory } from '@zenfs/core';
 
 import courseBuilder from '../redux/courseBuilderReducer';
 import repoManager from '../redux/repoManagerReducer';
 import { useGitOperations } from '../design-tools/course-builder/GitViewer/session/useGitOperations';
 import { GitFS } from '../design-tools/course-builder/GitViewer/utils/fileSystem';
 
-// Load the real ESM package outside Jest's browser mocks.
-const { fs, configure, InMemory }: typeof import('@zenfs/core') = process
-  .getBuiltinModule('node:module')
-  .createRequire(__filename)('@zenfs/core');
+// The editor and this spec share the real storage package, so that the clean up
+// after a failed clone runs on the same mounts the test reads.
+jest.mock('@zenfs/core', () =>
+  process.getBuiltinModule('node:module').createRequire(__filename)(
+    '@zenfs/core',
+  ),
+);
 
 // A clone always goes into the folder the author picked, which is mounted here.
 const projects = '/localFileSystem';
@@ -30,11 +34,11 @@ const request = {
   shallowClone: false,
 };
 
-const originalFetch = globalThis.fetch;
+const originalFetch = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
 
 /** Holds work back until the test opens it. */
 const createGate = () => {
-  let open = () => undefined as void;
+  let open: () => void = () => undefined;
   const passed = new Promise<void>((resolve) => {
     open = resolve;
   });
@@ -43,7 +47,6 @@ const createGate = () => {
 
 let reached: ReturnType<typeof createGate>;
 let release: ReturnType<typeof createGate>;
-let networkCalls: number;
 
 /**
  * Holds the clone's first folder creation at or inside the destination, which
@@ -72,17 +75,31 @@ const holdFirstFolder = (promises: typeof fs.promises): typeof fs.promises => {
 
 /** Every request to the remote fails as an offline browser would fail it. */
 const refuseNetwork: typeof fetch = async () => {
-  networkCalls += 1;
   throw new TypeError('Failed to fetch');
 };
 
+/**
+ * Reads a file and gives null only when the file does not exist. The storage
+ * package runs outside the test's realm, so its errors are matched by code.
+ */
 const readIfPresent = (path: string) =>
-  fs.promises.readFile(path, 'utf8').catch(() => null);
+  fs.promises.readFile(path, 'utf8').catch((error: unknown) => {
+    const isMissing =
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      error.code === 'ENOENT';
+    if (isMissing) {
+      return null;
+    }
+    throw error;
+  });
 
 /** Another tab creates the same project in the picked folder. */
 const writeOtherProject = async () => {
   await fs.promises.mkdir(`${destination}/intro`, { recursive: true });
   await fs.promises.writeFile(otherSlide, otherText);
+  expect(await readIfPresent(otherSlide)).toBe(otherText);
 };
 
 /** Renders the clone the clone form uses and returns a way to start it. */
@@ -107,13 +124,36 @@ const renderClone = () => {
     );
 };
 
+/**
+ * Runs a clone, does the given work while its first folder creation is held,
+ * then lets the clone finish and returns the error it gave the author.
+ */
+const runClone = async (whileHeld: () => Promise<void>) => {
+  const startClone = renderClone();
+  let outcome: unknown;
+  await act(async () => {
+    const clone = startClone();
+    try {
+      const first = await Promise.race([
+        reached.passed.then(() => 'held'),
+        clone.then(() => 'finished'),
+      ]);
+      if (first !== 'held') {
+        throw Error('The clone finished before it created the project folder');
+      }
+      await whileHeld();
+    } finally {
+      release.open();
+      outcome = await clone;
+    }
+  });
+  return outcome;
+};
+
 beforeEach(async () => {
-  jest.spyOn(console, 'error').mockImplementation(() => undefined);
-  jest.spyOn(console, 'log').mockImplementation(() => undefined);
   await configure({ mounts: { [projects]: InMemory } });
   reached = createGate();
   release = createGate();
-  networkCalls = 0;
   Object.defineProperty(globalThis, 'fetch', {
     configurable: true,
     writable: true,
@@ -122,48 +162,34 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  release.open();
-  Object.defineProperty(globalThis, 'fetch', {
-    configurable: true,
-    writable: true,
-    value: originalFetch,
-  });
+  if (originalFetch) {
+    Object.defineProperty(globalThis, 'fetch', originalFetch);
+  } else {
+    Reflect.deleteProperty(globalThis, 'fetch');
+  }
   fs.umount(projects);
-  jest.restoreAllMocks();
 });
 
 describe('cloning a project when the network fails', () => {
   it('removes the folder that the failed clone created', async () => {
-    const startClone = renderClone();
-    let outcome: unknown;
-    await act(async () => {
-      const clone = startClone();
-      await reached.passed;
-      release.open();
-      outcome = await clone;
-    });
+    const outcome = await runClone(async () => undefined);
 
-    expect(outcome).toBeInstanceOf(Error);
-    expect(networkCalls).toBeGreaterThan(0);
+    expect(outcome).toEqual(Error('Failed to fetch'));
     expect(await fs.promises.readdir(projects)).toEqual([]);
   });
 
-  // A clone that fails after another tab created the same project deletes that project.
-  it.failing(
-    'keeps a project that another tab created while the clone started',
-    async () => {
-      const startClone = renderClone();
-      let outcome: unknown;
-      await act(async () => {
-        const clone = startClone();
-        await reached.passed;
-        await writeOtherProject();
-        release.open();
-        outcome = await clone;
-      });
-      expect(outcome).toBeInstanceOf(Error);
+  describe('while another tab creates the same project', () => {
+    let slide: string | null;
 
-      expect(await readIfPresent(otherSlide)).toBe(otherText);
-    },
-  );
+    beforeEach(async () => {
+      const outcome = await runClone(writeOtherProject);
+      expect(outcome).toEqual(Error('Failed to fetch'));
+      slide = await readIfPresent(otherSlide);
+    });
+
+    // A clone that fails after another tab created the same project deletes that project.
+    it.failing('keeps the project of the other tab', () => {
+      expect(slide).toBe(otherText);
+    });
+  });
 });
