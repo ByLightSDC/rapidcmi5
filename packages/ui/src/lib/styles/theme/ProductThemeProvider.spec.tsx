@@ -47,6 +47,7 @@ function installDevice(dark: boolean) {
     }),
   });
   return {
+    listenerCount: () => listeners.size,
     setDark(next: boolean) {
       deviceDark = next;
       act(() => {
@@ -178,6 +179,37 @@ describe('ProductThemeProvider', () => {
       );
     },
   );
+
+  it('listens to the device only while the preference is system', () => {
+    const device = installDevice(false);
+    const { rerender, unmount } = render(
+      <ProductThemeProvider preference="system">
+        <ModeProbe />
+      </ProductThemeProvider>,
+    );
+    expect(device.listenerCount()).toBe(1);
+
+    for (const preference of ['light', 'dark'] as const) {
+      rerender(
+        <ProductThemeProvider preference={preference}>
+          <ModeProbe />
+        </ProductThemeProvider>,
+      );
+      expect(device.listenerCount()).toBe(0);
+    }
+
+    rerender(
+      <ProductThemeProvider preference="system">
+        <ModeProbe />
+      </ProductThemeProvider>,
+    );
+    expect(device.listenerCount()).toBe(1);
+    device.setDark(true);
+    expect(screen.getByText('mode dark')).toBeInTheDocument();
+
+    unmount();
+    expect(device.listenerCount()).toBe(0);
+  });
 
   it('keeps the author workspace colours when a branded course is shown inside it', () => {
     installDevice(false);

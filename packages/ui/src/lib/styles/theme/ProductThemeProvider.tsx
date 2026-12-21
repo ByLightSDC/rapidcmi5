@@ -1,6 +1,5 @@
-import { ReactNode, useMemo } from 'react';
+import { ReactNode, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { createTheme, ThemeProvider } from '@mui/material';
-import useMediaQuery from '@mui/material/useMediaQuery';
 import { deepmerge } from '@mui/utils';
 import { lightThemeOptions } from '../muiTheme';
 import { darkThemeOptions } from '../muiThemeDark';
@@ -38,6 +37,31 @@ export function createProductTheme(
 
 const deviceDarkQuery = '(prefers-color-scheme: dark)';
 
+function deviceQuery() {
+  return typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function'
+    ? window.matchMedia(deviceDarkQuery)
+    : undefined;
+}
+
+/**
+ * Reads whether the device asks for dark colours. It listens for changes only
+ * while observe is true, so an explicit preference holds no device listener.
+ */
+function useDeviceDark(observe: boolean) {
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      const query = observe ? deviceQuery() : undefined;
+      if (!query) return () => undefined;
+      query.addEventListener('change', onChange);
+      return () => query.removeEventListener('change', onChange);
+    },
+    [observe],
+  );
+  const read = () => (observe ? (deviceQuery()?.matches ?? false) : false);
+  return useSyncExternalStore(subscribe, read, () => false);
+}
+
 /**
  * Applies the product theme and its CSS variables to the authoring UI inside it.
  * The mode follows the device while the preference is system, and an explicit
@@ -52,7 +76,7 @@ export function ProductThemeProvider({
   tokens?: ProductTokens;
   children: ReactNode;
 }) {
-  const deviceDark = useMediaQuery(deviceDarkQuery, { noSsr: true });
+  const deviceDark = useDeviceDark(preference === 'system');
   const mode = resolveMode(preference, deviceDark);
   const theme = useMemo(() => createProductTheme(mode, tokens), [mode, tokens]);
   // The variables sit on an element that takes no box of its own, so wrapping
