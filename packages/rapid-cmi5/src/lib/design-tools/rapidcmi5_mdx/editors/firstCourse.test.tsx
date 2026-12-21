@@ -131,6 +131,14 @@ const closeCourse = (courseName: string) => {
     store.dispatch(openCourse({ courseData: defaultCourseData, source: null }));
   });
 };
+/** Types in the open slide and saves it as the Save Files button does. */
+const typeAndSave = async (text: string) => {
+  type(text);
+  act(() => {
+    expect(lessons.saveSlide()).toBe(true);
+  });
+  await run(() => lessons.saveCourseFile());
+};
 const modalType = () => store.getState().commonApp.modal.type;
 
 beforeEach(async () => {
@@ -168,12 +176,7 @@ it('saves the text that is typed in the first course of a project', async () => 
   await createCourse('first');
 
   for (const text of ['first text', 'second text']) {
-    type(text);
-    act(() => {
-      expect(lessons.saveSlide()).toBe(true);
-    });
-    await run(() => lessons.saveCourseFile());
-
+    await typeAndSave(text);
     expect(volume.readFileSync(slidePath, 'utf8')).toBe(text);
   }
 });
@@ -196,11 +199,7 @@ it('saves the course that is created after the last one was closed', async () =>
   await createCourse('other');
   closeCourse('other');
   await createCourse('first');
-  type('text of the next course');
-  act(() => {
-    expect(lessons.saveSlide()).toBe(true);
-  });
-  await run(() => lessons.saveCourseFile());
+  await typeAndSave('text of the next course');
 
   expect(volume.readFileSync(slidePath, 'utf8')).toBe(
     'text of the next course',
