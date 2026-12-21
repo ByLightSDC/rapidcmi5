@@ -27,15 +27,6 @@ libs/frontend/clients/devops-api/src/lib/configuration.ts
 libs/frontend/clients/devops-api/src/lib/git_push.sh
 libs/frontend/clients/devops-api/src/lib/index.ts
 libs/frontend/clients/devops-api/src/lib/swagger.json
-libs/frontend/clients/lms-api/src/lib/.gitignore
-libs/frontend/clients/lms-api/src/lib/.npmignore
-libs/frontend/clients/lms-api/src/lib/api.ts
-libs/frontend/clients/lms-api/src/lib/base.ts
-libs/frontend/clients/lms-api/src/lib/common.ts
-libs/frontend/clients/lms-api/src/lib/configuration.ts
-libs/frontend/clients/lms-api/src/lib/git_push.sh
-libs/frontend/clients/lms-api/src/lib/index.ts
-libs/frontend/clients/lms-api/src/lib/swagger.json
 
 # Other generated or vendored sources.
 **/mockServiceWorker.js

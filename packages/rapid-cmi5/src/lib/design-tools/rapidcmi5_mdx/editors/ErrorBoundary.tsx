@@ -6,6 +6,8 @@ interface ErrorBoundaryProps {
   fallback?: React.ReactNode;
   /** Changing this value clears the error and re-renders the children */
   resetKey?: unknown;
+  /** Called after a child has thrown */
+  onCrash?: () => void;
 }
 
 /**
@@ -27,6 +29,7 @@ export class ErrorBoundary extends React.Component<
 
   override componentDidCatch(error: Error, info: React.ErrorInfo) {
     console.error('Editor crashed:', error, info);
+    this.props.onCrash?.();
   }
 
   override componentDidUpdate(prevProps: ErrorBoundaryProps) {
