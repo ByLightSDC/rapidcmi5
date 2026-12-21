@@ -163,10 +163,6 @@ jest.mock('../../../packages/ui/src/lib/cmi5/mdx/state/vars', () => ({
   submitScore$: () => jest.fn(),
 }));
 
-jest.mock('./app/components/player/vars', () => ({
-  editorInPlayback$: false,
-}));
-
 jest.mock('./app/components/player/RC5Player', () => {
   return () => <div>Loading...</div>;
 });
