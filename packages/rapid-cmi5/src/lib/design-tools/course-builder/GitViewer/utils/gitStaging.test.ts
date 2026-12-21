@@ -36,12 +36,14 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
           git.remove({ fs, dir, filepath }),
         gitAdd: (dir: string, filepath: string) =>
           git.add({ fs, dir, filepath }),
-        gitCommit: (
+        gitCommit: async (
           dir: string,
           message: string,
           name: string,
           email: string,
-        ) => git.commit({ fs, dir, message, author: { name, email } }),
+        ) => {
+          await git.commit({ fs, dir, message, author: { name, email } });
+        },
       } as fsApi;
     }
     fs.mkdirSync(dir + '/lesson', { recursive: true });
