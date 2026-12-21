@@ -4,12 +4,7 @@
 import { Plugin } from 'unified';
 import { visit, SKIP } from 'unist-util-visit';
 import { Node, Parent } from 'unist';
-import React from 'react';
-import Alert from '@mui/material/Alert';
-
 import { fromMarkdown } from 'mdast-util-from-markdown';
-
-import { AlertTitle } from '@mui/material';
 
 /**
  * Define the structure of an Admonition AST Node
@@ -104,31 +99,4 @@ export const remarkAdmonitions: Plugin = () => {
       },
     );
   };
-};
-
-export const parseAlert = (props: any) => {
-  const { node, className, children } = props;
-  let title: React.ReactNode = null;
-  const contentChildren: React.ReactNode[] = [];
-  React.Children.forEach(children, (child) => {
-    if (React.isValidElement(child)) {
-      const element = child as ReactElement<{
-        className?: string;
-        children?: ReactNode;
-      }>;
-      if (element.props.className?.includes('admonition-title')) {
-        title = element.props.children;
-      } else {
-        contentChildren.push(child);
-      }
-    } else {
-      contentChildren.push(child);
-    }
-  });
-  return (
-    <Alert severity={'info'} style={{ margin: '1em 0' }}>
-      {title && <AlertTitle>{title}</AlertTitle>}
-      {contentChildren}
-    </Alert>
-  );
 };

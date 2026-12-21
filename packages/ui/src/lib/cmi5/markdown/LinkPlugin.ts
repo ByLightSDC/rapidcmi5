@@ -2,18 +2,6 @@ import { Plugin } from 'unified';
 import { visit } from 'unist-util-visit';
 
 /**
- * Debug Nodes
- */
-export const debugPlugin: Plugin = () => {
-  function transformer(tree: any) {
-    visit(tree, (node, index, parent) => {
-      //console.log('node', node);
-    });
-  }
-  return transformer;
-};
-
-/**
  * Plugin fixes an issue where remarkGfm adds link tags to text that
  * starts with www or https regardless of whether or not it is already inside an <a href tag
  */

@@ -29,7 +29,6 @@ import QuestionMarkIcon from '@mui/icons-material/QuestionMark';
 import { copyTextToClipboard } from './copy';
 
 /*Constants */
-const minLoadingButtonWidth = '94px'; // so button wont change size when "Loading"
 const minButtonHeight = '32px';
 const maxButtonHeight = '30px';
 
