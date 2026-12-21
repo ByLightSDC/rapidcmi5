@@ -3,9 +3,17 @@ import { act, render } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import { commonAppReducer } from '@rapid-cmi5/ui';
 import { createFsFromVolume, Volume } from 'memfs';
+import * as isomorphicGit from 'isomorphic-git';
 import { Provider } from 'react-redux';
 
-import courseBuilder from '../../../../redux/courseBuilderReducer';
+import {
+  type AssetType,
+  CurrentLessonAssetsContextProvider,
+  useLessonAssets,
+} from '../../../../contexts/LessonAssetsContext';
+import courseBuilder, {
+  updateAuPath,
+} from '../../../../redux/courseBuilderReducer';
 import repoManager, {
   fsType,
   LoadingState,
@@ -40,10 +48,12 @@ let volume: InstanceType<typeof Volume>;
 let fs: GitFS;
 let git: React.ContextType<typeof GitContext>;
 let menu: ReturnType<typeof useContextMenu>;
+let assets: ReturnType<typeof useLessonAssets>;
 
 const Probe = () => {
   git = useContext(GitContext);
   menu = useContextMenu();
+  assets = useLessonAssets();
   return null;
 };
 
@@ -91,7 +101,9 @@ beforeEach(async () => {
   render(
     <Provider store={store}>
       <GitContextProvider>
-        <Probe />
+        <CurrentLessonAssetsContextProvider>
+          <Probe />
+        </CurrentLessonAssetsContextProvider>
       </GitContextProvider>
     </Provider>,
   );
@@ -598,6 +610,154 @@ describe('a project of which the git status cannot be read', () => {
     );
 
     expect(volume.existsSync(`${disk}renamed/RC5.yaml`)).toBe(true);
+  });
+});
+
+describe('uploading media into a lesson', () => {
+  const media = new Uint8Array([137, 80, 78, 71, 0, 255]);
+  const image = 'course/intro/Assets/Images/photo.png';
+  const author = { authorEmail: 'author@example.com', authorName: 'Author' };
+
+  const commitAll = () =>
+    run(() => git.handleCommit({ ...author, commitMessage: 'Media' }));
+
+  /** Reads the committed file from the Git objects, or null if there is none. */
+  const readCommitted = async (filepath: string) => {
+    const options = {
+      fs: fs.getFs(),
+      dir: disk,
+      gitdir: `${disk}.rapid-git`,
+    };
+    const oid = await isomorphicGit.resolveRef({ ...options, ref: 'HEAD' });
+    return isomorphicGit.readBlob({ ...options, oid, filepath }).then(
+      ({ blob }) => Array.from(blob),
+      () => null,
+    );
+  };
+
+  beforeEach(async () => {
+    await run(() => git.openLocalRepo());
+    await run(() => store.dispatch(updateAuPath('course/intro')));
+  });
+
+  it.each<[AssetType, string]>([
+    ['image', 'Assets/Images/photo.png'],
+    ['video', 'Assets/Videos/photo.png'],
+    ['audio', 'Assets/Audio/photo.png'],
+    ['file', 'Assets/Downloads/photo.png'],
+  ])('lists an uploaded %s as added and commits it', async (type, path) => {
+    await run(() => assets.uploadAsset(type, 'photo.png', media));
+
+    const name = `course/intro/${path}`;
+    expect(git.modifiedFiles).toEqual([{ name, status: 'added' }]);
+    expect(git.canCommit).toBe(true);
+
+    await commitAll();
+    expect(await readCommitted(name)).toEqual(Array.from(media));
+    expect(git.modifiedFiles).toEqual([]);
+  });
+
+  it('lists every file of an upload of several files', async () => {
+    await run(() =>
+      Promise.all(
+        ['photo.png', 'photo.png', 'logo.png'].map((name) =>
+          assets.uploadAsset('image', name, media),
+        ),
+      ),
+    );
+
+    expect(git.modifiedFiles.map(({ name }) => name)).toEqual([
+      image,
+      'course/intro/Assets/Images/photo-1.png',
+      'course/intro/Assets/Images/logo.png',
+    ]);
+  });
+
+  it('does not read the whole project for an upload', async () => {
+    const readProject = jest.spyOn(fs, 'getFolderStructureWithMtime');
+    await run(() => assets.uploadAsset('image', 'photo.png', media));
+
+    expect(git.modifiedFiles).toHaveLength(1);
+    expect(readProject).not.toHaveBeenCalled();
+  });
+
+  it('keeps the upload function, which the editor plugins depend on', async () => {
+    const { uploadAsset } = assets;
+    await run(() => uploadAsset('image', 'photo.png', media));
+    expect(assets.uploadAsset).toBe(uploadAsset);
+  });
+
+  it.each([
+    ['in the file tree', () => git.handleDeleteFile(image, false)],
+    ['from the list of changes', () => git.handleRemoveFile(image)],
+    [
+      'after a rename',
+      async () => {
+        await git.handleRenameFile(image, 'renamed.png', false);
+        await git.handleDeleteFile(
+          'course/intro/Assets/Images/renamed.png',
+          false,
+        );
+      },
+    ],
+  ])('leaves out an upload that is deleted %s', async (_where, remove) => {
+    await run(() => assets.uploadAsset('image', 'photo.png', media));
+    await run(() => assets.uploadAsset('image', 'kept.png', media));
+    await run(remove);
+
+    const kept = 'course/intro/Assets/Images/kept.png';
+    expect(git.modifiedFiles).toEqual([{ name: kept, status: 'added' }]);
+    await commitAll();
+    expect(await readCommitted(kept)).toEqual(Array.from(media));
+    expect(await readCommitted(image)).toBeNull();
+    expect(git.modifiedFiles).toEqual([]);
+  });
+
+  it('leaves out an upload that is deleted with its folder', async () => {
+    await run(() => assets.uploadAsset('image', 'photo.png', media));
+    await run(() => assets.uploadAsset('audio', 'kept.mp3', media));
+    await run(() => git.handleDeleteFile('course/intro/Assets/Images', true));
+
+    const kept = 'course/intro/Assets/Audio/kept.mp3';
+    expect(git.modifiedFiles).toEqual([{ name: kept, status: 'added' }]);
+    await commitAll();
+    expect(await readCommitted(kept)).toEqual(Array.from(media));
+    expect(await readCommitted(image)).toBeNull();
+  });
+
+  it('does not list an upload in a project that was opened meanwhile', async () => {
+    const other = { ...repo, repoName: 'other' };
+    await run(() => new GitOperations(fs).initGitRepo(other));
+    const write = fs.fs.promises.writeFile;
+    let upload: Promise<string> | undefined;
+    const finishWrite = await new Promise<() => void>((onWrite) => {
+      jest
+        .spyOn(fs.fs.promises, 'writeFile')
+        .mockImplementation(async (...args: unknown[]) => {
+          if (args[0] === disk + image) {
+            await new Promise<void>((finish) => onWrite(finish));
+          }
+          return Reflect.apply(write, fs.fs.promises, args);
+        });
+      upload = assets.uploadAsset('image', 'photo.png', media);
+    });
+    await run(() => git.handleChangeRepo('other'));
+    await run(() => {
+      finishWrite();
+      return upload;
+    });
+
+    expect(store.getState().repoManager.repoAccessObject?.repoName).toBe(
+      'other',
+    );
+    expect(git.modifiedFiles).toEqual([]);
+  });
+
+  it('rejects an upload that cannot be staged', async () => {
+    volume.writeFileSync(`${disk}.rapid-git/index`, 'this is not an index');
+    await expect(
+      run(() => assets.uploadAsset('image', 'photo.png', media)),
+    ).rejects.toThrow();
   });
 });
 

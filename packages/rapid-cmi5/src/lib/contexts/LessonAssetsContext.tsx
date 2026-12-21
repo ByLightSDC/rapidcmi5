@@ -20,7 +20,7 @@ import { getFsInstance } from '../design-tools/course-builder/GitViewer/utils/gi
 import { join } from 'path-browserify';
 import { currentRepoAccessObjectSel } from '../redux/repoManagerReducer';
 import { currentAuPath, currentSlideNum } from '../redux/courseBuilderReducer';
-import { useGitOperations } from '../design-tools/course-builder/GitViewer/session/useGitOperations';
+import { GitContext } from '../design-tools/course-builder/GitViewer/session/GitContext';
 
 export type AssetType = 'image' | 'video' | 'audio' | 'file';
 
@@ -86,7 +86,7 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
   const slideNumber = useSelector(currentSlideNum);
 
   const gitFs = getFsInstance();
-  const { stageFile } = useGitOperations(gitFs, currentRepoAccessObject);
+  const { handleStageFile } = useContext(GitContext);
 
   const imageCache = useRef<Map<string, string>>(new Map());
   const pendingUpload = useRef(Promise.resolve());
@@ -130,7 +130,7 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
 
   /**
    * Writes a new asset into the current AU's asset directory for the given
-   * type and stages it for commit.
+   * type, stages it for commit and lists it in the Git file status.
    *
    * @param type - Which asset bucket to write into.
    * @param fileName - File name to save the asset as.
@@ -162,7 +162,7 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
         );
         const relativePath = join(auPath, dir, name);
         await gitFs.createFile(repo, relativePath, data);
-        await stageFile(relativePath);
+        await handleStageFile(relativePath);
         return `./${dir}/${name}`;
       });
       pendingUpload.current = upload.then(
@@ -171,7 +171,7 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
       );
       return upload;
     },
-    [getRequiredContext, gitFs, stageFile],
+    [getRequiredContext, gitFs, handleStageFile],
   );
 
   /**

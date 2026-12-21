@@ -144,7 +144,7 @@ export function mapGitStatus(status: GitStatus): FileStatus {
     case '*undeletemodified':
       return 'deleted_staged_with_changes'; // index deleted, WD has modified file
     case '*absent':
-      return 'unknown'; // present only in index (index differs)
+      return 'added_then_deleted'; // present only in index (index differs)
     case 'absent':
       return 'unknown'; // nowhere (HEAD/WD/index)
     default:
