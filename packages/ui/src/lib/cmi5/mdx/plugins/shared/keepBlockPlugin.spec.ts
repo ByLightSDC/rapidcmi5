@@ -1,3 +1,4 @@
+import { configureStore } from '@reduxjs/toolkit';
 import { waitFor } from '@testing-library/dom';
 import { execFileSync } from 'child_process';
 import type * as Editor from '@mdxeditor/editor';
@@ -97,11 +98,7 @@ async function openSlide(markdown: string, field: string) {
     root.unmount();
     container.remove();
   };
-  const store = {
-    getState: () => ({}),
-    subscribe: () => () => undefined,
-    dispatch: () => undefined,
-  };
+  const store = configureStore({ reducer: () => ({}) });
   const slide = createElement(editor.MDXEditor, {
     ref,
     markdown,
@@ -114,7 +111,7 @@ async function openSlide(markdown: string, field: string) {
       editor.keepBlockPlugin(),
     ],
   });
-  root.render(createElement(editor.Provider, { store: store as never }, slide));
+  root.render(createElement(editor.Provider, { store, children: slide }));
 
   const element = await waitFor(() => {
     const found = container.querySelector(field);
