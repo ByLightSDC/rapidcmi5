@@ -78,7 +78,7 @@ function getNearestBlock(
   return nearest ? { el: nearest, isAboveMidpoint: nearestIsAbove } : null;
 }
 
-function GutterClickHandler() {
+export function GutterClickHandler() {
   const [editor] = useLexicalComposerContext();
   const { rc5Theme } = useCoursePresentation();
 

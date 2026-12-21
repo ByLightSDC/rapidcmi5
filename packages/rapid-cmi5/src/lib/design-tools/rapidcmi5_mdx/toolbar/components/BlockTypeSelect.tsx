@@ -36,6 +36,7 @@ export const BlockTypeSelect = () => {
   const convertSelectionToNode = usePublisher(convertSelectionToNode$);
   const currentBlockType = useCellValue(currentBlockType$);
   const activePlugins = useCellValue(activePlugins$);
+  const allowedHeadingLevels = useCellValue(allowedHeadingLevels$);
   const hasQuote = activePlugins.includes('quote');
   const hasFootnotes = activePlugins.includes('footnotes');
   const hasHeadings = activePlugins.includes('headings');
@@ -67,8 +68,6 @@ export const BlockTypeSelect = () => {
   }
 
   if (hasHeadings) {
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    const allowedHeadingLevels = useCellValue(allowedHeadingLevels$);
     items.push(
       ...allowedHeadingLevels.map(
         (n) =>
