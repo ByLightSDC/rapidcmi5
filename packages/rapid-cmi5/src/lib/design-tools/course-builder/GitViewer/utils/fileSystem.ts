@@ -21,6 +21,7 @@ import { set, get, keys, getMany, del } from 'idb-keyval';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import { DirEntry, electronFs } from './ElectronFsApi';
 import { AuthorError } from './authorError';
+import { FileRenameError } from './partialSaveError';
 import { IFs } from 'memfs';
 import saveAs from 'file-saver';
 import {
@@ -1824,14 +1825,14 @@ export class GitFS {
           `.${basename(fullOldPath)}.renaming-${copy}`,
         );
       }
-      await this.moveByCopy(fullOldPath, temporaryPath);
+      let otherName = basename(fullOldPath);
       try {
+        await this.moveByCopy(fullOldPath, temporaryPath);
+        otherName = newName;
         await this.moveByCopy(temporaryPath, fullNewPath);
       } catch (error) {
         debugLogError(`Could not finish the rename to ${newName}: ${error}`);
-        throw new AuthorError(
-          `Renaming to "${newName}" stopped halfway. Check "${newName}" and "${basename(temporaryPath)}" for the files.`,
-        );
+        throw new FileRenameError(newName, otherName, basename(temporaryPath));
       }
     } catch (error) {
       console.error('Error renaming file or folder:', error);

@@ -370,6 +370,115 @@ describe('renaming to another case only', () => {
       'notes',
     );
     expect(treePaths()).toContain('.notes.txt.renaming');
+    expect(git.modifiedFiles).toContainEqual({
+      name: '.notes.txt.renaming',
+      status: 'untracked',
+    });
+  });
+
+  it.each([
+    {
+      what: 'a file cannot be removed',
+      path: 'notes.txt',
+      newName: 'Notes.txt',
+      isBranch: false,
+      method: 'rm' as const,
+      failing: 'notes.txt',
+      copy: '.notes.txt.renaming',
+    },
+    {
+      what: 'a folder is only partly removed',
+      path: 'media',
+      newName: 'Media',
+      isBranch: true,
+      method: 'rmdir' as const,
+      failing: 'media/images',
+      copy: '.media.renaming/images/logo.svg',
+    },
+    {
+      what: 'a folder in a folder is only partly copied',
+      path: 'media/images',
+      newName: 'Images',
+      isBranch: true,
+      method: 'writeFile' as const,
+      failing: 'media/.images.renaming/photo.svg',
+      copy: 'media/.images.renaming/logo.svg',
+    },
+  ])(
+    'says where the files are when $what in the first step',
+    async ({ path, newName, isBranch, method, failing, copy }) => {
+      await run(() => fs.createFile(repo, 'media/images/photo.svg', '<svg/>'));
+      await run(() => git.openLocalRepo());
+      const original: unknown = fs.fs.promises[method];
+      if (typeof original !== 'function') throw Error(`No ${method}`);
+      jest
+        .spyOn(fs.fs.promises, method)
+        .mockImplementation(async (...args: unknown[]) => {
+          if (args[0] === disk + failing) throw new Error('Disk busy');
+          return Reflect.apply(original, fs.fs.promises, args);
+        });
+      const node = treeNode(path, isBranch);
+
+      mockToast.mockClear();
+      await run(() => menu.onRename(newName, node));
+
+      expect(mockToast).toHaveBeenCalledTimes(1);
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+          message: `Renaming to "${newName}" stopped halfway. Check "${node.name}" and ".${node.name}.renaming" for the files.`,
+        }),
+      );
+      expect(volume.existsSync(disk + copy)).toBe(true);
+      expect(treePaths()).toContain(copy);
+      expect(git.modifiedFiles).toContainEqual({
+        name: copy,
+        status: 'untracked',
+      });
+    },
+  );
+
+  describe('when the git status cannot be read either', () => {
+    beforeEach(async () => {
+      await run(() => git.openLocalRepo());
+      const read = fs.fs.promises.readFile;
+      jest
+        .spyOn(fs.fs.promises, 'readFile')
+        .mockImplementation(async (...args: unknown[]) => {
+          if (String(args[0]).startsWith(`${disk}.rapid-git/`)) {
+            throw new Error('Git folder lost');
+          }
+          return Reflect.apply(read, fs.fs.promises, args);
+        });
+      mockToast.mockClear();
+    });
+
+    it('still says where the files are after a failed rename', async () => {
+      jest
+        .spyOn(fs.fs.promises, 'rm')
+        .mockRejectedValue(new Error('Disk busy'));
+
+      await run(() => menu.onRename('Notes.txt', treeNode('notes.txt')));
+
+      expect(mockToast).toHaveBeenCalledTimes(1);
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+          message:
+            'Renaming to "Notes.txt" stopped halfway. Check "notes.txt" and ".notes.txt.renaming" for the files.',
+        }),
+      );
+      expect(treePaths()).toContain('.notes.txt.renaming');
+    });
+
+    it('reports the status after a rename that worked', async () => {
+      await expect(
+        run(() => git.handleRenameFile('notes.txt', 'Notes.txt', false)),
+      ).rejects.toThrow('Git folder lost');
+
+      expect(entries()).toContain('Notes.txt');
+      expect(treePaths()).toContain('Notes.txt');
+    });
   });
 
   describe('on a case-insensitive disk', () => {
