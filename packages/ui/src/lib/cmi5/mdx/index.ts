@@ -45,6 +45,7 @@ export * from './plugins/footnote/types';
 export * from './plugins/footnote/vars';
 export * from './plugins/fx/types';
 export * from './plugins/fx/vars';
+export * from './plugins/frontmatter';
 export * from './plugins/grid/constants';
 export * from './plugins/grid/GridCellDirectiveDescriptor';
 export * from './plugins/grid/GridContainerDirectiveDescriptor';
