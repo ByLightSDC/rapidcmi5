@@ -18,6 +18,7 @@ import courseBuilder, {
   currentSlideNum,
   displayData,
   navigateSlide,
+  updateCourseData,
   updateDirtyDisplay,
 } from '../../../redux/courseBuilderReducer';
 import repoManager, {
@@ -313,6 +314,68 @@ describe('a slide with invalid frontmatter', () => {
 
     expect(slides().map((slide) => slide.content)).toEqual(['text of slide 2']);
     expect(markdown).toBe('text of slide 2');
+    expect(modal().type).toBe('');
+  });
+
+  /** Adds a second lesson, then deletes the lesson at the index from the tree. */
+  const deleteLesson = async (lessonIndex: number) => {
+    const { courseData } = editor();
+    const [block] = courseData.blocks;
+    const [lesson] = block.aus;
+    act(() => {
+      store.dispatch(
+        updateCourseData({
+          ...courseData,
+          blocks: [
+            {
+              ...block,
+              aus: [
+                lesson,
+                {
+                  ...lesson,
+                  auName: 'Lesson 2',
+                  dirPath: 'alpha/lesson-2',
+                  slides: [
+                    {
+                      slideTitle: 'Only slide',
+                      content: 'text of lesson 2',
+                      filepath: 'alpha/lesson-2/only-slide.md',
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+      );
+      store.dispatch(navigateSlide(1));
+    });
+    type(invalid);
+    const before = editor();
+    await run(() =>
+      fireEvent.click(screen.getAllByText('Delete Lesson')[lessonIndex]),
+    );
+    await run(() =>
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' })),
+    );
+    return before;
+  };
+
+  it('keeps the edit and the slide on deleting another lesson', async () => {
+    const before = await deleteLesson(1);
+
+    expect(markdown).toBe(invalid);
+    expect(editor()).toStrictEqual(before);
+    expectWarning();
+  });
+
+  it('deletes the open lesson without a warning', async () => {
+    await deleteLesson(0);
+
+    expect(editor().courseData.blocks[0].aus.map((au) => au.auName)).toEqual([
+      'Lesson 2',
+    ]);
+    expect(markdown).toBe('text of lesson 2');
     expect(modal().type).toBe('');
   });
 
