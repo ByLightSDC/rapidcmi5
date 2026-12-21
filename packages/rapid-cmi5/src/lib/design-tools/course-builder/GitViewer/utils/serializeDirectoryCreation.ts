@@ -1,11 +1,29 @@
-import type { FileSystem } from '@zenfs/core';
+import type { FileSystem, IndexFS } from '@zenfs/core';
 import { dirname, normalize } from 'path-browserify';
 
-/** Wait for in-flight parent handles without serializing unrelated folders. */
-export function serializeDirectoryCreation<T extends Pick<FileSystem, 'mkdir'>>(
+type IndexedDirectories = Pick<FileSystem, 'mkdir'> & {
+  index: Pick<IndexFS['index'], 'has' | 'delete'>;
+};
+
+/**
+ * Wait for in-flight parent handles without serializing unrelated folders, and
+ * forget a folder that could not be created.
+ */
+export function serializeDirectoryCreation<T extends IndexedDirectories>(
   fs: T,
 ): T {
-  const mkdir = fs.mkdir.bind(fs);
+  const createDirectory = fs.mkdir.bind(fs);
+  const mkdir: FileSystem['mkdir'] = async (...args) => {
+    const existed = fs.index.has(args[0]);
+    try {
+      return await createDirectory(...args);
+    } catch (error) {
+      // ZenFS lists the folder before creating it and keeps the entry when that
+      // fails, which would block the name until the project is opened again.
+      if (!existed) fs.index.delete(args[0]);
+      throw error;
+    }
+  };
   const pending = new Map<string, Promise<void>>();
 
   fs.mkdir = (...args) => {
