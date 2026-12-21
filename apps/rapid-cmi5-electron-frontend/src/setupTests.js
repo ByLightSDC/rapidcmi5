@@ -19,11 +19,6 @@ jest.mock('../../../packages/ui/src/lib/hooks/useNavigateAlias', () => ({
   useNavigateAlias: () => jest.fn(),
 }));
 
-jest.mock('./app/utils/featureFlags', () => ({
-  __esModule: false,
-  featureFlagBookmarks: false,
-}));
-
 /** Local Date Display Snapshots Break  */
 const mockDateFormatter = () => {
   const formatDisplayDateTime = (databaseDate, dateFormat) => {
