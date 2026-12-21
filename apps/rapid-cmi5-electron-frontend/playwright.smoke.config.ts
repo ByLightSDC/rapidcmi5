@@ -6,7 +6,14 @@ import { workspaceRoot } from '@nx/devkit';
 // credentials beyond the editor's dev server.
 const port = 4310;
 const baseURL = process.env.BASE_URL || `http://localhost:${port}`;
+
+// CI sets SMOKE_SUITE to run known-bug specs in their own job, and leaving
+// it unset runs everything.
 const suite = process.env.SMOKE_SUITE;
+if (suite !== undefined && suite !== 'editor' && suite !== 'bugs') {
+  throw new Error('SMOKE_SUITE must be unset, "editor" or "bugs".');
+}
+
 const bugSpecs = '**/bug-*.spec.ts';
 const output = suite === 'bugs' ? 'known-bugs' : 'smoke';
 const outputRoot = `../../dist/.playwright/${output}`;
