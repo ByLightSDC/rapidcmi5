@@ -26,7 +26,10 @@ import repoManager, {
   selectCourse,
   setCurrentRepo,
 } from '../../../redux/repoManagerReducer';
-import { ViewModeEnum } from '../../course-builder/CourseBuilderTypes';
+import {
+  MessageType,
+  ViewModeEnum,
+} from '../../course-builder/CourseBuilderTypes';
 import { courseNotReadMessage } from '../../course-builder/GitViewer/session/constants';
 import {
   GitContext,
@@ -40,7 +43,10 @@ import { RC5Context, RC5ContextProvider } from '../contexts/RC5Context';
 import { useCourseData } from '../data-hooks/useCourseData';
 import { LessonDrawer } from '../drawers/LessonDrawer';
 import RC5Modals from '../modals/RC5Modals';
-import { warningModalId } from '../modals/constants';
+import {
+  saveCourseFileBeforeModalId,
+  warningModalId,
+} from '../modals/constants';
 import { SaveSlideButton } from '../toolbar/components/SaveSlideButton';
 import { NavViewMenu } from './NavViewMenu';
 import { SlideMenu } from './SlideMenu';
@@ -242,7 +248,10 @@ afterEach(() => jest.restoreAllMocks());
 const expectWarning = () =>
   expect(modal()).toMatchObject({
     type: warningModalId,
-    meta: { title: 'Invalid YAML Frontmatter', canDiscardCourse: true },
+    meta: {
+      title: 'Invalid YAML Frontmatter',
+      canDiscardCourse: true,
+    },
   });
 
 describe('a slide with invalid frontmatter', () => {
@@ -253,6 +262,8 @@ describe('a slide with invalid frontmatter', () => {
     ['Add Slide', 0, () => click('Add Slide')],
     ['Save Files', 0, () => click('Save Files')],
     ['another slide in the lesson tree', 0, () => clickTree('Slide 2')],
+    ['Create Course', 0, () => click('create new course')],
+    ['Create Course in the menu', 0, () => clickText('Create Course')],
     ['Create Lesson', 0, () => click('create new lesson')],
     ['Publish', 0, () => click('publish course')],
     ['another course', 0, () => clickText('Open beta')],
@@ -433,5 +444,21 @@ describe('a slide with invalid frontmatter', () => {
 
     expect(modal().meta?.title).toBe('Invalid YAML Frontmatter');
     expect(screen.queryByRole('button', { name: /discard/i })).toBeNull();
+  });
+});
+
+describe('a slide with valid text that is not stored yet', () => {
+  it.each([
+    ['the button', () => click('create new course')],
+    ['the menu', () => clickText('Create Course')],
+  ])('stores the text on Create Course from %s', async (_name, create) => {
+    type('typed text');
+    await create();
+
+    expect(slides()[0].content).toBe('typed text');
+    expect(modal()).toMatchObject({
+      type: saveCourseFileBeforeModalId,
+      meta: { notify: MessageType.createCourse },
+    });
   });
 });

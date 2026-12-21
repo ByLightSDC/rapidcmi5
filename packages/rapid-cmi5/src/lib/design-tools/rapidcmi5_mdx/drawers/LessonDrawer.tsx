@@ -118,6 +118,11 @@ export const LessonDrawer = () => {
     [currentCourse?.basePath],
   );
 
+  const onCreateCourse = () => {
+    if (!saveSlide()) return;
+    promptCreateCourse();
+  };
+
   const onCreateLesson = () => {
     if (!saveSlide()) return;
     if (!currentCourse) {
@@ -152,7 +157,7 @@ export const LessonDrawer = () => {
         setMenuAnchorPos([event.clientX - 60, event.clientY + 20]);
         break;
       case CourseActionEnum.Create:
-        promptCreateCourse();
+        onCreateCourse();
         break;
       case CourseActionEnum.Rename:
         setMenuAnchor(event.currentTarget);
@@ -245,7 +250,7 @@ export const LessonDrawer = () => {
                 id="create-course-button"
                 data-testid="create-course-button"
                 disabled={!currentRepo}
-                onClick={promptCreateCourse}
+                onClick={onCreateCourse}
                 size="small"
                 sx={(theme) => ({
                   backgroundColor: 'primary.main',
