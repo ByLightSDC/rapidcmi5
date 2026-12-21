@@ -1,5 +1,11 @@
 import { useContext } from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { createTheme, ThemeProvider } from '@mui/material';
 import { configureStore } from '@reduxjs/toolkit';
 import {
@@ -152,6 +158,13 @@ beforeEach(async () => {
   store = createStore();
   store.dispatch(changeViewMode(ViewModeEnum.Designer));
   store.dispatch(setCurrentRepo(repo.repoName));
+  // The project has no course, so its first load ends by replacing this one.
+  store.dispatch(
+    openCourse({
+      courseData: { ...defaultCourseData, courseTitle: 'not loaded yet' },
+      source: null,
+    }),
+  );
   const theme = { ...createTheme(), nav: {}, button: {}, input: {} };
   render(
     <Provider store={store}>
@@ -165,8 +178,11 @@ beforeEach(async () => {
       </ThemeProvider>
     </Provider>,
   );
-  // The project is read once more after it is selected.
-  await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+  await waitFor(() =>
+    expect(store.getState().courseBuilder.courseData.courseTitle).toBe(
+      defaultCourseData.courseTitle,
+    ),
+  );
   expect(screen.getByText(/create or open a course/)).toBeTruthy();
 });
 

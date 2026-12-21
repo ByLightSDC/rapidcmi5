@@ -42,7 +42,6 @@ async function writeAndSave(page: Page, text: string) {
   await expect(saveButton(page)).toBeEnabled();
   await saveButton(page).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').uncheck();
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dialog).toBeHidden();
 }
