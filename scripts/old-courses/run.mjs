@@ -113,8 +113,6 @@ async function exportCourse(course) {
   );
 }
 
-/** The SHA-256 of every file in a folder, by its path in the folder. */
-
 /** Gives every slide of a project Windows line endings, like Git can. */
 async function useWindowsLines(folder) {
   const names = await readdir(folder, { recursive: true });

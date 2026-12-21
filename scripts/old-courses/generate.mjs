@@ -15,7 +15,6 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import {
-  copyFile,
   cp,
   mkdir,
   mkdtemp,
@@ -33,7 +32,14 @@ import JSZip from 'jszip';
 import { writeBroken } from './broken.mjs';
 import { coursesFor, knownHosts, slideAt } from './courses.mjs';
 import { missingBlocks } from './coverage.mjs';
-import { replaceFolder } from './install.mjs';
+import {
+  copyReadme,
+  overlap,
+  physicalPath,
+  refusal,
+  replaceFolder,
+  snapshot,
+} from './install.mjs';
 import { failure } from './outcome.mjs';
 import { formOptions, formResults } from './forms.mjs';
 import { loadReader, missingAssets, readCourse } from './reader.mjs';
@@ -78,18 +84,19 @@ for (const [host, app] of hosts) {
 if (new Set(hosts.map(([host]) => host)).size !== hosts.length) {
   refuse('A host is named twice.');
 }
+const physicalRepo = await physicalPath(repo);
 for (const folder of [workFolder, outputFolder]) {
+  const physical = await physicalPath(folder);
   if (
-    folder === dirname(folder) ||
-    folder === repo ||
-    repo.startsWith(folder + sep)
+    physical === dirname(physical) ||
+    physical === physicalRepo ||
+    physicalRepo.startsWith(physical + sep)
   ) {
     refuse(`"${folder}" is not a folder that this script may replace.`);
   }
 }
-const inside = (folder, parent) =>
-  folder === parent || folder.startsWith(parent + sep);
-if (inside(outputFolder, workFolder) || inside(workFolder, outputFolder)) {
+// Links are resolved, so that neither folder can reach into the other.
+if (await overlap(workFolder, outputFolder)) {
   refuse('The work folder and the output folder must not overlap.');
 }
 if (values.compare && !existsSync(values.compare)) {
@@ -104,54 +111,16 @@ if (values.collect) {
 }
 // The output is replaced as a whole, so it must be missing, empty or a set
 // that this script wrote, with nothing in it that its manifest does not list.
+// What it holds now is noted, so that a change during the run is not lost.
 const oldManifest = join(outputFolder, 'manifest.json');
-const oldSet = await ownedOutput();
-async function ownedOutput() {
-  const found = statSync(outputFolder, { throwIfNoEntry: false });
-  if (!found) return undefined;
-  if (!found.isDirectory()) refuse(`"${outputFolder}" is not a folder.`);
-  const entries = await readdir(outputFolder, {
-    recursive: true,
-    withFileTypes: true,
-  });
-  if (!entries.length) return undefined;
-  let manifest;
-  try {
-    manifest = JSON.parse(await readFile(oldManifest, 'utf8'));
-  } catch {
-    refuse(
-      `"${outputFolder}" is not empty and has no readable manifest, so it is not a set that this script wrote.`,
-    );
-  }
-  const listed = new Set([
-    ...Object.keys(manifest.files ?? {}),
-    'manifest.json',
-    'README.md',
-  ]);
-  const folders = new Set(
-    [...listed].flatMap((path) =>
-      path
-        .split('/')
-        .slice(0, -1)
-        .map((_, index, parts) => parts.slice(0, index + 1).join('/')),
-    ),
-  );
-  for (const entry of entries) {
-    const path = join(entry.parentPath, entry.name)
-      .slice(outputFolder.length + 1)
-      .split(sep)
-      .join('/');
-    const owned = entry.isFile()
-      ? listed.has(path)
-      : entry.isDirectory() && folders.has(path);
-    if (!owned) {
-      refuse(
-        `"${outputFolder}" holds ${path}, which its manifest does not list. Move it away first.`,
-      );
-    }
-  }
-  return manifest;
-}
+const outputRefusal = await refusal(outputFolder, knownHosts);
+if (outputRefusal) refuse(outputRefusal);
+const oldSet = existsSync(oldManifest)
+  ? JSON.parse(await readFile(oldManifest, 'utf8'))
+  : undefined;
+const before = existsSync(outputFolder)
+  ? await snapshot(outputFolder)
+  : undefined;
 
 // A set is made as a whole. Leaving out a host that the set already has would
 // drop it from the manifest, so that is refused.
@@ -414,10 +383,10 @@ for (const [host] of hosts) {
   runs[`v${host}`] = await collect(host, join(staging, `v${host}`));
 }
 const broken = await writeBroken(staging);
-// The README of the set in the repository goes with every set.
-await copyFile(
+await copyReadme(
+  outputFolder,
   join(repo, 'test/old-courses/README.md'),
-  join(staging, 'README.md'),
+  staging,
 );
 await writeManifest(staging, runs, broken);
 await checkSizes(staging);
@@ -437,5 +406,5 @@ if (problems.length) {
   console.error(`The set was not changed. The new one is in ${staging}.`);
   process.exitCode = 1;
 } else {
-  await replaceFolder(staging, outputFolder);
+  await replaceFolder(staging, outputFolder, before);
 }
