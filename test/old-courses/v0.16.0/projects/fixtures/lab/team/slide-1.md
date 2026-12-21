@@ -8,7 +8,7 @@ Start here.
  "uuid": "00000000-0000-4000-8000-000000000005",
  "name": "Invented team exercise",
  "moveOnCriteria": "completed",
- "rc5id": "20261221201548-4c6d5416-6147-463b-8124-6913bd06c0c9"
+ "rc5id": "20261221213758-ff2fcd57-c1b7-4760-bbf3-0c50fbfb7bcc"
 }
 ```
 :::

@@ -5,22 +5,22 @@
     {
       "slideTitle": "Slide 1",
       "filepath": "media/media/slide-1.md",
-      "content": "# Form image\n\nStart here.<a href=\"https://example.com/image\" target=\"_blank\"><img width=\"160\" alt=\"pattern\" title=\"A &quot;title&quot;\" id=\"20261221202830-9d46f48b-4fad-4b8c-b1ad-3395f8f346d7\" src=\"./Assets/Images/pattern.png\" /></a>"
+      "content": "# Form image\n\nStart here.<a href=\"https://example.com/image\" target=\"_blank\"><img width=\"160\" alt=\"pattern\" title=\"A &quot;title&quot;\" id=\"20261221213131-d59b5a80-1856-4dd8-ba79-30928976e85d\" src=\"./Assets/Images/pattern.png\" /></a>"
     },
     {
       "slideTitle": "Slide 2",
       "filepath": "media/media/slide-2.md",
-      "content": "# Form imageLabels\n\nStart here.<img alt=\"name with spaces\" id=\"20261221202833-4866d4ed-8e6f-437f-ad36-641b6d4dae3f\" src=\"./Assets/Images/name with spaces.png\" />\n:::imageText{imageId=\"20261221202833-4866d4ed-8e6f-437f-ad36-641b6d4dae3f\" x=\"24\" y=\"56.125\"}\nLabel\n:::\n:::imageLabel{title=\"**Label Title**\" imageId=\"20261221202833-4866d4ed-8e6f-437f-ad36-641b6d4dae3f\" x=\"24\" y=\"56.125\"}\nLabel Content\n:::\n:::imageLabel{title=\"**Label Title**\" imageId=\"20261221202833-4866d4ed-8e6f-437f-ad36-641b6d4dae3f\" x=\"124\" y=\"56.125\"}\nLabel Content\n:::"
+      "content": "# Form imageLabels\n\nStart here.<img alt=\"name with spaces\" id=\"20261221213134-84f6c9b8-bb0e-4658-87f1-15eb147a9275\" src=\"./Assets/Images/name with spaces.png\" />\n:::imageText{imageId=\"20261221213134-84f6c9b8-bb0e-4658-87f1-15eb147a9275\" x=\"24\" y=\"56.125\"}\nLabel\n:::\n:::imageLabel{title=\"**Label Title**\" imageId=\"20261221213134-84f6c9b8-bb0e-4658-87f1-15eb147a9275\" x=\"24\" y=\"56.125\"}\nLabel Content\n:::\n:::imageLabel{title=\"**Label Title**\" imageId=\"20261221213134-84f6c9b8-bb0e-4658-87f1-15eb147a9275\" x=\"124\" y=\"56.125\"}\nLabel Content\n:::"
     },
     {
       "slideTitle": "Slide 3",
       "filepath": "media/media/slide-3.md",
-      "content": "# Form video\n\nStart here.<video src=\"./Assets/Videos/clip.webm\" controls=\"true\" data-video-id=\"df97f139-e661-4244-a3e8-d3074ad5694f\" width=\"160\" title=\"clip\" autoplay=\"true\" muted=\"true\" data-caption-src=\"./Assets/Videos/captions.vtt\"></video>"
+      "content": "# Form video\n\nStart here.<video src=\"./Assets/Videos/clip.webm\" controls=\"true\" data-video-id=\"497b0b28-e6c8-4c2b-8b52-651a0a7b7c61\" width=\"160\" title=\"clip\" autoplay=\"true\" muted=\"true\" data-caption-src=\"./Assets/Videos/captions.vtt\"></video>"
     },
     {
       "slideTitle": "Slide 4",
       "filepath": "media/media/slide-4.md",
-      "content": "# Form audio\n\nStart here.<audio src=\"./Assets/Audio/tone.wav\" controls=\"true\" data-audio-id=\"0352b1a6-0f6d-486a-bc18-faa8200211f9\" title=\"tone\" data-caption-src=\"./Assets/Audio/captions.vtt\"></audio>"
+      "content": "# Form audio\n\nStart here.<audio src=\"./Assets/Audio/tone.wav\" controls=\"true\" data-audio-id=\"89c7d50e-6eea-4e38-87ad-781a9a4607b1\" title=\"tone\" data-caption-src=\"./Assets/Audio/captions.vtt\"></audio>"
     },
     {
       "slideTitle": "Slide 5",
@@ -30,12 +30,12 @@
     {
       "slideTitle": "Slide 6",
       "filepath": "media/media/slide-6.md",
-      "content": "# Form download\n\nStart here.\n\n:::download{contentWidth=\"small\"}\n```json\n{\n \"files\": [\n  {\n   \"name\": \"handout.pdf\",\n   \"path\": \"handout.pdf\",\n   \"type\": \"application/pdf\"\n  },\n  {\n   \"name\": \"worksheet.txt\",\n   \"path\": \"worksheet.txt\",\n   \"type\": \"text/plain\"\n  }\n ],\n \"rc5id\": \"20261221202850-9946ae6f-99b9-498f-835f-abe67d4712e4\"\n}\n```\n:::"
+      "content": "# Form download\n\nStart here.\n\n:::download{contentWidth=\"small\"}\n```json\n{\n \"files\": [\n  {\n   \"name\": \"handout.pdf\",\n   \"path\": \"handout.pdf\",\n   \"type\": \"application/pdf\"\n  },\n  {\n   \"name\": \"worksheet.txt\",\n   \"path\": \"worksheet.txt\",\n   \"type\": \"text/plain\"\n  }\n ],\n \"rc5id\": \"20261221213150-ad40f6c2-7a59-41a2-a629-496aec459e9e\"\n}\n```\n:::"
     },
     {
       "slideTitle": "Slide 7",
       "filepath": "media/media/slide-7.md",
-      "content": "# Images\n\n<img width=\"320\" height=\"180\" alt=\"A check pattern\" id=\"image-sized\" src=\"./Assets/Images/pattern.png\" />\n\n<img alt=\"Plain\" title=\"A title\" id=\"20261221202858-ffc90269-cbff-48f3-96f0-5dd8cb89a604\" src=\"./Assets/Images/pattern.png\" />\n\n[<img alt=\"Linked\" id=\"20261221202858-69a5708d-2299-4b69-a02b-6596368ba2a3\" src=\"./Assets/Images/pattern.png\" />](https://example.com/picture)\n\n<img alt=\"Spaces\" id=\"20261221202858-93d367f1-ab17-441b-8ddb-279bc53784c5\" src=\"./Assets/Images/name with spaces.png\" />"
+      "content": "# Images\n\n<img width=\"320\" height=\"180\" alt=\"A check pattern\" id=\"image-sized\" src=\"./Assets/Images/pattern.png\" />\n\n<img alt=\"Plain\" title=\"A title\" id=\"20261221213158-b03d3682-6f5b-495a-9849-4a62d3fe8c41\" src=\"./Assets/Images/pattern.png\" />\n\n[<img alt=\"Linked\" id=\"20261221213158-cf8185c7-9822-4ec6-9607-b8234dd73dca\" src=\"./Assets/Images/pattern.png\" />](https://example.com/picture)\n\n<img alt=\"Spaces\" id=\"20261221213158-ba891976-b339-4d6b-a124-bbac84989651\" src=\"./Assets/Images/name with spaces.png\" />"
     },
     {
       "slideTitle": "Slide 8",

@@ -49,8 +49,8 @@ courseTheme:
   defaultAlignment: left
   defaultActivityAlignment: center
 gitBranch: main
-buildTime: 2026-12-21T20:08:48.549Z
-courseId: https://example.com/courses/media/bfa9a2e8-d1a0-4375-816b-a7ec985d1d71
+buildTime: 2026-12-21T21:31:08.707Z
+courseId: https://example.com/courses/media/3f16ec06-25c2-4cb8-a41b-ceddd8b42e26
 courseTitle: media
 courseDescription: Invented course media.
 rc5Version: 0.28.0

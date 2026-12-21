@@ -14,6 +14,7 @@
    "question": "Which bird swims under water?",
    "type": "multipleChoice",
    "typeAttributes": {
+    "correctAnswer": "",
     "grading": "exact",
     "shuffleAnswers": true,
     "options": [

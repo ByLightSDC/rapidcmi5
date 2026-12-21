@@ -41,7 +41,7 @@
       "slideTitle": "Slide 6",
       "type": "markdown",
       "filepath": "animations/animations/slide-6.md",
-      "content": "---\nanimations:\n  - id: anim_1797883845790_3w04vrr8q\n    order: 1\n    targetNodeKey: \"1260\"\n    directiveId: anim_1797883845784_8ir1qs\n    targetLabel: \"Paragraph: Start here.\"\n    entranceEffect: fadeIn\n    trigger: afterDelay\n    duration: 0.5\n    delay: 1.5\n    enabled: true\n    exitEffect: flyOut\n---\n\n# Form animation\n\n:::anim{#anim_1797883845784_8ir1qs}\nStart here.\n:::"
+      "content": "---\nanimations:\n  - id: anim_1797889267184_b79ve24gu\n    order: 1\n    targetNodeKey: \"1255\"\n    directiveId: anim_1797889267175_pn1mlb\n    targetLabel: \"Paragraph: Start here.\"\n    entranceEffect: fadeIn\n    trigger: afterDelay\n    duration: 0.5\n    delay: 1.5\n    enabled: true\n    exitEffect: flyOut\n---\n\n# Form animation\n\n:::anim{#anim_1797889267175_pn1mlb}\nStart here.\n:::"
     }
   ],
   "teamSSOEnabled": false,

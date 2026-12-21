@@ -6,7 +6,7 @@
       "slideTitle": "Slide 1",
       "type": "markdown",
       "filepath": "lab/team/slide-1.md",
-      "content": "# Form teamExercise\n\nStart here.\n\n:::consoles{contentWidth=\"medium\"}\n```json\n{\n \"uuid\": \"00000000-0000-4000-8000-000000000005\",\n \"name\": \"Invented team exercise\",\n \"moveOnCriteria\": \"completed\",\n \"rc5id\": \"20261221201548-4c6d5416-6147-463b-8124-6913bd06c0c9\"\n}\n```\n:::"
+      "content": "# Form teamExercise\n\nStart here.\n\n:::consoles{contentWidth=\"medium\"}\n```json\n{\n \"uuid\": \"00000000-0000-4000-8000-000000000005\",\n \"name\": \"Invented team exercise\",\n \"moveOnCriteria\": \"completed\",\n \"rc5id\": \"20261221213758-ff2fcd57-c1b7-4760-bbf3-0c50fbfb7bcc\"\n}\n```\n:::"
     }
   ],
   "lessonTheme": {
@@ -18,7 +18,7 @@
   "teamSSOEnabled": true,
   "ksats": [],
   "metadata": {
-    "buildTime": "2026-12-21T20:15:52.838Z",
+    "buildTime": "2026-12-21T21:38:03.001Z",
     "gitBranch": "main",
     "rc5Version": "0.16.0"
   }

@@ -1,7 +1,7 @@
 {
   "aus": [
     {
-      "id": "https://example.com/courses/media/07d54d01-b836-4ccb-abe8-a800ee7c7c72/media/media",
+      "id": "https://example.com/courses/media/5803e285-611c-47e1-8448-983729fab576/media/media",
       "competencies": {
         "teaches": [],
         "assesses": []
@@ -27,5 +27,5 @@
     "title": "media",
     "version": "1.0.0"
   },
-  "id": "https://example.com/courses/media/07d54d01-b836-4ccb-abe8-a800ee7c7c72"
+  "id": "https://example.com/courses/media/5803e285-611c-47e1-8448-983729fab576"
 }

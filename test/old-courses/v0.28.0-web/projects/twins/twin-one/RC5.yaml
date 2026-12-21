@@ -19,8 +19,8 @@ courseTheme:
   defaultAlignment: left
   defaultActivityAlignment: center
 gitBranch: main
-buildTime: 2026-12-21T20:09:12.709Z
-courseId: https://example.com/courses/twin-one/0f91a4d8-a578-438d-8027-c4bdb9ea502b
+buildTime: 2026-12-21T21:31:34.714Z
+courseId: https://example.com/courses/twin-one/0fa349ad-93be-48fd-9c40-477f355f2479
 courseTitle: twin-one
 courseDescription: Invented course twin-one.
 rc5Version: 0.28.0

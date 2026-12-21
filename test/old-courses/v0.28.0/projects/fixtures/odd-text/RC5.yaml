@@ -40,8 +40,8 @@ courseTheme:
   defaultAlignment: left
   defaultActivityAlignment: center
 gitBranch: main
-buildTime: 2026-12-21T20:30:19.882Z
-courseId: https://example.com/courses/odd-text/40e143ba-d58f-4a65-a649-7c623f8706ca
+buildTime: 2026-12-21T21:33:14.041Z
+courseId: https://example.com/courses/odd-text/31c9df78-01b7-4fc0-b1f5-10324d56cd56
 courseTitle: odd-text
 courseDescription: Invented course odd-text.
 rc5Version: 0.28.0

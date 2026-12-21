@@ -176,8 +176,8 @@ courseTheme:
   defaultAlignment: left
   defaultActivityAlignment: center
 gitBranch: main
-buildTime: 2026-12-21T20:27:33.635Z
-courseId: https://example.com/courses/blocks/345ddab0-963f-4326-bbea-5a88d1c07e41
+buildTime: 2026-12-21T21:30:39.807Z
+courseId: https://example.com/courses/blocks/80beab45-3e2a-4dbc-bbf3-a93ecbabed9f
 courseTitle: blocks
 courseDescription: Invented course blocks.
 rc5Version: 0.28.0

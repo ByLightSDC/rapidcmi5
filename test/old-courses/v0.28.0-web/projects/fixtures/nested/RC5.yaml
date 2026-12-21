@@ -25,6 +25,15 @@ blocks:
           - slideTitle: Slide 7
             filepath: nested/nested/slide-7.md
             content: ""
+          - slideTitle: Slide 8
+            filepath: nested/nested/slide-8.md
+            content: ""
+          - slideTitle: Slide 9
+            filepath: nested/nested/slide-9.md
+            content: ""
+          - slideTitle: Slide 10
+            filepath: nested/nested/slide-10.md
+            content: ""
         teamSSOEnabled: false
         ksats: []
     blockDescription: ""
@@ -34,8 +43,8 @@ courseTheme:
   defaultAlignment: center
   defaultActivityAlignment: right
 gitBranch: main
-buildTime: 2026-12-21T20:09:04.445Z
-courseId: https://example.com/courses/nested/72e92b08-9d75-49fc-a222-054d570b18ea
+buildTime: 2026-12-21T21:31:26.876Z
+courseId: https://example.com/courses/nested/53c0a447-f126-4ec9-9504-ab2d13b7c8f8
 courseTitle: nested
 courseDescription: Invented course nested.
 rc5Version: 0.28.0

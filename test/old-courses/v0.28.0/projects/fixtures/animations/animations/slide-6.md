@@ -1,9 +1,9 @@
 ---
 animations:
-  - id: anim_1797884963297_uitrqn7cj
+  - id: anim_1797888738950_4a0rdzwqk
     order: 1
     targetNodeKey: "1453"
-    directiveId: anim_1797884963285_grbfxc
+    directiveId: anim_1797888738942_3kzhzn
     targetLabel: "Paragraph: Start here."
     entranceEffect: fadeIn
     trigger: afterDelay
@@ -15,6 +15,6 @@ animations:
 
 # Form animation
 
-:::anim{#anim_1797884963285_grbfxc}
+:::anim{#anim_1797888738942_3kzhzn}
 Start here.
 :::

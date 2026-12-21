@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
     <courseStructure xmlns="https://w3id.org/xapi/profiles/cmi5/v1/CourseStructure.xsd">
-        <course id="https://example.com/courses/lab/64da9edd-ea7a-4022-a452-d6f1c2d2140c">
+        <course id="https://example.com/courses/lab/06808645-cf85-479e-a988-d2d51a26e0b7">
             <title>
                 <langstring lang="en-US">lab</langstring>
             </title>
@@ -8,7 +8,7 @@
                 <langstring lang="en-US">Invented course lab.</langstring>
             </description>
         </course>
-            <block id="https://example.com/courses/lab/64da9edd-ea7a-4022-a452-d6f1c2d2140c/lab">
+            <block id="https://example.com/courses/lab/06808645-cf85-479e-a988-d2d51a26e0b7/lab">
                 <title>
                     <langstring lang="en-US">lab</langstring>
                 </title>
@@ -17,7 +17,7 @@
                         
                     </langstring>
                 </description>
-                <au id="https://example.com/courses/lab/64da9edd-ea7a-4022-a452-d6f1c2d2140c/lab/lab" moveOn="CompletedOrPassed">
+                <au id="https://example.com/courses/lab/06808645-cf85-479e-a988-d2d51a26e0b7/lab/lab" moveOn="CompletedOrPassed">
                     <title>
                         <langstring lang="en-US">Lab</langstring>
                     </title>
@@ -26,7 +26,7 @@
                     </description>
                     <url>compiled_course/blocks/lab/lab/index.html</url>
                 </au>
-                <au id="https://example.com/courses/lab/64da9edd-ea7a-4022-a452-d6f1c2d2140c/lab/team" moveOn="CompletedOrPassed">
+                <au id="https://example.com/courses/lab/06808645-cf85-479e-a988-d2d51a26e0b7/lab/team" moveOn="CompletedOrPassed">
                     <title>
                         <langstring lang="en-US">Team</langstring>
                     </title>

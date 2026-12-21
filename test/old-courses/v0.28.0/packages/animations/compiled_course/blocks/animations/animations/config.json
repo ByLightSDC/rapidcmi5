@@ -30,7 +30,7 @@
     {
       "slideTitle": "Slide 6",
       "filepath": "animations/animations/slide-6.md",
-      "content": "---\nanimations:\n  - id: anim_1797884963297_uitrqn7cj\n    order: 1\n    targetNodeKey: \"1453\"\n    directiveId: anim_1797884963285_grbfxc\n    targetLabel: \"Paragraph: Start here.\"\n    entranceEffect: fadeIn\n    trigger: afterDelay\n    duration: 0.5\n    delay: 1.5\n    enabled: true\n    exitEffect: flyOut\n---\n\n# Form animation\n\n:::anim{#anim_1797884963285_grbfxc}\nStart here.\n:::"
+      "content": "---\nanimations:\n  - id: anim_1797888738950_4a0rdzwqk\n    order: 1\n    targetNodeKey: \"1453\"\n    directiveId: anim_1797888738942_3kzhzn\n    targetLabel: \"Paragraph: Start here.\"\n    entranceEffect: fadeIn\n    trigger: afterDelay\n    duration: 0.5\n    delay: 1.5\n    enabled: true\n    exitEffect: flyOut\n---\n\n# Form animation\n\n:::anim{#anim_1797888738942_3kzhzn}\nStart here.\n:::"
     }
   ],
   "teamSSOEnabled": false,

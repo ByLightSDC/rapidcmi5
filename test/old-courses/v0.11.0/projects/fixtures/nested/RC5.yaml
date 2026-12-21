@@ -38,6 +38,21 @@ blocks:
             type: markdown
             filepath: nested/nested/slide-7.md
             content: ""
+          - display: "# Slide"
+            slideTitle: Slide 8
+            type: markdown
+            filepath: nested/nested/slide-8.md
+            content: ""
+          - display: "# Slide"
+            slideTitle: Slide 9
+            type: markdown
+            filepath: nested/nested/slide-9.md
+            content: ""
+          - display: "# Slide"
+            slideTitle: Slide 10
+            type: markdown
+            filepath: nested/nested/slide-10.md
+            content: ""
         teamSSOEnabled: false
         lessonTheme:
           contentWidth: medium

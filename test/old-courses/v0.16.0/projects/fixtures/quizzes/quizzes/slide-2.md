@@ -32,6 +32,7 @@
    "question": "Which bird swims under water?",
    "type": "multipleChoice",
    "typeAttributes": {
+    "correctAnswer": "",
     "grading": "exact",
     "shuffleAnswers": true,
     "options": [
@@ -64,6 +65,7 @@
    "question": "Which of these are birds?",
    "type": "selectAll",
    "typeAttributes": {
+    "correctAnswer": "",
     "grading": "exact",
     "shuffleAnswers": true,
     "options": [
@@ -87,6 +89,7 @@
    "question": "Match the following:",
    "type": "matching",
    "typeAttributes": {
+    "correctAnswer": "",
     "grading": "exact",
     "matching": [
      {

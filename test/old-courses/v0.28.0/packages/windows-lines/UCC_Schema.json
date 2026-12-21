@@ -1,7 +1,7 @@
 {
   "aus": [
     {
-      "id": "https://example.com/courses/windows-lines/11e35091-6834-45b6-a287-a634f06c1089/windows_lines/lines",
+      "id": "https://example.com/courses/windows-lines/d4f44585-4f90-4373-92c1-3f74d0e1fc69/windows_lines/lines",
       "competencies": {
         "teaches": [],
         "assesses": []
@@ -27,5 +27,5 @@
     "title": "windows-lines",
     "version": "1.0.0"
   },
-  "id": "https://example.com/courses/windows-lines/11e35091-6834-45b6-a287-a634f06c1089"
+  "id": "https://example.com/courses/windows-lines/d4f44585-4f90-4373-92c1-3f74d0e1fc69"
 }

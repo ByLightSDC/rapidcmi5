@@ -1,7 +1,7 @@
 {
   "aus": [
     {
-      "id": "https://example.com/courses/quizzes/dd102b9a-0a0e-4fa1-a36e-7db2acc2038b/quizzes/quizzes",
+      "id": "https://example.com/courses/quizzes/2d5a1c37-f11c-4f04-b5dc-cb33713a99ea/quizzes/quizzes",
       "competencies": {
         "teaches": [],
         "assesses": []
@@ -27,5 +27,5 @@
     "title": "quizzes",
     "version": "1.0.0"
   },
-  "id": "https://example.com/courses/quizzes/dd102b9a-0a0e-4fa1-a36e-7db2acc2038b"
+  "id": "https://example.com/courses/quizzes/2d5a1c37-f11c-4f04-b5dc-cb33713a99ea"
 }

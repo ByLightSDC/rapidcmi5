@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
     <courseStructure xmlns="https://w3id.org/xapi/profiles/cmi5/v1/CourseStructure.xsd">
-        <course id="https://example.com/courses/media/bfa9a2e8-d1a0-4375-816b-a7ec985d1d71">
+        <course id="https://example.com/courses/media/3f16ec06-25c2-4cb8-a41b-ceddd8b42e26">
             <title>
                 <langstring lang="en-US">media</langstring>
             </title>
@@ -8,7 +8,7 @@
                 <langstring lang="en-US">Invented course media.</langstring>
             </description>
         </course>
-            <block id="https://example.com/courses/media/bfa9a2e8-d1a0-4375-816b-a7ec985d1d71/media">
+            <block id="https://example.com/courses/media/3f16ec06-25c2-4cb8-a41b-ceddd8b42e26/media">
                 <title>
                     <langstring lang="en-US">media</langstring>
                 </title>
@@ -17,7 +17,7 @@
                         
                     </langstring>
                 </description>
-                <au id="https://example.com/courses/media/bfa9a2e8-d1a0-4375-816b-a7ec985d1d71/media/media" moveOn="CompletedOrPassed">
+                <au id="https://example.com/courses/media/3f16ec06-25c2-4cb8-a41b-ceddd8b42e26/media/media" moveOn="CompletedOrPassed">
                     <title>
                         <langstring lang="en-US">Media</langstring>
                     </title>

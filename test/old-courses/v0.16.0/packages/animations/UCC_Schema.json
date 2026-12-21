@@ -1,7 +1,7 @@
 {
   "aus": [
     {
-      "id": "https://example.com/courses/animations/332cf74d-3229-446b-8ab7-31c058a7e25f/animations/animations",
+      "id": "https://example.com/courses/animations/a19843f2-6947-4a9b-993c-ff571171b740/animations/animations",
       "competencies": {
         "teaches": [],
         "assesses": []
@@ -27,5 +27,5 @@
     "title": "animations",
     "version": "1.0.0"
   },
-  "id": "https://example.com/courses/animations/332cf74d-3229-446b-8ab7-31c058a7e25f"
+  "id": "https://example.com/courses/animations/a19843f2-6947-4a9b-993c-ff571171b740"
 }

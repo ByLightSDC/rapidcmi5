@@ -5,7 +5,7 @@
     {
       "slideTitle": "Slide 1",
       "filepath": "windows-lines/lines/slide-1.md",
-      "content": "# Headings\n\n## Level 2\n\nText.\n\n### Level 3\n\nText.\n\n#### Level 4\n\nText.\n\n##### Level 5\n\nText.\n\n###### Level 6\n\nText."
+      "content": "# Headings\r\n\r\n## Level 2\r\n\r\nText.\r\n\r\n### Level 3\r\n\r\nText.\r\n\r\n#### Level 4\r\n\r\nText.\r\n\r\n##### Level 5\r\n\r\nText.\r\n\r\n###### Level 6\r\n\r\nText."
     },
     {
       "slideTitle": "Slide 2",

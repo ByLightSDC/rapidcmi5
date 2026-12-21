@@ -32,8 +32,8 @@ blocks:
         ksats: []
     blockDescription: ""
 gitBranch: main
-buildTime: 2026-12-21T20:15:02.326Z
-courseId: https://example.com/courses/animations/332cf74d-3229-446b-8ab7-31c058a7e25f
+buildTime: 2026-12-21T21:37:09.648Z
+courseId: https://example.com/courses/animations/a19843f2-6947-4a9b-993c-ff571171b740
 courseTitle: animations
 courseDescription: Invented course animations.
 rc5Version: 0.16.0

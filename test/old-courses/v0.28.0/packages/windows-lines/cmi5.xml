@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
     <courseStructure xmlns="https://w3id.org/xapi/profiles/cmi5/v1/CourseStructure.xsd">
-        <course id="https://example.com/courses/windows-lines/11e35091-6834-45b6-a287-a634f06c1089">
+        <course id="https://example.com/courses/windows-lines/d4f44585-4f90-4373-92c1-3f74d0e1fc69">
             <title>
                 <langstring lang="en-US">windows-lines</langstring>
             </title>
@@ -8,7 +8,7 @@
                 <langstring lang="en-US">Invented course windows-lines.</langstring>
             </description>
         </course>
-            <block id="https://example.com/courses/windows-lines/11e35091-6834-45b6-a287-a634f06c1089/windows_lines">
+            <block id="https://example.com/courses/windows-lines/d4f44585-4f90-4373-92c1-3f74d0e1fc69/windows_lines">
                 <title>
                     <langstring lang="en-US">windows-lines</langstring>
                 </title>
@@ -17,7 +17,7 @@
                         
                     </langstring>
                 </description>
-                <au id="https://example.com/courses/windows-lines/11e35091-6834-45b6-a287-a634f06c1089/windows_lines/lines" moveOn="CompletedOrPassed">
+                <au id="https://example.com/courses/windows-lines/d4f44585-4f90-4373-92c1-3f74d0e1fc69/windows_lines/lines" moveOn="CompletedOrPassed">
                     <title>
                         <langstring lang="en-US">Lines</langstring>
                     </title>

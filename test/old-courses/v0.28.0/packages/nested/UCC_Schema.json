@@ -1,7 +1,7 @@
 {
   "aus": [
     {
-      "id": "https://example.com/courses/nested/e8e51d55-5703-437e-b941-53868008deeb/nested/nested",
+      "id": "https://example.com/courses/nested/ea6928c4-d984-4c11-9cb7-fc06f6101adb/nested/nested",
       "competencies": {
         "teaches": [],
         "assesses": []
@@ -27,5 +27,5 @@
     "title": "nested",
     "version": "1.0.0"
   },
-  "id": "https://example.com/courses/nested/e8e51d55-5703-437e-b941-53868008deeb"
+  "id": "https://example.com/courses/nested/ea6928c4-d984-4c11-9cb7-fc06f6101adb"
 }

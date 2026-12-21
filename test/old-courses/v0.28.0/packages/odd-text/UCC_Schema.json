@@ -1,7 +1,7 @@
 {
   "aus": [
     {
-      "id": "https://example.com/courses/odd-text/40e143ba-d58f-4a65-a649-7c623f8706ca/odd_text/odd_text",
+      "id": "https://example.com/courses/odd-text/31c9df78-01b7-4fc0-b1f5-10324d56cd56/odd_text/odd_text",
       "competencies": {
         "teaches": [],
         "assesses": []
@@ -27,5 +27,5 @@
     "title": "odd-text",
     "version": "1.0.0"
   },
-  "id": "https://example.com/courses/odd-text/40e143ba-d58f-4a65-a649-7c623f8706ca"
+  "id": "https://example.com/courses/odd-text/31c9df78-01b7-4fc0-b1f5-10324d56cd56"
 }

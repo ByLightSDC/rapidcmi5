@@ -27,7 +27,7 @@
       "slideTitle": "Slide 4",
       "type": "markdown",
       "filepath": "lab/lab/slide-4.md",
-      "content": "# Form scenario\n\nStart here.\n\n:::scenario\n```json\n{\n \"uuid\": \"00000000-0000-4000-8000-000000000004\",\n \"name\": \"Invented class scenario\",\n \"promptClass\": true,\n \"moveOnCriteria\": \"completed\",\n \"rc5id\": \"20261221201120-cffef5d4-0187-458c-9b50-a6f4e8fc7ea3\"\n}\n```\n:::"
+      "content": "# Form scenario\n\nStart here.\n\n:::scenario\n```json\n{\n \"uuid\": \"00000000-0000-4000-8000-000000000004\",\n \"name\": \"Invented class scenario\",\n \"promptClass\": true,\n \"moveOnCriteria\": \"completed\",\n \"rc5id\": \"20261221214150-68f9cd23-b4ed-4c11-9ed8-4adfae82861d\"\n}\n```\n:::"
     }
   ],
   "teamSSOEnabled": true,

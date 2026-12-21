@@ -36,13 +36,13 @@
       "slideTitle": "Slide 6",
       "type": "markdown",
       "filepath": "animations/animations/slide-6.md",
-      "content": "---\nanimations:\n  - id: anim_1\n    order: 1\n    targetNodeKey: \"1\"\n    directiveId: anim_block_1\n    entranceEffect: flyIn\n    exitEffect: flyOut\n    trigger: afterDelay\n    duration: 0.5\n    delay: 1.5\n    direction: top\n    enabled: true\n  - id: anim_2\n    order: 2\n    targetNodeKey: \"2\"\n    directiveId: anim_block_2\n    entranceEffect: flyIn\n    exitEffect: flyOut\n    trigger: afterDelay\n    duration: 0.5\n    delay: 1.5\n    direction: bottom\n    enabled: true\n  - id: anim_3\n    order: 3\n    targetNodeKey: \"3\"\n    directiveId: anim_block_3\n    entranceEffect: flyIn\n    exitEffect: flyOut\n    trigger: afterDelay\n    duration: 0.5\n    delay: 1.5\n    direction: left\n    enabled: true\n  - id: anim_4\n    order: 4\n    targetNodeKey: \"4\"\n    directiveId: anim_block_4\n    entranceEffect: flyIn\n    exitEffect: flyOut\n    trigger: afterDelay\n    duration: 0.5\n    delay: 1.5\n    direction: right\n    enabled: true\n  - id: anim_1797884100030_m9b0tg0mp\n    order: 5\n    targetNodeKey: \"1376\"\n    directiveId: anim_1797884100021_80jefu\n    targetLabel: \"Paragraph: Start here.\"\n    entranceEffect: fadeIn\n    trigger: afterDelay\n    duration: 0.5\n    delay: 1.5\n    enabled: true\n    exitEffect: flyOut\n---\n\n# Form animation\n\n:::anim{#anim_1797884100021_80jefu}\nStart here.\n:::"
+      "content": "---\nanimations:\n  - id: anim_1\n    order: 1\n    targetNodeKey: \"1\"\n    directiveId: anim_block_1\n    entranceEffect: flyIn\n    exitEffect: flyOut\n    trigger: afterDelay\n    duration: 0.5\n    delay: 1.5\n    direction: top\n    enabled: true\n  - id: anim_2\n    order: 2\n    targetNodeKey: \"2\"\n    directiveId: anim_block_2\n    entranceEffect: flyIn\n    exitEffect: flyOut\n    trigger: afterDelay\n    duration: 0.5\n    delay: 1.5\n    direction: bottom\n    enabled: true\n  - id: anim_3\n    order: 3\n    targetNodeKey: \"3\"\n    directiveId: anim_block_3\n    entranceEffect: flyIn\n    exitEffect: flyOut\n    trigger: afterDelay\n    duration: 0.5\n    delay: 1.5\n    direction: left\n    enabled: true\n  - id: anim_4\n    order: 4\n    targetNodeKey: \"4\"\n    directiveId: anim_block_4\n    entranceEffect: flyIn\n    exitEffect: flyOut\n    trigger: afterDelay\n    duration: 0.5\n    delay: 1.5\n    direction: right\n    enabled: true\n  - id: anim_1797889027355_9bw5lydxo\n    order: 5\n    targetNodeKey: \"1376\"\n    directiveId: anim_1797889027347_2rlv3h\n    targetLabel: \"Paragraph: Start here.\"\n    entranceEffect: fadeIn\n    trigger: afterDelay\n    duration: 0.5\n    delay: 1.5\n    enabled: true\n    exitEffect: flyOut\n---\n\n# Form animation\n\n:::anim{#anim_1797889027347_2rlv3h}\nStart here.\n:::"
     }
   ],
   "teamSSOEnabled": false,
   "ksats": [],
   "metadata": {
-    "buildTime": "2026-12-21T20:15:02.326Z",
+    "buildTime": "2026-12-21T21:37:09.648Z",
     "gitBranch": "main",
     "rc5Version": "0.16.0"
   }
