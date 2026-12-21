@@ -317,3 +317,38 @@ test('changing the course right after an edit asks to save it', async ({
     dialog.getByRole('heading', { name: 'Save Changes First?' }),
   ).toBeVisible();
 });
+
+test('launching the player saves the slide first and stops on invalid YAML', async ({
+  page,
+}) => {
+  const launch = page.getByRole('button', {
+    name: 'Launch CMI5 Player',
+    exact: true,
+  });
+  const dialog = page.getByRole('dialog');
+  await replaceSlideMarkdown(page, `${marker}\n`);
+  await launch.click();
+  await expect(
+    dialog.getByRole('heading', { name: 'Save Changes First?' }),
+  ).toBeVisible();
+  await dialog.getByRole('checkbox').uncheck();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  // The test stops here, because the next step needs a running player.
+  await expect(
+    dialog.getByRole('heading', { name: 'Test In Player' }),
+  ).toBeVisible();
+
+  await page.reload();
+  await launchSandbox(page);
+  await expect(slideEditor(page)).toContainText(marker);
+
+  await page
+    .getByRole('button', { name: 'Edit Markdown', exact: true })
+    .click();
+  const source = page.locator('.cm-content').first();
+  await source.fill('---\ntitle: one: two\n---\n\nUnsaved text');
+  await launch.click();
+  await expect(dialog).toContainText('Invalid YAML Frontmatter');
+  await expect(dialog).not.toContainText('Test In Player');
+  await expect(source).toContainText('Unsaved text');
+});

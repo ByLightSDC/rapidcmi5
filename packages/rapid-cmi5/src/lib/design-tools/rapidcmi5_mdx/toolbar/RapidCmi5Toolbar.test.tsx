@@ -92,24 +92,13 @@ jest.mock('react-redux', () => ({ useSelector: () => '' }));
 jest.mock('@lexical/react/LexicalComposerContext', () => ({
   useLexicalComposerContext: () => [mockEditor],
 }));
-let mockIsSlideValid = true;
-let mockStoredText = '';
 jest.mock('../contexts/RC5Context', () => ({
-  RC5Context: jest.requireActual('react').createContext({
-    getMarkdownData: () => '',
-    saveSlide: () => {
-      if (mockIsSlideValid) mockStoredText = 'typed text';
-      return mockIsSlideValid;
-    },
-  }),
+  RC5Context: jest
+    .requireActual('react')
+    .createContext({ getMarkdownData: () => '' }),
 }));
 jest.mock('../../../redux/courseBuilderReducer', () => ({}));
-const mockLaunchedTexts: string[] = [];
-jest.mock('../modals/useRC5Prompts', () => ({
-  useRC5Prompts: () => ({
-    promptTestInPlayer: () => mockLaunchedTexts.push(mockStoredText),
-  }),
-}));
+jest.mock('../modals/useRC5Prompts', () => ({ useRC5Prompts: () => ({}) }));
 
 jest.mock('../constants/toolbar', () => ({}));
 jest.mock('./components/drawers', () => ({
@@ -320,23 +309,5 @@ describe('RapidCmi5Toolbar', () => {
 
     setImportError(null);
     expect(button('Insert Image')).toBeTruthy();
-  });
-
-  it.each([
-    ['stores the typed text before the player starts', true, ['typed text']],
-    ['does not start the player with text it cannot store', false, []],
-  ])('%s', (_name, isValid, launchedTexts) => {
-    const environment = process.env['NODE_ENV'];
-    process.env['NODE_ENV'] = 'development';
-    try {
-      mockIsSlideValid = isValid;
-      mockStoredText = 'old text';
-      mockLaunchedTexts.length = 0;
-      render(<RapidCmi5Toolbar />);
-      fireEvent.click(button('Launch CMI5 Player'));
-      expect(mockLaunchedTexts).toEqual(launchedTexts);
-    } finally {
-      process.env['NODE_ENV'] = environment;
-    }
   });
 });
