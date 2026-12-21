@@ -93,6 +93,7 @@ interface IRC5Context {
   saveSlide: () => boolean;
   saveMarkdownToCurrentSlide: (markdown: string) => boolean;
   getMarkdownData: () => string | undefined;
+  hasEditorCrashed: () => boolean;
   sendMessage: (message: Message) => void;
 }
 
@@ -138,6 +139,7 @@ export const RC5Context = createContext<IRC5Context>({
   getMarkdownData: () => {
     return undefined;
   },
+  hasEditorCrashed: () => false,
   sendMessage: (message: Message) => {
     // The default context does nothing until a provider supplies this.
   },
@@ -228,6 +230,11 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   const getMarkdownData = useCallback(() => {
     return editorRef.current?.current?.getMarkdown();
   }, []);
+
+  const hasEditorCrashed = useCallback(
+    () => editorRef.current !== null && editorRef.current.current === null,
+    [],
+  );
 
   const onDeleteLesson = (lessonIndex: number) => {
     debugLog('onDeleteLesson', lessonIndex);
@@ -643,6 +650,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
         saveSlide: onSaveSlide,
         saveMarkdownToCurrentSlide,
         getMarkdownData,
+        hasEditorCrashed,
         sendMessage,
       }}
     >

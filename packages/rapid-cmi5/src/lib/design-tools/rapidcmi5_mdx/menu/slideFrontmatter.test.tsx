@@ -516,7 +516,9 @@ describe('a slide whose editor has crashed', () => {
   });
 
   it('can be left without a warning when nothing was typed', async () => {
+    expect(lessons.hasEditorCrashed()).toBe(false);
     hasCrashed = true;
+    expect(lessons.hasEditorCrashed()).toBe(true);
     await click('Next Slide');
 
     expect(editor().currentSlideIndex).toBe(1);
