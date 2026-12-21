@@ -1,12 +1,12 @@
 # Form imageLabels
 
-Start here.<img alt="name with spaces" id="20261221213625-36edb199-f707-400d-9249-c9293d55fcfb" src="./Assets/Images/name with spaces.png" />
-:::imageText{imageId="20261221213625-36edb199-f707-400d-9249-c9293d55fcfb" x="24" y="56.125"}
+Start here.<img alt="name with spaces" id="20261221225804-fcacc59b-b91b-4279-9b54-4306522d73ee" src="./Assets/Images/name with spaces.png" />
+:::imageText{imageId="20261221225804-fcacc59b-b91b-4279-9b54-4306522d73ee" x="24" y="56.125"}
 Label
 :::
-:::imageLabel{title="**Label Title**" imageId="20261221213625-36edb199-f707-400d-9249-c9293d55fcfb" x="24" y="56.125"}
+:::imageLabel{title="**Label Title**" imageId="20261221225804-fcacc59b-b91b-4279-9b54-4306522d73ee" x="24" y="56.125"}
 Label Content
 :::
-:::imageLabel{title="**Label Title**" imageId="20261221213625-36edb199-f707-400d-9249-c9293d55fcfb" x="124" y="56.125"}
+:::imageLabel{title="**Label Title**" imageId="20261221225804-fcacc59b-b91b-4279-9b54-4306522d73ee" x="124" y="56.125"}
 Label Content
 :::

@@ -31,8 +31,8 @@ courseTheme:
   defaultAlignment: left
   defaultActivityAlignment: center
 gitBranch: main
-buildTime: 2026-12-21T21:32:21.257Z
-courseId: https://example.com/courses/animations/1bd37d6c-6eca-435b-ba4f-d5d325ae8b74
+buildTime: 2026-12-21T23:25:25.286Z
+courseId: https://example.com/courses/animations/f1777607-2b25-4324-b0ed-e8f672526366
 courseTitle: animations
 courseDescription: Invented course animations.
 rc5Version: 0.28.0

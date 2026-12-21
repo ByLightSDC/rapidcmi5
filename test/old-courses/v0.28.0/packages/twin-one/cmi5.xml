@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
     <courseStructure xmlns="https://w3id.org/xapi/profiles/cmi5/v1/CourseStructure.xsd">
-        <course id="https://example.com/courses/twin-one/697d4185-a181-4654-8b59-a9096d82502c">
+        <course id="https://example.com/courses/twin-one/94c770e8-e565-4a95-8213-831e5a896d46">
             <title>
                 <langstring lang="en-US">twin-one</langstring>
             </title>
@@ -8,7 +8,7 @@
                 <langstring lang="en-US">Invented course twin-one.</langstring>
             </description>
         </course>
-            <block id="https://example.com/courses/twin-one/697d4185-a181-4654-8b59-a9096d82502c/twin_one">
+            <block id="https://example.com/courses/twin-one/94c770e8-e565-4a95-8213-831e5a896d46/twin_one">
                 <title>
                     <langstring lang="en-US">twin-one</langstring>
                 </title>
@@ -17,7 +17,7 @@
                         
                     </langstring>
                 </description>
-                <au id="https://example.com/courses/twin-one/697d4185-a181-4654-8b59-a9096d82502c/twin_one/start" moveOn="CompletedOrPassed">
+                <au id="https://example.com/courses/twin-one/94c770e8-e565-4a95-8213-831e5a896d46/twin_one/start" moveOn="CompletedOrPassed">
                     <title>
                         <langstring lang="en-US">Start</langstring>
                     </title>

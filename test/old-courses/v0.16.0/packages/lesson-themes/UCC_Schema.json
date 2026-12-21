@@ -1,7 +1,7 @@
 {
   "aus": [
     {
-      "id": "https://example.com/courses/lesson-themes/c6eaea1f-5036-432e-817e-f212c5ae12f9/lesson_themes/narrow_view",
+      "id": "https://example.com/courses/lesson-themes/ba67cdb6-ee8d-4050-8e4d-efa83d1debae/lesson_themes/narrow_view",
       "competencies": {
         "teaches": [],
         "assesses": []
@@ -14,7 +14,7 @@
       }
     },
     {
-      "id": "https://example.com/courses/lesson-themes/c6eaea1f-5036-432e-817e-f212c5ae12f9/lesson_themes/wide_view",
+      "id": "https://example.com/courses/lesson-themes/ba67cdb6-ee8d-4050-8e4d-efa83d1debae/lesson_themes/wide_view",
       "competencies": {
         "teaches": [],
         "assesses": []
@@ -40,5 +40,5 @@
     "title": "lesson-themes",
     "version": "1.0.0"
   },
-  "id": "https://example.com/courses/lesson-themes/c6eaea1f-5036-432e-817e-f212c5ae12f9"
+  "id": "https://example.com/courses/lesson-themes/ba67cdb6-ee8d-4050-8e4d-efa83d1debae"
 }

@@ -1,7 +1,7 @@
 {
   "aus": [
     {
-      "id": "https://example.com/courses/lab/06808645-cf85-479e-a988-d2d51a26e0b7/lab/lab",
+      "id": "https://example.com/courses/lab/be8c7c37-2ab9-4c3f-bb1e-dc294d96aa20/lab/lab",
       "competencies": {
         "teaches": [],
         "assesses": []
@@ -14,7 +14,7 @@
       }
     },
     {
-      "id": "https://example.com/courses/lab/06808645-cf85-479e-a988-d2d51a26e0b7/lab/team",
+      "id": "https://example.com/courses/lab/be8c7c37-2ab9-4c3f-bb1e-dc294d96aa20/lab/team",
       "competencies": {
         "teaches": [],
         "assesses": []
@@ -40,5 +40,5 @@
     "title": "lab",
     "version": "1.0.0"
   },
-  "id": "https://example.com/courses/lab/06808645-cf85-479e-a988-d2d51a26e0b7"
+  "id": "https://example.com/courses/lab/be8c7c37-2ab9-4c3f-bb1e-dc294d96aa20"
 }

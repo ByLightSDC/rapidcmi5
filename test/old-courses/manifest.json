@@ -240,10 +240,10 @@
       "sha256": "4fbbb955718c15a69be9cbc927808a7de6a85ef91c3e2eb31ebfce0925e41b98"
     },
     "v0.11.0/packages/animations/compiled_course/blocks/animations/animations/config.json": {
-      "sha256": "fd8d4ea79def5e3aaa966d2da1ba64b968d79bb1ab904756f89a65f52aa72c45"
+      "sha256": "0b73537591601279c4f6ebd1298b1539934481d0405f871cb84fb0233d701780"
     },
     "v0.11.0/packages/animations/files.json": {
-      "sha256": "267bcda88e09b26b3ba35a923cdb560a27fa9956f54ab08821df5ee3bb8f4100"
+      "sha256": "e0cfba493b28ab993964e2d20ba5e3e5a11874b4cb921625c29938ad7fae1668"
     },
     "v0.11.0/packages/blocks/UCC_Schema.json": {
       "sha256": "8fc0f03b9bb848a8db1d83a597379d0e9b33b09b818f205c6e3218c77dfff10d"
@@ -267,13 +267,13 @@
       "sha256": "1ef9865d47213d5e1eb0051070b6adaa1dfd0764549495a49cff39fed20f0b5e"
     },
     "v0.11.0/packages/lab/compiled_course/blocks/lab/lab/config.json": {
-      "sha256": "b25af44a84c419d2aa3e148655ed3fa4172d372c7ad9d46de82121a89a88ced0"
+      "sha256": "022d416318172b3dbceb3bf6ebc97598937cbfe261870371af6a7efbc6904baa"
     },
     "v0.11.0/packages/lab/compiled_course/blocks/lab/team/config.json": {
-      "sha256": "9afd35b2ce50aa2900f9d26aa18699128e196496be11e60f52d4e24db2f64dca"
+      "sha256": "e78d3a90d4cf7e9626c56abb9c779322c11ccc0bd1d1e52b910bfc2415dd09ce"
     },
     "v0.11.0/packages/lab/files.json": {
-      "sha256": "b8618434ac1ebcbef683a671dfdffe96dc1dc7a108f234ced3f59d83feb6c9d7"
+      "sha256": "61d3a4aa7510ba435037cd3353bb1b098e667ea130736d7375d314ae790a6f81"
     },
     "v0.11.0/packages/lesson-themes/UCC_Schema.json": {
       "sha256": "3f60f8302c6c3e829cd1a81c555c366eb90683c2e8e9dd498d926c98ae204945"
@@ -297,10 +297,10 @@
       "sha256": "e2ff32fa8ff52371fdd0b09b0ef1c67a680a160a8ba63d02eaedb2e6525577a2"
     },
     "v0.11.0/packages/media/compiled_course/blocks/media/media/config.json": {
-      "sha256": "4fc4b08361f0c12b40b791b0925770eb567262e5032d0646efce0943e83844ce"
+      "sha256": "6a89258b74c0dc32f4326f238e1e25130f2e030a66eeb0f292260b75baf9178b"
     },
     "v0.11.0/packages/media/files.json": {
-      "sha256": "04123ea7e69062c8a38e23a38aba81e9dd7cba3f1d257702b0c49c80abab288a"
+      "sha256": "abc0b45e4b82c03df615c14eb9ba84c61dcdcad3af6f711a1e6aa2922a35ae43"
     },
     "v0.11.0/packages/nested/UCC_Schema.json": {
       "sha256": "ce0bc94610ac23fb4671e77197245bcdfc4ed88767a6bc54fa03f5ba53ba99c8"
@@ -309,10 +309,10 @@
       "sha256": "bde5caed3a062ac2aff01ceae8757820f029a4fe7a3b918f03fb3b5ac8a282b3"
     },
     "v0.11.0/packages/nested/compiled_course/blocks/nested/nested/config.json": {
-      "sha256": "f6cf75dda04516fe4fc716e74b24a6348f436aa7ab88690f7aef6bcfb5bde058"
+      "sha256": "904f8c914550763d361f2d72f5547161b1042b22106ee75c599b93cf5db4ae03"
     },
     "v0.11.0/packages/nested/files.json": {
-      "sha256": "9d1e4fe87ab1f1e224a5f7944f4802cc8ffee2e2392772bcbc4b0ed1af1ba19c"
+      "sha256": "8aa6ae5f2dab855941f04a63f89045a8f37f6ab588477275fb601017b16b48e9"
     },
     "v0.11.0/packages/quizzes/UCC_Schema.json": {
       "sha256": "e9ce07291746331b46701b50c0cc007c6865e7e686ffedcef4c424edb397c311"
@@ -321,10 +321,10 @@
       "sha256": "3808720db5bcd63a5116670ac8373e872e653e6a11621f7dee2e332b4f429249"
     },
     "v0.11.0/packages/quizzes/compiled_course/blocks/quizzes/quizzes/config.json": {
-      "sha256": "5d595f46f8a7b72de60d7903f9f7fc8f9e7b743aeb8e7e028f128663776d0982"
+      "sha256": "734808dc80d0fb74025d977ba508185d6d31d3a38e111082fa6fca42136f6dbd"
     },
     "v0.11.0/packages/quizzes/files.json": {
-      "sha256": "939d7369d869c160ec214a697ee5448ef465f011dc1b491ec6664dc511ec53ac"
+      "sha256": "fbce95913614c91f2b81062bb6e5a863b25c43961b6b17c1211f175d22484b7e"
     },
     "v0.11.0/projects/fixtures/animations/RC5.yaml": {
       "sha256": "742ff8fa71abf2d4814ef2d8e854716f85c3ca74c25ebfae1cd6b23a4e2c7503"
@@ -350,7 +350,7 @@
       "route": "saved"
     },
     "v0.11.0/projects/fixtures/animations/animations/slide-6.md": {
-      "sha256": "ef825d30da01dfd8e402ff6b8d96e2865f62b6752238ec4790a1dc04a95fdb95",
+      "sha256": "6273875c092855d14302cea6013cb8ef95fa53063946d60cb59f6cacd8dcae89",
       "route": "form"
     },
     "v0.11.0/projects/fixtures/blocks/RC5.yaml": {
@@ -520,11 +520,11 @@
       "route": "saved"
     },
     "v0.11.0/projects/fixtures/lab/lab/slide-4.md": {
-      "sha256": "5d49883013f58b1b8577ccddeef0389232857382aeceea1229eb275818dedeb0",
+      "sha256": "57c16f189cd31e4b747a9e7d11e3c4348193e7712daf2b6c047f7dea9225b91a",
       "route": "form"
     },
     "v0.11.0/projects/fixtures/lab/team/slide-1.md": {
-      "sha256": "78ef04aa05253ba4eeeb6754de6f22d167b3a3786c0217aeb445ae1dec9fcc2d",
+      "sha256": "27daaf3a80ee30085c86201fa8fea0dd9d086a47d738545cd1eec27fcbda1578",
       "route": "form"
     },
     "v0.11.0/projects/fixtures/lesson-themes/RC5.yaml": {
@@ -565,10 +565,10 @@
       "sha256": "57e067eb186349e0611584beb9d44fb736e2754cf1d5e556d624a54ce180025f"
     },
     "v0.11.0/projects/fixtures/media/media/Assets/Videos/clip.webm": {
-      "sha256": "7400fd540e3456c8c652442822260df1b9c77f8c723f50ad90d60a534d35230f"
+      "sha256": "6add3a03d8f2161fbe91042a2649d1dd47c809e1ee7eb13896878b256c2581fe"
     },
     "v0.11.0/projects/fixtures/media/media/slide-1.md": {
-      "sha256": "354863c95d4e139bc08b41fc8fdbc16c4d20d1b6dd880fce1266bc97cf17c345",
+      "sha256": "2a8ef4b0ffec8f3471dea3600a709fbaa3418a9e3819d13ba80e237102d53201",
       "route": "form"
     },
     "v0.11.0/projects/fixtures/media/media/slide-10.md": {
@@ -576,23 +576,23 @@
       "route": "saved"
     },
     "v0.11.0/projects/fixtures/media/media/slide-2.md": {
-      "sha256": "d2c916a8052f2572afafdc594a62869e8e84312fcb386b9844005dabf19e8a0c",
+      "sha256": "18ae65d5d5197adf8e220ac8a3a5bacd518bb7fe88bc59fb3cf5408595b3928d",
       "route": "form"
     },
     "v0.11.0/projects/fixtures/media/media/slide-3.md": {
-      "sha256": "346baee16b6b8532da03d4bed93a3957713b841840682a20164a2fee84f329fa",
+      "sha256": "e4bfa935c438486e05dc6f2d08cf818ec1cc4a92f47a0ff708fcfb0f64cf2415",
       "route": "form"
     },
     "v0.11.0/projects/fixtures/media/media/slide-4.md": {
-      "sha256": "b7bc34cd9a5d44e073e57cc1384cd58953aafecc892d660fc6ec34e7332df413",
+      "sha256": "824c2cc3ccd0d6c4fcc0d454e9ff915df5b90777fdce7a8c2273b9d32d577934",
       "route": "form"
     },
     "v0.11.0/projects/fixtures/media/media/slide-5.md": {
-      "sha256": "9ceea63d2de2c4f0717d043a498bfa50dbbfe7ea738075d27a0501d347777c3f",
+      "sha256": "9961026885da2bdc6e8a7fb9e75b9d46a01edf17c8e32be817ef2d1d2d7f1b06",
       "route": "form"
     },
     "v0.11.0/projects/fixtures/media/media/slide-6.md": {
-      "sha256": "25990cfc41545a474a2d6bc28c99599272681261774aa6d8498667bdfc0909bf",
+      "sha256": "373f42d5b3bbff672eb3be6db32c74c1e0f9dc1a1fe8bbc87dd17a9d736d0574",
       "route": "saved"
     },
     "v0.11.0/projects/fixtures/media/media/slide-7.md": {
@@ -608,7 +608,7 @@
       "route": "saved"
     },
     "v0.11.0/projects/fixtures/nested/RC5.yaml": {
-      "sha256": "11be46591e6f08ea5c6f2612a86e8343df96c5f6929d57a0add483f5d1a1afd5"
+      "sha256": "249b8da416ea5b4592e9a9cdcd08634c989d13d18a4714c6c5419645579a1230"
     },
     "v0.11.0/projects/fixtures/nested/nested/Assets/Images/pattern.png": {
       "sha256": "57e067eb186349e0611584beb9d44fb736e2754cf1d5e556d624a54ce180025f"
@@ -618,6 +618,10 @@
       "route": "saved"
     },
     "v0.11.0/projects/fixtures/nested/nested/slide-10.md": {
+      "sha256": "f0381264a1d3e966929dfefa4cc840c6246ac55bd95a257a1931f11e86f3c16c",
+      "route": "source"
+    },
+    "v0.11.0/projects/fixtures/nested/nested/slide-11.md": {
       "sha256": "e1513f456accf702574f20cf6685a38081a336fd6b7eb92284b8c4d0e2c34923",
       "route": "saved"
     },
@@ -642,15 +646,16 @@
       "route": "saved"
     },
     "v0.11.0/projects/fixtures/nested/nested/slide-7.md": {
-      "sha256": "13bf2ee4830caa0b466b85ddf54283c1254cb45fd2e385ae8ebb7f79e9d8edeb",
+      "sha256": "87d676a52b25f9f3e1a9308c1833ecdc41dfc15171fbe550655f12b50e8ac7d7",
       "route": "source"
     },
     "v0.11.0/projects/fixtures/nested/nested/slide-8.md": {
-      "sha256": "ed43038a85c564cb970b67cdb27a2f8d3dd5d641af5352926d8335062dde67d3",
-      "route": "source"
+      "sha256": "41e74b50da8f2dda8b34b8107eaad0b2dae8555aad43214cea58c2702d311c54",
+      "route": "source",
+      "expected": "import failure: The table writer of every old release puts out <br> and <img> without a closing slash, which the current editor cannot parse."
     },
     "v0.11.0/projects/fixtures/nested/nested/slide-9.md": {
-      "sha256": "f0381264a1d3e966929dfefa4cc840c6246ac55bd95a257a1931f11e86f3c16c",
+      "sha256": "ed43038a85c564cb970b67cdb27a2f8d3dd5d641af5352926d8335062dde67d3",
       "route": "source"
     },
     "v0.11.0/projects/fixtures/quizzes/RC5.yaml": {
@@ -669,11 +674,11 @@
       "route": "saved"
     },
     "v0.11.0/projects/fixtures/quizzes/quizzes/slide-12.md": {
-      "sha256": "6751a60259bccf8230efb3eb67ff10f171b848e76080d087929c78a86c35d458",
+      "sha256": "aea6d4e765feaf76b7f8416593b60b2c4214c5353f3be3217cbc638cbbfc61b3",
       "route": "form"
     },
     "v0.11.0/projects/fixtures/quizzes/quizzes/slide-13.md": {
-      "sha256": "127d3074b8b46f228c9e7ea55addf72a540ad8f8fb7c21d2d3255343459315c3",
+      "sha256": "7f4d103b89ccc414b3bca7088a60e4e2b2d52af34339e93eface8a94011703c5",
       "route": "form"
     },
     "v0.11.0/projects/fixtures/quizzes/quizzes/slide-2.md": {
@@ -716,100 +721,100 @@
       "route": "initial"
     },
     "v0.16.0/packages/animations/UCC_Schema.json": {
-      "sha256": "c7efbae261be0a5b38ace7cc085ddc95dbd345e31310c9cbdc154eebcfc3a5b7"
+      "sha256": "5e043d6efd2dd9b138ff107030dfeb0997a5295122afea47798d3b063b12b094"
     },
     "v0.16.0/packages/animations/cmi5.xml": {
-      "sha256": "d56ce77ad2d37bc38332a38e9d3fd6ecd7f531ca3f7b6b0ceb454801ffd353c2"
+      "sha256": "762cab6292d47753f1f9c126b824f495ef7983afd0605ce1d8d5a3a3ebb139d1"
     },
     "v0.16.0/packages/animations/compiled_course/blocks/animations/animations/config.json": {
-      "sha256": "39a77496bc23cfdf128b8f4cb278c4f806dffd3e7c1cfcfb4111091ace4b4f0b"
+      "sha256": "3d89840b6137e773795e9088544ca2769c84aef24ff644f29c82c74bdaa87a98"
     },
     "v0.16.0/packages/animations/files.json": {
-      "sha256": "21fa224e53794c38fbbf034402488c5dcec9f6a603e762b11a5dd6e37f04a1f1"
+      "sha256": "4ae6e54977940ad2d1d3c2eb8ed2fc673e1403d8183ac04c8ae3f7ec2be80407"
     },
     "v0.16.0/packages/blocks/UCC_Schema.json": {
-      "sha256": "a2a62eefb16abd4188353e72d0183307f439833e8db3af43de279a4e2a39a9ed"
+      "sha256": "d690027f4ce51d8aa2395ccbff5ac4c2a66582788eecc83c69a8539181b8ac36"
     },
     "v0.16.0/packages/blocks/cmi5.xml": {
-      "sha256": "869063e993ad104541e2e799a37453867b8548fd4fbcd665e457a7983ac45c04"
+      "sha256": "dd3387c7ce70b3a6c6f013ddd92b06bbe673b0bd691459b391a15611431e5aee"
     },
     "v0.16.0/packages/blocks/compiled_course/blocks/blocks/containers/config.json": {
-      "sha256": "62249f86180321b48b23084afdf9eccca91c780af31411bd85c7112eb12449c6"
+      "sha256": "e2c6c7f7bdf4885bb6c628131ad5180a31857ab894a4883cab4c2776b9add16b"
     },
     "v0.16.0/packages/blocks/compiled_course/blocks/blocks/text/config.json": {
-      "sha256": "4fc03c2e343e5fe99ffe68da02c11c3a3c48e8c34fef2d57b39e3c36bf765465"
+      "sha256": "7946d07d54e34fd3a55cf3de3251db1917ccf227428d1b8100d38e050901440e"
     },
     "v0.16.0/packages/blocks/files.json": {
-      "sha256": "51953dc3804705787de904255c34f2eef3bdb95577287e2698602cb820fffca0"
+      "sha256": "5400fd8d272d5efbb12683ef2b96289d72eccbee294ab8525ca38499e844d6de"
     },
     "v0.16.0/packages/lab/UCC_Schema.json": {
-      "sha256": "9811253343b8335d7cf90b23b0608074225dc242e98b8a354dd165a470e22dc6"
+      "sha256": "c2eb6cce2620ccd823b783e81ad958d5f6980e221f1ff8b185b47e647e3ea44d"
     },
     "v0.16.0/packages/lab/cmi5.xml": {
-      "sha256": "481aae527e0df75456af2e1b9f694f2fc8360121f9474fec2d5ea579e555a688"
+      "sha256": "5589f51eeec806170a3dd8b6362651b23d9b5b80d8b707340904aab52dfeef01"
     },
     "v0.16.0/packages/lab/compiled_course/blocks/lab/lab/config.json": {
-      "sha256": "5e2de9e6f6663cf0952db76e426d3f2e785a0fc37f84f8414ce8e4b434cfaf47"
+      "sha256": "f2f941680bd5adcf68a30c8dcf3b7d3cfabd565e53492888c32084a337dd5a46"
     },
     "v0.16.0/packages/lab/compiled_course/blocks/lab/team/config.json": {
-      "sha256": "f81593150e3d18fc114ebe7f5384905395426beb022cccc811e4d665030cf21c"
+      "sha256": "428dbcd4744f369e72241fee086ce1d648da9203c5a14c114a1f2a5cf7493144"
     },
     "v0.16.0/packages/lab/files.json": {
-      "sha256": "cd9939fff85af32f1c802c2bcc6b8c60d9702a49760a774a1fcde7fdbadf2967"
+      "sha256": "55ab8ae0245fbdca561f9911d2e3f101d6342e449a4c5b6e2f2e1f33f25b5d92"
     },
     "v0.16.0/packages/lesson-themes/UCC_Schema.json": {
-      "sha256": "01268c4b2ea71b5305579c3039df737ebdaf2232114277fb135b5c427709e1a8"
+      "sha256": "188285eb4e5f2eeb3ceb66028918b13beba3aa7acc72897f2fb01312fd3bffb9"
     },
     "v0.16.0/packages/lesson-themes/cmi5.xml": {
-      "sha256": "6b17e07e56738c1f88d66d21d3bdb367c3119bccbf26ac72d4dab87b8c58d9cb"
+      "sha256": "2d9028d08ff9fc20e82a6417afb703f4392fcd1b7f9184517b0347c32a477aa1"
     },
     "v0.16.0/packages/lesson-themes/compiled_course/blocks/lesson-themes/narrow-view/config.json": {
-      "sha256": "bd1a508c78300bfb4be312b13a84f6f56904f838c6fcddea908dd193b29e5743"
+      "sha256": "26db7126f147ff05c4686cf7673a6b67a1436b76581a0a49410c9a1ef14f1bdd"
     },
     "v0.16.0/packages/lesson-themes/compiled_course/blocks/lesson-themes/wide-view/config.json": {
-      "sha256": "26a120dabb71ff0bc6ed7af360385f5b70cd06ca6ab368dbaf4da67abb9a0374"
+      "sha256": "bd04d4cc4af904d8063170b775e8dce9cc3af238ef351737612b242ea9bfc63b"
     },
     "v0.16.0/packages/lesson-themes/files.json": {
-      "sha256": "22d1e0c0a864690699b9a7bf82848b16df4dbbf6a090e76b780347f8598959ed"
+      "sha256": "ebd192ad0df3601405d14a0f4dba27ecf677d3c32155f09ef6a2234b5f946bc0"
     },
     "v0.16.0/packages/media/UCC_Schema.json": {
-      "sha256": "1d3da59bf555b4e615d7dc7b17a1eaed4d07d5f174bdc2890add2cb4f8f2883f"
+      "sha256": "0f87fb70f4b0c7473e62a5d28df71190c188715917950be3cd806203cfb5a15a"
     },
     "v0.16.0/packages/media/cmi5.xml": {
-      "sha256": "a23da1e12b19a827eb1006ed1b34f06bd28df2ac132107c91808ba3b1b1e7864"
+      "sha256": "8c3db5fb77bf4716958b3f3d05d8890ecaa422157904d12621f7308387512ee2"
     },
     "v0.16.0/packages/media/compiled_course/blocks/media/media/config.json": {
-      "sha256": "8d1968504a1a609a0904c04c28ff3b359a5c18cb2ccb6185eb53ad8341ac9562"
+      "sha256": "e2f8105e545d0bcb2a785cf5ca00a3d2efcbaab4406b841beb9f6414db481338"
     },
     "v0.16.0/packages/media/files.json": {
-      "sha256": "7c063fe11c300bc8f95baa4d203cc1527e422b2d4f292879ed69dad0eb66bd9b"
+      "sha256": "300c5f2d1b9b13e00cbc6179eb65e5aad756c3514c37464c5f8dbb7e55b3ee31"
     },
     "v0.16.0/packages/nested/UCC_Schema.json": {
-      "sha256": "824c664dd6f435b174db2961ff631de255ed1d7f01a3b172a4e01ba4e98cdd96"
+      "sha256": "72fc07ad760b990c129019fc7d8edc77c21aa24e2d63638ad98d8b04600de7f9"
     },
     "v0.16.0/packages/nested/cmi5.xml": {
-      "sha256": "f4707d111c81e8fe0ee3f0e40219854fe0057cffcf90a20229ff402c63d24ee5"
+      "sha256": "6838c8e34ffcde7b5e3aee0fc0e7307f3f0f682e440b067e050939fd69409d44"
     },
     "v0.16.0/packages/nested/compiled_course/blocks/nested/nested/config.json": {
-      "sha256": "b5f3283c3f92cce790c065895829b63b3f0b0732460a8c331444a6ff31328f9e"
+      "sha256": "1a4c77d8371748d4b1729900ed130d80439eeb8082f42f267db139cbae4bdfad"
     },
     "v0.16.0/packages/nested/files.json": {
-      "sha256": "865906191acd1526a144d03a4a66d058865bc6e054dad454111c52ac2ef76622"
+      "sha256": "794821801cebda0fa8178f6a4cf57ccb20e000e35eb401abb8e4f51c8fd28cef"
     },
     "v0.16.0/packages/quizzes/UCC_Schema.json": {
-      "sha256": "4be7c7b70087ed7851b1421fa5e0314d2d375ef5f936e3ecc8a2c49eaf505dff"
+      "sha256": "49199b4f9b9802a6516df5d9b79a2d0fa6a920a450538411db2cbc5742690351"
     },
     "v0.16.0/packages/quizzes/cmi5.xml": {
-      "sha256": "2d7af88da102db1d223d304776859f5c180a2e7fa97f233df30aac24a86b3f95"
+      "sha256": "16f9c748af89b8dbb4bb0246ffafae4a6fcd0a0e27f9f961a17a18c0a7a19625"
     },
     "v0.16.0/packages/quizzes/compiled_course/blocks/quizzes/quizzes/config.json": {
-      "sha256": "0d126049119086ac97dadd9ec757c397d2fb9bc87491d4533bf5fa8a0cdfc634"
+      "sha256": "99181e79b248dbad133f542885e6ab28f55025fd25915808ae48a301a2b76eb9"
     },
     "v0.16.0/packages/quizzes/files.json": {
-      "sha256": "7082bb503ed0c50e17c04b913fd4c27df5c46e3c39f061a7f89d26152d534d51"
+      "sha256": "c8b7ab4915850f990e8c9885cb7c3907cff65ac4e61daa8fd6a586ab1fe20981"
     },
     "v0.16.0/projects/fixtures/animations/RC5.yaml": {
-      "sha256": "f396f3d109a19bc355aabe593308a5520cbce4c28a7a1aad9a0b3edf75afcf0b"
+      "sha256": "4193f8dced44bf20d75c0d964725ea74b25f2f57bd2fdc84f9883b37473012eb"
     },
     "v0.16.0/projects/fixtures/animations/animations/slide-1.md": {
       "sha256": "c89dca6b810469829920a32eab20ad69f54ba05a6de284be7b31b32120ca0c40",
@@ -832,11 +837,11 @@
       "route": "saved"
     },
     "v0.16.0/projects/fixtures/animations/animations/slide-6.md": {
-      "sha256": "9b1c9de65249304805efcc61a2a664e4c3313c270d44c242b4838a80fbbd7302",
+      "sha256": "00d7aade0927ba9d1ce7611ec7dee16606c998b23774fb0fef133db416e1a733",
       "route": "form"
     },
     "v0.16.0/projects/fixtures/blocks/RC5.yaml": {
-      "sha256": "adbab3dccc3e8bc18b59194083e3b383afad3f0216b86ff562257c24248c0bf6"
+      "sha256": "2ed22d6362db1cd4bc468c50fdb3b77921011e40038f67746bb0f5a5207152ac"
     },
     "v0.16.0/projects/fixtures/blocks/containers/Assets/Images/portrait.png": {
       "sha256": "f24fc7815ddfca5313a46608f05009cb49a41eada15e92ca6fccedc62556f1ea"
@@ -1030,7 +1035,7 @@
       "route": "saved"
     },
     "v0.16.0/projects/fixtures/lab/RC5.yaml": {
-      "sha256": "c5446ab1bfbfac6606215d04a71365a950559fcc1103890cd9e001b618c41f16"
+      "sha256": "b2fbcce5d16b55cc4d4cc6679c72e43ec7c0c6a2f230cda4e332247bb540a076"
     },
     "v0.16.0/projects/fixtures/lab/lab/slide-1.md": {
       "sha256": "e225ecc354948d77b78ae05ff17b513b5d8230460e484c82e89cd7bd465f8395",
@@ -1045,15 +1050,15 @@
       "route": "saved"
     },
     "v0.16.0/projects/fixtures/lab/lab/slide-4.md": {
-      "sha256": "5e6ee868ad00bbec41e2cf445be8ad22e9b8b4ed6a57155eccff9527e791fe7a",
+      "sha256": "bd71f3335adc8f2fe63b805401da3400a914bb11d874ec891381272481aaf9ee",
       "route": "form"
     },
     "v0.16.0/projects/fixtures/lab/team/slide-1.md": {
-      "sha256": "133a6e57e467cca562a825260b347756f8fb7072f96d437937505f0e92d1c559",
+      "sha256": "156b80d8fe52cf309586f936da6ba20c8588d31247ca809044bd7035835ae305",
       "route": "form"
     },
     "v0.16.0/projects/fixtures/lesson-themes/RC5.yaml": {
-      "sha256": "5be5c0bf0360ac8ec2f6fe41b424454794b82e7223cf8b86980ecc23140710a6"
+      "sha256": "e1d87c6c370b29febd760fde52f89c8d2d3666e2e4432b8f503b41cc56e67933"
     },
     "v0.16.0/projects/fixtures/lesson-themes/narrow-view/slide-1.md": {
       "sha256": "5d4bb205bd41e994d1ccd6766a8334e8c0112b71bc4388d0b7a8d0df2bbeb6fb",
@@ -1072,7 +1077,7 @@
       "route": "saved"
     },
     "v0.16.0/projects/fixtures/media/RC5.yaml": {
-      "sha256": "7f24863c613ae2dd4c248de0a4ffea15c4574566d60d906057f009f134b523f7"
+      "sha256": "6f636e319e238e34621ee6867036ecb09047df195f66367b8c0c1a137972f471"
     },
     "v0.16.0/projects/fixtures/media/media/Assets/Audio/tone.wav": {
       "sha256": "fae5a47ee060379658e6bd8f2f63699c4dbb4346adacddfc2b72b94bf6093459"
@@ -1093,10 +1098,10 @@
       "sha256": "aa6f0fd7fe4a31b325d91e074448a8725055b9f9e26f19c5f14a8b4dc1fa7a32"
     },
     "v0.16.0/projects/fixtures/media/media/Assets/Videos/clip.webm": {
-      "sha256": "fbae035824a74514f932e2bc31caed0550d3f6bd8118a47069f32ee9c961da6e"
+      "sha256": "d7f18cef84c62f55f86c748d845080fc4820520519915e7ed9be383050c9606a"
     },
     "v0.16.0/projects/fixtures/media/media/slide-1.md": {
-      "sha256": "00b958d675900d811f680a1035a058c63fad5bcf0ebb4c4f21886c58c1547881",
+      "sha256": "0260f8f7c25f6d044525aa3d3014d3aabd3ea2746480d6e71760f645871d2226",
       "route": "form"
     },
     "v0.16.0/projects/fixtures/media/media/slide-10.md": {
@@ -1108,15 +1113,15 @@
       "route": "saved"
     },
     "v0.16.0/projects/fixtures/media/media/slide-2.md": {
-      "sha256": "914f0ed6a252f53a801803cc219a05309abd371fa97a4d1199c2403c062eec02",
+      "sha256": "7810698b663d43aa5fdff141e6a4c3721348e38e1c8b037b577a594881a5c372",
       "route": "form"
     },
     "v0.16.0/projects/fixtures/media/media/slide-3.md": {
-      "sha256": "939182406fef26670faa32f38a31f935256cf2d74ff40f9c9ecc62198e8b2191",
+      "sha256": "3ce0f4367c211b7fa01f445ee8c3124aaceb06829321a2386d94912d8b0210be",
       "route": "form"
     },
     "v0.16.0/projects/fixtures/media/media/slide-4.md": {
-      "sha256": "ac0ddb9cd073c6700151070cb12992ff187c506a17adb44cac481262a1f70c35",
+      "sha256": "516f4fbebaae400c39d0af3a5793878cafed01533fedd4247dfd8ab499dbd625",
       "route": "form"
     },
     "v0.16.0/projects/fixtures/media/media/slide-5.md": {
@@ -1124,11 +1129,11 @@
       "route": "form"
     },
     "v0.16.0/projects/fixtures/media/media/slide-6.md": {
-      "sha256": "144e92a2592068450a6c9b063dca9fb950021503c8606292b0af0022868b2e16",
+      "sha256": "2c35bf821a9d8a1975ae7a1d2a2ceeed0d5bd7e7c1212f1fa28b60a141fea24e",
       "route": "form"
     },
     "v0.16.0/projects/fixtures/media/media/slide-7.md": {
-      "sha256": "fbd790d4c0b55b5d4ec14c27fbc7727038f9398082097313113096b0b3d9d67c",
+      "sha256": "847e7fdab3c298f1430022a7a3d44ccaeed9735db28892ecc2acca0e4dfe6a83",
       "route": "saved"
     },
     "v0.16.0/projects/fixtures/media/media/slide-8.md": {
@@ -1140,7 +1145,7 @@
       "route": "saved"
     },
     "v0.16.0/projects/fixtures/nested/RC5.yaml": {
-      "sha256": "398ebe3c265dbcca20bcd2a46a1eaeef05c2119bd3b501308d93240120b95a33"
+      "sha256": "562380855d6f25af22bef37f155ce0507846d5e543879ac992831daff4ac2650"
     },
     "v0.16.0/projects/fixtures/nested/nested/Assets/Images/pattern.png": {
       "sha256": "57e067eb186349e0611584beb9d44fb736e2754cf1d5e556d624a54ce180025f"
@@ -1150,6 +1155,10 @@
       "route": "saved"
     },
     "v0.16.0/projects/fixtures/nested/nested/slide-10.md": {
+      "sha256": "f0381264a1d3e966929dfefa4cc840c6246ac55bd95a257a1931f11e86f3c16c",
+      "route": "source"
+    },
+    "v0.16.0/projects/fixtures/nested/nested/slide-11.md": {
       "sha256": "e1513f456accf702574f20cf6685a38081a336fd6b7eb92284b8c4d0e2c34923",
       "route": "saved"
     },
@@ -1174,19 +1183,20 @@
       "route": "saved"
     },
     "v0.16.0/projects/fixtures/nested/nested/slide-7.md": {
-      "sha256": "13bf2ee4830caa0b466b85ddf54283c1254cb45fd2e385ae8ebb7f79e9d8edeb",
+      "sha256": "87d676a52b25f9f3e1a9308c1833ecdc41dfc15171fbe550655f12b50e8ac7d7",
       "route": "source"
     },
     "v0.16.0/projects/fixtures/nested/nested/slide-8.md": {
+      "sha256": "41e74b50da8f2dda8b34b8107eaad0b2dae8555aad43214cea58c2702d311c54",
+      "route": "source",
+      "expected": "import failure: The table writer of every old release puts out <br> and <img> without a closing slash, which the current editor cannot parse."
+    },
+    "v0.16.0/projects/fixtures/nested/nested/slide-9.md": {
       "sha256": "ed43038a85c564cb970b67cdb27a2f8d3dd5d641af5352926d8335062dde67d3",
       "route": "source"
     },
-    "v0.16.0/projects/fixtures/nested/nested/slide-9.md": {
-      "sha256": "f0381264a1d3e966929dfefa4cc840c6246ac55bd95a257a1931f11e86f3c16c",
-      "route": "source"
-    },
     "v0.16.0/projects/fixtures/quizzes/RC5.yaml": {
-      "sha256": "ea6d1fde89120b5f0ee192edb4517d862d4fbc341e4c9ab1d6223621b8043cf6"
+      "sha256": "d5c78d9f3e3c4a26680b18f108b1cbd00c98884f6abe09e81732edd937b88dbb"
     },
     "v0.16.0/projects/fixtures/quizzes/quizzes/slide-1.md": {
       "sha256": "872bbb609ced954cd831e0165199dee3e42553d32bca4e4e64a44d88fd99b478",
@@ -1201,15 +1211,15 @@
       "route": "saved"
     },
     "v0.16.0/projects/fixtures/quizzes/quizzes/slide-12.md": {
-      "sha256": "1b2596000257ddb622c445fb0a5bb1ac294b66231865f712365f31a218575cd3",
+      "sha256": "083b300410953553bb47c493e8ce12e8bb3eaa4a4549ac7e3a2c9d2c571cce1e",
       "route": "form"
     },
     "v0.16.0/projects/fixtures/quizzes/quizzes/slide-13.md": {
-      "sha256": "7a609749f8cf99aa274d21b3a9acc50c2978fc1665823857cdab2e08135c0193",
+      "sha256": "379769a67639c4c5dadc6fc8e70359a0adb6f9461091b21203fff2b2cdb7ad90",
       "route": "form"
     },
     "v0.16.0/projects/fixtures/quizzes/quizzes/slide-14.md": {
-      "sha256": "0847afa24d3fedd216f9ad190e0eedc3f54f685ea7a91a5533d15509bccc610e",
+      "sha256": "fd6cdfe8cd4e1f2f0274e54f14cede126c830eed44b49b3ff276524777481276",
       "route": "form"
     },
     "v0.16.0/projects/fixtures/quizzes/quizzes/slide-2.md": {
@@ -1245,10 +1255,10 @@
       "route": "saved"
     },
     "v0.28.0-web/packages/blocks/UCC_Schema.json": {
-      "sha256": "54bd2d49f41006308cf9bcb2e5b7b0ad6422b426b1cb4ffad88ab509488b8823"
+      "sha256": "acdde622b68a224e692e64389346ec4bc6e2150402ccd58c6930b8c2bf9c6332"
     },
     "v0.28.0-web/packages/blocks/cmi5.xml": {
-      "sha256": "e988fc0e5f2eb6e51779523df88a0a87c7bb5b7ea07f7ebfdb6341ab3e5b1e86"
+      "sha256": "b000190ff37dbd06d4ac4814d2f0417332689afd74d1bed1b96621a2647df043"
     },
     "v0.28.0-web/packages/blocks/compiled_course/blocks/blocks/containers/config.json": {
       "sha256": "89857b18bd0724092544e4ca168f9cab4d1339fb661a268a1bc81de973aa4a6c"
@@ -1257,58 +1267,58 @@
       "sha256": "d685d05228eea965bb5f6e8978445e5314b4aec6cae6d24a2b84b7ac893d5071"
     },
     "v0.28.0-web/packages/blocks/files.json": {
-      "sha256": "285e7b08b33d03a21ba6eed1a137d9d9a2c0839acd5a70f46a81d0c69e31abaf"
+      "sha256": "454723676c382156895c366b7d3c40e97553564477aeeb8c0b8c7089340975d0"
     },
     "v0.28.0-web/packages/media/UCC_Schema.json": {
-      "sha256": "cc9311c51a2801341178d4ae4b486b1626a6e988485cc9e3d723969ee4a11cdf"
+      "sha256": "b7b2d3438ebf126acda9a3fae1c1098469fc97d50f7f697df359a8ac86362caa"
     },
     "v0.28.0-web/packages/media/cmi5.xml": {
-      "sha256": "6c116340836b3418428f26c223c18495889b3ae82b8ce6d0765a25169efd10fb"
+      "sha256": "6511f0faf688d28994e844e554237b6a9a0ca7610aec1b7d3773616bb996fd88"
     },
     "v0.28.0-web/packages/media/compiled_course/blocks/media/media/config.json": {
-      "sha256": "f78a9819f8cc82e0162871f855d6ab7d346dc7bf0484715612badce6777a0543"
+      "sha256": "f1593f199729e8f934c60e7d032a24455539a5779a5d05fa629d2a16cd8071eb"
     },
     "v0.28.0-web/packages/media/files.json": {
-      "sha256": "f068ddbb3c493131346c52873de255b41c7258965bdc45a7db5a4b216d412a57"
+      "sha256": "5f5b19fe21bc2ba10ad28453bf5e68deec05072d4dae0aebe061e4cb780929ef"
     },
     "v0.28.0-web/packages/nested/UCC_Schema.json": {
-      "sha256": "9d37a2b640e9727e4e8769f7065dbf8889561a97c52bd1d0c5e1bb93c736cd4f"
+      "sha256": "48fa37cf2bb155b2c9cbc071b26a6b37d0559462ccbc0244b2ab7bc8a14ee672"
     },
     "v0.28.0-web/packages/nested/cmi5.xml": {
-      "sha256": "38f6c5371260ba70e0a34e917065960a9b0ddaf88ead4271d85d1fc6b3add183"
+      "sha256": "85bf45078634ab4ef11d6af3af063f8ca0736ea0a195feb3e721df27d43c7a7d"
     },
     "v0.28.0-web/packages/nested/compiled_course/blocks/nested/nested/config.json": {
-      "sha256": "cf778b74ee28912a5178b15adcf30c79987e23f9d76f35448e8bf7d4853a9812"
+      "sha256": "cd2c780565c093a064c70dec95f00031d6e367e4666794f86798fc23aea52973"
     },
     "v0.28.0-web/packages/nested/files.json": {
-      "sha256": "58d971e4837f82487f34bb21a263bc741a6c47453fa9201220cc10e9bdb1829b"
+      "sha256": "74251f955c94e7dc2d24e2335ff4d0cdceb5105f14e2fee7b883baa8389c7f78"
     },
     "v0.28.0-web/packages/twin-one/UCC_Schema.json": {
-      "sha256": "ac9fe03da229c2ba8d20be2c4e18f8256e5e9be22dc7f4128e2330f57f9a108b"
+      "sha256": "814b5fb72e16a6ce53b7cf77005faf8a1c5712b20ad1a256db65a25afdab6da4"
     },
     "v0.28.0-web/packages/twin-one/cmi5.xml": {
-      "sha256": "e828c5123bde2947ab82314a537ac9a309460baf8f20ad664bfc7ed4e96a9ef2"
+      "sha256": "699c5f20ab4359b51d2f9052dadef102d82f218317a1f0ad382743c670b23528"
     },
     "v0.28.0-web/packages/twin-one/compiled_course/blocks/twin-one/start/config.json": {
       "sha256": "a15bc75b0b50a5689fd29816d74a4cbe7d35c8083361f5b83b186de9d030e919"
     },
     "v0.28.0-web/packages/twin-one/files.json": {
-      "sha256": "ce600293d3f0c5c7394304282d3a625bdb3b4d4bf82790d6c6ee848a88b1817e"
+      "sha256": "10b52ff5acaaca2f78072fb672426e46f133eaa9a69c936a8c3bd19aec1c35d7"
     },
     "v0.28.0-web/packages/twin-two/UCC_Schema.json": {
-      "sha256": "68d599d7a9a076d559ed6ad36bc1fd816d04c558fe125c53ac0353831ef48c32"
+      "sha256": "14997a712ff54dab4ae66a797c8a90a7f27ba620a3980db7c6f4415351660d19"
     },
     "v0.28.0-web/packages/twin-two/cmi5.xml": {
-      "sha256": "26357a251b4e234a9c639133fb1eaffe2b757680bda4006f9b57a200193728d3"
+      "sha256": "95e5c8b95db5bce547fef242967deb510fd0a459f360d54ec311994cf4edc1f7"
     },
     "v0.28.0-web/packages/twin-two/compiled_course/blocks/twin-two/start/config.json": {
       "sha256": "8003f93bf55536ccc91b21b1e067fe13247f74048f30bf31d5dc4a6dc51816ae"
     },
     "v0.28.0-web/packages/twin-two/files.json": {
-      "sha256": "68641e406eee87dc5716ec85995d80f9f8e7a8b225124af94ec1d1a00ed1e51e"
+      "sha256": "f501d6719f9b7be6f7f6bd3b998da0b56fe7f7e327e17d5d51b069258f0a13fb"
     },
     "v0.28.0-web/projects/fixtures/blocks/RC5.yaml": {
-      "sha256": "ea444358b9018f8d55172b8d510d49ea56ed32d03411086b137bdc588165ad86"
+      "sha256": "3b1dd495b498fc8a2bce4335bca82859ca41fab7aaa795cfc34413e75c47417e"
     },
     "v0.28.0-web/projects/fixtures/blocks/containers/Assets/Images/portrait.png": {
       "sha256": "f24fc7815ddfca5313a46608f05009cb49a41eada15e92ca6fccedc62556f1ea"
@@ -1518,7 +1528,7 @@
       "route": "saved"
     },
     "v0.28.0-web/projects/fixtures/media/RC5.yaml": {
-      "sha256": "2ad42b6b67ee0e8ddfc16826451d8ee5a7d1c67f5c8968079c6fdc9356d49082"
+      "sha256": "3f7a5d7caab1d521edb3497c93333256cdc14210ca51e03ddd72a58a547c342c"
     },
     "v0.28.0-web/projects/fixtures/media/media/Assets/Audio/captions.vtt": {
       "sha256": "aa6f0fd7fe4a31b325d91e074448a8725055b9f9e26f19c5f14a8b4dc1fa7a32"
@@ -1542,10 +1552,10 @@
       "sha256": "aa6f0fd7fe4a31b325d91e074448a8725055b9f9e26f19c5f14a8b4dc1fa7a32"
     },
     "v0.28.0-web/projects/fixtures/media/media/Assets/Videos/clip.webm": {
-      "sha256": "9e373cb72e822a634c8bb302cf5c30af6632c25589a2b06f9c07ee59b15bfa89"
+      "sha256": "2cad0cff8bc3a68d1626341467e54c382cb9ced69bbfd2ab20da8302c7aeaa2f"
     },
     "v0.28.0-web/projects/fixtures/media/media/slide-1.md": {
-      "sha256": "78f5094fcf4adaefa57811da87b2607b4337ba26d506286c32bb44488d97ff3f",
+      "sha256": "11de15d3243fdfbbedf0245001a3302d43a574807d0ef13c82419f1e014f8f3d",
       "route": "form"
     },
     "v0.28.0-web/projects/fixtures/media/media/slide-10.md": {
@@ -1561,15 +1571,15 @@
       "route": "saved"
     },
     "v0.28.0-web/projects/fixtures/media/media/slide-2.md": {
-      "sha256": "1ab99749568048f01c108a3f7d1cbb21572e6836d5e7d39a3d18087d37cc8c93",
+      "sha256": "01bba36b39984c4e8ca72cf9b002bc9352dd3c264016624638dc614f5a45a833",
       "route": "form"
     },
     "v0.28.0-web/projects/fixtures/media/media/slide-3.md": {
-      "sha256": "f6fc1d098ad601cf4ce3bdd66ec524629c905b9b4e86e2cb1ee5e67145c11c84",
+      "sha256": "2417b2ad39da28f768e0ed9dcb90de4686446947177d324a613ac35e493829bf",
       "route": "form"
     },
     "v0.28.0-web/projects/fixtures/media/media/slide-4.md": {
-      "sha256": "2ebb184239e9de87114780a9d54b36d0d0b2490c8f44173ec721941be55df9b2",
+      "sha256": "afce03848a82f72acc4d9353cd0aaa8a574a6fd9a2bd26d0b53c0ee6707f62c5",
       "route": "form"
     },
     "v0.28.0-web/projects/fixtures/media/media/slide-5.md": {
@@ -1577,11 +1587,11 @@
       "route": "form"
     },
     "v0.28.0-web/projects/fixtures/media/media/slide-6.md": {
-      "sha256": "f204a33c4cf91f834e67154c1fe679cace9cadcc2158e2f0276fe6867354b9d6",
+      "sha256": "c621b462423c7bb3d1e602208bf53dd23ea04f032401c7fc8c641fc4aa6a5dbb",
       "route": "form"
     },
     "v0.28.0-web/projects/fixtures/media/media/slide-7.md": {
-      "sha256": "341bf0fbf2cf4044752748a74fee83914f4f82665e0e3f6d6c0bc31238a9b933",
+      "sha256": "d59a1ab50e12038d179ac77c267185eca8b8c947a4072424234cd20fc018b61f",
       "route": "saved"
     },
     "v0.28.0-web/projects/fixtures/media/media/slide-8.md": {
@@ -1593,7 +1603,7 @@
       "route": "saved"
     },
     "v0.28.0-web/projects/fixtures/nested/RC5.yaml": {
-      "sha256": "2a167698af94045042aedfd30fe557e450e53803426594791f063393ae5e3649"
+      "sha256": "708d698501e5793289c641748d9f58c0b0be0040396216272e6a6bd38f93a672"
     },
     "v0.28.0-web/projects/fixtures/nested/nested/Assets/Images/pattern.png": {
       "sha256": "57e067eb186349e0611584beb9d44fb736e2754cf1d5e556d624a54ce180025f"
@@ -1603,6 +1613,10 @@
       "route": "saved"
     },
     "v0.28.0-web/projects/fixtures/nested/nested/slide-10.md": {
+      "sha256": "f0381264a1d3e966929dfefa4cc840c6246ac55bd95a257a1931f11e86f3c16c",
+      "route": "source"
+    },
+    "v0.28.0-web/projects/fixtures/nested/nested/slide-11.md": {
       "sha256": "e1513f456accf702574f20cf6685a38081a336fd6b7eb92284b8c4d0e2c34923",
       "route": "saved"
     },
@@ -1627,19 +1641,20 @@
       "route": "saved"
     },
     "v0.28.0-web/projects/fixtures/nested/nested/slide-7.md": {
-      "sha256": "13bf2ee4830caa0b466b85ddf54283c1254cb45fd2e385ae8ebb7f79e9d8edeb",
+      "sha256": "87d676a52b25f9f3e1a9308c1833ecdc41dfc15171fbe550655f12b50e8ac7d7",
       "route": "source"
     },
     "v0.28.0-web/projects/fixtures/nested/nested/slide-8.md": {
+      "sha256": "41e74b50da8f2dda8b34b8107eaad0b2dae8555aad43214cea58c2702d311c54",
+      "route": "source",
+      "expected": "import failure: The table writer of every old release puts out <br> and <img> without a closing slash, which the current editor cannot parse."
+    },
+    "v0.28.0-web/projects/fixtures/nested/nested/slide-9.md": {
       "sha256": "ed43038a85c564cb970b67cdb27a2f8d3dd5d641af5352926d8335062dde67d3",
       "route": "source"
     },
-    "v0.28.0-web/projects/fixtures/nested/nested/slide-9.md": {
-      "sha256": "f0381264a1d3e966929dfefa4cc840c6246ac55bd95a257a1931f11e86f3c16c",
-      "route": "source"
-    },
     "v0.28.0-web/projects/twins/twin-one/RC5.yaml": {
-      "sha256": "02165f3fb588b127f63e16682d0497fad9343dced2450d8fd557342d81437bac"
+      "sha256": "aa7405d6be3200dde58c213ca23836be4604c36ccd640d4a4798d97c2b5441ef"
     },
     "v0.28.0-web/projects/twins/twin-one/start/Assets/Images/pattern.png": {
       "sha256": "57e067eb186349e0611584beb9d44fb736e2754cf1d5e556d624a54ce180025f"
@@ -1653,7 +1668,7 @@
       "route": "saved"
     },
     "v0.28.0-web/projects/twins/twin-two/RC5.yaml": {
-      "sha256": "3091897ba3df5da44f0c5e5d3de7812def39008459d998677c7d013104168763"
+      "sha256": "33ee697cf59c3fbb7f560b7b5832f6d953dd330ebe75a8a3e01401653d277264"
     },
     "v0.28.0-web/projects/twins/twin-two/start/Assets/Images/pattern.png": {
       "sha256": "57e067eb186349e0611584beb9d44fb736e2754cf1d5e556d624a54ce180025f"
@@ -1667,22 +1682,22 @@
       "route": "saved"
     },
     "v0.28.0/packages/animations/UCC_Schema.json": {
-      "sha256": "5b9e4014b026d6ff5673e594ef5f92b667bca9373cfbbc709983474ee458000d"
+      "sha256": "975da629d63b7cd63b08ff21598b4ca6719157eb33b13629cfe427e9178f71be"
     },
     "v0.28.0/packages/animations/cmi5.xml": {
-      "sha256": "77428a1391e7e6ebe4df99a31a2ebcd84bf010285dde0c695fb0525617704d3b"
+      "sha256": "e929f7da986e291281249eeba6f97f37e563ec3756e0070e5d5875be350ed03b"
     },
     "v0.28.0/packages/animations/compiled_course/blocks/animations/animations/config.json": {
-      "sha256": "24ef3dea0a863009dcbde262f13a241cdb182ef0feb88a3957dd2d839246bc0e"
+      "sha256": "c72ef2fba86af1175118ab2f30c8319a35bff57e9411d1dddf718eeb04b98602"
     },
     "v0.28.0/packages/animations/files.json": {
-      "sha256": "3283a8b3167d39d413315ce211765bfdedbf59bb40201bb7eeb8b912a02d5fea"
+      "sha256": "5ae242e283cc371bfef0c8f6eab5070fa264a39d38a9fecbafa712880141e5ab"
     },
     "v0.28.0/packages/blocks/UCC_Schema.json": {
-      "sha256": "19e41480868ed7056611129543fb3aef17913a1b5a272bb22e31df4e78bf1d42"
+      "sha256": "c6f6e9c39082e19c3519ffb04c364c63ab500b77042cdd47e55e26ccf3e1feac"
     },
     "v0.28.0/packages/blocks/cmi5.xml": {
-      "sha256": "55f56bce5bacedbf164c343639e8101549768f5f6fc20e3768c773b20f1abcd3"
+      "sha256": "7e3245a0c9e3d2e8e1e9cd867b43de18b3598255b1e3862e42d26177600fd454"
     },
     "v0.28.0/packages/blocks/compiled_course/blocks/blocks/containers/config.json": {
       "sha256": "89857b18bd0724092544e4ca168f9cab4d1339fb661a268a1bc81de973aa4a6c"
@@ -1691,109 +1706,109 @@
       "sha256": "d685d05228eea965bb5f6e8978445e5314b4aec6cae6d24a2b84b7ac893d5071"
     },
     "v0.28.0/packages/blocks/files.json": {
-      "sha256": "68cf390b8db034ffa89a33a6b87d2a0d52e04d7ddd321308c6c9550f6c3da406"
+      "sha256": "a6ba191a3c7c37861fae0c04ece501f51d0a691bcda2135092686885cbaf2b86"
     },
     "v0.28.0/packages/lab/UCC_Schema.json": {
-      "sha256": "724e73e75f88ac81c0d7719a33ae3c4880022eb528a1f891cf810d2e2ba8d7bd"
+      "sha256": "b4404f6f470ad3ebf42c27bf3588a5fa8bc75cb9e37b1e6fccebd3fa9490c886"
     },
     "v0.28.0/packages/lab/cmi5.xml": {
-      "sha256": "c61cb2b0639a2fc05dd5e002298dbea591f88a7f726de43ffb0c3663af1c999f"
+      "sha256": "bf75d74238560f88a62245b5e26dfff652bb73b55c125392dddcd29575844523"
     },
     "v0.28.0/packages/lab/compiled_course/blocks/lab/lab/config.json": {
-      "sha256": "1ea5aec6f4557e0a1bce9041c0fe7061005e3872afc05abb8c931e3b08f00a52"
+      "sha256": "c4e2c7377ecb7389eebc8743f7462d30b1ff5f39538fe70afa4f42038854ec02"
     },
     "v0.28.0/packages/lab/compiled_course/blocks/lab/team/config.json": {
-      "sha256": "12fa2ea7c19cd8d4d7d5dc4ffe98272d2e53ec37897474ef1f5e3ce5cb9ec9bc"
+      "sha256": "0788b6e95d1580576db4ace77b074416a2e33dae098bc2c4d832fd04c78db599"
     },
     "v0.28.0/packages/lab/files.json": {
-      "sha256": "38fdea9bb99b0ba11f0fcb15a3cdc249a2e08c5ddc7ffa6178b5742873fc07bb"
+      "sha256": "7f946beeb5da099a65bdafcd834221a6223c1427fbd57ec688af367a86738880"
     },
     "v0.28.0/packages/media/UCC_Schema.json": {
-      "sha256": "19c385156f704541f318f08a0d2df99926d59e62ad01772682295a3ea9481169"
+      "sha256": "5108bf3ba5d6a617e3eebb3fe319fc76e18233bcc979eda4bbad20d92a5faa76"
     },
     "v0.28.0/packages/media/cmi5.xml": {
-      "sha256": "b0b4f0db723fc7aa2be4f5347a6ba6a81284f2c173459f0304393d26a301cc13"
+      "sha256": "cbe83ba39b39ce154cf7ccc504b223aab9b685604c1fd1e6f404b6b82e576241"
     },
     "v0.28.0/packages/media/compiled_course/blocks/media/media/config.json": {
-      "sha256": "8b558fe928d153391b1dedb4348487972ca8959bea743186436fa559211a40f0"
+      "sha256": "c7edf80cc7a6af77d016e9b424dfde6329e3ea0fc1a12588a9bf6d8c6e374dfb"
     },
     "v0.28.0/packages/media/files.json": {
-      "sha256": "357f7fb04eeac9031e3aab2b1e5461c0a019a4710f82a6a58123b06f7e7adc67"
+      "sha256": "f4c11dc6ec5a94867bd72ab70bd4a1c4cc3a3e8b201c87ccfa30a7c9ae6ccc77"
     },
     "v0.28.0/packages/nested/UCC_Schema.json": {
-      "sha256": "4347b6ac9aee5722aa5b437e8766f6422e84e6456296ce80a83864eafa5a24dd"
+      "sha256": "544101a6598376bd07b89dd63dc548ae0a3e9507da431459018829c9377f8831"
     },
     "v0.28.0/packages/nested/cmi5.xml": {
-      "sha256": "acab0dcabf517025a5e8b5a4bc897b356c10d63dffda2e64b068942ec16c1028"
+      "sha256": "294f532820ae677a1fe41940c5af10272285bf098eb89a02901d013e1bedc9b9"
     },
     "v0.28.0/packages/nested/compiled_course/blocks/nested/nested/config.json": {
-      "sha256": "cf778b74ee28912a5178b15adcf30c79987e23f9d76f35448e8bf7d4853a9812"
+      "sha256": "cd2c780565c093a064c70dec95f00031d6e367e4666794f86798fc23aea52973"
     },
     "v0.28.0/packages/nested/files.json": {
-      "sha256": "467e3844db4f4b13b74f14ff1a18fc54a4473be19360088b8e8955f52dc06cdf"
+      "sha256": "57407883d995058903738017b7a6c6157c177db8e1d74ae353f55eb1df9028ae"
     },
     "v0.28.0/packages/odd-text/UCC_Schema.json": {
-      "sha256": "95189091dd511a0317aeeb83f0d18a3fc66496da7afcee5be497b487e458fe01"
+      "sha256": "079c8114c6a3da830c425ed74222578d32e8e34e252fc95ab4cc37c96135a81a"
     },
     "v0.28.0/packages/odd-text/cmi5.xml": {
-      "sha256": "38cecf84b9cdd129bd9f416075948cb5ba94065ec0d710124b93d39e85202d62"
+      "sha256": "e46e4c24ff3956040185c5806dd79f41cfac5049735d2339b14f0abcb053f1e6"
     },
     "v0.28.0/packages/odd-text/compiled_course/blocks/odd-text/odd-text/config.json": {
       "sha256": "72bb510bb250e42dc1e4a3b939c38bfed11da655558ff03604fa1f6da34a3a7c"
     },
     "v0.28.0/packages/odd-text/files.json": {
-      "sha256": "c362cac4d885f879f2ea36e9e83a3bae6dc006a398537f0326be451c0cfa8e6c"
+      "sha256": "f92a4cdbf8f09aae802e1127b3529b1e38c9f18e969610db916a0fe014bf90ff"
     },
     "v0.28.0/packages/quizzes/UCC_Schema.json": {
-      "sha256": "65315238af779f67cce57f1faac4a121c5893f65cf2fc8487e6bff21916f1e14"
+      "sha256": "8c4be40e7b63df4691e6805513d3c7d42e4023b61d4f5aa082ef938a5377776b"
     },
     "v0.28.0/packages/quizzes/cmi5.xml": {
-      "sha256": "0d25195334db67c31659d3727cd5b683f41598011a21ef180b849979086a17b5"
+      "sha256": "8af2bc2456c81ecd30db81e15e9122fc1ed54fa137aa23e606af18caa4178426"
     },
     "v0.28.0/packages/quizzes/compiled_course/blocks/quizzes/quizzes/config.json": {
-      "sha256": "5cf68a0c957ecf80f588c326db7e00cecdcb898ad07a39f1759fa0ad74be9dab"
+      "sha256": "5dc03cf5e9ca0c729a8e7aba752510de4b68d28aa80ad505ac49125d6efddf5a"
     },
     "v0.28.0/packages/quizzes/files.json": {
-      "sha256": "683fd64ef20a5f77a30e3901612695c99c3b27c783f9e6e6db22216da19dc6f6"
+      "sha256": "8d89cf157a1299dc402963f311fa3ef367c703fbed60460a1388b00e80a94eb8"
     },
     "v0.28.0/packages/twin-one/UCC_Schema.json": {
-      "sha256": "93ffe089d581fe74fe7a0dd2bc86fcbb9b69bf0d5e00ddbe27b4d8982720b5ea"
+      "sha256": "4264ad2e45bdafd5f105fa55f6c40f97c760e80352f63208f5b2851caee237f4"
     },
     "v0.28.0/packages/twin-one/cmi5.xml": {
-      "sha256": "c60b19b997f64fcb72a00c2db35d0543663064acd58c33996352240d9aa30d82"
+      "sha256": "277246f70f3811ed84190441e6e3362708cceb6bdabb3ac42e5c00da377a9b98"
     },
     "v0.28.0/packages/twin-one/compiled_course/blocks/twin-one/start/config.json": {
       "sha256": "a15bc75b0b50a5689fd29816d74a4cbe7d35c8083361f5b83b186de9d030e919"
     },
     "v0.28.0/packages/twin-one/files.json": {
-      "sha256": "8196edf57146003b2830d25dc43800db62b05b62a85e821b4a76a09a6a2c7f27"
+      "sha256": "578bab52f9aef2815f71c704e278cb72f056196ed380a489f322477e00d2885d"
     },
     "v0.28.0/packages/twin-two/UCC_Schema.json": {
-      "sha256": "73f7674e19cc4a8f6dcf2c00984245cc2d014fb1f11754e31ae0c45c325cd871"
+      "sha256": "3c483cdb72da1b689d6a70846292aa033068a81250efc88de281ed3be1322f76"
     },
     "v0.28.0/packages/twin-two/cmi5.xml": {
-      "sha256": "bad5dd388c7254a87fdd54b4fd79e0c1c73543d3141040aecec8da5f32e405f4"
+      "sha256": "a7e482241cc2e44a7b2546c069ec3cde9e8f4cebde8352a360c95c8bf3b328cd"
     },
     "v0.28.0/packages/twin-two/compiled_course/blocks/twin-two/start/config.json": {
       "sha256": "8003f93bf55536ccc91b21b1e067fe13247f74048f30bf31d5dc4a6dc51816ae"
     },
     "v0.28.0/packages/twin-two/files.json": {
-      "sha256": "3e34bce90134a00f002366a4d947ec4320832806e211c48c1aa262dc71c44cbb"
+      "sha256": "cb889c5c3aa3311f697e1d1602b305088ff4b0388b32270fefd0c509b7ce4a41"
     },
     "v0.28.0/packages/windows-lines/UCC_Schema.json": {
-      "sha256": "8ce65c05487219c27d52bd0e05c96493d9c5add56310b42ebaaa0b68f8d3e017"
+      "sha256": "971b4bbb71865345a428229b2822d0a92bc5d4a504e9e33c2c1fa3c8fc6c34af"
     },
     "v0.28.0/packages/windows-lines/cmi5.xml": {
-      "sha256": "8e0ee14f15d775c301cf3d4de0631bf1b550d2dd1a340a0962a5791c375def90"
+      "sha256": "097d5d0e94ee4f75c953dc162a4e530eb057883bcb2a0f5a39266ec3c271f739"
     },
     "v0.28.0/packages/windows-lines/compiled_course/blocks/windows-lines/lines/config.json": {
       "sha256": "3518771271ba26fa52c7d8aed73fbb63cc18439be01d058acbd1877eb93d4de3"
     },
     "v0.28.0/packages/windows-lines/files.json": {
-      "sha256": "2da3e1ae20541d0c499244d7dd71e08ddde04a72e40b2c32d93aa0968853751e"
+      "sha256": "3faee4586d95fbac3b4816e7ccae2fc2764f56053109a53b3dfab85a2bc0925c"
     },
     "v0.28.0/projects/fixtures/animations/RC5.yaml": {
-      "sha256": "a608000dcb672b7d2b643242db601267dbda79a34e2c6a4461d095199a8aec92"
+      "sha256": "a4f888e4367a0235a262b9b7b29e70ca283526adf9d32860e84861b0f095ec69"
     },
     "v0.28.0/projects/fixtures/animations/animations/slide-1.md": {
       "sha256": "c89dca6b810469829920a32eab20ad69f54ba05a6de284be7b31b32120ca0c40",
@@ -1816,11 +1831,11 @@
       "route": "saved"
     },
     "v0.28.0/projects/fixtures/animations/animations/slide-6.md": {
-      "sha256": "95da4309b7e9915e4d778831745086897ed322f6f7b2d48f1b63e47fa54de039",
+      "sha256": "248c811d940d04b11b9dcea6e85f289fc9beef7681d847e8dcbbc853c0d013a0",
       "route": "form"
     },
     "v0.28.0/projects/fixtures/blocks/RC5.yaml": {
-      "sha256": "f3fd72169bbe28785cf83e3deced188703b97d73c4d911d414b57939dad4f7ce"
+      "sha256": "b26e94de56d7e41d7fd02ccf0687404198eb78ecc41a01a2e1d16ddc2b9a33db"
     },
     "v0.28.0/projects/fixtures/blocks/containers/Assets/Images/portrait.png": {
       "sha256": "f24fc7815ddfca5313a46608f05009cb49a41eada15e92ca6fccedc62556f1ea"
@@ -2030,7 +2045,7 @@
       "route": "saved"
     },
     "v0.28.0/projects/fixtures/lab/RC5.yaml": {
-      "sha256": "1cedb3bdf079d9f4f487336ab95d339c9fb8f1e5443d37b915a8e56e62ec2433"
+      "sha256": "bb5acd6a3b13a3aa8c62677a250a8ea40a158700bc4945af6c40a789ac20a78f"
     },
     "v0.28.0/projects/fixtures/lab/lab/slide-1.md": {
       "sha256": "e225ecc354948d77b78ae05ff17b513b5d8230460e484c82e89cd7bd465f8395",
@@ -2045,15 +2060,15 @@
       "route": "saved"
     },
     "v0.28.0/projects/fixtures/lab/lab/slide-4.md": {
-      "sha256": "d1d0fe845dc1de589a3b06f9b3f09329d969a9bfd769f09730df21d6d060ff65",
+      "sha256": "02580341aa98206ec80ca510dfe26d7871d23f92fadfa210bb0aedca7fa5a74c",
       "route": "form"
     },
     "v0.28.0/projects/fixtures/lab/team/slide-1.md": {
-      "sha256": "a5768c9cc92262bda878157c9a4225562d34730d0d21f9b990c1eaa8878fd3f7",
+      "sha256": "0ec494386da20fa375b0a43cb8eb4ec6550ca48831ca267739d2e22108c83f23",
       "route": "form"
     },
     "v0.28.0/projects/fixtures/media/RC5.yaml": {
-      "sha256": "108d574a101d8afe6ad24ebbb22a4217438c1f7b64555fcf62c8b92d4bf28607"
+      "sha256": "0977ddcc59d5c0a1c8532f7877d3fec30cc30d593ec21f84d31099d939874ff0"
     },
     "v0.28.0/projects/fixtures/media/media/Assets/Audio/captions.vtt": {
       "sha256": "aa6f0fd7fe4a31b325d91e074448a8725055b9f9e26f19c5f14a8b4dc1fa7a32"
@@ -2077,10 +2092,10 @@
       "sha256": "aa6f0fd7fe4a31b325d91e074448a8725055b9f9e26f19c5f14a8b4dc1fa7a32"
     },
     "v0.28.0/projects/fixtures/media/media/Assets/Videos/clip.webm": {
-      "sha256": "f6cfb91d314e322d254fe0229a325442fcfa6f96d722faf5c33cf772d0f0e513"
+      "sha256": "67fc32b6e5d0e33814384e02846f1c51ddd6970e9426ecacf628d27dbe33c9b8"
     },
     "v0.28.0/projects/fixtures/media/media/slide-1.md": {
-      "sha256": "6f5417691d4a6249a3888099efbfe96498e20cc5a0fc65a4557b807506210229",
+      "sha256": "ad0d21d5edccc7da7b43efb4e58a1acd8106a57b4a18f095a16c218d6b31e05a",
       "route": "form"
     },
     "v0.28.0/projects/fixtures/media/media/slide-10.md": {
@@ -2096,15 +2111,15 @@
       "route": "saved"
     },
     "v0.28.0/projects/fixtures/media/media/slide-2.md": {
-      "sha256": "cce17b9df3a1c0eed74a61e533f5e71ed9e1041dde4e88b18f9ea7284250b0a3",
+      "sha256": "8294025f2b06422cab7554d953edcdd9737582c6674ded905a2b7783c224f644",
       "route": "form"
     },
     "v0.28.0/projects/fixtures/media/media/slide-3.md": {
-      "sha256": "2c7460688fd7b573069f41cc6b18bfac1d65071c4bd836e6a022af0c15b1ee8f",
+      "sha256": "e7e7392ba88b4bbd12e9e976ad87aeffc7bde15327701486a071ee2b5d904a1b",
       "route": "form"
     },
     "v0.28.0/projects/fixtures/media/media/slide-4.md": {
-      "sha256": "25455e7d7d7d7ea15d9a4ccecbdd5bc7eb5787a002d3f799f4bbaae933b9fa9b",
+      "sha256": "0a45db23660a24b21283b09c2c60fbbdd5e308105a723c738805aa67bd5d233f",
       "route": "form"
     },
     "v0.28.0/projects/fixtures/media/media/slide-5.md": {
@@ -2112,11 +2127,11 @@
       "route": "form"
     },
     "v0.28.0/projects/fixtures/media/media/slide-6.md": {
-      "sha256": "39c68fb7047d7e15761f87d5916c8782aa63c613165bf8d105118868f2765807",
+      "sha256": "7c21338320237356ba4f8964c2d18203e9a2038e2fcf967558f8fca00270c4d4",
       "route": "form"
     },
     "v0.28.0/projects/fixtures/media/media/slide-7.md": {
-      "sha256": "ce68f81e966c8eca4f69a099d819c64b58baf0f0ef65c0abe36ef9d26ffd4688",
+      "sha256": "fbc5a97d178e0f7ff03c0113101252a570a83c277479a8f6364c298540a952fd",
       "route": "saved"
     },
     "v0.28.0/projects/fixtures/media/media/slide-8.md": {
@@ -2128,7 +2143,7 @@
       "route": "saved"
     },
     "v0.28.0/projects/fixtures/nested/RC5.yaml": {
-      "sha256": "56fe09d8e160c653a049190ee616c558e572d5a6d569fd4f4b6e51b64ee09c14"
+      "sha256": "1fd95988faaf34f8fbc0f9dd93affab8d3ce7bed7680ccb9adcc8912560aa0ab"
     },
     "v0.28.0/projects/fixtures/nested/nested/Assets/Images/pattern.png": {
       "sha256": "57e067eb186349e0611584beb9d44fb736e2754cf1d5e556d624a54ce180025f"
@@ -2138,6 +2153,10 @@
       "route": "saved"
     },
     "v0.28.0/projects/fixtures/nested/nested/slide-10.md": {
+      "sha256": "f0381264a1d3e966929dfefa4cc840c6246ac55bd95a257a1931f11e86f3c16c",
+      "route": "source"
+    },
+    "v0.28.0/projects/fixtures/nested/nested/slide-11.md": {
       "sha256": "e1513f456accf702574f20cf6685a38081a336fd6b7eb92284b8c4d0e2c34923",
       "route": "saved"
     },
@@ -2162,19 +2181,20 @@
       "route": "saved"
     },
     "v0.28.0/projects/fixtures/nested/nested/slide-7.md": {
-      "sha256": "13bf2ee4830caa0b466b85ddf54283c1254cb45fd2e385ae8ebb7f79e9d8edeb",
+      "sha256": "87d676a52b25f9f3e1a9308c1833ecdc41dfc15171fbe550655f12b50e8ac7d7",
       "route": "source"
     },
     "v0.28.0/projects/fixtures/nested/nested/slide-8.md": {
+      "sha256": "41e74b50da8f2dda8b34b8107eaad0b2dae8555aad43214cea58c2702d311c54",
+      "route": "source",
+      "expected": "import failure: The table writer of every old release puts out <br> and <img> without a closing slash, which the current editor cannot parse."
+    },
+    "v0.28.0/projects/fixtures/nested/nested/slide-9.md": {
       "sha256": "ed43038a85c564cb970b67cdb27a2f8d3dd5d641af5352926d8335062dde67d3",
       "route": "source"
     },
-    "v0.28.0/projects/fixtures/nested/nested/slide-9.md": {
-      "sha256": "f0381264a1d3e966929dfefa4cc840c6246ac55bd95a257a1931f11e86f3c16c",
-      "route": "source"
-    },
     "v0.28.0/projects/fixtures/odd-text/RC5.yaml": {
-      "sha256": "0a51d077a86d2d648403eb25609e8a7bbc1ac5f1e2dd3d30f86fa33576edad88"
+      "sha256": "a66271809dc67cd121988e0f6685b4ccb25a77eca8656122fcd5ebbea50469be"
     },
     "v0.28.0/projects/fixtures/odd-text/odd-text/slide-1.md": {
       "sha256": "50cb54183115b9e3ba5d8bf7a4307365a37ca887826828f701d245fe5abca2df",
@@ -2213,7 +2233,7 @@
       "route": "source"
     },
     "v0.28.0/projects/fixtures/quizzes/RC5.yaml": {
-      "sha256": "cc29bd00f26be4f896d02803f6953b842dc520086a9479892105e0825d1a4921"
+      "sha256": "94f1acaacf588238d8f660ceb8efe684554d5d2b9d939adb79e2266c7e311b2d"
     },
     "v0.28.0/projects/fixtures/quizzes/quizzes/slide-1.md": {
       "sha256": "872bbb609ced954cd831e0165199dee3e42553d32bca4e4e64a44d88fd99b478",
@@ -2228,15 +2248,15 @@
       "route": "saved"
     },
     "v0.28.0/projects/fixtures/quizzes/quizzes/slide-12.md": {
-      "sha256": "d8cd318b12c0d4d0c345b6fe1706f3fc0e78b1fb4122029e2926d2449c523e09",
+      "sha256": "4b3cbf15f7e6cee375aa861210f823b00a9a1f874e9b9d590b1d9cf460e4eccf",
       "route": "form"
     },
     "v0.28.0/projects/fixtures/quizzes/quizzes/slide-13.md": {
-      "sha256": "b32743759ac7213fbcd5111e6553efe17e1ab8e5a3700815b4ac3f7bb0d1e0a1",
+      "sha256": "0b9706a84de794127c7da3c5e817dd1a487accc7af523116487ab57f61627329",
       "route": "form"
     },
     "v0.28.0/projects/fixtures/quizzes/quizzes/slide-14.md": {
-      "sha256": "f1353c53a665caac66eed884fd8cea715cd7f9891ade4fc781b05099a67f0dd3",
+      "sha256": "1f4200f8c087c279f13ac2b6cba01487f7585bca0516139566dc45ce8c1bc501",
       "route": "form"
     },
     "v0.28.0/projects/fixtures/quizzes/quizzes/slide-2.md": {
@@ -2272,7 +2292,7 @@
       "route": "saved"
     },
     "v0.28.0/projects/twins/twin-one/RC5.yaml": {
-      "sha256": "234c269abd0791d9bdf2ec3dcb85dda5ea33697d483bee15883d9236464c7cba"
+      "sha256": "84ab3967516ea77a506c7acfca48d8ed3ef2b8ae148d6d08c3b03b18a4b4cdf9"
     },
     "v0.28.0/projects/twins/twin-one/start/Assets/Images/pattern.png": {
       "sha256": "57e067eb186349e0611584beb9d44fb736e2754cf1d5e556d624a54ce180025f"
@@ -2286,7 +2306,7 @@
       "route": "saved"
     },
     "v0.28.0/projects/twins/twin-two/RC5.yaml": {
-      "sha256": "27f5e2640ab2eef95d1a7859e22c409d095bb830716cd8e25c0b2b50434ebf98"
+      "sha256": "789843e1f908c1976100e38dfb9b7609610f360b5fa2258e41578a4957106ef8"
     },
     "v0.28.0/projects/twins/twin-two/start/Assets/Images/pattern.png": {
       "sha256": "57e067eb186349e0611584beb9d44fb736e2754cf1d5e556d624a54ce180025f"
@@ -2300,7 +2320,7 @@
       "route": "saved"
     },
     "v0.28.0/projects/windows/windows-lines/RC5.yaml": {
-      "sha256": "e7d9b744988c46d1bca9f952464c9aeedf6d5addd2e3afcecef155a8ca0a6f4e"
+      "sha256": "4eec9051709456ffef5e6e71506b6b8079152d34d2b70e086e023b351dd48ca9"
     },
     "v0.28.0/projects/windows/windows-lines/lines/slide-1.md": {
       "sha256": "8e639bf345ad2afa764b130348bb12447afb2d89ea087f6419fb841bab927e0c",

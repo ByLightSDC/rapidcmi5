@@ -1,26 +1,5 @@
----
-animations:
-  - id: anim_1
-    order: 1
-    targetNodeKey: "1"
-    directiveId: anim_block_1
-    entranceEffect: fadeIn
-    trigger: onSlideOpen
-    duration: 0.5
-    delay: 0
-    enabled: true
----
+# Linked images with odd addresses
 
-# Animation in a container
+[![A check pattern](./Assets/Images/pattern.png)](<https://example.com/a path/(b)?q=1&r=%22x%22>)
 
-:::::gridContainer{style="margin: 4px;"}
-::::grid
-:::anim{#anim_block_1}
-Animated text in the left column.
-:::
-::::
-
-::::grid
-Still text in the right column.
-::::
-:::::
+<a href="https://example.com/a?q=1&amp;r=&quot;x&quot;" target="_blank"><img alt="A check pattern" src="./Assets/Images/pattern.png" /></a>

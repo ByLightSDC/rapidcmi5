@@ -44,10 +44,10 @@ animations:
     delay: 1.5
     direction: right
     enabled: true
-  - id: anim_1797889027355_9bw5lydxo
+  - id: anim_1797893929644_bklv83pbk
     order: 5
     targetNodeKey: "1376"
-    directiveId: anim_1797889027347_2rlv3h
+    directiveId: anim_1797893929632_4sbzp4
     targetLabel: "Paragraph: Start here."
     entranceEffect: fadeIn
     trigger: afterDelay
@@ -59,6 +59,6 @@ animations:
 
 # Form animation
 
-:::anim{#anim_1797889027347_2rlv3h}
+:::anim{#anim_1797893929632_4sbzp4}
 Start here.
 :::

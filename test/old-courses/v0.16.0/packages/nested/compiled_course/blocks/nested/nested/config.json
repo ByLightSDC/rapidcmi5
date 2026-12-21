@@ -42,24 +42,30 @@
       "slideTitle": "Slide 7",
       "type": "markdown",
       "filepath": "nested/nested/slide-7.md",
-      "content": "# Table cells with breaks and images\n\n<table class=\"rc5-table\"><thead><tr><th>Step</th><th>Picture</th></tr></thead><tbody><tr><td>First line<br>second line</td><td><img alt=\"A check pattern\" src=\"./Assets/Images/pattern.png\" /></td></tr></tbody></table>\n\n| Key | Value |\n| --- | --- |\n| one<br>two | ![A check pattern](./Assets/Images/pattern.png) |\n"
+      "content": "# Table cells with breaks and images\n\n<table class=\"rc5-table\"><thead><tr><th>Step</th><th>Picture</th></tr></thead><tbody><tr><td>First line<br />second line</td><td><img alt=\"A check pattern\" src=\"./Assets/Images/pattern.png\" /></td></tr></tbody></table>\n\n| Key | Value |\n| --- | --- |\n| one<br />two | ![A check pattern](./Assets/Images/pattern.png) |\n"
     },
     {
       "slideTitle": "Slide 8",
       "type": "markdown",
       "filepath": "nested/nested/slide-8.md",
-      "content": "# Linked images with odd addresses\n\n[![A check pattern](./Assets/Images/pattern.png)](<https://example.com/a path/(b)?q=1&r=%22x%22>)\n\n<a href=\"https://example.com/a?q=1&amp;r=&quot;x&quot;\" target=\"_blank\"><img alt=\"A check pattern\" src=\"./Assets/Images/pattern.png\" /></a>\n"
+      "content": "# Table cells as the old releases write them\n\n<table class=\"rc5-table\"><thead><tr><th>Step</th><th>Picture</th></tr></thead><tbody><tr><td>First line<br>\nsecond line</td><td><img src=\"./Assets/Images/pattern.png\" alt=\"A check pattern\"></td></tr></tbody></table>\n"
     },
     {
       "slideTitle": "Slide 9",
       "type": "markdown",
       "filepath": "nested/nested/slide-9.md",
-      "content": "---\nanimations:\n  - id: anim_1\n    order: 1\n    targetNodeKey: \"1\"\n    directiveId: anim_block_1\n    entranceEffect: fadeIn\n    trigger: onSlideOpen\n    duration: 0.5\n    delay: 0\n    enabled: true\n---\n\n# Animation in a container\n\n:::::gridContainer{style=\"margin: 4px;\"}\n::::grid\n:::anim{#anim_block_1}\nAnimated text in the left column.\n:::\n::::\n\n::::grid\nStill text in the right column.\n::::\n:::::\n"
+      "content": "# Linked images with odd addresses\n\n[![A check pattern](./Assets/Images/pattern.png)](<https://example.com/a path/(b)?q=1&r=%22x%22>)\n\n<a href=\"https://example.com/a?q=1&amp;r=&quot;x&quot;\" target=\"_blank\"><img alt=\"A check pattern\" src=\"./Assets/Images/pattern.png\" /></a>\n"
     },
     {
       "slideTitle": "Slide 10",
       "type": "markdown",
       "filepath": "nested/nested/slide-10.md",
+      "content": "---\nanimations:\n  - id: anim_1\n    order: 1\n    targetNodeKey: \"1\"\n    directiveId: anim_block_1\n    entranceEffect: fadeIn\n    trigger: onSlideOpen\n    duration: 0.5\n    delay: 0\n    enabled: true\n---\n\n# Animation in a container\n\n:::::gridContainer{style=\"margin: 4px;\"}\n::::grid\n:::anim{#anim_block_1}\nAnimated text in the left column.\n:::\n::::\n\n::::grid\nStill text in the right column.\n::::\n:::::\n"
+    },
+    {
+      "slideTitle": "Slide 11",
+      "type": "markdown",
+      "filepath": "nested/nested/slide-11.md",
       "content": "# A long slide\n\n## Part 1\n\nParagraph 1 about a bird that flew 1 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 2\n\nParagraph 2 about a bird that flew 2 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 3\n\nParagraph 3 about a bird that flew 3 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 4\n\nParagraph 4 about a bird that flew 4 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 5\n\nParagraph 5 about a bird that flew 5 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 6\n\nParagraph 6 about a bird that flew 6 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 7\n\nParagraph 7 about a bird that flew 7 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 8\n\nParagraph 8 about a bird that flew 8 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 9\n\nParagraph 9 about a bird that flew 9 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 10\n\nParagraph 10 about a bird that flew 10 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 11\n\nParagraph 11 about a bird that flew 11 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 12\n\nParagraph 12 about a bird that flew 12 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 13\n\nParagraph 13 about a bird that flew 13 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 14\n\nParagraph 14 about a bird that flew 14 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 15\n\nParagraph 15 about a bird that flew 15 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 16\n\nParagraph 16 about a bird that flew 16 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 17\n\nParagraph 17 about a bird that flew 17 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 18\n\nParagraph 18 about a bird that flew 18 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 19\n\nParagraph 19 about a bird that flew 19 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 20\n\nParagraph 20 about a bird that flew 20 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 21\n\nParagraph 21 about a bird that flew 21 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 22\n\nParagraph 22 about a bird that flew 22 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 23\n\nParagraph 23 about a bird that flew 23 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 24\n\nParagraph 24 about a bird that flew 24 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 25\n\nParagraph 25 about a bird that flew 25 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 26\n\nParagraph 26 about a bird that flew 26 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 27\n\nParagraph 27 about a bird that flew 27 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 28\n\nParagraph 28 about a bird that flew 28 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 29\n\nParagraph 29 about a bird that flew 29 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 30\n\nParagraph 30 about a bird that flew 30 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 31\n\nParagraph 31 about a bird that flew 31 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 32\n\nParagraph 32 about a bird that flew 32 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 33\n\nParagraph 33 about a bird that flew 33 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 34\n\nParagraph 34 about a bird that flew 34 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 35\n\nParagraph 35 about a bird that flew 35 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 36\n\nParagraph 36 about a bird that flew 36 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 37\n\nParagraph 37 about a bird that flew 37 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 38\n\nParagraph 38 about a bird that flew 38 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 39\n\nParagraph 39 about a bird that flew 39 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 40\n\nParagraph 40 about a bird that flew 40 times around the pond before it landed.\n\n* point one\n* point two"
     }
   ],
@@ -72,7 +78,7 @@
   },
   "ksats": [],
   "metadata": {
-    "buildTime": "2026-12-21T21:37:30.071Z",
+    "buildTime": "2026-12-21T22:59:15.972Z",
     "gitBranch": "main",
     "rc5Version": "0.16.0"
   }

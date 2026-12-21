@@ -41,8 +41,8 @@ courseTheme:
   defaultAlignment: left
   defaultActivityAlignment: center
 gitBranch: main
-buildTime: 2026-12-21T21:33:00.383Z
-courseId: https://example.com/courses/lab/06808645-cf85-479e-a988-d2d51a26e0b7
+buildTime: 2026-12-21T23:26:14.825Z
+courseId: https://example.com/courses/lab/be8c7c37-2ab9-4c3f-bb1e-dc294d96aa20
 courseTitle: lab
 courseDescription: Invented course lab.
 rc5Version: 0.28.0

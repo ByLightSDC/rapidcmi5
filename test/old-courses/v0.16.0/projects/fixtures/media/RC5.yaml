@@ -52,8 +52,8 @@ blocks:
         ksats: []
     blockDescription: ""
 gitBranch: main
-buildTime: 2026-12-21T21:36:55.179Z
-courseId: https://example.com/courses/media/3bf1f4e6-daff-40ba-b3a8-0465971f0949
+buildTime: 2026-12-21T22:58:34.884Z
+courseId: https://example.com/courses/media/0a32e49f-13c0-4f4b-8534-ed9be8ee934b
 courseTitle: media
 courseDescription: Invented course media.
 rc5Version: 0.16.0

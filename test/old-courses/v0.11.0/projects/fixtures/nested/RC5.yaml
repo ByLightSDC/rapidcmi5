@@ -53,6 +53,11 @@ blocks:
             type: markdown
             filepath: nested/nested/slide-10.md
             content: ""
+          - display: "# Slide"
+            slideTitle: Slide 11
+            type: markdown
+            filepath: nested/nested/slide-11.md
+            content: ""
         teamSSOEnabled: false
         lessonTheme:
           contentWidth: medium

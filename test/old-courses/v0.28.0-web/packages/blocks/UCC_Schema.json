@@ -1,7 +1,7 @@
 {
   "aus": [
     {
-      "id": "https://example.com/courses/blocks/d696f349-77d7-456f-83e3-f7c0c6099cd2/blocks/text",
+      "id": "https://example.com/courses/blocks/745508c4-71bd-4058-8af7-3cdbc2a01a04/blocks/text",
       "competencies": {
         "teaches": [],
         "assesses": []
@@ -14,7 +14,7 @@
       }
     },
     {
-      "id": "https://example.com/courses/blocks/d696f349-77d7-456f-83e3-f7c0c6099cd2/blocks/containers",
+      "id": "https://example.com/courses/blocks/745508c4-71bd-4058-8af7-3cdbc2a01a04/blocks/containers",
       "competencies": {
         "teaches": [],
         "assesses": []
@@ -40,5 +40,5 @@
     "title": "blocks",
     "version": "1.0.0"
   },
-  "id": "https://example.com/courses/blocks/d696f349-77d7-456f-83e3-f7c0c6099cd2"
+  "id": "https://example.com/courses/blocks/745508c4-71bd-4058-8af7-3cdbc2a01a04"
 }

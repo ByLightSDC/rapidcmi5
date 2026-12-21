@@ -2,8 +2,8 @@
 
 <img width="320" height="180" alt="A check pattern" id="image-sized" src="./Assets/Images/pattern.png" />
 
-<img alt="Plain" title="A title" id="20261221213101-e77a0af3-a608-4c1d-8be5-0804622e3976" src="./Assets/Images/pattern.png" />
+<img alt="Plain" title="A title" id="20261221225729-5ec32b35-7a5a-463f-aef6-6b733c5aacc8" src="./Assets/Images/pattern.png" />
 
-[<img alt="Linked" id="20261221213101-2af8f127-7b8e-4158-8df5-3869c9431dbf" src="./Assets/Images/pattern.png" />](https://example.com/picture)
+[<img alt="Linked" id="20261221225729-c6fc8afd-7759-414b-ab44-72e749317b75" src="./Assets/Images/pattern.png" />](https://example.com/picture)
 
-<img alt="Spaces" id="20261221213101-9c79c008-adcd-4327-9fd3-62bdca37b67f" src="./Assets/Images/name with spaces.png" />
+<img alt="Spaces" id="20261221225729-e94cbcbb-e267-49fc-84ac-8871c7411f3a" src="./Assets/Images/name with spaces.png" />

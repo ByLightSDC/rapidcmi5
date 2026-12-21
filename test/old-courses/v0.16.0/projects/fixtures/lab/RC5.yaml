@@ -41,8 +41,8 @@ blocks:
         ksats: []
     blockDescription: ""
 gitBranch: main
-buildTime: 2026-12-21T21:38:03.001Z
-courseId: https://example.com/courses/lab/47f1d3e9-66af-4a99-8153-225f024b59ad
+buildTime: 2026-12-21T22:59:52.405Z
+courseId: https://example.com/courses/lab/bc799053-e040-4b18-b180-7ef9379c0f6a
 courseTitle: lab
 courseDescription: Invented course lab.
 rc5Version: 0.16.0

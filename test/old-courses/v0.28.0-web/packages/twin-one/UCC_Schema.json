@@ -1,7 +1,7 @@
 {
   "aus": [
     {
-      "id": "https://example.com/courses/twin-one/0fa349ad-93be-48fd-9c40-477f355f2479/twin_one/start",
+      "id": "https://example.com/courses/twin-one/e34b9532-95b2-47e6-8669-c99f762143fb/twin_one/start",
       "competencies": {
         "teaches": [],
         "assesses": []
@@ -27,5 +27,5 @@
     "title": "twin-one",
     "version": "1.0.0"
   },
-  "id": "https://example.com/courses/twin-one/0fa349ad-93be-48fd-9c40-477f355f2479"
+  "id": "https://example.com/courses/twin-one/e34b9532-95b2-47e6-8669-c99f762143fb"
 }

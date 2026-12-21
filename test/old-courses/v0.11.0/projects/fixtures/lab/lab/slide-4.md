@@ -9,7 +9,7 @@ Start here.
  "name": "Invented class scenario",
  "promptClass": true,
  "moveOnCriteria": "completed",
- "rc5id": "20261221214150-68f9cd23-b4ed-4c11-9ed8-4adfae82861d"
+ "rc5id": "20261221230247-3edf1a70-092e-46e1-9b83-24131912acb8"
 }
 ```
 :::

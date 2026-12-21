@@ -24,7 +24,7 @@
       "slideTitle": "Slide 4",
       "type": "markdown",
       "filepath": "lab/lab/slide-4.md",
-      "content": "# Form scenario\n\nStart here.\n\n:::scenario{contentWidth=\"medium\"}\n```json\n{\n \"uuid\": \"00000000-0000-4000-8000-000000000004\",\n \"name\": \"Invented class scenario\",\n \"promptClass\": false,\n \"moveOnCriteria\": \"completed\",\n \"rc5id\": \"20261221213751-15c870c3-2aa3-4478-807d-bc9c32db74e2\"\n}\n```\n:::"
+      "content": "# Form scenario\n\nStart here.\n\n:::scenario{contentWidth=\"medium\"}\n```json\n{\n \"uuid\": \"00000000-0000-4000-8000-000000000004\",\n \"name\": \"Invented class scenario\",\n \"promptClass\": false,\n \"moveOnCriteria\": \"completed\",\n \"rc5id\": \"20261221225940-e03ea662-42d1-4b23-9832-bea149ca3161\"\n}\n```\n:::"
     }
   ],
   "teamSSOEnabled": true,
@@ -33,7 +33,7 @@
   "promptClassId": false,
   "ksats": [],
   "metadata": {
-    "buildTime": "2026-12-21T21:38:03.001Z",
+    "buildTime": "2026-12-21T22:59:52.405Z",
     "gitBranch": "main",
     "rc5Version": "0.16.0"
   }

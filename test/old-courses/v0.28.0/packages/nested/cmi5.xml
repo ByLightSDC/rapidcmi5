@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
     <courseStructure xmlns="https://w3id.org/xapi/profiles/cmi5/v1/CourseStructure.xsd">
-        <course id="https://example.com/courses/nested/ea6928c4-d984-4c11-9cb7-fc06f6101adb">
+        <course id="https://example.com/courses/nested/abb2f883-7502-447d-90b4-7785d7c6824d">
             <title>
                 <langstring lang="en-US">nested</langstring>
             </title>
@@ -8,7 +8,7 @@
                 <langstring lang="en-US">Invented course nested.</langstring>
             </description>
         </course>
-            <block id="https://example.com/courses/nested/ea6928c4-d984-4c11-9cb7-fc06f6101adb/nested">
+            <block id="https://example.com/courses/nested/abb2f883-7502-447d-90b4-7785d7c6824d/nested">
                 <title>
                     <langstring lang="en-US">nested</langstring>
                 </title>
@@ -17,7 +17,7 @@
                         
                     </langstring>
                 </description>
-                <au id="https://example.com/courses/nested/ea6928c4-d984-4c11-9cb7-fc06f6101adb/nested/nested" moveOn="CompletedOrPassed">
+                <au id="https://example.com/courses/nested/abb2f883-7502-447d-90b4-7785d7c6824d/nested/nested" moveOn="CompletedOrPassed">
                     <title>
                         <langstring lang="en-US">Nested</langstring>
                     </title>

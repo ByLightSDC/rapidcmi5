@@ -57,8 +57,8 @@ courseTheme:
   defaultAlignment: left
   defaultActivityAlignment: center
 gitBranch: main
-buildTime: 2026-12-21T21:31:26.615Z
-courseId: https://example.com/courses/quizzes/2d5a1c37-f11c-4f04-b5dc-cb33713a99ea
+buildTime: 2026-12-21T23:24:16.815Z
+courseId: https://example.com/courses/quizzes/b1d5fc83-baa6-4862-b08b-d4a4a68eea5e
 courseTitle: quizzes
 courseDescription: Invented course quizzes.
 rc5Version: 0.28.0

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
     <courseStructure xmlns="https://w3id.org/xapi/profiles/cmi5/v1/CourseStructure.xsd">
-        <course id="https://example.com/courses/odd-text/31c9df78-01b7-4fc0-b1f5-10324d56cd56">
+        <course id="https://example.com/courses/odd-text/f4c78e2a-87de-4ddd-9611-8e9dfbb855bd">
             <title>
                 <langstring lang="en-US">odd-text</langstring>
             </title>
@@ -8,7 +8,7 @@
                 <langstring lang="en-US">Invented course odd-text.</langstring>
             </description>
         </course>
-            <block id="https://example.com/courses/odd-text/31c9df78-01b7-4fc0-b1f5-10324d56cd56/odd_text">
+            <block id="https://example.com/courses/odd-text/f4c78e2a-87de-4ddd-9611-8e9dfbb855bd/odd_text">
                 <title>
                     <langstring lang="en-US">odd-text</langstring>
                 </title>
@@ -17,7 +17,7 @@
                         
                     </langstring>
                 </description>
-                <au id="https://example.com/courses/odd-text/31c9df78-01b7-4fc0-b1f5-10324d56cd56/odd_text/odd_text" moveOn="CompletedOrPassed">
+                <au id="https://example.com/courses/odd-text/f4c78e2a-87de-4ddd-9611-8e9dfbb855bd/odd_text/odd_text" moveOn="CompletedOrPassed">
                     <title>
                         <langstring lang="en-US">Odd text</langstring>
                     </title>

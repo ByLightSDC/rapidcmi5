@@ -1,5 +1,4 @@
-# Linked images with odd addresses
+# Table cells as the old releases write them
 
-[![A check pattern](./Assets/Images/pattern.png)](<https://example.com/a path/(b)?q=1&r=%22x%22>)
-
-<a href="https://example.com/a?q=1&amp;r=&quot;x&quot;" target="_blank"><img alt="A check pattern" src="./Assets/Images/pattern.png" /></a>
+<table class="rc5-table"><thead><tr><th>Step</th><th>Picture</th></tr></thead><tbody><tr><td>First line<br>
+second line</td><td><img src="./Assets/Images/pattern.png" alt="A check pattern"></td></tr></tbody></table>

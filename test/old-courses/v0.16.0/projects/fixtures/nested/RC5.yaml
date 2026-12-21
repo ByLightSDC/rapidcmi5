@@ -44,6 +44,10 @@ blocks:
             type: markdown
             filepath: nested/nested/slide-10.md
             content: ""
+          - slideTitle: Slide 11
+            type: markdown
+            filepath: nested/nested/slide-11.md
+            content: ""
         teamSSOEnabled: false
         lessonTheme:
           contentWidth: medium
@@ -53,8 +57,8 @@ blocks:
         ksats: []
     blockDescription: ""
 gitBranch: main
-buildTime: 2026-12-21T21:37:30.071Z
-courseId: https://example.com/courses/nested/8a5867bd-b23b-4545-a51e-aacf4030a452
+buildTime: 2026-12-21T22:59:15.972Z
+courseId: https://example.com/courses/nested/5d87ef8a-272d-4edc-aa45-71e1f25793b8
 courseTitle: nested
 courseDescription: Invented course nested.
 rc5Version: 0.16.0
