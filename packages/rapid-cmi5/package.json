@@ -29,6 +29,7 @@
   },
   "dependencies": {
     "@rapid-cmi5/cmi5-build-common": "0.28.0",
-    "@rapid-cmi5/ui": "0.28.0"
+    "@rapid-cmi5/ui": "0.28.0",
+    "memium": "^1.1.2"
   }
 }
