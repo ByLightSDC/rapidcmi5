@@ -9,9 +9,10 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
-import { hostname } from 'node:os';
+import { hostname, userInfo } from 'node:os';
 import { basename, extname, join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
+import { nameFinder, privateNames } from './names.mjs';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -76,7 +77,7 @@ async function filesIn(root) {
 }
 
 /** Names of the people who work on this repository and of this computer. */
-function privateNames() {
+async function namesHere() {
   const log = execFileSync(
     'git',
     ['log', '--all', '--format=%an%n%ae%n%cn%n%ce'],
@@ -85,14 +86,12 @@ function privateNames() {
       maxBuffer: 100_000_000,
     },
   );
-  const people = new Set(log.split('\n').map((name) => name.trim()));
-  // A login can also name a distribution, so we check home paths separately.
-  const names = [...people, hostname()];
-  return names
-    .map((name) => name.toLowerCase())
-    .filter(
-      (name) => name.length > 3 && !/^(github|noreply@github\.com)$/.test(name),
-    );
+  return privateNames({
+    people: new Set(log.split('\n')),
+    host: hostname(),
+    login: userInfo().username,
+    osRelease: await readFile('/etc/os-release', 'utf8').catch(() => ''),
+  });
 }
 
 /**
@@ -142,11 +141,10 @@ const set = await Promise.all(
   }),
 );
 
-const names = privateNames();
+const hasName = nameFinder(await namesHere());
 for (const { path, text, isText } of set) {
   const content = `${relative(folder, path)}\n${text}`;
-  const lower = content.toLowerCase();
-  if (names.some((name) => lower.includes(name))) report(path, 'real name');
+  if (hasName(content)) report(path, 'real name');
   if (/(\/home\/|\/Users\/|[A-Z]:\\Users\\)/.test(content)) {
     report(path, 'path of a home folder');
   }
@@ -166,7 +164,11 @@ for (const { path, text, isText } of set) {
   for (const [, domain] of content.matchAll(emailDomain)) {
     if (!isAllowed(domain.toLowerCase())) report(path, 'email address');
   }
-  if (/\b(?!0\.|127\.)(?:\d{1,3}\.){3}\d{1,3}\b/.test(content)) {
+  // Cloud hosts often carry their address in the name, as in ip-10-0-0-1.
+  if (
+    /\b(?!0\.|127\.)(?:\d{1,3}\.){3}\d{1,3}\b/.test(content) ||
+    /\bip-(?:\d{1,3}-){3}\d{1,3}\b/i.test(content)
+  ) {
     report(path, 'IP address');
   }
 }
