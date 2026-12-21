@@ -104,6 +104,23 @@ test('author edits a slide, sees it in Git, renames the course and reloads', asy
     await expect(saveButton(page)).toBeDisabled();
   });
 
+  await test.step('discard an edit with invalid YAML and see the saved text', async () => {
+    await page
+      .getByRole('button', { name: 'Edit Markdown', exact: true })
+      .click();
+    const source = page.locator('.cm-content').first();
+    await source.fill('---\ntitle: one: two\n---\n\nUnsaved text');
+    await expect(saveButton(page)).toBeEnabled();
+    await saveButton(page).click();
+    const warning = page.getByRole('dialog');
+    await expect(warning).toContainText('Invalid YAML Frontmatter');
+    await expect(source).toContainText('Unsaved text');
+    await warning.getByRole('button', { name: /^Discard all/ }).click();
+    await expect(warning).toBeHidden();
+    await expect(slideEditor(page)).toContainText(marker);
+    await expect(saveButton(page)).toBeDisabled();
+  });
+
   await test.step('see the saved slide in the Git view', async () => {
     await page.getByRole('button', { name: 'select-git' }).click();
     const gitView = page.getByTestId('git-editor');

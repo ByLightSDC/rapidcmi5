@@ -160,6 +160,8 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
 
     // We need to save the current file we are on
 
+    // A reorder can store the editor text, so that text must be valid first.
+    if (!saveSlide()) return;
     const currentSlideMarkdown = getMarkdownData();
 
     dispatch(
@@ -189,7 +191,7 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
     slideIndex?: number,
   ) => {
     //before changing lesson, we should save the current slide data
-    saveSlide();
+    if (!saveSlide()) return;
 
     debugLog('changeLesson blockName= ', blockName);
     debugLog('auName= ', auName);
