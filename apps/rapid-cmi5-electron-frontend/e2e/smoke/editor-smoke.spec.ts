@@ -356,10 +356,6 @@ test('launching the player saves the slide first and stops on invalid YAML', asy
 test('text typed in a deleted slide does not reach the next slide', async ({
   page,
 }) => {
-  test.fail(
-    true,
-    'Text typed in the open slide stays in the editor after that slide is deleted when the next slide has the same place and stored text, and saving writes it into that slide.',
-  );
   await createCourse(page);
   await replaceSlideMarkdown(page, `${marker}\n`);
   await page.getByRole('button', { name: 'Add Slide', exact: true }).click();
@@ -375,6 +371,13 @@ test('text typed in a deleted slide does not reach the next slide', async ({
   await expect(slideEditor(page)).toContainText('Deleted text');
   await page.getByRole('button', { name: 'Delete Slide', exact: true }).click();
   await expect(page.getByText('1 / 1')).toBeVisible();
+
+  // The known defect shows from here on. The marker sits after the setup so
+  // that a failure in the setup still fails the run.
+  test.fail(
+    true,
+    'Text typed in the open slide stays in the editor after that slide is deleted when the next slide has the same place and stored text, and saving writes it into that slide.',
+  );
   await expect(slideEditor(page)).toHaveText(marker);
 
   // The dialog still has the commit turned off from the save above.
