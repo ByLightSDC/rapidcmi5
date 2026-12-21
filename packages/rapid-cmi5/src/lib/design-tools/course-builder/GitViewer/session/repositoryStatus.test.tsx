@@ -826,9 +826,14 @@ describe('uploading media into a lesson', () => {
   );
 
   it('writes the index once for a deleted folder of new files', async () => {
-    for (const name of ['a.png', 'b.png', 'c.png']) {
-      await run(() => assets.uploadAsset('image', name, media));
-    }
+    await run(() =>
+      Promise.all(
+        ['a.png', 'b.png', 'c.png'].map((name) =>
+          assets.uploadAsset('image', name, media),
+        ),
+      ),
+    );
+    expect(git.modifiedFiles).toHaveLength(3);
     const write = jest.spyOn(fs.fs.promises, 'writeFile');
     await run(() => git.handleDeleteFile('course/intro/Assets', true));
 
