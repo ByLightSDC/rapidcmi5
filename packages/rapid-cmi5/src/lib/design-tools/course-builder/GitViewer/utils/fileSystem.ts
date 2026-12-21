@@ -20,6 +20,7 @@ import { fsType, RepoAccessObject } from '../../../../redux/repoManagerReducer';
 import { set, get, keys, getMany, del } from 'idb-keyval';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import { DirEntry, electronFs } from './ElectronFsApi';
+import { AuthorError } from './authorError';
 import { IFs } from 'memfs';
 import saveAs from 'file-saver';
 import {
@@ -1447,6 +1448,12 @@ export class GitFS {
     const absDestDirPath = path.join(repoPath, destDirPath);
 
     const stat = await this.fs.promises.stat(absSrcPath);
+    if (stat.isFile() || includeTopLevelFolder) {
+      await this.assertFreeTarget(
+        absSrcPath,
+        path.join(absDestDirPath, basename(absSrcPath)),
+      );
+    }
 
     if (stat.isFile()) {
       await this.copyFile(absSrcPath, absDestDirPath);
@@ -1753,6 +1760,39 @@ export class GitFS {
     return [path.substring(0, lastIndex), path.substring(lastIndex + 1)];
   };
 
+  /**
+   * Refuses a target that is taken, so that a rename or a paste never merges
+   * into or replaces what is there. A case-insensitive disk also finds the
+   * source under a name that differs only in case, and that name is free.
+   */
+  private async assertFreeTarget(source: string, target: string) {
+    if (!(await statIfExists(this.fs, target))) return;
+
+    const name = basename(target);
+    const isCaseOnly =
+      source !== target && source.toLowerCase() === target.toLowerCase();
+    if (isCaseOnly) {
+      const names = await this.fs.promises.readdir(dirname(target));
+      if (!names.some((entry) => entry.toString() === name)) return;
+    }
+    throw new AuthorError(
+      `A file or folder named "${name}" already exists there. Nothing was changed.`,
+    );
+  }
+
+  /** Moves a file or folder by copying it and then removing the source. */
+  private async moveByCopy(source: string, target: string) {
+    if ((await this.fs.promises.stat(source)).isFile()) {
+      const content = await this.fs.promises.readFile(source);
+      await this.fs.promises.writeFile(target, content);
+      await this.fs.promises.rm(source);
+    } else {
+      await this.copyRecursive(source, target);
+      await this.clearDirectory(source);
+      await this.fs.promises.rmdir(source);
+    }
+  }
+
   renameFileOrFolder = async (
     r: RepoAccessObject,
     oldPath: string,
@@ -1767,24 +1807,31 @@ export class GitFS {
       const fullNewPath = join('/', parentDir, newName);
 
       // Ensure the old file/folder exists
-      const resp = await this.fs.promises.stat(fullOldPath);
+      await this.fs.promises.stat(fullOldPath);
+      await this.assertFreeTarget(fullOldPath, fullNewPath);
 
-      // Needed for windows who does not care about caps
-      const isCaseOnlyRename =
-        fullOldPath.toLowerCase() === fullNewPath.toLowerCase() &&
-        fullOldPath !== fullNewPath;
+      if (fullOldPath.toLowerCase() !== fullNewPath.toLowerCase()) {
+        await this.moveByCopy(fullOldPath, fullNewPath);
+        return;
+      }
 
-      // Perform the rename (move)
-      if (resp.isFile()) {
-        const content = await this.fs.promises.readFile(fullOldPath);
-        await this.fs.promises.writeFile(fullNewPath, content);
-        if (!isCaseOnlyRename) await this.fs.promises.rm(fullOldPath);
-      } else {
-        await this.copyRecursive(fullOldPath, fullNewPath);
-        if (!isCaseOnlyRename) {
-          await this.clearDirectory(fullOldPath);
-          await this.fs.promises.rmdir(fullOldPath);
-        }
+      // A case-insensitive disk sees both names as one entry, so the entry
+      // goes through a free temporary name, which works on every disk.
+      let temporaryPath = join(parentDir, `.${basename(fullOldPath)}.renaming`);
+      for (let copy = 1; await statIfExists(this.fs, temporaryPath); copy++) {
+        temporaryPath = join(
+          parentDir,
+          `.${basename(fullOldPath)}.renaming-${copy}`,
+        );
+      }
+      await this.moveByCopy(fullOldPath, temporaryPath);
+      try {
+        await this.moveByCopy(temporaryPath, fullNewPath);
+      } catch (error) {
+        debugLogError(`Could not finish the rename to ${newName}: ${error}`);
+        throw new AuthorError(
+          `Renaming to "${newName}" stopped halfway. Check "${newName}" and "${basename(temporaryPath)}" for the files.`,
+        );
       }
     } catch (error) {
       console.error('Error renaming file or folder:', error);

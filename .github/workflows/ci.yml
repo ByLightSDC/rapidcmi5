@@ -8,6 +8,10 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch: # Allow manual triggering
 
+# Every job only reads the repository.
+permissions:
+  contents: read
+
 jobs:
   lint:
     name: Lint
@@ -207,3 +211,55 @@ jobs:
       - name: Build (all)
         if: github.event_name != 'pull_request'
         run: npx nx run-many --target=build --all --parallel=3
+
+  e2e-smoke:
+    name: Editor smoke test
+    if: github.event_name == 'pull_request' && startsWith(github.base_ref, 'release/')
+    # The installed Playwright version has no Chromium build for Ubuntu 26.04, which
+    # is what ubuntu-latest now means.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Set up Python 3.11 for node-gyp
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      # The installed packages are kept between runs, so they are only installed
+      # again when the lock file changes. The key names the Ubuntu version, because
+      # native modules compiled by the other jobs on a newer image may not load here.
+      - name: Restore installed packages
+        id: node-modules
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: node-modules-ubuntu-24.04-node22-${{ hashFiles('package-lock.json') }}
+
+      - name: Install dependencies
+        if: steps.node-modules.outputs.cache-hit != 'true'
+        run: npm ci
+
+      # The suite runs headless in Chromium only, so only its headless shell is installed.
+      - name: Install Chromium
+        run: npx playwright install --with-deps --only-shell chromium
+
+      - name: Run the editor smoke suite
+        run: npm run test:e2e:smoke
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: editor-smoke-report
+          path: |
+            dist/.playwright/smoke/report
+            dist/.playwright/smoke/results
+          retention-days: 7
