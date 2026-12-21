@@ -23,6 +23,8 @@ async function retryCommit(page: Page) {
 
   // Git can retry a write internally after checking its parent directory.
   // Keep refusing the large compressed slide until the author sees the failure.
+  // The rejected database write stands in for a full store but raises
+  // ConstraintError instead of QuotaExceededError.
   const restore = await page.evaluateHandle(() => {
     const store = IDBObjectStore.prototype;
     const put = store.put;

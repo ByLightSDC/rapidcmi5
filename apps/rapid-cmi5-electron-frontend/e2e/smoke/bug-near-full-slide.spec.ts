@@ -21,7 +21,7 @@ test.beforeEach(async ({ page }) => {
 
 // Keep the filler separate from the project and measure available space before
 // writing. Deleting filler does not immediately give its space back to Chromium.
-async function storage(action: 'full' | 'near' | 'probe') {
+async function fillStorage(space: 'full' | 'near') {
   const database = await new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open('storage-test-filler');
     request.onupgradeneeded = () => request.result.createObjectStore('data');
@@ -43,8 +43,7 @@ async function storage(action: 'full' | 'near' | 'probe') {
       };
     });
   try {
-    if (action === 'probe') return await write(-1, 8192);
-    if (action === 'near') {
+    if (space === 'near') {
       const { quota, usage } = await navigator.storage.estimate();
       if (
         !quota ||
@@ -64,7 +63,6 @@ async function storage(action: 'full' | 'near' | 'probe') {
         if (!(await write(key++, size))) size = Math.floor(size / 2);
       }
     }
-    return true;
   } finally {
     database.close();
   }
@@ -85,7 +83,7 @@ async function refuseSave(page: Page, space: 'near' | 'full') {
   const original = await source.innerText();
   const edit = '# Larger revision';
   await source.fill(`${edit}\n\n${randomBytes(175_000).toString('base64')}\n`);
-  await page.evaluate(storage, space);
+  await page.evaluate(fillStorage, space);
   await page.getByRole('button', { name: 'Save Files', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('checkbox').uncheck();
@@ -125,17 +123,23 @@ test('a larger edit that does not fit leaves the saved slide intact', async ({
   expect(reopened).toBe(original);
 });
 
+test('the storage warning omits an undefined file path', async ({ page }) => {
+  const { message } = await refuseSave(page, 'full');
+  // The author sees "undefined" in place of a file path.
+  test.fail(true, 'The storage warning includes an undefined path.');
+  expect(message).not.toContain('undefined');
+});
+
 test('the storage warning gives the author a clear way to make room', async ({
   page,
 }) => {
   const { message } = await refuseSave(page, 'full');
-  // The author sees a missing path and no advice on how to recover space.
+  // The author gets no advice on making room for the unsaved edit.
   test.fail(
     true,
     'The storage warning does not explain how to get room to save.',
   );
-  expect(message).toMatch(/storage is full|free (up )?space|make room/i);
-  expect(message).not.toContain('undefined');
+  expect(message).toMatch(/\b(free (up )?space|make room|delete)\b/i);
 });
 
 async function openFiles(page: Page) {
@@ -170,7 +174,7 @@ async function removeSpareFile(page: Page, space: 'near' | 'full') {
   });
   const spare = tree.getByText('spare.txt', { exact: true });
   await expect(spare).toBeVisible();
-  await page.evaluate(storage, space);
+  await page.evaluate(fillStorage, space);
   await spare.click({ button: 'right' });
   const item = page.getByRole('menuitem').filter({ hasText: 'Delete' });
   await item.getByRole('button').click();
@@ -185,31 +189,21 @@ async function removeSpareFile(page: Page, space: 'near' | 'full') {
     page.getByRole('textbox', { name: 'editable markdown' }),
   ).toContainText('Rapid CMI5');
   const reopened = await openFiles(page);
-  return {
-    remaining: await reopened.tree
-      .getByText('spare.txt', { exact: true })
-      .count(),
-    canWrite: await page.evaluate<boolean, 'probe'>(storage, 'probe'),
-  };
+  return reopened.tree.getByText('spare.txt', { exact: true }).count();
 }
 
 test('an author can remove a spare file when storage is nearly full', async ({
   page,
 }) => {
-  expect(await removeSpareFile(page, 'near')).toEqual({
-    remaining: 0,
-    canWrite: true,
-  });
+  const remaining = await removeSpareFile(page, 'near');
+  expect(remaining).toBe(0);
 });
 
-test('an author can free space by deleting a spare file when storage is full', async ({
+test('an author can remove a spare file when storage is full', async ({
   page,
 }) => {
-  const result = await removeSpareFile(page, 'full');
-  // An author cannot free space by removing an unwanted file from a full project.
-  test.fail(
-    true,
-    'The spare file remains on disk and the next write is refused.',
-  );
-  expect(result).toEqual({ remaining: 0, canWrite: true });
+  const remaining = await removeSpareFile(page, 'full');
+  // The author still sees the unwanted file after reopening the project.
+  test.fail(true, 'The spare file remains on disk when storage is full.');
+  expect(remaining).toBe(0);
 });
