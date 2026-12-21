@@ -13,10 +13,6 @@
         "scheme": "bearer",
         "bearerFormat": "JWT"
       },
-      "openId": {
-        "type": "openIdConnect",
-        "openIdConnectUrl": "https://keycloak.global.cloudcents.bylight.com:443/auth/realms/cloudcents/.well-known/openid-configuration"
-      },
       "basic": {
         "type": "http",
         "scheme": "basic"
@@ -2362,9 +2358,6 @@
   "security": [
     {
       "bearer": []
-    },
-    {
-      "openId": []
     },
     {
       "basic": []
