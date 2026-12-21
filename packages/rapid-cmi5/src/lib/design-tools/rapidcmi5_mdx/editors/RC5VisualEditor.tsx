@@ -156,6 +156,10 @@ function RC5VisualEditor() {
   //WARNING NOT SURE WHY THIS WORKS-------------------------------------------------------
 
   const debouncer = useRef<NodeJS.Timeout>();
+  const hasCrashedRef = useRef(false);
+  const storedTextRef = useRef(content);
+  // The text of the last edit since the open slide was loaded or stored.
+  const editedTextRef = useRef<string | null>(null);
   const lastFrontmatterRef = useRef<string | null>(null);
 
   // Store animations per slide (keyed by slide index)
@@ -220,6 +224,7 @@ function RC5VisualEditor() {
           if (currentMarkdown !== updatedMarkdown) {
             debugLog('📝 Updating editor frontmatter with new animations');
             ref.current.setMarkdown(updatedMarkdown);
+            editedTextRef.current = updatedMarkdown;
           }
         } catch (error) {
           console.error('❌ Error updating editor frontmatter:', error);
@@ -479,6 +484,7 @@ function RC5VisualEditor() {
   ]);
 
   const onChange = (e: string) => {
+    editedTextRef.current = e;
     // Source edits must replace cached animations before the next save.
     try {
       const frontmatterMatch = e.match(/^---\s*\n([\s\S]*?)\n---/);
@@ -539,8 +545,19 @@ function RC5VisualEditor() {
   }, [themeClass, currentCourseTheme]);
 
   useEffect(() => {
-    if (ref.current) {
+    storedTextRef.current = content;
+    editedTextRef.current = null;
+  }, [content, currentAuPathSel, currentSlideIndex]);
+
+  useEffect(() => {
+    // A crashed editor stays registered, so that it is not taken for no editor.
+    if (ref.current || hasCrashedRef.current) {
       addEditor({
+        takeLostEdit: () => {
+          const editedText = editedTextRef.current;
+          editedTextRef.current = null;
+          return editedText !== null && editedText !== storedTextRef.current;
+        },
         // A render error unmounts the editor without a new effect here, so the
         // editor is read on each use. Its missing text must not be saved.
         get current() {
@@ -737,7 +754,11 @@ function RC5VisualEditor() {
       >
         {currentCourseTheme && <style>{lessonStyleCss}</style>}
 
-        <ErrorBoundary>
+        <ErrorBoundary
+          onCrash={() => {
+            hasCrashedRef.current = true;
+          }}
+        >
           <CoursePresentationProvider
             themeMode={themeMode}
             courseTheme={currentCourseTheme}

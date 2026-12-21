@@ -235,6 +235,11 @@ test('a crash of the slide editor does not empty the slide', async ({
 
   await page.getByRole('button', { name: 'select-files' }).click();
   const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('your last edit to this slide was not');
+  await dialog.getByRole('button', { name: 'Ok', exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole('button', { name: 'select-files' }).click();
   await dialog.getByRole('checkbox').uncheck();
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dialog).toBeHidden();

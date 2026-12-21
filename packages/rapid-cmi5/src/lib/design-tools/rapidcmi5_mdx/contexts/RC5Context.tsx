@@ -65,12 +65,18 @@ interface tProviderProps {
   children?: React.ReactNode;
 }
 
+/** The slide editor. Its methods are null while it has crashed. */
+export interface SlideEditorRef extends RefObject<MDXEditorMethods> {
+  /** Tells once that the last edit was not stored before the editor crashed. */
+  takeLostEdit?: () => boolean;
+}
+
 interface IRC5Context {
   isEnabled?: boolean;
   /** Changes when the slide editor has to be created again. */
   editorRevision: number;
   lessonSlides: SlideType[];
-  addEditor: (ref: RefObject<MDXEditorMethods>) => void;
+  addEditor: (ref: SlideEditorRef) => void;
   removeEditor: () => void;
   changeCourseName: (newName: string) => Promise<void>;
   changeLessonMoveOn: (
@@ -99,7 +105,7 @@ export const RC5Context = createContext<IRC5Context>({
   isEnabled: true,
   editorRevision: 0,
   lessonSlides: [],
-  addEditor: (editorRef: RefObject<MDXEditorMethods>) => {
+  addEditor: (editorRef: SlideEditorRef) => {
     // The default context does nothing until a provider supplies this.
   },
   removeEditor: () => {
@@ -149,7 +155,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   const currentAuIndex = useSelector(currentAu);
   const currentBlockIndex = useSelector(currentBlock);
 
-  const editorRef = useRef<RefObject<MDXEditorMethods> | null>(null);
+  const editorRef = useRef<SlideEditorRef | null>(null);
   const [editorRevision, setEditorRevision] = useState(0);
 
   const lessonSlides = useMemo(() => {
@@ -211,7 +217,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     dispatch,
   ]);
 
-  const onAddEditor = useCallback((ref: RefObject<MDXEditorMethods>) => {
+  const onAddEditor = useCallback((ref: SlideEditorRef) => {
     editorRef.current = ref;
   }, []);
 
@@ -447,11 +453,27 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   /**
    * Stores the text of the open slide in redux before the author leaves it.
    * @returns Whether the slide can be left, which is false while its text
-   * cannot be stored.
+   * cannot be stored. An edit lost in a crash stops the author only once,
+   * because there is nothing left to correct.
    */
   const onSaveSlide = () => {
     const slideContent = getMarkdownData();
-    if (slideContent == null) return true;
+    if (slideContent == null) {
+      if (!editorRef.current?.takeLostEdit?.()) return true;
+      dispatch(
+        setModal({
+          type: warningModalId,
+          id: null,
+          name: null,
+          meta: {
+            title: 'Last Edit Not Saved',
+            message:
+              'The slide editor crashed, so your last edit to this slide was not saved. The slide keeps its text from before that edit. To go on, repeat the action.',
+          },
+        }),
+      );
+      return false;
+    }
 
     const validationResult = validateYamlFrontmatter(slideContent);
     if (!validationResult.isValid) {
