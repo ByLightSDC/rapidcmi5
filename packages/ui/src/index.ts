@@ -108,8 +108,21 @@ export * from './lib/utility/buttons';
 export * from './lib/utility/useToaster';
 export * from './lib/utility/logger';
 export * from './lib/styles/typography';
-export * from './lib/styles/muiTheme';
-export * from './lib/styles/muiThemeDark';
+// The raw theme options stay internal to the package, so only the built themes are public.
+export {
+  primaryDateStyle,
+  primaryTimeStyle,
+  timeStyleWithSeconds,
+  fieldMarginTop,
+  lightTheme,
+} from './lib/styles/muiTheme';
+export {
+  primaryDateStyleDark,
+  primaryTimeStyleDark,
+  timeStyleWithSecondsDark,
+  dividerColorDark,
+  darkTheme,
+} from './lib/styles/muiThemeDark';
 export * from './lib/styles/lessonThemeStyles';
 export * from './lib/styles/directiveStyles';
 export * from './lib/styles/theme';
