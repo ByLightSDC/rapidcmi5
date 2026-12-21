@@ -36,6 +36,14 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
           git.remove({ fs, dir, filepath }),
         gitAdd: (dir: string, filepath: string) =>
           git.add({ fs, dir, filepath }),
+        gitCommit: async (
+          dir: string,
+          message: string,
+          name: string,
+          email: string,
+        ) => {
+          await git.commit({ fs, dir, message, author: { name, email } });
+        },
       } as fsApi;
     }
     fs.mkdirSync(dir + '/lesson', { recursive: true });
@@ -63,6 +71,38 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
     const changes = await operations.gitRepoStatus(repo, [filepath]);
     await operations.gitAddAllModified(repo, changes);
     expect(await git.listFiles(project)).toEqual(['keep.md']);
+  });
+
+  it('keeps a renamed file in the next commit when it could not be read', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const project = { fs, dir, gitdir };
+    const author = { name: 'Author', email: 'author@example.com' };
+    fs.writeFileSync(`${dir}/lesson/photo.png`, 'image');
+    fs.writeFileSync(`${dir}/${filepath}`, 'slide');
+    await git.add({ ...project, filepath: ['lesson/photo.png', filepath] });
+    await git.commit({ ...project, author, message: 'Add lesson' });
+
+    fs.renameSync(`${dir}/lesson`, `${dir}/renamed`);
+    const { readFile } = fs.promises;
+    const read = jest
+      .spyOn(fs.promises, 'readFile')
+      .mockImplementation(async (...args: Parameters<typeof readFile>) => {
+        if (args[0] === `${dir}/renamed/photo.png`) {
+          throw new Error('Disk busy');
+        }
+        return Reflect.apply(readFile, fs.promises, args);
+      });
+    const changes = await operations.gitRepoStatus(repo);
+    await expect(operations.gitAddAllModified(repo, changes)).rejects.toThrow(
+      'Could not stage files',
+    );
+    read.mockRestore();
+
+    await operations.gitCommit(repo, 'Next', author.email, author.name);
+    const committed = await git.listFiles({ ...project, ref: 'HEAD' });
+    expect(committed.filter((name) => name.endsWith('photo.png'))).toEqual([
+      'lesson/photo.png',
+    ]);
   });
 
   it('rejects an unreadable status instead of reporting a clean tree', async () => {

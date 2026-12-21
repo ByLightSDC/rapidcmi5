@@ -73,31 +73,58 @@ export function useGitRepoStatus(
     setGitRepoCommits([]);
   };
 
-  const resolveFile = async (
-    r: RepoAccessObject,
-    filepath: string | string[],
-    resolvedStatus?: ModifiedFile[],
-  ) => {
-    const paths = Array.isArray(filepath) ? filepath : [filepath];
-    const status =
-      resolvedStatus ??
-      (Array.isArray(filepath)
-        ? await gitOperator.gitRepoStatus(r, paths)
-        : [await gitOperator.gitResolveFile(r, filepath)]);
-    const affected = new Set(paths);
-    const changed = status.filter(
-      (file) => file.status !== 'unknown' && file.status !== 'unmodified',
-    );
-    setModifiedFiles((previous) => [
-      ...previous.filter((file) => !affected.has(file.name)),
-      ...changed,
-    ]);
-    // The modifiedFiles effect refreshes stash actions. Staging only changes
-    // the index; it doesn't require reloading history or scanning the worktree.
-  };
+  const readFileStatus = useCallback(
+    async (r: RepoAccessObject, filepath: string) => {
+      const file = await gitOperator.gitResolveFile(r, filepath);
+      if (file.status !== 'added_then_deleted') return file;
+      // A new file that was staged and then deleted would still be committed.
+      // It leaves the index here, like it does when the whole project is read.
+      await gitOperator.gitUnStageFile(r, filepath);
+      return gitOperator.gitResolveFile(r, filepath);
+    },
+    [gitOperator],
+  );
+
+  const resolveFile = useCallback(
+    async (
+      r: RepoAccessObject,
+      filepath: string | string[],
+      resolvedStatus?: ModifiedFile[],
+    ) => {
+      const paths = Array.isArray(filepath) ? filepath : [filepath];
+      const status =
+        resolvedStatus ??
+        (Array.isArray(filepath)
+          ? await gitOperator.gitRepoStatus(r, paths)
+          : [await readFileStatus(r, filepath)]);
+      const open = openRepoRef.current;
+      // Another project can be opened while a large file is staged.
+      if (!open || getRepoPath(open) !== getRepoPath(r)) return;
+
+      const affected = new Set(paths);
+      const changed = status.filter(
+        (file) => file.status !== 'unknown' && file.status !== 'unmodified',
+      );
+      setModifiedFiles((previous) => [
+        ...previous.filter((file) => !affected.has(file.name)),
+        ...changed,
+      ]);
+      // The modifiedFiles effect refreshes stash actions. Staging only changes
+      // the index; it doesn't require reloading history or scanning the worktree.
+    },
+    [gitOperator, readFileStatus],
+  );
 
   const resolveDir = async (r: RepoAccessObject, dirpath: string) => {
-    const changedFiles = await gitOperator.gitRepoStatus(r, [dirpath]);
+    const status = await gitOperator.gitRepoStatus(r, [dirpath]);
+    const isDeletedNewFile = (file: ModifiedFile) =>
+      file.status === 'added_then_deleted';
+    // A deleted new file leaves the index, like in readFileStatus.
+    await gitOperator.gitRemoveFromIndex(
+      r,
+      status.filter(isDeletedNewFile).map(({ name }) => name),
+    );
+    const changedFiles = status.filter((file) => !isDeletedNewFile(file));
     const open = openRepoRef.current;
     // Another project can be opened while the status is read.
     if (!open || getRepoPath(open) !== getRepoPath(r)) return;
