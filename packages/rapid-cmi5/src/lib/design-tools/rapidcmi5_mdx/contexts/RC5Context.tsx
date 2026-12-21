@@ -455,6 +455,10 @@ export const RC5ContextProvider = (props: tProviderProps) => {
 
     const validationResult = validateYamlFrontmatter(slideContent);
     if (!validationResult.isValid) {
+      // A slide that was already invalid in its file has no edit to lose, so
+      // the author can leave it without repairing it.
+      if (slideContent === lessonSlides[currentSlideIndex]?.content)
+        return true;
       warnInvalidFrontmatter(validationResult, true);
       return false;
     }

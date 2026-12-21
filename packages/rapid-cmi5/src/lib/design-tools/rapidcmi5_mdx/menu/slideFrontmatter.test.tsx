@@ -450,6 +450,36 @@ describe('a slide with invalid frontmatter', () => {
   });
 });
 
+describe('a slide whose file already has invalid frontmatter', () => {
+  const stored = '---\ntitle: one: two\n---\ntext in the file';
+
+  beforeEach(async () => {
+    await fs.fs.promises.writeFile(
+      `/inBrowser/training/${slides()[0].filepath}`,
+      stored,
+    );
+    await run(() => lessons.discardLessonChanges());
+    expect(markdown).toBe(stored);
+  });
+
+  it('can be left without a warning when it was not edited', async () => {
+    await click('Next Slide');
+
+    expect(markdown).toBe('text of slide 2');
+    expect(slides()[0].content).toBe(stored);
+    expect(editor()).toMatchObject({ dirtyDisplay: 0, courseOperations: {} });
+    expect(modal().type).toBe('');
+  });
+
+  it('keeps an edit that leaves it invalid', async () => {
+    type(`${stored} and more`);
+    await click('Next Slide');
+
+    expect(markdown).toBe(`${stored} and more`);
+    expectWarning();
+  });
+});
+
 describe('a slide with valid text that is not stored yet', () => {
   it.each([
     ['the button', () => click('create new course')],
