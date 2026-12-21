@@ -3,6 +3,8 @@ import { fsType } from '../redux/repoManagerReducer';
 
 // The package's test setup replaces the storage libraries with stand-ins, so
 // this spec loads the real ones through Node, outside Jest's module registry.
+// Their errors come from Node's realm, so `instanceof Error` is false for them
+// here although it is true in a browser.
 jest.mock('@zenfs/core', () =>
   process.getBuiltinModule('node:module').createRequire(__filename)(
     '@zenfs/core',
