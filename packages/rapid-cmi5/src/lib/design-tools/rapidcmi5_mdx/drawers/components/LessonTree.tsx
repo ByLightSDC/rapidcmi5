@@ -77,8 +77,13 @@ function LessonTree({
     handleReorderLesson,
   } = useCourseData();
 
-  const { changeLessonMoveOn, changeLessonName, changeSlideName, saveSlide } =
-    useContext(RC5Context);
+  const {
+    changeLessonMoveOn,
+    changeLessonName,
+    changeSlideName,
+    getMarkdownData,
+    saveSlide,
+  } = useContext(RC5Context);
 
   const repoAccessObject = useSelector(currentRepoAccessObjectSel);
   const isAppHeaderShowing = useSelector(appHeaderVisible);
@@ -219,8 +224,8 @@ function LessonTree({
               .length || 0) > 1
           ) {
             if (element.slide !== undefined && element.lesson !== undefined) {
-              // The text of the deleted slide is not needed, so only another
-              // slide has to be stored first.
+              // Deleting the open slide needs no valid text, so only another
+              // slide has the open one stored first.
               const isOpenSlide =
                 element.lesson === currentAuIndex &&
                 element.slide === currentSlideIndex;
@@ -229,6 +234,9 @@ function LessonTree({
                 deleteSlide({
                   slideIndex: element.slide,
                   lessonIndex: element.lesson,
+                  currentSlideMarkdown: isOpenSlide
+                    ? getMarkdownData()
+                    : undefined,
                 }),
               );
             }

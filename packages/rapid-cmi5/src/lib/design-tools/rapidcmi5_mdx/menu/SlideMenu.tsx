@@ -43,7 +43,7 @@ export const SlideMenu = () => {
 
   const currentAuDir = useSelector(currentAuPath);
   const { currentRepo, handleGetUniqueFilePath } = useContext(GitContext);
-  const { saveSlide, lessonSlides } = useContext(RC5Context);
+  const { getMarkdownData, saveSlide, lessonSlides } = useContext(RC5Context);
   const repoAccessObject = useSelector(currentRepoAccessObjectSel);
   const displayToaster = useToaster();
 
@@ -92,13 +92,15 @@ export const SlideMenu = () => {
 
   const onDeleteSlide = (slideIndex?: number) => {
     const slideToDelete = slideIndex ?? currentSlideIndex;
-    // The text of the deleted slide is not needed, so only another slide
-    // has to be stored first.
-    if (slideToDelete !== currentSlideIndex && !saveSlide()) return;
+    // Deleting the open slide needs no valid text, so only another slide has
+    // the open one stored first.
+    const isOpenSlide = slideToDelete === currentSlideIndex;
+    if (!isOpenSlide && !saveSlide()) return;
     dispatch(
       deleteSlide({
         lessonIndex: currentAuIndex,
         slideIndex: slideToDelete,
+        currentSlideMarkdown: isOpenSlide ? getMarkdownData() : undefined,
       }),
     );
   };

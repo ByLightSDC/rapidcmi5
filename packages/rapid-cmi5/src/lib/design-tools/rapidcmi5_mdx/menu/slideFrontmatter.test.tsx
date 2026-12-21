@@ -20,6 +20,8 @@ import courseBuilder, {
   navigateSlide,
   updateCourseData,
   updateDirtyDisplay,
+  updateScenario,
+  updateTeamScenario,
 } from '../../../redux/courseBuilderReducer';
 import repoManager, {
   fsType,
@@ -461,4 +463,55 @@ describe('a slide with valid text that is not stored yet', () => {
       meta: { notify: MessageType.createCourse },
     });
   });
+});
+
+describe('deleting the open slide with a scenario that is not stored yet', () => {
+  const scenario = { uuid: 'scenario-1', name: 'Scenario 1' };
+
+  // Each row names the menu, the text of the slide and the action itself.
+  const menus: [string, () => Promise<void>][] = [
+    ['toolbar', () => click('Delete Slide')],
+    ['lesson tree', () => clickTree('Delete Slide')],
+  ];
+  const texts = [
+    ['valid', ''],
+    ['invalid', '---\ntitle: [\n---\n'],
+  ];
+  const rows = menus.flatMap(([menu, remove]) =>
+    texts.map(([kind, frontmatter]) => ({ menu, kind, frontmatter, remove })),
+  );
+
+  it.each(rows)(
+    'clears the scenario of the lesson from the $menu with $kind text',
+    async ({ frontmatter, remove }) => {
+      act(() => {
+        store.dispatch(updateScenario({ scenario }));
+      });
+      type(`${frontmatter}:::scenario\n:::`);
+      await remove();
+
+      expect(slides()).toHaveLength(1);
+      expect(editor().scenario).toBeUndefined();
+      expect(editor().courseData.blocks[0].aus[0]).toMatchObject({
+        rangeosScenarioName: undefined,
+        rangeosScenarioUUID: undefined,
+      });
+      expect(modal().type).toBe('');
+    },
+  );
+
+  it.each(rows)(
+    'clears the team scenario from the $menu with $kind text',
+    async ({ frontmatter, remove }) => {
+      act(() => {
+        store.dispatch(updateTeamScenario({ scenario }));
+      });
+      type(`${frontmatter}:::consoles\n:::`);
+      await remove();
+
+      expect(slides()).toHaveLength(1);
+      expect(editor().teamScenario).toBeUndefined();
+      expect(modal().type).toBe('');
+    },
+  );
 });
