@@ -29,16 +29,20 @@ tools away from them.
   - `form`: with the toolbar, the block library and the forms
   - `saved`: typed as Markdown, shown as rich text, changed and saved, so the old
     editor wrote the text
-  - `source`: typed as Markdown and saved from there, so the file holds the
-    typed bytes, which the generator checks
+  - `source`: typed as Markdown and saved from there. The file holds the typed
+    bytes exactly, which the generator checks, except where a release rewrites
+    a part of the slide on save. Every release writes the keys of an animation
+    in its own order, so the slide with an animation in a container gives the
+    bytes the releases store, and those are checked instead.
   - `initial`: the slide the editor made, never changed or saved
 
-  A slide whose line endings were changed after the save also has
-  `lineEndings`. Each set lists its courses with notes on what that release
-  could not do, and `package` says how the package was made: `none, never
-exported`, or, for `windows-lines`, whether the export after the last save
-  changed the project. A package marked `pre-conversion` was built from the
-  files as they were before that change.
+  A slide that the current editor is expected not to open has `expected`,
+  which says why. A slide whose line endings were changed after the save also
+  has `lineEndings`. Each set lists its courses with notes on what that release
+  could not do. `package` says how the package was made: never exported, or,
+  for `windows-lines`, whether the export after the last save changed the
+  project. A package marked `pre-conversion` was built from the files as they
+  were before that change.
 
 ## What the forms drove
 
@@ -50,6 +54,12 @@ show that the old forms wrote every option. Some cases that the old editors
 lose when they save are kept as `source` slides in `nested`: table cells with a
 line break or an image, linked images with addresses that need escaping and an
 animation inside a container.
+
+Every slide must parse as MDX in the current editor, except the one in
+`nested` that holds a table as the old releases write it. Their table writer
+puts out a line break or an image in a cell as `<br>` or `<img>` without a
+closing slash, which the current editor cannot parse, so real old courses can
+hold such tables. That slide is marked as an expected import failure.
 
 The `broken` courses test that a fault does not break the rest. They say nothing
 about compatibility.
