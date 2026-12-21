@@ -181,6 +181,94 @@ test('author adds a slide, edits and saves it, and finds it after a reload', asy
   await expect(slideEditor(page)).toContainText(marker);
 });
 
+test('a slide whose frontmatter cannot be read is kept and can be repaired', async ({
+  page,
+}) => {
+  const warning = page.getByText(
+    'The frontmatter of this slide cannot be read',
+  );
+  await replaceSlideMarkdown(page, `---\n# only a note\n---\n\n${marker}\n`);
+  await expect(warning).toBeVisible();
+  await saveWithoutCommit(page, /slide-1\.md, Operation: Edit/);
+
+  await page.reload();
+  await launchSandbox(page);
+  await expect(warning).toBeVisible();
+  await page
+    .getByRole('button', { name: 'Edit Markdown', exact: true })
+    .click();
+  const source = page.locator('.cm-content').first();
+  await expect(source).toContainText(marker);
+
+  // The preview opens the same text as rich text does.
+  await source.fill(`---\ntitle: one: two\n---\n\n${marker}\n`);
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  await expect(warning).toContainText('bad indentation');
+  await expect(slideEditor(page)).toBeHidden();
+
+  await replaceSlideMarkdown(page, `---\ntitle: fixed\n---\n\n${marker}\n`);
+  await expect(slideEditor(page)).toContainText(marker);
+  await expect(warning).toBeHidden();
+});
+
+test('a crash of the slide editor does not empty the slide', async ({
+  page,
+}) => {
+  await replaceSlideMarkdown(page, `${marker}\n`);
+  await saveWithoutCommit(page, /slide-1\.md, Operation: Edit/);
+
+  // This test needs a block that still crashes the editor. Text that is not in
+  // a step crashes the steps block in rich text, so if that block is repaired,
+  // another block that crashes has to take its place here.
+  // The edit has to count as unsaved first, so that leaving the slide offers to
+  // save it.
+  await page
+    .getByRole('button', { name: 'Edit Markdown', exact: true })
+    .click();
+  await page.locator('.cm-content').first().fill('::::steps\ntext\n::::\n');
+  await expect(saveButton(page)).toBeEnabled();
+  await page
+    .getByRole('button', { name: 'Edit Rich Text', exact: true })
+    .click();
+  await expect(page.getByText('Editor failed to load')).toBeVisible();
+  // The dev server covers the page with its own report of the crash.
+  await page.addStyleTag({
+    content: '#webpack-dev-server-client-overlay { display: none; }',
+  });
+
+  await page.getByRole('button', { name: 'select-files' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText(
+    'since you last saved or left it are lost',
+  );
+  await dialog.getByRole('button', { name: 'Ok', exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole('button', { name: 'select-files' }).click();
+  await dialog.getByRole('checkbox').uncheck();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: 'select-design' }).click();
+  await expect(slideEditor(page)).toContainText(marker);
+
+  // The same crash loses nothing once the text is saved, so nothing is asked.
+  await page
+    .getByRole('button', { name: 'Edit Markdown', exact: true })
+    .click();
+  await page.locator('.cm-content').first().fill('::::steps\ntext\n::::\n');
+  await expect(saveButton(page)).toBeEnabled();
+  await saveButton(page).click();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page
+    .getByRole('button', { name: 'Edit Rich Text', exact: true })
+    .click();
+  await expect(page.getByText('Editor failed to load')).toBeVisible();
+  await page.getByRole('button', { name: 'select-files' }).click();
+  await expect(page.getByText('Editor failed to load')).toBeHidden();
+  await expect(dialog).toBeHidden();
+});
+
 // The steps before the last assertion are the same as in the test above, which
 // must pass, so only the final check is expected to fail here.
 test('saving right after an edit leaves nothing unsaved', async ({ page }) => {

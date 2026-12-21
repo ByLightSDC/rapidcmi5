@@ -27,8 +27,12 @@ import { useCourseOperations } from '../design-tools/course-builder/GitViewer/se
  */
 export const ElectronEventsBridge = () => {
   const { handleLoadCourse } = useContext(GitContext);
-  const { saveCourseFile, saveMarkdownToCurrentSlide, getMarkdownData } =
-    useContext(RC5Context);
+  const {
+    saveCourseFile,
+    saveMarkdownToCurrentSlide,
+    getMarkdownData,
+    hasEditorCrashed,
+  } = useContext(RC5Context);
   const currentCourseName = useSelector(currentCourse);
   const repoAccessObject = useSelector(currentRepoAccessObjectSel);
   const fsInstance = getFsInstance();
@@ -56,6 +60,11 @@ export const ElectronEventsBridge = () => {
       'No course is currently loaded in the editor. Open or create a course before using this tool.',
     );
   };
+
+  const noEditorMessage = () =>
+    hasEditorCrashed()
+      ? 'The slide editor has crashed. The author has to open Course Files and return to the Visual Designer to start it again.'
+      : 'No slide is currently active in the editor.';
 
   const { assertCourseCanBeReplaced, loadCourse } = useCourseOperations(
     fsInstance,
@@ -115,7 +124,7 @@ export const ElectronEventsBridge = () => {
           return sendError(
             'slide:readCurrent:done',
             data.requestId,
-            'No slide is currently active in the editor.',
+            noEditorMessage(),
           );
         }
         window.electronEvents?.send('slide:readCurrent:done', {
@@ -155,7 +164,7 @@ export const ElectronEventsBridge = () => {
           return sendError(
             'slide:updateCurrent:done',
             data.requestId,
-            'No slide is currently active in the editor.',
+            noEditorMessage(),
           );
         }
 
