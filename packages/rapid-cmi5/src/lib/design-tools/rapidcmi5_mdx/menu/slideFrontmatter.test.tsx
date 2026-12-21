@@ -252,6 +252,7 @@ const expectWarning = () =>
     type: warningModalId,
     meta: {
       title: 'Invalid YAML Frontmatter',
+      message: expect.stringContaining('The action was stopped'),
       canDiscardCourse: true,
     },
   });

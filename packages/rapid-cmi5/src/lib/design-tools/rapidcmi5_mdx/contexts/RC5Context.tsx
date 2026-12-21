@@ -414,15 +414,19 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   /**
    * Shows why the slide text cannot be stored. Before the author leaves a
    * slide, the warning also offers to discard the unsaved course changes,
-   * which is the only way to leave the slide without fixing it.
+   * which is the other way to leave the slide besides correcting it.
    */
   const warnInvalidFrontmatter = (
     validationResult: ReturnType<typeof validateYamlFrontmatter>,
     canDiscardCourse: boolean,
   ) => {
-    const errorMsg = validationResult.lineNumber
-      ? `Cannot save slide: Invalid YAML frontmatter at line ${validationResult.lineNumber}\n\n${validationResult.details}`
-      : `Cannot save slide: Invalid YAML frontmatter\n\n${validationResult.details}`;
+    const location = validationResult.lineNumber
+      ? ` at line ${validationResult.lineNumber}`
+      : '';
+    const reason = canDiscardCourse
+      ? `The action was stopped because the slide has invalid YAML frontmatter${location}. Correct the YAML, or discard all unsaved course changes.`
+      : `Cannot save slide: Invalid YAML frontmatter${location}`;
+    const errorMsg = `${reason}\n\n${validationResult.details}`;
 
     console.error('YAML validation error:', validationResult);
 
