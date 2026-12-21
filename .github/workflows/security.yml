@@ -1,0 +1,156 @@
+name: Security
+
+# These checks look for new static analysis alerts and for credentials in the
+# commits of a pull request or push. A failed check does not block a merge unless
+# the repository settings require it.
+
+on:
+  push:
+    branches: [main, 'release/**']
+  # A pull request from a fork runs with a read-only token and without secrets.
+  # The pull_request_target event would lift that protection, so it is not used.
+  pull_request:
+    branches: [main, 'release/**']
+  # New CodeQL queries can find problems in code that did not change. GitHub runs
+  # a schedule only from the default branch.
+  schedule:
+    - cron: '23 5 * * 1'
+
+# A new push to a pull request replaces the run of the previous one. Every other
+# run has a group of its own, because each push has different commits to scan.
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+# Each job names the permissions it needs.
+permissions: {}
+
+jobs:
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    # Deleting a branch is also a push, and its run would analyze the default branch.
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Uploading the results to code scanning needs this permission.
+      security-events: write
+    strategy:
+      # An error in one language must not hide the results of the other.
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The extended suite adds queries that fit this code, such as a message
+      # handler that does not check the origin, a request to an address that the
+      # user controls and an action that is not pinned to a commit.
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+
+      # This step passes when it finds alerts. GitHub compares the uploaded results
+      # with the base branch and reports new alerts in a separate check. By default
+      # that check fails for the severities error, high and critical. It only warns
+      # for lower ones.
+      - name: Analyze
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: '/language:${{ matrix.language }}'
+
+  # This scan catches a credential that someone commits by accident in ordinary
+  # work. It is not a control against an author who wants to hide one. Such an
+  # author can encode the value or change this workflow in the same pull request.
+  secrets:
+    name: Secret scan
+    # A scheduled run and a deleted branch have no new commits.
+    if: ${{ github.event_name != 'schedule' && !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      GITLEAKS_VERSION: 8.30.1
+    steps:
+      # The scan reads every new commit and compares a new branch with all others,
+      # so the whole history is fetched.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The checksum is the published one for this version. It is kept here, so a
+      # release file that is replaced later does not pass.
+      - name: Install gitleaks
+        env:
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --output "$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  $archive" | sha256sum --check --strict
+          tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP" gitleaks
+
+      # Everyone can read this log, so it never shows what was found or where. Even
+      # redacted output can show a part of a second credential on the same line.
+      - name: Scan the new commits
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = 'pull_request' ]; then
+            # The checked out commit merges the pull request into its base branch.
+            commits=("$GITHUB_SHA^1..$GITHUB_SHA^2")
+          elif [[ "$BEFORE" =~ ^0+$ ]]; then
+            # The commits of a new branch are those that no other branch holds.
+            commits=("$GITHUB_SHA" --not "--exclude=origin/$GITHUB_REF_NAME" --remotes=origin)
+          else
+            commits=("$BEFORE..$GITHUB_SHA")
+          fi
+          # gitleaks passes when git does not know a commit, for example the old tip
+          # after a forced push. Counting the commits first fails the job in that case.
+          count=$(git rev-list --count "${commits[@]}")
+          echo "New commits: $count"
+
+          # The remerge diff that this scan uses works only for merges with two parents.
+          # The count has its own line, so that a failure of git stops the step.
+          larger=$(git rev-list --count --min-parents=3 "${commits[@]}")
+          if [ "$larger" -gt 0 ]; then
+            echo "::error::This scan cannot read a merge with more than two parents. Merge the branches one at a time."
+            exit 1
+          fi
+
+          # The scanned content must not set the rules of its own scan. The scan
+          # therefore runs in an empty directory on the git directory, where gitleaks
+          # finds no ignore file or rule file of the repository. It skips allow
+          # comments, and --text also reads files that are marked as binary.
+          git_dir=$(git rev-parse --absolute-git-dir)
+          work=$(mktemp --directory --tmpdir="$RUNNER_TEMP")
+          mkdir "$work/empty"
+          cd "$work/empty"
+          # For a merge, --remerge-diff compares the result with Git's automatic merge.
+          # Content from the base is normally part of both, so it is not reported. A
+          # binary conflict is different: the automatic merge keeps the version of the
+          # branch, so taking the version of the base counts as a change.
+          # gitleaks can also pass after git stopped with an error. It prints nothing
+          # at this log level when all went well, so any output fails the job.
+          if ! "$RUNNER_TEMP/gitleaks" git --no-banner --redact --log-level error \
+            --ignore-gitleaks-allow --exit-code 0 --report-format json --report-path "$work/report.json" \
+            --log-opts="--text --remerge-diff ${commits[*]}" "$git_dir" >"$work/output" 2>&1 ||
+            [ -s "$work/output" ]; then
+            echo "::error::The secret scan could not finish."
+            exit 1
+          fi
+
+          total=$(jq length "$work/report.json")
+          echo "Possible credentials: $total"
+          if [ "$total" -gt 0 ]; then
+            echo "::error::The new commits contain $total possible credential(s). Revoke a real credential first: removing it in a later commit does not make it private again. To see where they are, use gitleaks $GITLEAKS_VERSION on your own clone: gitleaks git --redact --verbose --log-opts='--text --remerge-diff <base>..<head>'"
+            exit 1
+          fi
