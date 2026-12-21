@@ -53,6 +53,7 @@ import {
   AnimDirectiveDescriptor,
   InlineAnimDirectiveDescriptor,
   animationDirectivePlugin,
+  keepBlockPlugin,
   rc5TablePlugin,
   TabsDirectiveDescriptor,
   TabContentDirectiveDescriptor,
@@ -388,6 +389,7 @@ function RC5VisualEditor() {
         footnoteReferenceEditorDescriptors: [FootnoteReferenceDescriptor],
       }),
       animationDirectivePlugin(),
+      keepBlockPlugin(),
       imagePlugin({
         imageUploadHandler: imageUploadHandler,
         imagePreviewHandler: imagePreviewHandler,

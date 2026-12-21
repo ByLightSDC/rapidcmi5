@@ -120,6 +120,7 @@ export * from './lib/cmi5/mdx/util/conversion';
 export * from './lib/colors/ColorSelectionPopover';
 export * from './lib/language/LanguageSelectionPopover';
 export * from './lib/cmi5/mdx/plugins/shared/BlockAppearanceForm';
+export * from './lib/cmi5/mdx/plugins/shared/keepBlockPlugin';
 export * from './lib/cmi5/mdx/components/AlignmentToolbarControls';
 export * from './lib/colors/BackgroundColorTrigger';
 export * from './lib/contexts/ApiContext';
