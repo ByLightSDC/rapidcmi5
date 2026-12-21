@@ -3,7 +3,8 @@
  * text from a course that must stay private.
  * Usage: node scripts/old-courses/check.mjs <folder> [--compare <course>]
  * A finding names the file in the set and the rule. It never prints the text,
- * so that the output of a failed check is safe to share.
+ * so that the output of a failed check is safe to share. Text from a private
+ * course is only looked for when that course is given with --compare.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -51,6 +52,13 @@ const secrets = {
   'password or key':
     /(password|passwd|secret|api[_-]?key|token)["']?\s*[:=]\s*["']?[^\s"',}]{4,}/i,
 };
+
+const isAllowed = (host) =>
+  host === 'localhost' || allowedHosts.some((allowed) => allowed.test(host));
+
+/** The host of every address with a scheme, without a login or a port. */
+const urlHost = /\b[a-z][a-z0-9+.-]*:\/\/(?:[^/\s@"'<>]*@)?([a-z0-9.-]+)/gi;
+const emailDomain = /\b[\w.+-]+@((?:[a-z0-9-]+\.)+[a-z0-9-]+)\b/gi;
 
 const endings =
   'com|net|org|io|dev|gov|mil|edu|local|internal|lan|corp|cloud|app|ai|co|us|uk|de';
@@ -146,9 +154,16 @@ for (const { path, text, isText } of set) {
   }
   if (!isText) continue;
   for (const host of content.match(hostPattern) ?? []) {
-    if (!allowedHosts.some((allowed) => allowed.test(host.toLowerCase()))) {
+    if (!isAllowed(host.toLowerCase())) {
       report(path, 'unknown host');
     }
+  }
+  // An address in a link or an email is checked whatever its ending.
+  for (const [, host] of content.matchAll(urlHost)) {
+    if (!isAllowed(host.toLowerCase())) report(path, 'unknown host in a link');
+  }
+  for (const [, domain] of content.matchAll(emailDomain)) {
+    if (!isAllowed(domain.toLowerCase())) report(path, 'email address');
   }
   if (/\b(?!0\.|127\.)(?:\d{1,3}\.){3}\d{1,3}\b/.test(content)) {
     report(path, 'IP address');

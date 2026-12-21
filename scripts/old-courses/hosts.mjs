@@ -22,6 +22,12 @@ async function prepare(page) {
     .waitFor({ timeout: 20_000 });
 }
 
+/** Runs `close` once, however often it is asked for. */
+function once(close) {
+  let closing;
+  return () => (closing ??= close());
+}
+
 /** Starts a released desktop app and returns its window. */
 async function openDesktop(version) {
   const app = await _electron.launch({
@@ -29,21 +35,27 @@ async function openDesktop(version) {
     args: ['--no-sandbox'],
     timeout: 40_000,
   });
-  const page = await app.firstWindow();
-  await prepare(page);
-  return {
-    page,
-    projects: `/work/home/.config/${userData[version]}/RapidCMI5/localFileSystem`,
-    close: () => app.close(),
-    /** The dialogs of the system cannot be driven, so they are answered. */
-    async exportCourse(editor, name) {
-      await app.evaluate(({ dialog, shell }, filePath) => {
-        dialog.showSaveDialog = async () => ({ canceled: false, filePath });
-        shell.showItemInFolder = () => undefined;
-      }, `/work/packages/${name}.zip`);
-      await editor.exportCourse();
-    },
-  };
+  const close = once(() => app.close());
+  try {
+    const page = await app.firstWindow();
+    await prepare(page);
+    return {
+      page,
+      projects: `/work/home/.config/${userData[version]}/RapidCMI5/localFileSystem`,
+      close,
+      /** The dialogs of the system cannot be driven, so they are answered. */
+      async exportCourse(editor, name) {
+        await app.evaluate(({ dialog, shell }, filePath) => {
+          dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+          shell.showItemInFolder = () => undefined;
+        }, `/work/packages/${name}.zip`);
+        await editor.exportCourse();
+      },
+    };
+  } catch (error) {
+    await close();
+    throw error;
+  }
 }
 
 const contentTypes = {
@@ -55,15 +67,29 @@ const contentTypes = {
   '.wasm': 'application/wasm',
 };
 
-/** Serves the built editor. Unknown paths get the page itself. */
-async function serve(folder) {
+/**
+ * Serves the built editor. A missing path without a file extension is a route
+ * of the app and gets the page itself. A missing file is a 404, and any other
+ * failure to read is a 500 that is also reported.
+ */
+export async function serve(folder) {
   const server = createServer(async (request, response) => {
     const { pathname } = new URL(request.url, 'http://localhost');
     let path = join(folder, normalize(decodeURIComponent(pathname)));
-    let body = await readFile(path).catch(() => undefined);
-    if (!body) {
-      path = join(folder, 'index.html');
+    let body;
+    try {
       body = await readFile(path);
+    } catch (error) {
+      const missing = error.code === 'ENOENT' || error.code === 'EISDIR';
+      if (missing && !extname(path)) {
+        path = join(folder, 'index.html');
+        body = await readFile(path);
+      } else {
+        if (!missing) console.error(`Cannot read ${pathname}: ${error.code}`);
+        response.statusCode = missing ? 404 : 500;
+        response.end();
+        return;
+      }
     }
     response.setHeader(
       'content-type',
@@ -71,7 +97,10 @@ async function serve(folder) {
     );
     response.end(body);
   });
-  await new Promise((done) => server.listen(4300, '127.0.0.1', done));
+  await new Promise((done, fail) => {
+    server.once('error', fail);
+    server.listen(4300, '127.0.0.1', done);
+  });
   return server;
 }
 
@@ -84,40 +113,61 @@ async function serve(folder) {
 async function openBrowser() {
   const projects = '/work/projects';
   const server = await serve('/app');
-  const browser = await chromium.launch({
-    channel: 'chrome',
-    headless: true,
-    // The sandbox around the browser already has no network and no real home.
-    chromiumSandbox: false,
-  });
-  const context = await browser.newContext({ acceptDownloads: true });
-  await context.addInitScript(() => {
-    window.showDirectoryPicker = async () => {
-      const root = await navigator.storage.getDirectory();
-      return root.getDirectoryHandle('projects', { create: true });
-    };
-  });
-  const page = await context.newPage();
-  await page.goto('http://localhost:4300/');
-  await prepare(page);
-  return {
-    page,
-    projects,
-    async close() {
-      const files = await page.evaluate(readStorage);
-      for (const [path, base64] of files) {
-        await mkdir(dirname(join(projects, path)), { recursive: true });
-        await writeFile(join(projects, path), Buffer.from(base64, 'base64'));
-      }
-      await browser.close();
-      server.close();
-    },
-    async exportCourse(editor, name) {
-      const download = page.waitForEvent('download', { timeout: 30_000 });
-      await editor.exportCourse();
-      await (await download).saveAs(`/work/packages/${name}.zip`);
-    },
+  let browser;
+  const shutDown = async () => {
+    await browser?.close();
+    await new Promise((done) => server.close(() => done()));
   };
+  try {
+    browser = await chromium.launch({
+      channel: 'chrome',
+      headless: true,
+      // The sandbox around the browser already has no network and no real home.
+      chromiumSandbox: false,
+    });
+    const context = await browser.newContext({ acceptDownloads: true });
+    await context.addInitScript(() => {
+      window.showDirectoryPicker = async () => {
+        const root = await navigator.storage.getDirectory();
+        return root.getDirectoryHandle('projects', { create: true });
+      };
+    });
+    const page = await context.newPage();
+    await page.goto('http://localhost:4300/');
+    await prepare(page);
+    return {
+      page,
+      projects,
+      // The files are copied out first, and the browser and the server are
+      // closed even when that fails.
+      close: once(async () => {
+        try {
+          const files = await page.evaluate(readStorage);
+          for (const [path, base64] of files) {
+            await mkdir(dirname(join(projects, path)), { recursive: true });
+            await writeFile(
+              join(projects, path),
+              Buffer.from(base64, 'base64'),
+            );
+          }
+        } finally {
+          await shutDown();
+        }
+      }),
+      async exportCourse(editor, name) {
+        // Both are awaited together, so that a failed export does not leave
+        // the wait for the download unobserved.
+        const [download] = await Promise.all([
+          page.waitForEvent('download', { timeout: 30_000 }),
+          editor.exportCourse(),
+        ]);
+        await download.saveAs(`/work/packages/${name}.zip`);
+      },
+    };
+  } catch (error) {
+    await shutDown();
+    throw error;
+  }
 }
 
 /** Runs in the page and returns each file with its content as base64. */

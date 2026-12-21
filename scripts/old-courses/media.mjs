@@ -115,8 +115,6 @@ export async function writeMedia(folder, page) {
     'pattern.png': png(320, 180, [40, 90, 160], [230, 235, 245]),
     'portrait.png': png(96, 96, [150, 60, 90], [245, 230, 235]),
     'name with spaces.png': png(160, 90, [40, 130, 90], [230, 245, 235]),
-    'diagram.svg':
-      '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="#dde6f5"/><circle cx="60" cy="50" r="30" fill="#285aa0"/><rect x="110" y="20" width="60" height="60" fill="#963c5a"/></svg>\n',
     'tone.wav': wav(),
     'captions.vtt': captions,
     'worksheet.txt': 'Worksheet\n\n1. Name the three parts.\n2. Draw them.\n',

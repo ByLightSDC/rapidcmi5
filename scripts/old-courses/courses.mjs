@@ -6,11 +6,14 @@ const form = (name, options = {}) => ({
   ...options,
 });
 
+/** The hosts that write courses: three desktop releases and one web build. */
+export const knownHosts = ['0.28.0', '0.28.0-web', '0.16.0', '0.11.0'];
+
 /**
  * The courses, in the order they are made. Courses with the same `project`
  * share one project folder. `in` lists the hosts that write a course.
  */
-export const courses = [
+const courses = [
   {
     name: 'blocks',
     project: 'fixtures',
@@ -35,7 +38,8 @@ export const courses = [
       },
       {
         name: 'Containers',
-        images: ['portrait.png'],
+        // The picture is for the quotes, which the oldest release lacks.
+        images: [{ file: 'portrait.png', since: '0.16.0' }],
         slides: [
           ...slides.containers,
           form('accordion'),
@@ -75,6 +79,12 @@ export const courses = [
     project: 'fixtures',
     purpose:
       'Uploaded images, labels, video, audio, captions and downloads, with a file name that has spaces.',
+    notes: {
+      '0.16.0':
+        'Captions on the video only. Audio captions and transcripts came in a later release.',
+      '0.11.0':
+        'No captions. This release cannot attach them, so no slide points to one.',
+    },
     in: ['0.28.0', '0.28.0-web', '0.16.0', '0.11.0'],
     lessons: [
       {
@@ -96,6 +106,10 @@ export const courses = [
     project: 'fixtures',
     purpose:
       'Each entrance, exit, trigger and direction, and front matter with other keys.',
+    notes: {
+      '0.16.0':
+        'The form slide holds four more animations than it has targets. The release copied them from the slide before when the animation was added. They are kept as written.',
+    },
     in: ['0.28.0', '0.16.0', '0.11.0'],
     lessons: [
       {
@@ -211,6 +225,12 @@ export function coursesFor(host) {
       ...course,
       lessons: course.lessons.map((lesson) => ({
         ...lesson,
+        images: lesson.images
+          ?.map((image) =>
+            typeof image === 'string' ? { file: image } : image,
+          )
+          .filter(fits)
+          .map(({ file }) => file),
         slides: lesson.slides.filter(fits),
       })),
     }));

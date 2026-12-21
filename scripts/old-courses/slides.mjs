@@ -36,6 +36,10 @@ export const admonitions = [
   'warning',
 ];
 
+/**
+ * The forms of every release write an empty `correctAnswer` for the question
+ * types whose answers are options, and the current reader requires it.
+ */
 const question = (id, type, text, typeAttributes) => ({
   cmi5QuestionId: id,
   question: text,
@@ -47,6 +51,7 @@ const option = (text, correct = false) => ({ text, correct });
 
 const choice = (id, shuffleAnswers = true, grading = 'exact') =>
   question(id, 'multipleChoice', 'Which bird swims under water?', {
+    correctAnswer: '',
     grading,
     shuffleAnswers,
     options: [option('Penguin', true), option('Swift'), option('Wren')],
@@ -216,6 +221,20 @@ export const containers = [
   ]),
 ];
 
+const effect = (order, settings) =>
+  [
+    `  - id: anim_${order}`,
+    `    order: ${order}`,
+    `    targetNodeKey: "${order}"`,
+    `    directiveId: anim_block_${order}`,
+    ...Object.entries({
+      duration: 0.5,
+      delay: 0,
+      enabled: true,
+      ...settings,
+    }).map(([key, value]) => `    ${key}: ${value}`),
+  ].join('\n');
+
 export const nested = [
   slide(
     'Tabs with blocks',
@@ -249,21 +268,23 @@ export const nested = [
         `## Part ${index + 1}\n\nParagraph ${index + 1} about a bird that flew ${index + 1} times around the pond before it landed.\n\n* point one\n* point two`,
     ).join('\n\n'),
   ),
+  // The old writers lose parts of these when they save, so they are stored
+  // as typed, and the generator checks that the files hold these bytes.
+  slide(
+    'Table cells with breaks and images',
+    '<table class="rc5-table"><thead><tr><th>Step</th><th>Picture</th></tr></thead><tbody><tr><td>First line<br>second line</td><td><img alt="A check pattern" src="./Assets/Images/pattern.png" /></td></tr></tbody></table>\n\n| Key | Value |\n| --- | --- |\n| one<br>two | ![A check pattern](./Assets/Images/pattern.png) |',
+    { route: 'source' },
+  ),
+  slide(
+    'Linked images with odd addresses',
+    '[![A check pattern](./Assets/Images/pattern.png)](<https://example.com/a path/(b)?q=1&r=%22x%22>)\n\n<a href="https://example.com/a?q=1&amp;r=&quot;x&quot;" target="_blank"><img alt="A check pattern" src="./Assets/Images/pattern.png" /></a>',
+    { route: 'source' },
+  ),
+  {
+    route: 'source',
+    text: `---\nanimations:\n${effect(1, { entranceEffect: 'fadeIn', trigger: 'onSlideOpen' })}\n---\n\n# Animation in a container\n\n:::::gridContainer{style="margin: 4px;"}\n::::grid\n:::anim{#anim_block_1}\nAnimated text in the left column.\n:::\n::::\n\n::::grid\nStill text in the right column.\n::::\n:::::\n`,
+  },
 ];
-
-const effect = (order, settings) =>
-  [
-    `  - id: anim_${order}`,
-    `    order: ${order}`,
-    `    targetNodeKey: "${order}"`,
-    `    directiveId: anim_block_${order}`,
-    ...Object.entries({
-      duration: 0.5,
-      delay: 0,
-      enabled: true,
-      ...settings,
-    }).map(([key, value]) => `    ${key}: ${value}`),
-  ].join('\n');
 
 const animated = (title, effects, extra = '') => ({
   route: 'saved',
@@ -336,11 +357,13 @@ export const quizzes = [
         correctAnswer: 'False',
       }),
       question('q5', 'selectAll', 'Which of these are birds?', {
+        correctAnswer: '',
         grading: 'exact',
         shuffleAnswers: true,
         options: [option('Rook', true), option('Bat'), option('Kite', true)],
       }),
       question('q6', 'matching', 'Match the following:', {
+        correctAnswer: '',
         grading: 'exact',
         matching: [
           { option: 'Owl', response: 'Night' },
@@ -441,9 +464,16 @@ export const media = [
     'Labels on an image',
     `${image('image-labels', ' width="320" height="180"')}\n\n:::imageLabel{title="First" imageId="image-labels" x="40.5" y="60"}\nLabel text\n:::\n\n:::imageText{title="Second" imageId="image-labels" x="100" y="20"}\nText on top\n:::`,
   ),
-  slide(
-    'Video and audio',
-    '<video src="./Assets/Videos/clip.webm" controls="true" data-video-id="video-1" width="160" height="90" title="clip" autoplay="true" muted="true" data-caption-src="./Assets/Videos/captions.vtt"></video>\n\n<audio src="./Assets/Audio/tone.wav" controls="true" data-audio-id="audio-1" title="tone"></audio>',
+  // The oldest release cannot attach captions, so its slide has none.
+  ...[
+    [' data-caption-src="./Assets/Videos/captions.vtt"', { since: '0.16.0' }],
+    ['', { until: '0.11.0' }],
+  ].map(([caption, versions]) =>
+    slide(
+      'Video and audio',
+      `<video src="./Assets/Videos/clip.webm" controls="true" data-video-id="video-1" width="160" height="90" title="clip" autoplay="true" muted="true"${caption}></video>\n\n<audio src="./Assets/Audio/tone.wav" controls="true" data-audio-id="audio-1" title="tone"></audio>`,
+      versions,
+    ),
   ),
   slide(
     'Transcript text',

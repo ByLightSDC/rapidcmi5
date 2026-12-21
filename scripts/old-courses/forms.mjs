@@ -533,3 +533,46 @@ export const formResults = {
   codeRunner: ['Count wings', 'Write `wings(n)`.'],
   animation: ['exitEffect: flyOut', 'delay: 1.5', ':::anim{#anim_'],
 };
+
+/**
+ * The options that each form step really chooses. Every other option of a
+ * form is left at its default, and only typed slides hold the other values.
+ */
+export const formOptions = {
+  toolbar:
+    'bold, italic, underline, inline code, strikethrough, superscript, subscript',
+  language: 'one span in French',
+  blockTypes:
+    'heading 2 and 4, quote, paragraph, three list kinds, thematic break',
+  colours: 'one text colour and one background colour',
+  textEffects: 'two of the effects (underline, bracket) with one border colour',
+  link: 'address with a query, display text, and a tip where the release has one',
+  code: 'one block in the default language',
+  mermaid: 'the default diagram',
+  table:
+    'four cells; where the release has table styles: stripes, two spacing values and width M',
+  accordion: 'one added section, renamed, width M',
+  tabs: 'one added tab, renamed, width L',
+  steps: 'one added step, renamed, width S',
+  grid: 'three columns only',
+  layoutBox: 'centre alignment only',
+  admonitions: 'all twelve types with default settings',
+  admonitionOptions: 'a typed title, start open and width S on one note',
+  quotes:
+    'layout Horizontal (preset 3) with an avatar, one author and one quote',
+  statements: 'layout Left Aligned & Emphasis (preset 4) with one statement',
+  image: 'title, link address and width',
+  imageLabels:
+    'one label and one text, where the release also adds a second label',
+  video: 'autoplay and width, and captions where the release can attach them',
+  audio: 'one file, and captions where the release can attach them',
+  youtube: 'one address',
+  download: 'two files',
+  scenario:
+    'class deployment where the release has the cards, a name and an id',
+  teamExercise: 'a name and an id',
+  quiz: 'id, pass mark, title, move on passed, width L, one question of each of six types',
+  captureTheFlag: 'one question with its flag',
+  codeRunner: 'title and description',
+  animation: 'one animation: exit flyOut, trigger afterDelay, delay 1.5',
+};
