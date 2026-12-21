@@ -1,0 +1,41 @@
+blocks:
+  - blockName: nested
+    aus:
+      - auName: Nested
+        dirPath: nested/nested
+        slides:
+          - slideTitle: Slide 1
+            filepath: nested/nested/slide-1.md
+            content: ""
+          - slideTitle: Slide 2
+            filepath: nested/nested/slide-2.md
+            content: ""
+          - slideTitle: Slide 3
+            filepath: nested/nested/slide-3.md
+            content: ""
+          - slideTitle: Slide 4
+            filepath: nested/nested/slide-4.md
+            content: ""
+          - slideTitle: Slide 5
+            filepath: nested/nested/slide-5.md
+            content: ""
+          - slideTitle: Slide 6
+            filepath: nested/nested/slide-6.md
+            content: ""
+          - slideTitle: Slide 7
+            filepath: nested/nested/slide-7.md
+            content: ""
+        teamSSOEnabled: false
+        ksats: []
+    blockDescription: ""
+courseTheme:
+  blockPadding: small
+  contentWidth: medium
+  defaultAlignment: center
+  defaultActivityAlignment: right
+gitBranch: main
+buildTime: 2026-12-21T20:09:04.445Z
+courseId: https://example.com/courses/nested/72e92b08-9d75-49fc-a222-054d570b18ea
+courseTitle: nested
+courseDescription: Invented course nested.
+rc5Version: 0.28.0

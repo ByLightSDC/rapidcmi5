@@ -1,0 +1,31 @@
+{
+  "aus": [
+    {
+      "id": "https://example.com/courses/twin-one/7999800d-a4d6-48b2-899b-fcd7a40ca569/twin_one/start",
+      "competencies": {
+        "teaches": [],
+        "assesses": []
+      },
+      "details": {
+        "duration": 1,
+        "path": "modules/scenarios/init",
+        "type": "lab",
+        "version": "1.0.0"
+      }
+    }
+  ],
+  "competencies": {
+    "teaches": [],
+    "assesses": []
+  },
+  "details": {
+    "banner": "./assets/ccoe/slide_title_blk.png",
+    "code": "course-init",
+    "description": "Invented course twin-one.",
+    "logo": "./assets/ccoe/ccoe.png",
+    "providerId": "https://rapidcmi5.com",
+    "title": "twin-one",
+    "version": "1.0.0"
+  },
+  "id": "https://example.com/courses/twin-one/7999800d-a4d6-48b2-899b-fcd7a40ca569"
+}

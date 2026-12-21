@@ -1,0 +1,31 @@
+{
+  "aus": [
+    {
+      "id": "https://example.com/courses/windows-lines/11e35091-6834-45b6-a287-a634f06c1089/windows_lines/lines",
+      "competencies": {
+        "teaches": [],
+        "assesses": []
+      },
+      "details": {
+        "duration": 1,
+        "path": "modules/scenarios/init",
+        "type": "lab",
+        "version": "1.0.0"
+      }
+    }
+  ],
+  "competencies": {
+    "teaches": [],
+    "assesses": []
+  },
+  "details": {
+    "banner": "./assets/ccoe/slide_title_blk.png",
+    "code": "course-init",
+    "description": "Invented course windows-lines.",
+    "logo": "./assets/ccoe/ccoe.png",
+    "providerId": "https://rapidcmi5.com",
+    "title": "windows-lines",
+    "version": "1.0.0"
+  },
+  "id": "https://example.com/courses/windows-lines/11e35091-6834-45b6-a287-a634f06c1089"
+}

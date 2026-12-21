@@ -1,0 +1,62 @@
+{
+  "auName": "nested",
+  "dirPath": "nested/nested",
+  "slides": [
+    {
+      "slideTitle": "Slide 1",
+      "type": "markdown",
+      "filepath": "nested/nested/slide-1.md",
+      "content": "# Tabs with blocks\n\n:::::tabs{style=\"margin: 4px;\"}\n::::tabContent{title=\"List\"}\n:::tip{title=\"Inside\" collapse=\"open\"}\n* one\n* two\n  1. inner\n:::\n::::\n\n:::tabContent{title=\"Code\"}\n```python\nprint(\"nested\")\n```\n:::\n\n:::tabContent{title=\"Image\"}\n<img alt=\"A check pattern\" id=\"nested-image\" src=\"./Assets/Images/pattern.png\" />\n:::\n:::::"
+    },
+    {
+      "display": "# Slide",
+      "slideTitle": "Slide 2",
+      "type": "markdown",
+      "filepath": "nested/nested/slide-2.md",
+      "content": "# Accordion with blocks\n\n:::::accordion{style=\"margin: 4px;\"}\n:::accordionContent{title=\"Table\"}\n<table class=\"rc5-table\"><thead><tr><th style=\"background-color: transparent\">Bird</th></tr></thead><tbody><tr><td style=\"background-color: transparent\"></td></tr></tbody></table>\n:::\n\n::::accordionContent{title=\"Quote\"}\n> Quoted text\n\n:::danger{title=\"Loud\"}\nText of the danger box.\n:::\n::::\n:::::"
+    },
+    {
+      "display": "# Slide",
+      "slideTitle": "Slide 3",
+      "type": "markdown",
+      "filepath": "nested/nested/slide-3.md",
+      "content": "# Grid with blocks\n\n:::::gridContainer{style=\"margin: 4px;\"}\n::::grid\n### Left\n\n:::example{title=\"Example\" collapse=\"closed\"}\nText of the example box.\n:::\n::::\n\n:::grid\n### Right\n\n1. first\n2. second\n:::\n:::::"
+    },
+    {
+      "display": "# Slide",
+      "slideTitle": "Slide 4",
+      "type": "markdown",
+      "filepath": "nested/nested/slide-4.md",
+      "content": "# Steps with blocks\n\n:::::steps{style=\"margin: 4px;\"}\n::::stepContent{title=\"Read\"}\n:::info{title=\"Read this\" contentWidth=\"small\"}\nText of the info box.\n:::\n::::\n\n:::stepContent{title=\"Do\"}\n```sh\necho \"done\"\n```\n\n* [ ] check\n:::\n:::::"
+    },
+    {
+      "display": "# Slide",
+      "slideTitle": "Slide 5",
+      "type": "markdown",
+      "filepath": "nested/nested/slide-5.md",
+      "content": "# Marks in containers\n\n::::gridContainer{style=\"margin: 4px;\"}\n:::grid\n<mark style=\"background-color: #ffff00\">high</mark> and $a^2$\n:::\n\n:::grid\n:fx[boxed]{type=\"box\" color=\"#285aa0\"} and ~~strike~~\n:::\n::::"
+    },
+    {
+      "display": "# Slide",
+      "slideTitle": "Slide 6",
+      "type": "markdown",
+      "filepath": "nested/nested/slide-6.md",
+      "content": "# Tables\n\n<table class=\"rc5-table\"><thead><tr><th style=\"background-color: transparent\">Command</th><th style=\"background-color: transparent\">Use</th></tr></thead><tbody><tr><td style=\"background-color: transparent\"></td><td style=\"background-color: transparent\">All of </td></tr><tr><td style=\"background-color: transparent\"></td><td style=\"background-color: transparent\"></td></tr></tbody></table>\n\nBetween the tables.\n\n<table class=\"rc5-table\"><thead><tr><th style=\"background-color: transparent\">Key</th><th style=\"background-color: transparent\">Value</th></tr></thead><tbody><tr><td style=\"background-color: transparent\"><code>x</code></td><td style=\"background-color: transparent\">1 &#x3C; 2</td></tr></tbody></table>"
+    },
+    {
+      "display": "# Slide",
+      "slideTitle": "Slide 7",
+      "type": "markdown",
+      "filepath": "nested/nested/slide-7.md",
+      "content": "# A long slide\n\n## Part 1\n\nParagraph 1 about a bird that flew 1 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 2\n\nParagraph 2 about a bird that flew 2 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 3\n\nParagraph 3 about a bird that flew 3 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 4\n\nParagraph 4 about a bird that flew 4 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 5\n\nParagraph 5 about a bird that flew 5 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 6\n\nParagraph 6 about a bird that flew 6 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 7\n\nParagraph 7 about a bird that flew 7 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 8\n\nParagraph 8 about a bird that flew 8 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 9\n\nParagraph 9 about a bird that flew 9 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 10\n\nParagraph 10 about a bird that flew 10 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 11\n\nParagraph 11 about a bird that flew 11 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 12\n\nParagraph 12 about a bird that flew 12 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 13\n\nParagraph 13 about a bird that flew 13 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 14\n\nParagraph 14 about a bird that flew 14 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 15\n\nParagraph 15 about a bird that flew 15 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 16\n\nParagraph 16 about a bird that flew 16 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 17\n\nParagraph 17 about a bird that flew 17 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 18\n\nParagraph 18 about a bird that flew 18 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 19\n\nParagraph 19 about a bird that flew 19 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 20\n\nParagraph 20 about a bird that flew 20 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 21\n\nParagraph 21 about a bird that flew 21 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 22\n\nParagraph 22 about a bird that flew 22 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 23\n\nParagraph 23 about a bird that flew 23 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 24\n\nParagraph 24 about a bird that flew 24 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 25\n\nParagraph 25 about a bird that flew 25 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 26\n\nParagraph 26 about a bird that flew 26 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 27\n\nParagraph 27 about a bird that flew 27 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 28\n\nParagraph 28 about a bird that flew 28 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 29\n\nParagraph 29 about a bird that flew 29 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 30\n\nParagraph 30 about a bird that flew 30 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 31\n\nParagraph 31 about a bird that flew 31 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 32\n\nParagraph 32 about a bird that flew 32 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 33\n\nParagraph 33 about a bird that flew 33 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 34\n\nParagraph 34 about a bird that flew 34 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 35\n\nParagraph 35 about a bird that flew 35 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 36\n\nParagraph 36 about a bird that flew 36 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 37\n\nParagraph 37 about a bird that flew 37 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 38\n\nParagraph 38 about a bird that flew 38 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 39\n\nParagraph 39 about a bird that flew 39 times around the pond before it landed.\n\n* point one\n* point two\n\n## Part 40\n\nParagraph 40 about a bird that flew 40 times around the pond before it landed.\n\n* point one\n* point two"
+    }
+  ],
+  "teamSSOEnabled": false,
+  "lessonTheme": {
+    "contentWidth": "medium",
+    "blockPadding": "small",
+    "defaultAlignment": "center",
+    "defaultActivityAlignment": "right"
+  },
+  "ksats": []
+}

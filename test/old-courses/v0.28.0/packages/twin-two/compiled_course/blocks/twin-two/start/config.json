@@ -1,0 +1,18 @@
+{
+  "auName": "Start",
+  "dirPath": "twin-two/start",
+  "slides": [
+    {
+      "slideTitle": "Slide 1",
+      "filepath": "twin-two/start/slide-1.md",
+      "content": "# Welcome\n\nThis is the two course.\n\n<img alt=\"A check pattern\" id=\"twin-image\" src=\"./Assets/Images/pattern.png\" />"
+    },
+    {
+      "slideTitle": "Slide 2",
+      "filepath": "twin-two/start/slide-2.md",
+      "content": "# Check\n\n:::quiz\n```json\n{\n \"cmi5QuizId\": \"two-quiz\",\n \"title\": \"Check yourself\",\n \"completionRequired\": \"attempted\",\n \"moveOnCriteria\": \"completed\",\n \"passingScore\": 80,\n \"questions\": [\n  {\n   \"cmi5QuestionId\": \"q1\",\n   \"question\": \"Which bird swims under water?\",\n   \"type\": \"multipleChoice\",\n   \"typeAttributes\": {\n    \"grading\": \"exact\",\n    \"shuffleAnswers\": true,\n    \"options\": [\n     {\n      \"text\": \"Penguin\",\n      \"correct\": true\n     },\n     {\n      \"text\": \"Swift\",\n      \"correct\": false\n     },\n     {\n      \"text\": \"Wren\",\n      \"correct\": false\n     }\n    ]\n   }\n  }\n ]\n}\n```\n:::"
+    }
+  ],
+  "teamSSOEnabled": false,
+  "ksats": []
+}

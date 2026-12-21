@@ -1,0 +1,31 @@
+blocks:
+  - blockName: broken-slides
+    aus:
+      - auName: Faults
+        dirPath: broken-slides/faults
+        slides:
+          - slideTitle: Bad front matter
+            filepath: broken-slides/faults/slide-1.md
+            content: ""
+          - slideTitle: Unclosed block
+            filepath: broken-slides/faults/slide-2.md
+            content: ""
+          - slideTitle: Invalid activity
+            filepath: broken-slides/faults/slide-3.md
+            content: ""
+          - slideTitle: Unknown activity fields
+            filepath: broken-slides/faults/slide-4.md
+            content: ""
+          - slideTitle: Missing image
+            filepath: broken-slides/faults/slide-5.md
+            content: ""
+          - slideTitle: Open HTML
+            filepath: broken-slides/faults/slide-6.md
+            content: ""
+        teamSSOEnabled: false
+        ksats: []
+    blockDescription: ""
+courseId: https://example.com/courses/broken-slides
+courseTitle: broken-slides
+courseDescription: Invented course broken-slides.
+rc5Version: 0.28.0

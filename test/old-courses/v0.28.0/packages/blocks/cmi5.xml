@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+    <courseStructure xmlns="https://w3id.org/xapi/profiles/cmi5/v1/CourseStructure.xsd">
+        <course id="https://example.com/courses/blocks/345ddab0-963f-4326-bbea-5a88d1c07e41">
+            <title>
+                <langstring lang="en-US">blocks</langstring>
+            </title>
+            <description>
+                <langstring lang="en-US">Invented course blocks.</langstring>
+            </description>
+        </course>
+            <block id="https://example.com/courses/blocks/345ddab0-963f-4326-bbea-5a88d1c07e41/blocks">
+                <title>
+                    <langstring lang="en-US">blocks</langstring>
+                </title>
+                <description>
+                    <langstring lang="en-US">
+                        
+                    </langstring>
+                </description>
+                <au id="https://example.com/courses/blocks/345ddab0-963f-4326-bbea-5a88d1c07e41/blocks/text" moveOn="CompletedOrPassed">
+                    <title>
+                        <langstring lang="en-US">Text</langstring>
+                    </title>
+                    <description>
+                        <langstring lang="en-US">Text</langstring>
+                    </description>
+                    <url>compiled_course/blocks/blocks/text/index.html</url>
+                </au>
+                <au id="https://example.com/courses/blocks/345ddab0-963f-4326-bbea-5a88d1c07e41/blocks/containers" moveOn="CompletedOrPassed">
+                    <title>
+                        <langstring lang="en-US">Containers</langstring>
+                    </title>
+                    <description>
+                        <langstring lang="en-US">Containers</langstring>
+                    </description>
+                    <url>compiled_course/blocks/blocks/containers/index.html</url>
+                </au>
+            </block></courseStructure>

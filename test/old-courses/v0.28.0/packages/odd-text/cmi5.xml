@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+    <courseStructure xmlns="https://w3id.org/xapi/profiles/cmi5/v1/CourseStructure.xsd">
+        <course id="https://example.com/courses/odd-text/40e143ba-d58f-4a65-a649-7c623f8706ca">
+            <title>
+                <langstring lang="en-US">odd-text</langstring>
+            </title>
+            <description>
+                <langstring lang="en-US">Invented course odd-text.</langstring>
+            </description>
+        </course>
+            <block id="https://example.com/courses/odd-text/40e143ba-d58f-4a65-a649-7c623f8706ca/odd_text">
+                <title>
+                    <langstring lang="en-US">odd-text</langstring>
+                </title>
+                <description>
+                    <langstring lang="en-US">
+                        
+                    </langstring>
+                </description>
+                <au id="https://example.com/courses/odd-text/40e143ba-d58f-4a65-a649-7c623f8706ca/odd_text/odd_text" moveOn="CompletedOrPassed">
+                    <title>
+                        <langstring lang="en-US">Odd text</langstring>
+                    </title>
+                    <description>
+                        <langstring lang="en-US">Odd text</langstring>
+                    </description>
+                    <url>compiled_course/blocks/odd-text/odd-text/index.html</url>
+                </au>
+            </block></courseStructure>

@@ -1,0 +1,48 @@
+blocks:
+  - blockName: lab
+    aus:
+      - auName: Lab
+        dirPath: lab/lab
+        slides:
+          - slideTitle: Slide 1
+            filepath: lab/lab/slide-1.md
+            content: ""
+          - slideTitle: Slide 2
+            filepath: lab/lab/slide-2.md
+            content: ""
+          - slideTitle: Slide 3
+            filepath: lab/lab/slide-3.md
+            content: ""
+          - slideTitle: Slide 4
+            filepath: lab/lab/slide-4.md
+            content: ""
+        teamSSOEnabled: true
+        rangeosScenarioName: Invented class scenario
+        rangeosScenarioUUID: 00000000-0000-4000-8000-000000000004
+        promptClassId: true
+        ksats: []
+      - auName: Team
+        dirPath: lab/team
+        slides:
+          - slideTitle: Slide 1
+            filepath: lab/team/slide-1.md
+            content: ""
+        lessonTheme:
+          blockPadding: none
+          contentWidth: none
+          defaultAlignment: left
+          defaultActivityAlignment: center
+        teamSSOEnabled: true
+        ksats: []
+    blockDescription: ""
+courseTheme:
+  blockPadding: none
+  contentWidth: none
+  defaultAlignment: left
+  defaultActivityAlignment: center
+gitBranch: main
+buildTime: 2026-12-21T20:30:05.136Z
+courseId: https://example.com/courses/lab/64da9edd-ea7a-4022-a452-d6f1c2d2140c
+courseTitle: lab
+courseDescription: Invented course lab.
+rc5Version: 0.28.0

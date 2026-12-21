@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+    <courseStructure xmlns="https://w3id.org/xapi/profiles/cmi5/v1/CourseStructure.xsd">
+        <course id="https://example.com/courses/quizzes/dd102b9a-0a0e-4fa1-a36e-7db2acc2038b">
+            <title>
+                <langstring lang="en-US">quizzes</langstring>
+            </title>
+            <description>
+                <langstring lang="en-US">Invented course quizzes.</langstring>
+            </description>
+        </course>
+            <block id="https://example.com/courses/quizzes/dd102b9a-0a0e-4fa1-a36e-7db2acc2038b/quizzes">
+                <title>
+                    <langstring lang="en-US">quizzes</langstring>
+                </title>
+                <description>
+                    <langstring lang="en-US">
+                        
+                    </langstring>
+                </description>
+                <au id="https://example.com/courses/quizzes/dd102b9a-0a0e-4fa1-a36e-7db2acc2038b/quizzes/quizzes" moveOn="Passed">
+                    <title>
+                        <langstring lang="en-US">Quizzes</langstring>
+                    </title>
+                    <description>
+                        <langstring lang="en-US">Quizzes</langstring>
+                    </description>
+                    <url>compiled_course/blocks/quizzes/quizzes/index.html</url>
+                </au>
+            </block></courseStructure>

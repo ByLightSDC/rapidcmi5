@@ -1,0 +1,46 @@
+blocks:
+  - blockName: lesson-themes
+    aus:
+      - auName: narrow-view
+        dirPath: lesson-themes/narrow-view
+        slides:
+          - slideTitle: Slide 1
+            type: markdown
+            filepath: lesson-themes/narrow-view/slide-1.md
+            content: ""
+          - display: "# Slide"
+            slideTitle: Slide 2
+            type: markdown
+            filepath: lesson-themes/narrow-view/slide-2.md
+            content: ""
+        teamSSOEnabled: false
+        lessonTheme:
+          contentWidth: small
+          blockPadding: large
+          defaultAlignment: center
+          defaultActivityAlignment: left
+        ksats: []
+      - auName: Wide View
+        dirPath: lesson-themes/wide-view
+        slides:
+          - slideTitle: Slide 1
+            type: markdown
+            filepath: lesson-themes/wide-view/slide-1.md
+            content: ""
+          - display: "# Slide"
+            slideTitle: Slide 2
+            type: markdown
+            filepath: lesson-themes/wide-view/slide-2.md
+            content: ""
+        lessonTheme:
+          contentWidth: large
+          blockPadding: small
+          defaultAlignment: right
+          defaultActivityAlignment: right
+        teamSSOEnabled: false
+        ksats: []
+    blockDescription: ""
+courseId: https://example.com/courses/lesson-themes
+courseTitle: lesson-themes
+courseDescription: Invented course lesson-themes.
+rc5Version: 0.0.1

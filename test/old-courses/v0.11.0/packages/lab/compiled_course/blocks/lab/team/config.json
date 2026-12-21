@@ -1,0 +1,20 @@
+{
+  "auName": "Team",
+  "dirPath": "lab/team",
+  "slides": [
+    {
+      "slideTitle": "Slide 1",
+      "type": "markdown",
+      "filepath": "lab/team/slide-1.md",
+      "content": "# Form teamExercise\n\nStart here.\n\n:::consoles\n```json\n{\n \"uuid\": \"00000000-0000-4000-8000-000000000005\",\n \"name\": \"Invented team exercise\",\n \"moveOnCriteria\": \"completed\",\n \"rc5id\": \"20261221201127-396c8185-01c2-4e19-886a-ef71741a4118\"\n}\n```\n:::"
+    }
+  ],
+  "lessonTheme": {
+    "contentWidth": "large",
+    "blockPadding": "small",
+    "defaultAlignment": "right",
+    "defaultActivityAlignment": "right"
+  },
+  "teamSSOEnabled": true,
+  "ksats": []
+}

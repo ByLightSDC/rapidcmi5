@@ -1,0 +1,39 @@
+blocks:
+  - blockName: animations
+    aus:
+      - auName: Animations
+        dirPath: animations/animations
+        slides:
+          - slideTitle: Slide 1
+            type: markdown
+            filepath: animations/animations/slide-1.md
+            content: ""
+          - slideTitle: Slide 2
+            type: markdown
+            filepath: animations/animations/slide-2.md
+            content: ""
+          - slideTitle: Slide 3
+            type: markdown
+            filepath: animations/animations/slide-3.md
+            content: ""
+          - slideTitle: Slide 4
+            type: markdown
+            filepath: animations/animations/slide-4.md
+            content: ""
+          - slideTitle: Slide 5
+            type: markdown
+            filepath: animations/animations/slide-5.md
+            content: ""
+          - slideTitle: Slide 6
+            type: markdown
+            filepath: animations/animations/slide-6.md
+            content: ""
+        teamSSOEnabled: false
+        ksats: []
+    blockDescription: ""
+gitBranch: main
+buildTime: 2026-12-21T20:15:02.326Z
+courseId: https://example.com/courses/animations/332cf74d-3229-446b-8ab7-31c058a7e25f
+courseTitle: animations
+courseDescription: Invented course animations.
+rc5Version: 0.16.0

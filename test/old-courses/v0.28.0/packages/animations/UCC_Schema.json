@@ -1,0 +1,31 @@
+{
+  "aus": [
+    {
+      "id": "https://example.com/courses/animations/b8be8a6a-f74b-4792-8f06-39d907dede3c/animations/animations",
+      "competencies": {
+        "teaches": [],
+        "assesses": []
+      },
+      "details": {
+        "duration": 1,
+        "path": "modules/scenarios/init",
+        "type": "lab",
+        "version": "1.0.0"
+      }
+    }
+  ],
+  "competencies": {
+    "teaches": [],
+    "assesses": []
+  },
+  "details": {
+    "banner": "./assets/ccoe/slide_title_blk.png",
+    "code": "course-init",
+    "description": "Invented course animations.",
+    "logo": "./assets/ccoe/ccoe.png",
+    "providerId": "https://rapidcmi5.com",
+    "title": "animations",
+    "version": "1.0.0"
+  },
+  "id": "https://example.com/courses/animations/b8be8a6a-f74b-4792-8f06-39d907dede3c"
+}

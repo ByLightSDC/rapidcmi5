@@ -1,0 +1,127 @@
+{
+  "auName": "Text",
+  "dirPath": "blocks/text",
+  "slides": [
+    {
+      "slideTitle": "Slide 1",
+      "type": "markdown",
+      "filepath": "blocks/text/slide-1.md",
+      "content": "# Headings\n\n## Level 2\n\nText.\n\n### Level 3\n\nText.\n\n#### Level 4\n\nText.\n\n##### Level 5\n\nText.\n\n###### Level 6\n\nText."
+    },
+    {
+      "slideTitle": "Slide 2",
+      "type": "markdown",
+      "filepath": "blocks/text/slide-2.md",
+      "content": "# Lists\n\n* star one\n* star two\n  * inner star\n\nBetween.\n\n* dash one\n* dash two\n\n1. first\n2. second\n   1. inner first\n\n* [ ] open task\n* [x] done task"
+    },
+    {
+      "slideTitle": "Slide 3",
+      "type": "markdown",
+      "filepath": "blocks/text/slide-3.md",
+      "content": "# Dashes as typed\n\n- dash one\n- dash two\n\n__strong__ and _emphasis_ with other marks.\n\nTwo spaces  \nbreak a line.\n\n***\n\nSetext heading\n--------------\n\nText.\n"
+    },
+    {
+      "slideTitle": "Slide 4",
+      "type": "markdown",
+      "filepath": "blocks/text/slide-4.md",
+      "content": "# Marks\n\n**bold** *italic* ***both*** <u>under</u> ~~strike~~ `code` H<sub>2</sub>O and x<sup>2</sup>.\n\nhigh and <span style=\"color: #aa0000\">red</span>."
+    },
+    {
+      "slideTitle": "Slide 5",
+      "type": "markdown",
+      "filepath": "blocks/text/slide-5.md",
+      "content": "# Quote and divider\n\n> A quote with **bold** text.\n>\n> Second paragraph.\n\n***\n\nAfter the divider."
+    },
+    {
+      "slideTitle": "Slide 6",
+      "type": "markdown",
+      "filepath": "blocks/text/slide-6.md",
+      "content": "# Links\n\nSee [the guide](https://example.com/guide \"Guide title\") or [mail](mailto:author@example.com).\n\n[Site][site] is a reference link.\n\n[site]: https://example.com \"Site\"\n"
+    },
+    {
+      "slideTitle": "Slide 7",
+      "type": "markdown",
+      "filepath": "blocks/text/slide-7.md",
+      "content": "# Text effects\n\nA :fx[underline]{type=\"underline\" color=\"#aa0000\"} word.\n\nA :fx[box]{type=\"box\" color=\"#aa0000\"} word.\n\nA :fx[circle]{type=\"circle\" color=\"#aa0000\"} word.\n\nA :fx[highlight]{type=\"highlight\" color=\"#aa0000\"} word.\n\nA :fx[strike-through]{type=\"strike-through\" color=\"#aa0000\"} word.\n\nA :fx[crossed-off]{type=\"crossed-off\" color=\"#aa0000\"} word.\n\nA :fx[bracket]{type=\"bracket\" color=\"#aa0000\"} word."
+    },
+    {
+      "slideTitle": "Slide 8",
+      "type": "markdown",
+      "filepath": "blocks/text/slide-8.md",
+      "content": "# Code\n\n```python\ndef add(a, b):\n    return a + b  # <keep> & \"this\"\n```\n\n```js\nconst text = 'one';\n```\n\n```\nno language\n```"
+    },
+    {
+      "slideTitle": "Slide 9",
+      "type": "markdown",
+      "filepath": "blocks/text/slide-9.md",
+      "content": "# Math\n\nInline $a^2 + b^2$ here.\n\n$$\n\\frac{a}{b}\n$$\n\n```math\nx = \\sqrt{y}\n```"
+    },
+    {
+      "slideTitle": "Slide 10",
+      "type": "markdown",
+      "filepath": "blocks/text/slide-10.md",
+      "content": "# Footnotes\n\nBirds have hollow bones.[^1] Some do not.[^note]\n\n[^1]: Most of them.\n\n[^note]: Penguins have dense bones."
+    },
+    {
+      "slideTitle": "Slide 11",
+      "type": "markdown",
+      "filepath": "blocks/text/slide-11.md",
+      "content": "# Raw HTML\n\nMoreHidden text\n\nPress Ctrl now.Next line.\n\n<iframe src=\"https://example.com/embed\" title=\"Frame\" width=\"300\" height=\"100\" />"
+    },
+    {
+      "slideTitle": "Slide 12",
+      "type": "markdown",
+      "filepath": "blocks/text/slide-12.md",
+      "content": "# Table as Markdown\n\n<table class=\"rc5-table\"><thead><tr><th>Bird</th><th>Size</th><th>Song</th></tr></thead><tbody><tr><td>Wren</td><td>small</td><td><strong>loud</strong></td></tr><tr><td><code>Rook</code></td><td>large</td><td></td></tr></tbody></table>"
+    },
+    {
+      "slideTitle": "Slide 13",
+      "type": "markdown",
+      "filepath": "blocks/text/slide-13.md",
+      "content": "# Form toolbar\n\nStart here.\n\n**Line for Bold**\n\n*Line for Italic*\n\n<u>Line for Underline</u>\n\n`Line for Inline Code Format`\n\n~~Line for Strikethrough~~\n\n<sup>Line for Superscript</sup>\n\n<sub>Line for Subscript</sub>"
+    },
+    {
+      "slideTitle": "Slide 14",
+      "type": "markdown",
+      "filepath": "blocks/text/slide-14.md",
+      "content": "# Form blockTypes\n\nStart here.\n\n## A Heading 2 line\n\n#### A Heading 4 line\n\n> A Quote line\n\nA Paragraph line\n\n* Bulleted List item\n\n\n\n1. Numbered List item\n\n\n\n* [ ] Check List item\n\n\n\n***"
+    },
+    {
+      "slideTitle": "Slide 15",
+      "type": "markdown",
+      "filepath": "blocks/text/slide-15.md",
+      "content": "# Form colours\n\nStart here.\n\n<span style=\"color: #ff9302;\">Line for Text Color</span>\n\n<span style=\"background-color: #ff9302;\">Line for Text Background Color</span>"
+    },
+    {
+      "slideTitle": "Slide 16",
+      "type": "markdown",
+      "filepath": "blocks/text/slide-16.md",
+      "content": "# Form textEffects\n\nStart here.\n\n:fx[Line for underline]{type=\"underline\" color=\"#aa0000\"}\n\n:fx[Line for bracket]{type=\"bracket\" color=\"#aa0000\"}"
+    },
+    {
+      "slideTitle": "Slide 17",
+      "type": "markdown",
+      "filepath": "blocks/text/slide-17.md",
+      "content": "# Form link\n\nStart here.[Link from the form](https://example.com/form?a=1\\&b=2 \"A \\\"quoted\\\" tip\")"
+    },
+    {
+      "slideTitle": "Slide 18",
+      "type": "markdown",
+      "filepath": "blocks/text/slide-18.md",
+      "content": "# Form code\n\nStart here.\n\n```js\nconst wings = 2;\n```"
+    },
+    {
+      "slideTitle": "Slide 19",
+      "type": "markdown",
+      "filepath": "blocks/text/slide-19.md",
+      "content": "# Form table\n\nStart here.\n\n<table style=\"border-width: 2px; border-style: solid; border-color: #000000; border-radius: 4px; border-collapse: separate; border-spacing: 0; overflow: hidden;  --stripe-odd: #d6e4f7; --stripe-even: #ffffff;\" data-striped=\"true\" data-stripe-odd=\"#d6e4f7\" data-stripe-even=\"#ffffff\" class=\"rc5-table\" data-content-width=\"medium\"><thead><tr><th>Bird</th><th>Wings</th><th>Song</th></tr></thead><tbody><tr><td>Wren</td><td></td><td></td></tr><tr><td></td><td></td><td></td></tr></tbody></table>"
+    }
+  ],
+  "teamSSOEnabled": false,
+  "ksats": [],
+  "metadata": {
+    "buildTime": "2026-12-21T20:13:22.295Z",
+    "gitBranch": "main",
+    "rc5Version": "0.16.0"
+  }
+}

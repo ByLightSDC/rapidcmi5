@@ -1,0 +1,44 @@
+{
+  "aus": [
+    {
+      "id": "https://example.com/courses/blocks/345ddab0-963f-4326-bbea-5a88d1c07e41/blocks/text",
+      "competencies": {
+        "teaches": [],
+        "assesses": []
+      },
+      "details": {
+        "duration": 1,
+        "path": "modules/scenarios/init",
+        "type": "lab",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "https://example.com/courses/blocks/345ddab0-963f-4326-bbea-5a88d1c07e41/blocks/containers",
+      "competencies": {
+        "teaches": [],
+        "assesses": []
+      },
+      "details": {
+        "duration": 1,
+        "path": "modules/scenarios/init",
+        "type": "lab",
+        "version": "1.0.0"
+      }
+    }
+  ],
+  "competencies": {
+    "teaches": [],
+    "assesses": []
+  },
+  "details": {
+    "banner": "./assets/ccoe/slide_title_blk.png",
+    "code": "course-init",
+    "description": "Invented course blocks.",
+    "logo": "./assets/ccoe/ccoe.png",
+    "providerId": "https://rapidcmi5.com",
+    "title": "blocks",
+    "version": "1.0.0"
+  },
+  "id": "https://example.com/courses/blocks/345ddab0-963f-4326-bbea-5a88d1c07e41"
+}

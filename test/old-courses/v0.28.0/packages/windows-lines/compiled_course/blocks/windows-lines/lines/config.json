@@ -1,0 +1,23 @@
+{
+  "auName": "Lines",
+  "dirPath": "windows-lines/lines",
+  "slides": [
+    {
+      "slideTitle": "Slide 1",
+      "filepath": "windows-lines/lines/slide-1.md",
+      "content": "# Headings\n\n## Level 2\n\nText.\n\n### Level 3\n\nText.\n\n#### Level 4\n\nText.\n\n##### Level 5\n\nText.\n\n###### Level 6\n\nText."
+    },
+    {
+      "slideTitle": "Slide 2",
+      "filepath": "windows-lines/lines/slide-2.md",
+      "content": "# Lists\n\n* star one\n* star two\n  * inner star\n\nBetween.\n\n* dash one\n* dash two\n\n1. first\n2. second\n   1. inner first\n\n* [ ] open task\n* [x] done task"
+    },
+    {
+      "slideTitle": "Slide 3",
+      "filepath": "windows-lines/lines/slide-3.md",
+      "content": "# Admonition options\n\n:::note{title=\"Small\" contentWidth=\"small\"}\nText of the note box.\n:::\n\n:::tip{title=\"Medium\" contentWidth=\"medium\"}\nText of the tip box.\n:::\n\n:::info{title=\"Large\" contentWidth=\"large\"}\nText of the info box.\n:::\n\n:::warning{title=\"Coloured\" backgroundColor=\"#dde6f5\"}\nText of the warning box.\n:::\n\n:::note\nNo attributes at all.\n:::"
+    }
+  ],
+  "teamSSOEnabled": false,
+  "ksats": []
+}

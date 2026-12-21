@@ -1,0 +1,72 @@
+blocks:
+  - blockName: quizzes
+    aus:
+      - auName: Quizzes
+        dirPath: quizzes/quizzes
+        slides:
+          - slideTitle: Slide 1
+            type: markdown
+            filepath: quizzes/quizzes/slide-1.md
+            content: ""
+          - slideTitle: Slide 2
+            type: markdown
+            filepath: quizzes/quizzes/slide-2.md
+            content: ""
+          - slideTitle: Slide 3
+            type: markdown
+            filepath: quizzes/quizzes/slide-3.md
+            content: ""
+          - slideTitle: Slide 4
+            type: markdown
+            filepath: quizzes/quizzes/slide-4.md
+            content: ""
+          - slideTitle: Slide 5
+            type: markdown
+            filepath: quizzes/quizzes/slide-5.md
+            content: ""
+          - slideTitle: Slide 6
+            type: markdown
+            filepath: quizzes/quizzes/slide-6.md
+            content: ""
+          - slideTitle: Slide 7
+            type: markdown
+            filepath: quizzes/quizzes/slide-7.md
+            content: ""
+          - slideTitle: Slide 8
+            type: markdown
+            filepath: quizzes/quizzes/slide-8.md
+            content: ""
+          - slideTitle: Slide 9
+            type: markdown
+            filepath: quizzes/quizzes/slide-9.md
+            content: ""
+          - slideTitle: Slide 10
+            type: markdown
+            filepath: quizzes/quizzes/slide-10.md
+            content: ""
+          - slideTitle: Slide 11
+            type: markdown
+            filepath: quizzes/quizzes/slide-11.md
+            content: ""
+          - slideTitle: Slide 12
+            type: markdown
+            filepath: quizzes/quizzes/slide-12.md
+            content: ""
+          - slideTitle: Slide 13
+            type: markdown
+            filepath: quizzes/quizzes/slide-13.md
+            content: ""
+          - slideTitle: Slide 14
+            type: markdown
+            filepath: quizzes/quizzes/slide-14.md
+            content: ""
+        teamSSOEnabled: false
+        moveOnCriteria: passed
+        ksats: []
+    blockDescription: ""
+gitBranch: main
+buildTime: 2026-12-21T20:14:10.486Z
+courseId: https://example.com/courses/quizzes/49feb33a-d2f4-4126-b855-a73eea81aef2
+courseTitle: quizzes
+courseDescription: Invented course quizzes.
+rc5Version: 0.16.0

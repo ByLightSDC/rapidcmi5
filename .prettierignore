@@ -28,6 +28,9 @@ libs/frontend/clients/devops-api/src/lib/git_push.sh
 libs/frontend/clients/devops-api/src/lib/index.ts
 libs/frontend/clients/devops-api/src/lib/swagger.json
 
+# Courses written by old releases. A change to their bytes would make them useless.
+test/old-courses
+
 # Other generated or vendored sources.
 **/mockServiceWorker.js
 apps/cc-cmi5-player/src/app/components/scenario/console/virtual-keyboard/osk.css

@@ -1,0 +1,3 @@
+# Table as Markdown
+
+<table class="rc5-table"><thead><tr><th style="background-color: transparent">Bird</th><th style="background-color: transparent">Size</th><th style="background-color: transparent">Song</th></tr></thead><tbody><tr><td style="background-color: transparent">Wren</td><td style="background-color: transparent">small</td><td style="background-color: transparent"><strong>loud</strong></td></tr><tr><td style="background-color: transparent"><code>Rook</code></td><td style="background-color: transparent">large</td><td style="background-color: transparent"></td></tr></tbody></table>

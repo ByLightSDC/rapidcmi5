@@ -1,0 +1,208 @@
+blocks:
+  - blockName: blocks
+    aus:
+      - auName: Text
+        dirPath: blocks/text
+        slides:
+          - slideTitle: Slide 1
+            type: markdown
+            filepath: blocks/text/slide-1.md
+            content: ""
+          - slideTitle: Slide 2
+            type: markdown
+            filepath: blocks/text/slide-2.md
+            content: ""
+          - slideTitle: Slide 3
+            type: markdown
+            filepath: blocks/text/slide-3.md
+            content: ""
+          - slideTitle: Slide 4
+            type: markdown
+            filepath: blocks/text/slide-4.md
+            content: ""
+          - slideTitle: Slide 5
+            type: markdown
+            filepath: blocks/text/slide-5.md
+            content: ""
+          - slideTitle: Slide 6
+            type: markdown
+            filepath: blocks/text/slide-6.md
+            content: ""
+          - slideTitle: Slide 7
+            type: markdown
+            filepath: blocks/text/slide-7.md
+            content: ""
+          - slideTitle: Slide 8
+            type: markdown
+            filepath: blocks/text/slide-8.md
+            content: ""
+          - slideTitle: Slide 9
+            type: markdown
+            filepath: blocks/text/slide-9.md
+            content: ""
+          - slideTitle: Slide 10
+            type: markdown
+            filepath: blocks/text/slide-10.md
+            content: ""
+          - slideTitle: Slide 11
+            type: markdown
+            filepath: blocks/text/slide-11.md
+            content: ""
+          - slideTitle: Slide 12
+            type: markdown
+            filepath: blocks/text/slide-12.md
+            content: ""
+          - slideTitle: Slide 13
+            type: markdown
+            filepath: blocks/text/slide-13.md
+            content: ""
+          - slideTitle: Slide 14
+            type: markdown
+            filepath: blocks/text/slide-14.md
+            content: ""
+          - slideTitle: Slide 15
+            type: markdown
+            filepath: blocks/text/slide-15.md
+            content: ""
+          - slideTitle: Slide 16
+            type: markdown
+            filepath: blocks/text/slide-16.md
+            content: ""
+          - slideTitle: Slide 17
+            type: markdown
+            filepath: blocks/text/slide-17.md
+            content: ""
+          - slideTitle: Slide 18
+            type: markdown
+            filepath: blocks/text/slide-18.md
+            content: ""
+          - slideTitle: Slide 19
+            type: markdown
+            filepath: blocks/text/slide-19.md
+            content: ""
+        teamSSOEnabled: false
+        ksats: []
+      - auName: Containers
+        dirPath: blocks/containers
+        slides:
+          - slideTitle: Slide 1
+            type: markdown
+            filepath: blocks/containers/slide-1.md
+            content: ""
+          - slideTitle: Slide 2
+            type: markdown
+            filepath: blocks/containers/slide-2.md
+            content: ""
+          - slideTitle: Slide 3
+            type: markdown
+            filepath: blocks/containers/slide-3.md
+            content: ""
+          - slideTitle: Slide 4
+            type: markdown
+            filepath: blocks/containers/slide-4.md
+            content: ""
+          - slideTitle: Slide 5
+            type: markdown
+            filepath: blocks/containers/slide-5.md
+            content: ""
+          - slideTitle: Slide 6
+            type: markdown
+            filepath: blocks/containers/slide-6.md
+            content: ""
+          - slideTitle: Slide 7
+            type: markdown
+            filepath: blocks/containers/slide-7.md
+            content: ""
+          - slideTitle: Slide 8
+            type: markdown
+            filepath: blocks/containers/slide-8.md
+            content: ""
+          - slideTitle: Slide 9
+            type: markdown
+            filepath: blocks/containers/slide-9.md
+            content: ""
+          - slideTitle: Slide 10
+            type: markdown
+            filepath: blocks/containers/slide-10.md
+            content: ""
+          - slideTitle: Slide 11
+            type: markdown
+            filepath: blocks/containers/slide-11.md
+            content: ""
+          - slideTitle: Slide 12
+            type: markdown
+            filepath: blocks/containers/slide-12.md
+            content: ""
+          - slideTitle: Slide 13
+            type: markdown
+            filepath: blocks/containers/slide-13.md
+            content: ""
+          - slideTitle: Slide 14
+            type: markdown
+            filepath: blocks/containers/slide-14.md
+            content: ""
+          - slideTitle: Slide 15
+            type: markdown
+            filepath: blocks/containers/slide-15.md
+            content: ""
+          - slideTitle: Slide 16
+            type: markdown
+            filepath: blocks/containers/slide-16.md
+            content: ""
+          - slideTitle: Slide 17
+            type: markdown
+            filepath: blocks/containers/slide-17.md
+            content: ""
+          - slideTitle: Slide 18
+            type: markdown
+            filepath: blocks/containers/slide-18.md
+            content: ""
+          - slideTitle: Slide 19
+            type: markdown
+            filepath: blocks/containers/slide-19.md
+            content: ""
+          - slideTitle: Slide 20
+            type: markdown
+            filepath: blocks/containers/slide-20.md
+            content: ""
+          - slideTitle: Slide 21
+            type: markdown
+            filepath: blocks/containers/slide-21.md
+            content: ""
+          - slideTitle: Slide 22
+            type: markdown
+            filepath: blocks/containers/slide-22.md
+            content: ""
+          - slideTitle: Slide 23
+            type: markdown
+            filepath: blocks/containers/slide-23.md
+            content: ""
+          - slideTitle: Slide 24
+            type: markdown
+            filepath: blocks/containers/slide-24.md
+            content: ""
+          - slideTitle: Slide 25
+            type: markdown
+            filepath: blocks/containers/slide-25.md
+            content: ""
+          - slideTitle: Slide 26
+            type: markdown
+            filepath: blocks/containers/slide-26.md
+            content: ""
+          - slideTitle: Slide 27
+            type: markdown
+            filepath: blocks/containers/slide-27.md
+            content: ""
+          - slideTitle: Slide 28
+            type: markdown
+            filepath: blocks/containers/slide-28.md
+            content: ""
+        teamSSOEnabled: false
+        ksats: []
+    blockDescription: ""
+gitBranch: main
+buildTime: 2026-12-21T20:13:22.295Z
+courseId: https://example.com/courses/blocks/b4fb4e75-edd7-4ca0-b174-20060feb0ab5
+courseTitle: blocks
+courseDescription: Invented course blocks.
+rc5Version: 0.16.0

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+    <courseStructure xmlns="https://w3id.org/xapi/profiles/cmi5/v1/CourseStructure.xsd">
+        <course id="https://example.com/courses/lab">
+            <title>
+                <langstring lang="en-US">lab</langstring>
+            </title>
+            <description>
+                <langstring lang="en-US">Invented course lab.</langstring>
+            </description>
+        </course>
+            <block id="https://example.com/courses/lab/lab">
+                <title>
+                    <langstring lang="en-US">lab</langstring>
+                </title>
+                <description>
+                    <langstring lang="en-US">
+                        
+                    </langstring>
+                </description>
+                <au id="https://example.com/courses/lab/lab/lab" moveOn="CompletedOrPassed">
+                    <title>
+                        <langstring lang="en-US">lab</langstring>
+                    </title>
+                    <description>
+                        <langstring lang="en-US">lab</langstring>
+                    </description>
+                    <url>compiled_course/blocks/lab/lab/index.html</url>
+                </au>
+                <au id="https://example.com/courses/lab/lab/team" moveOn="CompletedOrPassed">
+                    <title>
+                        <langstring lang="en-US">Team</langstring>
+                    </title>
+                    <description>
+                        <langstring lang="en-US">Team</langstring>
+                    </description>
+                    <url>compiled_course/blocks/lab/team/index.html</url>
+                </au>
+            </block></courseStructure>

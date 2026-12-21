@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+    <courseStructure xmlns="https://w3id.org/xapi/profiles/cmi5/v1/CourseStructure.xsd">
+        <course id="https://example.com/courses/lesson-themes/6520f30f-44d4-4db6-bee2-d21b3bf237f4">
+            <title>
+                <langstring lang="en-US">lesson-themes</langstring>
+            </title>
+            <description>
+                <langstring lang="en-US">Invented course lesson-themes.</langstring>
+            </description>
+        </course>
+            <block id="https://example.com/courses/lesson-themes/6520f30f-44d4-4db6-bee2-d21b3bf237f4/lesson_themes">
+                <title>
+                    <langstring lang="en-US">lesson-themes</langstring>
+                </title>
+                <description>
+                    <langstring lang="en-US">
+                        
+                    </langstring>
+                </description>
+                <au id="https://example.com/courses/lesson-themes/6520f30f-44d4-4db6-bee2-d21b3bf237f4/lesson_themes/narrow_view" moveOn="CompletedOrPassed">
+                    <title>
+                        <langstring lang="en-US">Narrow View</langstring>
+                    </title>
+                    <description>
+                        <langstring lang="en-US">Narrow View</langstring>
+                    </description>
+                    <url>compiled_course/blocks/lesson-themes/narrow-view/index.html</url>
+                </au>
+                <au id="https://example.com/courses/lesson-themes/6520f30f-44d4-4db6-bee2-d21b3bf237f4/lesson_themes/wide_view" moveOn="CompletedOrPassed">
+                    <title>
+                        <langstring lang="en-US">Wide View</langstring>
+                    </title>
+                    <description>
+                        <langstring lang="en-US">Wide View</langstring>
+                    </description>
+                    <url>compiled_course/blocks/lesson-themes/wide-view/index.html</url>
+                </au>
+            </block></courseStructure>

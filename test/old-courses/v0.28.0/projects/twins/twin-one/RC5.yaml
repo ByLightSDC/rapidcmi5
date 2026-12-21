@@ -1,0 +1,26 @@
+blocks:
+  - blockName: twin-one
+    aus:
+      - auName: Start
+        dirPath: twin-one/start
+        slides:
+          - slideTitle: Slide 1
+            filepath: twin-one/start/slide-1.md
+            content: ""
+          - slideTitle: Slide 2
+            filepath: twin-one/start/slide-2.md
+            content: ""
+        teamSSOEnabled: false
+        ksats: []
+    blockDescription: ""
+courseTheme:
+  blockPadding: none
+  contentWidth: none
+  defaultAlignment: left
+  defaultActivityAlignment: center
+gitBranch: main
+buildTime: 2026-12-21T20:30:28.160Z
+courseId: https://example.com/courses/twin-one/7999800d-a4d6-48b2-899b-fcd7a40ca569
+courseTitle: twin-one
+courseDescription: Invented course twin-one.
+rc5Version: 0.28.0

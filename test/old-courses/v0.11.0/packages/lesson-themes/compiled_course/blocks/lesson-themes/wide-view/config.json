@@ -1,0 +1,27 @@
+{
+  "auName": "Wide View",
+  "dirPath": "lesson-themes/wide-view",
+  "slides": [
+    {
+      "slideTitle": "Slide 1",
+      "type": "markdown",
+      "filepath": "lesson-themes/wide-view/slide-1.md",
+      "content": "# Look\n\nA short line in the wide lesson."
+    },
+    {
+      "display": "# Slide",
+      "slideTitle": "Slide 2",
+      "type": "markdown",
+      "filepath": "lesson-themes/wide-view/slide-2.md",
+      "content": "# Check\n\n:::quiz\n```json\n{\n \"cmi5QuizId\": \"wide-quiz\",\n \"title\": \"Check yourself\",\n \"completionRequired\": \"attempted\",\n \"moveOnCriteria\": \"completed\",\n \"passingScore\": 80,\n \"questions\": [\n  {\n   \"cmi5QuestionId\": \"q1\",\n   \"question\": \"Which bird swims under water?\",\n   \"type\": \"multipleChoice\",\n   \"typeAttributes\": {\n    \"grading\": \"exact\",\n    \"shuffleAnswers\": true,\n    \"options\": [\n     {\n      \"text\": \"Penguin\",\n      \"correct\": true\n     },\n     {\n      \"text\": \"Swift\",\n      \"correct\": false\n     },\n     {\n      \"text\": \"Wren\",\n      \"correct\": false\n     }\n    ]\n   }\n  }\n ]\n}\n```\n:::"
+    }
+  ],
+  "lessonTheme": {
+    "contentWidth": "large",
+    "blockPadding": "small",
+    "defaultAlignment": "right",
+    "defaultActivityAlignment": "right"
+  },
+  "teamSSOEnabled": false,
+  "ksats": []
+}
