@@ -326,9 +326,6 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     // An edit of the deleted slide must not count as one of the next slide.
     if (isOpenSlide) editorRef.current?.cancelPendingEdit?.();
     dispatch(deleteSlide({ lessonIndex, slideIndex, currentSlideMarkdown }));
-    // The next slide can have the same place and stored text, and then the
-    // editor would keep the text that was typed in the deleted slide.
-    if (isOpenSlide) setEditorRevision((value) => value + 1);
   };
 
   const onChangeCourseName = async (newName: string) => {

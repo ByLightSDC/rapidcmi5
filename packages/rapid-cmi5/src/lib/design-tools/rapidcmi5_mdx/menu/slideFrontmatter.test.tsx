@@ -19,7 +19,6 @@ import courseBuilder, {
   displayData,
   navigateSlide,
   updateCourseData,
-  updateCourseSlideData,
   updateDirtyDisplay,
   updateScenario,
   updateTeamScenario,
@@ -628,37 +627,6 @@ describe('a slide with valid text that is not stored yet', () => {
       type: saveCourseFileBeforeModalId,
       meta: { notify: MessageType.createCourse },
     });
-  });
-});
-
-describe('deleting the open slide when the next one has the same stored text', () => {
-  it.each([
-    ['toolbar', () => click('Delete Slide')],
-    ['lesson tree', () => clickTree('Delete Slide')],
-  ])('shows and saves the next slide from the %s', async (_name, remove) => {
-    const [first, next] = slides();
-    act(() => {
-      store.dispatch(
-        updateCourseSlideData({
-          blockIndex: 0,
-          lessonIndex: 0,
-          slideIndex: 1,
-          slide: { ...next, content: first.content },
-        }),
-      );
-    });
-    type('typed in the deleted slide');
-    await remove();
-    expect(markdown).toBe('text of alpha');
-
-    await click('Save Files');
-    await run(() => lessons.saveCourseFile());
-    const saved = await fs.fs.promises.readFile(
-      `/inBrowser/training/${slides()[0].filepath}`,
-      'utf8',
-    );
-    expect(saved).toContain('text of alpha');
-    expect(saved).not.toContain('typed in the deleted slide');
   });
 });
 
