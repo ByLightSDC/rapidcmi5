@@ -2,8 +2,6 @@
  * Wrapping Types
  */
 
-import type * as Mdast from 'mdast';
-
 /**
  * Options for wrapping selection
  */
@@ -34,16 +32,3 @@ export interface WrapResult {
   /** Error message if wrapping failed */
   error?: string;
 }
-
-/**
- * MDAST content types we support extracting
- */
-export type SupportedMdastContent =
-  | Mdast.Paragraph
-  | Mdast.Heading
-  | Mdast.Image
-  | Mdast.HTML // For video/audio
-  | Mdast.Text
-  | Mdast.Strong
-  | Mdast.Emphasis
-  | Mdast.InlineCode;
