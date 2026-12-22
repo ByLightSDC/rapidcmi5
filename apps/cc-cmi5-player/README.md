@@ -43,7 +43,7 @@ As a one time set up, copy the placeholder files into the nx project. Note - thi
 
 ##### Destination Path
 
-/libs/ui/components/branded/src/assets/cmi5-player/
+/apps/cc-cmi5-player/src/test/
 
 Then, edit the project config to automatically copy these files into the output folder during build
 
