@@ -225,6 +225,25 @@ describe('order and search', () => {
     ]);
   });
 
+  it.each(['recent', 'name'] as const)(
+    'puts a pinned project of any place above every other, by %s',
+    (order) => {
+      const mixed = [
+        folderEntry('Zulu', { lastOpened: ago(hour) }),
+        browserEntry('Alpha', { lastOpened: ago(9 * day), pinned: true }),
+        browserEntry('Bravo', { lastOpened: ago(2 * hour) }),
+      ].map((entry) => ({ key: entry.name, ref: entry.ref, entry }));
+      const groups = arrangeProjects(mixed, '', order);
+      expect(groups.map(({ title, rows: all }) => [title, names(all)])).toEqual(
+        [
+          ['Pinned', ['Alpha']],
+          ['Folders', ['Zulu']],
+          ['In this browser', ['Bravo']],
+        ],
+      );
+    },
+  );
+
   it('finds a name, a remote or a folder in any case, but no credential', () => {
     expect(shown('ALPHA', 'name')).toEqual(['Alpha 9', 'alpha 10']);
     expect(shown('example.com', 'name')).toEqual(['alpha 10']);
@@ -242,7 +261,7 @@ describe('order and search', () => {
       '',
       'name',
     );
-    expect(groups.map(({ id }) => id)).toEqual(['folders', 'sample']);
+    expect(groups.map(({ id }) => id)).toEqual(['pinned', 'folders', 'sample']);
   });
 });
 

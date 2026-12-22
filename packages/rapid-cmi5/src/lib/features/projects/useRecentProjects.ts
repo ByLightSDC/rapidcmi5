@@ -37,7 +37,7 @@ export function listedEntry({
 }
 
 export interface ProjectGroup {
-  id: 'folders' | 'browser' | 'desktop' | 'sample';
+  id: 'pinned' | 'folders' | 'browser' | 'desktop' | 'sample';
   title: string;
   rows: ProjectRow[];
 }
@@ -102,7 +102,10 @@ function openedTime({ lastOpened, createdAt, addedAt }: ProjectFacts): number {
   return Number.isNaN(time) ? 0 : time;
 }
 
-/** Filters and orders the rows and puts them under the headings of the screen. */
+/**
+ * Filters and orders the rows and puts them under the headings of the screen.
+ * Pinned projects of every place come first, under a heading of their own.
+ */
 export function arrangeProjects(
   rows: ProjectRow[],
   query: string,
@@ -121,20 +124,25 @@ export function arrangeProjects(
   });
   matching.sort(
     ({ entry: a }, { entry: b }) =>
-      Number(b.pinned) - Number(a.pinned) ||
       (order === 'recent' ? openedTime(b) - openedTime(a) : 0) ||
       a.name.localeCompare(b.name, undefined, { numeric: true }),
   );
+  const others = matching.filter(({ entry }) => !entry.pinned);
   const listed = (kind: RecentEntry['destination']['kind']) =>
-    matching.filter(({ ref, entry }) => ref && entry.destination.kind === kind);
+    others.filter(({ ref, entry }) => ref && entry.destination.kind === kind);
   const groups: ProjectGroup[] = [
+    {
+      id: 'pinned',
+      title: 'Pinned',
+      rows: matching.filter(({ entry }) => entry.pinned),
+    },
     { id: 'folders', title: 'Folders', rows: listed('folder') },
     { id: 'browser', title: 'In this browser', rows: listed('browser') },
     { id: 'desktop', title: 'Projects', rows: listed('desktop') },
     {
       id: 'sample',
       title: 'Sample project',
-      rows: matching.filter(({ ref }) => !ref),
+      rows: others.filter(({ ref }) => !ref),
     },
   ];
   return groups.filter(({ rows: shown }) => shown.length > 0);
