@@ -22,6 +22,7 @@ import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 import { ImageTextDirectiveNode } from './types';
 import { debugLog } from '../../../../utility/logger';
 import { editorInPlayback$ } from '../../state/vars';
+import { useNestedFieldCapture } from '../shared/useNestedFieldCapture';
 
 /**
  * Accordion Editor for accordion directives
@@ -49,6 +50,17 @@ export const ImageTextEditor: React.FC<
   // reads the current node and updater from here.
   const latestRef = useRef({ mdastNode, updateMdastNode });
   latestRef.current = { mdastNode, updateMdastNode };
+
+  // The overlay text is a field of this block, which a capture of the
+  // document passes to the parent editor even while it has focus.
+  const textCapture = useNestedFieldCapture<ContainerDirective>({
+    name: 'text',
+    block: true,
+    getUpdatedMdastNode: (node, children: any) => ({
+      ...node,
+      children,
+    }),
+  });
 
   /**
    * Safely retrieves the value of a specific attribute from a node's attributes object.
@@ -259,11 +271,11 @@ export const ImageTextEditor: React.FC<
             getContent={(node) => {
               return node.children;
             }}
-            getUpdatedMdastNode={(node, children: any) => ({
-              ...node,
-              children,
-            })}
-            contentEditableProps={{ 'aria-label': 'Image text overlay' }}
+            getUpdatedMdastNode={textCapture.track}
+            contentEditableProps={{
+              'aria-label': 'Image text overlay',
+              ref: textCapture.ref,
+            }}
           />
           {!readOnly && !isPlayback && isHovered && (
             <IconButton

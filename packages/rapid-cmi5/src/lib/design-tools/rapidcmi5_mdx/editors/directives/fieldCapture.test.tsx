@@ -138,6 +138,7 @@ const download =
   ':::download\n```json\n{"files":[{"name":"Worksheet","path":"worksheet.pdf","type":"application/pdf"}]}\n```\n:::';
 const tabs = (body: string) =>
   `::::tabs\n:::tabContent{title="Visit"}\n${body}\n:::\n::::`;
+const tip = ':::tip{title="Note"}\nLake\n:::';
 const quote =
   '::::quotes\n:::quoteContent{author="Alex"}\nLake\n:::\n::::';
 
@@ -395,4 +396,43 @@ it('keeps every paragraph of a quote author that holds one', async () => {
   expect(ref.current?.getMarkdown()).not.toContain('Jones');
   const [draft] = editor.getFieldDrafts(slideEditor());
   expect(JSON.stringify(draft?.values)).toMatch(/Alex.*Jones/);
+});
+
+it('captures the content of a tip that still has focus', async () => {
+  await open(tip);
+  await typeInNested('Admonition Content', ' shore');
+
+  expect(ref.current?.getMarkdown()).not.toContain('Lake shore');
+  expect(editor.getFieldDrafts(slideEditor())).toHaveLength(1);
+  await capture();
+  expect(ref.current?.getMarkdown()).toContain('Lake shore');
+  expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+});
+
+it('captures the title of a tip that still has focus', async () => {
+  await open(tip);
+  await typeInNested('Admonition Title', ' well');
+
+  expect(ref.current?.getMarkdown()).not.toContain('Note well');
+  await capture();
+  expect(ref.current?.getMarkdown()).toContain('title="Note well"');
+  expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+});
+
+it('captures the text over an image that still has focus', async () => {
+  // The image draws the layer that its text is placed in.
+  const layer = document.body.appendChild(document.createElement('div'));
+  layer.id = 'image-labels-pic';
+  try {
+    await open(':::imageText{imageId="pic" x="0" y="0"}\nLake\n:::');
+    await wait(100);
+    await typeInNested('Image text overlay', ' shore');
+
+    expect(ref.current?.getMarkdown()).not.toContain('Lake shore');
+    await capture();
+    expect(ref.current?.getMarkdown()).toContain('Lake shore');
+    expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+  } finally {
+    layer.remove();
+  }
 });

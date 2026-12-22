@@ -8,6 +8,7 @@ import {
 import type { ContainerDirective } from 'mdast-util-directive';
 
 import { useInlineMarkdown } from '../shared/inlineToMarkdown';
+import { useNestedFieldCapture } from '../shared/useNestedFieldCapture';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import Popper, { PopperPlacementType } from '@mui/material/Popper';
@@ -110,6 +111,37 @@ export const ImageLabelEditor: React.FC<
     <Alert severity="error">{titleField.error}</Alert>
   );
   const transientId = lexicalNode.getKey();
+
+  // The title and the content are fields of this label, which a capture of
+  // the document passes to the parent editor even while they have focus.
+  const titleCapture = useNestedFieldCapture<ImageLabelDirectiveNode>({
+    name: 'title',
+    block: false,
+    getUpdatedMdastNode: (node, paragraphChildren) => {
+      const titleStr = titleField.serialize(paragraphChildren);
+      if (titleStr === undefined || titleStr === (title ?? '')) {
+        return node;
+      }
+
+      setTitle(titleStr);
+
+      return {
+        ...node,
+        attributes: {
+          ...node.attributes,
+          title: titleStr,
+        },
+      };
+    },
+  });
+  const contentCapture = useNestedFieldCapture<ContainerDirective>({
+    name: 'content',
+    block: true,
+    getUpdatedMdastNode: (node, children: any) => ({
+      ...node,
+      children,
+    }),
+  });
 
   /**
    * Label Position from attributes
@@ -367,26 +399,11 @@ export const ImageLabelEditor: React.FC<
                 <Box sx={{ padding: 2 }}>
                   <NestedLexicalEditor<ImageLabelDirectiveNode>
                     getContent={titleField.getContent}
-                    getUpdatedMdastNode={(node, paragraphChildren) => {
-                      const titleStr = titleField.serialize(paragraphChildren);
-                      if (
-                        titleStr === undefined ||
-                        titleStr === (title ?? '')
-                      ) {
-                        return node;
-                      }
-
-                      setTitle(titleStr);
-
-                      return {
-                        ...node,
-                        attributes: {
-                          ...node.attributes,
-                          title: titleStr,
-                        },
-                      };
+                    getUpdatedMdastNode={titleCapture.track}
+                    contentEditableProps={{
+                      'aria-label': 'Image label title',
+                      ref: titleCapture.ref,
                     }}
-                    contentEditableProps={{ 'aria-label': 'Image label title' }}
                   />
                   {isOpen && titleAlert}
                 </Box>
@@ -405,14 +422,12 @@ export const ImageLabelEditor: React.FC<
                     getContent={(node) => {
                       return node.children;
                     }}
-                    getUpdatedMdastNode={(node, children: any) => ({
-                      ...node,
-                      children,
-                    })}
+                    getUpdatedMdastNode={contentCapture.track}
                     contentEditableProps={{
                       'aria-label': theTitle
                         ? `${theTitle} label content`
                         : 'Image label content',
+                      ref: contentCapture.ref,
                     }}
                   />
                 </Box>
