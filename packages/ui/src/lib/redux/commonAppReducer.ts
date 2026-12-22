@@ -3,6 +3,7 @@
 import { createSlice, PayloadAction, Slice } from '@reduxjs/toolkit';
 import { resetPersistance } from './utils/store';
 import { FormCrudType } from './utils/types';
+import type { ProductPreference } from '../styles/theme/tokens';
 
 export type ThemeMode = 'light' | 'dark';
 
@@ -63,7 +64,13 @@ export type tCommonAppState = {
   expanded: { [key: string]: boolean };
   iconColor: string;
   dividerColor: string;
+  /** The light or dark mode the app renders in, resolved from the preference. */
   themeColor: ThemeMode;
+  /**
+   * The author's appearance choice. It is absent on a new profile and in state
+   * saved before the choice existed, until the app migrates the old mode.
+   */
+  themePreference?: ProductPreference;
   isLoading: boolean;
   isNavOpen: boolean;
   navBarIndex: number;
@@ -109,8 +116,13 @@ export const commonAppSlice: Slice = createSlice({
   extraReducers: (builder) =>
     builder.addCase(resetPersistance, (state) => {
       // although we DO want to reset the redux for this slice when the user logs out,
-      // we still want persist the themeColor (by looking at the current state)
-      return { ...initialCommonAppState, themeColor: state.themeColor };
+      // we still want to keep the appearance: the author's preference and the
+      // mode resolved from it (by looking at the current state)
+      return {
+        ...initialCommonAppState,
+        themeColor: state.themeColor,
+        themePreference: state.themePreference,
+      };
     }),
   reducers: {
     setDividerColor: (state, action: PayloadAction<string>) => {
@@ -124,6 +136,9 @@ export const commonAppSlice: Slice = createSlice({
     },
     setTheme: (state, action: PayloadAction<ThemeMode>) => {
       state.themeColor = action.payload;
+    },
+    setThemePreference: (state, action: PayloadAction<ProductPreference>) => {
+      state.themePreference = action.payload;
     },
     setLoader: (state, action: PayloadAction<boolean>) => {
       state.isLoading = action.payload;
@@ -173,6 +188,7 @@ export const {
   setExpanded,
   setIconColor,
   setTheme,
+  setThemePreference,
   setLoader,
   setMessage,
   setNavbarToggle,
@@ -192,6 +208,8 @@ export const expanded = (state: State) => state.commonApp.expanded;
 export const iconColor = (state: State) => state.commonApp.iconColor;
 export const dividerColor = (state: State) => state.commonApp.dividerColor;
 export const themeColor = (state: State) => state.commonApp.themeColor;
+export const themePreference = (state: State) =>
+  state.commonApp.themePreference;
 export const isLoading = (state: State) => state.commonApp.isLoading;
 export const isNavOpen = (state: State) => state.commonApp.isNavOpen;
 export const navBarIndex = (state: State) => state.commonApp.navBarIndex;
