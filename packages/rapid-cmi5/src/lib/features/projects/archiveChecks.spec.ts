@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
-import { deflateRawSync } from 'node:zlib';
+import { crc32 as nodeCrc32, deflateRawSync } from 'node:zlib';
 import JSZip from 'jszip';
 import {
   ArchiveLimits,
@@ -8,6 +8,7 @@ import {
   ArchiveRefusedError,
   checkBackup,
   checkCoursePackage,
+  crc32,
   OPEN_BACKUP_LIMITS,
 } from './archiveChecks';
 import {
@@ -246,6 +247,11 @@ describe('the size limits', () => {
     expect(await check({ bytes: 10 })).toMatchObject({ limit: 'bytes' });
     expect(await check({ depth: 3 })).toMatchObject({ limit: 'depth' });
   });
+});
+
+it('takes the checksum that every ZIP program takes', () => {
+  const content = bytesOf('A course about networks');
+  expect(crc32(content)).toBe(nodeCrc32(content));
 });
 
 describe('unsafe names', () => {
@@ -616,6 +622,53 @@ describe('a course package', () => {
     expect(
       await refusalOf(checkPackage(craftPackage(files, [{ name }]))),
     ).toEqual({ kind: 'unsafe-name', entry: name });
+  });
+
+  const image = new Uint8Array([1, 2, 3]);
+  it.each<[string, Partial<CraftedEntry>]>([
+    ['more bytes than it declares', { declaredSize: 2 }],
+    ['fewer bytes than it declares', { declaredSize: 4 }],
+    [
+      'more bytes than it declares once expanded',
+      { deflated: new Uint8Array(deflateRawSync(image)), declaredSize: 2 },
+    ],
+    [
+      'fewer bytes than it declares once expanded',
+      { deflated: new Uint8Array(deflateRawSync(image)), declaredSize: 4 },
+    ],
+    ['compressed bytes that cannot be expanded', { deflated: image }],
+    ['other bytes of the same size', { checksum: 1 }],
+    ['another name beside its data', { localName: 'b.png' }],
+  ])('refuses a file with %s before anything is written', async (_, fields) => {
+    const name = 'compiled_course/blocks/network/start/Assets/new.png';
+    const file = craftPackage(courseFiles, [
+      { name, content: image, ...fields },
+    ]);
+    expect(await refusalOf(checkPackage(file))).toEqual({
+      kind: 'damaged',
+      entry: name,
+    });
+  });
+
+  it('reads its files one at a time', async () => {
+    const file = craftPackage();
+    let running = 0;
+    let most = 0;
+    const slice = file.slice.bind(file);
+    jest.spyOn(file, 'slice').mockImplementation((...range) => {
+      const part = slice(...range);
+      const read = part.arrayBuffer.bind(part);
+      part.arrayBuffer = async () => {
+        running += 1;
+        most = Math.max(most, running);
+        const bytes = await read();
+        running -= 1;
+        return bytes;
+      };
+      return part;
+    });
+    await checkPackage(file);
+    expect(most).toBe(1);
   });
 
   it('refuses to map files into a folder outside the project', async () => {

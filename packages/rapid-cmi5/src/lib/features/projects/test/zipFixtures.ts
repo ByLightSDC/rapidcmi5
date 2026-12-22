@@ -1,4 +1,5 @@
 import {
+  crc32,
   BACKUP_FORMAT,
   BACKUP_FORMAT_VERSION,
   BACKUP_MANIFEST_FILENAME,
@@ -13,6 +14,8 @@ export interface CraftedEntry {
   /** Unix file type and permissions. */
   mode?: number;
   declaredSize?: number;
+  /** The checksum of the content, when it is not the right one. */
+  checksum?: number;
   /** The name in the header next to the data. */
   localName?: string;
   flags?: number;
@@ -46,6 +49,7 @@ export function craftZip(
     const packed = entry.deflated ?? content;
     const size = entry.declaredSize ?? content.length;
     const method = entry.deflated ? 8 : 0;
+    const checksum = entry.checksum ?? crc32(content);
     const flags = entry.flags ?? UTF8_NAME;
     const name = bytesOf(entry.name);
     const localName = bytesOf(entry.localName ?? entry.name);
@@ -54,6 +58,7 @@ export function craftZip(
       view.setUint16(4, 20, true);
       view.setUint16(6, flags, true);
       view.setUint16(8, method, true);
+      view.setUint32(14, checksum, true);
       view.setUint32(18, packed.length, true);
       view.setUint32(22, size, true);
       view.setUint16(26, localName.length, true);
@@ -66,6 +71,7 @@ export function craftZip(
         view.setUint16(6, 20, true);
         view.setUint16(8, flags, true);
         view.setUint16(10, method, true);
+        view.setUint32(16, checksum, true);
         view.setUint32(20, packed.length, true);
         view.setUint32(24, size, true);
         view.setUint16(28, name.length, true);

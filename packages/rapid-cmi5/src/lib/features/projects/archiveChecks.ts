@@ -95,6 +95,7 @@ interface ZipEntry {
   mode: number;
   encrypted: boolean;
   method: number;
+  checksum: number;
   compressedSize: number;
   size: number;
   headerOffset: number;
@@ -225,6 +226,7 @@ async function listEntries(
       mode: view.getUint16(at + 40, true) & FILE_TYPE_MASK,
       encrypted: (view.getUint16(at + 8, true) & 1) === 1,
       method: view.getUint16(at + 10, true),
+      checksum: view.getUint32(at + 16, true),
       compressedSize: view.getUint32(at + 20, true),
       size,
       headerOffset: view.getUint32(at + 42, true),
@@ -362,7 +364,9 @@ async function readEntry(
   if (packed.length !== entry.compressedSize) damaged();
 
   if (entry.method === STORED) {
-    if (packed.length !== entry.size) damaged();
+    if (packed.length !== entry.size || crc32(packed) !== entry.checksum) {
+      damaged();
+    }
     return packed;
   }
   if (entry.method !== DEFLATED) damaged();
@@ -384,7 +388,9 @@ async function readEntry(
     content.set(chunk.value, length);
     length += chunk.value.length;
   }
-  if (length !== content.length) damaged();
+  if (length !== content.length || crc32(content) !== entry.checksum) {
+    damaged();
+  }
   return content;
 }
 
@@ -393,6 +399,23 @@ async function sha256(content: Uint8Array<ArrayBuffer>) {
   return Array.from(new Uint8Array(digest), (byte) =>
     byte.toString(16).padStart(2, '0'),
   ).join('');
+}
+
+const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, index) => {
+  let value = index;
+  for (let bit = 0; bit < 8; bit++) {
+    value = value & 1 ? (value >>> 1) ^ 0xedb88320 : value >>> 1;
+  }
+  return value;
+});
+
+/** The checksum that a ZIP keeps of the content of each entry. */
+export function crc32(content: Uint8Array) {
+  let value = 0xffffffff;
+  for (const byte of content) {
+    value = CRC_TABLE[(value ^ byte) & 0xff] ^ (value >>> 8);
+  }
+  return (value ^ 0xffffffff) >>> 0;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -669,8 +692,9 @@ function isInCourseFolder(path: string, courseFolder: string) {
 }
 
 /**
- * Checks a course package for the import into a new course folder. Only the
- * files that the import uses are returned, with their paths in the project. The
+ * Checks a course package for the import into a new course folder, and reads
+ * every file that the import uses once. Nothing is written. Only those files
+ * are returned, with their paths in the project. The
  * backup limits do not apply to a package, so the caller has to give its own.
  */
 export async function checkCoursePackage(
@@ -722,12 +746,15 @@ export async function checkCoursePackage(
       isDirectory: false,
     })),
   );
-  const files = kept.map(
-    ({ entry, path }): ArchiveFile => ({
+  const files: ArchiveFile[] = [];
+  for (const { entry, path } of kept) {
+    // One file at a time, so that only one is in memory. The course was read above.
+    if (entry !== courseEntry) await readEntry(file, entry);
+    files.push({
       path,
       size: entry.size,
       read: () => readEntry(file, entry),
-    }),
-  );
+    });
+  }
   return { files, courseData };
 }
