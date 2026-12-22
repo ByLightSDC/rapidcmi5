@@ -11,7 +11,7 @@ loadEnv({ path: join(workspaceRoot, '.env.local') });
 loadEnv({ path: join(workspaceRoot, '.env') });
 
 /**
- * Moodle-launched player suite. Unlike `cc-cmi5-player-e2e`, this config
+ * Moodle-launched player suite. This config
  * has **no `webServer`** — Moodle is a remote, already-running site. We
  * point Playwright at it via `MOODLE_BASE_URL` and authenticate as the
  * e2e bot account inside the browser session.
