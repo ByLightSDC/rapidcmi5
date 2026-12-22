@@ -30,7 +30,10 @@ import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
 import React, { useRef } from 'react';
 import { ButtonOptions, RowAction } from '@rapid-cmi5/ui';
 import { ITreeViewOnNodeSelectProps } from 'react-accessible-treeview';
-import { ILessonNode, LessonTreeNodeType } from '../../../../state/course/lessonNode';
+import {
+  ILessonNode,
+  LessonTreeNodeType,
+} from '../../../../state/course/lessonNode';
 
 interface NodeProps {
   isOpen: boolean;

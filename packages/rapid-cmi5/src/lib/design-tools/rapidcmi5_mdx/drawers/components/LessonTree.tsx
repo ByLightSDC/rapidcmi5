@@ -18,7 +18,10 @@ import { AppDispatch } from '../../../../state/store/store';
 //REF if we want to change colors
 // import './tree-view.css';
 import { useCourseData } from '../../../../state/course/useCourseData';
-import { ILessonNode, LessonTreeNodeType } from '../../../../state/course/lessonNode';
+import {
+  ILessonNode,
+  LessonTreeNodeType,
+} from '../../../../state/course/lessonNode';
 import {
   ILessonNodeSelectProps,
   LessonNodeActionEnum,
