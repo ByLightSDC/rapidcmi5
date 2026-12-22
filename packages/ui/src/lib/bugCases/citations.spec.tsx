@@ -199,10 +199,13 @@ async function open(markdown: string) {
     /** Returns the identifier of each citation shown in a table cell. */
     cellCitations: () =>
       Array.from(getField().querySelectorAll('td sup'), (sup) => sup.id),
-    /** Selects the citation in the paragraph and deletes it with the keyboard. */
-    async removeCitation(start: string) {
+    /**
+     * Selects a citation in the paragraph and deletes it with the keyboard. The
+     * first citation follows the first text, so it is child 1 of the paragraph.
+     */
+    async removeCitation(start: string, index = 1) {
       await updateParagraph(getField(), start, (paragraph) => {
-        paragraph.select(1, 2);
+        paragraph.select(index, index + 1);
       });
       await press({ key: 'Backspace' });
     },
@@ -218,6 +221,8 @@ async function open(markdown: string) {
       });
     },
     save: () => ref.current?.getMarkdown() ?? '',
+    /** Returns the errors so far and leaves none for the check on closing. */
+    takeErrors: () => errors.splice(0),
   };
 }
 
@@ -258,6 +263,36 @@ describe('undoing the removal of a citation', () => {
     it.failing('keeps the note of the restored citation', () => {
       expect(savedNotes(saved)).toEqual([note]);
     });
+  });
+});
+
+describe('undoing the removal of the second citation in a paragraph', () => {
+  let result: { notes: string[]; errors: string[] };
+  beforeEach(async () => {
+    const slide = await open(
+      `North[^depth] and South[^depth] shore\n\n${note}`,
+    );
+    expect(slide.paragraphs()).toEqual(['North* and South* shore']);
+    await slide.removeCitation('North', 3);
+    expect(slide.paragraphs()).toEqual(['North* and South shore']);
+    await slide.undo();
+    expect(slide.paragraphs()).toEqual(['North* and South* shore']);
+    expect(slide.takeErrors()).toEqual([]);
+
+    await slide.removeCitation('North');
+    expect(slide.paragraphs()).toEqual(['North and South* shore']);
+    const saved = slide.save();
+    expect(saved).toContain('North and South[^depth] shore\n');
+    const errors = slide.takeErrors();
+    // Only the error of the lost note may reach the marked case.
+    errors.forEach((error) =>
+      expect(error).toContain('Lexical node does not exist in active editor'),
+    );
+    result = { notes: savedNotes(saved), errors };
+  });
+  // The note stays in the slide, but its text is gone.
+  it.failing('keeps the text of the note when the first is removed', () => {
+    expect(result).toEqual({ notes: [note], errors: [] });
   });
 });
 
