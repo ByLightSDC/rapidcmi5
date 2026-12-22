@@ -627,6 +627,67 @@ describe('MiniForm autosave', () => {
     expect(screen.getByText('Saved')).toBeTruthy();
   });
 
+  it('rejects a capture when the form closes while it saves', async () => {
+    doAction.mockImplementation(
+      () => new Promise<void>((resolve) => setTimeout(resolve, 100)),
+    );
+    const { rerender } = renderForm(
+      doAction,
+      true,
+      dataCache,
+      undefined,
+      'quiz',
+    );
+    await settle();
+    await change('title', 'New title');
+
+    const result = expect(capture()).rejects.toMatchObject({
+      key: 'quiz',
+      message: 'The field closed before its change was saved.',
+    });
+    // The block stays while its form closes.
+    rerender(
+      <ThemeProvider theme={lightTheme}>
+        <Block name="quiz">
+          <div />
+        </Block>
+        <button>Outside</button>
+      </ThemeProvider>,
+    );
+    await advance(100);
+    await result;
+    expect(holds).not.toHaveBeenCalled();
+    expect(getFieldDrafts(editor)).toEqual([
+      expect.objectContaining({
+        key: 'quiz',
+        values: { ...dataCache, title: 'New title' },
+      }),
+    ]);
+  });
+
+  it('rejects a capture when the block goes away while the form saves', async () => {
+    doAction.mockImplementation(
+      () => new Promise<void>((resolve) => setTimeout(resolve, 100)),
+    );
+    const { unmount } = renderForm(
+      doAction,
+      true,
+      dataCache,
+      undefined,
+      'quiz',
+    );
+    await settle();
+    await change('title', 'New title');
+
+    const result = expect(capture()).rejects.toThrow(
+      'The block was removed before its change was saved.',
+    );
+    unmount();
+    await advance(100);
+    await result;
+    expect(getFieldDrafts(editor)).toHaveLength(1);
+  });
+
   it('does not attach a form opened from inside a block form', async () => {
     const inner = jest.fn();
     render(

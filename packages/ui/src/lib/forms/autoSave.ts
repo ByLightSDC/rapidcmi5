@@ -78,6 +78,9 @@ type FieldScope = Map<string, FieldAttachment>;
 
 const scopes = new WeakMap<object, FieldScope>();
 
+const closedReason = 'The field closed before its change was saved.';
+const removedReason = 'The block was removed before its change was saved.';
+
 /** One field of one block instance under an editor. */
 export class FieldAttachment {
   private draft: FieldDraft | undefined;
@@ -145,19 +148,17 @@ export class FieldAttachment {
   }
 
   /**
-   * Settles the pending values, then checks that the parent editor holds
-   * them. Nothing is applied once the signal says the capture has ended.
+   * Settles the pending values, then checks with the same connection and
+   * block that the parent editor holds them. Nothing is applied once the
+   * signal says the capture has ended.
    */
   async capture(signal: AbortSignal): Promise<void> {
     if (!this.pendingDraft()) return;
     const revision = this.revision;
-    const settle = this.owner && this.connections.get(this.owner);
-    if (!settle) {
-      throw new FieldCaptureError(
-        this.key,
-        'The field closed before its change was saved.',
-      );
-    }
+    const owner = this.owner;
+    const settle = owner && this.connections.get(owner);
+    if (!owner || !settle) throw new FieldCaptureError(this.key, closedReason);
+    const holders = [...this.holders];
     try {
       await settle(signal);
     } catch (error) {
@@ -165,6 +166,16 @@ export class FieldAttachment {
       throw new FieldCaptureError(this.key, reasonOf(error));
     }
     if (signal.aborted) return;
+    // A block or form that went away during the save confirms nothing.
+    if (
+      holders.length === 0 ||
+      holders.some((holds) => !this.holders.has(holds))
+    ) {
+      throw new FieldCaptureError(this.key, removedReason);
+    }
+    if (!this.connections.has(owner)) {
+      throw new FieldCaptureError(this.key, closedReason);
+    }
     const reason = this.missing();
     if (reason) throw new FieldCaptureError(this.key, reason);
     // A change typed during the save stays pending for the next round.
@@ -173,6 +184,7 @@ export class FieldAttachment {
 
   /** Returns why the parent editor does not hold the saved values. */
   private missing(): string | undefined {
+    if (this.holders.size === 0) return removedReason;
     for (const holds of this.holders) {
       const reason = holds();
       if (reason) return reason;

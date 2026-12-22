@@ -197,8 +197,19 @@ async function typeInTab(text: string) {
   });
 }
 
-const capture = () =>
-  editor.act(async () => editor.captureFields(slideEditor()));
+/**
+ * Captures the slide as the editor would, outside React's act, which only
+ * lets the forms render until the capture has ended.
+ */
+async function capture() {
+  const captured = editor.captureFields(slideEditor());
+  const ended = captured.then(
+    () => undefined,
+    () => undefined,
+  );
+  await editor.act(() => ended);
+  return captured;
+}
 
 it('captures a quiz title typed without blur before its timer', async () => {
   await open(quiz);
@@ -258,6 +269,31 @@ it('keeps the draft and gives the reason when the block was removed', async () =
 
   await expect(capture()).rejects.toThrow(
     'The field closed before its change was saved.',
+  );
+  expect(editor.getFieldDrafts(lexical)).toEqual([
+    expect.objectContaining({
+      values: expect.objectContaining({ title: 'Mountain' }),
+    }),
+  ]);
+});
+
+it('rejects a capture when the block is removed while it settles', async () => {
+  await open(quiz);
+  await type('field-title', 'Mountain');
+  const lexical = slideEditor();
+
+  const captured = editor.captureFields(lexical);
+  const ended = captured.then(
+    () => undefined,
+    () => undefined,
+  );
+  await editor.act(async () => {
+    lexical.update(() => editor.$getRoot().clear(), { discrete: true });
+    await ended;
+  });
+
+  await expect(captured).rejects.toThrow(
+    'The block was removed before its change was saved.',
   );
   expect(editor.getFieldDrafts(lexical)).toEqual([
     expect.objectContaining({
