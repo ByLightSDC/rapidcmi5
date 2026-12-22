@@ -261,6 +261,7 @@ async function changeImageLink(page: Page, linkAttributes: string) {
   const saved = await editAndSave(page, ' one', 'Intro one');
   expect(saved).toContain('title="Map picture"');
   expect(saved).toContain('src="./map.png"');
+  expect(saved).toContain('./atlas.html');
   const links = savedLinks(saved).map(({ href, title }) => ({ href, title }));
   return { shown, links };
 }
