@@ -602,6 +602,22 @@ describe('a course package', () => {
     });
   });
 
+  // The import drops the first folder, so names apart in the archive can meet.
+  it.each([
+    ['the same name', 'other/start/slide-1.md'],
+    ['a name in another case', 'other/start/SLIDE-1.md'],
+    ['a folder in another case', 'other/Start/slide-2.md'],
+    ['another form of an accent', 'other/cafe\u0301.md'],
+    ['a file where a folder is', 'other/start'],
+    ['a file outside a course folder', 'caf\u00e9.md'],
+  ])('refuses two files that meet at %s once mapped', async (_, path) => {
+    const name = `compiled_course/blocks/${path}`;
+    const files = { ...courseFiles, 'network/caf\u00e9.md': 'x' };
+    expect(
+      await refusalOf(checkPackage(craftPackage(files, [{ name }]))),
+    ).toEqual({ kind: 'unsafe-name', entry: name });
+  });
+
   it('refuses to map files into a folder outside the project', async () => {
     expect(
       await refusalOf(checkPackage(craftPackage(), '../other')),

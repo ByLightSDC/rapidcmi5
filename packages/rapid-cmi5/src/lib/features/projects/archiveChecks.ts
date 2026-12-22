@@ -288,14 +288,17 @@ function checkType(entry: ZipEntry) {
   }
 }
 
+/** A path, with the name of the entry it comes from. */
+type NamedPath = Pick<ZipEntry, 'name' | 'segments' | 'isDirectory'>;
+
 interface NameNode {
   spelling: string;
   isFile: boolean;
   children: Map<string, NameNode>;
 }
 
-/** Refuses two entries that would be one file or one folder on some host. */
-function checkUniqueNames(entries: ZipEntry[]) {
+/** Refuses two paths that would be one file or one folder on some host. */
+function checkUniqueNames(entries: NamedPath[]) {
   const top = new Map<string, NameNode>();
   const names = new Set<string>();
   for (const entry of entries) {
@@ -703,19 +706,28 @@ export async function checkCoursePackage(
   const lessonFolders = courseData.blocks.flatMap((block) =>
     block.aus.map((lesson) => lesson.dirPath),
   );
-  const files = used.flatMap((entry): ArchiveFile[] => {
+  const kept = used.flatMap((entry) => {
     const paths = resolveCourseZipPaths(entry.name, courseFolder);
     if (!paths || isExcludedAuFile(paths.pathInZip, lessonFolders)) return [];
     if (!isInCourseFolder(paths.pathInRepo, courseFolder)) {
       refuse({ kind: 'unsafe-name', entry: entry.name });
     }
-    return [
-      {
-        path: paths.pathInRepo,
-        size: entry.size,
-        read: () => readEntry(file, entry),
-      },
-    ];
+    return [{ entry, path: paths.pathInRepo }];
   });
+  // Without their first folder, two entries of the archive can become one file.
+  checkUniqueNames(
+    kept.map(({ entry, path }) => ({
+      name: entry.name,
+      segments: path.split('/'),
+      isDirectory: false,
+    })),
+  );
+  const files = kept.map(
+    ({ entry, path }): ArchiveFile => ({
+      path,
+      size: entry.size,
+      read: () => readEntry(file, entry),
+    }),
+  );
   return { files, courseData };
 }
