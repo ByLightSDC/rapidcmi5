@@ -40,14 +40,33 @@ const chordTimeout = 5000;
 
 const modifierKeys = ['Control', 'Shift', 'Alt', 'Meta'];
 
+// The position of a key says what it means only when the key types no ASCII
+// character, such as the Russian letter on K or the French letter on 0. On other
+// layouts, such as Dvorak, the same position is a different key.
+function hasPosition(input: Electron.Input, code: string) {
+  return input.code === code && !/^[ -~]/.test(input.key);
+}
+
 function isChordStart(input: Electron.Input) {
-  // The key position finds K on keyboards without Latin letters.
   return (
     !input.shift && (input.key.toLowerCase() === 'k' || input.code === 'KeyK')
   );
 }
 
+// Ctrl with these keys sends the terminal a control byte: Ctrl+^ on a French
+// keyboard and delete on a Lithuanian one. Cmd sends none.
+function isTerminalKey({ key, code, control, shift }: Electron.Input) {
+  return (
+    control &&
+    !shift &&
+    ((key === '-' && code === 'Digit6') || (key === '=' && code === 'Digit8'))
+  );
+}
+
 function nextZoomFactor(input: Electron.Input, current: number) {
+  if (isTerminalKey(input)) {
+    return undefined;
+  }
   // The typed character finds plus and minus on every keyboard layout and on
   // the numpad. It also leaves Ctrl with underscore to the terminal and Ctrl
   // with Insert, which is the numpad 0 key without Num Lock, to the page.
@@ -63,7 +82,7 @@ function nextZoomFactor(input: Electron.Input, current: number) {
       return 1;
   }
   // Some layouts, such as French, type 0 only with Shift.
-  return input.code === 'Digit0' && !input.shift ? 1 : undefined;
+  return hasPosition(input, 'Digit0') && !input.shift ? 1 : undefined;
 }
 
 /**

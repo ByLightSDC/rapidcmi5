@@ -110,6 +110,9 @@ describe('addZoomKeys', () => {
     ['numpad 0', numpadZero, 100],
     ['0 on a French keyboard', { ...zero, key: 'à' }, 100],
     ['0 with Shift on a French keyboard', { ...zero, shift: true }, 100],
+    ['0 on a Persian keyboard', { ...zero, key: '۰' }, 100],
+    ['minus on a French Bépo keyboard', { ...minus, code: 'Digit8' }, 125],
+    ['equals on programmer Dvorak', { ...equal, code: 'Digit6' }, 175],
   ])('takes Ctrl with %s from 150 %%', (_name, key, expected) => {
     const { webContents, percent, press } = setUp();
     webContents.setZoomFactor(1.5);
@@ -151,6 +154,22 @@ describe('addZoomKeys', () => {
       'Ctrl with a closing parenthesis',
       { ...zero, ...ctrl, key: ')', shift: true },
     ],
+    [
+      'Ctrl with ^, which is minus on the French 6 key,',
+      { ...minus, ...ctrl, code: 'Digit6' },
+    ],
+    [
+      'Ctrl with equals on the Lithuanian 8 key',
+      { ...equal, ...ctrl, code: 'Digit8' },
+    ],
+    [
+      'Ctrl with 3 on the 0 key of left-handed Dvorak',
+      { ...zero, ...ctrl, key: '3' },
+    ],
+    [
+      'Ctrl with ] on the 0 key of programmer Dvorak',
+      { ...zero, ...ctrl, key: ']' },
+    ],
     ['Ctrl with another digit', { ...zero, ...ctrl, key: '1', code: 'Digit1' }],
   ])('leaves %s to the page', (_name, key) => {
     const { webContents, percent, press } = setUp();
@@ -158,6 +177,13 @@ describe('addZoomKeys', () => {
 
     expect(press(key)).toBe(true);
     expect(percent()).toBe(150);
+  });
+
+  it('takes Cmd with minus on any key, as Cmd sends no control byte', () => {
+    const { percent, press } = setUp('darwin');
+
+    expect(press({ ...minus, ...cmd, code: 'Digit6' })).toBe(false);
+    expect(percent()).toBe(90);
   });
 
   it('uses Cmd on macOS and leaves Ctrl to the terminal', () => {
