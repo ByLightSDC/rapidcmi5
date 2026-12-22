@@ -419,14 +419,19 @@ describe('the manifest', () => {
       'a manifest of another program',
       () => craftBackup(courseFiles, { manifest: { format: 'other' } }),
     ],
-    [
-      'a version this app does not know',
-      () => craftBackup(courseFiles, { manifest: { formatVersion: 2 } }),
-    ],
   ])('refuses %s as not a backup', async (_, craft) => {
     expect(await refusalOf(checkBackup(await craft()))).toEqual({
       kind: 'not-a-backup',
     });
+  });
+
+  it('refuses a newer version without reading its other fields', async () => {
+    const manifest = { formatVersion: 2, projectName: undefined };
+    expect(
+      await refusalOf(
+        checkBackup(await craftBackup(courseFiles, { manifest })),
+      ),
+    ).toEqual({ kind: 'newer-version' });
   });
 
   it.each([
@@ -441,6 +446,7 @@ describe('the manifest', () => {
     ['broken JSON', { manifestText: '{"format":' }],
     ['a list', { manifestText: '[]' }],
     ['no version', { manifest: { formatVersion: undefined } }],
+    ['a version that never was', { manifest: { formatVersion: 0 } }],
     ['no name', { manifest: { projectName: ' ' } }],
     ['a name that is too long', { manifest: { projectName: 'a'.repeat(256) } }],
     ['no date', { manifest: { createdAt: 'yesterday' } }],

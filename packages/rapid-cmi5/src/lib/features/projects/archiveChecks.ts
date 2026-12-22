@@ -39,6 +39,7 @@ export type ArchiveRefusal =
   | { kind: 'too-large'; limit: keyof ArchiveLimits; allowed: number }
   | { kind: 'not-a-zip' }
   | { kind: 'not-a-backup' }
+  | { kind: 'newer-version' }
   | { kind: 'manifest-unreadable' }
   | { kind: 'course-package' }
   | { kind: 'unsafe-name'; entry: string }
@@ -465,13 +466,13 @@ function parseManifest(content: Uint8Array): BackupManifest {
     unreadable();
   }
   if (!isRecord(data)) unreadable();
+  if (data.format !== BACKUP_FORMAT) refuse({ kind: 'not-a-backup' });
   // A later version may mean something else by the same fields, so none is read.
   if (
-    data.format !== BACKUP_FORMAT ||
-    (typeof data.formatVersion === 'number' &&
-      data.formatVersion !== BACKUP_FORMAT_VERSION)
+    typeof data.formatVersion === 'number' &&
+    data.formatVersion > BACKUP_FORMAT_VERSION
   ) {
-    refuse({ kind: 'not-a-backup' });
+    refuse({ kind: 'newer-version' });
   }
   const { projectName, createdAt, appVersion, history, inventory } = data;
   const { excluded, author, remote } = data;

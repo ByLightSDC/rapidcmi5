@@ -132,6 +132,8 @@ function refusalText(refusal: ArchiveRefusal): string {
     case 'not-a-zip':
     case 'not-a-backup':
       return 'Choose a RapidCMI5 project backup (.zip).';
+    case 'newer-version':
+      return 'This backup was made by a newer version of RapidCMI5. Update RapidCMI5, then open it again.';
     case 'manifest-unreadable':
       return "This backup's description can't be read.";
     case 'course-package':

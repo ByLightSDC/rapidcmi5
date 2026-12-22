@@ -133,6 +133,12 @@ export const RefusedAnotherZip: Story = {
   play: refused(() => craftZip([{ name: 'notes.md' }], {}, 'notes.zip')),
 };
 
+export const RefusedNewerVersion: Story = {
+  play: refused(() =>
+    craftBackup(courseFiles, { manifest: { formatVersion: 2 } }),
+  ),
+};
+
 export const RefusedDescription: Story = {
   play: refused(() => craftBackup(courseFiles, { manifestText: '{' })),
 };

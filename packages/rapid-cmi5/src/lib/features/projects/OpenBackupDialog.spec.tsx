@@ -102,6 +102,11 @@ function deferred<T>() {
 describe('a file that is refused', () => {
   const cases: [string, () => File | Promise<File>, RegExp][] = [
     ['another file', () => craftZip([{ name: 'a.md' }]), /Choose a RapidCMI5/],
+    [
+      'a backup of a newer version',
+      () => craftBackup(courseFiles, { manifest: { formatVersion: 2 } }),
+      /This backup was made by a newer version of RapidCMI5\. Update RapidCMI5, then open it again\. No project was created\.$/,
+    ],
     ['a course package', craftPackage, /This is a course package\. To edit it/],
     [
       'a malformed description',
