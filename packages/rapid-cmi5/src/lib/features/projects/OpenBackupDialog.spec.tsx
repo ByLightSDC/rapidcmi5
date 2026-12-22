@@ -1,0 +1,428 @@
+import { useState } from 'react';
+import '@testing-library/jest-dom';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { ProductThemeProvider } from '@rapid-cmi5/ui';
+import { OPEN_BACKUP_LIMITS } from './archiveChecks';
+import {
+  OpenBackupDialog,
+  OpenBackupDialogProps,
+  RestoreOutcome,
+} from './OpenBackupDialog';
+import { nameRulesFor } from './test/nameRules';
+import { installNodeFiles } from './test/nodeFiles';
+import {
+  courseFiles,
+  courseYaml,
+  craftBackup,
+  craftPackage,
+  craftZip,
+  historyFiles,
+} from './test/zipFixtures';
+
+installNodeFiles();
+
+const done: RestoreOutcome = { kind: 'done', sameCourseIds: [] };
+
+function Opener(props: OpenBackupDialogProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <ProductThemeProvider preference="light">
+      <button onClick={() => setIsOpen(true)}>Open backup…</button>
+      {isOpen && (
+        <OpenBackupDialog
+          {...props}
+          onClose={() => {
+            props.onClose();
+            setIsOpen(false);
+          }}
+        />
+      )}
+    </ProductThemeProvider>
+  );
+}
+
+function open(changes: Partial<OpenBackupDialogProps> = {}) {
+  const props: jest.Mocked<OpenBackupDialogProps> = {
+    host: { kind: 'web', canPickFolder: true },
+    loadNameRules: jest.fn(async () => nameRulesFor()),
+    freeBrowserSpace: jest.fn(async () => 1_000_000_000),
+    onRestore: jest.fn(async () => done),
+    onFinish: jest.fn(async () => done),
+    onStop: jest.fn(),
+    onClose: jest.fn(),
+    ...changes,
+  } as jest.Mocked<OpenBackupDialogProps>;
+  render(<Opener {...props} />);
+  const opener = screen.getByRole('button', { name: 'Open backup…' });
+  opener.focus();
+  fireEvent.click(opener);
+  return props;
+}
+
+const dialog = () => screen.getByRole('dialog');
+const button = (name: string) => within(dialog()).getByRole('button', { name });
+const nameField = () =>
+  within(dialog()).findByRole('textbox', { name: /Project name/ });
+
+/** Clicks a button and waits for what the click starts. */
+const press = (name: string) => act(async () => button(name).click());
+
+function choose(file: File) {
+  fireEvent.change(screen.getByTestId('open-backup-file'), {
+    target: { files: [file] },
+  });
+}
+
+async function chooseAndRestore(file: File) {
+  choose(file);
+  await nameField();
+  await press('Restore');
+}
+
+/** A promise that the test settles when it wants to. */
+function deferred<T>() {
+  let settle: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((resolve) => {
+    settle = resolve;
+  });
+  return { promise, settle };
+}
+
+describe('a file that is refused', () => {
+  const cases: [string, () => File | Promise<File>, RegExp][] = [
+    ['another file', () => craftZip([{ name: 'a.md' }]), /Choose a RapidCMI5/],
+    ['a course package', craftPackage, /This is a course package\. To edit it/],
+    [
+      'a malformed description',
+      () => craftBackup(courseFiles, { manifestText: '{' }),
+      /description can't be read/,
+    ],
+    [
+      'unsafe names',
+      () =>
+        craftBackup(courseFiles, { extraEntries: [{ name: '../../a.md' }] }),
+      /can't use safely.*Found at: \.\.\/\.\.\/a\.md/,
+    ],
+    [
+      'a missing course',
+      () => craftBackup(courseFiles, { leaveOut: ['network/RC5.yaml'] }),
+      /incomplete or damaged/,
+    ],
+    [
+      'a course that points outside',
+      () =>
+        craftBackup({ 'a/RC5.yaml': courseYaml({ filepath: '../../b.md' }) }),
+      /points to files outside the project/,
+    ],
+  ];
+
+  it.each(cases)(
+    'says why for %s, creates nothing and offers another file',
+    async (_, craft, message) => {
+      const props = open();
+      choose(await craft());
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(message);
+      expect(alert).toHaveTextContent('No project was created.');
+      expect(dialog()).toHaveAccessibleName("Couldn't open backup");
+      expect(screen.getByTestId('file-name')).toHaveTextContent(/\.zip$/);
+      expect(button('Choose another file')).toHaveFocus();
+      expect(button('Restore')).toBeDisabled();
+      expect(props.onRestore).not.toHaveBeenCalled();
+      expect(props.loadNameRules).not.toHaveBeenCalled();
+    },
+  );
+
+  it('is refused for its size before any of it is read', async () => {
+    open();
+    const file = await craftBackup();
+    Object.defineProperty(file, 'size', {
+      value: OPEN_BACKUP_LIMITS.bytes + 1,
+    });
+    const slice = jest.spyOn(file, 'slice');
+    choose(file);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This backup is larger than 500 MB.',
+    );
+    expect(slice).not.toHaveBeenCalled();
+  });
+
+  it('says so when the file itself cannot be read', async () => {
+    open();
+    const file = await craftBackup();
+    jest.spyOn(file, 'slice').mockReturnValue(
+      Object.assign(new Blob([]), {
+        arrayBuffer: () => Promise.reject(new Error('NotReadableError')),
+      }),
+    );
+    choose(file);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "couldn't read this file",
+    );
+  });
+
+  it('can be replaced by a good one in the same dialog', async () => {
+    const props = open();
+    choose(craftPackage());
+    await screen.findByRole('alert');
+    await chooseAndRestore(await craftBackup());
+    await waitFor(() => expect(props.onRestore).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('the new project', () => {
+  it('is restored under the name of the backup when that is free', async () => {
+    const props = open();
+    const file = await craftBackup({ ...courseFiles, ...historyFiles });
+    await chooseAndRestore(file);
+
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+    expect(props.onRestore).toHaveBeenCalledWith(
+      { file, name: 'Network essentials', place: 'folder', firstCommit: false },
+      expect.any(Function),
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open backup…' })).toHaveFocus();
+  });
+
+  it('gets the free name when the name is taken, and refuses a taken one', async () => {
+    const taken = ['network-essentials', 'network-essentials-imported'];
+    const props = open({ loadNameRules: async () => nameRulesFor(taken) });
+    choose(await craftBackup());
+
+    const field = await nameField();
+    expect(field).toHaveValue('network-essentials-imported-2');
+
+    fireEvent.change(field, { target: { value: 'NETWORK Essentials' } });
+    expect(field).toHaveAccessibleDescription(
+      'A project already has this name. Choose a different name.',
+    );
+    expect(field).toBeInvalid();
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(props.onRestore).not.toHaveBeenCalled();
+    await press('Restore');
+    expect(field).toHaveFocus();
+    expect(props.onRestore).not.toHaveBeenCalled();
+
+    fireEvent.change(field, { target: { value: 'Second copy' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await waitFor(() =>
+      expect(props.onRestore).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Second copy' }),
+        expect.any(Function),
+      ),
+    );
+  });
+
+  it('keeps room for the suffix after a long name', async () => {
+    const projectName = 'n'.repeat(100);
+    open({ loadNameRules: async () => nameRulesFor([projectName]) });
+    choose(await craftBackup(courseFiles, { manifest: { projectName } }));
+    expect(await nameField()).toHaveValue(`${'n'.repeat(91)}-imported`);
+  });
+
+  it('never takes a failed list of projects for an empty one', async () => {
+    const loadNameRules = jest
+      .fn<Promise<ReturnType<typeof nameRulesFor>>, []>()
+      .mockRejectedValueOnce(new Error('denied'))
+      .mockResolvedValue(nameRulesFor(['network-essentials']));
+    open({ loadNameRules });
+    choose(await craftBackup());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Can't check the project names in the folder you choose. No project was created.",
+    );
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(button('Restore')).toBeDisabled();
+
+    await press('Try again');
+    expect(await nameField()).toHaveValue('network-essentials-imported');
+  });
+
+  it('ignores the names of a place that was left', async () => {
+    const folder = deferred<ReturnType<typeof nameRulesFor>>();
+    open({
+      loadNameRules: (place) =>
+        place === 'folder'
+          ? folder.promise
+          : Promise.resolve(nameRulesFor(['network-essentials'])),
+    });
+    choose(await craftBackup());
+    fireEvent.click(await screen.findByLabelText('In this browser only'));
+    expect(await nameField()).toHaveValue('network-essentials-imported');
+    await act(async () => folder.settle(nameRulesFor()));
+    expect(await nameField()).toHaveValue('network-essentials-imported');
+  });
+
+  it('makes a first commit only when the author asks for it', async () => {
+    const props = open({ host: { kind: 'desktop' } });
+    choose(await craftBackup());
+    await nameField();
+    const choice = screen.getByRole('checkbox', {
+      name: 'Create a first commit with these files',
+    });
+    expect(choice).not.toBeChecked();
+    fireEvent.click(choice);
+    await press('Restore');
+    await waitFor(() =>
+      expect(props.onRestore).toHaveBeenCalledWith(
+        expect.objectContaining({ place: 'desktop', firstCommit: true }),
+        expect.any(Function),
+      ),
+    );
+  });
+
+  it('stops before writing when the browser has too little room', async () => {
+    const freeBrowserSpace = jest.fn(async () => 199);
+    const props = open({ freeBrowserSpace });
+    choose(await craftBackup());
+    fireEvent.click(await screen.findByLabelText('In this browser only'));
+    await nameField();
+    await press('Restore');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This backup needs 0.3 KB; this browser has 0.1 KB left. No project was created.',
+    );
+    expect(screen.getByLabelText('In this browser only')).toHaveFocus();
+    expect(props.onRestore).not.toHaveBeenCalled();
+  });
+});
+
+describe('a running restore', () => {
+  it('never starts when it was stopped during the check of the free space', async () => {
+    const space = deferred<number>();
+    const props = open({
+      host: { kind: 'web', canPickFolder: false },
+      freeBrowserSpace: () => space.promise,
+    });
+    await chooseAndRestore(await craftBackup());
+    await press('Cancel');
+    await act(async () => space.settle(1_000_000_000));
+    expect(props.onRestore).not.toHaveBeenCalled();
+    expect(await nameField()).toHaveFocus();
+    expect(button('Restore')).toBeEnabled();
+  });
+
+  it('goes on when the browser cannot say how much space is free', async () => {
+    const props = open({
+      host: { kind: 'web', canPickFolder: false },
+      freeBrowserSpace: () => Promise.reject(new Error('unsupported')),
+    });
+    await chooseAndRestore(await craftBackup());
+    expect(props.onRestore).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs once for a double click and Enter, and cannot be closed by Escape', async () => {
+    const outcome = deferred<RestoreOutcome>();
+    const props = open({ onRestore: jest.fn(() => outcome.promise) });
+    choose(await craftBackup());
+    const field = await nameField();
+    act(() => {
+      button('Restore').click();
+      button('Restore').click();
+    });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(props.onRestore).toHaveBeenCalledTimes(1);
+    expect(button('Restore')).toBeDisabled();
+
+    act(() => jest.mocked(props.onRestore).mock.calls[0][1]('extracting'));
+    const status = screen.getByText('Extracting…');
+    expect(status.closest('[role="status"]')).toHaveFocus();
+    fireEvent.keyDown(status, { key: 'Escape' });
+    expect(props.onClose).not.toHaveBeenCalled();
+
+    await act(async () => outcome.settle(done));
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports what a stopped restore wrote, and finishes that project', async () => {
+    const created = {
+      name: 'Network essentials',
+      place: 'your RapidCMI5 folder',
+      parts: ['12 of 40 files'],
+    };
+    const outcome = deferred<RestoreOutcome>();
+    const props = open({
+      host: { kind: 'desktop' },
+      onRestore: () => outcome.promise,
+    });
+    await chooseAndRestore(await craftBackup());
+    await press('Cancel');
+    expect(props.onStop).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Stopping after the current step…')).toBeVisible();
+    expect(button('Cancel')).toBeDisabled();
+
+    await act(async () => outcome.settle({ kind: 'cancelled', created }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Stopped. Network essentials in your RapidCMI5 folder holds 12 of 40 files.',
+    );
+    expect(screen.queryByText(/open it as it is/i)).not.toBeInTheDocument();
+
+    await press('Finish restoring');
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+    expect(props.onFinish).toHaveBeenCalledWith(created, expect.any(Function));
+  });
+
+  it('keeps the choices after a failure and shows a refused name at the field', async () => {
+    const onRestore = jest
+      .fn<Promise<RestoreOutcome>, []>()
+      .mockResolvedValueOnce({
+        kind: 'failed',
+        field: 'name',
+        message: 'This folder exists already.',
+      })
+      .mockRejectedValueOnce(new Error('lost'));
+    open({ onRestore });
+    choose(await craftBackup());
+    const field = await nameField();
+    fireEvent.change(field, { target: { value: 'My copy' } });
+    await press('Restore');
+    await waitFor(() =>
+      expect(field).toHaveAccessibleDescription('This folder exists already.'),
+    );
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue('My copy');
+
+    await press('Restore');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'it is not known what was written',
+    );
+    expect(field).toHaveValue('My copy');
+  });
+
+  it('warns about a project with the same course ID before it goes on', async () => {
+    const props = open({
+      onRestore: async () => ({
+        kind: 'done',
+        sameCourseIds: [{ courseId: 'https://a.example', project: 'Networks' }],
+      }),
+    });
+    await chooseAndRestore(await craftBackup());
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Networks has the same course ID. A learning platform will treat both as one course.',
+    );
+    expect(props.onClose).not.toHaveBeenCalled();
+    await press('Continue');
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops an answer that comes after the dialog closed', async () => {
+    const props = open();
+    choose(await craftBackup());
+    await press('Cancel');
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(props.loadNameRules).not.toHaveBeenCalled();
+  });
+});
