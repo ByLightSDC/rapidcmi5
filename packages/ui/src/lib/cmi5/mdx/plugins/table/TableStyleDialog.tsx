@@ -23,7 +23,10 @@ import {
   BlockWidthValue,
 } from '../shared/BlockAppearanceForm';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
-import { drawerTitleStyles, drawerTitleVariant } from '@rapid-cmi5/ui';
+import {
+  drawerTitleStyles,
+  drawerTitleVariant,
+} from '../../../../styles/typography';
 
 const contentWidthDescriptions: Record<BlockWidthValue, string> = {
   [BLOCK_WIDTH_INHERIT]: 'Use lesson-level content width setting',
