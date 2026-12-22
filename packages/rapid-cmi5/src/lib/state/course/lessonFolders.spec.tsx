@@ -10,23 +10,20 @@ import courseBuilder, {
   addASlide,
   saveSlideContent,
   updateCourseAuData,
-} from '../../../redux/courseBuilderReducer';
+} from '../store/courseBuilderReducer';
 import repoManager, {
   fsType,
   setCurrentRepo,
-} from '../../../redux/repoManagerReducer';
-import {
-  GitContext,
-  GitContextProvider,
-} from '../../course-builder/GitViewer/session/GitContext';
-import { GitOperations } from '../../../services/git/gitOperations';
-import { GitFS } from '../../../services/storage/fileSystem';
-import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
-import { createNewCourseInFs } from '../../../services/course/useCourseOperationsUtils';
-import { RC5Context, RC5ContextProvider } from '../contexts/RC5Context';
+} from '../store/repoManagerReducer';
+import { GitContext, GitContextProvider } from '../session/GitContext';
+import { GitOperations } from '../../services/git/gitOperations';
+import { GitFS } from '../../services/storage/fileSystem';
+import { createNewFsInstance } from '../../services/storage/gitFsInstance';
+import { createNewCourseInFs } from '../../services/course/useCourseOperationsUtils';
+import { RC5Context, RC5ContextProvider } from './RC5Context';
 import { useCourseData } from './useCourseData';
 
-jest.mock('../../course-builder/GitViewer/session/usePublishActions', () => ({
+jest.mock('../session/usePublishActions', () => ({
   usePublishActions: () => ({}),
 }));
 

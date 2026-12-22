@@ -16,27 +16,21 @@ import { createFsFromVolume, Volume } from 'memfs';
 import courseBuilder, {
   changeViewMode,
   updateDirtyDisplay,
-} from '../redux/courseBuilderReducer';
+} from '../state/store/courseBuilderReducer';
 import repoManager, {
   fsType,
   selectCourse,
   setCurrentRepo,
-} from '../redux/repoManagerReducer';
-import { ViewModeEnum } from '../design-tools/course-builder/CourseBuilderTypes';
-import {
-  GitContext,
-  GitContextProvider,
-} from '../design-tools/course-builder/GitViewer/session/GitContext';
+} from '../state/store/repoManagerReducer';
+import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
+import { GitContext, GitContextProvider } from '../state/session/GitContext';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
 import { GitOperations } from '../services/git/gitOperations';
 import { createNewCourseInFs } from '../services/course/useCourseOperationsUtils';
 import { SaveCourseForm } from '../design-tools/course-builder/modals/courses/SaveCourseForm';
-import {
-  RC5Context,
-  RC5ContextProvider,
-} from '../design-tools/rapidcmi5_mdx/contexts/RC5Context';
-import { useCourseData } from '../design-tools/rapidcmi5_mdx/data-hooks/useCourseData';
-import { saveCourseFileModalId } from '../design-tools/rapidcmi5_mdx/modals/constants';
+import { RC5Context, RC5ContextProvider } from '../state/course/RC5Context';
+import { useCourseData } from '../state/course/useCourseData';
+import { saveCourseFileModalId } from '../state/dialogs/constants';
 
 const repo = { repoName: 'training', fileSystemType: fsType.inBrowser };
 const root = '/inBrowser/training/';

@@ -1,15 +1,15 @@
 import React from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Stack, Tabs, Typography, useTheme } from '@mui/material';
-import { RepoState } from '../../../redux/repoManagerReducer';
-import { RootState } from '../../../redux/store';
+import { RepoState } from '../../../state/store/repoManagerReducer';
+import { RootState } from '../../../state/store/store';
 
 import { TabMainUi } from '@rapid-cmi5/ui';
 
 import {
   gitViewCurrentTab,
   setGitViewCurrentTab,
-} from '../../../redux/courseBuilderReducer';
+} from '../../../state/store/courseBuilderReducer';
 import { GitCompareArrows } from 'lucide-react';
 
 /**

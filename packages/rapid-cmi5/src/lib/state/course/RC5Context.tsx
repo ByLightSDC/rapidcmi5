@@ -9,13 +9,13 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Message, MessageType } from '../../course-builder/CourseBuilderTypes';
+import { Message, MessageType } from '../dialogs/CourseBuilderTypes';
 import { useDispatch, useSelector } from 'react-redux';
 
-import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
-import { courseNotReadMessage } from '../../course-builder/GitViewer/session/constants';
-import { AuthorError } from '../../../services/course/authorError';
-import { assertNoCourseDeletion } from '../../../services/course/exclusiveSave';
+import { GitContext } from '../session/GitContext';
+import { courseNotReadMessage } from '../session/constants';
+import { AuthorError } from '../../services/course/authorError';
+import { assertNoCourseDeletion } from '../../services/course/exclusiveSave';
 
 import {
   createCourseModalId,
@@ -23,8 +23,8 @@ import {
   saveCourseFileModalId,
   testInPlayerModalId,
   warningModalId,
-} from '../modals/constants';
-import { ILessonNode } from '../drawers/components/LessonTreeNode';
+} from '../dialogs/constants';
+import { ILessonNode } from '../../design-tools/rapidcmi5_mdx/drawers/components/LessonTreeNode';
 import {
   MoveOnCriteriaEnum,
   Operation,
@@ -59,7 +59,7 @@ import {
   saveSlideContent,
   setIsLessonMounted,
   changeViewMode,
-} from '../../../redux/courseBuilderReducer';
+} from '../store/courseBuilderReducer';
 
 interface tProviderProps {
   isEnabled?: boolean;

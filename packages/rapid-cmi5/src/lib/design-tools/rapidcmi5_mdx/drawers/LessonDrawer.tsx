@@ -14,7 +14,7 @@ import {
 import Grid from '@mui/material/Grid2';
 import React, { useContext, useMemo, useState } from 'react';
 import { AuthorError } from '../../../services/course/authorError';
-import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
+import { GitContext } from '../../../state/session/GitContext';
 
 import CourseSelector from '../../course-builder/selectors/CourseSelector';
 import LessonTree from './components/LessonTree';
@@ -23,9 +23,9 @@ import {
   courseDataCache,
   currentAu,
   currentBlock,
-} from '../../../redux/courseBuilderReducer';
-import { useRC5Prompts } from '../modals/useRC5Prompts';
-import { RC5Context } from '../contexts/RC5Context';
+} from '../../../state/store/courseBuilderReducer';
+import { useRC5Prompts } from '../../../state/dialogs/useRC5Prompts';
+import { RC5Context } from '../../../state/course/RC5Context';
 
 /**
  * Icons

@@ -19,21 +19,24 @@ import { Provider } from 'react-redux';
 import courseBuilder, {
   changeViewMode,
   openCourse,
-} from '../../../redux/courseBuilderReducer';
+} from '../../../state/store/courseBuilderReducer';
 import repoManager, {
   fsType,
   setCurrentRepo,
   unselectCourse,
-} from '../../../redux/repoManagerReducer';
-import { ViewModeEnum } from '../../course-builder/CourseBuilderTypes';
-import { noCourseToSaveMessage } from '../../course-builder/GitViewer/session/constants';
+} from '../../../state/store/repoManagerReducer';
+import { ViewModeEnum } from '../../../state/dialogs/CourseBuilderTypes';
+import { noCourseToSaveMessage } from '../../../state/session/constants';
 import {
   GitContext,
   GitContextProvider,
-} from '../../course-builder/GitViewer/session/GitContext';
+} from '../../../state/session/GitContext';
 import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
 import { GitOperations } from '../../../services/git/gitOperations';
-import { RC5Context, RC5ContextProvider } from '../contexts/RC5Context';
+import {
+  RC5Context,
+  RC5ContextProvider,
+} from '../../../state/course/RC5Context';
 import RC5VisualEditor from './RC5VisualEditor';
 
 // The real text editor does not run in Jest. A text field takes its place with
@@ -84,7 +87,7 @@ jest.mock('@mdxeditor/editor', () => {
 jest.mock('../toolbar/RapidCmi5Toolbar', () => ({
   RapidCmi5Toolbar: () => null,
 }));
-jest.mock('../../course-builder/GitViewer/session/usePublishActions', () => ({
+jest.mock('../../../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
 }));
 

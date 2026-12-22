@@ -20,16 +20,12 @@ import {
   testInPlayerModalId,
 } from './constants';
 import { useDispatch, useStore } from 'react-redux';
-import {
-  Message,
-  MessageType,
-  ViewModeEnum,
-} from '../../course-builder/CourseBuilderTypes';
+import { Message, MessageType, ViewModeEnum } from './CourseBuilderTypes';
 
-import { isDisplayDirty } from '../../../redux/courseBuilderReducer';
-import { RootState } from '../../../redux/store';
+import { isDisplayDirty } from '../store/courseBuilderReducer';
+import { RootState } from '../store/store';
 import { useContext } from 'react';
-import { RC5Context } from '../contexts/RC5Context';
+import { RC5Context } from '../course/RC5Context';
 
 export const useRC5Prompts = () => {
   const dispatch = useDispatch();

@@ -1,7 +1,7 @@
 // hooks/useGitOperations.ts
 import { useCallback, useState } from 'react';
-import { gitErrorMessage } from '../../../../services/git/gitErrors';
-import { ModifiedFile } from '../Components/GitActions/GitFileStatus';
+import { gitErrorMessage } from '../../services/git/gitErrors';
+import { ModifiedFile } from '../../design-tools/course-builder/GitViewer/Components/GitActions/GitFileStatus';
 import {
   CreateCloneType,
   CreateCommitType,
@@ -9,7 +9,7 @@ import {
   ImportRepoZipType,
   PullType,
   PushType,
-} from '../../CourseBuilderApiTypes';
+} from '../dialogs/CourseBuilderApiTypes';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   addRepo,
@@ -22,9 +22,9 @@ import {
   setCurrentWorkingDir,
   setFileContent,
   setSelectedFile,
-} from '../../../../redux/repoManagerReducer';
+} from '../store/repoManagerReducer';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
-import { AppDispatch, RootState } from '../../../../redux/store';
+import { AppDispatch, RootState } from '../store/store';
 import {
   cloneFailMessage,
   importFailMessage,
@@ -34,12 +34,12 @@ import {
 import {
   handleRepoDeletion,
   setRepoViewScrollTop,
-} from '../../../../redux/courseBuilderReducer';
+} from '../store/courseBuilderReducer';
 import JSZip from 'jszip';
 import { getRepoAccess } from './GitContext';
 import { useGitOperator } from './useGitOperator';
-import { GitFS } from '../../../../services/storage/fileSystem';
-import { slugifyPath } from '../../../../services/course/useCourseOperationsUtils';
+import { GitFS } from '../../services/storage/fileSystem';
+import { slugifyPath } from '../../services/course/useCourseOperationsUtils';
 
 export const useGitOperations = (
   fsInstance: GitFS,

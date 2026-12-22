@@ -11,7 +11,7 @@ import {
   unselectCourse,
   RepoAccessObject,
   FileState,
-} from '../../../../redux/repoManagerReducer';
+} from '../store/repoManagerReducer';
 import {
   openCourse,
   updateCourseData,
@@ -21,12 +21,12 @@ import {
   resetCourseOperations,
   recordSaveProgress,
   hasUnfinishedSave,
-} from '../../../../redux/courseBuilderReducer';
+} from '../store/courseBuilderReducer';
 
-import { AppDispatch, RootState } from '../../../../redux/store';
-import { ViewModeEnum } from '../../CourseBuilderTypes';
+import { AppDispatch, RootState } from '../store/store';
+import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
 import { CourseData, RC5_FILENAME } from '@rapid-cmi5/cmi5-build-common';
-import { CreateCourseType } from '../../CourseBuilderApiTypes';
+import { CreateCourseType } from '../dialogs/CourseBuilderApiTypes';
 import {
   courseNameInUseMessage,
   deleteCourseFailMessage,
@@ -42,8 +42,8 @@ import {
   getRepoPath,
   GitFS,
   statIfExists,
-} from '../../../../services/storage/fileSystem';
-import { warningModalId } from '../../../rapidcmi5_mdx/modals/constants';
+} from '../../services/storage/fileSystem';
+import { warningModalId } from '../dialogs/constants';
 import { defaultCourseData, setModal } from '@rapid-cmi5/ui';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import { getRepoAccess } from './GitContext';
@@ -55,17 +55,17 @@ import {
   getCourseDataInFs,
   renameCourseInFs,
   slugifyPath,
-} from '../../../../services/course/useCourseOperationsUtils';
-import { AuthorError } from '../../../../services/course/authorError';
+} from '../../services/course/useCourseOperationsUtils';
+import { AuthorError } from '../../services/course/authorError';
 import {
   assertNoExclusiveWork,
   runCourseDeletion,
   runExclusiveSave,
-} from '../../../../services/course/exclusiveSave';
+} from '../../services/course/exclusiveSave';
 import {
   CourseRenameError,
   PartialSaveError,
-} from '../../../../services/course/partialSaveError';
+} from '../../services/course/partialSaveError';
 
 export const useCourseOperations = (
   fsInstance: GitFS,

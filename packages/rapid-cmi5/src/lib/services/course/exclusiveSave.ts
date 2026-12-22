@@ -1,7 +1,7 @@
 import {
   courseDeletionRunningMessage,
   saveRunningMessage,
-} from '../../design-tools/course-builder/GitViewer/session/constants';
+} from '../../state/session/constants';
 import { AuthorError } from './authorError';
 
 // Why other work is refused now, or null when nothing is running.

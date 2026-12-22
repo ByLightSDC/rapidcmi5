@@ -10,18 +10,18 @@ import { CourseData } from '@rapid-cmi5/cmi5-build-common';
 import courseBuilder, {
   changeViewMode,
   saveSlideContent,
-} from '../../../redux/courseBuilderReducer';
-import repoManager, { fsType } from '../../../redux/repoManagerReducer';
-import { ViewModeEnum } from '../../course-builder/CourseBuilderTypes';
+} from '../../../state/store/courseBuilderReducer';
+import repoManager, { fsType } from '../../../state/store/repoManagerReducer';
+import { ViewModeEnum } from '../../../state/dialogs/CourseBuilderTypes';
 import {
   GitContext,
   GitContextProvider,
-} from '../../course-builder/GitViewer/session/GitContext';
+} from '../../../state/session/GitContext';
 import { GitOperations } from '../../../services/git/gitOperations';
 import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
 import { createNewCourseInFs } from '../../../services/course/useCourseOperationsUtils';
 
-jest.mock('../../course-builder/GitViewer/session/usePublishActions', () => ({
+jest.mock('../../../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
 }));
 

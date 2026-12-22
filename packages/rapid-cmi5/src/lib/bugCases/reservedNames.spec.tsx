@@ -1,5 +1,5 @@
 import { GitFS } from '../services/storage/fileSystem';
-import { fsType } from '../redux/repoManagerReducer';
+import { fsType } from '../state/store/repoManagerReducer';
 
 // The package's test setup replaces the storage libraries with stand-ins, so
 // this spec loads the real ones through Node, outside Jest's module registry.

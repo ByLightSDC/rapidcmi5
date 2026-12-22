@@ -1,11 +1,11 @@
 import { useContext } from 'react';
 import { errorMessage } from '../../../services/git/gitErrors';
 import { useDispatch, useSelector } from 'react-redux';
-import { AppDispatch } from '../../../redux/store';
+import { AppDispatch } from '../../../state/store/store';
 import {
   currentFsTypeSel,
   setCurrentWorkingDir,
-} from '../../../redux/repoManagerReducer';
+} from '../../../state/store/repoManagerReducer';
 
 /* MUI */
 import { Badge, Box, Divider, Typography } from '@mui/material';
@@ -16,12 +16,12 @@ import AddIcon from '@mui/icons-material/Add';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 
-import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
+import { GitContext } from '../../../state/session/GitContext';
 
 import GitLogs from '../../course-builder/GitViewer/Components/GitActions/GitLogs';
-import { gitViewCurrentTab } from '../../../redux/courseBuilderReducer';
+import { gitViewCurrentTab } from '../../../state/store/courseBuilderReducer';
 import GitFileStatus from '../../course-builder/GitViewer/Components/GitActions/GitFileStatus';
-import { useRC5Prompts } from '../modals/useRC5Prompts';
+import { useRC5Prompts } from '../../../state/dialogs/useRC5Prompts';
 import FileSystemLoader from './components/FileSystemLoader';
 import { useToaster, ButtonMinorUi } from '@rapid-cmi5/ui';
 

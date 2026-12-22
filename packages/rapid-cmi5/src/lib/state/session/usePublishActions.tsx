@@ -7,14 +7,11 @@ import { debugLog } from '@rapid-cmi5/ui';
 import {
   DownloadCmi5Outcome,
   DownloadCmi5Type,
-} from '../../CourseBuilderApiTypes';
-import {
-  RepoAccessObject,
-  RepoState,
-} from '../../../../redux/repoManagerReducer';
-import { RootState } from '../../../../redux/store';
+} from '../dialogs/CourseBuilderApiTypes';
+import { RepoAccessObject, RepoState } from '../store/repoManagerReducer';
+import { RootState } from '../store/store';
 import { getRepoAccess } from './GitContext';
-import { getRepoPath, GitFS } from '../../../../services/storage/fileSystem';
+import { getRepoPath, GitFS } from '../../services/storage/fileSystem';
 import { join } from 'path-browserify';
 import {
   CourseAU,

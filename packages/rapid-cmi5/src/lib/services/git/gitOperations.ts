@@ -15,15 +15,15 @@ import { withTimeout } from '../storage/withTimeout';
 import { ModifiedFile } from '../../design-tools/course-builder/GitViewer/Components/GitActions/GitFileStatus';
 import * as git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
-import { GitConfigType } from '../../design-tools/course-builder/CourseBuilderApiTypes';
+import { GitConfigType } from '../../state/dialogs/CourseBuilderApiTypes';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import path, { join } from 'path-browserify';
-import { fsType, RepoAccessObject } from '../../redux/repoManagerReducer';
+import { fsType, RepoAccessObject } from '../../state/store/repoManagerReducer';
 import { slugifyPath } from '../course/useCourseOperationsUtils';
 import {
   repoNameInUseMessage,
   sandBoxName,
-} from '../../design-tools/course-builder/GitViewer/session/constants';
+} from '../../state/session/constants';
 
 const AuthenticationErrorMessage =
   'The credentials provided are invalid; authentication has failed.';

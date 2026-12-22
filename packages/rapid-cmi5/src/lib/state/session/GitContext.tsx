@@ -29,9 +29,9 @@ import {
   ImportRepoZipType,
   PullType,
   PushType,
-} from '../../CourseBuilderApiTypes';
+} from '../dialogs/CourseBuilderApiTypes';
 
-import { ViewModeEnum } from '../../CourseBuilderTypes';
+import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
 import {
   debugLog,
   debugLogError,
@@ -39,10 +39,10 @@ import {
   setModal,
   useToaster,
 } from '@rapid-cmi5/ui';
-import { warningModalId } from '../../../rapidcmi5_mdx/modals/constants';
-import { ModifiedFile } from '../Components/GitActions/GitFileStatus';
+import { warningModalId } from '../dialogs/constants';
+import { ModifiedFile } from '../../design-tools/course-builder/GitViewer/Components/GitActions/GitFileStatus';
 import { ReadCommitResult } from 'isomorphic-git';
-import { sandboxIntro } from '../../../rapidcmi5_mdx/constants/sandboxIntro';
+import { sandboxIntro } from '../../design-tools/rapidcmi5_mdx/constants/sandboxIntro';
 import { useGitRepoStatus } from './useGitRepoStatus';
 import { useGitOperations } from './useGitOperations';
 import {
@@ -53,8 +53,8 @@ import {
   gitStatusNotReadTitle,
   sandBoxName,
 } from './constants';
-import { AuthorError } from '../../../../services/course/authorError';
-import { FileRenameError } from '../../../../services/course/partialSaveError';
+import { AuthorError } from '../../services/course/authorError';
+import { FileRenameError } from '../../services/course/partialSaveError';
 import { useCourseOperations } from './useCourseOperations';
 import { type PcteProject, usePublishActions } from './usePublishActions';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
@@ -63,17 +63,17 @@ import {
   FileContent,
   getRepoPath,
   statIfExists,
-} from '../../../../services/storage/fileSystem';
+} from '../../services/storage/fileSystem';
 import { useGitOperator } from './useGitOperator';
-import { withTimeout } from '../../../../services/storage/withTimeout';
-import type { RepositoryCompatibilityWarning } from '../../../../services/storage/repositoryCompatibility';
+import { withTimeout } from '../../services/storage/withTimeout';
+import type { RepositoryCompatibilityWarning } from '../../services/storage/repositoryCompatibility';
 
 import {
   openCourse,
   setIsLessonMounted,
   setRepoViewScrollTop,
   changeViewMode,
-} from '../../../../redux/courseBuilderReducer';
+} from '../store/courseBuilderReducer';
 import {
   RepoAccessObject,
   RepoState,
@@ -90,14 +90,14 @@ import {
   Course,
   setLoadingState,
   LoadingState,
-} from '../../../../redux/repoManagerReducer';
-import { AppDispatch, RootState } from '../../../../redux/store';
-import { getFsInstance } from '../../../../services/storage/gitFsInstance';
+} from '../store/repoManagerReducer';
+import { AppDispatch, RootState } from '../store/store';
+import { getFsInstance } from '../../services/storage/gitFsInstance';
 import {
   createNewCourseInFs,
   createUniquePath,
   slugifyPath,
-} from '../../../../services/course/useCourseOperationsUtils';
+} from '../../services/course/useCourseOperationsUtils';
 
 import { useRapidCmi5Opts } from './RapidCmi5OptsContext';
 

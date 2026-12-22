@@ -2,7 +2,7 @@ import { CourseData, generateBlockId } from '@rapid-cmi5/cmi5-build-common';
 import JSZip from 'jszip';
 import { createFsFromVolume, Volume } from 'memfs';
 import YAML from 'yaml';
-import { fsType } from '../redux/repoManagerReducer';
+import { fsType } from '../state/store/repoManagerReducer';
 import { GitFS } from '../services/storage/fileSystem';
 import { GitOperations } from '../services/git/gitOperations';
 import { getCourseDataInFs } from '../services/course/useCourseOperationsUtils';

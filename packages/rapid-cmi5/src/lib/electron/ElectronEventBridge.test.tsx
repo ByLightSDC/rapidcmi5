@@ -5,15 +5,12 @@ import { ElectronEventsBridge } from './ElectronEventBridge';
 const mockWrite = jest.fn();
 const mockHasEditorCrashed = jest.fn();
 jest.mock('react-redux', () => ({ useSelector: () => ({}) }));
-jest.mock('../redux/courseBuilderReducer', () => ({}));
-jest.mock('../redux/repoManagerReducer', () => ({ fsType: {} }));
-jest.mock(
-  '../design-tools/course-builder/GitViewer/session/GitContext',
-  () => ({
-    GitContext: jest.requireActual('react').createContext({}),
-  }),
-);
-jest.mock('../design-tools/rapidcmi5_mdx/contexts/RC5Context', () => ({
+jest.mock('../state/store/courseBuilderReducer', () => ({}));
+jest.mock('../state/store/repoManagerReducer', () => ({ fsType: {} }));
+jest.mock('../state/session/GitContext', () => ({
+  GitContext: jest.requireActual('react').createContext({}),
+}));
+jest.mock('../state/course/RC5Context', () => ({
   RC5Context: jest.requireActual('react').createContext({
     saveCourseFile: () => mockWrite(),
     getMarkdownData: () => mockWrite(),
@@ -23,14 +20,11 @@ jest.mock('../design-tools/rapidcmi5_mdx/contexts/RC5Context', () => ({
 jest.mock('../services/storage/gitFsInstance', () => ({
   getFsInstance: jest.fn(),
 }));
-jest.mock(
-  '../design-tools/course-builder/GitViewer/session/useCourseOperations',
-  () => ({
-    useCourseOperations: () => ({
-      assertCourseCanBeReplaced: () => undefined,
-    }),
+jest.mock('../state/session/useCourseOperations', () => ({
+  useCourseOperations: () => ({
+    assertCourseCanBeReplaced: () => undefined,
   }),
-);
+}));
 jest.mock('../services/course/useCourseOperationsUtils', () => ({
   createNewCourseFS: () => mockWrite(),
 }));

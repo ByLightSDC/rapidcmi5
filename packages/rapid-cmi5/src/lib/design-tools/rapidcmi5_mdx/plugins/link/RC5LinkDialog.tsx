@@ -37,7 +37,7 @@ import {
   FormControlUIProvider,
   MiniForm,
 } from '@rapid-cmi5/ui';
-import { currentSlideNum } from '../../../../redux/courseBuilderReducer';
+import { currentSlideNum } from '../../../../state/store/courseBuilderReducer';
 
 /**
  * Dialog for previewing and editing links in MdxEditor

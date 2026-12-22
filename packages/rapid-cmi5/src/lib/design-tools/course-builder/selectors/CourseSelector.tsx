@@ -4,7 +4,7 @@ import AnySelector from '../AnySelector';
 
 import { useEffect } from 'react';
 
-import { Course } from '../../../redux/repoManagerReducer';
+import { Course } from '../../../state/store/repoManagerReducer';
 
 /**
  * Selector Component for displaying packages and L3s in a Package Group

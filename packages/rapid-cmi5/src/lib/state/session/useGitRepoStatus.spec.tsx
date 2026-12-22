@@ -1,13 +1,13 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { useGitRepoStatus } from './useGitRepoStatus';
-import { GitFS } from '../../../../services/storage/fileSystem';
-import { GitOperations } from '../../../../services/git/gitOperations';
-import { fsType } from '../../../../redux/repoManagerReducer';
+import { GitFS } from '../../services/storage/fileSystem';
+import { GitOperations } from '../../services/git/gitOperations';
+import { fsType } from '../store/repoManagerReducer';
 
 jest.mock('react-redux', () => ({
   useSelector: () => ({ currentBranch: 'main' }),
 }));
-jest.mock('../../../../services/git/gitOperations', () => ({
+jest.mock('../../services/git/gitOperations', () => ({
   GitOperations: jest.fn().mockImplementation(() => mockGitOperator),
 }));
 

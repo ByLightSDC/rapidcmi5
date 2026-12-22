@@ -5,9 +5,9 @@ import JSZip from 'jszip';
 import { createFsFromVolume, Volume } from 'memfs';
 import { Provider } from 'react-redux';
 import YAML from 'yaml';
-import courseBuilder from '../redux/courseBuilderReducer';
-import { fsType } from '../redux/repoManagerReducer';
-import { useCourseOperations } from '../design-tools/course-builder/GitViewer/session/useCourseOperations';
+import courseBuilder from '../state/store/courseBuilderReducer';
+import { fsType } from '../state/store/repoManagerReducer';
+import { useCourseOperations } from '../state/session/useCourseOperations';
 import { GitFS } from '../services/storage/fileSystem';
 import { getRepoPath, GitOperations } from '../services/git/gitOperations';
 import {

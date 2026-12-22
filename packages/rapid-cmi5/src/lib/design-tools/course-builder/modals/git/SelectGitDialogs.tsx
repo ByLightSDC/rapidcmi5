@@ -15,8 +15,8 @@ import { useContext, useEffect, useState } from 'react';
 import { Box } from '@mui/system';
 import { TextField, Alert } from '@mui/material';
 
-import { RC5Context } from '../../../rapidcmi5_mdx/contexts/RC5Context';
-import { useCourseData } from '../../../rapidcmi5_mdx/data-hooks/useCourseData';
+import { RC5Context } from '../../../../state/course/RC5Context';
+import { useCourseData } from '../../../../state/course/useCourseData';
 import {
   createCourseModalId,
   cloneRepoModalId,
@@ -30,9 +30,9 @@ import {
   setGitConfigModalId,
   gitPushModalId,
   testInPlayerModalId,
-} from '../../../rapidcmi5_mdx/modals/constants';
+} from '../../../../state/dialogs/constants';
 import { basename } from 'path-browserify';
-import { GitContext } from '../../GitViewer/session/GitContext';
+import { GitContext } from '../../../../state/session/GitContext';
 import { errorMessage } from '../../../../services/git/gitErrors';
 import { slugifyPath } from '../../../../services/course/useCourseOperationsUtils';
 import CreateCourseForm from '../courses/CreateCourseForm';
@@ -46,9 +46,9 @@ import CreateLocalRepoForm from './CreateLocalRepoForm';
 import GitConfigForm from './GitConfigForm';
 import PullForm from './PullForm';
 import PushForm from './PushForm';
-import { RepoState } from '../../../../redux/repoManagerReducer';
-import { RootState } from '../../../../redux/store';
-import { useRapidCmi5Opts } from '../../GitViewer/session/RapidCmi5OptsContext';
+import { RepoState } from '../../../../state/store/repoManagerReducer';
+import { RootState } from '../../../../state/store/store';
+import { useRapidCmi5Opts } from '../../../../state/session/RapidCmi5OptsContext';
 
 /**
  * Select Repo, Course, AU

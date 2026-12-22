@@ -31,8 +31,8 @@ import {
   ModalDialog,
   TextFieldMainUi,
 } from '@rapid-cmi5/ui';
-import { useMediaUploadError } from '../../data-hooks/useUploadFile';
-import { useLessonAssets } from '../../../../contexts/LessonAssetsContext';
+import { useMediaUploadError } from '../../../../state/course/useUploadFile';
+import { useLessonAssets } from '../../../../state/course/LessonAssetsContext';
 
 // used for uploading files
 const VisuallyHiddenInput = styled('input')({

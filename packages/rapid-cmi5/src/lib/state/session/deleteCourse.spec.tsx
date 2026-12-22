@@ -11,25 +11,22 @@ import courseBuilder, {
   saveSlideContent,
   updateAuIndex,
   updateDirtyDisplay,
-} from '../../../../redux/courseBuilderReducer';
+} from '../store/courseBuilderReducer';
 import repoManager, {
   fsType,
   RepoAccessObject,
   selectCourse,
   setCurrentRepo,
-} from '../../../../redux/repoManagerReducer';
-import {
-  RC5Context,
-  RC5ContextProvider,
-} from '../../../rapidcmi5_mdx/contexts/RC5Context';
-import { useCourseData } from '../../../rapidcmi5_mdx/data-hooks/useCourseData';
-import { CreateCourseType } from '../../CourseBuilderApiTypes';
-import { ViewModeEnum } from '../../CourseBuilderTypes';
-import { runExclusiveSave } from '../../../../services/course/exclusiveSave';
-import { createNewFsInstance } from '../../../../services/storage/gitFsInstance';
-import { GitFS } from '../../../../services/storage/fileSystem';
-import { GitOperations } from '../../../../services/git/gitOperations';
-import { createNewCourseInFs } from '../../../../services/course/useCourseOperationsUtils';
+} from '../store/repoManagerReducer';
+import { RC5Context, RC5ContextProvider } from '../course/RC5Context';
+import { useCourseData } from '../course/useCourseData';
+import { CreateCourseType } from '../dialogs/CourseBuilderApiTypes';
+import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
+import { runExclusiveSave } from '../../services/course/exclusiveSave';
+import { createNewFsInstance } from '../../services/storage/gitFsInstance';
+import { GitFS } from '../../services/storage/fileSystem';
+import { GitOperations } from '../../services/git/gitOperations';
+import { createNewCourseInFs } from '../../services/course/useCourseOperationsUtils';
 import { GitContext, GitContextProvider } from './GitContext';
 
 jest.mock('./usePublishActions', () => ({ usePublishActions: () => ({}) }));
