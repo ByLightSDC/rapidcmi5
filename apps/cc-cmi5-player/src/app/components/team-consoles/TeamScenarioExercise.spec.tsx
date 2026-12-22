@@ -21,12 +21,12 @@ jest.mock('./queries/TeamVMUpdates', () => () => null);
 jest.mock('./queries/TeamContainerUpdates', () => () => null);
 jest.mock('./queries/TeamConsoleUpdates', () => () => null);
 
-jest.mock('@rangeos-nx/frontend/clients/hooks', () => ({
+jest.mock('@rapid-cmi5/range-data-access', () => ({
   getErrorMessageDetail: (error: unknown) => error,
   queryHooksConfig: { headers: { Authorization: 'dummy' } },
   Topic: { Scenario: 'scenario', ResourceAutoGrader: 'autograder' },
 }));
-jest.mock('@rangeos-nx/frontend/clients/devops-api', () => ({
+jest.mock('@rapid-cmi5/range-api-client', () => ({
   DeployedScenarioDetailStatusEnum: { Ready: 'ready' },
   DevopsApiClient: {
     rangeList: async () => ({ data: { data: [{ uuid: 'range' }] } }),

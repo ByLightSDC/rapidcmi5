@@ -8,10 +8,10 @@ import {
   TeamScenarioContextProvider,
 } from './TeamScenarioContext';
 
-jest.mock('@rangeos-nx/frontend/clients/devops-api', () => ({
+jest.mock('@rapid-cmi5/range-api-client', () => ({
   DevopsApiClient: { rangeList: jest.fn(), scenariosListByRangeId: jest.fn() },
 }));
-jest.mock('@rangeos-nx/frontend/clients/hooks', () => ({
+jest.mock('@rapid-cmi5/range-data-access', () => ({
   queryHooksConfig: { headers: { Authorization: 'fixture' } },
   Topic: { Scenario: 'scenario', ResourceAutoGrader: 'grader' },
 }));

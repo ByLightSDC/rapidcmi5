@@ -12,10 +12,7 @@ import Box from '@mui/material/Box';
 import RangeResourceVMActionRow from './RangeResourceVMActionRow';
 import RangeResourceContainerActionRow from './RangeResourceContainerActionRow';
 import { ScenarioUpdatesContext } from '../ScenarioUpdatesContext';
-import {
-  queryKeyRangeResourceVMs,
-  Topic,
-} from '@rapid-cmi5/range-data-access';
+import { queryKeyRangeResourceVMs, Topic } from '@rapid-cmi5/range-data-access';
 import { ListView, LoadingUi, iListItemType } from '@rapid-cmi5/ui';
 import { Alert } from '@mui/material';
 

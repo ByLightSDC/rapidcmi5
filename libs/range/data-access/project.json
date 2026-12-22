@@ -7,17 +7,13 @@
   "targets": {
     "build": {
       "executor": "@nx/rollup:rollup",
-      "outputs": [
-        "{options.outputPath}"
-      ],
+      "outputs": ["{options.outputPath}"],
       "options": {
         "outputPath": "dist/libs/range/data-access",
         "tsConfig": "libs/range/data-access/tsconfig.lib.json",
         "project": "libs/range/data-access/package.json",
         "entryFile": "libs/range/data-access/src/index.ts",
-        "external": [
-          "react/jsx-runtime"
-        ],
+        "external": ["react/jsx-runtime"],
         "rollupConfig": "@nx/react/plugins/bundle-rollup",
         "package.json": "libs/range/data-access/package.json",
         "compiler": "babel",
@@ -34,15 +30,11 @@
     },
     "lint": {
       "executor": "@nx/eslint:lint",
-      "outputs": [
-        "{options.outputFile}"
-      ]
+      "outputs": ["{options.outputFile}"]
     },
     "test": {
       "executor": "@nx/jest:jest",
-      "outputs": [
-        "{workspaceRoot}/coverage/libs/range/data-access"
-      ],
+      "outputs": ["{workspaceRoot}/coverage/libs/range/data-access"],
       "options": {
         "jestConfig": "libs/range/data-access/jest.config.ts"
       }

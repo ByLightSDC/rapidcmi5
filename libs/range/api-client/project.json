@@ -7,17 +7,13 @@
   "targets": {
     "build": {
       "executor": "@nx/rollup:rollup",
-      "outputs": [
-        "{options.outputPath}"
-      ],
+      "outputs": ["{options.outputPath}"],
       "options": {
         "outputPath": "dist/libs/range/api-client",
         "tsConfig": "libs/range/api-client/tsconfig.lib.json",
         "project": "libs/range/api-client/package.json",
         "entryFile": "libs/range/api-client/src/index.ts",
-        "external": [
-          "react/jsx-runtime"
-        ],
+        "external": ["react/jsx-runtime"],
         "rollupConfig": "@nx/react/plugins/bundle-rollup",
         "package.json": "libs/range/api-client/package.json",
         "compiler": "babel",
@@ -34,15 +30,11 @@
     },
     "lint": {
       "executor": "@nx/eslint:lint",
-      "outputs": [
-        "{options.outputFile}"
-      ]
+      "outputs": ["{options.outputFile}"]
     },
     "test": {
       "executor": "@nx/jest:jest",
-      "outputs": [
-        "{workspaceRoot}/coverage/libs/range/api-client"
-      ],
+      "outputs": ["{workspaceRoot}/coverage/libs/range/api-client"],
       "options": {
         "jestConfig": "libs/range/api-client/jest.config.ts"
       }

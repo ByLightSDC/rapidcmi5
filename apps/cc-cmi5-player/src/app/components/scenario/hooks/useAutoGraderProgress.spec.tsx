@@ -10,13 +10,11 @@ jest.mock('../ScenarioUpdatesContext', () => ({
   ScenarioUpdatesContext: jest.requireActual('react').createContext({}),
 }));
 
-jest.mock('@rangeos-nx/frontend/clients/devops-api', () => ({
-  InvalidAutoGraderPageError: jest.requireActual(
-    '@rangeos-nx/frontend/clients/devops-api',
-  ).InvalidAutoGraderPageError,
-  loadAutoGraderPages: jest.requireActual(
-    '@rangeos-nx/frontend/clients/devops-api',
-  ).loadAutoGraderPages,
+jest.mock('@rapid-cmi5/range-api-client', () => ({
+  InvalidAutoGraderPageError: jest.requireActual('@rapid-cmi5/range-api-client')
+    .InvalidAutoGraderPageError,
+  loadAutoGraderPages: jest.requireActual('@rapid-cmi5/range-api-client')
+    .loadAutoGraderPages,
   DevopsApiClient: { deployedAutoGradersList: jest.fn() },
 }));
 

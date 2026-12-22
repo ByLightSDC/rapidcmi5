@@ -2,7 +2,7 @@ import { act, render } from '@testing-library/react';
 import { useGraphQLClient } from '@rapid-cmi5/range-data-access';
 import AutoGraderSubscription from './AutoGraderSubscription';
 
-jest.mock('@rangeos-nx/frontend/clients/hooks', () => ({
+jest.mock('@rapid-cmi5/range-data-access', () => ({
   useGraphQLClient: jest.fn(),
   graphqlAutoGraderResultsFields: 'result { success } autoGrader { uuid }',
 }));
