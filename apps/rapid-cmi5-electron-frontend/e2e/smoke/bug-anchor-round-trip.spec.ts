@@ -147,7 +147,7 @@ test('a linked nested list beside an unsupported icon keeps each item once', asy
 }) => {
   const { second } = await roundTrip(
     page,
-    '- <a href="./guide.html">\n  - one\n  - two\n\n  <svg />\n  </a>\n- outer',
+    '- <a href="./guide.html">\n  - one\n  - two\n\n  <svg viewBox="0 0 8 8"><path d="M0 0h8v8H0z" /></svg>\n  </a>\n- outer',
   );
   expect(second).toContain('[two](./guide.html)\n');
   expect(second).toContain('* outer\n');
@@ -209,10 +209,12 @@ test('a link inside a link keeps both destinations across saves', async ({
     page,
     'See <a href="./outer.html">the [inner](./inner.html) guide</a> here.',
   );
-  expect(savedLinks(first).map((link) => link.href)).toEqual([
-    './inner.html',
-    './outer.html',
-  ]);
+  // The first save has each destination once, in whichever form a fix writes it.
+  expect(
+    savedLinks(first)
+      .map((link) => link.href)
+      .sort(),
+  ).toEqual(['./inner.html', './outer.html']);
   // After a reopen the outer link is saved as plain text and its destination is lost.
   test.fail(true, 'The outer link changes on the second save.');
   expect(second).toBe(first.replace('Intro one', 'Intro one two'));
