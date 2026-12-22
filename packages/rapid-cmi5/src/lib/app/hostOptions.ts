@@ -99,8 +99,8 @@ export interface EditorActions {
 
 /** What the frontend passes to the editor. */
 export interface HostOptions {
-  /** The frontend applies the default, so the editor never assumes one. */
-  developerTools: boolean;
+  /** Shows Source Control and the terminal. They show unless the host passes false. */
+  developerTools?: boolean;
   chrome: HostChrome;
   appearance: HostAppearance;
   settings: HostSettings;
@@ -108,6 +108,6 @@ export interface HostOptions {
   ai: HostAi;
   /** Called with the open project, and with null when none is open. */
   onProjectChange: (project: OpenProject | null) => void;
-  /** Called with the actions of the open project, and with null when none is open. */
-  onEditorActionsChange: (actions: EditorActions | null) => void;
+  /** Hands the host the actions of the open project, and null when none is open. */
+  onEditorActionsChange?: (actions: EditorActions | null) => void;
 }

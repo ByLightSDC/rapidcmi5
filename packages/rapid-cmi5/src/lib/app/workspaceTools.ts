@@ -51,6 +51,13 @@ export function toolLabel(id: WorkspaceToolId) {
   return tools[id].label;
 }
 
+/** The one place that says what a host gets when it does not choose. */
+export function hasDeveloperTools({
+  developerTools = true,
+}: Pick<HostOptions, 'developerTools'>) {
+  return developerTools;
+}
+
 /**
  * The one availability rule that the rail, the project menu and the start
  * header share, so that a tool never shows in one of them and not in another.
@@ -60,9 +67,9 @@ export function isToolAvailable(id: WorkspaceToolId, host: ToolHost) {
     case 'ai':
       return host.ai.available && host.ai.enabled;
     case 'source-control':
-      return host.developerTools;
+      return hasDeveloperTools(host);
     case 'terminal':
-      return host.developerTools && host.terminal.available;
+      return hasDeveloperTools(host) && host.terminal.available;
     default:
       return true;
   }

@@ -38,6 +38,7 @@ import { useElementWidth } from './useElementWidth';
 import { WorkspaceHeader } from './WorkspaceHeader';
 import {
   availableTools,
+  hasDeveloperTools,
   menuOrder,
   railOrder,
   toolLabel,
@@ -107,7 +108,8 @@ export function WorkspaceFrame({
   pending,
   failure,
 }: WorkspaceFrameProps) {
-  const { developerTools, terminal, ai, onProjectChange } = host;
+  const { terminal, ai, onProjectChange } = host;
+  const developerTools = hasDeveloperTools(host);
   const railHidden = useRailHidden();
   const opening = openingStep !== undefined;
 

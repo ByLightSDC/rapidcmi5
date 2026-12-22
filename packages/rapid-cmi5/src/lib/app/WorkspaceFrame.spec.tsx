@@ -99,6 +99,17 @@ describe('which tools the rail and the project menu show', () => {
       ],
     ],
     [
+      'desktop where the host does not choose, which shows Developer tools',
+      { desktop: true },
+      [
+        'Course outline',
+        'Project Files',
+        'AI Tools',
+        'Source Control',
+        'Terminal',
+      ],
+    ],
+    [
       'desktop without Developer tools, where AI Tools stays',
       { desktop: true, developerTools: false },
       ['Course outline', 'Project Files', 'AI Tools'],
@@ -311,6 +322,21 @@ describe('switching Developer tools off', () => {
     expect(screen.queryByText('Source Control')).not.toBeInTheDocument();
   });
 
+  it('works the same when the host had not chosen before', () => {
+    const { rerender } = render(
+      <Subject initialTool="source-control" options={{ desktop: true }} />,
+    );
+    rerender(
+      <Subject
+        initialTool="source-control"
+        options={{ desktop: true, developerTools: false }}
+      />,
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Course outline' }),
+    ).toHaveFocus();
+  });
+
   it('hides an open terminal, and leaves the other tools alone', async () => {
     const { rerender } = render(<Subject />);
     await userEvent.click(screen.getByRole('button', { name: 'AI Tools' }));
@@ -378,6 +404,34 @@ describe('the project menu', () => {
     ).map((item) => item.textContent);
     expect(usable).toEqual(['Recent projects', 'Settings']);
   });
+});
+
+it('works for a host that does not take the editor actions', async () => {
+  const run = jest.fn();
+  let given: object = {};
+  function Host() {
+    const host = useFixtureHost({ desktop: true });
+    given = host;
+    return (
+      <FixtureFrame
+        host={host}
+        actions={actions}
+        backupAction={{ projectId: 'project-1', available: true, run }}
+      />
+    );
+  }
+  const { unmount } = render(<Host />);
+  expect(given).not.toHaveProperty('onEditorActionsChange');
+  for (const name of ['Download backup', 'Close project']) {
+    await press(within(await openMenu()).getByRole('menuitem', { name }));
+    await waitFor(() =>
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument(),
+    );
+  }
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(actions.onCloseProject).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('region', { name: 'Editor' })).toBeInTheDocument();
+  expect(() => unmount()).not.toThrow();
 });
 
 describe('a move that was refused', () => {

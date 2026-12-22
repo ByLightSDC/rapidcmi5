@@ -30,6 +30,11 @@ it.each([
     ['Terminal', 'AI Tools', 'Use dark theme', 'Settings'],
   ],
   [
+    'the desktop where the host does not choose',
+    { desktop: true },
+    ['Terminal', 'AI Tools', 'Use dark theme', 'Settings'],
+  ],
+  [
     'the desktop without Developer tools',
     { desktop: true, developerTools: false },
     ['AI Tools', 'Use dark theme', 'Settings'],

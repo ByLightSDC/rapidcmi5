@@ -54,8 +54,7 @@ export function useFixtureHost({
   headerVisible = true,
 }: {
   desktop: boolean;
-  /** Passed by every caller, because the default is not decided here. */
-  developerTools: boolean;
+  developerTools?: boolean;
   aiEnabled?: boolean;
   aiThinking?: boolean;
   headerVisible?: boolean;
@@ -84,7 +83,6 @@ export function useFixtureHost({
       hide: () => setAiOpen(false),
     },
     onProjectChange: noop,
-    onEditorActionsChange: noop,
   };
 }
 
