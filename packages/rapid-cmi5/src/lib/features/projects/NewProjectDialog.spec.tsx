@@ -285,6 +285,20 @@ describe('New project dialog, errors', () => {
     expect(screen.getByRole('radiogroup', { name: /Where/ })).toBeInvalid();
   });
 
+  it('focuses the chosen place and not the first one', async () => {
+    const { user } = setup({
+      onCreate: async () => ({
+        kind: 'failed',
+        field: 'place',
+        message: 'This browser refused to store files.',
+      }),
+    });
+    const browser = screen.getByRole('radio', { name: /In this browser only/ });
+    await user.click(browser);
+    await user.type(nameField(), 'My Course{Enter}');
+    await waitFor(() => expect(browser).toHaveFocus());
+  });
+
   it('focuses a field of several lines', async () => {
     const { user } = setup();
     await user.type(nameField(), 'My Course');
