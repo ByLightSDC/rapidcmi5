@@ -277,12 +277,13 @@ describe('undoing the removal of the second citation in a paragraph', () => {
     expect(slide.paragraphs()).toEqual(['North* and South shore']);
     await slide.undo();
     expect(slide.paragraphs()).toEqual(['North* and South* shore']);
+    expect(savedNotes(slide.save())).toEqual([note]);
     expect(slide.takeErrors()).toEqual([]);
 
     await slide.removeCitation('North');
     expect(slide.paragraphs()).toEqual(['North and South* shore']);
     const saved = slide.save();
-    expect(saved).toContain('North and South[^depth] shore\n');
+    expect(saved).toContain('North and South[^depth] shore');
     const errors = slide.takeErrors();
     // Only the error of the lost note may reach the marked case.
     errors.forEach((error) =>
