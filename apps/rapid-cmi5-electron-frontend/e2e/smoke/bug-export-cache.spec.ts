@@ -173,6 +173,16 @@ async function buildFolders(page: Page) {
   }, cacheDirectory);
 }
 
+/** The names of the build locks that a tab of this origin holds. */
+async function heldBuildLocks(page: Page) {
+  return page.evaluate(async () => {
+    const { held = [] } = await navigator.locks.query();
+    return held
+      .map((lock) => lock.name ?? '')
+      .filter((name) => name.startsWith('rapid-cmi5:build:'));
+  });
+}
+
 /**
  * Writes the files that an export of an earlier editor version has in its
  * shared folder while it is held after its first course file.
@@ -298,4 +308,31 @@ test("starting this version keeps the build folder of an earlier version's expor
   await launchSandbox(page);
 
   expect(await readLegacyBuild(page)).toEqual(legacyBuild);
+});
+
+test('an export whose write fails shows the error and leaves no build folder or lock', async ({
+  page,
+}) => {
+  await launchSandbox(page);
+  // The private file system refuses to open the course manifest for writing.
+  await page.evaluate(() => {
+    const create = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = async function (options) {
+      if (this.name === 'cmi5.xml') {
+        throw new DOMException('The disk is full', 'QuotaExceededError');
+      }
+      return create.call(this, options);
+    };
+  });
+  const downloads: Download[] = [];
+  page.on('download', (download) => downloads.push(download));
+
+  await submitExport(page, 'course.zip');
+
+  await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible({
+    timeout: 30_000,
+  });
+  expect(downloads).toEqual([]);
+  expect(await buildFolders(page)).toEqual([]);
+  expect(await heldBuildLocks(page)).toEqual([]);
 });
