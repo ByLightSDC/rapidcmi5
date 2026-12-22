@@ -1,0 +1,538 @@
+import { StrictMode, useState } from 'react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import '@testing-library/jest-dom';
+import type { ActionFailure } from './FailureNotice';
+import type { OpenProject } from './hostOptions';
+import { FixtureFrame, projects, useFixtureHost } from './test/hostFixture';
+import { mockMedia, narrowWindow, wideWindow } from './test/media';
+
+// Jest picks the server build of the library, which computes no layout. The
+// browser build runs here as it does in the app.
+jest.mock('react-resizable-panels', () =>
+  jest.requireActual(
+    '../../../../../node_modules/react-resizable-panels/dist/react-resizable-panels.browser.cjs.js',
+  ),
+);
+
+// jsdom measures nothing, so a spec sets the width of the body itself.
+let mockBodyWidth: number | undefined;
+jest.mock('./useElementWidth', () => ({
+  useElementWidth: () => ({ ref: { current: null }, width: mockBodyWidth }),
+}));
+
+type FrameProps = Parameters<typeof FixtureFrame>[0];
+type FixtureOptions = Parameters<typeof useFixtureHost>[0];
+
+const actions = {
+  onRecentProjects: jest.fn(),
+  onProjectSettings: jest.fn(),
+  onCloseProject: jest.fn(),
+  onDeleteProject: jest.fn(),
+};
+
+function Subject({
+  options = { desktop: true, developerTools: true },
+  onProjectChange,
+  ...frame
+}: Omit<FrameProps, 'host'> & {
+  options?: FixtureOptions;
+  onProjectChange?: (project: OpenProject | null) => void;
+}) {
+  const host = useFixtureHost(options);
+  return (
+    <FixtureFrame
+      actions={actions}
+      {...frame}
+      host={{
+        ...host,
+        onProjectChange: onProjectChange ?? host.onProjectChange,
+      }}
+    />
+  );
+}
+
+const rail = () => screen.getByRole('toolbar', { name: 'Workspace tools' });
+const railNames = () =>
+  within(rail())
+    .getAllByRole('button')
+    .map((button) => button.getAttribute('aria-label'));
+const menuButton = () =>
+  screen.getByRole('button', { name: /^Project menu, / });
+
+/**
+ * Uses a control from the keyboard. Without a layout every click lies on the
+ * resize handle of the side panel, which keeps the click from moving focus.
+ */
+async function press(control: HTMLElement) {
+  act(() => control.focus());
+  await userEvent.keyboard('{Enter}');
+}
+
+async function openMenu() {
+  await press(menuButton());
+  return screen.findByRole('menu');
+}
+
+const toolNames = (menu: HTMLElement) =>
+  within(menu)
+    .getAllByRole('menuitemcheckbox')
+    .map((item) => item.textContent);
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockBodyWidth = undefined;
+  mockMedia(wideWindow);
+});
+
+describe('which tools the rail and the project menu show', () => {
+  it.each([
+    [
+      'desktop with Developer tools',
+      { desktop: true, developerTools: true },
+      [
+        'Course outline',
+        'Project Files',
+        'AI Tools',
+        'Source Control',
+        'Terminal',
+      ],
+    ],
+    [
+      'desktop without Developer tools, where AI Tools stays',
+      { desktop: true, developerTools: false },
+      ['Course outline', 'Project Files', 'AI Tools'],
+    ],
+    [
+      'desktop with AI Tools switched off',
+      { desktop: true, developerTools: true, aiEnabled: false },
+      ['Course outline', 'Project Files', 'Source Control', 'Terminal'],
+    ],
+    [
+      'the web',
+      { desktop: false, developerTools: true },
+      ['Course outline', 'Project Files', 'Source Control'],
+    ],
+  ])('%s', async (_name, options, expected) => {
+    render(
+      <Subject options={options} git={{ kind: 'connected', unpushed: 0 }} />,
+    );
+    expect(railNames()).toEqual([...expected, 'Settings']);
+    expect(toolNames(await openMenu()).sort()).toEqual([...expected].sort());
+  });
+});
+
+describe('the rail', () => {
+  it('is one tab stop that the arrow keys, Home and End move inside', async () => {
+    const user = userEvent.setup();
+    render(<Subject git={{ kind: 'connected', unpushed: 0 }} />);
+    const buttons = within(rail()).getAllByRole('button');
+    expect(buttons.filter((button) => button.tabIndex === 0)).toEqual([
+      buttons[0],
+    ]);
+
+    act(() => buttons[0].focus());
+    await user.keyboard('{ArrowDown}');
+    expect(buttons[1]).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(buttons[buttons.length - 1]).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(buttons[0]).toHaveFocus();
+    await user.keyboard('{ArrowUp}');
+    expect(buttons[buttons.length - 1]).toHaveFocus();
+    await user.keyboard('{Home}');
+    expect(buttons[0]).toHaveFocus();
+    expect(buttons.filter((button) => button.tabIndex === 0)).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      { kind: 'connected', unpushed: 1 },
+      'Source Control, 1 commit not pushed',
+      '1',
+    ],
+    [
+      { kind: 'connected', unpushed: 140 },
+      'Source Control, 140 commits not pushed',
+      '99+',
+    ],
+    [{ kind: 'no-remote' }, 'Source Control, no remote', '!'],
+    [{ kind: 'unavailable' }, 'Source Control, status unavailable', '!'],
+  ] as const)('says the Git state %j', (git, name, badge) => {
+    render(<Subject git={git} />);
+    expect(screen.getByRole('button', { name })).toHaveTextContent(badge);
+  });
+
+  it('opens a tool with its heading focused, and hides it back to its button', async () => {
+    const user = userEvent.setup();
+    render(<Subject />);
+    const files = screen.getByRole('button', { name: 'Project Files' });
+    expect(files).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(files);
+    expect(files).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      screen.getByRole('heading', { name: 'Project Files' }),
+    ).toHaveFocus();
+
+    await user.click(files);
+    expect(files).toHaveAttribute('aria-pressed', 'false');
+    expect(files).toHaveFocus();
+    expect(
+      screen.queryByRole('heading', { name: 'Project Files' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('keeps focus on AI Tools and the terminal, and lets both be open', async () => {
+    render(<Subject />);
+    const ai = screen.getByRole('button', { name: 'AI Tools' });
+    const terminal = screen.getByRole('button', { name: 'Terminal' });
+    await press(ai);
+    await press(terminal);
+    expect(ai).toHaveAttribute('aria-pressed', 'true');
+    expect(terminal).toHaveAttribute('aria-pressed', 'true');
+    expect(terminal).toHaveFocus();
+  });
+
+  it('does nothing while the project opens, and says which step runs', async () => {
+    const onShowTool = jest.fn();
+    render(
+      <Subject openingStep="Reading the Git status…" onShowTool={onShowTool} />,
+    );
+    const files = screen.getByRole('button', { name: 'Project Files' });
+    expect(files).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(files);
+    expect(onShowTool).not.toHaveBeenCalled();
+    expect(screen.getByText('Reading the Git status…')).toBeInTheDocument();
+  });
+
+  it('runs a move once when its button is pressed twice', async () => {
+    const onShowTool = jest.fn();
+    function Session() {
+      const [pending, setPending] = useState<'files'>();
+      return (
+        <Subject
+          pending={pending}
+          onShowTool={(tool) => {
+            onShowTool(tool);
+            setPending('files');
+          }}
+        />
+      );
+    }
+    render(<Session />);
+    await userEvent.dblClick(
+      screen.getByRole('button', { name: 'Project Files' }),
+    );
+    expect(onShowTool).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a window without room for the rail', () => {
+  it('returns focus to the project menu after a tool is chosen there', async () => {
+    mockMedia(narrowWindow);
+    render(<Subject />);
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
+
+    await press(
+      within(await openMenu()).getByRole('menuitemcheckbox', {
+        name: 'Project Files',
+      }),
+    );
+    await waitFor(() => expect(menuButton()).toHaveFocus());
+    expect(
+      screen.getByRole('heading', { name: 'Project Files' }),
+    ).toBeInTheDocument();
+
+    await press(
+      within(await openMenu()).getByRole('menuitemcheckbox', {
+        name: 'Project Files',
+      }),
+    );
+    await waitFor(() => expect(menuButton()).toHaveFocus());
+    expect(
+      screen.queryByRole('heading', { name: 'Project Files' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('keeps focus when zooming in takes the rail away', () => {
+    const setMedia = mockMedia(wideWindow);
+    render(<Subject />);
+    act(() => screen.getByRole('button', { name: 'Terminal' }).focus());
+    act(() => setMedia(narrowWindow));
+    expect(menuButton()).toHaveFocus();
+  });
+});
+
+describe('a window without room for the side panel', () => {
+  const heading = () =>
+    screen.queryByRole('heading', { name: 'Project Files' });
+
+  it('collapses the panel even after a tool was chosen there, and keeps focus', async () => {
+    mockBodyWidth = 1200;
+    const { rerender } = render(<Subject />);
+    await press(screen.getByRole('button', { name: 'Project Files' }));
+    expect(heading()).toHaveFocus();
+
+    mockBodyWidth = 700;
+    mockMedia(narrowWindow);
+    rerender(<Subject />);
+    expect(heading()).not.toBeInTheDocument();
+    expect(menuButton()).toHaveFocus();
+
+    await press(
+      within(await openMenu()).getByRole('menuitemcheckbox', {
+        name: 'Project Files',
+      }),
+    );
+    await waitFor(() => expect(heading()).toBeInTheDocument());
+
+    mockBodyWidth = 1200;
+    rerender(<Subject />);
+    expect(heading()).toBeInTheDocument();
+    mockBodyWidth = 700;
+    rerender(<Subject />);
+    expect(heading()).not.toBeInTheDocument();
+  });
+});
+
+describe('switching Developer tools off', () => {
+  it('moves from Source Control to the outline and focuses its heading', () => {
+    const { rerender } = render(<Subject initialTool="source-control" />);
+    rerender(
+      <Subject
+        initialTool="source-control"
+        options={{ desktop: true, developerTools: false }}
+      />,
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Course outline' }),
+    ).toHaveFocus();
+    expect(screen.queryByText('Source Control')).not.toBeInTheDocument();
+  });
+
+  it('hides an open terminal, and leaves the other tools alone', async () => {
+    const { rerender } = render(<Subject />);
+    await userEvent.click(screen.getByRole('button', { name: 'AI Tools' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Terminal' }));
+    rerender(<Subject options={{ desktop: true, developerTools: false }} />);
+    expect(screen.getByRole('button', { name: 'AI Tools' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    rerender(<Subject />);
+    expect(screen.getByRole('button', { name: 'Terminal' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+  });
+});
+
+describe('the project menu', () => {
+  it('runs each action, and offers a backup of this project only', async () => {
+    const user = userEvent.setup();
+    const run = jest.fn();
+    const { rerender } = render(<Subject />);
+    const choose = async (name: string) => {
+      await user.click(
+        within(await openMenu()).getByRole('menuitem', { name }),
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument(),
+      );
+    };
+    await choose('Recent projects');
+    await choose('Project settings');
+    await choose('Close project');
+    await choose('Delete project…');
+    expect(actions.onRecentProjects).toHaveBeenCalledTimes(1);
+    expect(actions.onProjectSettings).toHaveBeenCalledTimes(1);
+    expect(actions.onCloseProject).toHaveBeenCalledTimes(1);
+    expect(actions.onDeleteProject).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <Subject backupAction={{ projectId: 'another', available: true, run }} />,
+    );
+    expect(
+      within(await openMenu()).queryByText('Download backup'),
+    ).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument(),
+    );
+
+    rerender(
+      <Subject
+        backupAction={{ projectId: 'project-1', available: true, run }}
+      />,
+    );
+    await choose('Download backup');
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves only the way out and Settings while the project opens', async () => {
+    render(<Subject openingStep="Reading…" />);
+    const menu = await openMenu();
+    const usable = Array.from(
+      menu.querySelectorAll('[role^="menuitem"]:not([aria-disabled="true"])'),
+    ).map((item) => item.textContent);
+    expect(usable).toEqual(['Recent projects', 'Settings']);
+  });
+});
+
+describe('a move that was refused', () => {
+  it('says why at its control, keeps the view, and returns focus after Stay', async () => {
+    const user = userEvent.setup();
+    const onDownloadLatestEdits = jest.fn();
+    function Session() {
+      const [failure, setFailure] = useState<ActionFailure>();
+      return (
+        <Subject
+          failure={failure}
+          onShowTool={() =>
+            setFailure({
+              at: 'files',
+              message: 'Some changes could not be saved yet.',
+              onStay: () => setFailure(undefined),
+              onDownloadLatestEdits,
+            })
+          }
+        />
+      );
+    }
+    render(<Session />);
+    const files = screen.getByRole('button', { name: 'Project Files' });
+    await press(files);
+    const notice = await screen.findByRole('alertdialog', {
+      name: 'Some changes could not be saved yet.',
+    });
+    expect(notice).toContainElement(document.activeElement as HTMLElement);
+    await user.click(
+      within(notice).getByRole('button', { name: 'Download my latest edits' }),
+    );
+    expect(onDownloadLatestEdits).toHaveBeenCalledTimes(1);
+    await user.click(within(notice).getByRole('button', { name: 'Stay' }));
+    await waitFor(() => expect(files).toHaveFocus());
+    expect(
+      screen.getByRole('heading', { name: 'Course outline' }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('the header', () => {
+  it('names the project, its place and its save state', async () => {
+    render(
+      <Subject
+        project={projects.browser}
+        save={{
+          status: { kind: 'saved', notCommitted: true, notPushed: true },
+          actions: {},
+        }}
+      />,
+    );
+    expect(
+      screen.getByRole('button', {
+        name: 'Kept only in this browser · Backup requested 3 days ago',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', {
+        name: 'Saved · Not committed · Not pushed. Save options',
+      }),
+    ).toBeInTheDocument();
+    expect(document.title).toBe('Network foundations · RapidCMI5');
+  });
+
+  it('offers only the save actions it was given', async () => {
+    const onRetry = jest.fn();
+    render(
+      <Subject
+        project={projects.desktop}
+        save={{
+          status: { kind: 'failed' },
+          detail: 'The disk is full.',
+          actions: { onRetry },
+        }}
+      />,
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: "Couldn't save. Save options" }),
+    );
+    const popover = await screen.findByRole('dialog', {
+      name: "Couldn't save",
+    });
+    expect(popover).toHaveTextContent('The disk is full.');
+    expect(popover).toHaveTextContent(projects.desktop.destination.fullPath);
+    expect(
+      within(popover)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Retry']);
+    await userEvent.click(within(popover).getByRole('button'));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives way to a compact bar that keeps the exit, the menu and the save state', async () => {
+    render(
+      <Subject
+        options={{ desktop: false, developerTools: true, headerVisible: false }}
+        save={{ status: { kind: 'failed' }, actions: {} }}
+      />,
+    );
+    expect(
+      within(screen.getByRole('banner'))
+        .getAllByRole('button')
+        .map(
+          (button) => button.getAttribute('aria-label') ?? button.textContent,
+        ),
+    ).toEqual([
+      'Recent projects',
+      'Project menu, Network foundations',
+      "Couldn't save. Save options",
+    ]);
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Recent projects' }),
+    );
+    expect(actions.onRecentProjects).toHaveBeenCalledTimes(1);
+  });
+});
+
+it('moves focus into the editor from the skip link, which comes first', async () => {
+  const user = userEvent.setup();
+  render(<Subject />);
+  await user.tab();
+  expect(screen.getByRole('link', { name: 'Skip to editor' })).toHaveFocus();
+  await user.keyboard('{Enter}');
+  expect(screen.getByRole('region', { name: 'Editor' })).toHaveFocus();
+});
+
+it('tells the host about the project once per change, and that it closed', () => {
+  const reported: (string | undefined)[] = [];
+  function Host() {
+    const [, setProject] = useState<OpenProject | null>(null);
+    // A new object and a new callback on every render must not start a loop.
+    return (
+      <Subject
+        project={{ ...projects.folder }}
+        onProjectChange={(project) => {
+          reported.push(project?.name);
+          setProject(project);
+        }}
+      />
+    );
+  }
+  const { unmount } = render(<Host />);
+  expect(reported).toEqual(['Network foundations']);
+  unmount();
+  expect(reported).toEqual(['Network foundations', undefined]);
+});
+
+it('reports the open project again after a strict remount', () => {
+  const onProjectChange = jest.fn();
+  render(
+    <StrictMode>
+      <Subject onProjectChange={onProjectChange} />
+    </StrictMode>,
+  );
+  expect(onProjectChange).toHaveBeenLastCalledWith(projects.folder);
+});
