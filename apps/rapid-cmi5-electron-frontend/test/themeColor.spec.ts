@@ -36,18 +36,25 @@ describe.each(Object.entries(pages))(
   },
 );
 
-describe('the web manifest', () => {
+describe('the icon and manifest links', () => {
   const manifestHref = (file: string) =>
     parse(file).querySelector('link[rel="manifest"]')?.getAttribute('href');
 
-  it('is linked by the editor next to its icon', () => {
+  it('link the web manifest from the editor', () => {
     expect(manifestHref(pages['web and desktop editor'])).toBe(
       'site.webmanifest',
     );
   });
 
+  it('give the editor an icon that follows the device', () => {
+    const icon = parse(pages['web and desktop editor']).querySelector(
+      'link[rel="icon"][type="image/svg+xml"]',
+    );
+    expect(icon?.getAttribute('href')).toBe('favicon.svg');
+  });
+
   // An exported player runs in an LMS frame, where browsers ignore a manifest.
-  it('is not linked by the course player', () => {
+  it('leave the web manifest out of the course player', () => {
     expect(manifestHref(pages['course player'])).toBeUndefined();
   });
 });

@@ -28,7 +28,7 @@
           },
           {
             "input": "assets/brand/web",
-            "glob": "{site.webmanifest,icon-192.png,icon-512.png}",
+            "glob": "{site.webmanifest,icon-192.png,icon-512.png,favicon.svg}",
             "output": "."
           }
         ],
