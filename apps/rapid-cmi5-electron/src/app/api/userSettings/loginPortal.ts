@@ -16,7 +16,7 @@ type SignInMode = keyof SignInColours;
 
 // The token roles the sign-in page reads. The product tokens match this shape,
 // so the main process passes them in and this module stays free of the ui package.
-export interface SignInTokenSource {
+interface SignInTokenSource {
   accent: Record<SignInMode, { fill: string; interactive: string }>;
   surface: Record<
     SignInMode,
