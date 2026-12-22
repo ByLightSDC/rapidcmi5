@@ -546,8 +546,12 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleUnstageAll = async () => {
     const r = getRepoAccess(repoAccessObject);
 
-    await unstageFiles(modifiedFiles);
-    await resolveGitRepoStatus(r);
+    try {
+      await unstageFiles(modifiedFiles);
+    } finally {
+      // A reset that failed leaves its file staged, so the list is read again.
+      await resolveGitRepoStatus(r);
+    }
     setCanCommit(false);
   };
 

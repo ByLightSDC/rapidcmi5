@@ -14,6 +14,11 @@ import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import { FolderStructWithMtime, getRepoPath, GitFS } from '../utils/fileSystem';
 import { useGitOperator } from './useGitOperator';
 
+// A new file that was staged and then deleted leaves the index at the next
+// commit, so it is not a change to list. Reading the status never writes the
+// index.
+const isListed = (file: ModifiedFile) => file.status !== 'added_then_deleted';
+
 export function useGitRepoStatus(
   repoAccessObject: RepoAccessObject | null,
   isGitLoaded: boolean,
@@ -73,18 +78,6 @@ export function useGitRepoStatus(
     setGitRepoCommits([]);
   };
 
-  const readFileStatus = useCallback(
-    async (r: RepoAccessObject, filepath: string) => {
-      const file = await gitOperator.gitResolveFile(r, filepath);
-      if (file.status !== 'added_then_deleted') return file;
-      // A new file that was staged and then deleted would still be committed.
-      // It leaves the index here, like it does when the whole project is read.
-      await gitOperator.gitUnStageFile(r, filepath);
-      return gitOperator.gitResolveFile(r, filepath);
-    },
-    [gitOperator],
-  );
-
   const resolveFile = useCallback(
     async (
       r: RepoAccessObject,
@@ -96,14 +89,17 @@ export function useGitRepoStatus(
         resolvedStatus ??
         (Array.isArray(filepath)
           ? await gitOperator.gitRepoStatus(r, paths)
-          : [await readFileStatus(r, filepath)]);
+          : [await gitOperator.gitResolveFile(r, filepath)]);
       const open = openRepoRef.current;
       // Another project can be opened while a large file is staged.
       if (!open || getRepoPath(open) !== getRepoPath(r)) return;
 
       const affected = new Set(paths);
       const changed = status.filter(
-        (file) => file.status !== 'unknown' && file.status !== 'unmodified',
+        (file) =>
+          isListed(file) &&
+          file.status !== 'unknown' &&
+          file.status !== 'unmodified',
       );
       setModifiedFiles((previous) => [
         ...previous.filter((file) => !affected.has(file.name)),
@@ -112,19 +108,12 @@ export function useGitRepoStatus(
       // The modifiedFiles effect refreshes stash actions. Staging only changes
       // the index; it doesn't require reloading history or scanning the worktree.
     },
-    [gitOperator, readFileStatus],
+    [gitOperator],
   );
 
   const resolveDir = async (r: RepoAccessObject, dirpath: string) => {
     const status = await gitOperator.gitRepoStatus(r, [dirpath]);
-    const isDeletedNewFile = (file: ModifiedFile) =>
-      file.status === 'added_then_deleted';
-    // A deleted new file leaves the index, like in readFileStatus.
-    await gitOperator.gitRemoveFromIndex(
-      r,
-      status.filter(isDeletedNewFile).map(({ name }) => name),
-    );
-    const changedFiles = status.filter((file) => !isDeletedNewFile(file));
+    const changedFiles = status.filter(isListed);
     const open = openRepoRef.current;
     // Another project can be opened while the status is read.
     if (!open || getRepoPath(open) !== getRepoPath(r)) return;
@@ -193,7 +182,7 @@ export function useGitRepoStatus(
         let status: ModifiedFile[];
 
         if (fsInstance.isElectron) {
-          status = await gitOperator.gitRepoStatus(r);
+          status = (await gitOperator.gitRepoStatus(r)).filter(isListed);
         } else {
           const folderStructure = await fsInstance.getFolderStructureWithMtime(
             repoPath,
@@ -206,8 +195,8 @@ export function useGitRepoStatus(
           // Get all file paths
           const allFilePaths = flattenedStruct.map((folder) => folder.id);
 
-          // Get untracked files
-          const { untracked, deleted, needsUnstage } =
+          // A new file that was staged and then deleted is in neither list.
+          const { untracked, deleted } =
             await gitOperator.gitGetUntrackedAndDeletedFiles(r, allFilePaths);
 
           const untrackedSet = new Set(untracked);
@@ -219,10 +208,6 @@ export function useGitRepoStatus(
           const untrackedStatus: ModifiedFile[] = untracked.map((file) => {
             return { name: file, status: 'untracked' };
           });
-
-          // unstage these files
-          const unstageFiles = await gitOperator.gitRepoStatus(r, needsUnstage);
-          await gitOperator.gitRemoveAllModified(r, unstageFiles);
 
           const combined = [...deleted, ...trackedFiles];
           status =

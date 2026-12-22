@@ -12,6 +12,7 @@ import {
   isGitMetadataPath,
 } from './gitMetadata';
 import { withTimeout } from './withTimeout';
+import { AuthorError } from './authorError';
 import { ModifiedFile } from '../Components/GitActions/GitFileStatus';
 import * as git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
@@ -281,6 +282,7 @@ export class GitOperations {
   ) => {
     const dir = getRepoPath(r);
 
+    await this.removeDeletedNewFiles(r);
     await git.commit({
       fs: this.gitFs.getFs(),
       gitdir: getGitDirectory(dir, this.gitFs.isElectron),
@@ -372,6 +374,9 @@ export class GitOperations {
         // when it is the base mounted directory
         cache: this.cache,
         filter: (filepath) => filepath !== '.' && !isGitMetadataPath(filepath),
+        // Reading the status must not write the index, so its stat cache is
+        // left as it is.
+        refresh: false,
       });
     }
 
@@ -455,6 +460,7 @@ export class GitOperations {
         dir,
         filepath,
         cache: this.cache,
+        refresh: false,
       });
     }
 
@@ -554,41 +560,42 @@ export class GitOperations {
     if (!files || files.length === 0) return [];
 
     const dir = getRepoPath(r);
+    const failed: string[] = [];
 
-    try {
-      if (this.gitFs.isElectron) {
-        // Electron: Process in parallel
-        // Electron: Serialize to avoid .git/index.lock contention
-        for (const file of files) {
-          await window.fsApi.gitResetIndex(dir, file.name).catch((error) => {
-            debugLogError(`Error unstaging ${file.name}, ${error}`);
+    // Resets run one after another: parallel calls share the index file, so
+    // all but one of their changes would be lost.
+    for (const file of files) {
+      try {
+        if (this.gitFs.isElectron) {
+          await window.fsApi.gitResetIndex(dir, file.name);
+        } else {
+          await git.resetIndex({
+            fs: this.gitFs.getFs(),
+            gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+            dir,
+            cache: this.cache,
+            filepath: file.name,
           });
         }
-      } else {
-        // Browser: Serialize resetIndex calls - parallel calls share the index file
-        // and cause read-modify-write races, silently dropping all but one reset
-        for (const file of files) {
-          await git
-            .resetIndex({
-              fs: this.gitFs.getFs(),
-              gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-              dir,
-              cache: this.cache,
-              filepath: file.name,
-            })
-            .catch((error) => {
-              debugLogError(`Error unstaging ${file.name}, ${error}`);
-            });
-        }
+      } catch (error) {
+        debugLogError(`Error unstaging ${file.name}, ${errorMessage(error)}`);
+        failed.push(file.name);
+        // The cached index already holds the failed change, and the next reset
+        // would write it, so the index is read from storage again.
+        this.clearCache();
       }
-
-      return await this.gitRepoStatus(
-        r,
-        files.map((f) => f.name),
-      );
-    } catch (error) {
-      throw new Error(`Could not unstage files: ${errorMessage(error)}`);
     }
+    // The other files are unstaged, so the author learns which ones are not.
+    if (failed.length > 0) {
+      throw new AuthorError(
+        `Could not unstage ${failed.join(', ')}. ${failed.length === 1 ? 'It is' : 'They are'} still staged.`,
+      );
+    }
+
+    return await this.gitRepoStatus(
+      r,
+      files.map((f) => f.name),
+    );
   };
 
   setGitConfig = async (
@@ -735,6 +742,21 @@ export class GitOperations {
     // await this.gitFs.copyGit(r);
   };
 
+  /**
+   * Takes out of the index the new files that were staged and then deleted, so
+   * that a commit does not bring them back. Reading the status leaves the index
+   * alone, so every commit does this first.
+   */
+  private removeDeletedNewFiles = async (r: RepoAccessObject) => {
+    const status = await this.gitRepoStatus(r);
+    await this.gitRemoveFromIndex(
+      r,
+      status
+        .filter((file) => file.status === 'added_then_deleted')
+        .map(({ name }) => name),
+    );
+  };
+
   gitCommit = async (
     r: RepoAccessObject,
     message: string,
@@ -743,6 +765,7 @@ export class GitOperations {
   ): Promise<void> => {
     const dir = getRepoPath(r);
     try {
+      await this.removeDeletedNewFiles(r);
       if (this.gitFs.isElectron) {
         await window.fsApi.gitCommit(
           dir,
@@ -1083,57 +1106,46 @@ export class GitOperations {
 
     return files;
   }
+  /**
+   * Lists the files that are not in the index and the committed files that are
+   * not in the working tree. A failed read throws, because an empty answer would
+   * hide those changes from the author.
+   */
   gitGetUntrackedAndDeletedFiles = async (
     r: RepoAccessObject,
     allFiles: string[],
   ): Promise<{
     untracked: string[];
     deleted: string[];
-    needsUnstage: string[];
   }> => {
     const dir = getRepoPath(r);
+    const repo = {
+      fs: this.gitFs.getFs(),
+      gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+      dir,
+    };
 
+    let headOid: string | undefined;
     try {
-      // Get all files that are tracked in the current commit
-      const headOid = await git.resolveRef({
-        fs: this.gitFs.getFs(),
-        gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-        dir,
-        ref: 'HEAD',
-      });
-
-      // Read commit object
-      const { commit } = await git.readCommit({
-        fs: this.gitFs.getFs(),
-        gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-        dir,
-        oid: headOid,
-      });
-
-      // Walk the tree to get all files
-      const commitFiles = await this.walkTree(dir, commit.tree);
-      allFiles = allFiles.filter((file) => !isGitMetadataPath(file));
-      const workingSet = new Set(allFiles);
-
-      const deleted = commitFiles.filter((file) => !workingSet.has(file));
-
-      const trackedFiles = await git.listFiles({
-        fs: this.gitFs.getFs(),
-        gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-        dir,
-      });
-      const trackedSet = new Set(trackedFiles);
-
-      const untracked = allFiles.filter((file) => !trackedSet.has(file));
-      const needsUnstage = trackedFiles.filter((file) => !workingSet.has(file));
-
-      return { untracked, deleted, needsUnstage };
+      headOid = await git.resolveRef({ ...repo, ref: 'HEAD' });
     } catch (error) {
-      debugLogError(
-        `Failed to get untracked/deleted files: ${errorMessage(error)}`,
-      );
-      return { untracked: [], deleted: [], needsUnstage: [] };
+      // A project without a commit has no committed files to miss.
+      if (!hasErrorCode(error, 'NotFoundError')) throw error;
     }
+    let commitFiles: string[] = [];
+    if (headOid) {
+      const { commit } = await git.readCommit({ ...repo, oid: headOid });
+      commitFiles = await this.walkTree(dir, commit.tree);
+    }
+
+    const workingFiles = allFiles.filter((file) => !isGitMetadataPath(file));
+    const workingSet = new Set(workingFiles);
+    const deleted = commitFiles.filter((file) => !workingSet.has(file));
+
+    const trackedSet = new Set(await git.listFiles(repo));
+    const untracked = workingFiles.filter((file) => !trackedSet.has(file));
+
+    return { untracked, deleted };
   };
   handleGetFileDiff = async (r: RepoAccessObject, filepath: string) => {
     const dir = getRepoPath(r);

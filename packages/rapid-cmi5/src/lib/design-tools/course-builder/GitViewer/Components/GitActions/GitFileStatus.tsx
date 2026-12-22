@@ -23,6 +23,7 @@ import {
   isDeletedStatus,
   stagedStatuses,
 } from '../../utils/StatusMatrix';
+import { AuthorError } from '../../utils/authorError';
 import path from 'path-browserify';
 import RestoreIcon from '@mui/icons-material/Restore';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
@@ -185,7 +186,14 @@ export default function GitFileStatus({
             disabled={modifiedFiles.length <= 0 || gettingRepoStatus}
             onChange={(_, value) => {
               const update = value ? handleStageAll : handleUnstageAll;
-              update().catch(() => showStageError(value, 'all files'));
+              update().catch((error) =>
+                error instanceof AuthorError
+                  ? displayToaster({
+                      message: error.message,
+                      severity: 'error',
+                    })
+                  : showStageError(value, 'all files'),
+              );
             }}
           />
         )}
