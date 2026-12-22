@@ -68,7 +68,11 @@ export async function selectFirstTreeNodeInDesigner(
 // ============================================================================
 
 export async function openSaveModal(window: Page): Promise<void> {
-  const saveFilesButton = window.getByTestId('save-files-button');
+  // The button has no test id, so it is found by its tooltip name.
+  const saveFilesButton = window.getByRole('button', {
+    name: 'Save Files',
+    exact: true,
+  });
   await expect(saveFilesButton).toBeEnabled({ timeout: 5000 });
   await saveFilesButton.click();
 
@@ -88,7 +92,10 @@ export async function clickModalButton(
   window: Page,
   buttonName: 'Save' | 'Cancel' | 'Delete',
 ): Promise<void> {
-  const button = window.getByTestId(`modal_button_${buttonName}`);
+  // Dialog buttons have no test ids, so they are found by their names.
+  const button = window
+    .getByRole('dialog')
+    .getByRole('button', { name: buttonName, exact: true });
   await expect(button).toBeVisible();
   await expect(button).toBeEnabled();
   await button.click();
@@ -229,7 +236,9 @@ export function courseDirectorySelector(window: Page): Locator {
 }
 
 export const createLesson = async (window: Page, lessonName: string) => {
-  await window.getByTestId('create-lesson-button').click();
+  await window
+    .getByRole('button', { name: 'create new lesson', exact: true })
+    .click();
 
   // Fill out course form
   const modal = window.getByRole('dialog');
@@ -247,8 +256,10 @@ export const createLesson = async (window: Page, lessonName: string) => {
   await expect(treeNode).toBeVisible();
 };
 export const verifyRepoName = async (window: Page, expectedName: string) => {
-  const repoDisplay = window.getByTestId('current-repo-name');
-  await expect(repoDisplay).toHaveText(expectedName);
+  // The open project is named in the page's only top level heading.
+  await expect(
+    window.getByRole('heading', { level: 1, name: expectedName, exact: true }),
+  ).toBeVisible();
 };
 
 export const cloneRepo = async (
@@ -291,7 +302,9 @@ export const cloneRepo = async (
   const submitButton = window.getByTestId('submit-button');
   await expect(submitButton).toBeEnabled();
   await submitButton.click();
-  const repoSelectButton = window.getByTestId('modal_button_Done');
-  repoSelectButton.click();
+  await window
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Done', exact: true })
+    .click();
   await waitForModalToClose(window);
 };

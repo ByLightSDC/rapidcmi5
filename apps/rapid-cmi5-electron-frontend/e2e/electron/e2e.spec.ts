@@ -61,6 +61,13 @@ async function getElectronWindow(): Promise<Page> {
   return window;
 }
 
+// The slide menu's button has no test id, because its wrapper does not pass
+// one on, so it is found by its tooltip name. The lesson tree's own button is
+// named "add slide" in lower case, which the exact match leaves out.
+function addSlideButton(window: Page) {
+  return window.getByRole('button', { name: 'Add Slide', exact: true });
+}
+
 async function closeElectronWindow(): Promise<void> {
   if (electronApp) {
     await electronApp.close();
@@ -141,7 +148,7 @@ test.describe('Electron App', () => {
       await createCourse(window, 'test-course', 'https://test-course', 'test');
 
       await selectFirstTreeNodeInDesigner(window);
-      await window.getByTestId('add-markdown-slide-button').click();
+      await addSlideButton(window).click();
 
       // Test cancel functionality
       await openSaveModal(window);
@@ -170,7 +177,7 @@ test.describe('Electron App', () => {
         'test@gmai.com',
       );
       await selectFirstTreeNodeInDesigner(window);
-      await window.getByTestId('add-markdown-slide-button').click();
+      await addSlideButton(window).click();
 
       // First attempt - cancel
       await navigateToCodeEditor(window);

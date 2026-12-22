@@ -78,7 +78,8 @@ async function getInsertScenarioButton(window: Page): Promise<Locator> {
 
   const scenarioButton = drawer.getByTestId('insert-activity-scenario');
   if (!(await scenarioButton.isVisible())) {
-    await drawer.getByText('Activities', { exact: true }).click();
+    // A collapsed section adds an ellipsis to its title.
+    await drawer.getByText('Activities...', { exact: true }).click();
   }
   await expect(scenarioButton).toBeVisible();
   return scenarioButton;
@@ -103,8 +104,21 @@ async function selectScenarioType(
   await window.waitForTimeout(AUTOSAVE_SETTLE_MS);
 }
 
+/**
+ * The Block Library stays open until it is closed, and it covers controls on
+ * the right of the slide, such as Edit Markdown and the activity's delete button.
+ */
+async function closeBlockLibrary(window: Page): Promise<void> {
+  const drawer = window.locator('#block-library');
+  if (await drawer.isVisible()) {
+    await window.getByRole('button', { name: 'Close Block Library' }).click();
+    await expect(drawer).toBeHidden();
+  }
+}
+
 /** Switch to markdown source, read it, and switch back to the visual editor */
 async function readSlideMarkdown(window: Page): Promise<string> {
+  await closeBlockLibrary(window);
   await window.getByRole('button', { name: 'Edit Markdown' }).click();
   const source = window.locator('.cm-content').first();
   await expect(source).toBeVisible();
@@ -173,7 +187,7 @@ test.describe('Scenario activity form', () => {
         window.getByRole('heading', { name: 'Class Deployment Settings' }),
       ).toBeVisible();
       await expect(
-        getScenarioForm(window).getByLabel(/Class Id/),
+        getScenarioForm(window).getByRole('textbox', { name: /Class Id/ }),
       ).toBeVisible();
       markdown = await readSlideMarkdown(window);
       expect(markdown).toContain(':::scenario');
@@ -189,9 +203,9 @@ test.describe('Scenario activity form', () => {
       await expect(
         window.getByRole('heading', { name: 'Individual Training Settings' }),
       ).toBeVisible();
-      await expect(getScenarioForm(window).getByLabel(/Class Id/)).toHaveCount(
-        0,
-      );
+      await expect(
+        getScenarioForm(window).getByRole('textbox', { name: /Class Id/ }),
+      ).toHaveCount(0);
       markdown = await readSlideMarkdown(window);
       expect(markdown).toContain(':::scenario');
       expect(markdown).toMatch(/"promptClass":\s*false/);
@@ -228,6 +242,7 @@ test.describe('Scenario activity form', () => {
       await expect(await getInsertScenarioButton(window)).toBeDisabled();
 
       // deleting the activity frees the slot
+      await closeBlockLibrary(window);
       await getScenarioForm(window)
         .getByRole('button', { name: 'delete' })
         .click();
