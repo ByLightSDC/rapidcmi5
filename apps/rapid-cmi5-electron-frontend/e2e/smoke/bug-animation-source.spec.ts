@@ -200,8 +200,11 @@ const legacy = slideWith(
 
 async function editLegacyInSource(page: Page, from: string, to: string) {
   await createFirstCourse(page);
+  expect(legacy).not.toContain('directiveId');
   await openSlide(page, legacy);
-  await writeSource(page, legacy.replace(from, to));
+  const edited = legacy.replace(from, to);
+  expect(edited).not.toBe(legacy);
+  await writeSource(page, edited);
   await save(page);
   await button(page, 'Edit Rich Text').click();
   await append(page, 'Evening', ' later');
