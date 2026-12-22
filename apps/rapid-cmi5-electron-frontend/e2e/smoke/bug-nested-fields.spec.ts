@@ -187,6 +187,29 @@ test.describe('undo, redo and saving around a tabs block', () => {
     );
   });
 
+  test('a save after closing the Block type menu keeps the tab body edit', async ({
+    page,
+  }) => {
+    await writeSlide(page, tabsSlide);
+    await clickAtEnd(slideEditor(page).getByText('Intro', { exact: true }));
+    await page.keyboard.type('!');
+    await expect(button(page, 'Save Files')).toBeEnabled();
+    await clickAtEnd(tabBody(page).getByText('Lake'));
+    await page.keyboard.type(' shore');
+    await expect(tabBody(page)).toHaveText('Lake shore');
+    await page.getByRole('combobox', { name: 'Block type' }).click();
+    await expect(page.getByRole('option', { name: 'Paragraph' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('option')).toHaveCount(0);
+    await expect(tabBody(page)).toHaveText('Lake shore');
+    await save(page);
+    const bytes = await readProjectFile(page, slidePath);
+    expect(bytes).toContain('Intro!');
+    // The tab body edit is still on screen, but the saved slide does not have it.
+    test.fail(true, 'The tab body edit is not saved.');
+    expect(bytes).toBe(editedTabs.replace('Intro', 'Intro!'));
+  });
+
   test('Redo after that Undo deletes the block again', async ({ page }) => {
     await deleteEditedTabsAndUndo(page);
     await page.keyboard.press('ControlOrMeta+Shift+z');
