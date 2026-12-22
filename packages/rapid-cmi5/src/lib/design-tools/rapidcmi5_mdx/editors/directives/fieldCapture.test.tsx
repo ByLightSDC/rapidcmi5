@@ -6,6 +6,7 @@ import type * as Lexical from 'lexical';
 import type * as React from 'react';
 import type * as ReactDom from 'react-dom/client';
 import type * as Ui from '@rapid-cmi5/ui';
+import type { FootnoteReference } from 'mdast';
 
 type Bundle = typeof Editor &
   Pick<
@@ -14,11 +15,16 @@ type Bundle = typeof Editor &
     | '$createTextNode'
     | '$getRoot'
     | '$isElementNode'
+    | '$isTextNode'
     | 'getNearestEditorFromDOMNode'
   > &
   Pick<typeof React, 'act' | 'createRef'> &
   Pick<typeof ReactDom, 'createRoot'> &
   Pick<typeof Ui, 'captureFields' | 'getFieldDrafts'> & {
+    FootnoteReferenceNode: new (
+      mdastNode: FootnoteReference,
+      label: string,
+    ) => Lexical.LexicalNode;
     slide: (
       ref: React.RefObject<Editor.MDXEditorMethods>,
     ) => React.ReactElement;
@@ -36,14 +42,17 @@ function loadEditor(): Bundle {
         import * as ui from '@rapid-cmi5/ui';
         import { store } from '../../../../../index';
         import { ActivityDirectiveDescriptor } from './ActivityDirectiveDescriptor';
+        import { LayoutBoxDirectiveDescriptor } from './layout-box/LayoutBoxDirectiveDescriptor';
+        export { FootnoteReferenceNode } from '../../../../../../../ui/src/lib/cmi5/mdx/plugins/footnote/FootnoteReferenceNode';
         export * from '@mdxeditor/editor';
-        export { $createParagraphNode, $createTextNode, $getRoot, $isElementNode, getNearestEditorFromDOMNode } from 'lexical';
+        export { $createParagraphNode, $createTextNode, $getRoot, $isElementNode, $isTextNode, getNearestEditorFromDOMNode } from 'lexical';
         export { act, createRef } from 'react';
         export { createRoot } from 'react-dom/client';
         export { captureFields, getFieldDrafts } from '@rapid-cmi5/ui';
 
         const directiveDescriptors = [
           ActivityDirectiveDescriptor,
+          LayoutBoxDirectiveDescriptor,
           ...Object.entries(ui).filter(([key]) => key.endsWith('DirectiveDescriptor')).map(([, value]) => value)
         ];
         export function slide(ref) {
@@ -52,6 +61,10 @@ function loadEditor(): Bundle {
             <Provider store={store}><QueryClientProvider client={new QueryClient()}>
               <MDXEditor ref={ref} markdown="Ready" plugins={[
                 edit(), directivesPlugin({ directiveDescriptors, escapeUnknownTextDirectives: true }),
+                ui.footnotePlugin({
+                  footnoteDefinitionEditorDescriptors: [ui.FootnoteDefinitionDescriptor],
+                  footnoteReferenceEditorDescriptors: [ui.FootnoteReferenceDescriptor],
+                }),
                 codeBlockPlugin({codeBlockEditorDescriptors: [
                   { priority: 0, match: () => true, Editor: ({ code }) => code },
                 ]}),
@@ -206,6 +219,18 @@ async function typeInNested(label: string, text: string) {
       { discrete: true },
     );
   });
+}
+
+/** The nested editor that shows the text, for editors without a label. */
+function nestedEditorWithText(text: string) {
+  const element = Array.from(
+    container.querySelectorAll('[contenteditable=true]'),
+  ).find((candidate) => candidate.textContent === text);
+  const nested = element && editor.getNearestEditorFromDOMNode(element);
+  if (!nested || nested === slideEditor()) {
+    throw new Error(`Missing nested editor with ${text}`);
+  }
+  return nested;
 }
 
 /** Types at the end of the tab's text without leaving it. */
@@ -435,4 +460,67 @@ it('captures the text over an image that still has focus', async () => {
   } finally {
     layer.remove();
   }
+});
+
+describe('the other blocks that use the upstream nested editor', () => {
+  it('captures a footnote definition that still has focus', async () => {
+    await open('Look[^1]\n\n[^1]: Lake');
+    const definition = nestedEditor('Footnote 1 definition');
+    // The definition's text sits in a paragraph nested in the editor's own.
+    await editor.act(async () => {
+      definition.update(
+        () => {
+          const last = editor.$getRoot().getLastDescendant();
+          if (!editor.$isTextNode(last)) throw new Error('Missing text');
+          last.setTextContent(`${last.getTextContent()} shore`);
+        },
+        { discrete: true },
+      );
+    });
+
+    expect(ref.current?.getMarkdown()).not.toContain('Lake shore');
+    await capture();
+    expect(ref.current?.getMarkdown()).toContain('[^1]: Lake shore');
+    expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+  });
+
+  it('captures text with an effect that still has focus', async () => {
+    await open('Look :fx[Lake]{type="underline"} here');
+    await typeInNested('Text effect content', ' shore');
+
+    expect(ref.current?.getMarkdown()).not.toContain('Lake shore');
+    await capture();
+    expect(ref.current?.getMarkdown()).toContain(':fx[Lake shore]');
+    expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+  });
+
+  it('captures animated text that still has focus', async () => {
+    await open('Look :anim[Lake]{id="wave"} here');
+    await typeInNested('Animated text content', ' shore');
+
+    expect(ref.current?.getMarkdown()).not.toContain('Lake shore');
+    await capture();
+    expect(ref.current?.getMarkdown()).toContain(':anim[Lake shore]');
+    expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+  });
+
+  it('captures the content of a layout box that still has focus', async () => {
+    await open(':::layout\nLake\n:::');
+    const box = nestedEditorWithText('Lake');
+    await editor.act(async () => {
+      box.update(
+        () => {
+          const last = editor.$getRoot().getLastChild();
+          if (!editor.$isElementNode(last)) throw new Error('Missing paragraph');
+          last.append(editor.$createTextNode(' shore'));
+        },
+        { discrete: true },
+      );
+    });
+
+    expect(ref.current?.getMarkdown()).not.toContain('Lake shore');
+    await capture();
+    expect(ref.current?.getMarkdown()).toContain('Lake shore');
+    expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+  });
 });

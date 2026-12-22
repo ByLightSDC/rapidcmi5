@@ -8,7 +8,6 @@ import {
 } from 'lexical';
 import * as Mdast from 'mdast';
 import {
-  $isDirectiveNode,
   NESTED_EDITOR_UPDATED_COMMAND,
   exportVisitors$,
   jsxComponentDescriptors$,
@@ -34,6 +33,12 @@ const removedReason = 'The block was removed before its change was saved.';
 const notHeldReason = 'The block does not hold the saved change.';
 const severalParagraphsReason =
   'This field holds one paragraph, so the later paragraphs were not saved.';
+
+/** Says whether the block keeps its Markdown node, as directives and footnotes do. */
+const holdsMdast = (
+  node: LexicalNode,
+): node is LexicalNode & { getMdastNode: () => unknown } =>
+  'getMdastNode' in node && typeof node.getMdastNode === 'function';
 
 const isParagraph = (node: unknown): node is Mdast.Paragraph =>
   typeof node === 'object' &&
@@ -126,7 +131,7 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
         if (
           !last ||
           JSON.stringify(last.content) !== JSON.stringify(expected) ||
-          !$isDirectiveNode(node) ||
+          !holdsMdast(node) ||
           JSON.stringify(node.getMdastNode()) !== JSON.stringify(last.node)
         ) {
           return notHeldReason;

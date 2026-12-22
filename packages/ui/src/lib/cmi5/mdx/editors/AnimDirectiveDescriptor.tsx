@@ -14,6 +14,7 @@ import {
   $isFrontmatterNode,
 } from '@mdxeditor/editor';
 import { RC5NestedLexicalEditor } from '../plugins/shared/RC5NestedLexicalEditor';
+import { useNestedFieldCapture } from '../plugins/shared/useNestedFieldCapture';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -460,6 +461,18 @@ export const InlineAnimDirectiveDescriptor: DirectiveDescriptor<TextDirective> =
     hasChildren: true,
     Editor: ({ mdastNode, lexicalNode, parentEditor }) => {
       const animId = mdastNode.attributes?.['id'] || 'unknown';
+      // The text is a field of this animation, which a capture of the
+      // document passes to the parent editor even while it has focus.
+      const textCapture = useNestedFieldCapture<MdxJsxTextElement>({
+        lexicalNode,
+        parentEditor,
+        name: 'text',
+        block: false,
+        getUpdatedMdastNode: (mdastNode, children: any) => ({
+          ...mdastNode,
+          children,
+        }),
+      });
       const containerRef = useRef<HTMLSpanElement>(null);
       const [isHovered, setIsHovered] = useState(false);
       const [isSelected, setIsSelected] = useState(false);
@@ -859,12 +872,12 @@ export const InlineAnimDirectiveDescriptor: DirectiveDescriptor<TextDirective> =
           {/* Uses MdxJsxTextElement (like FxDirective) to prevent consuming entire line width */}
           <NestedLexicalEditor<MdxJsxTextElement | MdxJsxTextElement>
             getContent={(node) => node.children}
-            getUpdatedMdastNode={(mdastNode, children: any) => ({
-              ...mdastNode,
-              children,
-            })}
+            getUpdatedMdastNode={textCapture.track}
             block={false}
-            contentEditableProps={{ 'aria-label': 'Animated text content' }}
+            contentEditableProps={{
+              'aria-label': 'Animated text content',
+              ref: textCapture.ref,
+            }}
           />
         </span>
       );
