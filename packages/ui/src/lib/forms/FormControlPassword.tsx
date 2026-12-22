@@ -128,10 +128,7 @@ export function FormControlPassword({
                           : `${theme.palette.text.primary}`,
                       borderRadius: '4px',
                       '& .MuiOutlinedInput-root.Mui-disabled': {
-                        '& > fieldset': {
-                          border: 1,
-                          borderColor: 'text.disabled',
-                        },
+                        '& > fieldset': { border: '1px solid #88888860' },
                       },
                     },
                     inputProps: {

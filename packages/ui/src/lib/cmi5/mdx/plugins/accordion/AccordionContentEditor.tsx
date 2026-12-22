@@ -82,7 +82,7 @@ export const AccordionContentEditor: React.FC<
       sx={{
         width: '100%',
         backgroundColor: (theme: any) => `${theme.form.backgroundColor}`,
-        borderColor: 'divider',
+        borderColor: 'white',
         border: (theme: any) => `1px solid ${theme.palette.divider}`,
         '&:not(:last-child)': {
           borderBottom: 0,

@@ -36,7 +36,7 @@ export function ButtonModalMainUi(props: ButtonProps) {
         border: '1px solid',
         borderColor: 'primary.light',
 
-        color: 'primary.contrastText',
+        color: 'common.white',
         minWidth: minButtonWidth,
         //maxHeight: maxButtonHeight,
         paddingLeft: props?.startIcon ? '0px' : '6px',
@@ -49,7 +49,7 @@ export function ButtonModalMainUi(props: ButtonProps) {
         '&:hover': {
           border: '2px solid',
           borderColor: 'primary.light',
-          backgroundColor: 'primary.main',
+          backgroundColor: 'primary.light',
           cursor: 'pointer',
         },
         '&:disabled': {

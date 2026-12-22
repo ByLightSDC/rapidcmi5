@@ -263,7 +263,7 @@ export function ButtonMainUi(props: BrandedButtonProps) {
         borderWidth: '1px',
         borderColor: 'primary.light',
         background: (theme) => `${(theme as any).button.gradient}`,
-        color: 'primary.contrastText',
+        color: 'common.white',
         //Recent fix to make button fit child text
         minWidth: 'auto',
         //this effects select & create button
@@ -283,7 +283,7 @@ export function ButtonMainUi(props: BrandedButtonProps) {
         whiteSpace: 'nowrap',
         '&:hover': {
           background: 'transparent',
-          backgroundColor: 'primary.main',
+          backgroundColor: 'primary.light',
           cursor: 'pointer',
         },
         '&:disabled': {
@@ -403,15 +403,15 @@ export function ButtonAlertUi({
   const getButtonColor = (theme: any) => {
     switch (severity) {
       case 'info':
-        return `${theme.palette.info.main}`;
+        return `${theme.palette.info.light}`;
       case 'warning':
-        return `${theme.palette.warning.main}`;
+        return `${theme.palette.warning.light}`;
       case 'error':
-        return `${theme.palette.error.main}`;
+        return `${theme.palette.error.light}`;
       case 'success':
-        return `${theme.palette.success.main}`;
+        return `${theme.palette.success.light}`;
       default:
-        return `${theme.palette.info.main}`;
+        return `${theme.palette.info.light}`;
     }
   };
 
@@ -425,7 +425,7 @@ export function ButtonAlertUi({
       {...props} //order important
       sx={{
         backgroundColor: (theme: any) => getButtonColor(theme),
-        color: (theme) => theme.palette.getContrastText(getButtonColor(theme)),
+        color: 'white',
         margin: '6px',
         ...sxProps,
         maxHeight: maxButtonHeight,
@@ -546,7 +546,7 @@ export function ButtonSelectUi(props: BrandedButtonProps) {
         borderWidth: '1px',
         borderColor: 'primary.light',
         background: (theme) => `${(theme as any).button.gradient}`,
-        color: 'primary.contrastText',
+        color: 'common.white',
         minWidth: 'auto',
         height: '36px',
         paddingLeft: '6px',
@@ -555,7 +555,7 @@ export function ButtonSelectUi(props: BrandedButtonProps) {
         whiteSpace: 'nowrap',
         '&:hover': {
           background: 'transparent',
-          backgroundColor: 'primary.main',
+          backgroundColor: 'primary.light',
           cursor: 'pointer',
         },
         '&:disabled': {
