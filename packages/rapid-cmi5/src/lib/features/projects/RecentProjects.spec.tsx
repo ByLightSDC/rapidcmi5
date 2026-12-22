@@ -579,6 +579,28 @@ describe('removing', () => {
     },
   );
 
+  it('shows the tutorial after the last project left during another search', async () => {
+    const { user, host } = await renderScreen({
+      recent: [folderEntry('Networks')],
+    });
+    const { forget } = host;
+    const answer = hold();
+    host.forget = async (...call) => {
+      await answer.released;
+      return forget(...call);
+    };
+    await user.click(button('Project options for Networks'));
+    await user.click(
+      screen.getByRole('menuitem', { name: 'Remove from list' }),
+    );
+    await waitFor(() => expect(isOff('Open Networks')).toBe(true));
+    await user.type(search(), 'nothing');
+    await act(async () => answer.release());
+    await waitFor(() =>
+      expect(openNames()).toEqual(['Open RapidCMI5 tutorial']),
+    );
+  });
+
   it('leaves focus where the author went while a removal ran', async () => {
     const { user, host } = await renderScreen(two);
     const { forget } = host;

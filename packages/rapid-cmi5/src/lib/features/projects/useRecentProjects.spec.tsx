@@ -310,6 +310,24 @@ describe('opening', () => {
     );
   });
 
+  it('ignores an older choice that rejects after a newer one', async () => {
+    const host = createFixtureHost({
+      recent: [folderEntry('Slow'), folderEntry('Fast')],
+    });
+    const rejects: (() => void)[] = [];
+    host.open = () =>
+      new Promise((_resolve, reject) => {
+        rejects.push(() => reject(new Error('The bridge is gone')));
+      });
+    const { result, row } = await renderProjects(host);
+    act(() => result.current.open(row('Slow')));
+    act(() => result.current.open(row('Fast')));
+    await act(async () => rejects[0]());
+    expect(result.current.openingKey).toBe(row('Fast').key);
+    expect(result.current.failure).toBeUndefined();
+    expect(result.current.errors[row('Slow').key]).toBeUndefined();
+  });
+
   it('reports what a superseded open had written, on its own row', async () => {
     const { host, releases } = heldOpens({
       recent: [folderEntry('Slow'), folderEntry('Fast')],
