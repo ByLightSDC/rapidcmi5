@@ -25,15 +25,17 @@ async function openStory(page: Page, story: string) {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
-/** Whether a press in the middle of the control would reach the control. */
-function isUncovered(control: Locator) {
+/** What a press in the middle of the control would reach instead of it. */
+function coverOf(control: Locator) {
   return control.evaluate((element) => {
     const box = element.getBoundingClientRect();
     const top = document.elementFromPoint(
       box.x + box.width / 2,
       box.y + box.height / 2,
     );
-    return top !== null && element.contains(top);
+    return top !== null && element.contains(top)
+      ? 'nothing'
+      : `${top?.outerHTML.slice(0, 200)}`;
   });
 }
 
@@ -72,7 +74,8 @@ test.describe('focus that enters the editor from the raised panel', () => {
     await expect(
       page.getByRole('heading', { name: 'Project Files' }),
     ).toBeVisible();
-    await expect(page.getByRole('menu')).toBeHidden();
+    // The menu leaves the accessibility tree before it has left the screen.
+    await expect(page.locator('[role="menu"]')).toHaveCount(0);
   });
 
   test('is not covered after Tab', async ({ page }) => {
@@ -82,7 +85,7 @@ test.describe('focus that enters the editor from the raised panel', () => {
       name: 'A control in the editor',
     });
     await expect(control).toBeFocused();
-    expect(await isUncovered(control)).toBe(true);
+    expect(await coverOf(control)).toBe('nothing');
   });
 
   test('is not covered after Skip to editor', async ({ page }) => {
@@ -90,9 +93,9 @@ test.describe('focus that enters the editor from the raised panel', () => {
     await page.keyboard.press('Enter');
     await expect(page.getByRole('region', { name: 'Editor' })).toBeFocused();
     expect(
-      await isUncovered(
+      await coverOf(
         page.getByRole('button', { name: 'A control in the editor' }),
       ),
-    ).toBe(true);
+    ).toBe('nothing');
   });
 });
