@@ -308,11 +308,13 @@ jobs:
   # The storage contract interrupts every save at every step that publishes, on
   # each browser backend, so it runs in its own job with one runner per backend.
   # STORAGE_CONTRACT_RUNS is how many runs of a point the spec keeps going at once.
+  # At 2, each backend took 64 to 73 minutes on a large build machine, so the
+  # limit leaves about double that for a four core runner.
   e2e-storage-contract:
     name: Storage contract (${{ matrix.backend }})
     if: startsWith(github.base_ref || github.ref_name, 'release/')
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 150
     strategy:
       # Every backend runs to the end, so one red backend does not hide the other.
       fail-fast: false
