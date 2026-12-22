@@ -212,6 +212,64 @@ jobs:
         if: github.event_name != 'pull_request'
         run: npx nx run-many --target=build --all --parallel=3
 
+  e2e-desktop:
+    name: Desktop app end-to-end
+    # The same trigger as the editor smoke test below, for the same reasons.
+    if: startsWith(github.base_ref || github.ref_name, 'release/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Set up Python 3.11 for node-gyp
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      # The same packages as the editor smoke test, which includes the Electron binary
+      # that the install downloads.
+      - name: Restore installed packages
+        id: node-modules
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: node-modules-ubuntu-24.04-node22-${{ hashFiles('package-lock.json') }}
+
+      - name: Install dependencies
+        if: steps.node-modules.outputs.cache-hit != 'true'
+        run: npm ci
+
+      # Ubuntu 24.04 lets a program create a user namespace only when an AppArmor
+      # profile allows it, and Electron's Chromium sandbox needs one. This profile
+      # allows it for the Electron binary of this checkout alone, in the same form
+      # Ubuntu ships for Chrome and Electron apps, so the sandbox stays on.
+      - name: Allow the Electron sandbox to start
+        run: |
+          electron="$GITHUB_WORKSPACE/node_modules/electron/dist/electron"
+          printf 'abi <abi/4.0>,\ninclude <tunables/global>\n\nprofile rapidcmi5-e2e-electron %s flags=(unconfined) {\n  userns,\n}\n' "$electron" \
+            | sudo tee /etc/apparmor.d/rapidcmi5-e2e-electron
+          sudo apparmor_parser --replace /etc/apparmor.d/rapidcmi5-e2e-electron
+
+      # Electron always opens a window, so the suite runs on a virtual screen.
+      - name: Run the desktop app end-to-end suite
+        run: xvfb-run --auto-servernum npx playwright test --config apps/rapid-cmi5-electron-frontend/playwright.config.ts --project electron
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-e2e-report
+          path: |
+            dist/.playwright/apps/rapid-cmi5-electron-frontend/playwright-report
+            dist/.playwright/apps/rapid-cmi5-electron-frontend/test-output
+          retention-days: 7
+
   e2e-smoke:
     name: Editor smoke test
     # A push to a release branch tests the merged result. It also saves the installed
