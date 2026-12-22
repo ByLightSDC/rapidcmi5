@@ -66,25 +66,3 @@ export const MdastAnimationVisitor: MdastImportVisitor<Yaml> = {
     return null;
   },
 };
-
-/**
- * Helper function to get animations from the window object
- * Call this after MDXEditor has parsed the markdown
- */
-export function getSlideAnimations(): AnimationConfig[] {
-  const animations = (window as any).__slideAnimations || [];
-  debugLog(
-    `🎬 Retrieved ${animations.length} animations from frontmatter`,
-    undefined,
-    undefined,
-    'animation',
-  );
-  return animations;
-}
-
-/**
- * Clear animations (call when changing slides)
- */
-export function clearSlideAnimations(): void {
-  (window as any).__slideAnimations = [];
-}

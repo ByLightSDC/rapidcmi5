@@ -36,12 +36,6 @@
           "vendorChunk": true
         },
         "production": {
-          "fileReplacements": [
-            {
-              "replace": "apps/cc-cmi5-player/src/environments/environment.ts",
-              "with": "apps/cc-cmi5-player/src/environments/environment.prod.ts"
-            }
-          ],
           "optimization": true,
           "outputHashing": "all",
           "sourceMap": false,

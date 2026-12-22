@@ -16,7 +16,6 @@ import { MdastAnimationVisitor } from './MdastAnimationVisitor';
  *
  * It ONLY:
  * - Parses animations from frontmatter
- * - Makes them available via getSlideAnimations()
  */
 export const animationPlayerPlugin = realmPlugin({
   init(realm) {
