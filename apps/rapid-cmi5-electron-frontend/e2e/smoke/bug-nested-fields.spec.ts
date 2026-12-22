@@ -151,6 +151,34 @@ test.describe('undo, redo and saving around a tabs block', () => {
     await expect(tabBody(page)).toHaveText('Lake shore');
   }
 
+  /** Opens the toolbar Block type menu and closes it without a choice. */
+  async function openAndCloseBlockTypeMenu(page: Page) {
+    await page.getByRole('combobox', { name: 'Block type' }).click();
+    await expect(page.getByRole('option', { name: 'Paragraph' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('option')).toHaveCount(0);
+  }
+
+  /**
+   * Saves the slide, runs the edit, opens and closes the Block type menu and
+   * goes to All Projects. Returns whether the editor asked to save first.
+   */
+  async function leaveAfterBlockTypeMenu(
+    page: Page,
+    edit: () => Promise<void>,
+  ) {
+    await writeSlide(page, tabsSlide);
+    await save(page);
+    await edit();
+    await openAndCloseBlockTypeMenu(page);
+    await button(page, 'repo-selection-button').click();
+    const warning = page.getByText('Save Changes First?');
+    await expect(
+      warning.or(page.getByTestId('recent-projects-card')),
+    ).toBeVisible();
+    return warning.isVisible();
+  }
+
   test('one Undo brings back the deleted block with its last edit', async ({
     page,
   }) => {
@@ -197,10 +225,7 @@ test.describe('undo, redo and saving around a tabs block', () => {
     await clickAtEnd(tabBody(page).getByText('Lake'));
     await page.keyboard.type(' shore');
     await expect(tabBody(page)).toHaveText('Lake shore');
-    await page.getByRole('combobox', { name: 'Block type' }).click();
-    await expect(page.getByRole('option', { name: 'Paragraph' })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('option')).toHaveCount(0);
+    await openAndCloseBlockTypeMenu(page);
     await expect(tabBody(page)).toHaveText('Lake shore');
     await save(page);
     const bytes = await readProjectFile(page, slidePath);
@@ -208,6 +233,30 @@ test.describe('undo, redo and saving around a tabs block', () => {
     // The tab body edit is still on screen, but the saved slide does not have it.
     test.fail(true, 'The tab body edit is not saved.');
     expect(bytes).toBe(editedTabs.replace('Intro', 'Intro!'));
+  });
+
+  test('leaving after the Block type menu asks to save a slide edit', async ({
+    page,
+  }) => {
+    const asked = await leaveAfterBlockTypeMenu(page, async () => {
+      await clickAtEnd(slideEditor(page).getByText('Intro', { exact: true }));
+      await page.keyboard.type(' moon');
+      await expect(slideEditor(page)).toContainText('Intro moon');
+    });
+    expect(asked).toBe(true);
+  });
+
+  test('leaving after the Block type menu asks to save a tab body edit', async ({
+    page,
+  }) => {
+    const asked = await leaveAfterBlockTypeMenu(page, async () => {
+      await clickAtEnd(tabBody(page).getByText('Lake'));
+      await page.keyboard.type(' shore');
+      await expect(tabBody(page)).toHaveText('Lake shore');
+    });
+    // Without the question the editor closes and the tab body edit is gone.
+    test.fail(true, 'The editor closes without asking to save.');
+    expect(asked).toBe(true);
   });
 
   test('Redo after that Undo deletes the block again', async ({ page }) => {
