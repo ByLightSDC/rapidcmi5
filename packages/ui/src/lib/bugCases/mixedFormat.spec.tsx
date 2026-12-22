@@ -374,9 +374,17 @@ describe('colour and bold text', () => {
 });
 
 describe('bold key labels', () => {
+  const boldLabels = [
+    { text: 'Ctrl', bold: 'Ctrl' },
+    { text: 'C', bold: 'C' },
+  ];
+  const getLastParagraph = (markdown: string) => markdown.split('\n\n').at(-1);
+
   /** Reopens the slide that was saved twice and reads its first paragraph. */
   const saveTwiceAndShow = async (source: string) => {
-    const { second } = await saveTwice(source);
+    const { first, second } = await saveTwice(source);
+    expect(getLastParagraph(first)).toBe('Other!');
+    expect(getLastParagraph(second)).toBe('Other!!');
     const shown = await withSlide(second, async ({ container }) => {
       const paragraph = container.querySelector(`${EDITABLE} > p`);
       return {
@@ -393,11 +401,12 @@ describe('bold key labels', () => {
     return { second, shown };
   };
 
-  it('keeps plain labels beside a bold word', async () => {
-    const source = 'Press <kbd>Ctrl</kbd> <kbd>C</kbd> **now** to stop';
+  it('keeps labels with the bold marks inside the keys', async () => {
+    const source = 'Press <kbd>**Ctrl**</kbd> <kbd>**C**</kbd> to stop';
     const { second, shown } = await saveTwiceAndShow(source);
     expect(second).toBe(createSlide(source, 'Other!!'));
-    expect(shown.text).toBe('Press Ctrl C now to stop');
+    expect(shown.text).toBe('Press Ctrl C to stop');
+    expect(shown.labels).toEqual(boldLabels);
   });
 
   describe('with a space between them', () => {
@@ -418,10 +427,7 @@ describe('bold key labels', () => {
 
     // The learner sees plain key labels where the author made them bold.
     it.failing('keeps the labels bold', () => {
-      expect(shown.labels).toEqual([
-        { text: 'Ctrl', bold: 'Ctrl' },
-        { text: 'C', bold: 'C' },
-      ]);
+      expect(shown.labels).toEqual(boldLabels);
     });
   });
 });
