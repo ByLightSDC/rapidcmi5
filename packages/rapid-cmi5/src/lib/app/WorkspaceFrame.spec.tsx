@@ -307,6 +307,47 @@ describe('a window without room for the side panel', () => {
   });
 });
 
+describe('focus that enters the editor while the side panel lies on top', () => {
+  it.each([
+    [
+      'a control',
+      async () => {
+        const control = screen.getByRole('button', {
+          name: 'A control in the editor',
+        });
+        act(() => control.focus());
+        return control;
+      },
+    ],
+    [
+      'the skip link',
+      async () => {
+        await press(screen.getByRole('link', { name: 'Skip to editor' }));
+        return screen.getByRole('region', { name: 'Editor' });
+      },
+    ],
+  ])('puts the panel away and stays there, by %s', async (_name, enter) => {
+    mockBodyWidth = 700;
+    mockMedia(narrowWindow);
+    render(<Subject />);
+    await press(
+      within(await openMenu()).getByRole('menuitemcheckbox', {
+        name: 'Project Files',
+      }),
+    );
+    await waitFor(() => expect(menuButton()).toHaveFocus());
+    expect(
+      screen.getByRole('heading', { name: 'Project Files' }),
+    ).toBeInTheDocument();
+
+    const target = await enter();
+    expect(
+      screen.queryByRole('heading', { name: 'Project Files' }),
+    ).not.toBeInTheDocument();
+    expect(target).toHaveFocus();
+  });
+});
+
 describe('switching Developer tools off', () => {
   it('moves from Source Control to the outline and focuses its heading', () => {
     const { rerender } = render(<Subject initialTool="source-control" />);

@@ -480,6 +480,8 @@ export function WorkspaceFrame({
                 role="region"
                 aria-label="Editor"
                 tabIndex={-1}
+                // A raised panel would cover what has focus here, so it goes away.
+                onFocus={() => setRaisedTool(null)}
                 sx={{
                   height: '100%',
                   overflow: 'auto',
