@@ -651,3 +651,36 @@ describe('a draft whose form closed when the slide changed', () => {
     expect(ref.current?.getMarkdown()).toContain('"title": "Mountain"');
   });
 });
+
+describe('an image label', () => {
+  // The image draws the layer that its labels are placed in, and the label's
+  // editors stay mounted while it is closed.
+  let layer: HTMLElement;
+  beforeEach(async () => {
+    layer = document.body.appendChild(document.createElement('div'));
+    layer.id = 'image-labels-pic';
+    await open(
+      ':::imageLabel{title="Step" imageId="pic" x="0" y="0"}\nLake\n:::',
+    );
+    await wait(100);
+  });
+  afterEach(() => layer.remove());
+
+  it('captures a title that still has focus', async () => {
+    await typeInNested('Image label title', ' two');
+
+    expect(ref.current?.getMarkdown()).not.toContain('Step two');
+    await capture();
+    expect(ref.current?.getMarkdown()).toContain('title="Step two"');
+    expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+  });
+
+  it('captures content that still has focus', async () => {
+    await typeInNested('Step label content', ' shore');
+
+    expect(ref.current?.getMarkdown()).not.toContain('Lake shore');
+    await capture();
+    expect(ref.current?.getMarkdown()).toContain('Lake shore');
+    expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+  });
+});
