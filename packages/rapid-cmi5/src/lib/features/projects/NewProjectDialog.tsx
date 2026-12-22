@@ -242,11 +242,17 @@ function OpenNewProjectDialog({
   const locked = Boolean(work || partial);
   const folderName = projectFolderName(values.name);
   const { packageFile } = values;
-  // A result for a file chosen earlier says nothing about this one.
-  const checked =
-    packageFile && packageResult?.file === packageFile
-      ? packageResult
-      : undefined;
+  // A result for another file says nothing about this one, and one that arrives
+  // late does not take away the result that this file already has.
+  const [keptResult, setKeptResult] = useState<PackageResult>();
+  if (
+    packageFile &&
+    packageResult?.file === packageFile &&
+    packageResult !== keptResult
+  ) {
+    setKeptResult(packageResult);
+  }
+  const checked = keptResult?.file === packageFile ? keptResult : undefined;
   const notZip = Boolean(
     packageFile && !packageFile.name.toLowerCase().endsWith('.zip'),
   );

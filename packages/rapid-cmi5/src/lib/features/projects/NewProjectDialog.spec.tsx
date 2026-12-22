@@ -494,6 +494,32 @@ describe('New project dialog, a course package', () => {
     expect(screen.getByText('Checking the package…')).toBeVisible();
   });
 
+  it('keeps the result of this file when a late one of another file arrives', async () => {
+    const { props, user, update } = await choosePackage();
+    const second = new File(['zip'], 'second.zip');
+    await user.upload(fileInput(), second);
+    update({
+      packageResult: {
+        file: second,
+        kind: 'ready',
+        archivedCourseId: 'https://second/2',
+      },
+    });
+    update({
+      packageResult: { file: zip, kind: 'refused', message: 'Old answer.' },
+    });
+    expect(screen.queryByText('Old answer.')).not.toBeInTheDocument();
+    expect(
+      screen.getByText('Course ID in the package: https://second/2'),
+    ).toBeVisible();
+    await user.click(button('Create'));
+    expect(jest.mocked(props.onCreate).mock.calls[0][0].start).toEqual({
+      kind: 'package',
+      file: second,
+      courseId: 'archived',
+    });
+  });
+
   it('refuses another kind of file without checking it', async () => {
     const { props } = await choosePackage({}, new File(['x'], 'notes.txt'));
     expect(screen.getByText('Choose a .zip file.')).toBeVisible();
