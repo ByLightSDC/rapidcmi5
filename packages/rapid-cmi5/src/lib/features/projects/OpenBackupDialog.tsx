@@ -50,8 +50,16 @@ export interface UnfinishedRestore {
   parts: string[];
 }
 
+/** What the author has to know about a project that was restored. */
+interface RestoreResult {
+  kind: 'done';
+  sameCourseIds: { courseId: string; project: string }[];
+  /** Projects whose course IDs could not be read, so they were not compared. */
+  notChecked: string[];
+}
+
 export type RestoreOutcome =
-  | { kind: 'done'; sameCourseIds: { courseId: string; project: string }[] }
+  | RestoreResult
   | { kind: 'cancelled'; created?: UnfinishedRestore }
   | {
       kind: 'failed';
@@ -149,7 +157,7 @@ type Phase =
   | { kind: 'checking' }
   | { kind: 'refused'; message: string; entry?: string }
   | { kind: 'ready'; file: File; backup: CheckedBackup }
-  | { kind: 'done'; sameCourseIds: { courseId: string; project: string }[] }
+  | RestoreResult
   | { kind: 'unfinished'; created: UnfinishedRestore; message: string };
 
 type Names =
@@ -290,11 +298,11 @@ export function OpenBackupDialog({
   const showOutcome = (outcome: RestoreOutcome) => {
     setWork(undefined);
     if (outcome.kind === 'done') {
-      if (outcome.sameCourseIds.length === 0) {
+      if (outcome.sameCourseIds.length + outcome.notChecked.length === 0) {
         onClose();
         return;
       }
-      setPhase({ kind: 'done', sameCourseIds: outcome.sameCourseIds });
+      setPhase(outcome);
       moveFocus('status');
       return;
     }
@@ -505,6 +513,12 @@ export function OpenBackupDialog({
                 course package into a project that already has it.
               </Alert>
             ))}
+          {phase.kind === 'done' && phase.notChecked.length > 0 && (
+            <Alert severity="warning">
+              Couldn&apos;t check {phase.notChecked.join(', ')} for the same
+              course ID.
+            </Alert>
+          )}
           {phase.kind === 'unfinished' && !work && (
             <Alert severity="warning">
               {phase.message} {phase.created.name} in {phase.created.place}{' '}

@@ -28,7 +28,11 @@ import {
 
 installNodeFiles();
 
-const done: RestoreOutcome = { kind: 'done', sameCourseIds: [] };
+const done: RestoreOutcome = {
+  kind: 'done',
+  sameCourseIds: [],
+  notChecked: [],
+};
 
 function Opener(props: OpenBackupDialogProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -435,12 +439,35 @@ describe('a running restore', () => {
       onRestore: async () => ({
         kind: 'done',
         sameCourseIds: [{ courseId: 'https://a.example', project: 'Networks' }],
+        notChecked: ['Old labs'],
+      }),
+    });
+    await chooseAndRestore(await craftBackup());
+    const [same, notChecked] = await screen.findAllByRole('alert');
+    expect(same).toHaveTextContent(
+      'Networks has the same course ID. A learning platform will treat both as one course.',
+    );
+    expect(notChecked).toHaveTextContent(
+      "Couldn't check Old labs for the same course ID.",
+    );
+    expect(props.onClose).not.toHaveBeenCalled();
+    await press('Continue');
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the projects it could not check before it goes on', async () => {
+    const props = open({
+      onRestore: async () => ({
+        kind: 'done',
+        sameCourseIds: [],
+        notChecked: ['Old labs', 'Radio basics'],
       }),
     });
     await chooseAndRestore(await craftBackup());
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Networks has the same course ID. A learning platform will treat both as one course.',
+      "Couldn't check Old labs, Radio basics for the same course ID.",
     );
+    expect(dialog()).toHaveAccessibleName('Backup restored');
     expect(props.onClose).not.toHaveBeenCalled();
     await press('Continue');
     expect(props.onClose).toHaveBeenCalledTimes(1);

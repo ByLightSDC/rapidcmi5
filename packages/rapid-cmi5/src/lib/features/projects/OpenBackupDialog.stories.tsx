@@ -49,8 +49,12 @@ const meta: Meta<OpenBackupDialogProps> = {
     host: { kind: 'web', canPickFolder: true },
     loadNameRules: async () => nameRulesFor(),
     freeBrowserSpace: async () => 2_000_000_000,
-    onRestore: async () => ({ kind: 'done', sameCourseIds: [] }),
-    onFinish: async () => ({ kind: 'done', sameCourseIds: [] }),
+    onRestore: async () => ({
+      kind: 'done',
+      sameCourseIds: [],
+      notChecked: [],
+    }),
+    onFinish: async () => ({ kind: 'done', sameCourseIds: [], notChecked: [] }),
     onStop: () => undefined,
     onClose: () => undefined,
   },
@@ -298,6 +302,18 @@ export const SameCourseId: Story = {
           project: 'Networks 2025',
         },
       ],
+      notChecked: [],
+    }),
+  },
+  play: restored(),
+};
+
+export const CourseIdsNotChecked: Story = {
+  args: {
+    onRestore: async (): Promise<RestoreOutcome> => ({
+      kind: 'done',
+      sameCourseIds: [],
+      notChecked: ['Old labs', 'Radio basics'],
     }),
   },
   play: restored(),
