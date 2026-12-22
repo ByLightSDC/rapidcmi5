@@ -16,7 +16,7 @@ import { join, relative } from 'node:path';
 import zlib from 'node:zlib';
 import {
   completedSaveProblems,
-  cutShort,
+  cutShortObjects,
   ContractRun,
   fixtureAuthor,
   fixtureBranch,
@@ -46,7 +46,11 @@ import {
   stepName,
   StorageStep,
 } from '@rapid-cmi5/storage-contract';
-import { browserMatrix, pickedMatrix } from './storage-contract.marks';
+import {
+  browserMatrix,
+  emptyObject,
+  pickedMatrix,
+} from './storage-contract.marks';
 
 // Each backend seeds the shared contract's fixture course, the editor
 // performs a scenario and saves it, the backend's own storage layer refuses
@@ -150,6 +154,8 @@ declare global {
     storageLog?: StorageStep[];
     /** What the instrumentation could not account for, which fails the run outside any mark. */
     storageFaults?: string[];
+    /** The steps on Git objects: whether new ones are held, and how many have started and not settled. */
+    objectSteps?: { held: boolean; underWay: number };
   }
 }
 
@@ -357,11 +363,13 @@ const browserStorage: Backend = {
 
   async instrument(page, injection, names) {
     await page.evaluate(
-      ({ injection, names }) => {
+      ({ injection, names, objects }) => {
         const steps: StorageStep[] = [];
         const faults: string[] = [];
+        const objectSteps = { held: false, underWay: 0 };
         window.storageLog = steps;
         window.storageFaults = faults;
+        window.objectSteps = objectSteps;
         const known = { ...names };
         const named = (step: StorageStep) => `${step.action} ${step.path}`;
         const counts = new Map<string, number>();
@@ -522,6 +530,8 @@ const browserStorage: Backend = {
           changes.delete(this);
           if (killed) return this.abort();
           const step = nameOf(list);
+          const isObject = step.path.startsWith(objects);
+          if (isObject && objectSteps.held) return this.abort();
           const name = named(step);
           const occurrence = (counts.get(name) ?? 0) + 1;
           counts.set(name, occurrence);
@@ -533,6 +543,11 @@ const browserStorage: Backend = {
             steps.push({ ...step, refused: true });
             document.documentElement.dataset.refused = `${name} #${occurrence}`;
             return this.abort();
+          }
+          if (isObject) {
+            objectSteps.underWay++;
+            for (const end of ['complete', 'abort'])
+              this.addEventListener(end, () => objectSteps.underWay--);
           }
           this.addEventListener('complete', () => {
             steps.push(step);
@@ -554,7 +569,7 @@ const browserStorage: Backend = {
           return commit.call(this);
         };
       },
-      { injection, names },
+      { injection, names, objects: `${this.gitDirectory}/objects/` },
     );
   },
 };
@@ -668,10 +683,12 @@ const pickedFolder: Backend = {
 
   async instrument(page, injection) {
     await page.evaluate(
-      async ({ injection, project }) => {
+      async ({ injection, project, objects }) => {
         const steps: StorageStep[] = [];
+        const objectSteps = { held: false, underWay: 0 };
         window.storageLog = steps;
         window.storageFaults = [];
+        window.objectSteps = objectSteps;
         const root = await (
           await navigator.storage.getDirectory()
         ).getDirectoryHandle(project);
@@ -693,9 +710,10 @@ const pickedFolder: Backend = {
           run: () => Promise<T>,
           buffered = false,
         ): Promise<T> => {
-          if (killed)
+          const isObject = path.startsWith(objects);
+          if (killed || (isObject && objectSteps.held))
             return new Promise(() => {
-              // The browser is killed while this call waits.
+              // The browser is killed or closed while this call waits.
             });
           const name = `${action} ${path}`;
           const occurrence = (counts.get(name) ?? 0) + 1;
@@ -714,7 +732,10 @@ const pickedFolder: Backend = {
               'QuotaExceededError',
             );
           }
-          const result = await run();
+          if (isObject) objectSteps.underWay++;
+          const result = await run().finally(() => {
+            if (isObject) objectSteps.underWay--;
+          });
           steps.push(taken);
           if (hit('kill')) {
             killed = true;
@@ -787,7 +808,11 @@ const pickedFolder: Backend = {
           );
         };
       },
-      { injection, project: pickedProject },
+      {
+        injection,
+        project: pickedProject,
+        objects: `${this.gitDirectory}/objects/`,
+      },
     );
   },
 };
@@ -1054,8 +1079,17 @@ interface BrowserRun extends ContractRun {
   faults: string[];
 }
 
-/** What the page logged, which has to be there once the page is instrumented. */
+/**
+ * What the page logged, which has to be there once the page is instrumented.
+ * Git can still be writing other objects when a save is interrupted. No new
+ * step on them starts from here on, and those under way finish first, so that
+ * the log tells exactly which objects were cut short.
+ */
 async function readLog(page: Page) {
+  await page.evaluate(() => {
+    if (window.objectSteps) window.objectSteps.held = true;
+  });
+  await page.waitForFunction(() => !window.objectSteps?.underWay);
   const { steps, faults } = await page.evaluate(() => ({
     steps: window.storageLog,
     faults: window.storageFaults,
@@ -1240,6 +1274,8 @@ function describeMatrix(
         revisions,
         backend.gitDirectory,
       );
+    const cutShort = (name: string) =>
+      cutShortObjects(runOf(name).steps, backend.gitDirectory);
 
     for (const [name, marks] of Object.entries(points)) {
       const injection = parsePoint(name);
@@ -1251,30 +1287,91 @@ function describeMatrix(
         const { title } = outcomes[outcome];
         const marked = marks[outcome] ?? {};
         test(`${name}: ${title}`, () => {
+          // An object the run cut short has a case of its own below.
+          const cut = cutShort(name);
           expect(
-            found(name, outcome).filter(({ subject }) => !marked[subject]),
+            found(name, outcome).filter(
+              ({ subject }) => !marked[subject] && !cut.has(subject),
+            ),
           ).toEqual([]);
         });
         for (const [subject, loss] of Object.entries(marked)) {
           test(`${name}: ${title}, ${subject}`, () => {
             // A run that failed in the harness fails here, before the mark.
             const problems = found(name, outcome);
-            // An object written at once with the one the point names shows
-            // its loss only in a run whose steps cut it short, and has to be
-            // whole in any other.
-            const shown =
-              !subject.startsWith('object ') ||
-              cutShort(runOf(name).steps, subject, backend.gitDirectory);
-            test.fail(shown, loss);
+            test.fail(true, loss);
             expect(
               problems.filter((problem) => problem.subject === subject),
             ).toEqual([]);
           });
         }
       }
+      test(`${name}: every Git object the save cut short reopens whole`, () => {
+        // Which objects these are is up to the run, because Git writes them
+        // at once, so the run's own steps tell and no point lists them.
+        const cut = cutShort(name);
+        const problems = found(name, 'git');
+        test.fail(cut.size > 0, emptyObject);
+        expect(problems.filter(({ subject }) => cut.has(subject))).toEqual([]);
+      });
     }
   });
 }
+
+test('only an object that a run cut short may reopen damaged', async () => {
+  const gitDirectory = '.rapid-git';
+  const files = await fixtureRepository(gitDirectory);
+  const read = (project: ProjectFiles) =>
+    snapshotProject(project, gitDirectory, inflate);
+  const before = read(files);
+  // Both objects reopen empty and beside a swap file, but the steps show that
+  // the bytes of the second were published.
+  const [cut, published] = ['a', 'b'].map((digit) => ({
+    path: `${gitDirectory}/objects/${digit.repeat(2)}/${digit.repeat(38)}`,
+    subjects: [
+      `object ${digit.repeat(40)}`,
+      `object ${digit.repeat(2)}/${digit.repeat(38)}.crswap`,
+    ],
+  }));
+  const damaged = { ...files };
+  for (const { path } of [cut, published]) {
+    damaged[path] = new Uint8Array();
+    damaged[`${path}.crswap`] = new Uint8Array();
+  }
+  const write = (path: string): StorageStep[] => [
+    { action: 'listing', path },
+    { action: 'open', path },
+    { action: 'write', path, buffered: true },
+  ];
+  const steps: StorageStep[] = [
+    ...write(cut.path),
+    ...write(published.path),
+    { action: 'commit', path: cut.path, refused: true },
+    { action: 'commit', path: published.path },
+  ];
+  const run: ContractRun = {
+    before,
+    receipt: null,
+    openings: [null],
+    reopened: [read(damaged)],
+    steps,
+  };
+  const found = outcomes.git
+    .problems(
+      scenarios['slide-edit'],
+      run,
+      { before, after: before },
+      gitDirectory,
+    )
+    .map(({ subject }) => subject);
+  expect([...found].sort()).toEqual(
+    [...cut.subjects, ...published.subjects].sort(),
+  );
+  const expected = cutShortObjects(steps, gitDirectory);
+  expect(found.filter((subject) => !expected.has(subject)).sort()).toEqual(
+    [...published.subjects].sort(),
+  );
+});
 
 for (const [backend, matrix] of [
   [browserStorage, browserMatrix],

@@ -3,7 +3,8 @@ import { Marks, ScenarioId } from '@rapid-cmi5/storage-contract';
 // The losses today's browser storage and picked folder show, by point and by
 // the subject each outcome finds wrong, so that every other subject of that
 // outcome still has to pass. Each loss is named once and used by every point
-// that shows it.
+// that shows it. A Git object that a save cut short is not listed, because
+// which ones are is up to the run.
 
 const emptyFile =
   'The file reopens empty, because storage writes over it in place and the save stopped after cutting it short.';
@@ -21,7 +22,7 @@ const manifestEmptied =
   'The course does not open, because its manifest reopens empty.';
 const statusUnread =
   'The editor warns that it cannot read the Git status, because the index reopens empty.';
-const emptyObject =
+export const emptyObject =
   'A Git object reopens empty, because Git writes it in place and the save stopped before its bytes.';
 const emptyBranch =
   'The branch reopens empty, so HEAD resolves to no commit, because Git writes over the ref in place.';
@@ -138,18 +139,12 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
           'contract/intro/opening.md from the save, the index from before the save':
             mixedRevisions,
         },
-        git: {
-          'object 1d86fba4bcc292f60de21df4bd90148fa137def5': emptyObject,
-        },
       },
     'refusing write .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
       {
         'one revision': {
           'contract/intro/opening.md from the save, the index from before the save':
             mixedRevisions,
-        },
-        git: {
-          'object 1d86fba4bcc292f60de21df4bd90148fa137def5': emptyObject,
         },
       },
     'killing after write .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
@@ -298,18 +293,12 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
           'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
             mixedRevisions,
         },
-        git: {
-          'object 374fe9c53f880c75b7ca03cec3c4727ee9c6efca': emptyObject,
-        },
       },
     'refusing write .rapid-git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca #1':
       {
         'one revision': {
           'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
             mixedRevisions,
-        },
-        git: {
-          'object 374fe9c53f880c75b7ca03cec3c4727ee9c6efca': emptyObject,
         },
       },
     'killing after write .rapid-git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca #1':
@@ -329,9 +318,6 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
       'one revision': {
         'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
           mixedRevisions,
-      },
-      git: {
-        'object 374fe9c53f880c75b7ca03cec3c4727ee9c6efca': emptyObject,
       },
     },
     'refusing metadata .rapid-git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca #1':
@@ -361,18 +347,12 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
           'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
             mixedRevisions,
         },
-        git: {
-          'object 1d86fba4bcc292f60de21df4bd90148fa137def5': emptyObject,
-        },
       },
     'refusing write .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
       {
         'one revision': {
           'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
             mixedRevisions,
-        },
-        git: {
-          'object 1d86fba4bcc292f60de21df4bd90148fa137def5': emptyObject,
         },
       },
     'killing after write .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
@@ -570,9 +550,6 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
           'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
             mixedRevisions,
         },
-        git: {
-          'object bd838ad4cac23a1232ff9f75b3f161ea3c40e533': emptyObject,
-        },
       },
     'refusing listing .rapid-git/objects/c1 #1': {
       'one revision': {
@@ -585,18 +562,12 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
           mixedRevisions,
       },
-      git: {
-        'object bd838ad4cac23a1232ff9f75b3f161ea3c40e533': emptyObject,
-      },
     },
     'refusing write .rapid-git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533 #1':
       {
         'one revision': {
           'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
             mixedRevisions,
-        },
-        git: {
-          'object bd838ad4cac23a1232ff9f75b3f161ea3c40e533': emptyObject,
         },
       },
     'killing after write .rapid-git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533 #1':
@@ -633,18 +604,12 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
           'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
             mixedRevisions,
         },
-        git: {
-          'object c12071833910e3c7535ad380e5e7141d7f4aeef8': emptyObject,
-        },
       },
     'refusing write .rapid-git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8 #1':
       {
         'one revision': {
           'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
             mixedRevisions,
-        },
-        git: {
-          'object c12071833910e3c7535ad380e5e7141d7f4aeef8': emptyObject,
         },
       },
     'killing after write .rapid-git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8 #1':
@@ -727,16 +692,9 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
           'contract/intro/Assets/Images/photo.png from the save, the index from before the save':
             mixedRevisions,
         },
-        git: {
-          'object 5683d6e129f74d8317f2bee302bbdb9ee69940f9': emptyObject,
-        },
       },
     'refusing write .rapid-git/objects/56/83d6e129f74d8317f2bee302bbdb9ee69940f9 #1':
-      {
-        git: {
-          'object 5683d6e129f74d8317f2bee302bbdb9ee69940f9': emptyObject,
-        },
-      },
+      {},
     'killing after write .rapid-git/objects/56/83d6e129f74d8317f2bee302bbdb9ee69940f9 #1':
       {
         'one revision': {
@@ -977,18 +935,12 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
           'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
             mixedRevisions,
         },
-        git: {
-          'object 2479cf59d8f28bdaaa66b416735dc02d30cbe0b2': emptyObject,
-        },
       },
     'refusing write .rapid-git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2 #1':
       {
         'one revision': {
           'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
             mixedRevisions,
-        },
-        git: {
-          'object 2479cf59d8f28bdaaa66b416735dc02d30cbe0b2': emptyObject,
         },
       },
     'killing after write .rapid-git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2 #1':
@@ -1152,18 +1104,12 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
           'contract/intro/opening.md from the save, the index from before the save':
             mixedRevisions,
         },
-        git: {
-          'object 1d86fba4bcc292f60de21df4bd90148fa137def5': emptyObject,
-        },
       },
     'refusing write .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
       {
         'one revision': {
           'contract/intro/opening.md from the save, the index from before the save':
             mixedRevisions,
-        },
-        git: {
-          'object 1d86fba4bcc292f60de21df4bd90148fa137def5': emptyObject,
         },
       },
     'killing after write .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
@@ -1225,17 +1171,9 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing truncate .rapid-git/objects/28/ac244026a7b56d1b4a4d3b2d465b0fb74720e3 #1':
       {},
     'killing after truncate .rapid-git/objects/28/ac244026a7b56d1b4a4d3b2d465b0fb74720e3 #1':
-      {
-        git: {
-          'object 28ac244026a7b56d1b4a4d3b2d465b0fb74720e3': emptyObject,
-        },
-      },
+      {},
     'refusing write .rapid-git/objects/28/ac244026a7b56d1b4a4d3b2d465b0fb74720e3 #1':
-      {
-        git: {
-          'object 28ac244026a7b56d1b4a4d3b2d465b0fb74720e3': emptyObject,
-        },
-      },
+      {},
     'killing after write .rapid-git/objects/28/ac244026a7b56d1b4a4d3b2d465b0fb74720e3 #1':
       {},
     'refusing metadata .rapid-git/objects/28/ac244026a7b56d1b4a4d3b2d465b0fb74720e3 #1':
@@ -1247,17 +1185,9 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing truncate .rapid-git/objects/12/1ef7d664a865adb3527999a4e03b12d1790597 #1':
       {},
     'killing after truncate .rapid-git/objects/12/1ef7d664a865adb3527999a4e03b12d1790597 #1':
-      {
-        git: {
-          'object 121ef7d664a865adb3527999a4e03b12d1790597': emptyObject,
-        },
-      },
+      {},
     'refusing write .rapid-git/objects/12/1ef7d664a865adb3527999a4e03b12d1790597 #1':
-      {
-        git: {
-          'object 121ef7d664a865adb3527999a4e03b12d1790597': emptyObject,
-        },
-      },
+      {},
     'killing after write .rapid-git/objects/12/1ef7d664a865adb3527999a4e03b12d1790597 #1':
       {},
     'refusing metadata .rapid-git/objects/12/1ef7d664a865adb3527999a4e03b12d1790597 #1':
@@ -1269,17 +1199,9 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing truncate .rapid-git/objects/36/ebd48f06d163408ae745dc0b0cdf521fbd71c8 #1':
       {},
     'killing after truncate .rapid-git/objects/36/ebd48f06d163408ae745dc0b0cdf521fbd71c8 #1':
-      {
-        git: {
-          'object 36ebd48f06d163408ae745dc0b0cdf521fbd71c8': emptyObject,
-        },
-      },
+      {},
     'refusing write .rapid-git/objects/36/ebd48f06d163408ae745dc0b0cdf521fbd71c8 #1':
-      {
-        git: {
-          'object 36ebd48f06d163408ae745dc0b0cdf521fbd71c8': emptyObject,
-        },
-      },
+      {},
     'killing after write .rapid-git/objects/36/ebd48f06d163408ae745dc0b0cdf521fbd71c8 #1':
       {},
     'refusing metadata .rapid-git/objects/36/ebd48f06d163408ae745dc0b0cdf521fbd71c8 #1':
@@ -1291,17 +1213,9 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing truncate .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
       {},
     'killing after truncate .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
-      {
-        git: {
-          'object d1aa5e3f7210aeb0207102f97ea7a68f737ec3e7': emptyObject,
-        },
-      },
+      {},
     'refusing write .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
-      {
-        git: {
-          'object d1aa5e3f7210aeb0207102f97ea7a68f737ec3e7': emptyObject,
-        },
-      },
+      {},
     'killing after write .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
       {},
     'refusing metadata .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
@@ -1427,9 +1341,6 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           'contract/intro/opening.md from the save, the index from before the save':
             mixedRevisions,
         },
-        git: {
-          'object 1d86fba4bcc292f60de21df4bd90148fa137def5': emptyObject,
-        },
       },
     'refusing write .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
       {
@@ -1437,18 +1348,12 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           'contract/intro/opening.md from the save, the index from before the save':
             mixedRevisions,
         },
-        git: {
-          'object 1d86fba4bcc292f60de21df4bd90148fa137def5': emptyObject,
-        },
       },
     'refusing commit .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
       {
         'one revision': {
           'contract/intro/opening.md from the save, the index from before the save':
             mixedRevisions,
-        },
-        git: {
-          'object 1d86fba4bcc292f60de21df4bd90148fa137def5': emptyObject,
         },
       },
     'killing after commit .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
@@ -1627,9 +1532,6 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
             mixedRevisions,
         },
-        git: {
-          'object 374fe9c53f880c75b7ca03cec3c4727ee9c6efca': emptyObject,
-        },
       },
     'refusing listing .rapid-git/objects/1d #1': {
       'one revision': {
@@ -1649,18 +1551,12 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
             mixedRevisions,
         },
-        git: {
-          'object 374fe9c53f880c75b7ca03cec3c4727ee9c6efca': emptyObject,
-        },
       },
     'refusing commit .rapid-git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca #1':
       {
         'one revision': {
           'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
             mixedRevisions,
-        },
-        git: {
-          'object 374fe9c53f880c75b7ca03cec3c4727ee9c6efca': emptyObject,
         },
       },
     'killing after commit .rapid-git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca #1':
@@ -1683,9 +1579,6 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
             mixedRevisions,
         },
-        git: {
-          'object 1d86fba4bcc292f60de21df4bd90148fa137def5': emptyObject,
-        },
       },
     'refusing write .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
       {
@@ -1693,18 +1586,12 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
             mixedRevisions,
         },
-        git: {
-          'object 1d86fba4bcc292f60de21df4bd90148fa137def5': emptyObject,
-        },
       },
     'refusing commit .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
       {
         'one revision': {
           'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
             mixedRevisions,
-        },
-        git: {
-          'object 1d86fba4bcc292f60de21df4bd90148fa137def5': emptyObject,
         },
       },
     'killing after commit .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
@@ -1893,9 +1780,6 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
             mixedRevisions,
         },
-        git: {
-          'object bd838ad4cac23a1232ff9f75b3f161ea3c40e533': emptyObject,
-        },
       },
     'refusing listing .rapid-git/objects/c1 #1': {
       'one revision': {
@@ -1915,18 +1799,12 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
             mixedRevisions,
         },
-        git: {
-          'object bd838ad4cac23a1232ff9f75b3f161ea3c40e533': emptyObject,
-        },
       },
     'refusing commit .rapid-git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533 #1':
       {
         'one revision': {
           'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
             mixedRevisions,
-        },
-        git: {
-          'object bd838ad4cac23a1232ff9f75b3f161ea3c40e533': emptyObject,
         },
       },
     'killing after commit .rapid-git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533 #1':
@@ -1949,9 +1827,6 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
             mixedRevisions,
         },
-        git: {
-          'object c12071833910e3c7535ad380e5e7141d7f4aeef8': emptyObject,
-        },
       },
     'refusing write .rapid-git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8 #1':
       {
@@ -1959,18 +1834,12 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
             mixedRevisions,
         },
-        git: {
-          'object c12071833910e3c7535ad380e5e7141d7f4aeef8': emptyObject,
-        },
       },
     'refusing commit .rapid-git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8 #1':
       {
         'one revision': {
           'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
             mixedRevisions,
-        },
-        git: {
-          'object c12071833910e3c7535ad380e5e7141d7f4aeef8': emptyObject,
         },
       },
     'killing after commit .rapid-git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8 #1':
@@ -2033,22 +1902,11 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           'contract/intro/Assets/Images/photo.png from the save, the index from before the save':
             mixedRevisions,
         },
-        git: {
-          'object 5683d6e129f74d8317f2bee302bbdb9ee69940f9': emptyObject,
-        },
       },
     'refusing write .rapid-git/objects/56/83d6e129f74d8317f2bee302bbdb9ee69940f9 #1':
-      {
-        git: {
-          'object 5683d6e129f74d8317f2bee302bbdb9ee69940f9': emptyObject,
-        },
-      },
+      {},
     'refusing commit .rapid-git/objects/56/83d6e129f74d8317f2bee302bbdb9ee69940f9 #1':
-      {
-        git: {
-          'object 5683d6e129f74d8317f2bee302bbdb9ee69940f9': emptyObject,
-        },
-      },
+      {},
     'killing after commit .rapid-git/objects/56/83d6e129f74d8317f2bee302bbdb9ee69940f9 #1':
       {
         'one revision': {
@@ -2266,9 +2124,6 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
             mixedRevisions,
         },
-        git: {
-          'object 2479cf59d8f28bdaaa66b416735dc02d30cbe0b2': emptyObject,
-        },
       },
     'refusing write .rapid-git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2 #1':
       {
@@ -2276,18 +2131,12 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
             mixedRevisions,
         },
-        git: {
-          'object 2479cf59d8f28bdaaa66b416735dc02d30cbe0b2': emptyObject,
-        },
       },
     'refusing commit .rapid-git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2 #1':
       {
         'one revision': {
           'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
             mixedRevisions,
-        },
-        git: {
-          'object 2479cf59d8f28bdaaa66b416735dc02d30cbe0b2': emptyObject,
         },
       },
     'killing after commit .rapid-git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2 #1':
@@ -2435,9 +2284,6 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           'contract/intro/opening.md from the save, the index from before the save':
             mixedRevisions,
         },
-        git: {
-          'object 1d86fba4bcc292f60de21df4bd90148fa137def5': emptyObject,
-        },
       },
     'refusing write .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
       {
@@ -2445,18 +2291,12 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           'contract/intro/opening.md from the save, the index from before the save':
             mixedRevisions,
         },
-        git: {
-          'object 1d86fba4bcc292f60de21df4bd90148fa137def5': emptyObject,
-        },
       },
     'refusing commit .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
       {
         'one revision': {
           'contract/intro/opening.md from the save, the index from before the save':
             mixedRevisions,
-        },
-        git: {
-          'object 1d86fba4bcc292f60de21df4bd90148fa137def5': emptyObject,
         },
       },
     'killing after commit .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
@@ -2506,23 +2346,11 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing listing .rapid-git/objects/28/ac244026a7b56d1b4a4d3b2d465b0fb74720e3 #1':
       {},
     'killing after listing .rapid-git/objects/28/ac244026a7b56d1b4a4d3b2d465b0fb74720e3 #1':
-      {
-        git: {
-          'object 28ac244026a7b56d1b4a4d3b2d465b0fb74720e3': emptyObject,
-        },
-      },
+      {},
     'refusing write .rapid-git/objects/28/ac244026a7b56d1b4a4d3b2d465b0fb74720e3 #1':
-      {
-        git: {
-          'object 28ac244026a7b56d1b4a4d3b2d465b0fb74720e3': emptyObject,
-        },
-      },
+      {},
     'refusing commit .rapid-git/objects/28/ac244026a7b56d1b4a4d3b2d465b0fb74720e3 #1':
-      {
-        git: {
-          'object 28ac244026a7b56d1b4a4d3b2d465b0fb74720e3': emptyObject,
-        },
-      },
+      {},
     'killing after commit .rapid-git/objects/28/ac244026a7b56d1b4a4d3b2d465b0fb74720e3 #1':
       {},
     'refusing listing .rapid-git/objects/12 #1': {},
@@ -2530,23 +2358,11 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing listing .rapid-git/objects/12/1ef7d664a865adb3527999a4e03b12d1790597 #1':
       {},
     'killing after listing .rapid-git/objects/12/1ef7d664a865adb3527999a4e03b12d1790597 #1':
-      {
-        git: {
-          'object 121ef7d664a865adb3527999a4e03b12d1790597': emptyObject,
-        },
-      },
+      {},
     'refusing write .rapid-git/objects/12/1ef7d664a865adb3527999a4e03b12d1790597 #1':
-      {
-        git: {
-          'object 121ef7d664a865adb3527999a4e03b12d1790597': emptyObject,
-        },
-      },
+      {},
     'refusing commit .rapid-git/objects/12/1ef7d664a865adb3527999a4e03b12d1790597 #1':
-      {
-        git: {
-          'object 121ef7d664a865adb3527999a4e03b12d1790597': emptyObject,
-        },
-      },
+      {},
     'killing after commit .rapid-git/objects/12/1ef7d664a865adb3527999a4e03b12d1790597 #1':
       {},
     'refusing listing .rapid-git/objects/36 #1': {},
@@ -2554,23 +2370,11 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing listing .rapid-git/objects/36/ebd48f06d163408ae745dc0b0cdf521fbd71c8 #1':
       {},
     'killing after listing .rapid-git/objects/36/ebd48f06d163408ae745dc0b0cdf521fbd71c8 #1':
-      {
-        git: {
-          'object 36ebd48f06d163408ae745dc0b0cdf521fbd71c8': emptyObject,
-        },
-      },
+      {},
     'refusing write .rapid-git/objects/36/ebd48f06d163408ae745dc0b0cdf521fbd71c8 #1':
-      {
-        git: {
-          'object 36ebd48f06d163408ae745dc0b0cdf521fbd71c8': emptyObject,
-        },
-      },
+      {},
     'refusing commit .rapid-git/objects/36/ebd48f06d163408ae745dc0b0cdf521fbd71c8 #1':
-      {
-        git: {
-          'object 36ebd48f06d163408ae745dc0b0cdf521fbd71c8': emptyObject,
-        },
-      },
+      {},
     'killing after commit .rapid-git/objects/36/ebd48f06d163408ae745dc0b0cdf521fbd71c8 #1':
       {},
     'refusing listing .rapid-git/objects/d1 #1': {},
@@ -2578,23 +2382,11 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing listing .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
       {},
     'killing after listing .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
-      {
-        git: {
-          'object d1aa5e3f7210aeb0207102f97ea7a68f737ec3e7': emptyObject,
-        },
-      },
+      {},
     'refusing write .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
-      {
-        git: {
-          'object d1aa5e3f7210aeb0207102f97ea7a68f737ec3e7': emptyObject,
-        },
-      },
+      {},
     'refusing commit .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
-      {
-        git: {
-          'object d1aa5e3f7210aeb0207102f97ea7a68f737ec3e7': emptyObject,
-        },
-      },
+      {},
     'killing after commit .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
       {},
     'refusing open .rapid-git/refs/heads/main #1': {},

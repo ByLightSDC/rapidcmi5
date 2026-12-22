@@ -1124,27 +1124,35 @@ export function requiredInjections(steps: StorageStep[]): Injection[] {
 }
 
 /**
- * Whether a run's own steps show that the save started a Git object and
- * stopped before its bytes were published, given the subject an outcome
- * names it by. Git writes objects at once, so whether an object other than
- * the one a point names was cut short before the point is up to the run, and
- * only its steps tell. A write that is buffered publishes nothing, and a
- * refused step changed nothing.
+ * The subjects under which the Git check reports the objects that a run's own
+ * steps started and stopped before their bytes were published. Git writes
+ * objects at once, so which of them an interruption cuts short is up to the
+ * run, and only its steps tell. A write that is buffered publishes nothing,
+ * and a refused step changed nothing. Chromium keeps the bytes of an open
+ * stream in a swap file beside the object, which a kill leaves there.
  */
-export function cutShort(
+export function cutShortObjects(
   steps: StorageStep[],
-  subject: string,
   gitDirectory: string,
-): boolean {
-  const id = /^object ([0-9a-f]{40})$/.exec(subject)?.[1];
-  if (!id) return false;
-  const file = `${gitDirectory}/objects/${id.slice(0, 2)}/${id.slice(2)}`;
-  const taken = steps.filter((step) => step.path === file && !step.refused);
-  const published = taken.some(
-    (step) =>
-      step.action === 'commit' || (step.action === 'write' && !step.buffered),
+): Set<string> {
+  const prefix = `${gitDirectory}/objects/`;
+  const started = new Set<string>();
+  const published = new Set<string>();
+  for (const { action, path, buffered, refused } of steps) {
+    const file = path.startsWith(prefix) ? path.slice(prefix.length) : '';
+    if (refused || !/^[0-9a-f]{2}\/[0-9a-f]{38}$/.test(file)) continue;
+    started.add(file);
+    if (action === 'commit' || (action === 'write' && !buffered))
+      published.add(file);
+  }
+  return new Set(
+    [...started]
+      .filter((file) => !published.has(file))
+      .flatMap((file) => [
+        `object ${file.replace('/', '')}`,
+        `object ${file}.crswap`,
+      ]),
   );
-  return taken.length > 0 && !published;
 }
 
 /**
