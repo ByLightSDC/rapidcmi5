@@ -1,4 +1,5 @@
 import { useContext } from 'react';
+import { CourseAuSchema } from '@rapid-cmi5/cmi5-build-common';
 import {
   act,
   cleanup,
@@ -15,6 +16,8 @@ import {
   lightTheme,
 } from '@rapid-cmi5/ui';
 import { NotificationsProvider } from '@toolpad/core';
+import saveAs from 'file-saver';
+import JSZip from 'jszip';
 import { createFsFromVolume, Volume } from 'memfs';
 import { Provider } from 'react-redux';
 
@@ -22,6 +25,7 @@ import courseBuilder, { changeViewMode } from '../redux/courseBuilderReducer';
 import repoManager, {
   fsType,
   selectCourse,
+  setCurrentBranch,
   setCurrentRepo,
 } from '../redux/repoManagerReducer';
 import { ViewModeEnum } from '../design-tools/course-builder/CourseBuilderTypes';
@@ -30,6 +34,7 @@ import {
   GitContext,
   GitContextProvider,
 } from '../design-tools/course-builder/GitViewer/session/GitContext';
+import { RapidCmi5OptsProvider } from '../design-tools/course-builder/GitViewer/session/RapidCmi5OptsContext';
 import { createNewFsInstance } from '../design-tools/course-builder/GitViewer/utils/gitFsInstance';
 import { GitOperations } from '../design-tools/course-builder/GitViewer/utils/gitOperations';
 import { createNewCourseInFs } from '../design-tools/course-builder/GitViewer/utils/useCourseOperationsUtils';
@@ -97,11 +102,26 @@ jest.mock('react-dnd', () => ({
   useDrop: () => [{}, jest.fn()],
 }));
 jest.mock('react-dnd-html5-backend', () => ({}));
+// The browser cannot save a file in Jest, so each download is kept for the case.
+jest.mock('file-saver', () => ({ __esModule: true, default: jest.fn() }));
 
 const repo = { repoName: 'training', fileSystemType: fsType.inBrowser };
 const root = '/inBrowser/training/';
 const slide = (course: string) => root + course + '/intro/slide-1.md';
 const typed = 'Text typed in alpha';
+
+/** A small player package, as the web editor downloads before an export. */
+async function downloadPlayer() {
+  const zip = new JSZip();
+  zip.file('index.html', '<html></html>');
+  zip.file('cfg.json', '{}');
+  zip.file('favicon.ico', 'icon');
+  const bytes = await zip.generateAsync({ type: 'arraybuffer' });
+  const blob = new Blob([bytes]);
+  // The test environment does not implement Blob.arrayBuffer.
+  blob.arrayBuffer = async () => bytes;
+  return { blob: async () => blob };
+}
 
 const createStore = () =>
   configureStore({
@@ -134,6 +154,7 @@ const type = (text: string) =>
   fireEvent.change(field(), { target: { value: text } });
 
 beforeEach(async () => {
+  jest.mocked(saveAs).mockClear();
   disk = createFsFromVolume(new Volume());
   const fsInstance = createNewFsInstance(false);
   fsInstance.fs = disk;
@@ -153,19 +174,22 @@ beforeEach(async () => {
   store = createStore();
   store.dispatch(changeViewMode(ViewModeEnum.Designer));
   store.dispatch(setCurrentRepo(repo.repoName));
+  store.dispatch(setCurrentBranch('main'));
   store.dispatch(selectCourse({ basePath: 'alpha', courseData: null }));
   render(
     <Provider store={store}>
       <ThemeProvider theme={lightTheme}>
         <NotificationsProvider>
-          <GitContextProvider>
-            <RC5ContextProvider>
-              <LessonDrawer />
-              <RC5VisualEditor />
-              <RC5Modals />
-              <Probe />
-            </RC5ContextProvider>
-          </GitContextProvider>
+          <RapidCmi5OptsProvider opts={{ downloadCmi5Player: downloadPlayer }}>
+            <GitContextProvider>
+              <RC5ContextProvider>
+                <LessonDrawer />
+                <RC5VisualEditor />
+                <RC5Modals />
+                <Probe />
+              </RC5ContextProvider>
+            </GitContextProvider>
+          </RapidCmi5OptsProvider>
         </NotificationsProvider>
       </ThemeProvider>
     </Provider>,
@@ -251,8 +275,13 @@ describe.each([
       expect(editor().dirtyDisplay).toBe(0);
       const next = hold('readFile', slide('beta'));
       let isDeleted = false;
-      const deletion = git.handleDeleteCourse('alpha').then(() => {
-        isDeleted = true;
+      let deletion = Promise.resolve();
+      // Starting the deletion updates the editor, and the held read keeps it
+      // running, so the case waits for it later.
+      await act(async () => {
+        deletion = git.handleDeleteCourse('alpha').then(() => {
+          isDeleted = true;
+        });
       });
       settle.push(() => act(() => deletion));
       await until(next.isHeld);
@@ -348,18 +377,168 @@ describe('while a rename writes the course', () => {
   });
 });
 
+/** Chooses beta in the course list while the change is still running. */
+async function chooseBeta() {
+  fireEvent.click(screen.getByLabelText('Open'));
+  const option = await screen.findByRole('option', { name: 'beta' });
+  await act(async () => {
+    fireEvent.click(option);
+  });
+}
+
 describe('choosing another course while a rename moves the folder', () => {
+  let move: ReturnType<typeof hold>;
   beforeEach(async () => {
-    const move = hold('rename', root + 'alpha');
+    move = hold('rename', root + 'alpha');
     await rename();
     await waitFor(() => expect(move.isHeld()).toBe(true));
-    expect(editor().dirtyDisplay).toBe(0);
-    fireEvent.click(screen.getByLabelText('Open'));
-    fireEvent.click(await screen.findByRole('option', { name: 'beta' }));
   });
 
-  it('keeps the course open and says why', async () => {
-    expect(await screen.findByText(saveRunningMessage)).toBeTruthy();
-    expect(editor().courseSource?.basePath).toBe('alpha');
+  describe('with nothing unsaved', () => {
+    beforeEach(async () => {
+      expect(editor().dirtyDisplay).toBe(0);
+      await chooseBeta();
+    });
+
+    it('keeps the course open and says why', async () => {
+      expect(await screen.findByText(saveRunningMessage)).toBeTruthy();
+      expect(editor().courseSource?.basePath).toBe('alpha');
+    });
+  });
+
+  describe('with a newer edit saved from the warning', () => {
+    const newer = 'Text typed while the rename runs';
+    beforeEach(async () => {
+      jest.useFakeTimers({
+        doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'],
+      });
+      type(newer);
+      // The unsaved mark follows one second after the last keystroke.
+      act(() => {
+        jest.advanceTimersByTime(1500);
+      });
+      jest.useRealTimers();
+      expect(editor().dirtyDisplay).toBeGreaterThan(0);
+      await chooseBeta();
+      expect(await screen.findByText('Save Changes First?')).toBeTruthy();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      });
+      expect(await screen.findByText(saveRunningMessage)).toBeTruthy();
+      expect(editor().courseSource?.basePath).toBe('alpha');
+      expect(field().value).toBe(newer);
+      await move.release();
+      await renamed();
+    });
+
+    // Finishing the rename replaces the text the author could not save with the earlier copy.
+    it.failing('keeps the newer text in the open slide', () => {
+      expect(field().value).toBe(newer);
+    });
   });
 });
+
+/** Opens Publish for the clean course and submits Download. */
+async function download() {
+  fireEvent.click(screen.getByLabelText('publish course'));
+  expect(await screen.findByText('Publish Course')).toBeTruthy();
+  const submit = screen.getByRole<HTMLButtonElement>('button', {
+    name: 'Download',
+  });
+  await waitFor(() => expect(submit.disabled).toBe(false));
+  await act(async () => {
+    fireEvent.click(submit);
+  });
+}
+
+/** Describes the saved package by its course and the slides of each lesson. */
+async function packaged(file: Blob | string) {
+  const zip = await JSZip.loadAsync(file);
+  const xml = (await zip.file('cmi5.xml')?.async('string')) ?? '';
+  const manifest = new DOMParser().parseFromString(xml, 'application/xml');
+  const lessons = await Promise.all(
+    Array.from(manifest.querySelectorAll('au > url')).map(async (url) => {
+      const launch = url.textContent ?? '';
+      const config = await zip
+        .file(launch.replace(/index\.html$/, 'config.json'))
+        ?.async('string');
+      const lesson = config ? CourseAuSchema.parse(JSON.parse(config)) : null;
+      return {
+        launch,
+        hasLaunch: zip.file(launch) !== null,
+        dirPath: lesson?.dirPath,
+        slides: lesson?.slides.map(({ filepath, content }) => ({
+          filepath,
+          content,
+        })),
+      };
+    }),
+  );
+  return {
+    course: manifest.querySelector('course')?.getAttribute('id'),
+    lessons,
+  };
+}
+
+/** Waits until the export has saved a file or shown why it could not. */
+async function exportOutcome() {
+  const files = () => jest.mocked(saveAs).mock.calls;
+  const isRefused = () => screen.queryByText('Submit Error') !== null;
+  await waitFor(() => expect(files().length > 0 || isRefused()).toBe(true));
+  return {
+    isRefused: isRefused(),
+    packages: await Promise.all(files().map(([file]) => packaged(file))),
+  };
+}
+
+/** The outcome of a download that saved the whole course from one folder. */
+const complete = (folder: string) => ({
+  isRefused: false,
+  packages: [
+    {
+      course: 'https://example.org/alpha',
+      lessons: [
+        {
+          launch: `compiled_course/blocks/${folder}/intro/index.html`,
+          hasLaunch: true,
+          dirPath: `${folder}/intro`,
+          slides: [
+            {
+              filepath: `${folder}/intro/slide-1.md`,
+              content: 'Saved text of alpha',
+            },
+          ],
+        },
+      ],
+    },
+  ],
+});
+
+it('downloads the open course with all of its slides', async () => {
+  await download();
+  expect(await exportOutcome()).toEqual(complete('alpha'));
+});
+
+describe.each([
+  ['moves the folder', 'rename', root + 'alpha'],
+  ['describes the moved course', 'writeFile', root + 'renamed/RC5.yaml'],
+] as const)(
+  'downloading a clean course while a rename %s',
+  (_step, method, path) => {
+    beforeEach(async () => {
+      const step = hold(method, path);
+      await rename();
+      await waitFor(() => expect(step.isHeld()).toBe(true));
+      expect(editor().dirtyDisplay).toBe(0);
+      await download();
+    });
+
+    it('saves one whole course or shows why it saved nothing', async () => {
+      expect([
+        complete('alpha'),
+        complete('renamed'),
+        { isRefused: true, packages: [] },
+      ]).toContainEqual(await exportOutcome());
+    });
+  },
+);
