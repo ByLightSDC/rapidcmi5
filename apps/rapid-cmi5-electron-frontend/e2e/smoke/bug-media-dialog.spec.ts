@@ -82,6 +82,7 @@ async function start(page: Page) {
 
 async function save(page: Page) {
   await page.clock.fastForward(1_500);
+  await expect(button(page, 'Save Files')).toBeEnabled();
   await button(page, 'Save Files').click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('checkbox').check();

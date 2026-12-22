@@ -21,6 +21,7 @@ async function editAndSave(page: Page, word: string, added: string) {
   await page.keyboard.press('End');
   await page.keyboard.type(added);
   await page.clock.fastForward(1_500);
+  await expect(button(page, 'Save Files')).toBeEnabled();
   await button(page, 'Save Files').click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('checkbox').check();
