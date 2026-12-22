@@ -76,6 +76,9 @@ const SYSTEM_FONTS = new Set([
 ]);
 const STYLE_BLOCK = /<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi;
 const BREAKPOINT = /^(?:xs|sm|md|lg|xl)$/;
+// The weight keys MUI looks up in theme.typography, as fontWeightBold and so
+// on, where it resolves theme keys.
+const THEME_WEIGHTS = new Set(['light', 'regular', 'medium', 'bold']);
 // Stands for each character of a template substitution, so that positions
 // stay valid and a substitution never reads as a value.
 const PLACEHOLDER = '§';
@@ -431,9 +434,20 @@ function literalText(node, sourceFile) {
   return { start: base + 1, text: text.slice(1, -1) };
 }
 
+// Returns true for the tag of a CSS-in-JS template: css, keyframes,
+// injectGlobal, createGlobalStyle, or styled with an element or a component.
+function isStyleTag(tag) {
+  const text = tag.getText();
+  return (
+    /^styled\b/.test(text) ||
+    /(?:^|\.)(?:css|keyframes|injectGlobal|createGlobalStyle)$/.test(text)
+  );
+}
+
 // Returns the style sheets a literal holds, with their offsets in its text:
-// all of it as the child of a JSX <style> element, or else each <style> block
-// of an HTML string.
+// all of it as the child of a JSX <style> element or as a CSS-in-JS template,
+// whose declarations need a rule around them, or else each <style> block of
+// an HTML string.
 function embeddedSheets(node, text) {
   const parent = node.parent;
   if (
@@ -441,15 +455,83 @@ function embeddedSheets(node, text) {
     ts.isJsxElement(parent.parent) &&
     parent.parent.openingElement.tagName.getText() === 'style'
   ) {
-    return [{ offset: 0, css: text }];
+    return [{ offset: 0, css: text, wrap: false }];
+  }
+  if (
+    ts.isTaggedTemplateExpression(parent) &&
+    parent.template === node &&
+    isStyleTag(parent.tag)
+  ) {
+    return [{ offset: 0, css: text, wrap: true }];
   }
   return [...text.matchAll(STYLE_BLOCK)].map((match) => ({
     offset: match.index + match[0].indexOf('>') + 1,
     css: match[1],
+    wrap: false,
   }));
 }
 
-function propertyFindings(property, initializer, sourceFile) {
+// Prepares embedded CSS for the parser without moving any line. A line that
+// holds only a substitution, which in a styled template inserts declarations,
+// is blanked so that it does not join the next declaration.
+function sheetSource(sheet) {
+  const css = sheet.css
+    .split('\n')
+    .map((line) =>
+      new RegExp(`^\\s*${PLACEHOLDER}+\\s*;?\\s*$`).test(line)
+        ? blank(line)
+        : line,
+    )
+    .join('\n');
+  return sheet.wrap ? `x{${css}}` : css;
+}
+
+function isSxType(node) {
+  return !!node.type && /\bSxProps\b/.test(node.type.getText());
+}
+
+// Returns true where MUI resolves a weight key through theme.typography: a
+// system prop of a component, a value under sx, and a value typed SxProps. A
+// plain style object, a style prop or a theme override gets the word as it is.
+function resolvesThemeKeys(node, sourceFile) {
+  if (ts.isJsxAttribute(node)) {
+    return /^[A-Z]/.test(node.parent.parent.tagName.getText(sourceFile));
+  }
+  for (let current = node.parent; current; current = current.parent) {
+    if (ts.isJsxAttribute(current)) {
+      return propertyNameText(current.name, sourceFile) === 'sx';
+    }
+    if (
+      ts.isPropertyAssignment(current) &&
+      propertyNameText(current.name, sourceFile) === 'sx'
+    ) {
+      return true;
+    }
+    if (
+      (ts.isVariableDeclaration(current) ||
+        ts.isPropertyDeclaration(current) ||
+        ts.isParameter(current) ||
+        ts.isAsExpression(current) ||
+        ts.isSatisfiesExpression(current) ||
+        ts.isFunctionLike(current)) &&
+      isSxType(current)
+    ) {
+      return true;
+    }
+    if (
+      ts.isJsxElement(current) ||
+      ts.isJsxSelfClosingElement(current) ||
+      ts.isFunctionDeclaration(current) ||
+      ts.isMethodDeclaration(current) ||
+      ts.isClassLike(current)
+    ) {
+      return false;
+    }
+  }
+  return false;
+}
+
+function propertyFindings(property, initializer, sourceFile, themeKeys) {
   const kind = designKind(property);
   const holdsColour = isColourProperty(property);
   if (!kind && !holdsColour) return [];
@@ -466,7 +548,11 @@ function propertyFindings(property, initializer, sourceFile) {
       continue;
     }
     const { start, text } = literalText(leaf, sourceFile);
-    if (kind && hasDesignLiteral(kind, text)) {
+    const isThemeWeight =
+      kind === FONT_WEIGHT &&
+      themeKeys &&
+      THEME_WEIGHTS.has(text.trim().toLowerCase());
+    if (kind && !isThemeWeight && hasDesignLiteral(kind, text)) {
       found.push({ position: leaf.getStart(sourceFile), value: compact(text) });
     }
     if (holdsColour) {
@@ -496,7 +582,7 @@ function scanScript(path, text) {
     for (const sheet of embeddedSheets(node, text)) {
       let sheetFindings;
       try {
-        sheetFindings = scanStylesheet(path, sheet.css);
+        sheetFindings = scanStylesheet(path, sheetSource(sheet));
       } catch {
         // A block that is not valid CSS on its own is left to the colour
         // scan below, which needs no parse.
@@ -539,6 +625,8 @@ function scanScript(path, text) {
         property,
         initializer,
         sourceFile,
+        designKind(property) === FONT_WEIGHT &&
+          resolvesThemeKeys(node, sourceFile),
       )) {
         found.push({
           line: lineOf(finding.position),

@@ -543,6 +543,28 @@ describe('baseline validation', () => {
   });
 });
 
+describe('theme keys and tagged templates', () => {
+  it('passes a theme weight key where MUI resolves it and flags it elsewhere', () => {
+    assert.deepEqual(recorded('sx-weight.tsx', PANEL), {
+      'fontWeight=700': 1,
+      'fontWeight=bold': 2,
+      'fontWeight=lighter': 1,
+    });
+  });
+
+  it('applies the CSS rules to tagged css, styled and keyframes templates', () => {
+    assert.deepEqual(recorded('tagged-templates.tsx', PANEL), {
+      'background=blue': 1,
+      'border-color=#123456': 1,
+      'border-radius=3px': 1,
+      'color=red': 1,
+      'font-size=13px': 1,
+      'margin=9px': 1,
+      'padding=17px': 1,
+    });
+  });
+});
+
 describe('theme tokens', () => {
   // The desktop main process imports tokens.ts through a path alias without
   // React or MUI, so the file must not import anything.

@@ -22,7 +22,6 @@
   },
   "apps/cc-cmi5-player/src/app/components/Menu/StudentInfoButton.tsx": {
     "color=white": 1,
-    "fontWeight=bold": 1,
     "marginLeft=8px": 1
   },
   "apps/cc-cmi5-player/src/app/components/ProgressBar.tsx": {
@@ -183,8 +182,7 @@
     "fill=#072AA7": 1,
     "fill=#157CE9": 1,
     "fill=#15803D": 1,
-    "fontSize=1.5em": 1,
-    "fontWeight=bold": 1
+    "fontSize=1.5em": 1
   },
   "apps/cc-cmi5-player/src/app/components/team-consoles/list-views/RangeResources.tsx": {
     "margin=12px": 1,
@@ -739,8 +737,7 @@
     "borderBottom=rgba(0, 0, 0, 0.12)": 1,
     "fontSize=0.75rem": 2,
     "fontSize=0.875rem": 5,
-    "fontSize=0.8rem": 2,
-    "fontWeight=bold": 4
+    "fontSize=0.8rem": 2
   },
   "packages/rapid-cmi5/src/lib/design-tools/course-builder/GitViewer/Components/SelectedRepo/DirectoryTree.tsx": {
     "marginTop=2px": 1
@@ -777,7 +774,6 @@
   "packages/rapid-cmi5/src/lib/design-tools/course-builder/modals/courses/cmi5PlayerTests/TestInPlayerDialog.tsx": {
     "fontFamily=monospace": 2,
     "fontSize=0.8rem": 2,
-    "fontWeight=bold": 5,
     "mb=4px": 1,
     "paddingTop=8px": 1
   },
@@ -790,7 +786,6 @@
   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/Landing.tsx": {
     "fontFamily=\"IBM Plex Sans\", sans-serif": 1,
     "fontSize=16px": 1,
-    "fontWeight=bold": 1,
     "letterSpacing=0.01em": 1,
     "marginRight=2px": 1
   },
@@ -828,7 +823,6 @@
     "fontSize=0.7rem": 1,
     "fontSize=14px": 1,
     "fontWeight=500": 1,
-    "fontWeight=bold": 1,
     "letterSpacing=0.01em": 1,
     "lineHeight=1": 2
   },
@@ -869,19 +863,17 @@
   },
   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/drawers/FileDrawer.tsx": {
     "fontFamily=\"IBM Plex Sans\", sans-serif": 1,
-    "fontWeight=bold": 3,
+    "fontWeight=bold": 2,
     "lineHeight=1": 2
   },
   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/drawers/GitDrawer.tsx": {
     "fontFamily=\"IBM Plex Sans\", sans-serif": 1,
-    "fontWeight=bold": 1,
     "marginBottom=8px": 2,
     "marginTop=12px": 1,
     "marginTop=4px": 1
   },
   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/drawers/LessonDrawer.tsx": {
     "fontFamily=\"IBM Plex Sans\", sans-serif": 1,
-    "fontWeight=bold": 1,
     "marginBottom=4px": 2,
     "marginLeft=12px": 1,
     "marginTop=4px": 1,
@@ -932,13 +924,11 @@
   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/editors/components/FileSystemLoader.tsx": {
     "backgroundColor=rgba(0, 0, 0, 0.7)": 1,
     "fontSize=28": 2,
-    "fontSize=32": 3,
-    "fontWeight=bold": 3
+    "fontSize=32": 3
   },
   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/editors/directives/ActivityEditor.tsx": {
     "backgroundColor=#282b30e6": 1,
-    "backgroundColor=#EEEEEEe6": 1,
-    "fontWeight=bold": 1
+    "backgroundColor=#EEEEEEe6": 1
   },
   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/editors/directives/ScenarioMock.tsx": {
     "fontWeight=bold": 1,
@@ -967,9 +957,6 @@
     "marginRight=24px": 1,
     "paddingBottom=2px": 1,
     "paddingRight=4px": 1
-  },
-  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins/animation/components/AnimationItem.tsx": {
-    "fontWeight=bold": 1
   },
   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins/animation/components/AnimationPreview.tsx": {
     "fontSize=0.75rem": 1
@@ -1138,8 +1125,7 @@
   },
   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/toolbar/components/TextFxPopover.tsx": {
     "border=#1976d2": 1,
-    "border=rgba(0,0,0,0.2)": 2,
-    "fontWeight=bold": 1
+    "border=rgba(0,0,0,0.2)": 2
   },
   "packages/rapid-cmi5/src/lib/features/ksats/components/KsatFieldDetail.tsx": {
     "paddingLeft=8px": 1
@@ -1271,9 +1257,6 @@
     "fontSize=1.1em": 1,
     "padding=2px 4px": 1
   },
-  "packages/ui/src/lib/cmi5/markdown/components/MDMuiAlert.tsx": {
-    "fontWeight=bold": 2
-  },
   "packages/ui/src/lib/cmi5/markdown/styles.tsx": {
     "border-color=#374151": 1,
     "border-radius=6px": 1,
@@ -1360,8 +1343,7 @@
     "backgroundColor=#EEEEEEe6": 1,
     "basePageBg=#212125": 1,
     "basePageBg=#f8f8f8": 1,
-    "borderColor=white": 1,
-    "fontWeight=bold": 1
+    "borderColor=white": 1
   },
   "packages/ui/src/lib/cmi5/mdx/plugins/accordion/AccordionEditor.tsx": {
     "backgroundColor=#282b30e6": 1,
@@ -1423,9 +1405,6 @@
     "fontWeight=200": 1,
     "fontWeight=300": 1,
     "fontWeight=400": 2
-  },
-  "packages/ui/src/lib/cmi5/mdx/plugins/shared/BlockAppearanceForm.tsx": {
-    "fontWeight=bold": 1
   },
   "packages/ui/src/lib/cmi5/mdx/plugins/statements/StatementEditor.tsx": {
     "margin=8px": 1,
@@ -1523,7 +1502,6 @@
     "paddingRight=24px": 1
   },
   "packages/ui/src/lib/cmi5/quiz/QuestionTypes/Matching/QuestionMatching.tsx": {
-    "fontWeight=bold": 1,
     "marginTop=2px !important": 1,
     "paddingLeft=20px": 1,
     "paddingRight=24px": 1
@@ -1644,7 +1622,7 @@
     "marginRight=6px": 1
   },
   "packages/ui/src/lib/forms/selection/ActionRow.tsx": {
-    "fontWeight=bold": 3
+    "fontWeight=bold": 2
   },
   "packages/ui/src/lib/forms/selection/MultipleSelectWrapper.tsx": {
     "borderColor=#7DC581": 1,
