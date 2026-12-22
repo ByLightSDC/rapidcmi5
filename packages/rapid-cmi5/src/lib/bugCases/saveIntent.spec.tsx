@@ -70,7 +70,8 @@ function Editor() {
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-// One pkt-line of the Git wire protocol, with its four digit length.
+// Each pkt-line of the Git wire protocol starts with its length in four hex
+// digits.
 const pktLine = (payload: Uint8Array | string) => {
   const bytes = typeof payload === 'string' ? encoder.encode(payload) : payload;
   const line = new Uint8Array(bytes.length + 4);
@@ -319,8 +320,9 @@ function option(
   return input;
 }
 
-// Each user event is a task of its own in a browser, so the promises that it
-// starts settle before the next event.
+// Each user event runs in its own awaited act, as each event is a separate task
+// in a browser. React applies the updates of one event before the next starts,
+// but storage work that the event started can still be running.
 async function userEvent(event: () => void) {
   await act(async () => event());
 }
@@ -331,7 +333,8 @@ async function click(element: HTMLElement) {
   await userEvent(() => fireEvent.click(element));
 }
 
-// Only the form timers are held, so storage and React keep running.
+// Every setTimeout and clearTimeout is faked, so the form's 100 ms delay ends
+// only when the test moves the clock. The other timer functions stay real.
 function holdFormTimers() {
   jest.useFakeTimers({
     doNotFake: [
@@ -352,7 +355,8 @@ function holdFormTimers() {
   });
 }
 
-// Makes a change, lets the given time pass on the held clock and saves.
+// The helper makes the change, moves the faked clock by the given time and
+// then clicks Save.
 async function saveAfter(
   dialog: HTMLElement,
   change: () => Promise<void>,
@@ -383,6 +387,8 @@ afterEach(() => {
 
 // Clicking Save moves the focus out of the form, which stores a pending change
 // of the options or the message at once, also before the form's own delay.
+// Leaving the form by keyboard from an info button skips this, and a browser
+// spec covers that route.
 
 describe('without a remote', () => {
   beforeEach(() => createProject(false));
@@ -475,7 +481,7 @@ describe('with a remote', () => {
 
     // The author is told that edits were pushed that never left the browser.
     it.failing('says that the edits stayed local', () => {
-      expect(message).toMatch(/^Files Saved Locally/);
+      expect(message).toBe('Files Saved Locally');
     });
   });
 });

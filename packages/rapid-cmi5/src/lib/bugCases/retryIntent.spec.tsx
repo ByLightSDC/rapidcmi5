@@ -143,8 +143,9 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-// Each user event is a task of its own in a browser, so the promises that it
-// starts settle before the next event.
+// Each user event runs in its own awaited act, as each event is a separate task
+// in a browser. React applies the updates of one event before the next starts,
+// but storage work that the event started can still be running.
 async function userEvent(event: () => void) {
   await act(async () => event());
 }
@@ -162,7 +163,8 @@ function editFirstSlide() {
   });
 }
 
-// The same action as Add Slide in the slide menu, with a known file name.
+// This dispatches the action of Add Slide in the slide menu, with a known file
+// name.
 function addSecondSlide() {
   act(() => {
     store.dispatch(
@@ -198,8 +200,8 @@ async function savedAndCommitted() {
   );
 }
 
-// Refuses every write below one path in the browser storage until the author
-// sees the failure.
+// The helper refuses every write below one path in the project storage until
+// the author sees the failure.
 async function saveWithRefusedWrite(
   dialog: HTMLElement,
   path: string,
