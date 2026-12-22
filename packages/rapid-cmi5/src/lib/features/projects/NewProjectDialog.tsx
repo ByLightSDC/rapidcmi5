@@ -641,7 +641,6 @@ function OpenNewProjectDialog({
                   role="group"
                   aria-label="Course package"
                   aria-describedby={packageProblemId}
-                  aria-invalid={problems.packageFile ? true : undefined}
                   data-focus="packageFile"
                   sx={{
                     display: values.start === 'package' ? undefined : 'none',

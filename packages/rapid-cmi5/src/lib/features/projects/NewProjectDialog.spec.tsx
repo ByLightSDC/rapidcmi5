@@ -598,15 +598,15 @@ describe('New project dialog, a course package', () => {
     });
   });
 
-  it('marks the package as invalid while none is chosen', async () => {
+  it('asks for a package on its group and focuses the button', async () => {
     const { user } = setup();
     await user.type(nameField(), 'My Course');
     await user.click(advanced());
     await user.click(screen.getByRole('radio', { name: /package/ }));
     const group = screen.getByRole('group', { name: 'Course package' });
-    expect(group).not.toHaveAttribute('aria-invalid');
+    expect(group).not.toHaveAccessibleDescription();
     await user.click(button('Create'));
-    expect(group).toHaveAttribute('aria-invalid', 'true');
+    expect(group).toHaveAccessibleDescription('Choose a course package.');
     expect(button('Choose a file')).toHaveFocus();
   });
 
