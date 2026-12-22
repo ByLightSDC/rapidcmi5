@@ -8,46 +8,42 @@ import Link from '@mui/material/Link';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import { useTheme } from '@mui/material/styles';
 import SaveIcon from '@mui/icons-material/Save';
 import {
   ButtonModalCancelUi,
   ButtonModalMainUi,
   cssVariables,
   ProductMode,
-  ProductThemeProvider,
   productTokens,
   TextFieldMainUi,
 } from '@rapid-cmi5/ui';
 
-const modes: ProductMode[] = ['light', 'dark'];
-
-/** Shows the same content once in each mode, side by side. */
-function BothModes({
+/**
+ * Lays out a story on the canvas of the mode that the Storybook toolbar chose,
+ * and names that mode so a screenshot shows which one it is.
+ */
+function ModePage({
   children,
 }: {
   children: (mode: ProductMode) => ReactNode;
 }) {
+  const mode = useTheme().palette.mode;
   return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
-      {modes.map((mode) => (
-        <ProductThemeProvider key={mode} preference={mode}>
-          <Box
-            component="section"
-            aria-label={`${mode} mode`}
-            sx={{
-              bgcolor: 'background.default',
-              color: 'text.primary',
-              p: 'var(--rc-page-pad)',
-              minHeight: '100vh',
-            }}
-          >
-            <Typography variant="h2" sx={{ mb: 'var(--rc-row)' }}>
-              {mode === 'light' ? 'Light' : 'Dark'}
-            </Typography>
-            {children(mode)}
-          </Box>
-        </ProductThemeProvider>
-      ))}
+    <Box
+      component="section"
+      aria-label={`${mode} mode`}
+      sx={{
+        bgcolor: 'background.default',
+        color: 'text.primary',
+        p: 'var(--rc-page-pad)',
+        minHeight: '100vh',
+      }}
+    >
+      <Typography variant="h2" sx={{ mb: 'var(--rc-row)' }}>
+        {mode === 'light' ? 'Light' : 'Dark'}
+      </Typography>
+      {children(mode)}
     </Box>
   );
 }
@@ -86,7 +82,7 @@ function Swatches({ mode }: { mode: ProductMode }) {
   );
 }
 
-function Components() {
+function ComponentSample() {
   return (
     <Stack sx={{ gap: 'var(--rc-panel-pad)', alignItems: 'flex-start' }}>
       <Typography variant="h3">Course title</Typography>
@@ -143,32 +139,9 @@ export default {
 };
 
 export const Tokens = {
-  render: () => <BothModes>{(mode) => <Swatches mode={mode} />}</BothModes>,
+  render: () => <ModePage>{(mode) => <Swatches mode={mode} />}</ModePage>,
 };
 
-export const ComponentsInBothModes = {
-  name: 'Components',
-  render: () => <BothModes>{() => <Components />}</BothModes>,
-};
-
-export const FollowsTheDevice = {
-  name: 'Follows the device',
-  render: () => (
-    <ProductThemeProvider>
-      <Box
-        sx={{
-          bgcolor: 'background.default',
-          color: 'text.primary',
-          p: 'var(--rc-page-pad)',
-          minHeight: '100vh',
-        }}
-      >
-        <Typography variant="h2">System preference</Typography>
-        <Typography sx={{ mb: 'var(--rc-row)' }}>
-          This story follows the colour scheme of the device.
-        </Typography>
-        <Components />
-      </Box>
-    </ProductThemeProvider>
-  ),
+export const Components = {
+  render: () => <ModePage>{() => <ComponentSample />}</ModePage>,
 };

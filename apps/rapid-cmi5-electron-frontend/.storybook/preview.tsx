@@ -1,30 +1,47 @@
-// .storybook/preview.tsx
 import '../src/styles.css';
-import { ThemeProvider } from '@mui/material';
-import { DecoratorFn } from '@storybook/react';
-
 import CssBaseline from '@mui/material/CssBaseline';
-import { lightTheme } from '../src/app/styles/muiTheme';
-import React from 'react';
+import type { Decorator, Preview } from '@storybook/react-webpack5';
+import { ProductPreference, ProductThemeProvider } from '@rapid-cmi5/ui';
 
-const withTheme: DecoratorFn = (StoryFn) => {
-  return (
-    <ThemeProvider theme={lightTheme}>
-      <CssBaseline>
-        <StoryFn />
-      </CssBaseline>
-    </ThemeProvider>
-  );
+const preferences: ProductPreference[] = ['system', 'light', 'dark'];
+
+/**
+ * Reads the mode chosen in the toolbar or in the URL. A value the product
+ * theme does not know falls back to the device preference.
+ */
+function preferenceOf(value: unknown): ProductPreference {
+  return preferences.find((preference) => preference === value) ?? 'system';
+}
+
+const withProductTheme: Decorator = (Story, context) => (
+  <ProductThemeProvider
+    preference={preferenceOf(context.globals['productMode'])}
+  >
+    <CssBaseline>
+      <Story />
+    </CssBaseline>
+  </ProductThemeProvider>
+);
+
+const preview: Preview = {
+  tags: ['autodocs'],
+  decorators: [withProductTheme],
+  globalTypes: {
+    productMode: {
+      description: 'Colour mode of the product theme',
+      toolbar: {
+        title: 'Mode',
+        icon: 'mirror',
+        items: [
+          { value: 'system', title: 'System' },
+          { value: 'light', title: 'Light' },
+          { value: 'dark', title: 'Dark' },
+        ],
+        dynamicTitle: true,
+      },
+    },
+  },
+  initialGlobals: { productMode: 'system' },
 };
 
-// export all decorators that should be globally applied in an array
-export const decorators = [withTheme];
-
-export default {
-  tags: ['autodocs', 'autodocs', 'autodocs'],
-};
-
-//layout for rendering components
-/*export const parameters = {
-  layout: 'centered',
-};*/
+export default preview;
