@@ -2,6 +2,12 @@ import { expect, Download, JSHandle, Page, test } from '@playwright/test';
 import JSZip from 'jszip';
 import { readFile } from 'node:fs/promises';
 
+declare global {
+  interface FileSystemDirectoryHandle {
+    keys(): AsyncIterableIterator<string>;
+  }
+}
+
 // An export builds the package in a folder of the browser's private file
 // system, which every tab of the editor shares. These tests hold an export
 // after it has copied its first course file and check the archive it saves.
@@ -113,14 +119,46 @@ async function finishExport(page: Page, release: JSHandle<() => void>) {
   return { files: await archiveFiles(downloads[0]), error: '' };
 }
 
-/** Reads every file of the archive as text, keyed by its path. */
+/**
+ * Reads every file of the archive as text, keyed by its path. The decoder
+ * keeps a byte-order mark and refuses invalid bytes, so two archives with
+ * equal text also have equal bytes.
+ */
 async function archiveFiles(download: Download) {
   const archive = await JSZip.loadAsync(await readFile(await download.path()));
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
   const files: Record<string, string> = {};
   for (const entry of Object.values(archive.files)) {
-    if (!entry.dir) files[entry.name] = await entry.async('string');
+    if (!entry.dir) {
+      files[entry.name] = decoder.decode(await entry.async('uint8array'));
+    }
   }
   return files;
+}
+
+/** Exports the course without holding it and returns the files it saves. */
+async function quietExport(page: Page) {
+  await page.getByRole('button', { name: 'publish course' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Zip Name' }).fill('quiet.zip');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    dialog.getByRole('button', { name: 'Download', exact: true }).click(),
+  ]);
+  return archiveFiles(download);
+}
+
+/** The folders in the editor's build cache of the browser's private file system. */
+async function buildFolders(page: Page) {
+  return page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const cache = await root.getDirectoryHandle('rapid-cmi5-cache', {
+      create: true,
+    });
+    const names: string[] = [];
+    for await (const name of cache.keys()) names.push(name);
+    return names;
+  });
 }
 
 test.beforeEach(async ({ context }) => {
@@ -148,7 +186,38 @@ test('opening a second tab during an export keeps the archive complete', async (
   await launchSandbox(await context.newPage());
   const { files, error } = await finishExport(page, release);
 
-  // A second tab empties the build folder of a running export, so the author gets no package.
-  test.fail(true, 'A second tab clears the build folder of a running export.');
   expect(files, error).toEqual(completeArchive);
+  expect(files).toEqual(await quietExport(page));
+});
+
+test('the next start removes the build folder of an export in a closed tab', async ({
+  context,
+}) => {
+  const closed = await context.newPage();
+  await launchSandbox(closed);
+  await startHeldExport(closed);
+  expect(await buildFolders(closed)).toHaveLength(1);
+  await closed.close();
+
+  const next = await context.newPage();
+  await launchSandbox(next);
+  expect(await buildFolders(next)).toEqual([]);
+});
+
+test('the next start removes the build folder of an export in a crashed tab', async ({
+  context,
+}) => {
+  const crashed = await context.newPage();
+  await launchSandbox(crashed);
+  await startHeldExport(crashed);
+  expect(await buildFolders(crashed)).toHaveLength(1);
+  // Chromium ends the tab's renderer when it opens this address.
+  await Promise.all([
+    crashed.waitForEvent('crash'),
+    expect(crashed.goto('chrome://crash')).rejects.toThrow('ERR_ABORTED'),
+  ]);
+
+  const next = await context.newPage();
+  await launchSandbox(next);
+  expect(await buildFolders(next)).toEqual([]);
 });
