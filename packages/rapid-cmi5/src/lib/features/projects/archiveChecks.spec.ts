@@ -434,6 +434,18 @@ describe('the manifest', () => {
     ).toEqual({ kind: 'newer-version' });
   });
 
+  it('checks the names before the version, so a newer backup is refused for its names', async () => {
+    const name = 'Network essentials/../other.md';
+    const file = await craftBackup(courseFiles, {
+      manifest: { formatVersion: 2 },
+      extraEntries: [{ name }],
+    });
+    expect(await refusalOf(checkBackup(file))).toEqual({
+      kind: 'unsafe-name',
+      entry: name,
+    });
+  });
+
   it.each([
     ['text', 'not a ZIP'],
     ['nothing', ''],
