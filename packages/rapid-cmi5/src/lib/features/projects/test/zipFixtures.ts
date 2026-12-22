@@ -13,6 +13,8 @@ export interface CraftedEntry {
   deflated?: Uint8Array<ArrayBuffer>;
   /** Unix file type and permissions. */
   mode?: number;
+  /** The attributes that MS-DOS gives a file. */
+  dosAttributes?: number;
   declaredSize?: number;
   /** The checksum of the content, when it is not the right one. */
   checksum?: number;
@@ -75,6 +77,7 @@ export function craftZip(
         view.setUint32(20, packed.length, true);
         view.setUint32(24, size, true);
         view.setUint16(28, name.length, true);
+        view.setUint16(38, entry.dosAttributes ?? 0, true);
         view.setUint16(40, entry.mode ?? 0, true);
         view.setUint32(42, headerOffset, true);
       }),

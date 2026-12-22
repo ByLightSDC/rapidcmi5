@@ -91,7 +91,9 @@ interface ZipEntry {
   name: string;
   nameBytes: Uint8Array;
   segments: string[];
+  /** Whether the name ends as the name of a folder does. */
   isDirectory: boolean;
+  isMarkedAsDirectory: boolean;
   mode: number;
   encrypted: boolean;
   method: number;
@@ -115,6 +117,7 @@ const DEFLATED = 8;
 const FILE_TYPE_MASK = 0o170000;
 const REGULAR_FILE = 0o100000;
 const DIRECTORY = 0o040000;
+const DOS_DIRECTORY = 0x10;
 
 function refuse(refusal: ArchiveRefusal): never {
   throw new ArchiveRefusedError(refusal);
@@ -223,6 +226,8 @@ async function listEntries(
       nameBytes,
       segments,
       isDirectory,
+      isMarkedAsDirectory:
+        (view.getUint16(at + 38, true) & DOS_DIRECTORY) !== 0,
       mode: view.getUint16(at + 40, true) & FILE_TYPE_MASK,
       encrypted: (view.getUint16(at + 8, true) & 1) === 1,
       method: view.getUint16(at + 10, true),
@@ -282,7 +287,11 @@ function checkName(entry: ZipEntry) {
 /** Refuses links, devices and every other entry that is not a plain file or folder. */
 function checkType(entry: ZipEntry) {
   const expected = entry.isDirectory ? DIRECTORY : REGULAR_FILE;
-  if (entry.mode !== 0 && entry.mode !== expected) {
+  if (
+    (entry.mode !== 0 && entry.mode !== expected) ||
+    // Many programs leave the mark off a folder, but none sets it on a file.
+    (entry.isMarkedAsDirectory && !entry.isDirectory)
+  ) {
     refuse({ kind: 'unsafe-name', entry: entry.name });
   }
   if (entry.isDirectory && entry.size !== 0) {

@@ -302,6 +302,32 @@ describe('unsafe names', () => {
     ).toEqual({ kind: 'unsafe-name', entry: name });
   });
 
+  it('refuses a listed file that is marked as a folder', async () => {
+    const path = 'notes.md';
+    const name = `Network essentials/${path}`;
+    const marked = { name, content: 'x', dosAttributes: 0x10 };
+    const file = await craftBackup(
+      { ...courseFiles, [path]: 'x' },
+      { leaveOut: [path], extraEntries: [marked] },
+    );
+    const zip = await loadZip(file);
+    expect(Object.values(zip.files).filter(({ dir }) => dir)).toHaveLength(2);
+    expect(await refusalOf(checkBackup(file))).toEqual({
+      kind: 'unsafe-name',
+      entry: name,
+    });
+  });
+
+  it('accepts a folder with and without the mark of a folder', async () => {
+    for (const dosAttributes of [0, 0x10]) {
+      const name = 'Network essentials/network/';
+      const checked = await checkBackup(
+        await backupWith({ name, dosAttributes }),
+      );
+      expect(checked.files).toHaveLength(Object.keys(courseFiles).length);
+    }
+  });
+
   it.each([
     ['case', 'network/start/SLIDE-1.md'],
     ['the case of a folder', 'Network/other.md'],
