@@ -25,7 +25,7 @@ import {
 import { FormStateType } from '../types/form';
 import { FormControlUIContext } from './FormControlUIContext';
 import Form from './Form';
-import { registerAutoSave } from './autoSave';
+import { FieldCaptureContext, FieldConnection } from './autoSave';
 import { FormCrudType } from '../redux/utils/types';
 import { useToaster } from '../utility/useToaster';
 import { ButtonLoadingUi } from '../utility/buttons';
@@ -128,6 +128,7 @@ export function MiniForm({
 }: MiniFormProps) {
   const [initialData, setInitialData] = useState<any>(null);
   const { setFormMethods } = useContext(FormControlUIContext);
+  const field = useContext(FieldCaptureContext);
   const [submitError, setSubmitError] = useState<string | JSX.Element>('');
   const [isLoaded, setIsLoaded] = useState(false);
   const displayToaster = useToaster();
@@ -179,7 +180,8 @@ export function MiniForm({
     latestAction.current = doAction;
   }, [doAction]);
 
-  const reportSubmitError = useCallback(
+  /** Returns the reason the author sees for a failed save. */
+  const describeSubmitError = useCallback(
     (error: unknown) => {
       const serverMessage =
         error instanceof AxiosError && error.response?.data?.message;
@@ -198,13 +200,20 @@ export function MiniForm({
           errorMessage = 'Save failed';
         }
       }
+      return errorMessage;
+    },
+    [failToasterMessage],
+  );
 
+  const reportSubmitError = useCallback(
+    (error: unknown) => {
+      const errorMessage = describeSubmitError(error);
       setSubmitError(errorMessage);
       if (failToasterMessage) {
         displayToaster({ message: errorMessage, severity: 'error' });
       }
     },
-    [displayToaster, failToasterMessage],
+    [describeSubmitError, displayToaster, failToasterMessage],
   );
 
   const inFlight = useRef(new Set<Promise<void>>());
@@ -260,21 +269,49 @@ export function MiniForm({
 
   useLayoutEffect(() => {
     if (!shouldAutoSave) return;
-    const unregister = registerAutoSave({
-      flush: async () => {
-        if (cancelPendingAutoSave()) autoSave();
-        // A blur just before the editor's click may have started the save.
-        await Promise.all(inFlight.current);
-      },
-      cancel: cancelPendingAutoSave,
-    });
     return () => {
       // Only the editor knows whether the original target still exists.
       currentSave.current = undefined;
       cancelPendingAutoSave();
-      unregister();
     };
   }, [shouldAutoSave, autoSave, cancelPendingAutoSave]);
+
+  /**
+   * Saves the pending edit at once for a capture of the block's field and
+   * settles when the newest save is done. A failed save is tried again, so
+   * that a capture also retries it.
+   */
+  const settleAutoSave = useCallback(async () => {
+    if (cancelPendingAutoSave() || !currentSave.current) autoSave();
+    const save = currentSave.current;
+    // An older save started by blur may still end after the newest one.
+    await Promise.allSettled(inFlight.current);
+    if (!save) return;
+    try {
+      await save;
+    } catch (error) {
+      throw new Error(describeSubmitError(error));
+    }
+  }, [autoSave, cancelPendingAutoSave, describeSubmitError]);
+  const latestSettle = useRef(settleAutoSave);
+  useLayoutEffect(() => {
+    latestSettle.current = settleAutoSave;
+  }, [settleAutoSave]);
+
+  /**
+   * Connects an autosaved form to the field of the block around it. The
+   * connection lasts as long as the form, so that its draft stays its own.
+   */
+  const connection = useRef<FieldConnection>();
+  useLayoutEffect(() => {
+    if (!shouldAutoSave || !field) return;
+    const connected = field.connect(() => latestSettle.current());
+    connection.current = connected;
+    return () => {
+      connection.current = undefined;
+      connected.disconnect();
+    };
+  }, [field, shouldAutoSave]);
 
   /**
    * Saves a pending edit at once when focus leaves the form, so that the click
@@ -396,7 +433,12 @@ export function MiniForm({
     // A previous save cannot confirm or reject the newly edited values.
     currentSave.current = undefined;
     cancelPendingAutoSave();
-    if (!isDirty) return;
+    if (!isDirty) {
+      connection.current?.clean();
+      return;
+    }
+    // The block sees the raw values at once, before validation or the timer.
+    connection.current?.change(getValues());
     if (autoSaveDebounceTime > 0) {
       debouncer.current = setTimeout(() => {
         debouncer.current = undefined;
@@ -414,10 +456,12 @@ export function MiniForm({
     autoSaveDebounceTime,
     autoSave,
     cancelPendingAutoSave,
+    getValues,
   ]);
 
   return (
-    <>
+    // A form opened from inside this one, such as a dialog, belongs to no block.
+    <FieldCaptureContext.Provider value={undefined}>
       {/* box so we can have vertical or horizontal stepper */}
       <Box
         className={className}
@@ -536,7 +580,7 @@ export function MiniForm({
         )}
         {/* {contextMenu} */}
       </Box>
-    </>
+    </FieldCaptureContext.Provider>
   );
 }
 export default MiniForm;

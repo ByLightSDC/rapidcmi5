@@ -1,3 +1,4 @@
+import { ReactNode } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material';
 import { NotificationsProvider } from '@toolpad/core';
@@ -8,7 +9,12 @@ import { FormControlIntegerField } from './FormControlIntegerField';
 import { FormControlTextField } from './FormControlTextField';
 import { FormControlUIProvider } from './FormControlUIContext';
 import { MiniForm } from './MiniForm';
-import { cancelPendingAutoSaves, flushPendingAutoSaves } from './autoSave';
+import {
+  FieldCaptureContext,
+  captureFields,
+  getFieldDrafts,
+  useFieldAttachment,
+} from './autoSave';
 
 const dataCache = { title: 'Old title', passingScore: 80 };
 const validationSchema = yup.object().shape({
@@ -20,48 +26,70 @@ const validationSchema = yup.object().shape({
     .max(100, 'Above maximum'),
 });
 
+/** Stands in for the root editor of a slide. */
+let editor: object;
+/** Says whether the slide holds what a block saved. */
+let holds: jest.Mock<string | undefined, []>;
+
+/** A block of the slide that gives the forms inside it a field. */
+function Block({ name, children }: { name: string; children: ReactNode }) {
+  const field = useFieldAttachment(editor, name, holds);
+  return (
+    <FieldCaptureContext.Provider value={field}>
+      {children}
+    </FieldCaptureContext.Provider>
+  );
+}
+
+const capture = () => captureFields(editor);
+
 const renderForm = (
   doAction: jest.Mock,
   shouldAutoSave = true,
   data: { title: string; passingScore?: number | string } = dataCache,
   failToasterMessage?: string,
-) =>
-  render(
+  block?: string,
+) => {
+  const form = (
+    <FormControlUIProvider>
+      <MiniForm
+        dataCache={data}
+        doAction={doAction}
+        failToasterMessage={failToasterMessage}
+        getFormFields={(formMethods, { errors }) => (
+          <>
+            <output>
+              {formMethods.formState.isDirty ? 'Unsaved' : 'Saved'}
+            </output>
+            <FormControlTextField
+              control={formMethods.control}
+              name="title"
+              label="Title"
+            />
+            <FormControlIntegerField
+              {...formMethods}
+              name="passingScore"
+              label="Passing %"
+              required
+              error={Boolean(errors.passingScore)}
+              helperText={errors.passingScore?.message}
+            />
+          </>
+        )}
+        shouldAutoSave={shouldAutoSave}
+        shouldDisplaySave={false}
+        validationSchema={validationSchema}
+      />
+    </FormControlUIProvider>
+  );
+  return render(
     <ThemeProvider theme={lightTheme}>
-      <FormControlUIProvider>
-        <MiniForm
-          dataCache={data}
-          doAction={doAction}
-          failToasterMessage={failToasterMessage}
-          getFormFields={(formMethods, { errors }) => (
-            <>
-              <output>
-                {formMethods.formState.isDirty ? 'Unsaved' : 'Saved'}
-              </output>
-              <FormControlTextField
-                control={formMethods.control}
-                name="title"
-                label="Title"
-              />
-              <FormControlIntegerField
-                {...formMethods}
-                name="passingScore"
-                label="Passing %"
-                required
-                error={Boolean(errors.passingScore)}
-                helperText={errors.passingScore?.message}
-              />
-            </>
-          )}
-          shouldAutoSave={shouldAutoSave}
-          shouldDisplaySave={false}
-          validationSchema={validationSchema}
-        />
-      </FormControlUIProvider>
+      {block ? <Block name={block}>{form}</Block> : form}
       <button>Outside</button>
     </ThemeProvider>,
     { wrapper: NotificationsProvider },
   );
+};
 
 /** Let the resolver promises settle without moving the fake clock. */
 const settle = () => act(async () => undefined);
@@ -84,6 +112,8 @@ describe('MiniForm autosave', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     doAction = jest.fn();
+    editor = {};
+    holds = jest.fn(() => undefined);
   });
 
   afterEach(() => {
@@ -104,7 +134,6 @@ describe('MiniForm autosave', () => {
 
     expect(screen.getByText('Save failed')).toBeTruthy();
     expect(screen.getByText('Unsaved')).toBeTruthy();
-    await act(flushPendingAutoSaves);
     await advance(500);
     expect(stored).toEqual(dataCache);
 
@@ -127,28 +156,31 @@ describe('MiniForm autosave', () => {
 
     expect(screen.getAllByText('Cannot save')).toHaveLength(2);
     expect(screen.getByText('Unsaved')).toBeTruthy();
-    await act(flushPendingAutoSaves);
   });
 
-  it('reports a synchronous failure to the flush that started it', async () => {
-    const error = new Error('Save failed');
+  it('reports a synchronous failure to the capture that started it', async () => {
     doAction.mockImplementation(() => {
-      throw error;
+      throw new Error('Save failed');
     });
-    renderForm(doAction);
+    renderForm(doAction, true, dataCache, undefined, 'quiz');
     await settle();
     await change('title', 'New title');
 
     await act(async () => {
-      await expect(flushPendingAutoSaves()).rejects.toBe(error);
+      await expect(capture()).rejects.toMatchObject({
+        key: 'quiz',
+        message: 'Save failed',
+      });
     });
     expect(screen.getByText('Save failed')).toBeTruthy();
     expect(screen.getByText('Unsaved')).toBeTruthy();
-    await act(flushPendingAutoSaves);
+    expect(getFieldDrafts(editor)).toEqual([
+      { key: 'quiz', values: { ...dataCache, title: 'New title' } },
+    ]);
   });
 
   it.each([true, false])(
-    'rejects a flush waiting on blur and only shows the failure while mounted (unmount: %s)',
+    'rejects a capture waiting on blur and only shows the failure while mounted (unmount: %s)',
     async (unmount) => {
       const error = new Error('Save failed');
       doAction.mockImplementation(
@@ -157,11 +189,17 @@ describe('MiniForm autosave', () => {
             setTimeout(() => reject(error), 100),
           ),
       );
-      const { rerender } = renderForm(doAction, true, dataCache, 'Cannot save');
+      const { rerender } = renderForm(
+        doAction,
+        true,
+        dataCache,
+        'Cannot save',
+        'quiz',
+      );
       await settle();
       await change('title', 'New title');
       act(() => screen.getByText('Outside').focus());
-      const result = expect(flushPendingAutoSaves()).rejects.toBe(error);
+      const result = expect(capture()).rejects.toThrow('Save failed');
       // Keep the notification provider mounted so a late toast would be visible.
       if (unmount) rerender(<div />);
       await advance(100);
@@ -173,7 +211,7 @@ describe('MiniForm autosave', () => {
         expect(screen.getAllByText('Save failed')).toHaveLength(2);
         expect(screen.getByText('Unsaved')).toBeTruthy();
       }
-      await act(flushPendingAutoSaves);
+      expect(doAction).toHaveBeenCalledTimes(1);
     },
   );
 
@@ -193,7 +231,7 @@ describe('MiniForm autosave', () => {
     expect(screen.getByText('Saved')).toBeTruthy();
   });
 
-  it('flushes immediately and waits for the save callback', async () => {
+  it('captures a change before blur at once and waits for the save callback', async () => {
     let finish!: () => void;
     doAction.mockReturnValue(
       new Promise<void>((resolve) => {
@@ -201,13 +239,16 @@ describe('MiniForm autosave', () => {
       }),
     );
     const flushed = jest.fn();
-    renderForm(doAction);
+    renderForm(doAction, true, dataCache, undefined, 'quiz');
     await settle();
     await change('title', 'New title');
+    expect(getFieldDrafts(editor)).toEqual([
+      { key: 'quiz', values: { ...dataCache, title: 'New title' } },
+    ]);
 
     let pending!: Promise<void>;
     act(() => {
-      pending = flushPendingAutoSaves().then(flushed);
+      pending = capture().then(flushed);
     });
     expect(doAction).toHaveBeenCalledWith({
       title: 'New title',
@@ -215,68 +256,71 @@ describe('MiniForm autosave', () => {
     });
     await advance(1000);
     expect(flushed).not.toHaveBeenCalled();
+    expect(holds).not.toHaveBeenCalled();
     finish();
-    await pending;
+    await act(() => pending);
     expect(flushed).toHaveBeenCalledTimes(1);
+    expect(holds).toHaveBeenCalledTimes(1);
     expect(doAction).toHaveBeenCalledTimes(1);
+    expect(getFieldDrafts(editor)).toEqual([]);
+    expect(screen.getByText('Saved')).toBeTruthy();
   });
 
-  it('flushes every pending autosave without focus and skips manual forms', async () => {
+  it('captures every autosaved form of the slide without focus and nothing else', async () => {
     const other = jest.fn();
     const manual = jest.fn();
-    renderForm(doAction);
-    renderForm(other);
-    renderForm(manual, false);
+    const dialog = jest.fn();
+    const otherSlide = jest.fn();
+    renderForm(doAction, true, dataCache, undefined, 'quiz');
+    renderForm(other, true, dataCache, undefined, 'download');
+    renderForm(manual, false, dataCache, undefined, 'scenario');
+    // The Save dialog's form belongs to no block.
+    renderForm(dialog);
+    const slide = editor;
+    editor = {};
+    renderForm(otherSlide, true, dataCache, undefined, 'quiz');
+    editor = slide;
     await settle();
     screen.getAllByTestId('field-title').forEach((input, index) => {
       fireEvent.change(input, { target: { value: String(index) } });
     });
     await settle();
 
-    await act(flushPendingAutoSaves);
+    await act(capture);
     expect(doAction).toHaveBeenCalledWith(
       expect.objectContaining({ title: '0' }),
     );
     expect(other).toHaveBeenCalledWith(expect.objectContaining({ title: '1' }));
+    expect(manual).not.toHaveBeenCalled();
+    expect(dialog).not.toHaveBeenCalled();
+    expect(otherSlide).not.toHaveBeenCalled();
     await advance(1000);
     expect(doAction).toHaveBeenCalledTimes(1);
     expect(other).toHaveBeenCalledTimes(1);
     expect(manual).not.toHaveBeenCalled();
+    expect(dialog).toHaveBeenCalledTimes(1);
   });
 
   it('waits for a save already started by blur', async () => {
     doAction.mockImplementation(
       () => new Promise<void>((resolve) => setTimeout(resolve, 100)),
     );
-    renderForm(doAction);
+    renderForm(doAction, true, dataCache, undefined, 'quiz');
     await settle();
     await change('title', 'New title');
     act(() => screen.getByText('Outside').focus());
 
     const flushed = jest.fn();
-    const pending = flushPendingAutoSaves().then(flushed);
+    const pending = capture().then(flushed);
     await advance(99);
     expect(flushed).not.toHaveBeenCalled();
     await advance(1);
-    await pending;
+    await act(() => pending);
+    expect(flushed).toHaveBeenCalledTimes(1);
     expect(doAction).toHaveBeenCalledTimes(1);
   });
 
-  it('does not replay a cancelled edit on flush, blur or unmount', async () => {
-    const { unmount } = renderForm(doAction);
-    await settle();
-    await change('title', 'Discard this');
-
-    cancelPendingAutoSaves();
-    await act(flushPendingAutoSaves);
-    act(() => screen.getByText('Outside').focus());
-    unmount();
-    expect(doAction).not.toHaveBeenCalled();
-    await advance(1000);
-    expect(doAction).not.toHaveBeenCalled();
-  });
-
-  it('drops pending edits on unmount even without an explicit cancel', async () => {
+  it('drops pending edits on unmount', async () => {
     const { unmount } = renderForm(doAction);
     await settle();
     await change('title', 'New title');
@@ -284,8 +328,55 @@ describe('MiniForm autosave', () => {
 
     unmount();
     expect(doAction).not.toHaveBeenCalled();
-    await act(flushPendingAutoSaves);
     await advance(1000);
+    expect(doAction).not.toHaveBeenCalled();
+  });
+
+  it('keeps the draft of an unmounted form for the slide', async () => {
+    const { unmount } = renderForm(
+      doAction,
+      true,
+      dataCache,
+      undefined,
+      'quiz',
+    );
+    await settle();
+    await change('title', 'New title');
+
+    unmount();
+    await act(async () => {
+      await expect(capture()).rejects.toMatchObject({
+        key: 'quiz',
+        message: 'The field closed before its change was saved.',
+      });
+    });
+    await advance(1000);
+    expect(doAction).not.toHaveBeenCalled();
+    expect(getFieldDrafts(editor)).toEqual([
+      { key: 'quiz', values: { ...dataCache, title: 'New title' } },
+    ]);
+  });
+
+  it('keeps a new form of the same block from discarding the old draft', async () => {
+    const { unmount } = renderForm(
+      doAction,
+      true,
+      dataCache,
+      undefined,
+      'quiz',
+    );
+    await settle();
+    await change('title', 'New title');
+    unmount();
+
+    renderForm(doAction, true, dataCache, undefined, 'quiz');
+    await settle();
+    expect(getFieldDrafts(editor)).toEqual([
+      { key: 'quiz', values: { ...dataCache, title: 'New title' } },
+    ]);
+    await act(async () => {
+      await expect(capture()).rejects.toThrow('The field closed');
+    });
     expect(doAction).not.toHaveBeenCalled();
   });
 
@@ -372,19 +463,163 @@ describe('MiniForm autosave', () => {
     expect(screen.getByText('Above maximum')).toBeTruthy();
   });
 
-  it('flushes the final invalid score after rapid typing', async () => {
-    renderForm(doAction);
+  it('captures the final invalid score after rapid typing', async () => {
+    renderForm(doAction, true, dataCache, undefined, 'quiz');
     await settle();
     await change('passingScore', '1');
     await change('passingScore', '10');
     await change('passingScore', '101');
     expect(doAction).not.toHaveBeenCalled();
 
-    await act(flushPendingAutoSaves);
+    await act(capture);
     expect(doAction).toHaveBeenCalledWith({ ...dataCache, passingScore: 101 });
     expect(screen.getByText('Above maximum')).toBeTruthy();
     await advance(500);
     expect(doAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('publishes a raw invalid score before validation and captures it', async () => {
+    renderForm(doAction, true, dataCache, undefined, 'quiz');
+    await settle();
+    const input = screen.getByTestId('field-passingScore');
+    act(() => input.focus());
+    fireEvent.change(input, { target: { value: '101' } });
+    // The resolver has not run yet.
+    expect(screen.queryByText('Above maximum')).toBeNull();
+    expect(getFieldDrafts(editor)).toEqual([
+      { key: 'quiz', values: { ...dataCache, passingScore: 101 } },
+    ]);
+
+    await act(capture);
+    expect(doAction).toHaveBeenCalledWith({ ...dataCache, passingScore: 101 });
+    expect(screen.getByText('Above maximum')).toBeTruthy();
+    expect(getFieldDrafts(editor)).toEqual([]);
+  });
+
+  it('rejects a capture with the reason of a failed timer save and retries it', async () => {
+    doAction
+      .mockRejectedValueOnce(new Error('Disk full'))
+      .mockRejectedValueOnce(new Error('Disk full'))
+      .mockResolvedValue(undefined);
+    renderForm(doAction, true, dataCache, undefined, 'quiz');
+    await settle();
+    await change('title', 'New title');
+    await advance(500);
+    expect(screen.getByText('Disk full')).toBeTruthy();
+
+    await act(async () => {
+      await expect(capture()).rejects.toMatchObject({
+        key: 'quiz',
+        message: 'Disk full',
+      });
+    });
+    expect(doAction).toHaveBeenCalledTimes(2);
+    expect(getFieldDrafts(editor)).toHaveLength(1);
+    expect(screen.getByText('Unsaved')).toBeTruthy();
+
+    await act(capture);
+    expect(doAction).toHaveBeenCalledTimes(3);
+    expect(doAction).toHaveBeenLastCalledWith({
+      ...dataCache,
+      title: 'New title',
+    });
+    expect(getFieldDrafts(editor)).toEqual([]);
+    expect(screen.getByText('Saved')).toBeTruthy();
+  });
+
+  it('rejects a capture when the block does not hold the saved values', async () => {
+    holds.mockReturnValue('The block was removed before its change was saved.');
+    renderForm(doAction, true, dataCache, undefined, 'quiz');
+    await settle();
+    await change('title', 'New title');
+
+    await act(async () => {
+      await expect(capture()).rejects.toThrow('The block was removed');
+    });
+    expect(doAction).toHaveBeenCalledTimes(1);
+    expect(getFieldDrafts(editor)).toHaveLength(1);
+  });
+
+  it('gives up after two seconds and ignores the save that ends later', async () => {
+    doAction.mockImplementation(
+      () => new Promise<void>((resolve) => setTimeout(resolve, 3000)),
+    );
+    renderForm(doAction, true, dataCache, undefined, 'quiz');
+    await settle();
+    await change('title', 'New title');
+
+    const captured = jest.fn();
+    const failed = jest.fn();
+    capture().then(captured, failed);
+    await advance(1999);
+    expect(failed).not.toHaveBeenCalled();
+    await advance(1);
+    expect(failed).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: 'quiz',
+        message: 'The change is still being saved.',
+      }),
+    );
+
+    await advance(1000);
+    expect(captured).not.toHaveBeenCalled();
+    expect(holds).not.toHaveBeenCalled();
+    expect(getFieldDrafts(editor)).toEqual([
+      { key: 'quiz', values: { ...dataCache, title: 'New title' } },
+    ]);
+
+    // Retry saves again and confirms that the slide holds the values.
+    doAction.mockReturnValue(undefined);
+    await act(capture);
+    expect(holds).toHaveBeenCalledTimes(1);
+    expect(getFieldDrafts(editor)).toEqual([]);
+  });
+
+  it('does not attach a form opened from inside a block form', async () => {
+    const inner = jest.fn();
+    render(
+      <ThemeProvider theme={lightTheme}>
+        <Block name="quiz">
+          <FormControlUIProvider>
+            <MiniForm
+              dataCache={{ title: 'Outer' }}
+              doAction={doAction}
+              getFormFields={() => (
+                <FormControlUIProvider>
+                  <MiniForm
+                    dataCache={dataCache}
+                    doAction={inner}
+                    getFormFields={(formMethods) => (
+                      <FormControlTextField
+                        control={formMethods.control}
+                        name="title"
+                        label="Title"
+                      />
+                    )}
+                    shouldAutoSave
+                    shouldDisplaySave={false}
+                    validationSchema={validationSchema}
+                  />
+                </FormControlUIProvider>
+              )}
+              shouldAutoSave
+              shouldDisplaySave={false}
+              validationSchema={yup.object()}
+            />
+          </FormControlUIProvider>
+        </Block>
+      </ThemeProvider>,
+      { wrapper: NotificationsProvider },
+    );
+    await settle();
+    await change('title', 'New title');
+
+    expect(getFieldDrafts(editor)).toEqual([]);
+    await act(capture);
+    expect(inner).not.toHaveBeenCalled();
+    await advance(500);
+    expect(inner).toHaveBeenCalledTimes(1);
+    expect(doAction).not.toHaveBeenCalled();
   });
 
   it('passes a cleared score on blur after two backspaces', async () => {

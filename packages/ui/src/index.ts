@@ -71,9 +71,13 @@ export * from './lib/utility/string';
 export * from './lib/forms/DataFetcher';
 export * from './lib/forms/MiniForm';
 export {
-  cancelPendingAutoSaves,
-  flushPendingAutoSaves,
+  FieldCaptureContext,
+  FieldCaptureError,
+  captureFields,
+  getFieldDrafts,
+  useFieldAttachment,
 } from './lib/forms/autoSave';
+export type { FieldDraft } from './lib/forms/autoSave';
 export * from './lib/forms/FormControlCheckboxField';
 export * from './lib/forms/FormControlTextField';
 export * from './lib/forms/FormControlCodeField';
