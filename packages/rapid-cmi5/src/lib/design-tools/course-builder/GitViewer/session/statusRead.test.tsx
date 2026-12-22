@@ -16,6 +16,11 @@ import { createNewCourseInFs } from '../utils/useCourseOperationsUtils';
 import { gitStatusNotReadTitle } from './constants';
 import { GitContext, GitContextProvider } from './GitContext';
 
+const mockToast = jest.fn();
+jest.mock('@rapid-cmi5/ui', () => ({
+  ...jest.requireActual('@rapid-cmi5/ui'),
+  useToaster: () => mockToast,
+}));
 jest.mock('./usePublishActions', () => ({ usePublishActions: () => ({}) }));
 
 const repo = { repoName: 'repo', fileSystemType: fsType.localFileSystem };
@@ -450,5 +455,53 @@ describe('committing files that changed after they were staged', () => {
     await run(() => git.handleStageFile('temp.txt'));
     await run(commit);
     expect(await readCommitted('temp.txt')).toBe('kept');
+  });
+});
+
+describe('a commit whose status cannot be read again', () => {
+  /** Refuses the first read of the index after the branch moves. */
+  const refuseReadAfterCommit = () => {
+    const { writeFile } = fs.fs.promises;
+    let hasMoved = false;
+    jest
+      .spyOn(fs.fs.promises, 'writeFile')
+      .mockImplementation(async (...args: unknown[]) => {
+        if (String(args[0]).endsWith('refs/heads/main')) hasMoved = true;
+        return Reflect.apply(writeFile, fs.fs.promises, args);
+      });
+    const { readFile } = fs.fs.promises;
+    let failures = 1;
+    jest
+      .spyOn(fs.fs.promises, 'readFile')
+      .mockImplementation(async (...args: unknown[]) => {
+        if (args[0] === index && hasMoved && failures > 0) {
+          failures--;
+          throw Object.assign(new Error('Permission denied'), {
+            code: 'EACCES',
+          });
+        }
+        return Reflect.apply(readFile, fs.fs.promises, args);
+      });
+  };
+
+  it('keeps the commit, warns and disables actions until the status is read', async () => {
+    await run(() => git.openLocalRepo());
+    await fs.createFile(repo, 'other.txt', 'other');
+    await run(() => git.handleStageFile('other.txt'));
+    expect(git.canCommit).toBe(true);
+    refuseReadAfterCommit();
+
+    await run(commit);
+
+    expect(await readCommitted('other.txt')).toBe('other');
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({ severity: 'warning' }),
+    );
+    expect(git.isStatusStale).toBe(true);
+    expect(git.canCommit).toBe(false);
+
+    await run(() => git.handleReadStatus());
+    expect(git.isStatusStale).toBe(false);
+    expect(git.modifiedFiles).toEqual([]);
   });
 });

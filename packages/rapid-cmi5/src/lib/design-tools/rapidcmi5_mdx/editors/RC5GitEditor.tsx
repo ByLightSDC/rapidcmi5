@@ -60,6 +60,8 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
     isFsLoaded,
     isGitLoaded,
     gettingRepoStatus,
+    isStatusStale,
+    handleReadStatus,
   } = useContext(GitContext);
 
   const { promptCommit, promptPull, promptPush, promptRevertToCommit } =
@@ -250,6 +252,8 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
               handleGetDiff={handleGetDiff}
               handleNavToFile={handleNavToFile}
               gettingRepoStatus={gettingRepoStatus}
+              isStatusStale={isStatusStale}
+              handleReadStatus={handleReadStatus}
             />
           )}
           {currentTab === 1 && (

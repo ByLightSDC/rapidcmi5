@@ -34,6 +34,8 @@ export function useGitRepoStatus(
   const openRepoRef = useRef(repoAccessObject);
   openRepoRef.current = repoAccessObject;
   const [isGettingRepoStatus, setIsGettingRepoStatus] = useState(false);
+  // The list is out of date while the last full read of the status failed.
+  const [isStatusStale, setIsStatusStale] = useState(false);
 
   const [modifiedFiles, setModifiedFiles] = useState<ModifiedFile[]>([]);
   const [stashFiles, setStashFiles] = useState<ModifiedFile[]>([]);
@@ -76,6 +78,7 @@ export function useGitRepoStatus(
     setNumStaged(0);
     setIsInMerge(false);
     setGitRepoCommits([]);
+    setIsStatusStale(false);
   };
 
   const resolveFile = useCallback(
@@ -254,8 +257,10 @@ export function useGitRepoStatus(
         } catch (error) {
           setIsInMerge(false);
         }
+        setIsStatusStale(false);
       } catch (error) {
         debugLogError('Failed to get repo status: ' + error);
+        setIsStatusStale(true);
         throw error;
       } finally {
         inFlightRef.current = false;
@@ -292,8 +297,9 @@ export function useGitRepoStatus(
       }
     }
     setNumStaged(numOfStaged);
-    setCanCommit(hasStaged);
-    setCanStage(hasUnstaged);
+    // A list that is out of date cannot tell what a commit would hold.
+    setCanCommit(hasStaged && !isStatusStale);
+    setCanStage(hasUnstaged && !isStatusStale);
 
     if (repoAccessObject && isGitLoaded) {
       resolveStashStatus(repoAccessObject, modifiedFiles).catch(() => {
@@ -303,7 +309,13 @@ export function useGitRepoStatus(
         setCanPop(false);
       });
     }
-  }, [modifiedFiles, isGitLoaded, repoAccessObject, resolveStashStatus]);
+  }, [
+    modifiedFiles,
+    isGitLoaded,
+    isStatusStale,
+    repoAccessObject,
+    resolveStashStatus,
+  ]);
 
   return {
     modifiedFiles,
@@ -329,5 +341,6 @@ export function useGitRepoStatus(
     resolveDir,
     resolveStashStatus,
     gettingRepoStatus: isGettingRepoStatus,
+    isStatusStale,
   };
 }
