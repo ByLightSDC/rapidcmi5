@@ -98,7 +98,8 @@ test('typing on a saved slide makes Save available at once', async ({
 
   // The author who wants to save at once finds Save turned off for a second.
   test.fail(true, 'Save stays off for a second after the first edit.');
-  await expect(saveButton(page)).toBeEnabled();
+  // The paused clock cannot reach the delay, so a longer wait shows nothing new.
+  await expect(saveButton(page)).toBeEnabled({ timeout: 1_000 });
 });
 
 test('an edit makes Save available once the delay has passed', async ({
