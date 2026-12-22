@@ -2,7 +2,10 @@ const rootMain = require('../../../.storybook/main');
 
 module.exports = {
   ...rootMain,
-  stories: ['../src/app/**/*.stories.@(js|jsx|ts|tsx)'],
+  stories: [
+    '../src/app/**/*.stories.@(js|jsx|ts|tsx)',
+    '../../../packages/rapid-cmi5/src/lib/features/**/*.stories.@(js|jsx|ts|tsx)',
+  ],
   addons: [...rootMain.addons, '@nx/react/plugins/storybook'],
 
   webpackFinal: async (config, { configType }) => {
