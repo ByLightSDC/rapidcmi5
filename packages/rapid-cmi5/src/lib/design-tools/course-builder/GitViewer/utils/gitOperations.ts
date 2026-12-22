@@ -373,7 +373,21 @@ export class GitOperations {
   gitRepoStatus = async (
     r: RepoAccessObject,
     changedFiles?: string[],
-  ): Promise<ModifiedFile[]> => {
+  ): Promise<ModifiedFile[]> =>
+    (await this.readStatusRows(r, changedFiles))
+      .map(([file, HEAD, WORKDIR, STAGE]) => ({
+        name: file,
+        status: getFileStatus(HEAD, WORKDIR, STAGE),
+      }))
+      .filter(
+        (file) => file.status !== 'unmodified' && file.status !== 'unknown',
+      );
+
+  /** Reads the rows of the status matrix, leaving out the Git metadata. */
+  private readStatusRows = async (
+    r: RepoAccessObject,
+    changedFiles?: string[],
+  ): Promise<[string, number, number, number][]> => {
     const dir = getRepoPath(r);
     let status;
 
@@ -402,17 +416,7 @@ export class GitOperations {
 
     if (!status) throw new Error('Could not read repository status');
 
-    return status
-      .map(([file, HEAD, WORKDIR, STAGE]) => ({
-        name: file,
-        status: getFileStatus(HEAD, WORKDIR, STAGE),
-      }))
-      .filter(
-        (file) =>
-          !isGitMetadataPath(file.name) &&
-          file.status !== 'unmodified' &&
-          file.status !== 'unknown',
-      );
+    return status.filter(([file]) => !isGitMetadataPath(file));
   };
 
   getStashStatus = async (r: RepoAccessObject): Promise<ModifiedFile[]> => {
@@ -769,14 +773,42 @@ export class GitOperations {
    * that a commit does not bring them back. Reading the status leaves the index
    * alone, so every commit does this first.
    */
-  private removeDeletedNewFiles = async (r: RepoAccessObject) => {
-    const status = await this.gitRepoStatus(r);
+  private removeDeletedNewFiles = async (
+    r: RepoAccessObject,
+    rows?: [string, number, number, number][],
+  ) => {
     await this.gitRemoveFromIndex(
       r,
-      status
-        .filter((file) => file.status === 'added_then_deleted')
-        .map(({ name }) => name),
+      (rows ?? (await this.readStatusRows(r)))
+        .filter(
+          ([, HEAD, WORKDIR, STAGE]) =>
+            getFileStatus(HEAD, WORKDIR, STAGE) === 'added_then_deleted',
+        )
+        .map(([file]) => file),
     );
+  };
+
+  /**
+   * Makes sure that the commit holds only what the list shows. A file whose
+   * staged content differs from both the last commit and the file on disk
+   * would be committed in a state that the author no longer sees, so the
+   * commit stops and names it.
+   */
+  private prepareCommit = async (r: RepoAccessObject) => {
+    const rows = await this.readStatusRows(r);
+    const hidden = rows
+      .filter(
+        ([, HEAD, WORKDIR, STAGE]) =>
+          STAGE === 3 &&
+          getFileStatus(HEAD, WORKDIR, STAGE) !== 'added_then_deleted',
+      )
+      .map(([file]) => file);
+    if (hidden.length > 0) {
+      throw new AuthorError(
+        `The staged content of ${hidden.join(', ')} differs from the file on disk. Stage or unstage it before committing.`,
+      );
+    }
+    await this.removeDeletedNewFiles(r, rows);
   };
 
   gitCommit = async (
@@ -787,7 +819,7 @@ export class GitOperations {
   ): Promise<void> => {
     const dir = getRepoPath(r);
     try {
-      await this.removeDeletedNewFiles(r);
+      await this.prepareCommit(r);
       if (this.gitFs.isElectron) {
         await window.fsApi.gitCommit(
           dir,

@@ -249,12 +249,14 @@ describe('committing', () => {
 describe('committing on desktop', () => {
   afterEach(() => Reflect.deleteProperty(window, 'fsApi'));
 
-  it('leaves out a new file that was staged and then deleted', async () => {
-    const options = (dir: string) => ({
-      fs: fs.getFs(),
-      dir,
-      gitdir: `${dir}/.rapid-git`,
-    });
+  const options = (dir: string) => ({
+    fs: fs.getFs(),
+    dir,
+    gitdir: `${dir}/.rapid-git`,
+  });
+
+  /** Gives the operations of the desktop host, over the same files. */
+  const desktopOperations = () => {
     // The desktop host runs these Git calls in its main process.
     Object.defineProperty(window, 'fsApi', {
       configurable: true,
@@ -276,16 +278,20 @@ describe('committing on desktop', () => {
           }),
       },
     });
+    const desktop = createNewFsInstance(false);
+    desktop.fs = fs.fs;
+    desktop.isElectron = true;
+    return new GitOperations(desktop);
+  };
+
+  it('leaves out a new file that was staged and then deleted', async () => {
     await fs.createFile(repo, 'new.txt', 'new');
     await fs.createFile(repo, 'notes.txt', 'changed');
     await operations.gitStageFile(repo, 'new.txt');
     await operations.gitStageFile(repo, 'notes.txt');
     await fs.deleteFile(repo, 'new.txt');
-    const desktop = createNewFsInstance(false);
-    desktop.fs = fs.fs;
-    desktop.isElectron = true;
 
-    await new GitOperations(desktop).gitCommit(
+    await desktopOperations().gitCommit(
       repo,
       'Notes',
       'author@example.com',
@@ -301,6 +307,26 @@ describe('committing on desktop', () => {
     expect(await isomorphicGit.listFiles(options(disk))).not.toContain(
       'new.txt',
     );
+  });
+
+  it('stops for a staged edit of a file that was then deleted', async () => {
+    await fs.createFile(repo, 'notes.txt', 'staged edit');
+    await operations.gitStageFile(repo, 'notes.txt');
+    await fs.deleteFile(repo, 'notes.txt');
+    await fs.createFile(repo, 'other.txt', 'other');
+    await operations.gitStageFile(repo, 'other.txt');
+
+    await expect(
+      desktopOperations().gitCommit(
+        repo,
+        'Other',
+        'author@example.com',
+        'Author',
+      ),
+    ).rejects.toThrow('notes.txt');
+
+    expect(await readCommitted('notes.txt')).toBe('notes');
+    expect(await readCommitted('other.txt')).toBeNull();
   });
 });
 
@@ -375,5 +401,54 @@ describe('committing after a stage that failed', () => {
     expect(git.modifiedFiles).toEqual([
       { name: 'notes.txt', status: 'modified' },
     ]);
+  });
+});
+
+describe('committing files that changed after they were staged', () => {
+  it('stops for a staged edit of a file that was then deleted', async () => {
+    await run(() => git.openLocalRepo());
+    await fs.createFile(repo, 'notes.txt', 'staged edit');
+    await run(() => git.handleStageFile('notes.txt'));
+    await fs.deleteFile(repo, 'notes.txt');
+    await run(() => git.openLocalRepo());
+    expect(git.modifiedFiles).toEqual([
+      { name: 'notes.txt', status: 'deleted_unstaged' },
+    ]);
+    await fs.createFile(repo, 'other.txt', 'other');
+    await run(() => git.handleStageFile('other.txt'));
+
+    await expect(run(commit)).rejects.toThrow('notes.txt');
+
+    expect(await readCommitted('notes.txt')).toBe('notes');
+    expect(await readCommitted('other.txt')).toBeNull();
+  });
+
+  it('commits the deletion once the author stages it', async () => {
+    await run(() => git.openLocalRepo());
+    await fs.createFile(repo, 'notes.txt', 'staged edit');
+    await run(() => git.handleStageFile('notes.txt'));
+    await fs.deleteFile(repo, 'notes.txt');
+    await run(() => git.handleStageFile('notes.txt'));
+
+    await run(commit);
+
+    expect(await readCommitted('notes.txt')).toBeNull();
+  });
+
+  it('stops for a removed new file that was created again', async () => {
+    await run(() => git.openLocalRepo());
+    await fs.createFile(repo, 'temp.txt', 'discarded');
+    await run(() => git.handleStageFile('temp.txt'));
+    await run(() => git.handleRemoveFile('temp.txt'));
+    await run(() => git.handleCreateFile('temp.txt', false, 'kept'));
+    await fs.createFile(repo, 'other.txt', 'other');
+    await run(() => git.handleStageFile('other.txt'));
+
+    await expect(run(commit)).rejects.toThrow('temp.txt');
+    expect(await readCommitted('temp.txt')).toBeNull();
+
+    await run(() => git.handleStageFile('temp.txt'));
+    await run(commit);
+    expect(await readCommitted('temp.txt')).toBe('kept');
   });
 });
