@@ -266,20 +266,25 @@ jobs:
           sudo apt-get install --yes --no-install-recommends gnome-keyring libsecret-1-0 libsecret-tools
 
       # Electron always opens a window, so the suite runs on a virtual screen. It
-      # also runs in its own D-Bus session with a keyring unlocked by an empty
-      # password, and names a GNOME desktop, so Electron picks that keyring.
-      # Unlocking alone leaves the keyring components waiting for a separate
-      # start, as in a login session, so the Secret Service is started after it
-      # and the suite waits until the service is on the bus. A value is then
-      # stored and read back in the default keyring, as safe storage does, so a
-      # keyring that is missing or locked fails here and not in the clone case.
+      # also runs in its own D-Bus session with an unlocked keyring, and names a
+      # GNOME desktop, so Electron picks that keyring. The unlock call starts the
+      # keyring daemon and creates its login keyring from the password on its
+      # input. An empty input counts as no password, which leaves no keyring and
+      # asks for one through a prompt that cannot open here, so the password is
+      # a random value made for this run and kept nowhere. The keyring guards
+      # only the dummy credentials of this test run. The start call that follows
+      # attaches to that daemon and returns its variables, since start and unlock
+      # cannot be combined in one call. The suite waits until the Secret Service
+      # is on the bus. A value is then stored and read back in the default
+      # keyring, as safe storage does, so a keyring that is missing or locked
+      # fails here and not in the clone case.
       - name: Run the desktop app end-to-end suite
         env:
           XDG_CURRENT_DESKTOP: GNOME
         run: |
           dbus-run-session -- bash -c '
             set -eu
-            printf "" | gnome-keyring-daemon --unlock --components=secrets > /dev/null
+            head -c 32 /dev/urandom | base64 --wrap=0 | gnome-keyring-daemon --unlock --components=secrets > /dev/null
             keyring_env=$(gnome-keyring-daemon --start --components=secrets)
             if [ -n "$keyring_env" ]; then
               export $keyring_env
