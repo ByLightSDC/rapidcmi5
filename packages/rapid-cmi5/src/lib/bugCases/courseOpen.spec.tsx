@@ -144,6 +144,7 @@ function pauseSlide(course: string, occurrence: number) {
   });
   const { promises } = disk;
   const read = promises.readFile.bind(promises);
+  let held = false;
   let notify: () => void;
   const paused = new Promise<void>((resolve) => {
     notify = resolve;
@@ -151,6 +152,7 @@ function pauseSlide(course: string, occurrence: number) {
   jest.spyOn(promises, 'readFile').mockImplementation(async (...args) => {
     const bytes = await read(...args);
     if (String(args[0]) === slide(course) && --occurrence === 0) {
+      held = true;
       notify();
       await gate;
     }
@@ -158,6 +160,7 @@ function pauseSlide(course: string, occurrence: number) {
   });
   return {
     paused,
+    isHeld: () => held,
     resume: async (loading?: Promise<void>) => {
       await act(async () => {
         release();
@@ -204,7 +207,6 @@ describe('opening two courses', () => {
     let content: ReturnType<typeof text>;
     beforeEach(async () => {
       await choose('reversed');
-      await waitForTree('beta');
       selected = git.currentCourse?.basePath;
       content = text();
     });
@@ -225,7 +227,14 @@ async function duringStartup(work?: () => Promise<void>) {
   const startup = pauseSlide('alpha', 2);
   mount();
   try {
-    await act(() => startup.paused);
+    // These cases need a second read before startup finishes building the tree.
+    await waitFor(() => {
+      const treeReady = git.directoryTree.some((node) => node.id === 'alpha');
+      expect(startup.isHeld() || treeReady).toBe(true);
+    });
+    if (!startup.isHeld()) {
+      throw new Error('Setup requires a second startup read of alpha.');
+    }
     expect(git.currentCourse?.basePath).toBe('alpha');
     expect(text()).toBe('Welcome to alpha');
     await work?.();
@@ -394,10 +403,21 @@ describe('opening a course with media', () => {
     const marker = 'Unrelated video data';
     const video = Buffer.alloc(2 * 1024 * 1024, 255);
     video.write(marker);
-    disk.writeFileSync(root + 'alpha/video.mp4', video);
+    const videoPath = root + 'alpha/video.mp4';
+    disk.writeFileSync(videoPath, video);
     const decode = TextDecoder.prototype.decode;
     mediaText = false;
     let slideText = false;
+    const { promises } = disk;
+    const read = promises.readFile.bind(promises);
+    jest.spyOn(promises, 'readFile').mockImplementation(async (...args) => {
+      const data = await read(...args);
+      if (typeof data === 'string') {
+        if (String(args[0]) === videoPath) mediaText = true;
+        if (data === 'Welcome to alpha') slideText = true;
+      }
+      return data;
+    });
     jest.spyOn(TextDecoder.prototype, 'decode').mockImplementation(function (
       this: TextDecoder,
       ...args
