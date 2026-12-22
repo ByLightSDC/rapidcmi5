@@ -19,7 +19,7 @@ import {
 } from '@rapid-cmi5/ui';
 import ConsoleList from '../console/ConsoleList';
 import { getVmImageIcon } from '../icons/iconConstants';
-import { getContainerStatusIcon } from '@rapid-cmi5/range-data-access';
+import { getContainerStatusIcon } from '../../../utils/rangeStatus';
 
 // widths so name doesn't run into consoles if they exist
 const nameFieldDefaultWidth = '90%';

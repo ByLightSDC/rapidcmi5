@@ -8,7 +8,7 @@ import {
   KeycloakUi,
   setIsLoggingOut,
 } from '@rapid-cmi5/keycloak';
-import { resetPersistance, useToaster } from '@rapid-cmi5/ui';
+import { ModalDialog, resetPersistance, useToaster } from '@rapid-cmi5/ui';
 import {
   createContext,
   ReactNode,
@@ -291,6 +291,13 @@ function WebAuth(props: AuthProps) {
       realm={ssoConfig.keycloakRealm}
       clientId={ssoConfig.keycloakClientId}
       scope={ssoConfig.keycloakScope}
+      renderError={(message) => (
+        <ModalDialog
+          dialogProps={{ open: true }}
+          message={message}
+          title="Login Error"
+        />
+      )}
     >
       {props.children}
     </KeycloakUi>

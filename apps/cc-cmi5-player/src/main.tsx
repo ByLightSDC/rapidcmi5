@@ -7,6 +7,7 @@ import './styles.css';
 import './app/components/player/rc5-styles.css';
 import { debugLog } from './app/debug';
 import { config } from '@rapid-cmi5/ui';
+import { setRangeGraphQLConfig } from '@rapid-cmi5/range-data-access';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare global {
@@ -14,6 +15,9 @@ declare global {
     msw: any;
   }
 }
+
+// The range hooks read the GraphQL addresses from this object, which cfg.json can change later.
+setRangeGraphQLConfig(config);
 
 // Expose methods globally to make them available in integration tests
 async function enableMocking() {

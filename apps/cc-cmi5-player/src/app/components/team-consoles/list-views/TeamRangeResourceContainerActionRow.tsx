@@ -10,7 +10,7 @@ import {
   DeployedRangeConsole,
   RangeContainerStatusEnum,
 } from '@rapid-cmi5/range-api-client';
-import { getContainerStatusIcon } from '@rapid-cmi5/range-data-access';
+import { getContainerStatusIcon } from '../../../utils/rangeStatus';
 import {
   listStyles,
   OverflowTypography,

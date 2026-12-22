@@ -20,7 +20,7 @@ import {
 } from '@rapid-cmi5/ui';
 import ConsoleList from '../../scenario/console/ConsoleList';
 import { getVmImageIcon } from '../../scenario/icons/iconConstants';
-import { getVmStatusIcon } from '@rapid-cmi5/range-data-access';
+import { getVmStatusIcon } from '../../../utils/rangeStatus';
 
 // widths so name doesn't run into consoles if they exist
 const nameFieldDefaultWidth = '90%';
