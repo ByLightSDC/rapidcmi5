@@ -40,6 +40,22 @@ const created: CreatedProject = {
   canOpen: true,
 };
 
+/** Stands in for the check of a remote URL, which the app adds later. */
+function checkRemoteUrl(text: string): RemoteUrlCheck {
+  try {
+    const url = new URL(text);
+    if (url.protocol !== 'https:') {
+      return { problem: 'Must start with https://' };
+    }
+    return url.username || url.password
+      ? { problem: 'Enter the user name in its own field.' }
+      : { origin: url.origin };
+  } catch {
+    // An address that cannot be read has no server to send anything to.
+    return { problem: 'This is not a valid URL.' };
+  }
+}
+
 /**
  * Picks what a story shows of a request. The sign-in is left out, so nobody can
  * read an access token from the page or from a screenshot.
@@ -94,10 +110,7 @@ function NewProjectStory({
         host={host}
         checks={{
           takenNames,
-          checkRemoteUrl: (url) =>
-            /^https:\/\/[^/@]+(\/|$)/.test(url)
-              ? { origin: new URL(url).origin }
-              : { problem: 'Must start with https://' },
+          checkRemoteUrl,
           branchProblem: (branch) =>
             /\s/.test(branch)
               ? 'Git does not accept this branch name.'
