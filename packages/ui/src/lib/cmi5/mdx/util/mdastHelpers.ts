@@ -1,4 +1,4 @@
-import { MdxJsxTextElement, MdxJsxFlowElement } from 'mdast-util-mdx';
+import { MdxJsxFlowElement } from 'mdast-util-mdx';
 import * as Mdast from 'mdast';
 import {
   createCellLineBreak,
@@ -6,19 +6,6 @@ import {
   isCellElement,
   isJsxElement,
 } from '../plugins/table/cellContents';
-
-export function getAttributeValue(
-  node: MdxJsxTextElement | MdxJsxFlowElement,
-  attributeName: string,
-) {
-  const attribute = node.attributes.find(
-    (a) => a.type === 'mdxJsxAttribute' && a.name === attributeName,
-  );
-  if (!attribute) {
-    return undefined;
-  }
-  return attribute.value as string | undefined;
-}
 
 /**
  * Returns the content of an HTML table cell as inline nodes. A cell is edited
