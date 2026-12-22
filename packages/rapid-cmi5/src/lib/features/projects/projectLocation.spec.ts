@@ -1,0 +1,198 @@
+import {
+  ago,
+  browserEntry,
+  day,
+  desktopEntry,
+  folderEntry,
+} from './fixtureHost';
+import type { Access } from './projectHost';
+import {
+  accessText,
+  actionErrorText,
+  backupText,
+  chipText,
+  createdText,
+  destinationSentence,
+  holderText,
+  hostNote,
+  persistenceText,
+  remoteText,
+  sameNameContext,
+  timeText,
+} from './projectLocation';
+
+describe('the place of a project', () => {
+  it('names each destination', () => {
+    expect(chipText(browserEntry('Onboarding'))).toBe(
+      'Kept only in this browser',
+    );
+    expect(chipText(folderEntry('Networks'))).toBe('Folder · Networks');
+    expect(
+      chipText(folderEntry('Networks', { access: 'needs-permission' })),
+    ).toBe('Folder · needs permission');
+    expect(chipText(desktopEntry('Networks'))).toBe(
+      'On this computer · Networks',
+    );
+  });
+
+  it('says what a browser project risks, with the limit of Safari only there', () => {
+    const { destination } = browserEntry('Onboarding');
+    expect(destinationSentence(destination)).toContain(
+      'Clearing site data deletes it.',
+    );
+    expect(destinationSentence(destination)).not.toContain('Safari');
+    expect(destinationSentence(destination, true)).toContain('seven days');
+  });
+
+  it('shows no full path of a desktop project', () => {
+    const entry = desktopEntry('Networks');
+    expect(destinationSentence(entry.destination)).toBe(
+      'Saved in your RapidCMI5 folder as Networks.',
+    );
+  });
+
+  it('describes each program and what the browser promises', () => {
+    expect(hostNote('desktop')).toContain('RapidCMI5 folder');
+    expect(hostNote('browser')).toContain('the folder you chose');
+    expect(persistenceText({ persisted: true, level: 'ok' })).toContain(
+      'will keep',
+    );
+    expect(persistenceText({ persisted: false, level: 'ok' })).toContain(
+      'may remove',
+    );
+  });
+});
+
+describe('times', () => {
+  it('reads as a sentence and keeps the full time', () => {
+    const opened = ago(day);
+    expect(timeText('Opened', opened)).toEqual({
+      text: 'Opened yesterday',
+      full: `Opened ${new Date(opened).toLocaleString()}`,
+    });
+  });
+
+  it.each([undefined, '', 'not a date'])('shows nothing for %p', (time) => {
+    expect(timeText('Opened', time)).toBeUndefined();
+  });
+
+  it('says how the last copy was made', () => {
+    const at = ago(3 * day);
+    expect(backupText({ at, how: 'requested' }).text).toBe(
+      'Backup requested 3 days ago',
+    );
+    expect(backupText({ at, how: 'saved' }).text).toBe(
+      'Backup saved 3 days ago',
+    );
+    expect(backupText({ at, how: 'pushed' }).text).toBe('Pushed 3 days ago');
+    expect(backupText(undefined).text).toBe('No backup yet');
+    expect(backupText({ at: 'broken', how: 'saved' }).text).toBe(
+      'No backup yet',
+    );
+  });
+});
+
+describe('remotes', () => {
+  it.each([
+    ['https://git.example.com/a/b.git', 'https://git.example.com/a/b.git'],
+    [
+      'https://ann:hidden@git.example.com/a.git',
+      'https://git.example.com/a.git',
+    ],
+    ['https://ann@git.example.com:8443/a', 'https://git.example.com:8443/a'],
+    [
+      'https://git.example.com/a.git?key=hidden#x',
+      'https://git.example.com/a.git',
+    ],
+    ['https://ann:hid@den@git.example.com/a', 'https://git.example.com/a'],
+    ['https://ann:hidden@git.example.com:port/a', 'git.example.com:port/a'],
+    ['git@git.example.com:a/b.git', 'git.example.com:a/b.git'],
+    ['ssh://git@git.example.com/a.git', 'ssh://git.example.com/a.git'],
+  ])('shows %s without what could sign in', (remote, shown) => {
+    expect(remoteText(remote)).toBe(shown);
+  });
+
+  it('tells projects of the same name apart in a fixed order', () => {
+    const entry = folderEntry('Networks', {
+      remoteUrl: 'https://ann:hidden@git.example.com/a.git',
+      createdAt: ago(2 * day),
+      addedAt: ago(day),
+    });
+    expect(sameNameContext(entry)).toEqual([
+      'https://git.example.com/a.git',
+      expect.stringMatching(/^Created /),
+      expect.stringMatching(/^Added /),
+    ]);
+    expect(sameNameContext(folderEntry('Networks'))).toEqual([]);
+  });
+});
+
+describe('problems', () => {
+  const text = (access: Access, detail?: string) =>
+    accessText(folderEntry('Networks', { access, accessDetail: detail }));
+
+  it('gives every reason its own words', () => {
+    expect(text('ready')).toBeUndefined();
+    expect(text('needs-permission')).toBeUndefined();
+    expect(text('denied')).toContain('Permission denied');
+    expect(text('unavailable', 'the disk is busy')).toBe(
+      'This folder is unavailable: the disk is busy',
+    );
+    expect(text('unavailable')).toBe('This folder is unavailable.');
+    expect(text('stalled')).toContain('did not answer in time');
+    expect(text('unreadable', 'its files are damaged')).toBe(
+      "Can't open Networks: its files are damaged",
+    );
+    expect(text('incomplete')).toContain('never finished');
+    expect(text('open-elsewhere')).toBe(
+      'This folder is open in another RapidCMI5.',
+    );
+  });
+
+  it('names both causes of a missing folder and when it was last opened', () => {
+    const lastOpened = ago(12 * day);
+    const missing = accessText(
+      folderEntry('Networks', { access: 'not-found', lastOpened }),
+    );
+    expect(missing).toContain(
+      `Not found · last opened ${new Date(lastOpened).toLocaleDateString()}`,
+    );
+    expect(missing).toContain('moved, or its drive may not be connected');
+    expect(text('not-found')).toMatch(/^Not found\. /);
+  });
+
+  it('points a browser project held by another tab to Take over', () => {
+    expect(
+      accessText(browserEntry('Onboarding', { access: 'open-elsewhere' })),
+    ).toMatch(/Another tab.*read-only.*Take over/);
+  });
+
+  it('prefers the words of the host for a failed action', () => {
+    expect(
+      actionErrorText("Couldn't open Networks", { reason: 'stalled' }),
+    ).toBe("Couldn't open Networks: it did not answer in time");
+    expect(
+      actionErrorText("Couldn't open Networks", {
+        reason: 'other',
+        detail: 'the disk is full',
+      }),
+    ).toBe("Couldn't open Networks: the disk is full");
+  });
+
+  it('names the program that holds a folder and what was left behind', () => {
+    const lastSeen = ago(60_000);
+    expect(holderText({ host: 'classroom-pc', lastSeen })).toBe(
+      `This folder is open in RapidCMI5 on classroom-pc, last seen ${new Date(lastSeen).toLocaleString()}`,
+    );
+    expect(holderText({ host: 'classroom-pc', lastSeen: '' })).toBe(
+      'This folder is open in RapidCMI5 on classroom-pc',
+    );
+    expect(
+      createdText({
+        name: 'Networks',
+        destination: { kind: 'folder', folderName: 'Networks' },
+        parts: ['a Git copy', '2 files'],
+      }),
+    ).toBe('Networks in the folder Networks holds a Git copy, 2 files.');
+  });
+});

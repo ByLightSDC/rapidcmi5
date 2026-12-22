@@ -1,0 +1,822 @@
+import {
+  ChangeEvent,
+  KeyboardEvent,
+  RefObject,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  Alert,
+  Box,
+  Button,
+  IconButton,
+  Menu,
+  MenuItem,
+  Paper,
+  Skeleton,
+  TextField,
+  Typography,
+} from '@mui/material';
+import {
+  CircleHelp,
+  FolderOpen,
+  GitBranch,
+  PackageOpen,
+  Plus,
+} from 'lucide-react';
+import {
+  DeleteDialog,
+  LiveStatusRegion,
+  SearchBar,
+  useLiveAnnouncer,
+} from '@rapid-cmi5/ui';
+import type { ProjectHost, ProjectInfo } from './projectHost';
+import { HelpTopic, ProjectHelpDialog } from './ProjectHelpDialog';
+import {
+  actionErrorText,
+  createdText,
+  hostNote,
+  persistenceText,
+  ProjectFacts,
+} from './projectLocation';
+import { ProjectPromptDialog } from './ProjectPromptDialog';
+import { canBackUp, canOpen, RecentProjectRow } from './RecentProjectRow';
+import { ReducedMotionTheme } from './ReducedMotionTheme';
+import {
+  arrangeProjects,
+  pickFolderKey,
+  ProjectGroup,
+  ProjectOrder,
+  ProjectRow,
+  ProjectSource,
+  useRecentProjects,
+} from './useRecentProjects';
+
+/** What the program that runs the screen can do. */
+export type ProjectsEnvironment =
+  | { kind: 'desktop' }
+  | {
+      kind: 'browser';
+      canPickFolder: boolean;
+      storageAvailable: boolean;
+      /** Whether this browser deletes the data of sites that are not visited. */
+      sitesExpire: boolean;
+    };
+
+export interface RecentProjectsProps {
+  /** Keep the same object between renders, because a new one reads the lists again. */
+  host: ProjectHost;
+  environment: ProjectsEnvironment;
+  onNewProject: () => void;
+  onClone: () => void;
+  onOpenBackup: () => void;
+  /** Without it the screen offers no backup of a listed project. */
+  onDownloadBackup?: (project: ProjectFacts) => void;
+  onOpened: (project: ProjectInfo) => void;
+  desktopAppUrl: string;
+}
+
+const listErrors: Record<ProjectSource, string> = {
+  recent: "Couldn't read your recent projects. Your projects are not affected.",
+  browser:
+    "Couldn't read the projects kept in this browser. Your projects are not affected.",
+  desktop:
+    "Couldn't read your RapidCMI5 folder. Your projects are not affected.",
+};
+
+function countText(groups: ProjectGroup[]): string {
+  const count = groups.reduce((sum, { rows }) => sum + rows.length, 0);
+  if (count === 0) return 'No matching projects';
+  return `${count} project${count === 1 ? '' : 's'} shown`;
+}
+
+function normalName({ entry }: ProjectRow): string {
+  return entry.name.trim().toLowerCase();
+}
+
+/** The "/" key belongs to a field while the author types, and to a dialog or menu while one is open. */
+function isKeyTaken({ target }: Event): boolean {
+  const typing =
+    target instanceof Element &&
+    target.closest('input, textarea, select, [contenteditable]') !== null;
+  return (
+    typing || document.querySelector('[role="dialog"], [role="menu"]') !== null
+  );
+}
+
+function ProjectActions({
+  canSave,
+  canPickFolder,
+  isLocked,
+  isPicking,
+  newProjectRef,
+  pickButtonRef,
+  onNewProject,
+  onPickFolder,
+  onClone,
+  onOpenBackup,
+  onHelp,
+}: {
+  canSave: boolean;
+  canPickFolder: boolean;
+  isLocked: boolean;
+  isPicking: boolean;
+  newProjectRef: RefObject<HTMLButtonElement>;
+  pickButtonRef: RefObject<HTMLButtonElement>;
+  onNewProject: () => void;
+  onPickFolder: () => void;
+  onClone: () => void;
+  onOpenBackup: () => void;
+  onHelp: (topic: HelpTopic) => void;
+}) {
+  const isOff = isLocked || !canSave;
+  const helpButton = (topic: HelpTopic, label: string) => (
+    <IconButton aria-label={`About ${label}`} onClick={() => onHelp(topic)}>
+      <CircleHelp size={20} aria-hidden="true" />
+    </IconButton>
+  );
+  return (
+    <Box
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, auto)' },
+        gap: 'var(--rc-gap)',
+        alignItems: 'start',
+        width: { xs: '100%', md: 'auto' },
+        '& .MuiButton-root': { flex: 1, whiteSpace: 'nowrap' },
+      }}
+    >
+      <Button
+        ref={newProjectRef}
+        variant="contained"
+        disableElevation
+        startIcon={<Plus size={20} aria-hidden="true" />}
+        disabled={isOff}
+        onClick={onNewProject}
+      >
+        New project
+      </Button>
+      <Box>
+        <Box sx={{ display: 'flex' }}>
+          <Button
+            ref={pickButtonRef}
+            variant="outlined"
+            startIcon={<FolderOpen size={20} aria-hidden="true" />}
+            aria-disabled={isPicking}
+            disabled={isLocked || !canPickFolder}
+            onClick={onPickFolder}
+          >
+            {isPicking ? 'Opening…' : 'Open folder'}
+          </Button>
+          {helpButton('open', 'Open folder')}
+        </Box>
+        {!canPickFolder && (
+          <Typography component="div" variant="body2" color="text.secondary">
+            Needs Chrome or Edge on a computer
+          </Typography>
+        )}
+      </Box>
+      <Box sx={{ display: 'flex' }}>
+        <Button
+          variant="outlined"
+          startIcon={<GitBranch size={20} aria-hidden="true" />}
+          disabled={isOff}
+          onClick={onClone}
+        >
+          Clone
+        </Button>
+        {helpButton('clone', 'Clone')}
+      </Box>
+      <Button
+        variant="outlined"
+        startIcon={<PackageOpen size={20} aria-hidden="true" />}
+        disabled={isOff}
+        onClick={onOpenBackup}
+      >
+        Open backup
+      </Button>
+    </Box>
+  );
+}
+
+/** Warns that the browser storage fills up and leads to a backup of one of its projects. */
+function StorageWarning({
+  projects,
+  onDownloadBackup,
+}: {
+  projects: ProjectFacts[];
+  onDownloadBackup?: (project: ProjectFacts) => void;
+}) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const isMenu = projects.length > 1;
+  return (
+    <Alert
+      severity="warning"
+      action={
+        onDownloadBackup &&
+        projects.length > 0 && (
+          <Button
+            color="inherit"
+            size="small"
+            aria-haspopup={isMenu ? 'menu' : undefined}
+            aria-expanded={isMenu ? anchor !== null : undefined}
+            onClick={({ currentTarget }) =>
+              isMenu ? setAnchor(currentTarget) : onDownloadBackup(projects[0])
+            }
+          >
+            Download backup
+          </Button>
+        )
+      }
+    >
+      This browser&apos;s storage is almost full.
+      <Menu
+        anchorEl={anchor}
+        open={anchor !== null}
+        onClose={() => setAnchor(null)}
+        MenuListProps={{ 'aria-label': 'Download backup of' }}
+      >
+        {projects.map((project, index) => (
+          <MenuItem
+            key={index}
+            onClick={() => {
+              setAnchor(null);
+              onDownloadBackup?.(project);
+            }}
+          >
+            {project.name}
+          </MenuItem>
+        ))}
+      </Menu>
+    </Alert>
+  );
+}
+
+function RecentProjectsScreen({
+  host,
+  environment,
+  onNewProject,
+  onClone,
+  onOpenBackup,
+  onDownloadBackup,
+  onOpened,
+  desktopAppUrl,
+}: RecentProjectsProps) {
+  const projects = useRecentProjects({
+    host,
+    environment: environment.kind,
+    onOpened,
+  });
+  const { rows, failure, status } = projects;
+  const { ref: announceRef, announce } = useLiveAnnouncer();
+  const [query, setQuery] = useState('');
+  const [order, setOrder] = useState<ProjectOrder>('recent');
+  const [help, setHelp] = useState<HelpTopic>();
+  const [rowToDelete, setRowToDelete] = useState<ProjectRow>();
+
+  const title = useRef<HTMLHeadingElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const newProject = useRef<HTMLButtonElement>(null);
+  const pickButton = useRef<HTMLButtonElement>(null);
+  const pickMessage = useRef<HTMLDivElement>(null);
+  const items = useRef(new Map<string, HTMLLIElement>());
+  const id = useId();
+
+  const isBrowser = environment.kind === 'browser';
+  const canPickFolder = !isBrowser || environment.canPickFolder;
+  const storageAvailable = !isBrowser || environment.storageAvailable;
+  const sitesExpire = isBrowser && environment.sitesExpire;
+  const canSave = canPickFolder || storageAvailable;
+  const isLocked = projects.creatingTutorial;
+
+  const groups = useMemo(
+    () => arrangeProjects(rows, query, order),
+    [order, query, rows],
+  );
+  const shown = groups.flatMap((group) => group.rows);
+  const nameCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const row of rows) {
+      counts.set(normalName(row), (counts.get(normalName(row)) ?? 0) + 1);
+    }
+    return counts;
+  }, [rows]);
+
+  const isLoading = status === 'loading';
+  const failedSources = projects.failedSources.filter(
+    // The banner already says that the browser storage cannot be used.
+    (source) => source !== 'browser' || storageAvailable,
+  );
+  const hasProjects = rows.some(({ ref }) => ref);
+  const isEmpty = !isLoading && !hasProjects && failedSources.length === 0;
+
+  useEffect(() => title.current?.focus(), []);
+
+  useEffect(() => {
+    const focusSearch = (event: globalThis.KeyboardEvent) => {
+      if (
+        event.key !== '/' ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        !search.current ||
+        isKeyTaken(event)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      search.current.focus();
+      search.current.select();
+    };
+    document.addEventListener('keydown', focusSearch);
+    return () => document.removeEventListener('keydown', focusSearch);
+  }, []);
+
+  const loadedText = isLoading
+    ? undefined
+    : isEmpty
+      ? 'Create your first project'
+      : failedSources.length > 0
+        ? listErrors[failedSources[0]]
+        : countText(groups);
+  const latestLoadedText = useRef(loadedText);
+  useEffect(() => {
+    latestLoadedText.current = loadedText;
+  });
+  useEffect(() => {
+    if (!isLoading && latestLoadedText.current) {
+      announce(latestLoadedText.current);
+    }
+  }, [announce, isLoading]);
+
+  useEffect(() => {
+    if (!failure) return;
+    if (failure.key === pickFolderKey) pickMessage.current?.focus();
+    else {
+      items.current
+        .get(failure.key)
+        ?.querySelector<HTMLElement>('[data-row-message]')
+        ?.focus();
+    }
+  }, [failure]);
+
+  const changeQuery = (next: string) => {
+    setQuery(next);
+    announce(countText(arrangeProjects(rows, next, order)));
+  };
+
+  const clearSearch = () => {
+    changeQuery('');
+    search.current?.focus();
+  };
+
+  const isRowDisabled = ({ entry }: ProjectRow) =>
+    isLocked || (entry.destination.kind === 'browser' && !storageAvailable);
+
+  const openRow = (row: ProjectRow) => {
+    announce(
+      row.ref ? `Opening ${row.entry.name}` : `Creating ${row.entry.name}`,
+    );
+    projects.open(row);
+  };
+
+  // The buttons that start these actions leave or turn off at once, so the row
+  // itself keeps the focus until there is something to say.
+  const focusRow = ({ key }: ProjectRow) => items.current.get(key)?.focus();
+
+  const onSearchKey = (event: KeyboardEvent) => {
+    // The key that ends an input method composition does not act on the list.
+    if (event.nativeEvent.isComposing || event.target !== search.current) {
+      return;
+    }
+    if (event.key === 'Escape' && query) {
+      event.stopPropagation();
+      changeQuery('');
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      const first = shown.find((row) => canOpen(row) && !isRowDisabled(row));
+      if (first) openRow(first);
+    }
+  };
+
+  const afterRemoval = useCallback(
+    (row: ProjectRow, next: ProjectRow | undefined, kind: string) => {
+      if (kind === 'failed') {
+        announce(`Couldn't remove ${row.entry.name}`);
+      }
+      if (kind !== 'done') return;
+      setRowToDelete(undefined);
+      announce(`${row.entry.name} removed`);
+      const target =
+        next &&
+        items.current
+          .get(next.key)
+          ?.querySelector<HTMLElement>('[data-row-focus], button');
+      (target ?? newProject.current)?.focus();
+    },
+    [announce],
+  );
+
+  const nextRow = ({ key }: ProjectRow) =>
+    shown[shown.findIndex((row) => row.key === key) + 1];
+
+  const pickError = projects.errors[pickFolderKey];
+  const pickCreated = projects.written[pickFolderKey];
+  const browserProjects = rows
+    .filter((row) => row.ref?.kind === 'browser' && canBackUp(row))
+    .map(({ entry }) => entry);
+  const { health } = projects;
+  const deleteError = rowToDelete && projects.removeErrors[rowToDelete.key];
+
+  return (
+    <Box
+      sx={{
+        display: 'flex',
+        flexDirection: 'column',
+        width: '100%',
+        height: '100%',
+        overflow: 'auto',
+        bgcolor: 'background.default',
+        color: 'text.primary',
+      }}
+    >
+      <Box
+        component="main"
+        sx={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 'var(--rc-panel-pad)',
+          boxSizing: 'border-box',
+          width: '100%',
+          maxWidth: 'lg',
+          mx: 'auto',
+          px: { xs: 2, sm: 'var(--rc-page-pad)' },
+          py: { xs: 3, sm: 5 },
+        }}
+      >
+        <LiveStatusRegion announceRef={announceRef} />
+        <Box
+          sx={{
+            display: 'flex',
+            flexDirection: { xs: 'column', md: isEmpty ? 'column' : 'row' },
+            alignItems: {
+              xs: 'stretch',
+              md: isEmpty ? 'flex-start' : 'center',
+            },
+            justifyContent: 'space-between',
+            gap: 2,
+          }}
+        >
+          <Box>
+            <Typography
+              ref={title}
+              variant="h1"
+              tabIndex={-1}
+              sx={{ outline: 'none' }}
+            >
+              Recent projects
+            </Typography>
+            {canSave && (
+              <Typography component="div" color="text.secondary">
+                {isEmpty
+                  ? 'Start a new project or try the tutorial'
+                  : 'Pick up where you left off'}
+              </Typography>
+            )}
+          </Box>
+          {isEmpty && canSave && (
+            <Box>
+              <Typography variant="h2" sx={{ typography: 'h4' }}>
+                Create your first project
+              </Typography>
+              <Typography component="div" color="text.secondary">
+                A new project opens on a blank slide.
+              </Typography>
+            </Box>
+          )}
+          <ProjectActions
+            key="actions"
+            canSave={canSave}
+            canPickFolder={canPickFolder}
+            isLocked={isLocked}
+            isPicking={projects.openingKey === pickFolderKey}
+            newProjectRef={newProject}
+            pickButtonRef={pickButton}
+            onNewProject={onNewProject}
+            onPickFolder={projects.pickFolder}
+            onClone={onClone}
+            onOpenBackup={onOpenBackup}
+            onHelp={setHelp}
+          />
+        </Box>
+
+        {pickError && (
+          <Alert
+            severity="error"
+            ref={pickMessage}
+            tabIndex={-1}
+            sx={{
+              '&:focus': {
+                outline: 'var(--rc-focus-width) solid var(--rc-focus)',
+              },
+            }}
+            action={
+              <Button
+                color="inherit"
+                size="small"
+                onClick={() => {
+                  pickButton.current?.focus();
+                  projects.pickFolder();
+                }}
+              >
+                Try again
+              </Button>
+            }
+          >
+            {actionErrorText(
+              `Couldn't open ${pickError.folderName ?? 'the folder'}`,
+              pickError,
+            )}
+          </Alert>
+        )}
+        {pickCreated && (
+          <Alert severity="info">Stopped. {createdText(pickCreated)}</Alert>
+        )}
+
+        {!canSave && (
+          <Alert
+            severity="warning"
+            action={
+              <Button
+                color="inherit"
+                size="small"
+                href={desktopAppUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Get the desktop app
+              </Button>
+            }
+          >
+            This browser can&apos;t save projects. Use the desktop app or Chrome
+            or Edge.
+          </Alert>
+        )}
+        {canSave && !storageAvailable && (
+          <Alert severity="warning">Browser storage is unavailable.</Alert>
+        )}
+
+        {failedSources.length > 0 && (
+          <Alert
+            severity="error"
+            action={
+              <Button
+                color="inherit"
+                size="small"
+                onClick={() => {
+                  title.current?.focus();
+                  projects.reload();
+                }}
+              >
+                Try again
+              </Button>
+            }
+          >
+            {failedSources.map((source) => (
+              <div key={source}>{listErrors[source]}</div>
+            ))}
+          </Alert>
+        )}
+
+        {isLoading && (
+          <Box
+            role="group"
+            aria-label="Loading projects"
+            aria-busy="true"
+            sx={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 'var(--rc-gap)',
+            }}
+          >
+            {['first', 'second', 'third'].map((key) => (
+              <Skeleton key={key} variant="rounded" sx={{ maxWidth: 'none' }}>
+                <Box sx={{ p: 'var(--rc-panel-pad)' }}>
+                  <Typography variant="subtitle1">Project</Typography>
+                  <Typography variant="body2">Location</Typography>
+                </Box>
+              </Skeleton>
+            ))}
+          </Box>
+        )}
+
+        {hasProjects && (
+          <Box
+            role="search"
+            onKeyDown={onSearchKey}
+            sx={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'flex-start',
+              gap: 'var(--rc-gap)',
+              '& > :first-of-type': {
+                flex: '1 1 0',
+                minWidth: 'min(100%, 12rem)',
+              },
+            }}
+          >
+            <SearchBar
+              fullWidth
+              searchQuery={query}
+              isDisabled={false}
+              placeholder="Search projects"
+              inputRef={search}
+              handleSearchChange={(
+                event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+              ) => changeQuery(event.target.value)}
+              handleClearSearch={clearSearch}
+            />
+            <TextField
+              select
+              size="small"
+              id={`${id}-order`}
+              label="Order"
+              value={order}
+              onChange={({ target }) =>
+                setOrder(target.value === 'name' ? 'name' : 'recent')
+              }
+            >
+              <MenuItem value="recent">Recent</MenuItem>
+              <MenuItem value="name">Name A–Z</MenuItem>
+            </TextField>
+          </Box>
+        )}
+
+        {hasProjects && shown.length === 0 && (
+          <Box sx={{ textAlign: 'center', py: 4 }}>
+            <Typography variant="h2" sx={{ typography: 'h4' }}>
+              No matching projects
+            </Typography>
+            <Button onClick={clearSearch}>Clear search</Button>
+          </Box>
+        )}
+
+        {canSave &&
+          groups.map((group) => (
+            <Box key={group.id} component="section">
+              <Typography
+                id={`${id}-${group.id}`}
+                variant="h2"
+                sx={{ typography: 'subtitle2', color: 'text.secondary', mb: 1 }}
+              >
+                {group.title}
+              </Typography>
+              <Paper
+                component="ul"
+                variant="outlined"
+                aria-labelledby={`${id}-${group.id}`}
+                sx={{
+                  listStyle: 'none',
+                  m: 0,
+                  p: 0,
+                  borderRadius: 'var(--rc-panel-radius)',
+                  overflow: 'hidden',
+                }}
+              >
+                {group.rows.map((row) => (
+                  <Box
+                    key={row.key}
+                    component="li"
+                    tabIndex={-1}
+                    ref={(item: HTMLLIElement | null) => {
+                      if (item) items.current.set(row.key, item);
+                      else items.current.delete(row.key);
+                    }}
+                    sx={{
+                      position: 'relative',
+                      '& + &': { borderTop: 1, borderColor: 'divider' },
+                      '&:hover': { bgcolor: 'action.hover' },
+                      '&:focus': { outline: 'none' },
+                      '&:focus-visible': {
+                        outline: 'var(--rc-focus-width) solid var(--rc-focus)',
+                        outlineOffset: 'calc(-1 * var(--rc-focus-width))',
+                      },
+                    }}
+                  >
+                    <RecentProjectRow
+                      row={row}
+                      sharesName={(nameCounts.get(normalName(row)) ?? 0) > 1}
+                      sitesExpire={sitesExpire}
+                      isOpening={projects.openingKey === row.key}
+                      isDisabled={isRowDisabled(row)}
+                      isRemoving={projects.removing.has(row.key)}
+                      error={projects.errors[row.key]}
+                      removeError={projects.removeErrors[row.key]}
+                      created={projects.written[row.key]}
+                      onOpen={() => openRow(row)}
+                      onRetry={() => {
+                        focusRow(row);
+                        openRow(row);
+                      }}
+                      onLocate={() => {
+                        focusRow(row);
+                        projects.locate(row);
+                      }}
+                      onForget={() => {
+                        focusRow(row);
+                        const next = nextRow(row);
+                        projects.forget(row, (kind) =>
+                          afterRemoval(row, next, kind),
+                        );
+                      }}
+                      onRemoveClosed={
+                        host.removeClosed && (() => setRowToDelete(row))
+                      }
+                      onDownloadBackup={
+                        onDownloadBackup && (() => onDownloadBackup(row.entry))
+                      }
+                    />
+                  </Box>
+                ))}
+              </Paper>
+            </Box>
+          ))}
+
+        {canSave &&
+          health &&
+          health !== 'unknown' &&
+          health.level === 'warn' && (
+            <StorageWarning
+              projects={browserProjects}
+              onDownloadBackup={onDownloadBackup}
+            />
+          )}
+        {canSave && (
+          <Typography component="div" variant="body2" color="text.secondary">
+            <div>{hostNote(environment.kind)}</div>
+            {health && (
+              <div>
+                {health === 'unknown'
+                  ? "Couldn't check whether this browser keeps your projects. Keep a backup or use a folder."
+                  : persistenceText(health)}
+              </div>
+            )}
+          </Typography>
+        )}
+      </Box>
+
+      {projects.prompt && (
+        <ProjectPromptDialog
+          prompt={projects.prompt}
+          onAnswer={projects.answer}
+        />
+      )}
+      {help && (
+        <ProjectHelpDialog topic={help} onClose={() => setHelp(undefined)} />
+      )}
+      {rowToDelete && (
+        <DeleteDialog
+          confirmOpen
+          closeConfirm={() => setRowToDelete(undefined)}
+          objectType="project from this browser"
+          confirmWord={rowToDelete.entry.name}
+          itemLabel={`${rowToDelete.entry.name}, with its courses, files, Git history, recovery drafts, earlier versions and backup date`}
+          isDeleting={projects.removing.has(rowToDelete.key)}
+          error={
+            deleteError &&
+            actionErrorText(
+              `Couldn't remove ${rowToDelete.entry.name}`,
+              deleteError,
+            )
+          }
+          onConfirm={() => {
+            const next = nextRow(rowToDelete);
+            projects.removeClosed(rowToDelete, rowToDelete.entry.name, (kind) =>
+              afterRemoval(rowToDelete, next, kind),
+            );
+          }}
+        />
+      )}
+    </Box>
+  );
+}
+
+/**
+ * The first screen of the app. It lists the author's projects and leads to a
+ * new one. The header above it belongs to the app. Everything that opens or
+ * changes a project goes through the host.
+ */
+export function RecentProjects(props: RecentProjectsProps) {
+  return (
+    <ReducedMotionTheme>
+      <RecentProjectsScreen {...props} />
+    </ReducedMotionTheme>
+  );
+}

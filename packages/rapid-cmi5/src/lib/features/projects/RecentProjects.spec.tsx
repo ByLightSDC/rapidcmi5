@@ -1,0 +1,571 @@
+import { ProductThemeProvider } from '@rapid-cmi5/ui';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {
+  ago,
+  browserEntry,
+  createFixtureHost,
+  desktopEntry,
+  FixtureOptions,
+  folderEntry,
+  hour,
+} from './fixtureHost';
+import type { Prompt } from './projectHost';
+import {
+  ProjectsEnvironment,
+  RecentProjects,
+  RecentProjectsProps,
+} from './RecentProjects';
+
+const browser = {
+  kind: 'browser',
+  canPickFolder: true,
+  storageAvailable: true,
+  sitesExpire: false,
+} satisfies ProjectsEnvironment;
+
+async function renderScreen(
+  options: FixtureOptions,
+  props: Partial<RecentProjectsProps> = {},
+) {
+  const user = userEvent.setup();
+  const host = createFixtureHost(options);
+  const onOpened = jest.fn();
+  const onNewProject = jest.fn();
+  const view = render(
+    <ProductThemeProvider preference="light">
+      <RecentProjects
+        host={host}
+        environment={browser}
+        onNewProject={onNewProject}
+        onClone={jest.fn()}
+        onOpenBackup={jest.fn()}
+        onOpened={onOpened}
+        desktopAppUrl="https://example.com/app"
+        {...props}
+      />
+    </ProductThemeProvider>,
+  );
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('group', { name: 'Loading projects' }),
+    ).toBeNull(),
+  );
+  return { user, host, onOpened, onNewProject, ...view };
+}
+
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+const isOff = (name: string) =>
+  button(name).hasAttribute('disabled') ||
+  button(name).getAttribute('aria-disabled') === 'true';
+const search = () =>
+  screen.getByRole<HTMLInputElement>('textbox', { name: 'Search projects' });
+const openNames = () =>
+  screen
+    .getAllByRole('button', { name: /^Open (?!folder|backup)/ })
+    .map((item) => item.getAttribute('aria-label'));
+
+const two: FixtureOptions = {
+  recent: [
+    folderEntry('Networks', { lastOpened: ago(hour) }),
+    folderEntry('Security', { lastOpened: ago(2 * hour) }),
+  ],
+};
+
+describe('the first look', () => {
+  it('starts at the title and offers the actions and the tutorial on a first visit', async () => {
+    await renderScreen({});
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { level: 1, name: 'Recent projects' }),
+    );
+    expect(screen.getByText('Create your first project')).toBeTruthy();
+    for (const name of ['New project', 'Open folder', 'Clone', 'Open backup']) {
+      expect(isOff(name)).toBe(false);
+    }
+    expect(openNames()).toEqual(['Open RapidCMI5 tutorial']);
+    expect(screen.queryByText(/^Opened/)).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it('keeps the actions usable while the lists load', () => {
+    render(
+      <ProductThemeProvider preference="light">
+        <RecentProjects
+          host={createFixtureHost({ listProblems: { recent: 'hangs' } })}
+          environment={browser}
+          onNewProject={jest.fn()}
+          onClone={jest.fn()}
+          onOpenBackup={jest.fn()}
+          onOpened={jest.fn()}
+          desktopAppUrl="https://example.com/app"
+        />
+      </ProductThemeProvider>,
+    );
+    expect(
+      screen.getByRole('group', { name: 'Loading projects' }),
+    ).toBeTruthy();
+    expect(isOff('New project')).toBe(false);
+  });
+
+  it('says that a list failed instead of showing a first visit', async () => {
+    const { user, host } = await renderScreen({
+      listProblems: { recent: 'fails', browser: 'fails' },
+    });
+    expect(screen.getByText(/Couldn't read your recent projects/)).toBeTruthy();
+    expect(screen.queryByText('Create your first project')).toBeNull();
+
+    host.recent = async () => [folderEntry('Networks')];
+    host.browserProjects = async () => [];
+    await user.click(button('Try again'));
+    expect(document.activeElement?.textContent).toBe('Recent projects');
+    await waitFor(() => expect(button('Open Networks')).toBeTruthy());
+    expect(screen.queryByText(/Couldn't read/)).toBeNull();
+  });
+});
+
+describe('the keyboard', () => {
+  it('searches with "/", opens the first match with Enter and clears with Escape', async () => {
+    const { user, host, onOpened } = await renderScreen(two);
+    await user.keyboard('/');
+    expect(document.activeElement).toBe(search());
+    expect(search().value).toBe('');
+
+    await user.keyboard('sec');
+    expect(openNames()).toEqual(['Open Security']);
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe('1 project shown'),
+    );
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(onOpened).toHaveBeenCalledTimes(1));
+    expect(host.calls).toEqual(['open Security']);
+
+    await user.keyboard('{Escape}');
+    expect(search().value).toBe('');
+    expect(openNames()).toHaveLength(3);
+  });
+
+  it('types "/" in the field and leaves it alone with a modifier or an open menu', async () => {
+    const { user } = await renderScreen(two);
+    const field = search();
+    await user.keyboard('{Control>}/{/Control}');
+    expect(document.activeElement).not.toBe(field);
+
+    await user.click(button('Project options for Networks'));
+    await user.keyboard('/');
+    expect(document.activeElement).not.toBe(field);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+
+    await user.type(search(), 'a/b');
+    expect(search().value).toBe('a/b');
+  });
+
+  it('says when nothing matches and brings the list back', async () => {
+    const { user } = await renderScreen(two);
+    await user.type(search(), 'nothing');
+    expect(
+      screen.getByText('No matching projects', { selector: 'h2' }),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe(
+        'No matching projects',
+      ),
+    );
+    await user.click(screen.getByText('Clear search'));
+    expect(document.activeElement).toBe(search());
+    expect(openNames()).toHaveLength(3);
+  });
+
+  it('walks the row menu with the arrows and gives focus back on Escape', async () => {
+    const { user } = await renderScreen(two);
+    const options = button('Project options for Networks');
+    options.focus();
+    await user.keyboard('{Enter}');
+    const items = screen.getAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Locate folder…',
+      'Remove from list',
+    ]);
+    expect(document.activeElement).toBe(items[0]);
+    await user.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(items[1]);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(document.activeElement).toBe(options);
+  });
+
+  it('changes the order from the menu', async () => {
+    const { user } = await renderScreen({
+      recent: [
+        folderEntry('Security', { lastOpened: ago(hour) }),
+        folderEntry('Networks', { lastOpened: ago(2 * hour) }),
+      ],
+    });
+    expect(openNames().slice(0, 2)).toEqual(['Open Security', 'Open Networks']);
+    await user.click(screen.getByRole('combobox', { name: /Order/ }));
+    await user.click(screen.getByRole('option', { name: 'Name A–Z' }));
+    expect(openNames().slice(0, 2)).toEqual(['Open Networks', 'Open Security']);
+  });
+});
+
+describe('opening', () => {
+  it('opens once on a double click', async () => {
+    const { user, host, onOpened } = await renderScreen(two);
+    await user.dblClick(button('Open Networks'));
+    await waitFor(() => expect(onOpened).toHaveBeenCalledTimes(1));
+    expect(host.calls).toEqual(['open Networks']);
+  });
+
+  it('keeps the row that failed and moves focus to its reason', async () => {
+    const { user, host } = await renderScreen({
+      ...two,
+      onOpen: {
+        Networks: {
+          kind: 'failed',
+          error: { reason: 'unavailable', detail: 'the disk is busy' },
+        },
+      },
+    });
+    await user.click(button('Open Networks'));
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe(
+        'This folder is unavailable: the disk is busy',
+      ),
+    );
+    await user.click(button('Try again to open Networks'));
+    await waitFor(() =>
+      expect(host.calls).toEqual(['open Networks', 'open Networks']),
+    );
+  });
+
+  it.each(['Try again to open Networks', 'Locate folder… for Networks'])(
+    'keeps focus on the row after "%s"',
+    async (name) => {
+      const access = name.startsWith('Try') ? 'denied' : 'not-found';
+      const { user, host } = await renderScreen({
+        recent: [folderEntry('Networks', { access })],
+        onOpen: { Networks: { kind: 'cancelled' } },
+      });
+      await user.click(button(name));
+      expect(document.activeElement?.tagName).toBe('LI');
+      await waitFor(() => expect(isOff(name)).toBe(false));
+      expect(host.calls).toHaveLength(1);
+      expect(document.activeElement?.textContent).toContain('Networks');
+    },
+  );
+
+  it('shows a failed folder pick under its button', async () => {
+    const { user } = await renderScreen({
+      ...two,
+      onOpen: {
+        'pick-folder': {
+          kind: 'failed',
+          error: { reason: 'denied', folderName: 'Old courses' },
+        },
+      },
+    });
+    await user.click(button('Open folder'));
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toContain(
+        "Couldn't open Old courses: permission was denied",
+      ),
+    );
+    await user.click(button('Try again'));
+    expect(document.activeElement).toBe(button(/^Open(ing…| folder)$/));
+  });
+
+  it('asks about a legacy Git folder and returns focus to the row', async () => {
+    const { user, host, onOpened } = await renderScreen({
+      ...two,
+      onOpen: {
+        Networks: {
+          kind: 'ask',
+          prompt: { kind: 'compatibility', environment: 'browser' },
+        },
+      },
+    });
+    await user.click(button('Open Networks'));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByText('Cancel'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.activeElement).toBe(button('Open Networks'));
+    expect(host.calls).toEqual(['open Networks', 'answer cancel']);
+    expect(onOpened).not.toHaveBeenCalled();
+    await waitFor(() => expect(isOff('Open Networks')).toBe(false));
+  });
+
+  it.each<[Prompt, RegExp, string, string]>([
+    [
+      { kind: 'permission', folderName: 'Networks' },
+      /read and save files in Networks/,
+      'Allow access',
+      'answer allow',
+    ],
+    [
+      {
+        kind: 'open-elsewhere',
+        holder: { host: 'classroom-pc', lastSeen: '2026-01-02T10:00:00Z' },
+      },
+      /on classroom-pc, last seen .*2026/,
+      'Open anyway',
+      'answer open-anyway',
+    ],
+    [
+      {
+        kind: 'confirm-project',
+        found: 'the project Basics',
+        courses: ['Cables'],
+      },
+      /holds the project Basics/,
+      'Use this folder',
+      'answer confirm',
+    ],
+  ])('asks %j', async (prompt, text, confirm, call) => {
+    const { user, host, onOpened } = await renderScreen({
+      ...two,
+      onOpen: { Networks: { kind: 'ask', prompt } },
+    });
+    await user.click(button('Open Networks'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(text)).toBeTruthy();
+    if (prompt.kind === 'confirm-project') {
+      expect(within(dialog).getByText('Cables')).toBeTruthy();
+    }
+    await user.click(within(dialog).getByText(confirm));
+    await waitFor(() => expect(onOpened).toHaveBeenCalledTimes(1));
+    expect(host.calls).toContain(call);
+  });
+
+  it('makes every other action wait while the tutorial is created', async () => {
+    const { user } = await renderScreen({
+      ...two,
+      onOpen: { tutorial: { kind: 'hang' } },
+    });
+    await user.click(button('Open RapidCMI5 tutorial'));
+    expect(screen.getByText('Creating the tutorial…')).toBeTruthy();
+    for (const name of [
+      'New project',
+      'Open folder',
+      'Clone',
+      'Open backup',
+      'Open Networks',
+      'Project options for Networks',
+    ]) {
+      expect(isOff(name)).toBe(true);
+    }
+  });
+});
+
+describe('removing', () => {
+  it('moves focus to the next row, and to New project after the last one', async () => {
+    const { user, host } = await renderScreen({
+      ...two,
+      browser: [browserEntry('My tutorial', { tutorial: true })],
+    });
+    const forget = async (name: string) => {
+      await user.click(button(`Project options for ${name}`));
+      await user.click(
+        screen.getByRole('menuitem', { name: 'Remove from list' }),
+      );
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('button', { name: `Open ${name}` }),
+        ).toBeNull(),
+      );
+    };
+    await forget('Networks');
+    expect(document.activeElement).toBe(button('Open Security'));
+    await user.type(search(), 'security');
+    await forget('Security');
+    expect(document.activeElement).toBe(button('New project'));
+    expect(host.calls).toEqual(['forget Networks', 'forget Security']);
+  });
+
+  it('asks for the name before a damaged browser project is removed', async () => {
+    const { user, host } = await renderScreen({
+      browser: [browserEntry('Damaged', { access: 'unreadable' })],
+    });
+    await user.click(button('Project options for Damaged'));
+    await user.click(
+      screen.getByRole('menuitem', { name: 'Remove from this browser…' }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/Git history/)).toBeTruthy();
+    expect(within(dialog).getByText('Delete').closest('button')?.disabled).toBe(
+      true,
+    );
+    await user.type(within(dialog).getByRole('textbox'), 'Damaged');
+    await user.click(within(dialog).getByText('Delete'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(host.calls).toEqual(['remove as Damaged: Damaged']);
+    expect(screen.queryByText('Damaged')).toBeNull();
+  });
+
+  it('keeps the dialog open with the reason when the removal is refused', async () => {
+    const { user } = await renderScreen({
+      browser: [browserEntry('Damaged', { access: 'unreadable' })],
+      onRemove: {
+        Damaged: {
+          reason: 'open-elsewhere',
+          detail: 'close RapidCMI5 in the other tab first',
+        },
+      },
+    });
+    await user.click(button(/^Remove from this browser…/));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox'), 'Damaged');
+    await user.click(within(dialog).getByText('Delete'));
+    expect(
+      await within(dialog).findByText(/close RapidCMI5 in the other tab first/),
+    ).toBeTruthy();
+  });
+});
+
+describe('what a row offers', () => {
+  const menuOf = async (
+    user: ReturnType<typeof userEvent.setup>,
+    name: string,
+  ) => {
+    await user.click(button(`Project options for ${name}`));
+    const labels = screen
+      .getAllByRole('menuitem')
+      .map((item) => item.textContent);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    return labels;
+  };
+
+  it('hides backup and removal until the app passes them in', async () => {
+    await renderScreen({
+      browser: [
+        browserEntry('Onboarding'),
+        browserEntry('Damaged', { access: 'unreadable' }),
+      ],
+      withoutRemoveClosed: true,
+    });
+    expect(
+      screen.queryByRole('button', { name: /Project options/ }),
+    ).toBeNull();
+    expect(screen.queryByText(/Remove from this browser/)).toBeNull();
+    expect(screen.queryByText(/Download backup/)).toBeNull();
+  });
+
+  it('offers a backup only of a project that can be read', async () => {
+    const onDownloadBackup = jest.fn();
+    const { user } = await renderScreen(
+      {
+        browser: [
+          browserEntry('Onboarding'),
+          browserEntry('Held', { access: 'open-elsewhere' }),
+        ],
+      },
+      { onDownloadBackup },
+    );
+    expect(await menuOf(user, 'Onboarding')).toEqual(['Download backup']);
+    expect(
+      screen.queryByRole('button', { name: 'Project options for Held' }),
+    ).toBeNull();
+  });
+
+  it('removes a desktop project from the list only when it was not found', async () => {
+    const { user } = await renderScreen(
+      {
+        desktop: [desktopEntry('Networks')],
+        recent: [desktopEntry('Moved', { access: 'not-found' })],
+      },
+      { environment: { kind: 'desktop' } },
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Project options for Networks' }),
+    ).toBeNull();
+    expect(await menuOf(user, 'Moved')).toEqual([
+      'Locate folder…',
+      'Remove from list',
+    ]);
+    expect(screen.getByText(/its drive may not be connected/)).toBeTruthy();
+  });
+
+  it('describes projects of the same name by what differs, without credentials', async () => {
+    await renderScreen({
+      recent: [
+        folderEntry('Networks', {
+          remoteUrl: 'https://ann:hidden@git.example.com/a.git',
+        }),
+        folderEntry('networks ', {
+          remoteUrl: 'https://git.example.com/b.git',
+        }),
+      ],
+    });
+    const describedBy = screen
+      .getAllByRole('button', { name: /^Open networks/i })
+      .map((item) =>
+        (item.getAttribute('aria-describedby') ?? '')
+          .split(' ')
+          .map((id) => document.getElementById(id)?.textContent)
+          .join(' '),
+      );
+    expect(describedBy[0]).toContain('https://git.example.com/a.git');
+    expect(describedBy[1]).toContain('https://git.example.com/b.git');
+    expect(document.body.textContent).not.toContain('hidden');
+  });
+});
+
+describe('what the browser cannot do', () => {
+  it('keeps every other action without a folder picker', async () => {
+    await renderScreen(two, {
+      environment: { ...browser, canPickFolder: false },
+    });
+    expect(isOff('Open folder')).toBe(true);
+    expect(screen.getByText('Needs Chrome or Edge on a computer')).toBeTruthy();
+    for (const name of ['New project', 'Clone', 'Open backup']) {
+      expect(isOff(name)).toBe(false);
+    }
+  });
+
+  it('turns browser projects off without browser storage', async () => {
+    await renderScreen(
+      { ...two, browser: [browserEntry('Onboarding')] },
+      { environment: { ...browser, storageAvailable: false } },
+    );
+    expect(screen.getByText('Browser storage is unavailable.')).toBeTruthy();
+    expect(isOff('Open Onboarding')).toBe(true);
+    expect(isOff('Open Networks')).toBe(false);
+  });
+
+  it('leads to the desktop app when nothing can be saved', async () => {
+    await renderScreen(
+      { listProblems: { browser: 'fails' } },
+      {
+        environment: {
+          ...browser,
+          storageAvailable: false,
+          canPickFolder: false,
+        },
+      },
+    );
+    expect(
+      screen
+        .getByRole('link', { name: 'Get the desktop app' })
+        .getAttribute('href'),
+    ).toBe('https://example.com/app');
+    expect(isOff('New project')).toBe(true);
+  });
+
+  it('warns about a full storage and backs up the project the author picks', async () => {
+    const onDownloadBackup = jest.fn();
+    const { user } = await renderScreen(
+      {
+        browser: [browserEntry('Onboarding'), browserEntry('Ideas')],
+        health: { persisted: false, level: 'warn' },
+      },
+      { onDownloadBackup },
+    );
+    const warning = await screen.findByText(/storage is almost full/);
+    expect(warning).toBeTruthy();
+    await user.click(button('Download backup'));
+    await user.click(screen.getByRole('menuitem', { name: 'Ideas' }));
+    expect(onDownloadBackup).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Ideas' }),
+    );
+  });
+});
