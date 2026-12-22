@@ -112,8 +112,11 @@ function ProjectActions({
   canPickFolder,
   isLocked,
   isPicking,
+  pickProblem,
+  pickWritten,
   newProjectRef,
   pickButtonRef,
+  pickMessageRef,
   onNewProject,
   onPickFolder,
   onClone,
@@ -124,8 +127,13 @@ function ProjectActions({
   canPickFolder: boolean;
   isLocked: boolean;
   isPicking: boolean;
+  /** Why the last folder could not be opened. */
+  pickProblem?: string;
+  /** What an open that was stopped had already written. */
+  pickWritten?: string;
   newProjectRef: RefObject<HTMLButtonElement>;
   pickButtonRef: RefObject<HTMLButtonElement>;
+  pickMessageRef: RefObject<HTMLDivElement>;
   onNewProject: () => void;
   onPickFolder: () => void;
   onClone: () => void;
@@ -133,6 +141,7 @@ function ProjectActions({
   onHelp: (topic: HelpTopic) => void;
 }) {
   const isOff = isLocked || !canSave;
+  const problemId = useId();
   const helpButton = (topic: HelpTopic, label: string) => (
     <IconButton aria-label={`About ${label}`} onClick={() => onHelp(topic)}>
       <CircleHelp size={20} aria-hidden="true" />
@@ -166,6 +175,7 @@ function ProjectActions({
             variant="outlined"
             startIcon={<FolderOpen size={20} aria-hidden="true" />}
             aria-disabled={isPicking}
+            aria-describedby={pickProblem ? problemId : undefined}
             disabled={isLocked || !canPickFolder}
             onClick={onPickFolder}
           >
@@ -177,6 +187,52 @@ function ProjectActions({
           <Typography component="div" variant="body2" color="text.secondary">
             Needs Chrome or Edge on a computer
           </Typography>
+        )}
+        {(pickProblem || pickWritten) && (
+          // The message wraps at the width of its button instead of widening it.
+          <Box sx={{ width: 0, minWidth: '100%', pt: 0.5 }}>
+            {pickProblem && (
+              <>
+                <Typography
+                  ref={pickMessageRef}
+                  id={problemId}
+                  component="div"
+                  variant="body2"
+                  color="error"
+                  tabIndex={-1}
+                  sx={{
+                    overflowWrap: 'anywhere',
+                    '&:focus': {
+                      outline: 'var(--rc-focus-width) solid var(--rc-focus)',
+                    },
+                  }}
+                >
+                  {pickProblem}
+                </Typography>
+                <Button
+                  size="small"
+                  disabled={isLocked}
+                  onClick={() => {
+                    // This button leaves at once, so the one above takes the focus.
+                    pickButtonRef.current?.focus();
+                    onPickFolder();
+                  }}
+                >
+                  Try again
+                </Button>
+              </>
+            )}
+            {pickWritten && (
+              <Typography
+                component="div"
+                variant="body2"
+                color="text.secondary"
+                sx={{ overflowWrap: 'anywhere' }}
+              >
+                {pickWritten}
+              </Typography>
+            )}
+          </Box>
         )}
       </Box>
       <Box sx={{ display: 'flex' }}>
@@ -533,8 +589,17 @@ function RecentProjectsScreen({
             canPickFolder={canPickFolder}
             isLocked={isLocked}
             isPicking={projects.openingKey === pickFolderKey}
+            pickProblem={
+              pickError &&
+              actionErrorText(
+                `Couldn't open ${pickError.folderName ?? 'the folder'}`,
+                pickError,
+              )
+            }
+            pickWritten={pickCreated && `Stopped. ${createdText(pickCreated)}`}
             newProjectRef={newProject}
             pickButtonRef={pickButton}
+            pickMessageRef={pickMessage}
             onNewProject={instead(onNewProject)}
             onPickFolder={projects.pickFolder}
             onClone={instead(onClone)}
@@ -542,39 +607,6 @@ function RecentProjectsScreen({
             onHelp={setHelp}
           />
         </Box>
-
-        {pickError && (
-          <Alert
-            severity="error"
-            ref={pickMessage}
-            tabIndex={-1}
-            sx={{
-              '&:focus': {
-                outline: 'var(--rc-focus-width) solid var(--rc-focus)',
-              },
-            }}
-            action={
-              <Button
-                color="inherit"
-                size="small"
-                onClick={() => {
-                  pickButton.current?.focus();
-                  projects.pickFolder();
-                }}
-              >
-                Try again
-              </Button>
-            }
-          >
-            {actionErrorText(
-              `Couldn't open ${pickError.folderName ?? 'the folder'}`,
-              pickError,
-            )}
-          </Alert>
-        )}
-        {pickCreated && (
-          <Alert severity="info">Stopped. {createdText(pickCreated)}</Alert>
-        )}
 
         {!canSave && (
           <Alert

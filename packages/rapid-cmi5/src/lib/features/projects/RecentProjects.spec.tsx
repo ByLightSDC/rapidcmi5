@@ -368,6 +368,31 @@ describe('opening', () => {
     expect(document.activeElement).toBe(button(/^Open(ing…| folder)$/));
   });
 
+  it('ties a failed folder pick to Open folder and puts it before Clone', async () => {
+    const { user, host } = await renderScreen({
+      onOpen: {
+        'pick-folder': { kind: 'failed', error: { reason: 'stalled' } },
+      },
+    });
+    await user.click(button('Open folder'));
+    const message = await screen.findByText(
+      "Couldn't open the folder: it did not answer in time",
+    );
+    const describedBy = button('Open folder').getAttribute('aria-describedby');
+    expect(document.getElementById(describedBy ?? '')).toBe(message);
+    for (const item of [message, button('Try again')]) {
+      expect(
+        button('Clone').compareDocumentPosition(item) &
+          Node.DOCUMENT_POSITION_PRECEDING,
+      ).toBeTruthy();
+    }
+    await user.click(button('Try again'));
+    expect(document.activeElement).toBe(button(/^Open(ing…| folder)$/));
+    await waitFor(() =>
+      expect(host.calls).toEqual(['open pick-folder', 'open pick-folder']),
+    );
+  });
+
   it('shows no credential from a picker, a row or a removal', async () => {
     const detail = 'https://ann:hidden@git.example.com/a.git refused';
     const failed = {
