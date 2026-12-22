@@ -163,6 +163,10 @@ async function chooseWidth(page: Page, block: (typeof blocks)[number]) {
   await dialog.getByRole('button', { name: 'M', exact: true }).click();
   await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(dialog).toBeHidden();
+  // The block shows the new width even when the slide never receives it.
+  await expect(
+    element.locator('[data-block-override="true"]').first(),
+  ).toBeVisible();
 }
 
 async function chooseBackground(page: Page, block: (typeof blocks)[number]) {
@@ -172,6 +176,7 @@ async function chooseBackground(page: Page, block: (typeof blocks)[number]) {
   const swatch = page.getByRole('button', { name: 'Pick #0076BA' });
   await swatch.click();
   await expect(swatch).toBeHidden();
+  await expect(element.locator('[data-bgcolor="true"]').first()).toBeVisible();
 }
 
 async function renameSections(page: Page) {
