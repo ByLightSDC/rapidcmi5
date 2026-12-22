@@ -69,8 +69,9 @@ function readSlide(page: Page) {
 }
 
 // Stops the page clock so the delayed replacement waits until the test moves it on.
+// The margin keeps the pause in the future while the page clock still runs.
 async function pauseClock(page: Page) {
-  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 10);
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5_000);
 }
 
 // Runs the held replacement, waits until the old block is gone and saves the slide.
