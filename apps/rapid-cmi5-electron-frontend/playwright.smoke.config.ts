@@ -7,9 +7,10 @@ import { workspaceRoot } from '@nx/devkit';
 const port = 4310;
 const baseURL = process.env.BASE_URL || `http://localhost:${port}`;
 
-// CI sets SMOKE_SUITE to run the editor suite, the known-bug specs and the
-// storage contract in their own jobs. Leaving it unset runs the editor suite
-// and the known-bug specs, because the storage contract takes far longer.
+// CI sets SMOKE_SUITE to run the known-bug specs in their own job. The
+// storage contract takes far longer and runs only on a machine where it is
+// asked for, with SMOKE_SUITE set to storage, so leaving it unset or setting
+// it to editor leaves the contract out.
 const bugSpecs = '**/bug-*.spec.ts';
 const storageSpec = '**/storage-contract.spec.ts';
 const suites: Record<
