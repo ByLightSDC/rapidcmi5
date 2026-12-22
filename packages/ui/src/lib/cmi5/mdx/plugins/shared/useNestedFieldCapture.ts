@@ -68,7 +68,9 @@ const inlineContent = (paragraphs: unknown): unknown[] | undefined => {
  * Give the editor when the component owns it. Otherwise put the returned ref
  * on the editor's ContentEditable, which finds the editor that renders it.
  * Wrap the nested editor's getUpdatedMdastNode with the returned track, so
- * that the field sees what it writes.
+ * that the field sees what it writes. getUpdatedMdastNode calls refuse with
+ * the reason when the block cannot take the content, which a capture then
+ * gives as its own.
  * @param options.lexicalNode The block that holds the field
  * @param options.parentEditor The editor that holds the block
  * @param options.name Tells the fields of one block apart
@@ -80,7 +82,11 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
   parentEditor: LexicalEditor;
   name: string;
   block: boolean;
-  getUpdatedMdastNode: (node: T, children: Mdast.RootContent[]) => T;
+  getUpdatedMdastNode: (
+    node: T,
+    children: Mdast.RootContent[],
+    refuse: (reason: string) => void,
+  ) => T;
   editor?: LexicalEditor;
 }): {
   ref: RefCallback<HTMLElement>;
@@ -102,7 +108,11 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
     );
 
   // The last node and content the field wrote, compared with the block later.
-  const written = useRef<{ node: T; content: Mdast.RootContent[] }>();
+  const written = useRef<{
+    node: T;
+    content: Mdast.RootContent[];
+    refused?: string;
+  }>();
   const connection = useRef<FieldConnection>();
   const latestUpdate = useRef(options.getUpdatedMdastNode);
   useLayoutEffect(() => {
@@ -110,8 +120,11 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
   });
 
   const track = useCallback((node: T, children: Mdast.RootContent[]) => {
-    const updated = latestUpdate.current(node, children);
-    written.current = { node: updated, content: children };
+    let refused: string | undefined;
+    const updated = latestUpdate.current(node, children, (reason) => {
+      refused = reason;
+    });
+    written.current = { node: updated, content: children, refused };
     // The nested editor writes the node right after this returns.
     queueMicrotask(() => connection.current?.clean());
     return updated;
@@ -128,6 +141,7 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
         const expected = block ? values : inlineContent(values);
         if (expected === undefined) return severalParagraphsReason;
         const last = written.current;
+        if (last?.refused) return last.refused;
         if (
           !last ||
           JSON.stringify(last.content) !== JSON.stringify(expected) ||

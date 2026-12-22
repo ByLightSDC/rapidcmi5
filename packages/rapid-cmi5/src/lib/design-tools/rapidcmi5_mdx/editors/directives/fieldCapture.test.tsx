@@ -524,3 +524,40 @@ describe('the other blocks that use the upstream nested editor', () => {
     expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
   });
 });
+
+/** Adds a footnote reference to a nested editor, which no title can hold. */
+async function insertFootnoteReference(label: string) {
+  const nested = nestedEditor(label);
+  await editor.act(async () => {
+    nested.update(
+      () => {
+        const last = editor.$getRoot().getLastChild();
+        if (!editor.$isElementNode(last)) throw new Error('Missing paragraph');
+        last.append(
+          new editor.FootnoteReferenceNode(
+            { type: 'footnoteReference', identifier: '1', label: '1' },
+            '1',
+          ),
+        );
+      },
+      { discrete: true },
+    );
+  });
+}
+
+it('rejects a tip title that its block cannot save and keeps the draft', async () => {
+  await open(tip);
+  await insertFootnoteReference('Admonition Title');
+
+  // The title's serializer has no Markdown form for a footnote reference.
+  await expect(capture()).rejects.toThrow(
+    /^Could not save changes\. .*footnoteReference/,
+  );
+  expect(ref.current?.getMarkdown()).toContain('title="Note"');
+  expect(editor.getFieldDrafts(slideEditor())).toEqual([
+    expect.objectContaining({
+      key: expect.stringMatching(/:title$/),
+      error: expect.stringMatching(/^Could not save changes\./),
+    }),
+  ]);
+});

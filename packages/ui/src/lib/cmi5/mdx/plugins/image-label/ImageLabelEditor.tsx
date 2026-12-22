@@ -119,8 +119,8 @@ export const ImageLabelEditor: React.FC<
     parentEditor,
     name: 'title',
     block: false,
-    getUpdatedMdastNode: (node, paragraphChildren) => {
-      const titleStr = titleField.serialize(paragraphChildren);
+    getUpdatedMdastNode: (node, paragraphChildren, refuse) => {
+      const titleStr = titleField.serialize(paragraphChildren, refuse);
       if (titleStr === undefined || titleStr === (title ?? '')) {
         return node;
       }

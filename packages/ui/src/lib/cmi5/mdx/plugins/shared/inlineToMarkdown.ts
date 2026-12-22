@@ -40,7 +40,14 @@ export function useInlineMarkdown(
     readError = 'Could not read the formatting. Showing the original text.';
   }
 
-  function serialize(draft: RootContent[]) {
+  /**
+   * Returns the Markdown of the draft, or nothing when it has none, and then
+   * passes the reason that the field shows to onError.
+   */
+  function serialize(
+    draft: RootContent[],
+    onError?: (reason: string) => void,
+  ) {
     try {
       // Both nested editors export the first paragraph's children in inline mode.
       const next = inlineToMarkdown(draft as Paragraph['children']);
@@ -52,11 +59,12 @@ export function useInlineMarkdown(
       setSaveError(undefined);
       return value;
     } catch (cause) {
-      setSaveError(
+      const reason =
         cause instanceof Error
           ? `Could not save changes. ${cause.message}`
-          : 'Could not save changes.',
-      );
+          : 'Could not save changes.';
+      setSaveError(reason);
+      onError?.(reason);
       return undefined;
     }
   }
