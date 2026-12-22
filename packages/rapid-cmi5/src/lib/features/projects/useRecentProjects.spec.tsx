@@ -119,6 +119,26 @@ describe('the lists', () => {
     expect(result.current.failedSources).toEqual(['browser']);
   });
 
+  it('withholds the desktop projects until the RapidCMI5 folder can be read', async () => {
+    const host = createFixtureHost({
+      recent: [desktopEntry('Moved', { access: 'not-found' })],
+      listProblems: { desktop: 'fails' },
+    });
+    const { result } = await renderProjects(host, 'desktop');
+    expect(result.current.failedSources).toEqual(['desktop']);
+    expect(names(result.current.rows)).toEqual([]);
+
+    host.desktopProjects = async () => [desktopEntry('Networks')];
+    act(() => result.current.reload());
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(result.current.failedSources).toEqual([]);
+    expect(names(result.current.rows)).toEqual([
+      'Networks',
+      'Moved',
+      tutorialName,
+    ]);
+  });
+
   it('reads the lists again on request', async () => {
     const options: FixtureOptions = { listProblems: { recent: 'fails' } };
     const host = createFixtureHost(options);

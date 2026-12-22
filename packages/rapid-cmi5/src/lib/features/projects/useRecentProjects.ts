@@ -207,15 +207,15 @@ export function useRecentProjects({
     if (shortcuts.status === 'rejected') failed.push('recent');
     if (stored.status === 'rejected') failed.push(second);
     const recent = shortcuts.status === 'fulfilled' ? shortcuts.value : [];
-    const projects = stored.status === 'fulfilled' ? stored.value : [];
-    setLists({
-      status: 'ready',
-      failed,
-      entries:
-        second === 'desktop'
-          ? mergeDesktop(projects, recent)
-          : [...recent, ...projects],
-    });
+    let entries: RecentEntry[] = [];
+    if (second === 'browser') {
+      entries =
+        stored.status === 'fulfilled' ? recent.concat(stored.value) : recent;
+    } else if (stored.status === 'fulfilled') {
+      // While the RapidCMI5 folder cannot be read, no project in it is called missing.
+      entries = mergeDesktop(stored.value, recent);
+    }
+    setLists({ status: 'ready', failed, entries });
   }, [environment, host]);
 
   const reload = useCallback(() => {

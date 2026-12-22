@@ -121,6 +121,8 @@ export const ListFailed: Story = {
 export const ListFailedDesktop: Story = {
   args: {
     environment: { kind: 'desktop' },
+    // The shortcut stays out of the list, because its folder was not looked for.
+    recent: [desktopEntry('Moved away', { access: 'not-found' })],
     listProblems: { desktop: 'fails' },
   },
 };
