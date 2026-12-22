@@ -1,9 +1,12 @@
-import { execFileSync } from 'child_process';
-import { builtinModules } from 'module';
-import { useContext } from 'react';
-import { act, render, waitFor } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import { createFsFromVolume, Volume } from 'memfs';
+import {
+  addBrowserGaps,
+  loadEditor,
+  realTimeout,
+} from './editorBundle.spec.helper';
+import type * as React from 'react';
+import type * as ReactDom from 'react-dom/client';
 import type * as LandingModule from '../design-tools/rapidcmi5_mdx/Landing';
 import type * as ModalsModule from '../design-tools/rapidcmi5_mdx/modals/RC5Modals';
 import type * as RC5ContextModule from '../design-tools/rapidcmi5_mdx/contexts/RC5Context';
@@ -22,6 +25,10 @@ import type * as ToolpadModule from '@toolpad/core';
 
 /** The parts of the editor that the cases use, taken from one bundle. */
 type Editor = {
+  act: typeof React.act;
+  createElement: typeof React.createElement;
+  useContext: typeof React.useContext;
+  createRoot: typeof ReactDom.createRoot;
   Landing: typeof LandingModule.default;
   RC5Modals: typeof ModalsModule.default;
   RC5Context: typeof RC5ContextModule.RC5Context;
@@ -43,35 +50,9 @@ type Editor = {
   NotificationsProvider: typeof ToolpadModule.NotificationsProvider;
 };
 
-/** Every part of the editor, so that a bundle can be checked for all of them. */
-const editorParts: Record<keyof Editor, true> = {
-  Landing: true,
-  RC5Modals: true,
-  RC5Context: true,
-  RC5ContextProvider: true,
-  GitContext: true,
-  GitContextProvider: true,
-  useCourseData: true,
-  $getRoot: true,
-  createNewFsInstance: true,
-  GitOperations: true,
-  courseBuilder: true,
-  repoManager: true,
-  ViewModeEnum: true,
-  commonAppReducer: true,
-  commonAppTransReducer: true,
-  lightTheme: true,
-  Provider: true,
-  ThemeProvider: true,
-  NotificationsProvider: true,
-};
-
-const isEditor = (parts: Partial<Editor>): parts is Editor =>
-  Object.keys(editorParts).every(
-    (name) => Reflect.get(parts, name) !== undefined,
-  );
-
 const entry = `
+export { act, createElement, useContext } from 'react';
+export { createRoot } from 'react-dom/client';
 export { default as Landing } from '../design-tools/rapidcmi5_mdx/Landing';
 export { default as RC5Modals } from '../design-tools/rapidcmi5_mdx/modals/RC5Modals';
 export { RC5Context, RC5ContextProvider } from '../design-tools/rapidcmi5_mdx/contexts/RC5Context';
@@ -89,60 +70,8 @@ export { ThemeProvider } from '@mui/material';
 export { NotificationsProvider } from '@toolpad/core';
 `;
 
-/**
- * Loads the editor screen as the author sees it. Jest replaces the rich text
- * editor's packages with stand-ins, so the screen is bundled with esbuild in
- * its own process first, as slideRoundTrip.spec.ts in the ui package does.
- * React stays outside the bundle, so Testing Library drives the same React.
- */
-function loadEditor(): Editor {
-  const options = {
-    stdin: { contents: entry, resolveDir: __dirname, loader: 'ts' },
-    bundle: true,
-    format: 'cjs',
-    platform: 'browser',
-    define: { 'process.env.NODE_ENV': '"test"' },
-    external: [
-      'react',
-      'react/*',
-      'react-dom',
-      'react-dom/*',
-      ...builtinModules,
-      ...builtinModules.map((name) => `node:${name}`),
-    ],
-    loader: { '.css': 'empty', '.svg': 'dataurl', '.png': 'dataurl' },
-    logLevel: 'error',
-    outfile: 'editor.js',
-    write: false,
-  };
-  const script = `
-    require('esbuild').build(${JSON.stringify(options)}).then((result) => {
-      const file = result.outputFiles.find(({ path }) => path.endsWith('.js'));
-      process.stdout.write(file.text);
-    });
-  `;
-  const code = execFileSync(process.execPath, ['-e', script], {
-    cwd: __dirname,
-    encoding: 'utf8',
-    maxBuffer: 2 ** 30,
-  });
-  const bundle: { exports: Partial<Editor> } = { exports: {} };
-  new Function('module', 'exports', 'require', code)(
-    bundle,
-    bundle.exports,
-    require,
-  );
-  if (!isEditor(bundle.exports)) {
-    throw Error('The editor bundle lacks a part that the cases use.');
-  }
-  return bundle.exports;
-}
-
-// jsdom lacks these browser features, which the editor uses to lay out a slide.
-const browserGaps = {
-  queryCommandSupported: () => false,
-  execCommand: () => false,
-};
+// jsdom lacks these browser features as well, which the editor uses to lay
+// out a slide.
 const emptyRect = {
   x: 0,
   y: 0,
@@ -153,36 +82,33 @@ const emptyRect = {
   width: 0,
   height: 0,
 };
-const fillBrowserGaps = () => {
-  Object.assign(document, browserGaps);
-  Object.assign(window, {
-    matchMedia: () => ({
+const layoutGaps: [object, string, unknown][] = [
+  [document, 'execCommand', () => false],
+  [
+    window,
+    'matchMedia',
+    () => ({
       matches: false,
       addListener: () => undefined,
       removeListener: () => undefined,
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
     }),
-    ResizeObserver: class {
-      observe = () => undefined;
-      unobserve = () => undefined;
-      disconnect = () => undefined;
-    },
-  });
-  Object.assign(Range.prototype, {
-    getBoundingClientRect: () => ({ ...emptyRect, toJSON: () => emptyRect }),
-    getClientRects: () => [],
-  });
-  Object.assign(Element.prototype, { scrollTo: () => undefined });
+  ],
+  [
+    Range.prototype,
+    'getBoundingClientRect',
+    () => ({ ...emptyRect, toJSON: () => emptyRect }),
+  ],
+  [Range.prototype, 'getClientRects', () => []],
+];
+const fillLayoutGaps = () => {
+  for (const [target, name, value] of layoutGaps) {
+    Object.defineProperty(target, name, { configurable: true, value });
+  }
 };
-const removeBrowserGaps = () => {
-  for (const name of Object.keys(browserGaps))
-    Reflect.deleteProperty(document, name);
-  Reflect.deleteProperty(window, 'matchMedia');
-  Reflect.deleteProperty(window, 'ResizeObserver');
-  Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect');
-  Reflect.deleteProperty(Range.prototype, 'getClientRects');
-  Reflect.deleteProperty(Element.prototype, 'scrollTo');
+const removeLayoutGaps = () => {
+  for (const [target, name] of layoutGaps) Reflect.deleteProperty(target, name);
 };
 
 // Product warnings that every case prints and that these cases do not judge.
@@ -199,6 +125,23 @@ let lessons: React.ContextType<typeof RC5ContextModule.RC5Context>;
 let git: React.ContextType<typeof GitContextModule.GitContext>;
 let course: ReturnType<typeof CourseDataModule.useCourseData>;
 let unexpectedErrors: string[];
+let removeBrowserGaps: () => void;
+let container: HTMLElement | undefined;
+let reactRoot: ReturnType<Editor['createRoot']> | undefined;
+
+/** Waits in real time, at most ten seconds, until the check passes. */
+async function waitUntil<Result>(check: () => Result): Promise<Result> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return check();
+    } catch (error) {
+      if (attempt >= 1000) throw error;
+    }
+    await editor.act(
+      () => new Promise<void>((resolve) => realTimeout(resolve, 10)),
+    );
+  }
+}
 
 const createStore = () =>
   configureStore({
@@ -222,8 +165,8 @@ const createStore = () =>
   });
 
 const Probe = () => {
-  lessons = useContext(editor.RC5Context);
-  git = useContext(editor.GitContext);
+  lessons = editor.useContext(editor.RC5Context);
+  git = editor.useContext(editor.GitContext);
   // The lesson tree reorders slides through this hook when the author drops one.
   course = editor.useCourseData();
   return null;
@@ -276,34 +219,45 @@ const openCourse = async (lessonList: Lesson[]) => {
   store.dispatch(
     editor.repoManager.selectCourse({ basePath: 'course', courseData: null }),
   );
-  render(
-    <editor.Provider store={store}>
-      <editor.ThemeProvider theme={editor.lightTheme}>
-        <editor.NotificationsProvider>
-          <editor.GitContextProvider>
-            <editor.RC5ContextProvider>
-              <Probe />
-              <editor.RC5Modals />
-              <editor.Landing />
-            </editor.RC5ContextProvider>
-          </editor.GitContextProvider>
-        </editor.NotificationsProvider>
-      </editor.ThemeProvider>
-    </editor.Provider>,
+  const h = editor.createElement;
+  const page = h(
+    editor.ThemeProvider,
+    { theme: editor.lightTheme },
+    h(
+      editor.NotificationsProvider,
+      null,
+      h(
+        editor.GitContextProvider,
+        null,
+        h(
+          editor.RC5ContextProvider,
+          null,
+          h(Probe),
+          h(editor.RC5Modals),
+          h(editor.Landing),
+        ),
+      ),
+    ),
   );
+  container = document.body.appendChild(document.createElement('div'));
+  const root = editor.createRoot(container);
+  reactRoot = root;
+  await editor.act(async () => {
+    root.render(h(editor.Provider, { store, children: page }));
+  });
   // Landing starts at the project list, which opens the course from storage,
   // and the author then opens the designer.
-  await waitFor(() =>
+  await waitUntil(() =>
     expect(store.getState().courseBuilder.courseSource?.basePath).toBe(
       'course',
     ),
   );
-  act(() => {
+  editor.act(() => {
     store.dispatch(
       editor.courseBuilder.changeViewMode(editor.ViewModeEnum.Designer),
     );
   });
-  await waitFor(() =>
+  await waitUntil(() =>
     expect(lessons.getMarkdownData()).toBe(firstText(lessonList)),
   );
 };
@@ -311,11 +265,18 @@ const firstText = (lessonList: Lesson[]) =>
   lessonList[0].slides[0].text.replace(/\n$/, '');
 
 beforeAll(() => {
-  fillBrowserGaps();
-  editor = loadEditor();
+  removeBrowserGaps = addBrowserGaps();
+  fillLayoutGaps();
+  // The page renders through the act of the bundle, as a test of React does.
+  Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
+  editor = loadEditor<Editor>(entry);
 }, 60000);
 
-afterAll(removeBrowserGaps);
+afterAll(() => {
+  Reflect.deleteProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT');
+  removeLayoutGaps();
+  removeBrowserGaps();
+});
 
 beforeEach(() => {
   unexpectedErrors = [];
@@ -329,6 +290,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  editor.act(() => reactRoot?.unmount());
+  reactRoot = undefined;
+  container?.remove();
   jest.restoreAllMocks();
   expect(unexpectedErrors).toEqual([]);
 });
@@ -343,19 +307,19 @@ const clearOpenSlide = async () => {
   >('[contenteditable="true"]');
   const slideEditor = root?.__lexicalEditor;
   expect(slideEditor).toBeDefined();
-  await act(async () => {
+  await editor.act(async () => {
     slideEditor?.update(() => editor.$getRoot().clear(), { discrete: true });
   });
   expect(lessons.getMarkdownData()).toBe('');
 };
 
 const moveSlide = (from: number, to: number) =>
-  act(async () => {
+  editor.act(async () => {
     course.handleReorderSlide(0, 0, from, to);
   });
 
 const saveCourse = async () => {
-  await act(async () => {
+  await editor.act(async () => {
     expect(lessons.saveSlide()).toBe(true);
     await lessons.saveCourseFile();
   });
@@ -396,7 +360,7 @@ describe.each([
 
     describe('after the course is opened again', () => {
       beforeEach(async () => {
-        await act(() => git.handleLoadCourse('course'));
+        await editor.act(() => git.handleLoadCourse('course'));
       });
 
       it('shows the emptied slide empty in its new place', () => {
