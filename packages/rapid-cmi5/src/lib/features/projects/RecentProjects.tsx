@@ -272,7 +272,7 @@ function RecentProjectsScreen({
   });
   const { rows, failure, status } = projects;
   const { ref: announceRef, announce } = useLiveAnnouncer();
-  const [query, setQuery] = useState('');
+  const [typed, setTyped] = useState('');
   const [order, setOrder] = useState<ProjectOrder>('recent');
   const [help, setHelp] = useState<HelpTopic>();
   const [rowToDelete, setRowToDelete] = useState<ProjectRow>();
@@ -292,6 +292,9 @@ function RecentProjectsScreen({
   const canSave = canPickFolder || storageAvailable;
   const isLocked = projects.creatingTutorial;
 
+  const hasProjects = rows.some(({ ref }) => ref);
+  // Without a project there is no search field, so nothing is filtered either.
+  const query = hasProjects ? typed : '';
   const groups = useMemo(
     () => arrangeProjects(rows, query, order),
     [order, query, rows],
@@ -310,7 +313,6 @@ function RecentProjectsScreen({
     // The banner already says that the browser storage cannot be used.
     (source) => source !== 'browser' || storageAvailable,
   );
-  const hasProjects = rows.some(({ ref }) => ref);
   const isEmpty = !isLoading && !hasProjects && failedSources.length === 0;
 
   useEffect(() => title.current?.focus(), []);
@@ -366,7 +368,7 @@ function RecentProjectsScreen({
   }, [failure]);
 
   const changeQuery = (next: string) => {
-    setQuery(next);
+    setTyped(next);
     announce(countText(arrangeProjects(rows, next, order)));
   };
 
@@ -414,15 +416,15 @@ function RecentProjectsScreen({
   };
 
   // A removal can end long after it began, so its end reads what is shown then.
-  const latest = useRef({ shown, rowToDelete });
+  const latest = useRef({ shown, rowToDelete, query });
   useEffect(() => {
-    latest.current = { shown, rowToDelete };
+    latest.current = { shown, rowToDelete, query };
   });
 
-  const afterRemoval = (row: ProjectRow, kind: string) => {
+  const afterRemoval = (row: ProjectRow, searched: string, kind: string) => {
     if (kind === 'failed') announce(`Couldn't remove ${row.entry.name}`);
     if (kind !== 'done') return;
-    const { shown: listed, rowToDelete: asked } = latest.current;
+    const { shown: listed, rowToDelete: asked, query: now } = latest.current;
     const stayed =
       asked?.key === row.key ||
       items.current.get(row.key)?.contains(document.activeElement);
@@ -431,6 +433,10 @@ function RecentProjectsScreen({
       shownRow?.key === row.key ? undefined : shownRow,
     );
     announce(`${row.entry.name} removed`);
+    // The search did its work when its only match is gone. A newer one stays.
+    if (searched === now && listed.every(({ key }) => key === row.key)) {
+      setTyped('');
+    }
     if (!stayed) return;
     const target =
       next &&
@@ -756,7 +762,7 @@ function RecentProjectsScreen({
                         onForget={() => {
                           focusRow(row);
                           projects.forget(row, (kind) =>
-                            afterRemoval(row, kind),
+                            afterRemoval(row, query, kind),
                           );
                         }}
                         onRemoveClosed={
@@ -824,7 +830,7 @@ function RecentProjectsScreen({
           }
           onConfirm={() => {
             projects.removeClosed(rowToDelete, rowToDelete.entry.name, (kind) =>
-              afterRemoval(rowToDelete, kind),
+              afterRemoval(rowToDelete, query, kind),
             );
           }}
         />

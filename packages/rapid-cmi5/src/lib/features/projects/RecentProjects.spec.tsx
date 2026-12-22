@@ -533,6 +533,27 @@ describe('removing', () => {
     ]);
   });
 
+  it.each([
+    ['the only project', [], ['Open RapidCMI5 tutorial']],
+    [
+      'the only match',
+      [folderEntry('Security')],
+      ['Open Security', 'Open RapidCMI5 tutorial'],
+    ],
+  ])(
+    'clears the search when %s is removed',
+    async (_what, others, expected) => {
+      const { user } = await renderScreen({
+        recent: [folderEntry('Moved', { access: 'not-found' }), ...others],
+      });
+      await user.type(search(), 'moved');
+      await user.click(button('Remove from list: Moved'));
+      await waitFor(() => expect(openNames()).toEqual(expected));
+      expect(document.activeElement).toBe(button('New project'));
+      expect(screen.queryByDisplayValue('moved')).toBeNull();
+    },
+  );
+
   it('leaves focus where the author went while a removal ran', async () => {
     const { user, host } = await renderScreen(two);
     const { forget } = host;
