@@ -257,6 +257,42 @@ describe('opening', () => {
     },
   );
 
+  it.each([
+    [{ reason: 'denied' } as const, 'permission was denied'],
+    [
+      { reason: 'other', detail: 'choose a folder inside RapidCMI5' } as const,
+      'choose a folder inside RapidCMI5',
+    ],
+  ])(
+    'keeps the repair of a missing project after a failed Locate, %j',
+    async (error, reason) => {
+      const { user, host } = await renderScreen(
+        {
+          recent: [desktopEntry('Moved', { access: 'not-found' })],
+          onOpen: { Moved: { kind: 'failed', error } },
+        },
+        { environment: { kind: 'desktop' } },
+      );
+      await user.click(button('Locate folder… for Moved'));
+      await waitFor(() =>
+        expect(document.activeElement?.textContent).toBe(
+          `Couldn't locate Moved: ${reason}`,
+        ),
+      );
+      expect(screen.getByText(/^Not found/)).toBeTruthy();
+      expect(button('Locate folder… for Moved')).toBeTruthy();
+      expect(button('Remove from list: Moved')).toBeTruthy();
+
+      await user.click(button('Try again to locate Moved'));
+      await waitFor(() =>
+        expect(host.calls).toEqual([
+          'locate desktop:Moved',
+          'locate desktop:Moved',
+        ]),
+      );
+    },
+  );
+
   it('shows a failed folder pick under its button', async () => {
     const { user } = await renderScreen({
       ...two,

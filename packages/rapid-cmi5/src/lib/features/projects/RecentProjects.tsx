@@ -361,7 +361,7 @@ function RecentProjectsScreen({
     else {
       items.current
         .get(failure.key)
-        ?.querySelector<HTMLElement>('[data-row-message]')
+        ?.querySelector<HTMLElement>(`[data-row-message="${failure.action}"]`)
         ?.focus();
     }
   }, [failure]);
@@ -722,6 +722,7 @@ function RecentProjectsScreen({
                         isDisabled={isRowDisabled(row)}
                         isRemoving={projects.removing.has(row.key)}
                         error={projects.errors[row.key]}
+                        locateError={projects.locateErrors[row.key]}
                         removeError={projects.removeErrors[row.key]}
                         created={projects.written[row.key]}
                         onOpen={() => openRow(row)}

@@ -408,6 +408,40 @@ describe('opening', () => {
     expect(result.current.failure).toBeUndefined();
   });
 
+  it('keeps what the row knew when a replacement folder cannot be used', async () => {
+    const host = createFixtureHost({
+      desktop: [],
+      recent: [desktopEntry('Moved', { access: 'not-found' })],
+      onOpen: { Moved: { kind: 'failed', error: { reason: 'denied' } } },
+    });
+    const { result, row } = await renderProjects(host, 'desktop');
+    act(() => result.current.locate(row('Moved')));
+    await waitFor(() => expect(result.current.failure?.action).toBe('locate'));
+    expect(row('Moved').entry.access).toBe('not-found');
+    expect(result.current.errors[row('Moved').key]).toBeUndefined();
+    expect(result.current.locateErrors[row('Moved').key]).toEqual({
+      reason: 'denied',
+    });
+
+    act(() => result.current.locate(row('Moved')));
+    expect(result.current.locateErrors[row('Moved').key]).toBeUndefined();
+  });
+
+  it('keeps the reason of a failed open while the folder is located', async () => {
+    const host = createFixtureHost({
+      recent: [folderEntry('Networks')],
+      onOpen: {
+        Networks: { kind: 'failed', error: { reason: 'not-found' } },
+      },
+    });
+    const { result, row } = await renderProjects(host);
+    act(() => result.current.open(row('Networks')));
+    await waitFor(() => expect(row('Networks').entry.access).toBe('not-found'));
+    host.locate = () => new Promise(() => undefined);
+    act(() => result.current.locate(row('Networks')));
+    expect(row('Networks').entry.access).toBe('not-found');
+  });
+
   it('lets nothing replace the tutorial while it is created', async () => {
     const host = createFixtureHost({
       recent: [folderEntry('Networks')],

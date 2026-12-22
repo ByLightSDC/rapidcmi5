@@ -48,6 +48,7 @@ type Lists =
 
 interface Pending extends HostRequest {
   key: string;
+  action: 'open' | 'locate';
 }
 
 /**
@@ -163,6 +164,11 @@ export function useRecentProjects({
   const [errors, setErrors] = useState<Record<string, HostError | undefined>>(
     {},
   );
+  // A folder that could not replace a missing one says nothing about the project,
+  // so its error does not change what the row knows.
+  const [locateErrors, setLocateErrors] = useState<
+    Record<string, HostError | undefined>
+  >({});
   const [removeErrors, setRemoveErrors] = useState<
     Record<string, HostError | undefined>
   >({});
@@ -293,7 +299,8 @@ export function useRecentProjects({
     if (current.current?.requestId !== request.requestId) return;
     current.current = undefined;
     setPending(undefined);
-    setErrors((all) => ({ ...all, [request.key]: error }));
+    const setError = request.action === 'open' ? setErrors : setLocateErrors;
+    setError((all) => ({ ...all, [request.key]: error }));
     setFailure(request);
   }, []);
 
@@ -343,19 +350,22 @@ export function useRecentProjects({
 
   const start = useCallback(
     (
-      key: string,
+      { key, action }: Pick<Pending, 'key' | 'action'>,
       call: (request: HostRequest) => Promise<Outcome<ProjectInfo>>,
     ) => {
       const running = current.current;
       // The same choice runs once, and nothing replaces the tutorial while it is written.
       if (running?.key === key || running?.key === tutorialKey) return;
       if (running) host.cancel(running.requestId);
-      const request = { ...nextRequest(), key };
+      const request = { ...nextRequest(), key, action };
       current.current = request;
       question.current = undefined;
       setPrompt(undefined);
       setPending(request);
-      setErrors((all) => ({ ...all, [key]: undefined }));
+      if (action === 'open') {
+        setErrors((all) => ({ ...all, [key]: undefined }));
+      }
+      setLocateErrors((all) => ({ ...all, [key]: undefined }));
       setRemoveErrors((all) => ({ ...all, [key]: undefined }));
       setWritten((all) => ({ ...all, [key]: undefined }));
       follow(
@@ -369,13 +379,15 @@ export function useRecentProjects({
 
   const open = useCallback(
     ({ key, ref }: ProjectRow) => {
-      start(key, (request) => host.open(ref ?? { kind: 'tutorial' }, request));
+      start({ key, action: 'open' }, (request) =>
+        host.open(ref ?? { kind: 'tutorial' }, request),
+      );
     },
     [host, start],
   );
 
   const pickFolder = useCallback(() => {
-    start(pickFolderKey, (request) =>
+    start({ key: pickFolderKey, action: 'open' }, (request) =>
       host.open({ kind: 'pick-folder' }, request),
     );
   }, [host, start]);
@@ -383,7 +395,9 @@ export function useRecentProjects({
   const locate = useCallback(
     ({ key, ref }: ProjectRow) => {
       if (ref?.kind !== 'shortcut') return;
-      start(key, (request) => host.locate(ref.id, request));
+      start({ key, action: 'locate' }, (request) =>
+        host.locate(ref.id, request),
+      );
     },
     [host, start],
   );
@@ -463,6 +477,7 @@ export function useRecentProjects({
     prompt,
     removing,
     errors,
+    locateErrors,
     removeErrors,
     written,
     /** The newest request that failed, so the screen can move focus to its message once. */

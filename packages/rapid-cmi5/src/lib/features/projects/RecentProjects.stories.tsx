@@ -227,6 +227,27 @@ export const OpenFails: Story = {
   },
 };
 
+export const LocateFails: Story = {
+  args: {
+    environment: { kind: 'desktop' },
+    recent: [
+      desktopEntry('Moved away', {
+        access: 'not-found',
+        lastOpened: ago(30 * day),
+      }),
+    ],
+    onOpen: {
+      'Moved away': {
+        kind: 'failed',
+        error: {
+          reason: 'other',
+          detail: 'choose a project folder inside your RapidCMI5 folder',
+        },
+      },
+    },
+  },
+};
+
 export const OpenFolderFails: Story = {
   args: {
     recent: [networks()],

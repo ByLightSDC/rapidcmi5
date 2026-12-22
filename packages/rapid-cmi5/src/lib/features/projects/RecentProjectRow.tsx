@@ -82,6 +82,39 @@ function LocationChip({
   );
 }
 
+/** Says why an action of the row failed. It takes the focus when that happens. */
+function RowMessage({
+  action,
+  isError,
+  children,
+}: {
+  action: 'open' | 'locate';
+  isError: boolean;
+  children: string;
+}) {
+  return (
+    <Box
+      data-row-message={action}
+      tabIndex={-1}
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 1,
+        color: isError ? 'error.main' : 'warning.main',
+        overflowWrap: 'anywhere',
+        '&:focus': {
+          outline: 'var(--rc-focus-width) solid var(--rc-focus)',
+        },
+      }}
+    >
+      <Box component="span" sx={{ display: 'flex', flexShrink: 0 }}>
+        <TriangleAlert size={16} aria-hidden="true" />
+      </Box>
+      <span>{children}</span>
+    </Box>
+  );
+}
+
 export interface RecentProjectRowProps {
   row: ProjectRow;
   /** Another listed project has the same name, so this row shows what tells them apart. */
@@ -92,6 +125,7 @@ export interface RecentProjectRowProps {
   isDisabled: boolean;
   isRemoving: boolean;
   error?: HostError;
+  locateError?: HostError;
   removeError?: HostError;
   created?: CreatedParts;
   onOpen: () => void;
@@ -112,6 +146,7 @@ export function RecentProjectRow({
   isDisabled,
   isRemoving,
   error,
+  locateError,
   removeError,
   created,
   onOpen,
@@ -147,6 +182,8 @@ export function RecentProjectRow({
     (error && actionErrorText(`Couldn't open ${name}`, error));
   const canRetry = !isMissing && (Boolean(error) || !opens);
   const kept = created ?? entry.created;
+  const locateProblem =
+    locateError && actionErrorText(`Couldn't locate ${name}`, locateError);
   const removeProblem =
     removeError && actionErrorText(`Couldn't remove ${name}`, removeError);
 
@@ -362,7 +399,7 @@ export function RecentProjectRow({
           </Box>
         )}
       </Box>
-      {(problem || removeProblem || kept) && !isOpening && (
+      {(problem || locateProblem || removeProblem || kept) && !isOpening && (
         <Box
           sx={{
             display: 'flex',
@@ -382,25 +419,9 @@ export function RecentProjectRow({
                 columnGap: 1,
               }}
             >
-              <Box
-                data-row-message
-                tabIndex={-1}
-                sx={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 1,
-                  color: error ? 'error.main' : 'warning.main',
-                  overflowWrap: 'anywhere',
-                  '&:focus': {
-                    outline: 'var(--rc-focus-width) solid var(--rc-focus)',
-                  },
-                }}
-              >
-                <Box component="span" sx={{ display: 'flex', flexShrink: 0 }}>
-                  <TriangleAlert size={16} aria-hidden="true" />
-                </Box>
-                <span>{problem}</span>
-              </Box>
+              <RowMessage action="open" isError={Boolean(error)}>
+                {problem}
+              </RowMessage>
               <Box
                 sx={{ display: 'flex', flexWrap: 'wrap', position: 'relative' }}
               >
@@ -444,6 +465,30 @@ export function RecentProjectRow({
                     Remove from this browser…
                   </Button>
                 )}
+              </Box>
+            </Box>
+          )}
+          {locateProblem && (
+            <Box
+              sx={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                columnGap: 1,
+              }}
+            >
+              <RowMessage action="locate" isError>
+                {locateProblem}
+              </RowMessage>
+              <Box sx={{ position: 'relative' }}>
+                <Button
+                  size="small"
+                  aria-label={`Try again to locate ${name}`}
+                  disabled={isBusy}
+                  onClick={onLocate}
+                >
+                  Try again
+                </Button>
               </Box>
             </Box>
           )}
