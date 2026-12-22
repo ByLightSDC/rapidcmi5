@@ -1,4 +1,4 @@
-import { GridPreset } from './types';
+import { GridCellDirectiveNode, GridPreset } from './types';
 
 /**
  * Available grid layout presets.

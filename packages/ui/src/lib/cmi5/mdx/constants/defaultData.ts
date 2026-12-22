@@ -3,6 +3,7 @@ import {
   MoveOnCriteriaEnum,
   QuestionResponse,
   QuestionGrading,
+  ScenarioContent,
   CourseData,
   QuizContent,
   QuizCompletionEnum,
