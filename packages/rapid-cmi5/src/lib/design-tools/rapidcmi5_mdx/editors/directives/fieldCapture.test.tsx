@@ -574,3 +574,19 @@ it('captures two pending fields of one block together', async () => {
   expect(markdown).toContain('Lake shore');
   expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
 });
+
+it('rejects a quote author that its block cannot save and keeps the draft', async () => {
+  await open(quote);
+  await insertFootnoteReference('Author Name');
+
+  // The author's serializer has no Markdown form for a footnote reference.
+  await expect(capture()).rejects.toThrow(
+    /^Could not save changes\. .*footnoteReference/,
+  );
+  expect(ref.current?.getMarkdown()).toContain('author="Alex"');
+  expect(editor.getFieldDrafts(slideEditor())).toEqual([
+    expect.objectContaining({
+      error: expect.stringMatching(/^Could not save changes\./),
+    }),
+  ]);
+});

@@ -72,8 +72,13 @@ export const RC5NestedLexicalEditor = function <
 
   /**
    * A function that should return the updated mdast node based on the original mdast node and the new content (serialized as mdast tree) produced by the editor.
+   * It calls refuse with the reason when the block cannot take the content, so that a capture fails with it.
    */
-  getUpdatedMdastNode: (mdastNode: T, children: Mdast.RootContent[]) => T;
+  getUpdatedMdastNode: (
+    mdastNode: T,
+    children: Mdast.RootContent[],
+    refuse: (reason: string) => void,
+  ) => T;
 
   /**
    * Props passed to the {@link https://github.com/facebook/lexical/blob/main/packages/lexical-react/src/LexicalContentEditable.tsx | ContentEditable} component.
