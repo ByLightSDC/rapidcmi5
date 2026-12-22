@@ -58,8 +58,8 @@ function cutName(name: string, length: number): string {
 
 /**
  * Returns the name itself when it is free, and otherwise the first free one of
- * "name (label)", "name (label 2)" and so on. The name is cut before the
- * suffix, so the suffix always fits in the name and in the folder name.
+ * "folder-label", "folder-label-2" and so on, where folder is the folder name
+ * that the name gives. That part is cut so that the suffix always fits.
  */
 export function freeProjectName(
   name: string,
@@ -67,16 +67,12 @@ export function freeProjectName(
   label: string,
 ): string {
   const cleaned = cutName(cleanProjectName(name), NAME_BASE.maxCount);
+  const folder = projectFolderName(cleaned);
   let candidate = cleaned;
   for (let count = 1; isTaken(candidate, takenNames); count++) {
-    const suffix = count === 1 ? ` (${label})` : ` (${label} ${count})`;
-    const room = NAME_BASE.maxCount - suffix.length;
-    let start = cutName(cleaned, room);
-    // Some characters become several in a folder name, such as "ß" in "ss".
-    while (projectFolderName(start).length > room) {
-      start = cutName(start, start.length - 1);
-    }
-    candidate = start + suffix;
+    const suffix = count === 1 ? `-${label}` : `-${label}-${count}`;
+    const start = folder.slice(0, NAME_BASE.maxCount - suffix.length);
+    candidate = start.replace(/-+$/, '') + suffix;
   }
   return candidate;
 }

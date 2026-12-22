@@ -98,45 +98,43 @@ describe('freeProjectName', () => {
     expect(freeProjectName(' Course ', ['Other'], 'imported')).toBe('Course');
   });
 
-  it('adds the label, then a number', () => {
-    const taken = ['Course'];
-    expect(freeProjectName('course', taken, 'imported')).toBe(
-      'course (imported)',
+  it('adds the label to the folder name, then a number', () => {
+    const taken = ['My Course'];
+    expect(freeProjectName('My course!', taken, 'imported')).toBe(
+      'my-course-imported',
     );
-    taken.push('Course (Imported)');
-    expect(freeProjectName('course', taken, 'imported')).toBe(
-      'course (imported 2)',
+    taken.push('my-course-imported');
+    expect(freeProjectName('My course!', taken, 'imported')).toBe(
+      'my-course-imported-2',
     );
-    taken.push('course-imported-2');
-    expect(freeProjectName('course', taken, 'imported')).toBe(
-      'course (imported 3)',
+    taken.push('My course (imported 2)');
+    expect(freeProjectName('My course!', taken, 'imported')).toBe(
+      'my-course-imported-3',
     );
   });
 
   it('moves on when only the folder is taken', () => {
     expect(freeProjectName('Kurs Ä', ['kurs-a'], 'imported')).toBe(
-      'Kurs Ä (imported)',
+      'kurs-a-imported',
     );
   });
 
-  it('cuts a long name so the suffix fits', () => {
-    const name = 'a'.repeat(100);
-    const free = freeProjectName(name, [name], 'imported');
-    expect(free).toBe(`${'a'.repeat(89)} (imported)`);
-    expect(projectNameProblem(free, [name])).toBeUndefined();
-  });
-
-  it('keeps the suffix in the folder of a name that grows there', () => {
-    const name = 'ß'.repeat(100);
-    const free = freeProjectName(name, [name], 'imported');
-    expect(projectFolderName(free)).toMatch(/imported$/);
+  it.each([
+    ['a'.repeat(100), `${'a'.repeat(91)}-imported`],
+    // This name grows in its folder, where "ß" becomes "ss".
+    ['ß'.repeat(100), `${'s'.repeat(91)}-imported`],
+    // The cut falls on a hyphen here, and two in a row would become one.
+    [`${'a'.repeat(90)}-bbbbbbbbb`, `${'a'.repeat(90)}-imported`],
+    ['日本語', `${projectFolderName('日本語')}-imported`],
+  ])('gives %j a free name that is also its folder', (name, free) => {
+    expect(freeProjectName(name, [name], 'imported')).toBe(free);
+    expect(projectFolderName(free)).toBe(free);
     expect(projectNameProblem(free, [name])).toBeUndefined();
   });
 
   it('never cuts a character in half', () => {
-    const name = `${'a'.repeat(88)}${'😀'.repeat(6)}`;
-    const free = freeProjectName(name, [name], 'imported');
-    expect(free).toBe(`${'a'.repeat(88)} (imported)`);
+    const name = `${'a'.repeat(99)}😀`;
+    expect(freeProjectName(name, [], 'imported')).toBe('a'.repeat(99));
   });
 });
 
