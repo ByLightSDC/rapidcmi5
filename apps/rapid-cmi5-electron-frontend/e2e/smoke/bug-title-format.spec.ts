@@ -104,6 +104,25 @@ async function expectFormatted(page: Page, index: number) {
   ).toHaveText('Fx');
 }
 
+// Checks how the reopened title draws each word, including the effect's black outline.
+async function expectRendered(page: Page, index: number) {
+  await expectFormatted(page, index);
+  const field = titleFields(page).nth(index);
+  await expect(field.locator('span[style*="color"]')).toHaveCSS(
+    'color',
+    'rgb(255, 255, 255)',
+  );
+  await expect(field.locator('[class*="strikethrough"]')).toHaveCSS(
+    'text-decoration-line',
+    'line-through',
+  );
+  const strokes = field.locator('svg.rough-annotation path');
+  await expect(strokes).not.toHaveCount(0);
+  await expect(
+    strokes.and(page.locator(':not([stroke="#000000"])')),
+  ).toHaveCount(0);
+}
+
 test('formatting typed into empty titles is saved and reopened', async ({
   page,
 }) => {
@@ -127,6 +146,6 @@ test('formatting typed into empty titles is saved and reopened', async ({
 
   await openProject(page);
   await expect(editor(page)).toContainText('Outro paragraph');
-  await expectFormatted(page, 0);
-  await expectFormatted(page, 1);
+  await expectRendered(page, 0);
+  await expectRendered(page, 1);
 });
