@@ -426,7 +426,10 @@ const startFakeClock = () =>
 
 type Form = keyof typeof edits;
 
-/** Removes a row of the form, waits, leaves with Next Slide and saves. */
+/**
+ * Removes a row of the form, waits, leaves with Next Slide and saves.
+ * @returns What the saved slide holds for the form.
+ */
 async function leaveByNext(form: Form, delay: number) {
   await openFormsSlide();
   startFakeClock();
@@ -439,6 +442,7 @@ async function leaveByNext(form: Form, delay: number) {
   jest.useRealTimers();
   await waitUntil(() => expect(editor().currentSlideIndex).toBe(2));
   await saveFiles();
+  return saved[form].read();
 }
 
 // The quiz saves an edit 500 ms after it was made, the downloads after 1,000 ms.
@@ -449,11 +453,14 @@ describe.each([
 ] as [Form, number][])(
   'a %s row removed %i ms before Next Slide',
   (form, delay) => {
-    beforeEach(() => leaveByNext(form, delay), 30_000);
+    let result: string[];
+    beforeEach(async () => {
+      result = await leaveByNext(form, delay);
+    }, 30_000);
 
     // Going on to the next slide before the form saves brings the removed row back.
-    it.failing('stays removed in the saved slide', async () => {
-      expect(await saved[form].read()).toEqual(saved[form].expected);
+    it.failing('stays removed in the saved slide', () => {
+      expect(result).toEqual(saved[form].expected);
     });
   },
 );
@@ -464,29 +471,38 @@ describe.each([
 ] as [Form, number][])(
   'a %s row removed %i ms before Next Slide',
   (form, delay) => {
-    beforeEach(() => leaveByNext(form, delay), 30_000);
+    let result: string[];
+    beforeEach(async () => {
+      result = await leaveByNext(form, delay);
+    }, 30_000);
 
-    it('stays removed in the saved slide', async () => {
-      expect(await saved[form].read()).toEqual(saved[form].expected);
+    it('stays removed in the saved slide', () => {
+      expect(result).toEqual(saved[form].expected);
     });
   },
 );
 
 // The scenario saves a chosen deployment type 500 ms after it was chosen.
 describe('a deployment type chosen right before Next Slide', () => {
-  beforeEach(() => leaveByNext('scenario', 499), 30_000);
+  let result: string[];
+  beforeEach(async () => {
+    result = await leaveByNext('scenario', 499);
+  }, 30_000);
 
   // Going on to the next slide before the scenario saves loses the chosen type.
-  it.failing('is in the saved slide', async () => {
-    expect(await saved.scenario.read()).toEqual(saved.scenario.expected);
+  it.failing('is in the saved slide', () => {
+    expect(result).toEqual(saved.scenario.expected);
   });
 });
 
 describe('a deployment type chosen 999 ms before Next Slide', () => {
-  beforeEach(() => leaveByNext('scenario', 999), 30_000);
+  let result: string[];
+  beforeEach(async () => {
+    result = await leaveByNext('scenario', 999);
+  }, 30_000);
 
-  it('is in the saved slide', async () => {
-    expect(await saved.scenario.read()).toEqual(saved.scenario.expected);
+  it('is in the saved slide', () => {
+    expect(result).toEqual(saved.scenario.expected);
   });
 });
 
@@ -497,6 +513,7 @@ type Leave = [string, () => Promise<void>, () => void];
  * download row and leaves the slide 499 ms later, before the downloads save.
  * Saving then has to keep the quiz edit, which shows that the route and the
  * save work, and the case looks at the download edit.
+ * @returns The names of the downloads in the saved slide.
  */
 async function leaveWithDownloadEdit(
   leave: () => Promise<void>,
@@ -521,6 +538,7 @@ async function leaveWithDownloadEdit(
   );
   await saveFiles();
   expect(await savedOptions()).toEqual(saved.quiz.expected);
+  return savedFiles();
 }
 
 const saveDialog = 'saveCourseFileModalId';
@@ -558,33 +576,35 @@ describe.each<Leave>([
     },
   ],
 ])('a download row removed 499 ms before %s', (_name, leave, hasLeft) => {
-  beforeEach(() => leaveWithDownloadEdit(leave, hasLeft), 30_000);
+  let result: string[];
+  beforeEach(async () => {
+    result = await leaveWithDownloadEdit(leave, hasLeft);
+  }, 30_000);
 
   // Leaving or saving this soon after removing a download brings it back in the saved slide.
-  it.failing('stays removed in the saved slide', async () => {
-    expect(await savedFiles()).toEqual(saved.download.expected);
+  it.failing('stays removed in the saved slide', () => {
+    expect(result).toEqual(saved.download.expected);
   });
 });
 
 describe('a download row removed 499 ms before another slide is moved', () => {
-  beforeEach(
-    () =>
-      leaveWithDownloadEdit(
-        () => run(() => course.handleReorderSlide(0, 0, 2, 0)),
-        () => {
-          expect(
-            editor().courseData.blocks[0].aus[0].slides.map(
-              ({ slideTitle }) => slideTitle,
-            ),
-          ).toEqual(['End', 'Start', 'Forms']);
-          openSlide(0, 2)();
-        },
-      ),
-    30_000,
-  );
+  let result: string[];
+  beforeEach(async () => {
+    result = await leaveWithDownloadEdit(
+      () => run(() => course.handleReorderSlide(0, 0, 2, 0)),
+      () => {
+        expect(
+          editor().courseData.blocks[0].aus[0].slides.map(
+            ({ slideTitle }) => slideTitle,
+          ),
+        ).toEqual(['End', 'Start', 'Forms']);
+        openSlide(0, 2)();
+      },
+    );
+  }, 30_000);
 
   // The open slide stays in the editor, so its form saves the row in time.
-  it('stays removed in the saved slide', async () => {
-    expect(await savedFiles()).toEqual(saved.download.expected);
+  it('stays removed in the saved slide', () => {
+    expect(result).toEqual(saved.download.expected);
   });
 });

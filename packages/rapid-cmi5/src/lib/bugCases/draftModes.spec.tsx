@@ -368,6 +368,21 @@ const shownOptions = () =>
 const slideText = () =>
   find('.mdxeditor-root-contenteditable').textContent ?? '';
 
+/** The choices of the question in the preview, with the value each one picks. */
+const previewChoices = () =>
+  Array.from(
+    find('.mdxeditor-root-contenteditable').querySelectorAll('label'),
+    (label) => ({
+      text: label.textContent?.trim(),
+      value: label.querySelector<HTMLInputElement>('input[type="radio"]')
+        ?.value,
+    }),
+  );
+const savedChoices = [
+  { text: 'Red', value: 'Red' },
+  { text: 'Green', value: 'Green' },
+];
+
 /** The editor of the Markdown source. */
 function sourceView() {
   const element = find('.cm-editor');
@@ -379,6 +394,17 @@ function sourceView() {
 
 /** The text of the Markdown source as the author sees it. */
 const sourceText = () => sourceView().state.doc.toString();
+
+/** The option texts of the first question in the quiz block of a source. */
+function sourceOptions(source: string) {
+  const match = /:::quiz\n```json\n([\s\S]*?)\n```\n:::/.exec(source);
+  if (!match) throw new Error(`The source has no quiz block:\n${source}`);
+  const quizBlock = JSON.parse(match[1]);
+  expect(quizBlock.title).toBe(savedTitle);
+  return quizBlock.questions[0].typeAttributes.options.map(
+    ({ text }: { text: string }) => text,
+  );
+}
 
 const savedTitle = 'Final checks';
 
@@ -407,24 +433,48 @@ async function settle() {
   jest.useRealTimers();
 }
 
+/**
+ * Opens the preview after the steps, lets every delay pass and checks that
+ * the preview shows the saved title and the choices that stay.
+ * @returns The choices that the preview shows.
+ */
+async function previewAfter(...steps: (() => Promise<void>)[]) {
+  await switchRightAfterEdit(...steps, () => clickLabel('Preview'));
+  await settle();
+  await waitUntil(() => {
+    expect(container.querySelector('[name="title"]')).toBeNull();
+    expect(slideText()).toContain(savedTitle);
+    expect(slideText()).toContain('Pick the colours');
+    expect(previewChoices()).toEqual(expect.arrayContaining(savedChoices));
+  });
+  return previewChoices();
+}
+
 describe('an option removed right before Preview', () => {
+  let choices: ReturnType<typeof previewChoices>;
   beforeEach(async () => {
-    await switchRightAfterEdit(() => clickLabel('Preview'));
-    await settle();
-    await waitUntil(() => {
-      expect(container.querySelector('[name="title"]')).toBeNull();
-      expect(slideText()).toContain(savedTitle);
-      expect(slideText()).toContain('Pick the colours');
-    });
+    choices = await previewAfter();
   }, 30_000);
 
   // The preview shows the question with the option that the author just removed.
   it.failing('is not in the preview', () => {
-    expect(slideText()).not.toContain('Blue');
+    expect(choices).toEqual(savedChoices);
+  });
+});
+
+describe('an option removed and saved before Preview', () => {
+  let choices: ReturnType<typeof previewChoices>;
+  beforeEach(async () => {
+    choices = await previewAfter(() => wait(600));
+  }, 30_000);
+
+  it('is not in the preview', () => {
+    expect(choices).toEqual(savedChoices);
   });
 });
 
 describe('an option removed right before Preview and Edit Rich Text', () => {
+  let shown: ReturnType<typeof shownOptions>;
   beforeEach(async () => {
     await switchRightAfterEdit(
       () => clickLabel('Preview'),
@@ -435,33 +485,54 @@ describe('an option removed right before Preview and Edit Rich Text', () => {
       expect(
         container.querySelector<HTMLInputElement>('[name="title"]')?.value,
       ).toBe(savedTitle);
-      find(`[name="${option(0)}"]`);
+      expect(shownOptions()).toEqual(expect.arrayContaining(['Red', 'Green']));
     });
+    shown = shownOptions();
   }, 30_000);
 
   // Coming back from the preview brings back the option that the author removed.
   it.failing('stays removed in the form', () => {
-    expect(shownOptions()).toEqual(['Red', 'Green']);
+    expect(shown).toEqual(['Red', 'Green']);
   });
 });
 
-describe('an option removed right before Edit Markdown', () => {
-  let opened: string;
+/**
+ * Opens the source after the steps and reads the options of the quiz there
+ * at once, before any delay of the page passes.
+ */
+async function sourceOptionsAfter(...steps: (() => Promise<void>)[]) {
+  await switchRightAfterEdit(...steps, () => clickLabel('Edit Markdown'));
+  await waitUntil(() => find('.cm-editor'));
+  const options: string[] = sourceOptions(sourceText());
+  expect(options).toEqual(expect.arrayContaining(['Red', 'Green']));
+  return options;
+}
 
+describe('an option removed right before Edit Markdown', () => {
+  let opened: string[];
   beforeEach(async () => {
-    await switchRightAfterEdit(() => clickLabel('Edit Markdown'));
-    await waitUntil(() => find('.cm-editor'));
-    opened = sourceText();
-    expect(opened).toContain(`"title": "${savedTitle}"`);
+    opened = await sourceOptionsAfter();
   }, 30_000);
 
   // The Markdown source opens with the option that the author just removed.
   it.failing('is not in the source when it opens', () => {
-    expect(opened).not.toContain('"text": "Blue"');
+    expect(opened).toEqual(['Red', 'Green']);
+  });
+});
+
+describe('an option removed and saved before Edit Markdown', () => {
+  let opened: string[];
+  beforeEach(async () => {
+    opened = await sourceOptionsAfter(() => wait(600));
+  }, 30_000);
+
+  it('is not in the source when it opens', () => {
+    expect(opened).toEqual(['Red', 'Green']);
   });
 });
 
 describe('an option removed right before Edit Markdown and Edit Rich Text', () => {
+  let shown: ReturnType<typeof shownOptions>;
   beforeEach(async () => {
     await switchRightAfterEdit(
       () => clickLabel('Edit Markdown'),
@@ -472,19 +543,23 @@ describe('an option removed right before Edit Markdown and Edit Rich Text', () =
       expect(
         container.querySelector<HTMLInputElement>('[name="title"]')?.value,
       ).toBe(savedTitle);
-      find(`[name="${option(0)}"]`);
+      expect(shownOptions()).toEqual(expect.arrayContaining(['Red', 'Green']));
     });
+    shown = shownOptions();
   }, 30_000);
 
   // The rich text editor stays mounted behind the source, so its form saves.
   it('stays removed in the form', () => {
-    expect(shownOptions()).toEqual(['Red', 'Green']);
+    expect(shown).toEqual(['Red', 'Green']);
   });
 });
 
 const typedNote = 'A note typed in the source';
 
-/** Types a note at the start of the open source and lets every delay pass. */
+/**
+ * Types a note at the start of the open source and lets every delay pass.
+ * @returns The source afterwards, which still holds the saved quiz.
+ */
 async function typeInSource() {
   await waitUntil(() => find('.cm-editor'));
   const view = sourceView();
@@ -493,30 +568,37 @@ async function typeInSource() {
   );
   expect(sourceText()).toContain(typedNote);
   await settle();
+  const source = sourceText();
+  expect(sourceOptions(source)).toEqual(
+    expect.arrayContaining(['Red', 'Green']),
+  );
+  return source;
 }
 
 describe('text typed in the source right after an option was removed', () => {
+  let source: string;
   beforeEach(async () => {
     await switchRightAfterEdit(() => clickLabel('Edit Markdown'));
-    await typeInSource();
+    source = await typeInSource();
   }, 30_000);
 
   // The form saves the removed option late and rebuilds the source without the text the author typed.
   it.failing('stays in the source', () => {
-    expect(sourceText()).toContain(typedNote);
+    expect(source).toContain(typedNote);
   });
 });
 
 describe('text typed in the source after the removed option was saved', () => {
+  let source: string;
   beforeEach(async () => {
     await switchRightAfterEdit(
       () => wait(600),
       () => clickLabel('Edit Markdown'),
     );
-    await typeInSource();
+    source = await typeInSource();
   }, 30_000);
 
   it('stays in the source', () => {
-    expect(sourceText()).toContain(typedNote);
+    expect(source).toContain(typedNote);
   });
 });
