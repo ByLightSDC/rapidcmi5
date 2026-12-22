@@ -178,7 +178,7 @@ test('a text link keeps its download, ID and navigation attributes', async ({
     'See <a href="./notes.pdf" download="notes.pdf" id="notes-link" target="_blank" rel="noopener">the notes</a> here.',
   );
   expect(second).toContain('the notes');
-  // The saved link no longer downloads the file, has its ID or opens in a new tab.
+  // The saved link loses the download, ID, target and rel attributes the author wrote.
   test.fail(true, 'The link attributes are dropped.');
   expect(savedLinks(second)).toEqual([
     {
@@ -209,7 +209,7 @@ test('a link inside a link keeps both destinations across saves', async ({
     page,
     'See <a href="./outer.html">the [inner](./inner.html) guide</a> here.',
   );
-  // The first save has each destination once, in whichever form a fix writes it.
+  // The first save keeps each destination once, whatever form it is written in.
   expect(
     savedLinks(first)
       .map((link) => link.href)
@@ -278,7 +278,7 @@ test('the image dialog changes a titled link around an image', async ({
   page,
 }) => {
   const { links } = await changeImageLink(page, ' title="Map page"');
-  // The new target is nested inside the old link, which still takes the learner to the old page.
+  // The new target is saved inside the old link instead of replacing it.
   test.fail(true, 'The titled link is not changed.');
   expect(links).toEqual([{ href: './atlas.html', title: 'Map page' }]);
 });
