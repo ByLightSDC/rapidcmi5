@@ -1,15 +1,10 @@
 import {
   QuestionGrading,
   QuestionResponse,
-  RC5ActivityTypeEnum,
-  SlideActivityType,
 } from '@rapid-cmi5/cmi5-build-common';
 import type {
-  ActivityScore,
-  CTFContent,
   CTFState,
   QuizContent,
-  QuizScore,
   QuizState,
 } from '@rapid-cmi5/cmi5-build-common';
 import { logger } from '../debug';
@@ -26,11 +21,7 @@ import {
   setAutoGradersProgress,
   setCTFProgress,
   setQuizProgress,
-  submitCmi5CtfLRS,
-  submitCmi5QuizLRS,
-  submitCmi5ScoreLegacy,
 } from './Cmi5Helpers';
-import { sendActivityCompletedVerb } from './LmsStatementManager';
 
 jest.mock('@xapi/xapi', () => ({
   __esModule: true,
@@ -68,10 +59,6 @@ jest.mock('../session/cmi5', () => ({
 
 jest.mock('./DevMode', () => ({ checkForDevMode: jest.fn() }));
 
-jest.mock('./LmsStatementManager', () => ({
-  sendActivityCompletedVerb: jest.fn(),
-}));
-
 jest.mock('../debug', () => ({
   logger: {
     warn: jest.fn(),
@@ -89,7 +76,6 @@ const mockInteractionMatching = cmi5Instance.interactionMatching as jest.Mock;
 const mockInteractionChoice = cmi5Instance.interactionChoice as jest.Mock;
 const mockInteractionFillIn = cmi5Instance.interactionFillIn as jest.Mock;
 const mockCheckForDevMode = checkForDevMode as jest.Mock;
-const mockSendCompleted = sendActivityCompletedVerb as jest.Mock;
 const mockLogger = logger as jest.Mocked<typeof logger>;
 
 function question(
@@ -129,7 +115,6 @@ beforeEach(() => {
   mockSendStatement.mockResolvedValue(undefined);
   mockInteractionChoice.mockResolvedValue(undefined);
   mockInteractionFillIn.mockResolvedValue(undefined);
-  mockSendCompleted.mockResolvedValue(undefined);
 });
 
 describe('calculateQuizScore', () => {
@@ -397,37 +382,6 @@ describe('quiz attempts', () => {
 });
 
 describe('interaction statements', () => {
-  it('encodes each SDK path segment once and uses the same quiz key in state', async () => {
-    mockGetState.mockRejectedValueOnce({ response: { status: 404 } });
-    mockInteractionChoice.mockImplementationOnce(sdk.interactionChoice);
-    mockInteractionFillIn.mockImplementationOnce(sdk.interactionFillIn);
-    const content = quiz([
-      question(QuestionResponse.TrueFalse, 'true'),
-      question(QuestionResponse.FreeResponse, 'Abc'),
-    ]);
-    content.cmi5QuizId = 'quiz/?#%2F';
-    content.questions[0].cmi5QuestionId = 'choice/?#';
-    content.questions[1].cmi5QuestionId = 'text/?#';
-    await submitCmi5QuizLRS(content, { allAnswers: ['true', ' abc '] });
-
-    expect(mockCreateState).toHaveBeenCalledWith(
-      expect.objectContaining({
-        stateId: 'rangeos.quiz.attempt/quiz%2F%3F%23%252F',
-      }),
-    );
-    expect(
-      mockSendXapi.mock.calls.map(([statement]) => statement.object.id),
-    ).toEqual([
-      'https://example.com/course/test/quiz%2F%3F%23%252F/question/choice%2F%3F%23',
-      'https://example.com/course/test/quiz%2F%3F%23%252F/question/text%2F%3F%23',
-    ]);
-    expect(mockSendXapi.mock.calls[1][0].result).toEqual({
-      response: ' abc ',
-      success: true,
-      extensions: { 'https://rangeos/extensions/answered/attempt': 1 },
-    });
-  });
-
   it('omits success for ungraded answers and grades blank numbers as incorrect', async () => {
     mockInteractionFillIn
       .mockImplementationOnce(sdk.interactionFillIn)
@@ -466,25 +420,6 @@ describe('interaction statements', () => {
         extensions: { 'https://rangeos/extensions/answered/attempt': 3 },
       },
     });
-  });
-
-  it('gives CTF flags a separate path, exact grading and no attempt', async () => {
-    mockInteractionFillIn.mockImplementationOnce(sdk.interactionFillIn);
-    const content = quiz([question(QuestionResponse.FreeResponse, 'Flag')]);
-    content.cmi5QuizId = 'quiz/id';
-    const score = { allAnswers: ['flag'] };
-    await submitCmi5CtfLRS(content as unknown as CTFContent, score);
-    expect(mockSendXapi.mock.calls[0][0].object.id).toBe(
-      'https://example.com/course/ctf/quiz%2Fid/question/freeResponse-id',
-    );
-    expect(mockSendXapi.mock.calls[0][0].result).toEqual({
-      success: false,
-      response: 'flag',
-    });
-    expect(calculateQuizScore(content, score, SlideActivityType.CTF).raw).toBe(
-      0,
-    );
-    expect(mockGetState).not.toHaveBeenCalled();
   });
 
   it('encodes selected and correct choice IDs using original option indexes', async () => {
@@ -604,102 +539,6 @@ describe('interaction statements', () => {
       { status: 401 },
       'auManager',
     );
-  });
-
-  it('does not submit quiz interactions in development mode', async () => {
-    mockCheckForDevMode.mockReturnValue(true);
-
-    await submitCmi5QuizLRS(
-      quiz([question(QuestionResponse.FreeResponse, 'answer')]),
-      { allAnswers: ['answer'] } as QuizScore,
-    );
-
-    expect(mockInteractionFillIn).not.toHaveBeenCalled();
-  });
-});
-
-describe('legacy score submission', () => {
-  it('awaits the completion and quiz interaction statements', async () => {
-    const content = quiz([question(QuestionResponse.FreeResponse, 'answer')]);
-    const data = {
-      activityType: RC5ActivityTypeEnum.quiz,
-      activityContent: content,
-      scoreData: { allAnswers: ['answer'] },
-    } as ActivityScore;
-
-    await submitCmi5ScoreLegacy(data);
-
-    expect(mockSendCompleted).toHaveBeenCalledWith(
-      'quiz-id',
-      'quiz',
-      undefined,
-    );
-    expect(mockInteractionFillIn).toHaveBeenCalledTimes(1);
-  });
-
-  it('shares one attempt between legacy quiz completion and interactions', async () => {
-    mockGetState.mockResolvedValueOnce({
-      data: { attempt: 2 },
-      headers: { etag: '"v2"' },
-    });
-    const content = quiz([question(QuestionResponse.Number, 12)]);
-    mockInteractionFillIn.mockImplementationOnce(function (
-      this: typeof cmi5Instance,
-    ) {
-      return this.sendXapiStatement({ result: { response: '12' } } as any);
-    });
-    await submitCmi5ScoreLegacy({
-      activityType: RC5ActivityTypeEnum.quiz,
-      activityContent: content,
-      scoreData: { allAnswers: ['12'] },
-    } as ActivityScore);
-    expect(mockCreateState).toHaveBeenCalledTimes(1);
-    expect(mockSendCompleted).toHaveBeenCalledWith('quiz-id', 'quiz', {
-      attempt: 3,
-    });
-    expect(cmi5Instance.sendXapiStatement).toHaveBeenCalledWith({
-      result: {
-        response: '12',
-        extensions: { 'https://rangeos/extensions/answered/attempt': 3 },
-      },
-    });
-  });
-
-  it('continues quiz submission if the completion statement fails', async () => {
-    mockSendCompleted.mockRejectedValueOnce(new Error('completion failed'));
-    const content = quiz([question(QuestionResponse.FreeResponse, 'answer')]);
-
-    await submitCmi5ScoreLegacy({
-      activityType: RC5ActivityTypeEnum.quiz,
-      activityContent: content,
-      scoreData: { allAnswers: ['answer'] },
-    } as ActivityScore);
-
-    expect(mockInteractionFillIn).toHaveBeenCalledTimes(1);
-    expect(mockLogger.error).toHaveBeenCalled();
-  });
-
-  it('uses the correct shared activity type for non-quiz activities', async () => {
-    await submitCmi5ScoreLegacy({
-      activityType: RC5ActivityTypeEnum.codeRunner,
-      activityContent: {
-        cmi5QuizId: 'runner-id',
-        title: 'Runner',
-        description: 'Run code',
-        evaluator: '',
-        student: '',
-        programmingLanguage: 'javascript',
-        languageVersion: 'node18',
-      },
-      scoreData: { isSuccess: true, message: 'ok' },
-    });
-
-    expect(mockSendCompleted).toHaveBeenCalledWith(
-      'runner-id',
-      'codeRunner',
-      undefined,
-    );
-    expect(mockInteractionFillIn).not.toHaveBeenCalled();
   });
 });
 

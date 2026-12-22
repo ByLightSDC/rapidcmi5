@@ -1,7 +1,7 @@
 /* eslint-disable react/jsx-no-useless-fragment */
 import React, { useContext } from 'react';
 
-import { DeployedRangeConsole } from '@rangeos-nx/frontend/clients/devops-api';
+import { DeployedRangeConsole } from '@rapid-cmi5/range-api-client';
 import ConsoleButton from './ConsoleButton';
 import { ConsoleContext } from './ConsoleContext';
 import { SxProps } from '@mui/system';

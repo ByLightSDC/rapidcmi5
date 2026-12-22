@@ -1,0 +1,29 @@
+blocks:
+  - blockName: windows-lines
+    aus:
+      - auName: Lines
+        dirPath: windows-lines/lines
+        slides:
+          - slideTitle: Slide 1
+            filepath: windows-lines/lines/slide-1.md
+            content: ""
+          - slideTitle: Slide 2
+            filepath: windows-lines/lines/slide-2.md
+            content: ""
+          - slideTitle: Slide 3
+            filepath: windows-lines/lines/slide-3.md
+            content: ""
+        teamSSOEnabled: false
+        ksats: []
+    blockDescription: ""
+courseTheme:
+  blockPadding: none
+  contentWidth: none
+  defaultAlignment: left
+  defaultActivityAlignment: center
+gitBranch: main
+buildTime: 2026-12-21T23:27:09.466Z
+courseId: https://example.com/courses/windows-lines/ffa07e8f-6c41-45d1-b61c-a9d88354141e
+courseTitle: windows-lines
+courseDescription: Invented course windows-lines.
+rc5Version: 0.28.0

@@ -9,8 +9,8 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import {
   DeployedRangeConsole,
   RangeContainerStatusEnum,
-} from '@rangeos-nx/frontend/clients/devops-api';
-import { getContainerStatusIcon } from '@rangeos-nx/frontend/clients/hooks';
+} from '@rapid-cmi5/range-api-client';
+import { getContainerStatusIcon } from '@rapid-cmi5/range-data-access';
 import {
   listStyles,
   OverflowTypography,

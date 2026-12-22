@@ -14,8 +14,8 @@ import { ScenarioUpdatesContext } from '../ScenarioUpdatesContext';
 import {
   RangeVMStatusEnum,
   RangeVMKubevirtVmStatusEnum,
-} from '@rangeos-nx/frontend/clients/devops-api';
-import { getVmStatusIcon } from '@rangeos-nx/frontend/clients/hooks';
+} from '@rapid-cmi5/range-api-client';
+import { getVmStatusIcon } from '@rapid-cmi5/range-data-access';
 import {
   listStyles,
   OverflowTypography,

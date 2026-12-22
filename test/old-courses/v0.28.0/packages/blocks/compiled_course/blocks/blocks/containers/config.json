@@ -1,0 +1,154 @@
+{
+  "auName": "Containers",
+  "dirPath": "blocks/containers",
+  "slides": [
+    {
+      "slideTitle": "Slide 1",
+      "filepath": "blocks/containers/slide-1.md",
+      "content": "# Admonitions 1\n\n:::abstract{title=\"A abstract\" collapse=\"open\"}\nText of the abstract box.\n:::\n\n:::bug{title=\"A bug\" collapse=\"closed\"}\nText of the bug box.\n:::\n\n:::danger{title=\"A danger\" collapse=\"open\"}\nText of the danger box.\n:::\n\n:::example{title=\"A example\" collapse=\"closed\"}\nText of the example box.\n:::\n\n:::failure{title=\"A failure\" collapse=\"open\"}\nText of the failure box.\n:::\n\n:::info{title=\"A info\" collapse=\"closed\"}\nText of the info box.\n:::"
+    },
+    {
+      "slideTitle": "Slide 2",
+      "filepath": "blocks/containers/slide-2.md",
+      "content": "# Admonitions 2\n\n:::note{title=\"A note\" collapse=\"open\"}\nText of the note box.\n:::\n\n:::question{title=\"A question\" collapse=\"closed\"}\nText of the question box.\n:::\n\n:::quote{title=\"A quote\" collapse=\"open\"}\nText of the quote box.\n:::\n\n:::success{title=\"A success\" collapse=\"closed\"}\nText of the success box.\n:::\n\n:::tip{title=\"A tip\" collapse=\"open\"}\nText of the tip box.\n:::\n\n:::warning{title=\"A warning\" collapse=\"closed\"}\nText of the warning box.\n:::"
+    },
+    {
+      "slideTitle": "Slide 3",
+      "filepath": "blocks/containers/slide-3.md",
+      "content": "# Admonition options\n\n:::note{title=\"Small\" contentWidth=\"small\"}\nText of the note box.\n:::\n\n:::tip{title=\"Medium\" contentWidth=\"medium\"}\nText of the tip box.\n:::\n\n:::info{title=\"Large\" contentWidth=\"large\"}\nText of the info box.\n:::\n\n:::warning{title=\"Coloured\" backgroundColor=\"#dde6f5\"}\nText of the warning box.\n:::\n\n:::note\nNo attributes at all.\n:::"
+    },
+    {
+      "slideTitle": "Slide 4",
+      "filepath": "blocks/containers/slide-4.md",
+      "content": "# Accordion\n\n::::accordion{style=\"margin: 4px;\" contentWidth=\"medium\"}\n:::accordionContent{title=\"Wing\"}\nFeathers.\n:::\n\n\\:::accordionContent{title\\=\"Beak: \"hard\" & light\"}\nKeratin.\n\\:::\n::::"
+    },
+    {
+      "slideTitle": "Slide 5",
+      "filepath": "blocks/containers/slide-5.md",
+      "content": "# Tabs\n\n::::tabs{style=\"margin: 4px;\"}\n:::tabContent{title=\"Day\"}\nHawks.\n:::\n\n:::tabContent{title=\"Night\"}\nOwls.\n:::\n::::"
+    },
+    {
+      "slideTitle": "Slide 6",
+      "filepath": "blocks/containers/slide-6.md",
+      "content": "# Steps\n\n::::steps{style=\"margin: 4px;\"}\n:::stepContent{title=\"Look\"}\nFind the bird.\n:::\n\n:::stepContent{title=\"Note\"}\nWrite it down.\n:::\n\n:::stepContent{title=\"Share\"}\nTell others.\n:::\n::::"
+    },
+    {
+      "slideTitle": "Slide 7",
+      "filepath": "blocks/containers/slide-7.md",
+      "content": "# Grid with 1\n\n::::gridContainer{style=\"margin: 4px;\"}\n:::grid\nCell 1\n:::\n::::"
+    },
+    {
+      "slideTitle": "Slide 8",
+      "filepath": "blocks/containers/slide-8.md",
+      "content": "# Grid with 2\n\n::::gridContainer{style=\"margin: 4px;\"}\n:::grid\nCell 1\n:::\n\n:::grid\nCell 2\n:::\n::::"
+    },
+    {
+      "slideTitle": "Slide 9",
+      "filepath": "blocks/containers/slide-9.md",
+      "content": "# Grid with 3\n\n::::gridContainer{style=\"margin: 4px;\"}\n:::grid\nCell 1\n:::\n\n:::grid\nCell 2\n:::\n\n:::grid\nCell 3\n:::\n::::"
+    },
+    {
+      "slideTitle": "Slide 10",
+      "filepath": "blocks/containers/slide-10.md",
+      "content": "# Grid with 4\n\n::::gridContainer{style=\"margin: 4px;\"}\n:::grid\nCell 1\n:::\n\n:::grid\nCell 2\n:::\n\n:::grid\nCell 3\n:::\n\n:::grid\nCell 4\n:::\n::::"
+    },
+    {
+      "slideTitle": "Slide 11",
+      "filepath": "blocks/containers/slide-11.md",
+      "content": "# Layout box\n\n:::layout{justifyContent=\"flex-start\" alignItems=\"flex-start\"}\nBox at flex-start.\n:::\n\n:::layout{justifyContent=\"center\" alignItems=\"center\"}\nBox at center.\n:::\n\n:::layout{justifyContent=\"flex-end\" alignItems=\"flex-end\"}\nBox at flex-end.\n:::"
+    },
+    {
+      "slideTitle": "Slide 12",
+      "filepath": "blocks/containers/slide-12.md",
+      "content": "# Quotes 1\n\n::::quotes{preset=\"1\" style=\"margin: 4px;\"}\n:::quoteContent{author=\"A keeper\" avatar=\"./Assets/Images/portrait.png\"}\nWatch first, then write.\n:::\n::::"
+    },
+    {
+      "slideTitle": "Slide 13",
+      "filepath": "blocks/containers/slide-13.md",
+      "content": "# Statements 1\n\n::::statements{preset=\"1\"}\n:::statement\nEvery bird has **one** good hour.\n:::\n::::"
+    },
+    {
+      "slideTitle": "Slide 14",
+      "filepath": "blocks/containers/slide-14.md",
+      "content": "# Quotes 2\n\n::::quotes{preset=\"2\" style=\"margin: 4px;\"}\n:::quoteContent{author=\"A keeper\" avatar=\"./Assets/Images/portrait.png\"}\nWatch first, then write.\n:::\n::::"
+    },
+    {
+      "slideTitle": "Slide 15",
+      "filepath": "blocks/containers/slide-15.md",
+      "content": "# Statements 2\n\n::::statements{preset=\"2\"}\n:::statement\nEvery bird has **one** good hour.\n:::\n::::"
+    },
+    {
+      "slideTitle": "Slide 16",
+      "filepath": "blocks/containers/slide-16.md",
+      "content": "# Quotes 3\n\n::::quotes{preset=\"3\" style=\"margin: 4px;\"}\n:::quoteContent{author=\"A keeper\" avatar=\"./Assets/Images/portrait.png\"}\nWatch first, then write.\n:::\n::::"
+    },
+    {
+      "slideTitle": "Slide 17",
+      "filepath": "blocks/containers/slide-17.md",
+      "content": "# Statements 3\n\n::::statements{preset=\"3\"}\n:::statement\nEvery bird has **one** good hour.\n:::\n::::"
+    },
+    {
+      "slideTitle": "Slide 18",
+      "filepath": "blocks/containers/slide-18.md",
+      "content": "# Quotes 4\n\n::::quotes{preset=\"4\" style=\"margin: 4px;\"}\n:::quoteContent{author=\"A keeper\" avatar=\"./Assets/Images/portrait.png\"}\nWatch first, then write.\n:::\n::::"
+    },
+    {
+      "slideTitle": "Slide 19",
+      "filepath": "blocks/containers/slide-19.md",
+      "content": "# Statements 4\n\n::::statements{preset=\"4\"}\n:::statement\nEvery bird has **one** good hour.\n:::\n::::"
+    },
+    {
+      "slideTitle": "Slide 20",
+      "filepath": "blocks/containers/slide-20.md",
+      "content": "# Form accordion\n\nStart here.\n\n::::accordion{contentWidth=\"medium\"}\n:::accordionContent{title=\"Wing & tail\"}\nAccordion 1 Content Goes Here\n:::\n\n:::accordionContent{title=\"Accordion 2 Title\"}\nAccordion 2 Content Goes Here\n:::\n\n:::accordionContent{title=\"Accordion 3 Title\"}\nAccordion 3 Content Goes Here\n:::\n\n:::accordionContent{title=\"A &#x22;new&#x22; part\"}\nNew Accordion Content\n:::\n::::"
+    },
+    {
+      "slideTitle": "Slide 21",
+      "filepath": "blocks/containers/slide-21.md",
+      "content": "# Form tabs\n\nStart here.\n\n::::tabs{contentWidth=\"large\"}\n:::tabContent{title=\"Day\"}\nTab 1 Content Goes Here\n:::\n\n:::tabContent{title=\"Tab 2 Title\"}\nTab 2 Content Goes Here\n:::\n\n:::tabContent{title=\"Tab 3 Title\"}\nTab 3 Content Goes Here\n:::\n\n:::tabContent{title=\"New Tab\"}\nNew Tab Content\n:::\n::::"
+    },
+    {
+      "slideTitle": "Slide 22",
+      "filepath": "blocks/containers/slide-22.md",
+      "content": "# Form steps\n\nStart here.\n\n::::steps{color=\"transparent\" contentWidth=\"small\"}\n:::stepContent{title=\"Look\"}\nStep 1 Content Goes Here\n:::\n\n:::stepContent{title=\"Step 2 Title\"}\nStep 2 Content Goes Here\n:::\n\n:::stepContent{title=\"Step 3 Title\"}\nStep 3 Content Goes Here\n:::\n\n:::stepContent{title=\"New Step\"}\nNew Step Content\n:::\n::::"
+    },
+    {
+      "slideTitle": "Slide 23",
+      "filepath": "blocks/containers/slide-23.md",
+      "content": "# Form grid\n\nStart here.\n\n::::gridContainer{style=\"margin: 4px;\"}\n:::grid\nGrid Content Goes Here\n:::\n\n:::grid\nGrid Content Goes Here\n:::\n\n:::grid\nGrid Content Goes Here\n:::\n::::"
+    },
+    {
+      "slideTitle": "Slide 24",
+      "filepath": "blocks/containers/slide-24.md",
+      "content": "# Form layoutBox\n\n:::layout{justifyContent=\"center\" alignItems=\"flex-start\"}\nStart here.\n:::"
+    },
+    {
+      "slideTitle": "Slide 25",
+      "filepath": "blocks/containers/slide-25.md",
+      "content": "# Form admonitions\n\nStart here.\n\n:::abstract{title=\"Abstract\" collapse=\"closed\"}\n\n:::\n\n\n\n:::bug{title=\"Bug\" collapse=\"closed\"}\n\n:::\n\n\n\n:::danger{title=\"Danger\" collapse=\"closed\"}\n\n:::\n\n\n\n:::example{title=\"Example\" collapse=\"closed\"}\n\n:::\n\n\n\n:::failure{title=\"Failure\" collapse=\"closed\"}\n\n:::\n\n\n\n:::info{title=\"Info\" collapse=\"closed\"}\n\n:::\n\n\n\n:::note{title=\"Note\" collapse=\"closed\"}\n\n:::\n\n\n\n:::question{title=\"Question\" collapse=\"closed\"}\n\n:::\n\n\n\n:::quote{title=\"Quote\" collapse=\"closed\"}\n\n:::\n\n\n\n:::success{title=\"Success\" collapse=\"closed\"}\n\n:::\n\n\n\n:::tip{title=\"Tip\" collapse=\"closed\"}\n\n:::\n\n\n\n:::warning{title=\"Warning\" collapse=\"closed\"}\n\n:::"
+    },
+    {
+      "slideTitle": "Slide 26",
+      "filepath": "blocks/containers/slide-26.md",
+      "content": "# Form admonitionOptions\n\nStart here.\n\n:::note{collapse=\"open\" title=\"Typed title&#xA;\" contentWidth=\"small\"}\n\n:::"
+    },
+    {
+      "slideTitle": "Slide 27",
+      "filepath": "blocks/containers/slide-27.md",
+      "content": "# Form quotes\n\nStart here.\n\n::::quotes{preset=\"3\" style=\"margin: 4px;\"}\n:::quoteContent{author=\"A keeper&#xA;\" avatar=\"./Assets/Images/portrait.png\"}\nWatch first, then write.\n:::\n::::"
+    },
+    {
+      "slideTitle": "Slide 28",
+      "filepath": "blocks/containers/slide-28.md",
+      "content": "# Form statements\n\nStart here.\n\n::::statements{preset=\"4\"}\n:::statement\nEvery bird has one good hour.\n:::\n::::"
+    }
+  ],
+  "lessonTheme": {
+    "blockPadding": "none",
+    "contentWidth": "none",
+    "defaultAlignment": "left",
+    "defaultActivityAlignment": "center"
+  },
+  "teamSSOEnabled": false,
+  "ksats": []
+}

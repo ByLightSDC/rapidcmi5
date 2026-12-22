@@ -3,7 +3,7 @@ import {
   DeployedScenario,
   RangeContainer,
   RangeVM,
-} from '@rangeos-nx/frontend/clients/devops-api';
+} from '@rapid-cmi5/range-api-client';
 
 export type ScenarioResources = {
   deployedScenarioId?: string;
