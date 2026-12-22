@@ -1,6 +1,10 @@
 import '@testing-library/jest-dom';
 import { createElement } from 'react';
-import { render, screen } from '@testing-library/react';
+import {
+  render,
+  screen,
+  waitForElementToBeRemoved,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createProductTheme } from '@rapid-cmi5/ui';
 import { ThemeProvider } from '@mui/material/styles';
@@ -51,5 +55,23 @@ describe('New project stories', () => {
     expect(field(/Remote URL/)).toBeInvalid();
     expect(field(/Remote URL/)).toHaveFocus();
     expect(screen.getByTestId('request')).toBeEmptyDOMElement();
+  });
+
+  it('keep the fields and the focus through the Git account settings', async () => {
+    const user = openStory();
+    await user.type(field(/Project name/), 'Networks');
+    await user.click(button('Advanced'));
+    await user.type(field(/Description/), 'Two lines');
+    await user.click(button('Open Git account settings'));
+    expect(
+      screen.getByRole('dialog', { name: 'Git account' }),
+    ).toBeInTheDocument();
+    await user.click(button('Back to the project'));
+    await waitForElementToBeRemoved(() =>
+      screen.queryByRole('dialog', { name: 'Git account' }),
+    );
+    expect(field(/Project name/)).toHaveValue('Networks');
+    expect(field(/Description/)).toHaveValue('Two lines');
+    expect(button('Open Git account settings')).toHaveFocus();
   });
 });

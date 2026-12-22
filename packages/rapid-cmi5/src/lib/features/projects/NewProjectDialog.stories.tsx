@@ -2,8 +2,12 @@ import { ComponentProps, useRef, useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-webpack5';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Dialog from '@mui/material/Dialog';
+import DialogActions from '@mui/material/DialogActions';
+import DialogTitle from '@mui/material/DialogTitle';
 import {
   CreatedProject,
+  dialogSx,
   NewProjectDialog,
   NewProjectOutcome,
   NewProjectStep,
@@ -87,6 +91,7 @@ function NewProjectStory({
 }: HostStory) {
   const [open, setOpen] = useState(true);
   const [result, setResult] = useState<PackageResult>();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [request, setRequest] = useState('');
   const stopRef = useRef<() => void>(() => undefined);
 
@@ -131,9 +136,23 @@ function NewProjectStory({
         onRetry={async () => retryOutcome}
         onOpenAsItIs={async () => ({ kind: 'done' })}
         onStop={() => stopRef.current()}
-        onOpenGitAccount={() => undefined}
+        onOpenGitAccount={() => setSettingsOpen(true)}
         onClose={() => setOpen(false)}
       />
+      {/* Stands in for the settings, which open over the dialog and leave it mounted. */}
+      <Dialog
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        aria-labelledby="git-account-title"
+        sx={dialogSx}
+      >
+        <DialogTitle id="git-account-title">Git account</DialogTitle>
+        <DialogActions>
+          <Button autoFocus onClick={() => setSettingsOpen(false)}>
+            Back to the project
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }
@@ -161,6 +180,11 @@ export const WithGitAccount: Story = {
     gitAccount: { name: 'Ann Author', email: 'ann@example.com' },
     outcome: { kind: 'done' },
   },
+};
+
+/** Fill in some fields, open the Git account settings and come back. */
+export const GitAccountDetour: Story = {
+  args: { outcome: { kind: 'done' } },
 };
 
 export const Creating: Story = { args: { step: 'course' } };
