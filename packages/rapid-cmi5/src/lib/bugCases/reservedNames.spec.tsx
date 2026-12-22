@@ -34,6 +34,7 @@ const project = { fileSystemType: fsType.inBrowser, repoName: 'course' };
 // The test browser has no private file system, so the build cache is refused
 // with this known error and the editor carries on without it.
 const cacheRefusal = new DOMException('No private file system', 'NotFound');
+const originalGetDirectory = navigator.storage.getDirectory;
 
 let consoleErrors: unknown[][];
 
@@ -46,7 +47,7 @@ function unmountStorage() {
 beforeEach(() => {
   // Each case gets its own browser storage.
   nodeGlobal.indexedDB = new fakeIndexedDb.IDBFactory();
-  jest.spyOn(navigator.storage, 'getDirectory').mockRejectedValue(cacheRefusal);
+  navigator.storage.getDirectory = jest.fn().mockRejectedValue(cacheRefusal);
   consoleErrors = [];
   jest.spyOn(console, 'error').mockImplementation((...args) => {
     consoleErrors.push(args);
@@ -55,6 +56,7 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.restoreAllMocks();
+  navigator.storage.getDirectory = originalGetDirectory;
   unmountStorage();
   if (nodeIndexedDb) {
     Object.defineProperty(nodeGlobal, 'indexedDB', nodeIndexedDb);

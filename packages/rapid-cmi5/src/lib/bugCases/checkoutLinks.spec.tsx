@@ -40,6 +40,7 @@ const author = { name: 'Author', email: 'author@example.com' };
 // The test browser has no private file system, so the build cache is refused
 // with this known error and the editor carries on without it.
 const cacheRefusal = new DOMException('No private file system', 'NotFound');
+const originalGetDirectory = navigator.storage.getDirectory;
 
 let consoleErrors: unknown[][];
 let expectedErrors: ((args: unknown[]) => boolean)[];
@@ -47,7 +48,7 @@ let expectedErrors: ((args: unknown[]) => boolean)[];
 beforeEach(() => {
   // Each case gets its own browser storage.
   nodeGlobal.indexedDB = new fakeIndexedDb.IDBFactory();
-  jest.spyOn(navigator.storage, 'getDirectory').mockRejectedValue(cacheRefusal);
+  navigator.storage.getDirectory = jest.fn().mockRejectedValue(cacheRefusal);
   consoleErrors = [];
   expectedErrors = [
     ([first, second]) =>
@@ -60,6 +61,7 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.restoreAllMocks();
+  navigator.storage.getDirectory = originalGetDirectory;
   for (const point of ['/gitfs', '/inBrowser']) {
     if (zenFs.mounts.has(point)) zenFs.umount(point);
   }

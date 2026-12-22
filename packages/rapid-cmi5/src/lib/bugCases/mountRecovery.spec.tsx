@@ -71,14 +71,38 @@ const olderProject: Record<string, string> = JSON.parse(
 // The test browser has no private file system, so the build cache is refused
 // with this known error and the editor carries on without it.
 const cacheRefusal = new DOMException('No private file system', 'NotFound');
-// React warns when the launch updates the page between the steps awaited here.
-const actWarning =
-  'Warning: An update to %s inside a test was not wrapped in act(...).';
+const originalGetDirectory = navigator.storage.getDirectory;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+/** The refused build cache, which the editor logs and works without. */
+const cacheLog = ([first, second]: unknown[]) =>
+  first === 'Failed to open the build cache:' && second === cacheRefusal;
+
+/**
+ * React's warning when the launch updates these components between the steps
+ * awaited here.
+ */
+const launchUpdateWarning = ([first, second]: unknown[]) =>
+  String(first).startsWith(
+    'Warning: An update to %s inside a test was not wrapped in act(...).',
+  ) &&
+  (second === 'GitContextProvider' || second === 'SelectProjectHomePage');
+
+/** The failed launch the page logs, when it failed for the named reason. */
+const launchFailure =
+  (cause: string) =>
+  ([first, second]: unknown[]) =>
+    first === 'Failed to launch sandbox' &&
+    isRecord(second) &&
+    second.name === cause;
 
 let browserStorage: IDBFactory;
 let gitFs: GitFS;
 let consoleErrors: unknown[][];
-let expectedErrors: string[];
+let expectedErrors: ((args: unknown[]) => boolean)[];
 
 beforeEach(() => {
   // Each case gets its own browser storage, editor state and storage object.
@@ -86,9 +110,9 @@ beforeEach(() => {
   nodeGlobal.indexedDB = browserStorage;
   store.dispatch(resetPersistance());
   gitFs = createNewFsInstance(false);
-  jest.spyOn(navigator.storage, 'getDirectory').mockRejectedValue(cacheRefusal);
+  navigator.storage.getDirectory = jest.fn().mockRejectedValue(cacheRefusal);
   consoleErrors = [];
-  expectedErrors = ['Failed to open the build cache:', actWarning];
+  expectedErrors = [cacheLog, launchUpdateWarning];
   jest.spyOn(console, 'error').mockImplementation((...args) => {
     consoleErrors.push(args);
   });
@@ -96,6 +120,7 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.restoreAllMocks();
+  navigator.storage.getDirectory = originalGetDirectory;
   jest.useRealTimers();
   unmountStorage();
   if (nodeIndexedDb) {
@@ -105,10 +130,7 @@ afterEach(() => {
   }
   // Errors the case does not name fail it here, outside any expected failure.
   expect(
-    consoleErrors.filter(
-      ([first]) =>
-        !expectedErrors.some((name) => String(first).startsWith(name)),
-    ),
+    consoleErrors.filter((args) => !expectedErrors.some((name) => name(args))),
   ).toEqual([]);
 });
 
@@ -183,17 +205,26 @@ async function holdProjectStorage() {
   const upgrade = browserStorage.open('rc5DB', 2);
   upgrade.onsuccess = () => upgrade.result.close();
   const open = browserStorage.open.bind(browserStorage);
+  let requested: IDBOpenDBRequest | undefined;
   const editorRequest = new Promise<IDBOpenDBRequest>((resolve) => {
     jest
       .spyOn(browserStorage, 'open')
       .mockImplementation((name: string, version?: number) => {
         const request =
           version === undefined ? open(name) : open(name, version);
-        if (name === 'rc5DB') resolve(request);
+        if (name === 'rc5DB') {
+          requested = request;
+          resolve(request);
+        }
         return request;
       });
   });
-  return { editorRequest, release: () => otherTab.close() };
+  return {
+    editorRequest,
+    /** The editor's request, once it has made one. */
+    request: () => requested,
+    release: () => otherTab.close(),
+  };
 }
 
 /** Writes the records that the older storage library left in the browser. */
@@ -269,10 +300,11 @@ function abortNextProjectWrite() {
 }
 
 describe('opening the browser storage', () => {
-  let storage: Awaited<ReturnType<typeof holdProjectStorage>>;
+  let storage: Awaited<ReturnType<typeof holdProjectStorage>> | undefined;
   let editorRequest: IDBOpenDBRequest;
 
   beforeEach(async () => {
+    storage = undefined;
     // Only the editor's own timers are paused, so the recent projects can load.
     jest.useFakeTimers({ doNotFake: ['setImmediate', 'clearImmediate'] });
     storage = await holdProjectStorage();
@@ -282,10 +314,28 @@ describe('opening the browser storage', () => {
     expect(editorRequest.readyState).toBe('pending');
   });
 
+  afterEach(async () => {
+    // The held database is released on every path, also after a failed setup,
+    // and a launch that reached the storage settles before the next case.
+    jest.useRealTimers();
+    storage?.release();
+    const request = storage?.request();
+    if (request) {
+      await waitFor(
+        () => {
+          expect(request.readyState).toBe('done');
+          expect(usableLaunchButton()).not.toBeNull();
+          expect(gitFs.isMountStarted).toBe(false);
+        },
+        { timeout: 8_000 },
+      );
+    }
+  });
+
   describe('when the storage answers within a second', () => {
     beforeEach(async () => {
       await act(() => jest.advanceTimersByTimeAsync(1_000));
-      storage.release();
+      storage?.release();
       jest.useRealTimers();
     });
 
@@ -298,7 +348,7 @@ describe('opening the browser storage', () => {
   describe('when the storage does not answer before its deadline', () => {
     beforeEach(async () => {
       // A fixed launch reports the storage that did not answer.
-      expectedErrors.push('Failed to launch sandbox');
+      expectedErrors.push(launchFailure('StepTimeoutError'));
       await act(async () => {
         for (let second = 0; second < 60; second++) {
           await jest.advanceTimersByTimeAsync(1_000);
@@ -308,24 +358,12 @@ describe('opening the browser storage', () => {
       expect(store.getState().repoManager.repoAccessObject).toBeNull();
     });
 
-    afterEach(async () => {
-      // The storage answers late, and the launch settles before the next case.
-      jest.useRealTimers();
-      storage.release();
-      await waitFor(
-        () => {
-          expect(editorRequest.readyState).toBe('done');
-          expect(usableLaunchButton()).not.toBeNull();
-          expect(gitFs.isMountStarted).toBe(false);
-        },
-        { timeout: 8_000 },
-      );
-    });
-
     // A launch whose storage never answers keeps the author behind the loading
     // overlay with no way to try again.
     it.failing('lets the author launch again', () => {
-      expect(usableLaunchButton()).toHaveProperty('disabled', false);
+      expect(usableLaunchButton()).toEqual(
+        expect.objectContaining({ disabled: false }),
+      );
     });
   });
 });
@@ -335,7 +373,8 @@ describe('converting a project from the older storage library', () => {
   let aborted: string[];
 
   beforeEach(async () => {
-    expectedErrors.push('Failed to launch sandbox');
+    // The interrupted conversion fails the first launch.
+    expectedErrors.push(launchFailure('SuppressedError'));
     converted = await convertedOlderProject();
     await restoreOlderProject();
     aborted = abortNextProjectWrite();
