@@ -34,6 +34,7 @@ import {
 // ============================================================================
 
 let electronApp: ElectronApplication;
+let pageErrors: string[] = [];
 
 test.describe.configure({ mode: 'serial' });
 
@@ -52,6 +53,12 @@ async function getElectronWindow(): Promise<Page> {
   });
 
   const window = await electronApp.firstWindow();
+  // The trace of an Electron launch records neither the page nor its console,
+  // so uncaught errors and rejections of the app are kept for the result.
+  pageErrors = [];
+  window.on('pageerror', (error) => {
+    pageErrors.push(error.stack ?? error.message);
+  });
   await window.waitForLoadState('domcontentloaded');
 
   // Verify app loaded successfully
@@ -70,6 +77,12 @@ function addSlideButton(window: Page) {
 }
 
 async function closeElectronWindow(): Promise<void> {
+  if (pageErrors.length > 0) {
+    await test.info().attach('uncaught errors in the app', {
+      body: pageErrors.join('\n\n'),
+      contentType: 'text/plain',
+    });
+  }
   if (electronApp) {
     await electronApp.close();
   }
