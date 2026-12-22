@@ -16,6 +16,7 @@
   "files": [
     "**/*",
     "!openapitools.json",
+    "!migrations.json",
     "!babel.config.json",
     "!nx.json",
     "!tsconfig.base.json",
