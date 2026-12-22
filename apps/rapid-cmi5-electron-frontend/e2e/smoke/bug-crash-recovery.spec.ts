@@ -1,0 +1,350 @@
+import { expect, Page, test } from '@playwright/test';
+
+const saved = 'Saved itinerary';
+const draft = 'Revised itinerary';
+const first = 'Morning visit';
+const edit = ' and lunch';
+
+function button(page: Page, name: string) {
+  return page.getByRole('button', { name, exact: true });
+}
+
+function editor(page: Page) {
+  return page.getByRole('textbox', { name: 'editable markdown' });
+}
+
+function slide(page: Page, number: number) {
+  return page
+    .getByTestId('course-tree')
+    .getByText(`Slide ${number}`, { exact: true });
+}
+
+async function save(page: Page) {
+  await button(page, 'Save Files').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('checkbox').check();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(button(page, 'Save Files')).toBeDisabled();
+}
+
+async function writeSource(page: Page, text: string) {
+  await button(page, 'Edit Markdown').click();
+  const source = page.locator('.cm-content').first();
+  await source.fill(text);
+  await expect(source.locator('.cm-line')).toHaveText(text.split('\n'));
+  // The add operation can enable Save before the editor records its own edit.
+  await page.clock.fastForward(1_500);
+  await expect(button(page, 'Save Files')).toBeEnabled();
+}
+
+async function appendText(page: Page) {
+  await editor(page).getByText(first, { exact: true }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(edit);
+  await expect(editor(page)).toContainText(first + edit);
+  await page.clock.fastForward(1_500);
+}
+
+// The picker returns a real folder confined to this test's browser context.
+async function createProject(page: Page) {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showDirectoryPicker', {
+      value: async () =>
+        (await navigator.storage.getDirectory()).getDirectoryHandle('work', {
+          create: true,
+        }),
+    });
+  });
+  await page.goto('/');
+  const dialog = page.getByRole('dialog');
+  await page.getByTestId('create-repo-button').click();
+  await page.getByTestId('field-repoDirName').fill('visits');
+  await page.getByTestId('field-repoBranch').fill('main');
+  await dialog.getByTestId('view-expand').click();
+  await page.getByTestId('field-authorName').fill('Smoke Author');
+  await page.getByTestId('field-authorEmail').fill('author@example.com');
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await button(page, 'create new course').click();
+  await page.getByTestId('field-courseName').fill('Tours');
+  await page.getByTestId('field-courseId').fill('https://example.com/tours');
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(editor(page)).toBeVisible();
+}
+
+async function reopen(page: Page) {
+  await page.reload();
+  await page
+    .getByTestId('recent-projects-card')
+    .getByRole('button', { name: /^visits/ })
+    .click();
+  await expect(button(page, 'Save Files')).toBeVisible({ timeout: 30_000 });
+}
+
+function slideFile(page: Page, number: number, replacement?: string) {
+  return page.evaluate(
+    async ({ number, replacement }) => {
+      let folder = await navigator.storage.getDirectory();
+      for (const name of ['work', 'visits', 'tours', 'introduction']) {
+        folder = await folder.getDirectoryHandle(name);
+      }
+      const file = await folder.getFileHandle(`slide-${number}.md`);
+      if (replacement !== undefined) {
+        const writer = await file.createWritable();
+        await writer.write(replacement);
+        await writer.close();
+      }
+      return (await file.getFile()).text();
+    },
+    { number, replacement },
+  );
+}
+
+async function twoSlides(page: Page) {
+  await createProject(page);
+  await writeSource(page, first);
+  await button(page, 'Edit Rich Text').click();
+  await expect(editor(page)).toContainText(first);
+  await button(page, 'Add Slide').click();
+  await expect(slide(page, 2)).toBeVisible();
+  await writeSource(page, saved);
+  await save(page);
+  expect(await slideFile(page, 1)).toContain(first);
+  expect(await slideFile(page, 2)).toContain(saved);
+}
+
+const failed = 'Editor failed to load';
+
+async function dismissOverlay(page: Page) {
+  await page.addStyleTag({
+    content: '#webpack-dev-server-client-overlay { display: none; }',
+  });
+}
+
+async function failMount(page: Page) {
+  const rich = button(page, 'Edit Rich Text');
+  await expect(rich).toBeVisible();
+  // Fail toolbar construction through React's render retries, then restore the DOM immediately.
+  await page.evaluate(() => {
+    const create = document.createElement;
+    Object.defineProperty(document, 'createElement', {
+      configurable: true,
+      value(tag: string, options?: ElementCreationOptions) {
+        if (tag === 'button') {
+          document.documentElement.dataset.mountFailed = 'true';
+          throw new Error('Toolbar button unavailable');
+        }
+        return Reflect.apply(create, document, [tag, options]);
+      },
+    });
+  });
+  try {
+    await rich.click();
+    await expect(page.getByText(failed)).toBeVisible();
+  } finally {
+    await page.evaluate(() =>
+      Reflect.deleteProperty(document, 'createElement'),
+    );
+  }
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-mount-failed',
+    'true',
+  );
+  await expect(slide(page, 2)).toBeVisible();
+  await dismissOverlay(page);
+}
+
+async function loseDraft(page: Page) {
+  await twoSlides(page);
+  const original = await slideFile(page, 2);
+  const source = page.locator('.cm-content').first();
+  await source.fill(draft);
+  await expect(source).toHaveText(draft);
+  await page.clock.fastForward(1_500);
+  await expect(button(page, 'Save Files')).toBeEnabled();
+  await failMount(page);
+  await button(page, 'select-files').click();
+  await expect(page.getByRole('dialog')).toContainText(
+    /crash|changes not saved/i,
+  );
+  return original;
+}
+
+test('saving after a failed mount preserves the last good slide on disk', async ({
+  page,
+}) => {
+  const original = await loseDraft(page);
+  await button(page, 'Ok').click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await button(page, 'select-files').click();
+  await page.getByRole('dialog').getByRole('checkbox').uncheck();
+  await button(page, 'Save').click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await button(page, 'select-design').click();
+  await expect(editor(page)).toContainText(saved);
+  await reopen(page);
+  expect(await slideFile(page, 2)).toBe(original);
+  await slide(page, 2).click();
+  await expect(editor(page)).toContainText(saved);
+});
+
+test('the crash warning lets the author recover the latest source', async ({
+  page,
+}) => {
+  await loseDraft(page);
+  const dialog = page.getByRole('dialog');
+  const recover = dialog.getByRole('button', {
+    name: /recover|restore|source|markdown/i,
+  });
+  const source = page.locator('.cm-content:visible, textarea:visible').first();
+  if (await recover.isVisible()) {
+    await recover.click();
+    await expect(source).toBeVisible();
+  }
+  const recovered = (await source.isVisible())
+    ? await source.evaluate((el) =>
+        el instanceof HTMLTextAreaElement ? el.value : el.textContent,
+      )
+    : null;
+  // The author cannot recover the latest draft after the editor crashes.
+  test.fail(true, 'The crash warning offers no draft in source.');
+  expect(recovered).toBe(draft);
+});
+
+test('a saved slide can be left after a failed mount without a warning', async ({
+  page,
+}) => {
+  await twoSlides(page);
+  await failMount(page);
+  await button(page, 'select-files').click();
+  await expect(page.getByText(failed)).toBeHidden();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await button(page, 'select-design').click();
+  await expect(editor(page)).toContainText(saved);
+});
+
+async function visitFirst(page: Page) {
+  // The toolbar disappears in a crash, but the tree still highlights the current slide.
+  const current = await slide(page, 2).evaluate(
+    (el) => getComputedStyle(el).color,
+  );
+  await expect(slide(page, 1)).not.toHaveCSS('color', current);
+  await slide(page, 1).click();
+  await expect(slide(page, 1)).toHaveCSS('color', current);
+  await expect(
+    editor(page).getByText(first).or(page.getByText(failed)),
+  ).toBeVisible();
+  if (await page.getByText(failed).isVisible())
+    return page.getByText(failed).innerText();
+  await appendText(page);
+  return editor(page).innerText();
+}
+
+test('the neighbouring slide accepts edits in Designer', async ({ page }) => {
+  await twoSlides(page);
+  await button(page, 'Edit Rich Text').click();
+  await expect(editor(page)).toContainText(saved);
+  expect(await visitFirst(page)).toContain(first + edit);
+});
+
+test('the neighbouring slide accepts edits in Designer after a failed mount', async ({
+  page,
+}) => {
+  await twoSlides(page);
+  await failMount(page);
+  const text = await visitFirst(page);
+  // The author cannot edit even a healthy slide after the crash.
+  test.fail(true, 'The failed editor stays broken on the next slide.');
+  expect(text).toContain(first + edit);
+});
+
+async function leaveInvalidSlide(page: Page, body: string) {
+  await twoSlides(page);
+  await slide(page, 1).click();
+  await expect(button(page, 'Previous Slide')).toBeDisabled();
+  // Rich text accepts this comment, but saving requires a space before it.
+  const invalid = `---\ntitle: "Trip"#note\n---\n\n${body}`;
+  expect(await slideFile(page, 2, invalid)).toBe(invalid);
+  await reopen(page);
+  await expect(editor(page)).toContainText(first);
+  await appendText(page);
+  await slide(page, 2).click();
+  await expect(editor(page)).toContainText('Afternoon');
+  await expect(button(page, 'Previous Slide')).toBeEnabled();
+  await slide(page, 1).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.or(editor(page).getByText(first + edit))).toBeVisible();
+  if (await dialog.isVisible()) {
+    await expect(dialog).toContainText('Invalid YAML Frontmatter');
+    return dialog.innerText();
+  }
+  await save(page);
+  expect(await slideFile(page, 2)).toBe(invalid);
+  return slideFile(page, 1);
+}
+
+test('an untouched invalid slide can be left without losing another edit', async ({
+  page,
+}) => {
+  expect(await leaveInvalidSlide(page, 'Afternoon')).toContain(first + edit);
+});
+
+test('a different spelling of untouched invalid Markdown still allows leaving', async ({
+  page,
+}) => {
+  // Rich text rewrites the underscores as asterisks even without an edit.
+  const result = await leaveInvalidSlide(page, '__Afternoon__');
+  // The author must repair untouched Markdown or discard other edits to leave.
+  test.fail(true, 'An untouched invalid slide blocks navigation.');
+  expect(result).toContain(first + edit);
+});
+
+const broken = [
+  ':::steps\nA walk\n:::',
+  ':::statement\nA detour\n:::',
+  ':::quoteContent\nA remark\n:::',
+  '<video src={clip} />',
+  '<audio src={song} />',
+  '<table>Schedule</table>',
+];
+
+async function roundTrip(page: Page, blocks: string[]) {
+  await createProject(page);
+  await writeSource(page, [first, ...blocks, 'Evening'].join('\n\n'));
+  await button(page, 'Edit Rich Text').click();
+  await expect(
+    editor(page).getByText(first).or(page.getByText(failed)),
+  ).toBeVisible();
+  if (await page.getByText(failed).isVisible())
+    return page.getByText(failed).innerText();
+  await expect(editor(page)).toContainText('Evening');
+  await dismissOverlay(page);
+  await appendText(page);
+  await save(page);
+  await reopen(page);
+  await expect(editor(page)).toContainText(first + edit);
+  await expect(editor(page)).toContainText('Evening');
+  await dismissOverlay(page);
+  return slideFile(page, 1);
+}
+
+test('editing around ordinary blocks preserves the slide on reload', async ({
+  page,
+}) => {
+  const blocks = ['## Afternoon', 'A walk'];
+  expect(await roundTrip(page, blocks)).toBe(
+    [first + edit, ...blocks, 'Evening'].join('\n\n'),
+  );
+});
+
+test('editing around unreadable blocks preserves the slide on reload', async ({
+  page,
+}) => {
+  const result = await roundTrip(page, broken);
+  // The author cannot save nearby edits while keeping unreadable blocks intact.
+  test.fail(true, 'Unreadable blocks prevent editing the rest of the slide.');
+  expect(result).toBe([first + edit, ...broken, 'Evening'].join('\n\n'));
+});
