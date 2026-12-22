@@ -14,15 +14,11 @@ export const CTFQuizOptionSchema = z.object({
   correct: z.boolean(),
 });
 
-export type CTFQuizOption = z.infer<typeof CTFQuizOptionSchema>;
-
 export const BasicCFTResponseSchema = z.object({
   correctAnswer: z.union([z.string(), z.number()]),
   grading: z.enum(QuestionGrading),
   options: z.array(CTFQuizOptionSchema).optional(),
 });
-
-export type BasicCFTResponse = z.infer<typeof BasicCFTResponseSchema>;
 
 export const CTFQuestionSchema = z.object({
   title: z.string().optional(),
