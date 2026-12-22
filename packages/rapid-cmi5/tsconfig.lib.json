@@ -15,6 +15,7 @@
     "**/*.spec.*",
     "**/*.test.*",
     "**/*.stories.*",
+    "**/fixtureHost.*",
     "**/setupTests.*",
     "**/test/**",
     "jest.config.*"
