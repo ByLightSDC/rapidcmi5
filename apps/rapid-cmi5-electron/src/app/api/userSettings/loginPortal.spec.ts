@@ -1,4 +1,5 @@
 import { productTokens } from '@rapid-cmi5/ui/tokens';
+import postcss, { AtRule } from 'postcss';
 import {
   buildSplashHtml,
   SignInPalette,
@@ -23,6 +24,55 @@ function contrast(foreground: string, background: string): number {
 
 const colours = signInColoursFrom(productTokens);
 
+type Mode = 'light' | 'dark';
+
+/**
+ * Reads the stylesheet of a sign-in page as a browser in the given mode would:
+ * custom properties from :root, overridden by the dark block in dark mode, then
+ * substituted into each rule. Returns each selector's resolved declarations.
+ */
+function resolvedRules(
+  html: string,
+  mode: Mode,
+): Record<string, Record<string, string>> {
+  const css = html.split('<style>')[1].split('</style>')[0];
+  const variables: Record<string, string> = {};
+  const rules: Record<string, Record<string, string>> = {};
+  postcss.parse(css).walkRules((rule) => {
+    const parent = rule.parent;
+    const inDarkBlock =
+      parent?.type === 'atrule' &&
+      (parent as AtRule).params.includes('prefers-color-scheme: dark');
+    if (rule.selector === ':root') {
+      if (!inDarkBlock || mode === 'dark') {
+        rule.walkDecls((decl) => {
+          variables[decl.prop] = decl.value;
+        });
+      }
+      return;
+    }
+    rule.walkDecls((decl) => {
+      rules[rule.selector] = {
+        ...rules[rule.selector],
+        [decl.prop]: decl.value,
+      };
+    });
+  });
+  const substitute = (value: string) =>
+    value.replace(/var\((--[\w-]+)\)/g, (_, name: string) => variables[name]);
+  return Object.fromEntries(
+    Object.entries(rules).map(([selector, declarations]) => [
+      selector,
+      Object.fromEntries(
+        Object.entries(declarations).map(([prop, value]) => [
+          prop,
+          substitute(value),
+        ]),
+      ),
+    ]),
+  );
+}
+
 describe('sign-in colours from the product tokens', () => {
   for (const mode of ['light', 'dark'] as const) {
     test(`uses the ${mode} token roles for the page`, () => {
@@ -38,16 +88,25 @@ describe('sign-in colours from the product tokens', () => {
       });
     });
 
-    test(`keeps every ${mode} text readable and the spinner visible`, () => {
-      const palette = colours[mode];
-      for (const text of [palette.heading, palette.text, palette.muted]) {
-        expect(contrast(text, palette.background)).toBeGreaterThanOrEqual(4.5);
+    test(`shows every ${mode} text readably on the page it is drawn on`, () => {
+      const rules = resolvedRules(standardSplash(colours), mode);
+      const page = rules['body'].background;
+      expect(page).toBe(productTokens.surface[mode].canvas);
+      for (const [selector, role] of [
+        ['.message', 'heading'],
+        ['.detail', 'text'],
+        ['.spinner-label', 'muted'],
+      ] as const) {
+        expect(rules[selector].color).toBe(productTokens.surface[mode][role]);
+        expect(contrast(rules[selector].color, page)).toBeGreaterThanOrEqual(
+          4.5,
+        );
       }
       expect(
-        contrast(palette.spinner, palette.background),
+        contrast(rules['.spinner']['border-top-color'], page),
       ).toBeGreaterThanOrEqual(3);
       expect(
-        contrast(palette.badge, palette.background),
+        contrast(rules['.shield'].background, page),
       ).toBeGreaterThanOrEqual(3);
     });
   }
