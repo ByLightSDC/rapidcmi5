@@ -22,7 +22,7 @@ function pngChunk(type: string, data: Buffer) {
   return Buffer.concat([length, body, checksum]);
 }
 
-// A grey picture of the given size, so that each test brings its own inert file.
+// Builds a grey picture of the given size, so each test brings its own inert file.
 function picture(name: string, width: number, height: number) {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
