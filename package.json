@@ -32,7 +32,8 @@
     "nxe:test:backend": "nx test rapid-cmi5-electron",
     "nxe:package:app": "nx run rapid-cmi5-electron:make --prepackageOnly",
     "nxe:make:app": "nx run rapid-cmi5-electron:make",
-    "reset:moodle": "node apps/cc-cmi5-moodle-e2e/scripts/reset-progress.js"
+    "reset:moodle": "node apps/cc-cmi5-moodle-e2e/scripts/reset-progress.js",
+    "check:design-values": "node scripts/check-design-values.mjs --base origin/release/v1"
   },
   "browserslist": [
     "last 2 chrome versions",

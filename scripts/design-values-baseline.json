@@ -1,0 +1,2035 @@
+{
+  "apps/cc-cmi5-player/src/app/AppRoutes.tsx": {
+    "backgroundColor=black": 1
+  },
+  "apps/cc-cmi5-player/src/app/app.tsx": {
+    "borderRadius=999px": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/CourseModals.tsx": {
+    "margin=8px": 1,
+    "padding=8px": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/Menu/AutograderButton.tsx": {
+    "fontWeight=600": 2
+  },
+  "apps/cc-cmi5-player/src/app/components/Menu/BuildInfoButton.tsx": {
+    "borderRadius=12px": 1,
+    "fontWeight=600": 1,
+    "pt=1px": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/Menu/LessonToolbar.tsx": {
+    "borderRadius=12px": 2
+  },
+  "apps/cc-cmi5-player/src/app/components/Menu/StudentInfoButton.tsx": {
+    "color=white": 1,
+    "marginLeft=8px": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/ProgressBar.tsx": {
+    "fontSize=12px": 1,
+    "lineHeight=1.2": 1,
+    "padding=12px 20px 14px 20px": 1,
+    "paddingTop=6px": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/TabPanel.tsx": {
+    "borderRadius=12px": 2,
+    "fontSize=11px": 1,
+    "fontSize=13px": 1,
+    "fontSize=14px": 3,
+    "fontSize=18px": 2,
+    "fontWeight=400": 1,
+    "fontWeight=500": 1,
+    "fontWeight=600": 4,
+    "letterSpacing=0.08em": 1,
+    "lineHeight=1.3": 1,
+    "lineHeight=1.4": 1,
+    "padding=10px 12px": 1,
+    "padding=20px 20px 4px 20px": 1,
+    "padding=8px 20px 8px 20px": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/UnitResultDialog.tsx": {
+    "fontSize=48px": 1,
+    "fontWeight=700": 4,
+    "gap=12px": 1,
+    "gap=18px": 1,
+    "gap=8px": 1,
+    "letterSpacing=1.2px": 2,
+    "lineHeight=1.1": 1,
+    "padding=0px 24px": 1,
+    "paddingY=8px": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/player/RC5Player.tsx": {
+    "backgroundColor=#000000": 1,
+    "padding=6px": 1,
+    "pb=72px": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/player/SlideControlBar.tsx": {
+    "borderRadius=999px": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/player/plugins/image-player/styles/image-plugin.module.css": {
+    "margin=12px": 1,
+    "padding=48px": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/player/rc5-styles.css": {
+    "--basePageBg=#0c111b": 1,
+    "--basePageBg=#f5f7fa": 1,
+    "--baseText=#323232d9": 1,
+    "--baseTextContrast=#172033": 1,
+    "--baseTextContrast=rgb(0, 0, 0)": 1,
+    "background-color=#0d1118": 1,
+    "background-color=black": 1,
+    "color=#172033": 1,
+    "color=#2563eb": 1,
+    "color=#93c5fd": 1,
+    "font-family='Inter', 'Helvetica', 'Arial', sans-serif": 1,
+    "font-family='Manrope', 'Inter', 'Helvetica', 'Arial', sans-serif": 1,
+    "font-size=20px": 1,
+    "font-size=24px": 1,
+    "font-size=32px": 1,
+    "font-weight=600": 1,
+    "letter-spacing=-0.02em": 1,
+    "line-height=1.25": 1,
+    "line-height=1.65": 1,
+    "margin-bottom=12px": 1,
+    "margin-bottom=16px": 1,
+    "margin-bottom=4px": 1,
+    "margin-bottom=8px": 1,
+    "margin-left=12px": 2,
+    "margin-right=12px": 2,
+    "margin-top=28px": 1,
+    "margin-top=4px": 1,
+    "margin-top=56px": 1,
+    "margin-top=8px": 1,
+    "outline=#2563eb": 1,
+    "padding-bottom=112px": 1,
+    "padding-top=24px": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/scenario/ScenarioConsoles.tsx": {
+    "margin=12px": 1,
+    "marginLeft=12px": 1,
+    "paddingTop=4px": 1,
+    "paddingTop=6px": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/scenario/ScenarioProgress.tsx": {
+    "fontWeight=600": 2
+  },
+  "apps/cc-cmi5-player/src/app/components/scenario/console/ConnectionAttemptDisplay.tsx": {
+    "padding=12px": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/scenario/console/ConsoleButton.tsx": {
+    "margin=4px": 1,
+    "marginLeft=1px": 1,
+    "marginRight=6px": 1,
+    "padding=4px": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/scenario/console/ConsolePopup.tsx": {
+    "backgroundColor=#000000C4": 1,
+    "backgroundColor=black": 1,
+    "borderColor=grey": 1,
+    "borderRadius=12px": 1,
+    "color=white": 6,
+    "padding=8px": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/scenario/console/virtual-keyboard/osk.css": {
+    "background=#444": 1,
+    "background=#666": 1,
+    "background=#822": 1,
+    "background=#882": 1,
+    "border-color=#666": 1,
+    "border-color=#D44": 1,
+    "border-color=#DD4": 1,
+    "border-radius=0.25em": 1,
+    "border=#666": 1,
+    "color=white": 1,
+    "margin=0.05em": 1,
+    "padding-left=0.75em": 1,
+    "text-shadow=rgba(0, 0, 0, 0.25)": 4
+  },
+  "apps/cc-cmi5-player/src/app/components/scenario/icons/iconConstants.tsx": {
+    "color=black": 1,
+    "color=red": 1,
+    "fontSize=16px": 1,
+    "fontSize=24px": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/scenario/list-views/RangeResourceContainerActionRow.tsx": {
+    "color=grey": 1,
+    "marginBottom=4px": 1,
+    "marginLeft=12px": 1,
+    "paddingLeft=8px": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/scenario/list-views/RangeResourceVMActionRow.tsx": {
+    "color=grey": 1,
+    "marginBottom=4px": 1,
+    "marginLeft=12px": 1,
+    "paddingLeft=8px": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/scenario/list-views/RangeResources.tsx": {
+    "margin=12px": 1,
+    "padding=12px": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/team-consoles/TeamScenarioExercise.tsx": {
+    "margin=12px": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/team-consoles/list-views/AutoGraderProgressDisplay.tsx": {
+    "color=white": 1,
+    "fill=#072AA7": 1,
+    "fill=#157CE9": 1,
+    "fill=#15803D": 1,
+    "fontSize=1.5em": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/team-consoles/list-views/RangeResources.tsx": {
+    "margin=12px": 1,
+    "padding=12px": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/team-consoles/list-views/TeamRangeResourceAutoGraderActionRow.tsx": {
+    "fontSize=24": 2,
+    "padding=2px": 1,
+    "padding=4px": 2
+  },
+  "apps/cc-cmi5-player/src/app/components/team-consoles/list-views/TeamRangeResourceContainerActionRow.tsx": {
+    "color=grey": 1,
+    "marginBottom=4px": 1,
+    "marginLeft=12px": 1,
+    "paddingLeft=8px": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/team-consoles/list-views/TeamRangeResourceVMActionRow.tsx": {
+    "color=grey": 1,
+    "marginBottom=4px": 1,
+    "marginLeft=12px": 1,
+    "paddingLeft=8px": 1
+  },
+  "apps/cc-cmi5-player/src/app/components/useTabStyles.ts": {
+    "borderRadius=6px": 1,
+    "color=white": 1,
+    "fontSize=14px": 1,
+    "lineHeight=1.3": 1,
+    "margin=1px 8px": 1,
+    "padding=8px 12px": 1
+  },
+  "apps/cc-cmi5-player/src/app/debug.ts": {
+    "background=#e1f5fe": 1,
+    "background=#e3f2fd": 1,
+    "background=#e8f5e8": 1,
+    "background=#f1f8e9": 1,
+    "background=#f3e5f5": 1,
+    "background=#fce4ec": 2,
+    "background=#fdf7e3": 1,
+    "background=#fff3e0": 1,
+    "background=#fff8e1": 1,
+    "color=#0277bd": 1,
+    "color=#1976d2": 1,
+    "color=#2e7d32": 1,
+    "color=#558b2f": 1,
+    "color=#7b1fa2": 1,
+    "color=#c2185b": 1,
+    "color=#d81b60": 1,
+    "color=#e8b81a": 1,
+    "color=#f57c00": 1,
+    "color=#f9a825": 1
+  },
+  "apps/cc-cmi5-player/src/app/session/AuManager.tsx": {
+    "marginLeft=8px": 1
+  },
+  "apps/cc-cmi5-player/src/app/session/NoAuManager.tsx": {
+    "marginLeft=8px": 1
+  },
+  "apps/cc-cmi5-player/src/app/styles/playerTheme.ts": {
+    "backgroundColor=#0B1728": 1,
+    "backgroundColor=#131B29": 1,
+    "backgroundColor=#223A5B": 2,
+    "backgroundColor=#E5EEFC": 1,
+    "backgroundColor=#FFFFFF": 1,
+    "borderRadius=6px": 2,
+    "borderRadius=8px": 1,
+    "color=#0B1728": 1,
+    "color=#223A5B": 1,
+    "color=#2563EB": 2,
+    "color=#93C5FD": 5,
+    "color=#FFFFFF": 2,
+    "contrastText=#0C111B": 4,
+    "contrastText=#FFFFFF": 6,
+    "dark=#1D4ED8": 2,
+    "darkCardShadow=rgb(0 0 0 / 0.25)": 1,
+    "default=#0C111B": 1,
+    "default=#F5F7FA": 1,
+    "deselectedTabBorder=#254B72": 1,
+    "deselectedTabBorder=#BFDBFE": 1,
+    "deselectedTabText=#526074": 1,
+    "deselectedTabText=#B4C2D6": 1,
+    "disabled=#526074": 1,
+    "disabled=#9BAABF": 1,
+    "disabledBackground=#202C3D": 1,
+    "disabledBackground=#EEF1F5": 1,
+    "divider=#2A3749": 1,
+    "divider=#DCE2EA": 1,
+    "fontSize=12": 2,
+    "fontWeight=500": 3,
+    "fontWeight=600": 6,
+    "hover=#223A5B": 1,
+    "hover=#E5EEFC": 1,
+    "iconColor=#2563EB": 1,
+    "iconColor=#93C5FD": 1,
+    "indicatorColor=#2563EB": 1,
+    "indicatorColor=#93C5FD": 1,
+    "letterSpacing=-0.02em": 6,
+    "light=#3B82F6": 1,
+    "light=#93C5FD": 1,
+    "lightCardShadow=rgb(11 23 40 / 0.07)": 1,
+    "main=#065F46": 1,
+    "main=#2563EB": 3,
+    "main=#6EE7B7": 1,
+    "main=#78350F": 1,
+    "main=#93C5FD": 1,
+    "main=#991B1B": 1,
+    "main=#FCA5A5": 1,
+    "main=#FCD34D": 1,
+    "minorBackgroundColor=#2563EB": 1,
+    "padding=6px 10px": 2,
+    "paper=#131B29": 1,
+    "paper=#FFFFFF": 1,
+    "primary=#172033": 1,
+    "primary=#EAF0F8": 1,
+    "progressBar=#254B72": 1,
+    "progressBar=#BFDBFE": 1,
+    "progressBarFill=#2563EB": 1,
+    "progressBarFill=#93C5FD": 1,
+    "secondary=#526074": 1,
+    "secondary=#9BAABF": 1,
+    "selectedTab=#2563EB": 2,
+    "selectedTabBorder=#2563EB": 2,
+    "selectedTabText=#FFFFFF": 2,
+    "tabHover=#223A5B": 1,
+    "tabHover=#DBEAFE": 1,
+    "tabPanel=#172B46": 1,
+    "tabPanel=#EFF6FF": 1,
+    "underline=#2563EB": 1,
+    "underline=#93C5FD": 1
+  },
+  "apps/cc-cmi5-player/src/mocks/lessonContent.ts": {
+    "content=#aa0000": 1
+  },
+  "apps/cc-cmi5-player/src/styles.css": {
+    "background-color=#272822": 1,
+    "background-color=#2d3748": 3,
+    "background-color=#ffffff": 1,
+    "background-color=rgba(127, 127, 127, 0.1)": 1,
+    "background-color=rgba(255, 255, 255, 0.2)": 2,
+    "background=#000000": 1,
+    "border-bottom=rgba(127, 127, 127, 0.25)": 1,
+    "border-bottom=rgba(127, 127, 127, 0.4)": 1,
+    "border-radius=12px": 1,
+    "border-radius=25px": 2,
+    "border-radius=3px": 1,
+    "box-shadow=rgba(0, 0, 0, 0.16)": 1,
+    "box-shadow=rgba(0, 0, 0, 0.23)": 1,
+    "box-shadow=rgba(0, 0, 0, 0.5)": 1,
+    "color=#6f96ff": 4,
+    "color=#8cadfa": 1,
+    "color=#eeeeee": 1,
+    "color=#ffffff": 2,
+    "font-size=0.8em": 1,
+    "font-size=0.95em": 1,
+    "font-size=16px": 1,
+    "font-weight=600": 2,
+    "letter-spacing=0.04em": 1,
+    "line-height=1.5": 1,
+    "margin=-1px": 1,
+    "margin=1.25rem 0": 1,
+    "margin=8px 0": 1,
+    "padding=10px 14px": 2,
+    "padding=2px 4px": 1,
+    "padding=4px": 1,
+    "padding=8px 24px": 1
+  },
+  "apps/rapid-cmi5-electron-frontend/src/app/app.tsx": {
+    "backgroundColor=grey": 2
+  },
+  "apps/rapid-cmi5-electron-frontend/src/app/components/terminal/CodingAgentsPanel.tsx": {
+    "background=#1e1e1e": 2,
+    "background=#252526": 2,
+    "border=#3c3c3c": 1,
+    "borderBottom=#333": 1,
+    "borderLeft=#333": 1,
+    "color=#888": 1,
+    "color=#9cdcfe": 1,
+    "color=#cccccc": 2,
+    "color=#e0e0e0": 1,
+    "color=#f48771": 1,
+    "color=#ffffff": 1,
+    "fontFamily=Menlo, Monaco, \"Courier New\", monospace": 1,
+    "fontFamily=Menlo, monospace": 1,
+    "fontSize=12": 2,
+    "fontSize=14": 1,
+    "fontWeight=600": 1,
+    "lineHeight=1.6": 1,
+    "padding=7px 14px": 1
+  },
+  "apps/rapid-cmi5-electron-frontend/src/app/components/terminal/TerminalPanel.tsx": {
+    "background=#1e1e1e": 1,
+    "background=#252526": 1,
+    "borderBottom=#333": 1,
+    "borderTop=#333": 1,
+    "boxShadow=rgba(0,0,0,0.45)": 1,
+    "color=#cccccc": 2,
+    "color=#ffffff": 1,
+    "fontFamily=Menlo, monospace": 1,
+    "fontSize=12": 1
+  },
+  "apps/rapid-cmi5-electron-frontend/src/app/components/terminal/TerminalView.tsx": {
+    "background=#1e1e1e": 2,
+    "borderTop=#007acc": 1,
+    "color=#cccccc": 1,
+    "color=#ffffff": 1,
+    "fontFamily=Menlo, Monaco, \"Courier New\", monospace": 1,
+    "fontSize=12": 1,
+    "fontSize=13": 1,
+    "foreground=#d4d4d4": 1,
+    "padding=4px 10px": 1,
+    "statusColor=#73c991": 1,
+    "statusColor=#888": 1,
+    "statusColor=#d7ba7d": 1,
+    "statusColor=#f48771": 1
+  },
+  "apps/rapid-cmi5-electron-frontend/src/app/shared/AppHeader.tsx": {
+    "borderRadius=4px": 3,
+    "marginLeft=8px": 1,
+    "marginTop=6px": 1,
+    "paddingLeft=4px": 1
+  },
+  "apps/rapid-cmi5-electron-frontend/src/app/shared/navbar/UserInfoBox.tsx": {
+    "paddingLeft=24px": 1
+  },
+  "apps/rapid-cmi5-electron-frontend/src/app/styles/muiTheme.ts": {
+    "background=#3C59A226": 1,
+    "backgroundColor=#1e2d54": 1,
+    "backgroundColor=#3C59A2": 1,
+    "backgroundColor=#3C59A2CC": 1,
+    "backgroundColor=#7f8cb9": 2,
+    "backgroundColor=#8AA6D0": 1,
+    "backgroundColor=#8AA6D020": 1,
+    "backgroundColor=#B7B7B7": 1,
+    "backgroundColor=#EEEEEE": 2,
+    "backgroundColor=#e2e2e2": 1,
+    "backgroundGradient=#EEEEEE": 1,
+    "backgroundGradient=#EEEEEED9": 1,
+    "backgroundGradient=#F8F8F8": 1,
+    "backgroundHover=#3C59A22B": 1,
+    "backgroundPanel=#F8F8F8CC": 1,
+    "backgroundRadial=#3C59A24D": 1,
+    "backgroundRadial=#3C59A259": 1,
+    "border=#071285": 1,
+    "border=#07128525": 1,
+    "border=#07128590": 2,
+    "border=#8AA6D0": 1,
+    "border=#B7B7B7": 1,
+    "border=#CBCBCB": 1,
+    "border=#ffffffc3": 1,
+    "borderBottom=#CBCBCB30": 2,
+    "borderBottom=#D4D5DB": 1,
+    "borderColor=#03a9f480": 1,
+    "borderColor=#4caf5080": 1,
+    "borderColor=#8AA6D0": 1,
+    "borderColor=#D4D5DB": 1,
+    "borderColor=#EF535080": 1,
+    "borderColor=#ff980080": 1,
+    "borderRadius=8px": 1,
+    "borderSelected=#071285": 1,
+    "buttonColor=#C5C5C5": 1,
+    "color=#071285": 2,
+    "color=#202020": 1,
+    "color=#35549b": 1,
+    "color=#3C59A2": 2,
+    "color=#8AA6D0": 1,
+    "color=#FFFFFF": 1,
+    "color=white": 3,
+    "contrastText=#3C59A2": 1,
+    "contrastText=#FFFFFF": 1,
+    "currentTabIndicator=#6F96FF": 1,
+    "currentTabIndicatorText=#1e2d54": 1,
+    "dark=#3C59A2": 2,
+    "dark=#f1f3f9": 1,
+    "default=#202020": 1,
+    "default=#282b30": 1,
+    "default=#2E4C94": 1,
+    "default=#3E5BA5": 1,
+    "default=#EEEEEE": 1,
+    "defaultHover=#8AA6D0": 2,
+    "deselectedTab=#3C59A2": 1,
+    "deselectedTabBorder=#2A3F75": 1,
+    "deselectedTabText=#ffffff": 1,
+    "disabled=rgba(0, 0, 0, .6)": 1,
+    "disabledBackgroundColor=#7f8cb9": 1,
+    "disabledColor=#C1C9DB": 1,
+    "disabledFill=#CBCBCB00": 1,
+    "disabledOutlineColor=#CBCBCB4D": 1,
+    "fill=#F5F6F9": 1,
+    "fillSelected=#DDDDDD": 1,
+    "fontSize=13": 1,
+    "fontSize=14px": 1,
+    "fontSize=16": 1,
+    "fontSize=18": 1,
+    "fontSize=20": 1,
+    "fontSize=24": 2,
+    "fontSize=28": 1,
+    "fontSize=36": 1,
+    "formInstructionsColor=#E5F6FDBF": 1,
+    "gradient=#2C4B93": 1,
+    "gradient=#405CA7": 1,
+    "hint=#656565": 1,
+    "hoverColor=#133c67": 1,
+    "hoverColor=#ffffff": 1,
+    "hoverMainColor=#8AA6D0": 1,
+    "icon=#071285d0": 1,
+    "iconSelected=#071285": 1,
+    "interactable=#212121": 1,
+    "light=#071285B2": 1,
+    "light=#D2042D": 1,
+    "mainColor=#3C59A2": 1,
+    "mapBackground=#F8F8F8": 1,
+    "mapPanel=#EEEEEE": 1,
+    "mapPanelText=#656565": 1,
+    "marginLeft=2px": 2,
+    "marginRight=2px": 2,
+    "marginTop=-2px": 2,
+    "minorBackgroundColor=#3C59A24D": 1,
+    "minorBackgroundColor=#3C59A259": 1,
+    "outlineColor=#CBCBCB": 1,
+    "padding=4px": 1,
+    "paper=#F8F8F8": 1,
+    "primary=rgba(0, 0, 0, 0.9)": 1,
+    "progressBar=#4a4a4a": 1,
+    "progressBarFill=#6F96FF": 1,
+    "secondary=#323232D9": 1,
+    "selColor=#a4c9eb": 1,
+    "selectedTab=#2A3F75": 1,
+    "selectedTabBorder=#4a6bc0": 1,
+    "selectedTabText=#ffffff": 1,
+    "tabHover=#4a6bc0": 1,
+    "tabPanel=#1e2d54": 1,
+    "title=#3C59A2": 1,
+    "titleBackgroundColor=#EEEEEE": 1,
+    "titleColor=#FFFFFF": 1,
+    "toolIconBackground=#F8F8F8": 1,
+    "tooltipColor=#3C59A2": 1,
+    "tooltipOutline=#707070": 1
+  },
+  "apps/rapid-cmi5-electron-frontend/src/app/styles/muiThemeDark.ts": {
+    "background=#0288d1": 1,
+    "background=#2e7d32": 1,
+    "background=#3c59a24c": 1,
+    "background=#d32f2f": 1,
+    "background=#ed6c02": 1,
+    "background=#ffffff1a": 1,
+    "backgroundColor=#1e2d54": 1,
+    "backgroundColor=#212124": 1,
+    "backgroundColor=#22282F": 1,
+    "backgroundColor=#282b30": 3,
+    "backgroundColor=#293658": 2,
+    "backgroundColor=#2B362D": 1,
+    "backgroundColor=#35282A": 1,
+    "backgroundColor=#372E27": 1,
+    "backgroundColor=#383838": 1,
+    "backgroundColor=#3C59A2": 1,
+    "backgroundColor=#6F96FF20": 1,
+    "backgroundColor=#6F96FF80": 1,
+    "backgroundColor=#808080b0": 1,
+    "backgroundColor=#8AA6D0": 1,
+    "backgroundGradient=#212125": 1,
+    "backgroundGradient=#282b30": 1,
+    "backgroundGradient=#282b30D9": 1,
+    "backgroundHover=#3C59A22B": 1,
+    "backgroundPanel=#3a3e4480": 1,
+    "backgroundRadial=#3C59A24D": 1,
+    "backgroundRadial=#3C59A259": 1,
+    "border=#212124": 1,
+    "border=#293658": 2,
+    "border=#42464D": 1,
+    "border=#666666": 1,
+    "border=#6F96FF": 1,
+    "border=#ffffffb0": 1,
+    "borderBottom=#36393e": 1,
+    "borderBottom=#59595930": 2,
+    "borderColor=#03a9f4BF": 1,
+    "borderColor=#333": 1,
+    "borderColor=#36393e": 1,
+    "borderColor=#4caf50BF": 1,
+    "borderColor=#6F96FF": 1,
+    "borderColor=#8AA6D0": 1,
+    "borderColor=#ef5350BF": 1,
+    "borderColor=#ff9800BF": 1,
+    "borderRadius=8px": 1,
+    "borderSelected=#FFC840": 1,
+    "buttonColor=#C5C5C5": 1,
+    "color=#03a9f4BF": 1,
+    "color=#0f9f3aff": 1,
+    "color=#4caf50BF": 1,
+    "color=#6F96FF": 5,
+    "color=#9023dfff": 1,
+    "color=#FFFFFF": 2,
+    "color=#FFFFFFCC": 2,
+    "color=#b0b0b0": 1,
+    "color=#ef5350BF": 1,
+    "color=#ff9800BF": 1,
+    "color=#fff": 1,
+    "color=white": 12,
+    "contrastText=#FFFFFF": 1,
+    "contrastText=#fff": 1,
+    "currentTabIndicator=#6F96FF": 1,
+    "currentTabIndicatorText=#1e2d54": 1,
+    "dark=#333": 1,
+    "dark=#3C59A2": 2,
+    "default=#282b30": 2,
+    "default=#2E4C94BF": 1,
+    "default=#3E5BA5BF": 1,
+    "default=#C8C8C8": 1,
+    "defaultHover=#8AA6D0": 2,
+    "deselectedTab=#3C59A2": 1,
+    "deselectedTabBorder=#2A3F75": 1,
+    "deselectedTabText=#ffffff": 1,
+    "disabled=rgba(255, 255, 255, 0.6)": 1,
+    "disabledBackgroundColor=#293658": 1,
+    "disabledColor=#C1C9DB99": 1,
+    "disabledFill=#26272C": 1,
+    "disabledOutline=#26272C": 1,
+    "disabledOutlineColor=#26272C": 1,
+    "dividerColor=#2E2E2E": 1,
+    "fill=#26272C": 1,
+    "fillSelected=#3D4047": 1,
+    "fontSize=13": 1,
+    "fontSize=14px": 1,
+    "fontSize=16": 1,
+    "fontSize=18": 1,
+    "fontSize=20": 1,
+    "fontSize=24": 2,
+    "fontSize=28": 1,
+    "fontSize=36": 1,
+    "formInstructionsColor=#212125": 1,
+    "gradient=#2C4B93": 1,
+    "gradient=#405CA7": 1,
+    "hint=rgba(255, 255, 255, 0.6)": 1,
+    "hoverBackground=#FFC84020": 1,
+    "hoverColor=#FFFFFF": 1,
+    "hoverColor=#a8a7a7": 1,
+    "hoverMainColor=#8cadfa": 1,
+    "icon=#ffffffc0": 1,
+    "iconSelected=#FFC840": 1,
+    "instructionsColor=#edb445": 2,
+    "interactable=#ffffffe8": 1,
+    "light=#6F96FF": 1,
+    "light=#9AA8CD": 1,
+    "main=#6F96FF": 2,
+    "main=#fc5451": 1,
+    "mainColor=#6F96FF": 1,
+    "mapBackground=#212125": 1,
+    "mapPanel=#282b30": 1,
+    "mapPanelOutline=#666666": 1,
+    "mapPanelText=rgba(255, 255, 255, 0.6)": 1,
+    "marginLeft=2px": 2,
+    "marginRight=2px": 2,
+    "marginTop=-2px": 2,
+    "minorBackgroundColor=#213157": 1,
+    "outlineColor=#464646": 1,
+    "padding=4px": 1,
+    "paper=#212125": 1,
+    "primary=#fff": 1,
+    "progressBar=#4a4a4a": 1,
+    "progressBarFill=#6F96FF": 1,
+    "secondary=rgba(255, 255, 255, 0.85)": 1,
+    "selColor=#A5BEFF": 1,
+    "selectedTab=#2A3F75": 1,
+    "selectedTabBorder=#4a6bc0": 1,
+    "selectedTabText=#ffffff": 1,
+    "tabHover=#4a6bc0": 1,
+    "tabPanel=#1e2d54": 1,
+    "textDecorationColor=#0f9f3aff": 1,
+    "textDecorationColor=#9023dfff": 1,
+    "textDecorationColor=#a9ff6fff": 1,
+    "title=#ffffffc0": 1,
+    "titleBackgroundColor=#282b30": 1,
+    "titleColor=#FFFFFF": 1,
+    "toolIconBackground=#212125": 1,
+    "tooltipColor=#6F96FF": 1,
+    "tooltipOutline=#5c4d4d": 1,
+    "underline=#666666": 1
+  },
+  "apps/rapid-cmi5-electron-frontend/src/app/theme/ProductTheme.stories.tsx": {
+    "fontFamily=monospace": 1
+  },
+  "apps/rapid-cmi5-electron-frontend/src/styles.css": {
+    "background-color=#272822": 1,
+    "background-color=rgb(0, 208, 255)": 1,
+    "background=#000000": 1,
+    "border-radius=12px": 1,
+    "border-radius=14px": 1,
+    "border-radius=16px": 1,
+    "border-radius=3px": 1,
+    "border-radius=6px": 1,
+    "border=rgba(185, 184, 184, 0.2)": 1,
+    "box-shadow=rgba(0, 0, 0, 0.16)": 4,
+    "box-shadow=rgba(0, 0, 0, 0.23)": 4,
+    "color=#6f96ff": 4,
+    "color=#8cadfa": 1,
+    "color=#eeeeee": 1,
+    "color=#ffffff": 1,
+    "font-size=16px": 2,
+    "font-weight=600": 1,
+    "margin-bottom='4px'": 1,
+    "margin-top='4px'": 1,
+    "margin=-1px": 1,
+    "margin=12px 0 0 0": 1,
+    "margin=1rem 0": 1,
+    "margin=8px": 1,
+    "margin=8px 0px 0px": 1,
+    "margin=8px 0px 8px 32px": 1,
+    "padding=24px": 5,
+    "padding=2px 4px": 1,
+    "padding=8px 12px": 1,
+    "padding=8px 12px 12px": 1,
+    "padding=8px 24px": 1
+  },
+  "apps/rapid-cmi5-electron/src/app/api/userSettings/loginPortal.ts": {
+    "background=#0f172a": 1,
+    "background=#1e40af": 1,
+    "background=#3b82f6": 1,
+    "border-top-color=#60a5fa": 1,
+    "border=#1e293b": 1,
+    "box-shadow=rgba(59,130,246,0.35)": 1,
+    "color=#475569": 1,
+    "color=#94a3b8": 1,
+    "color=#e2e8f0": 1,
+    "color=#f1f5f9": 1
+  },
+  "apps/rapid-cmi5-electron/src/app/api/userSettings/sso.ts": {
+    "backgroundColor=#0f172a": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/course-builder/GitViewer/Components/GitActions/GitFileStatus.tsx": {
+    "fontSize=0.75rem": 2,
+    "fontWeight=500": 3,
+    "lineHeight=1": 1,
+    "padding=2px 4px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/course-builder/GitViewer/Components/GitActions/GitLogs.tsx": {
+    "borderBottom=rgba(0, 0, 0, 0.12)": 1,
+    "fontSize=0.75rem": 2,
+    "fontSize=0.875rem": 5,
+    "fontSize=0.8rem": 2
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/course-builder/GitViewer/Components/SelectedRepo/DirectoryTree.tsx": {
+    "marginTop=2px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/course-builder/GitViewer/Components/SelectedRepo/ViewFile.tsx": {
+    "fontFamily=monospace": 1,
+    "padding=12px": 1,
+    "paddingTop=4px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/course-builder/GitViewer/Components/SelectedRepo/tree-view.css": {
+    "background=rgba(255, 255, 255, 0.1)": 1,
+    "background=rgba(255, 255, 255, 0.15)": 1,
+    "background=rgba(255, 255, 255, 0.2)": 1,
+    "border-radius=0.4em": 1,
+    "font-family=monospace": 1,
+    "font-size=13px": 1,
+    "padding-right=5px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/course-builder/GitViewer/Components/icons/TreeFileIcon.tsx": {
+    "color=green": 1,
+    "fontSize=15": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/course-builder/GitViewer/Components/icons/TreeFolderIcon.tsx": {
+    "fontFamily=monaco": 1,
+    "fontSize=13px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/course-builder/GitViewer/modals/PopupInput.tsx": {
+    "borderColor=#333": 1,
+    "marginLeft=8px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/course-builder/modals/courses/DownloadCmi5ZipForm.tsx": {
+    "marginTop=8px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/course-builder/modals/courses/cmi5PlayerTests/TestInPlayerDialog.tsx": {
+    "fontFamily=monospace": 2,
+    "fontSize=0.8rem": 2,
+    "mb=4px": 1,
+    "paddingTop=8px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/course-builder/modals/git/SelectGitDialogs.tsx": {
+    "borderRadius=4px": 1,
+    "marginBottom=8px": 1,
+    "marginLeft=24px": 1,
+    "marginRight=24px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/Landing.tsx": {
+    "fontFamily=\"IBM Plex Sans\", sans-serif": 1,
+    "fontSize=16px": 1,
+    "letterSpacing=0.01em": 1,
+    "marginRight=2px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/ProjectSelection/Components/GlassCard.tsx": {
+    "fontFamily=\"Space Mono\", monospace": 1,
+    "fontSize=18px": 1,
+    "fontWeight=600": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/ProjectSelection/Components/LoadingOverlay.tsx": {
+    "background=rgba(10, 14, 39, 0.95)": 1,
+    "color=white": 4,
+    "fontFamily=\"IBM Plex Sans\", sans-serif": 1,
+    "fontFamily=\"Space Mono\", monospace": 1,
+    "fontSize=0.75rem": 1,
+    "fontSize=40": 2,
+    "fontWeight=600": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/ProjectSelection/Components/OptionCard.tsx": {
+    "fontFamily=\"IBM Plex Sans\", sans-serif": 2,
+    "fontSize=0.8rem": 1,
+    "fontSize=14px": 1,
+    "fontWeight=500": 1,
+    "letterSpacing=0.01em": 1,
+    "lineHeight=1.4": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/ProjectSelection/Components/ProductionModeSelection.tsx": {
+    "color=white": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/ProjectSelection/Components/RecentProjectSelection.tsx": {
+    "borderRadius=4px": 2,
+    "color=white": 1,
+    "fontFamily=\"IBM Plex Sans\", sans-serif": 5,
+    "fontFamily=\"Space Mono\", monospace": 1,
+    "fontSize=0.75rem": 2,
+    "fontSize=0.7rem": 1,
+    "fontSize=14px": 1,
+    "fontWeight=500": 1,
+    "letterSpacing=0.01em": 1,
+    "lineHeight=1": 2
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/ProjectSelection/Components/SandBoxSelection.tsx": {
+    "color=white": 1,
+    "fontFamily=\"IBM Plex Sans\", sans-serif": 2,
+    "fontFamily=\"Space Mono\", monospace": 1,
+    "fontSize=0.875rem": 1,
+    "fontSize=14px": 1,
+    "fontSize=1rem": 1,
+    "fontSize=20": 1,
+    "fontWeight=600": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/ProjectSelection/Components/SearchBar.tsx": {
+    "fontFamily=\"IBM Plex Sans\", sans-serif": 1,
+    "fontSize=0.875rem": 1,
+    "fontSize=16": 1,
+    "fontSize=18": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/ProjectSelection/Dialogs/DocumentationDialog.tsx": {
+    "borderRadius=4px": 1,
+    "color=white": 1,
+    "fontFamily=monospace": 2,
+    "fontSize=0.85em": 1,
+    "fontSize=0.875rem": 2,
+    "fontSize=0.8rem": 1,
+    "fontSize=1.1rem": 1,
+    "fontSize=1.25rem": 1,
+    "fontSize=1.2rem": 1,
+    "fontSize=1.5rem": 1,
+    "fontWeight=600": 3,
+    "fontWeight=700": 1,
+    "lineHeight=1.7": 2
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/constants/toolbar.ts": {
+    "infoBorder=#92CEF5": 1,
+    "infoMainColor=#0288d1": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/drawers/FileDrawer.tsx": {
+    "fontFamily=\"IBM Plex Sans\", sans-serif": 1,
+    "lineHeight=1": 2
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/drawers/GitDrawer.tsx": {
+    "fontFamily=\"IBM Plex Sans\", sans-serif": 1,
+    "marginBottom=8px": 2,
+    "marginTop=12px": 1,
+    "marginTop=4px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/drawers/LessonDrawer.tsx": {
+    "fontFamily=\"IBM Plex Sans\", sans-serif": 1,
+    "marginBottom=4px": 2,
+    "marginLeft=12px": 1,
+    "marginTop=4px": 1,
+    "marginTop=6px": 2,
+    "mr=2px": 1,
+    "padding=8px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/drawers/components/LessonTree.tsx": {
+    "marginTop=2px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/drawers/components/LessonTreeNode.tsx": {
+    "fontSize=15px": 1,
+    "lineHeight=1": 1,
+    "lineHeight=1.2": 1,
+    "lineHeight=1.5": 1,
+    "marginLeft=12px": 2,
+    "marginLeft=1px": 1,
+    "marginRight=2px": 2
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/editors/RC5FileEditor.tsx": {
+    "padding=12px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/editors/RC5GitEditor.tsx": {
+    "marginLeft=12px": 1,
+    "marginTop=12px": 2,
+    "marginTop=24px": 2,
+    "padding=12px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/editors/RC5VisualEditor.css": {
+    "--basePageBg=#212125": 2,
+    "--basePageBg=#f8f8f8": 2,
+    "background-color=#0d1118": 1,
+    "background-color=rgb(10, 243, 76)": 1,
+    "background-color=rgb(215, 9, 222)": 1,
+    "background=rgba(226, 50, 65, 0.2)": 1,
+    "background=rgba(88, 226, 50, 0.2)": 1,
+    "box-shadow=rgba(224, 108, 117, 0.6)": 1,
+    "box-shadow=rgba(45, 143, 53, 0.6)": 1,
+    "color=#6f96ff": 2,
+    "color=#8cadfa": 1,
+    "margin=12px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/editors/RC5VisualEditor.tsx": {
+    "fontWeight=400": 1,
+    "letterSpacing=0.02em": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/editors/components/FileSystemLoader.tsx": {
+    "backgroundColor=rgba(0, 0, 0, 0.7)": 1,
+    "fontSize=28": 2,
+    "fontSize=32": 3
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/editors/directives/ActivityEditor.tsx": {
+    "backgroundColor=#282b30e6": 1,
+    "backgroundColor=#EEEEEEe6": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/editors/directives/ScenarioMock.tsx": {
+    "margin=12px": 3,
+    "padding=12px": 2
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/editors/directives/layout-box/LayoutBoxEditor.tsx": {
+    "color=#ffffff": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/menu/NavViewMenu.tsx": {
+    "borderRadius=2px": 1,
+    "borderRadius=3px": 1,
+    "fontSize=12px": 1,
+    "margin=3px": 1,
+    "marginTop=8px": 1,
+    "padding=1px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/menu/SlideMenu.tsx": {
+    "borderRadius=6px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/modals/RC5Modals.tsx": {
+    "borderRadius=4px": 1,
+    "marginBottom=8px": 1,
+    "marginLeft=24px": 1,
+    "marginRight=24px": 1,
+    "paddingBottom=2px": 1,
+    "paddingRight=4px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins/animation/components/AnimationPreview.tsx": {
+    "fontSize=0.75rem": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins/animation/styles/animationIndicators.css": {
+    "background=#d0d0d0": 1,
+    "background=#f4b183": 1,
+    "border-radius=2px": 1,
+    "border=#fff": 1,
+    "box-shadow=rgba(0, 0, 0, 0.2)": 1,
+    "box-shadow=rgba(0, 0, 0, 0.25)": 1,
+    "box-shadow=rgba(0, 0, 0, 0.3)": 1,
+    "box-shadow=rgba(76, 175, 80, 0.4)": 1,
+    "color=#000": 1,
+    "color=#666": 1,
+    "font-family=-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif": 1,
+    "font-size=10px": 1,
+    "font-size=11px": 1,
+    "outline=#4caf50": 1,
+    "padding=0 4px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins/audio/AudioEditor.tsx": {
+    "backgroundColor=rgba(60, 132, 244, 0.05)": 1,
+    "border=rgb(60, 132, 244)": 1,
+    "borderRadius=4px": 1,
+    "padding=8px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins/audio/EditAudioToolbar.tsx": {
+    "backgroundColor=rgba(255, 255, 255, 0.9)": 1,
+    "borderRadius=4px": 1,
+    "boxShadow=rgba(0,0,0,0.2)": 1,
+    "gap=4px": 1,
+    "padding=2px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins/audio/styles/audio-plugin.module.css": {
+    "background-color=#f0f0f0": 1,
+    "background-color=rgba(60, 132, 244, 0.08)": 1,
+    "background-color=rgba(60, 132, 244, 0.16)": 1,
+    "border-radius=4px": 4,
+    "border=#ccc": 1,
+    "border=rgba(0, 0, 0, 0.12)": 1,
+    "color=#666": 1,
+    "color=rgb(60, 132, 244)": 1,
+    "color=rgba(0, 0, 0, 0.55)": 1,
+    "font-size=0.85rem": 1,
+    "font-size=0.8rem": 1,
+    "font-size=1.15rem": 1,
+    "font-weight=600": 2,
+    "gap=4px": 1,
+    "gap=8px": 1,
+    "margin-top=4px": 1,
+    "margin=4px 0 0": 1,
+    "margin=8px 0": 1,
+    "outline=rgb(60, 132, 244)": 1,
+    "padding=20px": 1,
+    "padding=4px 0": 1,
+    "padding=4px 6px": 1,
+    "padding=8px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins/draggable-block/styles/draggable-block.css": {
+    "background-color=#4a90e2": 1,
+    "background-color=rgba(0, 0, 0, 0.06)": 1,
+    "border-radius=2px": 1,
+    "border-radius=4px": 1,
+    "box-shadow=rgba(74, 144, 226, 0.6)": 1,
+    "color=#555": 1,
+    "color=#aaa": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins/image/EditImageToolbar.tsx": {
+    "backgroundColor=#282b30e6": 2,
+    "backgroundColor=#EEEEEEe6": 2
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins/image/ImageDialog.tsx": {
+    "mt=4px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins/image/StyleDialog.tsx": {
+    "useState=#000000": 2
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins/image/styles/image-plugin.module.css": {
+    "margin=12px": 1,
+    "padding=48px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins/link/RC5LinkEditor.tsx": {
+    "marginLeft=48px": 1,
+    "marginTop=20px": 1,
+    "padding=8px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins/mermaid/MermaidEditDialog.tsx": {
+    "fontFamily=monospace": 2
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins/video/EditVideoToolbar.tsx": {
+    "backgroundColor=rgba(255, 255, 255, 0.9)": 1,
+    "borderRadius=4px": 1,
+    "boxShadow=rgba(0,0,0,0.2)": 1,
+    "gap=4px": 1,
+    "padding=4px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins/video/VideoDialog.tsx": {
+    "mt=2px": 1,
+    "p=2px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins/video/VideoPlaceholder.tsx": {
+    "backgroundColor=#f0f0f0": 1,
+    "border=#ccc": 1,
+    "borderRadius=4px": 1,
+    "color=#666": 1,
+    "fontSize=48px": 1,
+    "marginBottom=8px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins/video/styles/video-plugin.module.css": {
+    "background-color=#1976d2": 1,
+    "border-radius=2px": 1,
+    "border-radius=4px": 1,
+    "margin=8px 0": 1,
+    "outline=#1976d2": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/styles/useMDStyleIcons.tsx": {
+    "color=#6F96FF": 1,
+    "color=grey": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/toolbar/RapidCmi5Toolbar.tsx": {
+    "borderRadius=24px": 1,
+    "fontSize=32px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/toolbar/components/ColorTextSplitButton.tsx": {
+    "DEFAULT_COLOR=#FFFFFF": 1,
+    "lineHeight=1": 1,
+    "marginRight=-4px": 1,
+    "marginTop=10px": 1,
+    "padding=8px": 1,
+    "stroke=grey": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/toolbar/components/HighlightSplitButton.tsx": {
+    "DEFAULT_HIGHLIGHT=#FFFF00": 1,
+    "lineHeight=1": 1,
+    "marginRight=-4px": 1,
+    "marginTop=10px": 1,
+    "padding=8px": 1,
+    "stroke=grey": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/toolbar/components/InsertAdmonitions.tsx": {
+    "fill=#03a9f4": 5,
+    "fill=#4caf50": 1,
+    "fill=#9873FE": 1,
+    "fill=#EF5350": 3,
+    "fill=#ff9800": 1,
+    "fill=grey": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/toolbar/components/LanguageSpanButton.tsx": {
+    "lineHeight=1": 1,
+    "marginRight=-6px": 1,
+    "marginTop=10px": 1,
+    "padding=8px": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/toolbar/components/SaveSlideButton.tsx": {
+    "boxShadow=rgba(234, 147, 16, .50)": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/toolbar/components/TextFxButton.tsx": {
+    "lineHeight=1": 1,
+    "marginRight=-6px": 1,
+    "marginTop=10px": 1,
+    "padding=8px": 1,
+    "stroke=grey": 1
+  },
+  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/toolbar/components/TextFxPopover.tsx": {
+    "border=#1976d2": 1,
+    "border=rgba(0,0,0,0.2)": 2
+  },
+  "packages/rapid-cmi5/src/lib/features/ksats/components/KsatFieldDetail.tsx": {
+    "paddingLeft=8px": 1
+  },
+  "packages/rapid-cmi5/src/lib/features/quiz/components/QuizQuestionsFieldGroup.tsx": {
+    "marginLeft=12px": 3,
+    "paddingRight=8px": 1
+  },
+  "packages/rapid-cmi5/src/lib/features/quizBank/components/AddToQuizBankModal.tsx": {
+    "fontWeight=600": 1
+  },
+  "packages/rapid-cmi5/src/lib/features/quizBank/components/QuestionCard.tsx": {
+    "bgcolor=rgba(239, 68, 68, 0.06)": 1,
+    "bgcolor=rgba(245, 158, 11, 0.06)": 1,
+    "bgcolor=rgba(34, 197, 94, 0.08)": 1,
+    "border=rgba(239, 68, 68, 0.12)": 1,
+    "border=rgba(245, 158, 11, 0.12)": 1,
+    "borderColor=rgba(34, 197, 94, 0.2)": 1,
+    "borderRadius=6px": 4,
+    "borderRadius=8px": 3,
+    "color=#fff": 1,
+    "fontSize=0.65rem": 3,
+    "fontSize=0.675rem": 1,
+    "fontSize=0.75rem !important": 1,
+    "fontSize=0.7rem": 3,
+    "fontSize=0.85rem !important": 1,
+    "fontWeight=400": 2,
+    "fontWeight=500": 3,
+    "fontWeight=600": 6,
+    "fontWeight=700": 1,
+    "letterSpacing=0.02em": 1,
+    "lineHeight=1.4": 1,
+    "lineHeight=1.5": 1
+  },
+  "packages/rapid-cmi5/src/lib/features/scenarios/components/forms/NoScenarioCard.tsx": {
+    "fontSize=20": 1
+  },
+  "packages/rapid-cmi5/src/lib/features/scenarios/components/forms/ScenarioActivityForm.tsx": {
+    "fontWeight=600": 1
+  },
+  "packages/rapid-cmi5/src/lib/features/scenarios/components/forms/ScenarioStatusCard.tsx": {
+    "fontFamily=monospace": 1,
+    "fontSize=0.7rem": 1,
+    "fontSize=18": 3,
+    "fontWeight=600": 1
+  },
+  "packages/rapid-cmi5/src/lib/features/scenarios/components/forms/ScenarioTypeCard.tsx": {
+    "borderRadius=10px": 2,
+    "fontWeight=600": 1,
+    "lineHeight=1.3": 1
+  },
+  "packages/rapid-cmi5/src/lib/features/scenarios/components/modals/ScenarioOptionCard.tsx": {
+    "fontSize=15": 2,
+    "fontSize=20": 1,
+    "fontWeight=500": 2,
+    "fontWeight=600": 1,
+    "letterSpacing=-0.01em": 1,
+    "lineHeight=1.4": 1,
+    "lineHeight=1.5": 1
+  },
+  "packages/rapid-cmi5/src/lib/shared/forms/LrsStatementHelper.tsx": {
+    "borderRadius=5px": 1,
+    "borderRadius=6px": 1,
+    "color=white": 1
+  },
+  "packages/ui/src/lib/cmi5/AuProgressBar.tsx": {
+    "color=white": 1,
+    "marginBottom=1rem": 1
+  },
+  "packages/ui/src/lib/cmi5/AuTabPanel.tsx": {
+    "backgroundColor=rgba(0, 0, 255, 0.15)": 1,
+    "color=white": 1
+  },
+  "packages/ui/src/lib/cmi5/codeRunner/CodeRunner.tsx": {
+    "fontWeight=800": 2
+  },
+  "packages/ui/src/lib/cmi5/ctf/CTF.tsx": {
+    "backgroundColor=pink": 1,
+    "fontWeight=800": 1,
+    "lineHeight=1.1": 1,
+    "lineHeight=1.3": 2,
+    "margin=12px": 1,
+    "margin=4px": 1,
+    "marginLeft=8px": 3,
+    "padding=12px": 1,
+    "padding=8px": 6,
+    "paddingBottom=8px": 1,
+    "paddingTop=12px": 1
+  },
+  "packages/ui/src/lib/cmi5/ctf/QuestionInput.tsx": {
+    "marginRight=8px": 1
+  },
+  "packages/ui/src/lib/cmi5/ctf/ScoreLabel.tsx": {
+    "marginLeft=1px": 1,
+    "marginLeft=4px": 1
+  },
+  "packages/ui/src/lib/cmi5/markdown/AdmonitionsPlugIn.tsx": {
+    "margin=1em 0": 1
+  },
+  "packages/ui/src/lib/cmi5/markdown/CollapsibleTOC.tsx": {
+    "backgroundColor=#21212580": 1,
+    "marginLeft=12px": 1
+  },
+  "packages/ui/src/lib/cmi5/markdown/CollapsibleThing.tsx": {
+    "margin=1em 0": 1,
+    "marginLeft=12px": 1
+  },
+  "packages/ui/src/lib/cmi5/markdown/MarkDownSlide.tsx": {
+    "backgroundColor=black": 1,
+    "marginTop=4px": 1,
+    "padding=6px": 1
+  },
+  "packages/ui/src/lib/cmi5/markdown/components/AdmonitionStyles.tsx": {
+    "color=#9873FE": 1,
+    "color=grey": 1,
+    "getAdmonitionHexColor=#808080BF": 1,
+    "getAdmonitionHexColor=#CBB8FE": 1,
+    "getSeverityHexBorderColor=#03a9f4": 1,
+    "getSeverityHexBorderColor=#4caf50": 1,
+    "getSeverityHexBorderColor=#EF5350": 1,
+    "getSeverityHexBorderColor=#ff9800": 1,
+    "getSeverityHexColor=#03a9f41A": 1,
+    "getSeverityHexColor=#4caf501A": 1,
+    "getSeverityHexColor=#EF53501A": 1,
+    "getSeverityHexColor=#ff98001A": 1
+  },
+  "packages/ui/src/lib/cmi5/markdown/components/MDAudio.tsx": {
+    "background=rgba(60, 132, 244, 0.15)": 1,
+    "fontSize=1.1em": 1,
+    "padding=2px 4px": 1
+  },
+  "packages/ui/src/lib/cmi5/markdown/styles.tsx": {
+    "border-color=#374151": 1
+  },
+  "packages/ui/src/lib/cmi5/markdown/toc.css": {
+    "background-color=rgba(20, 20, 20, 0.8)": 1,
+    "border-radius=10px": 1,
+    "border-radius=5px": 2,
+    "gap=1px": 1,
+    "margin-left=20px": 1,
+    "margin-left=40px": 1,
+    "margin-left=60px": 1,
+    "margin-left=80px": 1,
+    "padding-left=10px": 1,
+    "padding=1rem 1rem": 2
+  },
+  "packages/ui/src/lib/cmi5/mdx/editors/AdmonitionEditor.tsx": {
+    "backgroundColor=#282b30e6": 1,
+    "backgroundColor=#EEEEEEe6": 1,
+    "borderRadius=6px": 1,
+    "color=#FFFFFFBF": 1,
+    "fontSize=16px": 1,
+    "fontWeight=600": 1,
+    "margin=10px 0": 2,
+    "paddingBottom=6px": 1,
+    "paddingTop=6px": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/editors/AnimDirectiveDescriptor.tsx": {
+    "backgroundColor=#EEEEEEe6": 2,
+    "backgroundColor=#d0d0d0": 2,
+    "backgroundColor=#f4b183": 2,
+    "border=#fff": 2,
+    "borderRadius=2px": 2,
+    "borderRadius=3px": 1,
+    "borderRadius=4px": 1,
+    "boxShadow=rgba(0, 0, 0, 0.2)": 2,
+    "boxShadow=rgba(0, 0, 0, 0.3)": 2,
+    "color=#000": 2,
+    "color=#666": 2,
+    "fontFamily=-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif": 2,
+    "fontSize=11px": 1,
+    "fontSize=14px": 1,
+    "fontSize=9px": 1,
+    "padding=0 3px": 1,
+    "padding=0 4px": 1,
+    "padding=2px": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/editors/FxDirectiveDescriptor.tsx": {
+    "theColor=#0adf0dff": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/editors/YouTubeDirectiveDescriptor.tsx": {
+    "paddingRight=90px": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/TOC/CollapsibleToc.tsx": {
+    "borderRadius=0 6px 6px 0": 1,
+    "borderRadius=8px": 2,
+    "fontSize=12px": 1,
+    "fontSize=13px": 1,
+    "fontSize=20px": 1,
+    "fontWeight=400": 1,
+    "fontWeight=600": 2,
+    "letterSpacing=0.06em": 1,
+    "lineHeight=1.4": 1,
+    "margin=0 8px 4px 12px": 1,
+    "marginLeft=-1px": 1,
+    "marginLeft=12px": 1,
+    "marginRight=4px": 1,
+    "marginTop=4px": 1,
+    "padding=4px": 1,
+    "padding=5px 8px": 1,
+    "padding=8px 4px 8px 4px": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/accordion/AccordionContentEditor.tsx": {
+    "backgroundColor=#282b30e6": 1,
+    "backgroundColor=#EEEEEEe6": 1,
+    "basePageBg=#212125": 1,
+    "basePageBg=#f8f8f8": 1,
+    "borderColor=white": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/accordion/AccordionEditor.tsx": {
+    "backgroundColor=#282b30e6": 1,
+    "backgroundColor=#EEEEEEe6": 1,
+    "marginRight=2px": 3,
+    "marginTop=12px": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/code/CodeMirrorEditor.tsx": {
+    "bgColor=#0D1118": 1,
+    "bgColor=#FFFFFF": 1,
+    "fontWeight=400 !important": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/code/MermaidCodeBlockDescriptor.tsx": {
+    "paddingRight=140px": 1,
+    "toolbarBg=#282b30e6": 1,
+    "toolbarBg=#EEEEEEe6": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/code/MermaidDiagram.tsx": {
+    "fontFamily=monospace": 2,
+    "fontSize=0.85rem": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/code/code-mirror.css": {
+    "background-color=#ffffff": 1,
+    "border-radius=4px": 1,
+    "border=#ccc": 1,
+    "box-shadow=rgba(0, 0, 0, 0.1)": 1,
+    "color=#000000": 2,
+    "color=#b00020": 1,
+    "color=#b88600": 1,
+    "font-size=0.875rem": 1,
+    "padding=0.8rem": 1,
+    "padding=6px 10px": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/grid/GridCellEditor.tsx": {
+    "backgroundColor=#282b30e6": 1,
+    "backgroundColor=#EEEEEEe6": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/grid/GridContainerEditor.tsx": {
+    "backgroundColor=#282b30e6": 1,
+    "backgroundColor=#EEEEEEe6": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/image-label/ImageLabelEditor.tsx": {
+    "backgroundColor=#282b30e6": 1,
+    "backgroundColor=#EEEEEEe6": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/image-text/ImageTextEditor.tsx": {
+    "bgColor=#282b30cc": 1,
+    "bgColor=#EEEEEEcc": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/quotes/QuotesContainerEditor.tsx": {
+    "backgroundColor=#282b30e6": 1,
+    "backgroundColor=#EEEEEEe6": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/quotes/constants.ts": {
+    "fontSize=14px": 2,
+    "fontSize=16px": 1,
+    "fontSize=32px": 1,
+    "fontWeight=200": 1,
+    "fontWeight=300": 1,
+    "fontWeight=400": 2
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/statements/StatementEditor.tsx": {
+    "margin=8px": 1,
+    "marginBottom=16px": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/statements/StatementsContainerEditor.tsx": {
+    "backgroundColor=#282b30e6": 1,
+    "backgroundColor=#EEEEEEe6": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/statements/constants.ts": {
+    "fontSize=18px": 1,
+    "fontSize=24px": 1,
+    "fontSize=32px": 2,
+    "fontWeight=200": 2
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/steps/StepContentEditor.tsx": {
+    "backgroundColor=#282b30e6": 1,
+    "backgroundColor=#EEEEEEe6": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/steps/StepsEditor.tsx": {
+    "backgroundColor=#282b30e6": 1,
+    "backgroundColor=#EEEEEEe6": 1,
+    "marginRight=2px": 3,
+    "marginTop=12px": 1,
+    "paddingRight=100px": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/table/ColorPickerButton.tsx": {
+    "value=#FFFFFF": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/table/LexicalTableVisitor.ts": {
+    "stripeVars=#d6e4f7": 1,
+    "stripeVars=#ffffff": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/table/TableEditor.tsx": {
+    "backgroundColor=#282b30e6": 2,
+    "backgroundColor=#EEEEEEe6": 2,
+    "borderRadius=4px": 1,
+    "fontSize=16": 2,
+    "marginTop=21px": 1,
+    "padding=2px": 1,
+    "stripeEvenColor=#ffffff": 1,
+    "stripeOddColor=#d6e4f7": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/table/TableStyleDialog.tsx": {
+    "backgroundColor=white": 1,
+    "borderBottom=#ddd": 2,
+    "borderRight=#ddd": 4,
+    "padding=10px": 1,
+    "padding=8px": 8,
+    "setBorderColor=#000000": 1,
+    "setShadowColor=#000000": 1,
+    "setStripeEvenColor=#ffffff": 1,
+    "setStripeOddColor=#d6e4f7": 1,
+    "useState=#000000": 2,
+    "useState=#d6e4f7": 1,
+    "useState=#ffffff": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/table/styles/table.module.css": {
+    "border-radius=4px": 2,
+    "box-shadow=rgba(0, 0, 0, 0.15)": 1,
+    "padding=2px": 2,
+    "padding=4px": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/tabs/TabContentEditor.tsx": {
+    "backgroundColor=#282b30e6": 1,
+    "backgroundColor=#EEEEEEe6": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/tabs/TabsEditor.tsx": {
+    "backgroundColor=#282b30e6": 1,
+    "backgroundColor=#EEEEEEe6": 1,
+    "marginRight=2px": 3,
+    "marginTop=12px": 1
+  },
+  "packages/ui/src/lib/cmi5/mdx/plugins/tabs/styles.ts": {
+    "backgroundColor=#293658": 2,
+    "backgroundColor=#3C59A2": 1,
+    "backgroundColor=#8AA6D0": 1,
+    "border=#293658": 2,
+    "border=#6F96FF": 1,
+    "borderColor=#6F96FF": 1,
+    "color=#FFFFFF": 1,
+    "color=#FFFFFFCC": 2,
+    "fontSize=14px": 1
+  },
+  "packages/ui/src/lib/cmi5/quiz/QuestionNav.tsx": {
+    "borderRadius=12px": 1,
+    "marginLeft=-24px": 1,
+    "marginRight=-12px": 1,
+    "padding=12px": 2,
+    "paddingLeft=8px": 1
+  },
+  "packages/ui/src/lib/cmi5/quiz/QuestionTypes/FreeResponse/QuestionFreeResponse.tsx": {
+    "paddingRight=24px": 1
+  },
+  "packages/ui/src/lib/cmi5/quiz/QuestionTypes/Matching/QuestionMatching.tsx": {
+    "marginTop=2px !important": 1,
+    "paddingLeft=20px": 1,
+    "paddingRight=24px": 1
+  },
+  "packages/ui/src/lib/cmi5/quiz/QuestionTypes/MultipleChoice/QuestionMultipleChoice.tsx": {
+    "paddingRight=24px": 1
+  },
+  "packages/ui/src/lib/cmi5/quiz/QuestionTypes/SelectAll/QuestionSelectAll.tsx": {
+    "marginTop=2px !important": 1,
+    "paddingLeft=20px": 1,
+    "paddingRight=24px": 1
+  },
+  "packages/ui/src/lib/cmi5/quiz/QuestionTypes/TrueFalse/TrueFalse.tsx": {
+    "paddingRight=28px": 1
+  },
+  "packages/ui/src/lib/cmi5/quiz/Quiz.tsx": {
+    "fontWeight=800": 1,
+    "margin=12px": 1,
+    "marginLeft=4px": 1,
+    "marginRight=4px": 1,
+    "padding=12px": 1,
+    "paddingBottom=8px": 1
+  },
+  "packages/ui/src/lib/cmi5/quiz/QuizQuestion.tsx": {
+    "marginLeft=24px": 1
+  },
+  "packages/ui/src/lib/cmi5/quiz/QuizReview.tsx": {
+    "borderRadius=12px": 1,
+    "marginBottom=12px": 1,
+    "marginLeft=-24px": 1,
+    "padding=12px": 1,
+    "padding=8px": 1
+  },
+  "packages/ui/src/lib/cmi5/quiz/QuizScore.tsx": {
+    "fontWeight=600": 1,
+    "margin=6px": 1,
+    "padding=4px": 2,
+    "paddingBottom=12px": 1,
+    "paddingRight=4px": 2,
+    "paddingTop=4px": 1,
+    "paddingTop=8px": 1
+  },
+  "packages/ui/src/lib/colors/BackgroundColorTrigger.tsx": {
+    "stroke=grey": 1
+  },
+  "packages/ui/src/lib/colors/ColorSelectionPopover.tsx": {
+    "background=#ffffff": 1,
+    "background=rgba(220,0,0,0.9)": 2,
+    "border=#1976d2": 1,
+    "border=rgba(0,0,0,0.2)": 4
+  },
+  "packages/ui/src/lib/data-display/ListView.tsx": {
+    "marginLeft=16px": 2,
+    "marginLeft=24px": 1,
+    "marginLeft=8px": 1
+  },
+  "packages/ui/src/lib/data-display/OverflowTypography.tsx": {
+    "paddingRight=4px": 1
+  },
+  "packages/ui/src/lib/forms/DynamicSelectorFieldGroup.tsx": {
+    "gap=4px": 1,
+    "marginBottom=8px": 2
+  },
+  "packages/ui/src/lib/forms/Form.tsx": {
+    "margin=12px": 1,
+    "marginBottom=12px": 3,
+    "padding=4px": 1
+  },
+  "packages/ui/src/lib/forms/FormControlCheckboxField.tsx": {
+    "lineHeight=1.1": 1,
+    "marginRight=4px": 1,
+    "paddingTop=8px": 1
+  },
+  "packages/ui/src/lib/forms/FormControlCodeField.tsx": {
+    "fontSize=0.75rem": 1
+  },
+  "packages/ui/src/lib/forms/FormControlIntegerField.tsx": {
+    "borderRadius=4px": 1
+  },
+  "packages/ui/src/lib/forms/FormControlPassword.tsx": {
+    "border=#88888860": 1,
+    "borderRadius=4px": 2
+  },
+  "packages/ui/src/lib/forms/FormControlSelectField.tsx": {
+    "borderRadius=4px": 1
+  },
+  "packages/ui/src/lib/forms/FormControlTextField.tsx": {
+    "borderRadius=4px": 1
+  },
+  "packages/ui/src/lib/forms/FormFieldArray.tsx": {
+    "borderRadius=2px": 1,
+    "borderRadius=4px": 1,
+    "borderRadius=6px": 1,
+    "borderRadius=8px": 1,
+    "margin=4px 0px": 1,
+    "marginLeft=4px": 3,
+    "marginRight=2px": 1,
+    "marginTop=2px": 1,
+    "padding=2px": 2,
+    "padding=8px 0px 4px": 2,
+    "paddingLeft=12px": 3,
+    "paddingRight=4px": 1,
+    "paddingTop=12px": 1
+  },
+  "packages/ui/src/lib/forms/MiniForm.tsx": {
+    "margin=12px": 1,
+    "paddingTop=8px": 1
+  },
+  "packages/ui/src/lib/forms/MonacoEditor.tsx": {
+    "fontSize=13": 1
+  },
+  "packages/ui/src/lib/forms/ReadOnlyTextField.tsx": {
+    "borderRadius=4px": 1,
+    "marginBottom=8px": 1
+  },
+  "packages/ui/src/lib/forms/SharedFormWithProvider.tsx": {
+    "margin=12px": 2,
+    "marginRight=6px": 1
+  },
+  "packages/ui/src/lib/forms/selection/MultipleSelectWrapper.tsx": {
+    "borderColor=#7DC581": 1,
+    "borderRadius=10px": 1,
+    "margin=0px 24px": 1,
+    "margin=12px": 1,
+    "marginTop=8px": 1,
+    "paddingBottom=8px": 1,
+    "paddingLeft=12px": 1
+  },
+  "packages/ui/src/lib/forms/selection/SelectWrapper.tsx": {
+    "borderColor=#7DC581": 1,
+    "margin=0px 24px": 1,
+    "marginBottom=8px": 1,
+    "marginLeft=12px": 1,
+    "marginTop=8px": 1
+  },
+  "packages/ui/src/lib/hooks/useLessonStyles.ts": {
+    "borderRadius=12px": 1
+  },
+  "packages/ui/src/lib/hooks/useLessonThemeStyles.ts": {
+    "borderRadius=12px": 2
+  },
+  "packages/ui/src/lib/indicators/Loading.tsx": {
+    "padding=6px": 1
+  },
+  "packages/ui/src/lib/inputs/SearchBar.tsx": {
+    "fontFamily=\"IBM Plex Sans\", sans-serif": 1,
+    "fontSize=0.875rem": 1,
+    "fontSize=16": 1,
+    "fontSize=18": 1
+  },
+  "packages/ui/src/lib/inputs/buttons/buttonsmodal.tsx": {
+    "paddingLeft=12px": 2,
+    "paddingLeft=4px": 1,
+    "paddingLeft=6px": 1,
+    "paddingLeft=8px": 1,
+    "paddingRight=12px": 4,
+    "paddingRight=4px": 1,
+    "paddingRight=6px": 1
+  },
+  "packages/ui/src/lib/inputs/file-download/FileDownloadLink.tsx": {
+    "my=8px": 1
+  },
+  "packages/ui/src/lib/inputs/file-download/FileSaveDialog.tsx": {
+    "borderRadius=4px": 1,
+    "marginLeft=12px": 1,
+    "marginRIght=12px": 1,
+    "marginTop=12px": 1
+  },
+  "packages/ui/src/lib/inputs/file-upload/FileUpload.tsx": {
+    "borderRadius=4px": 1,
+    "marginTop=8px": 2,
+    "padding=8px": 1
+  },
+  "packages/ui/src/lib/inputs/selectors/selectors.tsx": {
+    "borderRadius=4px": 1,
+    "fontSize=14px": 2,
+    "lineHeight=1": 2,
+    "margin=4px": 1,
+    "marginRight=2px": 1,
+    "marginTop=-4px": 1
+  },
+  "packages/ui/src/lib/inputs/tabs/tabs.tsx": {
+    "marginLeft=4px": 1,
+    "marginRight=4px": 1,
+    "paddingLeft=12px": 1,
+    "paddingRight=12px": 1
+  },
+  "packages/ui/src/lib/inputs/textfields/textfields.tsx": {
+    "borderRadius=4px": 1,
+    "paddingLeft=4px": 1,
+    "paddingRight=4px": 1
+  },
+  "packages/ui/src/lib/language/LanguageSelectionPopover.tsx": {
+    "fontSize=12": 1,
+    "fontSize=13": 1
+  },
+  "packages/ui/src/lib/modals/CrudModals.tsx": {
+    "borderRadius=4px": 1,
+    "marginBottom=8px": 1,
+    "marginLeft=24px": 1,
+    "marginRight=24px": 1,
+    "paddingBottom=2px": 1,
+    "paddingRight=4px": 1
+  },
+  "packages/ui/src/lib/modals/DeleteDialog.tsx": {
+    "fontWeight=600": 1
+  },
+  "packages/ui/src/lib/modals/DynamicModal.tsx": {
+    "alpha=#000": 2,
+    "fontSize=0.75rem": 1,
+    "fontSize=14": 1,
+    "fontSize=36": 2,
+    "fontWeight=500": 2,
+    "fontWeight=600": 6,
+    "letterSpacing=-0.01em": 1
+  },
+  "packages/ui/src/lib/modals/ModalDialog.tsx": {
+    "backgroundColor=yellow": 1,
+    "borderRadius=12px": 1,
+    "marginRight=4px": 1,
+    "marginTop=16px": 1,
+    "padding=0px 24px": 2,
+    "padding=16px 24px": 1,
+    "padding=24px 24px 12px": 1
+  },
+  "packages/ui/src/lib/navigation/appHeader/AppHeaderDashboardMenu.tsx": {
+    "color=white": 1,
+    "fontSize=18px": 1,
+    "fontSize=20px": 1,
+    "fontSize=32px": 1,
+    "fontWeight=600": 1,
+    "marginLeft=4px": 1,
+    "marginTop=2px": 1,
+    "marginTop=4px": 1,
+    "padding=2px": 1
+  },
+  "packages/ui/src/lib/navigation/bookmark/Bookmarks.tsx": {
+    "borderRadius=12px": 1,
+    "fontSize=16px": 1,
+    "lineHeight=1": 1,
+    "marginBottom=2px": 1,
+    "marginRight=2px": 1,
+    "paddingLeft=12px": 1,
+    "paddingTop=2px": 1,
+    "paddingTop=8px": 1
+  },
+  "packages/ui/src/lib/navigation/paging/PaginationFilters.tsx": {
+    "borderRadius=10px": 1,
+    "margin=4px": 1,
+    "marginBottom=12px": 1,
+    "marginTop=8px": 1,
+    "padding=6px": 1
+  },
+  "packages/ui/src/lib/navigation/paging/PaginationListView.tsx": {
+    "margin=12px": 1,
+    "marginBottom=4px": 1,
+    "marginTop=-2px": 1,
+    "padding=12px": 1
+  },
+  "packages/ui/src/lib/navigation/paging/SortButton.tsx": {
+    "fontSize=18px": 2,
+    "paddingRight=4px": 1
+  },
+  "packages/ui/src/lib/navigation/paging/TablePagination.tsx": {
+    "borderTop=#80808040": 1,
+    "fontSize=12px": 1,
+    "paddingTop=2px": 1
+  },
+  "packages/ui/src/lib/navigation/paging/paginationFiltersConstants.tsx": {
+    "lineHeight=1.2": 2
+  },
+  "packages/ui/src/lib/navigation/stepper/Stepper.tsx": {
+    "borderRadius=12px": 1,
+    "margin=12px": 1,
+    "margin=4px": 1,
+    "padding=12px": 1,
+    "padding=12px 8px 8px 8px": 1,
+    "padding=8px 8px 8px 0px": 1,
+    "paddingTop=24px": 1
+  },
+  "packages/ui/src/lib/redux/commonAppReducer.ts": {
+    "dividerColor=grey": 1
+  },
+  "packages/ui/src/lib/shared-styles.css": {
+    "background-color=hsla(225deg, 15%, 90%, 0.12)": 1,
+    "background-color=rgb(0, 208, 255)": 1,
+    "border-radius=12px": 1,
+    "border-radius=14px": 1,
+    "border-radius=16px": 1,
+    "border-radius=6px": 1,
+    "box-shadow=hsla(225deg, 15%, 14%, 1)": 2,
+    "box-shadow=hsla(225deg, 15%, 90%, 0.2)": 1,
+    "box-shadow=rgba(0, 0, 0, 0.16)": 4,
+    "box-shadow=rgba(0, 0, 0, 0.23)": 4,
+    "font-size=16px": 1,
+    "margin-bottom='4px'": 1,
+    "margin-top='4px'": 1,
+    "margin=12px 0 0 0": 1,
+    "margin=8px": 1,
+    "margin=8px 0px 0px": 1,
+    "margin=8px 0px 8px 32px": 1,
+    "padding=24px": 5,
+    "padding=8px 12px 12px": 1
+  },
+  "packages/ui/src/lib/styles/muiTheme.ts": {
+    "background=#3C59A226": 1,
+    "backgroundColor=#1e2d54": 1,
+    "backgroundColor=#3C59A2": 1,
+    "backgroundColor=#6dea3f": 1,
+    "backgroundColor=#7f8cb9": 2,
+    "backgroundColor=#8AA6D0": 1,
+    "backgroundColor=#8AA6D020": 1,
+    "backgroundColor=#EEEEEE": 2,
+    "backgroundColor=#c61895": 1,
+    "backgroundGradient=#EEEEEE": 1,
+    "backgroundGradient=#EEEEEED9": 1,
+    "backgroundGradient=#F8F8F8": 1,
+    "backgroundHover=#3C59A22B": 1,
+    "backgroundPanel=#F8F8F8CC": 1,
+    "backgroundRadial=#3C59A24D": 1,
+    "backgroundRadial=#3C59A259": 1,
+    "border=#071285": 1,
+    "border=#07128525": 1,
+    "border=#07128590": 2,
+    "border=#8AA6D0": 1,
+    "border=#CBCBCB": 1,
+    "border=#dd6fff00": 1,
+    "border=#ffffffc3": 1,
+    "borderBottom=#CBCBCB30": 2,
+    "borderBottom=#D4D5DB": 1,
+    "borderColor=#03a9f480": 1,
+    "borderColor=#4caf5080": 1,
+    "borderColor=#8AA6D0": 1,
+    "borderColor=#D4D5DB": 1,
+    "borderColor=#EF535080": 1,
+    "borderColor=#ff980080": 1,
+    "borderLeft=#f8f8f8": 1,
+    "borderRadius=4px": 1,
+    "borderSelected=#071285": 1,
+    "buttonColor=#C5C5C5": 1,
+    "color=#071285": 2,
+    "color=#202020": 1,
+    "color=#35549b": 1,
+    "color=#3C59A2": 2,
+    "color=#8AA6D0": 1,
+    "color=#FFFFFF": 1,
+    "color=white": 3,
+    "contrastText=#3C59A2": 1,
+    "contrastText=#FFFFFF": 1,
+    "currentTabIndicator=#6F96FF": 1,
+    "dark=#3C59A2": 2,
+    "dark=#f1f3f9": 1,
+    "default=#202020": 1,
+    "default=#282b30": 1,
+    "default=#2E4C94": 1,
+    "default=#3E5BA5": 1,
+    "default=#EEEEEE": 1,
+    "defaultHover=#8AA6D0": 2,
+    "deselectedTab=#3C59A2": 1,
+    "deselectedTabBorder=#2A3F75": 1,
+    "deselectedTabText=#ffffff": 1,
+    "disabled=rgba(0, 0, 0, .6)": 1,
+    "disabledBackgroundColor=#7f8cb9": 1,
+    "disabledColor=#C1C9DB": 1,
+    "disabledFill=#CBCBCB00": 1,
+    "disabledOutlineColor=#CBCBCB4D": 1,
+    "fill=#F5F6F9": 1,
+    "fontSize=13": 1,
+    "fontSize=14px": 1,
+    "fontSize=16": 1,
+    "fontSize=18": 1,
+    "fontSize=20": 1,
+    "fontSize=24": 2,
+    "fontSize=28": 1,
+    "fontSize=36": 1,
+    "formInstructionsColor=#E5F6FD": 1,
+    "hint=#656565": 1,
+    "hoverColor=#133c67": 1,
+    "hoverColor=#ffffff": 1,
+    "hoverMainColor=#8AA6D0": 1,
+    "icon=#071285d0": 1,
+    "iconSelected=#071285": 1,
+    "interactable=#212121": 1,
+    "light=#071285B2": 1,
+    "light=#D2042D": 1,
+    "main=#D2042D": 1,
+    "mainColor=#3C59A2": 1,
+    "mapBackground=#F8F8F8": 1,
+    "mapPanel=#EEEEEE": 1,
+    "mapPanelText=#656565": 1,
+    "marginLeft=2px": 2,
+    "marginRight=2px": 2,
+    "marginTop=-2px": 2,
+    "minorBackgroundColor=#3C59A2": 1,
+    "outlineColor=#CBCBCB": 1,
+    "padding=4px": 1,
+    "paper=#F8F8F8": 1,
+    "primary=rgba(0, 0, 0, 0.9)": 1,
+    "progressBar=#4a4a4a": 1,
+    "progressBarFill=#6F96FF": 1,
+    "secondary=#323232D9": 1,
+    "selColor=#a4c9eb": 1,
+    "selectedTab=#2A3F75": 1,
+    "selectedTabBorder=#4a6bc0": 1,
+    "selectedTabText=#ffffff": 1,
+    "tabHover=#4a6bc0": 1,
+    "tabPanel=#1e2d54": 1,
+    "title=#3C59A2": 1,
+    "titleBackgroundColor=#EEEEEE": 1,
+    "titleColor=#FFFFFF": 1,
+    "toolIconBackground=#F8F8F8": 1,
+    "tooltipColor=#3C59A2": 1,
+    "tooltipOutline=#707070": 1
+  },
+  "packages/ui/src/lib/styles/muiThemeDark.ts": {
+    "background=#0288d1": 1,
+    "background=#2e7d32": 1,
+    "background=#3C59A226": 1,
+    "background=#d32f2f": 1,
+    "background=#ed6c02": 1,
+    "background=#ffffff1a": 1,
+    "backgroundColor=#015f8a1A": 1,
+    "backgroundColor=#1A1A1A": 1,
+    "backgroundColor=#282b30": 3,
+    "backgroundColor=#293658": 2,
+    "backgroundColor=#383838": 1,
+    "backgroundColor=#3C59A2": 1,
+    "backgroundColor=#4caf5026": 1,
+    "backgroundColor=#6F96FF20": 1,
+    "backgroundColor=#808080b0": 1,
+    "backgroundColor=#808080d0": 1,
+    "backgroundColor=#8AA6D0": 1,
+    "backgroundColor=#ef53501A": 1,
+    "backgroundColor=#ff98001A": 1,
+    "backgroundGradient=#212125": 1,
+    "backgroundGradient=#282b30": 1,
+    "backgroundGradient=#282b30D9": 1,
+    "backgroundHover=#3C59A22B": 1,
+    "backgroundPanel=#3a3e4480": 1,
+    "backgroundRadial=#3C59A24D": 1,
+    "backgroundRadial=#3C59A259": 1,
+    "border=#293658": 2,
+    "border=#42464D": 1,
+    "border=#6F96FF": 1,
+    "border=#FFC840d0": 1,
+    "border=#ffffffb0": 1,
+    "borderBottom=#36393e": 1,
+    "borderBottom=#59595930": 2,
+    "borderColor=#03a9f4BF": 1,
+    "borderColor=#333": 1,
+    "borderColor=#36393e": 1,
+    "borderColor=#4caf50BF": 1,
+    "borderColor=#8AA6D0": 1,
+    "borderColor=#ef5350BF": 1,
+    "borderColor=#ff9800BF": 1,
+    "borderLeft=#2d2d2d": 2,
+    "borderRadius=4px": 1,
+    "borderSelected=#FFC840": 1,
+    "buttonColor=#C5C5C5": 1,
+    "color=#03a9f4BF": 1,
+    "color=#4caf50BF": 1,
+    "color=#6F96FF": 5,
+    "color=#FFFFFF": 1,
+    "color=#FFFFFFCC": 2,
+    "color=#b0b0b0": 1,
+    "color=#ef5350BF": 1,
+    "color=#ff9800BF": 1,
+    "color=#fff": 1,
+    "color=white": 12,
+    "contrastText=#FFFFFF": 1,
+    "contrastText=#fff": 1,
+    "currentTabIndicator=#6F96FF": 1,
+    "dark=#333": 1,
+    "dark=#3C59A2": 1,
+    "dark=#FFFFFF": 1,
+    "default=#282b30": 2,
+    "default=#2E4C94BF": 1,
+    "default=#3E5BA5BF": 1,
+    "default=#C8C8C8": 1,
+    "defaultHover=#8AA6D0": 2,
+    "deselectedTab=#3C59A2": 1,
+    "deselectedTabBorder=#2A3F75": 1,
+    "deselectedTabText=#ffffff": 1,
+    "disabled=rgba(255, 255, 255, 0.6)": 1,
+    "disabledBackgroundColor=#293658": 1,
+    "disabledColor=#C1C9DB99": 1,
+    "disabledFill=#26272C": 1,
+    "disabledOutline=#26272C": 1,
+    "disabledOutlineColor=#26272C": 1,
+    "dividerColorDark=#2E2E2E": 1,
+    "fill=#26272C": 1,
+    "fillSelected=#FFC84018": 1,
+    "fontSize=13": 1,
+    "fontSize=14px": 1,
+    "fontSize=16": 1,
+    "fontSize=18": 1,
+    "fontSize=20": 1,
+    "fontSize=24": 2,
+    "fontSize=28": 1,
+    "fontSize=36": 1,
+    "formInstructionsColor=#212125": 1,
+    "hint=rgba(255, 255, 255, 0.6)": 1,
+    "hoverBackground=#FFC84020": 1,
+    "hoverColor=#FFFFFF": 1,
+    "hoverColor=#a8a7a7": 1,
+    "hoverMainColor=#8cadfa": 1,
+    "icon=#ffffffc0": 1,
+    "iconSelected=#FFC840": 1,
+    "instructionsColor=#edb445": 2,
+    "interactable=#ffffffe8": 1,
+    "light=#9AA8CD": 1,
+    "light=#FFFFFF": 1,
+    "main=#ed6c02": 1,
+    "main=#fc5451": 1,
+    "mainColor=#6F96FF": 1,
+    "marginLeft=2px": 2,
+    "marginRight=2px": 2,
+    "marginTop=-2px": 2,
+    "minorBackgroundColor=#213157": 1,
+    "outlineColor=#464646": 1,
+    "padding=4px": 1,
+    "paper=#212125": 1,
+    "primary=#fff": 1,
+    "progressBar=#4a4a4a": 1,
+    "progressBarFill=#6F96FF": 1,
+    "secondary=rgba(255, 255, 255, 0.85)": 1,
+    "selColor=#A5BEFF": 1,
+    "selectedTab=#2A3F75": 1,
+    "selectedTabBorder=#4a6bc0": 1,
+    "selectedTabText=#ffffff": 1,
+    "tabHover=#4a6bc0": 1,
+    "tabPanel=#1a1a1a": 1,
+    "title=#ffffffc0": 1,
+    "titleBackgroundColor=#282b30": 1,
+    "titleColor=#FFFFFF": 1,
+    "tooltipColor=#6F96FF": 1,
+    "tooltipOutline=#505050": 1,
+    "underline=#666666": 1
+  },
+  "packages/ui/src/lib/styles/typography.ts": {
+    "fontSize=16px": 1,
+    "fontSize=18px": 1,
+    "fontSize=20px": 1
+  },
+  "packages/ui/src/lib/surfaces/ViewExpander.tsx": {
+    "paddingRight=4px": 1
+  },
+  "packages/ui/src/lib/utility/buttons.tsx": {
+    "backgroundColor=black": 1,
+    "backgroundColor=white": 1,
+    "borderRadius=6px": 1,
+    "color=#FFFFFFB3": 1,
+    "color=white": 1,
+    "fontSize=12px": 1,
+    "margin=0px 8px": 1,
+    "margin=2px": 1,
+    "margin=4px": 1,
+    "margin=6px": 1,
+    "marginLeft=-2px": 1,
+    "marginLeft=4px": 1,
+    "marginRight=6px": 1,
+    "marginTop=8px": 1,
+    "paddingLeft=12px": 1,
+    "paddingLeft=4px": 1,
+    "paddingLeft=6px": 3,
+    "paddingLeft=8px": 1,
+    "paddingRight=12px": 1,
+    "paddingRight=4px": 1,
+    "paddingRight=6px": 3,
+    "paddingRight=8px": 2,
+    "px=12px": 1,
+    "px=8px": 1,
+    "px=8px 12px": 1,
+    "py=6px": 1
+  }
+}

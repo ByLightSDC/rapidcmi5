@@ -1,0 +1,30 @@
+[
+  {
+    "path": "packages/ui/src/lib/styles/theme/tokens.ts",
+    "reason": "The token file is the one source of product design values."
+  },
+  {
+    "path": "packages/ui/src/lib/cmi5/mdx/constants/colors.ts",
+    "reason": "Its colours are the preset palette an author picks text, highlight and shape colours from, and the chosen value is saved into the course."
+  },
+  {
+    "path": "packages/ui/src/lib/cmi5/mdx/plugins/fx/vars.ts",
+    "reason": "Its colours are the defaults of an author's text effect, which the effect saves into the course."
+  },
+  {
+    "path": "packages/ui/src/lib/styles/lessonThemeStyles.ts",
+    "reason": "Its widths and paddings are the lesson theme an author picks for course content, not product chrome."
+  },
+  {
+    "path": "packages/ui/src/lib/styles/directiveStyles.ts",
+    "reason": "Its shadow belongs to the content blocks inside a lesson, which keep the course look rather than the product theme."
+  },
+  {
+    "path": "packages/ui/src/lib/cmi5/mdx/animation/**",
+    "reason": "The animation engine plays the effects an author adds to lesson content."
+  },
+  {
+    "path": "packages/ui/src/lib/hooks/particles/**",
+    "reason": "Its colours are the particle effects a learner sees when a flag is answered, not product chrome."
+  }
+]

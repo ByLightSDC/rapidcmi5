@@ -1,0 +1,10 @@
+/* A comment that names #3C59A2 never counts. */
+.card {
+  color: var(--rc-text, #fff);
+  background-color: transparent;
+  border-color: currentColor;
+  padding: 0;
+  margin: 0 5%;
+  font-family: inherit;
+  border-radius: var(--rc-radius-control);
+}
