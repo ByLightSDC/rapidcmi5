@@ -41,6 +41,15 @@ export interface ProductTokens {
     heading: string;
     headingWeight: number;
     buttonWeight: number;
+    size: {
+      h1: number;
+      h2: number;
+      h3: number;
+      h4: number;
+      h5: number;
+      h6: number;
+      small: number;
+    };
   };
   radius: { control: number; panel: number };
   space: { small: number; row: number; panel: number; page: number };
@@ -120,6 +129,8 @@ export const productTokens: ProductTokens = {
     heading: 'Manrope, Inter, system-ui, sans-serif',
     headingWeight: 600,
     buttonWeight: 600,
+    // Heading sizes in pixels, and the size of small labels such as tooltips.
+    size: { h1: 36, h2: 28, h3: 24, h4: 20, h5: 18, h6: 16, small: 13 },
   },
   radius: { control: 8, panel: 12 },
   space: { small: 8, row: 12, panel: 20, page: 24 },
