@@ -467,7 +467,7 @@ function describeMatrix(scenario: Scenario, points: MatrixPoint[]) {
     it('the matrix interrupts the save at every point the contract requires', () => {
       const named = (injections: Injection[]) =>
         injections.map((injection) =>
-          describeInjection(injection, control.steps),
+          describeInjection(injection, control.steps, gitDirectory),
         );
       expect(named(points)).toEqual(
         named(requiredInjections(control.steps, gitDirectory)),
@@ -481,7 +481,9 @@ function describeMatrix(scenario: Scenario, points: MatrixPoint[]) {
         const { control, runs } = shared();
         const run = runs.get(point);
         if (!run) throw new Error('The run of this injection is missing.');
-        expect(describeInjection(point, control.steps)).toBe(name);
+        expect(describeInjection(point, control.steps, gitDirectory)).toBe(
+          name,
+        );
         expectInjectionReached(control, run, point);
       });
       for (const [outcome, { title, problems }] of Object.entries(outcomes)) {
@@ -549,13 +551,7 @@ const desktopMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'refuse',
       step: 5,
-      hits: 'truncate .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5',
-    },
-    {
-      how: 'refuse',
-      step: 8,
-      hits: 'write .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5',
-      marks: { 'one revision': unstaged },
+      hits: 'truncate .git/objects/<object>',
     },
     { how: 'refuse', step: 9, hits: 'truncate .git/index' },
     { how: 'refuse', step: 10, hits: 'write .git/index' },
@@ -574,7 +570,7 @@ const desktopMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'kill',
       step: 8,
-      hits: 'write .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5',
+      hits: 'write .git/objects/<object>',
       marks: { 'one revision': unstaged },
     },
     { how: 'kill', step: 10, hits: 'write .git/index' },
@@ -608,20 +604,14 @@ const desktopMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'refuse',
       step: 6,
-      hits: 'truncate .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5',
-    },
-    {
-      how: 'refuse',
-      step: 9,
-      hits: 'write .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5',
-      marks: { 'one revision': unstaged },
+      hits: 'truncate .git/objects/<object>',
     },
     { how: 'refuse', step: 10, hits: 'truncate .git/index' },
     { how: 'refuse', step: 11, hits: 'write .git/index' },
     {
       how: 'refuse',
       step: 12,
-      hits: 'truncate .git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca',
+      hits: 'truncate .git/objects/<object>',
     },
     { how: 'refuse', step: 16, hits: 'truncate .git/index' },
     {
@@ -645,14 +635,14 @@ const desktopMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'kill',
       step: 9,
-      hits: 'write .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5',
+      hits: 'write .git/objects/<object>',
       marks: { 'one revision': unstaged },
     },
     { how: 'kill', step: 11, hits: 'write .git/index' },
     {
       how: 'kill',
       step: 15,
-      hits: 'write .git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca',
+      hits: 'write .git/objects/<object>',
     },
     { how: 'kill', step: 19, hits: 'write .git/index' },
   ],
@@ -687,20 +677,14 @@ const desktopMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'refuse',
       step: 8,
-      hits: 'truncate .git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8',
-    },
-    {
-      how: 'refuse',
-      step: 11,
-      hits: 'write .git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8',
-      marks: { 'one revision': unstaged },
+      hits: 'truncate .git/objects/<object>',
     },
     { how: 'refuse', step: 12, hits: 'truncate .git/index' },
     { how: 'refuse', step: 13, hits: 'write .git/index' },
     {
       how: 'refuse',
       step: 14,
-      hits: 'truncate .git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533',
+      hits: 'truncate .git/objects/<object>',
     },
     { how: 'refuse', step: 18, hits: 'truncate .git/index' },
     { how: 'kill', step: 2, hits: 'write contract/intro/opening.md' },
@@ -720,14 +704,14 @@ const desktopMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'kill',
       step: 11,
-      hits: 'write .git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8',
+      hits: 'write .git/objects/<object>',
       marks: { 'one revision': unstaged },
     },
     { how: 'kill', step: 13, hits: 'write .git/index' },
     {
       how: 'kill',
       step: 17,
-      hits: 'write .git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533',
+      hits: 'write .git/objects/<object>',
     },
     { how: 'kill', step: 19, hits: 'write .git/index' },
   ],
@@ -746,13 +730,7 @@ const desktopMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'refuse',
       step: 3,
-      hits: 'truncate .git/objects/56/83d6e129f74d8317f2bee302bbdb9ee69940f9',
-    },
-    {
-      how: 'refuse',
-      step: 6,
-      hits: 'write .git/objects/56/83d6e129f74d8317f2bee302bbdb9ee69940f9',
-      marks: { 'one revision': unstaged },
+      hits: 'truncate .git/objects/<object>',
     },
     { how: 'refuse', step: 7, hits: 'truncate .git/index' },
     { how: 'refuse', step: 8, hits: 'write .git/index' },
@@ -765,7 +743,7 @@ const desktopMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'kill',
       step: 6,
-      hits: 'write .git/objects/56/83d6e129f74d8317f2bee302bbdb9ee69940f9',
+      hits: 'write .git/objects/<object>',
       marks: { 'one revision': unstaged },
     },
     { how: 'kill', step: 8, hits: 'write .git/index' },
@@ -849,13 +827,7 @@ const desktopMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'refuse',
       step: 6,
-      hits: 'truncate .git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2',
-    },
-    {
-      how: 'refuse',
-      step: 9,
-      hits: 'write .git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2',
-      marks: { 'one revision': unstaged },
+      hits: 'truncate .git/objects/<object>',
     },
     { how: 'refuse', step: 10, hits: 'truncate .git/index' },
     { how: 'refuse', step: 11, hits: 'write .git/index' },
@@ -875,7 +847,7 @@ const desktopMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'kill',
       step: 9,
-      hits: 'write .git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2',
+      hits: 'write .git/objects/<object>',
       marks: { 'one revision': unstaged },
     },
     { how: 'kill', step: 13, hits: 'write .git/index' },
@@ -903,20 +875,14 @@ const desktopMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'refuse',
       step: 5,
-      hits: 'truncate .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5',
-    },
-    {
-      how: 'refuse',
-      step: 8,
-      hits: 'write .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5',
-      marks: { 'one revision': unstaged },
+      hits: 'truncate .git/objects/<object>',
     },
     { how: 'refuse', step: 9, hits: 'truncate .git/index' },
     { how: 'refuse', step: 10, hits: 'write .git/index' },
     {
       how: 'refuse',
       step: 11,
-      hits: 'truncate .git/objects/28/ac244026a7b56d1b4a4d3b2d465b0fb74720e3',
+      hits: 'truncate .git/objects/<object>',
     },
     { how: 'refuse', step: 27, hits: 'truncate .git/refs/heads/main' },
     { how: 'refuse', step: 28, hits: 'write .git/refs/heads/main' },
@@ -935,14 +901,14 @@ const desktopMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'kill',
       step: 8,
-      hits: 'write .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5',
+      hits: 'write .git/objects/<object>',
       marks: { 'one revision': unstaged },
     },
     { how: 'kill', step: 10, hits: 'write .git/index' },
     {
       how: 'kill',
       step: 26,
-      hits: 'write .git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7',
+      hits: 'write .git/objects/<object>',
     },
     { how: 'kill', step: 28, hits: 'write .git/refs/heads/main' },
   ],

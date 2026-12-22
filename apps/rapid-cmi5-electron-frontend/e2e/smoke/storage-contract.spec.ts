@@ -456,17 +456,17 @@ const browserStorage: Backend = {
     }, injection);
   },
 
-  /**
-   * Names each transaction after its first change to file data, or else its
-   * first change. Paths that are gone by the time the project is read, such
-   * as a temporary name, are found through the listings the save stored.
-   */
   // The database runs one read-write transaction at a time, so the steps are
   // already in the order the page made them.
   order(log) {
     return log;
   },
 
+  /**
+   * Names each transaction after its first change to file data, or else its
+   * first change. Paths that are gone by the time the project is read, such
+   * as a temporary name, are found through the listings the save stored.
+   */
   steps(log, names) {
     const known = { ...names };
     for (const { target, listing } of log.calls) {
@@ -854,6 +854,10 @@ function savedWith(
         .getByRole('button', { name: 'Save Files', exact: true })
         .click();
       await page.getByRole('dialog').getByRole('checkbox').setChecked(commit);
+      // The dialog hands its fields to the save after a pause of 100 ms. A
+      // page timer started now fires after that pause and after the render it
+      // queues, so Save then sends the box as it is shown.
+      await page.evaluate(() => new Promise((done) => setTimeout(done, 500)));
     },
     async start(page) {
       await page
@@ -1131,41 +1135,53 @@ function expectInjectionReached(
   control: BrowserRun,
   run: BrowserRun,
   injection: Injection,
+  gitDirectory: string,
 ) {
-  // Calls are compared in step order and without the order they arrived in,
-  // which differs between runs where a backend's calls overlap.
+  // Git writes the objects of several files at once, so which object a step
+  // inside that group belongs to, and the database keys it uses, differ from
+  // run to run. Calls there are compared by their kind and count only, and
+  // every other call by everything it did. Calls are put in step order without
+  // the order they arrived in.
+  const objects = `${gitDirectory}/objects/`;
+  const inGroup = (call: StorageCall) =>
+    control.steps[call.step - 1]?.path.startsWith(objects) ?? false;
+  const shape = (call: StorageCall) =>
+    inGroup(call)
+      ? { kind: call.kind, refused: call.refused }
+      : {
+          step: call.step,
+          kind: call.kind,
+          target: call.target,
+          size: call.size,
+          refused: call.refused,
+          listing: call.listing,
+          head: call.head,
+        };
   const byStep = (calls: StorageCall[]) =>
-    [...calls]
-      .sort((a, b) => a.step - b.step)
-      .map(({ step, kind, target, size, refused, listing, head }) => ({
-        step,
-        kind,
-        target,
-        size,
-        refused,
-        listing,
-        head,
-      }));
-  const earlier = (calls: StorageCall[]) =>
-    byStep(calls.filter((call) => call.step < injection.step));
+    [...calls].sort((a, b) => a.step - b.step);
+  const earlier = (calls: StorageCall[]) => {
+    const before = byStep(calls.filter((call) => call.step < injection.step));
+    return {
+      group: before
+        .filter(inGroup)
+        .map((call) => call.kind)
+        .sort(),
+      rest: before.filter((call) => !inGroup(call)).map(shape),
+    };
+  };
   expect(earlier(run.log.calls)).toEqual(earlier(control.log.calls));
-  const refused = byStep(run.log.calls.filter((call) => call.refused));
+  const at = (calls: StorageCall[]) =>
+    byStep(calls.filter((call) => call.step === injection.step)).map(shape);
+  const refused = run.log.calls.filter((call) => call.refused).map(shape);
   if (injection.how === 'refuse') {
-    const target = byStep(control.log.calls).find(
-      (call) => call.step === injection.step,
-    );
-    expect(refused).toEqual([{ ...target, refused: true }]);
+    expect(refused).toEqual([{ ...at(control.log.calls)[0], refused: true }]);
     expect(run.log.endings).toContainEqual({
       step: injection.step,
       ending: 'abort',
     });
   } else {
     expect(refused).toEqual([]);
-    expect(
-      byStep(run.log.calls.filter((call) => call.step === injection.step)),
-    ).toEqual(
-      byStep(control.log.calls.filter((call) => call.step === injection.step)),
-    );
+    expect(at(run.log.calls)).toEqual(at(control.log.calls));
     expect(
       run.log.endings.filter(({ step }) => step >= injection.step),
     ).toEqual([{ step: injection.step, ending: 'complete' }]);
@@ -1216,8 +1232,15 @@ function describeMatrix(
       );
       points.forEach((point, i) => runs.set(point, done[i]));
       for (const point of points) {
-        expect(describeInjection(point, control.steps)).toBe(pointName(point));
-        expectInjectionReached(control, done[points.indexOf(point)], point);
+        expect(
+          describeInjection(point, control.steps, backend.gitDirectory),
+        ).toBe(pointName(point));
+        expectInjectionReached(
+          control,
+          done[points.indexOf(point)],
+          point,
+          backend.gitDirectory,
+        );
       }
     });
 
@@ -1237,7 +1260,7 @@ function describeMatrix(
     test('the matrix interrupts the save at every point the contract requires', () => {
       const named = (injections: Injection[]) =>
         injections.map((injection) =>
-          describeInjection(injection, control.steps),
+          describeInjection(injection, control.steps, backend.gitDirectory),
         );
       expect(named(points)).toEqual(
         named(requiredInjections(control.steps, backend.gitDirectory)),
@@ -1320,13 +1343,7 @@ const browserMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'refuse',
       step: 7,
-      hits: 'listing .rapid-git/objects/1d',
-      marks: { 'one revision': unstaged },
-    },
-    {
-      how: 'refuse',
-      step: 9,
-      hits: 'write .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5',
+      hits: 'listing .rapid-git/objects/<folder>',
       marks: { 'one revision': unstaged },
     },
     { how: 'refuse', step: 11, hits: 'truncate .rapid-git/index' },
@@ -1346,7 +1363,7 @@ const browserMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'kill',
       step: 10,
-      hits: 'metadata .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5',
+      hits: 'metadata .rapid-git/objects/<object>',
       marks: { 'one revision': unstaged },
     },
     { how: 'kill', step: 13, hits: 'metadata .rapid-git/index' },
@@ -1384,13 +1401,7 @@ const browserMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'refuse',
       step: 8,
-      hits: 'listing .rapid-git/objects/37',
-      marks: { 'one revision': unstaged },
-    },
-    {
-      how: 'refuse',
-      step: 11,
-      hits: 'write .rapid-git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca',
+      hits: 'listing .rapid-git/objects/<folder>',
       marks: { 'one revision': unstaged },
     },
     { how: 'refuse', step: 16, hits: 'truncate .rapid-git/index' },
@@ -1416,7 +1427,7 @@ const browserMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'kill',
       step: 15,
-      hits: 'metadata .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5',
+      hits: 'metadata .rapid-git/objects/<object>',
       marks: { 'one revision': unstaged },
     },
     { how: 'kill', step: 21, hits: 'metadata .rapid-git/index' },
@@ -1456,13 +1467,7 @@ const browserMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'refuse',
       step: 11,
-      hits: 'listing .rapid-git/objects/bd',
-      marks: { 'one revision': unstaged },
-    },
-    {
-      how: 'refuse',
-      step: 14,
-      hits: 'write .rapid-git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533',
+      hits: 'listing .rapid-git/objects/<folder>',
       marks: { 'one revision': unstaged },
     },
     { how: 'refuse', step: 19, hits: 'truncate .rapid-git/index' },
@@ -1484,7 +1489,7 @@ const browserMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'kill',
       step: 18,
-      hits: 'metadata .rapid-git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8',
+      hits: 'metadata .rapid-git/objects/<object>',
       marks: { 'one revision': unstaged },
     },
     { how: 'kill', step: 21, hits: 'metadata .rapid-git/index' },
@@ -1501,12 +1506,7 @@ const browserMatrix: Record<ScenarioId, MatrixPoint[]> = {
       hits: 'write contract/intro/Assets/Images/photo.png',
       marks: { 'touched files': emptyPhoto },
     },
-    { how: 'refuse', step: 4, hits: 'listing .rapid-git/objects/56' },
-    {
-      how: 'refuse',
-      step: 6,
-      hits: 'write .rapid-git/objects/56/83d6e129f74d8317f2bee302bbdb9ee69940f9',
-    },
+    { how: 'refuse', step: 4, hits: 'listing .rapid-git/objects/<folder>' },
     { how: 'refuse', step: 8, hits: 'truncate .rapid-git/index' },
     { how: 'refuse', step: 9, hits: 'write .rapid-git/index' },
     {
@@ -1518,7 +1518,7 @@ const browserMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'kill',
       step: 7,
-      hits: 'metadata .rapid-git/objects/56/83d6e129f74d8317f2bee302bbdb9ee69940f9',
+      hits: 'metadata .rapid-git/objects/<object>',
       marks: { 'one revision': unstaged },
     },
     { how: 'kill', step: 13, hits: 'metadata .rapid-git/index' },
@@ -1594,13 +1594,7 @@ const browserMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'refuse',
       step: 8,
-      hits: 'listing .rapid-git/objects/24',
-      marks: { 'one revision': unstaged },
-    },
-    {
-      how: 'refuse',
-      step: 10,
-      hits: 'write .rapid-git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2',
+      hits: 'listing .rapid-git/objects/<folder>',
       marks: { 'one revision': unstaged },
     },
     { how: 'refuse', step: 12, hits: 'truncate .rapid-git/index' },
@@ -1621,7 +1615,7 @@ const browserMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'kill',
       step: 11,
-      hits: 'metadata .rapid-git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2',
+      hits: 'metadata .rapid-git/objects/<object>',
       marks: { 'one revision': unstaged },
     },
     { how: 'kill', step: 17, hits: 'metadata .rapid-git/index' },
@@ -1653,20 +1647,14 @@ const browserMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'refuse',
       step: 7,
-      hits: 'listing .rapid-git/objects/1d',
-      marks: { 'one revision': unstaged },
-    },
-    {
-      how: 'refuse',
-      step: 9,
-      hits: 'write .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5',
+      hits: 'listing .rapid-git/objects/<folder>',
       marks: { 'one revision': unstaged },
     },
     { how: 'refuse', step: 11, hits: 'truncate .rapid-git/index' },
     { how: 'refuse', step: 12, hits: 'write .rapid-git/index' },
     { how: 'refuse', step: 14, hits: 'truncate .rapid-git/config' },
     { how: 'refuse', step: 15, hits: 'write .rapid-git/config' },
-    { how: 'refuse', step: 20, hits: 'listing .rapid-git/objects/28' },
+    { how: 'refuse', step: 20, hits: 'listing .rapid-git/objects/<folder>' },
     { how: 'refuse', step: 36, hits: 'truncate .rapid-git/refs/heads/main' },
     { how: 'refuse', step: 37, hits: 'write .rapid-git/refs/heads/main' },
     {
@@ -1684,7 +1672,7 @@ const browserMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'kill',
       step: 10,
-      hits: 'metadata .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5',
+      hits: 'metadata .rapid-git/objects/<object>',
       marks: { 'one revision': unstaged },
     },
     { how: 'kill', step: 13, hits: 'metadata .rapid-git/index' },
@@ -1692,7 +1680,7 @@ const browserMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'kill',
       step: 35,
-      hits: 'metadata .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7',
+      hits: 'metadata .rapid-git/objects/<object>',
     },
     { how: 'kill', step: 38, hits: 'metadata .rapid-git/refs/heads/main' },
   ],
@@ -1726,7 +1714,7 @@ const pickedMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'refuse',
       step: 13,
-      hits: 'listing .rapid-git/objects/1d',
+      hits: 'listing .rapid-git/objects/<folder>',
       marks: { 'one revision': unstaged },
     },
     { how: 'refuse', step: 18, hits: 'open .rapid-git/index' },
@@ -1746,7 +1734,7 @@ const pickedMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'kill',
       step: 17,
-      hits: 'commit .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5',
+      hits: 'commit .rapid-git/objects/<object>',
       marks: { 'one revision': unstaged },
     },
     { how: 'kill', step: 23, hits: 'commit .rapid-git/index' },
@@ -1784,7 +1772,7 @@ const pickedMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'refuse',
       step: 18,
-      hits: 'listing .rapid-git/objects/1d',
+      hits: 'listing .rapid-git/objects/<folder>',
       marks: { 'one revision': unstaged },
     },
     { how: 'refuse', step: 28, hits: 'open .rapid-git/index' },
@@ -1810,7 +1798,7 @@ const pickedMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'kill',
       step: 27,
-      hits: 'commit .rapid-git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca',
+      hits: 'commit .rapid-git/objects/<object>',
       marks: { 'one revision': unstaged },
     },
     { how: 'kill', step: 39, hits: 'commit .rapid-git/index' },
@@ -1844,7 +1832,7 @@ const pickedMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'refuse',
       step: 18,
-      hits: 'listing .rapid-git/objects/bd',
+      hits: 'listing .rapid-git/objects/<folder>',
       marks: { 'one revision': unstaged },
     },
     { how: 'refuse', step: 28, hits: 'open .rapid-git/index' },
@@ -1866,7 +1854,7 @@ const pickedMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'kill',
       step: 27,
-      hits: 'commit .rapid-git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8',
+      hits: 'commit .rapid-git/objects/<object>',
       marks: { 'one revision': unstaged },
     },
     { how: 'kill', step: 33, hits: 'commit .rapid-git/index' },
@@ -1877,7 +1865,7 @@ const pickedMatrix: Record<ScenarioId, MatrixPoint[]> = {
       step: 1,
       hits: 'listing contract/intro/Assets/Images/photo.png',
     },
-    { how: 'refuse', step: 5, hits: 'listing .rapid-git/objects/56' },
+    { how: 'refuse', step: 5, hits: 'listing .rapid-git/objects/<folder>' },
     { how: 'refuse', step: 10, hits: 'open .rapid-git/index' },
     { how: 'refuse', step: 14, hits: 'write .rapid-git/index' },
     {
@@ -1889,7 +1877,7 @@ const pickedMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'kill',
       step: 9,
-      hits: 'commit .rapid-git/objects/56/83d6e129f74d8317f2bee302bbdb9ee69940f9',
+      hits: 'commit .rapid-git/objects/<object>',
       marks: { 'one revision': unstaged },
     },
     { how: 'kill', step: 15, hits: 'commit .rapid-git/index' },
@@ -1966,7 +1954,7 @@ const pickedMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'refuse',
       step: 14,
-      hits: 'listing .rapid-git/objects/24',
+      hits: 'listing .rapid-git/objects/<folder>',
       marks: { 'one revision': unstaged },
     },
     { how: 'refuse', step: 19, hits: 'open .rapid-git/index' },
@@ -1987,7 +1975,7 @@ const pickedMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'kill',
       step: 18,
-      hits: 'commit .rapid-git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2',
+      hits: 'commit .rapid-git/objects/<object>',
       marks: { 'one revision': unstaged },
     },
     { how: 'kill', step: 30, hits: 'commit .rapid-git/index' },
@@ -2019,14 +2007,14 @@ const pickedMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'refuse',
       step: 13,
-      hits: 'listing .rapid-git/objects/1d',
+      hits: 'listing .rapid-git/objects/<folder>',
       marks: { 'one revision': unstaged },
     },
     { how: 'refuse', step: 18, hits: 'open .rapid-git/index' },
     { how: 'refuse', step: 22, hits: 'write .rapid-git/index' },
     { how: 'refuse', step: 24, hits: 'open .rapid-git/config' },
     { how: 'refuse', step: 28, hits: 'write .rapid-git/config' },
-    { how: 'refuse', step: 36, hits: 'listing .rapid-git/objects/12' },
+    { how: 'refuse', step: 36, hits: 'listing .rapid-git/objects/<folder>' },
     { how: 'refuse', step: 56, hits: 'open .rapid-git/refs/heads/main' },
     { how: 'refuse', step: 60, hits: 'write .rapid-git/refs/heads/main' },
     {
@@ -2044,7 +2032,7 @@ const pickedMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'kill',
       step: 17,
-      hits: 'commit .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5',
+      hits: 'commit .rapid-git/objects/<object>',
       marks: { 'one revision': unstaged },
     },
     { how: 'kill', step: 23, hits: 'commit .rapid-git/index' },
@@ -2052,7 +2040,7 @@ const pickedMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'kill',
       step: 55,
-      hits: 'commit .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7',
+      hits: 'commit .rapid-git/objects/<object>',
     },
     { how: 'kill', step: 61, hits: 'commit .rapid-git/refs/heads/main' },
   ],

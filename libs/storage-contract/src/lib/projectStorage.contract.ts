@@ -683,8 +683,19 @@ export interface StorageStep {
   path: string;
 }
 
-export function describeStep({ action, path }: StorageStep) {
-  return `${action} ${path}`;
+/**
+ * Names a step by its action and path. Git writes the objects of several
+ * files at once, in an order that differs from run to run, so a step inside
+ * the objects folder is named by what it touches there, a folder or an
+ * object, and not by which one.
+ */
+export function describeStep(
+  { action, path }: StorageStep,
+  gitDirectory: string,
+) {
+  if (!isGitObject(path, gitDirectory)) return `${action} ${path}`;
+  const inside = path.slice(`${gitDirectory}/objects/`.length);
+  return `${action} ${gitDirectory}/objects/${inside.includes('/') ? '<object>' : '<folder>'}`;
 }
 
 /**
@@ -701,8 +712,11 @@ export interface Injection {
 export function describeInjection(
   { how, step }: Injection,
   steps: StorageStep[],
+  gitDirectory: string,
 ) {
-  const named = steps[step - 1] ? describeStep(steps[step - 1]) : 'nothing';
+  const named = steps[step - 1]
+    ? describeStep(steps[step - 1], gitDirectory)
+    : 'nothing';
   return how === 'refuse'
     ? `refusing step ${step}, ${named}`
     : `killing after step ${step}, ${named}`;
@@ -713,9 +727,12 @@ export function describeInjection(
  * save that nothing interrupted. Consecutive steps on one path form one file
  * step, and all Git objects form one. Each file step is refused at its first
  * step, and again at its first write after the file was cut short, because
- * that write is where a file can be left empty. A hard kill follows the last
- * step of each file step, where one part of the save is complete and the
- * next has not begun.
+ * that write is where a file can be left empty. The Git objects are refused
+ * only at their first step: their order inside the group differs from run to
+ * run, so a later step has no fixed place, and an object left empty is the
+ * case bug-near-full-git.spec.ts covers. A hard kill follows the last step of
+ * each file step, where one part of the save is complete and the next has
+ * not begun.
  */
 export function requiredInjections(
   steps: StorageStep[],
@@ -734,7 +751,12 @@ export function requiredInjections(
     if (i === steps.length - 1 || groupOf(steps[i + 1].path) !== group)
       kills.push(step);
     if (action === 'truncate') cut.add(path);
-    if (action === 'write' && cut.has(path) && !written.has(group)) {
+    if (
+      action === 'write' &&
+      group !== 'objects' &&
+      cut.has(path) &&
+      !written.has(group)
+    ) {
       refusals.add(step);
       written.add(group);
     }
