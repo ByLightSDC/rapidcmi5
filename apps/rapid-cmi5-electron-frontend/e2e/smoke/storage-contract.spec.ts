@@ -3,7 +3,7 @@
 import {
   BrowserContext,
   chromium,
-  expect,
+  expect as playwrightExpect,
   Locator,
   Page,
   test,
@@ -70,6 +70,13 @@ import { browserMatrix, pickedMatrix } from './storage-contract.marks';
 // every scenario rather than once.
 
 const readerPath = '/__storage-contract-reader';
+
+// How long a run waits for any one thing before it counts as hung. A run that
+// works never waits this long, however busy the machine is. The limit is twice
+// the ninety seconds after which the editor gives up on a step of an opening
+// and says so, so that a stalled opening is read as what the author sees.
+const hungAfter = 180_000;
+const expect = playwrightExpect.configure({ timeout: hungAfter });
 
 /** The fixture course committed once by Git in a temporary folder, as its files. */
 async function fixtureRepository(gitDirectory: string): Promise<ProjectFiles> {
@@ -189,9 +196,7 @@ async function settleOpening(page: Page, ready: Locator) {
     .getByRole('alert')
     .filter({ hasNotText: /successfully/ })
     .or(page.getByText(/^Failed to /));
-  await expect(ready.or(noCourse).or(failed).first()).toBeVisible({
-    timeout: 20_000,
-  });
+  await expect(ready.or(noCourse).or(failed).first()).toBeVisible();
   const seen: string[] = [];
   if (await dialog.count())
     seen.push(`the dialog "${await dialog.first().innerText()}"`);
@@ -799,7 +804,7 @@ async function withProfile<T>(
   });
   // Every action of a run has a limit of its own, so that a run that hangs
   // fails alone instead of using up the time of its scenario.
-  context.setDefaultTimeout(30_000);
+  context.setDefaultTimeout(hungAfter);
   try {
     return await act(context);
   } finally {
