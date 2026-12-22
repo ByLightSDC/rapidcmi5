@@ -25,7 +25,6 @@ import {
   CreateLocalRepoType,
   DownloadCmi5Outcome,
   DownloadCmi5Type,
-  ImportRepoZipType,
   PullType,
   PushType,
 } from '../dialogs/CourseBuilderApiTypes';
@@ -199,7 +198,6 @@ interface IGitContext {
   handleGetCourseData: (coursePath: string) => Promise<CourseData>;
   directoryTree: INode<IFlatMetadata>[];
   handleRenameCourse: (newCourseName: string) => Promise<void>;
-  handleImportRepoZip: (req: ImportRepoZipType) => void;
   handleCreateLocalRepo: (req: CreateLocalRepoType) => Promise<void>;
   openSandbox: () => Promise<void>;
   getLocalFolders: () => Promise<DirMeta[]>;
@@ -314,7 +312,6 @@ const defaultGitContext: IGitContext = {
     defaultCourseData,
   directoryTree: [],
   handleRenameCourse: async () => {},
-  handleImportRepoZip: () => {},
   handleCreateLocalRepo: async () => {},
   numStaged: 0,
   getLocalFolders: async (): Promise<DirMeta[]> => [],
@@ -438,7 +435,6 @@ export const GitContextProvider = (props: tProviderProps) => {
     unStageFile,
     unstageFiles,
     revertFile,
-    handleImportRepoZip,
     getFileDiff,
     handleRenameCurrentRepo,
     resolveGitConfig,
@@ -1336,7 +1332,6 @@ export const GitContextProvider = (props: tProviderProps) => {
         handleGetCourseData,
         directoryTree,
         handleRenameCourse,
-        handleImportRepoZip,
         handleCreateLocalRepo,
         handleRemoveFile,
         handleGetDiff,

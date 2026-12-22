@@ -29,7 +29,6 @@ import {
   getLocalGitDirectory,
   getLocalGitConfig,
   isGitMetadataPath,
-  RAPID_GIT_CONFIG,
   STANDARD_GIT_DIRECTORY,
   BROWSER_GIT_DIRECTORY,
   BROWSER_GIT_IGNORE,
@@ -1038,66 +1037,6 @@ export class GitFS {
       zip.folder(r.repoName),
     );
     return zip;
-  };
-
-  /**
-   * Imports a git repo through a zip file
-   */
-  importGitRepoZip = async (zip: JSZip, r: RepoAccessObject) => {
-    const repoPath = getRepoPath(r);
-    const gitDirectory = basename(getGitDirectory(repoPath, this.isElectron));
-    const paths = Object.keys(zip.files);
-    const sourceDirectory = paths.some(
-      (filepath) => filepath.split('/')[1] === gitDirectory,
-    )
-      ? gitDirectory
-      : gitDirectory === BROWSER_GIT_DIRECTORY
-        ? STANDARD_GIT_DIRECTORY
-        : BROWSER_GIT_DIRECTORY;
-    const hasRapidConfig = paths.some((filepath) => {
-      const parts = filepath.split('/');
-      return parts[1] === sourceDirectory && parts[2] === RAPID_GIT_CONFIG;
-    });
-
-    // Write sequentially: WebAccess can expose a directory inode before its
-    // native handle is ready, so parallel file writes may miss their parent.
-    for (const relativePath of paths) {
-      const index = relativePath.indexOf('/');
-      if (index === -1) continue;
-      const parts = relativePath.slice(index + 1).split('/');
-      if (
-        parts[0] === STANDARD_GIT_DIRECTORY ||
-        parts[0] === BROWSER_GIT_DIRECTORY
-      ) {
-        // Archives containing both layouts must not mix independent histories.
-        if (parts[0] !== sourceDirectory) continue;
-        parts[0] = gitDirectory;
-        if (
-          !this.isElectron &&
-          ['hooks', 'modules', 'worktrees'].includes(parts[1])
-        )
-          continue;
-        if (parts.length === 2) {
-          if (parts[1] === 'config' && hasRapidConfig) continue;
-          if (parts[1] === 'config' || parts[1] === RAPID_GIT_CONFIG) {
-            parts[1] = 'config';
-          }
-        }
-      }
-      const cleanedPath = parts.join('/');
-      const entry = zip.files[relativePath];
-      const fullPath = join(repoPath, cleanedPath);
-      if (entry.dir) {
-        await this.createDirRecursive(fullPath);
-      } else {
-        await this.createDirRecursive(dirname(fullPath));
-        await this.fs.promises.writeFile(
-          fullPath,
-          await entry.async('uint8array'),
-        );
-      }
-    }
-    await this.ignoreBrowserGitDirectory(repoPath);
   };
 
   /**
