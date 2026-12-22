@@ -1,0 +1,182 @@
+import {
+  $getNodeByKey,
+  $getRoot,
+  getEditorPropertyFromDOMNode,
+  isLexicalEditor,
+  LexicalEditor,
+} from 'lexical';
+import * as Mdast from 'mdast';
+import {
+  $isDirectiveNode,
+  NESTED_EDITOR_UPDATED_COMMAND,
+  exportVisitors$,
+  jsxComponentDescriptors$,
+  jsxIsAvailable$,
+  rootEditor$,
+  useNestedEditorContext,
+} from '@mdxeditor/editor';
+import { useCellValues } from '@mdxeditor/gurx';
+import {
+  RefCallback,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { exportLexicalTreeToMdast } from '../../util/exportMarkdownFromLexical';
+import {
+  FieldConnection,
+  useFieldAttachment,
+} from '../../../../forms/autoSave';
+
+const removedReason = 'The block was removed before its change was saved.';
+const notHeldReason = 'The block does not hold the saved change.';
+const severalParagraphsReason =
+  'This field holds one paragraph, so the later paragraphs were not saved.';
+
+const isParagraph = (node: unknown): node is Mdast.Paragraph =>
+  typeof node === 'object' &&
+  node !== null &&
+  'type' in node &&
+  node.type === 'paragraph';
+
+/**
+ * Returns the content an inline field passes to its block for the given
+ * paragraphs, or nothing when one paragraph cannot hold them.
+ */
+const inlineContent = (paragraphs: unknown): unknown[] | undefined => {
+  if (!Array.isArray(paragraphs)) return undefined;
+  if (paragraphs.length === 0) return [];
+  const [first] = paragraphs;
+  return paragraphs.length === 1 && isParagraph(first)
+    ? first.children
+    : undefined;
+};
+
+/**
+ * Makes the text of a nested editor a field of its block, so that a capture
+ * of the document passes it to the parent editor even while it has focus.
+ * The draft holds every paragraph the author typed, and it is cleared only
+ * once the block holds exactly what the field wrote.
+ *
+ * Give the editor when the component owns it. Otherwise put the returned ref
+ * on the editor's ContentEditable, which finds the editor that renders it.
+ * Wrap the nested editor's getUpdatedMdastNode with the returned track, so
+ * that the field sees what it writes.
+ * @param options.name Tells the fields of one block apart
+ * @param options.block Whether the field holds blocks or a single paragraph
+ * @param options.editor The nested editor, when the caller creates it
+ */
+export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
+  name: string;
+  block: boolean;
+  getUpdatedMdastNode: (node: T, children: Mdast.RootContent[]) => T;
+  editor?: LexicalEditor;
+}): {
+  ref: RefCallback<HTMLElement>;
+  track: (node: T, children: Mdast.RootContent[]) => T;
+} {
+  const { name, block, editor: givenEditor } = options;
+  const { lexicalNode, parentEditor } = useNestedEditorContext<T>();
+  const [rootEditor, exportVisitors, jsxComponentDescriptors, jsxIsAvailable] =
+    useCellValues(
+      rootEditor$,
+      exportVisitors$,
+      jsxComponentDescriptors$,
+      jsxIsAvailable$,
+    );
+
+  // The last node and content the field wrote, compared with the block later.
+  const written = useRef<{ node: T; content: Mdast.RootContent[] }>();
+  const connection = useRef<FieldConnection>();
+  const latestUpdate = useRef(options.getUpdatedMdastNode);
+  useLayoutEffect(() => {
+    latestUpdate.current = options.getUpdatedMdastNode;
+  });
+
+  const track = useCallback((node: T, children: Mdast.RootContent[]) => {
+    const updated = latestUpdate.current(node, children);
+    written.current = { node: updated, content: children };
+    // The nested editor writes the node right after this returns.
+    queueMicrotask(() => connection.current?.clean());
+    return updated;
+  }, []);
+
+  const field = useFieldAttachment(
+    rootEditor,
+    `${lexicalNode.getKey()}:${name}`,
+    (values) =>
+      parentEditor.read(() => {
+        const node = $getNodeByKey(lexicalNode.getKey());
+        if (!node?.isAttached()) return removedReason;
+        const expected = block ? values : inlineContent(values);
+        if (expected === undefined) return severalParagraphsReason;
+        const last = written.current;
+        if (
+          !last ||
+          JSON.stringify(last.content) !== JSON.stringify(expected) ||
+          !$isDirectiveNode(node) ||
+          JSON.stringify(node.getMdastNode()) !== JSON.stringify(last.node)
+        ) {
+          return notHeldReason;
+        }
+        return undefined;
+      }),
+  );
+
+  const [element, setElement] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const found = getEditorPropertyFromDOMNode(element);
+    const editor = givenEditor ?? (isLexicalEditor(found) ? found : undefined);
+    if (!field || !editor) return;
+
+    const connected = field.connect(async () => {
+      // Both nested editors pass their text to the block on this command.
+      editor.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
+    });
+    connection.current = connected;
+
+    const readParagraphs = () =>
+      editor.getEditorState().read(() => {
+        const mdast = exportLexicalTreeToMdast({
+          root: $getRoot(),
+          visitors: exportVisitors,
+          jsxComponentDescriptors,
+          jsxIsAvailable,
+          addImportStatements: false,
+        });
+        // The export returns the root, which its type does not name.
+        const paragraphs: Mdast.RootContent[] =
+          'children' in mdast ? mdast.children : [];
+        return paragraphs;
+      });
+
+    const unregister = editor.registerUpdateListener(
+      ({ dirtyElements, dirtyLeaves, prevEditorState }) => {
+        // The first update loads the content, and a moved cursor changes nothing.
+        if (
+          prevEditorState.isEmpty() ||
+          (dirtyElements.size === 0 && dirtyLeaves.size === 0)
+        ) {
+          return;
+        }
+        connected.change(readParagraphs());
+      },
+    );
+    return () => {
+      unregister();
+      connection.current = undefined;
+      connected.disconnect();
+    };
+  }, [
+    element,
+    givenEditor,
+    field,
+    exportVisitors,
+    jsxComponentDescriptors,
+    jsxIsAvailable,
+  ]);
+
+  return { ref: setElement, track };
+}

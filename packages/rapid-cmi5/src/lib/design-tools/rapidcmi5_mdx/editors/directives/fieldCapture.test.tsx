@@ -10,6 +10,7 @@ import type * as Ui from '@rapid-cmi5/ui';
 type Bundle = typeof Editor &
   Pick<
     typeof Lexical,
+    | '$createParagraphNode'
     | '$createTextNode'
     | '$getRoot'
     | '$isElementNode'
@@ -36,7 +37,7 @@ function loadEditor(): Bundle {
         import { store } from '../../../../../index';
         import { ActivityDirectiveDescriptor } from './ActivityDirectiveDescriptor';
         export * from '@mdxeditor/editor';
-        export { $createTextNode, $getRoot, $isElementNode, getNearestEditorFromDOMNode } from 'lexical';
+        export { $createParagraphNode, $createTextNode, $getRoot, $isElementNode, getNearestEditorFromDOMNode } from 'lexical';
         export { act, createRef } from 'react';
         export { createRoot } from 'react-dom/client';
         export { captureFields, getFieldDrafts } from '@rapid-cmi5/ui';
@@ -137,6 +138,8 @@ const download =
   ':::download\n```json\n{"files":[{"name":"Worksheet","path":"worksheet.pdf","type":"application/pdf"}]}\n```\n:::';
 const tabs = (body: string) =>
   `::::tabs\n:::tabContent{title="Visit"}\n${body}\n:::\n::::`;
+const quote =
+  '::::quotes\n:::quoteContent{author="Alex"}\nLake\n:::\n::::';
 
 let ref: React.RefObject<Editor.MDXEditorMethods>;
 let container: HTMLElement;
@@ -180,11 +183,18 @@ async function type(testId: string, value: string) {
   });
 }
 
-/** Types at the end of the tab's text without leaving it. */
-async function typeInTab(text: string) {
-  const element = container.querySelector('[aria-label="Visit tab content"]');
+/** The nested editor with the label, as the author reaches it. */
+function nestedEditor(label: string) {
+  // Some blocks draw their editors in a layer outside the slide.
+  const element = document.querySelector(`[aria-label="${label}"]`);
   const nested = element && editor.getNearestEditorFromDOMNode(element);
-  if (!nested) throw new Error('Missing nested editor');
+  if (!nested) throw new Error(`Missing nested editor ${label}`);
+  return nested;
+}
+
+/** Types at the end of a nested editor's text without leaving it. */
+async function typeInNested(label: string, text: string) {
+  const nested = nestedEditor(label);
   await editor.act(async () => {
     nested.update(
       () => {
@@ -196,6 +206,9 @@ async function typeInTab(text: string) {
     );
   });
 }
+
+/** Types at the end of the tab's text without leaving it. */
+const typeInTab = (text: string) => typeInNested('Visit tab content', text);
 
 /** Waits as the author would, so that the timers of the forms run. */
 const wait = (ms: number) =>
@@ -360,4 +373,26 @@ describe('a passing score out of range', () => {
     expect(ref.current?.getMarkdown()).toMatch(/"passingScore": ?90/);
     expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
   });
+});
+
+it('keeps every paragraph of a quote author that holds one', async () => {
+  await open(quote);
+  const author = nestedEditor('Author Name');
+  await editor.act(async () => {
+    author.update(
+      () => {
+        const paragraph = editor.$createParagraphNode();
+        paragraph.append(editor.$createTextNode('Jones'));
+        editor.$getRoot().append(paragraph);
+      },
+      { discrete: true },
+    );
+  });
+
+  await expect(capture()).rejects.toThrow(
+    'This field holds one paragraph, so the later paragraphs were not saved.',
+  );
+  expect(ref.current?.getMarkdown()).not.toContain('Jones');
+  const [draft] = editor.getFieldDrafts(slideEditor());
+  expect(JSON.stringify(draft?.values)).toMatch(/Alex.*Jones/);
 });
