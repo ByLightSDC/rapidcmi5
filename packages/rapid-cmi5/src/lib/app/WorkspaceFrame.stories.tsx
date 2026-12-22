@@ -1,4 +1,3 @@
-import '../../../../../assets/brand/fonts/fonts.css';
 import { useState } from 'react';
 import Box from '@mui/material/Box';
 import type { ActionFailure } from './FailureNotice';

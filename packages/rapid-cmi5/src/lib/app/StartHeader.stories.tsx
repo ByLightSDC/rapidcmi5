@@ -1,4 +1,3 @@
-import '../../../../../assets/brand/fonts/fonts.css';
 import { StartHeader } from './StartHeader';
 import { useFixtureHost } from './test/hostFixture';
 
