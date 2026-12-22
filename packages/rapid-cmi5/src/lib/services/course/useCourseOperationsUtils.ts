@@ -1,6 +1,6 @@
 // These are used to separate the react / redux logic from the actual operations
 
-import { Course, RepoAccessObject } from '../../../../redux/repoManagerReducer';
+import { Course, RepoAccessObject } from '../../redux/repoManagerReducer';
 
 import YAML from 'yaml';
 import {
@@ -14,8 +14,8 @@ import {
   SlideType,
   parseCourseDataYaml,
 } from '@rapid-cmi5/cmi5-build-common';
-import { courseNameInUseMessage } from '../session/constants';
-import { GitFS, MAX_FS_SLUG_LENGTH, statIfExists } from './fileSystem';
+import { courseNameInUseMessage } from '../../design-tools/course-builder/GitViewer/session/constants';
+import { GitFS, MAX_FS_SLUG_LENGTH, statIfExists } from '../storage/fileSystem';
 import { AuthorError } from './authorError';
 import { runExclusiveSave } from './exclusiveSave';
 import { CourseRenameError, PartialSaveError } from './partialSaveError';
@@ -43,7 +43,7 @@ import {
 } from '@rapid-cmi5/ui';
 import { basename, dirname, join, normalize } from 'path-browserify';
 import JSZip from 'jszip';
-import { getRepoPath, GitOperations } from './gitOperations';
+import { getRepoPath, GitOperations } from '../git/gitOperations';
 import slug from 'slug';
 
 export interface FsContextOptions {

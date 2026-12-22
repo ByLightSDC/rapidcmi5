@@ -1,6 +1,6 @@
 import * as git from 'isomorphic-git';
 import { wrapBrowserGitFs } from './browserGitFs';
-import { getGitDirectory } from './gitMetadata';
+import { getGitDirectory } from '../git/gitMetadata';
 
 // Load the real ESM package outside Jest's browser mocks.
 const { fs, configure, InMemory }: typeof import('@zenfs/core') = process

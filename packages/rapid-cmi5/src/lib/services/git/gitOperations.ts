@@ -5,22 +5,22 @@ import {
   hasErrorName,
 } from './gitErrors';
 import { FileStatus, getFileStatus, mapGitStatus } from './StatusMatrix';
-import { GitFS } from './fileSystem';
+import { GitFS } from '../storage/fileSystem';
 import {
   getGitDirectory,
   getFailedMergePath,
   isGitMetadataPath,
 } from './gitMetadata';
-import { withTimeout } from './withTimeout';
-import { ModifiedFile } from '../Components/GitActions/GitFileStatus';
+import { withTimeout } from '../storage/withTimeout';
+import { ModifiedFile } from '../../design-tools/course-builder/GitViewer/Components/GitActions/GitFileStatus';
 import * as git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
-import { GitConfigType } from '../../CourseBuilderApiTypes';
+import { GitConfigType } from '../../design-tools/course-builder/CourseBuilderApiTypes';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import path, { join } from 'path-browserify';
-import { fsType, RepoAccessObject } from '../../../../redux/repoManagerReducer';
-import { slugifyPath } from './useCourseOperationsUtils';
-import { repoNameInUseMessage, sandBoxName } from '../session/constants';
+import { fsType, RepoAccessObject } from '../../redux/repoManagerReducer';
+import { slugifyPath } from '../course/useCourseOperationsUtils';
+import { repoNameInUseMessage, sandBoxName } from '../../design-tools/course-builder/GitViewer/session/constants';
 
 const AuthenticationErrorMessage =
   'The credentials provided are invalid; authentication has failed.';

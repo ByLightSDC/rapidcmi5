@@ -5,13 +5,13 @@ import type { CourseData } from '@rapid-cmi5/cmi5-build-common';
 import { GitContext } from '../design-tools/course-builder/GitViewer/session/GitContext';
 import { RC5Context } from '../design-tools/rapidcmi5_mdx/contexts/RC5Context';
 import { currentCourse } from '../redux/courseBuilderReducer';
-import { AuthorError } from '../design-tools/course-builder/GitViewer/utils/authorError';
+import { AuthorError } from '../services/course/authorError';
 import { useElectronEvent } from '../hooks/useElectronEvents';
 import {
   createNewCourseFS,
   slugifyPath,
-} from '../design-tools/course-builder/GitViewer/utils/useCourseOperationsUtils';
-import { getFsInstance } from '../design-tools/course-builder/GitViewer/utils/gitFsInstance';
+} from '../services/course/useCourseOperationsUtils';
+import { getFsInstance } from '../services/storage/gitFsInstance';
 import {
   currentRepoAccessObjectSel,
   fsType,

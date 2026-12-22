@@ -25,11 +25,11 @@ import {
 import { useCourseData } from '../../../rapidcmi5_mdx/data-hooks/useCourseData';
 import { CreateCourseType } from '../../CourseBuilderApiTypes';
 import { ViewModeEnum } from '../../CourseBuilderTypes';
-import { runExclusiveSave } from '../utils/exclusiveSave';
-import { createNewFsInstance } from '../utils/gitFsInstance';
-import { GitFS } from '../utils/fileSystem';
-import { GitOperations } from '../utils/gitOperations';
-import { createNewCourseInFs } from '../utils/useCourseOperationsUtils';
+import { runExclusiveSave } from '../../../../services/course/exclusiveSave';
+import { createNewFsInstance } from '../../../../services/storage/gitFsInstance';
+import { GitFS } from '../../../../services/storage/fileSystem';
+import { GitOperations } from '../../../../services/git/gitOperations';
+import { createNewCourseInFs } from '../../../../services/course/useCourseOperationsUtils';
 import { GitContext, GitContextProvider } from './GitContext';
 
 jest.mock('./usePublishActions', () => ({ usePublishActions: () => ({}) }));

@@ -16,12 +16,12 @@ import { CustomTheme } from '../styles/createPalette';
 import {
   errorMessage,
   hasErrorName,
-} from '../../course-builder/GitViewer/utils/gitErrors';
-import { StepTimeoutError } from '../../course-builder/GitViewer/utils/withTimeout';
+} from '../../../services/git/gitErrors';
+import { StepTimeoutError } from '../../../services/storage/withTimeout';
 import type {
   RepositoryCompatibilityWarning,
   RepositoryEnvironment,
-} from '../../course-builder/GitViewer/utils/repositoryCompatibility';
+} from '../../../services/storage/repositoryCompatibility';
 
 interface OptionDocumentation {
   title: string;

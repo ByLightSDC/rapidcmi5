@@ -36,7 +36,7 @@ jest.mock('../redux/repoManagerReducer', () => ({
   }),
 }));
 jest.mock(
-  '../design-tools/course-builder/GitViewer/utils/gitFsInstance',
+  '../services/storage/gitFsInstance',
   () => ({
     getFsInstance: () => ({
       fs: { promises: { stat: mockStat } },

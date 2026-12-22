@@ -1,7 +1,7 @@
 import type { Dirent } from 'fs';
 import { createFsFromVolume, vol } from 'memfs';
 
-import { fsType, RepoAccessObject } from '../../../../redux/repoManagerReducer';
+import { fsType, RepoAccessObject } from '../../redux/repoManagerReducer';
 import { GitFS } from './fileSystem';
 import { createNewFsInstance } from './gitFsInstance';
 

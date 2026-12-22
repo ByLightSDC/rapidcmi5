@@ -1,8 +1,8 @@
 import * as git from 'isomorphic-git';
 
-import { GitFS } from '../design-tools/course-builder/GitViewer/utils/fileSystem';
-import { getGitDirectory } from '../design-tools/course-builder/GitViewer/utils/gitMetadata';
-import { GitOperations } from '../design-tools/course-builder/GitViewer/utils/gitOperations';
+import { GitFS } from '../services/storage/fileSystem';
+import { getGitDirectory } from '../services/git/gitMetadata';
+import { GitOperations } from '../services/git/gitOperations';
 import { fsType } from '../redux/repoManagerReducer';
 
 // The package's test setup replaces the storage libraries with stand-ins, so

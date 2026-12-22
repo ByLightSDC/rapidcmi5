@@ -31,8 +31,8 @@ import {
   GitContext,
   GitContextProvider,
 } from '../../course-builder/GitViewer/session/GitContext';
-import { createNewFsInstance } from '../../course-builder/GitViewer/utils/gitFsInstance';
-import { GitOperations } from '../../course-builder/GitViewer/utils/gitOperations';
+import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
+import { GitOperations } from '../../../services/git/gitOperations';
 import { RC5Context, RC5ContextProvider } from '../contexts/RC5Context';
 import RC5VisualEditor from './RC5VisualEditor';
 

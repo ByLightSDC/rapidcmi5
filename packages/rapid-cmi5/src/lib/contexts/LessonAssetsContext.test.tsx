@@ -13,7 +13,7 @@ jest.mock('react-redux', () => ({
     selector({ courseBuilder: mockCourse, repoManager: mockRepo }),
 }));
 jest.mock(
-  '../design-tools/course-builder/GitViewer/utils/gitFsInstance',
+  '../services/storage/gitFsInstance',
   () => ({
     getFsInstance: () => mockFs,
   }),

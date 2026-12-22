@@ -15,7 +15,7 @@ import { RC5Context } from '../contexts/RC5Context';
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { Alert, Box, TextField, Typography } from '@mui/material';
 import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
-import { AuthorError } from '../../course-builder/GitViewer/utils/authorError';
+import { AuthorError } from '../../../services/course/authorError';
 import { useRapidCmi5Opts } from '../../course-builder/GitViewer/session/RapidCmi5OptsContext';
 
 import { RootState } from '../../../redux/store';

@@ -1,5 +1,5 @@
 import { render } from '@testing-library/react';
-import { AuthorError } from '../design-tools/course-builder/GitViewer/utils/authorError';
+import { AuthorError } from '../services/course/authorError';
 import { ElectronEventsBridge } from './ElectronEventBridge';
 
 const mockWrite = jest.fn();
@@ -21,7 +21,7 @@ jest.mock('../design-tools/rapidcmi5_mdx/contexts/RC5Context', () => ({
   }),
 }));
 jest.mock(
-  '../design-tools/course-builder/GitViewer/utils/gitFsInstance',
+  '../services/storage/gitFsInstance',
   () => ({
     getFsInstance: jest.fn(),
   }),
@@ -35,7 +35,7 @@ jest.mock(
   }),
 );
 jest.mock(
-  '../design-tools/course-builder/GitViewer/utils/useCourseOperationsUtils',
+  '../services/course/useCourseOperationsUtils',
   () => ({
     createNewCourseFS: () => mockWrite(),
   }),

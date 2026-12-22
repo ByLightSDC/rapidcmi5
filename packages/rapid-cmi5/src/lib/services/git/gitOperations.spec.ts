@@ -8,8 +8,8 @@ import {
   RepoAccessObject,
   fsType,
   initFileState,
-} from '../../../../redux/repoManagerReducer';
-import { createNewFsInstance } from './gitFsInstance';
+} from '../../redux/repoManagerReducer';
+import { createNewFsInstance } from '../storage/gitFsInstance';
 import { join } from 'path-browserify';
 import { getGitDirectory } from './gitMetadata';
 import {
@@ -18,9 +18,9 @@ import {
   syncCourseToFs,
   TestContext,
   verifyCourseStructure,
-} from './courseOperations.test';
+} from '../course/courseOperations.spec';
 import { Operation } from '@rapid-cmi5/cmi5-build-common';
-import { repoNameInUseMessage } from '../session/constants';
+import { repoNameInUseMessage } from '../../design-tools/course-builder/GitViewer/session/constants';
 
 // Add fetch polyfill for Node.js
 // global.fetch = require('node-fetch');

@@ -15,7 +15,7 @@ import Grid from '@mui/material/Grid2';
 import { UseFormReturn } from 'react-hook-form';
 
 import { CreateLessonType } from '../../CourseBuilderApiTypes';
-import { slugifyPath } from '../../GitViewer/utils/useCourseOperationsUtils';
+import { slugifyPath } from '../../../../services/course/useCourseOperationsUtils';
 import { UNIQUE_NAME_GROUP } from '@rapid-cmi5/ui';
 import { createNewLessonModalId } from '../../../rapidcmi5_mdx/modals/constants';
 

@@ -1,5 +1,5 @@
 import { join, normalize } from 'path-browserify';
-import { StepTimeoutError } from './withTimeout';
+import { StepTimeoutError } from '../storage/withTimeout';
 
 export const STANDARD_GIT_DIRECTORY = '.git';
 export const BROWSER_GIT_DIRECTORY = '.rapid-git';

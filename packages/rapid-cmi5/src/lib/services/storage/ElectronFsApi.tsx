@@ -1,4 +1,4 @@
-import { hasErrorCode, hasErrorName } from './gitErrors';
+import { hasErrorCode, hasErrorName } from '../git/gitErrors';
 import { RmOptions } from 'fs';
 
 export interface DirEntry {

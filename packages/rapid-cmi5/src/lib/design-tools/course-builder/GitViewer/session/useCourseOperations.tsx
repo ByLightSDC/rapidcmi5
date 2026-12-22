@@ -38,7 +38,7 @@ import {
   unfinishedSaveMessage,
 } from './constants';
 import { join } from 'path-browserify';
-import { getRepoPath, GitFS, statIfExists } from '../utils/fileSystem';
+import { getRepoPath, GitFS, statIfExists } from '../../../../services/storage/fileSystem';
 import { warningModalId } from '../../../rapidcmi5_mdx/modals/constants';
 import { defaultCourseData, setModal } from '@rapid-cmi5/ui';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
@@ -51,14 +51,14 @@ import {
   getCourseDataInFs,
   renameCourseInFs,
   slugifyPath,
-} from '../utils/useCourseOperationsUtils';
-import { AuthorError } from '../utils/authorError';
+} from '../../../../services/course/useCourseOperationsUtils';
+import { AuthorError } from '../../../../services/course/authorError';
 import {
   assertNoExclusiveWork,
   runCourseDeletion,
   runExclusiveSave,
-} from '../utils/exclusiveSave';
-import { CourseRenameError, PartialSaveError } from '../utils/partialSaveError';
+} from '../../../../services/course/exclusiveSave';
+import { CourseRenameError, PartialSaveError } from '../../../../services/course/partialSaveError';
 
 export const useCourseOperations = (
   fsInstance: GitFS,

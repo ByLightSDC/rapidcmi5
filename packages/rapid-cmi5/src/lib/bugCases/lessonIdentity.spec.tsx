@@ -8,9 +8,9 @@ import { createFsFromVolume, Volume } from 'memfs';
 import { Provider } from 'react-redux';
 import YAML from 'yaml';
 
-import { GitFS } from '../design-tools/course-builder/GitViewer/utils/fileSystem';
-import { GitOperations } from '../design-tools/course-builder/GitViewer/utils/gitOperations';
-import { getCourseDataInFs } from '../design-tools/course-builder/GitViewer/utils/useCourseOperationsUtils';
+import { GitFS } from '../services/storage/fileSystem';
+import { GitOperations } from '../services/git/gitOperations';
+import { getCourseDataInFs } from '../services/course/useCourseOperationsUtils';
 import { RC5ContextProvider } from '../design-tools/rapidcmi5_mdx/contexts/RC5Context';
 import { useCourseData } from '../design-tools/rapidcmi5_mdx/data-hooks/useCourseData';
 import { LessonDrawer } from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';

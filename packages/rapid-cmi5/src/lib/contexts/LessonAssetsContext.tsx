@@ -15,8 +15,8 @@ import { useSelector } from 'react-redux';
 import {
   getRepoPath,
   statIfExists,
-} from '../design-tools/course-builder/GitViewer/utils/fileSystem';
-import { getFsInstance } from '../design-tools/course-builder/GitViewer/utils/gitFsInstance';
+} from '../services/storage/fileSystem';
+import { getFsInstance } from '../services/storage/gitFsInstance';
 import { join } from 'path-browserify';
 import { debugLogError } from '@rapid-cmi5/ui';
 import { currentRepoAccessObjectSel } from '../redux/repoManagerReducer';

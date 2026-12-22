@@ -12,7 +12,7 @@ import {
   writeConfigViaHttp,
   loadLessonViaZip,
 } from './writeConfig';
-import { getFsInstance } from '../../../GitViewer/utils/gitFsInstance';
+import { getFsInstance } from '../../../../../services/storage/gitFsInstance';
 import type {
   Course,
   RepoAccessObject,

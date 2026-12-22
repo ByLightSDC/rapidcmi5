@@ -2,9 +2,9 @@ import { GitFS } from './fileSystem';
 
 import { MAX_FS_SLUG_LENGTH } from './fileSystem';
 
-import { fsType, RepoAccessObject } from '../../../../redux/repoManagerReducer';
+import { fsType, RepoAccessObject } from '../../redux/repoManagerReducer';
 import { createNewFsInstance } from './gitFsInstance';
-import { createUniquePath, slugifyPath } from './useCourseOperationsUtils';
+import { createUniquePath, slugifyPath } from '../course/useCourseOperationsUtils';
 
 import { vol } from 'memfs';
 import { createFsFromVolume } from 'memfs';

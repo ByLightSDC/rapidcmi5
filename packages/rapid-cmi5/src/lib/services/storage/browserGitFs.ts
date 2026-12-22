@@ -1,6 +1,6 @@
 import type { Stats } from '@zenfs/core';
 import type { FileSystemObject } from './fileSystem';
-import { isBrowserLocalPath, isGitMetadataPath } from './gitMetadata';
+import { isBrowserLocalPath, isGitMetadataPath } from '../git/gitMetadata';
 import { withTimeout } from './withTimeout';
 
 const adapters = new WeakMap<object, FileSystemObject>();
