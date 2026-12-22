@@ -22,7 +22,9 @@ jest.mock('@mui/material', () => ({
 jest.mock('../../../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
 }));
-jest.mock('../../../state/dialogs/useRC5Prompts', () => ({ useRC5Prompts: () => ({}) }));
+jest.mock('../../../state/dialogs/useRC5Prompts', () => ({
+  useRC5Prompts: () => ({}),
+}));
 jest.mock('./Dialogs/DocumentationDialog', () => () => null);
 jest.mock('./Dialogs/RepositoryCompatibilityDialog', () => () => null);
 jest.mock('./Components/LoadingOverlay', () => () => null);

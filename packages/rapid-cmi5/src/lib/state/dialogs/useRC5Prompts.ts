@@ -20,11 +20,7 @@ import {
   testInPlayerModalId,
 } from './constants';
 import { useDispatch, useStore } from 'react-redux';
-import {
-  Message,
-  MessageType,
-  ViewModeEnum,
-} from './CourseBuilderTypes';
+import { Message, MessageType, ViewModeEnum } from './CourseBuilderTypes';
 
 import { isDisplayDirty } from '../store/courseBuilderReducer';
 import { RootState } from '../store/store';

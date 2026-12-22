@@ -33,7 +33,10 @@ import {
 } from '../../../state/session/GitContext';
 import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
 import { GitOperations } from '../../../services/git/gitOperations';
-import { RC5Context, RC5ContextProvider } from '../../../state/course/RC5Context';
+import {
+  RC5Context,
+  RC5ContextProvider,
+} from '../../../state/course/RC5Context';
 import RC5VisualEditor from './RC5VisualEditor';
 
 // The real text editor does not run in Jest. A text field takes its place with

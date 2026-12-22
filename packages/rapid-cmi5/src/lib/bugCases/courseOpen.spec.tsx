@@ -23,18 +23,12 @@ import repoManager, {
   setCurrentRepo,
 } from '../state/store/repoManagerReducer';
 import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
-import {
-  GitContext,
-  GitContextProvider,
-} from '../state/session/GitContext';
+import { GitContext, GitContextProvider } from '../state/session/GitContext';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
 import { GitOperations } from '../services/git/gitOperations';
 import { createNewCourseInFs } from '../services/course/useCourseOperationsUtils';
 import { SaveCourseForm } from '../design-tools/course-builder/modals/courses/SaveCourseForm';
-import {
-  RC5Context,
-  RC5ContextProvider,
-} from '../state/course/RC5Context';
+import { RC5Context, RC5ContextProvider } from '../state/course/RC5Context';
 import { useCourseData } from '../state/course/useCourseData';
 import { saveCourseFileModalId } from '../state/dialogs/constants';
 

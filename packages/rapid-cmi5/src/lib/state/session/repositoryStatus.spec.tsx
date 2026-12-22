@@ -12,13 +12,8 @@ import {
   CurrentLessonAssetsContextProvider,
   useLessonAssets,
 } from '../course/LessonAssetsContext';
-import courseBuilder, {
-  updateAuPath,
-} from '../store/courseBuilderReducer';
-import repoManager, {
-  fsType,
-  LoadingState,
-} from '../store/repoManagerReducer';
+import courseBuilder, { updateAuPath } from '../store/courseBuilderReducer';
+import repoManager, { fsType, LoadingState } from '../store/repoManagerReducer';
 import { warningModalId } from '../dialogs/constants';
 import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';

@@ -4,7 +4,10 @@ import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 
 import { debugLogError, useToaster } from '@rapid-cmi5/ui';
 import { useDispatch, useSelector } from 'react-redux';
-import { RepoState, setClipBoard } from '../../../../state/store/repoManagerReducer';
+import {
+  RepoState,
+  setClipBoard,
+} from '../../../../state/store/repoManagerReducer';
 import { AppDispatch, RootState } from '../../../../state/store/store';
 import {
   expandedFileTreeNodes,

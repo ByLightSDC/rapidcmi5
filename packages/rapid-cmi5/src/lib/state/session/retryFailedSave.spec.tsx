@@ -27,10 +27,7 @@ import repoManagerReducer, {
 } from '../store/repoManagerReducer';
 import { GitFS } from '../../services/storage/fileSystem';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';
-import {
-  getRepoPath,
-  GitOperations,
-} from '../../services/git/gitOperations';
+import { getRepoPath, GitOperations } from '../../services/git/gitOperations';
 import { createCourseInFs } from '../../services/course/useCourseOperationsUtils';
 import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
 import { useCourseOperations } from './useCourseOperations';

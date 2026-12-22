@@ -26,7 +26,10 @@ import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
 import { GitOperations } from '../../../services/git/gitOperations';
 import { createNewCourseInFs } from '../../../services/course/useCourseOperationsUtils';
 import { RC5ContextProvider } from '../../../state/course/RC5Context';
-import { deleteCourseModalId, warningModalId } from '../../../state/dialogs/constants';
+import {
+  deleteCourseModalId,
+  warningModalId,
+} from '../../../state/dialogs/constants';
 import RC5Modals from './RC5Modals';
 
 jest.mock('../../../state/session/usePublishActions', () => ({

@@ -1,9 +1,6 @@
 import { NodeRef, useRealm } from '@mdxeditor/gurx';
 import { useEffect, useMemo } from 'react';
-import {
-  AssetType,
-  useLessonAssets,
-} from './LessonAssetsContext';
+import { AssetType, useLessonAssets } from './LessonAssetsContext';
 import { debugLogError, useToaster } from '@rapid-cmi5/ui';
 
 export type AssetUploadHandler = (file: File) => Promise<string>;

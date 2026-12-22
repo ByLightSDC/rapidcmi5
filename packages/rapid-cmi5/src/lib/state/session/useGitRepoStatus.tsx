@@ -6,10 +6,7 @@ import { ModifiedFile } from '../../design-tools/course-builder/GitViewer/Compon
 import { stagedStatuses } from '../../services/git/StatusMatrix';
 import { RootState } from '../store/store';
 import { useSelector } from 'react-redux';
-import {
-  RepoAccessObject,
-  RepoState,
-} from '../store/repoManagerReducer';
+import { RepoAccessObject, RepoState } from '../store/repoManagerReducer';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import {
   FolderStructWithMtime,

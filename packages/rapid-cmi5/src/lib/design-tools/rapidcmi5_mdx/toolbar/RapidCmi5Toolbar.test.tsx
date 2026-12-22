@@ -98,7 +98,9 @@ jest.mock('../../../state/course/RC5Context', () => ({
     .createContext({ getMarkdownData: () => '' }),
 }));
 jest.mock('../../../state/store/courseBuilderReducer', () => ({}));
-jest.mock('../../../state/dialogs/useRC5Prompts', () => ({ useRC5Prompts: () => ({}) }));
+jest.mock('../../../state/dialogs/useRC5Prompts', () => ({
+  useRC5Prompts: () => ({}),
+}));
 
 jest.mock('../constants/toolbar', () => ({}));
 jest.mock('./components/drawers', () => ({

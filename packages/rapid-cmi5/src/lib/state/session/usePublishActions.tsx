@@ -8,10 +8,7 @@ import {
   DownloadCmi5Outcome,
   DownloadCmi5Type,
 } from '../dialogs/CourseBuilderApiTypes';
-import {
-  RepoAccessObject,
-  RepoState,
-} from '../store/repoManagerReducer';
+import { RepoAccessObject, RepoState } from '../store/repoManagerReducer';
 import { RootState } from '../store/store';
 import { getRepoAccess } from './GitContext';
 import { getRepoPath, GitFS } from '../../services/storage/fileSystem';

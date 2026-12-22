@@ -15,10 +15,7 @@ import repoManager, {
   fsType,
   setCurrentRepo,
 } from '../store/repoManagerReducer';
-import {
-  GitContext,
-  GitContextProvider,
-} from '../session/GitContext';
+import { GitContext, GitContextProvider } from '../session/GitContext';
 import { GitOperations } from '../../services/git/gitOperations';
 import { GitFS } from '../../services/storage/fileSystem';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';

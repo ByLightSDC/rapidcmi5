@@ -17,7 +17,10 @@ import {
   jsonFormatSpaces,
   useTimeStampUUID,
 } from '@rapid-cmi5/ui';
-import { scenario, teamScenario } from '../../../../state/store/courseBuilderReducer';
+import {
+  scenario,
+  teamScenario,
+} from '../../../../state/store/courseBuilderReducer';
 
 /**
  * Icons

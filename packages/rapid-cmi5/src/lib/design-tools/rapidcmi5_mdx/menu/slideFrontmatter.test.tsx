@@ -41,7 +41,10 @@ import { GitFS } from '../../../services/storage/fileSystem';
 import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
 import { GitOperations } from '../../../services/git/gitOperations';
 import { createNewCourseInFs } from '../../../services/course/useCourseOperationsUtils';
-import { RC5Context, RC5ContextProvider } from '../../../state/course/RC5Context';
+import {
+  RC5Context,
+  RC5ContextProvider,
+} from '../../../state/course/RC5Context';
 import { useCourseData } from '../../../state/course/useCourseData';
 import { LessonDrawer } from '../drawers/LessonDrawer';
 import { useDebouncedDirtyFlag } from '../editors/useDebouncedDirtyFlag';

@@ -18,10 +18,7 @@ import repoManager, {
   selectCourse,
   setCurrentRepo,
 } from '../store/repoManagerReducer';
-import {
-  RC5Context,
-  RC5ContextProvider,
-} from '../course/RC5Context';
+import { RC5Context, RC5ContextProvider } from '../course/RC5Context';
 import { useCourseData } from '../course/useCourseData';
 import { CreateCourseType } from '../dialogs/CourseBuilderApiTypes';
 import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
