@@ -3,7 +3,7 @@
 import {
   useGetRangeResourceVmsGraph,
   Topic,
-} from '@rangeos-nx/frontend/clients/hooks';
+} from '@rapid-cmi5/range-data-access';
 import { useState } from 'react';
 import VMSubscription from '../subscriptions/VMSubscription';
 import { useQueryDetails } from '@rapid-cmi5/ui';

@@ -6,19 +6,19 @@
 import React, { useMemo } from 'react';
 
 /* BRANDED */
+import { OverflowTypography } from '../../data-display/OverflowTypography';
+import { useDisplayDateFormatter } from '../../hooks/useDisplayDateFormatter';
+import { equalsNoCase } from '../../utility/string';
+import { SortButton } from '../../navigation/paging/SortButton';
 import {
-  OverflowTypography,
-  useDisplayDateFormatter,
-  equalsNoCase,
-  SortButton,
   defaultSortBy,
   defaultSortByOptions,
   defaultStatusSortBy,
   defaultStatusSortByOptions,
-} from '@rapid-cmi5/ui';
+} from '../../navigation/paging/paginationFiltersConstants';
 
 /* Branded */
-import { listStyles } from '@rapid-cmi5/ui';
+import { listStyles } from '../../data-display/ListView';
 /* MUI */
 import ListItemIcon from '@mui/material/ListItemIcon';
 import Tooltip from '@mui/material/Tooltip';

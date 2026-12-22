@@ -10,7 +10,7 @@ import Box from '@mui/material/Box';
 
 import TeamRangeResourceVMActionRow from './TeamRangeResourceVMActionRow';
 import TeamRangeResourceContainerActionRow from './TeamRangeResourceContainerActionRow';
-import { DeployedRangeConsole } from '@rangeos-nx/frontend/clients/devops-api';
+import { DeployedRangeConsole } from '@rapid-cmi5/range-api-client';
 import TeamRangeResourceAutoGraderActionActionRow from './TeamRangeResourceAutoGraderActionRow';
 import { compareAutoGraders } from '../../scenario/compareAutoGraders';
 import AutoGraderProgressDisplay from './AutoGraderProgressDisplay';
@@ -19,7 +19,7 @@ import {
   DeployedAutoGrader,
   queryKeyRangeResourceVMs,
   Topic,
-} from '@rangeos-nx/frontend/clients/hooks';
+} from '@rapid-cmi5/range-data-access';
 import { ListView, iListItemType, LoadingUi } from '@rapid-cmi5/ui';
 
 function graderOrderFields(row: DeployedAutoGrader) {
