@@ -1,5 +1,9 @@
 import { expect, Page, test } from '@playwright/test';
-import { createFirstCourse, readProjectFile } from './support/project';
+import {
+  createFirstCourse,
+  openProject,
+  readProjectFile,
+} from './support/project';
 
 const slidePath = 'first/introduction/slide-1.md';
 
@@ -11,7 +15,25 @@ function editor(page: Page) {
   return page.getByRole('textbox', { name: 'editable markdown' });
 }
 
-// Writes the slide in Edit Markdown, edits a word in rich text and saves.
+// Edits the last word of a paragraph in rich text, saves and reads the slide.
+async function editAndSave(page: Page, word: string, added: string) {
+  await editor(page).getByText(word, { exact: true }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(added);
+  await page.clock.fastForward(1_500);
+  await button(page, 'Save Files').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('checkbox').check();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(button(page, 'Save Files')).toBeDisabled();
+  const saved = await readProjectFile(page, slidePath);
+  if (saved === null) throw new Error(`${slidePath} is missing.`);
+  return saved;
+}
+
+// Writes the slide in Edit Markdown, edits a word in rich text and saves, then
+// reopens the project, edits another word in rich text and saves again.
 async function saveThroughRichText(page: Page, blocks: string[]) {
   await page.clock.install();
   await createFirstCourse(page);
@@ -22,20 +44,15 @@ async function saveThroughRichText(page: Page, blocks: string[]) {
   await page.clock.fastForward(1_500);
   await button(page, 'Edit Rich Text').click();
   await expect(editor(page)).toContainText('After');
-  await editor(page).getByText('Before', { exact: true }).click();
-  await page.keyboard.press('End');
-  await page.keyboard.type(' now');
-  await page.clock.fastForward(1_500);
-  await button(page, 'Save Files').click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').check();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await expect(button(page, 'Save Files')).toBeDisabled();
-  const saved = await readProjectFile(page, slidePath);
-  if (saved === null) throw new Error(`${slidePath} is missing.`);
+  const first = await editAndSave(page, 'Before', ' now');
+  expect(first).toMatch(/^Before now\n\n/);
+  expect(first).toMatch(/\n\nAfter$/);
+  await openProject(page);
+  await expect(editor(page)).toContainText('Before now');
+  await expect(editor(page)).toContainText('After');
+  const saved = await editAndSave(page, 'After', ' all');
   expect(saved).toMatch(/^Before now\n\n/);
-  expect(saved).toMatch(/\n\nAfter$/);
+  expect(saved).toMatch(/\n\nAfter all$/);
   return saved;
 }
 
@@ -81,7 +98,7 @@ test('media and pictures in the form the editor writes keep their markup', async
     '<img width="320" alt="Harbour" id="harbour" src="./Assets/Images/harbour.png" />',
   ];
   expect(await saveThroughRichText(page, blocks)).toBe(
-    ['Before now', ...blocks, 'After'].join('\n\n'),
+    ['Before now', ...blocks, 'After all'].join('\n\n'),
   );
 });
 
