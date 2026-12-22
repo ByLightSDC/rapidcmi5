@@ -142,8 +142,13 @@ export function WorkspaceFrame({
   const focusRequest = useRef<FocusRequest | null>(null);
   const focusedRegion = useRef<'rail' | 'panel' | null>(null);
 
-  const showTool = (tool: PanelTool) => {
-    focusRequest.current = railHidden ? null : { to: 'heading', tool };
+  const showTool = (tool: PanelTool, focusHeading = !railHidden) => {
+    focusRequest.current = focusHeading ? { to: 'heading', tool } : null;
+    // Nothing changes on screen when the tool shows already, so focus moves now.
+    if (focusHeading && panelVisible && tool === activeTool) {
+      focusRequest.current = null;
+      headingRef.current?.focus();
+    }
     if (!fits) setRaisedTool(tool);
     if (tool !== activeTool || !panelOpen) onShowTool(tool);
   };
@@ -212,7 +217,7 @@ export function WorkspaceFrame({
     const lostTerminal = now.terminal.open;
     if (lostTerminal) now.terminal.hide();
     if (lostTerminal || now.activeTool === 'source-control') {
-      now.showTool('outline');
+      now.showTool('outline', true);
     }
   }, [developerTools]);
 

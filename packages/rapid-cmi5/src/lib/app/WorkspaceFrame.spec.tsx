@@ -363,6 +363,33 @@ describe('switching Developer tools off', () => {
     expect(screen.queryByText('Source Control')).not.toBeInTheDocument();
   });
 
+  it('focuses the outline that was already open beside the terminal', async () => {
+    const { rerender } = render(<Subject />);
+    await press(screen.getByRole('button', { name: 'Terminal' }));
+    rerender(<Subject options={{ desktop: true, developerTools: false }} />);
+    expect(
+      screen.getByRole('heading', { name: 'Course outline' }),
+    ).toHaveFocus();
+  });
+
+  it('focuses the outline in a window without room for the rail', () => {
+    mockBodyWidth = 700;
+    mockMedia(narrowWindow);
+    const { rerender } = render(<Subject initialTool="source-control" />);
+    act(() =>
+      screen.getByRole('button', { name: 'A control in the editor' }).focus(),
+    );
+    rerender(
+      <Subject
+        initialTool="source-control"
+        options={{ desktop: true, developerTools: false }}
+      />,
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Course outline' }),
+    ).toHaveFocus();
+  });
+
   it('works the same when the host had not chosen before', () => {
     const { rerender } = render(
       <Subject initialTool="source-control" options={{ desktop: true }} />,
