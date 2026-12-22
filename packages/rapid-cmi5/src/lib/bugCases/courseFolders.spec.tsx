@@ -26,7 +26,7 @@ const lesson = 'intro/start.md';
 const original = '# My draft';
 const imported = '# Welcome';
 
-async function project() {
+beforeEach(() => {
   // The test encoder returns bytes from a different realm that memfs would store as text.
   const { encode } = TextEncoder.prototype;
   jest.spyOn(TextEncoder.prototype, 'encode').mockImplementation(function (
@@ -35,7 +35,11 @@ async function project() {
   ) {
     return Uint8Array.from(encode.call(this, text));
   });
+});
 
+afterEach(() => jest.restoreAllMocks());
+
+async function project() {
   const volume = new Volume();
   const fs = createFsFromVolume(volume);
   const fsInstance = new GitFS();
@@ -72,8 +76,6 @@ async function archive() {
   file.arrayBuffer = async () => bytes;
   return file;
 }
-
-afterEach(() => jest.restoreAllMocks());
 
 async function refuseMetadata(folder: 'new' | 'locked' | 'existing') {
   const { fs, fsInstance, volume } = await project();
@@ -128,9 +130,14 @@ it('removes a new folder after a refused metadata write', async () => {
 });
 
 describe('A new folder that cannot be cleaned up', () => {
+  let cleanedMessage: string;
   let message: string;
 
   beforeEach(async () => {
+    const cleaned = await refuseMetadata('new');
+    expect(cleaned.after).toEqual(cleaned.before);
+    cleanedMessage = cleaned.message;
+
     const result = await refuseMetadata('locked');
     expect(result.after).toEqual({ [`${result.path}/${lesson}`]: imported });
     message = result.message;
@@ -138,9 +145,10 @@ describe('A new folder that cannot be cleaned up', () => {
 
   // The author gets no direction to check the files left behind.
   it.failing('tells the author which folder needs attention', () => {
-    expect(message).toMatch(
-      /(?=.*\btraining\b)(?=.*\b(check|inspect|remove|delete|clean up|review)\b)/is,
-    );
+    expect({
+      differs: message !== cleanedMessage,
+      namesFolder: /\btraining\b/.test(message),
+    }).toEqual({ differs: true, namesFolder: true });
   });
 });
 

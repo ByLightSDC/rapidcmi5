@@ -79,7 +79,7 @@ describe('Lessons with the same name in separate blocks', () => {
     importedIds = await importBlocks(['Basics', 'Practice']);
   });
 
-  // The author loses distinct block IDs when two lessons share a name.
+  // Importing a course with several blocks gives them all the same ID.
   it.failing('keeps the original block IDs under the new course ID', () => {
     expect(importedIds).toEqual([`${courseId}/basics`, `${courseId}/practice`]);
   });
