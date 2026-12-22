@@ -137,12 +137,13 @@ describe('GitFS browser start', () => {
   it('mounts its own subdirectory instead of the root', async () => {
     await start();
 
-    expect(root.getDirectoryHandle).toHaveBeenCalledWith('rapid-cmi5-cache', {
-      create: true,
-    });
+    expect(root.getDirectoryHandle).toHaveBeenCalledWith(
+      'rapid-cmi5-cache-v2',
+      { create: true },
+    );
     expect(WebAccess.create).toHaveBeenCalledTimes(1);
     expect(mountedDirectory()).toBe(
-      await root.getDirectoryHandle('rapid-cmi5-cache'),
+      await root.getDirectoryHandle('rapid-cmi5-cache-v2'),
     );
     expect(await mountedPoints()).toEqual({
       '/inBrowser': indexedDbMount,
@@ -159,12 +160,10 @@ describe('GitFS browser start', () => {
   });
 
   it('removes only the build folders that no running build holds', async () => {
-    const cache = (await root.getDirectoryHandle('rapid-cmi5-cache', {
+    const cache = (await root.getDirectoryHandle('rapid-cmi5-cache-v2', {
       create: true,
     })) as FakeDirectory;
-    // The shared folder of earlier versions, and one of a build that ended
-    // without removing it, as in a tab that was closed.
-    await cache.getDirectoryHandle('cmi5-player', { create: true });
+    // A build that ended without removing its folder, as in a closed tab.
     await withBuildLock(async (name) => {
       await cache.getDirectoryHandle(name, { create: true });
     });
@@ -191,16 +190,36 @@ describe('GitFS browser start', () => {
     await running;
   });
 
-  it('keeps every build folder when the browser has no Web Locks', async () => {
-    setLocks(undefined);
-    const cache = (await root.getDirectoryHandle('rapid-cmi5-cache', {
+  it('leaves the build folder of an earlier version beside its own', async () => {
+    // Earlier versions build every export in this one folder, which an export
+    // of an older tab may be using now.
+    const legacy = (await root.getDirectoryHandle('rapid-cmi5-cache', {
       create: true,
     })) as FakeDirectory;
-    await cache.getDirectoryHandle('cmi5-player', { create: true });
+    await legacy.getDirectoryHandle('cmi5-player', { create: true });
 
     await start();
 
-    expect(cache.names()).toEqual(['cmi5-player']);
+    expect(legacy.removeEntry).not.toHaveBeenCalled();
+    expect(legacy.names()).toEqual(['cmi5-player']);
+    expect(root.names()).toEqual(
+      expect.arrayContaining(['rapid-cmi5-cache', 'rapid-cmi5-cache-v2']),
+    );
+    expect(mountedDirectory()).toBe(
+      await root.getDirectoryHandle('rapid-cmi5-cache-v2'),
+    );
+  });
+
+  it('keeps every build folder when the browser has no Web Locks', async () => {
+    setLocks(undefined);
+    const cache = (await root.getDirectoryHandle('rapid-cmi5-cache-v2', {
+      create: true,
+    })) as FakeDirectory;
+    await cache.getDirectoryHandle('ended-build', { create: true });
+
+    await start();
+
+    expect(cache.names()).toEqual(['ended-build']);
     expect(mountedDirectory()).toBe(cache);
   });
 
@@ -270,10 +289,10 @@ describe('GitFS browser start', () => {
     });
 
     it('mounts both when an old cache entry cannot be removed', async () => {
-      const cache = (await root.getDirectoryHandle('rapid-cmi5-cache', {
+      const cache = (await root.getDirectoryHandle('rapid-cmi5-cache-v2', {
         create: true,
       })) as FakeDirectory;
-      await cache.getDirectoryHandle('cmi5-player', { create: true });
+      await cache.getDirectoryHandle('ended-build', { create: true });
       cache.removeEntry.mockRejectedValue(failure);
 
       await start();

@@ -7,9 +7,12 @@
 /**
  * The editor's own directory in the origin private file system. The root of
  * that file system is shared with any host application, so the editor never
- * touches anything outside this directory.
+ * touches anything outside this directory. Earlier versions built every export
+ * in one shared folder of `rapid-cmi5-cache` and cleared that directory at
+ * start, so this version keeps out of it: a tab of either version can run
+ * beside the other without removing what the other is building.
  */
-export const BUILD_CACHE_DIRECTORY = 'rapid-cmi5-cache';
+export const BUILD_CACHE_DIRECTORY = 'rapid-cmi5-cache-v2';
 
 /** Where the editor mounts its cache directory. */
 export const BUILD_CACHE_ROOT = '/gitfs';

@@ -12,6 +12,15 @@ declare global {
 // system, which every tab of the editor shares. These tests hold an export
 // after it has copied its first course file and check the archive it saves.
 
+// Each export has a folder of its own in this directory.
+const cacheDirectory = 'rapid-cmi5-cache-v2';
+// Earlier versions of the editor built every export in this one folder.
+const legacyDirectory = 'rapid-cmi5-cache';
+const legacyBuild = {
+  'cmi5-player/index.html': '<html></html>',
+  'cmi5-player/compiled_course/blocks/sandbox/intro/slide-1.md': '# Intro',
+};
+
 const player = {
   'index.html': '<html><script src="main.js"></script></html>',
   'cfg.json': '{"base":"./"}',
@@ -136,29 +145,88 @@ async function archiveFiles(download: Download) {
   return files;
 }
 
-/** Exports the course without holding it and returns the files it saves. */
-async function quietExport(page: Page) {
+/** Fills in the export dialog and starts the download. */
+async function submitExport(page: Page, zipName: string) {
   await page.getByRole('button', { name: 'publish course' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('textbox', { name: 'Zip Name' }).fill('quiet.zip');
+  await dialog.getByRole('textbox', { name: 'Zip Name' }).fill(zipName);
+  await dialog.getByRole('button', { name: 'Download', exact: true }).click();
+}
+
+/** Exports the course without holding it and returns the files it saves. */
+async function quietExport(page: Page) {
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    dialog.getByRole('button', { name: 'Download', exact: true }).click(),
+    submitExport(page, 'quiet.zip'),
   ]);
   return archiveFiles(download);
 }
 
 /** The folders in the editor's build cache of the browser's private file system. */
 async function buildFolders(page: Page) {
-  return page.evaluate(async () => {
+  return page.evaluate(async (directory) => {
     const root = await navigator.storage.getDirectory();
-    const cache = await root.getDirectoryHandle('rapid-cmi5-cache', {
-      create: true,
-    });
+    const cache = await root.getDirectoryHandle(directory, { create: true });
     const names: string[] = [];
     for await (const name of cache.keys()) names.push(name);
     return names;
-  });
+  }, cacheDirectory);
+}
+
+/**
+ * Writes the files that an export of an earlier editor version has in its
+ * shared folder while it is held after its first course file.
+ */
+async function writeLegacyBuild(page: Page) {
+  await page.evaluate(
+    async ({ directory, files }) => {
+      const root = await navigator.storage.getDirectory();
+      for (const [path, text] of Object.entries(files)) {
+        const parts = path.split('/');
+        let folder = await root.getDirectoryHandle(directory, { create: true });
+        for (const part of parts.slice(0, -1)) {
+          folder = await folder.getDirectoryHandle(part, { create: true });
+        }
+        const file = await folder.getFileHandle(parts[parts.length - 1], {
+          create: true,
+        });
+        const stream = await file.createWritable();
+        await stream.write(text);
+        await stream.close();
+      }
+    },
+    { directory: legacyDirectory, files: legacyBuild },
+  );
+}
+
+/** Reads the files of the earlier version's folder, or null for a missing one. */
+async function readLegacyBuild(page: Page) {
+  return page.evaluate(
+    async ({ directory, paths }) => {
+      const read = async (path: string) => {
+        const parts = path.split('/');
+        try {
+          let folder = await (
+            await navigator.storage.getDirectory()
+          ).getDirectoryHandle(directory);
+          for (const part of parts.slice(0, -1)) {
+            folder = await folder.getDirectoryHandle(part);
+          }
+          const file = await folder.getFileHandle(parts[parts.length - 1]);
+          return await (await file.getFile()).text();
+        } catch (error) {
+          if (error instanceof DOMException && error.name === 'NotFoundError') {
+            return null;
+          }
+          throw error;
+        }
+      };
+      const files: Record<string, string | null> = {};
+      for (const path of paths) files[path] = await read(path);
+      return files;
+    },
+    { directory: legacyDirectory, paths: Object.keys(legacyBuild) },
+  );
 }
 
 test.beforeEach(async ({ context }) => {
@@ -220,4 +288,14 @@ test('the next start removes the build folder of an export in a crashed tab', as
   const next = await context.newPage();
   await launchSandbox(next);
   expect(await buildFolders(next)).toEqual([]);
+});
+
+test("starting this version keeps the build folder of an earlier version's export", async ({
+  page,
+}) => {
+  await page.goto('/');
+  await writeLegacyBuild(page);
+  await launchSandbox(page);
+
+  expect(await readLegacyBuild(page)).toEqual(legacyBuild);
 });
