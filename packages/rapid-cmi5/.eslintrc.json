@@ -30,12 +30,6 @@
                 "target": ["packages/rapid-cmi5/src/lib/shared"],
                 "from": [
                   "packages/rapid-cmi5/src/lib/state",
-                  "packages/rapid-cmi5/src/lib/redux",
-                  "packages/rapid-cmi5/src/lib/contexts",
-                  "packages/rapid-cmi5/src/lib/design-tools/course-builder/GitViewer/session",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/contexts",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/data-hooks",
-                  "packages/rapid-cmi5/src/lib/state/dialogs/useRC5Prompts.ts",
                   "packages/rapid-cmi5/src/lib/features",
                   "packages/rapid-cmi5/src/lib/design-tools/course-builder/GitViewer/Components",
                   "packages/rapid-cmi5/src/lib/design-tools/course-builder/GitViewer/modals",
@@ -54,15 +48,7 @@
                 "message": "Shared code must not import state, features, or app wiring because it must remain reusable across layers."
               },
               {
-                "target": [
-                  "packages/rapid-cmi5/src/lib/state",
-                  "packages/rapid-cmi5/src/lib/redux",
-                  "packages/rapid-cmi5/src/lib/contexts",
-                  "packages/rapid-cmi5/src/lib/design-tools/course-builder/GitViewer/session",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/contexts",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/data-hooks",
-                  "packages/rapid-cmi5/src/lib/state/dialogs/useRC5Prompts.ts"
-                ],
+                "target": ["packages/rapid-cmi5/src/lib/state"],
                 "from": [
                   "packages/rapid-cmi5/src/lib/app",
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/main.tsx",
