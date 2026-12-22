@@ -14,4 +14,3 @@ export * from './lib/api/useRangeResourceAutoGraders';
 export * from './lib/api/errorMessages';
 
 export * from './lib/api/config';
-export * from './lib/api/status';

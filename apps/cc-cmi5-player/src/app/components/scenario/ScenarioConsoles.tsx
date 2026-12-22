@@ -53,9 +53,9 @@ import {
 } from '@rapid-cmi5/range-api-client';
 import {
   queryKeyRangeResourceContainers,
-  getScenarioStatusIcon,
   Topic,
 } from '@rapid-cmi5/range-data-access';
+import { getScenarioStatusIcon } from '../../utils/rangeStatus';
 import {
   AuContextProps,
   OuterStyle,

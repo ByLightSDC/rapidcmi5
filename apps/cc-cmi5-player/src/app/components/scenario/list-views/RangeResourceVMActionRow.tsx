@@ -15,7 +15,7 @@ import {
   RangeVMStatusEnum,
   RangeVMKubevirtVmStatusEnum,
 } from '@rapid-cmi5/range-api-client';
-import { getVmStatusIcon } from '@rapid-cmi5/range-data-access';
+import { getVmStatusIcon } from '../../../utils/rangeStatus';
 import {
   listStyles,
   OverflowTypography,
