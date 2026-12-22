@@ -187,7 +187,7 @@ describe('switching between branches with different broken links', () => {
       },
     );
     branch = await operations.getCurrentGitBranch(project);
-    linkText = await files.readlink(link, 'utf8');
+    linkText = String(await files.readlink(link));
   });
 
   // Switching to a branch whose broken link points elsewhere is refused, and
