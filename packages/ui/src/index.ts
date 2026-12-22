@@ -77,6 +77,7 @@ export {
   captureFields,
   flushPendingAutoSaves,
   getFieldDrafts,
+  takeFieldDrafts,
   useFieldAttachment,
   useFieldVerifier,
 } from './lib/forms/autoSave';

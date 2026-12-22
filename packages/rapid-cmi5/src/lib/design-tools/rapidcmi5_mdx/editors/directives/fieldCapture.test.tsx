@@ -20,7 +20,7 @@ type Bundle = typeof Editor &
   > &
   Pick<typeof React, 'act' | 'createRef'> &
   Pick<typeof ReactDom, 'createRoot'> &
-  Pick<typeof Ui, 'captureFields' | 'getFieldDrafts'> & {
+  Pick<typeof Ui, 'captureFields' | 'getFieldDrafts' | 'takeFieldDrafts'> & {
     FootnoteReferenceNode: new (
       mdastNode: FootnoteReference,
       label: string,
@@ -48,7 +48,7 @@ function loadEditor(): Bundle {
         export { $createParagraphNode, $createTextNode, $getRoot, $isElementNode, $isTextNode, getNearestEditorFromDOMNode } from 'lexical';
         export { act, createRef } from 'react';
         export { createRoot } from 'react-dom/client';
-        export { captureFields, getFieldDrafts } from '@rapid-cmi5/ui';
+        export { captureFields, getFieldDrafts, takeFieldDrafts } from '@rapid-cmi5/ui';
 
         const directiveDescriptors = [
           ActivityDirectiveDescriptor,
@@ -611,4 +611,43 @@ it('captures a table cell that still has focus', async () => {
   await capture();
   expect(ref.current?.getMarkdown()).toContain('Lake shore');
   expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+});
+
+describe('a draft whose form closed when the slide changed', () => {
+  /** Types a quiz title, then puts a tip on the same root. */
+  async function leaveQuiz() {
+    await open(quiz);
+    await type('field-title', 'Mountain');
+    await editor.act(async () => ref.current?.setMarkdown(tip));
+    const [draft] = editor.getFieldDrafts(slideEditor());
+    return draft;
+  }
+
+  it('blocks every capture of the root until it is taken', async () => {
+    const draft = await leaveQuiz();
+    expect(draft.values).toEqual(expect.objectContaining({ title: 'Mountain' }));
+
+    await expect(capture()).rejects.toThrow('The field closed');
+    await expect(capture()).rejects.toThrow('The field closed');
+    expect(editor.takeFieldDrafts(slideEditor(), [draft.key])).toEqual([
+      expect.objectContaining({
+        key: draft.key,
+        values: expect.objectContaining({ title: 'Mountain' }),
+      }),
+    ]);
+
+    expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+    await expect(capture()).resolves.toBeUndefined();
+  });
+
+  it('is not taken while its form is still open', async () => {
+    await open(quiz);
+    await type('field-title', 'Mountain');
+    const [draft] = editor.getFieldDrafts(slideEditor());
+
+    expect(editor.takeFieldDrafts(slideEditor(), [draft.key])).toEqual([]);
+    expect(editor.getFieldDrafts(slideEditor())).toEqual([draft]);
+    await capture();
+    expect(ref.current?.getMarkdown()).toContain('"title": "Mountain"');
+  });
 });

@@ -151,6 +151,16 @@ export class FieldAttachment {
     };
   }
 
+  /** Removes and returns the draft once no open form or editor can save it. */
+  take(): FieldDraft | undefined {
+    const draft = this.pendingDraft();
+    if (!draft || (this.owner && this.connections.has(this.owner))) {
+      return undefined;
+    }
+    this.forget();
+    return draft;
+  }
+
   /** Remembers that a capture gave up while this field was settling. */
   stall(): void {
     this.stalled = true;
@@ -304,6 +314,16 @@ export function getFieldDrafts(editor: object): FieldDraft[] {
   return [...(scopes.get(editor)?.values() ?? [])].flatMap(
     (field) => field.pendingDraft() ?? [],
   );
+}
+
+/**
+ * Removes and returns the drafts with the given keys whose form or nested
+ * editor has closed, which no capture can save, so that the caller can keep
+ * them elsewhere or drop them. A draft whose form is still open stays.
+ */
+export function takeFieldDrafts(editor: object, keys: string[]): FieldDraft[] {
+  const scope = scopes.get(editor);
+  return keys.flatMap((key) => scope?.get(key)?.take() ?? []);
 }
 
 /**
