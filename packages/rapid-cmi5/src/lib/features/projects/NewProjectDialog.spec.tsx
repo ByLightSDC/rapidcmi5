@@ -263,6 +263,40 @@ describe('New project dialog, errors', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(left);
   });
 
+  it('focuses the only place that can be chosen', async () => {
+    const { user } = setup({
+      host: {
+        kind: 'web',
+        canPickFolder: false,
+        browserSentence: 'Kept only in this browser.',
+      },
+      onCreate: async () => ({
+        kind: 'failed',
+        field: 'place',
+        message: 'This browser refused to store files.',
+      }),
+    });
+    await user.type(nameField(), 'My Course{Enter}');
+    await waitFor(() =>
+      expect(
+        screen.getByRole('radio', { name: /In this browser only/ }),
+      ).toHaveFocus(),
+    );
+    expect(screen.getByRole('radiogroup', { name: /Where/ })).toBeInvalid();
+  });
+
+  it('focuses a field of several lines', async () => {
+    const { user } = setup();
+    await user.type(nameField(), 'My Course');
+    await user.click(advanced());
+    await user.click(field(/Description/));
+    await user.paste('x'.repeat(2049));
+    await user.click(advanced());
+    await user.click(button('Create'));
+    expect(field(/Description/)).toHaveFocus();
+    expect(field(/Description/)).toBeInvalid();
+  });
+
   it('keeps the fields after a failure and tries again', async () => {
     const onCreate = jest
       .fn<Promise<NewProjectOutcome>, []>()
@@ -562,6 +596,18 @@ describe('New project dialog, a course package', () => {
       file: second,
       courseId: 'archived',
     });
+  });
+
+  it('marks the package as invalid while none is chosen', async () => {
+    const { user } = setup();
+    await user.type(nameField(), 'My Course');
+    await user.click(advanced());
+    await user.click(screen.getByRole('radio', { name: /package/ }));
+    const group = screen.getByRole('group', { name: 'Course package' });
+    expect(group).not.toHaveAttribute('aria-invalid');
+    await user.click(button('Create'));
+    expect(group).toHaveAttribute('aria-invalid', 'true');
+    expect(button('Choose a file')).toHaveFocus();
   });
 
   it('refuses another kind of file without checking it', async () => {

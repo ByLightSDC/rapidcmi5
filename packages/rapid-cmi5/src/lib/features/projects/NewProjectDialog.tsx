@@ -111,6 +111,17 @@ export interface NewProjectDialogProps {
   onClose: () => void;
 }
 
+/** Finds what takes the focus in a field: the choice made, or its first control. */
+function focusableIn(field: HTMLElement): HTMLElement | null {
+  return field.matches('[tabindex], button')
+    ? field
+    : (field.querySelector<HTMLElement>('input:checked:enabled') ??
+        // MUI measures a field of several lines with a hidden copy of it.
+        field.querySelector<HTMLElement>(
+          'button:enabled, input:enabled:not([type="file"]), textarea:enabled:not([aria-hidden])',
+        ));
+}
+
 type FocusTarget = NewProjectField | 'main' | 'status';
 
 const stepTexts: Record<NewProjectStep, string> = {
@@ -234,10 +245,7 @@ function OpenNewProjectDialog({
     const place = formRef.current?.querySelector<HTMLElement>(
       `[data-focus="${focusRequest.target}"]`,
     );
-    const control = place?.matches('[tabindex], button')
-      ? place
-      : place?.querySelector<HTMLElement>('input:checked, button, input');
-    control?.focus();
+    if (place) focusableIn(place)?.focus();
   }, [focusRequest]);
   const moveFocus = (target: FocusTarget) => setFocusRequest({ target });
 
@@ -551,6 +559,7 @@ function OpenNewProjectDialog({
                 <RadioGroup
                   aria-labelledby={`${idPrefix}place`}
                   aria-describedby={problems.place ? placeProblemId : undefined}
+                  aria-invalid={problems.place ? true : undefined}
                   value={values.place}
                   onChange={(_event, place) =>
                     change({ place: place === 'folder' ? 'folder' : 'browser' })
@@ -627,6 +636,7 @@ function OpenNewProjectDialog({
                   role="group"
                   aria-label="Course package"
                   aria-describedby={packageProblemId}
+                  aria-invalid={problems.packageFile ? true : undefined}
                   data-focus="packageFile"
                   sx={{
                     display: values.start === 'package' ? undefined : 'none',
