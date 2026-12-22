@@ -614,6 +614,43 @@ describe('course references', () => {
   );
 });
 
+describe('a course file in another spelling', () => {
+  // A host that ignores case opens it as the course file.
+  it('is refused in a backup when it points outside the project', async () => {
+    const file = await craftBackup({
+      ...courseFiles,
+      'other/rc5.yaml': courseYaml({ dirPath: '../../elsewhere' }),
+    });
+    expect(await refusalOf(checkBackup(file))).toEqual({
+      kind: 'outside-reference',
+      entry: 'other/rc5.yaml',
+    });
+  });
+
+  it('is kept in a backup without counting as a course', async () => {
+    const file = await craftBackup({
+      ...courseFiles,
+      'other/rc5.yaml': courseYaml(),
+      'third/rc5.yaml': 'a: [',
+    });
+    const checked = await checkBackup(file);
+    expect(checked.files).toHaveLength(Object.keys(courseFiles).length + 2);
+    expect(checked.courses).toHaveLength(1);
+    expect(checked.unreadableCourses).toEqual([]);
+  });
+
+  it('is refused in a course package', async () => {
+    const check = (files: Files) =>
+      refusalOf(checkPackage(craftPackage(files)));
+    expect(
+      await check({ ...courseFiles, 'network/a/rc5.yaml': courseYaml() }),
+    ).toEqual({ kind: 'damaged' });
+    expect(await check({ 'network/rc5.yaml': courseYaml() })).toEqual({
+      kind: 'no-course',
+    });
+  });
+});
+
 function filesUnder(folder: string): Files {
   return Object.fromEntries(
     readdirSync(folder, { recursive: true, encoding: 'utf8' })

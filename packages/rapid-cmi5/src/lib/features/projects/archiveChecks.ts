@@ -576,6 +576,11 @@ function parseCourse(content: Uint8Array): CourseData | undefined {
   }
 }
 
+/** Whether some host opens this file when the app asks for the course file. */
+function isCourseFile(path: string) {
+  return hostName(basename(path)) === hostName(RC5_FILENAME);
+}
+
 function isCoursePackage(entries: ZipEntry[]) {
   return (
     entries.some((entry) => entry.name === 'cmi5.xml') &&
@@ -674,15 +679,18 @@ export async function checkBackup(
 
     if (gitFolders.has(path.split('/')[0])) {
       checkRef(path, content);
-    } else if (basename(path) === RC5_FILENAME) {
+    } else if (isCourseFile(path)) {
       const course = parseCourse(content);
-      if (!course) {
-        unreadableCourses.push(path);
-      } else if (coursePaths(course).every(staysInside)) {
+      if (course && !coursePaths(course).every(staysInside)) {
+        refuse({ kind: 'outside-reference', entry: path });
+      }
+      // Only the exact name is a course on every host.
+      if (basename(path) !== RC5_FILENAME) continue;
+      if (course) {
         const { courseId, courseTitle: title } = course;
         courses.push({ path, courseId, title });
       } else {
-        refuse({ kind: 'outside-reference', entry: path });
+        unreadableCourses.push(path);
       }
     }
   }
@@ -719,10 +727,12 @@ export async function checkCoursePackage(
     (entry) =>
       !entry.isDirectory && entry.name.startsWith(`${COMPILED_COURSE_PREFIX}/`),
   );
-  const [courseEntry, ...otherCourses] = used.filter(
-    (entry) => basename(entry.name) === RC5_FILENAME,
+  const [courseEntry, ...otherCourses] = used.filter((entry) =>
+    isCourseFile(entry.name),
   );
-  if (!courseEntry) refuse({ kind: 'no-course' });
+  if (!courseEntry || basename(courseEntry.name) !== RC5_FILENAME) {
+    refuse({ kind: 'no-course' });
+  }
   if (otherCourses.length > 0) refuse({ kind: 'damaged' });
   const courseData = parseCourse(await readEntry(file, courseEntry));
   if (!courseData) refuse({ kind: 'course-unreadable' });
