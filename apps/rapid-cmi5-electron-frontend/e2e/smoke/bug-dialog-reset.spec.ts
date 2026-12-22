@@ -1,5 +1,5 @@
-import { join } from 'node:path';
 import { expect, Page, test } from '@playwright/test';
+import { join } from 'node:path';
 
 async function enterAddress(page: Page, address: string) {
   await page.goto('/');
@@ -33,9 +33,10 @@ test('an invalid repository URL leaves the project name empty', async ({
 async function typeDuringImport(page: Page, refresh: 'before' | 'during') {
   await page.goto('/');
   await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  // The save button replaces its spinner once Git has loaded the project.
   await expect(
     page.getByRole('button', { name: 'Save Files', exact: true }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 30_000 });
   await page.route('**/vs/**', async (route) => {
     const file = new URL(route.request().url()).pathname.split('/vs/')[1];
     if (!/^(loader\.js|editor\/editor\.main\.(js|css))$/.test(file)) {
@@ -108,6 +109,7 @@ async function typeDuringImport(page: Page, refresh: 'before' | 'during') {
 test('a lesson name can be edited after a file import', async ({ page }) => {
   expect(await typeDuringImport(page, 'before')).toBe('New Hill');
 });
+
 test('a lesson name can be edited through a file import', async ({ page }) => {
   const text = await typeDuringImport(page, 'during');
   // A file import clears the lesson name while the author is typing.

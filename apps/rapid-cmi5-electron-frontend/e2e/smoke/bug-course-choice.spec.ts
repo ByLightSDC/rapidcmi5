@@ -40,9 +40,14 @@ async function addCourse(page: Page, name: string) {
   await expect(editor(page)).toBeVisible();
 }
 
-async function firstCourse(page: Page) {
+async function createFirstCourse(page: Page) {
   await createProject(page);
   await addCourse(page, 'maps');
+  await expect(editor(page)).toContainText('Slide');
+}
+
+async function saveFirstCourse(page: Page) {
+  await createFirstCourse(page);
   await page
     .getByRole('button', { name: 'Edit Markdown', exact: true })
     .click();
@@ -59,7 +64,7 @@ async function firstCourse(page: Page) {
 }
 
 test('reopening a project names the course being edited', async ({ page }) => {
-  await firstCourse(page);
+  await saveFirstCourse(page);
   await page.reload();
   await page
     .getByTestId('recent-projects-card')
@@ -72,7 +77,7 @@ test('reopening a project names the course being edited', async ({ page }) => {
 test('creating the first course names the course being edited', async ({
   page,
 }) => {
-  await firstCourse(page);
+  await createFirstCourse(page);
   const name = await directory(page).inputValue();
   // The author sees a blank directory while editing the first course.
   test.fail(true, 'The new course is missing from the selector.');
@@ -82,7 +87,7 @@ test('creating the first course names the course being edited', async ({
 test('deleting a course names the course that opens in its place', async ({
   page,
 }) => {
-  await firstCourse(page);
+  await saveFirstCourse(page);
   await addCourse(page, 'routes');
   await expect(editor(page)).toContainText('Slide');
   await directory(page).click();
