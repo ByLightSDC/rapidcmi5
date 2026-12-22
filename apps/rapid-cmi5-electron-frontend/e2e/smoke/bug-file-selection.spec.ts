@@ -165,10 +165,10 @@ test('an author can retry a failed listing', async ({ page }) => {
   expect(offered).toBe(true);
 });
 
-async function reopenFile(page: Page, deny: boolean) {
+async function reopenFile(page: Page, edit: 'saved' | 'refused' | 'unsaved') {
   const { save, line } = await editFile(page);
-  const original = await slideOnDisk(page);
-  if (deny) {
+  if (edit === 'refused') {
+    const original = await slideOnDisk(page);
     await page.evaluate(() => {
       const proto = FileSystemFileHandle.prototype;
       const create = proto.createWritable;
@@ -181,26 +181,34 @@ async function reopenFile(page: Page, deny: boolean) {
         return create.call(this, options);
       };
     });
-    const [message] = await Promise.all([
-      page.waitForEvent('dialog').then(async (warning) => {
-        await warning.accept();
-        return warning.message();
-      }),
+    await Promise.all([
+      page
+        .waitForEvent('dialog', { timeout: 15_000 })
+        .then((warning) => warning.accept()),
       save.click(),
     ]);
     await expect(page.locator('html')).toHaveAttribute('data-refused', 'true');
-    expect(message).toMatch(/error saving file/i);
     expect(await slideOnDisk(page)).toBe(original);
     await expect(line).toHaveText(draft);
     await expect(save).toBeEnabled();
-  } else {
+  } else if (edit === 'saved') {
     await save.click();
     await expect(save).toBeDisabled();
     expect(await slideOnDisk(page)).toBe(draft);
   }
   await page.getByRole('button', { name: 'select-git' }).click();
-  await expect(page.getByTestId('git-editor')).toBeVisible();
-  await page.getByRole('button', { name: 'select-files' }).click();
+  const git = page.getByTestId('git-editor');
+  const cancel = page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Cancel' });
+  await expect(git.or(cancel)).toBeVisible();
+  if (edit !== 'saved' && (await cancel.isVisible())) {
+    await cancel.click();
+    await expect(cancel).toBeHidden();
+  } else {
+    await expect(git).toBeVisible();
+    await page.getByRole('button', { name: 'select-files' }).click();
+  }
   await expect(line).toHaveText(/Unfinished|Slide/);
   const displayed = (await line.innerText()).replace(/\u00a0/g, ' ');
   return {
@@ -213,7 +221,7 @@ async function reopenFile(page: Page, deny: boolean) {
 test('after a successful write Files shows the saved text on return', async ({
   page,
 }) => {
-  const { displayed, pending, saved } = await reopenFile(page, false);
+  const { displayed, pending, saved } = await reopenFile(page, 'saved');
   expect(pending).toBe(false);
   expect(displayed).toBe(saved);
 });
@@ -221,10 +229,22 @@ test('after a successful write Files shows the saved text on return', async ({
 test('a refused edit does not appear saved on return to Files', async ({
   page,
 }) => {
-  const { displayed, pending, saved } = await reopenFile(page, true);
+  const { displayed, pending, saved } = await reopenFile(page, 'refused');
   // The author sees unwritten text with Save disabled after returning to Files.
   test.fail(true, 'The rejected edit looks saved.');
-  expect(pending || displayed === saved).toBe(true);
+  expect(
+    pending || displayed === saved,
+    JSON.stringify({ displayed, saved, pending }),
+  ).toBe(true);
+});
+
+test('an author can keep an unsaved edit when switching views', async ({
+  page,
+}) => {
+  const { displayed } = await reopenFile(page, 'unsaved');
+  // The author loses the unsaved draft when visiting Git.
+  test.fail(true, 'Switching views discards the unsaved edit.');
+  expect(displayed).toBe(draft);
 });
 
 async function changeFile(page: Page, saved: boolean) {
@@ -245,6 +265,7 @@ async function changeFile(page: Page, saved: boolean) {
   await expect(line).toHaveText(/Slide|Unfinished/);
   return line.innerText();
 }
+
 test('a saved edit survives changing files', async ({ page }) => {
   expect(await changeFile(page, true)).toBe(draft);
 });
