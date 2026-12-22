@@ -349,31 +349,30 @@ describe('opening', () => {
   );
 
   it('shows a failed folder pick under its button', async () => {
-    const { user } = await renderScreen({
-      ...two,
-      onOpen: {
-        'pick-folder': {
-          kind: 'failed',
-          error: { reason: 'denied', folderName: 'Old courses' },
-        },
+    const onOpen: FixtureOptions['onOpen'] = {
+      'pick-folder': {
+        kind: 'failed',
+        error: { reason: 'denied', folderName: 'Old courses' },
       },
-    });
+    };
+    const { user } = await renderScreen({ ...two, onOpen });
     await user.click(button('Open folder'));
     await waitFor(() =>
       expect(document.activeElement?.textContent).toContain(
         "Couldn't open Old courses: permission was denied",
       ),
     );
+    // A second failure would move the focus to its message.
+    onOpen['pick-folder'] = { kind: 'hang' };
     await user.click(button('Try again'));
     expect(document.activeElement).toBe(button(/^Open(ing…| folder)$/));
   });
 
   it('ties a failed folder pick to Open folder and puts it before Clone', async () => {
-    const { user, host } = await renderScreen({
-      onOpen: {
-        'pick-folder': { kind: 'failed', error: { reason: 'stalled' } },
-      },
-    });
+    const onOpen: FixtureOptions['onOpen'] = {
+      'pick-folder': { kind: 'failed', error: { reason: 'stalled' } },
+    };
+    const { user, host } = await renderScreen({ onOpen });
     await user.click(button('Open folder'));
     const message = await screen.findByText(
       "Couldn't open the folder: it did not answer in time",
@@ -386,6 +385,8 @@ describe('opening', () => {
           Node.DOCUMENT_POSITION_PRECEDING,
       ).toBeTruthy();
     }
+    // A second failure would move the focus to its message.
+    onOpen['pick-folder'] = { kind: 'hang' };
     await user.click(button('Try again'));
     expect(document.activeElement).toBe(button(/^Open(ing…| folder)$/));
     await waitFor(() =>
