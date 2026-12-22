@@ -5,7 +5,3 @@ export type RowAction = {
   icon: JSX.Element;
   isButton?: boolean;
 };
-export type RowStatus = {
-  icon: JSX.Element;
-  label: string;
-};
