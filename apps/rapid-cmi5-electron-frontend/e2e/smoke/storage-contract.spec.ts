@@ -1,3 +1,5 @@
+// The picked folder reader lists folders with their async iterators.
+/// <reference lib="dom.asynciterable" />
 import {
   BrowserContext,
   chromium,
@@ -14,14 +16,18 @@ import { join, relative } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
   completedSaveProblems,
+  ContractRun,
   describeInjection,
   fixtureAuthor,
   fixtureBranch,
   fixtureFiles,
   fixturePaths,
-  indexProblems,
   Injection,
-  oneRevisionProblems,
+  MatrixPoint,
+  Outcome,
+  outcomes,
+  pastedImage,
+  pointName,
   ProjectFiles,
   ProjectSnapshot,
   receiptProblems,
@@ -35,19 +41,28 @@ import {
   snapshotProject,
   stableReopenProblems,
   StorageStep,
-  touchedFileProblems,
-  untouchedProblems,
 } from '@rapid-cmi5/storage-contract';
 
 // Each backend seeds the shared contract's fixture course, the editor
 // performs a scenario and saves it, the backend's own storage layer refuses
 // one step of the save or the page is killed right after one, and then the
 // project is reopened in a new browser context twice and read cold each time
-// by a reader that is not the editor. Cases already marked elsewhere are not
-// repeated here: an empty slide after a refused larger save (F10,
-// bug-near-full-slide), a damaged Git object reused by a retry (F11,
-// bug-near-full-git), a closed tab during a picked folder save with a rename
-// (F19, bug-interrupted-save) and the rest of batches 6 to 8.
+// by a reader that is not the editor. The picked folder's Git objects are
+// written several at once, so its harness numbers them by path and matches
+// each call of an interrupted run to the control's call of the same kind,
+// path and size.
+//
+// Cases that other specs already mark are not repeated here: an empty slide
+// after a refused larger save and its full disk message
+// (bug-near-full-slide.spec.ts), a damaged Git object reused by a retry
+// (bug-near-full-git.spec.ts), two tabs that save the same project
+// (bug-concurrent-tabs.spec.ts), a tab closed during a save and a storage call
+// that never answers (bug-interrupted-save.spec.ts), a refused folder creation
+// in a picked folder (bug-picked-folder.spec.ts), a second tab that erases an
+// export cache (bug-export-cache.spec.ts) and a mount that never finishes
+// (packages/rapid-cmi5/src/lib/bugCases/mountRecovery.spec.tsx). The slide
+// emptied here is the same loss as the first of them, met at every write of
+// every scenario rather than once.
 
 const readerPath = '/__storage-contract-reader';
 
@@ -118,10 +133,14 @@ function decodeFiles(files: EncodedFiles): ProjectFiles {
 interface StorageCall {
   ordinal: number;
   step: number;
-  kind: string;
+  kind: 'put' | StorageStep['action'];
   target: string;
   size: number;
   refused: boolean;
+  /** For the database: the entries of a folder listing the call stored. */
+  listing?: Record<string, number>;
+  /** For the database: the first number of the record, which in an inode is the key of its data. */
+  head?: number;
 }
 
 interface StorageLog {
@@ -148,8 +167,18 @@ interface Backend {
    * shows an error. Returns null when it opened, or what the author saw.
    */
   open(page: Page): Promise<string | null>;
-  /** Starts logging storage calls and arms the injection. */
-  instrument(page: Page, injection: Injection | null): Promise<void>;
+  /**
+   * Starts logging storage calls and arms the injection. `control` is the log
+   * of the save that was not interrupted, for a backend whose calls can arrive
+   * in a different order from run to run.
+   */
+  instrument(
+    page: Page,
+    injection: Injection | null,
+    control: StorageLog | null,
+  ): Promise<void>;
+  /** Numbers the steps of a save that was not interrupted. */
+  order(log: StorageLog): StorageLog;
   steps(log: StorageLog, names: StepNames): StorageStep[];
 }
 
@@ -333,11 +362,37 @@ const browserStorage: Backend = {
         };
         spin();
       };
+      // A folder's data is its listing. The file system writes it as a magic
+      // byte and an entry count, then per entry an inode number of eight
+      // bytes, a type byte, a name length of two bytes and the name. Older
+      // versions wrote JSON from name to inode number.
+      const readListing = (data: Uint8Array) => {
+        const view = new DataView(data.buffer, data.byteOffset, data.length);
+        const text = new TextDecoder('utf-8', { fatal: true });
+        const entries: Record<string, number> = {};
+        // File data that only begins like a listing fails to read as one.
+        try {
+          if (data[0] === 0x7b) return JSON.parse(text.decode(data));
+          if (data[0] !== 0xd1) return undefined;
+          let offset = 5;
+          for (let i = 0; i < view.getUint32(1, true); i++) {
+            const length = view.getUint16(offset + 9, true);
+            const end = offset + 11 + length;
+            if (end > data.length) return undefined;
+            entries[text.decode(data.subarray(offset + 11, end))] =
+              view.getUint32(offset, true);
+            offset = end;
+          }
+          return entries;
+        } catch {
+          return undefined;
+        }
+      };
       const record = (
         store: IDBObjectStore,
         kind: 'put' | 'delete',
         key: IDBValidKey | IDBKeyRange | undefined,
-        size: number,
+        value?: unknown,
       ) => {
         const transaction = store.transaction;
         if (transaction.db.name !== 'rc5DB' || transaction.mode !== 'readwrite')
@@ -364,14 +419,22 @@ const browserStorage: Backend = {
         }
         const refused =
           first && injection?.how === 'refuse' && injection.step === step;
-        log.calls.push({
+        const call: StorageCall = {
           ordinal: log.calls.length + 1,
           step,
           kind,
           target: String(key),
-          size,
+          size: value instanceof Uint8Array ? value.length : -1,
           refused,
-        });
+        };
+        if (value instanceof Uint8Array && value.length >= 4) {
+          call.head = new DataView(value.buffer, value.byteOffset).getUint32(
+            0,
+            true,
+          );
+          call.listing = readListing(value);
+        }
+        log.calls.push(call);
         if (refused) document.documentElement.dataset.refused = String(step);
         return refused;
       };
@@ -379,14 +442,13 @@ const browserStorage: Backend = {
       const put = prototype.put;
       const remove = prototype.delete;
       prototype.put = function (value, key) {
-        const size = value instanceof Uint8Array ? value.length : -1;
-        const refused = record(this, 'put', key, size);
+        const refused = record(this, 'put', key, value);
         const request = put.call(this, value, key);
         if (refused) this.transaction.abort();
         return request;
       };
       prototype.delete = function (key) {
-        const refused = record(this, 'delete', key, 0);
+        const refused = record(this, 'delete', key);
         const request = remove.call(this, key);
         if (refused) this.transaction.abort();
         return request;
@@ -394,8 +456,36 @@ const browserStorage: Backend = {
     }, injection);
   },
 
-  /** Names each transaction after its first change to file data, or else its first change. */
+  /**
+   * Names each transaction after its first change to file data, or else its
+   * first change. Paths that are gone by the time the project is read, such
+   * as a temporary name, are found through the listings the save stored.
+   */
+  // The database runs one read-write transaction at a time, so the steps are
+  // already in the order the page made them.
+  order(log) {
+    return log;
+  },
+
   steps(log, names) {
+    const known = { ...names };
+    for (const { target, listing } of log.calls) {
+      const folder = known[target];
+      if (listing && folder?.part === 'listing') {
+        for (const [name, inode] of Object.entries(listing)) {
+          known[inode] ??= {
+            path: folder.path ? `${folder.path}/${name}` : name,
+            part: 'inode',
+          };
+        }
+      }
+    }
+    for (const { target, head } of log.calls) {
+      const owner = known[target];
+      if (head !== undefined && owner?.part === 'inode')
+        known[head] ??= { path: owner.path, part: 'data' };
+    }
+    names = known;
     const steps: StorageStep[] = [];
     for (const { step: number, kind, target, size } of log.calls) {
       const owner = names[target];
@@ -423,6 +513,292 @@ const browserStorage: Backend = {
   },
 };
 
+const pickedProject = 'contract-project';
+
+/**
+ * A picked folder is a directory handle, here one in the origin private file
+ * system, which the editor reaches through the same handle calls as a folder
+ * on disk. Each handle call that changes the folder is a step: creating an
+ * entry, removing one, and opening, writing to, cutting short and committing
+ * a writable stream. A refusal rejects the call as a full disk does. A kill
+ * waits for the step to settle, then holds every later call so that none
+ * starts, and the browser process is killed.
+ */
+const pickedFolder: Backend = {
+  name: 'picked folder',
+  gitDirectory: '.rapid-git',
+
+  async seed(context, files) {
+    const page = await openBlankPage(context);
+    await page.evaluate(
+      async ({ project, files }) => {
+        const root = await (
+          await navigator.storage.getDirectory()
+        ).getDirectoryHandle(project, { create: true });
+        const folderOf = async (parts: string[]) => {
+          let folder = root;
+          for (const part of parts)
+            folder = await folder.getDirectoryHandle(part, { create: true });
+          return folder;
+        };
+        for (const [path, data] of Object.entries(files)) {
+          const parts = path.split('/');
+          if (data === null) {
+            await folderOf(parts);
+            continue;
+          }
+          const name = parts.pop() ?? '';
+          const file = await (
+            await folderOf(parts)
+          ).getFileHandle(name, { create: true });
+          const writer = await file.createWritable();
+          await writer.write(
+            Uint8Array.from(atob(data), (char) => char.charCodeAt(0)),
+          );
+          await writer.close();
+        }
+      },
+      { project: pickedProject, files },
+    );
+    await page.close();
+  },
+
+  async read(context) {
+    const page = await openBlankPage(context);
+    const files = await page.evaluate(async (project) => {
+      const files: Record<string, string | null> = {};
+      const visit = async (
+        folder: FileSystemDirectoryHandle,
+        prefix: string,
+      ) => {
+        for await (const [name, handle] of folder.entries()) {
+          const path = prefix + name;
+          if (handle instanceof FileSystemDirectoryHandle) {
+            files[path] = null;
+            await visit(handle, path + '/');
+          } else if (handle instanceof FileSystemFileHandle) {
+            const bytes = new Uint8Array(
+              await (await handle.getFile()).arrayBuffer(),
+            );
+            let binary = '';
+            for (const byte of bytes) binary += String.fromCharCode(byte);
+            files[path] = btoa(binary);
+          }
+        }
+      };
+      await visit(
+        await (
+          await navigator.storage.getDirectory()
+        ).getDirectoryHandle(project),
+        '',
+      );
+      return files;
+    }, pickedProject);
+    await page.close();
+    return {
+      snapshot: snapshotProject(decodeFiles(files), this.gitDirectory),
+      names: {},
+    };
+  },
+
+  async open(page) {
+    await page.addInitScript((project) => {
+      Object.defineProperty(window, 'showDirectoryPicker', {
+        value: async () =>
+          (await navigator.storage.getDirectory()).getDirectoryHandle(project),
+      });
+    }, pickedProject);
+    await page.goto('/');
+    await page.getByTestId('open-repo-button').first().click();
+    return settleOpening(
+      page,
+      page.getByRole('button', { name: 'Save Files', exact: true }),
+    );
+  },
+
+  async instrument(page, injection, control) {
+    if (injection && !control)
+      throw new Error('An injection needs the control to name its step.');
+    await page.evaluate(
+      async ({ injection, project, control }) => {
+        const log: StorageLog = { calls: [], endings: [] };
+        Object.assign(window, { storageLog: log });
+        const root = await (
+          await navigator.storage.getDirectory()
+        ).getDirectoryHandle(project);
+        const pathOf = async (handle: FileSystemHandle, name?: string) =>
+          [...((await root.resolve(handle)) ?? ['outside']), name ?? '']
+            .filter(Boolean)
+            .join('/');
+        const streams = new WeakMap<FileSystemWritableFileStream, string>();
+        // Git writes the objects of several files at once, so their calls
+        // interleave differently from run to run. A call takes the number of
+        // the control's first unclaimed step with the same kind, path and
+        // size, and a call the control did not make is numbered after them.
+        const unclaimed = new Map<string, number[]>();
+        for (const call of control?.calls ?? []) {
+          const key = `${call.kind} ${call.target} ${call.size}`;
+          unclaimed.set(key, [...(unclaimed.get(key) ?? []), call.step]);
+        }
+        let unmatched = control?.calls.length ?? 0;
+        let completedBeforeKill = 0;
+        // Runs one changing call as its step, or holds it when it comes after
+        // the step a kill follows.
+        const step = async <T>(
+          kind: StorageStep['action'],
+          target: string,
+          size: number,
+          run: () => Promise<T>,
+        ): Promise<T> => {
+          const ordinal = log.calls.length + 1;
+          const number = control
+            ? (unclaimed.get(`${kind} ${target} ${size}`)?.shift() ??
+              ++unmatched)
+            : ordinal;
+          if (injection?.how === 'kill' && number > injection.step)
+            return new Promise(() => {
+              // The browser is killed while this call waits.
+            });
+          const refused =
+            injection?.how === 'refuse' && injection.step === number;
+          log.calls.push({
+            ordinal,
+            step: number,
+            kind,
+            target,
+            size,
+            refused,
+          });
+          if (refused) {
+            log.endings.push({ step: number, ending: 'abort' });
+            document.documentElement.dataset.refused = String(number);
+            throw new DOMException(
+              'The storage refused the request.',
+              'QuotaExceededError',
+            );
+          }
+          const result = await run();
+          log.endings.push({ step: number, ending: 'complete' });
+          if (
+            injection?.how === 'kill' &&
+            ++completedBeforeKill === injection.step
+          )
+            document.documentElement.dataset.killAfter = String(injection.step);
+          return result;
+        };
+        const folders = FileSystemDirectoryHandle.prototype;
+        for (const name of ['getFileHandle', 'getDirectoryHandle'] as const) {
+          const get = folders[name] as (
+            this: FileSystemDirectoryHandle,
+            entry: string,
+            options?: { create?: boolean },
+          ) => Promise<FileSystemHandle>;
+          Object.assign(folders, {
+            async [name](
+              this: FileSystemDirectoryHandle,
+              entry: string,
+              options?: { create?: boolean },
+            ) {
+              // Only a call that creates the entry changes the folder.
+              const existing = await get.call(this, entry).catch(() => null);
+              if (!options?.create || existing) return get.call(this, entry);
+              return step('listing', await pathOf(this, entry), 0, () =>
+                get.call(this, entry, options),
+              );
+            },
+          });
+        }
+        const removeEntry = folders.removeEntry;
+        folders.removeEntry = async function (entry, options) {
+          return step('delete', await pathOf(this, entry), 0, () =>
+            removeEntry.call(this, entry, options),
+          );
+        };
+        const files = FileSystemFileHandle.prototype;
+        const createWritable = files.createWritable;
+        files.createWritable = async function (options) {
+          const path = await pathOf(this);
+          const stream = await step('open', path, 0, () =>
+            createWritable.call(this, options),
+          );
+          streams.set(stream, path);
+          return stream;
+        };
+        const writables = FileSystemWritableFileStream.prototype;
+        const { write, truncate, close } = writables;
+        writables.write = async function (data) {
+          const path = streams.get(this) ?? 'unknown stream';
+          if (typeof data === 'object' && 'type' in data) {
+            if (data.type === 'seek') return write.call(this, data);
+            if (data.type === 'truncate')
+              return step('truncate', path, data.size ?? 0, () =>
+                write.call(this, data),
+              );
+          }
+          const size =
+            data instanceof Blob
+              ? data.size
+              : typeof data === 'string'
+                ? data.length
+                : 'byteLength' in data
+                  ? data.byteLength
+                  : -1;
+          return step('write', path, size, () => write.call(this, data));
+        };
+        writables.truncate = async function (size) {
+          return step(
+            'truncate',
+            streams.get(this) ?? 'unknown stream',
+            size,
+            () => truncate.call(this, size),
+          );
+        };
+        writables.close = async function () {
+          return step('commit', streams.get(this) ?? 'unknown stream', 0, () =>
+            close.call(this),
+          );
+        };
+      },
+      { injection, project: pickedProject, control },
+    );
+  },
+
+  // The calls for Git objects arrive interleaved, so the control numbers that
+  // group by path. Each object keeps the order of its own calls, because a
+  // folder's path comes before the paths inside it.
+  order(log) {
+    const objects = `${this.gitDirectory}/objects/`;
+    const calls = [...log.calls];
+    for (let start = 0; start < calls.length; start++) {
+      if (!calls[start].target.startsWith(objects)) continue;
+      let end = start;
+      while (calls[end + 1]?.target.startsWith(objects)) end++;
+      const group = calls
+        .slice(start, end + 1)
+        .sort((a, b) =>
+          a.target < b.target ? -1 : a.target > b.target ? 1 : 0,
+        );
+      calls.splice(start, group.length, ...group);
+      start = end;
+    }
+    const renumbered = new Map(calls.map((call, i) => [call.step, i + 1]));
+    return {
+      calls: calls.map((call, i) => ({ ...call, step: i + 1 })),
+      endings: log.endings.map(({ step, ending }) => ({
+        step: renumbered.get(step) ?? step,
+        ending,
+      })),
+    };
+  },
+
+  steps(log) {
+    return log.calls.map(({ kind, target }) => ({
+      action: kind === 'put' ? 'write' : kind,
+      path: target,
+    }));
+  },
+};
+
 /** A browser profile kept in a folder, so that each phase of a run starts a new context on the same storage. */
 async function withProfile<T>(
   profile: string,
@@ -440,43 +816,203 @@ async function withProfile<T>(
   }
 }
 
-/** Performs a scenario through the editor, up to the point where it is saved. */
-const perform: Record<
-  ScenarioId,
-  (page: Page, scenario: Scenario) => Promise<void>
-> = {
-  'slide-edit': async (page, scenario) => {
-    await expect(page.getByRole('treeitem', { name: /Opening/ })).toBeVisible();
-    const text = scenario.written[fixturePaths.firstSlide];
+/**
+ * How the editor performs a scenario. `prepare` changes the course up to the
+ * action that writes and writes nothing itself, so the storage log starts
+ * after it. `start` is that action, and `receipt` waits until it settles and
+ * returns what the author was told.
+ */
+interface Driver {
+  prepare(page: Page, scenario: Scenario): Promise<void>;
+  start(page: Page): Promise<void>;
+  receipt(page: Page): Promise<SaveReceipt>;
+}
+
+const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+
+async function editOpenSlide(page: Page, markdown: Uint8Array) {
+  await page
+    .getByRole('button', { name: 'Edit Markdown', exact: true })
+    .click();
+  await page.locator('.cm-content').first().fill(text(markdown));
+}
+
+function slideItem(page: Page, title: string) {
+  return page.getByRole('treeitem', { name: new RegExp(`^${title} `) });
+}
+
+/** A scenario stored by the Save Files dialog, with or without its commit. */
+function savedWith(
+  change: (page: Page, scenario: Scenario) => Promise<void>,
+  commit: boolean,
+): Driver {
+  return {
+    async prepare(page, scenario) {
+      await expect(slideItem(page, 'Opening')).toBeVisible();
+      await change(page, scenario);
+      await page
+        .getByRole('button', { name: 'Save Files', exact: true })
+        .click();
+      await page.getByRole('dialog').getByRole('checkbox').setChecked(commit);
+    },
+    async start(page) {
+      await page
+        .getByRole('dialog')
+        .getByRole('button', { name: 'Save', exact: true })
+        .click();
+    },
+    async receipt(page) {
+      const saved = page.getByText(/^Files Saved/);
+      const failed = page
+        .getByRole('dialog')
+        .getByRole('alert')
+        .filter({ hasNotText: 'Do not reload the page' });
+      await expect(saved.or(failed).first()).toBeVisible();
+      return (await saved.isVisible())
+        ? { state: 'saved', message: await saved.innerText() }
+        : { state: 'failed', message: await failed.innerText() };
+    },
+  };
+}
+
+const editFirstSlide = (page: Page, scenario: Scenario) =>
+  editOpenSlide(page, scenario.written[fixturePaths.firstSlide]);
+
+/**
+ * Loads the code editor from the installed package, because the Files view
+ * waits for it and the page would otherwise fetch it from the network.
+ */
+async function loadCodeEditor(page: Page) {
+  const installed = join(
+    require.resolve('monaco-editor/package.json'),
+    '../min/vs',
+  );
+  await page.context().route('**/vs/**', (route) =>
+    route.fulfill({
+      path: join(
+        installed,
+        new URL(route.request().url()).pathname.split('/vs/')[1],
+      ),
+    }),
+  );
+  await page.addScriptTag({ url: '/vs/loader.js' });
+  await page.addScriptTag({
+    content: `
+    require.config({ paths: { vs: '/vs' } });
+    require(['vs/editor/editor.main'], () => {
+      document.documentElement.dataset.codeEditor = 'ready';
+    });
+  `,
+  });
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-code-editor',
+    'ready',
+  );
+}
+
+const pastedName = fixturePaths.pastedImage.split('/').pop() ?? '';
+const renamedImage = fixturePaths.imageRenamed.split('/').pop() ?? '';
+
+const drivers: Record<ScenarioId, Driver> = {
+  'slide-edit': savedWith(editFirstSlide, false),
+  'slide-rename': savedWith(async (page, scenario) => {
+    await page.getByRole('button', { name: 'slide options' }).first().click();
+    await page.getByRole('button', { name: 'Rename Slide' }).click();
+    const field = page.getByRole('menuitem').getByRole('textbox');
+    await field.fill('Revised');
+    await field.press('Enter');
+    await expect(slideItem(page, 'Revised')).toBeVisible();
+    await editOpenSlide(page, scenario.written[fixturePaths.revisedSlide]);
+  }, false),
+  'new-lesson': savedWith(async (page) => {
+    await page.getByTestId('create-lesson').click();
+    await page.getByTestId('field-auName').fill('Second');
+    await page.getByTestId('submit-button').click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+  }, false),
+  'slide-delete': savedWith(async (page) => {
+    await slideItem(page, 'Closing').click();
+    await expect(page.getByText('2 / 2')).toBeVisible();
     await page
-      .getByRole('button', { name: 'Edit Markdown', exact: true })
+      .getByRole('button', { name: 'Delete Slide', exact: true })
       .click();
-    await page
-      .locator('.cm-content')
-      .first()
-      .fill(new TextDecoder().decode(text));
+    await expect(slideItem(page, 'Closing')).toBeHidden();
+  }, false),
+  commit: savedWith(editFirstSlide, true),
+  'image-paste': {
+    async prepare(page) {
+      await expect(slideItem(page, 'Opening')).toBeVisible();
+      await page.getByRole('textbox', { name: 'editable markdown' }).click();
+    },
+    async start(page) {
+      await page.getByRole('textbox', { name: 'editable markdown' }).evaluate(
+        (element, { name, data }) => {
+          const clipboardData = new DataTransfer();
+          const bytes = Uint8Array.from(atob(data), (char) =>
+            char.charCodeAt(0),
+          );
+          clipboardData.items.add(
+            new File([bytes], name, { type: 'image/png' }),
+          );
+          element.dispatchEvent(
+            new ClipboardEvent('paste', { bubbles: true, clipboardData }),
+          );
+        },
+        {
+          name: pastedName,
+          data: Buffer.from(pastedImage).toString('base64'),
+        },
+      );
+    },
+    async receipt(page) {
+      const shown = page
+        .getByRole('textbox', { name: 'editable markdown' })
+        .locator('img');
+      const failed = page.getByText(/^Failed to upload/);
+      await expect(shown.or(failed).first()).toBeVisible();
+      return (await failed.isVisible())
+        ? { state: 'failed', message: await failed.innerText() }
+        : { state: 'saved', message: 'the image shows in the slide' };
+    },
+  },
+  'case-rename': {
+    async prepare(page) {
+      await expect(slideItem(page, 'Opening')).toBeVisible();
+      await loadCodeEditor(page);
+      await page.getByRole('button', { name: 'select-files' }).click();
+      const tree = page.getByRole('tree');
+      for (const folder of fixturePaths.image.split('/').slice(0, -1))
+        await tree.getByText(folder, { exact: true }).click();
+      const name = fixturePaths.image.split('/').pop() ?? '';
+      await tree.getByText(name, { exact: true }).click({ button: 'right' });
+      await page
+        .getByRole('menuitem', { name: `Rename "${name}"` })
+        .getByRole('button')
+        .click();
+      await page.getByRole('menuitem').getByRole('textbox').fill(renamedImage);
+    },
+    async start(page) {
+      await page.getByRole('menuitem').getByRole('textbox').press('Enter');
+    },
+    async receipt(page) {
+      const renamed = page
+        .getByRole('tree')
+        .getByText(renamedImage, { exact: true });
+      // A rename that stopped between its two moves says where the files are.
+      const failed = page.getByText(/did not finish|stopped halfway/);
+      await expect(renamed.or(failed).first()).toBeVisible();
+      // The tree is refreshed before a failure is reported, so a failure
+      // message can still follow the new name.
+      const reported = await failed.waitFor({ timeout: 2_000 }).then(
+        () => true,
+        () => false,
+      );
+      return reported
+        ? { state: 'failed', message: await failed.innerText() }
+        : { state: 'saved', message: 'the tree shows the new name' };
+    },
   },
 };
-
-async function submitSave(page: Page) {
-  await page.getByRole('button', { name: 'Save Files', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-}
-
-/** Waits until the save settles and returns what the author was told. */
-async function readReceipt(page: Page): Promise<SaveReceipt> {
-  const saved = page.getByText(/^Files Saved/);
-  const failed = page
-    .getByRole('dialog')
-    .getByRole('alert')
-    .filter({ hasNotText: 'Do not reload the page' });
-  await expect(saved.or(failed).first()).toBeVisible();
-  return (await saved.isVisible())
-    ? { state: 'saved', message: await saved.innerText() }
-    : { state: 'failed', message: await failed.innerText() };
-}
 
 /**
  * Kills the browser that holds the profile with SIGKILL, so that no unload
@@ -500,15 +1036,8 @@ async function killBrowser(context: BrowserContext, profile: string) {
   await closed;
 }
 
-interface ContractRun {
-  before: ProjectSnapshot;
-  /** What the author was told, or null when the page was killed first. */
-  receipt: SaveReceipt | null;
-  /** For each reopen, null when the editor opened the project, or what the author saw instead. */
-  openings: (string | null)[];
-  reopened: ProjectSnapshot[];
+interface BrowserRun extends ContractRun {
   log: StorageLog;
-  steps: StorageStep[];
 }
 
 async function runScenario(
@@ -516,7 +1045,8 @@ async function runScenario(
   baseURL: string,
   scenario: Scenario,
   injection: Injection | null,
-): Promise<ContractRun> {
+  control: StorageLog | null,
+): Promise<BrowserRun> {
   const profile = fs.mkdtempSync(join(tmpdir(), 'rc5-contract-profile-'));
   try {
     const files = encodeFiles(await fixtureRepository(backend.gitDirectory));
@@ -526,9 +1056,10 @@ async function runScenario(
       await page.clock.setFixedTime(saveTime);
       expect(await backend.open(page)).toBeNull();
       const before = await backend.read(context);
-      await perform[scenario.id](page, scenario);
-      await backend.instrument(page, injection);
-      await submitSave(page);
+      const driver = drivers[scenario.id];
+      await driver.prepare(page, scenario);
+      await backend.instrument(page, injection, control);
+      await driver.start(page);
       const html = page.locator('html');
       if (injection?.how === 'refuse') {
         await expect(html).toHaveAttribute(
@@ -543,13 +1074,13 @@ async function runScenario(
           String(injection.step),
         );
       } else {
-        receipt = await readReceipt(page);
+        receipt = await driver.receipt(page);
       }
       const log: StorageLog = await page.evaluate(
         () => (window as unknown as { storageLog: StorageLog }).storageLog,
       );
       if (injection?.how === 'kill') await killBrowser(context, profile);
-      return { before, receipt, log };
+      return { before, receipt, log: injection ? log : backend.order(log) };
     });
     const reopened: ProjectSnapshot[] = [];
     const openings: (string | null)[] = [];
@@ -592,24 +1123,35 @@ async function runScenario(
 
 /**
  * Checks, outside any mark, that an injection hit the step of the control
- * run it names: the same calls came first, a refusal refused exactly the
+ * run it names: the same calls on the same records came first, a refusal refused exactly the
  * first call of that step and the step was rolled back, and a kill came after
  * the step completed with no later step completing.
  */
 function expectInjectionReached(
-  control: ContractRun,
-  run: ContractRun,
+  control: BrowserRun,
+  run: BrowserRun,
   injection: Injection,
 ) {
+  // Calls are compared in step order and without the order they arrived in,
+  // which differs between runs where a backend's calls overlap.
+  const byStep = (calls: StorageCall[]) =>
+    [...calls]
+      .sort((a, b) => a.step - b.step)
+      .map(({ step, kind, target, size, refused, listing, head }) => ({
+        step,
+        kind,
+        target,
+        size,
+        refused,
+        listing,
+        head,
+      }));
   const earlier = (calls: StorageCall[]) =>
-    calls.filter((call) => call.step < injection.step);
+    byStep(calls.filter((call) => call.step < injection.step));
   expect(earlier(run.log.calls)).toEqual(earlier(control.log.calls));
-  expect(run.steps.slice(0, injection.step - 1)).toEqual(
-    control.steps.slice(0, injection.step - 1),
-  );
-  const refused = run.log.calls.filter((call) => call.refused);
+  const refused = byStep(run.log.calls.filter((call) => call.refused));
   if (injection.how === 'refuse') {
-    const target = control.log.calls.find(
+    const target = byStep(control.log.calls).find(
       (call) => call.step === injection.step,
     );
     expect(refused).toEqual([{ ...target, refused: true }]);
@@ -620,8 +1162,10 @@ function expectInjectionReached(
   } else {
     expect(refused).toEqual([]);
     expect(
-      run.log.calls.filter((call) => call.step === injection.step),
-    ).toEqual(control.log.calls.filter((call) => call.step === injection.step));
+      byStep(run.log.calls.filter((call) => call.step === injection.step)),
+    ).toEqual(
+      byStep(control.log.calls.filter((call) => call.step === injection.step)),
+    );
     expect(
       run.log.endings.filter(({ step }) => step >= injection.step),
     ).toEqual([{ step: injection.step, ending: 'complete' }]);
@@ -646,73 +1190,8 @@ async function inParallel<T, R>(
   return results;
 }
 
-type Outcome =
-  | 'opens'
-  | 'touched files'
-  | 'one revision'
-  | 'index'
-  | 'untouched'
-  | 'stable'
-  | 'receipt';
-
-/** An injection of the matrix, the step it has to hit, and its expected failures with the loss each one means. */
-interface MatrixPoint extends Injection {
-  hits: string;
-  marks?: Partial<Record<Outcome, string>>;
-}
-
-const outcomes: Record<
-  Outcome,
-  {
-    title: string;
-    problems: (
-      scenario: Scenario,
-      run: ContractRun,
-      revisions: Revisions,
-      gitDirectory: string,
-    ) => string[];
-  }
-> = {
-  opens: {
-    title: 'the editor opens the project on both reopens',
-    problems: (_scenario, run) =>
-      run.openings.flatMap((opening, i) =>
-        opening ? [`reopen ${i + 1}: ${opening}`] : [],
-      ),
-  },
-  'touched files': {
-    title: 'each file the save touches reopens whole',
-    problems: (scenario, run, revisions) =>
-      touchedFileProblems(scenario, run.reopened, revisions),
-  },
-  'one revision': {
-    title: 'the touched files and the index reopen from one revision',
-    problems: (scenario, run, revisions) =>
-      oneRevisionProblems(scenario, run.reopened, revisions),
-  },
-  index: {
-    title: 'the Git index reopens whole',
-    problems: (_scenario, run) => indexProblems(run.reopened),
-  },
-  untouched: {
-    title: 'everything the save does not touch reopens unchanged',
-    problems: (scenario, run, revisions, gitDirectory) =>
-      untouchedProblems(scenario, run.reopened, revisions, gitDirectory),
-  },
-  stable: {
-    title: 'the second reopen finds what the first found',
-    problems: (_scenario, run) => stableReopenProblems(run.reopened),
-  },
-  receipt: {
-    title: 'the author is not told saved unless the save reopens',
-    problems: (_scenario, run, revisions) =>
-      run.receipt ? receiptProblems(run.receipt, run.reopened, revisions) : [],
-  },
-};
-
-function pointName({ how, step, hits }: MatrixPoint) {
-  return `${how === 'refuse' ? 'refusing' : 'killing after'} step ${step}, ${hits}`;
-}
+// Runs of one scenario share the machine, three at a time unless set otherwise.
+const parallelRuns = Number(process.env.STORAGE_CONTRACT_RUNS ?? 3);
 
 function describeMatrix(
   backend: Backend,
@@ -720,19 +1199,20 @@ function describeMatrix(
   points: MatrixPoint[],
 ) {
   test.describe(`${backend.name}, ${scenario.title}`, () => {
-    let control: ContractRun;
+    let control: BrowserRun;
     let revisions: Revisions;
-    const runs = new Map<MatrixPoint, ContractRun>();
+    const runs = new Map<MatrixPoint, BrowserRun>();
 
     test.beforeAll(async () => {
       const info = test.info();
       // A run takes about twenty-five seconds alone and three share the machine.
       info.setTimeout(60_000 + points.length * 40_000);
       const baseURL = String(info.project.use.baseURL);
-      control = await runScenario(backend, baseURL, scenario, null);
+      control = await runScenario(backend, baseURL, scenario, null, null);
       revisions = { before: control.before, after: control.reopened[0] };
-      const done = await inParallel(points, 3, (point) =>
-        runScenario(backend, baseURL, scenario, point),
+      const controlLog = control.log;
+      const done = await inParallel(points, parallelRuns, (point) =>
+        runScenario(backend, baseURL, scenario, point, controlLog),
       );
       points.forEach((point, i) => runs.set(point, done[i]));
       for (const point of points) {
@@ -784,17 +1264,33 @@ function describeMatrix(
   });
 }
 
-// Losses that more than one point of the matrix shows.
-const unstaged =
-  'The new slide reopens beside the old copy in the Git index, because the save stopped before staging it.';
-const emptySlide = 'A refused write leaves the slide empty after reopening.';
-const emptyManifest =
-  'A refused write leaves the course manifest empty after reopening.';
+// The losses today's writers show, each named once and used by every point
+// that shows it.
+const emptied = (what: string) =>
+  `A refused write leaves ${what} empty after reopening, because the save cuts the file short before writing it.`;
+const emptySlide = emptied('the slide');
+const emptyManifest = emptied('the course manifest');
+const emptyNewSlide = emptied('the new slide');
+const emptyPhoto = emptied('the pasted image');
+const emptyRenamedImage = emptied('the renamed image');
 const unopenable =
   'An emptied course manifest keeps the editor from opening the project.';
-
-const slideBlob =
-  '.rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5';
+const courseVanishes =
+  'An emptied course manifest reopens as a project with no course, while the editor says the repository opened successfully.';
+const slideLost =
+  'The slide is gone under both names, because the rename removes the old file before it creates the new one.';
+const unstaged =
+  'The saved files reopen with the Git index from before the save, because the save stopped before staging them.';
+const editedUnderOldName =
+  'The edited text reopens under the old file name, because the save writes the slide before it renames it.';
+const renamedUnlisted =
+  'The renamed slide reopens while the manifest still lists the old file, which is gone.';
+const lessonUnlisted =
+  "The new lesson's slide reopens while the manifest does not list the lesson.";
+const deletedStillListed =
+  'The deleted slide is gone while the manifest still lists it.';
+const temporaryOnly =
+  'The image reopens only under its temporary name, because the rename stopped after removing the old name.';
 
 const browserMatrix: Record<ScenarioId, MatrixPoint[]> = {
   'slide-edit': [
@@ -830,11 +1326,17 @@ const browserMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'refuse',
       step: 9,
-      hits: `write ${slideBlob}`,
+      hits: 'write .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5',
       marks: { 'one revision': unstaged },
     },
     { how: 'refuse', step: 11, hits: 'truncate .rapid-git/index' },
     { how: 'refuse', step: 12, hits: 'write .rapid-git/index' },
+    {
+      how: 'kill',
+      step: 3,
+      hits: 'metadata contract/intro/opening.md',
+      marks: { 'one revision': unstaged },
+    },
     {
       how: 'kill',
       step: 6,
@@ -844,13 +1346,722 @@ const browserMatrix: Record<ScenarioId, MatrixPoint[]> = {
     {
       how: 'kill',
       step: 10,
-      hits: `metadata ${slideBlob}`,
+      hits: 'metadata .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5',
       marks: { 'one revision': unstaged },
     },
     { how: 'kill', step: 13, hits: 'metadata .rapid-git/index' },
   ],
+  'slide-rename': [
+    { how: 'refuse', step: 1, hits: 'truncate contract/intro/revised.md' },
+    {
+      how: 'refuse',
+      step: 2,
+      hits: 'write contract/intro/revised.md',
+      marks: { 'touched files': emptySlide },
+    },
+    {
+      how: 'refuse',
+      step: 4,
+      hits: 'listing contract/intro',
+      marks: { 'touched files': editedUnderOldName },
+    },
+    {
+      how: 'refuse',
+      step: 5,
+      hits: 'truncate contract/RC5.yaml',
+      marks: { 'one revision': renamedUnlisted },
+    },
+    {
+      how: 'refuse',
+      step: 6,
+      hits: 'write contract/RC5.yaml',
+      marks: {
+        opens: unopenable,
+        'touched files': emptyManifest,
+        'one revision': unstaged,
+      },
+    },
+    {
+      how: 'refuse',
+      step: 8,
+      hits: 'listing .rapid-git/objects/37',
+      marks: { 'one revision': unstaged },
+    },
+    {
+      how: 'refuse',
+      step: 11,
+      hits: 'write .rapid-git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca',
+      marks: { 'one revision': unstaged },
+    },
+    { how: 'refuse', step: 16, hits: 'truncate .rapid-git/index' },
+    { how: 'refuse', step: 17, hits: 'write .rapid-git/index' },
+    {
+      how: 'kill',
+      step: 3,
+      hits: 'metadata contract/intro/revised.md',
+      marks: { 'touched files': editedUnderOldName },
+    },
+    {
+      how: 'kill',
+      step: 4,
+      hits: 'listing contract/intro',
+      marks: { 'one revision': renamedUnlisted },
+    },
+    {
+      how: 'kill',
+      step: 7,
+      hits: 'metadata contract/RC5.yaml',
+      marks: { 'one revision': unstaged },
+    },
+    {
+      how: 'kill',
+      step: 15,
+      hits: 'metadata .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5',
+      marks: { 'one revision': unstaged },
+    },
+    { how: 'kill', step: 21, hits: 'metadata .rapid-git/index' },
+  ],
+  'new-lesson': [
+    { how: 'refuse', step: 1, hits: 'truncate contract/intro/opening.md' },
+    {
+      how: 'refuse',
+      step: 2,
+      hits: 'write contract/intro/opening.md',
+      marks: { 'touched files': emptySlide },
+    },
+    { how: 'refuse', step: 4, hits: 'listing contract/second' },
+    { how: 'refuse', step: 5, hits: 'truncate contract/second/slide-1.md' },
+    {
+      how: 'refuse',
+      step: 6,
+      hits: 'write contract/second/slide-1.md',
+      marks: { 'touched files': emptyNewSlide },
+    },
+    {
+      how: 'refuse',
+      step: 8,
+      hits: 'truncate contract/RC5.yaml',
+      marks: { 'one revision': lessonUnlisted },
+    },
+    {
+      how: 'refuse',
+      step: 9,
+      hits: 'write contract/RC5.yaml',
+      marks: {
+        opens: unopenable,
+        'touched files': emptyManifest,
+        'one revision': unstaged,
+      },
+    },
+    {
+      how: 'refuse',
+      step: 11,
+      hits: 'listing .rapid-git/objects/bd',
+      marks: { 'one revision': unstaged },
+    },
+    {
+      how: 'refuse',
+      step: 14,
+      hits: 'write .rapid-git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533',
+      marks: { 'one revision': unstaged },
+    },
+    { how: 'refuse', step: 19, hits: 'truncate .rapid-git/index' },
+    { how: 'refuse', step: 20, hits: 'write .rapid-git/index' },
+    { how: 'kill', step: 3, hits: 'metadata contract/intro/opening.md' },
+    { how: 'kill', step: 4, hits: 'listing contract/second' },
+    {
+      how: 'kill',
+      step: 7,
+      hits: 'metadata contract/second/slide-1.md',
+      marks: { 'one revision': lessonUnlisted },
+    },
+    {
+      how: 'kill',
+      step: 10,
+      hits: 'metadata contract/RC5.yaml',
+      marks: { 'one revision': unstaged },
+    },
+    {
+      how: 'kill',
+      step: 18,
+      hits: 'metadata .rapid-git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8',
+      marks: { 'one revision': unstaged },
+    },
+    { how: 'kill', step: 21, hits: 'metadata .rapid-git/index' },
+  ],
+  'image-paste': [
+    {
+      how: 'refuse',
+      step: 1,
+      hits: 'truncate contract/intro/Assets/Images/photo.png',
+    },
+    {
+      how: 'refuse',
+      step: 2,
+      hits: 'write contract/intro/Assets/Images/photo.png',
+      marks: { 'touched files': emptyPhoto },
+    },
+    { how: 'refuse', step: 4, hits: 'listing .rapid-git/objects/56' },
+    {
+      how: 'refuse',
+      step: 6,
+      hits: 'write .rapid-git/objects/56/83d6e129f74d8317f2bee302bbdb9ee69940f9',
+    },
+    { how: 'refuse', step: 8, hits: 'truncate .rapid-git/index' },
+    { how: 'refuse', step: 9, hits: 'write .rapid-git/index' },
+    {
+      how: 'kill',
+      step: 3,
+      hits: 'metadata contract/intro/Assets/Images/photo.png',
+      marks: { 'one revision': unstaged },
+    },
+    {
+      how: 'kill',
+      step: 7,
+      hits: 'metadata .rapid-git/objects/56/83d6e129f74d8317f2bee302bbdb9ee69940f9',
+      marks: { 'one revision': unstaged },
+    },
+    { how: 'kill', step: 13, hits: 'metadata .rapid-git/index' },
+  ],
+  'case-rename': [
+    {
+      how: 'refuse',
+      step: 1,
+      hits: 'truncate contract/intro/Assets/Images/.diagram.png.renaming',
+    },
+    {
+      how: 'refuse',
+      step: 2,
+      hits: 'write contract/intro/Assets/Images/.diagram.png.renaming',
+    },
+    { how: 'refuse', step: 4, hits: 'listing contract/intro/Assets/Images' },
+    {
+      how: 'refuse',
+      step: 5,
+      hits: 'truncate contract/intro/Assets/Images/Diagram.png',
+      marks: { 'one revision': temporaryOnly },
+    },
+    {
+      how: 'refuse',
+      step: 6,
+      hits: 'write contract/intro/Assets/Images/Diagram.png',
+      marks: { 'touched files': emptyRenamedImage },
+    },
+    { how: 'refuse', step: 8, hits: 'listing contract/intro/Assets/Images' },
+    {
+      how: 'kill',
+      step: 3,
+      hits: 'metadata contract/intro/Assets/Images/.diagram.png.renaming',
+    },
+    {
+      how: 'kill',
+      step: 4,
+      hits: 'listing contract/intro/Assets/Images',
+      marks: { 'one revision': temporaryOnly },
+    },
+    {
+      how: 'kill',
+      step: 7,
+      hits: 'metadata contract/intro/Assets/Images/Diagram.png',
+    },
+    { how: 'kill', step: 8, hits: 'listing contract/intro/Assets/Images' },
+  ],
+  'slide-delete': [
+    { how: 'refuse', step: 1, hits: 'truncate contract/intro/opening.md' },
+    {
+      how: 'refuse',
+      step: 2,
+      hits: 'write contract/intro/opening.md',
+      marks: { 'touched files': emptySlide },
+    },
+    { how: 'refuse', step: 4, hits: 'listing contract/intro' },
+    {
+      how: 'refuse',
+      step: 5,
+      hits: 'truncate contract/RC5.yaml',
+      marks: { 'one revision': deletedStillListed },
+    },
+    {
+      how: 'refuse',
+      step: 6,
+      hits: 'write contract/RC5.yaml',
+      marks: {
+        opens: unopenable,
+        'touched files': emptyManifest,
+        'one revision': unstaged,
+      },
+    },
+    {
+      how: 'refuse',
+      step: 8,
+      hits: 'listing .rapid-git/objects/24',
+      marks: { 'one revision': unstaged },
+    },
+    {
+      how: 'refuse',
+      step: 10,
+      hits: 'write .rapid-git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2',
+      marks: { 'one revision': unstaged },
+    },
+    { how: 'refuse', step: 12, hits: 'truncate .rapid-git/index' },
+    { how: 'refuse', step: 13, hits: 'write .rapid-git/index' },
+    { how: 'kill', step: 3, hits: 'metadata contract/intro/opening.md' },
+    {
+      how: 'kill',
+      step: 4,
+      hits: 'listing contract/intro',
+      marks: { 'one revision': deletedStillListed },
+    },
+    {
+      how: 'kill',
+      step: 7,
+      hits: 'metadata contract/RC5.yaml',
+      marks: { 'one revision': unstaged },
+    },
+    {
+      how: 'kill',
+      step: 11,
+      hits: 'metadata .rapid-git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2',
+      marks: { 'one revision': unstaged },
+    },
+    { how: 'kill', step: 17, hits: 'metadata .rapid-git/index' },
+  ],
+  commit: [
+    { how: 'refuse', step: 1, hits: 'truncate contract/intro/opening.md' },
+    {
+      how: 'refuse',
+      step: 2,
+      hits: 'write contract/intro/opening.md',
+      marks: { 'touched files': emptySlide },
+    },
+    {
+      how: 'refuse',
+      step: 4,
+      hits: 'truncate contract/RC5.yaml',
+      marks: { 'one revision': unstaged },
+    },
+    {
+      how: 'refuse',
+      step: 5,
+      hits: 'write contract/RC5.yaml',
+      marks: {
+        opens: unopenable,
+        'touched files': emptyManifest,
+        'one revision': unstaged,
+      },
+    },
+    {
+      how: 'refuse',
+      step: 7,
+      hits: 'listing .rapid-git/objects/1d',
+      marks: { 'one revision': unstaged },
+    },
+    {
+      how: 'refuse',
+      step: 9,
+      hits: 'write .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5',
+      marks: { 'one revision': unstaged },
+    },
+    { how: 'refuse', step: 11, hits: 'truncate .rapid-git/index' },
+    { how: 'refuse', step: 12, hits: 'write .rapid-git/index' },
+    { how: 'refuse', step: 14, hits: 'truncate .rapid-git/config' },
+    { how: 'refuse', step: 15, hits: 'write .rapid-git/config' },
+    { how: 'refuse', step: 20, hits: 'listing .rapid-git/objects/28' },
+    { how: 'refuse', step: 36, hits: 'truncate .rapid-git/refs/heads/main' },
+    { how: 'refuse', step: 37, hits: 'write .rapid-git/refs/heads/main' },
+    {
+      how: 'kill',
+      step: 3,
+      hits: 'metadata contract/intro/opening.md',
+      marks: { 'one revision': unstaged },
+    },
+    {
+      how: 'kill',
+      step: 6,
+      hits: 'metadata contract/RC5.yaml',
+      marks: { 'one revision': unstaged },
+    },
+    {
+      how: 'kill',
+      step: 10,
+      hits: 'metadata .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5',
+      marks: { 'one revision': unstaged },
+    },
+    { how: 'kill', step: 13, hits: 'metadata .rapid-git/index' },
+    { how: 'kill', step: 19, hits: 'metadata .rapid-git/config' },
+    {
+      how: 'kill',
+      step: 35,
+      hits: 'metadata .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7',
+    },
+    { how: 'kill', step: 38, hits: 'metadata .rapid-git/refs/heads/main' },
+  ],
 };
 
-for (const scenario of Object.values(scenarios)) {
-  describeMatrix(browserStorage, scenario, browserMatrix[scenario.id]);
+const pickedMatrix: Record<ScenarioId, MatrixPoint[]> = {
+  'slide-edit': [
+    { how: 'refuse', step: 1, hits: 'open contract/intro/opening.md' },
+    {
+      how: 'refuse',
+      step: 5,
+      hits: 'write contract/intro/opening.md',
+      marks: { 'touched files': emptySlide },
+    },
+    {
+      how: 'refuse',
+      step: 7,
+      hits: 'open contract/RC5.yaml',
+      marks: { 'one revision': unstaged },
+    },
+    {
+      how: 'refuse',
+      step: 11,
+      hits: 'write contract/RC5.yaml',
+      marks: {
+        opens: courseVanishes,
+        'touched files': emptyManifest,
+        'one revision': unstaged,
+      },
+    },
+    {
+      how: 'refuse',
+      step: 13,
+      hits: 'listing .rapid-git/objects/1d',
+      marks: { 'one revision': unstaged },
+    },
+    { how: 'refuse', step: 18, hits: 'open .rapid-git/index' },
+    { how: 'refuse', step: 22, hits: 'write .rapid-git/index' },
+    {
+      how: 'kill',
+      step: 6,
+      hits: 'commit contract/intro/opening.md',
+      marks: { 'one revision': unstaged },
+    },
+    {
+      how: 'kill',
+      step: 12,
+      hits: 'commit contract/RC5.yaml',
+      marks: { 'one revision': unstaged },
+    },
+    {
+      how: 'kill',
+      step: 17,
+      hits: 'commit .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5',
+      marks: { 'one revision': unstaged },
+    },
+    { how: 'kill', step: 23, hits: 'commit .rapid-git/index' },
+  ],
+  'slide-rename': [
+    { how: 'refuse', step: 1, hits: 'open contract/intro/opening.md' },
+    {
+      how: 'refuse',
+      step: 5,
+      hits: 'write contract/intro/opening.md',
+      marks: { 'touched files': emptySlide },
+    },
+    {
+      how: 'refuse',
+      step: 8,
+      hits: 'listing contract/intro/revised.md',
+      marks: { 'one revision': slideLost },
+    },
+    {
+      how: 'refuse',
+      step: 12,
+      hits: 'open contract/RC5.yaml',
+      marks: { 'one revision': renamedUnlisted },
+    },
+    {
+      how: 'refuse',
+      step: 16,
+      hits: 'write contract/RC5.yaml',
+      marks: {
+        opens: courseVanishes,
+        'touched files': emptyManifest,
+        'one revision': unstaged,
+      },
+    },
+    {
+      how: 'refuse',
+      step: 18,
+      hits: 'listing .rapid-git/objects/1d',
+      marks: { 'one revision': unstaged },
+    },
+    { how: 'refuse', step: 28, hits: 'open .rapid-git/index' },
+    { how: 'refuse', step: 32, hits: 'write .rapid-git/index' },
+    {
+      how: 'kill',
+      step: 7,
+      hits: 'delete contract/intro/opening.md',
+      marks: { 'one revision': slideLost },
+    },
+    {
+      how: 'kill',
+      step: 11,
+      hits: 'commit contract/intro/revised.md',
+      marks: { 'one revision': renamedUnlisted },
+    },
+    {
+      how: 'kill',
+      step: 17,
+      hits: 'commit contract/RC5.yaml',
+      marks: { 'one revision': unstaged },
+    },
+    {
+      how: 'kill',
+      step: 27,
+      hits: 'commit .rapid-git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca',
+      marks: { 'one revision': unstaged },
+    },
+    { how: 'kill', step: 39, hits: 'commit .rapid-git/index' },
+  ],
+  'new-lesson': [
+    { how: 'refuse', step: 1, hits: 'open contract/intro/opening.md' },
+    {
+      how: 'refuse',
+      step: 5,
+      hits: 'write contract/intro/opening.md',
+      marks: { 'touched files': emptySlide },
+    },
+    { how: 'refuse', step: 7, hits: 'listing contract/second' },
+    { how: 'refuse', step: 8, hits: 'listing contract/second/slide-1.md' },
+    {
+      how: 'refuse',
+      step: 12,
+      hits: 'open contract/RC5.yaml',
+      marks: { 'one revision': lessonUnlisted },
+    },
+    {
+      how: 'refuse',
+      step: 16,
+      hits: 'write contract/RC5.yaml',
+      marks: {
+        opens: courseVanishes,
+        'touched files': emptyManifest,
+        'one revision': unstaged,
+      },
+    },
+    {
+      how: 'refuse',
+      step: 18,
+      hits: 'listing .rapid-git/objects/bd',
+      marks: { 'one revision': unstaged },
+    },
+    { how: 'refuse', step: 28, hits: 'open .rapid-git/index' },
+    { how: 'refuse', step: 32, hits: 'write .rapid-git/index' },
+    { how: 'kill', step: 6, hits: 'commit contract/intro/opening.md' },
+    { how: 'kill', step: 7, hits: 'listing contract/second' },
+    {
+      how: 'kill',
+      step: 11,
+      hits: 'commit contract/second/slide-1.md',
+      marks: { 'one revision': lessonUnlisted },
+    },
+    {
+      how: 'kill',
+      step: 17,
+      hits: 'commit contract/RC5.yaml',
+      marks: { 'one revision': unstaged },
+    },
+    {
+      how: 'kill',
+      step: 27,
+      hits: 'commit .rapid-git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8',
+      marks: { 'one revision': unstaged },
+    },
+    { how: 'kill', step: 33, hits: 'commit .rapid-git/index' },
+  ],
+  'image-paste': [
+    {
+      how: 'refuse',
+      step: 1,
+      hits: 'listing contract/intro/Assets/Images/photo.png',
+    },
+    { how: 'refuse', step: 5, hits: 'listing .rapid-git/objects/56' },
+    { how: 'refuse', step: 10, hits: 'open .rapid-git/index' },
+    { how: 'refuse', step: 14, hits: 'write .rapid-git/index' },
+    {
+      how: 'kill',
+      step: 4,
+      hits: 'commit contract/intro/Assets/Images/photo.png',
+      marks: { 'one revision': unstaged },
+    },
+    {
+      how: 'kill',
+      step: 9,
+      hits: 'commit .rapid-git/objects/56/83d6e129f74d8317f2bee302bbdb9ee69940f9',
+      marks: { 'one revision': unstaged },
+    },
+    { how: 'kill', step: 15, hits: 'commit .rapid-git/index' },
+  ],
+  'case-rename': [
+    {
+      how: 'refuse',
+      step: 1,
+      hits: 'listing contract/intro/Assets/Images/.diagram.png.renaming',
+    },
+    {
+      how: 'refuse',
+      step: 5,
+      hits: 'delete contract/intro/Assets/Images/diagram.png',
+    },
+    {
+      how: 'refuse',
+      step: 6,
+      hits: 'listing contract/intro/Assets/Images/Diagram.png',
+      marks: { 'one revision': temporaryOnly },
+    },
+    {
+      how: 'refuse',
+      step: 10,
+      hits: 'delete contract/intro/Assets/Images/.diagram.png.renaming',
+    },
+    {
+      how: 'kill',
+      step: 4,
+      hits: 'commit contract/intro/Assets/Images/.diagram.png.renaming',
+    },
+    {
+      how: 'kill',
+      step: 5,
+      hits: 'delete contract/intro/Assets/Images/diagram.png',
+      marks: { 'one revision': temporaryOnly },
+    },
+    {
+      how: 'kill',
+      step: 9,
+      hits: 'commit contract/intro/Assets/Images/Diagram.png',
+    },
+    {
+      how: 'kill',
+      step: 10,
+      hits: 'delete contract/intro/Assets/Images/.diagram.png.renaming',
+    },
+  ],
+  'slide-delete': [
+    { how: 'refuse', step: 1, hits: 'open contract/intro/opening.md' },
+    {
+      how: 'refuse',
+      step: 5,
+      hits: 'write contract/intro/opening.md',
+      marks: { 'touched files': emptySlide },
+    },
+    { how: 'refuse', step: 7, hits: 'delete contract/intro/closing.md' },
+    {
+      how: 'refuse',
+      step: 8,
+      hits: 'open contract/RC5.yaml',
+      marks: { 'one revision': deletedStillListed },
+    },
+    {
+      how: 'refuse',
+      step: 12,
+      hits: 'write contract/RC5.yaml',
+      marks: {
+        opens: courseVanishes,
+        'touched files': emptyManifest,
+        'one revision': unstaged,
+      },
+    },
+    {
+      how: 'refuse',
+      step: 14,
+      hits: 'listing .rapid-git/objects/24',
+      marks: { 'one revision': unstaged },
+    },
+    { how: 'refuse', step: 19, hits: 'open .rapid-git/index' },
+    { how: 'refuse', step: 23, hits: 'write .rapid-git/index' },
+    { how: 'kill', step: 6, hits: 'commit contract/intro/opening.md' },
+    {
+      how: 'kill',
+      step: 7,
+      hits: 'delete contract/intro/closing.md',
+      marks: { 'one revision': deletedStillListed },
+    },
+    {
+      how: 'kill',
+      step: 13,
+      hits: 'commit contract/RC5.yaml',
+      marks: { 'one revision': unstaged },
+    },
+    {
+      how: 'kill',
+      step: 18,
+      hits: 'commit .rapid-git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2',
+      marks: { 'one revision': unstaged },
+    },
+    { how: 'kill', step: 30, hits: 'commit .rapid-git/index' },
+  ],
+  commit: [
+    { how: 'refuse', step: 1, hits: 'open contract/intro/opening.md' },
+    {
+      how: 'refuse',
+      step: 5,
+      hits: 'write contract/intro/opening.md',
+      marks: { 'touched files': emptySlide },
+    },
+    {
+      how: 'refuse',
+      step: 7,
+      hits: 'open contract/RC5.yaml',
+      marks: { 'one revision': unstaged },
+    },
+    {
+      how: 'refuse',
+      step: 11,
+      hits: 'write contract/RC5.yaml',
+      marks: {
+        opens: courseVanishes,
+        'touched files': emptyManifest,
+        'one revision': unstaged,
+      },
+    },
+    {
+      how: 'refuse',
+      step: 13,
+      hits: 'listing .rapid-git/objects/1d',
+      marks: { 'one revision': unstaged },
+    },
+    { how: 'refuse', step: 18, hits: 'open .rapid-git/index' },
+    { how: 'refuse', step: 22, hits: 'write .rapid-git/index' },
+    { how: 'refuse', step: 24, hits: 'open .rapid-git/config' },
+    { how: 'refuse', step: 28, hits: 'write .rapid-git/config' },
+    { how: 'refuse', step: 36, hits: 'listing .rapid-git/objects/12' },
+    { how: 'refuse', step: 56, hits: 'open .rapid-git/refs/heads/main' },
+    { how: 'refuse', step: 60, hits: 'write .rapid-git/refs/heads/main' },
+    {
+      how: 'kill',
+      step: 6,
+      hits: 'commit contract/intro/opening.md',
+      marks: { 'one revision': unstaged },
+    },
+    {
+      how: 'kill',
+      step: 12,
+      hits: 'commit contract/RC5.yaml',
+      marks: { 'one revision': unstaged },
+    },
+    {
+      how: 'kill',
+      step: 17,
+      hits: 'commit .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5',
+      marks: { 'one revision': unstaged },
+    },
+    { how: 'kill', step: 23, hits: 'commit .rapid-git/index' },
+    { how: 'kill', step: 35, hits: 'commit .rapid-git/config' },
+    {
+      how: 'kill',
+      step: 55,
+      hits: 'commit .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7',
+    },
+    { how: 'kill', step: 61, hits: 'commit .rapid-git/refs/heads/main' },
+  ],
+};
+
+for (const [backend, matrix] of [
+  [browserStorage, browserMatrix],
+  [pickedFolder, pickedMatrix],
+] as const) {
+  for (const scenario of Object.values(scenarios))
+    describeMatrix(backend, scenario, matrix[scenario.id]);
 }
