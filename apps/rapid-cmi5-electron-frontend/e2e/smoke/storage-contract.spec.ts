@@ -16,6 +16,7 @@ import { join, relative } from 'node:path';
 import zlib from 'node:zlib';
 import {
   completedSaveProblems,
+  cutShort,
   ContractRun,
   fixtureAuthor,
   fixtureBranch,
@@ -1253,7 +1254,13 @@ function describeMatrix(
           test(`${name}: ${title}, ${subject}`, () => {
             // A run that failed in the harness fails here, before the mark.
             const problems = found(name, outcome);
-            test.fail(true, loss);
+            // An object written at once with the one the point names shows
+            // its loss only in a run whose steps cut it short, and has to be
+            // whole in any other.
+            const shown =
+              !subject.startsWith('object ') ||
+              cutShort(runOf(name).steps, subject, backend.gitDirectory);
+            test.fail(shown, loss);
             expect(
               problems.filter((problem) => problem.subject === subject),
             ).toEqual([]);

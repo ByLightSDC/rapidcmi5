@@ -1124,6 +1124,30 @@ export function requiredInjections(steps: StorageStep[]): Injection[] {
 }
 
 /**
+ * Whether a run's own steps show that the save started a Git object and
+ * stopped before its bytes were published, given the subject an outcome
+ * names it by. Git writes objects at once, so whether an object other than
+ * the one a point names was cut short before the point is up to the run, and
+ * only its steps tell. A write that is buffered publishes nothing, and a
+ * refused step changed nothing.
+ */
+export function cutShort(
+  steps: StorageStep[],
+  subject: string,
+  gitDirectory: string,
+): boolean {
+  const id = /^object ([0-9a-f]{40})$/.exec(subject)?.[1];
+  if (!id) return false;
+  const file = `${gitDirectory}/objects/${id.slice(0, 2)}/${id.slice(2)}`;
+  const taken = steps.filter((step) => step.path === file && !step.refused);
+  const published = taken.some(
+    (step) =>
+      step.action === 'commit' || (step.action === 'write' && !step.buffered),
+  );
+  return taken.length > 0 && !published;
+}
+
+/**
  * Checks by name that an injection reached the step it names, against the
  * steps of the control. The steps before it are the control's in the same
  * order, except the Git objects, which only have to be among the control's
