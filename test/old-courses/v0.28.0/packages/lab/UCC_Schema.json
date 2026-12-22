@@ -1,0 +1,44 @@
+{
+  "aus": [
+    {
+      "id": "https://example.com/courses/lab/be8c7c37-2ab9-4c3f-bb1e-dc294d96aa20/lab/lab",
+      "competencies": {
+        "teaches": [],
+        "assesses": []
+      },
+      "details": {
+        "duration": 1,
+        "path": "modules/scenarios/init",
+        "type": "lab",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "https://example.com/courses/lab/be8c7c37-2ab9-4c3f-bb1e-dc294d96aa20/lab/team",
+      "competencies": {
+        "teaches": [],
+        "assesses": []
+      },
+      "details": {
+        "duration": 1,
+        "path": "modules/scenarios/init",
+        "type": "lab",
+        "version": "1.0.0"
+      }
+    }
+  ],
+  "competencies": {
+    "teaches": [],
+    "assesses": []
+  },
+  "details": {
+    "banner": "./assets/ccoe/slide_title_blk.png",
+    "code": "course-init",
+    "description": "Invented course lab.",
+    "logo": "./assets/ccoe/ccoe.png",
+    "providerId": "https://rapidcmi5.com",
+    "title": "lab",
+    "version": "1.0.0"
+  },
+  "id": "https://example.com/courses/lab/be8c7c37-2ab9-4c3f-bb1e-dc294d96aa20"
+}

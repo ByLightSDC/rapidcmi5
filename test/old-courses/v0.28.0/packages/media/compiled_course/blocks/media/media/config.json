@@ -1,0 +1,68 @@
+{
+  "auName": "Media",
+  "dirPath": "media/media",
+  "slides": [
+    {
+      "slideTitle": "Slide 1",
+      "filepath": "media/media/slide-1.md",
+      "content": "# Form image\n\nStart here.<a href=\"https://example.com/image\" target=\"_blank\"><img width=\"160\" alt=\"pattern\" title=\"A &quot;title&quot;\" id=\"20261221232423-249485e4-cfb9-41ad-8d4b-ac2c11fce860\" src=\"./Assets/Images/pattern.png\" /></a>"
+    },
+    {
+      "slideTitle": "Slide 2",
+      "filepath": "media/media/slide-2.md",
+      "content": "# Form imageLabels\n\nStart here.<img alt=\"name with spaces\" id=\"20261221232426-5c2ba6e5-3978-4992-8dc5-7f43cc233d00\" src=\"./Assets/Images/name with spaces.png\" />\n:::imageText{imageId=\"20261221232426-5c2ba6e5-3978-4992-8dc5-7f43cc233d00\" x=\"24\" y=\"56.125\"}\nLabel\n:::\n:::imageLabel{title=\"**Label Title**\" imageId=\"20261221232426-5c2ba6e5-3978-4992-8dc5-7f43cc233d00\" x=\"24\" y=\"56.125\"}\nLabel Content\n:::\n:::imageLabel{title=\"**Label Title**\" imageId=\"20261221232426-5c2ba6e5-3978-4992-8dc5-7f43cc233d00\" x=\"124\" y=\"56.125\"}\nLabel Content\n:::"
+    },
+    {
+      "slideTitle": "Slide 3",
+      "filepath": "media/media/slide-3.md",
+      "content": "# Form video\n\nStart here.<video src=\"./Assets/Videos/clip.webm\" controls=\"true\" data-video-id=\"3f618c49-ac61-480d-9294-fac5fa4b1c30\" width=\"160\" title=\"clip\" autoplay=\"true\" muted=\"true\" data-caption-src=\"./Assets/Videos/captions.vtt\"></video>"
+    },
+    {
+      "slideTitle": "Slide 4",
+      "filepath": "media/media/slide-4.md",
+      "content": "# Form audio\n\nStart here.<audio src=\"./Assets/Audio/tone.wav\" controls=\"true\" data-audio-id=\"4faa55a3-05ea-420e-8f59-033a5f1af721\" title=\"tone\" data-caption-src=\"./Assets/Audio/captions.vtt\"></audio>"
+    },
+    {
+      "slideTitle": "Slide 5",
+      "filepath": "media/media/slide-5.md",
+      "content": "# Form youtube\n\nStart here.\n\n::youtube{#aaaaaaaaaaa}"
+    },
+    {
+      "slideTitle": "Slide 6",
+      "filepath": "media/media/slide-6.md",
+      "content": "# Form download\n\nStart here.\n\n:::download{contentWidth=\"small\"}\n```json\n{\n \"files\": [\n  {\n   \"name\": \"handout.pdf\",\n   \"path\": \"handout.pdf\",\n   \"type\": \"application/pdf\"\n  },\n  {\n   \"name\": \"worksheet.txt\",\n   \"path\": \"worksheet.txt\",\n   \"type\": \"text/plain\"\n  }\n ],\n \"rc5id\": \"20261221232444-c3e27448-1485-4469-833c-05a7900943a6\"\n}\n```\n:::"
+    },
+    {
+      "slideTitle": "Slide 7",
+      "filepath": "media/media/slide-7.md",
+      "content": "# Images\n\n<img width=\"320\" height=\"180\" alt=\"A check pattern\" id=\"image-sized\" src=\"./Assets/Images/pattern.png\" />\n\n<img alt=\"Plain\" title=\"A title\" id=\"20261221232453-5492e84a-d39d-4c76-aa2b-9149f496c0f2\" src=\"./Assets/Images/pattern.png\" />\n\n[<img alt=\"Linked\" id=\"20261221232453-9ea6d852-d6d5-4447-96fc-85145a66eefb\" src=\"./Assets/Images/pattern.png\" />](https://example.com/picture)\n\n<img alt=\"Spaces\" id=\"20261221232453-af541cb8-4b38-475f-9d66-50829ff397aa\" src=\"./Assets/Images/name with spaces.png\" />"
+    },
+    {
+      "slideTitle": "Slide 8",
+      "filepath": "media/media/slide-8.md",
+      "content": "# Labels on an image\n\n<img width=\"320\" height=\"180\" alt=\"A check pattern\" id=\"image-labels\" src=\"./Assets/Images/pattern.png\" />\n\n:::imageLabel{title=\"First\" imageId=\"image-labels\" x=\"40.5\" y=\"60\"}\nLabel text\n:::\n\n:::imageText{title=\"Second\" imageId=\"image-labels\" x=\"100\" y=\"20\"}\nText on top\n:::"
+    },
+    {
+      "slideTitle": "Slide 9",
+      "filepath": "media/media/slide-9.md",
+      "content": "# Video and audio\n\n<video src=\"./Assets/Videos/clip.webm\" controls=\"true\" data-video-id=\"video-1\" height=\"90\" width=\"160\" title=\"clip\" autoplay=\"true\" muted=\"true\" data-caption-src=\"./Assets/Videos/captions.vtt\"></video>\n\n<audio src=\"./Assets/Audio/tone.wav\" controls=\"true\" data-audio-id=\"audio-1\" title=\"tone\"></audio>"
+    },
+    {
+      "slideTitle": "Slide 10",
+      "filepath": "media/media/slide-10.md",
+      "content": "# Transcript text\n\n<audio src=\"./Assets/Audio/tone.wav\" controls=\"true\" data-audio-id=\"audio-2\" title=\"tone\" data-caption-text=\"The tone starts and ends.\"></audio>"
+    },
+    {
+      "slideTitle": "Slide 11",
+      "filepath": "media/media/slide-11.md",
+      "content": "# YouTube\n\n::youtube{#aaaaaaaaaaa}"
+    },
+    {
+      "slideTitle": "Slide 12",
+      "filepath": "media/media/slide-12.md",
+      "content": "# Downloads\n\n:::download\n```json\n{\n \"files\": [\n  {\n   \"name\": \"worksheet.txt\",\n   \"path\": \"worksheet.txt\",\n   \"type\": \"text/plain\"\n  },\n  {\n   \"name\": \"handout.pdf\",\n   \"path\": \"handout.pdf\",\n   \"type\": \"application/pdf\"\n  }\n ]\n}\n```\n:::"
+    }
+  ],
+  "teamSSOEnabled": false,
+  "ksats": []
+}

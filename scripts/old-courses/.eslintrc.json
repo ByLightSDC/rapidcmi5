@@ -1,0 +1,13 @@
+{
+  "extends": ["../../.eslintrc.json"],
+  "ignorePatterns": ["!**/*"],
+  "env": { "node": true, "es2024": true },
+  "overrides": [
+    {
+      "files": ["*.mjs"],
+      "extends": ["plugin:@nx/javascript"],
+      "parserOptions": { "sourceType": "module", "ecmaVersion": "latest" },
+      "rules": {}
+    }
+  ]
+}
