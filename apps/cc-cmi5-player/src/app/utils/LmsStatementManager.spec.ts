@@ -1352,9 +1352,8 @@ describe('statements of a scored activity at the LRS', () => {
   const actualHelpers = jest.requireActual('./Cmi5Helpers');
   const actualCommon = jest.requireActual('@rapid-cmi5/cmi5-build-common');
   const sdk = jest.requireActual('@xapi/cmi5').prototype;
-  const xapi = cmi5Instance.xapi as NonNullable<typeof cmi5Instance.xapi>;
-  const mockGetState = xapi.getState as jest.Mock;
-  const mockCreateState = xapi.createState as jest.Mock;
+  const mockGetState = cmi5Instance.xapi?.getState as jest.Mock;
+  const mockCreateState = cmi5Instance.xapi?.createState as jest.Mock;
   const replaced: Array<{
     mock: jest.Mock;
     original: ReturnType<jest.Mock['getMockImplementation']>;
