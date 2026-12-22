@@ -67,16 +67,6 @@ export { NotificationsProvider } from '@toolpad/core';
 
 // jsdom lacks these browser features as well, which the editor uses to lay
 // out a slide.
-const emptyRect = {
-  x: 0,
-  y: 0,
-  top: 0,
-  left: 0,
-  bottom: 0,
-  right: 0,
-  width: 0,
-  height: 0,
-};
 const layoutGaps: [object, string, unknown][] = [
   [document, 'execCommand', () => false],
   [
@@ -90,12 +80,6 @@ const layoutGaps: [object, string, unknown][] = [
       removeEventListener: () => undefined,
     }),
   ],
-  [
-    Range.prototype,
-    'getBoundingClientRect',
-    () => ({ ...emptyRect, toJSON: () => emptyRect }),
-  ],
-  [Range.prototype, 'getClientRects', () => []],
 ];
 const fillLayoutGaps = () => {
   for (const [target, name, value] of layoutGaps) {
@@ -168,7 +152,7 @@ const repoPath = '/inBrowser/training';
 const slidePath = (lesson: string, slide: string) =>
   `${repoPath}/course/${lesson}/${slide}.md`;
 const readSlide = (lesson: string, slide: string) =>
-  volume.readFileSync(slidePath(lesson, slide), 'utf8');
+  String(volume.readFileSync(slidePath(lesson, slide), 'utf8'));
 
 /** Opens a project with one course in its own storage, as the author does. */
 const openCourse = async (lessonList: Lesson[]) => {
@@ -367,10 +351,81 @@ afterEach(() => {
   expect(unexpectedErrors).toEqual([]);
 });
 
-const sameText = `Same start\n\n${scenario('Lab one')}`;
+/** Reads the JSON of the one block of a kind in a slide file. */
+const readBlock = (lesson: string, slide: string, kind: string) => {
+  const blocks = [
+    ...readSlide(lesson, slide).matchAll(
+      new RegExp(`:::${kind}\\n\`\`\`json\\n([\\s\\S]*?)\\n\`\`\`\\n:::`, 'g'),
+    ),
+  ];
+  expect(blocks).toHaveLength(1);
+  const parsed: unknown = JSON.parse(blocks[0][1]);
+  expect(parsed).toEqual(expect.any(Object));
+  return Object(parsed);
+};
+const readScenario = (lesson: string, slide: string) =>
+  readBlock(lesson, slide, 'scenario');
+const fileNames = (lesson: string, slide: string): unknown[] => {
+  const { files } = readBlock(lesson, slide, 'download');
+  expect(files).toEqual(expect.any(Array));
+  return files.map(({ name }: { name: unknown }) => name);
+};
+
+/** The class ids that the one scenario form on screen shows. */
+const shownClassIds = () => {
+  const ids = screen
+    .queryAllByRole<HTMLInputElement>('textbox', { name: /Class Id/ })
+    .map(({ value }) => value);
+  const choices = screen.queryAllByRole('button', {
+    name: 'Select Class Deployment',
+  });
+  expect(ids.length + choices.length).toBe(1);
+  return ids;
+};
+
+const selection = () => {
+  const { currentAuIndex, currentSlideIndex } = store.getState().courseBuilder;
+  return [currentAuIndex, currentSlideIndex];
+};
+
+const downloads = {
+  files: [
+    { name: 'Worksheet', path: 'worksheet.pdf', type: 'application/pdf' },
+    { name: 'Answers', path: 'answers.pdf', type: 'application/pdf' },
+  ],
+};
+const downloadBlock = [
+  ':::download',
+  '```json',
+  JSON.stringify(downloads, null, 2),
+  '```',
+  ':::',
+  '',
+].join('\n');
+
+/** Removes the second file of the open download block, which then waits in the form. */
+const removeSecondFile = async () => {
+  const field = await waitUntil(() => {
+    const found = container?.querySelector('[name="files[1].name"]');
+    expect(found).not.toBeNull();
+    return found;
+  });
+  let row = field?.parentElement;
+  const deletes = () =>
+    Array.from(
+      row?.querySelectorAll('[aria-label="Delete Item From Array"]') ?? [],
+    );
+  while (row && deletes().length !== 1) row = row.parentElement;
+  expect(deletes()).toHaveLength(1);
+  await click(deletes()[0]);
+  expect(container?.querySelector('[name="files[1].name"]')).toBeNull();
+  expect(lessons.getMarkdownData()).toContain('Answers');
+};
 
 describe('a scenario edit that waits for its autosave', () => {
   describe('when the author clicks Next twice', () => {
+    let slides: string[];
+
     beforeEach(async () => {
       await openCourse([
         {
@@ -387,19 +442,20 @@ describe('a scenario edit that waits for its autosave', () => {
       await editScenario('class-a');
       await click(screen.getByLabelText('Next Slide'));
       await click(screen.getByLabelText('Next Slide'));
-      expect(store.getState().courseBuilder.currentSlideIndex).toBe(2);
+      expect(selection()).toEqual([0, 2]);
       await passAutosaveDelays();
       jest.useRealTimers();
+      expect(selection()).toEqual([0, 2]);
       await saveCourse();
+      slides = [readSlide('intro', 'two'), readSlide('intro', 'three')];
     });
 
     it('leaves the two slides after it as they were', () => {
-      expect([readSlide('intro', 'two'), readSlide('intro', 'three')]).toEqual([
-        'Second',
-        'Third',
-      ]);
+      expect(slides).toEqual(['Second', 'Third']);
     });
   });
+
+  const sameText = `Same start\n\n${scenario('Lab one')}`;
 
   describe.each([
     ['the same text', sameText, true],
@@ -407,6 +463,8 @@ describe('a scenario edit that waits for its autosave', () => {
   ])(
     'when the author opens another lesson whose slide has %s',
     (_name, labText, isSame) => {
+      let shownIds: string[];
+
       beforeEach(async () => {
         await openCourse([
           { name: 'intro', slides: [{ name: 'one', text: sameText }] },
@@ -417,12 +475,11 @@ describe('a scenario edit that waits for its autosave', () => {
         await editScenario('class-a');
         await click(screen.getByText('lab'));
         await click(screen.getByText('start'));
-        const { currentAuIndex, currentSlideIndex } =
-          store.getState().courseBuilder;
-        expect([currentAuIndex, currentSlideIndex]).toEqual([1, 0]);
+        expect(selection()).toEqual([1, 0]);
+        shownIds = shownClassIds();
       });
 
-      const showsOwnScenario = () => expect(classIdField()).toBeNull();
+      const showsOwnScenario = () => expect(shownIds).toEqual([]);
       if (isSame) {
         // The form of the lesson that was left stays open with the edit, so
         // the author sees it as the scenario of the other lesson.
@@ -432,22 +489,110 @@ describe('a scenario edit that waits for its autosave', () => {
       }
 
       describe('after the autosave delay and a save', () => {
+        let labClassId: unknown;
+        let introClassId: unknown;
+
         beforeEach(async () => {
           await passAutosaveDelays();
           jest.useRealTimers();
+          expect(selection()).toEqual([1, 0]);
           await saveCourse();
+          labClassId = readScenario('lab', 'start').defaultClassId;
+          introClassId = readScenario('intro', 'one').defaultClassId;
         });
 
-        const keepsOwnText = () =>
-          expect(readSlide('lab', 'start')).toBe(labText.replace(/\n$/, ''));
+        const keepsOwnClass = () => expect(labClassId).toBeUndefined();
         if (isSame) {
           // The edit made in the first lesson is saved into the slide of the
           // other lesson, because the form that holds it was never closed.
-          it.failing('leaves the slide of that lesson as it was', keepsOwnText);
+          it.failing(
+            'leaves the slide of that lesson as it was',
+            keepsOwnClass,
+          );
         } else {
-          it('leaves the slide of that lesson as it was', keepsOwnText);
+          it('leaves the slide of that lesson as it was', keepsOwnClass);
         }
+
+        // The edit made just before the author left the lesson is lost.
+        it.failing('keeps the edit in the slide that was left', () => {
+          expect(introClassId).toBe('class-a');
+        });
       });
     },
   );
+
+  describe('when its autosave runs before the author opens another lesson', () => {
+    let introClassId: unknown;
+
+    beforeEach(async () => {
+      await openCourse([
+        { name: 'intro', slides: [{ name: 'one', text: sameText }] },
+        { name: 'lab', slides: [{ name: 'start', text: 'Lab text' }] },
+      ]);
+      await scenarioForm();
+      holdTimers();
+      await editScenario('class-a');
+      await passAutosaveDelays();
+      jest.useRealTimers();
+      await click(screen.getByText('lab'));
+      await click(screen.getByText('start'));
+      expect(selection()).toEqual([1, 0]);
+      await saveCourse();
+      introClassId = readScenario('intro', 'one').defaultClassId;
+    });
+
+    it('keeps the edit in the slide that was left', () => {
+      expect(introClassId).toBe('class-a');
+    });
+  });
 });
+
+describe.each([
+  ['the same text', true],
+  ['other text', false],
+])(
+  'a removed download file that waits for its autosave, when the author clicks Next twice past slides with %s',
+  (_name, isSame) => {
+    let thirdFiles: unknown[];
+
+    beforeEach(async () => {
+      const text = (title: string) =>
+        `${isSame ? 'Files' : title}\n\n${downloadBlock}`;
+      await openCourse([
+        {
+          name: 'intro',
+          slides: [
+            { name: 'one', text: text('Files') },
+            { name: 'two', text: text('Second') },
+            { name: 'three', text: text('Third') },
+          ],
+        },
+      ]);
+      await waitUntil(() =>
+        expect(
+          container?.querySelector('[name="files[1].name"]'),
+        ).not.toBeNull(),
+      );
+      holdTimers();
+      await removeSecondFile();
+      await click(screen.getByLabelText('Next Slide'));
+      await click(screen.getByLabelText('Next Slide'));
+      expect(selection()).toEqual([0, 2]);
+      await passAutosaveDelays();
+      jest.useRealTimers();
+      expect(selection()).toEqual([0, 2]);
+      await saveCourse();
+      thirdFiles = fileNames('intro', 'three');
+    });
+
+    const keepsBothFiles = () =>
+      expect(thirdFiles).toEqual(['Worksheet', 'Answers']);
+    if (isSame) {
+      // The removal made on the first slide is saved into the third slide,
+      // because the form that holds it stays open on equal text.
+      it.failing('keeps both files in the last slide', keepsBothFiles);
+    } else {
+      it('keeps both files in the last slide', keepsBothFiles);
+    }
+  },
+);

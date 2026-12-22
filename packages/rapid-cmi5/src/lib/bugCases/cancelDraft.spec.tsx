@@ -67,16 +67,6 @@ export { NotificationsProvider } from '@toolpad/core';
 
 // jsdom lacks these browser features as well, which the editor uses to lay
 // out a slide.
-const emptyRect = {
-  x: 0,
-  y: 0,
-  top: 0,
-  left: 0,
-  bottom: 0,
-  right: 0,
-  width: 0,
-  height: 0,
-};
 const layoutGaps: [object, string, unknown][] = [
   [document, 'execCommand', () => false],
   [
@@ -90,12 +80,6 @@ const layoutGaps: [object, string, unknown][] = [
       removeEventListener: () => undefined,
     }),
   ],
-  [
-    Range.prototype,
-    'getBoundingClientRect',
-    () => ({ ...emptyRect, toJSON: () => emptyRect }),
-  ],
-  [Range.prototype, 'getClientRects', () => []],
 ];
 const fillLayoutGaps = () => {
   for (const [target, name, value] of layoutGaps) {
@@ -170,7 +154,7 @@ const repoPath = '/inBrowser/training';
 const slidePath = (lesson: string, slide: string) =>
   `${repoPath}/course/${lesson}/${slide}.md`;
 const readSlide = (lesson: string, slide: string) =>
-  volume.readFileSync(slidePath(lesson, slide), 'utf8');
+  String(volume.readFileSync(slidePath(lesson, slide), 'utf8'));
 
 type Storage = ReturnType<typeof createFsFromVolume>;
 type Hold = { path: string; isReached: boolean; release: () => void };
@@ -416,14 +400,87 @@ const settleUntil = async (isDone: () => boolean) => {
   expect(isDone()).toBe(true);
 };
 
-const scenarioButton = () =>
-  document.querySelector<HTMLButtonElement>('#insert-activity-scenario');
-/** Opens the activities of the block library, where a scenario is added. */
-const openActivities = async () => {
-  await click(screen.getByText('Activities...'));
-  expect(scenarioButton()).not.toBeNull();
+/** Tells whether the one Scenario button of the block library is enabled. */
+const canInsertScenario = () => {
+  const buttons = document.querySelectorAll<HTMLButtonElement>(
+    '#insert-activity-scenario',
+  );
+  expect(buttons).toHaveLength(1);
+  return !buttons[0].disabled;
 };
-const canAddScenario = () => expect(scenarioButton()?.disabled).toBe(false);
+/** Opens the activities of the block library, where a scenario is added. */
+const openActivities = () => click(screen.getByText('Activities...'));
+
+/** Reads the JSON of the one block of a kind in a slide file. */
+const readBlock = (lesson: string, slide: string, kind: string) => {
+  const blocks = [
+    ...readSlide(lesson, slide).matchAll(
+      new RegExp(`:::${kind}\\n\`\`\`json\\n([\\s\\S]*?)\\n\`\`\`\\n:::`, 'g'),
+    ),
+  ];
+  expect(blocks).toHaveLength(1);
+  const parsed: unknown = JSON.parse(blocks[0][1]);
+  expect(parsed).toEqual(expect.any(Object));
+  return Object(parsed);
+};
+const readScenario = (lesson: string, slide: string) =>
+  readBlock(lesson, slide, 'scenario');
+const fileNames = (lesson: string, slide: string): unknown[] => {
+  const { files } = readBlock(lesson, slide, 'download');
+  expect(files).toEqual(expect.any(Array));
+  return files.map(({ name }: { name: unknown }) => name);
+};
+
+/** The class ids that the one scenario form on screen shows. */
+const shownClassIds = () => {
+  const ids = screen
+    .queryAllByRole<HTMLInputElement>('textbox', { name: /Class Id/ })
+    .map(({ value }) => value);
+  const choices = screen.queryAllByRole('button', {
+    name: 'Select Class Deployment',
+  });
+  expect(ids.length + choices.length).toBe(1);
+  return ids;
+};
+
+const selection = () => {
+  const { currentAuIndex, currentSlideIndex } = store.getState().courseBuilder;
+  return [currentAuIndex, currentSlideIndex];
+};
+
+const downloads = {
+  files: [
+    { name: 'Worksheet', path: 'worksheet.pdf', type: 'application/pdf' },
+    { name: 'Answers', path: 'answers.pdf', type: 'application/pdf' },
+  ],
+};
+const downloadBlock = [
+  ':::download',
+  '```json',
+  JSON.stringify(downloads, null, 2),
+  '```',
+  ':::',
+  '',
+].join('\n');
+
+const secondFileField = () =>
+  container?.querySelector('[name="files[1].name"]') ?? null;
+const downloadForm = () =>
+  waitUntil(() => expect(secondFileField()).not.toBeNull());
+
+/** Removes the second file of the open download block, which then waits in the form. */
+const removeSecondFile = async () => {
+  let row = secondFileField()?.parentElement;
+  const deletes = () =>
+    Array.from(
+      row?.querySelectorAll('[aria-label="Delete Item From Array"]') ?? [],
+    );
+  while (row && deletes().length !== 1) row = row.parentElement;
+  expect(deletes()).toHaveLength(1);
+  await click(deletes()[0]);
+  expect(secondFileField()).toBeNull();
+  expect(lessons.getMarkdownData()).toContain('Answers');
+};
 
 /** The Delete button of the block whose content starts with the text. */
 const deleteButtonOf = (text: string) => {
@@ -442,51 +499,74 @@ const editorText = () => lessons.getMarkdownData();
 const lessonCount = () =>
   store.getState().courseBuilder.courseData.blocks[0].aus.length;
 
+const slideRoutes: [string, () => Promise<void>][] = [
+  ['the toolbar', () => click(screen.getByLabelText('Delete Slide'))],
+  [
+    'the lesson tree',
+    async () => {
+      await click(screen.getAllByLabelText('slide options')[1]);
+      await click(screen.getByText('Delete Slide'));
+    },
+  ],
+];
+const deleteFirstLesson = async () => {
+  await click(screen.getAllByLabelText('lesson options')[0]);
+  await click(screen.getByText('Delete Lesson'));
+  await click(screen.getByRole('button', { name: 'Delete' }));
+};
+
 describe('deleting work while a scenario edit waits for its autosave', () => {
-  describe.each([
-    ['the toolbar', () => click(screen.getByLabelText('Delete Slide'))],
-    [
-      'the lesson tree',
-      async () => {
-        await click(screen.getAllByLabelText('slide options')[1]);
-        await click(screen.getByText('Delete Slide'));
-      },
-    ],
-  ])('when the author deletes the open slide with %s', (_route, remove) => {
-    beforeEach(async () => {
-      await openCourse([
-        {
-          name: 'intro',
-          slides: [
-            { name: 'one', text: 'First' },
-            { name: 'two', text: `Second\n\n${chosenScenario}` },
-          ],
-        },
-      ]);
-      await click(screen.getByLabelText('Next Slide'));
-      await scenarioForm();
-      holdTimers();
-      await editScenario('class-a');
-      await remove();
-      expect(editorText()).toBe('First');
-      await passAutosaveDelays();
-      jest.useRealTimers();
-      await saveCourse();
-      await openActivities();
-    });
+  describe.each(slideRoutes)(
+    'when the author deletes the open slide with %s',
+    (_route, remove) => {
+      let isOnDisk: boolean;
+      let nextText: string;
+      let canAdd: boolean;
 
-    it('removes the slide from disk', () => {
-      expect(volume.existsSync(slidePath('intro', 'two'))).toBe(false);
-    });
+      beforeEach(async () => {
+        await openCourse([
+          {
+            name: 'intro',
+            slides: [
+              { name: 'one', text: 'First' },
+              { name: 'two', text: `Second\n\n${chosenScenario}` },
+            ],
+          },
+        ]);
+        await click(screen.getByLabelText('Next Slide'));
+        await scenarioForm();
+        holdTimers();
+        await editScenario('class-a');
+        await remove();
+        expect(editorText()).toBe('First');
+        await passAutosaveDelays();
+        jest.useRealTimers();
+        await saveCourse();
+        await openActivities();
+        isOnDisk = volume.existsSync(slidePath('intro', 'two'));
+        nextText = readSlide('intro', 'one');
+        canAdd = canInsertScenario();
+      });
 
-    it('leaves the slide that opens next as it was', () => {
-      expect(readSlide('intro', 'one')).toBe('First');
-    });
+      it('removes the slide from disk', () => {
+        expect(isOnDisk).toBe(false);
+      });
 
-    it('lets the lesson take a new scenario', canAddScenario);
-  });
+      it('leaves the slide that opens next as it was', () => {
+        expect(nextText).toBe('First');
+      });
+
+      it('lets the lesson take a new scenario', () => {
+        expect(canAdd).toBe(true);
+      });
+    },
+  );
 
   describe('when the author deletes the open lesson', () => {
+    let isOnDisk: boolean;
+    let nextText: string;
+    let canAdd: boolean;
+
     beforeEach(async () => {
       await openCourse([
         {
@@ -498,33 +578,35 @@ describe('deleting work while a scenario edit waits for its autosave', () => {
       await scenarioForm();
       holdTimers();
       await editScenario('class-a');
-      await click(screen.getAllByLabelText('lesson options')[0]);
-      await click(screen.getByText('Delete Lesson'));
-      await click(screen.getByRole('button', { name: 'Delete' }));
+      await deleteFirstLesson();
       expect([lessonCount(), editorText()]).toEqual([1, 'Lab text']);
       await passAutosaveDelays();
       jest.useRealTimers();
       await saveCourse();
       await openActivities();
+      isOnDisk = volume.existsSync(slidePath('intro', 'one'));
+      nextText = readSlide('lab', 'start');
+      canAdd = canInsertScenario();
     });
 
     it('removes the lesson from disk', () => {
-      expect(volume.existsSync(slidePath('intro', 'one'))).toBe(false);
+      expect(isOnDisk).toBe(false);
     });
 
     it('leaves the lesson that opens next as it was', () => {
-      expect(readSlide('lab', 'start')).toBe('Lab text');
+      expect(nextText).toBe('Lab text');
     });
 
     // The next lesson still counts the deleted lesson's scenario, so the
     // author cannot add one to it.
-    it.failing(
-      'lets the lesson that opens next take a new scenario',
-      canAddScenario,
-    );
+    it.failing('lets the lesson that opens next take a new scenario', () => {
+      expect(canAdd).toBe(true);
+    });
   });
 
   describe('when the author deletes a tabs block that holds a scenario edit', () => {
+    let canAdd: boolean;
+
     beforeEach(async () => {
       await openCourse([
         {
@@ -534,17 +616,124 @@ describe('deleting work while a scenario edit waits for its autosave', () => {
       ]);
       await scenarioForm();
       await openActivities();
-      expect(scenarioButton()?.disabled).toBe(false);
+      expect(canInsertScenario()).toBe(true);
       holdTimers();
       await editScenario('class-a');
       await click(deleteButtonOf('Tab 1'));
       expect(editorText()).toBe('First');
       await passAutosaveDelays();
       jest.useRealTimers();
+      canAdd = canInsertScenario();
     });
 
-    it('ties no scenario to the lesson', canAddScenario);
+    it('ties no scenario to the lesson', () => {
+      expect(canAdd).toBe(true);
+    });
   });
+});
+
+describe('deleting work while a removed download file waits for its autosave', () => {
+  const text = (isSame: boolean, title: string) =>
+    `${isSame ? 'Files' : title}\n\n${downloadBlock}`;
+
+  describe.each(
+    slideRoutes.flatMap(([route, remove]) => [
+      [route, 'the same text', remove, true] as const,
+      [route, 'other text', remove, false] as const,
+    ]),
+  )(
+    'when the author deletes the open slide with %s, next to a slide with %s',
+    (_route, _name, remove, isSame) => {
+      let nextFiles: unknown[];
+
+      beforeEach(async () => {
+        await openCourse([
+          {
+            name: 'intro',
+            slides: [
+              { name: 'one', text: text(isSame, 'First') },
+              { name: 'two', text: text(isSame, 'Second') },
+            ],
+          },
+        ]);
+        await click(screen.getByLabelText('Next Slide'));
+        await downloadForm();
+        expect(selection()).toEqual([0, 1]);
+        holdTimers();
+        await removeSecondFile();
+        await remove();
+        expect(
+          store.getState().courseBuilder.courseData.blocks[0].aus[0].slides,
+        ).toHaveLength(1);
+        expect(selection()).toEqual([0, 0]);
+        await passAutosaveDelays();
+        jest.useRealTimers();
+        await saveCourse();
+        expect(volume.existsSync(slidePath('intro', 'two'))).toBe(false);
+        nextFiles = fileNames('intro', 'one');
+      });
+
+      const keepsBothFiles = () =>
+        expect(nextFiles).toEqual(['Worksheet', 'Answers']);
+      if (isSame) {
+        // The removal made on the deleted slide is saved into the slide that
+        // opens next, because the form that holds it stays open on equal text.
+        it.failing(
+          'keeps both files in the slide that opens next',
+          keepsBothFiles,
+        );
+      } else {
+        it('keeps both files in the slide that opens next', keepsBothFiles);
+      }
+    },
+  );
+
+  describe.each([
+    ['the same text', true],
+    ['other text', false],
+  ])(
+    'when the author deletes the open lesson, before a lesson with %s',
+    (_name, isSame) => {
+      let nextFiles: unknown[];
+
+      beforeEach(async () => {
+        await openCourse([
+          {
+            name: 'intro',
+            slides: [{ name: 'one', text: text(isSame, 'First') }],
+          },
+          {
+            name: 'lab',
+            slides: [{ name: 'start', text: text(isSame, 'Lab') }],
+          },
+        ]);
+        await downloadForm();
+        holdTimers();
+        await removeSecondFile();
+        await deleteFirstLesson();
+        expect(lessonCount()).toBe(1);
+        expect(selection()).toEqual([0, 0]);
+        await passAutosaveDelays();
+        jest.useRealTimers();
+        await saveCourse();
+        expect(volume.existsSync(slidePath('intro', 'one'))).toBe(false);
+        nextFiles = fileNames('lab', 'start');
+      });
+
+      const keepsBothFiles = () =>
+        expect(nextFiles).toEqual(['Worksheet', 'Answers']);
+      if (isSame) {
+        // The removal made in the deleted lesson is saved into the lesson that
+        // opens next, because the form that holds it stays open on equal text.
+        it.failing(
+          'keeps both files in the lesson that opens next',
+          keepsBothFiles,
+        );
+      } else {
+        it('keeps both files in the lesson that opens next', keepsBothFiles);
+      }
+    },
+  );
 });
 
 describe.each([
@@ -553,28 +742,38 @@ describe.each([
 ])(
   'removing the chosen scenario of a lesson by deleting %s',
   (_name, block, blockStart, isInTabs) => {
+    let canAdd: boolean;
+
     beforeEach(async () => {
       await openCourse([
         { name: 'intro', slides: [{ name: 'one', text: `First\n\n${block}` }] },
       ]);
       await scenarioForm();
       await openActivities();
-      expect(scenarioButton()?.disabled).toBe(true);
+      expect(canInsertScenario()).toBe(false);
       await click(deleteButtonOf(blockStart));
       expect(editorText()).toBe('First');
+      canAdd = canInsertScenario();
     });
 
+    const takesNewScenario = () => expect(canAdd).toBe(true);
     if (isInTabs) {
       // The lesson still counts the removed scenario, so the author cannot
       // add a replacement.
-      it.failing('lets the lesson take a new scenario', canAddScenario);
+      it.failing('lets the lesson take a new scenario', takesNewScenario);
     } else {
-      it('lets the lesson take a new scenario', canAddScenario);
+      it('lets the lesson take a new scenario', takesNewScenario);
     }
   },
 );
 
 describe('Discard while a scenario edit waits for its autosave', () => {
+  const saved = {
+    uuid: '',
+    name: 'Lab one',
+    moveOnCriteria: 'completed',
+    rc5id: 'lab',
+  };
   const text = `First\n\n${scenario('Lab one')}`;
 
   beforeEach(async () => {
@@ -582,42 +781,57 @@ describe('Discard while a scenario edit waits for its autosave', () => {
     await scenarioForm();
   });
 
-  describe('when the saved course is read slowly', () => {
+  describe.each([
+    ['the saved course is read slowly', true],
+    ['it finishes before the autosave delay', false],
+  ])('when %s', (_name, isSlow) => {
+    let savedScenario: object;
+    let shownIds: string[];
+
     beforeEach(async () => {
       holdTimers();
       await editScenario('class-a');
-      const read = holdStorage('read', 'course/RC5.yaml');
-      let isDiscarded = false;
-      // The Discard button of the save dialog calls this.
-      const discarded = lessons.discardLessonChanges().then(() => {
-        isDiscarded = true;
-      });
-      await settleUntil(() => read.isReached);
-      await passAutosaveDelays();
-      expect(isDiscarded).toBe(false);
-      read.release();
-      await editor.act(() => discarded);
+      if (isSlow) {
+        const read = holdStorage('read', 'course/RC5.yaml');
+        let isDiscarded = false;
+        // The Discard button of the save dialog calls this.
+        const discarded = lessons.discardLessonChanges().then(() => {
+          isDiscarded = true;
+        });
+        await settleUntil(() => read.isReached);
+        await passAutosaveDelays();
+        expect(isDiscarded).toBe(false);
+        read.release();
+        await editor.act(() => discarded);
+      } else {
+        await editor.act(() => lessons.discardLessonChanges());
+        await passAutosaveDelays();
+      }
       jest.useRealTimers();
       await scenarioForm();
       await saveCourse();
+      savedScenario = readScenario('intro', 'one');
+      shownIds = shownClassIds();
     });
 
-    it('keeps the saved slide text', () => {
-      expect(readSlide('intro', 'one')).toBe(text.replace(/\n$/, ''));
+    it('keeps the saved scenario in the slide', () => {
+      expect(savedScenario).toEqual(saved);
     });
 
     it('shows the saved scenario', () => {
-      expect(classIdField()).toBeNull();
+      expect(shownIds).toEqual([]);
     });
   });
 
   describe('when it is refused because a save runs', () => {
+    let savedClassId: unknown;
+
     beforeEach(async () => {
       const write = holdStorage('write', 'course/RC5.yaml');
-      let saved: Promise<void> = Promise.resolve();
+      let saving: Promise<void> = Promise.resolve();
       editor.act(() => {
         expect(lessons.saveSlide()).toBe(true);
-        saved = lessons.saveCourseFile().then(() => undefined);
+        saving = lessons.saveCourseFile().then(() => undefined);
       });
       await settleUntil(() => write.isReached);
       holdTimers();
@@ -628,14 +842,13 @@ describe('Discard while a scenario edit waits for its autosave', () => {
       await passAutosaveDelays();
       jest.useRealTimers();
       write.release();
-      await editor.act(() => saved);
+      await editor.act(() => saving);
       await saveCourse();
+      savedClassId = readScenario('intro', 'one').defaultClassId;
     });
 
     it('keeps the edit for the next save', () => {
-      expect(readSlide('intro', 'one')).toContain(
-        '"defaultClassId": "class-a"',
-      );
+      expect(savedClassId).toBe('class-a');
     });
   });
 });

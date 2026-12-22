@@ -71,7 +71,8 @@ export function loadEditor<Bundle>(entry: string): Bundle {
 
 /**
  * Supplies what jsdom lacks and the editor calls while it renders. None of
- * them is on the path of a form save, a slide change or a view change.
+ * them is on the path of a form save, a slide change or a view change, and
+ * none of them scrolls, so these specs cannot see a scroll position.
  * @returns A function that puts the page back as it was.
  */
 export function addBrowserGaps() {
@@ -109,12 +110,27 @@ export function addBrowserGaps() {
       return getComputedStyle(document.createElement(element.tagName));
     }
   };
+  // jsdom lays nothing out, so a text range has no boxes. The source editor
+  // measures ranges and logs an error for each one it cannot measure.
+  const noBox = {
+    x: 0,
+    y: 0,
+    width: 0,
+    height: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    toJSON: () => ({}),
+  };
   const gaps: [object, string, unknown][] = [
     [window, 'getComputedStyle', computeStyle],
     [window, 'ResizeObserver', NoResize],
     [window, 'MessageChannel', Channel],
     [document, 'queryCommandSupported', () => false],
     [Element.prototype, 'scrollTo', () => undefined],
+    [Range.prototype, 'getClientRects', () => []],
+    [Range.prototype, 'getBoundingClientRect', () => noBox],
   ];
   const originals = gaps.map(
     ([target, name]) =>

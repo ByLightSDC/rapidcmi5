@@ -72,16 +72,6 @@ export { NotificationsProvider } from '@toolpad/core';
 
 // jsdom lacks these browser features as well, which the editor uses to lay
 // out a slide.
-const emptyRect = {
-  x: 0,
-  y: 0,
-  top: 0,
-  left: 0,
-  bottom: 0,
-  right: 0,
-  width: 0,
-  height: 0,
-};
 const layoutGaps: [object, string, unknown][] = [
   [document, 'execCommand', () => false],
   [
@@ -95,12 +85,6 @@ const layoutGaps: [object, string, unknown][] = [
       removeEventListener: () => undefined,
     }),
   ],
-  [
-    Range.prototype,
-    'getBoundingClientRect',
-    () => ({ ...emptyRect, toJSON: () => emptyRect }),
-  ],
-  [Range.prototype, 'getClientRects', () => []],
 ];
 const fillLayoutGaps = () => {
   for (const [target, name, value] of layoutGaps) {
@@ -178,7 +162,7 @@ const repoPath = '/inBrowser/training';
 const slidePath = (lesson: string, slide: string) =>
   `${repoPath}/course/${lesson}/${slide}.md`;
 const readSlide = (lesson: string, slide: string) =>
-  volume.readFileSync(slidePath(lesson, slide), 'utf8');
+  String(volume.readFileSync(slidePath(lesson, slide), 'utf8'));
 
 /** Opens a project with one course in its own storage, as the author does. */
 const openCourse = async (lessonList: Lesson[]) => {
