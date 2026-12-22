@@ -1,24 +1,25 @@
 import {
   completedSaveProblems,
   ContractRun,
-  describeInjection,
+  describeStep,
   fixtureAuthor,
   fixtureBranch,
   fixtureFiles,
   fixturePaths,
   Injection,
-  MatrixPoint,
-  Outcome,
+  Marks,
+  outcomeNames,
   outcomes,
+  parsePoint,
   pointName,
   ProjectFiles,
+  reachProblems,
   receiptProblems,
   requiredInjections,
   Revisions,
   saveTime,
   SaveReceipt,
   Scenario,
-  ScenarioId,
   scenarios,
   snapshotProject,
   stableReopenProblems,
@@ -30,11 +31,13 @@ import fs from 'fs';
 import git from 'isomorphic-git';
 import os from 'os';
 import path from 'path';
+import zlib from 'zlib';
+import { desktopMatrix } from './fileSystem.contract.marks';
 
 // The desktop editor saves through the main process: the window asks
-// ElectronFsHandler to write, remove and stage each file, and the handler
-// works on the disk with Node's file system and isomorphic-git. This spec
-// runs the handler from this folder in a process of its own on a real
+// ElectronFsHandler to write, move, remove and stage each file, and the
+// handler works on the disk with Node's file system and isomorphic-git. This
+// spec runs the handler from this folder in a process of its own on a real
 // temporary folder, makes the calls the window makes for each scenario of
 // the shared contract, and refuses one Node file call or kills the process
 // with SIGKILL right after one. A fresh process then reopens the project
@@ -47,7 +50,15 @@ const repository = '/localFileSystem/contract-project';
 
 /** A call the window makes to the handler, by method name and arguments. */
 interface HandlerCall {
-  method: 'writeFile' | 'rm' | 'gitAdd' | 'gitRemove' | 'gitCommit';
+  method:
+    | 'writeFile'
+    | 'rename'
+    | 'rm'
+    | 'getStatus'
+    | 'setGitConfig'
+    | 'gitAdd'
+    | 'gitRemove'
+    | 'gitCommit';
   args: (string | Uint8Array)[];
 }
 
@@ -58,12 +69,13 @@ interface Request {
   injection: Injection | null;
   /** Open the project instead of saving: read the manifest and the Git status. */
   open: boolean;
+  /** The file the process writes its report to before it exits or is killed. */
+  reportFile: string;
 }
 
 /** What a handler process reports before it exits or is killed. */
 interface Report {
   steps: StorageStep[];
-  refused: number | null;
   /** The first call that failed, as the window would show it, or null. */
   failure: string | null;
 }
@@ -76,6 +88,7 @@ function handlerProcess({
   ElectronFsHandler,
   fs,
   path,
+  describeStep,
   saveTime,
   repository,
 }: {
@@ -84,86 +97,142 @@ function handlerProcess({
   ) => Record<string, (...args: unknown[]) => Promise<unknown>>;
   fs: typeof import('fs');
   path: typeof import('path');
+  describeStep: (step: StorageStep) => string;
   saveTime: string;
   repository: string;
 }) {
-  const send = (report: Report) =>
-    new Promise<void>((resolve) => process.send?.(report, () => resolve()));
-  process.once('message', async ({ root, calls, injection, open }: Request) => {
-    // Commits record the time, and the contract compares them across runs.
-    Date.now = () => Date.parse(saveTime);
-    const report: Report = { steps: [], refused: null, failure: null };
-    const inside = (target: unknown) =>
-      typeof target === 'string' &&
-      !path.relative(root, path.resolve(target)).startsWith('..');
-    const relative = (target: string) =>
-      path.relative(root, path.resolve(target)).split(path.sep).join('/');
-    // Each Node call that changes the project is one storage step.
-    const step = async <T>(
-      action: StorageStep['action'],
-      target: string,
-      run: () => Promise<T>,
-    ) => {
-      report.steps.push({ action, path: relative(target) });
-      const number = report.steps.length;
-      if (injection?.how === 'refuse' && injection.step === number) {
-        report.refused = number;
-        throw Object.assign(
-          new Error(`EIO: i/o error, ${action} '${target}'`),
-          { code: 'EIO' },
-        );
-      }
-      const result = await run();
-      if (injection?.how === 'kill' && injection.step === number) {
-        await send(report);
-        process.kill(process.pid, 'SIGKILL');
-      }
-      return result;
-    };
-    const promises = fs.promises;
-    const original = { ...promises };
-    // A write is two steps, so that a refusal can fall between cutting the
-    // file short and writing its bytes, as a full disk does.
-    promises.writeFile = (async (file, data, options) => {
-      if (!inside(file)) return original.writeFile(file, data, options);
-      await step('truncate', file as string, async () =>
-        (await original.open(file as string, 'w')).close(),
+  process.once(
+    'message',
+    async ({ root, calls, injection, open, reportFile }: Request) => {
+      // Commits record the time, and the contract compares them across runs.
+      Date.now = () => Date.parse(saveTime);
+      const report: Report = { steps: [], failure: null };
+      const inside = (target: unknown): target is string =>
+        typeof target === 'string' &&
+        !path.relative(root, path.resolve(target)).startsWith('..');
+      const relative = (target: string) =>
+        path.relative(root, path.resolve(target)).split(path.sep).join('/');
+      // Each Node call that changes the project is one storage step, named by
+      // its action and path and counted by how often a step of that name came
+      // before. A call that fails on its own changes nothing and is no step.
+      const step = async <T>(
+        action: StorageStep['action'],
+        target: string,
+        run: () => Promise<T>,
+        from?: string,
+      ) => {
+        const taken: StorageStep = { action, path: relative(target) };
+        if (from) taken.from = relative(from);
+        const name = describeStep(taken);
+        const occurrence =
+          report.steps.filter((earlier) => describeStep(earlier) === name)
+            .length + 1;
+        const hit = (how: Injection['how']) =>
+          injection?.how === how &&
+          injection.step === name &&
+          injection.occurrence === occurrence;
+        if (hit('refuse')) {
+          report.steps.push({ ...taken, refused: true });
+          throw Object.assign(
+            new Error(`EIO: i/o error, ${action} '${target}'`),
+            { code: 'EIO' },
+          );
+        }
+        const result = await run();
+        report.steps.push(taken);
+        // The report is written at once and the process killed in the same
+        // turn, so no other call of the save runs after the step.
+        if (hit('kill')) {
+          fs.writeFileSync(reportFile, JSON.stringify(report));
+          process.kill(process.pid, 'SIGKILL');
+        }
+        return result;
+      };
+      const promises = fs.promises;
+      const original = { ...promises };
+      // Each wrapper replaces the method on the module that the handler and
+      // isomorphic-git call through, so the replacement is set as a property.
+      const replace = (name: keyof typeof promises, value: unknown) =>
+        Object.defineProperty(promises, name, { value, configurable: true });
+      // A write is two steps, so that a refusal or a kill can fall between
+      // cutting the file short and writing its bytes, as a full disk or a crash
+      // does. A write into a missing folder fails on its own.
+      replace(
+        'writeFile',
+        async (
+          file: Parameters<typeof promises.writeFile>[0],
+          data: Parameters<typeof promises.writeFile>[1],
+          options?: Parameters<typeof promises.writeFile>[2],
+        ) => {
+          if (!inside(file) || !fs.existsSync(path.dirname(file)))
+            return original.writeFile(file, data, options);
+          await step('truncate', file, async () =>
+            (await original.open(file, 'w')).close(),
+          );
+          return step('write', file, () =>
+            original.writeFile(file, data, options),
+          );
+        },
       );
-      return step('write', file as string, () =>
-        original.writeFile(file, data, options),
+      // Creating a folder lists it in its parent, so the first folder that is
+      // missing names the step.
+      replace(
+        'mkdir',
+        async (folder: string, options?: import('fs').MakeDirectoryOptions) => {
+          let missing = folder;
+          while (!fs.existsSync(path.dirname(missing)))
+            missing = path.dirname(missing);
+          if (
+            !inside(folder) ||
+            fs.existsSync(folder) ||
+            (missing !== folder && !options?.recursive)
+          )
+            return original.mkdir(folder, options);
+          return step('listing', missing, () =>
+            original.mkdir(folder, options),
+          );
+        },
       );
-    }) as typeof promises.writeFile;
-    promises.mkdir = (async (folder, options) => {
-      let missing = String(folder);
-      while (!fs.existsSync(path.dirname(missing)))
-        missing = path.dirname(missing);
-      if (!inside(folder) || fs.existsSync(missing))
-        return original.mkdir(folder, options);
-      return step('listing', missing, () => original.mkdir(folder, options));
-    }) as typeof promises.mkdir;
-    for (const name of ['rm', 'unlink', 'rmdir'] as const) {
-      const remove = original[name] as (...args: unknown[]) => Promise<void>;
-      promises[name] = (async (target: string, ...rest: unknown[]) =>
+      replace('rename', async (from: string, to: string) =>
+        inside(to) && fs.existsSync(from)
+          ? step('rename', to, () => original.rename(from, to), from)
+          : original.rename(from, to),
+      );
+      replace('rm', async (target: string, options?: import('fs').RmOptions) =>
         inside(target) && fs.existsSync(target)
-          ? step('delete', target, () => remove(target, ...rest))
-          : remove(target, ...rest)) as never;
-    }
-    const handler = new ElectronFsHandler(false);
-    try {
-      if (open) {
-        await handler.readFile(`${repository}/contract/RC5.yaml`);
-        await handler.getStatus(repository);
-      } else {
-        for (const { method, args } of calls) await handler[method](...args);
+          ? step('delete', target, () => original.rm(target, options))
+          : original.rm(target, options),
+      );
+      replace('unlink', async (target: string) =>
+        inside(target) && fs.existsSync(target)
+          ? step('delete', target, () => original.unlink(target))
+          : original.unlink(target),
+      );
+      replace(
+        'rmdir',
+        async (target: string, options?: import('fs').RmDirOptions) =>
+          inside(target) && fs.existsSync(target)
+            ? step('delete', target, () => original.rmdir(target, options))
+            : original.rmdir(target, options),
+      );
+      const handler = new ElectronFsHandler(false);
+      try {
+        if (open) {
+          await handler.readFile(`${repository}/contract/RC5.yaml`);
+          await handler.getStatus(repository);
+        } else {
+          for (const { method, args } of calls) await handler[method](...args);
+        }
+      } catch (error) {
+        report.failure = error instanceof Error ? error.message : String(error);
       }
-    } catch (error) {
-      report.failure = error instanceof Error ? error.message : String(error);
-    }
-    await send(report);
-    process.exit(0);
-  });
+      fs.writeFileSync(reportFile, JSON.stringify(report));
+      process.exit(0);
+    },
+  );
 }
 
+let handlerFolder: string | undefined;
 let handlerScript: Promise<string> | undefined;
 
 /**
@@ -182,6 +251,7 @@ function buildHandlerProcess() {
           ElectronFsHandler,
           fs,
           path,
+          describeStep: ${describeStep.toString()},
           saveTime: ${JSON.stringify(saveTime)},
           repository: ${JSON.stringify(repository)},
         });
@@ -222,35 +292,41 @@ function buildHandlerProcess() {
       },
     ],
   }).then(({ outputFiles }) => {
-    const file = path.join(
-      fs.mkdtempSync(path.join(os.tmpdir(), 'rc5-contract-handler-')),
-      'handler.js',
+    handlerFolder = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'rc5-contract-handler-'),
     );
+    const file = path.join(handlerFolder, 'handler.js');
     fs.writeFileSync(file, outputFiles[0].text);
     return file;
   });
   return handlerScript;
 }
 
+afterAll(() => {
+  if (handlerFolder) fs.rmSync(handlerFolder, { recursive: true, force: true });
+});
+
 /** Runs one handler process and returns its report and how it ended. */
-async function runHandler(userData: string, request: Request) {
+async function runHandler(
+  userData: string,
+  request: Omit<Request, 'reportFile'>,
+) {
   const child: ChildProcess = fork(await buildHandlerProcess(), [], {
     env: { ...process.env, RC5_USER_DATA: userData },
     serialization: 'advanced',
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
   });
-  const received: { report?: Report } = {};
-  child.on('message', (message: Report) => {
-    received.report = message;
-  });
+  const reportFile = path.join(userData, 'report.json');
+  fs.rmSync(reportFile, { force: true });
   const signal = await new Promise<NodeJS.Signals | null>((resolve, reject) => {
     child.once('error', reject);
-    // The process has closed its channel by then, so its report has arrived.
     child.once('close', (_code, signal) => resolve(signal));
-    child.send(request);
+    child.send({ ...request, reportFile });
   });
-  if (!received.report) throw new Error('The handler process sent no report.');
-  return { report: received.report, signal };
+  if (!fs.existsSync(reportFile))
+    throw new Error('The handler process wrote no report.');
+  const report: Report = JSON.parse(fs.readFileSync(reportFile, 'utf8'));
+  return { report, signal };
 }
 
 /** The fixture course committed once by Git in the project folder. */
@@ -279,6 +355,8 @@ async function seedFixture(root: string) {
   });
 }
 
+const inflate = (bytes: Uint8Array) => new Uint8Array(zlib.inflateSync(bytes));
+
 /** Reads every folder and file under the project root. */
 function readProject(root: string) {
   const files: ProjectFiles = {};
@@ -292,7 +370,7 @@ function readProject(root: string) {
       ? null
       : new Uint8Array(fs.readFileSync(full));
   }
-  return snapshotProject(files, gitDirectory);
+  return snapshotProject(files, gitDirectory, inflate);
 }
 
 const at = (file: string) => `${repository}/${file}`;
@@ -302,8 +380,9 @@ const changed = (file: string, bytes: Uint8Array) =>
 
 /**
  * The calls the window makes for a scenario: it writes the slides and other
- * files, removes the deleted ones and writes the manifest last, then stages
- * each file whose bytes changed and commits when the author asked to.
+ * files, moves a renamed slide after writing it at its old path, removes the
+ * deleted ones and writes the manifest last, then stages each file whose
+ * bytes changed and commits when the author asked to.
  */
 function windowCalls(scenario: Scenario): HandlerCall[] {
   if (scenario.id === 'case-rename') {
@@ -322,21 +401,32 @@ function windowCalls(scenario: Scenario): HandlerCall[] {
   const written = Object.entries(scenario.written);
   const isManifest = ([file]: [string, Uint8Array]) =>
     file === fixturePaths.manifest;
-  const write = ([file, bytes]: [string, Uint8Array]): HandlerCall => ({
-    method: 'writeFile',
-    args: [at(file), bytes],
-  });
-  const calls: HandlerCall[] = [
-    ...written.filter((entry) => !isManifest(entry)).map(write),
-    ...scenario.removed.map(
-      (file): HandlerCall => ({
-        method: 'rm',
-        args: [at(file)],
-      }),
-    ),
-    ...written.filter(isManifest).map(write),
-  ];
+  const write = ([file, bytes]: [string, Uint8Array]): HandlerCall =>
+    // The editor writes a renamed slide at the path it had, then moves it.
+    scenario.id === 'slide-rename' && file === fixturePaths.revisedSlide
+      ? { method: 'writeFile', args: [at(fixturePaths.firstSlide), bytes] }
+      : { method: 'writeFile', args: [at(file), bytes] };
+  const calls: HandlerCall[] = written
+    .filter((entry) => !isManifest(entry))
+    .map(write);
+  if (scenario.id === 'slide-rename') {
+    calls.push({
+      method: 'rename',
+      args: [at(fixturePaths.firstSlide), at(fixturePaths.revisedSlide)],
+    });
+  } else {
+    calls.push(
+      ...scenario.removed.map(
+        (file): HandlerCall => ({ method: 'rm', args: [at(file)] }),
+      ),
+    );
+  }
+  calls.push(...written.filter(isManifest).map(write));
   if (scenario.stages) {
+    // The editor reads the status of the project to choose what it stages.
+    // Reading it stores the new file times of files that were rewritten
+    // unchanged, which writes the index before anything is staged.
+    calls.push({ method: 'getStatus', args: [repository] });
     for (const [file, bytes] of written) {
       if (changed(file, bytes))
         calls.push({ method: 'gitAdd', args: [repository, file] });
@@ -345,6 +435,17 @@ function windowCalls(scenario: Scenario): HandlerCall[] {
       calls.push({ method: 'gitRemove', args: [repository, file] });
   }
   if (scenario.commits) {
+    // The editor stores the author in the project's Git settings first.
+    calls.push(
+      {
+        method: 'setGitConfig',
+        args: [repository, 'user.name', fixtureAuthor.name],
+      },
+      {
+        method: 'setGitConfig',
+        args: [repository, 'user.email', fixtureAuthor.email],
+      },
+    );
     calls.push({
       method: 'gitCommit',
       args: [
@@ -411,45 +512,55 @@ async function runScenario(
   }
 }
 
-/**
- * Checks, outside any mark, that an injection hit the step of the control
- * run it names: the same steps came first, a refusal refused that step, and
- * a kill ended the process with SIGKILL right after it.
- */
-function expectInjectionReached(
-  control: DesktopRun,
-  run: DesktopRun,
-  injection: Injection,
-) {
-  expect(run.steps.slice(0, injection.step)).toEqual(
-    control.steps.slice(0, injection.step),
-  );
-  if (injection.how === 'refuse') {
-    expect(run.report.refused).toBe(injection.step);
-    expect(run.signal).toBeNull();
-  } else {
-    expect(run.report.refused).toBeNull();
-    expect(run.signal).toBe('SIGKILL');
-    expect(run.steps).toHaveLength(injection.step);
-  }
+/** Runs each task with at most `limit` running at once, keeping each one's error to itself. */
+async function settleEach<T>(tasks: (() => Promise<T>)[], limit: number) {
+  const results: PromiseSettledResult<T>[] = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < tasks.length) {
+      const i = next++;
+      try {
+        results[i] = { status: 'fulfilled', value: await tasks[i]() };
+      } catch (reason) {
+        results[i] = { status: 'rejected', reason };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: limit }, worker));
+  return results;
 }
 
-function describeMatrix(scenario: Scenario, points: MatrixPoint[]) {
+function describeMatrix(scenario: Scenario, points: Record<string, Marks>) {
   describe(`desktop, ${scenario.title}`, () => {
     let control: DesktopRun;
     let revisions: Revisions;
-    const runs = new Map<MatrixPoint, DesktopRun>();
+    const runs = new Map<string, DesktopRun | Error>();
 
     beforeAll(async () => {
       control = await runScenario(scenario, null);
       revisions = { before: control.before, after: control.reopened[0] };
-      const done = await Promise.all(
-        points.map((point) => runScenario(scenario, point)),
+      const names = Object.keys(points);
+      const settled = await settleEach(
+        names.map((name) => () => runScenario(scenario, parsePoint(name))),
+        16,
       );
-      points.forEach((point, i) => runs.set(point, done[i]));
-      // A marked case only finds its run here, so a missing run fails the setup.
-      expect(runs.size).toBe(points.length);
-    }, 120_000);
+      settled.forEach((result, i) =>
+        runs.set(
+          names[i],
+          result.status === 'fulfilled'
+            ? result.value
+            : new Error(`The run of this injection failed: ${result.reason}`),
+        ),
+      );
+    }, 240_000);
+
+    /** The run of one point, or a harness failure that fails its case outside any mark. */
+    const runOf = (name: string) => {
+      const run = runs.get(name);
+      if (!run) throw new Error('The run of this injection is missing.');
+      if (run instanceof Error) throw run;
+      return run;
+    };
 
     it('a completed save reopens the saved revision twice and says saved', () => {
       expect(control.receipt?.state).toBe('saved');
@@ -465,454 +576,48 @@ function describeMatrix(scenario: Scenario, points: MatrixPoint[]) {
     });
 
     it('the matrix interrupts the save at every point the contract requires', () => {
-      const named = (injections: Injection[]) =>
-        injections.map((injection) =>
-          describeInjection(injection, control.steps, gitDirectory),
-        );
-      expect(named(points)).toEqual(
-        named(requiredInjections(control.steps, gitDirectory)),
+      expect(Object.keys(points).sort()).toEqual(
+        requiredInjections(control.steps).map(pointName).sort(),
       );
     });
 
-    const shared = () => ({ control, runs, revisions });
-    for (const point of points) {
-      const name = pointName(point);
+    for (const [name, marks] of Object.entries(points)) {
+      const injection = parsePoint(name);
       it(`${name}: the injection hits that step`, () => {
-        const { control, runs } = shared();
-        const run = runs.get(point);
-        if (!run) throw new Error('The run of this injection is missing.');
-        expect(describeInjection(point, control.steps, gitDirectory)).toBe(
-          name,
-        );
-        expectInjectionReached(control, run, point);
+        const run = runOf(name);
+        expect(
+          reachProblems(control.steps, run.steps, injection, gitDirectory),
+        ).toEqual([]);
+        expect(run.signal).toBe(injection.how === 'kill' ? 'SIGKILL' : null);
       });
-      for (const [outcome, { title, problems }] of Object.entries(outcomes)) {
-        if (outcome === 'receipt' && point.how === 'kill') continue;
-        const mark = point.marks?.[outcome as Outcome];
-        const check = () => {
-          const { runs, revisions } = shared();
-          const run = runs.get(point);
-          if (!run) throw new Error('The run of this injection is missing.');
-          expect(problems(scenario, run, revisions, gitDirectory)).toEqual([]);
-        };
-        // Jest's failing test is the expected failure: it fails the run when
-        // the loss it names is no longer there.
-        if (mark) it.failing(`${name}: ${title} (${mark})`, check);
-        else it(`${name}: ${title}`, check);
+      for (const outcome of outcomeNames) {
+        if (outcome === 'receipt' && injection.how === 'kill') continue;
+        const { title, problems } = outcomes[outcome];
+        const marked = marks[outcome] ?? {};
+        const found = () =>
+          problems(scenario, runOf(name), revisions, gitDirectory);
+        it(`${name}: ${title}`, () => {
+          expect(found().filter(({ subject }) => !marked[subject])).toEqual([]);
+        });
+        for (const [subject, loss] of Object.entries(marked)) {
+          // Jest's failing test is the expected failure: it fails the run
+          // when the loss it names is no longer there. A run that failed in
+          // the harness returns here without throwing, so that the case
+          // fails instead of passing as the expected loss.
+          it.failing(`${name}: ${title}, ${subject} (${loss})`, () => {
+            const run = runs.get(name);
+            if (!run || run instanceof Error) return;
+            expect(
+              problems(scenario, run, revisions, gitDirectory).filter(
+                (problem) => problem.subject === subject,
+              ),
+            ).toEqual([]);
+          });
+        }
       }
     }
   });
 }
-
-// The losses today's handler shows, each named once and used by every point
-// that shows it.
-const emptied = (what: string) =>
-  `A refused write leaves ${what} empty after reopening, because the handler writes over the file in place.`;
-const emptySlide = emptied('the slide');
-const emptyManifest = emptied('the course manifest');
-const emptyRenamedSlide = emptied('the renamed slide');
-const emptyNewSlide = emptied('the new slide');
-const emptyPhoto = emptied('the pasted image');
-const emptyRenamedImage = emptied('the renamed image');
-const unstaged =
-  'The saved files reopen with the Git index from before the save, because the save stopped before staging them.';
-const renamedBesideOld =
-  'The renamed slide reopens beside its old file and a manifest that does not list it.';
-const renamedUnlisted =
-  'The renamed slide reopens while the manifest still lists the old file, which is gone.';
-const lessonUnlisted =
-  "The new lesson's slide reopens while the manifest does not list the lesson.";
-const deletedStillListed =
-  'The deleted slide is gone while the manifest still lists it.';
-const temporaryOnly =
-  'The image reopens only under its temporary name, because the rename stopped after removing the old name.';
-
-const desktopMatrix: Record<ScenarioId, MatrixPoint[]> = {
-  'slide-edit': [
-    { how: 'refuse', step: 1, hits: 'truncate contract/intro/opening.md' },
-    {
-      how: 'refuse',
-      step: 2,
-      hits: 'write contract/intro/opening.md',
-      marks: { 'touched files': emptySlide },
-    },
-    {
-      how: 'refuse',
-      step: 3,
-      hits: 'truncate contract/RC5.yaml',
-      marks: { 'one revision': unstaged },
-    },
-    {
-      how: 'refuse',
-      step: 4,
-      hits: 'write contract/RC5.yaml',
-      marks: { 'touched files': emptyManifest, 'one revision': unstaged },
-    },
-    {
-      how: 'refuse',
-      step: 5,
-      hits: 'truncate .git/objects/<object>',
-    },
-    { how: 'refuse', step: 9, hits: 'truncate .git/index' },
-    { how: 'refuse', step: 10, hits: 'write .git/index' },
-    {
-      how: 'kill',
-      step: 2,
-      hits: 'write contract/intro/opening.md',
-      marks: { 'one revision': unstaged },
-    },
-    {
-      how: 'kill',
-      step: 4,
-      hits: 'write contract/RC5.yaml',
-      marks: { 'one revision': unstaged },
-    },
-    {
-      how: 'kill',
-      step: 8,
-      hits: 'write .git/objects/<object>',
-      marks: { 'one revision': unstaged },
-    },
-    { how: 'kill', step: 10, hits: 'write .git/index' },
-  ],
-  'slide-rename': [
-    { how: 'refuse', step: 1, hits: 'truncate contract/intro/revised.md' },
-    {
-      how: 'refuse',
-      step: 2,
-      hits: 'write contract/intro/revised.md',
-      marks: { 'touched files': emptyRenamedSlide },
-    },
-    {
-      how: 'refuse',
-      step: 3,
-      hits: 'delete contract/intro/opening.md',
-      marks: { 'one revision': renamedBesideOld },
-    },
-    {
-      how: 'refuse',
-      step: 4,
-      hits: 'truncate contract/RC5.yaml',
-      marks: { 'one revision': renamedUnlisted },
-    },
-    {
-      how: 'refuse',
-      step: 5,
-      hits: 'write contract/RC5.yaml',
-      marks: { 'touched files': emptyManifest, 'one revision': unstaged },
-    },
-    {
-      how: 'refuse',
-      step: 6,
-      hits: 'truncate .git/objects/<object>',
-    },
-    { how: 'refuse', step: 10, hits: 'truncate .git/index' },
-    { how: 'refuse', step: 11, hits: 'write .git/index' },
-    {
-      how: 'refuse',
-      step: 12,
-      hits: 'truncate .git/objects/<object>',
-    },
-    { how: 'refuse', step: 16, hits: 'truncate .git/index' },
-    {
-      how: 'kill',
-      step: 2,
-      hits: 'write contract/intro/revised.md',
-      marks: { 'one revision': renamedBesideOld },
-    },
-    {
-      how: 'kill',
-      step: 3,
-      hits: 'delete contract/intro/opening.md',
-      marks: { 'one revision': renamedUnlisted },
-    },
-    {
-      how: 'kill',
-      step: 5,
-      hits: 'write contract/RC5.yaml',
-      marks: { 'one revision': unstaged },
-    },
-    {
-      how: 'kill',
-      step: 9,
-      hits: 'write .git/objects/<object>',
-      marks: { 'one revision': unstaged },
-    },
-    { how: 'kill', step: 11, hits: 'write .git/index' },
-    {
-      how: 'kill',
-      step: 15,
-      hits: 'write .git/objects/<object>',
-    },
-    { how: 'kill', step: 19, hits: 'write .git/index' },
-  ],
-  'new-lesson': [
-    { how: 'refuse', step: 1, hits: 'truncate contract/intro/opening.md' },
-    {
-      how: 'refuse',
-      step: 2,
-      hits: 'write contract/intro/opening.md',
-      marks: { 'touched files': emptySlide },
-    },
-    { how: 'refuse', step: 3, hits: 'listing contract/second' },
-    { how: 'refuse', step: 4, hits: 'truncate contract/second/slide-1.md' },
-    {
-      how: 'refuse',
-      step: 5,
-      hits: 'write contract/second/slide-1.md',
-      marks: { 'touched files': emptyNewSlide },
-    },
-    {
-      how: 'refuse',
-      step: 6,
-      hits: 'truncate contract/RC5.yaml',
-      marks: { 'one revision': lessonUnlisted },
-    },
-    {
-      how: 'refuse',
-      step: 7,
-      hits: 'write contract/RC5.yaml',
-      marks: { 'touched files': emptyManifest, 'one revision': unstaged },
-    },
-    {
-      how: 'refuse',
-      step: 8,
-      hits: 'truncate .git/objects/<object>',
-    },
-    { how: 'refuse', step: 12, hits: 'truncate .git/index' },
-    { how: 'refuse', step: 13, hits: 'write .git/index' },
-    {
-      how: 'refuse',
-      step: 14,
-      hits: 'truncate .git/objects/<object>',
-    },
-    { how: 'refuse', step: 18, hits: 'truncate .git/index' },
-    { how: 'kill', step: 2, hits: 'write contract/intro/opening.md' },
-    { how: 'kill', step: 3, hits: 'listing contract/second' },
-    {
-      how: 'kill',
-      step: 5,
-      hits: 'write contract/second/slide-1.md',
-      marks: { 'one revision': lessonUnlisted },
-    },
-    {
-      how: 'kill',
-      step: 7,
-      hits: 'write contract/RC5.yaml',
-      marks: { 'one revision': unstaged },
-    },
-    {
-      how: 'kill',
-      step: 11,
-      hits: 'write .git/objects/<object>',
-      marks: { 'one revision': unstaged },
-    },
-    { how: 'kill', step: 13, hits: 'write .git/index' },
-    {
-      how: 'kill',
-      step: 17,
-      hits: 'write .git/objects/<object>',
-    },
-    { how: 'kill', step: 19, hits: 'write .git/index' },
-  ],
-  'image-paste': [
-    {
-      how: 'refuse',
-      step: 1,
-      hits: 'truncate contract/intro/Assets/Images/photo.png',
-    },
-    {
-      how: 'refuse',
-      step: 2,
-      hits: 'write contract/intro/Assets/Images/photo.png',
-      marks: { 'touched files': emptyPhoto },
-    },
-    {
-      how: 'refuse',
-      step: 3,
-      hits: 'truncate .git/objects/<object>',
-    },
-    { how: 'refuse', step: 7, hits: 'truncate .git/index' },
-    { how: 'refuse', step: 8, hits: 'write .git/index' },
-    {
-      how: 'kill',
-      step: 2,
-      hits: 'write contract/intro/Assets/Images/photo.png',
-      marks: { 'one revision': unstaged },
-    },
-    {
-      how: 'kill',
-      step: 6,
-      hits: 'write .git/objects/<object>',
-      marks: { 'one revision': unstaged },
-    },
-    { how: 'kill', step: 8, hits: 'write .git/index' },
-  ],
-  'case-rename': [
-    {
-      how: 'refuse',
-      step: 1,
-      hits: 'truncate contract/intro/Assets/Images/.diagram.png.renaming',
-    },
-    {
-      how: 'refuse',
-      step: 2,
-      hits: 'write contract/intro/Assets/Images/.diagram.png.renaming',
-    },
-    {
-      how: 'refuse',
-      step: 3,
-      hits: 'delete contract/intro/Assets/Images/diagram.png',
-    },
-    {
-      how: 'refuse',
-      step: 4,
-      hits: 'truncate contract/intro/Assets/Images/Diagram.png',
-      marks: { 'one revision': temporaryOnly },
-    },
-    {
-      how: 'refuse',
-      step: 5,
-      hits: 'write contract/intro/Assets/Images/Diagram.png',
-      marks: { 'touched files': emptyRenamedImage },
-    },
-    {
-      how: 'refuse',
-      step: 6,
-      hits: 'delete contract/intro/Assets/Images/.diagram.png.renaming',
-    },
-    {
-      how: 'kill',
-      step: 2,
-      hits: 'write contract/intro/Assets/Images/.diagram.png.renaming',
-    },
-    {
-      how: 'kill',
-      step: 3,
-      hits: 'delete contract/intro/Assets/Images/diagram.png',
-      marks: { 'one revision': temporaryOnly },
-    },
-    {
-      how: 'kill',
-      step: 5,
-      hits: 'write contract/intro/Assets/Images/Diagram.png',
-    },
-    {
-      how: 'kill',
-      step: 6,
-      hits: 'delete contract/intro/Assets/Images/.diagram.png.renaming',
-    },
-  ],
-  'slide-delete': [
-    { how: 'refuse', step: 1, hits: 'truncate contract/intro/opening.md' },
-    {
-      how: 'refuse',
-      step: 2,
-      hits: 'write contract/intro/opening.md',
-      marks: { 'touched files': emptySlide },
-    },
-    { how: 'refuse', step: 3, hits: 'delete contract/intro/closing.md' },
-    {
-      how: 'refuse',
-      step: 4,
-      hits: 'truncate contract/RC5.yaml',
-      marks: { 'one revision': deletedStillListed },
-    },
-    {
-      how: 'refuse',
-      step: 5,
-      hits: 'write contract/RC5.yaml',
-      marks: { 'touched files': emptyManifest, 'one revision': unstaged },
-    },
-    {
-      how: 'refuse',
-      step: 6,
-      hits: 'truncate .git/objects/<object>',
-    },
-    { how: 'refuse', step: 10, hits: 'truncate .git/index' },
-    { how: 'refuse', step: 11, hits: 'write .git/index' },
-    { how: 'kill', step: 2, hits: 'write contract/intro/opening.md' },
-    {
-      how: 'kill',
-      step: 3,
-      hits: 'delete contract/intro/closing.md',
-      marks: { 'one revision': deletedStillListed },
-    },
-    {
-      how: 'kill',
-      step: 5,
-      hits: 'write contract/RC5.yaml',
-      marks: { 'one revision': unstaged },
-    },
-    {
-      how: 'kill',
-      step: 9,
-      hits: 'write .git/objects/<object>',
-      marks: { 'one revision': unstaged },
-    },
-    { how: 'kill', step: 13, hits: 'write .git/index' },
-  ],
-  commit: [
-    { how: 'refuse', step: 1, hits: 'truncate contract/intro/opening.md' },
-    {
-      how: 'refuse',
-      step: 2,
-      hits: 'write contract/intro/opening.md',
-      marks: { 'touched files': emptySlide },
-    },
-    {
-      how: 'refuse',
-      step: 3,
-      hits: 'truncate contract/RC5.yaml',
-      marks: { 'one revision': unstaged },
-    },
-    {
-      how: 'refuse',
-      step: 4,
-      hits: 'write contract/RC5.yaml',
-      marks: { 'touched files': emptyManifest, 'one revision': unstaged },
-    },
-    {
-      how: 'refuse',
-      step: 5,
-      hits: 'truncate .git/objects/<object>',
-    },
-    { how: 'refuse', step: 9, hits: 'truncate .git/index' },
-    { how: 'refuse', step: 10, hits: 'write .git/index' },
-    {
-      how: 'refuse',
-      step: 11,
-      hits: 'truncate .git/objects/<object>',
-    },
-    { how: 'refuse', step: 27, hits: 'truncate .git/refs/heads/main' },
-    { how: 'refuse', step: 28, hits: 'write .git/refs/heads/main' },
-    {
-      how: 'kill',
-      step: 2,
-      hits: 'write contract/intro/opening.md',
-      marks: { 'one revision': unstaged },
-    },
-    {
-      how: 'kill',
-      step: 4,
-      hits: 'write contract/RC5.yaml',
-      marks: { 'one revision': unstaged },
-    },
-    {
-      how: 'kill',
-      step: 8,
-      hits: 'write .git/objects/<object>',
-      marks: { 'one revision': unstaged },
-    },
-    { how: 'kill', step: 10, hits: 'write .git/index' },
-    {
-      how: 'kill',
-      step: 26,
-      hits: 'write .git/objects/<object>',
-    },
-    { how: 'kill', step: 28, hits: 'write .git/refs/heads/main' },
-  ],
-};
 
 for (const scenario of Object.values(scenarios)) {
   describeMatrix(scenario, desktopMatrix[scenario.id]);
