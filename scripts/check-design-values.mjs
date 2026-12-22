@@ -36,24 +36,27 @@ const SCANNED_FILE = /\.(tsx?|css)$/;
 const GENERATOR_MARKER = '.openapi-generator';
 
 const COLOUR =
-  /(?<![&\w])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![\w-])|\b(?:rgba?|hsla?)\([^()]*\)/gi;
+  /(?<![&\w])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![\w-])|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\([^()]*\)/gi;
 const NUMBER = /(?<![\w.#-])-?(?:\d+(?:\.\d+)?|\.\d+)([a-z]+|%)?(?![\w.%])/gi;
-const LENGTH_UNITS = new Set([
-  'px',
-  'rem',
-  'em',
-  'pt',
-  'pc',
-  'vh',
-  'vw',
-  'vmin',
-  'vmax',
-  'ch',
-  'ex',
-  'cm',
-  'mm',
-  'in',
+const COLOUR_WORD = /(?<![\w.#§-])[a-z]+(?![\w.(§-])/gi;
+// Every CSS unit that is not a length. Any other unit counts as a length, so
+// new length units such as dvh are covered without a list to keep current.
+const OTHER_UNITS = new Set([
+  's',
+  'ms',
+  'deg',
+  'rad',
+  'grad',
+  'turn',
+  'hz',
+  'khz',
+  'dpi',
+  'dpcm',
+  'dppx',
+  'x',
+  'fr',
 ]);
+const WEIGHT_KEYWORDS = /\b(?:bold|bolder|lighter)\b/;
 const ALLOWED_KEYWORDS = new Set([
   'inherit',
   'initial',
@@ -62,6 +65,20 @@ const ALLOWED_KEYWORDS = new Set([
   'currentcolor',
   'transparent',
 ]);
+// The font shorthand may name a system font instead of setting its parts.
+const SYSTEM_FONTS = new Set([
+  'caption',
+  'icon',
+  'menu',
+  'message-box',
+  'small-caption',
+  'status-bar',
+]);
+const STYLE_BLOCK = /<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi;
+const BREAKPOINT = /^(?:xs|sm|md|lg|xl)$/;
+// Stands for each character of a template substitution, so that positions
+// stay valid and a substitution never reads as a value.
+const PLACEHOLDER = '§';
 const NAMED_COLOURS = new Set(
   (
     'aliceblue antiquewhite aqua aquamarine azure beige bisque black ' +
@@ -89,10 +106,12 @@ const NAMED_COLOURS = new Set(
   ).split(' '),
 );
 
-// Kinds of design property. A type scale property also rejects a bare number,
-// while a spacing or radius property accepts one, because MUI multiplies it by
-// the theme unit.
+// Kinds of design property. A type scale property or a font weight also
+// rejects a bare number, while a spacing or radius property accepts one,
+// because MUI multiplies it by the theme unit.
 const FONT_FAMILY = 'font family';
+const FONT_SHORTHAND = 'font shorthand';
+const FONT_WEIGHT = 'font weight';
 const TYPE_SCALE = 'type scale';
 const SPACING = 'spacing';
 
@@ -103,9 +122,9 @@ function camelCase(name) {
 function designKind(property) {
   const name = camelCase(property);
   if (name === 'fontFamily') return FONT_FAMILY;
-  if (['fontSize', 'fontWeight', 'lineHeight'].includes(name)) {
-    return TYPE_SCALE;
-  }
+  if (name === 'font') return FONT_SHORTHAND;
+  if (name === 'fontWeight') return FONT_WEIGHT;
+  if (['fontSize', 'lineHeight'].includes(name)) return TYPE_SCALE;
   if (
     /^(padding|margin)/.test(name) ||
     /^[pm][trblxy]?$/.test(name) ||
@@ -117,19 +136,23 @@ function designKind(property) {
   return null;
 }
 
+// A colour property, or a shorthand that may hold a colour.
 function isColourProperty(property) {
   const name = camelCase(property).toLowerCase();
   return (
-    name.endsWith('color') || ['background', 'fill', 'stroke'].includes(name)
+    name.endsWith('color') ||
+    /^(background|bgcolor|border|outline|boxshadow|textshadow|fill|stroke|columnrule|textdecoration)/.test(
+      name,
+    )
   );
 }
 
-// Blanks every var() call, its fallback included, so that values reached
-// through a custom property never count. The length stays the same, which
-// keeps match positions valid.
-function maskVariables(text) {
+// Blanks every call to one of the named functions, its arguments included.
+// The length stays the same, which keeps match positions valid.
+function maskCalls(text, names) {
+  const call = new RegExp(`\\b(?:${names.join('|')})\\(`, 'i');
   let masked = text;
-  let start = masked.search(/\bvar\(/i);
+  let start = masked.search(call);
   while (start !== -1) {
     let depth = 0;
     let end = start;
@@ -144,35 +167,60 @@ function maskVariables(text) {
       masked.slice(0, start) +
       ' '.repeat(Math.min(end, masked.length - 1) - start + 1) +
       masked.slice(end + 1);
-    start = masked.search(/\bvar\(/i);
+    start = masked.search(call);
   }
   return masked;
 }
 
+function blank(text) {
+  return text.replace(/[^\n]/g, ' ');
+}
+
 function compact(value) {
-  return value.replace(/\s+/g, ' ').trim();
+  return value
+    .replace(new RegExp(`${PLACEHOLDER}+`, 'g'), '${}')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 // Returns true when a value of a design property holds a hard-coded literal.
+// Values reached through var() and template substitutions never count.
 function hasDesignLiteral(kind, value) {
-  const masked = maskVariables(value);
-  if (kind === FONT_FAMILY) {
-    const rest = masked.replace(/[\s,]/g, '').toLowerCase();
-    return rest !== '' && !ALLOWED_KEYWORDS.has(rest);
+  const masked = maskCalls(value, ['var']).replaceAll(PLACEHOLDER, ' ');
+  const words = masked
+    .replace(/[\s,/]+/g, ' ')
+    .trim()
+    .toLowerCase();
+  if (kind === FONT_FAMILY || kind === FONT_SHORTHAND) {
+    return (
+      words !== '' &&
+      !words
+        .split(' ')
+        .every(
+          (word) =>
+            ALLOWED_KEYWORDS.has(word) ||
+            (kind === FONT_SHORTHAND && SYSTEM_FONTS.has(word)),
+        )
+    );
   }
+  if (kind === FONT_WEIGHT && WEIGHT_KEYWORDS.test(words)) return true;
   for (const match of masked.matchAll(NUMBER)) {
     const unit = (match[1] ?? '').toLowerCase();
     if (Number.parseFloat(match[0]) === 0 || unit === '%') continue;
-    if (LENGTH_UNITS.has(unit)) return true;
-    if (unit === '' && kind === TYPE_SCALE) return true;
+    if (unit === '') {
+      if (kind === TYPE_SCALE || kind === FONT_WEIGHT) return true;
+    } else if (!OTHER_UNITS.has(unit)) {
+      return true;
+    }
   }
   return false;
 }
 
-// Finds the colours in a piece of text. The property is the CSS declaration
-// the colour sits in when the text holds one, or else the given name.
+// Finds the hex and functional colours in a piece of text. The property is the
+// CSS declaration the colour sits in when the text holds one, or else the
+// given name.
 function colourFindings(text, fallbackProperty) {
-  const masked = maskVariables(text);
+  const masked = maskCalls(text, ['var']);
   const found = [];
   for (const match of masked.matchAll(COLOUR)) {
     const before = masked.slice(0, match.index);
@@ -186,6 +234,15 @@ function colourFindings(text, fallbackProperty) {
     });
   }
   return found;
+}
+
+// Finds the CSS colour names in the value of a colour property, outside var()
+// and url(), and not as part of a longer name such as grey.100.
+function colourWords(text) {
+  const masked = maskCalls(text, ['var', 'url']);
+  return [...masked.matchAll(COLOUR_WORD)]
+    .filter((match) => NAMED_COLOURS.has(match[0].toLowerCase()))
+    .map((match) => ({ offset: match.index, value: match[0] }));
 }
 
 function propertyNameText(name, sourceFile) {
@@ -276,10 +333,12 @@ function contextName(node, sourceFile) {
   return 'value';
 }
 
-// Collects the literal leaves of a property value through conditions,
-// fallbacks, wrapping expressions and responsive values, which MUI writes as
-// an array or as an object keyed by breakpoint.
-function literalLeaves(node) {
+// Collects the literals a property value can take: both results of a
+// condition but not its test, the fallbacks of || and ??, the result of &&,
+// what a callback returns, the literals a template's substitutions return, and
+// responsive values, which MUI writes as an array or as an object keyed by
+// breakpoint.
+function valueLeaves(node) {
   if (!node) return [];
   if (
     ts.isParenthesizedExpression(node) ||
@@ -288,34 +347,48 @@ function literalLeaves(node) {
     ts.isNonNullExpression(node) ||
     ts.isJsxExpression(node)
   ) {
-    return literalLeaves(node.expression);
+    return valueLeaves(node.expression);
   }
   if (ts.isConditionalExpression(node)) {
-    return [...literalLeaves(node.whenTrue), ...literalLeaves(node.whenFalse)];
+    return [...valueLeaves(node.whenTrue), ...valueLeaves(node.whenFalse)];
+  }
+  if (ts.isBinaryExpression(node)) {
+    const operator = node.operatorToken.kind;
+    if (
+      operator === ts.SyntaxKind.BarBarToken ||
+      operator === ts.SyntaxKind.QuestionQuestionToken
+    ) {
+      return [...valueLeaves(node.left), ...valueLeaves(node.right)];
+    }
+    if (operator === ts.SyntaxKind.AmpersandAmpersandToken) {
+      return valueLeaves(node.right);
+    }
+    return [];
   }
   if (ts.isArrayLiteralExpression(node)) {
-    return node.elements.flatMap(literalLeaves);
+    return node.elements.flatMap(valueLeaves);
   }
   if (ts.isObjectLiteralExpression(node)) {
     return node.properties.flatMap((property) =>
-      ts.isPropertyAssignment(property)
-        ? literalLeaves(property.initializer)
+      ts.isPropertyAssignment(property) &&
+      BREAKPOINT.test(property.name.getText())
+        ? valueLeaves(property.initializer)
         : [],
     );
   }
-  if (
-    ts.isBinaryExpression(node) &&
-    [
-      ts.SyntaxKind.BarBarToken,
-      ts.SyntaxKind.QuestionQuestionToken,
-      ts.SyntaxKind.AmpersandAmpersandToken,
-    ].includes(node.operatorToken.kind)
-  ) {
-    return [...literalLeaves(node.left), ...literalLeaves(node.right)];
+  if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
+    return ts.isBlock(node.body)
+      ? returnedLeaves(node.body)
+      : valueLeaves(node.body);
+  }
+  if (ts.isTemplateExpression(node)) {
+    return [
+      node,
+      ...node.templateSpans.flatMap((span) => valueLeaves(span.expression)),
+    ];
   }
   if (
     ts.isStringLiteralLike(node) ||
-    ts.isTemplateExpression(node) ||
     ts.isNumericLiteral(node) ||
     (ts.isPrefixUnaryExpression(node) && ts.isNumericLiteral(node.operand))
   ) {
@@ -324,39 +397,85 @@ function literalLeaves(node) {
   return [];
 }
 
-// Returns the text of a literal leaf. A template's substitutions become an
-// empty ${} so that numbers in the code they hold never count.
-function leafValue(leaf, sourceFile) {
-  if (ts.isStringLiteralLike(leaf)) return leaf.text;
-  if (ts.isTemplateExpression(leaf)) {
-    return (
-      leaf.head.text +
-      leaf.templateSpans.map((span) => `\${}${span.literal.text}`).join('')
-    );
-  }
-  return leaf.getText(sourceFile);
+// Collects the literals a function body returns, leaving out the functions
+// nested in it, which return their own values.
+function returnedLeaves(body) {
+  const found = [];
+  const visit = (node) => {
+    if (ts.isFunctionLike(node)) return;
+    if (ts.isReturnStatement(node)) found.push(...valueLeaves(node.expression));
+    ts.forEachChild(node, visit);
+  };
+  ts.forEachChild(body, visit);
+  return found;
 }
 
-function designFindings(property, initializer, sourceFile) {
-  const kind = designKind(property);
-  if (!kind) return [];
-  const found = [];
-  for (const leaf of literalLeaves(initializer)) {
-    const value = leafValue(leaf, sourceFile);
-    const isNumber =
-      !ts.isStringLiteralLike(leaf) && !ts.isTemplateExpression(leaf);
-    const flagged = isNumber
-      ? kind === TYPE_SCALE && Number.parseFloat(value) !== 0
-      : hasDesignLiteral(kind, value);
-    if (flagged) {
-      found.push({
-        position: leaf.getStart(sourceFile),
-        property,
-        value: compact(value),
-      });
+// Returns the source text of a string or template literal without its
+// delimiters, and the position where that text starts. Each substitution of a
+// template is replaced by placeholders of the same length, so that the
+// template reads as one value with its positions intact.
+function literalText(node, sourceFile) {
+  const base = node.getStart(sourceFile);
+  let text = node.getText(sourceFile);
+  if (ts.isTemplateExpression(node)) {
+    let from = node.head.getEnd() - 2 - base;
+    for (const span of node.templateSpans) {
+      const to = span.literal.getStart(sourceFile) + 1 - base;
+      text =
+        text.slice(0, from) +
+        text.slice(from, to).replace(/[^\n]/g, PLACEHOLDER) +
+        text.slice(to);
+      from = span.literal.getEnd() - 2 - base;
     }
   }
-  return found;
+  return { start: base + 1, text: text.slice(1, -1) };
+}
+
+// Returns the style sheets a literal holds, with their offsets in its text:
+// all of it as the child of a JSX <style> element, or else each <style> block
+// of an HTML string.
+function embeddedSheets(node, text) {
+  const parent = node.parent;
+  if (
+    ts.isJsxExpression(parent) &&
+    ts.isJsxElement(parent.parent) &&
+    parent.parent.openingElement.tagName.getText() === 'style'
+  ) {
+    return [{ offset: 0, css: text }];
+  }
+  return [...text.matchAll(STYLE_BLOCK)].map((match) => ({
+    offset: match.index + match[0].indexOf('>') + 1,
+    css: match[1],
+  }));
+}
+
+function propertyFindings(property, initializer, sourceFile) {
+  const kind = designKind(property);
+  const holdsColour = isColourProperty(property);
+  if (!kind && !holdsColour) return [];
+  const found = [];
+  for (const leaf of valueLeaves(initializer)) {
+    if (!ts.isStringLiteralLike(leaf) && !ts.isTemplateExpression(leaf)) {
+      const number = leaf.getText(sourceFile);
+      if (
+        (kind === TYPE_SCALE || kind === FONT_WEIGHT) &&
+        Number.parseFloat(number) !== 0
+      ) {
+        found.push({ position: leaf.getStart(sourceFile), value: number });
+      }
+      continue;
+    }
+    const { start, text } = literalText(leaf, sourceFile);
+    if (kind && hasDesignLiteral(kind, text)) {
+      found.push({ position: leaf.getStart(sourceFile), value: compact(text) });
+    }
+    if (holdsColour) {
+      for (const word of colourWords(text)) {
+        found.push({ position: start + word.offset, value: word.value });
+      }
+    }
+  }
+  return found.map((finding) => ({ ...finding, property }));
 }
 
 function scanScript(path, text) {
@@ -371,38 +490,41 @@ function scanScript(path, text) {
   const lineOf = (position) =>
     sourceFile.getLineAndCharacterOfPosition(position).line + 1;
 
-  const visit = (node) => {
-    if (
-      ts.isStringLiteral(node) ||
-      ts.isNoSubstitutionTemplateLiteral(node) ||
-      ts.isTemplateHead(node) ||
-      ts.isTemplateMiddle(node) ||
-      ts.isTemplateTail(node)
-    ) {
-      const start = node.getStart(sourceFile);
-      const raw = node.getText(sourceFile);
-      const context = contextName(node, sourceFile);
-      for (const colour of colourFindings(raw, context)) {
-        found.push({
-          line: lineOf(start + colour.offset),
-          property: colour.property,
-          value: colour.value,
-        });
+  const scanLiteral = (node) => {
+    const { start, text } = literalText(node, sourceFile);
+    let rest = text;
+    for (const sheet of embeddedSheets(node, text)) {
+      let sheetFindings;
+      try {
+        sheetFindings = scanStylesheet(path, sheet.css);
+      } catch {
+        // A block that is not valid CSS on its own is left to the colour
+        // scan below, which needs no parse.
+        continue;
       }
-      if (
-        ts.isStringLiteral(node) &&
-        NAMED_COLOURS.has(node.text.trim().toLowerCase()) &&
-        isColourProperty(context) &&
-        isDirectValue(node)
-      ) {
-        found.push({
-          line: lineOf(start),
-          property: context,
-          value: node.text,
-        });
+      const firstLine = lineOf(start + sheet.offset);
+      for (const finding of sheetFindings) {
+        found.push({ ...finding, line: firstLine + finding.line - 1 });
       }
+      rest =
+        rest.slice(0, sheet.offset) +
+        blank(sheet.css) +
+        rest.slice(sheet.offset + sheet.css.length);
     }
+    const context = contextName(node, sourceFile);
+    for (const colour of colourFindings(rest, context)) {
+      found.push({
+        line: lineOf(start + colour.offset),
+        property: colour.property,
+        value: colour.value,
+      });
+    }
+  };
 
+  const visit = (node) => {
+    if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) {
+      scanLiteral(node);
+    }
     let property = null;
     let initializer = null;
     if (ts.isPropertyAssignment(node)) {
@@ -413,11 +535,15 @@ function scanScript(path, text) {
       initializer = node.initializer;
     }
     if (property) {
-      for (const design of designFindings(property, initializer, sourceFile)) {
+      for (const finding of propertyFindings(
+        property,
+        initializer,
+        sourceFile,
+      )) {
         found.push({
-          line: lineOf(design.position),
-          property: design.property,
-          value: design.value,
+          line: lineOf(finding.position),
+          property: finding.property,
+          value: finding.value,
         });
       }
     }
@@ -425,27 +551,6 @@ function scanScript(path, text) {
   };
   visit(sourceFile);
   return found;
-}
-
-// A named colour counts only as the whole value of a colour property, not as a
-// word inside a longer expression such as a call argument.
-function isDirectValue(node) {
-  let current = node.parent;
-  while (
-    current &&
-    (ts.isConditionalExpression(current) ||
-      ts.isParenthesizedExpression(current) ||
-      ts.isAsExpression(current) ||
-      ts.isJsxExpression(current) ||
-      (ts.isBinaryExpression(current) &&
-        current.operatorToken.kind !== ts.SyntaxKind.EqualsToken))
-  ) {
-    current = current.parent;
-  }
-  return (
-    !!current &&
-    (ts.isPropertyAssignment(current) || ts.isJsxAttribute(current))
-  );
 }
 
 function scanStylesheet(path, text) {
@@ -458,11 +563,10 @@ function scanStylesheet(path, text) {
     for (const colour of colourFindings(value, property)) {
       found.push({ line, property, value: colour.value });
     }
-    if (
-      isColourProperty(property) &&
-      NAMED_COLOURS.has(value.trim().toLowerCase())
-    ) {
-      found.push({ line, property, value: value.trim() });
+    if (isColourProperty(property)) {
+      for (const word of colourWords(value)) {
+        found.push({ line, property, value: word.value });
+      }
     }
     const kind = designKind(property);
     if (kind && !property.startsWith('--') && hasDesignLiteral(kind, value)) {
@@ -499,7 +603,36 @@ function readJson(path, fallback) {
     if (error.code === 'ENOENT') return fallback;
     throw error;
   }
-  return JSON.parse(text);
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new Error(`${path} is not valid JSON: ${error.message}`);
+  }
+}
+
+function isPlainObject(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+// Checks that a baseline maps each file to entries with positive whole counts,
+// so that no malformed count can make a comparison pass.
+function validateBaseline(baseline, label) {
+  if (!isPlainObject(baseline)) {
+    throw new Error(`${label} must map each file to its entries`);
+  }
+  for (const [path, entries] of Object.entries(baseline)) {
+    if (!isPlainObject(entries)) {
+      throw new Error(`${label}: ${path} must map each entry to its count`);
+    }
+    for (const [entry, count] of Object.entries(entries)) {
+      if (!Number.isSafeInteger(count) || count < 1) {
+        throw new Error(
+          `${label}: ${path} ${entry} has count ${JSON.stringify(count)}, which is not a positive whole number`,
+        );
+      }
+    }
+  }
+  return baseline;
 }
 
 function readExceptions(root) {
@@ -639,31 +772,40 @@ function staleEntryCount(findings, baseline) {
   return stale;
 }
 
+function git(root, options) {
+  return execFileSync('git', options, {
+    cwd: root,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    maxBuffer: 64 * 1024 * 1024,
+  });
+}
+
+// Reads the baseline at a ref. Only a ref whose tree has no baseline file
+// returns null; a failed read or a malformed file stops the run.
 function readBaselineAt(root, ref) {
   try {
-    execFileSync(
-      'git',
-      ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`],
-      {
-        cwd: root,
-        stdio: ['ignore', 'ignore', 'pipe'],
-      },
-    );
+    git(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
   } catch {
     throw new Error(`git cannot resolve ${ref}`);
   }
+  const label = `${BASELINE_PATH} at ${ref}`;
+  const listed = git(root, [
+    'ls-tree',
+    '--name-only',
+    `${ref}^{commit}`,
+    '--',
+    BASELINE_PATH,
+  ]);
+  if (listed.trim() === '') return null;
+  const text = git(root, ['show', `${ref}:./${BASELINE_PATH}`]);
+  let baseline;
   try {
-    return JSON.parse(
-      execFileSync('git', ['show', `${ref}:${BASELINE_PATH}`], {
-        cwd: root,
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore'],
-        maxBuffer: 64 * 1024 * 1024,
-      }),
-    );
-  } catch {
-    return null;
+    baseline = JSON.parse(text);
+  } catch (error) {
+    throw new Error(`${label} is not valid JSON: ${error.message}`);
   }
+  return validateBaseline(baseline, label);
 }
 
 function grownEntries(baseline, baseBaseline, ref) {
@@ -717,7 +859,7 @@ function main() {
     writeFileSync(baselineFile, `${JSON.stringify(baseline, null, 2)}\n`);
     console.log(`Wrote ${findings.length} findings to ${BASELINE_PATH}.`);
   } else {
-    baseline = readJson(baselineFile, {});
+    baseline = validateBaseline(readJson(baselineFile, {}), BASELINE_PATH);
     failures.push(...newFindings(findings, baseline));
     const stale = staleEntryCount(findings, baseline);
     if (stale > 0) {

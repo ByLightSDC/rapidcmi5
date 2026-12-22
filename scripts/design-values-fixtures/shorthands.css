@@ -1,0 +1,7 @@
+.card {
+  border: 1px solid red;
+  background: linear-gradient(red, blue);
+  font: 600 16px/1.5 Arial;
+  font-weight: bold;
+  padding: 2dvh;
+}

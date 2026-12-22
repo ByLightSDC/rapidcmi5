@@ -413,6 +413,136 @@ describe('what counts as a design value', () => {
   });
 });
 
+// Returns the baseline entries --update records for one fixture.
+function recorded(fixture, path) {
+  const root = makeRoot({ [path]: fixture });
+  assert.equal(check(root, '--update').status, 0);
+  return readBaseline(root)[path] ?? {};
+}
+
+describe('template literals', () => {
+  it('reads a template as one value, with the literals its substitutions return', () => {
+    assert.deepEqual(recorded('templates.tsx', PANEL), {
+      'background=rgba(0,0,0,${})': 1,
+      'color=red': 1,
+      'fontSize=14px': 1,
+      'fontSize=18px': 1,
+    });
+  });
+
+  it('passes a substitution alone and a var() whose name is a substitution', () => {
+    assert.deepEqual(recorded('templates-allowed.tsx', PANEL), {});
+  });
+});
+
+describe('property values', () => {
+  it('follows callback results and breakpoint values, and colour words in shorthands', () => {
+    assert.deepEqual(recorded('property-values.tsx', PANEL), {
+      'border=red': 1,
+      'borderColor=blue': 1,
+      'margin=3px': 1,
+      'padding=17px': 1,
+      'padding=2rem': 1,
+    });
+  });
+
+  it('passes a literal in a condition and MUI palette paths', () => {
+    assert.deepEqual(recorded('property-values-allowed.tsx', PANEL), {});
+  });
+});
+
+describe('CSS coverage', () => {
+  it('records colour words in shorthands and gradients, the font shorthand, weight keywords and every length unit', () => {
+    assert.deepEqual(recorded('shorthands.css', 'apps/demo/src/app/card.css'), {
+      'background=blue': 1,
+      'background=red': 1,
+      'border=red': 1,
+      'font-weight=bold': 1,
+      'font=600 16px/1.5 Arial': 1,
+      'padding=2dvh': 1,
+    });
+  });
+
+  it('passes colour words in a url(), var() shorthands, font keywords and transitions', () => {
+    assert.deepEqual(
+      recorded('shorthands-allowed.css', 'apps/demo/src/app/card.css'),
+      {},
+    );
+  });
+});
+
+describe('embedded style sheets', () => {
+  it('scans a <style> block in a string once, at its own lines', () => {
+    const path = 'apps/demo/src/app/splash.ts';
+    const root = makeRoot({ [path]: 'embedded-style.ts' });
+
+    const result = check(root);
+
+    assert.equal(result.status, 1);
+    assert.deepEqual(
+      result.lines.filter((line) => line.startsWith('apps/')),
+      [
+        `${path}:7  28px in padding: ${VALUE_ADVICE}`,
+        `${path}:8  #fff in color: ${COLOUR_ADVICE}`,
+      ],
+    );
+  });
+
+  it('scans the text of a JSX <style> element once', () => {
+    assert.deepEqual(recorded('embedded-style.tsx', PANEL), {
+      'border-color=#374151': 1,
+      'font-size=12px': 1,
+    });
+  });
+});
+
+describe('baseline validation', () => {
+  for (const [label, count] of [
+    ['text', 'oops'],
+    ['an object', {}],
+    ['zero', 0],
+    ['a fraction', 1.5],
+  ]) {
+    it(`refuses ${label} as a count`, () => {
+      const root = makeRoot(
+        { [PANEL]: 'new-colour.tsx' },
+        { baseline: { [PANEL]: { 'backgroundColor=#3C59A2': count } } },
+      );
+
+      const result = check(root);
+
+      assert.equal(result.status, 2);
+      assert.match(result.stderr, /count/);
+    });
+  }
+
+  it('refuses an invalid count in the base baseline', () => {
+    const root = makeRoot(
+      { [PANEL]: 'new-colour.tsx' },
+      { baseline: { [PANEL]: { 'backgroundColor=#3C59A2': 'oops' } } },
+    );
+    commitBase(root);
+    writeJson(root, BASELINE, { [PANEL]: { 'backgroundColor=#3C59A2': 1 } });
+
+    const result = check(root, '--base', 'base');
+
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /at base.*count/);
+  });
+
+  it('refuses a base baseline that is not JSON instead of skipping', () => {
+    const root = makeRoot({ [PANEL]: 'new-colour.tsx' });
+    writeFileSync(join(root, BASELINE), '{ not json');
+    commitBase(root);
+    writeJson(root, BASELINE, { [PANEL]: { 'backgroundColor=#3C59A2': 1 } });
+
+    const result = check(root, '--base', 'base');
+
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /at base/);
+  });
+});
+
 describe('theme tokens', () => {
   // The desktop main process imports tokens.ts through a path alias without
   // React or MUI, so the file must not import anything.

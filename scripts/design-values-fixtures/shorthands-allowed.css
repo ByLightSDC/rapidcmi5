@@ -1,0 +1,7 @@
+.card {
+  background: url(red.png) no-repeat;
+  border: 1px solid var(--rc-divider);
+  font: inherit;
+  font-weight: normal;
+  transition: color 200ms;
+}
