@@ -102,16 +102,20 @@ export function ProjectMenu({
       }}
       sx={{
         // The menu opens outside the scope of the CSS variables, so its sizes come from the tokens.
-        minHeight: productTokens.minHeight.control,
-        '@media (pointer: coarse)': {
-          minHeight: productTokens.minHeight.touch,
+        // The class outranks the sizes that the library sets for wide windows.
+        '&.MuiMenuItem-root': {
+          minHeight: productTokens.minHeight.control,
+          '@media (pointer: coarse)': {
+            minHeight: productTokens.minHeight.touch,
+          },
+          gap: 1,
+          typography: 'body2',
+          color: options.destructive ? 'error.main' : 'text.primary',
+          '& .MuiListItemIcon-root': { color: 'inherit', minWidth: 0 },
         },
-        gap: 1,
-        typography: 'body2',
-        color: options.destructive ? 'error.main' : 'text.primary',
       }}
     >
-      <ListItemIcon sx={{ color: 'inherit', minWidth: 0 }}>
+      <ListItemIcon>
         <Icon size={smallIconSize} />
       </ListItemIcon>
       <Box component="span" sx={{ flex: 1 }}>
