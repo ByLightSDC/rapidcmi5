@@ -262,6 +262,12 @@ export const verifyRepoName = async (window: Page, expectedName: string) => {
   ).toBeVisible();
 };
 
+/**
+ * The test repository is about 5 MB. Git clones it in under a second from a
+ * well connected host, and this bound leaves room for a slow network.
+ */
+export const CLONE_TIMEOUT_MS = 45_000;
+
 export const cloneRepo = async (
   window: Page,
   repoName: string,
@@ -291,7 +297,14 @@ export const cloneRepo = async (
   await repoNameField.fill(repoUrl);
   await window.getByTestId('field-repoDirName').fill(repoName);
   await window.getByTestId('field-repoBranch').fill(branch);
-  await window.getByTestId('field-repoUsername').fill(username);
+
+  // The credential and author fields live in the collapsed "Git Credentials" section.
+  const usernameField = window.getByTestId('field-repoUsername');
+  if (!(await usernameField.isVisible())) {
+    await modal.getByTestId('view-expand').click();
+  }
+  await expect(usernameField).toBeVisible();
+  await usernameField.fill(username);
   await window.getByTestId('field-repoPassword').fill(password);
   await window.getByTestId('field-authorName').fill(authorName);
   await window.getByTestId('field-authorEmail').fill(email);
@@ -302,9 +315,9 @@ export const cloneRepo = async (
   const submitButton = window.getByTestId('submit-button');
   await expect(submitButton).toBeEnabled();
   await submitButton.click();
-  await window
-    .getByRole('dialog')
-    .getByRole('button', { name: 'Done', exact: true })
-    .click();
-  await waitForModalToClose(window);
+
+  // The dialog closes only after a successful clone and stays open with an
+  // error otherwise. A clone goes over the network, so it gets more time than
+  // the default five seconds of an assertion.
+  await expect(modal).toBeHidden({ timeout: CLONE_TIMEOUT_MS });
 };

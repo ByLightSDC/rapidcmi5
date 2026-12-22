@@ -26,6 +26,7 @@ import {
   PUBLIC_TEST_REPO,
   electronTestEnv,
   courseDirectorySelector,
+  CLONE_TIMEOUT_MS,
 } from '../e2e-utils.';
 
 // ============================================================================
@@ -236,6 +237,8 @@ test.describe('Electron App', () => {
   });
 
   test('Should be able to clone a new repo with a non filesystem compliant name', async () => {
+    // The clone alone may take up to CLONE_TIMEOUT_MS, so the case has room for it and its setup.
+    test.setTimeout(CLONE_TIMEOUT_MS + 30_000);
     const window = await getElectronWindow();
 
     try {
