@@ -258,10 +258,11 @@ jobs:
 
       # The app keeps Git credentials in Electron's safe storage, which on Linux
       # needs a Secret Service, as a desktop session has. The runner has none.
+      # Electron reaches the keyring through libsecret, which it loads at run time.
       - name: Install GNOME Keyring for Electron safe storage
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends gnome-keyring
+          sudo apt-get install --yes --no-install-recommends gnome-keyring libsecret-1-0
 
       # Electron always opens a window, so the suite runs on a virtual screen. It
       # also runs in its own D-Bus session with a keyring unlocked by an empty
@@ -273,6 +274,13 @@ jobs:
           dbus-run-session -- bash -c '
             set -eu
             printf "" | gnome-keyring-daemon --unlock --components=secrets
+            echo "DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS"
+            echo "XDG_CURRENT_DESKTOP=$XDG_CURRENT_DESKTOP"
+            dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListNames \
+              | grep -F org.freedesktop.secrets || echo "org.freedesktop.secrets is not on the session bus"
+            dbus-send --session --print-reply --dest=org.freedesktop.secrets /org/freedesktop/secrets org.freedesktop.Secret.Service.ReadAlias string:default \
+              || echo "The keyring has no default collection"
+            ldconfig -p | grep -F libsecret-1.so.0 || echo "libsecret-1.so.0 is not installed"
             xvfb-run --auto-servernum npx playwright test --config apps/rapid-cmi5-electron-frontend/playwright.config.ts --project electron
           '
 
