@@ -1,0 +1,176 @@
+import { expect, Page, test } from '@playwright/test';
+import {
+  courseDirectory,
+  createFirstCourse,
+  openProject,
+  pauseCreation,
+  readProjectFile,
+  renameCourse,
+  submitCourse,
+} from './support/project';
+
+async function readSlide(page: Page) {
+  const editor = page.getByRole('textbox', { name: 'editable markdown' });
+  await expect(editor).toBeVisible();
+  const item = page.getByRole('treeitem', { name: /slide options/ });
+  return {
+    title: (await item.innerText()).trim(),
+    text: (await editor.innerText()).trim(),
+  };
+}
+
+async function saveRevision(
+  page: Page,
+  interrupt: 'revised.md' | 'RC5.yaml' | null,
+) {
+  await createFirstCourse(page);
+  const original = await readSlide(page);
+  await page.getByRole('button', { name: 'slide options' }).click();
+  await page.getByRole('button', { name: 'Rename Slide' }).click();
+  const field = page.getByRole('menuitem').getByRole('textbox');
+  await field.fill('Revised');
+  await field.press('Enter');
+  await page
+    .getByRole('button', { name: 'Edit Markdown', exact: true })
+    .click();
+  await page.locator('.cm-content').first().fill('# New text\n');
+  await page
+    .getByRole('button', { name: 'Edit Rich Text', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Save Files', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('checkbox').uncheck();
+  // The save writes the slide, moves it, then writes the manifest.
+  await page.evaluate((stop) => {
+    const prototype = FileSystemFileHandle.prototype;
+    const create = prototype.createWritable;
+    prototype.createWritable = async function (options) {
+      if (this.name === (stop ?? 'RC5.yaml')) {
+        prototype.createWritable = create;
+        document.documentElement.dataset.writing = this.name;
+        if (stop)
+          await new Promise(() => {
+            // Closing the tab abandons this storage request.
+          });
+      }
+      return create.call(this, options);
+    };
+  }, interrupt);
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-writing',
+    interrupt ?? 'RC5.yaml',
+  );
+  if (!interrupt) await expect(dialog).toBeHidden();
+  const other = await page.context().newPage();
+  await page.close();
+  await openProject(other);
+  await expect(courseDirectory(other)).toHaveValue('first');
+  return { original, reopened: await readSlide(other) };
+}
+
+const revised = { title: 'Revised', text: 'New text' };
+
+test('a completed save reopens the revised slide', async ({ page }) => {
+  const { reopened } = await saveRevision(page, null);
+  expect(reopened).toEqual(revised);
+});
+
+for (const file of ['revised.md', 'RC5.yaml'] as const) {
+  test(`closing before writing ${file} reopens a complete slide revision`, async ({
+    page,
+  }) => {
+    const { original, reopened } = await saveRevision(page, file);
+    // The author can reopen the slide title but loses the text of both revisions.
+    test.fail(true, 'An interrupted save leaves the slide unreadable.');
+    expect([original, revised]).toContainEqual(reopened);
+  });
+}
+
+async function startRename(page: Page) {
+  await createFirstCourse(page);
+  await openProject(page);
+  await expect(courseDirectory(page)).toHaveValue('first');
+  const gate = await pauseCreation(page, 'renamed', 'folder');
+  await renameCourse(page, 'Renamed');
+  await gate.wait();
+  return gate;
+}
+
+async function createAfterRename(page: Page, stall: boolean) {
+  await page.clock.install();
+  const gate = await startRename(page);
+  if (!stall) {
+    await gate.resume();
+    await expect(courseDirectory(page)).toHaveValue('renamed');
+  }
+  await page.clock.fastForward('02:00');
+  await submitCourse(page, 'Second', 'second');
+  const dialog = page.getByRole('dialog');
+  const refusal = dialog
+    .getByRole('alert')
+    .filter({ hasText: 'already being saved' });
+  await expect
+    .poll(async () => (await refusal.isVisible()) || (await dialog.isHidden()))
+    .toBe(true);
+  const result = (await refusal.isVisible())
+    ? await refusal.innerText()
+    : await courseDirectory(page).inputValue();
+  if (stall) await gate.resume();
+  return result;
+}
+
+test('a new course opens after a delayed rename finishes', async ({ page }) => {
+  expect(await createAfterRename(page, false)).toBe('second');
+});
+
+test('a new course can be created after a stalled rename', async ({ page }) => {
+  const selected = await createAfterRename(page, true);
+  // The author cannot create another course while the folder request goes unanswered.
+  test.fail(true, 'A stalled rename keeps later course creation locked.');
+  expect(selected).toBe('second');
+});
+
+async function switchProject(page: Page, late: boolean) {
+  const gate = await startRename(page);
+  if (!late) {
+    await gate.resume();
+    await expect(courseDirectory(page)).toHaveValue('renamed');
+  }
+  await page.getByTestId('repo-selection-button').click();
+  await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await expect(courseDirectory(page)).toHaveValue('sandbox');
+  await expect(
+    page.getByRole('textbox', { name: 'editable markdown' }),
+  ).toContainText('Rapid CMI5');
+  await expect(
+    page.getByRole('button', { name: 'Save Files', exact: true }),
+  ).toBeVisible();
+  if (late) await gate.resume();
+  // Staging the local rename follows the update to the course selection.
+  await expect
+    .poll(() => readProjectFile(page, '.rapid-git/index'))
+    .toContain('renamed/RC5.yaml');
+  await page.getByRole('button', { name: 'course options' }).click();
+  const menu = page.getByRole('menu');
+  await expect(menu).toBeVisible();
+  return menu.innerText();
+}
+
+test('opening another project after a rename selects its course', async ({
+  page,
+}) => {
+  expect(await switchProject(page, false)).toContain('sandbox');
+});
+
+test('a late rename leaves the course in the newly opened project selected', async ({
+  page,
+}) => {
+  const menu = await switchProject(page, true);
+  // The author loses the course selection in the new project when the old rename finishes.
+  test.fail(
+    true,
+    'The late rename changes the course selection in a different project.',
+  );
+  expect(menu).toContain('sandbox');
+});
