@@ -1,10 +1,6 @@
 import * as slides from './slides.mjs';
 
-const form = (name, options = {}) => ({
-  form: name,
-  route: 'form',
-  ...options,
-});
+const form = (name) => ({ form: name, route: 'form' });
 
 /** The hosts that write courses: the desktop release and its web build. */
 export const knownHosts = ['0.28.0', '0.28.0-web'];

@@ -236,14 +236,9 @@ export const forms = {
       .getByRole('button', { name: 'Edit Settings' })
       .first()
       .dispatchEvent('click');
-    // The choice is found by its name or by the option it shows.
-    const choice = editor.page
-      .getByRole('combobox', { name: 'Collapse' })
-      .or(editor.rich.getByRole('combobox').getByText(/^(No )?Collapse/));
-    await choice.first().click();
+    await editor.page.getByRole('combobox', { name: 'Collapse' }).click();
     await editor.page
-      .getByText(/^(Collapse )?Start Open$/)
-      .last()
+      .getByRole('option', { name: 'Collapse Start Open', exact: true })
       .click();
     await editor.page.keyboard.press('Escape');
     await width(editor, 'S');

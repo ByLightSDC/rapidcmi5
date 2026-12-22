@@ -88,7 +88,8 @@ browser, which has the same interface, and its files are copied out at the end.
    | Used for fixtures | `b9d2d6d8d52a28450d66103254908463531b52d454b3b546ddae939a27a0f7f8` |
 
 2. For the web host, build the player and then `rapid-cmi5-electron-frontend`
-   from the `v0.28.0` tag, which must be available locally.
+   from the `v0.28.0` tag, which must be available locally. Keep that build
+   to make every web run you want to compare, as the next section explains.
 3. Run the generator:
 
    ```sh
@@ -111,6 +112,13 @@ so a second run is not byte for byte the same.
 `scripts/old-courses/compare.mjs` checks each run against its manifest and then
 compares them. Only the times, ids and node keys in the course files, and the
 recorded video, may differ.
+
+Two web runs compare clean only when both used the same built player. Each
+build of the player writes the time of the build as `buildTimestamp` into its
+`player-manifest.json`, so a fresh build from the same tag changes one hash in
+the `files.json` of every web package. The comparison still checks those
+hashes, because they also catch a change to the version or the file list of
+the player.
 
 `scripts/old-courses/check.mjs` fails when the set holds a real name, an
 address or email domain outside the known examples, a secret, or an IP address.

@@ -56,7 +56,7 @@ export class Editor {
 
   async addLesson(name) {
     await this.page
-      .getByRole('button', { name: /^create(-| new )lesson$/ })
+      .getByRole('button', { name: 'create new lesson', exact: true })
       .first()
       .click();
     await this.field('auName').fill(name);
@@ -115,7 +115,7 @@ export class Editor {
 
   async closeDrawers() {
     const close = this.page.getByRole('button', {
-      name: /^Close (Block Library|Animation Library|(Course|Lesson) Appearance)$/,
+      name: /^Close (Block Library|Animation Library|Course Appearance)$/,
     });
     for (const button of await close.all()) {
       if (await button.isVisible()) await button.click();
@@ -140,9 +140,7 @@ export class Editor {
       .locator('xpath=..')
       .getByRole('combobox')
       .click();
-    // The option is matched by its words, whatever their spaces and dashes.
-    const label = new RegExp(`^${option.replace(/[ -]/g, '[ -]?')}$`, 'i');
-    await this.page.getByRole('option', { name: label }).click();
+    await this.page.getByRole('option', { name: option, exact: true }).click();
   }
 
   /** Uploads pictures to the lesson. The slide is written again afterwards. */
