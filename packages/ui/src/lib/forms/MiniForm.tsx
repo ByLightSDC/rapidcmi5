@@ -25,7 +25,11 @@ import {
 import { FormStateType } from '../types/form';
 import { FormControlUIContext } from './FormControlUIContext';
 import Form from './Form';
-import { FieldCaptureContext, FieldConnection } from './autoSave';
+import {
+  FieldCaptureContext,
+  FieldConnection,
+  registerAutoSave,
+} from './autoSave';
 import { FormCrudType } from '../redux/utils/types';
 import { useToaster } from '../utility/useToaster';
 import { ButtonLoadingUi } from '../utility/buttons';
@@ -269,10 +273,19 @@ export function MiniForm({
 
   useLayoutEffect(() => {
     if (!shouldAutoSave) return;
+    const unregister = registerAutoSave({
+      flush: async () => {
+        if (cancelPendingAutoSave()) autoSave();
+        // A blur just before the editor's click may have started the save.
+        await Promise.all(inFlight.current);
+      },
+      cancel: cancelPendingAutoSave,
+    });
     return () => {
       // Only the editor knows whether the original target still exists.
       currentSave.current = undefined;
       cancelPendingAutoSave();
+      unregister();
     };
   }, [shouldAutoSave, autoSave, cancelPendingAutoSave]);
 

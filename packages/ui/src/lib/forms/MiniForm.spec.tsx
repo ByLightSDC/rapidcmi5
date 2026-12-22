@@ -11,7 +11,9 @@ import { FormControlUIProvider } from './FormControlUIContext';
 import { MiniForm } from './MiniForm';
 import {
   FieldCaptureContext,
+  cancelPendingAutoSaves,
   captureFields,
+  flushPendingAutoSaves,
   getFieldDrafts,
   useFieldAttachment,
 } from './autoSave';
@@ -318,6 +320,43 @@ describe('MiniForm autosave', () => {
     await act(() => pending);
     expect(flushed).toHaveBeenCalledTimes(1);
     expect(doAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('still flushes every pending autosave for callers of the old export', async () => {
+    const other = jest.fn();
+    const manual = jest.fn();
+    renderForm(doAction);
+    renderForm(other);
+    renderForm(manual, false);
+    await settle();
+    screen.getAllByTestId('field-title').forEach((input, index) => {
+      fireEvent.change(input, { target: { value: String(index) } });
+    });
+    await settle();
+
+    await act(flushPendingAutoSaves);
+    expect(doAction).toHaveBeenCalledWith(
+      expect.objectContaining({ title: '0' }),
+    );
+    expect(other).toHaveBeenCalledWith(expect.objectContaining({ title: '1' }));
+    await advance(1000);
+    expect(doAction).toHaveBeenCalledTimes(1);
+    expect(other).toHaveBeenCalledTimes(1);
+    expect(manual).not.toHaveBeenCalled();
+  });
+
+  it('does not replay a cancelled edit on flush, blur or unmount', async () => {
+    const { unmount } = renderForm(doAction);
+    await settle();
+    await change('title', 'Discard this');
+
+    cancelPendingAutoSaves();
+    await act(flushPendingAutoSaves);
+    act(() => screen.getByText('Outside').focus());
+    unmount();
+    expect(doAction).not.toHaveBeenCalled();
+    await advance(1000);
+    expect(doAction).not.toHaveBeenCalled();
   });
 
   it('drops pending edits on unmount', async () => {

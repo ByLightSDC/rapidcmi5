@@ -1,5 +1,35 @@
 import { createContext, useLayoutEffect, useMemo, useRef } from 'react';
 
+type AutoSave = {
+  flush: () => Promise<void> | void;
+  cancel: () => void;
+};
+
+const forms = new Set<AutoSave>();
+
+export function registerAutoSave(form: AutoSave) {
+  forms.add(form);
+  return () => {
+    forms.delete(form);
+  };
+}
+
+/**
+ * Saves the pending edits of every autosaved form on the page.
+ * @deprecated A capture of the editor's fields replaces it, see captureFields.
+ */
+export async function flushPendingAutoSaves(): Promise<void> {
+  await Promise.all(Array.from(forms, (form) => form.flush()));
+}
+
+/**
+ * Drops the pending edits of every autosaved form on the page.
+ * @deprecated Kept for callers outside this repository.
+ */
+export function cancelPendingAutoSaves(): void {
+  forms.forEach((form) => form.cancel());
+}
+
 /** How long a capture waits for the fields of an editor. */
 const captureTimeout = 2000;
 

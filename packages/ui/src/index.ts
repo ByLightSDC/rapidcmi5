@@ -73,7 +73,9 @@ export * from './lib/forms/MiniForm';
 export {
   FieldCaptureContext,
   FieldCaptureError,
+  cancelPendingAutoSaves,
   captureFields,
+  flushPendingAutoSaves,
   getFieldDrafts,
   useFieldAttachment,
 } from './lib/forms/autoSave';
