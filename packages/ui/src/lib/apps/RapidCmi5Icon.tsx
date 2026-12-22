@@ -1,5 +1,5 @@
 import { useTheme } from '@mui/material';
-import { darkTheme } from '../styles/muiThemeDark';
+import { productTokens } from '../styles/theme/tokens';
 
 /**
  * RapidCMI5 Book + bolt icon
@@ -24,7 +24,7 @@ export function RapidCmi5Icon({
       fill={
         overrideColor ||
         (isDarkThemeOnly
-          ? darkTheme.palette['primary'].contrastText
+          ? productTokens.surface.dark.wordmark
           : theme.palette.primary.main)
       }
     >
