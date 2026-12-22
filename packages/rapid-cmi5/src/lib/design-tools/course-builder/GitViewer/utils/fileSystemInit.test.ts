@@ -3,6 +3,7 @@ import { IndexedDB, WebAccess } from '@zenfs/dom';
 import { createFsFromVolume, Volume } from 'memfs';
 
 import { GitFS } from './fileSystem';
+import { withBuildLock } from '../../../../services/storage/buildCache';
 
 jest.mock('@zenfs/core', () => ({
   __esModule: true,
@@ -23,6 +24,9 @@ function fakeDirectory(name: string, children: string[] = []) {
     name,
     entries: async function* () {
       yield* [...entries];
+    },
+    keys: async function* () {
+      yield* [...entries.keys()];
     },
     getDirectoryHandle: jest.fn(
       async (child: string, options?: { create?: boolean }) => {
@@ -45,6 +49,31 @@ function fakeDirectory(name: string, children: string[] = []) {
 }
 
 type FakeDirectory = ReturnType<typeof fakeDirectory>;
+
+/** Web Locks as a browser grants them: a lock is held while its callback runs. */
+function fakeLocks() {
+  const held = new Set<string>();
+  return {
+    request: async <T>(name: string, callback: () => Promise<T>) => {
+      held.add(name);
+      try {
+        return await callback();
+      } finally {
+        held.delete(name);
+      }
+    },
+    query: async () => ({
+      held: [...held].map((name) => ({ name, mode: 'exclusive' })),
+    }),
+  };
+}
+
+function setLocks(locks: ReturnType<typeof fakeLocks> | undefined) {
+  Object.defineProperty(navigator, 'locks', {
+    value: locks,
+    configurable: true,
+  });
+}
 
 describe('GitFS browser start', () => {
   const originalGetDirectory = navigator.storage.getDirectory;
@@ -90,10 +119,12 @@ describe('GitFS browser start', () => {
     navigator.storage.getDirectory = jest.fn(
       async () => root as unknown as FileSystemDirectoryHandle,
     );
+    setLocks(fakeLocks());
   });
 
   afterAll(() => {
     navigator.storage.getDirectory = originalGetDirectory;
+    setLocks(undefined);
   });
 
   it('keeps the data that a host application stored in the root', async () => {
@@ -127,7 +158,41 @@ describe('GitFS browser start', () => {
     expect(indexedDbMount.attributes.has('no_atime')).toBe(true);
   });
 
-  it('clears the build cache that an earlier session left behind', async () => {
+  it('removes only the build folders that no running build holds', async () => {
+    const cache = (await root.getDirectoryHandle('rapid-cmi5-cache', {
+      create: true,
+    })) as FakeDirectory;
+    // The shared folder of earlier versions, and one of a build that ended
+    // without removing it, as in a tab that was closed.
+    await cache.getDirectoryHandle('cmi5-player', { create: true });
+    await withBuildLock(async (name) => {
+      await cache.getDirectoryHandle(name, { create: true });
+    });
+    let finish: () => void = () => undefined;
+    const ended = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    let created: (name: string) => void = () => undefined;
+    const runningFolder = new Promise<string>((resolve) => {
+      created = resolve;
+    });
+    const running = withBuildLock(async (name) => {
+      await cache.getDirectoryHandle(name, { create: true });
+      created(name);
+      await ended;
+    });
+
+    const folder = await runningFolder;
+    await start();
+
+    expect(cache.names()).toEqual([folder]);
+    expect(mountedDirectory()).toBe(cache);
+    finish();
+    await running;
+  });
+
+  it('keeps every build folder when the browser has no Web Locks', async () => {
+    setLocks(undefined);
     const cache = (await root.getDirectoryHandle('rapid-cmi5-cache', {
       create: true,
     })) as FakeDirectory;
@@ -135,10 +200,7 @@ describe('GitFS browser start', () => {
 
     await start();
 
-    expect(cache.removeEntry).toHaveBeenCalledWith('cmi5-player', {
-      recursive: true,
-    });
-    expect(cache.names()).toEqual([]);
+    expect(cache.names()).toEqual(['cmi5-player']);
     expect(mountedDirectory()).toBe(cache);
   });
 
