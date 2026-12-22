@@ -942,6 +942,7 @@ async function loadCodeEditor(page: Page) {
 const pastedName = fixturePaths.pastedImage.split('/').pop() ?? '';
 const renamedImage = fixturePaths.imageRenamed.split('/').pop() ?? '';
 const originalImage = fixturePaths.image.split('/').pop() ?? '';
+const temporaryImage = `.${originalImage}.renaming`;
 
 const drivers: Record<ScenarioId, Driver> = {
   'slide-edit': savedWith(editFirstSlide, false),
@@ -1027,29 +1028,24 @@ const drivers: Record<ScenarioId, Driver> = {
     async receipt(page) {
       const tree = page.getByRole('tree');
       const renamed = tree.getByText(renamedImage, { exact: true });
-      const original = tree.getByText(originalImage, { exact: true });
+      // The tree shows the old name or the temporary one until the rename
+      // is complete, and keeps showing it when the rename stopped.
+      const unfinished = tree
+        .getByText(originalImage, { exact: true })
+        .or(tree.getByText(temporaryImage, { exact: true }));
       // A rename that stopped between its two moves says where the files are.
       const failed = page.getByText(/did not finish|stopped halfway/);
-      // The rename has settled once the editor reports a failure or the tree
-      // shows the new name alone.
+      // The tree is refreshed before a failure is reported, so the new name
+      // beside an unfinished one still has its report to come. The rename has
+      // settled once the editor reports a failure or the tree shows the new
+      // name alone.
       await expect
         .poll(
           async () =>
             (await failed.isVisible()) ||
-            ((await renamed.isVisible()) && !(await original.isVisible())),
+            ((await renamed.isVisible()) && !(await unfinished.count())),
         )
         .toBe(true);
-      // The tree is refreshed just before a failure is reported, and the
-      // report queues a render of its own. A message posted now is delivered
-      // after that render, so the report is shown by then if there is one.
-      await page.evaluate(
-        () =>
-          new Promise((delivered) => {
-            const channel = new MessageChannel();
-            channel.port1.onmessage = delivered;
-            channel.port2.postMessage(null);
-          }),
-      );
       return (await failed.isVisible())
         ? { state: 'failed', message: await failed.innerText() }
         : { state: 'saved', message: 'the tree shows the new name' };
