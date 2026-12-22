@@ -221,9 +221,15 @@ const downloads = {
     { name: 'Answers', path: 'answers.pdf', type: 'application/pdf' },
   ],
 };
+const lab = { name: 'Lab' };
 const block = (name: string, json: object) =>
   `:::${name}\n\`\`\`json\n${JSON.stringify(json, null, 2)}\n\`\`\`\n:::`;
-const formsSlide = `Forms\n\n${block('quiz', quiz)}\n\n${block('download', downloads)}\n`;
+const formsSlide = [
+  'Forms',
+  block('quiz', quiz),
+  block('download', downloads),
+  block('scenario', lab),
+].join('\n\n');
 
 /** Writes a course with three slides in its first lesson and one more lesson. */
 async function writeCourse(
@@ -387,6 +393,12 @@ const edits = {
     removed: () =>
       expect(container.querySelector('[name="files[1].name"]')).toBeNull(),
   },
+  // The chosen card replaces its Select button, so the focus has nowhere to
+  // go and leaving causes no blur, as with a removed row.
+  scenario: {
+    remove: () => clickLabel('Select Team Exercise'),
+    removed: () => find('#scenario-type-team-selected'),
+  },
 };
 
 /** Reads the block of the forms slide from the file that was saved. */
@@ -409,9 +421,18 @@ const savedFiles = async () =>
   (await savedBlock('download')).files.map(
     ({ name }: { name: string }) => name,
   );
+/** The names of the activity blocks in the saved slide, in order. */
+const savedBlocks = async () =>
+  Array.from(
+    String(
+      await fsInstance.fs.promises.readFile(`${root}/${formsPath}`, 'utf8'),
+    ).matchAll(/^:::(\w+)$/gm),
+    ([, name]) => name,
+  );
 const saved = {
   quiz: { read: savedOptions, expected: ['Red', 'Green'] },
   download: { read: savedFiles, expected: ['Worksheet'] },
+  scenario: { read: savedBlocks, expected: ['quiz', 'download', 'consoles'] },
 };
 
 /** Saves the course files as the Save button of the save dialog does. */
@@ -476,6 +497,7 @@ async function openFormsSlide() {
     expect(editor().currentSlideIndex).toBe(1);
     find(`[name="${option(2)}"]`);
     find('[name="files[1].name"]');
+    find('[aria-label="Select Team Exercise"]');
   });
 }
 
@@ -549,6 +571,24 @@ describe.each([
     });
   },
 );
+
+// The scenario saves a chosen deployment type 500 ms after it was chosen.
+describe('a deployment type chosen right before Next Slide', () => {
+  beforeEach(() => leaveByNext('scenario', 499), 30_000);
+
+  // Going on to the next slide before the scenario saves loses the chosen type.
+  it.failing('is in the saved slide', async () => {
+    expect(await saved.scenario.read()).toEqual(saved.scenario.expected);
+  });
+});
+
+describe('a deployment type chosen 999 ms before Next Slide', () => {
+  beforeEach(() => leaveByNext('scenario', 999), 30_000);
+
+  it('is in the saved slide', async () => {
+    expect(await saved.scenario.read()).toEqual(saved.scenario.expected);
+  });
+});
 
 type Leave = [string, () => Promise<void>, () => void];
 
