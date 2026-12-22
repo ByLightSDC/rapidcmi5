@@ -24,6 +24,7 @@ import {
   createRepo,
   selectRecentRepo,
   PUBLIC_TEST_REPO,
+  electronTestEnv,
 } from '../e2e-utils.';
 
 // ============================================================================
@@ -41,9 +42,7 @@ test.describe.configure({ mode: 'serial' });
 async function getElectronWindow(): Promise<Page> {
   electronApp = await electron.launch({
     args: ['./dist/apps/rapid-cmi5-electron/main.js'],
-    env: {
-      ELECTRON_IS_TEST: 'true',
-    },
+    env: electronTestEnv(),
   });
 
   await electronApp.evaluate(async ({ session }) => {

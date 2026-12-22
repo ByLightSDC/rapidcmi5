@@ -2,6 +2,21 @@ import { expect, Page } from '@playwright/test';
 import { join } from 'path-browserify';
 export const PUBLIC_TEST_REPO =
   'https://github.com/aaiirr123/rapid-cmi5-test-course.git';
+
+// Electron receives only the environment given to its launch, so the X11
+// display and its authority file are passed on when set. Without them the
+// window cannot open on a virtual screen such as xvfb-run in CI.
+export function electronTestEnv(): Record<string, string> {
+  const env: Record<string, string> = { ELECTRON_IS_TEST: 'true' };
+  for (const name of ['DISPLAY', 'XAUTHORITY']) {
+    const value = process.env[name];
+    if (value) {
+      env[name] = value;
+    }
+  }
+  return env;
+}
+
 // ============================================================================
 // Helper Functions - Navigation
 // ============================================================================

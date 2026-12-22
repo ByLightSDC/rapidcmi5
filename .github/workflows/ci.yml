@@ -247,8 +247,8 @@ jobs:
 
       # Ubuntu 24.04 lets a program create a user namespace only when an AppArmor
       # profile allows it, and Electron's Chromium sandbox needs one. This profile
-      # allows it for the Electron binary of this checkout alone, in the same form
-      # Ubuntu ships for Chrome and Electron apps, so the sandbox stays on.
+      # attaches to the Electron executable path in this job's checkout, in the same
+      # form Ubuntu ships for Chrome and Electron apps, so the sandbox defaults stay.
       - name: Allow the Electron sandbox to start
         run: |
           electron="$GITHUB_WORKSPACE/node_modules/electron/dist/electron"

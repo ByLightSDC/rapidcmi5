@@ -6,7 +6,11 @@ import {
   Page,
   ElectronApplication,
 } from '@playwright/test';
-import { createRepo, selectFirstTreeNodeInDesigner } from '../e2e-utils.';
+import {
+  createRepo,
+  electronTestEnv,
+  selectFirstTreeNodeInDesigner,
+} from '../e2e-utils.';
 
 /**
  * Unified Scenario activity form (CCUI-3063)
@@ -33,9 +37,7 @@ test.describe.configure({ mode: 'serial' });
 async function getElectronWindow(): Promise<Page> {
   electronApp = await electron.launch({
     args: ['./dist/apps/rapid-cmi5-electron/main.js'],
-    env: {
-      ELECTRON_IS_TEST: 'true',
-    },
+    env: electronTestEnv(),
   });
 
   await electronApp.evaluate(async ({ session }) => {
