@@ -46,21 +46,7 @@ async function writeAndSave(page: Page, text: string) {
   await expect(dialog).toBeHidden();
 }
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript((folder) => {
-    Object.defineProperty(window, 'showDirectoryPicker', {
-      value: async () =>
-        (await navigator.storage.getDirectory()).getDirectoryHandle(folder, {
-          create: true,
-        }),
-    });
-  }, parentFolder);
-  await page.goto('/');
-});
-
-test('the first course of a new local project is saved to its folder', async ({
-  page,
-}) => {
+async function createFirstCourse(page: Page) {
   const dialog = page.getByRole('dialog');
 
   await test.step('create a project, which has no course yet', async () => {
@@ -87,6 +73,24 @@ test('the first course of a new local project is saved to its folder', async ({
     await expect(dialog).toBeHidden({ timeout: 30_000 });
     await expect(slideEditor(page)).toBeVisible();
   });
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript((folder) => {
+    Object.defineProperty(window, 'showDirectoryPicker', {
+      value: async () =>
+        (await navigator.storage.getDirectory()).getDirectoryHandle(folder, {
+          create: true,
+        }),
+    });
+  }, parentFolder);
+  await page.goto('/');
+});
+
+test('the first course of a new local project is saved to its folder', async ({
+  page,
+}) => {
+  await createFirstCourse(page);
 
   await test.step('save twice and find each text in the folder', async () => {
     for (const text of ['Text of the first save', 'Text of the second save']) {
@@ -104,4 +108,43 @@ test('the first course of a new local project is saved to its folder', async ({
       .click();
     await expect(slideEditor(page)).toContainText('Text of the second save');
   });
+});
+
+test('opening Git right after an edit of the first course asks to save it', async ({
+  page,
+}) => {
+  const text = 'Text typed just before Git';
+  const dialog = page.getByRole('dialog');
+  // The clock has to be in place before the page loads. It stops after the
+  // course is created, so that Git is opened within the second that the editor
+  // waits before it marks an edit as unsaved.
+  await page.clock.install();
+  await page.reload();
+  await createFirstCourse(page);
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
+  await expect(saveButton(page)).toBeDisabled();
+  await slideEditor(page).click();
+  await page.keyboard.type(text);
+  await expect(slideEditor(page)).toContainText(text);
+  // Nothing else has marked the course, so only the edit can ask for the save.
+  await expect(saveButton(page)).toBeDisabled();
+
+  await page.getByRole('button', { name: 'select-git' }).click();
+  await expect(
+    dialog.getByRole('heading', { name: 'Save Changes First?' }),
+  ).toBeVisible();
+  await page.clock.resume();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('git-editor')).toBeVisible();
+  expect(await slideOnDisk(page)).toContain(text);
+
+  await page.getByRole('button', { name: 'select-design' }).click();
+  await expect(slideEditor(page)).toContainText(text);
+  // A late mark would appear within this time.
+  await page.clock.runFor(1_500);
+  await expect(saveButton(page)).toBeDisabled();
+  await page.getByRole('button', { name: 'select-git' }).click();
+  await expect(page.getByTestId('git-editor')).toBeVisible();
+  await expect(dialog).toBeHidden();
 });

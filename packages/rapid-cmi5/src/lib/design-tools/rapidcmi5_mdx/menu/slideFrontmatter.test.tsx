@@ -44,6 +44,7 @@ import { createNewCourseInFs } from '../../course-builder/GitViewer/utils/useCou
 import { RC5Context, RC5ContextProvider } from '../contexts/RC5Context';
 import { useCourseData } from '../data-hooks/useCourseData';
 import { LessonDrawer } from '../drawers/LessonDrawer';
+import { useDebouncedDirtyFlag } from '../editors/useDebouncedDirtyFlag';
 import RC5Modals from '../modals/RC5Modals';
 import {
   saveCourseFileBeforeModalId,
@@ -105,6 +106,7 @@ let fs: GitFS;
 let markdown: string;
 let hasCrashed: boolean;
 let hasLostEdit: boolean;
+let scheduleMark: () => void;
 let lessons: React.ContextType<typeof RC5Context>;
 let course: ReturnType<typeof useCourseData>;
 
@@ -125,6 +127,8 @@ const Editor = () => {
   const shown = useSelector(displayData);
   const slideIndex = useSelector(currentSlideNum);
   const { addEditor, editorRevision } = lessons;
+  const { schedule, flush, cancel } = useDebouncedDirtyFlag();
+  scheduleMark = schedule;
   const { currentCourse } = useContext(GitContext);
   // Like the real editor, it loads the stored text when that text changes,
   // when another slide opens, and when it is created again.
@@ -143,6 +147,8 @@ const Editor = () => {
       getSelectionMarkdown: () => '',
     };
     addEditor({
+      markPendingEdit: flush,
+      cancelPendingEdit: cancel,
       get current() {
         return hasCrashed ? null : methods;
       },
@@ -152,7 +158,7 @@ const Editor = () => {
         return isLost;
       },
     });
-  }, [addEditor]);
+  }, [addEditor, cancel, flush]);
   return null;
 };
 
@@ -172,6 +178,13 @@ const type = (text: string) =>
   act(() => {
     markdown = text;
     store.dispatch(updateDirtyDisplay({ reason: 'typed' }));
+  });
+
+/** Types like the real editor, which marks the edit one second later. */
+const typeJustNow = (text: string) =>
+  act(() => {
+    markdown = text;
+    scheduleMark();
   });
 
 const click = (label: string) =>
@@ -528,6 +541,76 @@ describe('a slide whose editor has crashed', () => {
     expect(editor().currentSlideIndex).toBe(1);
     expect(slides()[0].content).toBe('text of alpha');
     expect(modal().type).toBe('');
+  });
+});
+
+describe('a slide that is left within a second of typing', () => {
+  it.each([
+    ['another course', () => clickText('Open beta')],
+    ['Create Course', () => click('create new course')],
+    ['Publish', () => click('publish course')],
+    ['Git', () => click('select-git')],
+  ])('asks to save first on %s', async (_name, leave) => {
+    typeJustNow('typed text');
+    expect(editor().dirtyDisplay).toBe(0);
+    await leave();
+
+    expect(modal().meta?.title).toBe('Save Changes First?');
+    expect(slides()[0].content).toBe('typed text');
+    expect(selected()).toBe('alpha');
+  });
+
+  it('has nothing unsaved a second after it was saved', async () => {
+    typeJustNow('typed text');
+    await click('Next Slide');
+    expect(editor().dirtyDisplay).toBe(1);
+    await run(() => lessons.saveCourseFile());
+    expect(editor().dirtyDisplay).toBe(0);
+
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1100)));
+    expect(editor().dirtyDisplay).toBe(0);
+    expect(slides()[0].content).toBe('typed text');
+  });
+
+  it.each([
+    ['the last slide from the toolbar', 1, () => click('Delete Slide')],
+    ['the first slide from the toolbar', 0, () => click('Delete Slide')],
+    // The first match in the tree is the first slide.
+    ['the first slide from the tree', 0, () => clickTree('Delete Slide')],
+  ])('forgets the edit when it deletes %s', async (_name, index, remove) => {
+    act(() => {
+      store.dispatch(navigateSlide(index));
+    });
+    jest.useFakeTimers();
+    try {
+      typeJustNow('typed text');
+      await remove();
+      const deleted = editor();
+      expect(deleted).toMatchObject({
+        currentSlideIndex: 0,
+        dirtyDisplay: 1,
+        dirtyReason: 'delete slide',
+      });
+      act(() => {
+        jest.advanceTimersByTime(1100);
+      });
+
+      expect(editor()).toStrictEqual(deleted);
+      expect(slides()).toHaveLength(1);
+      expect(markdown).toBe(index ? 'text of alpha' : 'text of slide 2');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('still warns that the text is lost when the editor crashed', async () => {
+    typeJustNow('typed text');
+    hasCrashed = true;
+    hasLostEdit = true;
+    await click('select-git');
+
+    expect(modal().meta?.title).toBe('Changes Not Saved');
+    expect(slides()[0].content).toBe('text of alpha');
   });
 });
 

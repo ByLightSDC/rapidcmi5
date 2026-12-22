@@ -10,7 +10,6 @@ import { useDispatch, useSelector } from 'react-redux';
 import {
   addASlide,
   currentBlock,
-  deleteSlide,
   navigateSlide,
 } from '../../../../redux/courseBuilderReducer';
 
@@ -81,7 +80,7 @@ function LessonTree({
     changeLessonMoveOn,
     changeLessonName,
     changeSlideName,
-    getMarkdownData,
+    deleteSlide,
     saveSlide,
   } = useContext(RC5Context);
 
@@ -224,21 +223,7 @@ function LessonTree({
               .length || 0) > 1
           ) {
             if (element.slide !== undefined && element.lesson !== undefined) {
-              // Deleting the open slide needs no valid text, so only another
-              // slide has the open one stored first.
-              const isOpenSlide =
-                element.lesson === currentAuIndex &&
-                element.slide === currentSlideIndex;
-              if (!isOpenSlide && !saveSlide()) return;
-              dispatch(
-                deleteSlide({
-                  slideIndex: element.slide,
-                  lessonIndex: element.lesson,
-                  currentSlideMarkdown: isOpenSlide
-                    ? getMarkdownData()
-                    : undefined,
-                }),
-              );
+              deleteSlide(element.lesson, element.slide);
             }
           }
           break;

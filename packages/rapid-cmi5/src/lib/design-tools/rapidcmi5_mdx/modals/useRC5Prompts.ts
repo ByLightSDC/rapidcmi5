@@ -19,7 +19,7 @@ import {
   setGitConfigModalId,
   testInPlayerModalId,
 } from './constants';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useStore } from 'react-redux';
 import {
   Message,
   MessageType,
@@ -27,12 +27,16 @@ import {
 } from '../../course-builder/CourseBuilderTypes';
 
 import { isDisplayDirty } from '../../../redux/courseBuilderReducer';
+import { RootState } from '../../../redux/store';
 import { useContext } from 'react';
 import { RC5Context } from '../contexts/RC5Context';
 
 export const useRC5Prompts = () => {
   const dispatch = useDispatch();
-  const hasFilesToSave = useSelector(isDisplayDirty);
+  const store = useStore<RootState>();
+  // The click that prompts also stores the open slide, which can mark the course
+  // as unsaved, so the rendered value would be too old here.
+  const hasFilesToSave = () => isDisplayDirty(store.getState());
   const { sendMessage } = useContext(RC5Context);
 
   const promptDeleteAllSlides = () => {
@@ -76,7 +80,7 @@ export const useRC5Prompts = () => {
    * Change Course
    */
   const promptChangeCourse = (coursePath: string) => {
-    if (hasFilesToSave) {
+    if (hasFilesToSave()) {
       promptSaveCourseFile(
         'Save Changes First?',
         remindFileSystem,
@@ -165,7 +169,7 @@ export const useRC5Prompts = () => {
   };
 
   const promptCreateCourse = () => {
-    if (hasFilesToSave) {
+    if (hasFilesToSave()) {
       promptSaveCourseFile(
         'Save Changes First?',
         remindFileSystem,
@@ -248,7 +252,7 @@ export const useRC5Prompts = () => {
   };
 
   const promptDownloadCourseCMI5Zip = () => {
-    if (hasFilesToSave) {
+    if (hasFilesToSave()) {
       promptSaveCourseFile(
         'Save Changes First?',
         remindFileSystem,
@@ -265,7 +269,7 @@ export const useRC5Prompts = () => {
   };
 
   const promptTestInPlayer = () => {
-    if (hasFilesToSave) {
+    if (hasFilesToSave()) {
       promptSaveCourseFile(
         'Save Changes First?',
         remindFileSystem,
@@ -299,7 +303,7 @@ export const useRC5Prompts = () => {
   };
 
   const promptNavAway = (destination: ViewModeEnum) => {
-    if (hasFilesToSave) {
+    if (hasFilesToSave()) {
       promptSaveCourseFile('Save Changes First?', remindFileSystem, {
         notify: MessageType.navigate,
         meta: { destination },

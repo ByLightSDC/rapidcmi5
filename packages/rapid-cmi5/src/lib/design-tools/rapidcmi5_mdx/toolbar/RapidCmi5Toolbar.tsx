@@ -86,7 +86,7 @@ import { useRC5Prompts } from '../modals/useRC5Prompts';
  */
 export const RapidCmi5Toolbar: React.FC = () => {
   const changeViewMode = usePublisher(viewMode$);
-  const { getMarkdownData } = useContext(RC5Context);
+  const { getMarkdownData, saveSlide } = useContext(RC5Context);
   const { rc5Theme } = useCoursePresentation();
   const realm = useRealm();
   const viewmode = useCellValue(viewMode$);
@@ -465,6 +465,7 @@ export const RapidCmi5Toolbar: React.FC = () => {
                   <MUIButtonWithTooltip
                     title="Launch CMI5 Player"
                     onClick={() => {
+                      if (!saveSlide()) return;
                       promptTestInPlayer();
                     }}
                   >

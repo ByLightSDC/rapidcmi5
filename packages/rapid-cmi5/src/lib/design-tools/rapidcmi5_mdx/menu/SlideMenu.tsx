@@ -11,7 +11,6 @@ import {
   currentAuPath,
   currentBlock,
   currentSlideNum,
-  deleteSlide,
   navigateSlide,
 } from '../../../redux/courseBuilderReducer';
 import { defaultSlideContent } from '@rapid-cmi5/cmi5-build-common';
@@ -43,7 +42,7 @@ export const SlideMenu = () => {
 
   const currentAuDir = useSelector(currentAuPath);
   const { currentRepo, handleGetUniqueFilePath } = useContext(GitContext);
-  const { getMarkdownData, saveSlide, lessonSlides } = useContext(RC5Context);
+  const { deleteSlide, saveSlide, lessonSlides } = useContext(RC5Context);
   const repoAccessObject = useSelector(currentRepoAccessObjectSel);
   const displayToaster = useToaster();
 
@@ -91,18 +90,7 @@ export const SlideMenu = () => {
   };
 
   const onDeleteSlide = (slideIndex?: number) => {
-    const slideToDelete = slideIndex ?? currentSlideIndex;
-    // Deleting the open slide needs no valid text, so only another slide has
-    // the open one stored first.
-    const isOpenSlide = slideToDelete === currentSlideIndex;
-    if (!isOpenSlide && !saveSlide()) return;
-    dispatch(
-      deleteSlide({
-        lessonIndex: currentAuIndex,
-        slideIndex: slideToDelete,
-        currentSlideMarkdown: isOpenSlide ? getMarkdownData() : undefined,
-      }),
-    );
+    deleteSlide(currentAuIndex, slideIndex ?? currentSlideIndex);
   };
 
   /**
