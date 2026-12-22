@@ -1,4 +1,4 @@
-import { Browser, BrowserContext, expect, Page, test } from '@playwright/test';
+import { BrowserContext, chromium, expect, Page, test } from '@playwright/test';
 import { build } from 'esbuild';
 import git from 'isomorphic-git';
 import fs from 'node:fs';
@@ -10,7 +10,9 @@ import {
   fixtureAuthor,
   fixtureBranch,
   fixtureFiles,
-  Injection,
+  fixturePaths,
+  indexProblems,
+  oneRevisionProblems,
   ProjectFiles,
   ProjectSnapshot,
   receiptProblems,
@@ -18,16 +20,20 @@ import {
   saveTime,
   SaveReceipt,
   Scenario,
+  ScenarioId,
   scenarios,
   snapshotProject,
+  stableReopenProblems,
   StorageStep,
-  wholeRevisionProblems,
+  touchedFileProblems,
+  untouchedProblems,
 } from '@rapid-cmi5/storage-contract';
 
 // The editor keeps the sandbox project in its own IndexedDB database. These
 // cases seed the shared contract's fixture course there, perform a scenario
-// through the editor, refuse one database transaction of the save, and then
-// read the database cold with a separate file system reader.
+// through the editor, have the database refuse one transaction of the save,
+// and then reopen the project in a new browser context twice, each time
+// reading the database cold with a separate file system reader.
 
 const project = 'sandbox';
 const gitDirectory = '.rapid-git';
@@ -214,6 +220,23 @@ async function readProject(context: BrowserContext) {
   };
 }
 
+/** A browser profile kept in a folder, so that each phase of a run starts a new context on the same storage. */
+async function withProfile<T>(
+  profile: string,
+  baseURL: string,
+  act: (context: BrowserContext) => Promise<T>,
+) {
+  const context = await chromium.launchPersistentContext(profile, {
+    baseURL,
+    viewport: { width: 1440, height: 1000 },
+  });
+  try {
+    return await act(context);
+  } finally {
+    await context.close();
+  }
+}
+
 async function launchSandbox(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Launch Sandbox' }).click();
@@ -222,51 +245,77 @@ async function launchSandbox(page: Page) {
   ).toBeVisible({ timeout: 30_000 });
 }
 
-/** One operation on the project database: a put or a delete inside a numbered transaction. */
-type StoreOperation = [
-  transaction: number,
-  kind: 'put' | 'delete',
-  key: number,
-  size: number,
-];
+/** One native request to the project database, numbered in the order the page made it. */
+interface StoreRequest {
+  ordinal: number;
+  transaction: number;
+  kind: 'put' | 'delete';
+  key: number;
+  size: number;
+  refused: boolean;
+}
+
+interface StoreLog {
+  requests: StoreRequest[];
+  endings: { transaction: number; ending: 'complete' | 'abort' }[];
+}
 
 /**
  * Numbers each read-write transaction on the project database from now on and
- * records its puts and deletes. The transaction numbered `refuse` is aborted by
- * the database itself at its first request, so none of its changes are kept.
+ * logs every put and delete with its transaction, key and size, and how each
+ * transaction ended. The first request of the transaction numbered `refuse`
+ * is made and its transaction then aborted, so the database keeps none of
+ * that transaction's changes.
  */
 async function traceStore(page: Page, refuse: number | null) {
   await page.evaluate((refuse) => {
-    const operations: StoreOperation[] = [];
+    const log: StoreLog = { requests: [], endings: [] };
+    Object.assign(window, { storeLog: log });
     const numbers = new Map<IDBTransaction, number>();
-    Object.assign(window, { storeOperations: operations });
     const record = (
       store: IDBObjectStore,
       kind: 'put' | 'delete',
-      key: IDBValidKey | IDBKeyRange,
+      key: IDBValidKey | IDBKeyRange | undefined,
       size: number,
     ) => {
       const transaction = store.transaction;
       if (transaction.db.name !== 'rc5DB' || transaction.mode !== 'readwrite')
         return false;
       let number = numbers.get(transaction);
+      const first = number === undefined;
       if (number === undefined) {
         number = numbers.size + 1;
         numbers.set(transaction, number);
-        if (number === refuse) {
-          document.documentElement.dataset.refusedStep = String(number);
-          return true;
+        for (const ending of ['complete', 'abort'] as const) {
+          transaction.addEventListener(ending, () =>
+            log.endings.push({
+              transaction: numbers.get(transaction) ?? 0,
+              ending,
+            }),
+          );
         }
       }
-      operations.push([number, kind, Number(key), size]);
-      return false;
+      const refused = first && number === refuse;
+      log.requests.push({
+        ordinal: log.requests.length + 1,
+        transaction: number,
+        kind,
+        key: Number(key),
+        size,
+        refused,
+      });
+      if (refused)
+        document.documentElement.dataset.refusedRequest = String(
+          log.requests.length,
+        );
+      return refused;
     };
     const prototype = IDBObjectStore.prototype;
     const put = prototype.put;
     const remove = prototype.delete;
     prototype.put = function (value, key) {
       const size = value instanceof Uint8Array ? value.length : -1;
-      const refused = key !== undefined && record(this, 'put', key, size);
+      const refused = record(this, 'put', key, size);
       const request = put.call(this, value, key);
       if (refused) this.transaction.abort();
       return request;
@@ -280,10 +329,10 @@ async function traceStore(page: Page, refuse: number | null) {
   }, refuse);
 }
 
-/** Names each transaction by what it did to which file. */
-function storageSteps(operations: StoreOperation[], keys: StoreKeys) {
+/** Names each transaction after its first change to file data, or else its first change. */
+function storageSteps(log: StoreLog, keys: StoreKeys) {
   const steps: StorageStep[] = [];
-  for (const [number, kind, key, size] of operations) {
+  for (const { transaction, kind, key, size } of log.requests) {
     const owner = keys[key];
     const step: StorageStep = {
       action:
@@ -298,15 +347,39 @@ function storageSteps(operations: StoreOperation[], keys: StoreKeys) {
                 : 'write',
       path: owner?.path ?? `record ${key}`,
     };
-    const current = steps[number - 1];
-    // A transaction is named after its first change to file data.
+    const current = steps[transaction - 1];
     if (
       !current ||
       (current.action === 'metadata' && step.action !== 'metadata')
     )
-      steps[number - 1] = step;
+      steps[transaction - 1] = step;
   }
   return steps;
+}
+
+/** Performs a scenario through the editor, up to the point where it is saved. */
+const perform: Record<
+  ScenarioId,
+  (page: Page, scenario: Scenario) => Promise<void>
+> = {
+  'slide-edit': async (page, scenario) => {
+    await expect(page.getByRole('treeitem', { name: /Opening/ })).toBeVisible();
+    const text = scenario.written[fixturePaths.firstSlide];
+    await page
+      .getByRole('button', { name: 'Edit Markdown', exact: true })
+      .click();
+    await page
+      .locator('.cm-content')
+      .first()
+      .fill(new TextDecoder().decode(text));
+  },
+};
+
+async function submitSave(page: Page) {
+  await page.getByRole('button', { name: 'Save Files', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('checkbox').uncheck();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
 }
 
 /** Waits until the save settles and returns what the author was told. */
@@ -326,118 +399,201 @@ interface ContractRun {
   before: ProjectSnapshot;
   receipt: SaveReceipt;
   reopened: ProjectSnapshot[];
-  steps: StorageStep[];
+  log: StoreLog;
+  keys: StoreKeys;
 }
 
 async function runScenario(
-  browser: Browser,
+  baseURL: string,
   scenario: Scenario,
-  injection: Injection | null,
+  refuse: number | null,
 ): Promise<ContractRun> {
-  const context = await browser.newContext({
-    viewport: { width: 1440, height: 1000 },
-  });
+  const profile = fs.mkdtempSync(join(tmpdir(), 'rc5-contract-profile-'));
   try {
-    await seedProject(context, encodeFiles(await fixtureRepository()));
-    const page = await context.newPage();
-    await page.clock.setFixedTime(saveTime);
-    await launchSandbox(page);
-    const before = await readProject(context);
-
-    const [path, bytes] = Object.entries(scenario.written)[0];
-    await expect(page.getByRole('treeitem', { name: /Opening/ })).toBeVisible();
-    expect(path).toContain('opening.md');
-    await page
-      .getByRole('button', { name: 'Edit Markdown', exact: true })
-      .click();
-    await page
-      .locator('.cm-content')
-      .first()
-      .fill(new TextDecoder().decode(bytes));
-
-    await traceStore(page, injection?.refuse ?? null);
-    await page.getByRole('button', { name: 'Save Files', exact: true }).click();
-    const dialog = page.getByRole('dialog');
-    await dialog.getByRole('checkbox').uncheck();
-    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-    if (injection) {
-      await expect(page.locator('html')).toHaveAttribute(
-        'data-refused-step',
-        String(injection.refuse),
+    const files = encodeFiles(await fixtureRepository());
+    const saved = await withProfile(profile, baseURL, async (context) => {
+      await seedProject(context, files);
+      const page = await context.newPage();
+      await page.clock.setFixedTime(saveTime);
+      await launchSandbox(page);
+      const before = await readProject(context);
+      await perform[scenario.id](page, scenario);
+      await traceStore(page, refuse);
+      await submitSave(page);
+      if (refuse !== null) {
+        await expect(page.locator('html')).toHaveAttribute(
+          'data-refused-request',
+          /\d+/,
+        );
+      }
+      const receipt = await readReceipt(page);
+      const log: StoreLog = await page.evaluate(
+        () => (window as unknown as { storeLog: StoreLog }).storeLog,
       );
-    }
-    const receipt = await readReceipt(page);
-    const operations: StoreOperation[] = await page.evaluate(
-      () =>
-        (window as unknown as { storeOperations: StoreOperation[] })
-          .storeOperations,
-    );
-    await page.close();
-
+      return { before, receipt, log };
+    });
     const reopened: ProjectSnapshot[] = [];
-    let keys = before.keys;
+    let keys = saved.before.keys;
     for (let i = 0; i < 2; i++) {
-      const author = await context.newPage();
-      await launchSandbox(author);
-      await author.close();
-      const read = await readProject(context);
+      await withProfile(profile, baseURL, async (context) =>
+        launchSandbox(await context.newPage()),
+      );
+      const read = await withProfile(profile, baseURL, readProject);
       reopened.push(read.snapshot);
       keys = { ...keys, ...read.keys };
     }
     return {
-      before: before.snapshot,
-      receipt,
+      before: saved.before.snapshot,
+      receipt: saved.receipt,
+      log: saved.log,
       reopened,
-      steps: storageSteps(operations, keys),
+      keys,
     };
   } finally {
-    await context.close();
+    fs.rmSync(profile, { recursive: true, force: true });
   }
 }
 
-test.describe('browser storage', () => {
-  const scenario = scenarios['slide-edit'];
-  // The slide's file is cut to nothing in one transaction and refilled in the next.
-  const refusedWrite: Injection = { refuse: 2 };
-  let control: ContractRun;
-  let refused: ContractRun;
-  let revisions: Revisions;
+/** Where a run refuses the save, and the step of the control run it has to hit. */
+interface Refusal {
+  refuse: number;
+  step: StorageStep;
+  /** Expected failures by outcome, each with the loss the author meets. */
+  marks: Partial<Record<Outcome, string>>;
+}
 
-  test.beforeAll(async ({ browser }) => {
-    test.setTimeout(240_000);
-    control = await runScenario(browser, scenario, null);
-    revisions = { before: control.before, after: control.reopened[0] };
-    refused = await runScenario(browser, scenario, refusedWrite);
-  });
+type Outcome =
+  | 'touched files'
+  | 'one revision'
+  | 'index'
+  | 'untouched'
+  | 'stable'
+  | 'receipt';
 
-  test(`${scenario.title} completes and reopens the saved revision`, () => {
-    expect(control.receipt.state).toBe('saved');
-    expect(completedSaveProblems(scenario, revisions, gitDirectory)).toEqual(
-      [],
-    );
-    expect(wholeRevisionProblems(control.reopened, revisions)).toEqual([]);
-  });
+const refusals: Record<ScenarioId, Refusal[]> = {
+  'slide-edit': [
+    {
+      refuse: 2,
+      // The slide's file is cut to nothing in one transaction and refilled in the next.
+      step: { action: 'write', path: 'contract/intro/opening.md' },
+      marks: {
+        'touched files':
+          'A refused write leaves the slide empty after reopening.',
+      },
+    },
+  ],
+};
 
-  test(`the refused second write of ${scenario.title} is the slide's text`, () => {
-    expect(describeStep(control.steps[refusedWrite.refuse - 1])).toBe(
-      'write ' + Object.keys(scenario.written)[0],
-    );
-    expect(
-      refused.steps.slice(0, refusedWrite.refuse - 1).map(describeStep),
-    ).toEqual(
-      control.steps.slice(0, refusedWrite.refuse - 1).map(describeStep),
-    );
-  });
+/** Gives each run its own time limit and returns the editor's address. */
+function setupRun() {
+  const info = test.info();
+  info.setTimeout(150_000);
+  return String(info.project.use.baseURL);
+}
 
-  test(`${scenario.title} reopens whole after its second write is refused`, () => {
-    // The slide was cut to nothing before its text was refused, so it reopens empty.
-    test.fail(true, 'A refused write leaves the slide empty after reopening.');
-    expect(wholeRevisionProblems(refused.reopened, revisions)).toEqual([]);
-  });
+/** The control run of a scenario, shared by the cases of its refusals. */
+interface Control {
+  run: ContractRun;
+  revisions: Revisions;
+}
 
-  test(`${scenario.title} is not reported saved after its second write is refused`, () => {
-    expect(
-      receiptProblems(refused.receipt, refused.reopened, revisions),
-    ).toEqual([]);
+function describeRefusal(
+  scenario: Scenario,
+  refusal: Refusal,
+  control: () => Control,
+) {
+  const point = `refusing ${describeStep(refusal.step)} (transaction ${refusal.refuse})`;
+  test.describe(point, () => {
+    let run: ContractRun;
+
+    test.beforeAll(async () => {
+      const baseURL = setupRun();
+      const { log, keys } = control().run;
+      run = await runScenario(baseURL, scenario, refusal.refuse);
+      // The refused request is the first of the transaction that the control
+      // run spent on the named step, made after the same requests.
+      const target = log.requests.find(
+        (request) => request.transaction === refusal.refuse,
+      );
+      expect(storageSteps(log, keys)[refusal.refuse - 1]).toEqual(refusal.step);
+      expect(run.log.requests.filter((request) => request.refused)).toEqual([
+        { ...target, refused: true },
+      ]);
+      const earlier = (requests: StoreRequest[]) =>
+        requests.filter((request) => request.transaction < refusal.refuse);
+      expect(earlier(run.log.requests)).toEqual(earlier(log.requests));
+      expect(run.log.endings).toContainEqual({
+        transaction: refusal.refuse,
+        ending: 'abort',
+      });
+    });
+
+    const outcomes: Record<Outcome, [string, () => string[]]> = {
+      'touched files': [
+        'each file the save touches reopens whole',
+        () => touchedFileProblems(scenario, run.reopened, control().revisions),
+      ],
+      'one revision': [
+        'the touched files and the index reopen from one revision',
+        () => oneRevisionProblems(scenario, run.reopened, control().revisions),
+      ],
+      index: ['the Git index reopens whole', () => indexProblems(run.reopened)],
+      untouched: [
+        'everything the save does not touch reopens unchanged',
+        () =>
+          untouchedProblems(
+            scenario,
+            run.reopened,
+            control().revisions,
+            gitDirectory,
+          ),
+      ],
+      stable: [
+        'the second reopen finds what the first found',
+        () => stableReopenProblems(run.reopened),
+      ],
+      receipt: [
+        'the author is not told saved unless the save reopens',
+        () => receiptProblems(run.receipt, run.reopened, control().revisions),
+      ],
+    };
+    for (const [outcome, [title, problems]] of Object.entries(outcomes)) {
+      const mark = refusal.marks[outcome as Outcome];
+      test(title, () => {
+        if (mark) test.fail(true, mark);
+        expect(problems()).toEqual([]);
+      });
+    }
   });
-});
+}
+
+function describeScenario(scenario: Scenario) {
+  test.describe(`browser storage, ${scenario.title}`, () => {
+    let control: Control;
+
+    test.beforeAll(async () => {
+      const run = await runScenario(setupRun(), scenario, null);
+      control = {
+        run,
+        revisions: { before: run.before, after: run.reopened[0] },
+      };
+    });
+
+    test('a completed save reopens the saved revision twice and says saved', () => {
+      const { run, revisions } = control;
+      expect(run.receipt.state).toBe('saved');
+      expect(completedSaveProblems(scenario, revisions, gitDirectory)).toEqual(
+        [],
+      );
+      expect(stableReopenProblems(run.reopened)).toEqual([]);
+      expect(receiptProblems(run.receipt, run.reopened, revisions)).toEqual([]);
+    });
+
+    const shared = () => control;
+    for (const refusal of refusals[scenario.id]) {
+      describeRefusal(scenario, refusal, shared);
+    }
+  });
+}
+
+for (const scenario of Object.values(scenarios)) describeScenario(scenario);

@@ -33,6 +33,10 @@ export const fixturePaths = {
   secondSlide: `${lesson}/closing.md`,
 };
 
+// The manifest exactly as the editor writes it for this course, so that a save
+// that does not change the course structure rewrites the same bytes. The course
+// id ends in a fixed UUID because the editor adds a random one to any id
+// without it.
 const manifest = `blocks:
   - blockName: ${course}
     aus:
@@ -40,9 +44,13 @@ const manifest = `blocks:
         dirPath: ${lesson}
         slides:
           - slideTitle: Opening
-            filepath: ${fixturePaths.firstSlide}
+            filepath: ${lesson}/opening.md
+            content: ""
           - slideTitle: Closing
-            filepath: ${fixturePaths.secondSlide}
+            filepath: ${lesson}/closing.md
+            content: ""
+        teamSSOEnabled: false
+        ksats: []
     blockDescription: ""
 courseTheme:
   blockPadding: none
@@ -51,7 +59,7 @@ courseTheme:
   defaultActivityAlignment: center
 gitBranch: ${fixtureBranch}
 buildTime: ${saveTime}
-courseId: https://example.com/${course}
+courseId: https://example.com/${course}/6f1c2a6e-8a3b-4c1d-9e2f-3a4b5c6d7e8f
 courseTitle: ${course}
 courseDescription: The course every storage backend is checked with
 rc5Version: 0.28.0
@@ -74,22 +82,32 @@ export interface Scenario {
   id: ScenarioId;
   /** What the author does, in their words. */
   title: string;
-  /** Files whose bytes the completed save has to hold exactly. */
+  /** Files the save writes, with the bytes the completed save has to hold exactly. */
   written: Record<string, Uint8Array>;
-  /** Files the scenario may change beyond those it writes, such as the manifest that records the build time. */
-  mayChange: string[];
+  /** Files the completed save has to remove. */
+  removed: string[];
+  /** Whether the save records the commit, which changes HEAD's branch. */
+  commits: boolean;
 }
 
 export const scenarios: Record<ScenarioId, Scenario> = {
   'slide-edit': {
     id: 'slide-edit',
     title: 'saving an edit of one slide',
+    // The save rewrites the manifest too, with the same bytes.
     written: {
       [fixturePaths.firstSlide]: encoder.encode('# Contract edit\n'),
+      [fixturePaths.manifest]: fixtureFiles[fixturePaths.manifest],
     },
-    mayChange: [fixturePaths.manifest],
+    removed: [],
+    commits: false,
   },
 };
+
+/** The working paths a scenario writes or removes. */
+export function touchedPaths(scenario: Scenario) {
+  return [...Object.keys(scenario.written), ...scenario.removed];
+}
 
 /**
  * Every folder and file under a project root, by path relative to the root.
@@ -106,6 +124,8 @@ export interface ProjectSnapshot {
    * comparison because they hold file times and inode numbers.
    */
   index: Record<string, string>;
+  /** Why the index could not be read, or null when it is whole. */
+  indexDamage: string | null;
 }
 
 export function snapshotProject(
@@ -114,45 +134,113 @@ export function snapshotProject(
 ): ProjectSnapshot {
   const indexPath = `${gitDirectory}/index`;
   const entries: Record<string, string | null> = {};
-  let index: Record<string, string> = {};
+  let index: ReturnType<typeof readGitIndex> = {
+    entries: {},
+    damage: 'the index is missing',
+  };
   for (const path of Object.keys(files).sort()) {
     const bytes = files[path];
-    if (path === indexPath && bytes) index = parseGitIndex(bytes);
+    if (path === indexPath && bytes) index = readGitIndex(bytes);
     else entries[path] = bytes ? toBase64(bytes) : null;
   }
-  return { entries, index };
+  return { entries, index: index.entries, indexDamage: index.damage };
 }
 
-/** Reads the path and object id of each entry of a version 2 or 3 Git index. */
-export function parseGitIndex(bytes: Uint8Array): Record<string, string> {
+/**
+ * Reads the path and object id of each entry of a version 2 or 3 Git index,
+ * after checking the checksum at its end, so that a cut or damaged index is
+ * reported instead of read in part.
+ */
+export function readGitIndex(bytes: Uint8Array): {
+  entries: Record<string, string>;
+  damage: string | null;
+} {
+  const damaged = (damage: string) => ({ entries: {}, damage });
+  if (bytes.length < 32) return damaged(`the index has ${bytes.length} bytes`);
+  const checksum = hex(bytes.subarray(bytes.length - 20));
+  if (sha1(bytes.subarray(0, bytes.length - 20)) !== checksum) {
+    return damaged('the checksum of the index does not match its content');
+  }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const signature = String.fromCharCode(...bytes.subarray(0, 4));
-  const version = bytes.length >= 12 ? view.getUint32(4) : 0;
+  const version = view.getUint32(4);
   if (signature !== 'DIRC' || (version !== 2 && version !== 3)) {
-    return { '(unreadable index)': `${bytes.length} bytes` };
+    return damaged(`the index has signature ${signature} version ${version}`);
   }
   const entries: Record<string, string> = {};
+  const end = bytes.length - 20;
   let offset = 12;
   for (let count = view.getUint32(8); count > 0; count--) {
-    if (offset + 62 > bytes.length) {
-      entries['(truncated index)'] = `${bytes.length} bytes`;
-      break;
-    }
-    const oid = [...bytes.subarray(offset + 40, offset + 60)]
-      .map((byte) => byte.toString(16).padStart(2, '0'))
-      .join('');
+    if (offset + 62 > end) return damaged('an index entry runs past its end');
+    const oid = hex(bytes.subarray(offset + 40, offset + 60));
     const flags = view.getUint16(offset + 60);
     const pathStart = offset + 62 + (flags & 0x4000 ? 2 : 0);
     const pathEnd = bytes.indexOf(0, pathStart);
-    if (pathEnd < 0) {
-      entries['(truncated index)'] = `${bytes.length} bytes`;
-      break;
+    if (pathEnd < 0 || pathEnd >= end) {
+      return damaged('an index path runs past its end');
     }
     entries[new TextDecoder().decode(bytes.subarray(pathStart, pathEnd))] = oid;
     // Version 2 and 3 pad each entry with one to eight zeros to a multiple of eight.
     offset += Math.floor((pathEnd - offset + 8) / 8) * 8;
   }
-  return entries;
+  return { entries, damage: null };
+}
+
+/** The id Git gives a file's bytes. */
+export function gitBlobId(bytes: Uint8Array) {
+  const header = encoder.encode(`blob ${bytes.length}\0`);
+  const object = new Uint8Array(header.length + bytes.length);
+  object.set(header);
+  object.set(bytes, header.length);
+  return sha1(object);
+}
+
+function hex(bytes: Uint8Array) {
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/** SHA-1 as Git uses it for object ids and the index checksum, kept here so that the contract needs no imports. */
+export function sha1(bytes: Uint8Array) {
+  const words = new Uint32Array((((bytes.length + 8) >>> 6) + 1) * 16);
+  bytes.forEach((byte, i) => (words[i >>> 2] |= byte << (24 - (i % 4) * 8)));
+  words[bytes.length >>> 2] |= 0x80 << (24 - (bytes.length % 4) * 8);
+  words[words.length - 2] = Math.floor((bytes.length * 8) / 2 ** 32);
+  words[words.length - 1] = (bytes.length * 8) >>> 0;
+  const state = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0];
+  const schedule = new Uint32Array(80);
+  const rotate = (value: number, by: number) =>
+    ((value << by) | (value >>> (32 - by))) >>> 0;
+  for (let block = 0; block < words.length; block += 16) {
+    for (let t = 0; t < 80; t++) {
+      schedule[t] =
+        t < 16
+          ? words[block + t]
+          : rotate(
+              schedule[t - 3] ^
+                schedule[t - 8] ^
+                schedule[t - 14] ^
+                schedule[t - 16],
+              1,
+            );
+    }
+    let [a, b, c, d, e] = state;
+    for (let t = 0; t < 80; t++) {
+      const [f, k] =
+        t < 20
+          ? [(b & c) | (~b & d), 0x5a827999]
+          : t < 40
+            ? [b ^ c ^ d, 0x6ed9eba1]
+            : t < 60
+              ? [(b & c) | (b & d) | (c & d), 0x8f1bbcdc]
+              : [b ^ c ^ d, 0xca62c1d6];
+      const next = (rotate(a, 5) + f + e + k + schedule[t]) >>> 0;
+      [e, d, c, b, a] = [d, c, rotate(b, 30), a, next];
+    }
+    [a, b, c, d, e].forEach(
+      (value, i) => (state[i] = (state[i] + value) >>> 0),
+    );
+  }
+  return state.map((value) => value.toString(16).padStart(8, '0')).join('');
 }
 
 function toBase64(bytes: Uint8Array) {
@@ -169,6 +257,10 @@ function describeEntry(entry: string | null | undefined) {
   const binary = atob(entry);
   const text = binary.length > 60 ? binary.slice(0, 60) + '…' : binary;
   return `${binary.length} bytes ${JSON.stringify(text)}`;
+}
+
+function describeIndex(snapshot: ProjectSnapshot, path: string) {
+  return snapshot.indexDamage ?? snapshot.index[path] ?? 'nothing';
 }
 
 /** The paths at which two snapshots differ, each with what both hold there. */
@@ -188,6 +280,11 @@ export function snapshotDifferences(
       );
     }
   }
+  if (actual.indexDamage !== expected.indexDamage) {
+    differences.push(
+      `the index reads as ${actual.indexDamage ?? 'whole'} instead of ${expected.indexDamage ?? 'whole'}`,
+    );
+  }
   const staged = new Set([
     ...Object.keys(actual.index),
     ...Object.keys(expected.index),
@@ -195,7 +292,7 @@ export function snapshotDifferences(
   for (const path of [...staged].sort()) {
     if (actual.index[path] !== expected.index[path]) {
       differences.push(
-        `the index holds ${actual.index[path] ?? 'nothing'} for ${path} instead of ${expected.index[path] ?? 'nothing'}`,
+        `the index holds ${describeIndex(actual, path)} for ${path} instead of ${describeIndex(expected, path)}`,
       );
     }
   }
@@ -208,10 +305,21 @@ export interface Revisions {
   after: ProjectSnapshot;
 }
 
+function isGitPath(path: string, gitDirectory: string) {
+  return path === gitDirectory || path.startsWith(gitDirectory + '/');
+}
+
+function isGitObject(path: string, gitDirectory: string) {
+  return path.startsWith(`${gitDirectory}/objects/`);
+}
+
 /**
- * Problems with a completed save: the written files must hold exactly the
- * scenario's bytes, and nothing beyond the scenario's own files may change in
- * the working tree.
+ * Problems with a save that nothing interrupted, read from one cold reopen.
+ * The written files hold exactly the scenario's bytes and the removed ones are
+ * gone, every other working file and folder is as before, the index holds the
+ * new blobs of exactly the touched files, Git objects are only added, and the
+ * rest of the Git folder, HEAD included, is unchanged unless the scenario
+ * commits.
  */
 export function completedSaveProblems(
   scenario: Scenario,
@@ -219,55 +327,168 @@ export function completedSaveProblems(
   gitDirectory: string,
 ): string[] {
   const problems: string[] = [];
-  for (const [path, bytes] of Object.entries(scenario.written)) {
-    if (after.entries[path] !== toBase64(bytes)) {
+  const expectEntry = (path: string, expected: string | null | undefined) => {
+    if (after.entries[path] !== expected) {
       problems.push(
-        `${path} is ${describeEntry(after.entries[path])} instead of ${describeEntry(toBase64(bytes))}`,
+        `${path} is ${describeEntry(after.entries[path])} instead of ${describeEntry(expected)}`,
       );
     }
+  };
+  for (const [path, bytes] of Object.entries(scenario.written)) {
+    expectEntry(path, toBase64(bytes));
   }
-  const allowed = new Set([
-    ...Object.keys(scenario.written),
-    ...scenario.mayChange,
-  ]);
+  for (const path of scenario.removed) expectEntry(path, undefined);
+  const touched = new Set(touchedPaths(scenario));
   const paths = new Set([
     ...Object.keys(before.entries),
     ...Object.keys(after.entries),
   ]);
-  for (const path of paths) {
-    if (
-      !allowed.has(path) &&
-      !path.startsWith(gitDirectory + '/') &&
-      before.entries[path] !== after.entries[path]
-    ) {
-      problems.push(`${path} changed although the scenario does not touch it`);
+  for (const path of [...paths].sort()) {
+    if (touched.has(path)) continue;
+    if (!isGitPath(path, gitDirectory)) {
+      // A folder may appear for a new file and disappear with a removed one.
+      const parentOfTouched = [...touched].some((file) =>
+        file.startsWith(path + '/'),
+      );
+      if (!parentOfTouched) expectEntry(path, before.entries[path]);
+    } else if (isGitObject(path, gitDirectory)) {
+      if (path in before.entries) expectEntry(path, before.entries[path]);
+    } else if (!scenario.commits || !path.startsWith(`${gitDirectory}/refs/`)) {
+      expectEntry(path, before.entries[path]);
     }
+  }
+  for (const required of [fixturePaths.manifest, `${gitDirectory}/HEAD`]) {
+    if (!after.entries[required]) problems.push(`${required} is missing`);
+  }
+  if (after.indexDamage) problems.push(after.indexDamage);
+  const staged: Record<string, string> = { ...before.index };
+  for (const [path, bytes] of Object.entries(scenario.written)) {
+    staged[path] = gitBlobId(bytes);
+  }
+  for (const path of scenario.removed) delete staged[path];
+  for (const path of new Set([
+    ...Object.keys(staged),
+    ...Object.keys(after.index),
+  ])) {
+    if (after.index[path] !== staged[path]) {
+      problems.push(
+        `the index holds ${describeIndex(after, path)} for ${path} instead of ${staged[path] ?? 'nothing'}`,
+      );
+    }
+  }
+  for (const oid of Object.values(staged)) {
+    const object = `${gitDirectory}/objects/${oid.slice(0, 2)}/${oid.slice(2)}`;
+    if (!after.entries[object]) problems.push(`Git object ${oid} is missing`);
   }
   return problems;
 }
 
+/** The second cold reopen finds the same bytes as the first. */
+export function stableReopenProblems(reopened: ProjectSnapshot[]): string[] {
+  return reopened
+    .slice(1)
+    .flatMap((snapshot, i) =>
+      snapshotDifferences(snapshot, reopened[0]).map(
+        (difference) => `reopen ${i + 2} differs from reopen 1: ${difference}`,
+      ),
+    );
+}
+
 /**
- * Problems with the project as reopened after an interrupted save: each cold
- * reopen must find exactly the revision from before the save or exactly the
- * revision a completed save writes, the Git index included.
+ * Each file the scenario writes or removes reopens whole: exactly as it was
+ * before the save or exactly as the completed save leaves it.
  */
-export function wholeRevisionProblems(
+export function touchedFileProblems(
+  scenario: Scenario,
+  reopened: ProjectSnapshot[],
+  { before, after }: Revisions,
+): string[] {
+  return reopened.flatMap((snapshot, i) =>
+    touchedPaths(scenario)
+      .filter(
+        (path) =>
+          snapshot.entries[path] !== before.entries[path] &&
+          snapshot.entries[path] !== after.entries[path],
+      )
+      .map(
+        (path) =>
+          `reopen ${i + 1} finds ${path} as ${describeEntry(snapshot.entries[path])}, which is neither ${describeEntry(before.entries[path])} from before the save nor ${describeEntry(after.entries[path])} from the save`,
+      ),
+  );
+}
+
+/**
+ * The touched files that reopen whole, and the index where it reads, all
+ * belong to one revision: none is from before the save while another is from
+ * the save. Files that do not reopen whole are left to the check above.
+ */
+export function oneRevisionProblems(
+  scenario: Scenario,
   reopened: ProjectSnapshot[],
   { before, after }: Revisions,
 ): string[] {
   return reopened.flatMap((snapshot, i) => {
-    const fromBefore = snapshotDifferences(snapshot, before);
-    const fromAfter = snapshotDifferences(snapshot, after);
-    if (!fromBefore.length || !fromAfter.length) return [];
-    const closer =
-      fromAfter.length < fromBefore.length
-        ? { name: 'the saved revision', differences: fromAfter }
-        : { name: 'the revision before the save', differences: fromBefore };
-    return closer.differences.map(
-      (difference) =>
-        `reopen ${i + 1}, compared with ${closer.name}: ${difference}`,
-    );
+    const sides: string[] = [];
+    for (const path of touchedPaths(scenario)) {
+      if (before.entries[path] === after.entries[path]) continue;
+      if (snapshot.entries[path] === before.entries[path])
+        sides.push(`${path} from before the save`);
+      if (snapshot.entries[path] === after.entries[path])
+        sides.push(`${path} from the save`);
+    }
+    if (!snapshot.indexDamage) {
+      const index = JSON.stringify(sortKeys(snapshot.index));
+      if (index === JSON.stringify(sortKeys(before.index)))
+        sides.push('the index from before the save');
+      else if (index === JSON.stringify(sortKeys(after.index)))
+        sides.push('the index from the save');
+      else sides.push('an index from neither revision');
+    }
+    const fromBefore = sides.filter((side) => side.endsWith('before the save'));
+    return fromBefore.length && fromBefore.length < sides.length
+      ? [`reopen ${i + 1} mixes revisions: ${sides.join(', ')}`]
+      : [];
   });
+}
+
+function sortKeys(record: Record<string, string>) {
+  return Object.fromEntries(Object.entries(record).sort());
+}
+
+/** The Git index reopens whole, with a matching checksum. */
+export function indexProblems(reopened: ProjectSnapshot[]): string[] {
+  return reopened.flatMap((snapshot, i) =>
+    snapshot.indexDamage ? [`reopen ${i + 1}: ${snapshot.indexDamage}`] : [],
+  );
+}
+
+/**
+ * Everything the scenario does not touch reopens as it was: the other working
+ * files and folders, the existing Git objects, and HEAD and the refs unless
+ * the scenario commits.
+ */
+export function untouchedProblems(
+  scenario: Scenario,
+  reopened: ProjectSnapshot[],
+  { before }: Revisions,
+  gitDirectory: string,
+): string[] {
+  const touched = touchedPaths(scenario);
+  return reopened.flatMap((snapshot, i) =>
+    Object.keys(before.entries)
+      .filter(
+        (path) =>
+          !touched.includes(path) &&
+          !touched.some((file) => file.startsWith(path + '/')) &&
+          path !== `${gitDirectory}/index` &&
+          !(scenario.commits && path.startsWith(`${gitDirectory}/refs/`)) &&
+          snapshot.entries[path] !== before.entries[path],
+      )
+      .map(
+        (path) =>
+          `reopen ${i + 1} finds ${path} as ${describeEntry(snapshot.entries[path])} instead of ${describeEntry(before.entries[path])}`,
+      ),
+  );
 }
 
 /** What the author was told when the save settled. */
@@ -276,7 +497,7 @@ export interface SaveReceipt {
   message: string;
 }
 
-/** A save may only be reported as saved when the reopened project holds the saved revision. */
+/** A save may only be reported as saved when every cold reopen holds the saved revision. */
 export function receiptProblems(
   receipt: SaveReceipt,
   reopened: ProjectSnapshot[],
@@ -299,9 +520,4 @@ export interface StorageStep {
 
 export function describeStep({ action, path }: StorageStep) {
   return `${action} ${path}`;
-}
-
-/** Where a harness interrupts a save: the step it refuses, counted from one. */
-export interface Injection {
-  refuse: number;
 }
