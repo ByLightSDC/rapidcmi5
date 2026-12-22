@@ -3,10 +3,10 @@ import { CourseAU, ScenarioApi } from '@rapid-cmi5/cmi5-build-common';
 import { debugLogError, useRangeApi } from '@rapid-cmi5/ui';
 import {
   fetchLaunchUrl,
-  randomUuid,
   rewriteLaunchHost,
   fetchFirstAuId,
 } from './cmi5LaunchLinks';
+import { randomUuid } from '../../../../../shared/randomUuid';
 import {
   writeConfigViaIpc,
   writeConfigViaHttp,

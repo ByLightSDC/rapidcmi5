@@ -1,4 +1,4 @@
-import { randomUuid } from '../../design-tools/course-builder/modals/courses/cmi5PlayerTests/cmi5LaunchLinks';
+import { randomUuid } from '../../shared/randomUuid';
 
 // Every export or player launch in the browser builds its package in a folder
 // of its own under the editor's cache directory, and holds a Web Lock named for
