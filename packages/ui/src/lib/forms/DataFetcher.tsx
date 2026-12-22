@@ -6,7 +6,7 @@
 
 */
 import { useState } from 'react';
-import { LoadingUi } from '@rapid-cmi5/ui';
+import { LoadingUi } from '../indicators/Loading';
 
 /* API Hooks & Types*/
 import { SxProps } from '@mui/system';

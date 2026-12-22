@@ -17,7 +17,7 @@ import FormatListBulletedRoundedIcon from '@mui/icons-material/FormatListBullete
 import { TableOfContentsEntry } from './TocPlugin';
 import CloseIcon from '@mui/icons-material/Close';
 
-import { toolbarRect$ } from '@rapid-cmi5/ui';
+import { toolbarRect$ } from '../toolbar/vars';
 import { useSignalEffect } from '@preact/signals-react';
 
 /**
