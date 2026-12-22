@@ -15,9 +15,9 @@ import { UseFormReturn } from 'react-hook-form';
 
 import { DESCRIPTION_GROUP, EMAIL_BASE, NAME_GROUP_OPT } from '@rapid-cmi5/ui';
 import { useContext } from 'react';
-import { commitChangesModalId } from '../../../rapidcmi5_mdx/modals/constants';
-import { CreateCommitType } from '../../CourseBuilderApiTypes';
-import { GitContext } from '../../GitViewer/session/GitContext';
+import { commitChangesModalId } from '../../../../state/dialogs/constants';
+import { CreateCommitType } from '../../../../state/dialogs/CourseBuilderApiTypes';
+import { GitContext } from '../../../../state/session/GitContext';
 
 export function CommitForm({
   defaultData,

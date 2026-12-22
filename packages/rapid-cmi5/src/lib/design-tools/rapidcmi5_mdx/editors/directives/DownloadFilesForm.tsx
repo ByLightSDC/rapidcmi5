@@ -17,13 +17,13 @@ import {
 import { useState } from 'react';
 import { UseFormReturn } from 'react-hook-form';
 import { useSelector } from 'react-redux';
-import { useAssetUploadHandlers } from '../../data-hooks/useUploadFile';
+import { useAssetUploadHandlers } from '../../../../state/course/useUploadFile';
 import * as yup from 'yup';
-import { currentAuPath } from '../../../../redux/courseBuilderReducer';
+import { currentAuPath } from '../../../../state/store/courseBuilderReducer';
 import {
   ASSET_DIRS,
   useLessonAssets,
-} from '../../../../contexts/LessonAssetsContext';
+} from '../../../../state/course/LessonAssetsContext';
 
 /**
  * Form course creators can use to attack files to a Lesson AU

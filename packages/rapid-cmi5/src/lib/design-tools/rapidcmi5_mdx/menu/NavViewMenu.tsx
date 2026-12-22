@@ -5,12 +5,12 @@ import { useDispatch, useSelector } from 'react-redux';
 import {
   changeViewMode,
   currentViewMode,
-} from '../../../redux/courseBuilderReducer';
-import { ViewModeEnum } from '../../course-builder/CourseBuilderTypes';
+} from '../../../state/store/courseBuilderReducer';
+import { ViewModeEnum } from '../../../state/dialogs/CourseBuilderTypes';
 import { setBreadCrumbVisible } from '@rapid-cmi5/ui';
-import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
-import { useRC5Prompts } from '../modals/useRC5Prompts';
-import { RC5Context } from '../contexts/RC5Context';
+import { GitContext } from '../../../state/session/GitContext';
+import { useRC5Prompts } from '../../../state/dialogs/useRC5Prompts';
+import { RC5Context } from '../../../state/course/RC5Context';
 
 /**
  * Icons https://lucide.dev/icons/

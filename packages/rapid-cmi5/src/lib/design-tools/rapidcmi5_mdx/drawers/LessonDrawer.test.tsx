@@ -6,16 +6,19 @@ import { createFsFromVolume, Volume } from 'memfs';
 import { createTheme, ThemeProvider } from '@mui/material';
 import courseBuilder, {
   saveSlideContent,
-} from '../../../redux/courseBuilderReducer';
+} from '../../../state/store/courseBuilderReducer';
 import repoManager, {
   fsType,
   setCurrentRepo,
-} from '../../../redux/repoManagerReducer';
-import { GitContextProvider } from '../../course-builder/GitViewer/session/GitContext';
-import { GitOperations } from '../../course-builder/GitViewer/utils/gitOperations';
-import { createNewFsInstance } from '../../course-builder/GitViewer/utils/gitFsInstance';
-import { createNewCourseInFs } from '../../course-builder/GitViewer/utils/useCourseOperationsUtils';
-import { RC5Context, RC5ContextProvider } from '../contexts/RC5Context';
+} from '../../../state/store/repoManagerReducer';
+import { GitContextProvider } from '../../../state/session/GitContext';
+import { GitOperations } from '../../../services/git/gitOperations';
+import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
+import { createNewCourseInFs } from '../../../services/course/useCourseOperationsUtils';
+import {
+  RC5Context,
+  RC5ContextProvider,
+} from '../../../state/course/RC5Context';
 import { LessonDrawer } from './LessonDrawer';
 
 const mockToast = jest.fn();
@@ -24,10 +27,12 @@ jest.mock('@rapid-cmi5/ui', () => ({
   useToaster: () => mockToast,
   ButtonOptions: ({ children }: React.PropsWithChildren) => children,
 }));
-jest.mock('../../course-builder/GitViewer/session/usePublishActions', () => ({
+jest.mock('../../../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
 }));
-jest.mock('../modals/useRC5Prompts', () => ({ useRC5Prompts: () => ({}) }));
+jest.mock('../../../state/dialogs/useRC5Prompts', () => ({
+  useRC5Prompts: () => ({}),
+}));
 jest.mock('../../course-builder/selectors/CourseSelector', () => () => null);
 jest.mock('./components/LessonTree', () => () => null);
 jest.mock('./components/LessonTreeNode', () => ({}));

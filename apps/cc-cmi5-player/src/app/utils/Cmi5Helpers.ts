@@ -7,19 +7,14 @@ import {
   gradeQuestion,
   QuestionGrading,
   QuestionResponse,
-  RC5ActivityTypeEnum,
   SlideActivityType,
 } from '@rapid-cmi5/cmi5-build-common';
 import type {
-  ActivityScore,
   AnswerType,
-  CTFContent,
   CTFQuestion,
   CTFState,
   CTFStateKey,
-  QuizContent,
   QuizQuestion,
-  QuizScore,
   QuizState,
   SlideActivityScore,
 } from '@rapid-cmi5/cmi5-build-common';
@@ -33,7 +28,6 @@ import {
 import type { State } from '../types/SlideState';
 import { httpStatus } from './httpStatus';
 import { checkForDevMode } from './DevMode';
-import { sendActivityCompletedVerb } from './LmsStatementManager';
 
 type ActivityQuestion = QuizQuestion | CTFQuestion;
 type InteractionContent = {
@@ -54,23 +48,6 @@ export type AutoGraderState = {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
-}
-
-function getActivityId(activityContent: unknown): string {
-  if (!isRecord(activityContent)) return SlideActivityType.UNKNOWN;
-
-  for (const key of [
-    'cmi5QuizId',
-    'uuid',
-    'scenarioUUID',
-    'name',
-    'scenarioName',
-  ]) {
-    const value = activityContent[key];
-    if (typeof value === 'string' && value) return value;
-  }
-
-  return SlideActivityType.UNKNOWN;
 }
 
 function getInteractionData(
@@ -480,71 +457,6 @@ export function sendDetailedInteractionStatements(
   activityType = SlideActivityType.QUIZ,
 ): Promise<void> {
   return sendInteractions(activityContent, scoreData, attempt, activityType);
-}
-
-export async function submitCmi5QuizLRS(
-  quiz: QuizContent,
-  scoreData: QuizScore,
-): Promise<void> {
-  if (checkForDevMode()) return;
-  await sendInteractions(
-    quiz,
-    scoreData,
-    await nextQuizAttempt(quiz.cmi5QuizId),
-  );
-}
-
-export async function submitCmi5CtfLRS(
-  quiz: CTFContent,
-  scoreData: QuizScore,
-): Promise<void> {
-  if (checkForDevMode()) return;
-  await sendInteractions(quiz, scoreData, undefined, SlideActivityType.CTF);
-}
-
-export async function submitCmi5ScoreLegacy(
-  data: ActivityScore,
-): Promise<void> {
-  if (!data.activityType || !data.scoreData) return;
-
-  const activityTypes: Record<RC5ActivityTypeEnum, SlideActivityType> = {
-    [RC5ActivityTypeEnum.consoles]: SlideActivityType.CONSOLES,
-    [RC5ActivityTypeEnum.ctf]: SlideActivityType.CTF,
-    [RC5ActivityTypeEnum.download]: SlideActivityType.DOWNLOAD,
-    [RC5ActivityTypeEnum.codeRunner]: SlideActivityType.CODE_RUNNER,
-    [RC5ActivityTypeEnum.quiz]: SlideActivityType.QUIZ,
-    [RC5ActivityTypeEnum.scenario]: SlideActivityType.SCENARIO,
-  };
-  const activityType = activityTypes[data.activityType];
-  const attempt =
-    activityType === SlideActivityType.QUIZ
-      ? await nextQuizAttempt(getActivityId(data.activityContent))
-      : undefined;
-
-  try {
-    await sendActivityCompletedVerb(
-      getActivityId(data.activityContent),
-      activityType,
-      attempt !== undefined ? { attempt } : undefined,
-    );
-  } catch (error) {
-    logger.error(
-      'Error sending activityCompleted verb to LRS',
-      { status: httpStatus(error) },
-      'auManager',
-    );
-  }
-
-  if (data.activityType === RC5ActivityTypeEnum.ctf) {
-    await submitCmi5CtfLRS(
-      data.activityContent as CTFContent,
-      data.scoreData as QuizScore,
-    );
-  } else if (data.activityType === RC5ActivityTypeEnum.quiz) {
-    if (!checkForDevMode()) {
-      await sendInteractions(data.activityContent, data.scoreData, attempt);
-    }
-  }
 }
 
 function responseStatus(error: unknown) {

@@ -2,7 +2,7 @@ import { Gauge } from '@mui/x-charts/Gauge';
 import { useContext, useMemo } from 'react';
 import { TeamScenarioContext } from '../TeamScenarioContext';
 import { Alert } from '@mui/material';
-import { Topic } from '@rangeos-nx/frontend/clients/hooks';
+import { Topic } from '@rapid-cmi5/range-data-access';
 import { LoadingUi } from '@rapid-cmi5/ui';
 /**
  * Display gauge progress meter for Autograder Progress
