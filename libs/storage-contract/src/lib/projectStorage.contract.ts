@@ -25,58 +25,130 @@ export const saveTime = '2026-01-01T00:00:00.000Z';
 
 const course = 'contract';
 const lesson = `${course}/intro`;
+const images = `${lesson}/Assets/Images`;
 
-/** Paths of the fixture course, relative to the project root. */
+/** Paths of the fixture course and of what the scenarios add, relative to the project root. */
 export const fixturePaths = {
   manifest: `${course}/RC5.yaml`,
   firstSlide: `${lesson}/opening.md`,
   secondSlide: `${lesson}/closing.md`,
+  image: `${images}/diagram.png`,
+  imageRenamed: `${images}/Diagram.png`,
+  revisedSlide: `${lesson}/revised.md`,
+  pastedImage: `${images}/photo.png`,
+  newSlide: `${course}/second/slide-1.md`,
 };
 
-// The manifest exactly as the editor writes it for this course, so that a save
-// that does not change the course structure rewrites the same bytes. The course
-// id ends in a fixed UUID because the editor adds a random one to any id
-// without it.
-const manifest = `blocks:
+function fromHex(hex: string) {
+  return Uint8Array.from(hex.match(/../g) ?? [], (byte) =>
+    Number.parseInt(byte, 16),
+  );
+}
+
+// Two images of one pixel each, so that the binary scenarios store bytes that
+// are not text.
+const redPixel = fromHex(
+  '89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c4944415478da6338a1a1010002d401193bad5c080000000049454e44ae426082',
+);
+const bluePixel = fromHex(
+  '89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c4944415478da63d00838010001e40141267f230b0000000049454e44ae426082',
+);
+
+/** The bytes of the image a scenario pastes into a slide. */
+export const pastedImage = bluePixel;
+
+interface ManifestSlide {
+  title: string;
+  file: string;
+}
+
+interface ManifestLesson {
+  name: string;
+  folder: string;
+  slides: ManifestSlide[];
+  /** Lessons the editor creates carry a theme of their own. */
+  themed: boolean;
+}
+
+const theme = (indent: string) =>
+  ['blockPadding: none', 'contentWidth: none', 'defaultAlignment: left']
+    .concat('defaultActivityAlignment: center')
+    .map((line) => `${indent}${line}\n`)
+    .join('');
+
+/**
+ * The manifest exactly as the editor writes it for the fixture course with
+ * the given lessons, so that a save rewrites the same bytes when the course
+ * structure does not change. The course id ends in a fixed UUID because the
+ * editor adds a random one to any id without it.
+ */
+function courseManifest(lessons: ManifestLesson[]) {
+  const listed = lessons
+    .map(
+      ({ name, folder, slides, themed }) =>
+        `      - auName: ${name}
+        dirPath: ${course}/${folder}
+        slides:
+${slides
+  .map(
+    ({ title, file }) => `          - slideTitle: ${title}
+            filepath: ${course}/${folder}/${file}
+            content: ""
+`,
+  )
+  .join(
+    '',
+  )}${themed ? `        lessonTheme:\n${theme('          ')}` : ''}        teamSSOEnabled: false
+        ksats: []
+`,
+    )
+    .join('');
+  return encoder.encode(`blocks:
   - blockName: ${course}
     aus:
-      - auName: intro
-        dirPath: ${lesson}
-        slides:
-          - slideTitle: Opening
-            filepath: ${lesson}/opening.md
-            content: ""
-          - slideTitle: Closing
-            filepath: ${lesson}/closing.md
-            content: ""
-        teamSSOEnabled: false
-        ksats: []
-    blockDescription: ""
+${listed}    blockDescription: ""
 courseTheme:
-  blockPadding: none
-  contentWidth: none
-  defaultAlignment: left
-  defaultActivityAlignment: center
-gitBranch: ${fixtureBranch}
+${theme('  ')}gitBranch: ${fixtureBranch}
 buildTime: ${saveTime}
 courseId: https://example.com/${course}/6f1c2a6e-8a3b-4c1d-9e2f-3a4b5c6d7e8f
 courseTitle: ${course}
 courseDescription: The course every storage backend is checked with
 rc5Version: 0.28.0
-`;
+`);
+}
+
+const introWith = (...slides: ManifestSlide[]): ManifestLesson => ({
+  name: 'intro',
+  folder: 'intro',
+  slides,
+  themed: false,
+});
+
+const opening = { title: 'Opening', file: 'opening.md' };
+const closing = { title: 'Closing', file: 'closing.md' };
 
 /** The working files of the fixture course, which the harness commits once before the first scenario. */
 export const fixtureFiles: Record<string, Uint8Array> = {
-  [fixturePaths.manifest]: encoder.encode(manifest),
+  [fixturePaths.manifest]: courseManifest([introWith(opening, closing)]),
+  // The slide open in the editor is written again by every save, as the
+  // editor writes it: without a final line break.
   [fixturePaths.firstSlide]: encoder.encode(
-    '# Opening\n\nThe text that was saved before the scenario began.\n',
+    '# Opening\n\nThe text that was saved before the scenario began.',
   ),
   [fixturePaths.secondSlide]: encoder.encode(
     '# Closing\n\nA neighbour that no scenario touches.\n',
   ),
+  [fixturePaths.image]: redPixel,
 };
 
-export type ScenarioId = 'slide-edit';
+export type ScenarioId =
+  | 'slide-edit'
+  | 'slide-rename'
+  | 'new-lesson'
+  | 'image-paste'
+  | 'case-rename'
+  | 'slide-delete'
+  | 'commit';
 
 export interface Scenario {
   id: ScenarioId;
@@ -86,9 +158,13 @@ export interface Scenario {
   written: Record<string, Uint8Array>;
   /** Files the completed save has to remove. */
   removed: string[];
+  /** Whether the completed save stages what it touched in the Git index. */
+  stages: boolean;
   /** Whether the save records the commit, which changes HEAD's branch. */
   commits: boolean;
 }
+
+const editedSlide = encoder.encode('# Contract edit\n');
 
 export const scenarios: Record<ScenarioId, Scenario> = {
   'slide-edit': {
@@ -96,11 +172,87 @@ export const scenarios: Record<ScenarioId, Scenario> = {
     title: 'saving an edit of one slide',
     // The save rewrites the manifest too, with the same bytes.
     written: {
-      [fixturePaths.firstSlide]: encoder.encode('# Contract edit\n'),
+      [fixturePaths.firstSlide]: editedSlide,
       [fixturePaths.manifest]: fixtureFiles[fixturePaths.manifest],
     },
     removed: [],
+    stages: true,
     commits: false,
+  },
+  'slide-rename': {
+    id: 'slide-rename',
+    title: 'saving a renamed and edited slide',
+    // The editor names a slide's file after its title.
+    written: {
+      [fixturePaths.revisedSlide]: editedSlide,
+      [fixturePaths.manifest]: courseManifest([
+        introWith({ title: 'Revised', file: 'revised.md' }, closing),
+      ]),
+    },
+    removed: [fixturePaths.firstSlide],
+    stages: true,
+    commits: false,
+  },
+  'new-lesson': {
+    id: 'new-lesson',
+    title: 'saving a new lesson with its first slide',
+    // The open slide is written again with the same bytes.
+    written: {
+      [fixturePaths.firstSlide]: fixtureFiles[fixturePaths.firstSlide],
+      [fixturePaths.newSlide]: encoder.encode('# Slide'),
+      [fixturePaths.manifest]: courseManifest([
+        introWith(opening, closing),
+        {
+          name: 'Second',
+          folder: 'second',
+          slides: [{ title: 'Slide 1', file: 'slide-1.md' }],
+          themed: true,
+        },
+      ]),
+    },
+    removed: [],
+    stages: true,
+    commits: false,
+  },
+  'image-paste': {
+    id: 'image-paste',
+    title: 'pasting an image into a slide',
+    written: { [fixturePaths.pastedImage]: pastedImage },
+    removed: [],
+    stages: true,
+    commits: false,
+  },
+  'case-rename': {
+    id: 'case-rename',
+    title: 'renaming a file by the case of its name only',
+    written: { [fixturePaths.imageRenamed]: redPixel },
+    removed: [fixturePaths.image],
+    // A rename in the Files view leaves staging to the author.
+    stages: false,
+    commits: false,
+  },
+  'slide-delete': {
+    id: 'slide-delete',
+    title: 'saving the deletion of a slide',
+    // The open slide is written again with the same bytes.
+    written: {
+      [fixturePaths.firstSlide]: fixtureFiles[fixturePaths.firstSlide],
+      [fixturePaths.manifest]: courseManifest([introWith(opening)]),
+    },
+    removed: [fixturePaths.secondSlide],
+    stages: true,
+    commits: false,
+  },
+  commit: {
+    id: 'commit',
+    title: 'saving and committing an edit of one slide',
+    written: {
+      [fixturePaths.firstSlide]: editedSlide,
+      [fixturePaths.manifest]: fixtureFiles[fixturePaths.manifest],
+    },
+    removed: [],
+    stages: true,
+    commits: true,
   },
 };
 
@@ -362,10 +514,12 @@ export function completedSaveProblems(
   }
   if (after.indexDamage) problems.push(after.indexDamage);
   const staged: Record<string, string> = { ...before.index };
-  for (const [path, bytes] of Object.entries(scenario.written)) {
-    staged[path] = gitBlobId(bytes);
+  if (scenario.stages) {
+    for (const [path, bytes] of Object.entries(scenario.written)) {
+      staged[path] = gitBlobId(bytes);
+    }
+    for (const path of scenario.removed) delete staged[path];
   }
-  for (const path of scenario.removed) delete staged[path];
   for (const path of new Set([
     ...Object.keys(staged),
     ...Object.keys(after.index),
@@ -418,8 +572,8 @@ export function touchedFileProblems(
 }
 
 /**
- * The touched files that reopen whole, and the index where it reads, all
- * belong to one revision: none is from before the save while another is from
+ * The touched files that reopen whole, and the index where it reads and the
+ * save changes it, all belong to one revision: none is from before the save while another is from
  * the save. Files that do not reopen whole are left to the check above.
  */
 export function oneRevisionProblems(
@@ -436,11 +590,11 @@ export function oneRevisionProblems(
       if (snapshot.entries[path] === after.entries[path])
         sides.push(`${path} from the save`);
     }
-    if (!snapshot.indexDamage) {
-      const index = JSON.stringify(sortKeys(snapshot.index));
-      if (index === JSON.stringify(sortKeys(before.index)))
+    if (!snapshot.indexDamage && indexText(before) !== indexText(after)) {
+      const index = indexText(snapshot);
+      if (index === indexText(before))
         sides.push('the index from before the save');
-      else if (index === JSON.stringify(sortKeys(after.index)))
+      else if (index === indexText(after))
         sides.push('the index from the save');
       else sides.push('an index from neither revision');
     }
@@ -451,8 +605,8 @@ export function oneRevisionProblems(
   });
 }
 
-function sortKeys(record: Record<string, string>) {
-  return Object.fromEntries(Object.entries(record).sort());
+function indexText(snapshot: ProjectSnapshot) {
+  return JSON.stringify(Object.entries(snapshot.index).sort());
 }
 
 /** The Git index reopens whole, with a matching checksum. */
@@ -512,9 +666,20 @@ export function receiptProblems(
   );
 }
 
-/** One step a backend takes to store a save: a database transaction, a file call or a handle call. */
+/**
+ * One step a backend takes to store a save: a database transaction, a file
+ * call or a handle call. `open` and `commit` are the start and end of a
+ * writable stream, whose bytes replace the file only when it is committed.
+ */
 export interface StorageStep {
-  action: 'truncate' | 'write' | 'listing' | 'metadata' | 'delete';
+  action:
+    | 'truncate'
+    | 'write'
+    | 'listing'
+    | 'metadata'
+    | 'delete'
+    | 'open'
+    | 'commit';
   path: string;
 }
 
@@ -548,10 +713,9 @@ export function describeInjection(
  * save that nothing interrupted. Consecutive steps on one path form one file
  * step, and all Git objects form one. Each file step is refused at its first
  * step, and again at its first write after the file was cut short, because
- * that write is where a file can be left empty. Hard kills follow the last
- * step of the working files, of the Git objects, of the index and of the
- * refs, the points where one part of a save is complete and the next has not
- * begun.
+ * that write is where a file can be left empty. A hard kill follows the last
+ * step of each file step, where one part of the save is complete and the
+ * next has not begun.
  */
 export function requiredInjections(
   steps: StorageStep[],
@@ -559,34 +723,22 @@ export function requiredInjections(
 ): Injection[] {
   const groupOf = (path: string) =>
     isGitObject(path, gitDirectory) ? 'objects' : path;
-  const kindOf = (path: string) =>
-    !isGitPath(path, gitDirectory)
-      ? 'working files'
-      : isGitObject(path, gitDirectory)
-        ? 'objects'
-        : path === `${gitDirectory}/index`
-          ? 'index'
-          : path.startsWith(`${gitDirectory}/refs/`)
-            ? 'refs'
-            : 'other';
   const refusals = new Set<number>();
-  const lastOfKind = new Map<string, number>();
+  const kills: number[] = [];
   const cut = new Set<string>();
   const written = new Set<string>();
   steps.forEach(({ action, path }, i) => {
     const step = i + 1;
     const group = groupOf(path);
     if (i === 0 || groupOf(steps[i - 1].path) !== group) refusals.add(step);
+    if (i === steps.length - 1 || groupOf(steps[i + 1].path) !== group)
+      kills.push(step);
     if (action === 'truncate') cut.add(path);
     if (action === 'write' && cut.has(path) && !written.has(group)) {
       refusals.add(step);
       written.add(group);
     }
-    lastOfKind.set(kindOf(path), step);
   });
-  const kills = ['working files', 'objects', 'index', 'refs'].flatMap(
-    (kind) => lastOfKind.get(kind) ?? [],
-  );
   return [
     ...[...refusals]
       .sort((a, b) => a - b)
@@ -594,11 +746,96 @@ export function requiredInjections(
         how: 'refuse' as const,
         step,
       })),
-    ...kills
-      .sort((a, b) => a - b)
-      .map((step) => ({
-        how: 'kill' as const,
-        step,
-      })),
+    ...kills.map((step) => ({
+      how: 'kill' as const,
+      step,
+    })),
   ];
+}
+
+/**
+ * What a harness hands to the checks for one run of a scenario: the project
+ * before the save, what the author was told, whether each cold reopen opened
+ * the project, what each reopen read and the storage steps the save took.
+ */
+export interface ContractRun {
+  before: ProjectSnapshot;
+  /** What the author was told, or null when the run was killed first. */
+  receipt: SaveReceipt | null;
+  /** For each reopen, null when the project opened, or what the author saw instead. */
+  openings: (string | null)[];
+  reopened: ProjectSnapshot[];
+  steps: StorageStep[];
+}
+
+export type Outcome =
+  | 'opens'
+  | 'touched files'
+  | 'one revision'
+  | 'index'
+  | 'untouched'
+  | 'stable'
+  | 'receipt';
+
+/**
+ * An injection of a backend's matrix, the step of the control run it has to
+ * hit, and its expected failures, each with the loss it means.
+ */
+export interface MatrixPoint extends Injection {
+  hits: string;
+  marks?: Partial<Record<Outcome, string>>;
+}
+
+/** The observable outcomes the contract checks for each injection. */
+export const outcomes: Record<
+  Outcome,
+  {
+    title: string;
+    problems: (
+      scenario: Scenario,
+      run: ContractRun,
+      revisions: Revisions,
+      gitDirectory: string,
+    ) => string[];
+  }
+> = {
+  opens: {
+    title: 'the project opens on both reopens',
+    problems: (_scenario, run) =>
+      run.openings.flatMap((opening, i) =>
+        opening ? [`reopen ${i + 1}: ${opening}`] : [],
+      ),
+  },
+  'touched files': {
+    title: 'each file the save touches reopens whole',
+    problems: (scenario, run, revisions) =>
+      touchedFileProblems(scenario, run.reopened, revisions),
+  },
+  'one revision': {
+    title: 'the touched files and the index reopen from one revision',
+    problems: (scenario, run, revisions) =>
+      oneRevisionProblems(scenario, run.reopened, revisions),
+  },
+  index: {
+    title: 'the Git index reopens whole',
+    problems: (_scenario, run) => indexProblems(run.reopened),
+  },
+  untouched: {
+    title: 'everything the save does not touch reopens unchanged',
+    problems: (scenario, run, revisions, gitDirectory) =>
+      untouchedProblems(scenario, run.reopened, revisions, gitDirectory),
+  },
+  stable: {
+    title: 'the second reopen finds what the first found',
+    problems: (_scenario, run) => stableReopenProblems(run.reopened),
+  },
+  receipt: {
+    title: 'the author is not told saved unless the save reopens',
+    problems: (_scenario, run, revisions) =>
+      run.receipt ? receiptProblems(run.receipt, run.reopened, revisions) : [],
+  },
+};
+
+export function pointName({ how, step, hits }: MatrixPoint) {
+  return `${how === 'refuse' ? 'refusing' : 'killing after'} step ${step}, ${hits}`;
 }
