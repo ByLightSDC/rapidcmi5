@@ -10,6 +10,9 @@ export default defineConfig(smoke, {
   outputDir: `${outputRoot}/results`,
   // The largest course has 51 slides, and each of them is opened.
   timeout: 300_000,
+  // Each test has a browser context, and with it a browser storage, of its own.
+  fullyParallel: true,
+  workers: 2,
   reporter: [
     ['list'],
     ['html', { outputFolder: `${outputRoot}/report`, open: 'never' }],
