@@ -1,0 +1,463 @@
+import { expect, Page, test } from '@playwright/test';
+import { crc32, deflateSync } from 'node:zlib';
+import { createFirstCourse, readProjectFile } from './support/project';
+
+const slidePath = 'first/introduction/slide-1.md';
+const captions = Buffer.from('WEBVTT\n\n00:00.000 --> 00:01.000\nHello\n');
+
+function button(page: Page, name: string) {
+  return page.getByRole('button', { name, exact: true });
+}
+
+function editor(page: Page) {
+  return page.getByRole('textbox', { name: 'editable markdown' });
+}
+
+function pngChunk(type: string, data: Buffer) {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+  const checksum = Buffer.alloc(4);
+  checksum.writeUInt32BE(crc32(body));
+  return Buffer.concat([length, body, checksum]);
+}
+
+// A grey picture of the given size, so that each test brings its own inert file.
+function picture(name: string, width: number, height: number) {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 3, 128)]);
+  const pixels = Buffer.concat(Array.from({ length: height }, () => row));
+  const buffer = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk('IHDR', header),
+    pngChunk('IDAT', deflateSync(pixels)),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+  return { name, mimeType: 'image/png', buffer };
+}
+
+// Counts the pictures that the page measures through an Image object, so a
+// test can wait until the image dialog has read the size of a new picture.
+async function countMeasuredPictures(page: Page) {
+  await page.addInitScript(() => {
+    const source = Object.getOwnPropertyDescriptor(
+      HTMLImageElement.prototype,
+      'src',
+    );
+    const setSource = source?.set;
+    if (!source || !setSource) return;
+    Object.defineProperty(HTMLImageElement.prototype, 'src', {
+      ...source,
+      set(this: HTMLImageElement, value: string) {
+        this.addEventListener(
+          'load',
+          () => {
+            const key = `measured${this.naturalWidth}x${this.naturalHeight}`;
+            const counts = document.documentElement.dataset;
+            counts[key] = String(Number(counts[key] ?? 0) + 1);
+          },
+          { once: true },
+        );
+        setSource.call(this, value);
+      },
+    });
+  });
+}
+
+async function measured(page: Page, width: number, height: number) {
+  const count = await page
+    .locator('html')
+    .getAttribute(`data-measured${width}x${height}`);
+  return Number(count ?? 0);
+}
+
+async function start(page: Page) {
+  await page.clock.install();
+  await createFirstCourse(page);
+}
+
+async function save(page: Page) {
+  await page.clock.fastForward(1_500);
+  await button(page, 'Save Files').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('checkbox').check();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(button(page, 'Save Files')).toBeDisabled();
+}
+
+async function readSlide(page: Page) {
+  const text = await readProjectFile(page, slidePath);
+  if (text === null) throw new Error(`${slidePath} is missing.`);
+  return text;
+}
+
+// Reads every attribute of the only element that matches the selector.
+async function savedAttributes(page: Page, selector: string) {
+  const markup = await readSlide(page);
+  return page.evaluate(
+    ({ markup, selector }) => {
+      const found = new DOMParser()
+        .parseFromString(markup, 'text/html')
+        .querySelectorAll(selector);
+      if (found.length !== 1) {
+        throw new Error(`Expected one ${selector}, found ${found.length}.`);
+      }
+      return Object.fromEntries(
+        [...found[0].attributes].map(({ name, value }) => [name, value]),
+      );
+    },
+    { markup, selector },
+  );
+}
+
+function imageBlock(page: Page, alt: string) {
+  return editor(page)
+    .locator('[data-editor-block-type="image"]')
+    .filter({ has: page.locator(`img[alt="${alt}"]`) });
+}
+
+// Each picture goes into a new paragraph right below the slide heading.
+async function addPicture(page: Page, file: ReturnType<typeof picture>) {
+  await editor(page).getByText('Slide', { exact: true }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await button(page, 'Insert Image').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Insert Image');
+  await dialog.locator('input[type="file"]').setInputFiles(file);
+  await dialog.getByRole('button', { name: 'insert' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(imageBlock(page, file.name.replace('.png', ''))).toBeVisible();
+}
+
+async function startWithPicture(page: Page) {
+  await countMeasuredPictures(page);
+  await start(page);
+  await addPicture(page, picture('wide.png', 200, 100));
+}
+
+// Opens the image dialog, which fills in the size of the picture it measures.
+async function editPicture(page: Page, alt: string) {
+  await imageBlock(page, alt).hover();
+  await button(page, 'edit').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Edit Image');
+  await expect(dialog.locator('input[name="alt-text"]')).toHaveValue(alt);
+  return dialog;
+}
+
+async function applyPicture(page: Page) {
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'apply' }).click();
+  await expect(dialog).toBeHidden();
+}
+
+test('a replaced picture stays after its alt text is edited again', async ({
+  page,
+}) => {
+  await startWithPicture(page);
+  const dialog = await editPicture(page, 'wide');
+  await expect(dialog.locator('input[name="image-width"]')).toHaveValue('200');
+  await dialog
+    .locator('input[type="file"]')
+    .setInputFiles(picture('broad.png', 400, 200));
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-measured400x200',
+    '1',
+  );
+  await applyPicture(page);
+  await editPicture(page, 'broad');
+  await expect(dialog.getByRole('combobox', { name: 'Image' })).toHaveValue(
+    'broad.png',
+  );
+  await dialog.locator('input[name="alt-text"]').fill('Harbour at dusk');
+  await applyPicture(page);
+  await save(page);
+  const { id, ...attributes } = await savedAttributes(page, 'img');
+  expect(id).toMatch(/^\d{14}-[0-9a-f-]{36}$/);
+  expect(attributes).toEqual({
+    alt: 'Harbour at dusk',
+    height: '100',
+    src: './Assets/Images/broad.png',
+    width: '200',
+  });
+});
+
+// Reads the source and size of every saved picture, in slide order.
+async function savedPictures(page: Page) {
+  const markup = await readSlide(page);
+  return page.evaluate(
+    (markup) =>
+      [
+        ...new DOMParser()
+          .parseFromString(markup, 'text/html')
+          .querySelectorAll('img'),
+      ].map((img) => ({
+        src: img.getAttribute('src'),
+        width: img.getAttribute('width'),
+        height: img.getAttribute('height'),
+      })),
+    markup,
+  );
+}
+
+// Gives the height of a saved picture for each pixel of its width. A picture
+// saved without a size shows at its own proportions.
+function proportion(
+  saved: { width: string | null; height: string | null },
+  own: number,
+) {
+  return saved.width && saved.height
+    ? Number(saved.height) / Number(saved.width)
+    : own;
+}
+
+test('uploading a taller picture keeps it in proportion', async ({ page }) => {
+  await startWithPicture(page);
+  const dialog = await editPicture(page, 'wide');
+  await expect(dialog.locator('input[name="image-height"]')).toHaveValue('100');
+  await dialog
+    .locator('input[type="file"]')
+    .setInputFiles(picture('tall.png', 100, 200));
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-measured100x200',
+    '1',
+  );
+  await applyPicture(page);
+  await save(page);
+  const [replaced, ...others] = await savedPictures(page);
+  expect(others).toEqual([]);
+  expect(replaced.src).toBe('./Assets/Images/tall.png');
+  // The new picture is squeezed into the size of the picture it replaced.
+  test.fail(true, 'A replacement keeps the size of the old picture.');
+  expect(proportion(replaced, 2)).toBe(2);
+});
+
+test('choosing a taller uploaded picture keeps it in proportion', async ({
+  page,
+}) => {
+  await countMeasuredPictures(page);
+  await start(page);
+  await addPicture(page, picture('tall.png', 100, 200));
+  await addPicture(page, picture('wide.png', 200, 100));
+  const before = await measured(page, 100, 200);
+  const dialog = await editPicture(page, 'wide');
+  await expect(dialog.locator('input[name="image-height"]')).toHaveValue('100');
+  await dialog.getByRole('combobox', { name: 'Image' }).click();
+  await page.getByRole('option', { name: 'tall.png', exact: true }).click();
+  await expect(dialog.locator('input[name="alt-text"]')).toHaveValue('tall');
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-measured100x200',
+    String(before + 1),
+  );
+  await applyPicture(page);
+  await save(page);
+  const [replaced, inserted] = await savedPictures(page);
+  expect(inserted).toEqual({
+    src: './Assets/Images/tall.png',
+    width: null,
+    height: null,
+  });
+  expect(replaced.src).toBe('./Assets/Images/tall.png');
+  // The chosen picture is squeezed into the size of the picture it replaced.
+  test.fail(true, 'A replacement keeps the size of the old picture.');
+  expect(proportion(replaced, 2)).toBe(2);
+});
+
+async function writeSource(page: Page, lines: string[]) {
+  await button(page, 'Edit Markdown').click();
+  const source = page.locator('.cm-content').first();
+  await source.fill(lines.join('\n\n'));
+  await expect(source.locator('.cm-line').first()).toHaveText(lines[0]);
+  await page.clock.fastForward(1_500);
+  await button(page, 'Edit Rich Text').click();
+  await expect(editor(page)).toContainText(lines[lines.length - 1]);
+}
+
+async function changeAudioCaption(page: Page) {
+  await editor(page)
+    .locator('audio')
+    .locator('xpath=..')
+    .click({ position: { x: 3, y: 3 } });
+  await button(page, 'Edit Audio Settings').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Edit Audio');
+  await dialog.locator('input[accept=".vtt,.txt"]').setInputFiles({
+    name: 'talk.vtt',
+    mimeType: 'text/vtt',
+    buffer: captions,
+  });
+  await expect(dialog).toContainText('talk.vtt');
+  await dialog.getByRole('button', { name: 'apply' }).click();
+  await expect(dialog).toBeHidden();
+}
+
+async function changeVideoCaption(page: Page) {
+  await editor(page)
+    .locator('video')
+    .click({ position: { x: 20, y: 10 } });
+  await button(page, 'Edit Video Settings').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Edit Video');
+  await dialog.getByTestId('view-expand').click();
+  await dialog.locator('input[accept=".vtt"]').setInputFiles({
+    name: 'tour.vtt',
+    mimeType: 'text/vtt',
+    buffer: captions,
+  });
+  await expect(
+    dialog.getByRole('combobox', { name: 'Captions File (.vtt)' }),
+  ).toHaveValue('tour.vtt');
+  await dialog.getByRole('button', { name: 'apply' }).click();
+  await expect(dialog).toBeHidden();
+}
+
+const audioPath = './Assets/Audio/talk.wav';
+const videoPath = './Assets/Videos/tour.webm';
+
+test('a caption change keeps the style of audio and video', async ({
+  page,
+}) => {
+  await start(page);
+  const audio = `<audio src="${audioPath}" controls="true" data-audio-id="talk" style="width: 100%"></audio>`;
+  const video = `<video src="${videoPath}" controls="true" data-video-id="tour" style="width: 100%"></video>`;
+  await writeSource(page, ['Before', audio, video, 'After']);
+  await changeAudioCaption(page);
+  await changeVideoCaption(page);
+  await save(page);
+  expect(
+    await readProjectFile(page, 'first/introduction/Assets/Audio/talk.vtt'),
+  ).toBe(captions.toString());
+  expect(await readSlide(page)).toBe(
+    [
+      'Before',
+      audio.replace('></', ' data-caption-src="./Assets/Audio/talk.vtt"></'),
+      video.replace('></', ' data-caption-src="./Assets/Videos/tour.vtt"></'),
+      'After',
+    ].join('\n\n'),
+  );
+});
+
+test('a caption change keeps the other attributes of audio', async ({
+  page,
+}) => {
+  await start(page);
+  await writeSource(page, [
+    'Before',
+    `<audio src="${audioPath}" controls="true" data-audio-id="talk" aria-label="Harbour interview" preload="none" style="width: 100%"></audio>`,
+    'After',
+  ]);
+  await changeAudioCaption(page);
+  await save(page);
+  const attributes = await savedAttributes(page, 'audio');
+  expect(attributes['data-caption-src']).toBe('./Assets/Audio/talk.vtt');
+  // Learners lose the name and loading choice the author gave the audio.
+  test.fail(true, 'The audio dialog drops attributes it does not show.');
+  expect(attributes).toEqual({
+    src: audioPath,
+    controls: 'true',
+    'data-audio-id': 'talk',
+    'aria-label': 'Harbour interview',
+    preload: 'none',
+    style: 'width: 100%',
+    'data-caption-src': './Assets/Audio/talk.vtt',
+  });
+});
+
+test('a caption change keeps the other attributes of video', async ({
+  page,
+}) => {
+  await start(page);
+  await writeSource(page, [
+    'Before',
+    `<video src="${videoPath}" controls="true" data-video-id="tour" aria-label="Harbour tour" poster="./Assets/Images/poster.png" style="width: 100%"></video>`,
+    'After',
+  ]);
+  await changeVideoCaption(page);
+  await save(page);
+  const attributes = await savedAttributes(page, 'video');
+  expect(attributes['data-caption-src']).toBe('./Assets/Videos/tour.vtt');
+  // Learners lose the name and still picture the author gave the video.
+  test.fail(true, 'The video dialog drops attributes it does not show.');
+  expect(attributes).toEqual({
+    src: videoPath,
+    controls: 'true',
+    'data-video-id': 'tour',
+    'aria-label': 'Harbour tour',
+    poster: './Assets/Images/poster.png',
+    style: 'width: 100%',
+    'data-caption-src': './Assets/Videos/tour.vtt',
+  });
+});
+
+async function setStyle(page: Page, opacity: string, width?: string) {
+  await imageBlock(page, 'wide').hover();
+  await button(page, 'edit styles').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Edit Image Style');
+  await dialog.getByRole('spinbutton').first().fill(opacity);
+  await expect(dialog.getByRole('slider', { name: 'Opacity' })).toHaveValue(
+    opacity,
+  );
+  if (width) {
+    await dialog.getByRole('button', { name: width, exact: true }).click();
+    await expect(
+      dialog.getByRole('button', { name: width, exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+  }
+  await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(dialog).toBeHidden();
+}
+
+// Sets a style and saves it, then sets the opacity again with a content
+// width, which shows in the saved picture that the second dialog was applied.
+async function restyle(page: Page, opacity: string) {
+  await startWithPicture(page);
+  await setStyle(page, '0.5');
+  await save(page);
+  const { id, ...styled } = await savedAttributes(page, 'img');
+  expect(styled).toEqual({
+    alt: 'wide',
+    src: './Assets/Images/wide.png',
+    style: 'opacity: 0.5; ',
+  });
+  await setStyle(page, opacity, 'M');
+  await editor(page).getByText('Slide', { exact: true }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' tour');
+  await save(page);
+  expect(await readSlide(page)).toMatch(/^# Slide tour\n/);
+  const { id: savedId, ...attributes } = await savedAttributes(page, 'img');
+  expect(savedId).toBe(id);
+  expect(attributes['data-content-width']).toBe('medium');
+  return attributes;
+}
+
+test('a new style from the image toolbar replaces the old one', async ({
+  page,
+}) => {
+  expect(await restyle(page, '0.3')).toEqual({
+    alt: 'wide',
+    'data-content-width': 'medium',
+    src: './Assets/Images/wide.png',
+    style: 'opacity: 0.3; ',
+  });
+});
+
+test('clearing the style from the image toolbar removes it', async ({
+  page,
+}) => {
+  const attributes = await restyle(page, '1');
+  // The author cannot remove a style once the toolbar has set one.
+  test.fail(true, 'An empty style leaves the old style on the picture.');
+  expect(attributes).toEqual({
+    alt: 'wide',
+    'data-content-width': 'medium',
+    src: './Assets/Images/wide.png',
+  });
+});
