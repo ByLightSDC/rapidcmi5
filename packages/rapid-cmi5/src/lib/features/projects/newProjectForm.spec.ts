@@ -1,0 +1,116 @@
+import {
+  NewProjectChecks,
+  newProjectProblems,
+  newProjectRequest,
+  NewProjectValues,
+} from './newProjectForm';
+
+const base: NewProjectValues = {
+  name: 'Course',
+  place: 'folder',
+  start: 'blank',
+  packageFile: undefined,
+  courseName: '',
+  lessonName: 'Lesson 1',
+  description: '',
+  courseId: 'https://course/1',
+  branch: 'main',
+  authorName: '',
+  authorEmail: '',
+  rememberAuthor: false,
+  remoteUrl: '',
+  remoteUser: '',
+  remotePassword: '',
+  rememberSignIn: false,
+};
+const checks: NewProjectChecks = {
+  takenNames: [],
+  checkRemoteUrl: (url) =>
+    url.startsWith('https://')
+      ? { origin: new URL(url).origin }
+      : { problem: 'Must start with https://' },
+  branchProblem: (branch) => (branch.includes(' ') ? 'No spaces.' : undefined),
+};
+const problems = (changed: Partial<NewProjectValues>) =>
+  newProjectProblems({ ...base, ...changed }, checks);
+
+describe('newProjectProblems', () => {
+  it('accepts the name alone', () => {
+    expect(problems({})).toEqual({});
+  });
+
+  it('shows what the checks of the branch and the remote say', () => {
+    expect(problems({ branch: ' bad name ' })).toEqual({
+      branch: 'No spaces.',
+    });
+    expect(problems({ branch: ' ' })).toEqual({
+      branch: 'Enter a branch name.',
+    });
+    expect(problems({ remoteUrl: 'http://example.com' })).toEqual({
+      remoteUrl: 'Must start with https://',
+    });
+  });
+
+  it('asks for the missing parts of a sign-in', () => {
+    expect(Object.keys(problems({ remoteUser: 'ann' }))).toEqual([
+      'remoteUrl',
+      'remotePassword',
+    ]);
+    expect(
+      Object.keys(
+        problems({ remoteUrl: 'https://example.com/a', remotePassword: 'x' }),
+      ),
+    ).toEqual(['remoteUser']);
+  });
+
+  it('checks the course ID and lesson of a blank course only', () => {
+    const empty = { courseId: 'http://course', lessonName: ' ' };
+    expect(Object.keys(problems(empty))).toEqual(['lessonName', 'courseId']);
+    expect(
+      problems({
+        ...empty,
+        start: 'package',
+        packageFile: new File(['zip'], 'a.zip'),
+      }),
+    ).toEqual({});
+  });
+});
+
+describe('newProjectRequest', () => {
+  it('fills the course name and leaves out what is not given', () => {
+    expect(
+      newProjectRequest({ ...base, name: ' Cafe\u0301 One ' }, checks),
+    ).toEqual({
+      name: 'cafe-one',
+      place: 'folder',
+      start: {
+        kind: 'blank',
+        courseId: 'https://course/1',
+        lessonName: 'Lesson 1',
+      },
+      courseName: 'Caf\u00e9 One',
+      description: '',
+      branch: 'main',
+      author: undefined,
+      remote: undefined,
+    });
+  });
+
+  it('binds the sign-in to the origin of the remote', () => {
+    const { remote } = newProjectRequest(
+      {
+        ...base,
+        remoteUrl: 'https://Example.com:8443/team/a.git',
+        remoteUser: 'ann',
+        remotePassword: 'x',
+      },
+      checks,
+    );
+    expect(remote?.signIn).toEqual({
+      origin: 'https://example.com:8443',
+      user: 'ann',
+      password: 'x',
+      remember: false,
+    });
+  });
+});

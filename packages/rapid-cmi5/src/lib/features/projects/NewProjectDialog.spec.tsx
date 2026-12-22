@@ -1,0 +1,598 @@
+import '@testing-library/jest-dom';
+import { useState } from 'react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createProductTheme } from '@rapid-cmi5/ui';
+import { ThemeProvider } from '@mui/material/styles';
+import {
+  CreatedProject,
+  NewProjectDialog,
+  NewProjectDialogProps,
+  NewProjectOutcome,
+  NewProjectStep,
+} from './NewProjectDialog';
+import { NewProjectChecks } from './newProjectForm';
+
+const checks: NewProjectChecks = {
+  takenNames: ['Old course'],
+  checkRemoteUrl: (url) =>
+    /^https:\/\/[^/]/.test(url)
+      ? { origin: new URL(url).origin }
+      : { problem: 'Must start with https://' },
+  branchProblem: () => undefined,
+};
+
+const partial: CreatedProject = {
+  name: 'Course',
+  place: 'Documents/course',
+  missing: 'course',
+  canOpen: true,
+};
+
+/** A create that the test answers when it wants to. */
+function heldCall() {
+  let answer: (outcome: NewProjectOutcome) => void = () => undefined;
+  let step: (step: NewProjectStep) => void = () => undefined;
+  const call = jest.fn(
+    (_what: unknown, onStep: (step: NewProjectStep) => void) => {
+      step = onStep;
+      return new Promise<NewProjectOutcome>((resolve) => {
+        answer = resolve;
+      });
+    },
+  );
+  return {
+    call,
+    step: (name: NewProjectStep) => act(() => step(name)),
+    answer: (outcome: NewProjectOutcome) => act(async () => answer(outcome)),
+  };
+}
+
+function setup(changed: Partial<NewProjectDialogProps> = {}) {
+  const props: NewProjectDialogProps = {
+    open: true,
+    host: {
+      kind: 'web',
+      canPickFolder: true,
+      browserSentence: 'Kept only in this browser.',
+    },
+    checks,
+    suggestedCourseId: 'https://course/1',
+    onChoosePackage: jest.fn(),
+    onCreate: jest.fn(async () => ({ kind: 'done' as const })),
+    onRetry: jest.fn(async () => ({ kind: 'done' as const })),
+    onOpenAsItIs: jest.fn(async () => ({ kind: 'done' as const })),
+    onStop: jest.fn(),
+    onOpenGitAccount: jest.fn(),
+    onClose: jest.fn(),
+    ...changed,
+  };
+  const theme = createProductTheme('light');
+  const tree = (next: Partial<NewProjectDialogProps> = {}) => (
+    <ThemeProvider theme={theme}>
+      <NewProjectDialog {...props} {...next} />
+    </ThemeProvider>
+  );
+  const view = render(tree());
+  return {
+    props,
+    user: userEvent.setup({ applyAccept: false }),
+    update: (next: Partial<NewProjectDialogProps>) => view.rerender(tree(next)),
+  };
+}
+
+const field = (name: string | RegExp) => screen.getByRole('textbox', { name });
+const nameField = () => field(/Project name/);
+const button = (name: string) => screen.getByRole('button', { name });
+const advanced = () => button('Advanced');
+const fileInput = () =>
+  document.querySelector<HTMLInputElement>('input[type="file"]') ??
+  document.createElement('input');
+
+describe('New project dialog, what it asks', () => {
+  it('shows and requires only the name and the place on the web', () => {
+    setup();
+    expect(screen.getAllByRole('textbox')).toEqual([nameField()]);
+    expect(nameField()).toBeRequired();
+    expect(nameField()).toHaveFocus();
+    expect(
+      screen.getByRole('radio', { name: /In a folder on this computer/ }),
+    ).toBeChecked();
+    expect(advanced()).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('creates with the name alone and closes', async () => {
+    const { props, user } = setup();
+    await user.type(nameField(), ' My Course {Enter}');
+    expect(props.onCreate).toHaveBeenCalledTimes(1);
+    expect(props.onCreate).toHaveBeenCalledWith(
+      {
+        name: 'my-course',
+        place: 'folder',
+        start: {
+          kind: 'blank',
+          courseId: 'https://course/1',
+          lessonName: 'Lesson 1',
+        },
+        courseName: 'My Course',
+        description: '',
+        branch: 'main',
+        author: undefined,
+        remote: undefined,
+      },
+      expect.any(Function),
+    );
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it('shows the folder name that the project gets', async () => {
+    const { user } = setup();
+    await user.type(nameField(), 'Kurs Ä!');
+    expect(nameField()).toHaveAccessibleDescription('Folder: kurs-a');
+  });
+
+  it('names the place on desktop instead of asking for it', async () => {
+    const { props, user } = setup({ host: { kind: 'desktop' } });
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    await user.type(nameField(), 'My Course');
+    expect(
+      screen.getByText('Saved in your RapidCMI5 folder as my-course.'),
+    ).toBeVisible();
+    await user.click(button('Create'));
+    expect(jest.mocked(props.onCreate).mock.calls[0][0].place).toBe('desktop');
+  });
+
+  it('offers only the browser without a folder picker', async () => {
+    const { props, user } = setup({
+      host: {
+        kind: 'web',
+        canPickFolder: false,
+        browserSentence: 'Kept only in this browser.',
+      },
+    });
+    expect(
+      screen.getByRole('radio', { name: /In a folder on this computer/ }),
+    ).toBeDisabled();
+    await user.type(nameField(), 'My Course{Enter}');
+    expect(jest.mocked(props.onCreate).mock.calls[0][0].place).toBe('browser');
+  });
+});
+
+describe('New project dialog, errors', () => {
+  it('names the problem of the name and focuses it', async () => {
+    const { props, user } = setup();
+    await user.click(button('Create'));
+    expect(nameField()).toHaveFocus();
+    expect(nameField()).toBeInvalid();
+    expect(nameField()).toHaveAccessibleDescription('Enter a project name.');
+    await user.type(nameField(), 'old COURSE');
+    expect(nameField()).toHaveAccessibleDescription(
+      'A project already has this name. Choose a different name. Folder: old-course',
+    );
+    await user.type(nameField(), '!{Enter}');
+    expect(nameField()).toBeInvalid();
+    expect(props.onCreate).not.toHaveBeenCalled();
+  });
+
+  it('opens Advanced for an error inside it and focuses the field', async () => {
+    const { props, user } = setup();
+    await user.type(nameField(), 'My Course');
+    await user.click(advanced());
+    await user.clear(field(/Branch/));
+    await user.click(advanced());
+    expect(advanced()).toHaveAttribute('aria-expanded', 'false');
+    await user.click(button('Create'));
+    expect(advanced()).toHaveAttribute('aria-expanded', 'true');
+    expect(field(/Branch/)).toHaveFocus();
+    expect(field(/Branch/)).toHaveAccessibleDescription('Enter a branch name.');
+    expect(props.onCreate).not.toHaveBeenCalled();
+  });
+
+  it('shows a refusal from the host on its field until it changes', async () => {
+    const { user } = setup({
+      onCreate: async () => ({
+        kind: 'failed',
+        field: 'name',
+        message: 'The folder my-course already exists.',
+      }),
+    });
+    await user.type(nameField(), 'My Course{Enter}');
+    await waitFor(() => expect(nameField()).toHaveFocus());
+    expect(nameField()).toHaveAccessibleDescription(
+      'The folder my-course already exists. Folder: my-course',
+    );
+    await user.type(nameField(), ' 2');
+    expect(nameField()).toBeValid();
+  });
+
+  it('keeps the fields after a failure and tries again', async () => {
+    const onCreate = jest
+      .fn<Promise<NewProjectOutcome>, []>()
+      .mockResolvedValueOnce({
+        kind: 'failed',
+        message: 'This browser is out of space.',
+        leftAt: 'Documents/my-course',
+      })
+      .mockResolvedValueOnce({ kind: 'done' });
+    const { props, user } = setup({ onCreate });
+    await user.type(nameField(), 'My Course{Enter}');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('This browser is out of space.');
+    expect(alert).toHaveTextContent('left at Documents/my-course');
+    expect(nameField()).toHaveValue('My Course');
+    expect(button('Try again')).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(onCreate).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(props.onClose).toHaveBeenCalled());
+  });
+
+  it('reports a create that broke without an answer', async () => {
+    const { user } = setup({
+      onCreate: async () => {
+        throw new Error('lost');
+      },
+    });
+    await user.type(nameField(), 'My Course{Enter}');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'it is not known what was written',
+    );
+  });
+});
+
+describe('New project dialog, while it creates', () => {
+  it('creates once, whatever mix of clicks and keys arrives', async () => {
+    const held = heldCall();
+    const { user } = setup({ onCreate: held.call });
+    await user.type(nameField(), 'My Course{Enter}{Enter}');
+    await user.keyboard('{Enter}');
+    act(() => button('Creating…').click());
+    expect(held.call).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts inside the event, as a folder picker needs', () => {
+    const held = heldCall();
+    setup({ onCreate: held.call });
+    const form = nameField().closest('form');
+    act(() => {
+      const setValue = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        'value',
+      )?.set;
+      setValue?.call(nameField(), 'My Course');
+      nameField().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    act(() => {
+      form?.requestSubmit();
+      expect(held.call).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('names the step, ignores Escape and locks the fields', async () => {
+    const held = heldCall();
+    const { props, user } = setup({ onCreate: held.call });
+    await user.type(nameField(), 'My Course{Enter}');
+    const status = screen.getByText('Creating…', { selector: 'p' });
+    expect(status).toHaveFocus();
+    held.step('course');
+    expect(status).toHaveTextContent('Creating… Writing the course.');
+    expect(nameField()).toBeDisabled();
+    await user.keyboard('{Escape}');
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  it('stops only after the running step and then returns to the form', async () => {
+    const held = heldCall();
+    const { props, user } = setup({ onCreate: held.call });
+    await user.type(nameField(), 'My Course{Enter}');
+    await user.click(button('Cancel'));
+    expect(props.onStop).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/^Stopping/)).toBeVisible();
+    expect(button('Cancel')).toBeDisabled();
+    await held.answer({ kind: 'cancelled' });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(nameField()).toHaveValue('My Course');
+    expect(button('Create')).toHaveFocus();
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  it('ignores an answer that arrives after the dialog closed', async () => {
+    const held = heldCall();
+    const { props, user, update } = setup({ onCreate: held.call });
+    await user.type(nameField(), 'My Course{Enter}');
+    update({ open: false });
+    update({ open: true });
+    await held.answer({ kind: 'failed', message: 'Too late.' });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(nameField()).toHaveValue('');
+    update({ open: false });
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('New project dialog, a project created in part', () => {
+  it.each([
+    [
+      'course' as const,
+      'The project folder was created at Documents/course, but its course could not be written.',
+    ],
+    [
+      'staging' as const,
+      'The project and its course were written to Documents/course, but the files were not staged in Git.',
+    ],
+    [
+      'opening' as const,
+      'The project was written to Documents/course, but it could not be opened.',
+    ],
+  ])('names the missing step %s and retries only it', async (missing, text) => {
+    const created = { ...partial, missing };
+    const { props, user } = setup({
+      onCreate: jest.fn(async () => ({
+        kind: 'failed' as const,
+        message: 'The disk is full.',
+        created,
+      })),
+    });
+    await user.type(nameField(), 'Course{Enter}');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(text);
+    expect(alert).toHaveTextContent('The disk is full.');
+    expect(nameField()).toHaveValue('Course');
+    expect(nameField()).toBeDisabled();
+    await user.click(button('Try again'));
+    expect(props.onRetry).toHaveBeenCalledWith(created, expect.any(Function));
+    expect(props.onCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the known part when a retry fails without naming one', async () => {
+    const { props, user } = setup({
+      onCreate: async () => ({
+        kind: 'failed',
+        message: 'First.',
+        created: partial,
+      }),
+      onRetry: jest.fn(async () => ({
+        kind: 'failed' as const,
+        message: 'Second.',
+      })),
+    });
+    await user.type(nameField(), 'Course{Enter}');
+    await user.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Second.')).toBeVisible();
+    await user.click(button('Try again'));
+    expect(props.onRetry).toHaveBeenCalledTimes(2);
+  });
+
+  it('says what a stopped create left and offers to finish or open it', async () => {
+    const { props, user } = setup({
+      onCreate: async () => ({ kind: 'cancelled', created: partial }),
+      onOpenAsItIs: jest.fn(async () => ({
+        kind: 'failed' as const,
+        message: 'It cannot be opened.',
+      })),
+    });
+    await user.type(nameField(), 'Course{Enter}');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Stopped. Course at Documents/course holds the project folder without a complete course.',
+    );
+    expect(button('Finish')).toHaveFocus();
+    await user.click(button('Open it as it is'));
+    expect(props.onOpenAsItIs).toHaveBeenCalledWith(partial);
+    expect(await screen.findByText('It cannot be opened.')).toBeVisible();
+    await user.click(button('Close'));
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('New project dialog, a course package', () => {
+  const zip = new File(['zip'], 'course.zip');
+
+  async function choosePackage(
+    changed: Partial<NewProjectDialogProps> = {},
+    file = zip,
+  ) {
+    const view = setup(changed);
+    await view.user.type(nameField(), 'My Course');
+    await view.user.click(advanced());
+    await view.user.click(screen.getByRole('radio', { name: /package/ }));
+    await view.user.upload(fileInput(), file);
+    return view;
+  }
+
+  it('shows the archived course ID instead of the blank course fields', async () => {
+    const { props, user, update } = await choosePackage();
+    expect(props.onChoosePackage).toHaveBeenCalledWith(zip);
+    expect(screen.getByText('Checking the package…')).toBeVisible();
+    update({
+      packageResult: {
+        file: zip,
+        kind: 'ready',
+        archivedCourseId: 'https://old/7',
+      },
+    });
+    expect(
+      screen.getByText('Course ID in the package: https://old/7'),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('textbox', { name: /Course ID/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('textbox', { name: /First lesson/ }),
+    ).not.toBeInTheDocument();
+    await user.click(button('Create'));
+    expect(jest.mocked(props.onCreate).mock.calls[0][0].start).toEqual({
+      kind: 'package',
+      file: zip,
+      courseId: 'archived',
+    });
+  });
+
+  it('does not create while the package is checked or after a refusal', async () => {
+    const { props, user, update } = await choosePackage();
+    await user.click(button('Create'));
+    expect(button('Choose another file')).toHaveFocus();
+    update({
+      packageResult: {
+        file: zip,
+        kind: 'refused',
+        message: 'This ZIP has no RC5.yaml.',
+      },
+    });
+    expect(screen.getByText('This ZIP has no RC5.yaml.')).toBeVisible();
+    await user.click(button('Create'));
+    expect(props.onCreate).not.toHaveBeenCalled();
+  });
+
+  it('ignores the result of a file chosen earlier', async () => {
+    const { user, update } = await choosePackage();
+    await user.upload(fileInput(), new File(['zip'], 'second.zip'));
+    update({
+      packageResult: { file: zip, kind: 'refused', message: 'Old answer.' },
+    });
+    expect(screen.queryByText('Old answer.')).not.toBeInTheDocument();
+    expect(screen.getByText('Checking the package…')).toBeVisible();
+  });
+
+  it('refuses another kind of file without checking it', async () => {
+    const { props } = await choosePackage({}, new File(['x'], 'notes.txt'));
+    expect(screen.getByText('Choose a .zip file.')).toBeVisible();
+    expect(props.onChoosePackage).not.toHaveBeenCalled();
+  });
+
+  it('asks about a used course ID before anything is written', async () => {
+    const { props, user, update } = await choosePackage();
+    update({
+      packageResult: {
+        file: zip,
+        kind: 'ready',
+        archivedCourseId: 'https://old/7',
+        existingCourse: 'Networks',
+      },
+    });
+    await user.click(button('Create'));
+    const question = () =>
+      screen.getByRole('dialog', { name: 'This course ID is already used' });
+    expect(question()).toHaveTextContent('Networks');
+    expect(props.onCreate).not.toHaveBeenCalled();
+    await user.click(
+      within(question()).getByRole('button', { name: 'Cancel' }),
+    );
+    expect(props.onCreate).not.toHaveBeenCalled();
+    expect(nameField()).toHaveValue('My Course');
+
+    await user.click(button('Create'));
+    await user.click(
+      within(question()).getByRole('button', { name: 'Use a new course ID' }),
+    );
+    expect(props.onCreate).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(props.onCreate).mock.calls[0][0].start).toEqual({
+      kind: 'package',
+      file: zip,
+      courseId: 'new',
+    });
+  });
+});
+
+describe('New project dialog, author and remote', () => {
+  it('fills the author from the Git account and keeps it only when asked', async () => {
+    const { props, user } = setup({
+      gitAccount: { name: 'Ann', email: 'ann@example.com' },
+    });
+    await user.type(nameField(), 'My Course');
+    await user.click(advanced());
+    expect(field(/Author name/)).toHaveValue('Ann');
+    expect(
+      screen.getByRole('checkbox', { name: 'Remember as my Git account' }),
+    ).not.toBeChecked();
+    await user.click(button('Open Git account settings'));
+    expect(props.onOpenGitAccount).toHaveBeenCalledTimes(1);
+    expect(nameField()).toHaveValue('My Course');
+    await user.click(button('Create'));
+    expect(jest.mocked(props.onCreate).mock.calls[0][0].author).toEqual({
+      name: 'Ann',
+      email: 'ann@example.com',
+      remember: false,
+    });
+  });
+
+  it('suggests an empty name from the remote and keeps a typed one', async () => {
+    const { user } = setup();
+    await user.click(advanced());
+    await user.type(
+      field(/Remote URL/),
+      'https://example.com/team/networks.git',
+    );
+    await user.tab();
+    expect(nameField()).toHaveValue('networks');
+    await user.type(field(/Remote URL/), '/other');
+    await user.tab();
+    expect(nameField()).toHaveValue('networks');
+  });
+
+  it('clears the access token when the server changes', async () => {
+    const { user } = setup();
+    await user.click(advanced());
+    const access = screen.getByLabelText(/Personal access token/, {
+      selector: 'input',
+    });
+    await user.type(field(/Remote URL/), 'https://one.example/a.git');
+    await user.type(access, 'x');
+    await user.click(
+      screen.getByRole('checkbox', { name: 'Remember for this server' }),
+    );
+    await user.type(field(/Remote URL/), '/b');
+    expect(access).toHaveValue('x');
+    await user.clear(field(/Remote URL/));
+    await user.type(field(/Remote URL/), 'https://two.example/a.git');
+    expect(access).toHaveValue('');
+    expect(access).toHaveAccessibleDescription(
+      'Cleared because the server changed. Enter the one for this server.',
+    );
+    expect(
+      screen.getByRole('checkbox', { name: 'Remember for this server' }),
+    ).not.toBeChecked();
+  });
+});
+
+describe('New project dialog, closing', () => {
+  function Opener() {
+    const [open, setOpen] = useState(false);
+    const never = () => new Promise<NewProjectOutcome>(() => undefined);
+    return (
+      <ThemeProvider theme={createProductTheme('light')}>
+        <button onClick={() => setOpen(true)}>New project</button>
+        <NewProjectDialog
+          open={open}
+          host={{ kind: 'desktop' }}
+          checks={checks}
+          suggestedCourseId="https://course/1"
+          onChoosePackage={() => undefined}
+          onCreate={never}
+          onRetry={never}
+          onOpenAsItIs={never}
+          onStop={() => undefined}
+          onOpenGitAccount={() => undefined}
+          onClose={() => setOpen(false)}
+        />
+      </ThemeProvider>
+    );
+  }
+
+  it('closes on Escape, returns the focus and opens empty again', async () => {
+    const user = userEvent.setup();
+    render(<Opener />);
+    await user.click(button('New project'));
+    await user.type(nameField(), 'My Course{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(button('New project')).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(nameField()).toHaveValue('');
+  });
+
+  it('stays open after a click beside it', async () => {
+    const { props, user } = setup();
+    const container = document.querySelector('.MuiDialog-container');
+    if (container) await user.click(container);
+    expect(container).toBeInTheDocument();
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+});

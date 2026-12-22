@@ -1,0 +1,899 @@
+import { FormEvent, useEffect, useId, useRef, useState } from 'react';
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Checkbox from '@mui/material/Checkbox';
+import FormControl from '@mui/material/FormControl';
+import FormControlLabel from '@mui/material/FormControlLabel';
+import FormHelperText from '@mui/material/FormHelperText';
+import FormLabel from '@mui/material/FormLabel';
+import Radio from '@mui/material/Radio';
+import RadioGroup from '@mui/material/RadioGroup';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import {
+  ButtonModalCancelUi,
+  ButtonModalMainUi,
+  FileUpload,
+  ModalDialog,
+  TextFieldMainUi,
+} from '@rapid-cmi5/ui';
+import {
+  isAdvancedField,
+  NewProjectChecks,
+  NewProjectField,
+  newProjectFields,
+  newProjectProblems,
+  NewProjectProblems,
+  NewProjectRequest,
+  newProjectRequest,
+  NewProjectValues,
+  remoteOrigin,
+} from './newProjectForm';
+import { projectFolderName, projectNameFromUrl } from './projectName';
+
+/** The app the dialog runs in, which decides where a project can be kept. */
+export type NewProjectHost =
+  | {
+      kind: 'web';
+      canPickFolder: boolean;
+      /** What browser storage means for the author, in the words used on every screen. */
+      browserSentence: string;
+    }
+  | { kind: 'desktop' };
+
+export type NewProjectStep = 'folder' | 'course' | 'opening';
+
+/** A project that exists only in part, and the step that is still missing. */
+export interface CreatedProject {
+  name: string;
+  /** The folder or browser storage that holds it, as the author knows it. */
+  place: string;
+  missing: 'course' | 'staging' | 'opening';
+  canOpen: boolean;
+}
+
+export type NewProjectOutcome =
+  | { kind: 'done' }
+  | { kind: 'cancelled' | 'superseded'; created?: CreatedProject }
+  | {
+      kind: 'failed';
+      message: string;
+      field?: NewProjectField;
+      created?: CreatedProject;
+      /** Where files may remain when the clean up failed or is uncertain. */
+      leftAt?: string;
+    };
+
+/** What the check of a package found. It counts only for the file it names. */
+export type PackageResult = { file: File } & (
+  | {
+      kind: 'ready';
+      archivedCourseId: string;
+      /** The course that already has this ID in the project. */
+      existingCourse?: string;
+    }
+  | { kind: 'refused'; message: string }
+);
+
+export interface NewProjectDialogProps {
+  open: boolean;
+  host: NewProjectHost;
+  checks: NewProjectChecks;
+  /** A new and unique course ID, which the author can change. */
+  suggestedCourseId: string;
+  gitAccount?: { name: string; email: string };
+  /** The result for the package given to onChoosePackage, once it is known. */
+  packageResult?: PackageResult;
+  /** Asks for a check of this package, which reads it and writes nothing. */
+  onChoosePackage: (file: File) => void;
+  /** Starts at once, inside the click or key press that a folder picker needs. */
+  onCreate: (
+    request: NewProjectRequest,
+    onStep: (step: NewProjectStep) => void,
+  ) => Promise<NewProjectOutcome>;
+  /** Repeats only the missing step, in the same folder. */
+  onRetry: (
+    created: CreatedProject,
+    onStep: (step: NewProjectStep) => void,
+  ) => Promise<NewProjectOutcome>;
+  onOpenAsItIs: (created: CreatedProject) => Promise<NewProjectOutcome>;
+  /** Asks the running create to stop. Its outcome says what was written. */
+  onStop: () => void;
+  onOpenGitAccount: () => void;
+  /** Called after a cancel and after the project opened. */
+  onClose: () => void;
+}
+
+type FocusTarget = NewProjectField | 'main' | 'status';
+
+const stepTexts: Record<NewProjectStep, string> = {
+  folder: 'Preparing the folder.',
+  course: 'Writing the course.',
+  opening: 'Opening the project.',
+};
+
+const missingTexts: Record<
+  CreatedProject['missing'],
+  { failed: (place: string) => string; holds: string }
+> = {
+  course: {
+    failed: (place) =>
+      `The project folder was created at ${place}, but its course could not be written.`,
+    holds: 'the project folder without a complete course',
+  },
+  staging: {
+    failed: (place) =>
+      `The project and its course were written to ${place}, but the files were not staged in Git.`,
+    holds: 'the project and its course, not yet staged in Git',
+  },
+  opening: {
+    failed: (place) =>
+      `The project was written to ${place}, but it could not be opened.`,
+    holds: 'the whole project, not yet opened',
+  },
+};
+
+/**
+ * Lets a dialog shrink to a narrow or enlarged screen, and holds every part of
+ * it still when the device asks for less motion.
+ */
+export const dialogSx = {
+  '& .MuiDialog-paper': { minWidth: 0 },
+  '@media (prefers-reduced-motion: reduce)': {
+    '& *': { transition: 'none !important', animation: 'none !important' },
+    '& .MuiTouchRipple-root': { display: 'none' },
+  },
+};
+
+/**
+ * Asks for a new project. Only the name is asked, and on the web the place.
+ * Each opening starts with a fresh form, and closing drops every late answer.
+ */
+export function NewProjectDialog({ open, ...props }: NewProjectDialogProps) {
+  return open ? <OpenNewProjectDialog {...props} /> : null;
+}
+
+function OpenNewProjectDialog({
+  host,
+  checks,
+  suggestedCourseId,
+  gitAccount,
+  packageResult,
+  onChoosePackage,
+  onCreate,
+  onRetry,
+  onOpenAsItIs,
+  onStop,
+  onOpenGitAccount,
+  onClose,
+}: Omit<NewProjectDialogProps, 'open'>) {
+  const idPrefix = useId();
+  const formRef = useRef<HTMLFormElement>(null);
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+
+  const [values, setValues] = useState<NewProjectValues>({
+    name: '',
+    place:
+      host.kind === 'desktop'
+        ? 'desktop'
+        : host.canPickFolder
+          ? 'folder'
+          : 'browser',
+    start: 'blank',
+    packageFile: undefined,
+    courseName: '',
+    lessonName: 'Lesson 1',
+    description: '',
+    courseId: suggestedCourseId,
+    branch: 'main',
+    authorName: gitAccount?.name ?? '',
+    authorEmail: gitAccount?.email ?? '',
+    rememberAuthor: false,
+    remoteUrl: '',
+    remoteUser: '',
+    remotePassword: '',
+    rememberSignIn: false,
+  });
+  const [submitted, setSubmitted] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [signInCleared, setSignInCleared] = useState(false);
+  const [work, setWork] = useState<{
+    step?: NewProjectStep;
+    stopping: boolean;
+  }>();
+  const [askingCourseId, setAskingCourseId] = useState(false);
+  const [failure, setFailure] =
+    useState<Extract<NewProjectOutcome, { kind: 'failed' }>>();
+  const [partial, setPartial] = useState<{
+    created: CreatedProject;
+    stopped: boolean;
+  }>();
+
+  // The refs answer at once, before a second click can see the new state.
+  const runningRef = useRef(false);
+  const runRef = useRef(0);
+  useEffect(
+    () => () => {
+      runRef.current += 1;
+    },
+    [],
+  );
+
+  const [focusRequest, setFocusRequest] = useState<{ target: FocusTarget }>();
+  useEffect(() => {
+    if (!focusRequest) return;
+    const place = formRef.current?.querySelector<HTMLElement>(
+      `[data-focus="${focusRequest.target}"]`,
+    );
+    const control = place?.matches('[tabindex], button')
+      ? place
+      : place?.querySelector<HTMLElement>('input:checked, button, input');
+    control?.focus();
+  }, [focusRequest]);
+  const moveFocus = (target: FocusTarget) => setFocusRequest({ target });
+
+  const locked = Boolean(work || partial);
+  const folderName = projectFolderName(values.name);
+  const { packageFile } = values;
+  // A result for a file chosen earlier says nothing about this one.
+  const checked =
+    packageFile && packageResult?.file === packageFile
+      ? packageResult
+      : undefined;
+  const notZip = Boolean(
+    packageFile && !packageFile.name.toLowerCase().endsWith('.zip'),
+  );
+  const packageProblem = notZip
+    ? 'Choose a .zip file.'
+    : checked?.kind === 'refused'
+      ? checked.message
+      : undefined;
+  const isChecking = Boolean(packageFile && !notZip && !checked);
+
+  const problemsOf = (current: NewProjectValues): NewProjectProblems => {
+    const found = newProjectProblems(current, checks);
+    if (current.start === 'package' && packageProblem) {
+      found.packageFile = packageProblem;
+    } else if (current.start === 'package' && isChecking) {
+      found.packageFile =
+        'Wait until the package is checked, then create the project.';
+    }
+    return found;
+  };
+
+  const problems: NewProjectProblems = submitted ? problemsOf(values) : {};
+  if (packageProblem) problems.packageFile = packageProblem;
+  if (failure?.field) problems[failure.field] = failure.message;
+
+  const change = (changed: Partial<NewProjectValues>) => {
+    setValues((current) => ({ ...current, ...changed }));
+    setFailure(undefined);
+  };
+
+  const changeRemoteUrl = (remoteUrl: string) => {
+    // A sign-in belongs to one server, so it never moves on to another one.
+    const moved =
+      values.remotePassword !== '' &&
+      remoteOrigin(remoteUrl, checks) !==
+        remoteOrigin(values.remoteUrl, checks);
+    if (moved) setSignInCleared(true);
+    change(
+      moved
+        ? { remoteUrl, remotePassword: '', rememberSignIn: false }
+        : { remoteUrl },
+    );
+  };
+
+  const suggestName = () => {
+    const suggestion = projectNameFromUrl(values.remoteUrl);
+    if (!values.name.trim() && suggestion) change({ name: suggestion });
+  };
+
+  const choosePackage = (file: File) => {
+    change({ packageFile: file });
+    if (file.name.toLowerCase().endsWith('.zip')) onChoosePackage(file);
+  };
+
+  const showOutcome = (outcome: NewProjectOutcome) => {
+    switch (outcome.kind) {
+      case 'done':
+        onClose();
+        return;
+      case 'cancelled':
+      case 'superseded':
+        if (outcome.created) {
+          setPartial({ created: outcome.created, stopped: true });
+        }
+        if (outcome.kind === 'cancelled') moveFocus('main');
+        return;
+      case 'failed':
+        setFailure(outcome);
+        // A retry that failed without a report leaves the known part in place.
+        setPartial((known) => {
+          const created = outcome.created ?? known?.created;
+          return created && { created, stopped: false };
+        });
+        if (outcome.field && !outcome.created && !partial) {
+          if (isAdvancedField(outcome.field)) setAdvancedOpen(true);
+          moveFocus(outcome.field);
+        } else {
+          moveFocus('main');
+        }
+    }
+  };
+
+  const run = (
+    start: (
+      onStep: (step: NewProjectStep) => void,
+    ) => Promise<NewProjectOutcome>,
+  ) => {
+    if (runningRef.current) return;
+    runningRef.current = true;
+    runRef.current += 1;
+    const current = runRef.current;
+    const isCurrent = () => current === runRef.current;
+    const finish = (outcome: NewProjectOutcome) => {
+      if (!isCurrent()) return;
+      runningRef.current = false;
+      setWork(undefined);
+      showOutcome(outcome);
+    };
+    setFailure(undefined);
+    setWork({ stopping: false });
+    moveFocus('status');
+    // The call starts inside this event, because a folder picker needs that.
+    new Promise<NewProjectOutcome>((resolve) => {
+      resolve(
+        start((step) => {
+          if (isCurrent()) setWork((known) => known && { ...known, step });
+        }),
+      );
+    }).then(finish, () =>
+      finish({
+        kind: 'failed',
+        message:
+          'Something went wrong, and it is not known what was written. Check the place of the project before you try again.',
+      }),
+    );
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (runningRef.current) return;
+    if (partial) {
+      const { created } = partial;
+      run((onStep) => onRetry(created, onStep));
+      return;
+    }
+    setSubmitted(true);
+    const found = problemsOf(values);
+    const first = newProjectFields.find((field) => found[field]);
+    if (first) {
+      if (newProjectFields.some((f) => found[f] && isAdvancedField(f))) {
+        setAdvancedOpen(true);
+      }
+      moveFocus(first);
+      return;
+    }
+    if (
+      values.start === 'package' &&
+      checked?.kind === 'ready' &&
+      checked.existingCourse !== undefined
+    ) {
+      setAskingCourseId(true);
+      return;
+    }
+    run((onStep) => onCreate(newProjectRequest(values, checks), onStep));
+  };
+
+  const answerCourseId = (useNewId: boolean) => {
+    setAskingCourseId(false);
+    if (!useNewId || !packageFile) return;
+    const request: NewProjectRequest = {
+      ...newProjectRequest(values, checks),
+      start: { kind: 'package', file: packageFile, courseId: 'new' },
+    };
+    run((onStep) => onCreate(request, onStep));
+  };
+
+  const stop = () => {
+    setWork((known) => known && { ...known, stopping: true });
+    moveFocus('status');
+    onStop();
+  };
+
+  const textField = (
+    field: Exclude<NewProjectField, 'place' | 'packageFile'>,
+    label: string,
+    more: {
+      hint?: string;
+      detail?: string;
+      required?: boolean;
+      autoFocus?: boolean;
+      placeholder?: string;
+      type?: string;
+      autoComplete?: string;
+      multiline?: boolean;
+      onBlur?: () => void;
+      onChange?: (value: string) => void;
+    } = {},
+  ) => {
+    const { hint, detail, onChange, ...fieldProps } = more;
+    const message = problems[field] ?? hint;
+    return (
+      <Box data-focus={field}>
+        <TextFieldMainUi
+          {...fieldProps}
+          id={`${idPrefix}${field}`}
+          label={label}
+          defaultValue={values[field]}
+          disabled={locked}
+          error={Boolean(problems[field])}
+          helperText={
+            message && detail ? (
+              <>
+                {message}
+                <br />
+                {detail}
+              </>
+            ) : (
+              message || detail
+            )
+          }
+          isClearable={false}
+          isFullWidth
+          onChange={onChange ?? ((value: string) => change({ [field]: value }))}
+        />
+      </Box>
+    );
+  };
+
+  const placeProblemId = `${idPrefix}place-problem`;
+  const packageProblemId = `${idPrefix}package-problem`;
+  const advancedId = `${idPrefix}advanced`;
+  const messageId = `${idPrefix}message`;
+  const partialText = partial && missingTexts[partial.created.missing];
+  const hasAuthor = Boolean(
+    values.authorName.trim() && values.authorEmail.trim(),
+  );
+
+  const statusText = !work
+    ? ''
+    : work.stopping
+      ? 'Stopping. The current step has to finish first.'
+      : `Creating… ${work.step ? stepTexts[work.step] : ''}`.trim();
+
+  return (
+    <>
+      <ModalDialog
+        testId="new-project-dialog"
+        title="New project"
+        buttons={[]}
+        maxWidth="sm"
+        // The shared dialog hides what does not fit, so the form scrolls.
+        sxProps={{ overflowY: 'auto' }}
+        dialogProps={{
+          open: true,
+          fullWidth: true,
+          sx: dialogSx,
+          transitionDuration: reducedMotion ? 0 : undefined,
+          onClose: (_event: object, reason: string) => {
+            // A click beside the dialog is easily made by mistake and would
+            // drop what was typed, so only Escape cancels.
+            if (reason === 'escapeKeyDown' && !work) onClose();
+          },
+        }}
+      >
+        <Box
+          component="form"
+          ref={formRef}
+          noValidate
+          onSubmit={submit}
+          aria-busy={Boolean(work)}
+          sx={{ px: { xs: 1, sm: 3 }, pb: 3, overflowWrap: 'anywhere' }}
+        >
+          <Stack spacing={2}>
+            <Typography>
+              A new project starts with a course, a lesson and a blank slide.
+            </Typography>
+            {textField('name', 'Project name', {
+              required: true,
+              autoFocus: true,
+              // The folder stays in view beside an error, because it is what
+              // the name is compared by.
+              detail: folderName && `Folder: ${folderName}`,
+            })}
+
+            {host.kind === 'desktop' ? (
+              <Typography color="text.secondary">
+                {folderName
+                  ? `Saved in your RapidCMI5 folder as ${folderName}.`
+                  : 'Saved in your RapidCMI5 folder.'}
+              </Typography>
+            ) : (
+              <FormControl
+                required
+                disabled={locked}
+                error={Boolean(problems.place)}
+                data-focus="place"
+              >
+                <FormLabel id={`${idPrefix}place`}>Where</FormLabel>
+                <RadioGroup
+                  aria-labelledby={`${idPrefix}place`}
+                  aria-describedby={problems.place ? placeProblemId : undefined}
+                  value={values.place}
+                  onChange={(_event, place) =>
+                    change({ place: place === 'folder' ? 'folder' : 'browser' })
+                  }
+                >
+                  <Choice
+                    value="folder"
+                    title="In a folder on this computer"
+                    text={
+                      host.canPickFolder
+                        ? 'You choose the folder after you press Create. The browser asks for permission again in a new session.'
+                        : 'This browser cannot save to a folder. Use Chrome, Edge or the desktop app for that.'
+                    }
+                    disabled={locked || !host.canPickFolder}
+                  />
+                  <Choice
+                    value="browser"
+                    title="In this browser only"
+                    text={host.browserSentence}
+                    disabled={locked}
+                  />
+                </RadioGroup>
+                {problems.place && (
+                  <FormHelperText id={placeProblemId}>
+                    {problems.place}
+                  </FormHelperText>
+                )}
+              </FormControl>
+            )}
+
+            <Box>
+              <Button
+                type="button"
+                variant="text"
+                aria-expanded={advancedOpen}
+                aria-controls={advancedId}
+                startIcon={
+                  advancedOpen ? <ExpandMoreIcon /> : <ChevronRightIcon />
+                }
+                onClick={() => setAdvancedOpen(!advancedOpen)}
+              >
+                Advanced
+              </Button>
+              {/* The fields stay mounted, so closing Advanced keeps them. */}
+              <Stack
+                id={advancedId}
+                role="group"
+                aria-label="Advanced"
+                spacing={2}
+                sx={{ pt: 1, display: advancedOpen ? undefined : 'none' }}
+              >
+                <FormControl disabled={locked}>
+                  <FormLabel id={`${idPrefix}start`}>Start from</FormLabel>
+                  <RadioGroup
+                    aria-labelledby={`${idPrefix}start`}
+                    value={values.start}
+                    onChange={(_event, start) =>
+                      change({ start: start === 'package' ? start : 'blank' })
+                    }
+                  >
+                    <Choice
+                      value="blank"
+                      title="Blank course"
+                      disabled={locked}
+                    />
+                    <Choice
+                      value="package"
+                      title="A course package (.zip)"
+                      disabled={locked}
+                    />
+                  </RadioGroup>
+                </FormControl>
+                <Box
+                  role="group"
+                  aria-label="Course package"
+                  aria-describedby={packageProblemId}
+                  data-focus="packageFile"
+                  sx={{
+                    display: values.start === 'package' ? undefined : 'none',
+                  }}
+                >
+                  <FileUpload
+                    buttonEmphasis={false}
+                    buttonTitle={
+                      values.packageFile
+                        ? 'Choose another file'
+                        : 'Choose a file'
+                    }
+                    enabled={!locked}
+                    fileTypes=".zip"
+                    noFileSelectedMessage="No package chosen"
+                    testId={`${idPrefix}package`}
+                    onFileSelected={choosePackage}
+                  />
+                  <FormHelperText
+                    id={packageProblemId}
+                    role="status"
+                    error={Boolean(problems.packageFile)}
+                  >
+                    {isChecking
+                      ? 'Checking the package…'
+                      : problems.packageFile}
+                  </FormHelperText>
+                  {checked?.kind === 'ready' && (
+                    <Typography>
+                      Course ID in the package: {checked.archivedCourseId}
+                    </Typography>
+                  )}
+                </Box>
+                {textField('courseName', 'First course name', {
+                  hint: 'Leave it empty to use the project name.',
+                })}
+                {values.start === 'blank' &&
+                  textField('lessonName', 'First lesson name', {
+                    required: true,
+                  })}
+                {textField('description', 'Description', { multiline: true })}
+                {values.start === 'blank' &&
+                  textField('courseId', 'Course ID', {
+                    required: true,
+                    hint: 'Learning platforms use this ID to track the course, so it has to be unique.',
+                  })}
+                {textField('branch', 'Branch', { required: true })}
+
+                <Typography variant="h6" component="h3">
+                  Commit author
+                </Typography>
+                <Typography color="text.secondary">
+                  Optional. An empty name or email is asked at the first commit.
+                </Typography>
+                {textField('authorName', 'Author name')}
+                {textField('authorEmail', 'Author email')}
+                <FormControlLabel
+                  control={<Checkbox />}
+                  label="Remember as my Git account"
+                  checked={hasAuthor && values.rememberAuthor}
+                  disabled={locked || !hasAuthor}
+                  onChange={(_event, rememberAuthor) =>
+                    change({ rememberAuthor })
+                  }
+                />
+                <Box>
+                  <Button
+                    type="button"
+                    variant="text"
+                    disabled={locked}
+                    onClick={onOpenGitAccount}
+                  >
+                    Open Git account settings
+                  </Button>
+                </Box>
+
+                <Typography variant="h6" component="h3">
+                  Remote repository
+                </Typography>
+                <Typography color="text.secondary">
+                  Optional. Needed only to push changes, and you can add it
+                  later.
+                </Typography>
+                {textField('remoteUrl', 'Remote URL', {
+                  placeholder: 'https://example.com/course.git',
+                  onBlur: suggestName,
+                  onChange: changeRemoteUrl,
+                })}
+                {textField('remoteUser', 'User name')}
+                {textField('remotePassword', 'Personal access token', {
+                  type: 'password',
+                  autoComplete: 'new-password',
+                  hint: signInCleared
+                    ? 'Cleared because the server changed. Enter the one for this server.'
+                    : undefined,
+                  onChange: (remotePassword) => {
+                    setSignInCleared(false);
+                    change({ remotePassword });
+                  },
+                })}
+                <FormControlLabel
+                  control={<Checkbox />}
+                  label="Remember for this server"
+                  checked={values.rememberSignIn}
+                  disabled={locked || !values.remotePassword}
+                  onChange={(_event, rememberSignIn) =>
+                    change({ rememberSignIn })
+                  }
+                />
+              </Stack>
+            </Box>
+
+            <Typography
+              role="status"
+              tabIndex={-1}
+              data-focus="status"
+              sx={{ display: statusText ? undefined : 'none' }}
+            >
+              {statusText}
+            </Typography>
+
+            {!work && (partial || (failure && !failure.field)) && (
+              <Alert
+                id={messageId}
+                severity={partial?.stopped ? 'warning' : 'error'}
+              >
+                {partial && partialText && (
+                  <Typography>
+                    {partial.stopped
+                      ? `Stopped. ${partial.created.name} at ${partial.created.place} holds ${partialText.holds}.`
+                      : partialText.failed(partial.created.place)}
+                  </Typography>
+                )}
+                {failure && <Typography>{failure.message}</Typography>}
+                {failure?.leftAt && (
+                  <Typography>
+                    Some files may be left at {failure.leftAt}. Check them
+                    before you try again.
+                  </Typography>
+                )}
+              </Alert>
+            )}
+
+            <Stack
+              direction="row"
+              useFlexGap
+              spacing={1}
+              sx={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}
+            >
+              <ButtonModalCancelUi
+                disabled={work?.stopping}
+                onClick={work ? stop : onClose}
+              >
+                {partial && !work ? 'Close' : 'Cancel'}
+              </ButtonModalCancelUi>
+              {partial?.stopped && partial.created.canOpen && (
+                <ButtonModalCancelUi
+                  disabled={Boolean(work)}
+                  onClick={() => {
+                    const { created } = partial;
+                    run(() => onOpenAsItIs(created));
+                  }}
+                >
+                  Open it as it is
+                </ButtonModalCancelUi>
+              )}
+              <ButtonModalMainUi
+                type="submit"
+                data-focus="main"
+                startIcon={undefined}
+                disabled={Boolean(work)}
+                aria-describedby={failure || partial ? messageId : undefined}
+                sx={{ px: 2 }}
+              >
+                {work
+                  ? 'Creating…'
+                  : partial?.stopped
+                    ? 'Finish'
+                    : failure
+                      ? 'Try again'
+                      : 'Create'}
+              </ButtonModalMainUi>
+            </Stack>
+          </Stack>
+        </Box>
+      </ModalDialog>
+
+      {askingCourseId &&
+        checked?.kind === 'ready' &&
+        checked.existingCourse !== undefined && (
+          <CourseIdQuestion
+            archivedCourseId={checked.archivedCourseId}
+            existingCourse={checked.existingCourse}
+            reducedMotion={reducedMotion}
+            onAnswer={answerCourseId}
+          />
+        )}
+    </>
+  );
+}
+
+/** One radio choice with the sentence that explains it. */
+function Choice({
+  value,
+  title,
+  text,
+  disabled,
+}: {
+  value: string;
+  title: string;
+  text?: string;
+  disabled: boolean;
+}) {
+  return (
+    <FormControlLabel
+      value={value}
+      disabled={disabled}
+      control={<Radio />}
+      sx={{ alignItems: 'flex-start' }}
+      label={
+        <Box sx={{ pt: 1 }}>
+          <Typography>{title}</Typography>
+          {text && (
+            <Typography variant="body2" color="text.secondary">
+              {text}
+            </Typography>
+          )}
+        </Box>
+      }
+    />
+  );
+}
+
+/** Asks what to do with a course ID that the project already has. */
+function CourseIdQuestion({
+  archivedCourseId,
+  existingCourse,
+  reducedMotion,
+  onAnswer,
+}: {
+  archivedCourseId: string;
+  existingCourse: string;
+  reducedMotion: boolean;
+  onAnswer: (useNewId: boolean) => void;
+}) {
+  return (
+    <ModalDialog
+      testId="course-id-question"
+      title="This course ID is already used"
+      buttons={[]}
+      maxWidth="sm"
+      sxProps={{ overflowY: 'auto' }}
+      dialogProps={{
+        open: true,
+        sx: dialogSx,
+        transitionDuration: reducedMotion ? 0 : undefined,
+        onClose: (_event: object, reason: string) => {
+          if (reason === 'escapeKeyDown') onAnswer(false);
+        },
+      }}
+    >
+      <Stack
+        spacing={2}
+        sx={{ px: { xs: 1, sm: 3 }, pb: 3, overflowWrap: 'anywhere' }}
+      >
+        <Typography>
+          The course “{existingCourse}” in this project has the ID{' '}
+          {archivedCourseId}. Nothing has been written yet, and the existing
+          course stays as it is.
+        </Typography>
+        <Typography>
+          A new course ID also changes the block and lesson IDs that are made
+          from it, so a learning platform treats the import as a different
+          course.
+        </Typography>
+        <Stack
+          direction="row"
+          useFlexGap
+          spacing={1}
+          sx={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}
+        >
+          <ButtonModalCancelUi onClick={() => onAnswer(false)}>
+            Cancel
+          </ButtonModalCancelUi>
+          <ButtonModalMainUi
+            startIcon={undefined}
+            sx={{ px: 2 }}
+            onClick={() => onAnswer(true)}
+          >
+            Use a new course ID
+          </ButtonModalMainUi>
+        </Stack>
+      </Stack>
+    </ModalDialog>
+  );
+}
