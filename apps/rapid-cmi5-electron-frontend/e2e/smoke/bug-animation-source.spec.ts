@@ -37,23 +37,26 @@ function treeSlide(page: Page, number: number) {
     .getByText(`Slide ${number}`, { exact: true });
 }
 
-function writeFirstSlide(page: Page, text: string) {
-  return page.evaluate(async (text) => {
-    let folder = await navigator.storage.getDirectory();
-    for (const name of ['local-project', 'first', 'introduction']) {
-      folder = await folder.getDirectoryHandle(name);
-    }
-    const file = await folder.getFileHandle('slide-1.md');
-    const writer = await file.createWritable();
-    await writer.write(text);
-    await writer.close();
-  }, text);
+function writeSlide(page: Page, file: string, text: string) {
+  return page.evaluate(
+    async ({ file, text }) => {
+      let folder = await navigator.storage.getDirectory();
+      for (const name of ['local-project', 'first', 'introduction']) {
+        folder = await folder.getDirectoryHandle(name);
+      }
+      const handle = await folder.getFileHandle(file);
+      const writer = await handle.createWritable();
+      await writer.write(text);
+      await writer.close();
+    },
+    { file, text },
+  );
 }
 
 // The slide is written to the project folder as another tool would, then opened.
 async function openSlide(page: Page, text: string) {
   expect(await readProjectFile(page, slidePath)).not.toBeNull();
-  await writeFirstSlide(page, text);
+  await writeSlide(page, 'slide-1.md', text);
   expect(await readProjectFile(page, slidePath)).toBe(text);
   await openProject(page);
   await expect(button(page, 'Save Files')).toBeVisible({ timeout: 30_000 });
@@ -111,7 +114,15 @@ function withoutNodeKeys(animations: unknown) {
   );
 }
 
-async function leaveAndSaveAnother(page: Page, text: string) {
+// Every case edits a paragraph of the body, so the body is checked whole before the frontmatter is compared.
+function expectBody(saved: string | null, edited: string) {
+  expect(saved?.slice(-edited.length)).toBe(edited);
+}
+
+const secondPath = 'first/introduction/slide-2.md';
+
+// Slide 2 is made and saved once, and each case starts from the bytes it was saved with.
+async function addSecondSlide(page: Page) {
   await createFirstCourse(page);
   await button(page, 'Add Slide').click();
   await expect(treeSlide(page, 2)).toBeVisible();
@@ -121,6 +132,15 @@ async function leaveAndSaveAnother(page: Page, text: string) {
     editor(page).getByText('Afternoon', { exact: true }),
   ).toBeVisible();
   await save(page);
+  const second = await readProjectFile(page, secondPath);
+  if (second === null) throw new Error('Slide 2 was not saved.');
+  expect(second.split('Afternoon')).toHaveLength(2);
+  return second;
+}
+
+async function leaveAndSaveAnother(page: Page, text: string, second: string) {
+  await writeSlide(page, 'slide-2.md', second);
+  expect(await readProjectFile(page, secondPath)).toBe(second);
   await openSlide(page, text);
   await treeSlide(page, 2).click();
   await expect(
@@ -128,29 +148,25 @@ async function leaveAndSaveAnother(page: Page, text: string) {
   ).toBeVisible();
   await append(page, 'Afternoon', ' later');
   await save(page);
-  expect(
-    await readProjectFile(page, 'first/introduction/slide-2.md'),
-  ).toContain('Afternoon later');
+  expect(await readProjectFile(page, secondPath)).toBe(
+    second.replace('Afternoon', 'Afternoon later'),
+  );
   const saved = await readProjectFile(page, slidePath);
-  expect(saved).toContain(body);
+  expectBody(saved, body);
   return saved;
 }
 
-const comments =
-  '# Reviewed by the team\ntitle: "Trip"   # shown in the menu\n';
+const comments = '# Trip itinerary\ntitle: "Trip"   # shown in the menu\n';
 
-test('a commented slide without animations is kept when another slide is saved', async ({
+// Both inputs are opened in one project, and the slide without animations is checked first as the control.
+test('the comments of an animated slide are kept when another slide is saved as those of a slide without animations are', async ({
   page,
 }) => {
-  const original = slideWith(comments);
-  expect(await leaveAndSaveAnother(page, original)).toBe(original);
-});
-
-test('the comments of an animated slide are kept when another slide is saved', async ({
-  page,
-}) => {
+  const second = await addSecondSlide(page);
+  const plain = slideWith(comments);
+  expect(await leaveAndSaveAnother(page, plain, second)).toBe(plain);
   const original = slideWith(`${comments}\nanimations:\n${entry}`);
-  const saved = await leaveAndSaveAnother(page, original);
+  const saved = await leaveAndSaveAnother(page, original, second);
   const at = saved?.indexOf('animations:') ?? -1;
   expect(at).toBeGreaterThan(0);
   const head = saved?.slice(0, at);
@@ -160,35 +176,43 @@ test('the comments of an animated slide are kept when another slide is saved', a
 });
 
 async function editNextParagraph(page: Page, text: string) {
-  await createFirstCourse(page);
   await openSlide(page, text);
   await append(page, 'Evening', ' later');
   await save(page);
   const saved = await readProjectFile(page, slidePath);
-  expect(saved).toContain('Evening later');
+  expectBody(saved, body.replace('Evening', 'Evening later'));
   return saved;
 }
 
-test('a valid animation list is kept when a paragraph is edited', async ({
+// Both lists are opened in one project, and the valid list is checked first as the control.
+test('an animation list the editor cannot read is kept when a paragraph is edited as a valid list is', async ({
   page,
 }) => {
-  const original = slideWith(`title: Trip\nanimations:\n${entry}`);
-  const saved = await editNextParagraph(page, original);
-  expect(withoutNodeKeys(animationsIn(saved))).toEqual(
-    withoutNodeKeys(animationsIn(original)),
-  );
-});
-
-test('an animation list the editor cannot read is kept when a paragraph is edited', async ({
-  page,
-}) => {
+  await createFirstCourse(page);
+  const valid = slideWith(`title: Trip\nanimations:\n${entry}`);
+  expect(
+    withoutNodeKeys(animationsIn(await editNextParagraph(page, valid))),
+  ).toEqual(withoutNodeKeys(animationsIn(valid)));
   const list = entry.replace('duration: 1', 'duration: 1s');
   const original = slideWith(`title: Trip\nanimations:\n${list}`);
-  const saved = await editNextParagraph(page, original);
-  const animations = withoutNodeKeys(animationsIn(saved));
+  const expected = animationsIn(original);
+  expect(expected).toStrictEqual([
+    {
+      id: 'anim_1',
+      order: 1,
+      targetNodeKey: '',
+      directiveId: 'anim_a',
+      entranceEffect: 'fadeIn',
+      trigger: 'onSlideOpen',
+      duration: '1s',
+      delay: 0,
+      enabled: true,
+    },
+  ]);
+  const animations = animationsIn(await editNextParagraph(page, original));
   // The author loses every animation of the slide without a word when one value is malformed.
   test.fail(true, 'An unreadable animation list is removed on save.');
-  expect(animations).toEqual(withoutNodeKeys(animationsIn(original)));
+  expect(animations).toStrictEqual(expected);
 });
 
 // Older slides name their target by node key alone, without a directive ID.
@@ -199,8 +223,6 @@ const legacy = slideWith(
 );
 
 async function editLegacyInSource(page: Page, from: string, to: string) {
-  await createFirstCourse(page);
-  expect(legacy).not.toContain('directiveId');
   await openSlide(page, legacy);
   const edited = legacy.replace(from, to);
   expect(edited).not.toBe(legacy);
@@ -210,7 +232,7 @@ async function editLegacyInSource(page: Page, from: string, to: string) {
   await append(page, 'Evening', ' later');
   await save(page);
   const saved = await readProjectFile(page, slidePath);
-  expect(saved).toContain('Evening later');
+  expectBody(saved, body.replace('Evening', 'Evening later'));
   const animations = animationsIn(saved);
   if (!Array.isArray(animations) || animations.length !== 1) {
     throw new Error('The slide does not hold exactly one animation.');
@@ -218,20 +240,15 @@ async function editLegacyInSource(page: Page, from: string, to: string) {
   return animations[0];
 }
 
-test('an older animation keeps a duration changed in source', async ({
+// Both edits are made in one project, and the duration edit is checked first as the control.
+test('an older animation keeps a target key changed in source as it keeps a changed duration', async ({
   page,
 }) => {
-  const animation = await editLegacyInSource(
-    page,
-    'duration: 1',
-    'duration: 2',
-  );
-  expect(animation).toMatchObject({ duration: 2, targetNodeKey: '7' });
-});
-
-test('an older animation keeps a target key changed in source', async ({
-  page,
-}) => {
+  await createFirstCourse(page);
+  expect(legacy).not.toContain('directiveId');
+  expect(
+    await editLegacyInSource(page, 'duration: 1', 'duration: 2'),
+  ).toMatchObject({ duration: 2, targetNodeKey: '7' });
   const animation = await editLegacyInSource(
     page,
     'targetNodeKey: "7"',
