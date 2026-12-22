@@ -13,7 +13,8 @@ interface FakeElectron {
 }
 
 jest.mock('electron', () => {
-  const { EventEmitter: Emitter } = jest.requireActual('events');
+  const { EventEmitter: Emitter } =
+    jest.requireActual<typeof import('events')>('events');
   class BrowserWindow extends Emitter {
     static opened: BrowserWindow[] = [];
     readonly webContents = Object.assign(new Emitter(), {
