@@ -334,12 +334,12 @@ describe('New project dialog, a project created in part', () => {
   it('opens it once when two clicks arrive before the next render', async () => {
     const { props, user } = setup({
       onCreate: async () => ({ kind: 'cancelled', created: partial }),
-      onOpenAsItIs: jest.fn(() => new Promise<NewProjectOutcome>(() => {})),
+      onOpenAsItIs: jest.fn(async () => ({ kind: 'done' as const })),
     });
     await user.type(nameField(), 'Course{Enter}');
     await failureAlert();
     const open = button('Open it as it is');
-    act(() => {
+    await act(async () => {
       open.click();
       open.click();
     });
