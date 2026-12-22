@@ -27,6 +27,8 @@ export function electronTestEnv(): Record<string, string> {
 // Playwright loads a script into every Electron app it launches that adds the
 // Chromium switch keeping passwords in plain text, so safe storage would never
 // try the keyring. A second script, loaded after it, removes that switch again.
+// Local runs on Linux therefore use the real Secret Service, so on a machine
+// without an unlocked keyring the clone case fails, as the shipped app would.
 export function electronTestArgs(): string[] {
   return [
     '-r',
@@ -239,7 +241,9 @@ export const createCourse = async (
   await waitForModalToClose(window);
 
   // The Course Directory lists the new course. Its selected value is not read
-  // here, because it stays blank after a course is made in a new project.
+  // here, because it stays blank after a course is made in a new project. The
+  // browser smoke suite marks that defect in bug-course-choice.spec.ts, and the
+  // desktop app shows the same selector, so it is not marked again here.
   const courseDirectory = courseDirectorySelector(window);
   await courseDirectory.click();
   await expect(
@@ -249,7 +253,7 @@ export const createCourse = async (
   await expect(window.getByRole('listbox')).toBeHidden();
 };
 
-export function courseDirectorySelector(window: Page): Locator {
+function courseDirectorySelector(window: Page): Locator {
   return window.getByRole('combobox', { name: 'Course Directory' });
 }
 
