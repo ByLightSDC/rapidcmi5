@@ -6,6 +6,15 @@ import { join } from 'node:path';
 // opens the sandbox. These tests interrupt that conversion in the browser's own
 // database and check what the author is told and can still open.
 
+// Each fact the author needs is one whole sentence of the message. A fix that
+// words them differently changes these sentences together with the message.
+const interrupted = 'Converting your stored projects was interrupted.';
+const safe = 'Your projects are safe.';
+
+/** Splits a message into its trimmed sentences and the label before a colon. */
+const sentences = (message: string) =>
+  message.split(/(?<=[.!?:])\s+/).map((sentence) => sentence.trim());
+
 const launchButton = (page: Page) =>
   page.getByRole('button', { name: 'Launch Sandbox' });
 
@@ -77,9 +86,7 @@ test('an interrupted conversion is explained to the author', async ({
 
   // The author sees an internal disposal error instead of learning that updating the stored projects was interrupted.
   test.fail(true, 'The message names an internal error, not the conversion.');
-  expect(message).toMatch(
-    /^(?=[\s\S]*\b(convert|conversion|upgrad|migrat|updat))(?=[\s\S]*\b(interrupted|stopped|did not finish|could not finish|incomplete))/i,
-  );
+  expect(sentences(message)).toContain(interrupted);
 });
 
 test('an interrupted conversion tells the author the projects are safe', async ({
@@ -89,9 +96,7 @@ test('an interrupted conversion tells the author the projects are safe', async (
 
   // The author is not told that the projects are unharmed and may fear that the work is lost.
   test.fail(true, 'The message does not say whether the projects are safe.');
-  expect(message).toMatch(
-    /^(?![\s\S]*\b(not safe|may be lost|were lost|damaged|corrupt))[\s\S]*\b(projects?|files?|work|courses?)\b[^.]*\b(safe|unchanged|intact|not changed|not been changed|not lost)\b/i,
-  );
+  expect(sentences(message)).toContain(safe);
 });
 
 /** Creates the editor's database with the given records. */

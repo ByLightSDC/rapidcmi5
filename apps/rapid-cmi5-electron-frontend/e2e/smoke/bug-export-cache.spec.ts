@@ -6,31 +6,40 @@ import { readFile } from 'node:fs/promises';
 // system, which every tab of the editor shares. These tests hold an export
 // after it has copied its first course file and check the archive it saves.
 
-// The player and the sandbox course, as the export lays them out.
-const completeArchive = [
-  'UCC_Schema.json',
-  'assets/player.css',
-  'cfg.json',
-  'cmi5.xml',
-  'compiled_course/blocks/sandbox/RC5.yaml',
-  'compiled_course/blocks/sandbox/intro/cfg.json',
-  'compiled_course/blocks/sandbox/intro/config.json',
-  'compiled_course/blocks/sandbox/intro/favicon.ico',
-  'compiled_course/blocks/sandbox/intro/index.html',
-  'compiled_course/blocks/sandbox/intro/slide-1.md',
-  'favicon.ico',
-  'index.html',
-  'main.js',
-];
+const player = {
+  'index.html': '<html><script src="main.js"></script></html>',
+  'cfg.json': '{"base":"./"}',
+  'favicon.ico': 'icon',
+  'main.js': 'document.title = "player";',
+  'assets/player.css': 'body { margin: 0; }',
+};
 
-/** A small stand-in for the player package that the editor downloads. */
+// The package keeps the player files as they were downloaded, points each
+// lesson at them and carries the text of the sandbox course.
+const lesson = 'compiled_course/blocks/sandbox/intro';
+const completeArchive = {
+  ...player,
+  'UCC_Schema.json': expect.stringContaining('"https://sandbox/sandbox/intro"'),
+  'cmi5.xml': expect.stringContaining('<course id="https://sandbox">'),
+  'compiled_course/blocks/sandbox/RC5.yaml': expect.stringContaining(
+    'filepath: sandbox/intro/slide-1.md',
+  ),
+  [`${lesson}/cfg.json`]: '{"base":"../../../../"}',
+  [`${lesson}/config.json`]: expect.stringContaining(
+    '"filepath": "sandbox/intro/slide-1.md"',
+  ),
+  [`${lesson}/favicon.ico`]: player['favicon.ico'],
+  [`${lesson}/index.html`]:
+    '<html><script src="../../../../main.js"></script></html>',
+  [`${lesson}/slide-1.md`]: expect.stringContaining('# 🚀 Rapid CMI5'),
+};
+
+/** Builds the small ZIP that stands in for the player download. */
 async function playerPackage() {
   const zip = new JSZip();
-  zip.file('index.html', '<html><script src="main.js"></script></html>');
-  zip.file('cfg.json', '{"base":"./"}');
-  zip.file('favicon.ico', new Uint8Array([0, 0, 1, 0]));
-  zip.file('main.js', 'document.title = "player";');
-  zip.file('assets/player.css', 'body { margin: 0; }');
+  for (const [name, content] of Object.entries(player)) {
+    zip.file(name, content);
+  }
   return zip.generateAsync({ type: 'nodebuffer' });
 }
 
@@ -85,8 +94,8 @@ async function startHeldExport(page: Page) {
 
 /**
  * Lets a held export go on, waits until it either saves its archive or shows
- * its error in the dialog, and returns the names of the files in the archive
- * with the error, if any.
+ * its error in the dialog, and returns the files of the archive with the
+ * error, if any.
  */
 async function finishExport(page: Page, release: JSHandle<() => void>) {
   const downloads: Download[] = [];
@@ -99,23 +108,25 @@ async function finishExport(page: Page, release: JSHandle<() => void>) {
     })
     .toBe(true);
   if (downloads.length === 0) {
-    return { files: [], error: await error.innerText() };
+    return { files: {}, error: await error.innerText() };
   }
   return { files: await archiveFiles(downloads[0]), error: '' };
 }
 
+/** Reads every file of the archive as text, keyed by its path. */
 async function archiveFiles(download: Download) {
   const archive = await JSZip.loadAsync(await readFile(await download.path()));
-  return Object.values(archive.files)
-    .filter((entry) => !entry.dir)
-    .map((entry) => entry.name)
-    .sort();
+  const files: Record<string, string> = {};
+  for (const entry of Object.values(archive.files)) {
+    if (!entry.dir) files[entry.name] = await entry.async('string');
+  }
+  return files;
 }
 
 test.beforeEach(async ({ context }) => {
-  const player = await playerPackage();
+  const download = await playerPackage();
   await context.route('**/assets/cc-cmi5-player.zip', (route) =>
-    route.fulfill({ body: player, contentType: 'application/zip' }),
+    route.fulfill({ body: download, contentType: 'application/zip' }),
   );
 });
 
