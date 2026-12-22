@@ -223,15 +223,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - &smoke-checkout
+        uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - &smoke-node
+        name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: 'npm'
 
-      - name: Set up Python 3.11 for node-gyp
+      - &smoke-python
+        name: Set up Python 3.11 for node-gyp
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -239,24 +242,29 @@ jobs:
       # The installed packages are kept between runs, so they are only installed
       # again when the lock file changes. The key names the Ubuntu version, because
       # native modules compiled by the other jobs on a newer image may not load here.
-      - name: Restore installed packages
+      - &smoke-cache
+        name: Restore installed packages
         id: node-modules
         uses: actions/cache@v6
         with:
           path: node_modules
           key: node-modules-ubuntu-24.04-node22-${{ hashFiles('package-lock.json') }}
 
-      - name: Install dependencies
+      - &smoke-install
+        name: Install dependencies
         if: steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci
 
       # The suite runs headless in Chromium only, so only its headless shell is installed.
       # The runner image already has the system libraries it needs. Adding --with-deps
       # would only bring extra fonts, from a package mirror that can take minutes.
-      - name: Install Chromium
+      - &smoke-chromium
+        name: Install Chromium
         run: npx playwright install --only-shell chromium
 
       - name: Run the editor smoke suite
+        env:
+          SMOKE_SUITE: editor
         run: npm run test:e2e:smoke
 
       - name: Upload the Playwright report
@@ -267,4 +275,32 @@ jobs:
           path: |
             dist/.playwright/smoke/report
             dist/.playwright/smoke/results
+          retention-days: 7
+
+  e2e-known-bugs:
+    name: Known-bug tests
+    if: startsWith(github.base_ref || github.ref_name, 'release/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - *smoke-checkout
+      - *smoke-node
+      - *smoke-python
+      - *smoke-cache
+      - *smoke-install
+      - *smoke-chromium
+
+      - name: Run the known-bug tests
+        env:
+          SMOKE_SUITE: bugs
+        run: npm run test:e2e:smoke -- --pass-with-no-tests
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: known-bugs-report
+          path: |
+            dist/.playwright/known-bugs/report
+            dist/.playwright/known-bugs/results
           retention-days: 7
