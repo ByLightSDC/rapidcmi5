@@ -521,3 +521,84 @@ export interface StorageStep {
 export function describeStep({ action, path }: StorageStep) {
   return `${action} ${path}`;
 }
+
+/**
+ * Where a harness interrupts a save. `refuse` has the backend's own storage
+ * layer refuse the numbered step, counted from one, so that none of it is
+ * kept. `kill` ends the page or process right after the numbered step, with no
+ * unload and no further storage call.
+ */
+export interface Injection {
+  how: 'refuse' | 'kill';
+  step: number;
+}
+
+export function describeInjection(
+  { how, step }: Injection,
+  steps: StorageStep[],
+) {
+  const named = steps[step - 1] ? describeStep(steps[step - 1]) : 'nothing';
+  return how === 'refuse'
+    ? `refusing step ${step}, ${named}`
+    : `killing after step ${step}, ${named}`;
+}
+
+/**
+ * The injections a backend has to run for a scenario, from the steps of a
+ * save that nothing interrupted. Consecutive steps on one path form one file
+ * step, and all Git objects form one. Each file step is refused at its first
+ * step, and again at its first write after the file was cut short, because
+ * that write is where a file can be left empty. Hard kills follow the last
+ * step of the working files, of the Git objects, of the index and of the
+ * refs, the points where one part of a save is complete and the next has not
+ * begun.
+ */
+export function requiredInjections(
+  steps: StorageStep[],
+  gitDirectory: string,
+): Injection[] {
+  const groupOf = (path: string) =>
+    isGitObject(path, gitDirectory) ? 'objects' : path;
+  const kindOf = (path: string) =>
+    !isGitPath(path, gitDirectory)
+      ? 'working files'
+      : isGitObject(path, gitDirectory)
+        ? 'objects'
+        : path === `${gitDirectory}/index`
+          ? 'index'
+          : path.startsWith(`${gitDirectory}/refs/`)
+            ? 'refs'
+            : 'other';
+  const refusals = new Set<number>();
+  const lastOfKind = new Map<string, number>();
+  const cut = new Set<string>();
+  const written = new Set<string>();
+  steps.forEach(({ action, path }, i) => {
+    const step = i + 1;
+    const group = groupOf(path);
+    if (i === 0 || groupOf(steps[i - 1].path) !== group) refusals.add(step);
+    if (action === 'truncate') cut.add(path);
+    if (action === 'write' && cut.has(path) && !written.has(group)) {
+      refusals.add(step);
+      written.add(group);
+    }
+    lastOfKind.set(kindOf(path), step);
+  });
+  const kills = ['working files', 'objects', 'index', 'refs'].flatMap(
+    (kind) => lastOfKind.get(kind) ?? [],
+  );
+  return [
+    ...[...refusals]
+      .sort((a, b) => a - b)
+      .map((step) => ({
+        how: 'refuse' as const,
+        step,
+      })),
+    ...kills
+      .sort((a, b) => a - b)
+      .map((step) => ({
+        how: 'kill' as const,
+        step,
+      })),
+  ];
+}
