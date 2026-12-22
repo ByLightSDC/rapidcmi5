@@ -1,5 +1,5 @@
 import { act, render } from '@testing-library/react';
-import { useGraphQLClient } from '@rangeos-nx/frontend/clients/hooks';
+import { useGraphQLClient } from '@rapid-cmi5/range-data-access';
 import AutoGraderSubscription from './AutoGraderSubscription';
 
 jest.mock('@rangeos-nx/frontend/clients/hooks', () => ({

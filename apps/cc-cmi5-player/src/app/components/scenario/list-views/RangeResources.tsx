@@ -15,7 +15,7 @@ import { ScenarioUpdatesContext } from '../ScenarioUpdatesContext';
 import {
   queryKeyRangeResourceVMs,
   Topic,
-} from '@rangeos-nx/frontend/clients/hooks';
+} from '@rapid-cmi5/range-data-access';
 import { ListView, LoadingUi, iListItemType } from '@rapid-cmi5/ui';
 import { Alert } from '@mui/material';
 

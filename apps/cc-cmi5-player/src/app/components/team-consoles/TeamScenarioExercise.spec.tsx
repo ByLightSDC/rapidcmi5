@@ -1,6 +1,6 @@
 import { useContext } from 'react';
 import { act, render } from '@testing-library/react';
-import { Topic } from '@rangeos-nx/frontend/clients/hooks';
+import { Topic } from '@rapid-cmi5/range-data-access';
 import { logger } from '../../debug';
 import { AuManagerContext } from '../../session/AuManager';
 import { sendScenarioEventVerb } from '../../utils/LmsStatementManager';

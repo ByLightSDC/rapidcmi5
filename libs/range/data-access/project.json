@@ -1,0 +1,51 @@
+{
+  "name": "range-data-access",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/range/data-access/src",
+  "projectType": "library",
+  "tags": [],
+  "targets": {
+    "build": {
+      "executor": "@nx/rollup:rollup",
+      "outputs": [
+        "{options.outputPath}"
+      ],
+      "options": {
+        "outputPath": "dist/libs/range/data-access",
+        "tsConfig": "libs/range/data-access/tsconfig.lib.json",
+        "project": "libs/range/data-access/package.json",
+        "entryFile": "libs/range/data-access/src/index.ts",
+        "external": [
+          "react/jsx-runtime"
+        ],
+        "rollupConfig": "@nx/react/plugins/bundle-rollup",
+        "package.json": "libs/range/data-access/package.json",
+        "compiler": "babel",
+        "assets": [
+          {
+            "glob": "libs/range/data-access/README.md",
+            "input": ".",
+            "output": "."
+          }
+        ],
+        "babelUpwardRootMode": true,
+        "updateBuildableProjectDepsInPackageJson": true
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint",
+      "outputs": [
+        "{options.outputFile}"
+      ]
+    },
+    "test": {
+      "executor": "@nx/jest:jest",
+      "outputs": [
+        "{workspaceRoot}/coverage/libs/range/data-access"
+      ],
+      "options": {
+        "jestConfig": "libs/range/data-access/jest.config.ts"
+      }
+    }
+  }
+}

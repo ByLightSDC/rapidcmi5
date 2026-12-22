@@ -1,7 +1,7 @@
 import { useContext, type ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
-import { DevopsApiClient } from '@rangeos-nx/frontend/clients/devops-api';
-import { Topic } from '@rangeos-nx/frontend/clients/hooks';
+import { DevopsApiClient } from '@rapid-cmi5/range-api-client';
+import { Topic } from '@rapid-cmi5/range-data-access';
 import { AuManagerContext } from '../../session/AuManager';
 import {
   TeamScenarioContext,

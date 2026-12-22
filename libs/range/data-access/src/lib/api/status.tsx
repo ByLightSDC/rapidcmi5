@@ -19,7 +19,7 @@ import {
   RangeContainerStatusEnum,
   RangeVMStatusEnum,
   RangeVMKubevirtVmStatusEnum,
-} from '@rangeos-nx/frontend/clients/devops-api';
+} from '@rapid-cmi5/range-api-client';
 import { ButtonInfoField } from '@rapid-cmi5/ui';
 
 /** @constant

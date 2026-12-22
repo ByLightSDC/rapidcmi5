@@ -1,4 +1,4 @@
-# frontend-clients-devops-api
+# range-api-client
 
 `src/lib/swagger.json` describes only the operations and the types that this repository uses. To
 use another one, add its path and its schemas to that file and its API group to `src/index.ts`.

@@ -2,7 +2,7 @@
 import { useQuery } from 'react-query';
 import { defaultQueryConfig, queryHooksConfig } from './config';
 import { getErrorMessage } from './errorMessages';
-import { DevopsApiClient } from '@rangeos-nx/frontend/clients/devops-api';
+import { DevopsApiClient } from '@rapid-cmi5/range-api-client';
 
 export const queryKeyRangeResourceScenarios = 'range-resource-scenarios';
 

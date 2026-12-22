@@ -1,6 +1,6 @@
 import { ReactNode } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { DevopsApiClient } from '@rangeos-nx/frontend/clients/devops-api';
+import { DevopsApiClient } from '@rapid-cmi5/range-api-client';
 
 import { ScenarioUpdatesContext } from '../ScenarioUpdatesContext';
 import { useAutoGraderProgress } from './useAutoGraderProgress';
