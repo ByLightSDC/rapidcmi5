@@ -1537,6 +1537,36 @@ describe('statements of a scored activity at the LRS', () => {
     ]);
   });
 
+  it('completes an unnumbered quiz and sends its answer without an attempt', async () => {
+    use(mockGetState, () => Promise.reject({ response: { status: 503 } }));
+    const content = {
+      cmi5QuizId: 'quiz-1',
+      questions: [question(QuestionResponse.FreeResponse, 'answer', 'q-1')],
+    };
+    const scoreData = { allAnswers: ['answer'] };
+
+    await submit(RC5ActivityTypeEnum.quiz, content, scoreData);
+
+    const completed = statementForVerb(RANGEOS_VERBS.ACTIVITY_COMPLETED);
+    expect(completed.object.id).toBe(
+      'https://example.com/course/activity/quiz-1',
+    );
+    const extensions = completed.result.extensions;
+    expect(
+      extensions['https://rangeos/extensions/activityCompleted/type'],
+    ).toBe('quiz');
+    const metadata =
+      extensions['https://rangeos/extensions/activityCompleted/metadata'];
+    expect(metadata).toMatchObject({
+      originalData: { activityContent: content, scoreData },
+      calculatedScore: { raw: 100 },
+    });
+    expect(metadata).not.toHaveProperty('attempt');
+    expect(answered().map((statement) => statement.result)).toEqual([
+      { response: 'answer', success: true },
+    ]);
+  });
+
   it('continues quiz submission if the completion statement fails', async () => {
     use(
       mockSendStatement,
