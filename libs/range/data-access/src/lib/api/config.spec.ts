@@ -5,6 +5,10 @@ import {
 } from './config';
 
 describe('range GraphQL addresses', () => {
+  afterEach(() => {
+    setRangeGraphQLConfig({});
+  });
+
   it('falls back to localhost until the app gives its configuration', () => {
     expect(getGraphQLUrl()).toBe('http://localhost');
     expect(getGraphQLSubscriptionsUrl()).toBe('http://localhost');
