@@ -533,6 +533,28 @@ describe('Git data in a backup', () => {
     });
   });
 
+  it.each(
+    ['.git', '.rapid-git'].flatMap((folder) =>
+      ['info/notes', 'Info/notes', 'INFO/alternates', 'info./a', 'info'].map(
+        (path) => [folder, `${folder}/objects/${path}`] as const,
+      ),
+    ),
+  )('refuses in the history of %s the entry %s', async (folder, path) => {
+    const history = Object.fromEntries(
+      Object.entries(historyFiles).map(([name, content]) => [
+        name.replace('.git', folder),
+        content,
+      ]),
+    );
+    const accepted = await checkBackup(await craftBackup(history));
+    expect(accepted.files).toHaveLength(Object.keys(history).length);
+    const file = await craftBackup({ ...history, [path]: 'x' });
+    expect(await refusalOf(checkBackup(file))).toEqual({
+      kind: 'damaged',
+      entry: path,
+    });
+  });
+
   it.each(['ref: ../../../secret', 'ref: refs/../../../a', 'anything'])(
     'refuses a ref that says %s',
     async (content) => {

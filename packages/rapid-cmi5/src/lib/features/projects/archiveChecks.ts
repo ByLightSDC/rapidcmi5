@@ -519,13 +519,13 @@ function isGitData(path: string): boolean {
   );
   if (at === -1) return false;
 
-  const [folder, kind, first] = segments;
+  const [folder, kind, first = ''] = segments;
   const allowed =
     at === 0 &&
     GIT_FOLDER_SPELLINGS.includes(folder) &&
     (segments.length === 2
       ? ['HEAD', 'packed-refs', 'shallow'].includes(kind)
-      : kind === 'refs' || (kind === 'objects' && first !== 'info'));
+      : kind === 'refs' || (kind === 'objects' && hostName(first) !== 'info'));
   if (!allowed) refuse({ kind: 'damaged', entry: path });
   return true;
 }
