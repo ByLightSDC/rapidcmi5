@@ -379,11 +379,33 @@ test('the image dialog changes the link around an image', async ({ page }) => {
   expect(links).toEqual([{ href: './atlas.html' }]);
 });
 
-test('the image dialog changes a titled link around an image', async ({
-  page,
-}) => {
-  const { links } = await changeImageLink(page, ' title="Map page"');
-  // The new target is saved inside the old link instead of replacing it.
-  test.fail(true, 'The titled link is not changed.');
-  expect(links).toEqual([{ href: './atlas.html', title: 'Map page' }]);
+test.describe('a titled link around an image', () => {
+  test.describe.configure({ mode: 'serial' });
+
+  let page: Page;
+  let shown: string;
+  let links: { href: string; title: string }[];
+
+  // Every action and read of these cases happens here, so a failed capture
+  // fails the cases instead of counting as their expected failure.
+  test.beforeAll(async ({ browser }, testInfo) => {
+    page = await newPage(browser, testInfo);
+    ({ shown, links } = await changeImageLink(page, ' title="Map page"'));
+  });
+
+  test.afterAll(async () => {
+    await page?.context().close();
+  });
+
+  test('the image dialog shows the link around the image', () => {
+    // The author finds the link field empty and cannot see where the image leads.
+    test.fail(true, 'The dialog does not show the titled link.');
+    expect(shown).toBe('./map.html');
+  });
+
+  test('the image dialog changes the titled link', () => {
+    // The new target is saved inside the old link instead of replacing it.
+    test.fail(true, 'The titled link is not changed.');
+    expect(links).toEqual([{ href: './atlas.html', title: 'Map page' }]);
+  });
 });
