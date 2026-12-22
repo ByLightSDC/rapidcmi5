@@ -45,6 +45,20 @@ export class GitOperations {
     this.cache = {};
   }
 
+  /**
+   * Runs a change of the index. A change that fails can stay in the cached
+   * index, where the next call that reads the index would write it, so the
+   * cache is dropped and the index is read from storage again.
+   */
+  private changeIndex = async <T>(change: () => Promise<T>): Promise<T> => {
+    try {
+      return await change();
+    } catch (error) {
+      this.clearCache();
+      throw error;
+    }
+  };
+
   listRepos = async (fileSystem: fsType): Promise<string[]> => {
     try {
       const raw = await this.gitFs.fs.promises.readdir(
@@ -240,15 +254,17 @@ export class GitOperations {
         onAuth: () => ({ username, password }),
       });
 
-      await git.merge({
-        fs: this.gitFs.getFs(),
-        gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-        ours: branch,
-        dir,
-        cache: this.cache,
-        theirs: '/remotes/origin/' + branch,
-        abortOnConflict: false,
-      });
+      await this.changeIndex(() =>
+        git.merge({
+          fs: this.gitFs.getFs(),
+          gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+          ours: branch,
+          dir,
+          cache: this.cache,
+          theirs: '/remotes/origin/' + branch,
+          abortOnConflict: false,
+        }),
+      );
     } catch (error) {
       const message = errorMessage(error, 'Merge has failed.');
       try {
@@ -283,15 +299,17 @@ export class GitOperations {
     const dir = getRepoPath(r);
 
     await this.removeDeletedNewFiles(r);
-    await git.commit({
-      fs: this.gitFs.getFs(),
-      gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-      dir,
-      author: { name: authorName, email: authorEmail },
-      message: `Merge '${branch}' into origin ${branch}`,
-      parent: [branch, '/remotes/origin/' + branch],
-      cache: this.cache,
-    });
+    await this.changeIndex(() =>
+      git.commit({
+        fs: this.gitFs.getFs(),
+        gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+        dir,
+        author: { name: authorName, email: authorEmail },
+        message: `Merge '${branch}' into origin ${branch}`,
+        parent: [branch, '/remotes/origin/' + branch],
+        cache: this.cache,
+      }),
+    );
 
     await this.gitFs.deleteFile(r, getFailedMergePath(this.gitFs.isElectron));
   };
@@ -369,10 +387,12 @@ export class GitOperations {
         gitdir: getGitDirectory(dir, this.gitFs.isElectron),
         dir,
         filepaths: changedFiles,
+        // A read gets its own cache, so it never writes a change that is
+        // still held in the cache of a change that failed.
+        cache: {},
         // This is super needed, please do not remove
         // The file system access api does not allow the . operator
         // when it is the base mounted directory
-        cache: this.cache,
         filter: (filepath) => filepath !== '.' && !isGitMetadataPath(filepath),
         // Reading the status must not write the index, so its stat cache is
         // left as it is.
@@ -459,7 +479,7 @@ export class GitOperations {
         gitdir: getGitDirectory(dir, this.gitFs.isElectron),
         dir,
         filepath,
-        cache: this.cache,
+        cache: {},
         refresh: false,
       });
     }
@@ -484,13 +504,15 @@ export class GitOperations {
         await window.fsApi.gitRemove(dir, filepath);
       }
     } else {
-      await git.remove({
-        fs: this.gitFs.getFs(),
-        gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-        dir,
-        cache: this.cache,
-        filepath: filepaths,
-      });
+      await this.changeIndex(() =>
+        git.remove({
+          fs: this.gitFs.getFs(),
+          gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+          dir,
+          cache: this.cache,
+          filepath: filepaths,
+        }),
+      );
     }
   };
 
@@ -527,13 +549,15 @@ export class GitOperations {
         // Browser path with shared cache
         // Add all files at once (isomorphic-git supports array)
         if (filesToAdd.length > 0) {
-          await git.add({
-            fs: this.gitFs.getFs(),
-            gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-            dir,
-            cache: this.cache,
-            filepath: filesToAdd.map((file) => file.name),
-          });
+          await this.changeIndex(() =>
+            git.add({
+              fs: this.gitFs.getFs(),
+              gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+              dir,
+              cache: this.cache,
+              filepath: filesToAdd.map((file) => file.name),
+            }),
+          );
         }
       }
       // A renamed file is added under its new name first. If that fails, its old
@@ -569,20 +593,19 @@ export class GitOperations {
         if (this.gitFs.isElectron) {
           await window.fsApi.gitResetIndex(dir, file.name);
         } else {
-          await git.resetIndex({
-            fs: this.gitFs.getFs(),
-            gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-            dir,
-            cache: this.cache,
-            filepath: file.name,
-          });
+          await this.changeIndex(() =>
+            git.resetIndex({
+              fs: this.gitFs.getFs(),
+              gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+              dir,
+              cache: this.cache,
+              filepath: file.name,
+            }),
+          );
         }
       } catch (error) {
         debugLogError(`Error unstaging ${file.name}, ${errorMessage(error)}`);
         failed.push(file.name);
-        // The cached index already holds the failed change, and the next reset
-        // would write it, so the index is read from storage again.
-        this.clearCache();
       }
     }
     // The author learns which resets failed. The list of changes is read
@@ -843,13 +866,15 @@ export class GitOperations {
     if (this.gitFs.isElectron) {
       await window.fsApi.gitCheckout(dir, branch);
     } else {
-      await git.checkout({
-        fs: this.gitFs.getFs(),
-        gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-        dir,
-        ref: branch,
-        cache: this.cache,
-      });
+      await this.changeIndex(() =>
+        git.checkout({
+          fs: this.gitFs.getFs(),
+          gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+          dir,
+          ref: branch,
+          cache: this.cache,
+        }),
+      );
     }
   };
   getCurrentGitBranch = async (
@@ -961,25 +986,29 @@ export class GitOperations {
         if (this.gitFs.isElectron) {
           await window.fsApi.gitAdd(dir, filepath);
         } else {
-          await git.add({
-            fs: this.gitFs.getFs(),
-            gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-            dir,
-            filepath,
-            cache: this.cache,
-          });
+          await this.changeIndex(() =>
+            git.add({
+              fs: this.gitFs.getFs(),
+              gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+              dir,
+              filepath,
+              cache: this.cache,
+            }),
+          );
         }
       } else {
         if (this.gitFs.isElectron) {
           await window.fsApi.gitRemove(dir, filepath);
         } else {
-          await git.remove({
-            fs: this.gitFs.getFs(),
-            gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-            dir,
-            filepath,
-            cache: this.cache,
-          });
+          await this.changeIndex(() =>
+            git.remove({
+              fs: this.gitFs.getFs(),
+              gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+              dir,
+              filepath,
+              cache: this.cache,
+            }),
+          );
         }
       }
     } catch (error) {
@@ -995,13 +1024,15 @@ export class GitOperations {
       if (this.gitFs.isElectron) {
         await window.fsApi.gitResetIndex(dir, filepath);
       } else {
-        await git.resetIndex({
-          fs: this.gitFs.getFs(),
-          gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-          dir,
-          filepath,
-          cache: this.cache,
-        });
+        await this.changeIndex(() =>
+          git.resetIndex({
+            fs: this.gitFs.getFs(),
+            gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+            dir,
+            filepath,
+            cache: this.cache,
+          }),
+        );
       }
     } catch (err) {
       debugLogError(errorMessage(err));
@@ -1030,14 +1061,16 @@ export class GitOperations {
           force: true,
         });
 
-        await git.checkout({
-          fs: this.gitFs.getFs(),
-          gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-          dir,
-          ref: currentBranch,
-          force: true,
-          cache: this.cache,
-        });
+        await this.changeIndex(() =>
+          git.checkout({
+            fs: this.gitFs.getFs(),
+            gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+            dir,
+            ref: currentBranch,
+            force: true,
+            cache: this.cache,
+          }),
+        );
       }
     } catch (error) {
       debugLogError(`Failed to reset branch to ${commitHash}`);
@@ -1068,13 +1101,15 @@ export class GitOperations {
       });
 
       await this.gitFs.createFile(r, filepath, blob);
-      await git.add({
-        fs: this.gitFs.getFs(),
-        gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-        dir,
-        filepath,
-        cache: this.cache,
-      });
+      await this.changeIndex(() =>
+        git.add({
+          fs: this.gitFs.getFs(),
+          gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+          dir,
+          filepath,
+          cache: this.cache,
+        }),
+      );
     }
   };
 

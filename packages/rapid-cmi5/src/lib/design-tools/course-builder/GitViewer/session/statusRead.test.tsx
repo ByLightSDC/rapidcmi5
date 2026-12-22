@@ -337,3 +337,43 @@ describe('unstaging all files', () => {
     );
   });
 });
+
+const author = { authorEmail: 'author@example.com', authorName: 'Author' };
+const commit = () => git.handleCommit({ ...author, commitMessage: 'Next' });
+const gitOptions = () => ({
+  fs: fs.getFs(),
+  dir: disk,
+  gitdir: `${disk}.rapid-git`,
+});
+/** Reads a file of the last commit as text, or null if it holds none. */
+const readCommitted = async (filepath: string) => {
+  const oid = await isomorphicGit.resolveRef({ ...gitOptions(), ref: 'HEAD' });
+  return isomorphicGit.readBlob({ ...gitOptions(), oid, filepath }).then(
+    ({ blob }) => new TextDecoder().decode(blob),
+    () => null,
+  );
+};
+
+describe('committing after a stage that failed', () => {
+  it('leaves the refused change out of the index and the commit', async () => {
+    await run(() => git.openLocalRepo());
+    await fs.createFile(repo, 'other.txt', 'other');
+    await run(() => git.handleStageFile('other.txt'));
+    await fs.createFile(repo, 'notes.txt', 'refused edit');
+    const stored = readIndex();
+    // The Git library repeats a failed write once.
+    const refusal = refuseIndex('writeFile', 2);
+    await expect(run(() => git.handleStageFile('notes.txt'))).rejects.toThrow();
+    refusal.mockRestore();
+    await run(() => undefined);
+    expect(readIndex()).toEqual(stored);
+
+    await run(commit);
+
+    expect(await readCommitted('other.txt')).toBe('other');
+    expect(await readCommitted('notes.txt')).toBe('notes');
+    expect(git.modifiedFiles).toEqual([
+      { name: 'notes.txt', status: 'modified' },
+    ]);
+  });
+});
