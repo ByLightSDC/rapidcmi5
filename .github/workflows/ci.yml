@@ -267,20 +267,30 @@ jobs:
       # Electron always opens a window, so the suite runs on a virtual screen. It
       # also runs in its own D-Bus session with a keyring unlocked by an empty
       # password, and names a GNOME desktop, so Electron picks that keyring.
+      # Unlocking alone leaves the keyring components waiting for a separate
+      # start, as in a login session, so the Secret Service is started after it
+      # and the suite waits until the service is on the bus.
       - name: Run the desktop app end-to-end suite
         env:
           XDG_CURRENT_DESKTOP: GNOME
         run: |
           dbus-run-session -- bash -c '
             set -eu
-            printf "" | gnome-keyring-daemon --unlock --components=secrets
-            echo "DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS"
-            echo "XDG_CURRENT_DESKTOP=$XDG_CURRENT_DESKTOP"
-            dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListNames \
-              | grep -F org.freedesktop.secrets || echo "org.freedesktop.secrets is not on the session bus"
-            dbus-send --session --print-reply --dest=org.freedesktop.secrets /org/freedesktop/secrets org.freedesktop.Secret.Service.ReadAlias string:default \
-              || echo "The keyring has no default collection"
-            ldconfig -p | grep -F libsecret-1.so.0 || echo "libsecret-1.so.0 is not installed"
+            printf "" | gnome-keyring-daemon --unlock --components=secrets > /dev/null
+            keyring_env=$(gnome-keyring-daemon --start --components=secrets)
+            if [ -n "$keyring_env" ]; then
+              export $keyring_env
+            fi
+            for attempt in $(seq 1 20); do
+              if dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListNames | grep -qF org.freedesktop.secrets; then
+                break
+              fi
+              if [ "$attempt" -eq 20 ]; then
+                echo "::error::The Secret Service did not appear on the session bus within 10 seconds"
+                exit 1
+              fi
+              sleep 0.5
+            done
             xvfb-run --auto-servernum npx playwright test --config apps/rapid-cmi5-electron-frontend/playwright.config.ts --project electron
           '
 
