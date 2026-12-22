@@ -585,11 +585,10 @@ export class GitOperations {
         this.clearCache();
       }
     }
-    // The other files are unstaged, so the author learns which ones are not.
+    // The author learns which resets failed. The list of changes is read
+    // again afterwards and shows what the index holds.
     if (failed.length > 0) {
-      throw new AuthorError(
-        `Could not unstage ${failed.join(', ')}. ${failed.length === 1 ? 'It is' : 'They are'} still staged.`,
-      );
+      throw new AuthorError(`Could not unstage ${failed.join(', ')}.`);
     }
 
     return await this.gitRepoStatus(
