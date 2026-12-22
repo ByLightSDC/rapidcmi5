@@ -1,18 +1,4 @@
 # range-data-access
 
-To remake this:
-
-```
-nx serve devops-api
-cd libs/range/api-client/src/lib
-./regen_client.sh
-```
-
-```
-nx serve devops-api
-cd libs/range/api-client/src/lib
-curl -o swagger.json http://localhost:8080/docs/swagger.json
-// TODO FIGURE out why  skipFormModel=false is needed for Vm image when generating the client
-npx openapi-generator-cli generate -i ./swagger.json -g typescript-axios -o . --global-property skipFormModel=false
-git checkout base.ts to undo change made in the file.
-```
+React Query and GraphQL hooks for the range API. The hooks are written by hand. The API client
+they call is generated in `libs/range/api-client`, and its README says how to generate it again.
