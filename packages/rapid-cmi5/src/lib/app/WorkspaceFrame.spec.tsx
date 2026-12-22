@@ -396,6 +396,35 @@ describe('the project menu', () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['header', true],
+    ['compact bar', false],
+  ])(
+    'cannot delete a read-only project from the %s, and still closes it',
+    async (_name, headerVisible) => {
+      render(
+        <Subject
+          options={{ desktop: false, headerVisible }}
+          save={{ status: { kind: 'read-only' }, actions: {} }}
+        />,
+      );
+      const remove = within(await openMenu()).getByRole('menuitem', {
+        name: 'Delete project…',
+      });
+      expect(remove).toHaveAttribute('aria-disabled', 'true');
+      await press(remove);
+      expect(actions.onDeleteProject).not.toHaveBeenCalled();
+
+      await userEvent.keyboard('{End}{ArrowUp}');
+      expect(
+        screen.getByRole('menuitem', { name: 'Close project' }),
+      ).toHaveFocus();
+      await userEvent.keyboard('{Enter}');
+      expect(actions.onCloseProject).toHaveBeenCalledTimes(1);
+      expect(actions.onDeleteProject).not.toHaveBeenCalled();
+    },
+  );
+
   it('leaves only the way out and Settings while the project opens', async () => {
     render(<Subject openingStep="Reading…" />);
     const menu = await openMenu();

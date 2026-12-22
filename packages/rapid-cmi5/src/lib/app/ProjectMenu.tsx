@@ -52,6 +52,8 @@ export interface ProjectMenuProps extends ProjectActions {
   backupAction: BackupAction | null;
   /** The project is still opening, so only leaving it and Settings can be chosen. */
   disabled?: boolean;
+  /** Another tab holds the project, so it cannot be deleted from here. */
+  readOnly?: boolean;
   /** The control whose action is running. */
   pending?: ControlId;
   triggerRef?: Ref<HTMLButtonElement>;
@@ -71,6 +73,7 @@ export function ProjectMenu({
   onSettings,
   backupAction,
   disabled = false,
+  readOnly = false,
   pending,
   triggerRef,
 }: ProjectMenuProps) {
@@ -183,7 +186,7 @@ export function ProjectMenu({
           disabled,
         })}
         {item('delete-project', 'Delete project…', Trash2, onDeleteProject, {
-          disabled,
+          disabled: disabled || readOnly,
           destructive: true,
         })}
         <Divider />

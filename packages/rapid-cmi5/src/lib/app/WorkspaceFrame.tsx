@@ -269,6 +269,7 @@ export function WorkspaceFrame({
       onSettings: () => host.settings.open(),
       backupAction,
       disabled: opening,
+      readOnly: save?.status.kind === 'read-only',
       pending,
     },
   };
