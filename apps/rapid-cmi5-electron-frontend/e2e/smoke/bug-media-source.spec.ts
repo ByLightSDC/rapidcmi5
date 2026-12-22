@@ -39,9 +39,9 @@ async function saveThroughRichText(page: Page, blocks: string[]) {
   return saved;
 }
 
-// Lists the child elements, with their attributes, and the text of the only
-// element that matches the selector.
-function childrenOf(page: Page, markup: string, selector: string) {
+// Reads the attributes and the children of the only element that matches the
+// selector. Each child element is listed with its attributes in name order.
+function parse(page: Page, markup: string, selector: string) {
   return page.evaluate(
     ({ markup, selector }) => {
       const found = new DOMParser()
@@ -50,7 +50,7 @@ function childrenOf(page: Page, markup: string, selector: string) {
       if (found.length !== 1) {
         throw new Error(`Expected one ${selector}, found ${found.length}.`);
       }
-      return [...found[0].childNodes].flatMap((node) => {
+      const children = [...found[0].childNodes].flatMap((node) => {
         if (node instanceof Element) {
           const attributes = [...node.attributes].map(
             ({ name, value }) => `${name}="${value}"`,
@@ -60,6 +60,10 @@ function childrenOf(page: Page, markup: string, selector: string) {
         const text = node.textContent?.trim() ?? '';
         return text ? [text] : [];
       });
+      const attributes = Object.fromEntries(
+        [...found[0].attributes].map(({ name, value }) => [name, value]),
+      );
+      return { attributes, children };
     },
     { markup, selector },
   );
@@ -94,7 +98,7 @@ test('audio keeps every source, track and fallback text', async ({ page }) => {
       '</audio>',
     ].join('\n'),
   ]);
-  const children = await childrenOf(page, saved, 'audio');
+  const { children } = await parse(page, saved, 'audio');
   // Learners lose the second format, the caption language and the fallback text.
   test.fail(true, 'Audio keeps only its first source and caption file.');
   expect(children).toEqual([
@@ -116,7 +120,7 @@ test('video keeps every source, track and fallback text', async ({ page }) => {
       '</video>',
     ].join('\n'),
   ]);
-  const children = await childrenOf(page, saved, 'video');
+  const { children } = await parse(page, saved, 'video');
   // Learners lose the second format, the caption language and the fallback text.
   test.fail(true, 'Video keeps only its first source and caption file.');
   expect(children).toEqual([
@@ -128,10 +132,16 @@ test('video keeps every source, track and fallback text', async ({ page }) => {
 });
 
 test('a picture keeps a width given as a percentage', async ({ page }) => {
-  const picture =
-    '<img width="50%" alt="Harbour" id="harbour" src="./Assets/Images/harbour.png" />';
-  const saved = await saveThroughRichText(page, [picture]);
+  const saved = await saveThroughRichText(page, [
+    '<img width="50%" alt="Harbour" id="harbour" src="./Assets/Images/harbour.png" />',
+  ]);
+  const { attributes } = await parse(page, saved, 'img');
   // The picture is saved at a fixed width in pixels instead of half the page.
   test.fail(true, 'A percentage width is saved as a number of pixels.');
-  expect(saved).toBe(['Before now', picture, 'After'].join('\n\n'));
+  expect(attributes).toEqual({
+    width: '50%',
+    alt: 'Harbour',
+    id: 'harbour',
+    src: './Assets/Images/harbour.png',
+  });
 });

@@ -395,15 +395,20 @@ test('a caption change keeps the other attributes of video', async ({
   });
 });
 
-async function setStyle(page: Page, opacity: string, width?: string) {
+async function setStyle(
+  page: Page,
+  current: string,
+  opacity: string,
+  width?: string,
+) {
   await imageBlock(page, 'wide').hover();
   await button(page, 'edit styles').click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('Edit Image Style');
+  const slider = dialog.getByRole('slider', { name: 'Opacity' });
+  await expect(slider).toHaveValue(current);
   await dialog.getByRole('spinbutton').first().fill(opacity);
-  await expect(dialog.getByRole('slider', { name: 'Opacity' })).toHaveValue(
-    opacity,
-  );
+  await expect(slider).toHaveValue(opacity);
   if (width) {
     await dialog.getByRole('button', { name: width, exact: true }).click();
     await expect(
@@ -418,7 +423,7 @@ async function setStyle(page: Page, opacity: string, width?: string) {
 // width, which shows in the saved picture that the second dialog was applied.
 async function restyle(page: Page, opacity: string) {
   await startWithPicture(page);
-  await setStyle(page, '0.5');
+  await setStyle(page, '1', '0.5');
   await save(page);
   const { id, ...styled } = await savedAttributes(page, 'img');
   expect(styled).toEqual({
@@ -426,7 +431,7 @@ async function restyle(page: Page, opacity: string) {
     src: './Assets/Images/wide.png',
     style: 'opacity: 0.5; ',
   });
-  await setStyle(page, opacity, 'M');
+  await setStyle(page, '0.5', opacity, 'M');
   await editor(page).getByText('Slide', { exact: true }).click();
   await page.keyboard.press('End');
   await page.keyboard.type(' tour');
