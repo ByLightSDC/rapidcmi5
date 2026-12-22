@@ -427,22 +427,24 @@ describe('the project menu', () => {
     const user = userEvent.setup();
     const run = jest.fn();
     const { rerender } = render(<Subject />);
-    const choose = async (name: string) => {
+    const choose = async (name: string, expected: string) => {
+      const handlers = Object.entries({ ...actions, run });
+      handlers.forEach(([, handler]) => handler.mockClear());
       await user.click(
         within(await openMenu()).getByRole('menuitem', { name }),
       );
       await waitFor(() =>
         expect(screen.queryByRole('menu')).not.toBeInTheDocument(),
       );
+      const called = handlers.flatMap(([key, handler]) =>
+        handler.mock.calls.map(() => key),
+      );
+      expect(called).toEqual([expected]);
     };
-    await choose('Recent projects');
-    await choose('Project settings');
-    await choose('Close project');
-    await choose('Delete project…');
-    expect(actions.onRecentProjects).toHaveBeenCalledTimes(1);
-    expect(actions.onProjectSettings).toHaveBeenCalledTimes(1);
-    expect(actions.onCloseProject).toHaveBeenCalledTimes(1);
-    expect(actions.onDeleteProject).toHaveBeenCalledTimes(1);
+    await choose('Recent projects', 'onRecentProjects');
+    await choose('Project settings', 'onProjectSettings');
+    await choose('Close project', 'onCloseProject');
+    await choose('Delete project…', 'onDeleteProject');
 
     rerender(
       <Subject backupAction={{ projectId: 'another', available: true, run }} />,
@@ -460,8 +462,7 @@ describe('the project menu', () => {
         backupAction={{ projectId: 'project-1', available: true, run }}
       />,
     );
-    await choose('Download backup');
-    expect(run).toHaveBeenCalledTimes(1);
+    await choose('Download backup', 'run');
   });
 
   it.each([
