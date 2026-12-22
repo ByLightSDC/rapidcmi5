@@ -561,3 +561,16 @@ it('rejects a tip title that its block cannot save and keeps the draft', async (
     }),
   ]);
 });
+
+it('captures two pending fields of one block together', async () => {
+  await open(tip);
+  await typeInNested('Admonition Title', ' well');
+  await typeInNested('Admonition Content', ' shore');
+  expect(editor.getFieldDrafts(slideEditor())).toHaveLength(2);
+
+  await capture();
+  const markdown = ref.current?.getMarkdown();
+  expect(markdown).toContain('title="Note well"');
+  expect(markdown).toContain('Lake shore');
+  expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+});
