@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import {
   copyFile,
+  lstat,
   mkdir,
   mkdtemp,
   readFile,
@@ -61,6 +62,14 @@ const setRoot = (hosts) =>
  * their hashes, and no file that the manifest does not list.
  */
 export async function refusal(folder, knownHosts) {
+  // A link would be moved itself, not the set it points to.
+  const link = await lstat(folder).catch((error) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
+  if (link?.isSymbolicLink()) {
+    return `"${folder}" is a link. Name the folder it points to instead.`;
+  }
   const found = await stat(folder).catch((error) => {
     if (error.code === 'ENOENT') return undefined;
     throw error;
@@ -154,30 +163,42 @@ const keepIn = (base) =>
     ),
   );
 
+const inside = (path, parent) =>
+  path === parent || path.startsWith(parent + sep);
+
 /**
- * Moves a folder into a new folder for the old set. That goes in the system
- * temporary folder, or, when that is on another disk, beside the repository,
- * or beside the folder when it is outside the repository.
+ * Moves a folder into a new folder for the old set, outside the repository so
+ * that Git never picks it up. That goes in the system temporary folder, or,
+ * when that is inside the repository or on another disk, beside the
+ * repository, or beside the folder when it is outside the repository. When
+ * none of these is outside the repository, nothing is moved.
  */
 async function moveAside(folder, repo) {
-  const kept = await keepIn(tmpdir());
-  try {
-    await rename(folder, join(kept, basename(folder)));
-    return join(kept, basename(folder));
-  } catch (error) {
-    if (error.code !== 'EXDEV') throw error;
-  }
-  // The empty folder made above is the only thing this removes.
-  await rmdir(kept);
-  const [physical, physicalRepo] = await Promise.all([
+  const [physical, physicalRepo, temporary] = await Promise.all([
     physicalPath(folder),
     physicalPath(repo),
+    physicalPath(tmpdir()),
   ]);
-  const inRepo =
-    physical === physicalRepo || physical.startsWith(physicalRepo + sep);
-  const nearby = await keepIn(dirname(inRepo ? physicalRepo : physical));
-  await rename(folder, join(nearby, basename(folder)));
-  return join(nearby, basename(folder));
+  const nearby = dirname(
+    inside(physical, physicalRepo) ? physicalRepo : physical,
+  );
+  const bases = [...new Set([temporary, nearby])].filter(
+    (base) => !inside(base, physicalRepo),
+  );
+  for (const base of bases) {
+    const kept = await keepIn(base);
+    try {
+      await rename(folder, join(kept, basename(folder)));
+      return join(kept, basename(folder));
+    } catch (error) {
+      // The empty folder made above is the only thing this removes.
+      await rmdir(kept);
+      if (error.code !== 'EXDEV') throw error;
+    }
+  }
+  throw new Error(
+    `There is no folder outside the repository on the disk of "${folder}" for the old set, so it was left in place.`,
+  );
 }
 
 /**

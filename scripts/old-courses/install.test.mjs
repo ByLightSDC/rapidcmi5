@@ -14,7 +14,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { hashes } from './hashes.mjs';
 import { copyReadme, overlap, refusal, replaceFolder } from './install.mjs';
 
@@ -105,6 +105,51 @@ const cases = {
       (await readdir(root)).join() === 'output'
     );
   },
+  async 'the old set does not go into a temporary folder inside the repository'(
+    root,
+  ) {
+    // A scratch repository whose temporary folder is inside it, and a set
+    // outside it.
+    const repo = join(root, 'repo');
+    await mkdir(join(repo, '.git'), { recursive: true });
+    await mkdir(join(repo, 'local-tmp'));
+    const output = join(root, 'external-set');
+    const staging = join(root, 'staging');
+    await writeSet(output, 'Old.\n');
+    await writeSet(staging, 'New.\n');
+    await writeFile(join(output, 'notes.txt'), 'Keep me.\n');
+    const old = await withTemporary(join(repo, 'local-tmp'), () =>
+      replaceFolder(staging, output, repo),
+    );
+    return (
+      !!old &&
+      !old.startsWith(repo + sep) &&
+      (await readFile(join(old, 'notes.txt'), 'utf8')) === 'Keep me.\n' &&
+      (await readdir(join(repo, 'local-tmp'))).length === 0
+    );
+  },
+  async 'a set inside the repository goes beside the repository then'(root) {
+    const repo = join(root, 'repo');
+    await mkdir(join(repo, 'local-tmp'), { recursive: true });
+    const output = join(repo, 'test/old-courses');
+    const staging = join(repo, 'test/staging');
+    await writeSet(output, 'Old.\n');
+    await writeSet(staging, 'New.\n');
+    const old = await withTemporary(join(repo, 'local-tmp'), () =>
+      replaceFolder(staging, output, repo),
+    );
+    return (
+      !!old &&
+      dirname(dirname(old)) === root &&
+      (await readFile(join(old, 'README.md'), 'utf8')) === 'Old.\n'
+    );
+  },
+  async 'an output that is a link is refused'(root) {
+    const target = join(root, 'real-set');
+    await writeSet(target);
+    await symlink('real-set', join(root, 'output'));
+    return (await refusal(join(root, 'output'), hosts)) !== undefined;
+  },
   async 'a new set goes in place when there was none'(root) {
     const output = join(root, 'output');
     const staging = join(root, 'staging');
@@ -186,6 +231,18 @@ const cases = {
 
 // The folders that a case moved an old set to, which the test removes.
 const kept = [];
+/** Runs a step with the system temporary folder set to another folder. */
+async function withTemporary(folder, step) {
+  const saved = process.env.TMPDIR;
+  process.env.TMPDIR = folder;
+  try {
+    return await step();
+  } finally {
+    if (saved === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = saved;
+  }
+}
+
 const failures = [];
 for (const [name, run] of Object.entries(cases)) {
   const root = await mkdtemp(join(tmpdir(), 'install-test-'));
