@@ -321,3 +321,32 @@ jobs:
             ${{ env.SHARD_OUTPUT }}/report
             ${{ env.SHARD_OUTPUT }}/results
           retention-days: 7
+
+  # Opens, saves and exports every course of test/old-courses, which old releases
+  # wrote, in the current editor. It runs beside the known-bug tests, because it
+  # takes minutes and would fill one of their shards.
+  e2e-old-courses:
+    name: Old courses round trip
+    if: startsWith(github.base_ref || github.ref_name, 'release/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - *smoke-checkout
+      - *smoke-node
+      - *smoke-python
+      - *smoke-cache
+      - *smoke-install
+      - *smoke-chromium
+
+      - name: Run the old courses
+        run: npm run test:e2e:old-courses
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: old-courses-report
+          path: |
+            dist/.playwright/old-courses/report
+            dist/.playwright/old-courses/results
+          retention-days: 7
