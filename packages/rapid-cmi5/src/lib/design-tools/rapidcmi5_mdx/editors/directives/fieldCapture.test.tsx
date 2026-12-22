@@ -61,6 +61,7 @@ function loadEditor(): Bundle {
             <Provider store={store}><QueryClientProvider client={new QueryClient()}>
               <MDXEditor ref={ref} markdown="Ready" plugins={[
                 edit(), directivesPlugin({ directiveDescriptors, escapeUnknownTextDirectives: true }),
+                ui.rc5TablePlugin(),
                 ui.footnotePlugin({
                   footnoteDefinitionEditorDescriptors: [ui.FootnoteDefinitionDescriptor],
                   footnoteReferenceEditorDescriptors: [ui.FootnoteReferenceDescriptor],
@@ -589,4 +590,25 @@ it('rejects a quote author that its block cannot save and keeps the draft', asyn
       error: expect.stringMatching(/^Could not save changes\./),
     }),
   ]);
+});
+
+it('captures a table cell that still has focus', async () => {
+  await open('| Name | Kind |\n| --- | --- |\n| Lake | water |');
+  const cell = nestedEditorWithText('Lake');
+  await editor.act(async () => {
+    cell.update(
+      () => {
+        const last = editor.$getRoot().getLastChild();
+        if (!editor.$isElementNode(last)) throw new Error('Missing paragraph');
+        last.append(editor.$createTextNode(' shore'));
+      },
+      { discrete: true },
+    );
+  });
+  expect(editor.getFieldDrafts(slideEditor())).toHaveLength(1);
+
+  expect(ref.current?.getMarkdown()).not.toContain('Lake shore');
+  await capture();
+  expect(ref.current?.getMarkdown()).toContain('Lake shore');
+  expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
 });

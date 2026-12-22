@@ -76,6 +76,8 @@ const inlineContent = (paragraphs: unknown): unknown[] | undefined => {
  * @param options.name Tells the fields of one block apart
  * @param options.block Whether the field holds blocks or a single paragraph
  * @param options.editor The nested editor, when the caller creates it
+ * @param options.blockContent What the block keeps of the field's content,
+ * when it keeps it in another form, as a table cell does
  */
 export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
   lexicalNode: LexicalNode;
@@ -88,6 +90,7 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
     refuse: (reason: string) => void,
   ) => T;
   editor?: LexicalEditor;
+  blockContent?: (content: unknown) => unknown;
 }): {
   ref: RefCallback<HTMLElement>;
   track: (node: T, children: Mdast.RootContent[]) => T;
@@ -98,6 +101,7 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
     name,
     block,
     editor: givenEditor,
+    blockContent = (content: unknown) => content,
   } = options;
   const [rootEditor, exportVisitors, jsxComponentDescriptors, jsxIsAvailable] =
     useCellValues(
@@ -144,7 +148,8 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
         if (last?.refused) return last.refused;
         if (
           !last ||
-          JSON.stringify(last.content) !== JSON.stringify(expected) ||
+          JSON.stringify(blockContent(last.content)) !==
+            JSON.stringify(blockContent(expected)) ||
           !holdsMdast(node) ||
           JSON.stringify(node.getMdastNode()) !== JSON.stringify(last.node)
         ) {
