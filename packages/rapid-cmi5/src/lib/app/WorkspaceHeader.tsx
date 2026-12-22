@@ -16,6 +16,7 @@ import {
   headerContainer,
   markSize,
   narrowHeader,
+  phoneHeader,
   smallIconSize,
   srOnly,
   wordmarkHeight,
@@ -41,6 +42,11 @@ export const headerRowSx = {
   [narrowHeader]: {
     gap: 'calc(var(--rc-gap) / 2)',
     padding: 'var(--rc-gap)',
+  },
+  // The targets hold their own space, so a phone width goes to them.
+  [phoneHeader]: {
+    gap: 0,
+    paddingInline: 'calc(var(--rc-gap) / 2)',
   },
 } as const;
 
