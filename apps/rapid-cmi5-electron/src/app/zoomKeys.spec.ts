@@ -50,6 +50,7 @@ const zero = { ...plain, key: '0', code: 'Digit0' };
 const numpadPlus = { ...plain, key: '+', code: 'NumpadAdd', location: 3 };
 const numpadMinus = { ...plain, key: '-', code: 'NumpadSubtract', location: 3 };
 const numpadZero = { ...plain, key: '0', code: 'Numpad0', location: 3 };
+const k = { ...plain, key: 'k', code: 'KeyK' };
 const ctrl = { control: true };
 const cmd = { meta: true };
 
@@ -168,6 +169,93 @@ describe('addZoomKeys', () => {
     expect(percent()).toBe(110);
     expect(press({ ...zero, ...cmd })).toBe(false);
     expect(percent()).toBe(100);
+  });
+
+  describe('after Ctrl with K', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    const controlKey = {
+      ...plain,
+      ...ctrl,
+      key: 'Control',
+      code: 'ControlLeft',
+      location: 1,
+    };
+
+    it.each([
+      ['minus', minus],
+      ['equals', equal],
+      ['0', zero],
+    ])('leaves Ctrl with %s to the code editor once', (_name, key) => {
+      const { webContents, percent, press } = setUp();
+      webContents.setZoomFactor(1.5);
+
+      expect(press({ ...k, ...ctrl })).toBe(true);
+      expect(press({ ...k, ...ctrl, type: 'keyUp' })).toBe(true);
+      expect(press(controlKey)).toBe(true);
+      expect(press({ ...key, ...ctrl })).toBe(true);
+      expect(percent()).toBe(150);
+
+      expect(press({ ...key, ...ctrl })).toBe(false);
+      expect(percent()).not.toBe(150);
+    });
+
+    it.each([
+      ['another key', { ...plain, key: 'a', code: 'KeyA' }],
+      ['another key with Ctrl', { ...plain, ...ctrl, key: 'j', code: 'KeyJ' }],
+      ['a second Ctrl with K', { ...k, ...ctrl }],
+    ])('zooms again after %s', (_name, key) => {
+      const { percent, press } = setUp();
+      press({ ...k, ...ctrl });
+      press(key);
+
+      expect(press({ ...plus, ...ctrl })).toBe(false);
+      expect(percent()).toBe(110);
+    });
+
+    it('zooms again when the code editor stops waiting', () => {
+      const { percent, press } = setUp();
+      press({ ...k, ...ctrl });
+      jest.advanceTimersByTime(4999);
+      expect(press({ ...plus, ...ctrl })).toBe(true);
+      expect(percent()).toBe(100);
+
+      press({ ...k, ...ctrl });
+      jest.advanceTimersByTime(5000);
+      expect(press({ ...plus, ...ctrl })).toBe(false);
+      expect(percent()).toBe(110);
+    });
+
+    it.each([
+      ['K with Caps Lock', { ...k, ...ctrl, key: 'K' }],
+      ['K on a Russian keyboard', { ...k, ...ctrl, key: 'л' }],
+    ])('knows %s', (_name, key) => {
+      const { press } = setUp();
+      press(key);
+
+      expect(press({ ...zero, ...ctrl })).toBe(true);
+    });
+
+    it.each([
+      ['K alone', k],
+      ['Ctrl and Shift with K', { ...k, ...ctrl, key: 'K', shift: true }],
+      ['Ctrl and Alt with K', { ...k, ...ctrl, alt: true }],
+    ])('does not wait after %s', (_name, key) => {
+      const { press } = setUp();
+      press(key);
+
+      expect(press({ ...zero, ...ctrl })).toBe(false);
+    });
+
+    it('waits after Cmd with K on macOS, not after Ctrl with K', () => {
+      const { press } = setUp('darwin');
+
+      press({ ...k, ...cmd });
+      expect(press({ ...zero, ...cmd })).toBe(true);
+      press({ ...k, ...ctrl });
+      expect(press({ ...zero, ...cmd })).toBe(false);
+    });
   });
 
   it('works in the main window of the app', () => {
