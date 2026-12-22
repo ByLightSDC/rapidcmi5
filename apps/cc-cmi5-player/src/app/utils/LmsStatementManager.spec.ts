@@ -19,10 +19,16 @@ import {
   sendDetailedInteractionStatements,
 } from './Cmi5Helpers';
 import { gradeActivity } from './gradeActivity';
-import { getActivityTypeFromDisplayName } from '@rapid-cmi5/cmi5-build-common';
+import {
+  QuestionGrading,
+  QuestionResponse,
+  RC5ActivityTypeEnum,
+  getActivityTypeFromDisplayName,
+} from '@rapid-cmi5/cmi5-build-common';
 import {
   CMI5_VERBS,
   RANGEOS_VERBS,
+  XAPI_VERBS,
   handleActivityScoring,
   handleSlideEngaged,
   handleSlideViewed,
@@ -59,6 +65,21 @@ jest.mock('../session/cmi5', () => ({
         contextActivities: {},
       },
     })),
+    // The cmi5 library builds interaction statements from these.
+    launchParameters: {
+      actor: { objectType: 'Agent', mbox: 'mailto:test@example.com' },
+      activityId: 'https://example.com/course',
+      registration: 'registration-id',
+    },
+    launchData: {
+      contextTemplate: {
+        extensions: { 'https://example.com/context': true },
+        contextActivities: {},
+      },
+    },
+    interactionChoice: jest.fn(),
+    interactionFillIn: jest.fn(),
+    sendXapiStatement: jest.fn(),
     getAuthToken: jest.fn(() => 'token'),
     progress: jest.fn().mockResolvedValue(undefined),
     pass: jest.fn(),
@@ -1321,6 +1342,246 @@ describe('activity score calculation by activity type', () => {
       runActivityScoring({ resolvedType: 'quiz' }),
     ).resolves.toBeDefined();
     expect(mockGradeActivity).toHaveBeenCalled();
+  });
+});
+
+describe('statements of a scored activity at the LRS', () => {
+  // These cases run the real grading, attempt and interaction code with the
+  // real statement builders of the cmi5 library, so that each assertion reads
+  // the statements that the LRS client receives.
+  const actualHelpers = jest.requireActual('./Cmi5Helpers');
+  const actualCommon = jest.requireActual('@rapid-cmi5/cmi5-build-common');
+  const sdk = jest.requireActual('@xapi/cmi5').prototype;
+  const xapi = cmi5Instance.xapi as NonNullable<typeof cmi5Instance.xapi>;
+  const mockGetState = xapi.getState as jest.Mock;
+  const mockCreateState = xapi.createState as jest.Mock;
+  const replaced: Array<{
+    mock: jest.Mock;
+    original: ReturnType<jest.Mock['getMockImplementation']>;
+  }> = [];
+
+  /** Gives a mock an implementation until the end of the case. */
+  function use(mock: jest.Mock, implementation: (...args: never[]) => unknown) {
+    replaced.push({ mock, original: mock.getMockImplementation() });
+    mock.mockImplementation(implementation);
+  }
+
+  const answered = () =>
+    sentStatements().filter(
+      (statement) => statement.verb.id === XAPI_VERBS.ANSWERED,
+    );
+
+  function question(
+    type: QuestionResponse,
+    correctAnswer: string | number,
+    cmi5QuestionId: string,
+  ) {
+    return {
+      question: `${type} question`,
+      type,
+      cmi5QuestionId,
+      typeAttributes: { correctAnswer, grading: QuestionGrading.Exact },
+    };
+  }
+
+  /** Submits one activity the way the player reports a learner's answer. */
+  async function submit(
+    activityType: RC5ActivityTypeEnum,
+    activityContent: { cmi5QuizId: string; questions?: unknown[] },
+    scoreData: unknown,
+    completionRequired = 'completed-and-passed',
+  ) {
+    mockActivityTypeFromDisplayName.mockImplementationOnce(
+      actualCommon.getActivityTypeFromDisplayName,
+    );
+    await runActivityScoring({
+      activityType,
+      activityContent,
+      scoreData,
+      progress: makeCourseAUProgress({
+        slideActivitiesMeta: {
+          'slide.md': { [activityContent.cmi5QuizId]: { completionRequired } },
+        },
+      }),
+    });
+    // The completion statement is sent without waiting for its answer.
+    await flushPromises();
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockCheckForDevMode.mockReturnValue(false);
+    (calculateProgressPercentage as jest.Mock).mockReturnValue(0);
+    (isAUCompletedCheck as jest.Mock).mockReturnValue(false);
+    (isAUPassed as jest.Mock).mockReturnValue(false);
+    (getSlideChangedStatus as jest.Mock).mockReturnValue({});
+    use(mockGradeActivity, jest.requireActual('./gradeActivity').gradeActivity);
+    use(mockCalculateQuizScore, actualHelpers.calculateQuizScore);
+    use(nextQuizAttempt as jest.Mock, actualHelpers.nextQuizAttempt);
+    use(
+      sendDetailedInteractionStatements as jest.Mock,
+      actualHelpers.sendDetailedInteractionStatements,
+    );
+    use(cmi5Instance.interactionChoice as jest.Mock, sdk.interactionChoice);
+    use(cmi5Instance.interactionFillIn as jest.Mock, sdk.interactionFillIn);
+    // Like the cmi5 library, the instance hands each statement to its client.
+    use(cmi5Instance.sendXapiStatement as jest.Mock, (statement: unknown) =>
+      mockSendStatement({ statement }),
+    );
+    use(mockGetState, () => Promise.reject({ response: { status: 404 } }));
+    use(mockCreateState, () => Promise.resolve());
+  });
+
+  afterEach(() => {
+    for (const { mock, original } of replaced.splice(0).reverse()) {
+      mock.mockImplementation(original);
+    }
+  });
+
+  it('encodes each SDK path segment once and uses the same quiz key in state', async () => {
+    await submit(
+      RC5ActivityTypeEnum.quiz,
+      {
+        cmi5QuizId: 'quiz/?#%2F',
+        questions: [
+          question(QuestionResponse.TrueFalse, 'true', 'choice/?#'),
+          question(QuestionResponse.FreeResponse, 'Abc', 'text/?#'),
+        ],
+      },
+      { allAnswers: ['true', ' abc '] },
+    );
+
+    expect(mockCreateState).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stateId: 'rangeos.quiz.attempt/quiz%2F%3F%23%252F',
+      }),
+    );
+    expect(answered().map((statement) => statement.object.id)).toEqual([
+      'https://example.com/course/test/quiz%2F%3F%23%252F/question/choice%2F%3F%23',
+      'https://example.com/course/test/quiz%2F%3F%23%252F/question/text%2F%3F%23',
+    ]);
+    expect(answered()[1].result).toEqual({
+      response: ' abc ',
+      success: true,
+      extensions: { 'https://rangeos/extensions/answered/attempt': 1 },
+    });
+  });
+
+  it('gives CTF flags a separate path, exact grading and no attempt', async () => {
+    await submit(
+      RC5ActivityTypeEnum.ctf,
+      {
+        cmi5QuizId: 'quiz/id',
+        questions: [
+          question(QuestionResponse.FreeResponse, 'Flag', 'freeResponse-id'),
+        ],
+      },
+      { allAnswers: ['flag'] },
+    );
+
+    expect(answered()).toHaveLength(1);
+    expect(answered()[0].object.id).toBe(
+      'https://example.com/course/ctf/quiz%2Fid/question/freeResponse-id',
+    );
+    expect(answered()[0].result).toEqual({ success: false, response: 'flag' });
+    expect(
+      statementForVerb(RANGEOS_VERBS.ACTIVITY_FAILED).result.score.raw,
+    ).toBe(0);
+    expect(mockGetState).not.toHaveBeenCalled();
+  });
+
+  it('does not submit quiz interactions in development mode', async () => {
+    mockCheckForDevMode.mockReturnValue(true);
+
+    await submit(
+      RC5ActivityTypeEnum.quiz,
+      {
+        cmi5QuizId: 'quiz-1',
+        questions: [question(QuestionResponse.FreeResponse, 'answer', 'q-1')],
+      },
+      { allAnswers: ['answer'] },
+    );
+
+    expect(mockSendStatement).not.toHaveBeenCalled();
+  });
+
+  it('shares one attempt between quiz completion and interactions', async () => {
+    use(mockGetState, () =>
+      Promise.resolve({ data: { attempt: 2 }, headers: { etag: '"v2"' } }),
+    );
+
+    await submit(
+      RC5ActivityTypeEnum.quiz,
+      {
+        cmi5QuizId: 'quiz-1',
+        questions: [question(QuestionResponse.Number, 12, 'number-id')],
+      },
+      { allAnswers: ['12'] },
+    );
+
+    expect(mockCreateState).toHaveBeenCalledTimes(1);
+    expect(mockCreateState.mock.calls[0][0].state).toEqual({ attempt: 3 });
+    for (const verb of ['activityCompleted', 'activityPassed'] as const) {
+      const statement = statementForVerb(`https://rangeos/verbs/${verb}`);
+      expect(
+        statement.result.extensions[
+          `https://rangeos/extensions/${verb}/metadata`
+        ],
+      ).toMatchObject({ attempt: 3 });
+    }
+    expect(answered().map((statement) => statement.result)).toEqual([
+      {
+        response: '12',
+        success: true,
+        extensions: { 'https://rangeos/extensions/answered/attempt': 3 },
+      },
+    ]);
+  });
+
+  it('continues quiz submission if the completion statement fails', async () => {
+    use(
+      mockSendStatement,
+      ({ statement }: { statement: { verb: { id: string } } }) =>
+        statement.verb.id === RANGEOS_VERBS.ACTIVITY_COMPLETED
+          ? Promise.reject({ response: { status: 503 } })
+          : Promise.resolve(),
+    );
+
+    await submit(
+      RC5ActivityTypeEnum.quiz,
+      {
+        cmi5QuizId: 'quiz-1',
+        questions: [question(QuestionResponse.FreeResponse, 'answer', 'q-1')],
+      },
+      { allAnswers: ['answer'] },
+    );
+
+    expect(answered()).toHaveLength(1);
+    expect(logger.error).toHaveBeenCalledWith(
+      'Error sending activityCompleted verb',
+      { status: 503 },
+      'lms',
+    );
+  });
+
+  it('uses the correct shared activity type for non-quiz activities', async () => {
+    await submit(
+      RC5ActivityTypeEnum.codeRunner,
+      { cmi5QuizId: 'runner-id' },
+      { isSuccess: true, message: 'ok' },
+      'completed',
+    );
+
+    const completed = statementForVerb(RANGEOS_VERBS.ACTIVITY_COMPLETED);
+    expect(completed.object.id).toBe(
+      'https://example.com/course/activity/runner-id',
+    );
+    expect(
+      completed.result.extensions[
+        'https://rangeos/extensions/activityCompleted/type'
+      ],
+    ).toBe('codeRunner');
+    expect(answered()).toEqual([]);
   });
 });
 
