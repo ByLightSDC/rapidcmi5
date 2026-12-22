@@ -53,6 +53,7 @@ import {
   gitStatusNotReadTitle,
   sandBoxName,
   statusNotReadAfterCommitMessage,
+  statusNotReadAgainMessage,
 } from './constants';
 import { AuthorError } from '../utils/authorError';
 import { FileRenameError } from '../utils/partialSaveError';
@@ -552,12 +553,26 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleUnstageAll = async () => {
     const r = getRepoAccess(repoAccessObject);
 
+    let unstageError: unknown;
     try {
       await unstageFiles(modifiedFiles);
-    } finally {
-      // A reset that failed leaves its file staged, so the list is read again.
-      await resolveGitRepoStatus(r);
+    } catch (error) {
+      unstageError = error;
     }
+    // A reset that failed leaves its file staged, so the list is read again.
+    try {
+      await resolveGitRepoStatus(r);
+    } catch (statusError) {
+      // The files that stay staged are still named, with the reason the list
+      // may be out of date.
+      if (!unstageError) throw statusError;
+      if (unstageError instanceof AuthorError) {
+        throw new AuthorError(
+          `${unstageError.message} ${statusNotReadAgainMessage}`,
+        );
+      }
+    }
+    if (unstageError) throw unstageError;
     setCanCommit(false);
   };
 

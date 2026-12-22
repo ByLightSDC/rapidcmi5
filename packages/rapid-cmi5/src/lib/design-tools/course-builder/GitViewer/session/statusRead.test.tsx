@@ -505,3 +505,46 @@ describe('a commit whose status cannot be read again', () => {
     expect(git.modifiedFiles).toEqual([]);
   });
 });
+
+describe('unstaging all files when the list cannot be read again', () => {
+  it('names the file that stays staged and warns about the list', async () => {
+    await run(() => git.openLocalRepo());
+    await fs.createFile(repo, 'a.txt', 'a');
+    await fs.createFile(repo, 'b.txt', 'b');
+    await run(() => git.handleStageFile('a.txt'));
+    await run(() => git.handleStageFile('b.txt'));
+    const [first] = git.modifiedFiles.map(({ name }) => name);
+    // The first reset fails twice, as the Git library repeats a failed write.
+    // The read of the list after the second reset fails too.
+    const { writeFile, readFile } = fs.fs.promises;
+    let writes = 0;
+    let isRefreshing = false;
+    jest
+      .spyOn(fs.fs.promises, 'writeFile')
+      .mockImplementation(async (...args: unknown[]) => {
+        if (args[0] === index && ++writes <= 2) {
+          throw Object.assign(new Error('Permission denied'), {
+            code: 'EACCES',
+          });
+        }
+        await Reflect.apply(writeFile, fs.fs.promises, args);
+        if (args[0] === index) isRefreshing = true;
+      });
+    jest
+      .spyOn(fs.fs.promises, 'readFile')
+      .mockImplementation(async (...args: unknown[]) => {
+        if (args[0] === index && isRefreshing) {
+          isRefreshing = false;
+          throw Object.assign(new Error('Permission denied'), {
+            code: 'EACCES',
+          });
+        }
+        return Reflect.apply(readFile, fs.fs.promises, args);
+      });
+
+    const unstage = run(() => git.handleUnstageAll());
+
+    await expect(unstage).rejects.toThrow(`Could not unstage ${first}.`);
+    await expect(unstage).rejects.toThrow('could not be read again');
+  });
+});
