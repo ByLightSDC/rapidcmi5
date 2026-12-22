@@ -219,6 +219,50 @@ describe('New project dialog, errors', () => {
     expect(nameField()).toBeValid();
   });
 
+  it('shows a failure of the place on desktop, which has no such field', async () => {
+    const { user } = setup({
+      host: { kind: 'desktop' },
+      onCreate: async () => ({
+        kind: 'failed',
+        field: 'place',
+        message: 'The projects folder cannot be written.',
+        leftAt: 'Documents/my-course',
+      }),
+    });
+    await user.type(nameField(), 'My Course{Enter}');
+    const alert = await failureAlert();
+    expect(alert).toHaveTextContent('The projects folder cannot be written.');
+    expect(alert).toHaveTextContent('left at Documents/my-course');
+  });
+
+  it('shows what is left beside a failure of the place on the web', async () => {
+    const { user } = setup({
+      onCreate: async () => ({
+        kind: 'failed',
+        field: 'place',
+        message: 'The folder cannot be written.',
+        leftAt: 'Documents/my-course',
+      }),
+    });
+    await user.type(nameField(), 'My Course{Enter}');
+    const place = await screen.findByRole('radiogroup', { name: /Where/ });
+    await waitFor(() =>
+      expect(place).toHaveAccessibleDescription(
+        'The folder cannot be written.',
+      ),
+    );
+    expect(
+      screen.getByRole('radio', { name: /In a folder on this computer/ }),
+    ).toHaveFocus();
+    const left = 'Some files may be left at Documents/my-course.';
+    expect(screen.getByRole('alert')).toHaveTextContent(left);
+    expect(screen.getByRole('alert')).not.toHaveTextContent('cannot be');
+    // The place stays in view while the author corrects the form.
+    await user.type(nameField(), ' 2');
+    expect(place).not.toHaveAccessibleDescription();
+    expect(screen.getByRole('alert')).toHaveTextContent(left);
+  });
+
   it('keeps the fields after a failure and tries again', async () => {
     const onCreate = jest
       .fn<Promise<NewProjectOutcome>, []>()

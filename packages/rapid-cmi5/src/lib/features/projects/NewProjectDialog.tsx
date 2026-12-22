@@ -211,6 +211,8 @@ function OpenNewProjectDialog({
   const [askingCourseId, setAskingCourseId] = useState(false);
   const [failure, setFailure] =
     useState<Extract<NewProjectOutcome, { kind: 'failed' }>>();
+  // This stays in view while the author corrects a field, until the next try.
+  const [leftAt, setLeftAt] = useState<string>();
   const [partial, setPartial] = useState<{
     created: CreatedProject;
     stopped: boolean;
@@ -274,9 +276,27 @@ function OpenNewProjectDialog({
     return found;
   };
 
+  // Some fields are not part of every form, and a project that exists in part
+  // cannot be changed here. A failure of such a field is shown as a message.
+  const fieldOf = (
+    outcome: Extract<NewProjectOutcome, { kind: 'failed' }> | undefined,
+  ): NewProjectField | undefined => {
+    const field = outcome?.field;
+    if (!field || outcome.created || partial) return undefined;
+    if (field === 'place') return host.kind === 'web' ? field : undefined;
+    if (field === 'packageFile') {
+      return values.start === 'package' ? field : undefined;
+    }
+    if (field === 'lessonName' || field === 'courseId') {
+      return values.start === 'blank' ? field : undefined;
+    }
+    return field;
+  };
+  const failedField = fieldOf(failure);
+
   const problems: NewProjectProblems = submitted ? problemsOf(values) : {};
   if (packageProblem) problems.packageFile = packageProblem;
-  if (failure?.field) problems[failure.field] = failure.message;
+  if (failure && failedField) problems[failedField] = failure.message;
 
   const change = (changed: Partial<NewProjectValues>) => {
     setValues((current) =>
@@ -317,19 +337,18 @@ function OpenNewProjectDialog({
         }
         if (outcome.kind === 'cancelled') moveFocus('main');
         return;
-      case 'failed':
+      case 'failed': {
+        const field = fieldOf(outcome);
         setFailure(outcome);
+        setLeftAt(outcome.leftAt);
         // A retry that failed without a report leaves the known part in place.
         setPartial((known) => {
           const created = outcome.created ?? known?.created;
           return created && { created, stopped: false };
         });
-        if (outcome.field && !outcome.created && !partial) {
-          if (isAdvancedField(outcome.field)) setAdvancedOpen(true);
-          moveFocus(outcome.field);
-        } else {
-          moveFocus('main');
-        }
+        if (field && isAdvancedField(field)) setAdvancedOpen(true);
+        moveFocus(field ?? 'main');
+      }
     }
   };
 
@@ -350,6 +369,7 @@ function OpenNewProjectDialog({
       showOutcome(outcome);
     };
     setFailure(undefined);
+    setLeftAt(undefined);
     setWork({ stopping: false });
     moveFocus('status');
     // The call starts inside this event, because a folder picker needs that.
@@ -463,6 +483,8 @@ function OpenNewProjectDialog({
   const packageProblemId = `${idPrefix}package-problem`;
   const advancedId = `${idPrefix}advanced`;
   const messageId = `${idPrefix}message`;
+  const alertFailure = failedField ? undefined : failure;
+  const hasAlert = Boolean(!work && (partial || alertFailure || leftAt));
   const partialText = partial && missingTexts[partial.created.missing];
 
   const statusText = !work
@@ -726,10 +748,14 @@ function OpenNewProjectDialog({
               {statusText}
             </Typography>
 
-            {!work && (partial || (failure && !failure.field)) && (
+            {hasAlert && (
               <Alert
                 id={messageId}
-                severity={partial?.stopped ? 'warning' : 'error'}
+                severity={
+                  partial?.stopped || !(partial || alertFailure)
+                    ? 'warning'
+                    : 'error'
+                }
               >
                 {partial && partialText && (
                   <Typography>
@@ -738,11 +764,13 @@ function OpenNewProjectDialog({
                       : partialText.failed(partial.created.place)}
                   </Typography>
                 )}
-                {failure && <Typography>{failure.message}</Typography>}
-                {failure?.leftAt && (
+                {alertFailure && (
+                  <Typography>{alertFailure.message}</Typography>
+                )}
+                {leftAt && (
                   <Typography>
-                    Some files may be left at {failure.leftAt}. Check them
-                    before you try again.
+                    Some files may be left at {leftAt}. Check them before you
+                    try again.
                   </Typography>
                 )}
               </Alert>
@@ -776,7 +804,7 @@ function OpenNewProjectDialog({
                 data-focus="main"
                 startIcon={undefined}
                 disabled={Boolean(work)}
-                aria-describedby={failure || partial ? messageId : undefined}
+                aria-describedby={hasAlert ? messageId : undefined}
                 sx={{ px: 2 }}
               >
                 {work
