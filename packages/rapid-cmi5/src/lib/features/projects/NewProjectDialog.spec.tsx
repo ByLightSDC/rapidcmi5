@@ -48,6 +48,17 @@ function heldCall() {
   };
 }
 
+/** Waits for the message and for the focus on the button that goes on. */
+async function failureAlert() {
+  const alert = await screen.findByRole('alert');
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: /^(Try again|Finish)$/ }),
+    ).toHaveFocus(),
+  );
+  return alert;
+}
+
 function setup(changed: Partial<NewProjectDialogProps> = {}) {
   const props: NewProjectDialogProps = {
     open: true,
@@ -216,7 +227,7 @@ describe('New project dialog, errors', () => {
       .mockResolvedValueOnce({ kind: 'done' });
     const { props, user } = setup({ onCreate });
     await user.type(nameField(), 'My Course{Enter}');
-    const alert = await screen.findByRole('alert');
+    const alert = await failureAlert();
     expect(alert).toHaveTextContent('This browser is out of space.');
     expect(alert).toHaveTextContent('left at Documents/my-course');
     expect(nameField()).toHaveValue('My Course');
@@ -233,7 +244,7 @@ describe('New project dialog, errors', () => {
       },
     });
     await user.type(nameField(), 'My Course{Enter}');
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(await failureAlert()).toHaveTextContent(
       'it is not known what was written',
     );
   });
@@ -295,7 +306,17 @@ describe('New project dialog, while it creates', () => {
     expect(props.onClose).not.toHaveBeenCalled();
   });
 
-  it('ignores an answer that arrives after the dialog closed', async () => {
+  it('stays open when the dialog before it is created late', async () => {
+    const held = heldCall();
+    const { props, user, update } = setup({ onCreate: held.call });
+    await user.type(nameField(), 'My Course{Enter}');
+    update({ open: false });
+    update({ open: true });
+    await held.answer({ kind: 'done' });
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  it('ignores a failure that arrives after the dialog closed', async () => {
     const held = heldCall();
     const { props, user, update } = setup({ onCreate: held.call });
     await user.type(nameField(), 'My Course{Enter}');
@@ -310,6 +331,21 @@ describe('New project dialog, while it creates', () => {
 });
 
 describe('New project dialog, a project created in part', () => {
+  it('opens it once when two clicks arrive before the next render', async () => {
+    const { props, user } = setup({
+      onCreate: async () => ({ kind: 'cancelled', created: partial }),
+      onOpenAsItIs: jest.fn(() => new Promise<NewProjectOutcome>(() => {})),
+    });
+    await user.type(nameField(), 'Course{Enter}');
+    await failureAlert();
+    const open = button('Open it as it is');
+    act(() => {
+      open.click();
+      open.click();
+    });
+    expect(props.onOpenAsItIs).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     [
       'course' as const,
@@ -333,7 +369,7 @@ describe('New project dialog, a project created in part', () => {
       })),
     });
     await user.type(nameField(), 'Course{Enter}');
-    const alert = await screen.findByRole('alert');
+    const alert = await failureAlert();
     expect(alert).toHaveTextContent(text);
     expect(alert).toHaveTextContent('The disk is full.');
     expect(nameField()).toHaveValue('Course');
@@ -356,8 +392,10 @@ describe('New project dialog, a project created in part', () => {
       })),
     });
     await user.type(nameField(), 'Course{Enter}');
-    await user.click(await screen.findByRole('button', { name: 'Try again' }));
+    await failureAlert();
+    await user.click(button('Try again'));
     expect(await screen.findByText('Second.')).toBeVisible();
+    await failureAlert();
     await user.click(button('Try again'));
     expect(props.onRetry).toHaveBeenCalledTimes(2);
   });
@@ -371,13 +409,14 @@ describe('New project dialog, a project created in part', () => {
       })),
     });
     await user.type(nameField(), 'Course{Enter}');
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(await failureAlert()).toHaveTextContent(
       'Stopped. Course at Documents/course holds the project folder without a complete course.',
     );
     expect(button('Finish')).toHaveFocus();
     await user.click(button('Open it as it is'));
     expect(props.onOpenAsItIs).toHaveBeenCalledWith(partial);
     expect(await screen.findByText('It cannot be opened.')).toBeVisible();
+    await failureAlert();
     await user.click(button('Close'));
     expect(props.onClose).toHaveBeenCalledTimes(1);
   });
