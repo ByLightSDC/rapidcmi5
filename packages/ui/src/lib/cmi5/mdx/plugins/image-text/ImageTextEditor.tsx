@@ -31,7 +31,7 @@ import { useNestedFieldCapture } from '../shared/useNestedFieldCapture';
  */
 export const ImageTextEditor: React.FC<
   DirectiveEditorProps<ImageTextDirectiveNode>
-> = ({ lexicalNode, mdastNode }) => {
+> = ({ lexicalNode, mdastNode, parentEditor }) => {
   const [editor] = useLexicalComposerContext();
   const [portalTarget, setPortalTarget] = useState<any>(null);
   const [isHovered, setIsHovered] = useState(false);
@@ -54,6 +54,8 @@ export const ImageTextEditor: React.FC<
   // The overlay text is a field of this block, which a capture of the
   // document passes to the parent editor even while it has focus.
   const textCapture = useNestedFieldCapture<ContainerDirective>({
+    lexicalNode,
+    parentEditor,
     name: 'text',
     block: true,
     getUpdatedMdastNode: (node, children: any) => ({

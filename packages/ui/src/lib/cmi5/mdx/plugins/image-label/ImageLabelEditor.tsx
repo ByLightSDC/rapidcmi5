@@ -115,6 +115,8 @@ export const ImageLabelEditor: React.FC<
   // The title and the content are fields of this label, which a capture of
   // the document passes to the parent editor even while they have focus.
   const titleCapture = useNestedFieldCapture<ImageLabelDirectiveNode>({
+    lexicalNode,
+    parentEditor,
     name: 'title',
     block: false,
     getUpdatedMdastNode: (node, paragraphChildren) => {
@@ -135,6 +137,8 @@ export const ImageLabelEditor: React.FC<
     },
   });
   const contentCapture = useNestedFieldCapture<ContainerDirective>({
+    lexicalNode,
+    parentEditor,
     name: 'content',
     block: true,
     getUpdatedMdastNode: (node, children: any) => ({

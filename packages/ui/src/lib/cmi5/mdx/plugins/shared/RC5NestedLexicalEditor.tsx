@@ -91,7 +91,8 @@ export const RC5NestedLexicalEditor = function <
     contentEditableProps,
     block = false,
   } = props;
-  const { mdastNode, lexicalNode, focusEmitter } = useNestedEditorContext<T>();
+  const { mdastNode, lexicalNode, focusEmitter, parentEditor } =
+    useNestedEditorContext<T>();
   const updateMdastNode = useMdastNodeUpdater<T>();
   const removeNode = useLexicalNodeRemove();
   const content = getContent(mdastNode);
@@ -154,6 +155,8 @@ export const RC5NestedLexicalEditor = function <
   // The text of this editor is a field of its block, which a capture of the
   // document passes to the parent editor even while it still has focus.
   const { track } = useNestedFieldCapture<T>({
+    lexicalNode,
+    parentEditor,
     name: editor.getKey(),
     block,
     getUpdatedMdastNode,

@@ -4,6 +4,7 @@ import {
   getEditorPropertyFromDOMNode,
   isLexicalEditor,
   LexicalEditor,
+  LexicalNode,
 } from 'lexical';
 import * as Mdast from 'mdast';
 import {
@@ -13,9 +14,8 @@ import {
   jsxComponentDescriptors$,
   jsxIsAvailable$,
   rootEditor$,
-  useNestedEditorContext,
+  useCellValues,
 } from '@mdxeditor/editor';
-import { useCellValues } from '@mdxeditor/gurx';
 import {
   RefCallback,
   useCallback,
@@ -64,11 +64,15 @@ const inlineContent = (paragraphs: unknown): unknown[] | undefined => {
  * on the editor's ContentEditable, which finds the editor that renders it.
  * Wrap the nested editor's getUpdatedMdastNode with the returned track, so
  * that the field sees what it writes.
+ * @param options.lexicalNode The block that holds the field
+ * @param options.parentEditor The editor that holds the block
  * @param options.name Tells the fields of one block apart
  * @param options.block Whether the field holds blocks or a single paragraph
  * @param options.editor The nested editor, when the caller creates it
  */
 export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
+  lexicalNode: LexicalNode;
+  parentEditor: LexicalEditor;
   name: string;
   block: boolean;
   getUpdatedMdastNode: (node: T, children: Mdast.RootContent[]) => T;
@@ -77,8 +81,13 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
   ref: RefCallback<HTMLElement>;
   track: (node: T, children: Mdast.RootContent[]) => T;
 } {
-  const { name, block, editor: givenEditor } = options;
-  const { lexicalNode, parentEditor } = useNestedEditorContext<T>();
+  const {
+    lexicalNode,
+    parentEditor,
+    name,
+    block,
+    editor: givenEditor,
+  } = options;
   const [rootEditor, exportVisitors, jsxComponentDescriptors, jsxIsAvailable] =
     useCellValues(
       rootEditor$,
@@ -103,9 +112,10 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
     return updated;
   }, []);
 
+  // A field exists only under the editor of a document.
   const field = useFieldAttachment(
     rootEditor,
-    `${lexicalNode.getKey()}:${name}`,
+    rootEditor ? `${lexicalNode.getKey()}:${name}` : '',
     (values) =>
       parentEditor.read(() => {
         const node = $getNodeByKey(lexicalNode.getKey());

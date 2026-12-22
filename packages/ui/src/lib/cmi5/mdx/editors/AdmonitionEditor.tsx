@@ -234,6 +234,8 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
   // The title and the content are fields of this block, which a capture of
   // the document passes to the parent editor even while they have focus.
   const titleCapture = useNestedFieldCapture<ContainerDirective>({
+    lexicalNode,
+    parentEditor,
     name: 'title',
     block: false,
     getUpdatedMdastNode: (node, paragraphChildren) => {
@@ -254,6 +256,8 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
     },
   });
   const contentCapture = useNestedFieldCapture<ContainerDirective>({
+    lexicalNode,
+    parentEditor,
     name: 'content',
     block: true,
     getUpdatedMdastNode: (mdastNode, containerChildren: any) => {
