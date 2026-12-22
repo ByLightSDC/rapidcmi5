@@ -1,8 +1,11 @@
-import { execFileSync } from 'child_process';
-import { builtinModules } from 'module';
 import { fireEvent } from '@testing-library/dom';
 import { createFsFromVolume, Volume } from 'memfs';
 import YAML from 'yaml';
+import {
+  addBrowserGaps,
+  loadEditor,
+  realTimeout,
+} from './editorBundle.spec.helper';
 import type { CourseData } from '@rapid-cmi5/cmi5-build-common';
 import type * as Ui from '@rapid-cmi5/ui';
 import type * as Mui from '@mui/material';
@@ -70,115 +73,12 @@ const entry = `
   export { CurrentLessonAssetsContextProvider } from '../contexts/LessonAssetsContext';
 `;
 
-/**
- * Loads the real editor with its plugins and forms. Jest replaces the editor
- * library with a mock, so the editor is bundled first, in its own process
- * because the bundler does not work inside jsdom. The bundle brings its own
- * React, so every render and update goes through its act.
- */
-function loadEditor(): Bundle {
-  const options = {
-    stdin: { contents: entry, resolveDir: __dirname, loader: 'ts' },
-    bundle: true,
-    format: 'cjs',
-    platform: 'browser',
-    define: { 'process.env.NODE_ENV': '"test"' },
-    external: builtinModules,
-    loader: { '.css': 'empty', '.svg': 'dataurl', '.png': 'dataurl' },
-    outfile: 'editor.js',
-    write: false,
-    logLevel: 'error',
-  };
-  const script = `
-    const result = require('esbuild').buildSync(${JSON.stringify(options)});
-    const file = result.outputFiles.find(({ path }) => path.endsWith('.js'));
-    process.stdout.write(file.text);
-  `;
-  const code = execFileSync(process.execPath, ['-e', script], {
-    cwd: __dirname,
-    encoding: 'utf8',
-    maxBuffer: 2 ** 29,
-  });
-  const bundle = { exports: {} as Bundle, require };
-  new Function('module', 'exports', 'require', code)(
-    bundle,
-    bundle.exports,
-    require,
-  );
-  return bundle.exports;
-}
-
-/** Node's own timer, which the fake clock of a case does not stop. */
-const { setTimeout: realTimeout, setImmediate: nextTurn } =
-  process.getBuiltinModule('node:timers');
-
-/**
- * Supplies what jsdom lacks and the editor calls while it renders. None of
- * them is on the path of a form save or a slide change.
- */
-function addBrowserGaps() {
-  class NoResize {
-    observe() {
-      return undefined;
-    }
-    unobserve() {
-      return undefined;
-    }
-    disconnect() {
-      return undefined;
-    }
-  }
-  // React schedules work through a message channel when it runs in a browser.
-  class Channel {
-    port1: { onmessage: ((event: { data: undefined }) => void) | null } = {
-      onmessage: null,
-    };
-    port2 = {
-      postMessage: () =>
-        nextTurn(() => this.port1.onmessage?.({ data: undefined })),
-    };
-  }
-  // The selector engine of jsdom rejects a :has() rule of the lesson theme
-  // when a text field measures itself, which a browser accepts.
-  const { getComputedStyle } = window;
-  const computeStyle = (element: Element) => {
-    try {
-      return getComputedStyle(element);
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === 'SyntaxError')) {
-        throw error;
-      }
-      return getComputedStyle(document.createElement(element.tagName));
-    }
-  };
-  const gaps: [object, string, unknown][] = [
-    [window, 'getComputedStyle', computeStyle],
-    [window, 'ResizeObserver', NoResize],
-    [window, 'MessageChannel', Channel],
-    [document, 'queryCommandSupported', () => false],
-    [Element.prototype, 'scrollTo', () => undefined],
-  ];
-  const originals = gaps.map(
-    ([target, name]) =>
-      [target, name, Object.getOwnPropertyDescriptor(target, name)] as const,
-  );
-  for (const [target, name, value] of gaps) {
-    Object.defineProperty(target, name, { configurable: true, value });
-  }
-  return () => {
-    for (const [target, name, original] of originals) {
-      if (original) Object.defineProperty(target, name, original);
-      else Reflect.deleteProperty(target, name);
-    }
-  };
-}
-
 let app: Bundle;
 let removeBrowserGaps: () => void;
 
 beforeAll(() => {
   removeBrowserGaps = addBrowserGaps();
-  app = loadEditor();
+  app = loadEditor<Bundle>(entry);
 }, 60_000);
 
 afterAll(() => removeBrowserGaps());
