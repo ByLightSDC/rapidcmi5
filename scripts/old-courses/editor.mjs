@@ -242,7 +242,17 @@ export class Editor {
   async exportCourse() {
     await this.button('publish course').click();
     const download = this.dialog.getByRole('button', { name: 'Download' });
-    await download.waitFor();
+    const save = this.dialog.getByRole('button', { name: 'Save' });
+    await download.or(save).waitFor();
+    // The 0.28.0 web editor can ask to save again right after a save.
+    if (await save.isVisible()) {
+      await this.confirmSave();
+      await this.page.waitForTimeout(1000);
+      if (!(await download.isVisible())) {
+        await this.button('publish course').click();
+        await download.waitFor();
+      }
+    }
     const register = this.dialog.getByRole('checkbox');
     if (await register.isVisible()) await register.uncheck();
     await download.click();

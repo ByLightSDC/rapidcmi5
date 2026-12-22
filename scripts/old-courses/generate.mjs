@@ -52,6 +52,22 @@ function refuse(message) {
   process.exit(2);
 }
 
+// The README names Node 22. The generator and the reader run on this Node,
+// and sandbox.sh runs each host on the node it finds on PATH, so both must
+// have that major version.
+const nodeMajor = 22;
+const nodeOnPath = spawnSync('node', ['--version'], { encoding: 'utf8' });
+for (const [which, version] of [
+  ['the generator runs on', process.version],
+  ['the node on PATH, which runs the hosts, is', nodeOnPath.stdout?.trim()],
+]) {
+  if (!version?.startsWith(`v${nodeMajor}.`)) {
+    refuse(
+      `These courses are made with Node ${nodeMajor}, but ${which} ${version || 'missing'}. Put Node ${nodeMajor} first on PATH and run again.`,
+    );
+  }
+}
+
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {

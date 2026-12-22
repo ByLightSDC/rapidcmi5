@@ -59,7 +59,8 @@ tables. That slide is marked as an expected import failure.
 ## Make them again
 
 This needs Linux with `bwrap`, a display, Chrome, Node 22 and the modules of
-this repository installed. The window of the desktop app opens while it runs;
+this repository installed. The generator stops when it runs on another Node
+major version, or when the `node` on `PATH`, which runs the hosts, has one. The window of the desktop app opens while it runs;
 Chrome runs without one. The release runs without a network and with an empty
 home folder, but it can reach the display and X authorization, the system
 folders and the graphics devices, and its browsers run without their own
