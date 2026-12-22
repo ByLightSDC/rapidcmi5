@@ -277,6 +277,31 @@ describe('opening', () => {
     expect(document.activeElement).toBe(button(/^Open(ing…| folder)$/));
   });
 
+  it('shows no credential from a picker, a row or a removal', async () => {
+    const detail = 'https://ann:hidden@git.example.com/a.git refused';
+    const failed = {
+      kind: 'failed',
+      error: { reason: 'other', detail },
+    } as const;
+    const { user } = await renderScreen({
+      ...two,
+      onOpen: { Networks: failed, 'pick-folder': failed },
+      onRemove: { Security: { reason: 'other', detail } },
+    });
+    const shown = () =>
+      screen.queryAllByText(/https:\/\/git\.example\.com\/a\.git refused/);
+    await user.click(button('Open Networks'));
+    await waitFor(() => expect(shown()).toHaveLength(1));
+    await user.click(button('Open folder'));
+    await waitFor(() => expect(shown()).toHaveLength(2));
+    await user.click(button('Project options for Security'));
+    await user.click(
+      screen.getByRole('menuitem', { name: 'Remove from list' }),
+    );
+    await waitFor(() => expect(shown()).toHaveLength(3));
+    expect(document.body.textContent).not.toContain('hidden');
+  });
+
   it('asks about a legacy Git folder and returns focus to the row', async () => {
     const { user, host, onOpened } = await renderScreen({
       ...two,

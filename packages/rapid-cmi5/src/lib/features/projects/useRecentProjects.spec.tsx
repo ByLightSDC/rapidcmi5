@@ -352,19 +352,28 @@ describe('opening', () => {
     expect(row('Networks').entry.access).toBe('not-found');
   });
 
-  it('shows a host that throws as a failure', async () => {
+  it.each([
+    [
+      'rejects',
+      () => Promise.reject(new Error('https://ann:hidden@git.example.com')),
+    ],
+    [
+      'throws',
+      () => {
+        throw new Error('https://ann:hidden@git.example.com');
+      },
+    ],
+  ])('keeps the words of a host that %s to itself', async (_how, open) => {
     const host = createFixtureHost({ recent: [folderEntry('Networks')] });
-    host.open = async () => {
-      throw new Error('The bridge is gone');
-    };
+    host.open = open;
     const { result, row } = await renderProjects(host);
     act(() => result.current.open(row('Networks')));
     await waitFor(() =>
       expect(result.current.errors[row('Networks').key]).toEqual({
         reason: 'other',
-        detail: 'The bridge is gone',
       }),
     );
+    expect(result.current.openingKey).toBeUndefined();
   });
 
   it('says nothing after a dismissed picker', async () => {
@@ -463,6 +472,18 @@ describe('removing', () => {
     expect(result.current.removeErrors[row('Damaged').key]?.detail).toBe(
       'the store is full',
     );
+  });
+
+  it('keeps the words of a removal that rejects to itself', async () => {
+    const host = createFixtureHost({ recent: [folderEntry('Networks')] });
+    host.forget = () => Promise.reject(new Error('ann:hidden@git.example.com'));
+    const { result, row } = await renderProjects(host);
+    const onEnd = jest.fn();
+    act(() => result.current.forget(row('Networks'), onEnd));
+    await waitFor(() => expect(onEnd).toHaveBeenCalledWith('failed'));
+    expect(result.current.removeErrors[row('Networks').key]).toEqual({
+      reason: 'other',
+    });
   });
 
   it('tells nobody about a removal that ends after unmount', async () => {

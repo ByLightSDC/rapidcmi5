@@ -179,6 +179,32 @@ describe('problems', () => {
     ).toBe("Couldn't open Networks: the disk is full");
   });
 
+  it.each([
+    [
+      'clone of https://ann:hidden@git.example.com/a.git?key=hidden failed',
+      'clone of https://git.example.com/a.git failed',
+    ],
+    [
+      'cannot reach "https://ann:hid@den@git.example.com/a".',
+      'cannot reach "https://git.example.com/a".',
+    ],
+    [
+      'https://ann:12/hidden@git.example.com/a refused',
+      'git.example.com/a refused',
+    ],
+    ['https://ann:hidden refused', 'an address refused'],
+    ['ann:hidden@git.example.com refused', 'git.example.com refused'],
+    ['RC5.yaml: line 4 is wrong', 'RC5.yaml: line 4 is wrong'],
+  ])('shows "%s" without what could sign in', (detail, shown) => {
+    expect(
+      actionErrorText("Couldn't open Networks", { reason: 'other', detail }),
+    ).toBe(`Couldn't open Networks: ${shown}`);
+    expect(text('unavailable', detail)).toBe(
+      `This folder is unavailable: ${shown}`,
+    );
+    expect(text('unreadable', detail)).toBe(`Can't open Networks: ${shown}`);
+  });
+
   it('names the program that holds a folder and what was left behind', () => {
     const lastSeen = ago(60_000);
     expect(holderText({ host: 'classroom-pc', lastSeen })).toBe(

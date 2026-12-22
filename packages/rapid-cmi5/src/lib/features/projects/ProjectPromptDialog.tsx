@@ -2,7 +2,7 @@ import { Box, Typography } from '@mui/material';
 import { ModalDialog } from '@rapid-cmi5/ui';
 import RepositoryCompatibilityDialog from '../../design-tools/rapidcmi5_mdx/ProjectSelection/Dialogs/RepositoryCompatibilityDialog';
 import type { Answer, Prompt } from './projectHost';
-import { holderText } from './projectLocation';
+import { holderText, safeText } from './projectLocation';
 
 type Question = Exclude<Prompt, { kind: 'compatibility' }>;
 
@@ -25,7 +25,7 @@ function questionText(prompt: Question) {
     case 'confirm-project':
       return {
         title: 'Is this the right project?',
-        message: `RapidCMI5 can't tell whether this folder is the project you are looking for. It holds ${prompt.found}.`,
+        message: `RapidCMI5 can't tell whether this folder is the project you are looking for. It holds ${safeText(prompt.found)}.`,
         confirm: 'Use this folder',
         choice: 'confirm',
       };

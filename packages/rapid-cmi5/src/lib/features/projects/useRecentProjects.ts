@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { errorMessage } from '../../services/git/gitErrors';
 import type {
   Answer,
   CreatedParts,
@@ -50,6 +49,12 @@ type Lists =
 interface Pending extends HostRequest {
   key: string;
 }
+
+/**
+ * A host reports what went wrong in its outcome. The words of an exception are
+ * not written for the author and may hold an address with a password.
+ */
+const unexpected: HostError = { reason: 'other' };
 
 let requestCount = 0;
 
@@ -330,8 +335,7 @@ export function useRecentProjects({
     (request: Pending, answer: Promise<Outcome<ProjectInfo>>) => {
       answer.then(
         (outcome) => settle(request, outcome),
-        (error: unknown) =>
-          fail(request, { reason: 'other', detail: errorMessage(error) }),
+        () => fail(request, unexpected),
       );
     },
     [fail, settle],
@@ -354,7 +358,11 @@ export function useRecentProjects({
       setErrors((all) => ({ ...all, [key]: undefined }));
       setRemoveErrors((all) => ({ ...all, [key]: undefined }));
       setWritten((all) => ({ ...all, [key]: undefined }));
-      follow(request, call({ requestId: request.requestId }));
+      follow(
+        request,
+        // A host that throws at once ends like one that rejects.
+        (async () => call({ requestId: request.requestId }))(),
+      );
     },
     [follow, host],
   );
@@ -411,14 +419,13 @@ export function useRecentProjects({
         if (kind === 'done') setRemoved((all) => new Set(all).add(key));
         onEnd(kind);
       };
-      call(nextRequest()).then(
+      (async () => call(nextRequest()))().then(
         (outcome) =>
           finish(
             outcome.kind,
             outcome.kind === 'failed' ? outcome.error : undefined,
           ),
-        (error: unknown) =>
-          finish('failed', { reason: 'other', detail: errorMessage(error) }),
+        () => finish('failed', unexpected),
       );
     },
     [],

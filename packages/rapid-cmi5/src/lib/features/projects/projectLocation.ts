@@ -102,11 +102,27 @@ export function remoteText(remoteUrl: string | undefined): string | undefined {
   if (!remoteUrl) return undefined;
   try {
     const url = new URL(remoteUrl);
-    if (url.host) return `${url.protocol}//${url.host}${url.pathname}`;
+    // A slash in a password that was not encoded makes the user look like the host.
+    const hidesUser = url.port !== '' && url.pathname.includes('@');
+    if (url.host && !hidesUser) {
+      return `${url.protocol}//${url.host}${url.pathname}`;
+    }
   } catch {
-    // An address such as git@host:path is no URL and is handled below.
+    // An address such as git@host:path is no URL and is handled below. A broken
+    // URL without a host after its user is not shown at all.
+    if (remoteUrl.includes('://') && !remoteUrl.includes('@')) return undefined;
   }
   return remoteUrl.replace(/^.*@/, '').replace(/[?#].*$/, '');
+}
+
+/** Takes what could sign in to a remote out of the words of a host. */
+export function safeText(text: string): string {
+  return text
+    .replace(
+      /[a-z][a-z\d+.-]*:\/\/\S*[^\s"'),.;:]/gi,
+      (url) => remoteText(url) ?? 'an address',
+    )
+    .replace(/[^\s/@]+:[^\s@]+@/g, '');
 }
 
 export function folderOf(destination: Destination): string | undefined {
@@ -138,7 +154,7 @@ export function holderText({
 }
 
 function withDetail(text: string, detail: string | undefined): string {
-  return detail ? `${text}: ${detail}` : `${text}.`;
+  return detail ? `${text}: ${safeText(detail)}` : `${text}.`;
 }
 
 /** Says why a project cannot be opened now. A project that can be opened gives nothing. */
@@ -186,7 +202,7 @@ export function actionErrorText(action: string, error: HostError): string {
     'open-elsewhere': 'it is open in another RapidCMI5',
     other: 'something went wrong',
   };
-  return `${action}: ${error.detail ?? reasons[error.reason]}`;
+  return `${action}: ${error.detail ? safeText(error.detail) : reasons[error.reason]}`;
 }
 
 /** Says what an unfinished project or a stopped request had already written. */
@@ -195,7 +211,7 @@ export function createdText({ name, destination, parts }: CreatedParts) {
     destination.kind === 'browser'
       ? 'in this browser'
       : `in the folder ${destination.folderName}`;
-  return `${name} ${place} holds ${parts.join(', ')}.`;
+  return `${name} ${place} holds ${safeText(parts.join(', '))}.`;
 }
 
 export function hostNote(environment: 'browser' | 'desktop'): string {
