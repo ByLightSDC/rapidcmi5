@@ -1,15 +1,15 @@
 // hooks/useGitOperations.ts
 import { useCallback, useState } from 'react';
 import { gitErrorMessage } from '../../services/git/gitErrors';
-import { ModifiedFile } from '../../design-tools/course-builder/GitViewer/Components/GitActions/GitFileStatus';
+import type { ModifiedFile } from '../../services/git/types';
 import {
   CreateCloneType,
   CreateCommitType,
-  GitConfigType,
   ImportRepoZipType,
   PullType,
   PushType,
 } from '../dialogs/CourseBuilderApiTypes';
+import type { GitConfigType } from '../../services/git/types';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   addRepo,
@@ -29,8 +29,8 @@ import {
   cloneFailMessage,
   importFailMessage,
   pullFailMessage,
-  repoNameInUseMessage,
 } from './constants';
+import { repoNameInUseMessage } from '../../services/course/messages';
 import {
   handleRepoDeletion,
   setRepoViewScrollTop,

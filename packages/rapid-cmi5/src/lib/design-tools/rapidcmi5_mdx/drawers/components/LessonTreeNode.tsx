@@ -1,5 +1,3 @@
-import { INode } from 'react-accessible-treeview/dist/TreeView/types';
-
 /* MUI */
 import {
   Box,
@@ -32,7 +30,7 @@ import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
 import React, { useRef } from 'react';
 import { ButtonOptions, RowAction } from '@rapid-cmi5/ui';
 import { ITreeViewOnNodeSelectProps } from 'react-accessible-treeview';
-import { LessonTreeNodeType } from './LessonTree';
+import { ILessonNode, LessonTreeNodeType } from '../../../../state/course/lessonNode';
 
 interface NodeProps {
   isOpen: boolean;
@@ -47,15 +45,6 @@ interface NodeProps {
     whichAction: number,
   ) => void;
   moveNode: (dragIndex: ILessonNode, hoverIndex: ILessonNode) => void;
-}
-
-export interface ILessonNode extends INode {
-  type?: LessonTreeNodeType;
-  block?: number;
-  name: string;
-  lesson?: number;
-  slide?: number;
-  hasActivity?: boolean;
 }
 
 export interface ILessonNodeSelectProps extends ITreeViewOnNodeSelectProps {

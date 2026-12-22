@@ -12,18 +12,15 @@ import {
   isGitMetadataPath,
 } from './gitMetadata';
 import { withTimeout } from '../storage/withTimeout';
-import { ModifiedFile } from '../../design-tools/course-builder/GitViewer/Components/GitActions/GitFileStatus';
+import type { ModifiedFile } from './types';
 import * as git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
-import { GitConfigType } from '../../state/dialogs/CourseBuilderApiTypes';
+import type { GitConfigType } from './types';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import path, { join } from 'path-browserify';
-import { fsType, RepoAccessObject } from '../../state/store/repoManagerReducer';
+import { fsType, RepoAccessObject } from '../storage/repository';
 import { slugifyPath } from '../course/useCourseOperationsUtils';
-import {
-  repoNameInUseMessage,
-  sandBoxName,
-} from '../../state/session/constants';
+import { repoNameInUseMessage, sandBoxName } from '../course/messages';
 
 const AuthenticationErrorMessage =
   'The credentials provided are invalid; authentication has failed.';
