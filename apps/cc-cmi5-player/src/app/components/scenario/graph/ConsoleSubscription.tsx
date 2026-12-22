@@ -3,13 +3,13 @@
 import { useContext, useEffect } from 'react';
 import { gql } from 'graphql-request';
 
-import { DeployedRangeConsole } from '@rangeos-nx/frontend/clients/devops-api';
+import { DeployedRangeConsole } from '@rapid-cmi5/range-api-client';
 import { ScenarioUpdatesContext } from '../ScenarioUpdatesContext';
 import {
   graphqlConsoleFields,
   Topic,
   useSubscription,
-} from '@rangeos-nx/frontend/clients/hooks';
+} from '@rapid-cmi5/range-data-access';
 
 /**
  * Queries graph for vm updates

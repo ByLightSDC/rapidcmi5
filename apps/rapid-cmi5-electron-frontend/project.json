@@ -35,12 +35,6 @@
       "configurations": {
         "production": {
           "baseHref": "./",
-          "fileReplacements": [
-            {
-              "replace": "apps/rapid-cmi5-electron-frontend/src/environments/environment.ts",
-              "with": "apps/rapid-cmi5-electron-frontend/src/environments/environment.prod.ts"
-            }
-          ],
           "optimization": true,
           "outputHashing": "all",
           "sourceMap": false,
@@ -57,12 +51,6 @@
         },
         "windows": {
           "baseHref": "./",
-          "fileReplacements": [
-            {
-              "replace": "apps/rapid-cmi5-electron-frontend/src/environments/environment.ts",
-              "with": "apps/rapid-cmi5-electron-frontend/src/environments/environment.prod.ts"
-            }
-          ],
           "optimization": true,
           "outputHashing": "all",
           "sourceMap": false,

@@ -132,23 +132,6 @@ export function highlightAnimatedElement(nodeKey: string | null): void {
 }
 
 /**
- * Mark element as currently playing animation
- */
-export function markAnimationPlaying(
-  nodeKey: string,
-  isPlaying: boolean,
-): void {
-  const element = findElementByDirectiveId(nodeKey);
-  if (element) {
-    if (isPlaying) {
-      element.setAttribute('data-animation-playing', 'true');
-    } else {
-      element.removeAttribute('data-animation-playing');
-    }
-  }
-}
-
-/**
  * Find element by anim directive id (V2 stable identifier)
  */
 function findElementByDirectiveId(directiveId: string): HTMLElement | null {

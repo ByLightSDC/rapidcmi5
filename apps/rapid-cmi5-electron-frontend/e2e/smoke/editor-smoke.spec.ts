@@ -269,22 +269,21 @@ test('a crash of the slide editor does not empty the slide', async ({
   await expect(dialog).toBeHidden();
 });
 
-// The steps before the last assertion are the same as in the test above, which
-// must pass, so only the final check is expected to fail here.
-test('saving right after an edit leaves nothing unsaved', async ({ page }) => {
-  test.fail(
-    true,
-    "A slide edit saved within about one second of the last keystroke leaves Save Files enabled, because the save does not cancel the editor's pending change timer.",
-  );
-
-  // The editor marks an edit as unsaved one second after the last change. The
-  // page clock is paused before the edit, a minute ahead so that it is never
-  // in the past, and advanced by hand, so the save always lands inside that
-  // second however slow the machine is.
+/**
+ * Reloads with a clock that only moves by hand. The editor marks an edit as
+ * unsaved one second after the last change, so every step that follows an edit
+ * lands inside that second however slow the machine is. The clock starts a
+ * minute ahead, so that it is never in the past.
+ */
+async function reloadWithPausedClock(page: Page) {
   await page.clock.install();
   await page.reload();
   await launchSandbox(page);
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
+}
+
+test('saving right after an edit leaves nothing unsaved', async ({ page }) => {
+  await reloadWithPausedClock(page);
   await page.getByRole('button', { name: 'Add Slide', exact: true }).click();
   await replaceSlideMarkdown(page, `# Smoke slide\n\n${marker}\n`);
 
@@ -299,4 +298,159 @@ test('saving right after an edit leaves nothing unsaved', async ({ page }) => {
 
   await page.clock.runFor(1_500);
   await expect(saveButton(page)).toBeDisabled();
+});
+
+test('changing the course right after an edit asks to save it', async ({
+  page,
+}) => {
+  await createCourse(page);
+  await reloadWithPausedClock(page);
+  await expect(courseDirectory(page)).toHaveValue('sandbox');
+  await replaceSlideMarkdown(page, `# Smoke slide\n\n${marker}\n`);
+  // Nothing else has marked the course, so only the edit can ask for the save.
+  await expect(saveButton(page)).toBeDisabled();
+
+  await courseDirectory(page).click();
+  await page.getByRole('option', { name: courseDir, exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(
+    dialog.getByRole('heading', { name: 'Save Changes First?' }),
+  ).toBeVisible();
+});
+
+test('launching the player saves the slide first and stops on invalid YAML', async ({
+  page,
+}) => {
+  const launch = page.getByRole('button', {
+    name: 'Launch CMI5 Player',
+    exact: true,
+  });
+  const dialog = page.getByRole('dialog');
+  await replaceSlideMarkdown(page, `${marker}\n`);
+  await launch.click();
+  await expect(
+    dialog.getByRole('heading', { name: 'Save Changes First?' }),
+  ).toBeVisible();
+  await dialog.getByRole('checkbox').uncheck();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  // The test stops here, because the next step needs a running player.
+  await expect(
+    dialog.getByRole('heading', { name: 'Test In Player' }),
+  ).toBeVisible();
+
+  await page.reload();
+  await launchSandbox(page);
+  await expect(slideEditor(page)).toContainText(marker);
+
+  await page
+    .getByRole('button', { name: 'Edit Markdown', exact: true })
+    .click();
+  const source = page.locator('.cm-content').first();
+  await source.fill('---\ntitle: one: two\n---\n\nUnsaved text');
+  await launch.click();
+  await expect(dialog).toContainText('Invalid YAML Frontmatter');
+  await expect(dialog).not.toContainText('Test In Player');
+  await expect(source).toContainText('Unsaved text');
+});
+
+test('text typed in a deleted slide does not reach the next slide', async ({
+  page,
+}) => {
+  await createCourse(page);
+  await replaceSlideMarkdown(page, `${marker}\n`);
+  await page.getByRole('button', { name: 'Add Slide', exact: true }).click();
+  await replaceSlideMarkdown(page, `${marker}\n`);
+  await saveWithoutCommit(page, /slide-2\.md, Operation: Add/);
+
+  // Both slides have the same text and the next one takes the same place, so
+  // only the typed text tells them apart.
+  await slideItem(page, 'Slide 1').click();
+  await expect(page.getByText('1 / 2')).toBeVisible();
+  await slideEditor(page).click();
+  await page.keyboard.type('Deleted text');
+  await expect(slideEditor(page)).toContainText('Deleted text');
+  await page.getByRole('button', { name: 'Delete Slide', exact: true }).click();
+  await expect(page.getByText('1 / 1')).toBeVisible();
+
+  // The known defect shows from here on. The marker sits after the setup so
+  // that a failure in the setup still fails the run.
+  test.fail(
+    true,
+    'Text typed in the open slide stays in the editor after that slide is deleted when the next slide has the same place and stored text, and saving writes it into that slide.',
+  );
+  await expect(slideEditor(page)).toHaveText(marker);
+
+  // The dialog still has the commit turned off from the save above.
+  await saveButton(page).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await launchSandbox(page);
+  await courseDirectory(page).click();
+  await page.getByRole('option', { name: courseDir, exact: true }).click();
+  await expect(courseDirectory(page)).toHaveValue(courseDir);
+  await expect(slideEditor(page)).toHaveText(marker);
+});
+
+/** Deletes a slide through its menu in the lesson tree. */
+async function deleteFromTree(page: Page, name: string) {
+  await slideItem(page, name).getByRole('button').last().click();
+  await page
+    .getByRole('menu')
+    .getByRole('button', { name: 'Delete Slide', exact: true })
+    .click();
+}
+
+test('deleting the open slide keeps Undo and the view as they were', async ({
+  page,
+}) => {
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  for (const text of ['Second slide', 'Third slide', 'Fourth slide']) {
+    await page.getByRole('button', { name: 'Add Slide', exact: true }).click();
+    await replaceSlideMarkdown(page, `${text}\n`);
+  }
+  await saveWithoutCommit(page, /slide-4\.md, Operation: Add/);
+  await page.reload();
+  await launchSandbox(page);
+  await slideItem(page, 'Slide 4').click();
+  await expect(page.getByText('4 / 4')).toBeVisible();
+
+  await test.step('Undo offers only the edits of the next slide', async () => {
+    await page
+      .getByRole('button', { name: 'Delete Slide', exact: true })
+      .click();
+    await expect(page.getByText('3 / 3')).toBeVisible();
+    await expect(slideEditor(page)).toHaveText('Third slide');
+    await expect(undo).toBeDisabled();
+    await slideEditor(page).click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.insertText(' edited');
+    await expect(slideEditor(page)).toHaveText('Third slide edited');
+    await undo.click();
+    await expect(slideEditor(page)).toHaveText('Third slide');
+    await expect(undo).toBeDisabled();
+  });
+
+  await test.step('the source stays open', async () => {
+    await page
+      .getByRole('button', { name: 'Edit Markdown', exact: true })
+      .click();
+    await page
+      .getByRole('button', { name: 'Delete Slide', exact: true })
+      .click();
+    await expect(page.getByText('2 / 2')).toBeVisible();
+    await expect(page.locator('.cm-content').first()).toHaveText(
+      'Second slide',
+    );
+  });
+
+  await test.step('the preview stays open', async () => {
+    const preview = page.getByRole('button', { name: 'Preview', exact: true });
+    await preview.click();
+    await expect(preview).toBeDisabled();
+    await deleteFromTree(page, 'Slide 2');
+    await expect(page.getByText('1 / 1')).toBeVisible();
+    await expect(preview).toBeDisabled();
+  });
 });

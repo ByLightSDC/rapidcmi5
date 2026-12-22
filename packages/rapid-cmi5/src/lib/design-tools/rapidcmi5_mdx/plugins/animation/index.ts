@@ -12,13 +12,11 @@ export {
   animationDrawerOpen$,
   selectedElement$,
   playbackState$,
-  prefersReducedMotion$,
   addAnimation$,
   updateAnimation$,
   deleteAnimation$,
   reorderAnimations$,
   setAnimations$,
-  playAnimation$,
   moveAnimationUp$,
   moveAnimationDown$,
   toggleAnimationDrawer$,
@@ -44,15 +42,9 @@ export {
   clearAnimationIndicators,
   highlightAnimatedElement,
 } from './utils/updateAnimationIndicators';
-export {
-  generateStableId,
-  findNodeKeyByStableId,
-  resolveAnimations,
-} from './utils/stableIdentifiers';
+export { resolveAnimations } from './utils/stableIdentifiers';
 export {
   findDirectiveNodeKeyById,
   resolveDirectiveAnimations,
-  getAllDirectiveIds,
-  isDirectiveIdInUse,
 } from './utils/directiveResolver';
 export { areAnimationsEqual } from './utils/animationComparison';

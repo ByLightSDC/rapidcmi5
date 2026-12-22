@@ -7,15 +7,25 @@ import { workspaceRoot } from '@nx/devkit';
 const port = 4310;
 const baseURL = process.env.BASE_URL || `http://localhost:${port}`;
 
+// CI sets SMOKE_SUITE to run known-bug specs in their own job, and leaving
+// it unset runs everything.
+const suite = process.env.SMOKE_SUITE;
+if (suite !== undefined && suite !== 'editor' && suite !== 'bugs') {
+  throw new Error('SMOKE_SUITE must be unset, "editor" or "bugs".');
+}
+
+const bugSpecs = '**/bug-*.spec.ts';
+const output = suite === 'bugs' ? 'known-bugs' : 'smoke';
+const outputRoot = `../../dist/.playwright/${output}`;
+
 export default defineConfig({
   testDir: './e2e/smoke',
-  outputDir: '../../dist/.playwright/smoke/results',
+  testIgnore: suite === 'editor' ? bugSpecs : undefined,
+  testMatch: suite === 'bugs' ? bugSpecs : undefined,
+  outputDir: `${outputRoot}/results`,
   reporter: [
     ['list'],
-    [
-      'html',
-      { outputFolder: '../../dist/.playwright/smoke/report', open: 'never' },
-    ],
+    ['html', { outputFolder: `${outputRoot}/report`, open: 'never' }],
   ],
   timeout: 120_000,
   expect: { timeout: 15_000 },

@@ -11,7 +11,7 @@ import {
   rangeDataSel,
   scenarioAccessIssueSel,
 } from '../../redux/auReducer';
-import { useGetRangeResourceConsolesGraph } from '@rangeos-nx/frontend/clients/hooks';
+import { useGetRangeResourceConsolesGraph } from '@rapid-cmi5/range-data-access';
 import { config, debugLog, LoadingUi, useQueryDetails } from '@rapid-cmi5/ui';
 import ScenarioAccessAlert from './ScenarioAccessAlert';
 import ConsolePopup from './console/ConsolePopup';

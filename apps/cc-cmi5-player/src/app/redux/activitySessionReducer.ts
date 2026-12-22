@@ -83,7 +83,6 @@ export const {
   setQuizAnswers,
   setQuizCurrentQuestion,
   setAllAutoGraderUUIDs,
-  addAutoGraderUUID,
 } = activitySessionSlice.actions;
 
 export default activitySessionSlice.reducer;

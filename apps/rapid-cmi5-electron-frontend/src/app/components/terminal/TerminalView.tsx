@@ -50,15 +50,6 @@ export type SessionStatus = 'starting' | 'running' | 'exited' | 'error';
 
 export const PANEL_TRANSITION_MS = 240;
 
-export function readStoredNumber(key: string, fallback: number): number {
-  try {
-    const v = Number(localStorage.getItem(key));
-    return Number.isFinite(v) && v > 0 ? v : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
 export function readStoredBool(key: string, fallback: boolean): boolean {
   try {
     const v = localStorage.getItem(key);

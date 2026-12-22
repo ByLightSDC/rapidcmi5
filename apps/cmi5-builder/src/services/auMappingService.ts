@@ -12,7 +12,7 @@ import {
   DevopsApiClient,
   Cmi5AUMapping,
   Cmi5AuMappingUpdate,
-} from '@rangeos-nx/frontend/clients/devops-api';
+} from '@rapid-cmi5/range-api-client';
 
 import path from 'path';
 

@@ -3,7 +3,6 @@ import { debugLog } from '../../utility/logger';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const attributeListRegEx = /(?:{):(.+)}/g;
-const debugMe = true;
 
 export const imagePlugin = () => {
   function transformer(tree: any) {

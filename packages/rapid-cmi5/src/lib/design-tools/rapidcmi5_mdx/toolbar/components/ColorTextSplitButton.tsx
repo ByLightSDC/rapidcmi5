@@ -18,15 +18,6 @@ import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 
 const DEFAULT_COLOR = '#FFFFFF';
 export const textColorLast$ = Cell<string>(DEFAULT_COLOR);
-export const buttonWithTooltipStyle = {
-  width: '10px',
-  minWidth: 0,
-  padding: 0,
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  lineHeight: 1,
-};
 
 /**
  * Displays two buttons:

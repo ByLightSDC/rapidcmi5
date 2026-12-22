@@ -231,8 +231,6 @@ export const {
   setAuJson,
   setCourseData,
   setAuProgress,
-  setAuViewedSlides,
-  setAuInitStatment,
   setClassId,
   setIsConfigInitialized,
   setIsDisplayInitialized,
@@ -248,9 +246,7 @@ export const {
   setStudentId,
   setOrgTheme,
   // CourseAUProgress actions
-  initializeCourseAUProgress,
   setCourseAUProgress,
-  updateActivityStatus,
 } = auSlice.actions;
 
 // The function below is called a selector and allows us to select a value from
@@ -258,11 +254,7 @@ export const {
 // in the slice file. For example: `useSelector((state: RootState) => state.counter.value)`
 export const classIdSel = (state: RootState) => state.au.classId;
 export const studentIdSel = (state: RootState) => state.au.studentId;
-export const auPathSel = (state: RootState) => state.au.auPath;
-export const auProgressSel = (state: RootState) => state.au.auProgress;
 export const auViewedSlidesSel = (state: RootState) => state.au.auViewedSlides;
-export const auInitStatementSel = (state: RootState) =>
-  state.au.auInitStatement;
 export const auJsonSel = (state: RootState) => state.au.auJson;
 export const courseDataSel = (state: RootState) => state.au.courseData;
 export const auSessionInitializedSel = (state: RootState) =>

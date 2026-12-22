@@ -1,7 +1,6 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import storage from 'redux-persist/lib/storage';
 import { resetPersistance } from '@rapid-cmi5/ui';
-import { RootState } from './store';
 
 type tGlobalState = {
   lastAuthenticationSeconds: number;
@@ -26,14 +25,5 @@ export const globalSlice = createSlice({
     },
   },
 });
-
-// export actions to dispatch from components
-export const { setlastAuthenticationSeconds } = globalSlice.actions;
-
-// The function below is called a selector and allows us to select a value from
-// the state. Selectors can also be defined inline where they're used instead of
-// in the slice file. For example: `useSelector((state: RootState) => state.counter.value)`
-export const lastAuthenticationSeconds = (state: RootState) =>
-  state.global.lastAuthenticationSeconds;
 
 export default globalSlice.reducer;

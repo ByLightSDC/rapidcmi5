@@ -1,0 +1,31 @@
+{
+  "aus": [
+    {
+      "id": "https://example.com/courses/odd-text/f4c78e2a-87de-4ddd-9611-8e9dfbb855bd/odd_text/odd_text",
+      "competencies": {
+        "teaches": [],
+        "assesses": []
+      },
+      "details": {
+        "duration": 1,
+        "path": "modules/scenarios/init",
+        "type": "lab",
+        "version": "1.0.0"
+      }
+    }
+  ],
+  "competencies": {
+    "teaches": [],
+    "assesses": []
+  },
+  "details": {
+    "banner": "./assets/ccoe/slide_title_blk.png",
+    "code": "course-init",
+    "description": "Invented course odd-text.",
+    "logo": "./assets/ccoe/ccoe.png",
+    "providerId": "https://rapidcmi5.com",
+    "title": "odd-text",
+    "version": "1.0.0"
+  },
+  "id": "https://example.com/courses/odd-text/f4c78e2a-87de-4ddd-9611-8e9dfbb855bd"
+}

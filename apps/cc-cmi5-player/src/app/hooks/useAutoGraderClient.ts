@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ClientOptions } from 'graphql-ws';
-import { useGraphQLClient } from '@rangeos-nx/frontend/clients/hooks';
+import { useGraphQLClient } from '@rapid-cmi5/range-data-access';
 
 const RETRY_DELAY_MS = 20_000;
 

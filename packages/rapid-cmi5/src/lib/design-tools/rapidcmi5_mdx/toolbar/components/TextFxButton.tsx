@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   activeEditor$,
-  Cell,
   DirectiveNode,
   exportVisitors$,
   jsxComponentDescriptors$,
@@ -38,7 +37,6 @@ import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import { useSelector } from 'react-redux';
 import {
   FxDirectiveAttributes,
-  DEFAULT_SHAPE,
   selFxNode$,
   showTextFx$,
   refreshDelay,
@@ -58,8 +56,6 @@ const DEFAULT_MARKDOWN_OPTIONS: ToMarkdownOptions = {
   listItemIndent: 'one',
   strong: '*',
 };
-
-export const shapeStyleLast$ = Cell<FxDirectiveAttributes>(DEFAULT_SHAPE);
 
 /**
  * Pops open Text Fx options for wrapping content with Rough Notation special fx

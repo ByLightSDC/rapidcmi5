@@ -1,6 +1,7 @@
 // Type checking is off because the palette keys here do not match the theme types that the apps declare.
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 //@ts-nocheck
+import type { ThemeOptions } from '@mui/material';
 import { createTheme } from '@mui/material/styles';
 
 export const primaryDateStyleDark = 'MM/dd/yyyy';
@@ -18,7 +19,8 @@ const colorPop = true;
 const mainColor = '#6F96FF'; //icons, button fills
 const hoverMainColor = '#8cadfa'; //button hover
 
-export const darkTheme = createTheme({
+// The raw options stay separate so that the shared product theme can merge its token values into them.
+export const darkThemeOptions: ThemeOptions = {
   palette: {
     error: {
       main: '#fc5451', // textfield error and helper text
@@ -424,4 +426,6 @@ export const darkTheme = createTheme({
       },
     },
   },
-});
+};
+
+export const darkTheme = createTheme(darkThemeOptions);

@@ -1,0 +1,444 @@
+import { useContext, useState } from 'react';
+import { Provider } from 'react-redux';
+import { ThemeProvider } from '@mui/material';
+import { configureStore } from '@reduxjs/toolkit';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { commonAppReducer, lightTheme } from '@rapid-cmi5/ui';
+import { createFsFromVolume, Volume } from 'memfs';
+
+import courseBuilder, {
+  changeViewMode,
+  updateDirtyDisplay,
+} from '../redux/courseBuilderReducer';
+import repoManager, {
+  fsType,
+  selectCourse,
+  setCurrentRepo,
+} from '../redux/repoManagerReducer';
+import { ViewModeEnum } from '../design-tools/course-builder/CourseBuilderTypes';
+import {
+  GitContext,
+  GitContextProvider,
+} from '../design-tools/course-builder/GitViewer/session/GitContext';
+import { createNewFsInstance } from '../design-tools/course-builder/GitViewer/utils/gitFsInstance';
+import { GitOperations } from '../design-tools/course-builder/GitViewer/utils/gitOperations';
+import { createNewCourseInFs } from '../design-tools/course-builder/GitViewer/utils/useCourseOperationsUtils';
+import { SaveCourseForm } from '../design-tools/course-builder/modals/courses/SaveCourseForm';
+import {
+  RC5Context,
+  RC5ContextProvider,
+} from '../design-tools/rapidcmi5_mdx/contexts/RC5Context';
+import { useCourseData } from '../design-tools/rapidcmi5_mdx/data-hooks/useCourseData';
+import { saveCourseFileModalId } from '../design-tools/rapidcmi5_mdx/modals/constants';
+
+const repo = { repoName: 'training', fileSystemType: fsType.inBrowser };
+const root = '/inBrowser/training/';
+const slide = (course: string) => root + course + '/intro/slide-1.md';
+const draft = 'The new introduction';
+
+const createStore = () =>
+  configureStore({
+    reducer: { commonApp: commonAppReducer, courseBuilder, repoManager },
+    middleware: (getDefault) => getDefault({ serializableCheck: false }),
+  });
+
+let store: ReturnType<typeof createStore>;
+let disk: ReturnType<typeof createFsFromVolume>;
+let git: React.ContextType<typeof GitContext>;
+let lessons: React.ContextType<typeof RC5Context>;
+
+function Editor() {
+  // Discard gets the name of the open course from the lesson cache.
+  useCourseData();
+  git = useContext(GitContext);
+  lessons = useContext(RC5Context);
+  return null;
+}
+
+const editor = () => store.getState().courseBuilder;
+const text = () => editor().courseData.blocks[0]?.aus[0]?.slides[0]?.content;
+const saved = (course: string) => disk.readFileSync(slide(course), 'utf8');
+const save = async () => {
+  await act(async () => {
+    await git.syncCurrentCourseWithGit(editor().courseData);
+  });
+};
+
+function edit() {
+  act(() => {
+    expect(lessons.saveMarkdownToCurrentSlide(draft)).toBe(true);
+    store.dispatch(updateDirtyDisplay({ reason: 'edit' }));
+  });
+  expect(text()).toBe(draft);
+  expect(editor().dirtyDisplay).toBeGreaterThan(0);
+}
+
+beforeEach(async () => {
+  disk = createFsFromVolume(new Volume());
+  const fsInstance = createNewFsInstance(false);
+  fsInstance.fs = disk;
+  await new GitOperations(fsInstance).initGitRepo(repo);
+  for (const name of ['alpha', 'beta', 'gamma']) {
+    await createNewCourseInFs({
+      r: repo,
+      fsInstance,
+      courseTitle: name,
+      coursePath: name,
+      courseAu: 'intro',
+      courseDescription: name,
+      courseId: name,
+      baseSlideContent: 'Welcome to ' + name,
+    });
+  }
+  store = createStore();
+  store.dispatch(changeViewMode(ViewModeEnum.Designer));
+  store.dispatch(setCurrentRepo(repo.repoName));
+  store.dispatch(selectCourse({ basePath: 'alpha', courseData: null }));
+});
+
+afterEach(() => {
+  cleanup();
+  jest.restoreAllMocks();
+});
+
+function mount(form?: JSX.Element) {
+  render(
+    <Provider store={store}>
+      <GitContextProvider>
+        <RC5ContextProvider>
+          <>
+            <Editor />
+            {form}
+          </>
+        </RC5ContextProvider>
+      </GitContextProvider>
+    </Provider>,
+  );
+}
+
+async function waitForTree(course: string) {
+  await waitFor(() =>
+    expect(git.directoryTree.map((node) => node.id)).toContain(course),
+  );
+}
+
+async function ready(course: string) {
+  await waitForTree(course);
+  expect(git.currentCourse?.basePath).toBe(course);
+  expect(editor().courseData.courseTitle).toBe(course);
+  expect(text()).toBe('Welcome to ' + course);
+}
+
+// Hold the bytes already read so a later change on disk cannot change this answer.
+function pauseSlide(course: string, occurrence: number) {
+  let release: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const { promises } = disk;
+  const read = promises.readFile.bind(promises);
+  let held = false;
+  let notify: () => void;
+  const paused = new Promise<void>((resolve) => {
+    notify = resolve;
+  });
+  jest.spyOn(promises, 'readFile').mockImplementation(async (...args) => {
+    const bytes = await read(...args);
+    if (String(args[0]) === slide(course) && --occurrence === 0) {
+      held = true;
+      notify();
+      await gate;
+    }
+    return bytes;
+  });
+  return {
+    paused,
+    isHeld: () => held,
+    resume: async (loading?: Promise<void>) => {
+      await act(async () => {
+        release();
+        await loading;
+      });
+    },
+  };
+}
+
+describe('opening two courses', () => {
+  async function choose(order: 'in order' | 'reversed') {
+    mount();
+    await ready('alpha');
+    const first = pauseSlide('beta', 1);
+    const loading = git.handleLoadCourse('beta');
+    await act(async () => {
+      const held = await Promise.race([
+        first.paused.then(() => true),
+        loading.then(() => false),
+      ]);
+      expect(held).toBe(true);
+    });
+    if (order === 'in order') {
+      await first.resume(loading);
+      await ready('beta');
+    }
+    try {
+      await act(() => git.handleLoadCourse('gamma'));
+      await ready('gamma');
+      edit();
+    } finally {
+      if (order === 'reversed') await first.resume(loading);
+    }
+  }
+
+  it('keeps the latest edit when the reads finish in order', async () => {
+    await choose('in order');
+    expect(git.currentCourse?.basePath).toBe('gamma');
+    expect(text()).toBe(draft);
+  });
+
+  describe('when the first selection finishes last', () => {
+    let selected: string | undefined;
+    let content: ReturnType<typeof text>;
+    beforeEach(async () => {
+      await choose('reversed');
+      selected = git.currentCourse?.basePath;
+      content = text();
+    });
+
+    // A slower response takes the author back to an earlier selection.
+    it.failing('keeps the last course selected', () => {
+      expect(selected).toBe('gamma');
+    });
+
+    // The earlier course replaces the text just typed in the new one.
+    it.failing('keeps the latest slide text', () => {
+      expect(content).toBe(draft);
+    });
+  });
+});
+
+async function duringStartup(work?: () => Promise<void>) {
+  const startup = pauseSlide('alpha', 2);
+  mount();
+  try {
+    // These cases need a second read before startup finishes building the tree.
+    await waitFor(() => {
+      const treeReady = git.directoryTree.some((node) => node.id === 'alpha');
+      expect(startup.isHeld() || treeReady).toBe(true);
+    });
+    if (!startup.isHeld()) {
+      throw new Error('Setup requires a second startup read of alpha.');
+    }
+    expect(git.currentCourse?.basePath).toBe('alpha');
+    expect(text()).toBe('Welcome to alpha');
+    await work?.();
+  } finally {
+    await startup.resume();
+  }
+}
+
+it('can save the surviving course after deleting the opening course', async () => {
+  await duringStartup(async () => {
+    await act(() => git.handleDeleteCourse('alpha'));
+    await ready('beta');
+    expect(disk.existsSync(root + 'alpha')).toBe(false);
+  });
+  await ready('beta');
+  edit();
+  await save();
+  expect(saved('beta')).toBe(draft);
+  expect(disk.existsSync(root + 'alpha')).toBe(false);
+});
+
+async function failSave() {
+  edit();
+  const { promises } = disk;
+  const write = promises.writeFile.bind(promises);
+  const refusal = jest
+    .spyOn(promises, 'writeFile')
+    .mockImplementation(async (...args) => {
+      if (String(args[0]) === slide('alpha')) throw Error('Slide write denied');
+      return write(...args);
+    });
+  await expect(save()).rejects.toThrow('Slide write denied');
+  refusal.mockRestore();
+  expect(saved('alpha')).toBe('Welcome to alpha');
+  expect(text()).toBe(draft);
+  expect(editor().dirtyDisplay).toBeGreaterThan(0);
+}
+
+it('can retry a failed save after startup has finished', async () => {
+  await duringStartup();
+  await ready('alpha');
+  await failSave();
+  await save();
+  expect(saved('alpha')).toBe(draft);
+});
+
+describe('a save fails during startup', () => {
+  let content: ReturnType<typeof text>;
+  beforeEach(async () => {
+    await duringStartup(failSave);
+    await waitForTree('alpha');
+    content = text();
+  });
+
+  it('still shows unsaved work', () => {
+    expect(editor().dirtyDisplay).toBeGreaterThan(0);
+  });
+
+  // Finishing startup replaces the unsaved slide with its last saved version.
+  it.failing('keeps the draft in the editor', () => {
+    expect(content).toBe(draft);
+  });
+
+  describe('retrying the save', () => {
+    let written: ReturnType<typeof saved>;
+    beforeEach(async () => {
+      await save();
+      written = saved('alpha');
+    });
+
+    // Retrying the failed save leaves the old text on disk.
+    it.failing('writes the draft to disk', () => {
+      expect(written).toBe(draft);
+    });
+  });
+});
+
+describe('discarding a draft', () => {
+  async function discard(denied?: string) {
+    function Dialog() {
+      const [open, setOpen] = useState(true);
+      const close = () => setOpen(false);
+      return open ? (
+        <ThemeProvider theme={lightTheme}>
+          <SaveCourseForm
+            defaultData={{
+              commit: {
+                authorName: '',
+                authorEmail: '',
+                commitMessage: 'Save',
+              },
+              push: { repoUsername: '', repoPassword: '', force: false },
+              shouldAutoCommit: false,
+              shouldAutoPush: false,
+            }}
+            modalObj={{ type: saveCourseFileModalId, id: null, name: null }}
+            handleCloseModal={close}
+            handleModalAction={close}
+          />
+        </ThemeProvider>
+      ) : null;
+    }
+    mount(<Dialog />);
+    await ready('alpha');
+    edit();
+    const { promises } = disk;
+    const read = promises.readFile.bind(promises);
+    let refused = false;
+    jest.spyOn(promises, 'readFile').mockImplementation(async (...args) => {
+      if (String(args[0]) === denied) {
+        refused = true;
+        throw Error('Read denied');
+      }
+      return read(...args);
+    });
+    const button = screen.getByRole('button', { name: 'Discard' });
+    expect(button).toHaveProperty('disabled', false);
+    fireEvent.click(button);
+    await waitFor(() => {
+      expect(!button.isConnected || screen.queryByRole('alert') !== null).toBe(
+        true,
+      );
+    });
+    expect(refused).toBe(Boolean(denied));
+    expect(saved('alpha')).toBe('Welcome to alpha');
+    return {
+      content: text(),
+      warning: screen.queryByRole('alert')?.textContent ?? '',
+    };
+  }
+
+  it('restores the saved text when the course is readable', async () => {
+    const result = await discard();
+    expect(result.content).toBe('Welcome to alpha');
+    expect(result.warning).toBe('');
+  });
+
+  it('warns and keeps the draft when course metadata is unreadable', async () => {
+    const result = await discard(root + 'alpha/RC5.yaml');
+    expect(result.content).toBe(draft);
+    expect(result.warning).toMatch(/could not be read/i);
+  });
+
+  describe('when the lesson cannot be read', () => {
+    let content: ReturnType<typeof text>;
+    let warning: string;
+    beforeEach(async () => {
+      ({ content, warning } = await discard(slide('alpha')));
+    });
+
+    // Discard removes the draft even though the saved lesson is unavailable.
+    it.failing('keeps the draft', () => {
+      expect(content).toBe(draft);
+    });
+
+    // The author gets no warning that Discard could not restore the lesson.
+    it.failing('explains the read failure', () => {
+      expect(warning).toMatch(/could not be read/i);
+    });
+  });
+});
+
+describe('opening a course with media', () => {
+  let mediaText: boolean;
+  beforeEach(async () => {
+    const marker = 'Unrelated video data';
+    const video = Buffer.alloc(2 * 1024 * 1024, 255);
+    video.write(marker);
+    const videoPath = root + 'alpha/video.mp4';
+    disk.writeFileSync(videoPath, video);
+    const decode = TextDecoder.prototype.decode;
+    mediaText = false;
+    let slideText = false;
+    const { promises } = disk;
+    const read = promises.readFile.bind(promises);
+    jest.spyOn(promises, 'readFile').mockImplementation(async (...args) => {
+      const data = await read(...args);
+      if (typeof data === 'string') {
+        if (String(args[0]) === videoPath) mediaText = true;
+        if (data === 'Welcome to alpha') slideText = true;
+      }
+      return data;
+    });
+    jest.spyOn(TextDecoder.prototype, 'decode').mockImplementation(function (
+      this: TextDecoder,
+      ...args
+    ) {
+      const decoded = decode.apply(this, args);
+      if (decoded.startsWith(marker)) mediaText = true;
+      if (decoded === 'Welcome to alpha') slideText = true;
+      return decoded;
+    });
+    mount();
+    await ready('alpha');
+    expect(slideText).toBe(true);
+  });
+
+  it('loads the description and slide text', () => {
+    expect(editor().courseData.courseDescription).toBe('alpha');
+    expect(text()).toBe('Welcome to alpha');
+  });
+
+  // Opening a course makes the author wait for unrelated videos to be decoded as text.
+  it.failing('leaves unrelated video bytes out of the decoded text', () => {
+    expect(mediaText).toBe(false);
+  });
+});

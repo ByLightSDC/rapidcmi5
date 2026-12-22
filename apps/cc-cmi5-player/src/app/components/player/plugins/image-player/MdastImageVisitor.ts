@@ -17,45 +17,6 @@ export const MdastImageVisitor: MdastImportVisitor<Mdast.Image> = {
   },
 };
 
-export const MdastHtmlImageVisitor: MdastImportVisitor<Mdast.Html> = {
-  testNode: (node) => {
-    return node.type === 'html' && node.value.trim().startsWith('<img');
-  },
-  visitNode({ mdastNode, lexicalParent }) {
-    const wrapper = document.createElement('div');
-    wrapper.innerHTML = mdastNode.value;
-    const img = wrapper.querySelector('img');
-
-    if (!img) {
-      throw new Error('Invalid HTML image');
-    }
-
-    const src = img.src;
-    const altText = img.alt;
-    const title = img.title;
-    const width = img.width;
-    const height = img.height;
-    const id = img.id;
-
-    const image = $createImageNode({
-      src: src || '',
-      altText,
-      title,
-      width,
-      height,
-      id,
-    });
-
-    if (lexicalParent.getType() === 'root') {
-      const paragraph = $createParagraphNode();
-      paragraph.append(image);
-      (lexicalParent as RootNode).append(paragraph);
-    } else {
-      (lexicalParent as RootNode).append(image);
-    }
-  },
-};
-
 function getAttributeValue(
   node: MdxJsxTextElement | MdxJsxFlowElement,
   attributeName: string,

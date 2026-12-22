@@ -1,6 +1,7 @@
 // Type checking is off because the palette keys here do not match the theme types that the apps declare.
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 //@ts-nocheck
+import type { ThemeOptions } from '@mui/material';
 import { createTheme } from '@mui/material/styles';
 
 export const primaryDateStyle = 'MM/dd/yyyy';
@@ -16,7 +17,8 @@ const tooltipPadding = '4px 16px';
 const mainColor = '#3C59A2'; //icons, button fills
 const hoverMainColor = '#8AA6D0'; //button hover
 
-export const lightTheme = createTheme({
+// The raw options stay separate so that the shared product theme can merge its token values into them.
+export const lightThemeOptions: ThemeOptions = {
   palette: {
     mode: 'light',
     primary: {
@@ -367,4 +369,6 @@ export const lightTheme = createTheme({
       },
     },
   },
-});
+};
+
+export const lightTheme = createTheme(lightThemeOptions);

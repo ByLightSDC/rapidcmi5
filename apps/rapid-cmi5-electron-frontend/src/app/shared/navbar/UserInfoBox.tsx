@@ -43,10 +43,7 @@ import ConfigureSSOForm, {
 import { AuthContext } from '../../contexts/AuthContext';
 import { UserConfigContext } from '../../contexts/UserConfigContext';
 import { useTheme } from '@emotion/react';
-import {
-  getSvgStyleIcon,
-  StyleIconTypeEnum,
-} from 'packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/styles/styleSvgConstants';
+import GitForkIcon from './GitForkIcon';
 import { CustomTheme } from '../../styles/createPalette';
 import { RC5_VERSION } from '@rapid-cmi5/cmi5-build-common';
 
@@ -83,10 +80,7 @@ export default function UserInfoBox({ anchorEl, onClose }: UserInfoBoxProps) {
   const theme: CustomTheme = useTheme();
 
   const gitIcon = useMemo(() => {
-    return getSvgStyleIcon(StyleIconTypeEnum.GIT, {
-      color: theme.palette.primary.main,
-      fontSize: 'inherit',
-    });
+    return <GitForkIcon color={theme.palette.primary.main} />;
   }, [theme.palette.primary.main]);
 
   // ── Modal helpers ──

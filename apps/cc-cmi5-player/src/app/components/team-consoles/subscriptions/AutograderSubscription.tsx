@@ -9,7 +9,7 @@ import {
   graphqlAutoGraderResultsFields,
   Topic,
   AutoGraderEvent,
-} from '@rangeos-nx/frontend/clients/hooks';
+} from '@rapid-cmi5/range-data-access';
 
 /**
  * Queries graph for vm updates

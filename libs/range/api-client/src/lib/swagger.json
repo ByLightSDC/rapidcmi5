@@ -1,0 +1,3424 @@
+{
+  "openapi": "3.0.2",
+  "info": {
+    "version": "v1alpha1",
+    "title": "DevOps-API",
+    "description": "DevOps-API documentation"
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "description": "JWT Authentication and Authorization",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      },
+      "basic": {
+        "type": "http",
+        "scheme": "basic"
+      }
+    },
+    "schemas": {
+      "OffsetPagination": {
+        "type": "object",
+        "properties": {
+          "offset": {
+            "type": "integer",
+            "multipleOf": 1
+          },
+          "limit": {
+            "type": "integer",
+            "multipleOf": 1
+          },
+          "totalCount": {
+            "type": "integer",
+            "multipleOf": 1
+          },
+          "totalPages": {
+            "type": "integer",
+            "multipleOf": 1
+          },
+          "data": {
+            "type": "array",
+            "items": {}
+          }
+        }
+      },
+      "MetadataQueryParam": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "Meta": {
+        "type": "object",
+        "properties": {
+          "iconType": {
+            "type": "string",
+            "enum": [
+              "FileServer",
+              "Firewall",
+              "Internet",
+              "Laptop",
+              "MailServer",
+              "Mobile",
+              "PLC",
+              "Printer",
+              "Router",
+              "Server",
+              "Switch",
+              "WebProxy",
+              "WebServer",
+              "WirelessAccessPoint",
+              "Workstation"
+            ],
+            "description": "Changes the icon displayed in the UI"
+          },
+          "supportsCloudInit": {
+            "type": "boolean",
+            "description": "Indicates this VM image supports cloud-init",
+            "default": false
+          },
+          "cpe": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "minLength": 1,
+            "description": "Common Platform Enumeration - post provisioning actions"
+          }
+        }
+      },
+      "RangeConstraints": {
+        "type": "object",
+        "properties": {
+          "cpuFactor": {
+            "type": "integer",
+            "multipleOf": 1,
+            "minimum": 0,
+            "description": "Optional CPU oversubscription factor",
+            "nullable": true
+          },
+          "rangeNetworks": {
+            "type": "integer",
+            "minimum": 0,
+            "multipleOf": 1,
+            "description": "Maximum number of range networks"
+          },
+          "rangeResources": {
+            "type": "integer",
+            "minimum": 0,
+            "multipleOf": 1,
+            "description": "Maximum number of all range resources, including range networks"
+          }
+        },
+        "required": [
+          "rangeNetworks",
+          "rangeResources"
+        ]
+      },
+      "AutoGrader": {
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "x-tf-schema": {
+              "primaryKey": true,
+              "readOnly": true,
+              "requiresReplace": true,
+              "static": true
+            }
+          },
+          "dateCreated": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true,
+              "static": true
+            },
+            "format": "date-time",
+            "description": "Date when the object was created."
+          },
+          "dateEdited": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true
+            },
+            "format": "date-time",
+            "description": "Date when the object was last edited."
+          },
+          "description": {
+            "type": "string",
+            "description": "A user provided human readable description.",
+            "default": ""
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "A user provided human readable name."
+          },
+          "author": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true,
+              "static": true
+            },
+            "format": "email",
+            "description": "The author of the package."
+          },
+          "metadata": {
+            "type": "object",
+            "x-tf-schema": {
+              "json": true
+            },
+            "description": "User provided metadata",
+            "default": {}
+          },
+          "context": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Optional additional information to pass to the given script at runtime",
+            "nullable": true
+          },
+          "script": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The script to execute on each received event"
+          },
+          "checksum": {
+            "type": "string"
+          },
+          "telemetryAgent": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "minLength": 1,
+            "description": "Related TelemetryAgent for this AutoGrader"
+          }
+        }
+      },
+      "LinkModeling": {
+        "type": "object",
+        "properties": {
+          "delay": {
+            "type": "string",
+            "pattern": "^([0-9]*(\\.[0-9]*)?[a-z]+)+$",
+            "example": "10ms",
+            "description": "Amount of latency on the interface. Valid time units are \"ns\", \"us\" (or \"µs\"), \"ms\", \"s\", \"m\", \"h\"."
+          },
+          "jitter": {
+            "type": "string",
+            "pattern": "^([0-9]*(\\.[0-9]*)?[a-z]+)+$",
+            "example": "10ms",
+            "description": "Amount of variation in the latency. Valid time units are \"ns\", \"us\" (or \"µs\"), \"ms\", \"s\", \"m\", \"h\"."
+          },
+          "delayCorrelation": {
+            "type": "string",
+            "pattern": "^([0-9]*(\\.[0-9]*)?)+$",
+            "example": "1.0",
+            "description": "Correlation of delay as a percentage (0-100)"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 4294967295,
+            "minimum": 1,
+            "multipleOf": 1,
+            "example": 1000,
+            "description": "Limits the maximum number of packets the qdisc may hold when doing delay"
+          },
+          "loss": {
+            "type": "string",
+            "pattern": "^([0-9]*(\\.[0-9]*)?)+$",
+            "example": "1.0",
+            "description": "Percentage of packets to drop (0-100)"
+          },
+          "lossCorrelation": {
+            "type": "string",
+            "pattern": "^([0-9]*(\\.[0-9]*)?)+$",
+            "example": "1.0",
+            "description": "Correlation of loss as a percentage (0-100)"
+          },
+          "gap": {
+            "type": "integer",
+            "maximum": 4294967295,
+            "minimum": 1,
+            "multipleOf": 1,
+            "example": 5,
+            "description": "Sends some packets immediately.  The first packets (GAP - 1) are delayed and the nextpacket is sent immediately."
+          },
+          "duplicate": {
+            "type": "string",
+            "pattern": "^([0-9]*(\\.[0-9]*)?)+$",
+            "example": "1.0",
+            "description": "Percentage of packets to duplicate (0-100)"
+          },
+          "duplicateCorrelation": {
+            "type": "string",
+            "pattern": "^([0-9]*(\\.[0-9]*)?)+$",
+            "example": "1.0",
+            "description": "Correlation of duplicate packets as a percentage (0-100)"
+          },
+          "reorder": {
+            "type": "string",
+            "pattern": "^([0-9]*(\\.[0-9]*)?)+$",
+            "example": "1.0",
+            "description": "Percentage of packets to reorder (0-100)"
+          },
+          "reorderCorrelation": {
+            "type": "string",
+            "pattern": "^([0-9]*(\\.[0-9]*)?)+$",
+            "example": "1.0",
+            "description": "Correlation of reordered packets as a percentage (0-100)"
+          },
+          "corrupt": {
+            "type": "string",
+            "pattern": "^([0-9]*(\\.[0-9]*)?)+$",
+            "example": "1.0",
+            "description": "Percentage of packets to corrupt (0-100)"
+          },
+          "corruptCorrelation": {
+            "type": "string",
+            "pattern": "^([0-9]*(\\.[0-9]*)?)+$",
+            "example": "1.0",
+            "description": "Correlation of corrupted packets as a percentage (0-100)"
+          },
+          "rate": {
+            "type": "string",
+            "example": "10Mi",
+            "pattern": "^(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+            "description": "Delays packets based on packet size to emulate a fixed link speed. Default unit is bits per second."
+          }
+        },
+        "x-tf-schema": {
+          "openapi": {
+            "go-data-type": "*NullableLinkModeling",
+            "go-is-pointer": true
+          }
+        }
+      },
+      "MirrorDirection": {
+        "type": "string",
+        "enum": [
+          "both",
+          "source",
+          "destination"
+        ],
+        "description": "Optional direction of traffic to mirror (default \"both\" directions if not specified). Does not apply to Range Networks.",
+        "x-tf-schema": {
+          "openapi": {
+            "go-data-type": "NullableMirrorDirection",
+            "go-is-pointer": false
+          }
+        }
+      },
+      "ScenarioGroup": {
+        "enum": [
+          "blueCell",
+          "redCell",
+          "whiteCell",
+          "scenarioAdmin"
+        ],
+        "type": "string"
+      },
+      "PriorityClass": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "description": "Optional priority class",
+        "x-tf-schema": {
+          "openapi": {
+            "go-data-type": "NullablePriorityClass",
+            "go-is-pointer": false
+          }
+        }
+      },
+      "NetworkPolicy": {
+        "type": "object",
+        "properties": {
+          "egress": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NetworkPolicyRule"
+            },
+            "description": "Network policy rules"
+          }
+        }
+      },
+      "NetworkPolicyRule": {
+        "type": "object",
+        "properties": {
+          "protocol": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NetworkPolicyProtocol"
+              },
+              {
+                "nullable": true
+              }
+            ]
+          },
+          "nets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "NetworkPolicyProtocol": {
+        "type": "string",
+        "enum": [
+          "TCP",
+          "UDP",
+          "ICMP",
+          "ICMPv6",
+          "SCTP",
+          "UDPLite"
+        ],
+        "description": "Optional network policy protocol",
+        "x-tf-schema": {
+          "openapi": {
+            "go-data-type": "NullableNetworkPolicyProtocol",
+            "go-is-pointer": false
+          }
+        }
+      },
+      "GuacamoleConnectionParameters": {
+        "type": "object",
+        "properties": {
+          "hostKey": {
+            "type": "string"
+          },
+          "backspace": {
+            "type": "string"
+          },
+          "caCert": {
+            "type": "string"
+          },
+          "clientCert": {
+            "type": "string"
+          },
+          "clientKey": {
+            "type": "string"
+          },
+          "clipboardEncoding": {
+            "type": "string"
+          },
+          "colorDepth": {
+            "type": "string"
+          },
+          "colorScheme": {
+            "type": "string"
+          },
+          "command": {
+            "type": "string"
+          },
+          "console": {
+            "type": "string"
+          },
+          "consoleAudio": {
+            "type": "string"
+          },
+          "container": {
+            "type": "string"
+          },
+          "createDrivePath": {
+            "type": "string"
+          },
+          "drivePath": {
+            "type": "string"
+          },
+          "createRecordingPath": {
+            "type": "string"
+          },
+          "createTypescriptPath": {
+            "type": "string"
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "destPort": {
+            "type": "string"
+          },
+          "disableAudio": {
+            "type": "string"
+          },
+          "disableAuth": {
+            "type": "string"
+          },
+          "disableBitmapCaching": {
+            "type": "string"
+          },
+          "disableGlyphCaching": {
+            "type": "string"
+          },
+          "disableOffscreenCaching": {
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "dpi": {
+            "type": "string"
+          },
+          "enableAudio": {
+            "type": "string"
+          },
+          "enableAudioInput": {
+            "type": "string"
+          },
+          "enableDesktopComposition": {
+            "type": "string"
+          },
+          "enableDrive": {
+            "type": "string"
+          },
+          "enableFontSmoothing": {
+            "type": "string"
+          },
+          "enableFullWindowDrag": {
+            "type": "string"
+          },
+          "enableMenuAnimations": {
+            "type": "string"
+          },
+          "enablePrinting": {
+            "type": "string"
+          },
+          "enableSftp": {
+            "type": "string"
+          },
+          "enableTheming": {
+            "type": "string"
+          },
+          "enableWallpaper": {
+            "type": "string"
+          },
+          "execCommand": {
+            "type": "string"
+          },
+          "fontSize": {
+            "type": "string"
+          },
+          "gatewayPort": {
+            "type": "string"
+          },
+          "height": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "ignoreCert": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "passphrase": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "passwordRegex": {
+            "type": "string"
+          },
+          "pod": {
+            "type": "string"
+          },
+          "port": {
+            "type": "string"
+          },
+          "preconnectionId": {
+            "type": "string"
+          },
+          "privateKey": {
+            "type": "string"
+          },
+          "readOnly": {
+            "type": "string"
+          },
+          "recordingExcludeMouse": {
+            "type": "string"
+          },
+          "recordingExcludeOutput": {
+            "type": "string"
+          },
+          "recordingIncludeKeys": {
+            "type": "string"
+          },
+          "resizeMethod": {
+            "type": "string"
+          },
+          "security": {
+            "type": "string"
+          },
+          "serverAliveInterval": {
+            "type": "string"
+          },
+          "serverLayout": {
+            "type": "string"
+          },
+          "sftpPort": {
+            "type": "string"
+          },
+          "sftpServerAliveInterval": {
+            "type": "string"
+          },
+          "swapRedBlue": {
+            "type": "string"
+          },
+          "terminalType": {
+            "type": "string"
+          },
+          "typescriptName": {
+            "type": "string"
+          },
+          "typescriptPayh": {
+            "type": "string"
+          },
+          "useSsl": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "width": {
+            "type": "string"
+          }
+        }
+      },
+      "GuacamoleConnectionAttributes": {
+        "type": "object",
+        "properties": {
+          "maxConnections": {
+            "type": "integer",
+            "minimum": 1,
+            "multipleOf": 1
+          },
+          "maxConnectionsPerUser": {
+            "type": "integer",
+            "minimum": 1,
+            "multipleOf": 1
+          }
+        }
+      },
+      "MTOPermissions": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "MTO path (node Ids) for users to access this scenario"
+          },
+          "group": {
+            "type": "string",
+            "enum": [
+              "blueCell",
+              "redCell",
+              "whiteCell",
+              "scenarioAdmin"
+            ],
+            "description": "Group to add the MTO users to",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "path",
+          "group"
+        ]
+      },
+      "Scenario": {
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "x-tf-schema": {
+              "primaryKey": true,
+              "readOnly": true,
+              "requiresReplace": true,
+              "static": true
+            }
+          },
+          "dateCreated": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true,
+              "static": true
+            },
+            "format": "date-time",
+            "description": "Date when the object was created."
+          },
+          "dateEdited": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true
+            },
+            "format": "date-time",
+            "description": "Date when the object was last edited."
+          },
+          "description": {
+            "type": "string",
+            "description": "A user provided human readable description.",
+            "default": ""
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "A user provided human readable name."
+          },
+          "author": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true,
+              "static": true
+            },
+            "format": "email",
+            "description": "The author of the package."
+          },
+          "metadata": {
+            "type": "object",
+            "x-tf-schema": {
+              "json": true
+            },
+            "description": "User provided metadata",
+            "default": {}
+          },
+          "metadata_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "x-tf-schema": {
+              "computed": true
+            },
+            "description": "Deprecated in favor of metadata",
+            "deprecated": true
+          },
+          "drafts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "x-tf-schema": {
+              "readOnly": true
+            },
+            "description": "Array of Draft UUIDs that this scenario is a part of"
+          },
+          "mtoPermissions": {
+            "type": "array",
+            "description": "MTO path and group for users to access this scenario",
+            "items": {
+              "$ref": "#/components/schemas/MTOPermissions"
+            },
+            "nullable": true
+          },
+          "packages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "x-tf-schema": {
+              "computed": true,
+              "unordered": true
+            },
+            "description": "List of package IDs"
+          },
+          "eventTree": {
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "description": "The UUID of the event tree",
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$"
+          }
+        }
+      },
+      "VMDisk": {
+        "type": "object",
+        "properties": {
+          "vmImage": {
+            "type": "string",
+            "minLength": 1,
+            "description": "UUID of the VM Image to load onto the disk"
+          },
+          "storageClass": {
+            "example": "efs-sc",
+            "description": "Type of storage to use for this disk",
+            "nullable": true,
+            "type": "string"
+          },
+          "storage": {
+            "type": "string",
+            "minLength": 1,
+            "example": "1Gi",
+            "pattern": "^(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+            "description": "Quantity of requested storage space to be allocated"
+          }
+        },
+        "required": [
+          "vmImage",
+          "storage"
+        ]
+      },
+      "CloudInit": {
+        "type": "object",
+        "properties": {
+          "userData": {
+            "type": "string",
+            "description": "Contains NoCloud inline cloud-init userdata. Go text templates are supported but only deterministic template functions are available."
+          },
+          "userDataParameters": {
+            "type": "object",
+            "default": {},
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Optional template parameters. Go text templates are supported in parameter values, and non-deterministic functions (ex. randAlpha) can be used. Keys are available as parameter data in the userData template.",
+            "nullable": true
+          }
+        }
+      },
+      "VncKeymap": {
+        "type": "string",
+        "enum": [
+          "ar",
+          "bepo",
+          "cz",
+          "da",
+          "de",
+          "de-ch",
+          "en-gb",
+          "en-us",
+          "es",
+          "et",
+          "fi",
+          "fo",
+          "fr",
+          "fr-be",
+          "fr-ca",
+          "fr-ch",
+          "hr",
+          "hu",
+          "is",
+          "it",
+          "ja",
+          "lt",
+          "lv",
+          "mk",
+          "nl",
+          "no",
+          "pl",
+          "pt",
+          "pt-br",
+          "ru",
+          "sl",
+          "sv",
+          "th",
+          "tr"
+        ],
+        "description": "Optional VNC keymap used for Hypervisor VNC consoles",
+        "x-tf-schema": {
+          "openapi": {
+            "go-data-type": "NullableVncKeymap",
+            "go-is-pointer": false
+          }
+        }
+      },
+      "BootImage": {
+        "type": "object",
+        "properties": {
+          "imageID": {
+            "type": "string",
+            "minLength": 1,
+            "description": "UUID of the VM Image to load onto the disk"
+          },
+          "storage": {
+            "example": "120Mi",
+            "description": "Quantity of requested storage space to be allocated",
+            "nullable": true,
+            "type": "string",
+            "pattern": "^(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$"
+          }
+        }
+      },
+      "RangeAllocations": {
+        "type": "object",
+        "properties": {
+          "cpu": {
+            "type": "integer",
+            "minimum": 0,
+            "multipleOf": 1,
+            "description": "Total available CPUs"
+          },
+          "memory": {
+            "type": "integer",
+            "minimum": 0,
+            "multipleOf": 1,
+            "description": "Total available memory in bytes"
+          }
+        },
+        "required": [
+          "cpu",
+          "memory"
+        ]
+      },
+      "Range": {
+        "type": "object",
+        "properties": {
+          "author": {
+            "type": "string",
+            "description": "The author of the Range"
+          },
+          "dateCreated": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Date when the object was created"
+          },
+          "dateEdited": {
+            "description": "Date when the object was last edited",
+            "nullable": true,
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A user provided human readable name"
+          },
+          "specification": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "description": "ID of the range specification, not required for unmanaged ranges - only one of kubeconfig and specification must be given"
+          },
+          "kubeconfig": {
+            "type": "string",
+            "description": "Optional kubeconfig for unmanaged ranges - only one of kubeconfig and specification must be given"
+          },
+          "uuid": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "description": "A v4 UUID"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Unknown",
+              "Ready",
+              "NotReady",
+              "Creating",
+              "Error",
+              "Deleting",
+              "Stopped"
+            ],
+            "description": "Indicates the status of the range. Ready, Creating, Deleting, Error, or Unknown"
+          },
+          "message": {
+            "type": "string",
+            "description": "Displays error message if an error has occurred while creating the range."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "AWS",
+              "Vsphere",
+              "Unmanaged"
+            ],
+            "description": "Type of range specification"
+          },
+          "bootstrapType": {
+            "type": "string",
+            "enum": [
+              "aws",
+              "vsphere",
+              "onprem"
+            ],
+            "description": "Type of range to bootstrap - only used by unmanaged ranges"
+          },
+          "deployedBy": {
+            "type": "string",
+            "description": "Username of the user who deployed the scenario"
+          },
+          "kubernetesVersion": {
+            "type": "string",
+            "description": "Kubernetes version the range runs"
+          },
+          "cmi5Key": {
+            "description": "CMI5 content partition key. Values must match the regex /^(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])?$/ and be no longer than 63 characters.",
+            "nullable": true,
+            "type": "string"
+          },
+          "cmi5DeploymentAllowed": {
+            "type": "boolean",
+            "description": "When true, allows new CMI5 content to be deployed to this Range.",
+            "default": false
+          },
+          "allocations": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RangeAllocations"
+              },
+              {
+                "nullable": true
+              }
+            ]
+          },
+          "constraints": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RangeConstraints"
+              },
+              {
+                "nullable": true
+              }
+            ]
+          }
+        },
+        "description": "Range"
+      },
+      "Schedule": {
+        "type": "object",
+        "properties": {
+          "startDate": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Date when the scenario will start or null to start immediately."
+          },
+          "endDate": {
+            "type": "string",
+            "minLength": 1,
+            "format": "date-time",
+            "description": "Date when the scenario will end."
+          }
+        },
+        "description": "Schedule for the scenario"
+      },
+      "DeployedPackageDetail": {
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "x-tf-schema": {
+              "primaryKey": true,
+              "readOnly": true,
+              "requiresReplace": true,
+              "static": true
+            }
+          },
+          "dateCreated": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true,
+              "static": true
+            },
+            "format": "date-time",
+            "description": "Date when the object was created."
+          },
+          "dateEdited": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true
+            },
+            "format": "date-time",
+            "description": "Date when the object was last edited."
+          },
+          "description": {
+            "type": "string",
+            "description": "A user provided human readable description.",
+            "default": ""
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "A user provided human readable name."
+          },
+          "author": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true,
+              "static": true
+            },
+            "format": "email",
+            "description": "The author of the package."
+          },
+          "metadata": {
+            "type": "object",
+            "x-tf-schema": {
+              "json": true
+            },
+            "description": "User provided metadata",
+            "default": {}
+          },
+          "scenarioGroups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScenarioGroup"
+            },
+            "x-tf-schema": {
+              "computed": true,
+              "unordered": true
+            },
+            "description": "Optional list of ScenarioGroups that can view the resource when deployed"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Unknown",
+              "Ready",
+              "NotReady",
+              "Creating",
+              "Error",
+              "Deleting",
+              "Stopped"
+            ],
+            "description": "Status of the package"
+          },
+          "message": {
+            "type": "string",
+            "description": "Status message"
+          }
+        }
+      },
+      "DeployedScenarioDetail": {
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "x-tf-schema": {
+              "primaryKey": true,
+              "readOnly": true,
+              "requiresReplace": true,
+              "static": true
+            }
+          },
+          "dateCreated": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true,
+              "static": true
+            },
+            "format": "date-time",
+            "description": "Date when the object was created."
+          },
+          "dateEdited": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true
+            },
+            "format": "date-time",
+            "description": "Date when the object was last edited."
+          },
+          "description": {
+            "type": "string",
+            "description": "A user provided human readable description.",
+            "default": ""
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "A user provided human readable name."
+          },
+          "author": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true,
+              "static": true
+            },
+            "format": "email",
+            "description": "The author of the package."
+          },
+          "metadata": {
+            "type": "object",
+            "x-tf-schema": {
+              "json": true
+            },
+            "description": "User provided metadata",
+            "default": {}
+          },
+          "metadata_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "x-tf-schema": {
+              "computed": true
+            },
+            "description": "Deprecated in favor of metadata",
+            "deprecated": true
+          },
+          "drafts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "x-tf-schema": {
+              "readOnly": true
+            },
+            "description": "Array of Draft UUIDs that this scenario is a part of"
+          },
+          "mtoPermissions": {
+            "type": "array",
+            "description": "MTO path and group for users to access this scenario",
+            "items": {
+              "$ref": "#/components/schemas/MTOPermissions"
+            },
+            "nullable": true
+          },
+          "scenarioId": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "description": "ID of the scenario this was deployed from"
+          },
+          "packages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeployedPackageDetail"
+            },
+            "description": "List of deployed packages"
+          },
+          "eventTree": {
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "description": "The UUID of the event tree",
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Unknown",
+              "Ready",
+              "NotReady",
+              "Creating",
+              "Error",
+              "Deleting",
+              "Stopped"
+            ],
+            "description": "Status of the scenario"
+          },
+          "message": {
+            "type": "string",
+            "description": "Optional status message"
+          },
+          "deployedBy": {
+            "type": "string",
+            "description": "Username of the user who deployed the scenario"
+          },
+          "studentId": {
+            "description": "Id of the student assigned to the scenario",
+            "nullable": true,
+            "type": "string"
+          },
+          "studentUsername": {
+            "description": "Username of the student assigned to the scenario",
+            "nullable": true,
+            "type": "string"
+          },
+          "assigned": {
+            "description": "Whether the scenario is assigned to a student",
+            "nullable": true,
+            "type": "boolean"
+          },
+          "classId": {
+            "description": "Id of the class the scenario is assigned to",
+            "nullable": true,
+            "type": "string"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/Schedule"
+          }
+        }
+      },
+      "OffsetPaginationDetail": {
+        "type": "object",
+        "properties": {
+          "offset": {
+            "type": "integer",
+            "multipleOf": 1
+          },
+          "limit": {
+            "type": "integer",
+            "multipleOf": 1
+          },
+          "totalCount": {
+            "type": "integer",
+            "multipleOf": 1
+          },
+          "totalPages": {
+            "type": "integer",
+            "multipleOf": 1
+          },
+          "data": {
+            "type": "array",
+            "items": {}
+          }
+        }
+      },
+      "DeployedScenario": {
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "x-tf-schema": {
+              "primaryKey": true,
+              "readOnly": true,
+              "requiresReplace": true,
+              "static": true
+            }
+          },
+          "dateCreated": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true,
+              "static": true
+            },
+            "format": "date-time",
+            "description": "Date when the object was created."
+          },
+          "dateEdited": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true
+            },
+            "format": "date-time",
+            "description": "Date when the object was last edited."
+          },
+          "description": {
+            "type": "string",
+            "description": "A user provided human readable description.",
+            "default": ""
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "A user provided human readable name."
+          },
+          "author": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true,
+              "static": true
+            },
+            "format": "email",
+            "description": "The author of the package."
+          },
+          "metadata": {
+            "type": "object",
+            "x-tf-schema": {
+              "json": true
+            },
+            "description": "User provided metadata",
+            "default": {}
+          },
+          "metadata_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "x-tf-schema": {
+              "computed": true
+            },
+            "description": "Deprecated in favor of metadata",
+            "deprecated": true
+          },
+          "drafts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "x-tf-schema": {
+              "readOnly": true
+            },
+            "description": "Array of Draft UUIDs that this scenario is a part of"
+          },
+          "mtoPermissions": {
+            "type": "array",
+            "description": "MTO path and group for users to access this scenario",
+            "items": {
+              "$ref": "#/components/schemas/MTOPermissions"
+            },
+            "nullable": true
+          },
+          "scenarioId": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "description": "ID of the scenario this was deployed from"
+          },
+          "eventTree": {
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "description": "The UUID of the event tree",
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Unknown",
+              "Ready",
+              "NotReady",
+              "Creating",
+              "Error",
+              "Deleting",
+              "Stopped"
+            ],
+            "description": "Status of the scenario"
+          },
+          "message": {
+            "type": "string",
+            "description": "Optional status message"
+          },
+          "deployedBy": {
+            "type": "string",
+            "description": "Username of the user who deployed the scenario"
+          },
+          "studentId": {
+            "description": "Id of the student assigned to the scenario",
+            "nullable": true,
+            "type": "string"
+          },
+          "studentUsername": {
+            "description": "Username of the student assigned to the scenario",
+            "nullable": true,
+            "type": "string"
+          },
+          "assigned": {
+            "description": "Whether the scenario is assigned to a student",
+            "nullable": true,
+            "type": "boolean"
+          },
+          "classId": {
+            "description": "Id of the class the scenario is assigned to",
+            "nullable": true,
+            "type": "string"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/Schedule"
+          }
+        }
+      },
+      "GuacamoleConnectionDetails": {
+        "type": "object",
+        "properties": {
+          "dataSource": {
+            "type": "string",
+            "description": "Identifier of the data source used to authenticate the current user"
+          },
+          "connectionType": {
+            "type": "string",
+            "description": "Type of the connection. Currently one of \"c\" (connection), \"g\" (connection group), \"a\" (active connection)"
+          },
+          "connectionId": {
+            "type": "string",
+            "description": "Unique connection identifier"
+          },
+          "urlHash": {
+            "type": "string",
+            "description": "URL hash containing the encoded dataSource, connectionType, and connectionId"
+          }
+        },
+        "description": "Guacamole connection details"
+      },
+      "DeployedRangeConsole": {
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "x-tf-schema": {
+              "primaryKey": true,
+              "readOnly": true,
+              "requiresReplace": true,
+              "static": true
+            }
+          },
+          "dateCreated": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true,
+              "static": true
+            },
+            "format": "date-time",
+            "description": "Date when the object was created."
+          },
+          "dateEdited": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true
+            },
+            "format": "date-time",
+            "description": "Date when the object was last edited."
+          },
+          "description": {
+            "type": "string",
+            "description": "A user provided human readable description.",
+            "default": ""
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "A user provided human readable name."
+          },
+          "author": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true,
+              "static": true
+            },
+            "format": "email",
+            "description": "The author of the package."
+          },
+          "metadata": {
+            "type": "object",
+            "x-tf-schema": {
+              "json": true
+            },
+            "description": "User provided metadata",
+            "default": {}
+          },
+          "scenarioGroups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScenarioGroup"
+            },
+            "x-tf-schema": {
+              "computed": true,
+              "unordered": true
+            },
+            "description": "Optional list of ScenarioGroups that can view the resource when deployed"
+          },
+          "protocol": {
+            "type": "string",
+            "minLength": 1,
+            "enum": [
+              "rdp",
+              "vnc",
+              "ssh",
+              "telnet",
+              "hypervisor",
+              "kubernetes"
+            ],
+            "description": "Console protocol"
+          },
+          "parameters": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GuacamoleConnectionParameters"
+              },
+              {
+                "nullable": true
+              }
+            ]
+          },
+          "attributes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GuacamoleConnectionAttributes"
+              },
+              {
+                "nullable": true
+              }
+            ]
+          },
+          "rangeVM": {
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "description": "Range VM to access - only one of rangeVM or rangeContainer is specified",
+            "nullable": true,
+            "type": "string"
+          },
+          "rangeContainer": {
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "description": "Range container to access - only one of rangeVM or rangeContainer is specified",
+            "nullable": true,
+            "type": "string"
+          },
+          "url": {
+            "description": "The console URL",
+            "nullable": true,
+            "type": "string",
+            "format": "uri"
+          },
+          "domain": {
+            "description": "Fully qualified domain name for the guacamole service",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Unknown",
+              "Ready",
+              "NotReady",
+              "Creating",
+              "Error",
+              "Deleting",
+              "Stopped"
+            ],
+            "description": "Status of the range console"
+          },
+          "message": {
+            "type": "string",
+            "description": "Set when an error has occurred"
+          },
+          "details": {
+            "$ref": "#/components/schemas/GuacamoleConnectionDetails"
+          }
+        }
+      },
+      "RangeContainerInterface": {
+        "type": "object",
+        "properties": {
+          "rangeNetwork": {
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "description": "Optional ID of a range network",
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$"
+          },
+          "rangeHostNetwork": {
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "description": "Optional ID of a range host network",
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$"
+          },
+          "rangeIP": {
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "description": "Optional ID of a range IP",
+            "nullable": true,
+            "type": "string"
+          },
+          "rangeAutoIP": {
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "description": "Optional ID of a range auto IP",
+            "nullable": true,
+            "type": "string"
+          },
+          "macAddress": {
+            "example": "11:22:33:44:55:66",
+            "description": "Optional MAC address, if not provided one will be randomly generated",
+            "nullable": true,
+            "type": "string",
+            "pattern": "^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$"
+          },
+          "mirrorPorts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeployedMirrorPort"
+            },
+            "description": "Optional list of network ports to mirror to this interface"
+          },
+          "id": {
+            "type": "object",
+            "description": "Optional unique identifier, only used with advanced networking"
+          },
+          "interfaceName": {
+            "type": "object",
+            "description": "Optional interface name"
+          },
+          "linkModeling": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LinkModeling"
+              },
+              {
+                "nullable": true
+              }
+            ]
+          },
+          "rangeIPName": {
+            "example": "ip",
+            "nullable": true,
+            "type": "string"
+          },
+          "defaultGateway": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DeployedMirrorPort": {
+        "type": "object",
+        "properties": {
+          "interfaceIndex": {
+            "type": "integer",
+            "multipleOf": 1,
+            "minimum": 0,
+            "format": "int64",
+            "description": "Zero-based index of the associated VM or container interface to mirror",
+            "nullable": true
+          },
+          "direction": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MirrorDirection"
+              },
+              {
+                "nullable": true
+              }
+            ]
+          },
+          "vmSpecification": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "description": "ID of the VM specification to mirror to the associated network interface"
+          },
+          "containerSpecification": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "description": "ID of the container specification to mirror to the associated network interface"
+          },
+          "rangeNetwork": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "description": "ID of the range network to mirror to the associated network interface"
+          }
+        }
+      },
+      "RangeContainer": {
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "x-tf-schema": {
+              "primaryKey": true,
+              "readOnly": true,
+              "requiresReplace": true,
+              "static": true
+            }
+          },
+          "dateCreated": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true,
+              "static": true
+            },
+            "format": "date-time",
+            "description": "Date when the object was created."
+          },
+          "dateEdited": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true
+            },
+            "format": "date-time",
+            "description": "Date when the object was last edited."
+          },
+          "description": {
+            "type": "string",
+            "description": "A user provided human readable description.",
+            "default": ""
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "A user provided human readable name."
+          },
+          "author": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true,
+              "static": true
+            },
+            "format": "email",
+            "description": "The author of the package."
+          },
+          "metadata": {
+            "type": "object",
+            "x-tf-schema": {
+              "json": true
+            },
+            "description": "User provided metadata",
+            "default": {}
+          },
+          "scenarioGroups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScenarioGroup"
+            },
+            "x-tf-schema": {
+              "computed": true,
+              "unordered": true
+            },
+            "description": "Optional list of ScenarioGroups that can view the resource when deployed"
+          },
+          "chart": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The name of an existing chart."
+          },
+          "chartVersion": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Version of the chart."
+          },
+          "values": {
+            "type": "object",
+            "x-tf-schema": {
+              "json": true
+            },
+            "description": "Values to use with the chart. Must validate against the chart version schema."
+          },
+          "parameters": {
+            "type": "object",
+            "x-tf-schema": {
+              "json": true
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Optional templated parameters to use with the chart.\nGo text templates are supported in values, and non-deterministic functions (ex. randAlpha) can be used.\nThis can be used to inject random data at runtime or provide simple overridable chart values, for example.",
+            "nullable": true
+          },
+          "advancedNetworking": {
+            "type": "boolean",
+            "default": false,
+            "description": "Advanced networking mode allows network interfaces to be assigned to specific pods in the associated chart."
+          },
+          "controlNetNicEnabled": {
+            "type": "boolean",
+            "description": "Whether the control network NIC is enabled. At least 1 interface is required if false",
+            "default": true
+          },
+          "priorityClass": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PriorityClass"
+              },
+              {
+                "nullable": true
+              }
+            ]
+          },
+          "networkPolicy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NetworkPolicy"
+              },
+              {
+                "nullable": true
+              }
+            ]
+          },
+          "chartIcon": {
+            "type": "object",
+            "description": "The chart object"
+          },
+          "rangeCerts": {
+            "type": "object",
+            "example": {
+              "cert": "5af22713-6fb7-4997-8f3c-70f0a335d5a3"
+            },
+            "description": "UUID of an optional associated Range Cert",
+            "additionalProperties": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "rangeDNSRecords": {
+            "type": "object",
+            "example": {
+              "dns": "5af22713-6fb7-4997-8f3c-70f0a335d5a3"
+            },
+            "description": "UUID of an optional associated Range DNS Record",
+            "additionalProperties": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "interfaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RangeContainerInterface"
+            },
+            "description": "List of interfaces attached to the containers"
+          },
+          "rangeVolumes": {
+            "type": "object",
+            "example": {
+              "volume": "5af22713-6fb7-4997-8f3c-70f0a335d5a3"
+            },
+            "description": "UUID of an optional associated Range Volume",
+            "additionalProperties": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "Indicates whether the range container is ready or not"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Unknown",
+              "Ready",
+              "NotReady",
+              "Creating",
+              "Error",
+              "Deleting",
+              "Stopped"
+            ],
+            "description": "Deployed range container status"
+          },
+          "message": {
+            "type": "string",
+            "description": "Error message if range container has Error Status"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Indicates whether the associated deployment is running or not"
+          },
+          "containerSpecification": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "description": "UUID of the related container specification"
+          }
+        },
+        "description": "RangeOS Range Container"
+      },
+      "RangeVMInterface": {
+        "type": "object",
+        "properties": {
+          "rangeNetwork": {
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "description": "Optional ID of a range network",
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$"
+          },
+          "rangeHostNetwork": {
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "description": "Optional ID of a range host network",
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$"
+          },
+          "rangeIP": {
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "description": "Optional ID of a range IP",
+            "nullable": true,
+            "type": "string"
+          },
+          "rangeAutoIP": {
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "description": "Optional ID of a range auto IP",
+            "nullable": true,
+            "type": "string"
+          },
+          "macAddress": {
+            "example": "11:22:33:44:55:66",
+            "description": "Optional MAC address, if not provided one will be randomly generated",
+            "nullable": true,
+            "type": "string",
+            "pattern": "^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$"
+          },
+          "mirrorPorts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeployedMirrorPort"
+            },
+            "description": "Optional list of network ports to mirror to this interface"
+          },
+          "id": {
+            "type": "object",
+            "description": "Optional unique identifier, only used with advanced networking"
+          },
+          "interfaceName": {
+            "type": "object",
+            "description": "Optional interface name"
+          },
+          "linkModeling": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LinkModeling"
+              },
+              {
+                "nullable": true
+              }
+            ]
+          },
+          "vmNicModel": {
+            "type": "string",
+            "enum": [
+              "e1000",
+              "e1000e",
+              "ne2k_pci",
+              "pcnet",
+              "rtl8139",
+              "virtio"
+            ]
+          },
+          "defaultGateway": {
+            "type": "boolean",
+            "description": "If true, the default gateway will be assigned based on the RangeIP attached to this interface.",
+            "default": false
+          }
+        }
+      },
+      "RangeVM": {
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+            "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3",
+            "x-tf-schema": {
+              "primaryKey": true,
+              "readOnly": true,
+              "requiresReplace": true,
+              "static": true
+            }
+          },
+          "dateCreated": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true,
+              "static": true
+            },
+            "format": "date-time",
+            "description": "Date when the object was created."
+          },
+          "dateEdited": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true
+            },
+            "format": "date-time",
+            "description": "Date when the object was last edited."
+          },
+          "description": {
+            "type": "string",
+            "description": "A user provided human readable description.",
+            "default": ""
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "A user provided human readable name."
+          },
+          "author": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true,
+              "static": true
+            },
+            "format": "email",
+            "description": "The author of the package."
+          },
+          "metadata": {
+            "type": "object",
+            "x-tf-schema": {
+              "json": true
+            },
+            "description": "User provided metadata",
+            "default": {}
+          },
+          "scenarioGroups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScenarioGroup"
+            },
+            "x-tf-schema": {
+              "computed": true,
+              "unordered": true
+            },
+            "description": "Optional list of ScenarioGroups that can view the resource when deployed"
+          },
+          "controlNetNicEnabled": {
+            "type": "boolean",
+            "description": "Whether the control network NIC is enabled"
+          },
+          "disks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VMDisk"
+            },
+            "description": "Ordered list of disks to attach to the VM"
+          },
+          "bootImage": {
+            "$ref": "#/components/schemas/BootImage"
+          },
+          "cloudInit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CloudInit"
+              },
+              {
+                "nullable": true
+              }
+            ]
+          },
+          "cpuCores": {
+            "type": "integer",
+            "minimum": 1,
+            "multipleOf": 1,
+            "description": "Number of CPU cores"
+          },
+          "memory": {
+            "type": "string",
+            "example": "1Gi",
+            "pattern": "^(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+            "minLength": 1,
+            "description": "Quantity of requested memory to be allocated"
+          },
+          "hostname": {
+            "description": "Hostname of the VM",
+            "nullable": true,
+            "type": "string"
+          },
+          "vncKeymap": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VncKeymap"
+              },
+              {
+                "nullable": true
+              }
+            ]
+          },
+          "priorityClass": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PriorityClass"
+              },
+              {
+                "nullable": true
+              }
+            ]
+          },
+          "networkPolicy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NetworkPolicy"
+              },
+              {
+                "nullable": true
+              }
+            ]
+          },
+          "interfaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RangeVMInterface"
+            },
+            "description": "Range VM interfaces"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "If true, Kubevirt will create a VM. If false, it will delete it/not create it."
+          },
+          "kubevirtVmStatus": {
+            "type": "string",
+            "enum": [
+              "Stopped",
+              "Provisioning",
+              "Starting",
+              "Running",
+              "Paused",
+              "Stopping",
+              "Terminating",
+              "CrashLoopBackoff",
+              "Migrating",
+              "Unknown",
+              "ErrorUnschedulable",
+              "ErrImagePull",
+              "ImagePullBackoff",
+              "ErrorPvcNotFound",
+              "DataVolumeError",
+              "WaitingForVolumeBinding"
+            ],
+            "description": "Current status of the Kubevirt VM"
+          },
+          "kubevirtVmMessage": {
+            "type": "string",
+            "description": "Status message of the Kubevirt VM"
+          },
+          "migrationSupported": {
+            "type": "boolean",
+            "description": "Whether this VM can be live migrated or not"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Unknown",
+              "Ready",
+              "NotReady",
+              "Creating",
+              "Error",
+              "Deleting",
+              "Stopped"
+            ],
+            "description": "The RangeVM status"
+          },
+          "message": {
+            "type": "string",
+            "description": "The RangeVM status message"
+          }
+        }
+      },
+      "Cmi5RegistrationAu": {
+        "type": "object",
+        "properties": {
+          "rangeId": {
+            "type": "string"
+          },
+          "deployedScenarios": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "classId": {
+            "type": "string"
+          },
+          "scheduledScenarios": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Cmi5AUMapping": {
+        "type": "object",
+        "properties": {
+          "auId": {
+            "type": "string",
+            "x-tf-schema": {
+              "primaryKey": true
+            },
+            "minLength": 1,
+            "description": "The unique id of the au"
+          },
+          "author": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true,
+              "static": true
+            },
+            "format": "email",
+            "description": "The author of the package."
+          },
+          "dateCreated": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true,
+              "static": true
+            },
+            "format": "date-time",
+            "description": "Date when the object was created."
+          },
+          "dateEdited": {
+            "type": "string",
+            "x-tf-schema": {
+              "readOnly": true
+            },
+            "format": "date-time",
+            "description": "Date when the object was last edited."
+          },
+          "name": {
+            "type": "string",
+            "default": "",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "A user provided human readable name."
+          },
+          "durationHours": {
+            "type": "integer",
+            "minimum": 1,
+            "multipleOf": 1,
+            "description": "Duration of the scenarios in hours",
+            "default": 24
+          },
+          "scenarios": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "x-tf-schema": {
+              "unordered": true
+            },
+            "minItems": 1,
+            "description": "The scenarios associated with the au"
+          }
+        },
+        "required": [
+          "auId",
+          "scenarios"
+        ]
+      },
+      "Cmi5AuMappingCreate": {
+        "type": "object",
+        "properties": {
+          "auId": {
+            "type": "string",
+            "x-tf-schema": {
+              "primaryKey": true
+            },
+            "minLength": 1,
+            "description": "The unique id of the au"
+          },
+          "name": {
+            "type": "string",
+            "default": "",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "A user provided human readable name."
+          },
+          "durationHours": {
+            "type": "integer",
+            "minimum": 1,
+            "multipleOf": 1,
+            "description": "Duration of the scenarios in hours",
+            "default": 24
+          },
+          "scenarios": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "x-tf-schema": {
+              "unordered": true
+            },
+            "minItems": 1,
+            "description": "The scenarios associated with the au"
+          }
+        },
+        "required": [
+          "auId",
+          "name",
+          "scenarios"
+        ]
+      },
+      "Cmi5AuMappingUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": "",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "A user provided human readable name."
+          },
+          "durationHours": {
+            "type": "integer",
+            "minimum": 1,
+            "multipleOf": 1,
+            "description": "Duration of the scenarios in hours",
+            "default": 24
+          },
+          "scenarios": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "x-tf-schema": {
+              "unordered": true
+            },
+            "minItems": 1,
+            "description": "The scenarios associated with the au"
+          }
+        },
+        "required": [
+          "scenarios"
+        ]
+      }
+    }
+  },
+  "security": [
+    {
+      "bearer": []
+    },
+    {
+      "basic": []
+    }
+  ],
+  "paths": {
+    "/v1/content/range/scenarios": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OffsetPagination"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Scenario"
+                          }
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "summary": "List of scenarios",
+        "tags": [
+          "Range Content|Scenarios"
+        ],
+        "x-required-authz": [
+          {
+            "entity": "Scenario",
+            "action": "list"
+          }
+        ],
+        "description": "**Required authorization:** `Scenario:list`.",
+        "parameters": [
+          {
+            "in": "query",
+            "required": false,
+            "name": "uuid",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "name",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "description",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "author",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "name": "metadata",
+            "schema": {
+              "$ref": "#/components/schemas/MetadataQueryParam"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "tag",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "offset",
+            "description": "Number of objects to skip",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "multipleOf": 1,
+              "default": 0
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "limit",
+            "description": "Number of objects per page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "multipleOf": 1,
+              "default": 10
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "search",
+            "description": "Search the list partially or fully",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "sortBy",
+            "description": "Key used to sort the collection by",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "uuid",
+                "name",
+                "dateCreated",
+                "dateEdited",
+                "description",
+                "author"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "sort",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "asc"
+            }
+          }
+        ],
+        "operationId": "scenariosList"
+      }
+    },
+    "/v1/content/range/scenarios/{uuid}": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scenario"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "summary": "Retrieves a scenario",
+        "tags": [
+          "Range Content|Scenarios"
+        ],
+        "x-required-authz": [
+          {
+            "entity": "Scenario",
+            "action": "retrieve"
+          }
+        ],
+        "description": "**Required authorization:** `Scenario:retrieve`.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "uuid",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+              "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3"
+            }
+          }
+        ],
+        "operationId": "scenariosRetrieve"
+      }
+    },
+    "/v1/manage/infrastructure/ranges": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OffsetPagination"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Range"
+                          }
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Returns the list of paginated/sorted Ranges"
+          }
+        },
+        "summary": "List existing ranges",
+        "tags": [
+          "Manage Infrastructure Resources|Ranges"
+        ],
+        "x-required-authz": [
+          {
+            "entity": "Range",
+            "action": "list"
+          }
+        ],
+        "description": "**Required authorization:** `Range:list`.",
+        "parameters": [
+          {
+            "in": "query",
+            "required": false,
+            "name": "author",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "name",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "specification",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "uuid",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Unknown",
+                "Ready",
+                "NotReady",
+                "Creating",
+                "Error",
+                "Deleting",
+                "Stopped"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "message",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "cmi5Key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "offset",
+            "description": "Number of objects to skip",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "multipleOf": 1,
+              "default": 0
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "limit",
+            "description": "Number of objects per page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "multipleOf": 1,
+              "default": 10
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "search",
+            "description": "Search the list partially or fully",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "sortBy",
+            "description": "Key used to sort the collection by",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "author",
+                "dateCreated",
+                "dateEdited",
+                "name",
+                "uuid",
+                "specification",
+                "status",
+                "message"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "sort",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "asc"
+            }
+          }
+        ],
+        "operationId": "rangeList"
+      }
+    },
+    "/v1/manage/range/{rangeId}/scenarios": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OffsetPaginationDetail"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/DeployedScenarioDetail"
+                          }
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "description": "List existing in-range scenarios\n\n**Required authorization:** `Range:retrieve` and `DeployedScenario:list`.",
+        "summary": "List scenarios",
+        "tags": [
+          "Manage Range Resources|Scenarios"
+        ],
+        "x-required-authz": [
+          {
+            "entity": "Range",
+            "action": "retrieve"
+          },
+          {
+            "entity": "DeployedScenario",
+            "action": "list"
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rangeId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+              "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "uuid",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "name",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "description",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "author",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "name": "metadata",
+            "schema": {
+              "$ref": "#/components/schemas/MetadataQueryParam"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "tag",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "deployedBy",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "classId",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "studentId",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "studentUsername",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "scenarioId",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "offset",
+            "description": "Number of objects to skip",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "multipleOf": 1,
+              "default": 0
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "limit",
+            "description": "Number of objects per page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "multipleOf": 1,
+              "default": 10
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "search",
+            "description": "Search the list partially or fully",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "sortBy",
+            "description": "Key used to sort the collection by",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "uuid",
+                "name",
+                "dateCreated",
+                "dateEdited",
+                "description",
+                "author",
+                "scenarioId",
+                "deployedBy",
+                "studentUsername"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "sort",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "asc"
+            }
+          },
+          {
+            "in": "query",
+            "name": "includes",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "detail.packages"
+                ]
+              }
+            }
+          }
+        ],
+        "operationId": "scenariosListByRangeId"
+      }
+    },
+    "/v1/manage/range/{rangeId}/scenarios/{uuid}": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeployedScenarioDetail"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "description": "Retrieve an existing in-range scenario\n\n**Required authorization:** `Range:retrieve` and `DeployedScenario:retrieve`.",
+        "summary": "Retrieve a scenario",
+        "tags": [
+          "Manage Range Resources|Scenarios"
+        ],
+        "x-required-authz": [
+          {
+            "entity": "Range",
+            "action": "retrieve"
+          },
+          {
+            "entity": "DeployedScenario",
+            "action": "retrieve"
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rangeId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+              "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3"
+            }
+          },
+          {
+            "in": "path",
+            "name": "uuid",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+              "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3"
+            }
+          },
+          {
+            "in": "query",
+            "name": "includes",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "detail.packages"
+                ]
+              }
+            }
+          }
+        ],
+        "operationId": "scenariosRetrieveByRangeIdUuid"
+      }
+    },
+    "/v1/manage/range/{rangeId}/scenarios/{scenarioId}/auto-graders": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OffsetPagination"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AutoGrader"
+                          }
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "summary": "List all AutoGraders associated with a deployed scenario",
+        "tags": [
+          "Manage Range Resources|Range Auto Graders"
+        ],
+        "x-required-authz": [
+          {
+            "entity": "Range",
+            "action": "retrieve"
+          },
+          {
+            "entity": "AutoGrader",
+            "action": "list"
+          }
+        ],
+        "description": "**Required authorization:** `Range:retrieve` and `AutoGrader:list`.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rangeId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+              "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3"
+            }
+          },
+          {
+            "in": "path",
+            "name": "scenarioId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$",
+              "example": "5af22713-6fb7-4997-8f3c-70f0a335d5a3"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "uuid",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "name",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "description",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "author",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "name": "metadata",
+            "schema": {
+              "$ref": "#/components/schemas/MetadataQueryParam"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "telemetryAgent",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "offset",
+            "description": "Number of objects to skip",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "multipleOf": 1,
+              "default": 0
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "limit",
+            "description": "Number of objects per page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "multipleOf": 1,
+              "default": 10
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "search",
+            "description": "Search the list partially or fully",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "sortBy",
+            "description": "Key used to sort the collection by",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "author",
+                "description",
+                "dateCreated",
+                "dateEdited",
+                "name"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "sort",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "desc"
+            }
+          }
+        ],
+        "operationId": "deployedAutoGradersList"
+      }
+    },
+    "/v1/cmi5/scenarios": {
+      "post": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cmi5RegistrationAu"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "description": "Assigns a scenario to the current user, or deploys a new one if none are available.\n\n**Required authorization:** `Cmi5RegistrationAu:create`.",
+        "summary": "Initialize Scenario",
+        "tags": [
+          "Cmi5|Scenarios"
+        ],
+        "x-required-authz": [
+          {
+            "entity": "Cmi5RegistrationAu",
+            "action": "create"
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "endDate": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "startDate": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "classId": {
+                    "type": "string"
+                  },
+                  "expirationAction": {
+                    "type": "string",
+                    "enum": [
+                      "warn",
+                      "pause",
+                      "delete"
+                    ],
+                    "default": "warn"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "If not provided, the scenario will start immediately"
+        },
+        "operationId": "scenariosCreate_1"
+      }
+    },
+    "/v1/cmi5/auMapping": {
+      "post": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cmi5AUMapping"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "summary": "Create a cmi5 au mapping",
+        "tags": [
+          "Cmi5|AU Mapping"
+        ],
+        "x-required-authz": [
+          {
+            "entity": "Cmi5AUMapping",
+            "action": "create"
+          }
+        ],
+        "description": "**Required authorization:** `Cmi5AUMapping:create`.",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Cmi5AuMappingCreate"
+              }
+            }
+          }
+        },
+        "operationId": "cmi5AuMappingCreate"
+      }
+    },
+    "/v1/cmi5/auMapping/{auId}": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cmi5AUMapping"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "summary": "Retrieve a cmi5 au mapping",
+        "tags": [
+          "Cmi5|AU Mapping"
+        ],
+        "x-required-authz": [
+          {
+            "entity": "Cmi5AUMapping",
+            "action": "retrieve"
+          }
+        ],
+        "description": "**Required authorization:** `Cmi5AUMapping:retrieve`.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "auId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "cmi5AuMappingRetrieve"
+      },
+      "put": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cmi5AUMapping"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "summary": "Update a cmi5 au mapping",
+        "tags": [
+          "Cmi5|AU Mapping"
+        ],
+        "x-required-authz": [
+          {
+            "entity": "Cmi5AUMapping",
+            "action": "update"
+          }
+        ],
+        "description": "**Required authorization:** `Cmi5AUMapping:update`.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "auId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Cmi5AuMappingUpdate"
+              }
+            }
+          }
+        },
+        "operationId": "cmi5AuMappingUpdate"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Range Content|Scenarios"
+    },
+    {
+      "name": "Manage Infrastructure Resources|Ranges"
+    },
+    {
+      "name": "Manage Range Resources|Scenarios"
+    },
+    {
+      "name": "Manage Range Resources|Range Auto Graders"
+    },
+    {
+      "name": "Cmi5|Scenarios"
+    },
+    {
+      "name": "Cmi5|AU Mapping"
+    }
+  ]
+}

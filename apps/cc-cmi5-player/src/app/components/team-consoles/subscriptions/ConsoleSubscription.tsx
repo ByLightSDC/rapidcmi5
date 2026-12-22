@@ -6,8 +6,8 @@ import {
   graphqlConsoleFields,
   useSubscription,
   Topic,
-} from '@rangeos-nx/frontend/clients/hooks';
-import { DeployedRangeConsole } from '@rangeos-nx/frontend/clients/devops-api';
+} from '@rapid-cmi5/range-data-access';
+import { DeployedRangeConsole } from '@rapid-cmi5/range-api-client';
 import { useEffect } from 'react';
 
 /**

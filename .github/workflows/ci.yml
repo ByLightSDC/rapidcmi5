@@ -329,15 +329,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - &smoke-checkout
+        uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - &smoke-node
+        name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: 'npm'
 
-      - name: Set up Python 3.11 for node-gyp
+      - &smoke-python
+        name: Set up Python 3.11 for node-gyp
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -345,24 +348,29 @@ jobs:
       # The installed packages are kept between runs, so they are only installed
       # again when the lock file changes. The key names the Ubuntu version, because
       # native modules compiled by the other jobs on a newer image may not load here.
-      - name: Restore installed packages
+      - &smoke-cache
+        name: Restore installed packages
         id: node-modules
         uses: actions/cache@v6
         with:
           path: node_modules
           key: node-modules-ubuntu-24.04-node22-${{ hashFiles('package-lock.json') }}
 
-      - name: Install dependencies
+      - &smoke-install
+        name: Install dependencies
         if: steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci
 
       # The suite runs headless in Chromium only, so only its headless shell is installed.
       # The runner image already has the system libraries it needs. Adding --with-deps
       # would only bring extra fonts, from a package mirror that can take minutes.
-      - name: Install Chromium
+      - &smoke-chromium
+        name: Install Chromium
         run: npx playwright install --only-shell chromium
 
       - name: Run the editor smoke suite
+        env:
+          SMOKE_SUITE: editor
         run: npm run test:e2e:smoke
 
       - name: Upload the Playwright report
@@ -373,4 +381,49 @@ jobs:
           path: |
             dist/.playwright/smoke/report
             dist/.playwright/smoke/results
+          retention-days: 7
+
+  # The known-bug specs grow with every batch, so they are split by file across
+  # runners to keep the wall time near five minutes. When a shard nears that again,
+  # add a number to the matrix; the job name and the shard argument follow its size.
+  e2e-known-bugs:
+    name: Known-bug tests (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
+    if: startsWith(github.base_ref || github.ref_name, 'release/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      # Every shard runs to the end, so one red shard does not hide the others.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    env:
+      SHARD_OUTPUT: dist/.playwright/known-bugs/shard-${{ matrix.shard }}
+    steps:
+      - *smoke-checkout
+      - *smoke-node
+      - *smoke-python
+      - *smoke-cache
+      - *smoke-install
+      - *smoke-chromium
+
+      # The config is not fully parallel, so Playwright gives each shard whole files.
+      # A shard can be empty while the specs are few, which must not fail it. Each
+      # shard writes its report and results to its own folder.
+      - name: Run the known-bug tests
+        env:
+          SMOKE_SUITE: bugs
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ env.SHARD_OUTPUT }}/report
+        run: >-
+          npm run test:e2e:smoke -- --pass-with-no-tests
+          --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+          --output=${{ env.SHARD_OUTPUT }}/results
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: known-bugs-report-shard-${{ matrix.shard }}
+          path: |
+            ${{ env.SHARD_OUTPUT }}/report
+            ${{ env.SHARD_OUTPUT }}/results
           retention-days: 7

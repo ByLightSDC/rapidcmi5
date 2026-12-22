@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.storybook.json",
+  "compilerOptions": { "noEmit": true },
+  "include": ["../src/**/*.stories.tsx", "*.ts", "*.tsx", "*.js"]
+}
