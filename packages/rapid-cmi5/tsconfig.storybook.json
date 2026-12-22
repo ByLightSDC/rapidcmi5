@@ -12,6 +12,7 @@
     "src/**/*.stories.ts",
     "src/**/*.stories.js",
     "src/**/*.stories.jsx",
-    "src/**/*.stories.tsx"
+    "src/**/*.stories.tsx",
+    "src/lib/services/desktop/window.tsx"
   ]
 }
