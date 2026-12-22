@@ -31,14 +31,31 @@ const nodeGlobal: typeof globalThis = process
   .getBuiltinModule('node:vm')
   .runInThisContext('globalThis');
 
+const nodeIndexedDb = Object.getOwnPropertyDescriptor(nodeGlobal, 'indexedDB');
+
 const project = { fileSystemType: fsType.inBrowser, repoName: 'course' };
 const dir = '/inBrowser/course';
 const author = { name: 'Author', email: 'author@example.com' };
 
+// The test browser has no private file system, so the build cache is refused
+// with this known error and the editor carries on without it.
+const cacheRefusal = new DOMException('No private file system', 'NotFound');
+
+let consoleErrors: unknown[][];
+let expectedErrors: ((args: unknown[]) => boolean)[];
+
 beforeEach(() => {
   // Each case gets its own browser storage.
   nodeGlobal.indexedDB = new fakeIndexedDb.IDBFactory();
-  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  jest.spyOn(navigator.storage, 'getDirectory').mockRejectedValue(cacheRefusal);
+  consoleErrors = [];
+  expectedErrors = [
+    ([first, second]) =>
+      first === 'Failed to open the build cache:' && second === cacheRefusal,
+  ];
+  jest.spyOn(console, 'error').mockImplementation((...args) => {
+    consoleErrors.push(args);
+  });
 });
 
 afterEach(() => {
@@ -46,8 +63,37 @@ afterEach(() => {
   for (const point of ['/gitfs', '/inBrowser']) {
     if (zenFs.mounts.has(point)) zenFs.umount(point);
   }
-  Reflect.deleteProperty(nodeGlobal, 'indexedDB');
+  if (nodeIndexedDb) {
+    Object.defineProperty(nodeGlobal, 'indexedDB', nodeIndexedDb);
+  } else {
+    Reflect.deleteProperty(nodeGlobal, 'indexedDB');
+  }
+  // Errors the case does not name fail it here, outside any expected failure.
+  expect(
+    consoleErrors.filter((args) => !expectedErrors.some((name) => name(args))),
+  ).toEqual([]);
 });
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+/** Whether the storage refused a link because one already exists there. */
+function isLinkRefusal(error: unknown) {
+  return (
+    isRecord(error) && error.code === 'EEXIST' && error.syscall === 'symlink'
+  );
+}
+
+/** Whether Git was refused only because links already exist where it writes. */
+function isLinkConflict(error: unknown) {
+  return (
+    isRecord(error) &&
+    Array.isArray(error.errors) &&
+    error.errors.length > 0 &&
+    error.errors.every(isLinkRefusal)
+  );
+}
 
 /**
  * Opens the browser storage on the main branch of a project. Both branches
@@ -82,14 +128,28 @@ async function projectOnMain(featureLink: string) {
   });
   await writeBranchFiles('Main course', 'missing-main');
 
+  // The feature branch records its own link, and main is clean.
+  const { blob } = await git.readBlob({
+    ...repo,
+    oid: await git.resolveRef({ ...repo, ref: 'feature' }),
+    filepath: 'shortcut',
+  });
+  expect(new TextDecoder().decode(blob)).toBe(featureLink);
+  expect(await files.readlink(link)).toBe('missing-main');
   expect(await operations.getCurrentGitBranch(project)).toBe('main');
   expect(await operations.gitRepoStatus(project)).toEqual([]);
   return { operations, files, link };
 }
 
-describe('switching to another branch', () => {
-  it('switches when both branches have the same broken link', async () => {
-    const { operations, files, link } = await projectOnMain('missing-main');
+describe('switching between branches with the same broken link', () => {
+  let prepared: Awaited<ReturnType<typeof projectOnMain>>;
+
+  beforeEach(async () => {
+    prepared = await projectOnMain('missing-main');
+  });
+
+  it('switches to the other branch', async () => {
+    const { operations, files, link } = prepared;
 
     await expect(
       operations.gitCheckout(project, 'feature'),
@@ -101,17 +161,48 @@ describe('switching to another branch', () => {
     );
     expect(await files.readlink(link)).toBe('missing-main');
   });
+});
 
-  // Switching to a branch whose broken link points elsewhere is refused, so
-  // the author stays on the old branch.
-  it.failing(
-    'switches when the branches have different broken links',
-    async () => {
-      const { operations } = await projectOnMain('missing-feature');
+describe('switching between branches with different broken links', () => {
+  let refusal: unknown;
+  let branch: string | void | null;
+  let linkText: string;
 
-      await expect(
-        operations.gitCheckout(project, 'feature'),
-      ).resolves.toBeUndefined();
-    },
-  );
+  beforeEach(async () => {
+    const { operations, files, link } = await projectOnMain('missing-feature');
+    expectedErrors.push(
+      ([first, second]) =>
+        first === '[isomorphic-git checkout] task rejected:' &&
+        // Git logs the stack of each refused write.
+        typeof second === 'string' &&
+        second.startsWith('Error: EEXIST: file already exists, symlink '),
+    );
+
+    // Only the known refusal is kept for the cases; anything else fails here.
+    refusal = await operations.gitCheckout(project, 'feature').then(
+      () => undefined,
+      (error: unknown) => {
+        if (isLinkConflict(error)) return error;
+        throw error;
+      },
+    );
+    branch = await operations.getCurrentGitBranch(project);
+    linkText = await files.readlink(link, 'utf8');
+  });
+
+  // Switching to a branch whose broken link points elsewhere is refused, and
+  // the author is told it failed.
+  it.failing('accepts the switch', () => {
+    expect(refusal).toBeUndefined();
+  });
+
+  // After the refused switch the author is still on the old branch.
+  it.failing('ends on the other branch', () => {
+    expect(branch).toBe('feature');
+  });
+
+  // After the refused switch the link still points where the old branch had it.
+  it.failing('shows the link of the other branch', () => {
+    expect(linkText).toBe('missing-feature');
+  });
 });

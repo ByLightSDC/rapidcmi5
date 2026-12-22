@@ -27,7 +27,15 @@ const nodeGlobal: typeof globalThis = process
   .getBuiltinModule('node:vm')
   .runInThisContext('globalThis');
 
+const nodeIndexedDb = Object.getOwnPropertyDescriptor(nodeGlobal, 'indexedDB');
+
 const project = { fileSystemType: fsType.inBrowser, repoName: 'course' };
+
+// The test browser has no private file system, so the build cache is refused
+// with this known error and the editor carries on without it.
+const cacheRefusal = new DOMException('No private file system', 'NotFound');
+
+let consoleErrors: unknown[][];
 
 function unmountStorage() {
   for (const point of ['/gitfs', '/inBrowser']) {
@@ -38,13 +46,28 @@ function unmountStorage() {
 beforeEach(() => {
   // Each case gets its own browser storage.
   nodeGlobal.indexedDB = new fakeIndexedDb.IDBFactory();
-  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  jest.spyOn(navigator.storage, 'getDirectory').mockRejectedValue(cacheRefusal);
+  consoleErrors = [];
+  jest.spyOn(console, 'error').mockImplementation((...args) => {
+    consoleErrors.push(args);
+  });
 });
 
 afterEach(() => {
   jest.restoreAllMocks();
   unmountStorage();
-  Reflect.deleteProperty(nodeGlobal, 'indexedDB');
+  if (nodeIndexedDb) {
+    Object.defineProperty(nodeGlobal, 'indexedDB', nodeIndexedDb);
+  } else {
+    Reflect.deleteProperty(nodeGlobal, 'indexedDB');
+  }
+  // Errors the case does not name fail it here.
+  expect(
+    consoleErrors.filter(
+      ([first, second]) =>
+        first !== 'Failed to open the build cache:' || second !== cacheRefusal,
+    ),
+  ).toEqual([]);
 });
 
 it('keeps files named like built-in object properties after a reopen', async () => {
