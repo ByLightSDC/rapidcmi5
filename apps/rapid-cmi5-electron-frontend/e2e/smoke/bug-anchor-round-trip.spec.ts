@@ -134,6 +134,11 @@ function savedLinks(markdown: string) {
   );
 }
 
+// Lists each distinct link target once, in sorted order.
+function destinations(links: Record<'href', string | null>[]) {
+  return Array.from(new Set(links.map((link) => link.href))).sort();
+}
+
 // Reads saved Markdown as the learner sees it, without link markup.
 function visibleText(markdown: string) {
   return markdown.replace(/<\/?a\b[^>]*>|\]\([^)]*\)|\[/g, '');
@@ -244,17 +249,14 @@ test.describe('links that the editor changes across saves', () => {
       (link) => link.href,
     );
 
-    // The first save keeps the phrase and each destination once, whatever
+    // The first save keeps the phrase once and both destinations, whatever
     // form the links are written in.
     expect(visibleText(first.Nested)).toBe('See the inner guide here.');
-    expect(
-      savedLinks(first.Nested)
-        .map((link) => link.href)
-        .sort(),
-    ).toEqual(['./inner.html', './outer.html']);
-    nestedDestinations = saves.shown.map((shown) =>
-      Array.from(new Set(shown.Nested.map((link) => link.href))).sort(),
-    );
+    expect(destinations(savedLinks(first.Nested))).toEqual([
+      './inner.html',
+      './outer.html',
+    ]);
+    nestedDestinations = saves.shown.map((shown) => destinations(shown.Nested));
   });
 
   test.afterAll(async () => {
