@@ -24,7 +24,6 @@ const withProductTheme: Decorator = (Story, context) => (
 );
 
 const preview: Preview = {
-  tags: ['autodocs'],
   decorators: [withProductTheme],
   globalTypes: {
     productMode: {

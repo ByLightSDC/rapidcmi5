@@ -10,11 +10,7 @@ module.exports = {
   // },
 
   // FUTURE add if needed    'storybook-addon-designs',   '@storybook/addon-notes/register',
-  addons: [
-    '@storybook/addon-webpack5-compiler-babel',
-    '@chromatic-com/storybook',
-    '@storybook/addon-docs',
-  ],
+  addons: ['@storybook/addon-webpack5-compiler-babel'],
 
   framework: {
     name: '@storybook/react-webpack5',
@@ -24,6 +20,4 @@ module.exports = {
   typescript: {
     reactDocgen: 'react-docgen-typescript',
   },
-
-  docs: {},
 };
