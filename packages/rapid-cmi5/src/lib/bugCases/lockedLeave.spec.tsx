@@ -190,7 +190,7 @@ afterEach(async () => {
 function hold(method: 'readFile' | 'writeFile' | 'rename', path: string) {
   const { promises } = disk;
   let held = false;
-  let open = () => undefined as void;
+  let open: () => void = () => undefined;
   const gate = new Promise<void>((resolve) => {
     open = resolve;
   });

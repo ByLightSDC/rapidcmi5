@@ -248,7 +248,7 @@ async function renameHeld() {
   const { promises } = disk;
   const move = promises.rename.bind(promises);
   let held = false;
-  let open = () => undefined as void;
+  let open: () => void = () => undefined;
   const gate = new Promise<void>((resolve) => {
     open = resolve;
   });
