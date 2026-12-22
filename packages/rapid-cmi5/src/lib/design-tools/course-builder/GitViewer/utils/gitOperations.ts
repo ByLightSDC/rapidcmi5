@@ -803,9 +803,16 @@ export class GitOperations {
           getFileStatus(HEAD, WORKDIR, STAGE) !== 'added_then_deleted',
       )
       .map(([file]) => file);
-    if (hidden.length > 0) {
+    // Every such row is unticked, and its tick stages the file on disk, which
+    // is the one action that all of them offer.
+    if (hidden.length === 1) {
       throw new AuthorError(
-        `The staged content of ${hidden.join(', ')} differs from the file on disk. Stage or unstage it before committing.`,
+        `The staged content of ${hidden[0]} differs from the file on disk. Tick its row to stage it before committing.`,
+      );
+    }
+    if (hidden.length > 1) {
+      throw new AuthorError(
+        `The staged content of ${hidden.join(', ')} differs from the files on disk. Tick their rows to stage them before committing.`,
       );
     }
     await this.removeDeletedNewFiles(r, rows);

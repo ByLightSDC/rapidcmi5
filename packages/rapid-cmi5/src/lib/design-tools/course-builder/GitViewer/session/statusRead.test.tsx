@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import { commonAppReducer } from '@rapid-cmi5/ui';
 import { createFsFromVolume, Volume } from 'memfs';
@@ -9,6 +9,7 @@ import { Provider } from 'react-redux';
 import courseBuilder from '../../../../redux/courseBuilderReducer';
 import repoManager, { fsType } from '../../../../redux/repoManagerReducer';
 import { warningModalId } from '../../../rapidcmi5_mdx/modals/constants';
+import GitFileStatus from '../Components/GitActions/GitFileStatus';
 import { createNewFsInstance } from '../utils/gitFsInstance';
 import { GitFS } from '../utils/fileSystem';
 import { GitOperations } from '../utils/gitOperations';
@@ -505,6 +506,90 @@ describe('a staged edit whose file is back to its last commit', () => {
     expect(await readCommitted('notes.txt')).toBe('notes');
     expect(await readCommitted('other.txt')).toBe('other');
   });
+});
+
+describe('the message of a commit that stops', () => {
+  const stageEdit = async () => {
+    await run(() => git.openLocalRepo());
+    await fs.createFile(repo, 'notes.txt', 'staged edit');
+    await run(() => git.handleStageFile('notes.txt'));
+  };
+
+  it.each([
+    {
+      state: 'a staged edit of a deleted file',
+      name: 'notes.txt',
+      change: async () => {
+        await stageEdit();
+        await fs.deleteFile(repo, 'notes.txt');
+      },
+      committed: null,
+    },
+    {
+      state: 'a staged edit that was edited again',
+      name: 'notes.txt',
+      change: async () => {
+        await stageEdit();
+        await fs.createFile(repo, 'notes.txt', 'later edit');
+      },
+      committed: 'later edit',
+    },
+    {
+      state: 'a staged edit whose file is back to its last commit',
+      name: 'notes.txt',
+      change: async () => {
+        await stageEdit();
+        await fs.createFile(repo, 'notes.txt', 'notes');
+      },
+      committed: 'notes',
+    },
+    {
+      state: 'a removed new file that was created again',
+      name: 'temp.txt',
+      change: async () => {
+        await run(() => git.openLocalRepo());
+        await fs.createFile(repo, 'temp.txt', 'discarded');
+        await run(() => git.handleStageFile('temp.txt'));
+        await run(() => git.handleRemoveFile('temp.txt'));
+        await run(() => git.handleCreateFile('temp.txt', false, 'kept'));
+      },
+      committed: 'kept',
+    },
+  ])(
+    'names an action that the row offers, for $state',
+    async ({ name, change, committed }) => {
+      await change();
+      await fs.createFile(repo, 'other.txt', 'other');
+      await run(() => git.handleStageFile('other.txt'));
+      await run(() => git.openLocalRepo());
+
+      await expect(run(commit)).rejects.toThrow(
+        `The staged content of ${name} differs from the file on disk. Tick its row to stage it before committing.`,
+      );
+
+      // The row is unticked, so its checkbox stages the file.
+      const row = git.modifiedFiles.find((file) => file.name === name);
+      expect(row).toBeDefined();
+      const stage = jest.fn().mockResolvedValue(undefined);
+      const unstage = jest.fn().mockResolvedValue(undefined);
+      const view = render(
+        <GitFileStatus
+          modifiedFiles={row ? [row] : []}
+          gettingRepoStatus={false}
+          handeleStageFile={stage}
+          handeleUnStageFile={unstage}
+        />,
+      );
+      fireEvent.click(screen.getByRole('checkbox'));
+      expect(stage).toHaveBeenCalledWith(name);
+      expect(unstage).not.toHaveBeenCalled();
+      view.unmount();
+
+      await run(() => git.handleStageFile(name));
+      await run(commit);
+      expect(await readCommitted(name)).toBe(committed);
+    },
+  );
 });
 
 describe('a commit whose status cannot be read again', () => {
