@@ -4,7 +4,6 @@ import {
   BrowserContext,
   chromium,
   expect as playwrightExpect,
-  Locator,
   Page,
   test,
 } from '@playwright/test';
@@ -189,20 +188,40 @@ interface Backend {
 /**
  * Waits until the opening ends and returns null, or what the author saw
  * instead of a clean opening. The editor shows the designer last, after any
- * dialog about the project, so the opening ends with the designer, with or
- * without a course, or with an error. A success message is not an answer,
+ * dialog about the project, but it can show it before the lessons of the
+ * course have loaded. Until then the lessons panel holds what it held before,
+ * which is no course or the course of the last visit, while the button for a
+ * new lesson already tells whether a course is selected. So the opening ends
+ * when the two agree, or with an error. A success message is not an answer,
  * because the editor shows one whether or not the course loads. An editor
- * that does not end the opening in time fails the run in the harness,
- * outside any mark.
+ * that never ends the opening fails the run in the harness, outside any mark.
  */
-async function settleOpening(page: Page, ready: Locator) {
+async function settleOpening(page: Page) {
+  const designer = page.getByTestId('create-course-button');
+  const selected = page.getByTestId('create-lesson');
   const noCourse = page.getByText('Please create a course to get started.');
+  const ready = page.getByRole('button', {
+    name: 'Save Files',
+    exact: true,
+    includeHidden: true,
+  });
   const dialog = page.getByRole('dialog').getByRole('heading');
   const failed = page
     .getByRole('alert')
     .filter({ hasNotText: /successfully/ })
     .or(page.getByText(/^Failed to /));
-  await expect(ready.or(noCourse).or(failed).first()).toBeVisible();
+  await expect
+    .poll(
+      async () => {
+        if (await failed.count()) return true;
+        if (!(await designer.isVisible())) return false;
+        return (await selected.isVisible())
+          ? (await ready.isVisible()) && !(await noCourse.isVisible())
+          : noCourse.isVisible();
+      },
+      { message: 'the opening ends' },
+    )
+    .toBe(true);
   const seen: string[] = [];
   if (await dialog.count())
     seen.push(`the dialog "${await dialog.first().innerText()}"`);
@@ -351,14 +370,7 @@ const browserStorage: Backend = {
   async open(page) {
     await page.goto('/');
     await page.getByRole('button', { name: 'Launch Sandbox' }).click();
-    return settleOpening(
-      page,
-      page.getByRole('button', {
-        name: 'Save Files',
-        exact: true,
-        includeHidden: true,
-      }),
-    );
+    return settleOpening(page);
   },
 
   async instrument(page, injection, names) {
@@ -671,14 +683,7 @@ const pickedFolder: Backend = {
     }, pickedProject);
     await page.goto('/');
     await page.getByTestId('open-repo-button').first().click();
-    return settleOpening(
-      page,
-      page.getByRole('button', {
-        name: 'Save Files',
-        exact: true,
-        includeHidden: true,
-      }),
-    );
+    return settleOpening(page);
   },
 
   async instrument(page, injection) {
