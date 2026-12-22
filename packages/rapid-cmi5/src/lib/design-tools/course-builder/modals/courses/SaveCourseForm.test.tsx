@@ -5,10 +5,10 @@ import { createTheme, ThemeProvider } from '@mui/material';
 import courseBuilder, {
   openCourse,
   updateDirtyDisplay,
-} from '../../../../redux/courseBuilderReducer';
-import { GitContext } from '../../GitViewer/session/GitContext';
-import { RC5Context } from '../../../rapidcmi5_mdx/contexts/RC5Context';
-import { saveCourseFileModalId } from '../../../rapidcmi5_mdx/modals/constants';
+} from '../../../../state/store/courseBuilderReducer';
+import { GitContext } from '../../../../state/session/GitContext';
+import { RC5Context } from '../../../../state/course/RC5Context';
+import { saveCourseFileModalId } from '../../../../state/dialogs/constants';
 import { SaveCourseForm } from './SaveCourseForm';
 
 const mockToast = jest.fn();

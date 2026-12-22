@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+    <courseStructure xmlns="https://w3id.org/xapi/profiles/cmi5/v1/CourseStructure.xsd">
+        <course id="https://example.com/courses/animations/f1777607-2b25-4324-b0ed-e8f672526366">
+            <title>
+                <langstring lang="en-US">animations</langstring>
+            </title>
+            <description>
+                <langstring lang="en-US">Invented course animations.</langstring>
+            </description>
+        </course>
+            <block id="https://example.com/courses/animations/f1777607-2b25-4324-b0ed-e8f672526366/animations">
+                <title>
+                    <langstring lang="en-US">animations</langstring>
+                </title>
+                <description>
+                    <langstring lang="en-US">
+                        
+                    </langstring>
+                </description>
+                <au id="https://example.com/courses/animations/f1777607-2b25-4324-b0ed-e8f672526366/animations/animations" moveOn="CompletedOrPassed">
+                    <title>
+                        <langstring lang="en-US">Animations</langstring>
+                    </title>
+                    <description>
+                        <langstring lang="en-US">Animations</langstring>
+                    </description>
+                    <url>compiled_course/blocks/animations/animations/index.html</url>
+                </au>
+            </block></courseStructure>

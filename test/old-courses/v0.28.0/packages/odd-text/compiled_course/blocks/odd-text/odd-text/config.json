@@ -1,0 +1,53 @@
+{
+  "auName": "Odd text",
+  "dirPath": "odd-text/odd-text",
+  "slides": [
+    {
+      "slideTitle": "Slide 1",
+      "filepath": "odd-text/odd-text/slide-1.md",
+      "content": "# Quotes and escapes\n\n\"Double\" and 'single' and “curly”. A \\* star, a \\_ line, a # sign, a \\[ bracket.\n\n1 \\< 2 & 3 > 2, AT\\&T, © 5, a \\~ b.\n\nTime 10:30, ratio 3:4, \\:smile: and 100%."
+    },
+    {
+      "slideTitle": "Slide 2",
+      "filepath": "odd-text/odd-text/slide-2.md",
+      "content": "# Stored as typed\n\n1 &lt; 2 & 3 > 2, a_b_c, 10:30, 3:4 and :smile:.\n\n+ plus one\n+ plus two\n\n~~~js\nconst tilde = true;\n~~~\n\nTrailing spaces here   \n\n\n\nThree empty lines above.\n"
+    },
+    {
+      "slideTitle": "Slide 3",
+      "filepath": "odd-text/odd-text/slide-3.md",
+      "content": "# Unknown text directive\n\nA \\:mystery in a line and :::three colons."
+    },
+    {
+      "slideTitle": "Slide 4",
+      "filepath": "odd-text/odd-text/slide-4.md",
+      "content": "# Unknown block\n\nText before.\n\n:::mystery{size=\"2\"}\nText in a block no release knows.\n:::\n\nText after.\n"
+    },
+    {
+      "slideTitle": "Slide 5",
+      "filepath": "odd-text/odd-text/slide-5.md",
+      "content": "# Activity as a paragraph\n\n:::quiz\n{ \"cmi5QuizId\": \"quiz-paragraph\", \"passingScore\": 50, \"questions\": [] }\n:::\n"
+    },
+    {
+      "slideTitle": "Slide 6",
+      "filepath": "odd-text/odd-text/slide-6.md",
+      "content": "# References\n\nA [full][one], a [collapsed][] and a [shortcut] link.[^ref]\n\n[one]: https://example.com/1\n\n[collapsed]: https://example.com/2 \"Two\"\n\n[shortcut]: https://example.com/3\n\n[^ref]: A footnote with **bold** text.\n\n    And a second paragraph.\n"
+    },
+    {
+      "slideTitle": "Slide 7",
+      "filepath": "odd-text/odd-text/slide-7.md",
+      "content": "# Letters\n\nGrüße, naïve, 鳥, عصفور, 🐦 and a no break space.\n\n## Überschrift: über & unter"
+    },
+    {
+      "slideTitle": "Slide 8",
+      "filepath": "odd-text/odd-text/slide-8.md",
+      "content": "A slide without a heading.\n\nIt has two paragraphs."
+    },
+    {
+      "slideTitle": "Slide 9",
+      "filepath": "odd-text/odd-text/slide-9.md",
+      "content": ""
+    }
+  ],
+  "teamSSOEnabled": false,
+  "ksats": []
+}

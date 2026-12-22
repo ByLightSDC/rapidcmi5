@@ -11,7 +11,7 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import { ScenarioUpdatesContext } from '../ScenarioUpdatesContext';
 
 /* Constants */
-import { RangeContainerStatusEnum } from '@rangeos-nx/frontend/clients/devops-api';
+import { RangeContainerStatusEnum } from '@rapid-cmi5/range-api-client';
 import {
   listStyles,
   OverflowTypography,
@@ -19,7 +19,7 @@ import {
 } from '@rapid-cmi5/ui';
 import ConsoleList from '../console/ConsoleList';
 import { getVmImageIcon } from '../icons/iconConstants';
-import { getContainerStatusIcon } from '@rangeos-nx/frontend/clients/hooks';
+import { getContainerStatusIcon } from '../../../utils/rangeStatus';
 
 // widths so name doesn't run into consoles if they exist
 const nameFieldDefaultWidth = '90%';

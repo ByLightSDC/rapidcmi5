@@ -2,11 +2,11 @@ import { act, render } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
 import { createFsFromVolume, Volume } from 'memfs';
-import courseBuilder from '../../../redux/courseBuilderReducer';
-import repoManager from '../../../redux/repoManagerReducer';
-import { GitContextProvider } from '../../course-builder/GitViewer/session/GitContext';
-import { GitOperations } from '../../course-builder/GitViewer/utils/gitOperations';
-import { createNewFsInstance } from '../../course-builder/GitViewer/utils/gitFsInstance';
+import courseBuilder from '../../../state/store/courseBuilderReducer';
+import repoManager from '../../../state/store/repoManagerReducer';
+import { GitContextProvider } from '../../../state/session/GitContext';
+import { GitOperations } from '../../../services/git/gitOperations';
+import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
 import SelectProjectHomePage from './SelectProject';
 
 const mockToast = jest.fn();
@@ -19,10 +19,12 @@ jest.mock('@mui/material', () => ({
   ...jest.requireActual('@mui/material'),
   useTheme: () => ({ gradients: {} }),
 }));
-jest.mock('../../course-builder/GitViewer/session/usePublishActions', () => ({
+jest.mock('../../../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
 }));
-jest.mock('../modals/useRC5Prompts', () => ({ useRC5Prompts: () => ({}) }));
+jest.mock('../../../state/dialogs/useRC5Prompts', () => ({
+  useRC5Prompts: () => ({}),
+}));
 jest.mock('./Dialogs/DocumentationDialog', () => () => null);
 jest.mock('./Dialogs/RepositoryCompatibilityDialog', () => () => null);
 jest.mock('./Components/LoadingOverlay', () => () => null);

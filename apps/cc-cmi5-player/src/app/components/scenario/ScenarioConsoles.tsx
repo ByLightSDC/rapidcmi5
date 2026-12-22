@@ -50,12 +50,12 @@ import {
 import {
   DeployedScenario,
   DeployedScenarioDetailStatusEnum,
-} from '@rangeos-nx/frontend/clients/devops-api';
+} from '@rapid-cmi5/range-api-client';
 import {
   queryKeyRangeResourceContainers,
-  getScenarioStatusIcon,
   Topic,
-} from '@rangeos-nx/frontend/clients/hooks';
+} from '@rapid-cmi5/range-data-access';
+import { getScenarioStatusIcon } from '../../utils/rangeStatus';
 import {
   AuContextProps,
   OuterStyle,

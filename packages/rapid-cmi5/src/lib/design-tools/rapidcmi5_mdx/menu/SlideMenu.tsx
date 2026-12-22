@@ -12,22 +12,22 @@ import {
   currentBlock,
   currentSlideNum,
   navigateSlide,
-} from '../../../redux/courseBuilderReducer';
+} from '../../../state/store/courseBuilderReducer';
 import { defaultSlideContent } from '@rapid-cmi5/cmi5-build-common';
 
-import { RC5Context } from '../contexts/RC5Context';
+import { RC5Context } from '../../../state/course/RC5Context';
 import { useContext } from 'react';
-import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
-import { addSlideFailMessage } from '../../course-builder/GitViewer/session/constants';
+import { GitContext } from '../../../state/session/GitContext';
+import { addSlideFailMessage } from '../../../state/session/constants';
 import { useToaster } from '@rapid-cmi5/ui';
 
 /**
  * Icons
  */
 
-import { currentRepoAccessObjectSel } from '../../../redux/repoManagerReducer';
+import { currentRepoAccessObjectSel } from '../../../state/store/repoManagerReducer';
 import { MUIButtonWithTooltip } from '../toolbar/components/MUIButtonWithTooltip';
-import { slugifyPath } from '../../course-builder/GitViewer/utils/useCourseOperationsUtils';
+import { slugifyPath } from '../../../services/course/useCourseOperationsUtils';
 
 /**
  * Menu to deal with adding slides, navigating slides, deleting slide

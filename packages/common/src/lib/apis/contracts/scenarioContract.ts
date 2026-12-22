@@ -29,10 +29,6 @@ export const PaginatedScenariosResponseSchema = z.object({
   data: z.array(ScenarioApiSchema).optional(),
 });
 
-export type PaginatedScenariosResponse = z.infer<
-  typeof PaginatedScenariosResponseSchema
->;
-
 export const ScenarioQuerySchema = z.object({
   uuid: z.string().optional(),
   name: z.string().optional(),
@@ -46,8 +42,6 @@ export const ScenarioQuerySchema = z.object({
   sort: z.enum(['asc', 'desc']).optional(),
 });
 
-export type ScenarioQuery = z.infer<typeof ScenarioQuerySchema>;
-
 export const Cmi5AuMappingApiSchema = z.object({
   auId: z.string(),
   author: z.string().optional(),
@@ -58,8 +52,6 @@ export const Cmi5AuMappingApiSchema = z.object({
   scenarios: z.array(z.string()),
 });
 
-export type Cmi5AuMappingApi = z.infer<typeof Cmi5AuMappingApiSchema>;
-
 export const Cmi5AuMappingCreateSchema = z.object({
   auId: z.string(),
   name: z.string(),
@@ -67,15 +59,11 @@ export const Cmi5AuMappingCreateSchema = z.object({
   scenarios: z.array(z.string()),
 });
 
-export type Cmi5AuMappingCreate = z.infer<typeof Cmi5AuMappingCreateSchema>;
-
 export const Cmi5AuMappingUpdateSchema = z.object({
   name: z.string().optional(),
   durationHours: z.number().optional(),
   scenarios: z.array(z.string()),
 });
-
-export type Cmi5AuMappingUpdate = z.infer<typeof Cmi5AuMappingUpdateSchema>;
 
 export const scenarioContract = c.router({
   getScenario: {

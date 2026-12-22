@@ -7,8 +7,8 @@ import {
   RepoState,
   setFileContent,
   setSelectedFile,
-} from '../../../../../redux/repoManagerReducer';
-import { RootState, AppDispatch } from '../../../../../redux/store';
+} from '../../../../../state/store/repoManagerReducer';
+import { RootState, AppDispatch } from '../../../../../state/store/store';
 import { ButtonModalCancelUi } from '@rapid-cmi5/ui';
 
 /* Icons */
@@ -16,7 +16,7 @@ import { Stack, useTheme } from '@mui/system';
 import path from 'path-browserify';
 import { validateMarkdownDirectives } from '@rapid-cmi5/cmi5-build-common';
 import { parseConflictBlocksFromModel } from './mergeConflictHelpers';
-import { GitContext } from '../../session/GitContext';
+import { GitContext } from '../../../../../state/session/GitContext';
 
 const titleSxProps = { fontFamily: 'monospace' };
 

@@ -8,13 +8,13 @@ import {
   DNS_RECORD_DATA_GROUP,
   ENUM_GROUP,
   UNIQUE_NAME_GROUP,
-  UUID_BASE,
   UUID_GROUP_OPTIONS,
   UUID_ONLY_ONE_FROM_GROUP,
   getIntegerWithUnitsValidation,
   getOptIntegerWithUnitsValidation,
   RESOURCE_QUANTITY_WITH_MINIMUM_GROUP,
-} from '@rapid-cmi5/ui';
+} from './validation';
+import { UUID_BASE } from './validationTypes';
 
 describe('UNIQUE_NAME_GROUP validates', () => {
   const schema = yup.object().shape({

@@ -42,8 +42,8 @@ import {
   contentWidthDescriptions,
   defaultAlignmentLabels,
 } from '../../drawers/constants';
-import { RC5Context } from '../../contexts/RC5Context';
-import { courseDataCache } from '../../../../redux/courseBuilderReducer';
+import { RC5Context } from '../../../../state/course/RC5Context';
+import { courseDataCache } from '../../../../state/store/courseBuilderReducer';
 import {
   drawerHeaderStyles,
   drawerHeaderVariant,

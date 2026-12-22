@@ -8,8 +8,10 @@ jest.mock('@mdxeditor/editor', () => ({
   useMdastNodeUpdater: jest.fn(),
   NestedLexicalEditor: () => null,
 }));
-jest.mock('@rapid-cmi5/ui', () => ({
+jest.mock('../../../hooks/useBackgroundColors', () => ({
   useBackgroundColors: () => ({ setOverrideColor: jest.fn() }),
+}));
+jest.mock('../../../colors/BackgroundColorTrigger', () => ({
   BackgroundColorTrigger: () => null,
 }));
 jest.mock('../contexts/PresentationContext', () => ({
