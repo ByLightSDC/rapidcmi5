@@ -550,7 +550,8 @@ function RecentProjectsScreen({
             flexDirection: { xs: 'column', md: isEmpty ? 'column' : 'row' },
             alignItems: {
               xs: 'stretch',
-              md: isEmpty ? 'flex-start' : 'center',
+              // A message below a button leaves the title and the buttons in place.
+              md: isEmpty ? 'flex-start' : 'baseline',
             },
             justifyContent: 'space-between',
             gap: 2,
