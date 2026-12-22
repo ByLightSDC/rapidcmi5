@@ -241,11 +241,6 @@ export const selectedElement$ = Cell<string | null>(null);
 export const playbackState$ = Cell<PlaybackState>(PlaybackState.IDLE);
 
 /**
- * Reduced motion preference (accessibility)
- */
-export const prefersReducedMotion$ = Cell<boolean>(false);
-
-/**
  * MDXEditor markdown getter function
  * Allows plugin to access current markdown content
  */
@@ -295,11 +290,6 @@ export const setAnimations$ = Signal<{
   animations: AnimationConfig[];
   slideIndex: number;
 }>();
-
-/**
- * Play a single animation (preview)
- */
-export const playAnimation$ = Signal<string>();
 
 /**
  * Move animation up in the timeline (decrease order)

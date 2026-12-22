@@ -12,10 +12,6 @@ export { SelectionValidator } from './SelectionValidator';
 export { DirectiveWrapper } from './DirectiveWrapper';
 
 // Types
-export type { SelectionInfo, ValidationResult } from './types/Selection.types';
+export type { ValidationResult } from './types/Selection.types';
 
-export type {
-  WrapOptions,
-  WrapResult,
-  SupportedMdastContent,
-} from './types/Wrapping.types';
+export type { WrapOptions, WrapResult } from './types/Wrapping.types';
