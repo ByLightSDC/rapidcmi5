@@ -5,7 +5,7 @@ import {
   AutoGrader,
   DevopsApiClient,
   loadAutoGraderPages,
-} from '@rangeos-nx/frontend/clients/devops-api';
+} from '@rapid-cmi5/range-api-client';
 import {
   defaultQueryConfig,
   defaultSortOrderBy,

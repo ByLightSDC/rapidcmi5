@@ -8,7 +8,7 @@ import { getErrorMessage } from './errorMessages';
 import {
   DevopsApiClient,
   ScenariosCreate1Request,
-} from '@rangeos-nx/frontend/clients/devops-api';
+} from '@rapid-cmi5/range-api-client';
 
 export const usePostInitializeCMI5Scenarios = () => {
   const postResult = async (formData: any) => {

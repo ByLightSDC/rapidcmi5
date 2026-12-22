@@ -1,7 +1,7 @@
 {
-  "name": "ui-api-hooks",
-  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
-  "sourceRoot": "libs/frontend/clients/hooks/src",
+  "name": "range-data-access",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/range/data-access/src",
   "projectType": "library",
   "tags": [],
   "targets": {
@@ -9,17 +9,17 @@
       "executor": "@nx/rollup:rollup",
       "outputs": ["{options.outputPath}"],
       "options": {
-        "outputPath": "dist/libs/frontend/clients/hooks",
-        "tsConfig": "libs/frontend/clients/hooks/tsconfig.lib.json",
-        "project": "libs/frontend/clients/hooks/package.json",
-        "entryFile": "libs/frontend/clients/hooks/src/index.ts",
+        "outputPath": "dist/libs/range/data-access",
+        "tsConfig": "libs/range/data-access/tsconfig.lib.json",
+        "project": "libs/range/data-access/package.json",
+        "entryFile": "libs/range/data-access/src/index.ts",
         "external": ["react/jsx-runtime"],
         "rollupConfig": "@nx/react/plugins/bundle-rollup",
-        "package.json": "libs/frontend/clients/hooks/package.json",
+        "package.json": "libs/range/data-access/package.json",
         "compiler": "babel",
         "assets": [
           {
-            "glob": "libs/frontend/clients/hooks/README.md",
+            "glob": "libs/range/data-access/README.md",
             "input": ".",
             "output": "."
           }
@@ -34,9 +34,9 @@
     },
     "test": {
       "executor": "@nx/jest:jest",
-      "outputs": ["{workspaceRoot}/coverage/libs/frontend/clients/hooks"],
+      "outputs": ["{workspaceRoot}/coverage/libs/range/data-access"],
       "options": {
-        "jestConfig": "libs/frontend/clients/hooks/jest.config.ts"
+        "jestConfig": "libs/range/data-access/jest.config.ts"
       }
     }
   }
