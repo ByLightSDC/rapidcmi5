@@ -24,9 +24,8 @@ function contrast(foreground: string, background: string): number {
 const colours = signInColoursFrom(productTokens);
 
 describe('sign-in colours from the product tokens', () => {
-  it.each(['light', 'dark'] as const)(
-    'uses the %s token roles for the page',
-    (mode) => {
+  for (const mode of ['light', 'dark'] as const) {
+    test(`uses the ${mode} token roles for the page`, () => {
       expect(colours[mode]).toEqual({
         background: productTokens.surface[mode].canvas,
         heading: productTokens.surface[mode].heading,
@@ -37,12 +36,9 @@ describe('sign-in colours from the product tokens', () => {
         spinnerTrack: productTokens.surface[mode].divider,
         shadow: productTokens.surface[mode].shadow,
       });
-    },
-  );
+    });
 
-  it.each(['light', 'dark'] as const)(
-    'keeps every %s text readable on the page and the spinner visible',
-    (mode) => {
+    test(`keeps every ${mode} text readable and the spinner visible`, () => {
       const palette = colours[mode];
       for (const text of [palette.heading, palette.text, palette.muted]) {
         expect(contrast(text, palette.background)).toBeGreaterThanOrEqual(4.5);
@@ -53,8 +49,8 @@ describe('sign-in colours from the product tokens', () => {
       expect(
         contrast(palette.badge, palette.background),
       ).toBeGreaterThanOrEqual(3);
-    },
-  );
+    });
+  }
 });
 
 describe('the sign-in page', () => {
@@ -84,7 +80,7 @@ describe('the sign-in page', () => {
     '@media (prefers-color-scheme: dark)',
   );
 
-  it('declares both appearances so the page follows the device', () => {
+  test('declares both appearances so the page follows the device', () => {
     expect(html).toContain('<meta name="color-scheme" content="light dark">');
     for (const value of Object.values(light)) {
       expect(beforeDark).toContain(value);
@@ -94,18 +90,21 @@ describe('the sign-in page', () => {
     }
   });
 
-  it('writes no colour of its own outside the two palettes', () => {
+  test('writes no colour of its own outside the two palettes', () => {
     const declared = new Set([...Object.values(light), ...Object.values(dark)]);
-    const literals = html.match(/#[0-9a-fA-F]{3,8}\b/g) ?? [];
+    const literals = Array.from(
+      html.matchAll(/#[0-9a-fA-F]{3,8}\b/g),
+      (match) => match[0],
+    );
     expect(literals.filter((value) => !declared.has(value))).toEqual([]);
   });
 
-  it('shows the message and its detail', () => {
+  test('shows the message and its detail', () => {
     expect(html).toContain('<div class="message">Signing In</div>');
     expect(html).toContain('<div class="detail">Wait here.</div>');
   });
 
-  it('builds the standard page from the colours it is given', () => {
+  test('builds the standard page from the colours it is given', () => {
     expect(standardSplash({ light, dark })).toContain(light.background);
     expect(standardSplash({ light, dark })).toContain(dark.background);
   });

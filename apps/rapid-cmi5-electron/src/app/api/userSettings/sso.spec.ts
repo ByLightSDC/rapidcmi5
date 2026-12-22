@@ -94,16 +94,15 @@ async function openSignInWindow(): Promise<{
 }
 
 describe('the sign-in window', () => {
-  it.each([
-    [false, colours.light.background],
-    [true, colours.dark.background],
-  ])(
-    'opens with the background of the device appearance (dark: %s)',
-    async (dark, background) => {
+  for (const [mode, dark] of [
+    ['light', false],
+    ['dark', true],
+  ] as const) {
+    test(`opens with the ${mode} background when the device asks for ${mode}`, async () => {
       electron.nativeTheme.shouldUseDarkColors = dark;
       const { window, result } = await openSignInWindow();
 
-      expect(window.options.backgroundColor).toBe(background);
+      expect(window.options.backgroundColor).toBe(colours[mode].background);
 
       const page = decodeURIComponent(
         String(window.loadURL.mock.calls[0][0]).replace(
@@ -116,6 +115,6 @@ describe('the sign-in window', () => {
 
       window.emit('closed');
       await expect(result).rejects.toThrow('Login cancelled');
-    },
-  );
+    });
+  }
 });
