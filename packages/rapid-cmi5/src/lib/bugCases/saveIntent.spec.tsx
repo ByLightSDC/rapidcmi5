@@ -1,0 +1,481 @@
+import { useContext } from 'react';
+import { Provider } from 'react-redux';
+import { ThemeProvider } from '@mui/material';
+import { configureStore } from '@reduxjs/toolkit';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { NotificationsProvider } from '@toolpad/core';
+import { commonAppReducer, lightTheme } from '@rapid-cmi5/ui';
+import * as git from 'isomorphic-git';
+import { createFsFromVolume, Volume } from 'memfs';
+
+import courseBuilder, {
+  changeViewMode,
+  updateDirtyDisplay,
+} from '../redux/courseBuilderReducer';
+import repoManager, { fsType } from '../redux/repoManagerReducer';
+import { ViewModeEnum } from '../design-tools/course-builder/CourseBuilderTypes';
+import {
+  GitContext,
+  GitContextProvider,
+} from '../design-tools/course-builder/GitViewer/session/GitContext';
+import { createNewFsInstance } from '../design-tools/course-builder/GitViewer/utils/gitFsInstance';
+import { getGitDirectory } from '../design-tools/course-builder/GitViewer/utils/gitMetadata';
+import { GitOperations } from '../design-tools/course-builder/GitViewer/utils/gitOperations';
+import { createNewCourseInFs } from '../design-tools/course-builder/GitViewer/utils/useCourseOperationsUtils';
+import {
+  RC5Context,
+  RC5ContextProvider,
+} from '../design-tools/rapidcmi5_mdx/contexts/RC5Context';
+import { useCourseData } from '../design-tools/rapidcmi5_mdx/data-hooks/useCourseData';
+import RC5Modals from '../design-tools/rapidcmi5_mdx/modals/RC5Modals';
+import { SaveSlideButton } from '../design-tools/rapidcmi5_mdx/toolbar/components/SaveSlideButton';
+
+const repo = { repoName: 'sandbox', fileSystemType: fsType.inBrowser };
+const dir = '/inBrowser/sandbox';
+const gitdir = getGitDirectory(dir);
+const slide = 'alpha/intro/slide-1.md';
+const original = 'Welcome to alpha';
+const draft = 'The new introduction';
+const author = { authorName: 'Author', authorEmail: 'author@example.org' };
+const remoteUrl = 'https://git.example.org/training.git';
+const remoteDir = '/remote';
+
+const createStore = () =>
+  configureStore({
+    reducer: { commonApp: commonAppReducer, courseBuilder, repoManager },
+    middleware: (getDefault) => getDefault({ serializableCheck: false }),
+  });
+
+let store: ReturnType<typeof createStore>;
+let disk: ReturnType<typeof createFsFromVolume>;
+let remoteDisk: ReturnType<typeof createFsFromVolume>;
+let gitView: React.ContextType<typeof GitContext>;
+let lessons: React.ContextType<typeof RC5Context>;
+
+function Editor() {
+  useCourseData();
+  gitView = useContext(GitContext);
+  lessons = useContext(RC5Context);
+  return null;
+}
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+// One pkt-line of the Git wire protocol, with its four digit length.
+const pktLine = (payload: Uint8Array | string) => {
+  const bytes = typeof payload === 'string' ? encoder.encode(payload) : payload;
+  const line = new Uint8Array(bytes.length + 4);
+  line.set(encoder.encode((bytes.length + 4).toString(16).padStart(4, '0')));
+  line.set(bytes, 4);
+  return line;
+};
+
+const concat = (...parts: Uint8Array[]) => {
+  const all = new Uint8Array(
+    parts.reduce((size, part) => size + part.length, 0),
+  );
+  let offset = 0;
+  for (const part of parts) {
+    all.set(part, offset);
+    offset += part.length;
+  }
+  return all;
+};
+
+const flush = encoder.encode('0000');
+const noCommit = '0'.repeat(40);
+let packs = 0;
+
+// The remote is a bare repository on its own volume that speaks smart HTTP,
+// so a push reaches it through the browser's network layer.
+async function remoteResponse(url: string, body?: Uint8Array) {
+  const capabilities = 'report-status side-band-64k';
+  if (url === `${remoteUrl}/info/refs?service=git-receive-pack`) {
+    const refs = await git.listBranches({ fs: remoteDisk, gitdir: remoteDir });
+    const lines: Uint8Array[] = [];
+    for (const [index, branch] of refs.entries()) {
+      const oid = await git.resolveRef({
+        fs: remoteDisk,
+        gitdir: remoteDir,
+        ref: branch,
+      });
+      const tail = index === 0 ? `\0${capabilities}` : '';
+      lines.push(pktLine(`${oid} refs/heads/${branch}${tail}\n`));
+    }
+    if (lines.length === 0) {
+      lines.push(pktLine(`${noCommit} capabilities^{}\0${capabilities}\n`));
+    }
+    return {
+      type: 'application/x-git-receive-pack-advertisement',
+      bytes: concat(
+        pktLine('# service=git-receive-pack\n'),
+        flush,
+        ...lines,
+        flush,
+      ),
+    };
+  }
+  if (url === `${remoteUrl}/git-receive-pack` && body) {
+    const updates: { ref: string; oid: string }[] = [];
+    let offset = 0;
+    for (;;) {
+      const size = parseInt(decoder.decode(body.slice(offset, offset + 4)), 16);
+      offset += size === 0 ? 4 : size;
+      if (size === 0) break;
+      const [command] = decoder
+        .decode(body.slice(offset - size + 4, offset))
+        .split('\0');
+      const [, oid, ref] = command.trim().split(' ');
+      updates.push({ ref, oid });
+    }
+    const pack = body.slice(offset);
+    if (pack.length > 0) {
+      packs += 1;
+      const filepath = `objects/pack/pack-${packs}.pack`;
+      await remoteDisk.promises.writeFile(`${remoteDir}/${filepath}`, pack);
+      await git.indexPack({
+        fs: remoteDisk,
+        dir: remoteDir,
+        gitdir: remoteDir,
+        filepath,
+      });
+    }
+    for (const { ref, oid } of updates) {
+      await git.writeRef({
+        fs: remoteDisk,
+        gitdir: remoteDir,
+        ref,
+        value: oid,
+        force: true,
+      });
+    }
+    const report = concat(
+      pktLine('unpack ok\n'),
+      ...updates.map(({ ref }) => pktLine(`ok ${ref}\n`)),
+      flush,
+    );
+    return {
+      type: 'application/x-git-receive-pack-result',
+      bytes: concat(pktLine(concat(new Uint8Array([1]), report)), flush),
+    };
+  }
+  throw new Error(`Unexpected request to ${url}`);
+}
+
+async function remoteFetch(input: string, init: { body?: Uint8Array } = {}) {
+  const { type, bytes } = await remoteResponse(input, init.body);
+  return {
+    url: input,
+    status: 200,
+    statusText: 'OK',
+    headers: new Map([['content-type', type]]),
+    body: null,
+    arrayBuffer: async () => bytes.slice().buffer,
+  };
+}
+
+const remoteHead = () =>
+  git.resolveRef({ fs: remoteDisk, gitdir: remoteDir, ref: 'main' });
+
+async function fileAt(
+  fs: typeof disk,
+  repoDir: string,
+  oid: string,
+  filepath: string,
+) {
+  const { blob } = await git.readBlob({ fs, gitdir: repoDir, oid, filepath });
+  return decoder.decode(blob);
+}
+
+const head = () => git.resolveRef({ fs: disk, gitdir, ref: 'HEAD' });
+const committed = async () => fileAt(disk, gitdir, await head(), slide);
+const subject = async () =>
+  (
+    await git.readCommit({ fs: disk, gitdir, oid: await head() })
+  ).commit.message.trim();
+const written = () => disk.readFileSync(`${dir}/${slide}`, 'utf8');
+const pushed = async () =>
+  fileAt(remoteDisk, remoteDir, await remoteHead(), slide);
+
+// A staged file has the same contents in the index as in the folder.
+async function isStaged() {
+  const [[, headStatus, workdir, stage]] = await git.statusMatrix({
+    fs: disk,
+    dir,
+    gitdir,
+    filepaths: [slide],
+  });
+  return headStatus === 1 && workdir === 2 && stage === 2;
+}
+
+async function createProject(withRemote: boolean) {
+  disk = createFsFromVolume(new Volume());
+  const fsInstance = createNewFsInstance(false);
+  fsInstance.fs = disk;
+  // The setup file stands in for the browser storage, so this mounts nothing.
+  fsInstance.isBrowserFsLoaded = false;
+  const operations = new GitOperations(fsInstance);
+  await operations.initGitRepo(repo);
+  await operations.setGitConfig(repo, { ...author, remoteRepoUrl: '' });
+  await createNewCourseInFs({
+    r: repo,
+    fsInstance,
+    courseTitle: 'alpha',
+    coursePath: 'alpha',
+    courseAu: 'intro',
+    courseDescription: 'alpha',
+    courseId: 'alpha',
+    baseSlideContent: original,
+  });
+  await operations.gitAddAllModified(
+    repo,
+    await operations.gitRepoStatus(repo),
+  );
+  await operations.gitCommit(
+    repo,
+    'Create alpha',
+    author.authorEmail,
+    author.authorName,
+  );
+  if (withRemote) {
+    remoteDisk = createFsFromVolume(new Volume());
+    await git.init({
+      fs: remoteDisk,
+      dir: remoteDir,
+      gitdir: remoteDir,
+      bare: true,
+    });
+    Object.defineProperty(globalThis, 'fetch', {
+      configurable: true,
+      value: remoteFetch,
+    });
+    await operations.gitAttachRemoteRepo(repo, remoteUrl);
+    await operations.gitPush(repo, 'author', 'token', false);
+    expect(await remoteHead()).toBe(await head());
+  }
+
+  store = createStore();
+  store.dispatch(changeViewMode(ViewModeEnum.Designer));
+  render(
+    <Provider store={store}>
+      <ThemeProvider theme={lightTheme}>
+        <NotificationsProvider>
+          <GitContextProvider>
+            <RC5ContextProvider>
+              <>
+                <Editor />
+                <SaveSlideButton />
+                <RC5Modals />
+              </>
+            </RC5ContextProvider>
+          </GitContextProvider>
+        </NotificationsProvider>
+      </ThemeProvider>
+    </Provider>,
+  );
+  // This is what Launch Sandbox does.
+  await act(() => gitView.openSandbox());
+  await waitFor(() => {
+    expect(gitView.directoryTree.map((node) => node.id)).toContain('alpha');
+    expect(gitView.currentGitConfig.authorName).toBe(author.authorName);
+    expect(gitView.isRepoConnectedToRemote).toBe(withRemote);
+  });
+  expect(store.getState().courseBuilder.courseData.courseTitle).toBe('alpha');
+}
+
+// The author types in the slide and opens the save dialog from the toolbar.
+async function openSaveDialog() {
+  act(() => {
+    expect(lessons.saveMarkdownToCurrentSlide(draft)).toBe(true);
+    store.dispatch(updateDirtyDisplay({ reason: 'edit' }));
+  });
+  const button = await screen.findByRole('button', { name: 'Save Files' });
+  await waitFor(() => expect(button).toHaveProperty('disabled', false));
+  fireEvent.click(button);
+  const dialog = await screen.findByRole('dialog');
+  expect(
+    within(dialog).getByRole('textbox', { name: 'Commit Message' }),
+  ).toBeTruthy();
+  return dialog;
+}
+
+function option(
+  dialog: HTMLElement,
+  name: 'shouldAutoCommit' | 'shouldAutoPush',
+) {
+  const input = dialog.querySelector(`input[name="${name}"]`);
+  if (!(input instanceof HTMLInputElement)) {
+    throw new Error(`The save dialog has no ${name} option.`);
+  }
+  return input;
+}
+
+// Each user event is a task of its own in a browser, so the promises that it
+// starts settle before the next event.
+async function userEvent(event: () => void) {
+  await act(async () => event());
+}
+
+// Chromium moves the focus to a control on mouse down, before the click.
+async function click(element: HTMLElement) {
+  await userEvent(() => element.focus());
+  await userEvent(() => fireEvent.click(element));
+}
+
+// Only the form timers are held, so storage and React keep running.
+function holdFormTimers() {
+  jest.useFakeTimers({
+    doNotFake: [
+      'Date',
+      'hrtime',
+      'nextTick',
+      'performance',
+      'queueMicrotask',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'requestIdleCallback',
+      'cancelIdleCallback',
+      'setImmediate',
+      'clearImmediate',
+      'setInterval',
+      'clearInterval',
+    ],
+  });
+}
+
+// Makes a change, lets the given time pass on the held clock and saves.
+async function saveAfter(
+  dialog: HTMLElement,
+  change: () => Promise<void>,
+  elapsed: number,
+) {
+  holdFormTimers();
+  try {
+    await change();
+    await userEvent(() => jest.advanceTimersByTime(elapsed));
+    await click(within(dialog).getByRole('button', { name: 'Save' }));
+  } finally {
+    jest.useRealTimers();
+  }
+}
+
+async function outcome() {
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  return screen.getByText(/^Files Saved/).textContent;
+}
+
+const nativeFetch = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
+afterEach(() => {
+  cleanup();
+  jest.restoreAllMocks();
+  if (nativeFetch) Object.defineProperty(globalThis, 'fetch', nativeFetch);
+  else Reflect.deleteProperty(globalThis, 'fetch');
+});
+
+// Clicking Save moves the focus out of the form, which stores a pending change
+// of the options or the message at once, also before the form's own delay.
+
+describe('without a remote', () => {
+  beforeEach(() => createProject(false));
+
+  it.each([99, 100])(
+    'saves without a commit when Commit Changes is cleared %i ms before Save',
+    async (elapsed) => {
+      const before = await head();
+      const dialog = await openSaveDialog();
+      await saveAfter(
+        dialog,
+        () => click(option(dialog, 'shouldAutoCommit')),
+        elapsed,
+      );
+      expect(await outcome()).toBe('Files Saved Locally');
+      expect(written()).toBe(draft);
+      expect(await isStaged()).toBe(true);
+      expect(await head()).toBe(before);
+    },
+  );
+
+  it.each([99, 100])(
+    'commits the last character typed %i ms before Save',
+    async (elapsed) => {
+      const dialog = await openSaveDialog();
+      const field = within(dialog).getByRole('textbox', {
+        name: 'Commit Message',
+      });
+      const type = (value: string) =>
+        userEvent(() => fireEvent.change(field, { target: { value } }));
+      await saveAfter(
+        dialog,
+        async () => {
+          await userEvent(() => field.focus());
+          await type('Rewrite the introductio');
+          await userEvent(() => jest.advanceTimersByTime(100));
+          await type('Rewrite the introduction');
+        },
+        elapsed,
+      );
+      expect(await outcome()).toBe('Files Saved & Committed Locally');
+      expect(await subject()).toBe('Rewrite the introduction');
+      expect(await committed()).toBe(draft);
+    },
+  );
+});
+
+describe('with a remote', () => {
+  beforeEach(() => createProject(true));
+
+  it.each([99, 100])(
+    'commits without pushing when Push to Remote is cleared %i ms before Save',
+    async (elapsed) => {
+      const before = await remoteHead();
+      const dialog = await openSaveDialog();
+      await saveAfter(
+        dialog,
+        () => click(option(dialog, 'shouldAutoPush')),
+        elapsed,
+      );
+      expect(await outcome()).toBe('Files Saved & Committed Locally');
+      expect(await committed()).toBe(draft);
+      expect(await remoteHead()).toBe(before);
+    },
+  );
+
+  it('pushes the edit when Commit and Push are both chosen', async () => {
+    const dialog = await openSaveDialog();
+    await click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await outcome()).toBe('Files Saved & Pushed to Remote');
+    expect(await remoteHead()).toBe(await head());
+    expect(await pushed()).toBe(draft);
+  });
+
+  describe('when only Push to Remote is chosen', () => {
+    let message: string | null;
+    beforeEach(async () => {
+      const before = await head();
+      const dialog = await openSaveDialog();
+      await saveAfter(
+        dialog,
+        () => click(option(dialog, 'shouldAutoCommit')),
+        100,
+      );
+      message = await outcome();
+      expect(await isStaged()).toBe(true);
+      expect(await head()).toBe(before);
+      expect(await pushed()).toBe(original);
+    });
+
+    // The author is told that edits were pushed that never left the browser.
+    it.failing('says that the edits stayed local', () => {
+      expect(message).toMatch(/^Files Saved Locally/);
+    });
+  });
+});
