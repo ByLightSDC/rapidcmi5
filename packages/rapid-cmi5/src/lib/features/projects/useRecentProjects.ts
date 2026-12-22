@@ -348,6 +348,17 @@ export function useRecentProjects({
     [fail, settle],
   );
 
+  /** Ends the project that is opening, because the author chose something else. */
+  const stop = useCallback(() => {
+    const running = current.current;
+    if (!running || running.key === tutorialKey) return;
+    host.cancel(running.requestId);
+    current.current = undefined;
+    question.current = undefined;
+    setPrompt(undefined);
+    setPending(undefined);
+  }, [host]);
+
   const start = useCallback(
     (
       { key, action }: Pick<Pending, 'key' | 'action'>,
@@ -363,11 +374,9 @@ export function useRecentProjects({
       ) {
         return;
       }
-      if (running) host.cancel(running.requestId);
+      stop();
       const request = { ...nextRequest(), key, action };
       current.current = request;
-      question.current = undefined;
-      setPrompt(undefined);
       setPending(request);
       if (action === 'open') {
         setErrors((all) => ({ ...all, [key]: undefined }));
@@ -381,7 +390,7 @@ export function useRecentProjects({
         (async () => call({ requestId: request.requestId }))(),
       );
     },
-    [follow, host],
+    [follow, stop],
   );
 
   const open = useCallback(
@@ -493,6 +502,7 @@ export function useRecentProjects({
     reload,
     open,
     pickFolder,
+    stop,
     locate,
     answer,
     forget,

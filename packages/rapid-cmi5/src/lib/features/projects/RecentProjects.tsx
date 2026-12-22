@@ -2,7 +2,6 @@ import {
   ChangeEvent,
   KeyboardEvent,
   RefObject,
-  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -414,26 +413,38 @@ function RecentProjectsScreen({
     }
   };
 
-  const afterRemoval = useCallback(
-    (row: ProjectRow, next: ProjectRow | undefined, kind: string) => {
-      if (kind === 'failed') {
-        announce(`Couldn't remove ${row.entry.name}`);
-      }
-      if (kind !== 'done') return;
-      setRowToDelete(undefined);
-      announce(`${row.entry.name} removed`);
-      const target =
-        next &&
-        items.current
-          .get(next.key)
-          ?.querySelector<HTMLElement>('[data-row-focus], button');
-      (target ?? newProject.current)?.focus();
-    },
-    [announce],
-  );
+  // A removal can end long after it began, so its end reads what is shown then.
+  const latest = useRef({ shown, rowToDelete });
+  useEffect(() => {
+    latest.current = { shown, rowToDelete };
+  });
 
-  const nextRow = ({ key }: ProjectRow) =>
-    shown[shown.findIndex((row) => row.key === key) + 1];
+  const afterRemoval = (row: ProjectRow, kind: string) => {
+    if (kind === 'failed') announce(`Couldn't remove ${row.entry.name}`);
+    if (kind !== 'done') return;
+    const { shown: listed, rowToDelete: asked } = latest.current;
+    const stayed =
+      asked?.key === row.key ||
+      items.current.get(row.key)?.contains(document.activeElement);
+    const next = listed[listed.findIndex(({ key }) => key === row.key) + 1];
+    setRowToDelete((shownRow) =>
+      shownRow?.key === row.key ? undefined : shownRow,
+    );
+    announce(`${row.entry.name} removed`);
+    if (!stayed) return;
+    const target =
+      next &&
+      items.current
+        .get(next.key)
+        ?.querySelector<HTMLElement>('[data-row-focus], button');
+    (target ?? newProject.current)?.focus();
+  };
+
+  /** Another way to start replaces the project that is opening. */
+  const instead = (begin: () => void) => () => {
+    projects.stop();
+    begin();
+  };
 
   const pickError = projects.errors[pickFolderKey];
   const pickCreated = projects.written[pickFolderKey];
@@ -518,10 +529,10 @@ function RecentProjectsScreen({
             isPicking={projects.openingKey === pickFolderKey}
             newProjectRef={newProject}
             pickButtonRef={pickButton}
-            onNewProject={onNewProject}
+            onNewProject={instead(onNewProject)}
             onPickFolder={projects.pickFolder}
-            onClone={onClone}
-            onOpenBackup={onOpenBackup}
+            onClone={instead(onClone)}
+            onOpenBackup={instead(onOpenBackup)}
             onHelp={setHelp}
           />
         </Box>
@@ -744,9 +755,8 @@ function RecentProjectsScreen({
                         }}
                         onForget={() => {
                           focusRow(row);
-                          const next = nextRow(row);
                           projects.forget(row, (kind) =>
-                            afterRemoval(row, next, kind),
+                            afterRemoval(row, kind),
                           );
                         }}
                         onRemoveClosed={
@@ -813,9 +823,8 @@ function RecentProjectsScreen({
             )
           }
           onConfirm={() => {
-            const next = nextRow(rowToDelete);
             projects.removeClosed(rowToDelete, rowToDelete.entry.name, (kind) =>
-              afterRemoval(rowToDelete, next, kind),
+              afterRemoval(rowToDelete, kind),
             );
           }}
         />

@@ -347,6 +347,30 @@ describe('opening', () => {
     },
   );
 
+  it('reports what an open had written after another action ended it', async () => {
+    const { host, releases } = heldOpens({ recent: [folderEntry('Networks')] });
+    const { result, row, onOpened } = await renderProjects(host);
+    act(() => result.current.open(row('Networks')));
+    act(() => result.current.stop());
+    expect(host.calls).toEqual([`cancel ${releases[0].requestId}`]);
+    expect(result.current.openingKey).toBeUndefined();
+    const created = {
+      name: 'Networks',
+      destination: { kind: 'folder', folderName: 'Networks' } as const,
+      parts: ['a Git copy'],
+    };
+    await act(async () =>
+      releases[0].release({
+        requestId: releases[0].requestId,
+        projectId: 'Networks',
+        kind: 'superseded',
+        created,
+      }),
+    );
+    expect(result.current.written[row('Networks').key]).toEqual(created);
+    expect(onOpened).not.toHaveBeenCalled();
+  });
+
   it('ends the request on unmount and ignores its late answer', async () => {
     const { host, releases } = heldOpens({ recent: [folderEntry('Networks')] });
     const { result, row, onOpened, unmount } = await renderProjects(host);

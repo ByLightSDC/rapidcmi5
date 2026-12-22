@@ -1,5 +1,5 @@
 import { ProductThemeProvider } from '@rapid-cmi5/ui';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   ago,
@@ -64,6 +64,15 @@ const openNames = () =>
   screen
     .getAllByRole('button', { name: /^Open (?!folder|backup)/ })
     .map((item) => item.getAttribute('aria-label'));
+
+/** Keeps an answer of the host back until the test releases it. */
+function hold() {
+  let release: () => void = () => undefined;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { released, release: () => release() };
+}
 
 const two: FixtureOptions = {
   recent: [
@@ -446,6 +455,36 @@ describe('opening', () => {
     expect(host.calls).toContain(call);
   });
 
+  it.each(['New project', 'Clone', 'Open backup'])(
+    'ends an open that %s replaces and ignores its late answer',
+    async (name) => {
+      const chosen = jest.fn();
+      const { user, host, onOpened } = await renderScreen(two, {
+        onNewProject: chosen,
+        onClone: chosen,
+        onOpenBackup: chosen,
+      });
+      const { open, cancel } = host;
+      const answer = hold();
+      host.open = async (...call) => {
+        await answer.released;
+        return open(...call);
+      };
+      host.cancel = jest.fn(cancel);
+      await user.click(button('Open Networks'));
+      expect(isOff('Open Networks')).toBe(true);
+      await user.click(button(name));
+      expect(chosen).toHaveBeenCalledTimes(1);
+      expect(host.cancel).toHaveBeenCalledTimes(1);
+      expect(isOff('Open Networks')).toBe(false);
+
+      await act(async () => answer.release());
+      await waitFor(() => expect(host.calls).toContain('open folder:Networks'));
+      await act(async () => undefined);
+      expect(onOpened).not.toHaveBeenCalled();
+    },
+  );
+
   it('makes every other action wait while the tutorial is created', async () => {
     const { user } = await renderScreen({
       ...two,
@@ -492,6 +531,55 @@ describe('removing', () => {
       'forget folder:Networks',
       'forget folder:Security',
     ]);
+  });
+
+  it('leaves focus where the author went while a removal ran', async () => {
+    const { user, host } = await renderScreen(two);
+    const { forget } = host;
+    const answer = hold();
+    host.forget = async (...call) => {
+      await answer.released;
+      return forget(...call);
+    };
+    await user.click(button('Project options for Networks'));
+    await user.click(
+      screen.getByRole('menuitem', { name: 'Remove from list' }),
+    );
+    await waitFor(() => expect(isOff('Open Networks')).toBe(true));
+    await user.type(search(), 's');
+    await act(async () => answer.release());
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe('Networks removed'),
+    );
+    expect(document.activeElement).toBe(search());
+  });
+
+  it('keeps the question about one project when the removal of another ends', async () => {
+    const { user, host } = await renderScreen({
+      browser: [
+        browserEntry('Damaged', { access: 'unreadable' }),
+        browserEntry('Unfinished', { access: 'incomplete' }),
+      ],
+    });
+    const { removeClosed } = host;
+    if (!removeClosed) throw new Error('The fixture offers no removal');
+    const answer = hold();
+    host.removeClosed = async (...call) => {
+      await answer.released;
+      return removeClosed(...call);
+    };
+    await user.click(button('Remove from this browser… Damaged'));
+    await user.type(
+      within(await screen.findByRole('dialog')).getByRole('textbox'),
+      'Damaged{Enter}{Escape}',
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(button('Remove from this browser… Unfinished'));
+    await act(async () => answer.release());
+    await waitFor(() => expect(screen.queryByText('Damaged')).toBeNull());
+    expect(
+      within(screen.getByRole('dialog')).getByText(/^Unfinished, with/),
+    ).toBeTruthy();
   });
 
   it('asks for the name before a damaged browser project is removed', async () => {
