@@ -1,0 +1,267 @@
+import { setImmediate } from 'timers';
+import { fireEvent, screen } from '@testing-library/dom';
+import { execFileSync } from 'child_process';
+import type * as Editor from '@mdxeditor/editor';
+import type * as Lexical from 'lexical';
+import type * as React from 'react';
+import type * as ReactDom from 'react-dom/client';
+import type * as Ui from '@rapid-cmi5/ui';
+
+type Bundle = typeof Editor &
+  Pick<
+    typeof Lexical,
+    | '$createTextNode'
+    | '$getRoot'
+    | '$isElementNode'
+    | 'getNearestEditorFromDOMNode'
+  > &
+  Pick<typeof React, 'act' | 'createRef'> &
+  Pick<typeof ReactDom, 'createRoot'> &
+  Pick<typeof Ui, 'captureFields' | 'getFieldDrafts'> & {
+    slide: (
+      ref: React.RefObject<Editor.MDXEditorMethods>,
+    ) => React.ReactElement;
+  };
+
+// Jest substitutes the editor, so bundle the browser modules together outside jsdom.
+function loadEditor(): Bundle {
+  const options = {
+    stdin: {
+      contents: `
+        import { MDXEditor, directivesPlugin, codeBlockPlugin, realmPlugin } from '@mdxeditor/editor';
+        import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+        import { Provider } from 'react-redux';
+        import { ThemeProvider } from '@mui/material/styles';
+        import * as ui from '@rapid-cmi5/ui';
+        import { store } from '../../../../../index';
+        import { ActivityDirectiveDescriptor } from './ActivityDirectiveDescriptor';
+        export * from '@mdxeditor/editor';
+        export { $createTextNode, $getRoot, $isElementNode, getNearestEditorFromDOMNode } from 'lexical';
+        export { act, createRef } from 'react';
+        export { createRoot } from 'react-dom/client';
+        export { captureFields, getFieldDrafts } from '@rapid-cmi5/ui';
+
+        const directiveDescriptors = [
+          ActivityDirectiveDescriptor,
+          ...Object.entries(ui).filter(([key]) => key.endsWith('DirectiveDescriptor')).map(([, value]) => value)
+        ];
+        export function slide(ref) {
+          const edit = realmPlugin({ init: realm => realm.pub(ui.editorInPlayback$, false) });
+          return <ThemeProvider theme={ui.lightTheme}>
+            <Provider store={store}><QueryClientProvider client={new QueryClient()}>
+              <MDXEditor ref={ref} markdown="Ready" plugins={[
+                edit(), directivesPlugin({ directiveDescriptors, escapeUnknownTextDirectives: true }),
+                codeBlockPlugin({codeBlockEditorDescriptors: [
+                  { priority: 0, match: () => true, Editor: ({ code }) => code },
+                ]}),
+              ]} />
+            </QueryClientProvider></Provider>
+          </ThemeProvider>;
+        }
+      `,
+      loader: 'jsx',
+      resolveDir: __dirname,
+    },
+    bundle: true,
+    format: 'iife',
+    globalName: 'installedEditor',
+    platform: 'browser',
+    jsx: 'automatic',
+    define: { 'process.env.NODE_ENV': '"test"', global: 'globalThis' },
+    loader: { '.svg': 'dataurl', '.png': 'dataurl', '.ttf': 'empty' },
+    external: ['crypto', 'fs', 'os', 'path', 'stream', 'util'],
+    outfile: 'editor.js',
+    write: false,
+  };
+  const code = execFileSync(
+    process.execPath,
+    [
+      '-e',
+      `
+    const result = require('esbuild').buildSync(${JSON.stringify(options)});
+    process.stdout.write(result.outputFiles.find(file => file.path.endsWith('.js')).text);
+  `,
+    ],
+    { cwd: __dirname, encoding: 'utf8', maxBuffer: 2 ** 28 },
+  );
+  const script = document.createElement('script');
+  let loaded: Bundle | undefined;
+  Object.assign(script, {
+    require,
+    ready: (modules: Bundle) => {
+      loaded = modules;
+    },
+  });
+  script.textContent = `((require) => {
+    ${code}
+    document.currentScript.ready(installedEditor);
+  })(document.currentScript.require);`;
+  try {
+    document.head.appendChild(script);
+    if (!loaded) throw new Error('The editor bundle did not load');
+    return loaded;
+  } finally {
+    script.remove();
+  }
+}
+
+// React uses a message channel to flush work after each interaction in the browser.
+class TaskChannel {
+  port1 = { onmessage: () => undefined };
+  port2 = { postMessage: () => setImmediate(() => this.port1.onmessage()) };
+}
+
+let editor: Bundle;
+beforeAll(() => {
+  Object.assign(window, {
+    ResizeObserver: IntersectionObserver,
+    matchMedia: () => ({
+      matches: false,
+      addListener: jest.fn(),
+      removeListener: jest.fn(),
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+    }),
+  });
+  document.queryCommandSupported = () => false;
+  editor = loadEditor();
+  Object.assign(window, {
+    MessageChannel: TaskChannel,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+}, 60000);
+
+const quiz =
+  ':::quiz\n```json\n{"title":"Lake","cmi5QuizId":"quiz","questions":[],"passingScore":80,"completionRequired":"passed","moveOnCriteria":"completed-and-passed"}\n```\n:::';
+const download =
+  ':::download\n```json\n{"files":[{"name":"Worksheet","path":"worksheet.pdf","type":"application/pdf"}]}\n```\n:::';
+const tabs = (body: string) =>
+  `::::tabs\n:::tabContent{title="Visit"}\n${body}\n:::\n::::`;
+
+let ref: React.RefObject<Editor.MDXEditorMethods>;
+let container: HTMLElement;
+let unmount: () => Promise<void>;
+
+/** Opens a slide with the markdown in the real editor. */
+async function open(markdown: string) {
+  container = document.body.appendChild(document.createElement('div'));
+  const root = editor.createRoot(container);
+  ref = editor.createRef<Editor.MDXEditorMethods>();
+  await editor.act(async () => root.render(editor.slide(ref)));
+  await editor.act(async () => ref.current?.setMarkdown(markdown));
+  // A block loads its form from the content over a few renders.
+  for (let tick = 0; tick < 5; tick++) {
+    await editor.act(() => new Promise((resolve) => setImmediate(resolve)));
+  }
+  unmount = async () => {
+    await editor.act(async () => root.unmount());
+    container.remove();
+  };
+}
+
+afterEach(async () => {
+  await unmount();
+});
+
+/** The root editor of the slide, which a capture covers. */
+function slideEditor() {
+  const element = container.querySelector('[contenteditable=true]');
+  const instance = element && editor.getNearestEditorFromDOMNode(element);
+  if (!instance) throw new Error('Missing slide editor');
+  return instance;
+}
+
+/** Types into a form field without leaving it. */
+async function type(testId: string, value: string) {
+  const input = screen.getByTestId(testId);
+  await editor.act(async () => {
+    input.focus();
+    fireEvent.change(input, { target: { value } });
+  });
+}
+
+/** Types at the end of the tab's text without leaving it. */
+async function typeInTab(text: string) {
+  const element = container.querySelector('[aria-label="Visit tab content"]');
+  const nested = element && editor.getNearestEditorFromDOMNode(element);
+  if (!nested) throw new Error('Missing nested editor');
+  await editor.act(async () => {
+    nested.update(
+      () => {
+        const last = editor.$getRoot().getLastChild();
+        if (!editor.$isElementNode(last)) throw new Error('Missing paragraph');
+        last.append(editor.$createTextNode(text));
+      },
+      { discrete: true },
+    );
+  });
+}
+
+const capture = () =>
+  editor.act(async () => editor.captureFields(slideEditor()));
+
+it('captures a quiz title typed without blur before its timer', async () => {
+  await open(quiz);
+  await type('field-title', 'Mountain');
+
+  // The form has not saved yet, but its raw values are visible.
+  expect(ref.current?.getMarkdown()).toMatch(/"title": ?"Lake"/);
+  expect(editor.getFieldDrafts(slideEditor())).toEqual([
+    expect.objectContaining({
+      values: expect.objectContaining({ title: 'Mountain' }),
+    }),
+  ]);
+
+  await capture();
+  expect(ref.current?.getMarkdown()).toMatch(/"title": ?"Mountain"/);
+  expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+});
+
+it('captures a renamed download file typed without blur', async () => {
+  await open(download);
+  await type('field-files[0].name', 'Map');
+
+  expect(ref.current?.getMarkdown()).toMatch(/"name": ?"Worksheet"/);
+  await capture();
+  expect(ref.current?.getMarkdown()).toMatch(/"name": ?"Map"/);
+  expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+});
+
+it('captures text typed in a nested editor that still has focus', async () => {
+  await open(tabs('Lake'));
+  await typeInTab(' shore');
+
+  expect(ref.current?.getMarkdown()).not.toContain('Lake shore');
+  expect(editor.getFieldDrafts(slideEditor())).toHaveLength(1);
+  await capture();
+  expect(ref.current?.getMarkdown()).toContain('Lake shore');
+  expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+});
+
+it('captures a quiz inside a tab through the tab into the slide', async () => {
+  await open(tabs(quiz));
+  await type('field-title', 'Mountain');
+
+  expect(ref.current?.getMarkdown()).toMatch(/"title": ?"Lake"/);
+  await capture();
+  expect(ref.current?.getMarkdown()).toMatch(/"title": ?"Mountain"/);
+  expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+});
+
+it('keeps the draft and gives the reason when the block was removed', async () => {
+  await open(quiz);
+  await type('field-title', 'Mountain');
+  const lexical = slideEditor();
+  await editor.act(async () => {
+    lexical.update(() => editor.$getRoot().clear(), { discrete: true });
+  });
+
+  await expect(capture()).rejects.toThrow(
+    'The field closed before its change was saved.',
+  );
+  expect(editor.getFieldDrafts(lexical)).toEqual([
+    expect.objectContaining({
+      values: expect.objectContaining({ title: 'Mountain' }),
+    }),
+  ]);
+});

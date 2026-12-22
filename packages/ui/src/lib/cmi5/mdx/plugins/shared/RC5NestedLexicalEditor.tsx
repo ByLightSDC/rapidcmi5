@@ -1,4 +1,5 @@
 import {
+  $getNodeByKey,
   $getRoot,
   BLUR_COMMAND,
   FOCUS_COMMAND,
@@ -42,7 +43,11 @@ import { useCellValues, usePublisher, useRealm } from '@mdxeditor/gurx';
 import { exportLexicalTreeToMdast } from '../../util/exportMarkdownFromLexical';
 import { importMdastTreeToLexical } from '../../util/importMarkdownToLexical';
 import { RC5SharedHistoryPlugin } from '../history/RC5SharedHistoryPlugin';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  FieldConnection,
+  useFieldAttachment,
+} from '../../../../forms/autoSave';
 
 /**
  * A nested editor React component that allows editing of the contents of complex markdown nodes that have nested markdown content (for example, custom directives or JSX elements).
@@ -90,7 +95,8 @@ export const RC5NestedLexicalEditor = function <
     contentEditableProps,
     block = false,
   } = props;
-  const { mdastNode, lexicalNode, focusEmitter } = useNestedEditorContext<T>();
+  const { mdastNode, lexicalNode, focusEmitter, parentEditor } =
+    useNestedEditorContext<T>();
   const updateMdastNode = useMdastNodeUpdater<T>();
   const removeNode = useLexicalNodeRemove();
   const content = getContent(mdastNode);
@@ -150,6 +156,32 @@ export const RC5NestedLexicalEditor = function <
     return false; // dont trap this event
   };
 
+  /**
+   * The text of this editor is a field of its block. A capture of the
+   * document passes it to the parent editor even while it still has focus.
+   */
+  const field = useFieldAttachment(
+    rootEditor,
+    `${lexicalNode.getKey()}:${editor.getKey()}`,
+    () =>
+      parentEditor.read(() =>
+        $getNodeByKey(lexicalNode.getKey())?.isAttached()
+          ? undefined
+          : 'The block was removed before its change was saved.',
+      ),
+  );
+  const connection = useRef<FieldConnection>();
+  const latestUpdateParent = useRef<() => void>();
+  useEffect(() => {
+    if (!field) return;
+    const connected = field.connect(async () => latestUpdateParent.current?.());
+    connection.current = connected;
+    return () => {
+      connection.current = undefined;
+      connected.disconnect();
+    };
+  }, [field]);
+
   useEffect(() => {
     focusEmitter.subscribe(() => {
       editor.focus();
@@ -186,8 +218,8 @@ export const RC5NestedLexicalEditor = function <
   }, [editor, block, importVisitors]);
 
   useEffect(() => {
-    function updateParentNode() {
-      editor.getEditorState().read(() => {
+    function readContent() {
+      return editor.getEditorState().read(() => {
         const mdast = exportLexicalTreeToMdast({
           root: $getRoot(),
           visitors: exportVisitors,
@@ -198,16 +230,39 @@ export const RC5NestedLexicalEditor = function <
         const content: Mdast.RootContent[] = block
           ? mdast.children
           : (mdast.children[0] as Mdast.Paragraph)!.children;
-        updateMdastNode(
-          getUpdatedMdastNode(
-            structuredClone(mdastNode) as any,
-            content as any,
-          ),
-        );
+        return content;
       });
     }
 
+    function updateParentNode() {
+      updateMdastNode(
+        getUpdatedMdastNode(
+          structuredClone(mdastNode) as any,
+          readContent() as any,
+        ),
+      );
+    }
+    latestUpdateParent.current = updateParentNode;
+
+    /** Updates the parent and marks the change as passed on. */
+    function passChangeToParent() {
+      updateParentNode();
+      connection.current?.clean();
+    }
+
     return mergeRegister(
+      editor.registerUpdateListener(
+        ({ dirtyElements, dirtyLeaves, prevEditorState }) => {
+          // The first update loads the content, and a moved cursor changes nothing.
+          if (
+            prevEditorState.isEmpty() ||
+            (dirtyElements.size === 0 && dirtyLeaves.size === 0)
+          ) {
+            return;
+          }
+          connection.current?.change(readContent());
+        },
+      ),
       editor.registerCommand(
         FOCUS_COMMAND,
         () => {
@@ -229,7 +284,7 @@ export const RC5NestedLexicalEditor = function <
           ) {
             return false;
           }
-          updateParentNode();
+          passChangeToParent();
           setEditorInFocus(null);
           return true;
         },
@@ -239,7 +294,7 @@ export const RC5NestedLexicalEditor = function <
       editor.registerCommand(
         NESTED_EDITOR_UPDATED_COMMAND,
         () => {
-          updateParentNode();
+          passChangeToParent();
           return true;
         },
         COMMAND_PRIORITY_EDITOR,
