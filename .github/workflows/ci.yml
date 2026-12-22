@@ -278,10 +278,10 @@ jobs:
           retention-days: 7
 
   # The known-bug specs grow with every batch, so they are split by file across
-  # runners to keep the wall time near five minutes. Raise the shard count, in the
-  # matrix and in the job name, when a shard nears that again.
+  # runners to keep the wall time near five minutes. When a shard nears that again,
+  # add a number to the matrix; the job name and the shard argument follow its size.
   e2e-known-bugs:
-    name: Known-bug tests (shard ${{ matrix.shard }} of 3)
+    name: Known-bug tests (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
     if: startsWith(github.base_ref || github.ref_name, 'release/')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -309,7 +309,7 @@ jobs:
           PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ env.SHARD_OUTPUT }}/report
         run: >-
           npm run test:e2e:smoke -- --pass-with-no-tests
-          --shard=${{ matrix.shard }}/3
+          --shard=${{ matrix.shard }}/${{ strategy.job-total }}
           --output=${{ env.SHARD_OUTPUT }}/results
 
       - name: Upload the Playwright report
