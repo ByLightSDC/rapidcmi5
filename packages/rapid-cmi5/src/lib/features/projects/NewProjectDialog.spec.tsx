@@ -96,6 +96,9 @@ const field = (name: string | RegExp) => screen.getByRole('textbox', { name });
 const nameField = () => field(/Project name/);
 const button = (name: string) => screen.getByRole('button', { name });
 const advanced = () => button('Advanced');
+const accessField = () =>
+  screen.getByLabelText(/Personal access token/, { selector: 'input' });
+const remember = (name: string) => screen.getByRole('checkbox', { name });
 const fileInput = () =>
   document.querySelector<HTMLInputElement>('input[type="file"]') ??
   document.createElement('input');
@@ -567,13 +570,55 @@ describe('New project dialog, author and remote', () => {
     expect(nameField()).toHaveValue('networks');
   });
 
+  it('forgets the consent for a sign-in that became incomplete', async () => {
+    const { props, user } = setup();
+    await user.type(nameField(), 'My Course');
+    await user.click(advanced());
+    await user.type(field(/Remote URL/), 'https://one.example/a.git');
+    await user.type(field(/User name/), 'ann');
+    await user.type(accessField(), 'x');
+    await user.click(remember('Remember for this server'));
+    await user.clear(accessField());
+    await user.clear(field(/Remote URL/));
+    await user.type(field(/Remote URL/), 'https://two.example/a.git');
+    await user.type(accessField(), 'y');
+    expect(remember('Remember for this server')).not.toBeChecked();
+    await user.click(button('Create'));
+    expect(jest.mocked(props.onCreate).mock.calls[0][0].remote?.signIn).toEqual(
+      {
+        origin: 'https://two.example',
+        user: 'ann',
+        password: 'y',
+        remember: false,
+      },
+    );
+  });
+
+  it('forgets the consent for an author that became incomplete', async () => {
+    const { props, user } = setup({
+      gitAccount: { name: 'Ann', email: 'ann@example.com' },
+    });
+    await user.type(nameField(), 'My Course');
+    await user.click(advanced());
+    await user.click(remember('Remember as my Git account'));
+    await user.clear(field(/Author email/));
+    await user.type(field(/Author email/), 'other@example.com');
+    expect(remember('Remember as my Git account')).not.toBeChecked();
+    await user.clear(field(/Author email/));
+    await user.click(button('Create'));
+    expect(jest.mocked(props.onCreate).mock.calls[0][0].author).toEqual({
+      name: 'Ann',
+      email: '',
+      remember: false,
+    });
+  });
+
   it('clears the access token when the server changes', async () => {
     const { user } = setup();
     await user.click(advanced());
-    const access = screen.getByLabelText(/Personal access token/, {
-      selector: 'input',
-    });
+    const access = accessField();
     await user.type(field(/Remote URL/), 'https://one.example/a.git');
+    await user.type(field(/User name/), 'ann');
     await user.type(access, 'x');
     await user.click(
       screen.getByRole('checkbox', { name: 'Remember for this server' }),

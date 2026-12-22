@@ -96,6 +96,22 @@ describe('newProjectRequest', () => {
     });
   });
 
+  it('never keeps an incomplete author or sign-in', () => {
+    const { author, remote } = newProjectRequest(
+      {
+        ...base,
+        authorName: 'Ann',
+        rememberAuthor: true,
+        remoteUrl: 'https://example.com/a.git',
+        remoteUser: 'ann',
+        rememberSignIn: true,
+      },
+      checks,
+    );
+    expect(author?.remember).toBe(false);
+    expect(remote?.signIn?.remember).toBe(false);
+  });
+
   it('binds the sign-in to the origin of the remote', () => {
     const { remote } = newProjectRequest(
       {

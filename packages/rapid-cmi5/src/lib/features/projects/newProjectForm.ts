@@ -178,6 +178,38 @@ export function newProjectProblems(
   );
 }
 
+/** Tells whether the author is complete, so that it can be kept for later. */
+export function canRememberAuthor(values: NewProjectValues): boolean {
+  return Boolean(values.authorName.trim() && values.authorEmail.trim());
+}
+
+/** Tells whether the sign-in is complete and belongs to a known server. */
+export function canRememberSignIn(
+  values: NewProjectValues,
+  checks: NewProjectChecks,
+): boolean {
+  return Boolean(
+    remoteOrigin(values.remoteUrl, checks) &&
+      values.remoteUser.trim() &&
+      values.remotePassword,
+  );
+}
+
+/**
+ * Takes back a consent whose author or sign-in is no longer complete, so it
+ * never counts for what the author enters after that.
+ */
+export function withoutStaleConsent(
+  values: NewProjectValues,
+  checks: NewProjectChecks,
+): NewProjectValues {
+  return {
+    ...values,
+    rememberAuthor: values.rememberAuthor && canRememberAuthor(values),
+    rememberSignIn: values.rememberSignIn && canRememberSignIn(values, checks),
+  };
+}
+
 /** Builds the request from values that have no problems. */
 export function newProjectRequest(
   values: NewProjectValues,
@@ -187,6 +219,10 @@ export function newProjectRequest(
     name: values.authorName.trim(),
     email: values.authorEmail.trim(),
   };
+  const { rememberAuthor, rememberSignIn } = withoutStaleConsent(
+    values,
+    checks,
+  );
   const url = values.remoteUrl.trim();
   const origin = remoteOrigin(url, checks);
   const user = values.remoteUser.trim();
@@ -206,7 +242,7 @@ export function newProjectRequest(
     branch: values.branch.trim(),
     author:
       author.name || author.email
-        ? { ...author, remember: values.rememberAuthor }
+        ? { ...author, remember: rememberAuthor }
         : undefined,
     remote: origin
       ? {
@@ -216,7 +252,7 @@ export function newProjectRequest(
                 origin,
                 user,
                 password: values.remotePassword,
-                remember: values.rememberSignIn,
+                remember: rememberSignIn,
               }
             : undefined,
         }

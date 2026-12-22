@@ -22,6 +22,8 @@ import {
   TextFieldMainUi,
 } from '@rapid-cmi5/ui';
 import {
+  canRememberAuthor,
+  canRememberSignIn,
   isAdvancedField,
   NewProjectChecks,
   NewProjectField,
@@ -32,6 +34,7 @@ import {
   newProjectRequest,
   NewProjectValues,
   remoteOrigin,
+  withoutStaleConsent,
 } from './newProjectForm';
 import { projectFolderName, projectNameFromUrl } from './projectName';
 
@@ -270,7 +273,9 @@ function OpenNewProjectDialog({
   if (failure?.field) problems[failure.field] = failure.message;
 
   const change = (changed: Partial<NewProjectValues>) => {
-    setValues((current) => ({ ...current, ...changed }));
+    setValues((current) =>
+      withoutStaleConsent({ ...current, ...changed }, checks),
+    );
     setFailure(undefined);
   };
 
@@ -281,11 +286,7 @@ function OpenNewProjectDialog({
       remoteOrigin(remoteUrl, checks) !==
         remoteOrigin(values.remoteUrl, checks);
     if (moved) setSignInCleared(true);
-    change(
-      moved
-        ? { remoteUrl, remotePassword: '', rememberSignIn: false }
-        : { remoteUrl },
-    );
+    change(moved ? { remoteUrl, remotePassword: '' } : { remoteUrl });
   };
 
   const suggestName = () => {
@@ -457,9 +458,6 @@ function OpenNewProjectDialog({
   const advancedId = `${idPrefix}advanced`;
   const messageId = `${idPrefix}message`;
   const partialText = partial && missingTexts[partial.created.missing];
-  const hasAuthor = Boolean(
-    values.authorName.trim() && values.authorEmail.trim(),
-  );
 
   const statusText = !work
     ? ''
@@ -660,8 +658,8 @@ function OpenNewProjectDialog({
                 <FormControlLabel
                   control={<Checkbox />}
                   label="Remember as my Git account"
-                  checked={hasAuthor && values.rememberAuthor}
-                  disabled={locked || !hasAuthor}
+                  checked={values.rememberAuthor}
+                  disabled={locked || !canRememberAuthor(values)}
                   onChange={(_event, rememberAuthor) =>
                     change({ rememberAuthor })
                   }
@@ -705,7 +703,7 @@ function OpenNewProjectDialog({
                   control={<Checkbox />}
                   label="Remember for this server"
                   checked={values.rememberSignIn}
-                  disabled={locked || !values.remotePassword}
+                  disabled={locked || !canRememberSignIn(values, checks)}
                   onChange={(_event, rememberSignIn) =>
                     change({ rememberSignIn })
                   }
