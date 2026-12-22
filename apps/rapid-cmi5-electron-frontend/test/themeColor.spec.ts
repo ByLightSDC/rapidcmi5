@@ -53,6 +53,14 @@ describe('the icon and manifest links', () => {
     expect(icon?.getAttribute('href')).toBe('favicon.svg');
   });
 
+  // Chrome shows an ICO declared for any size in place of the SVG.
+  it('keep the ICO as a sized fallback', () => {
+    const icon = parse(pages['web and desktop editor']).querySelector(
+      'link[rel="icon"][href="favicon.ico"]',
+    );
+    expect(icon?.getAttribute('sizes')).toBe('32x32');
+  });
+
   // An exported player runs in an LMS frame, where browsers ignore a manifest.
   it('leave the web manifest out of the course player', () => {
     expect(manifestHref(pages['course player'])).toBeUndefined();
