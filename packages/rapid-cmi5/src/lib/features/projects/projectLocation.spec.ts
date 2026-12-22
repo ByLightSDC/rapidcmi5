@@ -105,7 +105,12 @@ describe('remotes', () => {
       'https://git.example.com/a.git',
     ],
     ['https://ann:hid@den@git.example.com/a', 'https://git.example.com/a'],
-    ['https://ann:hidden@git.example.com:port/a', 'git.example.com:port/a'],
+    [
+      'https://ann:hidden@git.example.com:port/a',
+      'https://git.example.com:port/a',
+    ],
+    ['https://ann/hid:den@git.example.com/a', 'https://git.example.com/a'],
+    ['https://ann:hid den@git.example.com/a', 'https://git.example.com/a'],
     ['git@git.example.com:a/b.git', 'git.example.com:a/b.git'],
     ['ssh://git@git.example.com/a.git', 'ssh://git.example.com/a.git'],
   ])('shows %s without what could sign in', (remote, shown) => {
@@ -190,7 +195,23 @@ describe('problems', () => {
     ],
     [
       'https://ann:12/hidden@git.example.com/a refused',
-      'git.example.com/a refused',
+      'https://git.example.com/a refused',
+    ],
+    [
+      'https://ann:hid den@git.example.com/a refused',
+      'https://git.example.com/a refused',
+    ],
+    [
+      'https://ann:hid\nden, "or" (more)@git.example.com/a refused',
+      'https://git.example.com/a refused',
+    ],
+    [
+      'https://ann/hid:den@git.example.com/a refused',
+      'https://git.example.com/a refused',
+    ],
+    [
+      'https://ann:hid https://den@git.example.com/a refused',
+      'https://git.example.com/a refused',
     ],
     ['https://ann:hidden refused', 'an address refused'],
     ['ann:hidden@git.example.com refused', 'git.example.com refused'],

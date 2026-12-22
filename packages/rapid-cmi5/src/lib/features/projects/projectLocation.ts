@@ -94,30 +94,36 @@ export function backupText(backup: LastBackup | undefined): TimeText {
 }
 
 /**
+ * Removes everything between "//" and the last "@". A password that was not
+ * encoded may hold spaces, slashes or line breaks, so no character ends it early.
+ * An "@" later in the text removes more than the user, which is the safe side.
+ */
+function withoutUser(text: string): string {
+  return text.replace(/\/\/[\s\S]*@/, '//');
+}
+
+/**
  * Shows a remote without anything that could sign in to it. The host already
  * removes credentials. This second check keeps one that slipped through off the
  * screen and out of the search.
  */
 export function remoteText(remoteUrl: string | undefined): string | undefined {
   if (!remoteUrl) return undefined;
+  const address = withoutUser(remoteUrl);
   try {
-    const url = new URL(remoteUrl);
-    // A slash in a password that was not encoded makes the user look like the host.
-    const hidesUser = url.port !== '' && url.pathname.includes('@');
-    if (url.host && !hidesUser) {
-      return `${url.protocol}//${url.host}${url.pathname}`;
-    }
+    const url = new URL(address);
+    if (url.host) return `${url.protocol}//${url.host}${url.pathname}`;
   } catch {
     // An address such as git@host:path is no URL and is handled below. A broken
     // URL without a host after its user is not shown at all.
-    if (remoteUrl.includes('://') && !remoteUrl.includes('@')) return undefined;
+    if (address === remoteUrl && address.includes('://')) return undefined;
   }
-  return remoteUrl.replace(/^.*@/, '').replace(/[?#].*$/, '');
+  return address.replace(/^.*@/, '').replace(/[?#].*$/, '');
 }
 
 /** Takes what could sign in to a remote out of the words of a host. */
 export function safeText(text: string): string {
-  return text
+  return withoutUser(text)
     .replace(
       /[a-z][a-z\d+.-]*:\/\/\S*[^\s"'),.;:]/gi,
       (url) => remoteText(url) ?? 'an address',
