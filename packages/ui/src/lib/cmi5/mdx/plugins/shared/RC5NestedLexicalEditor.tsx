@@ -236,10 +236,7 @@ export const RC5NestedLexicalEditor = function <
 
     function updateParentNode() {
       updateMdastNode(
-        getUpdatedMdastNode(
-          structuredClone(mdastNode) as any,
-          readContent() as any,
-        ),
+        getUpdatedMdastNode(structuredClone(mdastNode), readContent()),
       );
     }
     latestUpdateParent.current = updateParentNode;
