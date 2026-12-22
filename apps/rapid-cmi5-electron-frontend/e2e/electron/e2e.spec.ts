@@ -34,7 +34,8 @@ import {
 // ============================================================================
 
 let electronApp: ElectronApplication;
-let pageErrors: string[] = [];
+let electronWindow: Page | undefined;
+let appErrors: string[] = [];
 
 test.describe.configure({ mode: 'serial' });
 
@@ -54,10 +55,28 @@ async function getElectronWindow(): Promise<Page> {
 
   const window = await electronApp.firstWindow();
   // The trace of an Electron launch records neither the page nor its console,
-  // so uncaught errors and rejections of the app are kept for the result.
-  pageErrors = [];
+  // so uncaught errors, rejections and console errors of the app are kept for
+  // the result. Every form is kept, because a thrown value that is not an
+  // Error arrives with an empty message and stack.
+  electronWindow = window;
+  appErrors = [];
   window.on('pageerror', (error) => {
-    pageErrors.push(error.stack ?? error.message);
+    appErrors.push(
+      [
+        `pageerror name: ${error.name}`,
+        `message: ${error.message}`,
+        `string: ${String(error)}`,
+        `stack: ${error.stack ?? ''}`,
+      ].join('\n'),
+    );
+  });
+  window.on('console', (message) => {
+    if (message.type() === 'error') {
+      const { url, lineNumber } = message.location();
+      appErrors.push(
+        `console error at ${url}:${lineNumber}\n${message.text()}`,
+      );
+    }
   });
   await window.waitForLoadState('domcontentloaded');
 
@@ -76,10 +95,38 @@ function addSlideButton(window: Page) {
   return window.getByRole('button', { name: 'Add Slide', exact: true });
 }
 
+/**
+ * The dev server reports an uncaught error of the app in an overlay frame.
+ * Its text is read, never dismissed, so that the result names the error.
+ */
+async function readDevServerOverlay(window: Page): Promise<string | null> {
+  const overlayId = '#webpack-dev-server-client-overlay';
+  if ((await window.locator(overlayId).count()) === 0) {
+    return null;
+  }
+  try {
+    return await window
+      .frameLocator(overlayId)
+      .locator('body')
+      .innerText({ timeout: 5_000 });
+  } catch (error) {
+    return `The overlay is present but its text could not be read: ${String(error)}`;
+  }
+}
+
 async function closeElectronWindow(): Promise<void> {
-  if (pageErrors.length > 0) {
+  if (electronWindow && !electronWindow.isClosed()) {
+    const overlayText = await readDevServerOverlay(electronWindow);
+    if (overlayText !== null) {
+      await test.info().attach('dev server error overlay', {
+        body: overlayText,
+        contentType: 'text/plain',
+      });
+    }
+  }
+  if (appErrors.length > 0) {
     await test.info().attach('uncaught errors in the app', {
-      body: pageErrors.join('\n\n'),
+      body: appErrors.join('\n\n'),
       contentType: 'text/plain',
     });
   }
