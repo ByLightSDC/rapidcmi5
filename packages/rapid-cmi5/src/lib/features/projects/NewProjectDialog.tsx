@@ -323,9 +323,11 @@ function OpenNewProjectDialog({
     change(moved ? { remoteUrl, remotePassword: '' } : { remoteUrl });
   };
 
+  const nameOrSuggestion = () =>
+    values.name.trim() ? values.name : projectNameFromUrl(values.remoteUrl);
   const suggestName = () => {
-    const suggestion = projectNameFromUrl(values.remoteUrl);
-    if (!values.name.trim() && suggestion) change({ name: suggestion });
+    const name = nameOrSuggestion();
+    if (name !== values.name) change({ name });
   };
 
   const choosePackage = (file: File) => {
@@ -405,7 +407,10 @@ function OpenNewProjectDialog({
       return;
     }
     setSubmitted(true);
-    const found = problemsOf(values);
+    // Enter in the URL creates before the field is left, so it suggests here too.
+    const complete = { ...values, name: nameOrSuggestion() };
+    suggestName();
+    const found = problemsOf(complete);
     const first = newProjectFields.find((field) => found[field]);
     if (first) {
       if (newProjectFields.some((f) => found[f] && isAdvancedField(f))) {
@@ -422,7 +427,7 @@ function OpenNewProjectDialog({
       setAskingCourseId(true);
       return;
     }
-    run((onStep) => onCreate(newProjectRequest(values, checks), onStep));
+    run((onStep) => onCreate(newProjectRequest(complete, checks), onStep));
   };
 
   const answerCourseId = (useNewId: boolean) => {

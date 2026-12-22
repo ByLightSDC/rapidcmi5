@@ -686,6 +686,31 @@ describe('New project dialog, author and remote', () => {
     expect(nameField()).toHaveValue('networks');
   });
 
+  it('uses the suggested name when Enter leaves the URL', async () => {
+    const { props, user } = setup();
+    await user.click(advanced());
+    await user.type(
+      field(/Remote URL/),
+      'https://example.com/team/Networks.git{Enter}',
+    );
+    expect(props.onCreate).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(props.onCreate).mock.calls[0][0]).toMatchObject({
+      name: 'networks',
+      courseName: 'Networks',
+    });
+  });
+
+  it('keeps a typed name when Enter leaves the URL', async () => {
+    const { props, user } = setup();
+    await user.type(nameField(), 'Mine');
+    await user.click(advanced());
+    await user.type(
+      field(/Remote URL/),
+      'https://example.com/networks.git{Enter}',
+    );
+    expect(jest.mocked(props.onCreate).mock.calls[0][0].name).toBe('mine');
+  });
+
   it('forgets the consent for a sign-in that became incomplete', async () => {
     const { props, user } = setup();
     await user.type(nameField(), 'My Course');
