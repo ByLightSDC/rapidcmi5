@@ -185,6 +185,22 @@ describe('MiniForm autosave', () => {
     ]);
   });
 
+  it('reports a synchronous failure to the flush of the old export', async () => {
+    const error = new Error('Save failed');
+    doAction.mockImplementation(() => {
+      throw error;
+    });
+    renderForm(doAction);
+    await settle();
+    await change('title', 'New title');
+
+    await act(async () => {
+      await expect(flushPendingAutoSaves()).rejects.toBe(error);
+    });
+    expect(screen.getByText('Save failed')).toBeTruthy();
+    expect(screen.getByText('Unsaved')).toBeTruthy();
+  });
+
   it.each([true, false])(
     'rejects a capture waiting on blur and only shows the failure while mounted (unmount: %s)',
     async (unmount) => {
@@ -370,6 +386,8 @@ describe('MiniForm autosave', () => {
     expect(doAction).not.toHaveBeenCalled();
 
     unmount();
+    expect(doAction).not.toHaveBeenCalled();
+    await act(flushPendingAutoSaves);
     expect(doAction).not.toHaveBeenCalled();
     await advance(1000);
     expect(doAction).not.toHaveBeenCalled();
