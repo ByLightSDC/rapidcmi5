@@ -91,15 +91,16 @@ async function startHeldExport(page: Page) {
 async function finishExport(page: Page, release: JSHandle<() => void>) {
   const downloads: Download[] = [];
   page.on('download', (download) => downloads.push(download));
-  await release.evaluate((resume) => resume());
-  await expect(page.getByRole('alert').first()).toBeVisible({
-    timeout: 30_000,
-  });
   const error = page.getByRole('dialog').getByRole('alert');
-  if (await error.isVisible()) {
+  await release.evaluate((resume) => resume());
+  await expect
+    .poll(async () => downloads.length > 0 || (await error.isVisible()), {
+      timeout: 30_000,
+    })
+    .toBe(true);
+  if (downloads.length === 0) {
     return { files: [], error: await error.innerText() };
   }
-  await expect.poll(() => downloads.length).toBe(1);
   return { files: await archiveFiles(downloads[0]), error: '' };
 }
 
