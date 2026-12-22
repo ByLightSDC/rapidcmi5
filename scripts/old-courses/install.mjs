@@ -50,9 +50,19 @@ export async function overlap(first, second) {
   return inside(a, b) || inside(b, a);
 }
 
-const setRoot = (hosts) =>
-  new RegExp(
-    `^(?:(?:${hosts.map((host) => `v${host}`.replace(/\./g, '\\.')).join('|')})/(?:projects|packages)|broken)/[^/]`,
+/**
+ * Whether a path lies under the root of a set: v<host>/projects/ or
+ * v<host>/packages/ of a known host, or broken/, followed by a name.
+ */
+const inSetRoot = (path, hosts) =>
+  [
+    'broken/',
+    ...hosts.flatMap((host) => [`v${host}/projects/`, `v${host}/packages/`]),
+  ].some(
+    (root) =>
+      path.startsWith(root) &&
+      path.length > root.length &&
+      path[root.length] !== '/',
   );
 
 /**
@@ -98,11 +108,10 @@ export async function refusal(folder, knownHosts) {
   ) {
     return `${notOurs}: its manifest names no known set or an unknown one.`;
   }
-  const root = setRoot(knownHosts);
   const files = Object.entries(manifest.files ?? {});
   if (!files.length) return `${notOurs}: its manifest lists no files.`;
   for (const [path, entry] of files) {
-    if (!root.test(path) || path.split('/').includes('..')) {
+    if (!inSetRoot(path, knownHosts) || path.split('/').includes('..')) {
       return `${notOurs}: its manifest lists ${path}, outside a set.`;
     }
     if (!/^[0-9a-f]{64}$/.test(entry?.sha256 ?? '')) {

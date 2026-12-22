@@ -61,6 +61,21 @@ const cases = {
     );
     return (await refusal(output, hosts)) !== undefined;
   },
+  async 'a host is matched as written, not as a pattern'(root) {
+    // With the host 0+ the set is v0+, so a file under v00 is outside it.
+    const output = join(root, 'output');
+    const path = 'v00/projects/fixtures/blocks/text/slide-1.md';
+    await mkdir(dirname(join(output, path)), { recursive: true });
+    await writeFile(join(output, path), '# Slide\n');
+    await writeFile(
+      join(output, 'manifest.json'),
+      JSON.stringify({
+        sets: { 'v0+': {} },
+        files: { [path]: { sha256: sha256('# Slide\n') } },
+      }),
+    );
+    return (await refusal(output, ['0+'])) !== undefined;
+  },
   async 'a file the manifest does not list is refused'(root) {
     const output = join(root, 'output');
     await writeSet(output);
