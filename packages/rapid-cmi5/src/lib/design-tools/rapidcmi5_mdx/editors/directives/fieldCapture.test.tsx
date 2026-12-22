@@ -197,6 +197,10 @@ async function typeInTab(text: string) {
   });
 }
 
+/** Waits as the author would, so that the timers of the forms run. */
+const wait = (ms: number) =>
+  editor.act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+
 /**
  * Captures the slide as the editor would, outside React's act, which only
  * lets the forms render until the capture has ended.
@@ -300,4 +304,19 @@ it('rejects a capture when the block is removed while it settles', async () => {
       values: expect.objectContaining({ title: 'Mountain' }),
     }),
   ]);
+});
+
+it('keeps nothing of saved slides when the content is replaced', async () => {
+  await open(quiz);
+  const lexical = slideEditor();
+  const slide = ref.current;
+  for (const title of ['Mountain', 'River', 'Sea']) {
+    await type('field-title', title);
+    await wait(600);
+    expect(slide?.getMarkdown()).toContain(title);
+    await editor.act(async () => slide?.setMarkdown(quiz));
+    await wait(0);
+  }
+
+  expect(editor.getFieldDrafts(lexical)).toEqual([]);
 });

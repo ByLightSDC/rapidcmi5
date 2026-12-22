@@ -101,7 +101,7 @@ export class FieldAttachment {
 
   /** Returns the draft unless the parent editor already holds it. */
   pendingDraft(): FieldDraft | undefined {
-    if (this.draft && this.saved && !this.missing()) this.forget();
+    if (this.draft && this.saved) this.confirmSaved();
     return this.draft;
   }
 
@@ -119,8 +119,9 @@ export class FieldAttachment {
       clean: () => {
         // A save that ends after a capture gave up must not count as
         // captured, and a new form must not discard what an old one left.
-        if (this.owner !== connection || this.stalled) return;
+        if (!this.draft || this.owner !== connection || this.stalled) return;
         this.saved = true;
+        this.confirmSaved();
       },
       disconnect: () => {
         this.connections.delete(connection);
@@ -176,6 +177,8 @@ export class FieldAttachment {
     if (!this.connections.has(owner)) {
       throw new FieldCaptureError(this.key, closedReason);
     }
+    // The save itself may have confirmed the draft already.
+    if (!this.draft) return;
     const reason = this.missing();
     if (reason) throw new FieldCaptureError(this.key, reason);
     // A change typed during the save stays pending for the next round.
@@ -190,6 +193,11 @@ export class FieldAttachment {
       if (reason) return reason;
     }
     return undefined;
+  }
+
+  /** Drops a saved draft once the parent editor holds it. */
+  private confirmSaved(): void {
+    if (!this.missing()) this.forget();
   }
 
   private forget(): void {

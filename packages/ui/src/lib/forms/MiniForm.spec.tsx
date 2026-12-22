@@ -688,6 +688,20 @@ describe('MiniForm autosave', () => {
     expect(getFieldDrafts(editor)).toHaveLength(1);
   });
 
+  it('releases a save once the block holds it, without a read', async () => {
+    renderForm(doAction, true, dataCache, undefined, 'quiz');
+    await settle();
+    await change('title', 'New title');
+    await advance(500);
+    expect(holds).toHaveBeenCalledTimes(1);
+
+    // A later change of the slide no longer concerns the saved draft.
+    holds.mockReturnValue('The block does not hold the saved change.');
+    expect(getFieldDrafts(editor)).toEqual([]);
+    await act(capture);
+    expect(doAction).toHaveBeenCalledTimes(1);
+  });
+
   it('does not attach a form opened from inside a block form', async () => {
     const inner = jest.fn();
     render(
