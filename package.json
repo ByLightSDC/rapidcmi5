@@ -186,6 +186,8 @@
     "@nx/webpack": "21.6.8",
     "@nx/workspace": "21.6.8",
     "@playwright/test": "^1.36.0",
+    "@storybook/addon-webpack5-compiler-babel": "^4.0.1",
+    "@storybook/react-webpack5": "^9.1.22",
     "@swc/core": "^1.15.32",
     "@testing-library/dom": "^10.4.0",
     "@testing-library/jest-dom": "^5.16.5",
