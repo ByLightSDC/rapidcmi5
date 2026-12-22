@@ -643,6 +643,58 @@ describe('removing', () => {
   });
 });
 
+describe('another host', () => {
+  it('starts again without what the previous host still did', async () => {
+    const screenOf = (host: ReturnType<typeof createFixtureHost>) => (
+      <ProductThemeProvider preference="light">
+        <RecentProjects
+          host={host}
+          environment={browser}
+          onNewProject={jest.fn()}
+          onClone={jest.fn()}
+          onOpenBackup={jest.fn()}
+          onOpened={jest.fn()}
+          desktopAppUrl="https://example.com/app"
+        />
+      </ProductThemeProvider>
+    );
+    const user = userEvent.setup();
+    const before = createFixtureHost({
+      ...two,
+      onOpen: { tutorial: { kind: 'hang' } },
+    });
+    const { forget } = before;
+    const answer = hold();
+    before.forget = async (...call) => {
+      await answer.released;
+      return forget(...call);
+    };
+    const { rerender } = render(screenOf(before));
+    await user.click(
+      await screen.findByLabelText('Project options for Networks'),
+    );
+    await user.click(
+      screen.getByRole('menuitem', { name: 'Remove from list' }),
+    );
+    await waitFor(() => expect(isOff('Open Networks')).toBe(true));
+    await user.click(button('Open RapidCMI5 tutorial'));
+    expect(isOff('New project')).toBe(true);
+
+    rerender(screenOf(createFixtureHost(two)));
+    await waitFor(() => expect(isOff('Open Networks')).toBe(false));
+    expect(isOff('New project')).toBe(false);
+    expect(before.calls).toContainEqual(expect.stringMatching(/^cancel /));
+
+    await act(async () => answer.release());
+    await waitFor(() =>
+      expect(before.calls).toContain('forget folder:Networks'),
+    );
+    await act(async () => undefined);
+    expect(button('Open Networks')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).not.toContain('removed');
+  });
+});
+
 describe('what a row offers', () => {
   const menuOf = async (
     user: ReturnType<typeof userEvent.setup>,

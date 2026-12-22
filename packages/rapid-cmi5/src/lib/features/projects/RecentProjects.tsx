@@ -67,7 +67,7 @@ export type ProjectsEnvironment =
     };
 
 export interface RecentProjectsProps {
-  /** Keep the same object between renders, because a new one reads the lists again. */
+  /** Keep the same object between renders, because a new one starts the screen again. */
   host: ProjectHost;
   environment: ProjectsEnvironment;
   onNewProject: () => void;
@@ -845,9 +845,13 @@ function RecentProjectsScreen({
  * changes a project goes through the host.
  */
 export function RecentProjects(props: RecentProjectsProps) {
+  const { host } = props;
+  // Another host starts a new screen, so nothing of the previous one carries over.
+  const [run, setRun] = useState({ host, key: 0 });
+  if (run.host !== host) setRun({ host, key: run.key + 1 });
   return (
     <ReducedMotionTheme>
-      <RecentProjectsScreen {...props} />
+      <RecentProjectsScreen key={run.key} {...props} />
     </ReducedMotionTheme>
   );
 }
