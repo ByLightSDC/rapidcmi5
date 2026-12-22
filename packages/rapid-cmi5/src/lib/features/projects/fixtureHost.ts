@@ -1,5 +1,6 @@
 import type {
   Access,
+  CleanedUp,
   CreatedParts,
   Destination,
   HostError,
@@ -25,7 +26,11 @@ export function ago(milliseconds: number): string {
 
 type EntryFields = Partial<
   Omit<RecentEntry, 'ref' | 'name' | 'destination' | 'access'>
-> & { access?: Access };
+> & {
+  access?: Access;
+  /** Tells two projects of the same kind and name apart. */
+  id?: string;
+};
 
 export function folderEntry(name: string, fields: EntryFields = {}) {
   return entryOf(name, { kind: 'folder', folderName: name }, fields);
@@ -47,15 +52,11 @@ export function desktopEntry(name: string, fields: EntryFields = {}) {
   );
 }
 
-let entryCount = 0;
-
 function entryOf(
   name: string,
   destination: Destination,
-  fields: EntryFields,
+  { id = `${destination.kind}:${name}`, ...fields }: EntryFields,
 ): RecentEntry {
-  entryCount += 1;
-  const id = `project-${entryCount}`;
   return {
     ref:
       destination.kind === 'browser'
@@ -72,10 +73,16 @@ function entryOf(
 /** What the fixture does when a project is opened or located. */
 export type OpenStep =
   | { kind: 'done' }
-  | { kind: 'cancelled'; created?: CreatedParts }
-  | { kind: 'superseded'; created?: CreatedParts }
+  | { kind: 'cancelled'; created?: CreatedParts; cleanedUp?: CleanedUp }
+  | { kind: 'superseded'; created?: CreatedParts; cleanedUp?: CleanedUp }
   | { kind: 'kept-current'; projectName: string }
-  | { kind: 'failed'; error: HostError; created?: CreatedParts }
+  | {
+      kind: 'failed';
+      error: HostError;
+      created?: CreatedParts;
+      /** Without it the parts are reported as left behind. */
+      cleanedUp?: CleanedUp;
+    }
   | { kind: 'ask'; prompt: Prompt; then?: OpenStep }
   /** Never answers, like a drive that hangs. */
   | { kind: 'hang' };
@@ -100,8 +107,12 @@ export interface FixtureOptions {
 }
 
 export interface FixtureHost extends ProjectHost {
-  /** Every call that would change something, in order, such as "open Networks". */
+  /** Every call that would change something, in order, with the id of the project, such as "open folder:Networks". */
   calls: string[];
+}
+
+function idOf(ref: ProjectRef): string {
+  return ref.kind === 'browser' ? ref.projectId : ref.id;
 }
 
 const never = <T>() => new Promise<T>(() => undefined);
@@ -126,11 +137,15 @@ export function createFixtureHost({
   const wait = () => new Promise<void>((done) => setTimeout(done, delay));
 
   const find = (ref: ProjectRef) =>
-    [...lists.recent, ...lists.browser, ...lists.desktop].find((entry) =>
-      ref.kind === 'browser'
-        ? entry.ref.kind === 'browser' && entry.ref.projectId === ref.projectId
-        : entry.ref.kind === 'shortcut' && entry.ref.id === ref.id,
+    [...lists.recent, ...lists.browser, ...lists.desktop].find(
+      (entry) => entry.ref.kind === ref.kind && idOf(entry.ref) === idOf(ref),
     );
+
+  const known = (ref: ProjectRef) => {
+    const entry = find(ref);
+    if (!entry) throw new Error(`The fixture holds no ${idOf(ref)}`);
+    return entry;
+  };
 
   const read = async (name: keyof typeof lists) => {
     if (listProblems[name] === 'hangs') return never<RecentEntry[]>();
@@ -145,21 +160,21 @@ export function createFixtureHost({
     request: HostRequest,
   ): Promise<Outcome<ProjectInfo>> => {
     await wait();
-    const { requestId } = request;
+    const scope = { ...request, projectId: project.projectId };
     switch (step.kind) {
       case 'done':
-        return { requestId, kind: 'done', value: project };
+        return { ...scope, kind: 'done', value: project };
       case 'hang':
         return never();
       case 'kept-current':
         return {
-          requestId,
+          ...scope,
           kind: 'kept-current',
           pending: { projectName: step.projectName },
         };
       case 'ask':
         return {
-          requestId,
+          ...scope,
           kind: 'needs-answer',
           prompt: step.prompt,
           answer: (answer) => {
@@ -175,41 +190,53 @@ export function createFixtureHost({
             );
           },
         };
+      case 'failed':
+        return { ...scope, cleanedUp: !step.created, ...step };
       default:
-        return { requestId, ...step };
+        return { ...scope, ...step };
     }
   };
 
-  const openNamed = (
+  const openTarget = async (
     verb: string,
-    name: string,
-    entry: RecentEntry | undefined,
+    target: OpenTarget,
     request: HostRequest,
   ) => {
-    calls.push(`${verb} ${name}`);
+    if (target.kind === 'pick-folder' || target.kind === 'tutorial') {
+      const name = target.kind;
+      calls.push(`${verb} ${name}`);
+      return run(
+        onOpen[name] ?? { kind: 'done' },
+        {
+          projectId: name,
+          name,
+          destination: { kind: 'folder', folderName: name },
+        },
+        request,
+      );
+    }
+    const { name, destination } = known(target);
+    const projectId = idOf(target);
+    calls.push(`${verb} ${projectId}`);
     return run(
       onOpen[name] ?? { kind: 'done' },
-      {
-        projectId: name,
-        name,
-        destination: entry?.destination ?? { kind: 'folder', folderName: name },
-      },
+      { projectId, name, destination },
       request,
     );
   };
 
-  const removeNamed = async (
-    verb: string,
+  const remove = async (
+    call: string,
     ref: ProjectRef,
-    { requestId }: HostRequest,
+    request: HostRequest,
   ): Promise<Outcome<void>> => {
-    const name = find(ref)?.name ?? 'unknown';
-    calls.push(`${verb} ${name}`);
+    calls.push(call);
     await wait();
-    const error = onRemove[name];
+    const error = onRemove[known(ref).name];
+    const scope = { ...request, projectId: idOf(ref) };
     return error
-      ? { requestId, kind: 'failed', error }
-      : { requestId, kind: 'done', value: undefined };
+      ? { ...scope, kind: 'failed', error, cleanedUp: true }
+      : { ...scope, kind: 'done', value: undefined };
   };
 
   return {
@@ -222,23 +249,15 @@ export function createFixtureHost({
       if (health === 'fails') throw new Error('No estimate');
       return health;
     },
-    open: (target: OpenTarget, request) => {
-      if (target.kind === 'pick-folder' || target.kind === 'tutorial') {
-        return openNamed('open', target.kind, undefined, request);
-      }
-      const entry = find(target);
-      return openNamed('open', entry?.name ?? 'unknown', entry, request);
-    },
-    locate: (id, request) => {
-      const entry = find({ kind: 'shortcut', id });
-      return openNamed('locate', entry?.name ?? 'unknown', entry, request);
-    },
+    open: (target, request) => openTarget('open', target, request),
+    locate: (id, request) =>
+      openTarget('locate', { kind: 'shortcut', id }, request),
     forget: (id, request) =>
-      removeNamed('forget', { kind: 'shortcut', id }, request),
+      remove(`forget ${id}`, { kind: 'shortcut', id }, request),
     removeClosed: withoutRemoveClosed
       ? undefined
       : (ref, confirmName, request) =>
-          removeNamed(`remove as ${confirmName}:`, ref, request),
+          remove(`remove ${ref.projectId} as ${confirmName}`, ref, request),
     cancel: (requestId) => {
       calls.push(`cancel ${requestId}`);
     },

@@ -27,6 +27,12 @@ export interface HostRequest {
   requestId: string;
 }
 
+/** What every result says about the request and the project it belongs to. */
+export interface Scoped extends HostRequest {
+  projectId: string;
+  revision?: number;
+}
+
 /** What a row opens. Browser projects have no shortcut, so they carry their own id. */
 export type ProjectRef =
   | { kind: 'shortcut'; id: string }
@@ -88,20 +94,29 @@ export type Prompt =
   | { kind: 'open-elsewhere'; holder: { host: string; lastSeen: string } }
   | { kind: 'confirm-project'; found: string; courses: string[] };
 
+/** Every question of this screen is answered with a choice or a cancel. */
 export type Answer = 'cancel' | { choice: string };
 
-export type Outcome<T> = HostRequest &
+/** Whether the host removed what an unfinished call had written. */
+export type CleanedUp = boolean | 'unknown';
+
+export type Outcome<T> = Scoped &
   (
     | { kind: 'done'; value: T }
-    | { kind: 'cancelled'; created?: CreatedParts }
-    | { kind: 'superseded'; created?: CreatedParts }
+    | { kind: 'cancelled'; created?: CreatedParts; cleanedUp?: CleanedUp }
+    | { kind: 'superseded'; created?: CreatedParts; cleanedUp?: CleanedUp }
     | {
         kind: 'needs-answer';
         prompt: Prompt;
         answer: (answer: Answer) => Promise<Outcome<T>>;
       }
     | { kind: 'kept-current'; pending: { projectName: string } }
-    | { kind: 'failed'; error: HostError; created?: CreatedParts }
+    | {
+        kind: 'failed';
+        error: HostError;
+        created?: CreatedParts;
+        cleanedUp: CleanedUp;
+      }
   );
 
 export interface StorageHealth {

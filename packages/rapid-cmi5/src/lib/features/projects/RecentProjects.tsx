@@ -34,20 +34,20 @@ import {
   SearchBar,
   useLiveAnnouncer,
 } from '@rapid-cmi5/ui';
-import type { ProjectHost, ProjectInfo } from './projectHost';
+import type { ProjectHost, ProjectInfo, RecentEntry } from './projectHost';
 import { HelpTopic, ProjectHelpDialog } from './ProjectHelpDialog';
 import {
   actionErrorText,
   createdText,
   hostNote,
   persistenceText,
-  ProjectFacts,
 } from './projectLocation';
 import { ProjectPromptDialog } from './ProjectPromptDialog';
 import { canBackUp, canOpen, RecentProjectRow } from './RecentProjectRow';
 import { ReducedMotionTheme } from './ReducedMotionTheme';
 import {
   arrangeProjects,
+  listedEntry,
   pickFolderKey,
   ProjectGroup,
   ProjectOrder,
@@ -75,7 +75,7 @@ export interface RecentProjectsProps {
   onClone: () => void;
   onOpenBackup: () => void;
   /** Without it the screen offers no backup of a listed project. */
-  onDownloadBackup?: (project: ProjectFacts) => void;
+  onDownloadBackup?: (project: RecentEntry) => void;
   onOpened: (project: ProjectInfo) => void;
   desktopAppUrl: string;
 }
@@ -208,8 +208,8 @@ function StorageWarning({
   projects,
   onDownloadBackup,
 }: {
-  projects: ProjectFacts[];
-  onDownloadBackup?: (project: ProjectFacts) => void;
+  projects: RecentEntry[];
+  onDownloadBackup?: (project: RecentEntry) => void;
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const isMenu = projects.length > 1;
@@ -430,8 +430,9 @@ function RecentProjectsScreen({
   const pickError = projects.errors[pickFolderKey];
   const pickCreated = projects.written[pickFolderKey];
   const browserProjects = rows
-    .filter((row) => row.ref?.kind === 'browser' && canBackUp(row))
-    .map(({ entry }) => entry);
+    .filter((row) => canBackUp(row) && row.ref?.kind === 'browser')
+    .map(listedEntry)
+    .filter((entry) => entry !== undefined);
   const { health } = projects;
   const deleteError = rowToDelete && projects.removeErrors[rowToDelete.key];
 
@@ -690,61 +691,67 @@ function RecentProjectsScreen({
                   overflow: 'hidden',
                 }}
               >
-                {group.rows.map((row) => (
-                  <Box
-                    key={row.key}
-                    component="li"
-                    tabIndex={-1}
-                    ref={(item: HTMLLIElement | null) => {
-                      if (item) items.current.set(row.key, item);
-                      else items.current.delete(row.key);
-                    }}
-                    sx={{
-                      position: 'relative',
-                      '& + &': { borderTop: 1, borderColor: 'divider' },
-                      '&:hover': { bgcolor: 'action.hover' },
-                      '&:focus': { outline: 'none' },
-                      '&:focus-visible': {
-                        outline: 'var(--rc-focus-width) solid var(--rc-focus)',
-                        outlineOffset: 'calc(-1 * var(--rc-focus-width))',
-                      },
-                    }}
-                  >
-                    <RecentProjectRow
-                      row={row}
-                      sharesName={(nameCounts.get(normalName(row)) ?? 0) > 1}
-                      sitesExpire={sitesExpire}
-                      isOpening={projects.openingKey === row.key}
-                      isDisabled={isRowDisabled(row)}
-                      isRemoving={projects.removing.has(row.key)}
-                      error={projects.errors[row.key]}
-                      removeError={projects.removeErrors[row.key]}
-                      created={projects.written[row.key]}
-                      onOpen={() => openRow(row)}
-                      onRetry={() => {
-                        focusRow(row);
-                        openRow(row);
+                {group.rows.map((row) => {
+                  const listed = listedEntry(row);
+                  return (
+                    <Box
+                      key={row.key}
+                      component="li"
+                      tabIndex={-1}
+                      ref={(item: HTMLLIElement | null) => {
+                        if (item) items.current.set(row.key, item);
+                        else items.current.delete(row.key);
                       }}
-                      onLocate={() => {
-                        focusRow(row);
-                        projects.locate(row);
+                      sx={{
+                        position: 'relative',
+                        '& + &': { borderTop: 1, borderColor: 'divider' },
+                        '&:hover': { bgcolor: 'action.hover' },
+                        '&:focus': { outline: 'none' },
+                        '&:focus-visible': {
+                          outline:
+                            'var(--rc-focus-width) solid var(--rc-focus)',
+                          outlineOffset: 'calc(-1 * var(--rc-focus-width))',
+                        },
                       }}
-                      onForget={() => {
-                        focusRow(row);
-                        const next = nextRow(row);
-                        projects.forget(row, (kind) =>
-                          afterRemoval(row, next, kind),
-                        );
-                      }}
-                      onRemoveClosed={
-                        host.removeClosed && (() => setRowToDelete(row))
-                      }
-                      onDownloadBackup={
-                        onDownloadBackup && (() => onDownloadBackup(row.entry))
-                      }
-                    />
-                  </Box>
-                ))}
+                    >
+                      <RecentProjectRow
+                        row={row}
+                        sharesName={(nameCounts.get(normalName(row)) ?? 0) > 1}
+                        sitesExpire={sitesExpire}
+                        isOpening={projects.openingKey === row.key}
+                        isDisabled={isRowDisabled(row)}
+                        isRemoving={projects.removing.has(row.key)}
+                        error={projects.errors[row.key]}
+                        removeError={projects.removeErrors[row.key]}
+                        created={projects.written[row.key]}
+                        onOpen={() => openRow(row)}
+                        onRetry={() => {
+                          focusRow(row);
+                          openRow(row);
+                        }}
+                        onLocate={() => {
+                          focusRow(row);
+                          projects.locate(row);
+                        }}
+                        onForget={() => {
+                          focusRow(row);
+                          const next = nextRow(row);
+                          projects.forget(row, (kind) =>
+                            afterRemoval(row, next, kind),
+                          );
+                        }}
+                        onRemoveClosed={
+                          host.removeClosed && (() => setRowToDelete(row))
+                        }
+                        onDownloadBackup={
+                          onDownloadBackup &&
+                          listed &&
+                          (() => onDownloadBackup(listed))
+                        }
+                      />
+                    </Box>
+                  );
+                })}
               </Paper>
             </Box>
           ))}

@@ -295,12 +295,14 @@ export const SameName: Story = {
   args: {
     recent: [
       folderEntry('Security basics', {
+        id: 'team-a',
         lastOpened: ago(hour),
         createdAt: ago(20 * day),
         addedAt: ago(12 * day),
         remoteUrl: 'https://git.example.com/team-a/security-basics.git',
       }),
       folderEntry('Security basics', {
+        id: 'team-b',
         lastOpened: ago(2 * hour),
         createdAt: ago(90 * day),
         addedAt: ago(80 * day),

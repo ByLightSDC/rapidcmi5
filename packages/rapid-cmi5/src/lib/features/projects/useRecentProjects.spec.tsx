@@ -32,6 +32,7 @@ function heldOpens(options: FixtureOptions) {
 function done(requestId: string, name: string): Outcome<ProjectInfo> {
   return {
     requestId,
+    projectId: name,
     kind: 'done',
     value: {
       projectId: name,
@@ -235,7 +236,7 @@ describe('opening', () => {
     });
     expect(result.current.openingKey).toBe(row('Networks').key);
     await waitFor(() => expect(onOpened).toHaveBeenCalledTimes(1));
-    expect(host.calls).toEqual(['open Networks']);
+    expect(host.calls).toEqual(['open folder:Networks']);
     expect(result.current.openingKey).toBeUndefined();
   });
 
@@ -251,8 +252,10 @@ describe('opening', () => {
     await act(async () =>
       releases[0].release({
         requestId: releases[0].requestId,
+        projectId: 'Slow',
         kind: 'failed',
         error: { reason: 'stalled' },
+        cleanedUp: true,
       }),
     );
     expect(result.current.failure).toBeUndefined();
@@ -283,6 +286,7 @@ describe('opening', () => {
     await act(async () =>
       releases[0].release({
         requestId: releases[0].requestId,
+        projectId: 'Slow',
         kind: 'superseded',
         created,
       }),
@@ -290,6 +294,38 @@ describe('opening', () => {
     expect(result.current.written[row('Slow').key]).toEqual(created);
     expect(result.current.openingKey).toBe(row('Fast').key);
   });
+
+  it.each([
+    [false, true],
+    ['unknown', true],
+    [true, false],
+  ] as const)(
+    'reports what a failed open left behind when cleanedUp is %p',
+    async (cleanedUp, reported) => {
+      const created = {
+        name: 'Networks',
+        destination: { kind: 'folder', folderName: 'Networks' } as const,
+        parts: ['a Git copy'],
+      };
+      const host = createFixtureHost({
+        recent: [folderEntry('Networks')],
+        onOpen: {
+          Networks: {
+            kind: 'failed',
+            error: { reason: 'stalled' },
+            created,
+            cleanedUp,
+          },
+        },
+      });
+      const { result, row } = await renderProjects(host);
+      act(() => result.current.open(row('Networks')));
+      await waitFor(() => expect(result.current.failure).toBeDefined());
+      expect(result.current.written[row('Networks').key]).toEqual(
+        reported ? created : undefined,
+      );
+    },
+  );
 
   it('ends the request on unmount and ignores its late answer', async () => {
     const { host, releases } = heldOpens({ recent: [folderEntry('Networks')] });
@@ -380,7 +416,7 @@ describe('questions', () => {
       result.current.answer({ choice: 'copy' });
     });
     await waitFor(() => expect(onOpened).toHaveBeenCalledTimes(1));
-    expect(host.calls).toEqual(['open Networks', 'answer copy']);
+    expect(host.calls).toEqual(['open folder:Networks', 'answer copy']);
   });
 
   it('drops the question of an open that a newer choice replaced', async () => {
@@ -411,7 +447,7 @@ describe('removing', () => {
       result.current.forget(networks, onEnd);
     });
     await waitFor(() => expect(onEnd).toHaveBeenCalledWith('done'));
-    expect(host.calls).toEqual(['forget Networks']);
+    expect(host.calls).toEqual(['forget folder:Networks']);
     expect(names(result.current.rows)).toEqual(['Other', tutorialName]);
   });
 
@@ -439,7 +475,7 @@ describe('removing', () => {
     act(() => result.current.forget(row('Networks'), onEnd));
     unmount();
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(host.calls).toEqual(['forget Networks']);
+    expect(host.calls).toEqual(['forget folder:Networks']);
     expect(onEnd).not.toHaveBeenCalled();
   });
 });

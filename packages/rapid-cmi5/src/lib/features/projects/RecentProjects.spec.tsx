@@ -137,7 +137,7 @@ describe('the keyboard', () => {
     );
     await user.keyboard('{Enter}');
     await waitFor(() => expect(onOpened).toHaveBeenCalledTimes(1));
-    expect(host.calls).toEqual(['open Security']);
+    expect(host.calls).toEqual(['open folder:Security']);
 
     await user.keyboard('{Escape}');
     expect(search().value).toBe('');
@@ -213,7 +213,7 @@ describe('opening', () => {
     const { user, host, onOpened } = await renderScreen(two);
     await user.dblClick(button('Open Networks'));
     await waitFor(() => expect(onOpened).toHaveBeenCalledTimes(1));
-    expect(host.calls).toEqual(['open Networks']);
+    expect(host.calls).toEqual(['open folder:Networks']);
   });
 
   it('keeps the row that failed and moves focus to its reason', async () => {
@@ -234,7 +234,10 @@ describe('opening', () => {
     );
     await user.click(button('Try again to open Networks'));
     await waitFor(() =>
-      expect(host.calls).toEqual(['open Networks', 'open Networks']),
+      expect(host.calls).toEqual([
+        'open folder:Networks',
+        'open folder:Networks',
+      ]),
     );
   });
 
@@ -289,7 +292,7 @@ describe('opening', () => {
     await user.click(within(dialog).getByText('Cancel'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(document.activeElement).toBe(button('Open Networks'));
-    expect(host.calls).toEqual(['open Networks', 'answer cancel']);
+    expect(host.calls).toEqual(['open folder:Networks', 'answer cancel']);
     expect(onOpened).not.toHaveBeenCalled();
     await waitFor(() => expect(isOff('Open Networks')).toBe(false));
   });
@@ -378,7 +381,10 @@ describe('removing', () => {
     await user.type(search(), 'security');
     await forget('Security');
     expect(document.activeElement).toBe(button('New project'));
-    expect(host.calls).toEqual(['forget Networks', 'forget Security']);
+    expect(host.calls).toEqual([
+      'forget folder:Networks',
+      'forget folder:Security',
+    ]);
   });
 
   it('asks for the name before a damaged browser project is removed', async () => {
@@ -397,7 +403,7 @@ describe('removing', () => {
     await user.type(within(dialog).getByRole('textbox'), 'Damaged');
     await user.click(within(dialog).getByText('Delete'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(host.calls).toEqual(['remove as Damaged: Damaged']);
+    expect(host.calls).toEqual(['remove browser:Damaged as Damaged']);
     expect(screen.queryByText('Damaged')).toBeNull();
   });
 
@@ -465,6 +471,40 @@ describe('what a row offers', () => {
     expect(
       screen.queryByRole('button', { name: 'Project options for Held' }),
     ).toBeNull();
+  });
+
+  it('opens and backs up the chosen one of two browser projects with the same name', async () => {
+    const onDownloadBackup = jest.fn();
+    const { user, onOpened } = await renderScreen(
+      {
+        browser: [
+          browserEntry('Networks', { id: 'first', lastOpened: ago(hour) }),
+          browserEntry('Networks', { id: 'second' }),
+        ],
+      },
+      { onDownloadBackup },
+    );
+    await user.click(
+      screen.getAllByRole('button', {
+        name: 'Project options for Networks',
+      })[1],
+    );
+    await user.click(screen.getByRole('menuitem', { name: 'Download backup' }));
+    await waitFor(() =>
+      expect(onDownloadBackup).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ref: { kind: 'browser', projectId: 'second' },
+        }),
+      ),
+    );
+    await user.click(
+      screen.getAllByRole('button', { name: 'Open Networks' })[1],
+    );
+    await waitFor(() =>
+      expect(onOpened).toHaveBeenCalledWith(
+        expect.objectContaining({ projectId: 'second' }),
+      ),
+    );
   });
 
   it('removes a desktop project from the list only when it was not found', async () => {

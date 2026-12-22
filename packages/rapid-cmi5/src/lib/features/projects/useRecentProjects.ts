@@ -29,6 +29,14 @@ export interface ProjectRow {
   entry: ProjectFacts;
 }
 
+/** Gives the project with its reference. The tutorial that does not exist yet has none. */
+export function listedEntry({
+  ref,
+  entry,
+}: ProjectRow): RecentEntry | undefined {
+  return ref && { ...entry, ref };
+}
+
 export interface ProjectGroup {
   id: 'folders' | 'browser' | 'desktop' | 'sample';
   title: string;
@@ -276,9 +284,21 @@ export function useRecentProjects({
     };
   }, [hasBrowserProject, host]);
 
+  const fail = useCallback((request: Pending, error: HostError) => {
+    if (current.current?.requestId !== request.requestId) return;
+    current.current = undefined;
+    setPending(undefined);
+    setErrors((all) => ({ ...all, [request.key]: error }));
+    setFailure(request);
+  }, []);
+
   const settle = useCallback(
     (request: Pending, outcome: Outcome<ProjectInfo>) => {
-      if ('created' in outcome && outcome.created) {
+      if (
+        'created' in outcome &&
+        outcome.created &&
+        outcome.cleanedUp !== true
+      ) {
         const { created } = outcome;
         setWritten((all) => ({ ...all, [request.key]: created }));
       }
@@ -288,23 +308,22 @@ export function useRecentProjects({
         setPrompt(outcome.prompt);
         return;
       }
+      if (outcome.kind === 'failed') {
+        fail(request, outcome.error);
+        return;
+      }
+      if (outcome.kind === 'kept-current') {
+        fail(request, {
+          reason: 'other',
+          detail: `${outcome.pending.projectName} has changes that couldn't be saved yet`,
+        });
+        return;
+      }
       current.current = undefined;
       setPending(undefined);
-      if (outcome.kind === 'done') {
-        latestOnOpened.current(outcome.value);
-      } else if (outcome.kind === 'failed' || outcome.kind === 'kept-current') {
-        const error: HostError =
-          outcome.kind === 'failed'
-            ? outcome.error
-            : {
-                reason: 'other',
-                detail: `${outcome.pending.projectName} has changes that couldn't be saved yet`,
-              };
-        setErrors((all) => ({ ...all, [request.key]: error }));
-        setFailure(request);
-      }
+      if (outcome.kind === 'done') latestOnOpened.current(outcome.value);
     },
-    [],
+    [fail],
   );
 
   const follow = useCallback(
@@ -312,14 +331,10 @@ export function useRecentProjects({
       answer.then(
         (outcome) => settle(request, outcome),
         (error: unknown) =>
-          settle(request, {
-            kind: 'failed',
-            requestId: request.requestId,
-            error: { reason: 'other', detail: errorMessage(error) },
-          }),
+          fail(request, { reason: 'other', detail: errorMessage(error) }),
       );
     },
-    [settle],
+    [fail, settle],
   );
 
   const start = useCallback(
