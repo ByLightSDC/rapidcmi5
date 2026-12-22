@@ -1,6 +1,6 @@
 // hooks/useGitOperations.ts
 import { useCallback, useState } from 'react';
-import { gitErrorMessage } from '../utils/gitErrors';
+import { gitErrorMessage } from '../../../../services/git/gitErrors';
 import { ModifiedFile } from '../Components/GitActions/GitFileStatus';
 import {
   CreateCloneType,
@@ -38,8 +38,8 @@ import {
 import JSZip from 'jszip';
 import { getRepoAccess } from './GitContext';
 import { useGitOperator } from './useGitOperator';
-import { GitFS } from '../utils/fileSystem';
-import { slugifyPath } from '../utils/useCourseOperationsUtils';
+import { GitFS } from '../../../../services/storage/fileSystem';
+import { slugifyPath } from '../../../../services/course/useCourseOperationsUtils';
 
 export const useGitOperations = (
   fsInstance: GitFS,

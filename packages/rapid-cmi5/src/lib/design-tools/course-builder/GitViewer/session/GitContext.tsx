@@ -53,16 +53,20 @@ import {
   gitStatusNotReadTitle,
   sandBoxName,
 } from './constants';
-import { AuthorError } from '../utils/authorError';
-import { FileRenameError } from '../utils/partialSaveError';
+import { AuthorError } from '../../../../services/course/authorError';
+import { FileRenameError } from '../../../../services/course/partialSaveError';
 import { useCourseOperations } from './useCourseOperations';
 import { type PcteProject, usePublishActions } from './usePublishActions';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 import { INode } from 'react-accessible-treeview';
-import { FileContent, getRepoPath, statIfExists } from '../utils/fileSystem';
+import {
+  FileContent,
+  getRepoPath,
+  statIfExists,
+} from '../../../../services/storage/fileSystem';
 import { useGitOperator } from './useGitOperator';
-import { withTimeout } from '../utils/withTimeout';
-import type { RepositoryCompatibilityWarning } from '../utils/repositoryCompatibility';
+import { withTimeout } from '../../../../services/storage/withTimeout';
+import type { RepositoryCompatibilityWarning } from '../../../../services/storage/repositoryCompatibility';
 
 import {
   openCourse,
@@ -88,12 +92,12 @@ import {
   LoadingState,
 } from '../../../../redux/repoManagerReducer';
 import { AppDispatch, RootState } from '../../../../redux/store';
-import { getFsInstance } from '../utils/gitFsInstance';
+import { getFsInstance } from '../../../../services/storage/gitFsInstance';
 import {
   createNewCourseInFs,
   createUniquePath,
   slugifyPath,
-} from '../utils/useCourseOperationsUtils';
+} from '../../../../services/course/useCourseOperationsUtils';
 
 import { useRapidCmi5Opts } from './RapidCmi5OptsContext';
 

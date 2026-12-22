@@ -21,10 +21,10 @@ import repoManager, {
 } from '../../../redux/repoManagerReducer';
 import { ViewModeEnum } from '../../course-builder/CourseBuilderTypes';
 import { GitContextProvider } from '../../course-builder/GitViewer/session/GitContext';
-import { GitFS } from '../../course-builder/GitViewer/utils/fileSystem';
-import { createNewFsInstance } from '../../course-builder/GitViewer/utils/gitFsInstance';
-import { GitOperations } from '../../course-builder/GitViewer/utils/gitOperations';
-import { createNewCourseInFs } from '../../course-builder/GitViewer/utils/useCourseOperationsUtils';
+import { GitFS } from '../../../services/storage/fileSystem';
+import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
+import { GitOperations } from '../../../services/git/gitOperations';
+import { createNewCourseInFs } from '../../../services/course/useCourseOperationsUtils';
 import { RC5ContextProvider } from '../contexts/RC5Context';
 import { deleteCourseModalId, warningModalId } from './constants';
 import RC5Modals from './RC5Modals';

@@ -27,9 +27,9 @@ import {
   GitContext,
   GitContextProvider,
 } from '../design-tools/course-builder/GitViewer/session/GitContext';
-import { createNewFsInstance } from '../design-tools/course-builder/GitViewer/utils/gitFsInstance';
-import { GitOperations } from '../design-tools/course-builder/GitViewer/utils/gitOperations';
-import { createNewCourseInFs } from '../design-tools/course-builder/GitViewer/utils/useCourseOperationsUtils';
+import { createNewFsInstance } from '../services/storage/gitFsInstance';
+import { GitOperations } from '../services/git/gitOperations';
+import { createNewCourseInFs } from '../services/course/useCourseOperationsUtils';
 import { SaveCourseForm } from '../design-tools/course-builder/modals/courses/SaveCourseForm';
 import {
   RC5Context,

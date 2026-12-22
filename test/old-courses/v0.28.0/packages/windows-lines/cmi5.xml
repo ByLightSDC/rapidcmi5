@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+    <courseStructure xmlns="https://w3id.org/xapi/profiles/cmi5/v1/CourseStructure.xsd">
+        <course id="https://example.com/courses/windows-lines/ffa07e8f-6c41-45d1-b61c-a9d88354141e">
+            <title>
+                <langstring lang="en-US">windows-lines</langstring>
+            </title>
+            <description>
+                <langstring lang="en-US">Invented course windows-lines.</langstring>
+            </description>
+        </course>
+            <block id="https://example.com/courses/windows-lines/ffa07e8f-6c41-45d1-b61c-a9d88354141e/windows_lines">
+                <title>
+                    <langstring lang="en-US">windows-lines</langstring>
+                </title>
+                <description>
+                    <langstring lang="en-US">
+                        
+                    </langstring>
+                </description>
+                <au id="https://example.com/courses/windows-lines/ffa07e8f-6c41-45d1-b61c-a9d88354141e/windows_lines/lines" moveOn="CompletedOrPassed">
+                    <title>
+                        <langstring lang="en-US">Lines</langstring>
+                    </title>
+                    <description>
+                        <langstring lang="en-US">Lines</langstring>
+                    </description>
+                    <url>compiled_course/blocks/windows-lines/lines/index.html</url>
+                </au>
+            </block></courseStructure>

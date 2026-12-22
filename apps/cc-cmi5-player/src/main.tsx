@@ -2,7 +2,6 @@ import * as ReactDOM from 'react-dom/client';
 import AppWrapper from './app/AppWrapper';
 import { worker } from './mocks/browser';
 import { http } from 'msw';
-import { store } from './app/redux/store';
 import './assets/fonts/stylesheet.css';
 import './styles.css';
 import './app/components/player/rc5-styles.css';
@@ -13,16 +12,11 @@ import { config } from '@rapid-cmi5/ui';
 declare global {
   interface Window {
     msw: any;
-    store: any;
   }
 }
 
 // Expose methods globally to make them available in integration tests
 async function enableMocking() {
-  // if (config.CYPRESS === true) {
-  //   window.store = store;
-  // }
-
   if (config.MSW_MOCK === true) {
     debugLog('[main]  MOCK ', true);
     window.msw = { worker, http };

@@ -22,7 +22,7 @@ import {
   FileStatus,
   isDeletedStatus,
   stagedStatuses,
-} from '../../utils/StatusMatrix';
+} from '../../../../../services/git/StatusMatrix';
 import path from 'path-browserify';
 import RestoreIcon from '@mui/icons-material/Restore';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';

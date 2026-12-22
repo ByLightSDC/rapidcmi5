@@ -2,11 +2,9 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 
 /* Branded */
-import {
-  tFormFieldRendererProps,
-  useDisplayFocus,
-  useIsVisible,
-} from '@rapid-cmi5/ui';
+import { tFormFieldRendererProps } from './FormFieldArray';
+import { useDisplayFocus } from '../hooks/useDisplayFocus';
+import { useIsVisible } from '../hooks/useVisibility';
 
 /* MUI */
 import { TextFieldProps } from '@mui/material/TextField';

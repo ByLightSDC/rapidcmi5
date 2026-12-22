@@ -17,9 +17,9 @@ import {
   GitContext,
   GitContextProvider,
 } from '../../course-builder/GitViewer/session/GitContext';
-import { GitOperations } from '../../course-builder/GitViewer/utils/gitOperations';
-import { createNewFsInstance } from '../../course-builder/GitViewer/utils/gitFsInstance';
-import { createNewCourseInFs } from '../../course-builder/GitViewer/utils/useCourseOperationsUtils';
+import { GitOperations } from '../../../services/git/gitOperations';
+import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
+import { createNewCourseInFs } from '../../../services/course/useCourseOperationsUtils';
 
 jest.mock('../../course-builder/GitViewer/session/usePublishActions', () => ({
   usePublishActions: () => ({}),

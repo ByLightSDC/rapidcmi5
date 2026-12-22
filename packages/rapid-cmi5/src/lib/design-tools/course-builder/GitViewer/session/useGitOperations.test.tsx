@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import JSZip from 'jszip';
 import { useGitOperations } from './useGitOperations';
 import { repoNameInUseMessage } from './constants';
-import { GitFS } from '../utils/fileSystem';
+import { GitFS } from '../../../../services/storage/fileSystem';
 import { fsType } from '../../../../redux/repoManagerReducer';
 import { ImportRepoZipType } from '../../CourseBuilderApiTypes';
 
@@ -21,7 +21,7 @@ jest.mock('react-redux', () => ({
     fileSystemType: 'localFileSystem',
   }),
 }));
-jest.mock('../utils/gitOperations', () => ({
+jest.mock('../../../../services/git/gitOperations', () => ({
   GitOperations: jest.fn().mockImplementation(() => mockGitOperator),
 }));
 

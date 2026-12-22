@@ -11,7 +11,7 @@ import {
 import {
   DeployedScenario,
   DeployedScenarioDetailStatusEnum,
-} from '@rangeos-nx/frontend/clients/devops-api';
+} from '@rapid-cmi5/range-api-client';
 
 /* MUI */
 import {
@@ -45,7 +45,7 @@ import {
   queryKeyRangeResourceAutoGraders,
   queryKeyRangeResourceContainers,
   Topic,
-} from '@rangeos-nx/frontend/clients/hooks';
+} from '@rapid-cmi5/range-data-access';
 import {
   AuContextProps,
   ScenarioContent,

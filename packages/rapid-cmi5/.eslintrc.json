@@ -17,11 +17,7 @@
           {
             "zones": [
               {
-                "target": [
-                  "packages/rapid-cmi5/src/lib/design-tools/course-builder/GitViewer/utils",
-                  "packages/rapid-cmi5/src/lib/window.tsx",
-                  "packages/rapid-cmi5/src/lib/services"
-                ],
+                "target": ["packages/rapid-cmi5/src/lib/services"],
                 "from": [
                   "packages/rapid-cmi5/src/lib/app",
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/main.tsx",

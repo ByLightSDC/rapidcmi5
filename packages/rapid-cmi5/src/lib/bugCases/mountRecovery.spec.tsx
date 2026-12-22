@@ -13,8 +13,8 @@ import { Provider } from 'react-redux';
 import { resetPersistance } from '@rapid-cmi5/ui';
 
 import { GitContextProvider } from '../design-tools/course-builder/GitViewer/session/GitContext';
-import { GitFS } from '../design-tools/course-builder/GitViewer/utils/fileSystem';
-import { createNewFsInstance } from '../design-tools/course-builder/GitViewer/utils/gitFsInstance';
+import { GitFS } from '../services/storage/fileSystem';
+import { createNewFsInstance } from '../services/storage/gitFsInstance';
 import SelectProjectHomePage from '../design-tools/rapidcmi5_mdx/ProjectSelection/SelectProject';
 import { store } from '../redux/store';
 

@@ -8,16 +8,13 @@ import YAML from 'yaml';
 import courseBuilder from '../redux/courseBuilderReducer';
 import { fsType } from '../redux/repoManagerReducer';
 import { useCourseOperations } from '../design-tools/course-builder/GitViewer/session/useCourseOperations';
-import { GitFS } from '../design-tools/course-builder/GitViewer/utils/fileSystem';
-import {
-  getRepoPath,
-  GitOperations,
-} from '../design-tools/course-builder/GitViewer/utils/gitOperations';
+import { GitFS } from '../services/storage/fileSystem';
+import { getRepoPath, GitOperations } from '../services/git/gitOperations';
 import {
   createCourseInFs,
   findAllCourses,
   getCourseDataInFs,
-} from '../design-tools/course-builder/GitViewer/utils/useCourseOperationsUtils';
+} from '../services/course/useCourseOperationsUtils';
 
 const r = { repoName: 'library', fileSystemType: fsType.inBrowser };
 const root = getRepoPath(r);

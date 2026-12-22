@@ -27,7 +27,7 @@ import { useToaster } from '@rapid-cmi5/ui';
 
 import { currentRepoAccessObjectSel } from '../../../redux/repoManagerReducer';
 import { MUIButtonWithTooltip } from '../toolbar/components/MUIButtonWithTooltip';
-import { slugifyPath } from '../../course-builder/GitViewer/utils/useCourseOperationsUtils';
+import { slugifyPath } from '../../../services/course/useCourseOperationsUtils';
 
 /**
  * Menu to deal with adding slides, navigating slides, deleting slide

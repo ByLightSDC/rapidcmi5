@@ -22,10 +22,10 @@ import repoManager, {
   setCurrentRepo,
 } from '../../../redux/repoManagerReducer';
 import { GitContextProvider } from '../../course-builder/GitViewer/session/GitContext';
-import { runExclusiveSave } from '../../course-builder/GitViewer/utils/exclusiveSave';
-import { GitOperations } from '../../course-builder/GitViewer/utils/gitOperations';
-import { createNewFsInstance } from '../../course-builder/GitViewer/utils/gitFsInstance';
-import { createNewCourseInFs } from '../../course-builder/GitViewer/utils/useCourseOperationsUtils';
+import { runExclusiveSave } from '../../../services/course/exclusiveSave';
+import { GitOperations } from '../../../services/git/gitOperations';
+import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
+import { createNewCourseInFs } from '../../../services/course/useCourseOperationsUtils';
 import SelectGitDialogs from '../../course-builder/modals/git/SelectGitDialogs';
 import { RC5ContextProvider } from '../contexts/RC5Context';
 import { LessonDrawer } from './LessonDrawer';

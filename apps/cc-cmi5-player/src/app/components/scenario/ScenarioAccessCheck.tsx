@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useDispatch } from 'react-redux';
 import { useQueryClient } from 'react-query';
-import { useGetRangeResourceScenario } from '@rangeos-nx/frontend/clients/hooks';
+import { useGetRangeResourceScenario } from '@rapid-cmi5/range-data-access';
 import { formatQueryError, useToaster } from '@rapid-cmi5/ui';
 import { setScenarioAccessIssue, setStudentId } from '../../redux/auReducer';
 import { classifyAccessError, isNotFoundError } from '../../utils/accessErrors';

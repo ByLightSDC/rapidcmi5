@@ -29,8 +29,6 @@ export enum QuizCompletionEnum {
   NotApplicable = 'not-applicable',
 }
 
-export const completionOptions = Object.values(QuizCompletionEnum);
-
 export const AnswerSchema = z.union([
   z.number(),
   z.array(z.number()),
@@ -75,7 +73,6 @@ export const QuizContentSchemaZod = BaseActivitySchema.extend({
   passingScore: z.number(),
   metadata: z.string().optional(),
 });
-export const QuizContentSchema = z.toJSONSchema(QuizContentSchemaZod);
 
 export const QuizStateSchema = z.object({
   currentQuestion: z.number().optional(),

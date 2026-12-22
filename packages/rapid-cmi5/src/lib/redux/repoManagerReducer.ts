@@ -2,11 +2,11 @@ import { createAsyncThunk, createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { flattenTree, INode } from 'react-accessible-treeview';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 import { RootState } from './store';
-import { getRepoPath } from '../design-tools/course-builder/GitViewer/utils/gitOperations';
+import { getRepoPath } from '../services/git/gitOperations';
 import { CourseData } from '@rapid-cmi5/cmi5-build-common';
-import { getFsInstance } from '../design-tools/course-builder/GitViewer/utils/gitFsInstance';
+import { getFsInstance } from '../services/storage/gitFsInstance';
 import { resetPersistance } from '@rapid-cmi5/ui';
-import { slugifyPath } from '../design-tools/course-builder/GitViewer/utils/useCourseOperationsUtils';
+import { slugifyPath } from '../services/course/useCourseOperationsUtils';
 
 // this pair ensures we always know what file system type and what the repo name is
 // when acting upon the file system

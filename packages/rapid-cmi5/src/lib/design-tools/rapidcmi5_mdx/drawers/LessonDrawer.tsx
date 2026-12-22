@@ -13,7 +13,7 @@ import {
 
 import Grid from '@mui/material/Grid2';
 import React, { useContext, useMemo, useState } from 'react';
-import { AuthorError } from '../../course-builder/GitViewer/utils/authorError';
+import { AuthorError } from '../../../services/course/authorError';
 import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
 
 import CourseSelector from '../../course-builder/selectors/CourseSelector';

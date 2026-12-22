@@ -4,8 +4,8 @@ import { configureStore } from '@reduxjs/toolkit';
 import { renderHook } from '@testing-library/react';
 import { CourseData, Operation } from '@rapid-cmi5/cmi5-build-common';
 import { useCourseOperations } from './useCourseOperations';
-import { getRepoPath, GitFS } from '../utils/fileSystem';
-import { computeCourseFromJsonFs } from '../utils/useCourseOperationsUtils';
+import { getRepoPath, GitFS } from '../../../../services/storage/fileSystem';
+import { computeCourseFromJsonFs } from '../../../../services/course/useCourseOperationsUtils';
 import { fsType, initFileState } from '../../../../redux/repoManagerReducer';
 import courseBuilder, {
   addCourseOperation,
@@ -19,7 +19,7 @@ jest.mock('../../../../redux/repoManagerReducer', () => ({
   ...jest.requireActual('../../../../redux/repoManagerReducer'),
   recalculateFileTree: () => ({ type: 'recalculateFileTree' }),
 }));
-jest.mock('../utils/useCourseOperationsUtils', () => ({
+jest.mock('../../../../services/course/useCourseOperationsUtils', () => ({
   computeCourseFromJsonFs: jest.fn(),
 }));
 

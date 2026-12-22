@@ -23,11 +23,7 @@ export const ExecuteCodeResponseSchema = z.object({
   outcome: z.number(),
 });
 
-export type ExecuteCodeBodyApi = z.infer<typeof ExecuteCodeBodySchema>;
-export type ExecuteCodeResponseApi = z.infer<typeof ExecuteCodeResponseSchema>;
-
 const LanguagesResponseSchema = z.record(z.string(), z.array(z.string()));
-export type LanguagesResponseApi = z.infer<typeof LanguagesResponseSchema>;
 
 export const codeRunnerContract = c.router({
   listLanguages: {

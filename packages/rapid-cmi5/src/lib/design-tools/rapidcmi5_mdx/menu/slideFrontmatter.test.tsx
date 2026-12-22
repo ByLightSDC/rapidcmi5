@@ -37,10 +37,10 @@ import {
   GitContext,
   GitContextProvider,
 } from '../../course-builder/GitViewer/session/GitContext';
-import { GitFS } from '../../course-builder/GitViewer/utils/fileSystem';
-import { createNewFsInstance } from '../../course-builder/GitViewer/utils/gitFsInstance';
-import { GitOperations } from '../../course-builder/GitViewer/utils/gitOperations';
-import { createNewCourseInFs } from '../../course-builder/GitViewer/utils/useCourseOperationsUtils';
+import { GitFS } from '../../../services/storage/fileSystem';
+import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
+import { GitOperations } from '../../../services/git/gitOperations';
+import { createNewCourseInFs } from '../../../services/course/useCourseOperationsUtils';
 import { RC5Context, RC5ContextProvider } from '../contexts/RC5Context';
 import { useCourseData } from '../data-hooks/useCourseData';
 import { LessonDrawer } from '../drawers/LessonDrawer';
