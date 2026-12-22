@@ -1,7 +1,5 @@
 export const cacheWarning =
   'Changes will be committed locally. Commits are saved to the local folder you selected when creating the project.';
-export const pushCommits =
-  'Commits will be pushed to the main branch of the linked remote repository';
 export const remindFileSystem =
   'Content is stored locally, Use Version Control to back up your work!';
 
@@ -23,7 +21,6 @@ export const gitPushModalId = 'gitPushModalId';
 export const publishPcteModalId = 'publishPcteModalId';
 export const saveCourseFileModalId = 'saveCourseFileModalId';
 export const saveCourseFileBeforeModalId = 'saveCourseFileBeforeModalId';
-export const selectRepoModalId = 'selectRepoModalId';
 export const setGitConfigModalId = 'setGitConfigModalId';
 export const testInPlayerModalId = 'testInPlayerModalId';
 export const warningModalId = 'warning';

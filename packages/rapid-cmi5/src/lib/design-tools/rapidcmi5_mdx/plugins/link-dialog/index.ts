@@ -328,11 +328,6 @@ export const updateLink$ = Signal<{
  * @group Link Dialog
  */
 export const cancelLinkEdit$ = Action();
-/**
- * A signal that confirms the updated values of the current link.
- * @group Link Dialog
- */
-export const applyLinkChanges$ = Action();
 
 /**
  * An action that switches the link dialog from preview mode to edit mode.

@@ -10,10 +10,9 @@ import {
   defaultGitConfigData,
   defaultImportRepoZipData,
   ModalDialog,
-  ViewExpander,
 } from '@rapid-cmi5/ui';
 import { useContext, useEffect, useState } from 'react';
-import { Box, Stack } from '@mui/system';
+import { Box } from '@mui/system';
 import { TextField, Alert } from '@mui/material';
 
 import { RC5Context } from '../../../rapidcmi5_mdx/contexts/RC5Context';
@@ -22,7 +21,6 @@ import {
   createCourseModalId,
   cloneRepoModalId,
   createNewLessonModalId,
-  selectRepoModalId,
   createLocalRepoModalId,
   importRepoZipModalId,
   commitChangesModalId,
@@ -34,11 +32,9 @@ import {
   testInPlayerModalId,
 } from '../../../rapidcmi5_mdx/modals/constants';
 import { basename } from 'path-browserify';
-import { MessageType } from '../../CourseBuilderTypes';
 import { GitContext } from '../../GitViewer/session/GitContext';
 import { errorMessage } from '../../GitViewer/utils/gitErrors';
 import { slugifyPath } from '../../GitViewer/utils/useCourseOperationsUtils';
-import CourseSelector from '../../selectors/CourseSelector';
 import CreateCourseForm from '../courses/CreateCourseForm';
 import CreateLessonForm from '../courses/CreateLessonForm';
 import DownloadCmi5ZipForm from '../courses/DownloadCmi5ZipForm';
@@ -50,7 +46,6 @@ import CreateLocalRepoForm from './CreateLocalRepoForm';
 import GitConfigForm from './GitConfigForm';
 import PullForm from './PullForm';
 import PushForm from './PushForm';
-import DirectoryTree from '../../GitViewer/Components/SelectedRepo/DirectoryTree';
 import { RepoState } from '../../../../redux/repoManagerReducer';
 import { RootState } from '../../../../redux/store';
 import { useRapidCmi5Opts } from '../../GitViewer/session/RapidCmi5OptsContext';
@@ -71,37 +66,11 @@ export function SelectGitDialogs() {
   );
 
   const { handleCreateLesson, courseData } = useCourseData();
-  const {
-    currentCourse,
-    availableCourses,
-    currentRepo,
-    availableRepos,
-    currentGitConfig,
-    directoryTree,
-    handleGitCommitReset,
-  } = useContext(GitContext);
+  const { currentCourse, currentGitConfig, handleGitCommitReset } =
+    useContext(GitContext);
   const { userAuth: currentAuth } = useRapidCmi5Opts();
 
   const { sendMessage } = useContext(RC5Context);
-
-  const getInstructions = () => {
-    if (!availableRepos) {
-      return 'Click + to Clone a remote repository';
-    }
-    if (!currentRepo) {
-      return 'Select a repository to start managing courses.';
-    }
-    if (!availableCourses) {
-      return 'Click + to Create a new course.';
-    }
-    if (!currentCourse) {
-      return 'Select a course to start editing lesson AUs.';
-    }
-
-    return 'Manage repositories and courses.';
-
-    //message={`Select a repository, then a course.\n If you don't have a repository, click + to Clone. `}
-  };
 
   // Confirmation is used for things such as reverting to a commit hash
   const [confirmationName, setConfirmationName] = useState('');
@@ -113,19 +82,6 @@ export function SelectGitDialogs() {
   const nameConfirmedError = isNameMatch
     ? ''
     : 'You must enter name to match item ...';
-
-  const promptCreateCourse = () => {
-    dispatch(
-      setModal({
-        type: createCourseModalId,
-        id: null,
-        name: null,
-        meta: {
-          title: 'Create Course',
-        },
-      }),
-    );
-  };
 
   const handleModalResponse = (modalId: string) => {
     if (modalObj.meta.notify) {
@@ -171,74 +127,6 @@ export function SelectGitDialogs() {
 
   return (
     <div data-testid="git-modals">
-      {modalObj.type === selectRepoModalId && (
-        <ModalDialog
-          testId={selectRepoModalId}
-          buttons={['Done']}
-          dialogProps={{
-            fullWidth: true,
-            open: modalObj.type === selectRepoModalId,
-          }}
-          maxWidth="sm"
-          title="Course Settings"
-          // REF Wait until done ? handleAction={handlSelectCourse}
-          message={getInstructions()}
-          handleAction={handleCloseModal}
-        >
-          <Stack
-            direction="column"
-            spacing={3}
-            sx={{
-              //backgroundColor: 'pink',
-              marginTop: '8px',
-              padding: '12px',
-              minHeight: '180px',
-              width: '100%',
-              height: '100%',
-            }}
-          >
-            {/* <Divider /> */}
-            <CourseSelector
-              currentCoursePath={currentCourse?.basePath || undefined}
-              currentRepo={currentRepo || undefined}
-              availableCourses={availableCourses}
-              disabled={!availableCourses || availableCourses?.length === 0}
-              onAction={() => {
-                //saveCurrentLesson();
-                promptCreateCourse();
-              }}
-              onSelect={(coursePath: string) => {
-                sendMessage({
-                  type: MessageType.changeCourse,
-                  meta: { coursePath },
-                });
-              }}
-            />
-            {currentRepo && (
-              <ViewExpander
-                shouldStartWithDivider={false}
-                shouldEndWithDivider={false}
-                defaultIsExpanded={false}
-                titleVariant="body1"
-                title={`Browse Files`}
-              >
-                {/* this extra div is to correct margin that parent stack imparts,
-                AND scrolling */}
-                <div
-                  className="scrollingDiv"
-                  style={{ margin: 0, height: '100%' }}
-                >
-                  <DirectoryTree
-                    currentRepo={currentRepo}
-                    directoryTree={directoryTree}
-                    isReadOnly={true}
-                  />
-                </div>
-              </ViewExpander>
-            )}
-          </Stack>
-        </ModalDialog>
-      )}
       {/* prompt clone */}
       {modalObj.type === cloneRepoModalId && (
         <CloneRepoForm

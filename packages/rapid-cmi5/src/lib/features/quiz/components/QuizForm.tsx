@@ -54,13 +54,6 @@ import {
   NO_CORRECT_OPTION_ERROR,
 } from './quizQuestionRules';
 
-export function requireField<T>(value: T | undefined | null, field: string): T {
-  if (value === undefined || value === null) {
-    throw new Error(`Missing "${field}" in quiz bank question`);
-  }
-  return value;
-}
-
 const MIN_PASSING_SCORE = 0;
 const MAX_PASSING_SCORE = 100;
 const MIN_PASSING_SCORE_ERROR = `There is a minimum value of ${MIN_PASSING_SCORE}`;

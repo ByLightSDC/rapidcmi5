@@ -1,21 +1,11 @@
 import { hasErrorCode, hasErrorName } from './gitErrors';
 import { RmOptions } from 'fs';
 
-export interface FileStat {
-  size: number;
-  mtimeMs: number;
-  isFile: boolean;
-  isDirectory: boolean;
-  path: string;
-}
-
 export interface DirEntry {
   name: string;
   isFile: boolean;
   isDirectory: boolean;
 }
-
-export type RendererFileData = string | ArrayBuffer | Uint8Array | Blob;
 
 // Minimal stat shape isomorphic-git needs: methods, not booleans.
 type StatLike = {
