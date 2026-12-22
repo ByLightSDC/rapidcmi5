@@ -1,0 +1,53 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { productTokens } from '@rapid-cmi5/ui/tokens';
+
+const pages = {
+  'web and desktop editor': join(__dirname, '../src/index.html'),
+  'course player': join(__dirname, '../../cc-cmi5-player/src/index.html'),
+};
+
+function parse(file: string): Document {
+  return new DOMParser().parseFromString(
+    readFileSync(file, 'utf-8'),
+    'text/html',
+  );
+}
+
+function themeColors(file: string): Record<string, string | null> {
+  const metas = parse(file).querySelectorAll('meta[name="theme-color"]');
+  return Object.fromEntries(
+    Array.from(metas, (meta) => [
+      meta.getAttribute('media') ?? '',
+      meta.getAttribute('content'),
+    ]),
+  );
+}
+
+describe.each(Object.entries(pages))(
+  'the %s page colours the browser bar from the tokens',
+  (_name, file) => {
+    it('in light and dark, as the device asks', () => {
+      expect(themeColors(file)).toEqual({
+        '(prefers-color-scheme: light)': productTokens.accent.light.fill,
+        '(prefers-color-scheme: dark)': productTokens.surface.dark.panel,
+      });
+    });
+  },
+);
+
+describe('the web manifest', () => {
+  const manifestHref = (file: string) =>
+    parse(file).querySelector('link[rel="manifest"]')?.getAttribute('href');
+
+  it('is linked by the editor next to its icon', () => {
+    expect(manifestHref(pages['web and desktop editor'])).toBe(
+      'site.webmanifest',
+    );
+  });
+
+  // An exported player runs in an LMS frame, where browsers ignore a manifest.
+  it('is not linked by the course player', () => {
+    expect(manifestHref(pages['course player'])).toBeUndefined();
+  });
+});
