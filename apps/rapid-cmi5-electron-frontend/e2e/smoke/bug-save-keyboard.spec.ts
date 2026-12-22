@@ -1,10 +1,13 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Locator, Page, test } from '@playwright/test';
+import { inflateSync } from 'node:zlib';
 import { readProjectFile, submitCourse } from './support/project';
 
 type SaveOption = 'shouldAutoCommit' | 'shouldAutoPush';
 
 const remoteUrl = 'https://git.example.org/course.git';
 const branchRef = '.rapid-git/refs/heads/main';
+const slide = 'first/introduction/slide-1.md';
+const subject = 'Rewrite the introduction';
 
 // Each pkt-line of the Git wire protocol starts with its length in four hex
 // digits.
@@ -124,18 +127,87 @@ async function openSaveDialog(page: Page, withRemote: boolean) {
   return dialog;
 }
 
-// The author clears one option with the space bar and leaves it with Tab,
-// which passes its info button, then presses Enter on Save.
-async function saveByKeyboard(page: Page, option: SaveOption, elapsed: number) {
+// Reads a file of the project as bytes, or null when it does not exist.
+function readProjectBytes(page: Page, path: string) {
+  return page.evaluate(async (path) => {
+    let folder = await (
+      await navigator.storage.getDirectory()
+    ).getDirectoryHandle('local-project');
+    const parts = path.split('/');
+    const name = parts.pop() ?? '';
+    try {
+      for (const part of parts) folder = await folder.getDirectoryHandle(part);
+      const file = await (await folder.getFileHandle(name)).getFile();
+      return Array.from(new Uint8Array(await file.arrayBuffer()));
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'NotFoundError')
+        return null;
+      throw error;
+    }
+  }, path);
+}
+
+// Git keeps a new commit as a loose object, which is compressed with zlib and
+// holds the message after the first empty line.
+async function readCommitMessage(page: Page, oid: string) {
+  const bytes = await readProjectBytes(
+    page,
+    `.rapid-git/objects/${oid.slice(0, 2)}/${oid.slice(2)}`,
+  );
+  if (!bytes) throw new Error(`The commit ${oid} is not stored.`);
+  const text = inflateSync(Buffer.from(bytes)).toString();
+  expect(text).toMatch(/^commit \d+\0tree /);
+  return text.slice(text.indexOf('\n\n') + 2);
+}
+
+type Change = (page: Page, dialog: Locator) => Promise<void>;
+
+// The author clears an option with the space bar. The given time then passes
+// on the stopped clock.
+function clearOption(option: SaveOption, elapsed: number): Change {
+  return async (page, dialog) => {
+    const checkbox = dialog.locator(`input[name="${option}"]`);
+    await checkbox.focus();
+    await page.keyboard.press('Space');
+    await expect(checkbox).not.toBeChecked();
+    if (elapsed) await page.clock.runFor(elapsed);
+  };
+}
+
+// The author replaces the commit message. The form stores all but the last
+// character, the author types that one, and the given time then passes on the
+// stopped clock.
+function typeMessage(elapsed: number): Change {
+  return async (page, dialog) => {
+    const field = dialog.getByRole('textbox', { name: 'Commit Message' });
+    await field.click();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type(subject.slice(0, -1));
+    await page.clock.runFor(100);
+    await page.keyboard.type(subject.slice(-1));
+    if (elapsed) await page.clock.runFor(elapsed);
+    await expect(field).toHaveValue(subject);
+  };
+}
+
+// After the change the author leaves the form with Tab through the info button
+// of its last option, then presses Enter on Save. No time passes on the
+// stopped clock, however long the key presses take.
+async function saveByKeyboard(
+  page: Page,
+  withRemote: boolean,
+  change: Change,
+  passed: SaveOption[],
+) {
   const updates = await serveRemote(page);
-  const dialog = await openSaveDialog(page, option === 'shouldAutoPush');
+  const dialog = await openSaveDialog(page, withRemote);
+  expect(await readProjectFile(page, '.rapid-git/HEAD')).toBe(
+    'ref: refs/heads/main\n',
+  );
   const before = await readProjectFile(page, branchRef);
-  const checkbox = dialog.locator(`input[name="${option}"]`);
-  await checkbox.focus();
-  await page.keyboard.press('Space');
-  await expect(checkbox).not.toBeChecked();
-  if (elapsed) await page.clock.runFor(elapsed);
+  await change(page, dialog);
   const route = [
+    ...passed.map((option) => dialog.locator(`input[name="${option}"]`)),
     dialog.getByRole('button', { name: 'button-info' }).last(),
     dialog.getByRole('button', { name: 'Discard', exact: true }),
     dialog.getByRole('button', { name: 'Cancel', exact: true }),
@@ -149,6 +221,7 @@ async function saveByKeyboard(page: Page, option: SaveOption, elapsed: number) {
   const toast = page.getByText(/^Files Saved/);
   await expect(toast).toBeVisible();
   await expect(dialog).toBeHidden();
+  expect(await readProjectFile(page, slide)).toContain('# Revised');
   return {
     message: await toast.textContent(),
     before,
@@ -163,15 +236,21 @@ test.describe('Commit Changes cleared by keyboard', () => {
   }) => {
     const { message, before, after } = await saveByKeyboard(
       page,
-      'shouldAutoCommit',
-      100,
+      false,
+      clearOption('shouldAutoCommit', 100),
+      [],
     );
     expect(message).toBe('Files Saved Locally');
     expect(after).toBe(before);
   });
 
   test('saves without a commit when Save follows at once', async ({ page }) => {
-    const { before, after } = await saveByKeyboard(page, 'shouldAutoCommit', 0);
+    const { before, after } = await saveByKeyboard(
+      page,
+      false,
+      clearOption('shouldAutoCommit', 0),
+      [],
+    );
     // The author asked for no commit and gets one.
     test.fail(true, 'The save commits although Commit Changes was cleared.');
     expect(after).toBe(before);
@@ -184,8 +263,9 @@ test.describe('Push to Remote cleared by keyboard', () => {
   }) => {
     const { message, before, after, updates } = await saveByKeyboard(
       page,
-      'shouldAutoPush',
-      100,
+      true,
+      clearOption('shouldAutoPush', 100),
+      [],
     );
     expect(message).toBe('Files Saved & Committed Locally');
     expect(after).not.toBe(before);
@@ -195,12 +275,43 @@ test.describe('Push to Remote cleared by keyboard', () => {
   test('commits without a push when Save follows at once', async ({ page }) => {
     const { before, after, updates } = await saveByKeyboard(
       page,
-      'shouldAutoPush',
-      0,
+      true,
+      clearOption('shouldAutoPush', 0),
+      [],
     );
     expect(after).not.toBe(before);
     // The author asked to keep the commit local and it is published.
     test.fail(true, 'The save pushes although Push to Remote was cleared.');
     expect(updates).toEqual([]);
+  });
+});
+
+test.describe('Commit message typed before leaving by keyboard', () => {
+  async function commitMessage(page: Page, elapsed: number) {
+    const { message, before, after } = await saveByKeyboard(
+      page,
+      false,
+      typeMessage(elapsed),
+      ['shouldAutoCommit'],
+    );
+    expect(message).toBe('Files Saved & Committed Locally');
+    expect(after).not.toBe(before);
+    if (!after) throw new Error('The save made no commit.');
+    return readCommitMessage(page, after.trim());
+  }
+
+  test('commits the whole message when the form had its delay', async ({
+    page,
+  }) => {
+    expect(await commitMessage(page, 100)).toBe(`${subject}\n`);
+  });
+
+  test('commits the whole message when Save follows at once', async ({
+    page,
+  }) => {
+    const committed = await commitMessage(page, 0);
+    // The commit is saved without the last character that the author typed.
+    test.fail(true, 'The commit message lacks the last typed character.');
+    expect(committed).toBe(`${subject}\n`);
   });
 });
