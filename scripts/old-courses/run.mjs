@@ -66,11 +66,6 @@ async function writeCourse(editor, course) {
       await editor.addLesson(lesson.name);
       await editor.settled();
     }
-    if (course.neverSaved) {
-      // The editor writes the first slide when it makes the course.
-      written.push({ lesson: slug(lesson.name), slide: 1, route: 'initial' });
-      continue;
-    }
     if (lesson.images) {
       await attempt(editor, `${course.name}/${lesson.name} images`, () =>
         editor.uploadImages(lesson.images),
@@ -101,7 +96,6 @@ async function writeCourse(editor, course) {
       );
     }
   }
-  if (course.neverSaved) return;
   await attempt(editor, `${course.name} save`, () => editor.save());
   // A course whose files change after this is exported after the last save.
   if (!course.windowsLines) await exportCourse(course);

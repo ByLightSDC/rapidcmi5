@@ -31,34 +31,35 @@ const patterns = {
   StatementDirectiveDescriptor: [block('statement')],
 };
 
-/** Content that is not a directive, by the first release that can write it. */
-const content = {
-  '0.11.0': [
-    /^#{6} /m,
-    /^> /m,
-    /^\*\*\*$/m,
-    /^\* \[x\] /m,
-    /^\d\. /m,
-    /<u>/,
-    /<sub>/,
-    /<sup>/,
-    /~~/,
-    /<mark /,
-    /<span style="color/,
-    /\$a\^2/,
-    /^\$\$$/m,
-    /^```math/m,
-    /^```python/m,
-    /\[\^1\]/,
-    /<table/,
-    /<img /,
-    /<video /,
-    /<audio /,
-    /^animations:/m,
-  ],
-  '0.16.0': [/data-striped="true"/],
-  '0.28.0': [/<details>/, /<span lang=/, /^```mermaid/m, /data-caption-src=/],
-};
+/** Content that is not a directive. */
+const content = [
+  /^#{6} /m,
+  /^> /m,
+  /^\*\*\*$/m,
+  /^\* \[x\] /m,
+  /^\d\. /m,
+  /<u>/,
+  /<sub>/,
+  /<sup>/,
+  /~~/,
+  /<mark /,
+  /<span style="color/,
+  /\$a\^2/,
+  /^\$\$$/m,
+  /^```math/m,
+  /^```python/m,
+  /\[\^1\]/,
+  /<table/,
+  /<img /,
+  /<video /,
+  /<audio /,
+  /^animations:/m,
+  /data-striped="true"/,
+  /<details>/,
+  /<span lang=/,
+  /^```mermaid/m,
+  /data-caption-src=/,
+];
 
 const show = (tag, path) =>
   execFileSync('git', ['show', `${tag}:${path}`], { encoding: 'utf8' });
@@ -93,11 +94,7 @@ export function missingBlocks(version, slides) {
       .filter((name) => name !== 'ActivityDirectiveDescriptor')
       .flatMap((name) => patterns[name] ?? [`no pattern for ${name}`]),
     ...activities.map(block),
-    ...Object.entries(content)
-      .filter(
-        ([since]) => since.localeCompare(version, 'en', { numeric: true }) <= 0,
-      )
-      .flatMap(([, list]) => list),
+    ...content,
   ];
   return wanted
     .filter(

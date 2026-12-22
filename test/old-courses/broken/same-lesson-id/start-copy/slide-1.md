@@ -1,3 +1,0 @@
-# Second
-
-The second lesson.

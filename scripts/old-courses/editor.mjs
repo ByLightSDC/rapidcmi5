@@ -1,7 +1,6 @@
 /**
- * Drives the course editor of an old release through its own interface.
- * The releases share most labels, so one driver serves them all. Where a label
- * changed, the pattern accepts both forms.
+ * Drives the course editor of the old release, the desktop app and its web
+ * build, through its own interface.
  */
 export class Editor {
   /** @param {import('playwright').Page} page */
@@ -141,7 +140,7 @@ export class Editor {
       .locator('xpath=..')
       .getByRole('combobox')
       .click();
-    // An older release shows the stored value, a newer one shows words.
+    // The option is matched by its words, whatever their spaces and dashes.
     const label = new RegExp(`^${option.replace(/[ -]/g, '[ -]?')}$`, 'i');
     await this.page.getByRole('option', { name: label }).click();
   }
@@ -161,10 +160,10 @@ export class Editor {
     }
   }
 
-  /** Sets the look of the course, or of the open lesson in older releases. */
+  /** Sets the look of the course. */
   async setAppearance({ width, padding, text, activities }) {
     await this.page
-      .getByRole('button', { name: /^(Course|Lesson) Appearance$/ })
+      .getByRole('button', { name: 'Course Appearance' })
       .first()
       .click();
     const groups = this.page
@@ -245,32 +244,10 @@ export class Editor {
   async exportCourse() {
     await this.button('publish course').click();
     const download = this.dialog.getByRole('button', { name: 'Download' });
-    const save = this.dialog.getByRole('button', { name: 'Save' });
-    await download.or(save).waitFor();
-    // The oldest release asks to save again right after a save.
-    if (await save.isVisible()) {
-      await this.confirmSave();
-      await this.page.waitForTimeout(1000);
-      if (!(await download.isVisible())) {
-        await this.button('publish course').click();
-        await download.waitFor();
-      }
-    }
+    await download.waitFor();
     const register = this.dialog.getByRole('checkbox');
     if (await register.isVisible()) await register.uncheck();
     await download.click();
-    // The oldest release writes the package and then still tries to register
-    // the scenarios with a server, which cannot be reached from the sandbox.
-    const failed = this.dialog.getByText('AxiosError: Network Error');
-    for (let wait = 0; wait < 60; wait++) {
-      if (!(await download.isVisible())) return;
-      if (await failed.isVisible()) {
-        await this.dialog.getByRole('button', { name: 'Cancel' }).click();
-        await this.dialog.waitFor({ state: 'detached' });
-        return;
-      }
-      await this.page.waitForTimeout(500);
-    }
-    throw new Error('The export did not finish.');
+    await download.waitFor({ state: 'detached', timeout: 30_000 });
   }
 }

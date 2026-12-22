@@ -52,18 +52,17 @@ export async function overlap(first, second) {
 
 /**
  * Whether a path lies under the root of a set: v<host>/projects/ or
- * v<host>/packages/ of a known host, or broken/, followed by a name.
+ * v<host>/packages/ of a known host, followed by a name.
  */
 const inSetRoot = (path, hosts) =>
-  [
-    'broken/',
-    ...hosts.flatMap((host) => [`v${host}/projects/`, `v${host}/packages/`]),
-  ].some(
-    (root) =>
-      path.startsWith(root) &&
-      path.length > root.length &&
-      path[root.length] !== '/',
-  );
+  hosts
+    .flatMap((host) => [`v${host}/projects/`, `v${host}/packages/`])
+    .some(
+      (root) =>
+        path.startsWith(root) &&
+        path.length > root.length &&
+        path[root.length] !== '/',
+    );
 
 /**
  * Says why a folder may not be replaced, or nothing when it may. It may be
@@ -104,7 +103,7 @@ export async function refusal(folder, knownHosts) {
   const hostSets = new Set(knownHosts.map((host) => `v${host}`));
   if (
     !sets.some((set) => hostSets.has(set)) ||
-    sets.some((set) => set !== 'broken' && !hostSets.has(set))
+    sets.some((set) => !hostSets.has(set))
   ) {
     return `${notOurs}: its manifest names no known set or an unknown one.`;
   }

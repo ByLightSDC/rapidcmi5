@@ -1,7 +1,6 @@
 /**
  * The Markdown that is typed into the source view of the old editors.
- * All of it is invented. A slide with `since` is left out of older releases,
- * and `route` says how it is stored:
+ * All of it is invented. `route` says how a slide is stored:
  *   saved   the text is typed in the source view, shown as rich text, changed
  *           and saved, so the old serializer writes the file (the default)
  *   source  the text is saved from the source view, so it is stored as typed,
@@ -95,9 +94,7 @@ export const text = [
     'Marks',
     '**bold** *italic* ***both*** <u>under</u> ~~strike~~ `code` H<sub>2</sub>O and x<sup>2</sup>.\n\n<mark style="background-color: #ffff00">high</mark> and <span style="color: #aa0000">red</span>.',
   ),
-  slide('Language', 'A <span lang="fr">petit oiseau</span> sings.', {
-    since: '0.28.0',
-  }),
+  slide('Language', 'A <span lang="fr">petit oiseau</span> sings.'),
   slide(
     'Quote and divider',
     '> A quote with **bold** text.\n>\n> Second paragraph.\n\n***\n\nAfter the divider.',
@@ -131,7 +128,6 @@ export const text = [
   slide(
     'Mermaid',
     fence('mermaid', 'flowchart LR\n  Egg --> Chick\n  Chick --> Bird'),
-    { since: '0.28.0' },
   ),
   slide(
     'Math',
@@ -212,12 +208,10 @@ export const containers = [
     slide(
       `Quotes ${preset}`,
       `::::quotes{preset="${preset}" style="margin: 4px;"}\n:::quoteContent{author="A keeper" avatar="./Assets/Images/portrait.png"}\nWatch first, then write.\n:::\n::::`,
-      { since: '0.16.0' },
     ),
     slide(
       `Statements ${preset}`,
       `::::statements{preset="${preset}"}\n:::statement\nEvery bird has **one** good hour.\n:::\n::::`,
-      { since: '0.16.0' },
     ),
   ]),
 ];
@@ -456,19 +450,6 @@ export const quizzes = [
       student: 'def wings(n):\n    pass',
       moveOnCriteria: 'completed',
     }),
-    { since: '0.16.0' },
-  ),
-  slide(
-    'Jobe',
-    activity('jobe', {
-      cmi5QuizId: 'jobe-1',
-      title: 'Count wings',
-      description: 'Write `wings(n)` for **n** birds.',
-      evaluator: 'assert wings(2) == 4\nprint("ok")',
-      student: 'def wings(n):\n    pass',
-      moveOnCriteria: 'completed',
-    }),
-    { until: '0.11.0' },
   ),
 ];
 
@@ -481,21 +462,13 @@ export const media = [
     'Labels on an image',
     `${image('image-labels', ' width="320" height="180"')}\n\n:::imageLabel{title="First" imageId="image-labels" x="40.5" y="60"}\nLabel text\n:::\n\n:::imageText{title="Second" imageId="image-labels" x="100" y="20"}\nText on top\n:::`,
   ),
-  // The oldest release cannot attach captions, so its slide has none.
-  ...[
-    [' data-caption-src="./Assets/Videos/captions.vtt"', { since: '0.16.0' }],
-    ['', { until: '0.11.0' }],
-  ].map(([caption, versions]) =>
-    slide(
-      'Video and audio',
-      `<video src="./Assets/Videos/clip.webm" controls="true" data-video-id="video-1" width="160" height="90" title="clip" autoplay="true" muted="true"${caption}></video>\n\n<audio src="./Assets/Audio/tone.wav" controls="true" data-audio-id="audio-1" title="tone"></audio>`,
-      versions,
-    ),
+  slide(
+    'Video and audio',
+    '<video src="./Assets/Videos/clip.webm" controls="true" data-video-id="video-1" width="160" height="90" title="clip" autoplay="true" muted="true" data-caption-src="./Assets/Videos/captions.vtt"></video>\n\n<audio src="./Assets/Audio/tone.wav" controls="true" data-audio-id="audio-1" title="tone"></audio>',
   ),
   slide(
     'Transcript text',
     '<audio src="./Assets/Audio/tone.wav" controls="true" data-audio-id="audio-2" title="tone" data-caption-text="The tone starts and ends."></audio>',
-    { since: '0.28.0' },
   ),
   slide('YouTube', '::youtube{id="aaaaaaaaaaa"}'),
   slide(
@@ -584,9 +557,4 @@ export const oddText = [
 export const twin = (course) => [
   slide('Welcome', `This is the ${course} course.\n\n${image('twin-image')}`),
   slide('Check', quiz(`${course}-quiz`, [choice('q1')])),
-];
-
-export const themed = (name) => [
-  slide('Look', `A short line in the ${name} lesson.`),
-  slide('Check', quiz(`${name}-quiz`, [choice('q1')])),
 ];

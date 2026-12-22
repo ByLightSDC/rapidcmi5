@@ -2,7 +2,7 @@
  * Makes the set of old courses in test/old-courses with the old editors.
  * Usage: node scripts/old-courses/generate.mjs <work folder> <output folder>
  *   <host>=<app folder>...
- * The hosts are 0.28.0, 0.28.0-web, 0.16.0 and 0.11.0. The app folder is the
+ * The hosts are 0.28.0 and 0.28.0-web. The app folder is the
  * unpacked desktop release, or the built editor for the web host. With
  * --collect the last run in the work folder is used and nothing is started.
  * --compare <course> also checks that no text of that course is in the set.
@@ -30,7 +30,6 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import JSZip from 'jszip';
-import { writeBroken } from './broken.mjs';
 import { coursesFor, knownHosts, slideAt } from './courses.mjs';
 import { missingBlocks } from './coverage.mjs';
 import {
@@ -123,9 +122,7 @@ const oldSet = existsSync(oldManifest)
 if (oldSet) {
   const { sets } = oldSet;
   const named = new Set(hosts.map(([host]) => `v${host}`));
-  const left = Object.keys(sets).filter(
-    (set) => set !== 'broken' && !named.has(set),
-  );
+  const left = Object.keys(sets).filter((set) => !named.has(set));
   if (left.length) {
     refuse(
       `The set also has ${left.join(', ')}. Name every host to refresh it.`,
@@ -266,13 +263,10 @@ async function collect(host, target) {
         }
       }
     }
-    let packaged;
-    if (!course.neverSaved) {
-      packaged = await storePackage(
-        join(work, 'packages', `${course.name}.zip`),
-        join(target, 'packages', course.name),
-      );
-    }
+    const packaged = await storePackage(
+      join(work, 'packages', `${course.name}.zip`),
+      join(target, 'packages', course.name),
+    );
     problems.push(
       ...missingAssets(course.name, to, texts, packaged).map(
         (p) => `${host} ${p}`,
@@ -294,7 +288,7 @@ function routeOf(runs, host, course, lesson, name) {
   );
 }
 
-async function writeManifest(folder, runs, broken) {
+async function writeManifest(folder, runs) {
   const files = {};
   for (const path of await filesIn(folder)) {
     if (path === 'README.md' || path === 'manifest.json') continue;
@@ -302,7 +296,6 @@ async function writeManifest(folder, runs, broken) {
     const entry = routeOf(runs, host, course, lesson, name);
     const definition =
       kind === 'projects' &&
-      host !== 'broken' &&
       coursesFor(host.slice(1)).find((item) => item.name === course);
     const importFails =
       definition &&
@@ -332,8 +325,6 @@ async function writeManifest(folder, runs, broken) {
             {
               project: course.project,
               purpose: course.purpose,
-              ...(course.notes?.[host] && { notes: course.notes[host] }),
-              ...(course.neverSaved && { package: 'none, never exported' }),
               ...(runs[`v${host}`].packages[course.name] && {
                 package: runs[`v${host}`].packages[course.name],
               }),
@@ -344,7 +335,7 @@ async function writeManifest(folder, runs, broken) {
     ]),
   );
   const manifest = {
-    sets: { ...sets, broken },
+    sets,
     forms: formOptions,
     files,
   };
@@ -385,13 +376,12 @@ const runs = {};
 for (const [host] of hosts) {
   runs[`v${host}`] = await collect(host, join(staging, `v${host}`));
 }
-const broken = await writeBroken(staging);
 await copyReadme(
   outputFolder,
   join(repo, 'test/old-courses/README.md'),
   staging,
 );
-await writeManifest(staging, runs, broken);
+await writeManifest(staging, runs);
 await checkSizes(staging);
 const check = spawnSync(
   process.execPath,

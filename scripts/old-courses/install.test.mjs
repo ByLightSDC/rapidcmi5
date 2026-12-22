@@ -17,9 +17,9 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
 import { hashes } from './hashes.mjs';
+import { knownHosts as hosts } from './courses.mjs';
 import { copyReadme, overlap, refusal, replaceFolder } from './install.mjs';
 
-const hosts = ['0.28.0', '0.28.0-web', '0.16.0', '0.11.0'];
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const slide = 'v0.28.0/projects/fixtures/blocks/text/slide-1.md';
 
@@ -75,6 +75,24 @@ const cases = {
       }),
     );
     return (await refusal(output, ['0+'])) !== undefined;
+  },
+  async 'a set that is not a known host is refused'(root) {
+    const output = join(root, 'output');
+    const path = 'broken/missing-slide/RC5.yaml';
+    await writeSet(output);
+    await mkdir(dirname(join(output, path)), { recursive: true });
+    await writeFile(join(output, path), 'title: Missing slide\n');
+    await writeFile(
+      join(output, 'manifest.json'),
+      JSON.stringify({
+        sets: { 'v0.28.0': { courses: {} }, broken: { courses: {} } },
+        files: {
+          [slide]: { sha256: sha256('# Slide\n') },
+          [path]: { sha256: sha256('title: Missing slide\n') },
+        },
+      }),
+    );
+    return (await refusal(output, hosts)) !== undefined;
   },
   async 'a file the manifest does not list is refused'(root) {
     const output = join(root, 'output');

@@ -6,8 +6,8 @@ const form = (name, options = {}) => ({
   ...options,
 });
 
-/** The hosts that write courses: three desktop releases and one web build. */
-export const knownHosts = ['0.28.0', '0.28.0-web', '0.16.0', '0.11.0'];
+/** The hosts that write courses: the desktop release and its web build. */
+export const knownHosts = ['0.28.0', '0.28.0-web'];
 
 /**
  * The courses, in the order they are made. Courses with the same `project`
@@ -19,7 +19,7 @@ const courses = [
     project: 'fixtures',
     purpose:
       'Every kind of block and text, with its options, on a slide of its own.',
-    in: ['0.28.0', '0.28.0-web', '0.16.0', '0.11.0'],
+    in: ['0.28.0', '0.28.0-web'],
     lessons: [
       {
         name: 'Text',
@@ -28,18 +28,18 @@ const courses = [
           form('toolbar'),
           form('blockTypes'),
           form('colours'),
-          form('language', { since: '0.28.0' }),
+          form('language'),
           form('textEffects'),
           form('link'),
           form('code'),
-          form('mermaid', { since: '0.28.0' }),
+          form('mermaid'),
           form('table'),
         ],
       },
       {
         name: 'Containers',
-        // The picture is for the quotes, which the oldest release lacks.
-        images: [{ file: 'portrait.png', since: '0.16.0' }],
+        // The picture is for the quotes.
+        images: ['portrait.png'],
         slides: [
           ...slides.containers,
           form('accordion'),
@@ -49,8 +49,8 @@ const courses = [
           form('layoutBox'),
           form('admonitions'),
           form('admonitionOptions'),
-          form('quotes', { since: '0.16.0' }),
-          form('statements', { since: '0.16.0' }),
+          form('quotes'),
+          form('statements'),
         ],
       },
     ],
@@ -60,7 +60,7 @@ const courses = [
     project: 'fixtures',
     purpose:
       'The question types, grading, shuffled and fixed answers, move on rules, capture the flag and the code activity of the release.',
-    in: ['0.28.0', '0.16.0', '0.11.0'],
+    in: ['0.28.0'],
     lessons: [
       {
         name: 'Quizzes',
@@ -69,7 +69,7 @@ const courses = [
           ...slides.quizzes,
           form('quiz'),
           form('captureTheFlag'),
-          form('codeRunner', { since: '0.16.0' }),
+          form('codeRunner'),
         ],
       },
     ],
@@ -79,13 +79,7 @@ const courses = [
     project: 'fixtures',
     purpose:
       'Uploaded images, labels, video, audio, captions and downloads, with a file name that has spaces.',
-    notes: {
-      '0.16.0':
-        'Captions on the video only. Audio captions and transcripts came in a later release.',
-      '0.11.0':
-        'No captions. This release cannot attach them, so no slide points to one.',
-    },
-    in: ['0.28.0', '0.28.0-web', '0.16.0', '0.11.0'],
+    in: ['0.28.0', '0.28.0-web'],
     lessons: [
       {
         name: 'Media',
@@ -94,7 +88,7 @@ const courses = [
           form('imageLabels'),
           form('video'),
           form('audio'),
-          form('youtube', { since: '0.16.0' }),
+          form('youtube'),
           form('download'),
           ...slides.media,
         ],
@@ -106,11 +100,7 @@ const courses = [
     project: 'fixtures',
     purpose:
       'Each entrance, exit, trigger and direction, and front matter with other keys.',
-    notes: {
-      '0.16.0':
-        'The form slide holds four more animations than it has targets. The release copied them from the slide before when the animation was added. They are kept as written.',
-    },
-    in: ['0.28.0', '0.16.0', '0.11.0'],
+    in: ['0.28.0'],
     lessons: [
       {
         name: 'Animations',
@@ -123,7 +113,7 @@ const courses = [
     project: 'fixtures',
     purpose:
       'Blocks inside tabs, accordions, grids and steps, tables with code in the cells and one long slide.',
-    in: ['0.28.0', '0.28.0-web', '0.16.0', '0.11.0'],
+    in: ['0.28.0', '0.28.0-web'],
     lessons: [
       {
         name: 'Nested',
@@ -134,30 +124,11 @@ const courses = [
     ],
   },
   {
-    name: 'lesson-themes',
-    project: 'fixtures',
-    purpose:
-      'Two lessons that look different, from the releases that stored a theme for each lesson.',
-    in: ['0.16.0', '0.11.0'],
-    lessons: [
-      {
-        name: 'Narrow View',
-        look: { width: 'S', padding: 'L', text: 'Center', activities: 'Left' },
-        slides: slides.themed('narrow'),
-      },
-      {
-        name: 'Wide View',
-        look: { width: 'L', padding: 'S', text: 'Right', activities: 'Right' },
-        slides: slides.themed('wide'),
-      },
-    ],
-  },
-  {
     name: 'lab',
     project: 'fixtures',
     purpose:
       'Scenarios and a team exercise that were filled in by hand, without a connection.',
-    in: ['0.28.0', '0.16.0', '0.11.0'],
+    in: ['0.28.0'],
     lessons: [
       {
         name: 'Lab',
@@ -199,42 +170,11 @@ const courses = [
     ],
     windowsLines: true,
   },
-  {
-    name: 'never-saved',
-    project: 'untouched',
-    purpose:
-      'A course that was created and then left alone, so it lacks the fields that the first save adds.',
-    in: ['0.11.0'],
-    lessons: [{ name: 'First Lesson', slides: [] }],
-    neverSaved: true,
-  },
 ];
 
-const number = (version) =>
-  version.split('.').reduce((sum, part) => sum * 1000 + Number(part), 0);
-
-/** The courses that a host writes, without the slides its release lacks. */
-export function coursesFor(host) {
-  const version = number(host.replace('-web', ''));
-  const fits = ({ since, until }) =>
-    (!since || version >= number(since)) &&
-    (!until || version <= number(until));
-  return courses
-    .filter((course) => course.in.includes(host))
-    .map((course) => ({
-      ...course,
-      lessons: course.lessons.map((lesson) => ({
-        ...lesson,
-        images: lesson.images
-          ?.map((image) =>
-            typeof image === 'string' ? { file: image } : image,
-          )
-          .filter(fits)
-          .map(({ file }) => file),
-        slides: lesson.slides.filter(fits),
-      })),
-    }));
-}
+/** The courses that a host writes. */
+export const coursesFor = (host) =>
+  courses.filter((course) => course.in.includes(host));
 
 /** The folder name that the editors give a lesson. */
 export const slug = (name) => name.toLowerCase().replace(/ /g, '-');

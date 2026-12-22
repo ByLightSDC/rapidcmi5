@@ -26,8 +26,6 @@ const type = async (editor, field, text) => {
 
 /** Picks a content width for the block that was inserted last. */
 const width = async (editor, size) => {
-  // The oldest release has no such setting for an activity.
-  if (!(await editor.button('Block Appearance').isVisible())) return;
   await editor.button('Block Appearance').click();
   await editor.dialog.getByRole('button', { name: size, exact: true }).click();
   await apply(editor);
@@ -54,8 +52,8 @@ const insert = async (editor, group, name) => {
 };
 
 /**
- * The forms of the activities write to the slide after a delay, which is three
- * seconds in the oldest release. Leaving the slide earlier loses the text.
+ * The forms of the activities write to the slide after a delay. Leaving the
+ * slide earlier loses the text.
  */
 const formDelay = 3500;
 
@@ -146,11 +144,8 @@ export const forms = {
     await editor.button('Insert Hyperlink').click();
     const box = (name) => editor.dialog.getByRole('textbox', { name });
     await box('Link URL').fill('https://example.com/form?a=1&b=2');
-    // The oldest release has one box for the text and none for the tip.
-    const text = box(/^(Display Text|Title)$/);
-    await text.fill('Link from the form');
-    const tip = box('Tooltip Text');
-    if (await tip.isVisible()) await tip.fill('A "quoted" tip');
+    await box('Display Text').fill('Link from the form');
+    await box('Tooltip Text').fill('A "quoted" tip');
     await apply(editor);
   },
 
@@ -170,9 +165,7 @@ export const forms = {
         .click();
       await page.keyboard.type(text);
     }
-    const styles = editor.button('Edit Table Styles');
-    if (!(await styles.isVisible())) return;
-    await styles.click();
+    await editor.button('Edit Table Styles').click();
     await editor.dialog.getByRole('checkbox').check();
     await editor.dialog.getByRole('spinbutton').nth(0).fill('2');
     await editor.dialog.getByRole('spinbutton').nth(1).fill('4');
@@ -238,13 +231,12 @@ export const forms = {
       editor.rich.getByRole('textbox', { name: 'Admonition Title' }),
       'Typed title',
     );
-    // The buttons of the oldest release lie partly under the title, so the
-    // event goes to the button itself.
+    // The event goes to the button itself, so that nothing over it takes it.
     await editor.rich
-      .getByRole('button', { name: /^(Edit Settings|configure)$/ })
+      .getByRole('button', { name: 'Edit Settings' })
       .first()
       .dispatchEvent('click');
-    // The oldest release shows the choice on the slide, without a name.
+    // The choice is found by its name or by the option it shows.
     const choice = editor.page
       .getByRole('combobox', { name: 'Collapse' })
       .or(editor.rich.getByRole('combobox').getByText(/^(No )?Collapse/));
@@ -317,14 +309,11 @@ export const forms = {
 
   async video(editor) {
     const done = await upload(editor, 'Insert Video', ['clip.webm']);
-    const more = editor.dialog.getByText('Accessibility...');
-    if (await more.isVisible()) {
-      await more.click();
-      await editor.dialog
-        .locator('input[type=file][accept=".vtt"]')
-        .setInputFiles('/work/media/captions.vtt');
-      await editor.page.waitForTimeout(400);
-    }
+    await editor.dialog.getByText('Accessibility...').click();
+    await editor.dialog
+      .locator('input[type=file][accept=".vtt"]')
+      .setInputFiles('/work/media/captions.vtt');
+    await editor.page.waitForTimeout(400);
     await editor.dialog.getByRole('checkbox').check();
     await input(editor, 'video-width').fill('160');
     await done();
@@ -332,11 +321,10 @@ export const forms = {
 
   async audio(editor) {
     const done = await upload(editor, 'Insert Audio', ['tone.wav']);
-    const captions = editor.dialog.locator('input[type=file][accept*=".vtt"]');
-    if (await captions.count()) {
-      await captions.setInputFiles('/work/media/captions.vtt');
-      await editor.page.waitForTimeout(400);
-    }
+    await editor.dialog
+      .locator('input[type=file][accept*=".vtt"]')
+      .setInputFiles('/work/media/captions.vtt');
+    await editor.page.waitForTimeout(400);
     await done();
   },
 
@@ -362,9 +350,7 @@ export const forms = {
 
   async scenario(editor) {
     await insert(editor, 'Activities', 'Scenario');
-    // The cards replaced a checkbox that asks for a class.
-    const card = editor.button('Select Class Deployment');
-    if (await card.isVisible()) await card.click();
+    await editor.button('Select Class Deployment').click();
     await editor.field('name').fill('Invented class scenario');
     await editor.field('uuid').fill('00000000-0000-4000-8000-000000000004');
     await editor.page.waitForTimeout(formDelay);
@@ -373,16 +359,9 @@ export const forms = {
   async teamExercise(editor) {
     await editor.insertFromLibrary('Activities', 'Scenario');
     const card = editor.button('Select Team Exercise');
-    await card.or(editor.field('name')).first().waitFor();
-    if (await card.isVisible()) {
-      await editor.closeDrawers();
-      await card.click();
-    } else {
-      // The oldest release has a block of its own for this.
-      await editor.button('Undo').click();
-      await editor.button('Team Exercise').click();
-      await editor.closeDrawers();
-    }
+    await card.waitFor();
+    await editor.closeDrawers();
+    await card.click();
     await editor.field('name').fill('Invented team exercise');
     await editor.field('uuid').fill('00000000-0000-4000-8000-000000000005');
     await editor.page.waitForTimeout(formDelay);
@@ -546,11 +525,10 @@ export const formOptions = {
     'heading 2 and 4, quote, paragraph, three list kinds, thematic break',
   colours: 'one text colour and one background colour',
   textEffects: 'two of the effects (underline, bracket) with one border colour',
-  link: 'address with a query, display text, and a tip where the release has one',
+  link: 'address with a query, display text and a tip',
   code: 'one block in the default language',
   mermaid: 'the default diagram',
-  table:
-    'four cells; where the release has table styles: stripes, two spacing values and width M',
+  table: 'four cells; table styles: stripes, two spacing values and width M',
   accordion: 'one added section, renamed, width M',
   tabs: 'one added tab, renamed, width L',
   steps: 'one added step, renamed, width S',
@@ -564,12 +542,11 @@ export const formOptions = {
   image: 'title, link address and width',
   imageLabels:
     'one label and one text, where the release also adds a second label',
-  video: 'autoplay and width, and captions where the release can attach them',
-  audio: 'one file, and captions where the release can attach them',
+  video: 'autoplay, width and captions',
+  audio: 'one file and captions',
   youtube: 'one address',
   download: 'two files',
-  scenario:
-    'class deployment where the release has the cards, a name and an id',
+  scenario: 'class deployment, a name and an id',
   teamExercise: 'a name and an id',
   quiz: 'id, pass mark, title, move on passed, width L, one question of each of six types',
   captureTheFlag: 'one question with its flag',

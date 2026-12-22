@@ -7,12 +7,6 @@ const { _electron, chromium } = createRequire('/repo/node_modules/')(
   'playwright',
 );
 
-const userData = {
-  '0.28.0': 'rapid-cmi5-electron',
-  '0.16.0': 'rapid-cmi5-electron',
-  '0.11.0': 'rapid-cmi5',
-};
-
 async function prepare(page) {
   page.setDefaultTimeout(4000);
   await page.setViewportSize({ width: 1600, height: 950 });
@@ -29,7 +23,7 @@ function once(close) {
 }
 
 /** Starts a released desktop app and returns its window. */
-async function openDesktop(version) {
+async function openDesktop() {
   const app = await _electron.launch({
     executablePath: '/app/RapidCMI5',
     args: ['--no-sandbox'],
@@ -41,7 +35,8 @@ async function openDesktop(version) {
     await prepare(page);
     return {
       page,
-      projects: `/work/home/.config/${userData[version]}/RapidCMI5/localFileSystem`,
+      projects:
+        '/work/home/.config/rapid-cmi5-electron/RapidCMI5/localFileSystem',
       close,
       /** The dialogs of the system cannot be driven, so they are answered. */
       async exportCourse(editor, name) {
@@ -206,4 +201,4 @@ async function readStorage() {
 }
 
 export const openHost = (host) =>
-  host.endsWith('-web') ? openBrowser() : openDesktop(host);
+  host.endsWith('-web') ? openBrowser() : openDesktop();

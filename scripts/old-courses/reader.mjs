@@ -142,7 +142,7 @@ export function localReferences(text) {
 /**
  * Returns the references of a course that are missing from its folder or from
  * the package. `slides` maps a path inside the course folder to its text, and
- * `packaged` is the list of files in the package, or undefined without one.
+ * `packaged` is the list of files in the package.
  */
 export function missingAssets(course, folder, slides, packaged) {
   const problems = [];
@@ -159,7 +159,7 @@ export function missingAssets(course, folder, slides, packaged) {
       )
         .split(sep)
         .join('/');
-      if (packaged && !packaged.includes(inPackage)) {
+      if (!packaged.includes(inPackage)) {
         problems.push(`${course}/${path}: ${reference} is not in the package`);
       }
     }
