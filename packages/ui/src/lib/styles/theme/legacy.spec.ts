@@ -2,7 +2,7 @@ import type { Theme } from '@mui/material/styles';
 import { lightTheme } from '../muiTheme';
 import { darkTheme } from '../muiThemeDark';
 import { drawerHeaderStyles } from '../typography';
-import { legacySections } from './legacy';
+import { createLegacyTheme, legacySections } from './legacy';
 import { createProductTheme } from './ProductThemeProvider';
 import { ProductMode, productTokens, ProductTokens } from './tokens';
 
@@ -88,6 +88,8 @@ function written(theme: Theme) {
         background: palette.background,
         divider: palette.divider,
         error: palette.error.main,
+        info: palette.info.main,
+        infoText: palette.info.contrastText,
         warning: palette.warning.main,
         success: palette.success.main,
         action: {
@@ -126,20 +128,55 @@ describe.each(modes)('the shared %s theme', (mode) => {
   const theme = shared[mode];
   const colours = tokenColours(productTokens);
   const fonts = [productTokens.font.ui, productTokens.font.heading];
-  const sizes = Object.values(productTokens.font.size);
+  // The kit has no 36 pixel heading or 14 pixel tab label, so those keep their
+  // old sizes and are the only sizes that are not token values.
+  const sizes = [...Object.values(productTokens.font.size), 36, '14px'];
   const weights = [
     productTokens.font.headingWeight,
     productTokens.font.buttonWeight,
   ];
 
-  it('is the product theme', () => {
+  it('has the colours and type of the product theme', () => {
     const product = createProductTheme(mode);
     expect(data(theme.palette)).toEqual(data(product.palette));
-    expect(data(theme.components)).toEqual(data(product.components));
     expect(data(theme.typography)).toEqual(data(product.typography));
     for (const name of sectionNames) {
       expect(Reflect.get(theme, name)).toEqual(Reflect.get(product, name));
     }
+  });
+
+  it('keeps the older control sizes that the product theme replaces', () => {
+    const product = createProductTheme(mode);
+    const iconButton = (from: Theme) =>
+      data(from.components?.MuiIconButton?.styleOverrides?.root);
+    const button = (from: Theme) =>
+      data(from.components?.MuiButton?.styleOverrides?.root);
+    const tab = data(theme.components?.MuiTab?.styleOverrides?.root);
+
+    expect(iconButton(theme)).not.toHaveProperty('minHeight');
+    expect(iconButton(theme)).not.toHaveProperty('minWidth');
+    expect(button(theme)).not.toHaveProperty('minHeight');
+    expect(theme.shape.borderRadius).toBe(4);
+    expect(tab).toMatchObject({
+      height: '38px',
+      minHeight: '38px',
+      borderRadius: 4,
+    });
+    expect(iconButton(product)).toMatchObject({
+      minHeight: productTokens.minHeight.control,
+      minWidth: productTokens.minHeight.control,
+    });
+    expect(button(product)).toMatchObject({
+      minHeight: productTokens.minHeight.control,
+    });
+    expect(product.shape.borderRadius).toBe(productTokens.radius.control);
+    expect(
+      data(product.components?.MuiTab?.styleOverrides?.root),
+    ).toMatchObject({
+      height: productTokens.minHeight.control,
+      minHeight: productTokens.minHeight.control,
+      borderRadius: productTokens.radius.control,
+    });
   });
 
   it('writes no colour, font or size that is not a token value', () => {
@@ -176,7 +213,7 @@ describe.each(modes)('the shared %s theme', (mode) => {
   it('carries one changed token into header, nav and the primary colour', () => {
     const tokens = structuredClone(productTokens);
     tokens.accent[mode].interactive = '#4534A1';
-    const next = createProductTheme(mode, tokens);
+    const next = createLegacyTheme(mode, tokens);
 
     expect(next.header.selColor).toBe('#4534A1');
     expect(next.nav.currentTabIndicator).toBe('#4534A1');
@@ -187,7 +224,7 @@ describe.each(modes)('the shared %s theme', (mode) => {
   it('carries one changed surface token into header, nav and input', () => {
     const tokens = structuredClone(productTokens);
     tokens.surface[mode].divider = '#4534A1';
-    const next = createProductTheme(mode, tokens);
+    const next = createLegacyTheme(mode, tokens);
 
     expect(next.header.border).toBe('#4534A1');
     expect(next.nav.deselectedTabBorder).toBe('#4534A1');
@@ -220,6 +257,7 @@ describe.each(modes)('the shared %s theme', (mode) => {
       palette.primary.main,
       palette.secondary.main,
       palette.error.main,
+      palette.info.main,
       palette.warning.main,
       palette.success.main,
     ];
@@ -231,6 +269,7 @@ describe.each(modes)('the shared %s theme', (mode) => {
     const filled: [string, string][] = [
       [palette.primary.contrastText, palette.primary.main],
       [palette.secondary.contrastText, palette.secondary.main],
+      [palette.info.contrastText, palette.info.main],
       [theme.nav.selectedTabText, theme.nav.selectedTab],
       [theme.nav.currentTabIndicatorText, theme.nav.currentTabIndicator],
       [theme.card.titleColor, theme.card.default],

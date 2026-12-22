@@ -42,13 +42,12 @@ export interface ProductTokens {
     headingWeight: number;
     buttonWeight: number;
     size: {
-      h1: number;
-      h2: number;
-      h3: number;
-      h4: number;
-      h5: number;
-      h6: number;
-      small: number;
+      xl: number;
+      l: number;
+      m: number;
+      s: number;
+      xs: number;
+      tip: number;
     };
   };
   radius: { control: number; panel: number };
@@ -129,8 +128,11 @@ export const productTokens: ProductTokens = {
     heading: 'Manrope, Inter, system-ui, sans-serif',
     headingWeight: 600,
     buttonWeight: 600,
-    // Heading sizes in pixels, and the size of small labels such as tooltips.
-    size: { h1: 36, h2: 28, h3: 24, h4: 20, h5: 18, h6: 16, small: 13 },
+    // Type sizes in pixels that the brand kit itself uses, cited from its source files:
+    // 28 for a lesson title (player.css line 885), 24 for h2 (style.css line 490), 20
+    // for h3 (style.css line 709), 18 and 16 for editor headings (editor.css lines 237
+    // and 240) and 13 for a selection tip (editor.css line 138).
+    size: { xl: 28, l: 24, m: 20, s: 18, xs: 16, tip: 13 },
   },
   radius: { control: 8, panel: 12 },
   space: { small: 8, row: 12, panel: 20, page: 24 },

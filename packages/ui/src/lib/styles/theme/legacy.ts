@@ -2,7 +2,11 @@
 // screens still read. Each key goes when the last screen that reads it is rebuilt
 // on the token roles. A spacing that is not a token value is written as a share
 // of the small space, so a change to the tokens still reaches it.
+import { createTheme } from '@mui/material/styles';
 import type { ThemeOptions, TypeText } from '@mui/material/styles';
+import { deepmerge } from '@mui/utils';
+import { muiColourOptions } from './adapters';
+import { productTokens } from './tokens';
 import type { ProductMode, ProductTokens } from './tokens';
 
 /**
@@ -197,15 +201,18 @@ export function legacyOptions(t: ProductTokens, mode: ProductMode) {
       // Secondary marks the selected tab of a tabs block, so it takes the
       // interactive role like the primary colour.
       secondary: { main: c.interactive, contrastText: c.onFill },
+      // Info alerts take the interactive role too.
+      info: { main: c.interactive, contrastText: c.onFill },
       text,
     },
     typography: {
-      h1: { fontSize: t.font.size.h1 },
-      h2: { fontSize: t.font.size.h2 },
-      h3: { fontSize: t.font.size.h3 },
-      h4: { fontSize: t.font.size.h4 },
-      h5: { fontSize: t.font.size.h5 },
-      h6: { fontSize: t.font.size.h6 },
+      // The kit has no 36 pixel size, so the first heading keeps its old size.
+      h1: { fontSize: 36 },
+      h2: { fontSize: t.font.size.xl },
+      h3: { fontSize: t.font.size.l },
+      h4: { fontSize: t.font.size.m },
+      h5: { fontSize: t.font.size.s },
+      h6: { fontSize: t.font.size.xs },
     },
     components: {
       MuiAlert: {
@@ -214,6 +221,7 @@ export function legacyOptions(t: ProductTokens, mode: ProductMode) {
           standardWarning: { borderColor: c.warning },
           standardError: { borderColor: c.critical },
           standardSuccess: { borderColor: c.success },
+          standardInfo: { borderColor: c.interactive },
         },
       },
       MuiAutocomplete: {
@@ -246,6 +254,7 @@ export function legacyOptions(t: ProductTokens, mode: ProductMode) {
           root: {
             color: c.fill,
             minWidth: 32,
+            fontSize: 24,
             '&:hover': { color: c.hover, cursor: 'pointer' },
           },
         },
@@ -277,10 +286,12 @@ export function legacyOptions(t: ProductTokens, mode: ProductMode) {
       MuiTab: {
         styleOverrides: {
           root: {
-            height: t.minHeight.control,
-            minHeight: t.minHeight.control,
+            // The tab sizes are the old ones, which the kit does not define.
+            height: '38px',
+            minHeight: '38px',
             minWidth: 144,
-            borderRadius: t.radius.control,
+            borderRadius: 4,
+            fontSize: '14px',
             color: c.text,
             backgroundColor: c.panel,
             border: `1px solid ${c.divider}`,
@@ -298,7 +309,7 @@ export function legacyOptions(t: ProductTokens, mode: ProductMode) {
         styleOverrides: {
           arrow: { color: c.fill },
           tooltip: {
-            fontSize: t.font.size.small,
+            fontSize: t.font.size.tip,
             fontWeight: t.font.buttonWeight,
             color: c.onFill,
             backgroundColor: c.fill,
@@ -309,4 +320,18 @@ export function legacyOptions(t: ProductTokens, mode: ProductMode) {
     },
   } satisfies Pick<ThemeOptions, 'palette' | 'typography' | 'components'>;
   return { ...legacySections(t, mode), ...mui };
+}
+
+/**
+ * Builds the shared light or dark theme. It takes its colours and type from the
+ * tokens but keeps the older control sizes, so the screens laid out for them keep
+ * their layout. The product theme adds the product sizes on top.
+ */
+export function createLegacyTheme(
+  mode: ProductMode,
+  tokens: ProductTokens = productTokens,
+) {
+  return createTheme(
+    deepmerge(legacyOptions(tokens, mode), muiColourOptions(tokens, mode)),
+  );
 }

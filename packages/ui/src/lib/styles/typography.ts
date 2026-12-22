@@ -7,16 +7,16 @@ export const drawerHeaderStyles = {
   color: 'primary.main',
   flex: 1,
   marginLeft: 1,
-  fontSize: size.h4,
+  fontSize: size.m,
   fontWeight: headingWeight,
 };
 export const drawerTitleVariant = 'h3';
 export const drawerTitleStyles = {
-  fontSize: size.h5,
+  fontSize: size.s,
   fontWeight: headingWeight,
 };
 export const drawerSubTitleVariant = 'h4';
 export const drawerSubTitleStyles = {
-  fontSize: size.h6,
+  fontSize: size.xs,
   fontWeight: headingWeight,
 };
