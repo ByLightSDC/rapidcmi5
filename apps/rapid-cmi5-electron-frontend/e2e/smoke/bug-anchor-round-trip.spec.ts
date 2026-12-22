@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { Browser, expect, Page, test, TestInfo } from '@playwright/test';
 import {
   createFirstCourse,
   openProject,
@@ -62,32 +62,58 @@ async function reopen(page: Page) {
   await expect(editor(page).getByText('Outro', { exact: true })).toBeVisible();
 }
 
+// Opens a page with the project's browser options for a capture that
+// several cases share.
+function newPage(browser: Browser, testInfo: TestInfo) {
+  const { baseURL, viewport } = testInfo.project.use;
+  return browser.newPage({ baseURL, viewport });
+}
+
+// Lists the links that the editor shows, grouped under the marker paragraph
+// before them. Links before the first marker are listed under an empty name.
+function shownLinks(page: Page, markers: string[] = []) {
+  return editor(page).evaluate((root, markers) => {
+    const sections: Record<
+      string,
+      { text: string; href: string | null; icon: boolean; empty: boolean }[]
+    > = { '': [] };
+    let current = '';
+    for (const block of Array.from(root.children)) {
+      const text = block.textContent ?? '';
+      if (block.tagName === 'P' && markers.includes(text)) {
+        current = text;
+        sections[current] = [];
+        continue;
+      }
+      for (const anchor of Array.from(block.querySelectorAll('a'))) {
+        sections[current].push({
+          text: anchor.textContent ?? '',
+          href: anchor.getAttribute('href'),
+          icon: anchor.querySelector('i.icon') !== null,
+          empty:
+            anchor.textContent?.trim() === '' &&
+            anchor.querySelector('img, i, svg') === null,
+        });
+      }
+    }
+    return sections;
+  }, markers);
+}
+
 // Saves after an unrelated edit, twice across a reopen, and reads the links
-// that the editor shows after a second reopen.
-async function roundTrip(page: Page, body: string) {
+// that the editor shows after each of the two reopens.
+async function roundTrip(page: Page, body: string, markers: string[] = []) {
   await createSlide(page);
   await writeSource(page, body);
   const first = await editAndSave(page, ' one', 'Intro one');
   await reopen(page);
+  const firstShown = await shownLinks(page, markers);
   const second = await editAndSave(page, ' two', 'Intro one two');
   await reopen(page);
-  const shown = await editor(page)
-    .locator('a')
-    .evaluateAll((anchors) =>
-      anchors.map((anchor) => ({
-        href: anchor.getAttribute('href'),
-        empty:
-          anchor.textContent?.trim() === '' &&
-          anchor.querySelector('img, i, svg') === null,
-        icon: anchor.querySelector('i.icon') !== null,
-      })),
-    );
-  return {
-    first,
-    second,
-    emptyLinks: shown.filter((link) => link.empty).map((link) => link.href),
-    iconLinks: shown.filter((link) => link.icon).map((link) => link.href),
-  };
+  const secondShown = await shownLinks(page, markers);
+  expect(Object.keys(firstShown)).toEqual(['', ...markers]);
+  expect(Object.keys(secondShown)).toEqual(['', ...markers]);
+  return { first, second, shown: [firstShown, secondShown] };
 }
 
 // Lists the links in saved Markdown in order: each Markdown link with its
@@ -108,6 +134,11 @@ function savedLinks(markdown: string) {
   );
 }
 
+// Reads saved Markdown as the learner sees it, without link markup.
+function visibleText(markdown: string) {
+  return markdown.replace(/<\/?a\b[^>]*>|\]\([^)]*\)|\[/g, '');
+}
+
 const nestedList =
   '- <a href="./guide.html">\n  - one\n  - two\n  </a>\n- outer';
 const savedList = '* * [one](./guide.html)\n  * [two](./guide.html)\n* outer';
@@ -122,7 +153,7 @@ test('links whose content the editor reads stay the same across saves', async ({
     'See <a href="./next.html"><i class="icon"></i></a> here.',
     'See <a href="./outer.html">the inner guide</a> here.',
   ].join('\n\n');
-  const { first, second, emptyLinks, iconLinks } = await roundTrip(page, body);
+  const { first, second, shown } = await roundTrip(page, body);
   const expected = [
     'Intro one two',
     savedList,
@@ -138,86 +169,160 @@ test('links whose content the editor reads stay the same across saves', async ({
     href: './notes.pdf',
     title: 'Notes',
   });
-  expect(emptyLinks).toEqual([]);
-  expect(iconLinks).toEqual(['./next.html']);
-});
-
-test('a linked nested list beside an unsupported icon keeps each item once', async ({
-  page,
-}) => {
-  const { second } = await roundTrip(
-    page,
-    '- <a href="./guide.html">\n  - one\n  - two\n\n  <svg viewBox="0 0 8 8"><path d="M0 0h8v8H0z" /></svg>\n  </a>\n- outer',
-  );
-  expect(second).toContain('[two](./guide.html)\n');
-  expect(second).toContain('* outer\n');
-  // The author finds every linked list item saved twice in the slide.
-  test.fail(true, 'The linked list items are duplicated.');
-  expect(second).toBe(`Intro one two\n\n${savedList}\n\nOutro`);
-});
-
-test('a link around an icon and an image without a file leaves no empty link', async ({
-  page,
-}) => {
-  const { first, emptyLinks } = await roundTrip(
-    page,
-    'See <a href="./guide.html"><svg/><img alt="Guide"/></a> here.',
-  );
-  expect(first).toContain('\n\nSee ');
-  expect(first).toContain(' here.\n\nOutro');
-  // The learner gets a link with nothing to see or click.
-  test.fail(true, 'An empty link is saved.');
-  expect(emptyLinks).toEqual([]);
-});
-
-test('a text link keeps its download, ID and navigation attributes', async ({
-  page,
-}) => {
-  const { second } = await roundTrip(
-    page,
-    'See <a href="./notes.pdf" download="notes.pdf" id="notes-link" target="_blank" rel="noopener">the notes</a> here.',
-  );
-  expect(second).toContain('the notes');
-  // The saved link loses the download, ID, target and rel attributes the author wrote.
-  test.fail(true, 'The link attributes are dropped.');
-  expect(savedLinks(second)).toEqual([
-    {
-      href: './notes.pdf',
-      download: 'notes.pdf',
-      id: 'notes-link',
-      target: '_blank',
-      rel: 'noopener',
-    },
+  const links = shown[1][''];
+  expect(links.filter((link) => link.empty)).toEqual([]);
+  expect(links.filter((link) => link.icon).map((link) => link.href)).toEqual([
+    './next.html',
   ]);
 });
 
-test('an icon link on its own line keeps its destination', async ({ page }) => {
-  const { second, iconLinks } = await roundTrip(
-    page,
-    '<a href="./next.html"><i class="icon"></i></a>',
-  );
-  expect(second).toContain('<i class="icon" />');
-  // The icon stays on the slide but no longer leads anywhere.
-  test.fail(true, 'The icon loses its link.');
-  expect(iconLinks).toEqual(['./next.html']);
-});
-
-test('a link inside a link keeps both destinations across saves', async ({
-  page,
-}) => {
-  const { first, second } = await roundTrip(
-    page,
+// Each source goes under its own marker paragraph, so that one slide holds
+// every case and each case reads only its own part of the slide.
+const changedLinks = {
+  List: '- <a href="./guide.html">\n  - one\n  - two\n\n  <svg viewBox="0 0 8 8"><path d="M0 0h8v8H0z" /></svg>\n  </a>\n- outer',
+  Picture: 'See <a href="./guide.html"><svg/><img alt="Guide"/></a> here.',
+  Notes:
+    'See <a href="./notes.pdf" download="notes.pdf" id="notes-link" target="_blank" rel="noopener">the notes</a> here.',
+  Icon: '<a href="./next.html"><i class="icon"></i></a>',
+  Nested:
     'See <a href="./outer.html">the [inner](./inner.html) guide</a> here.',
+};
+type Part = keyof typeof changedLinks;
+const parts = Object.keys(changedLinks) as Part[];
+
+// Splits a saved slide at its marker paragraphs, which must each appear once
+// and in order.
+function savedParts(saved: string) {
+  const [, ...pieces] = saved.split(
+    new RegExp(`\\n\\n(${[...parts, 'Outro'].join('|')})(?:\\n\\n|$)`),
   );
-  // The first save keeps each destination once, whatever form it is written in.
-  expect(
-    savedLinks(first)
-      .map((link) => link.href)
-      .sort(),
-  ).toEqual(['./inner.html', './outer.html']);
-  // After a reopen the outer link is saved as plain text and its destination is lost.
-  test.fail(true, 'The outer link changes on the second save.');
-  expect(second).toBe(first.replace('Intro one', 'Intro one two'));
+  const names = pieces.filter((_, index) => index % 2 === 0);
+  expect(names).toEqual([...parts, 'Outro']);
+  return Object.fromEntries(
+    parts.map((part, index) => [part, pieces[index * 2 + 1]]),
+  ) as Record<Part, string>;
+}
+
+test.describe('links that the editor changes across saves', () => {
+  test.describe.configure({ mode: 'serial' });
+
+  let page: Page;
+  let first: Record<Part, string>;
+  let second: Record<Part, string>;
+  let listItems: { text: string; href: string | null }[];
+  let iconLinks: (string | null)[];
+  let nestedDestinations: (string | null)[][];
+  let notesLink: Record<string, string>;
+
+  // Every action and read of these cases happens here, so a failed capture
+  // fails the cases instead of counting as their expected failure.
+  test.beforeAll(async ({ browser }, testInfo) => {
+    page = await newPage(browser, testInfo);
+    const body = parts
+      .map((part) => `${part}\n\n${changedLinks[part]}`)
+      .join('\n\n');
+    const saves = await roundTrip(page, body, parts);
+    first = savedParts(saves.first);
+    second = savedParts(saves.second);
+    expect(saves.first.split('\n', 1)[0]).toBe('Intro one');
+    expect(saves.second.split('\n', 1)[0]).toBe('Intro one two');
+
+    expect(second.List).toContain('[two](./guide.html)\n');
+    expect(second.List.endsWith('\n* outer')).toBe(true);
+    listItems = saves.shown[1].List.map(({ text, href }) => ({ text, href }));
+
+    expect(second.Picture.startsWith('See ')).toBe(true);
+    expect(second.Picture.endsWith(' here.')).toBe(true);
+
+    expect(visibleText(second.Notes)).toBe('See the notes here.');
+    const notesLinks = savedLinks(second.Notes);
+    expect(notesLinks.map((link) => link.href)).toEqual(['./notes.pdf']);
+    notesLink = notesLinks[0];
+
+    expect(second.Icon).toContain('<i class="icon" />');
+    iconLinks = saves.shown[1].Icon.filter((link) => link.icon).map(
+      (link) => link.href,
+    );
+
+    // The first save keeps the phrase and each destination once, whatever
+    // form the links are written in.
+    expect(visibleText(first.Nested)).toBe('See the inner guide here.');
+    expect(
+      savedLinks(first.Nested)
+        .map((link) => link.href)
+        .sort(),
+    ).toEqual(['./inner.html', './outer.html']);
+    nestedDestinations = saves.shown.map((shown) =>
+      Array.from(new Set(shown.Nested.map((link) => link.href))).sort(),
+    );
+  });
+
+  test.afterAll(async () => {
+    await page?.context().close();
+  });
+
+  test('a linked nested list beside an unsupported icon saves each item once', () => {
+    // The author finds every linked list item saved twice in the slide.
+    test.fail(true, 'The linked list items are duplicated.');
+    expect(second.List).toBe(savedList);
+  });
+
+  test('a linked nested list beside an unsupported icon shows each item once after a reopen', () => {
+    // After a reopen the author sees every linked list item twice.
+    test.fail(true, 'The linked list items are shown twice.');
+    expect(listItems).toEqual([
+      { text: 'one', href: './guide.html' },
+      { text: 'two', href: './guide.html' },
+    ]);
+  });
+
+  test('a link around an icon and an image without a file keeps the image text as its label', () => {
+    // The learner gets a link with nothing to see or click.
+    test.fail(true, 'An empty link is saved.');
+    expect(second.Picture).toBe('See [Guide](./guide.html) here.');
+  });
+
+  test('a text link keeps its download attribute', () => {
+    // The learner opens the file instead of downloading it under its name.
+    test.fail(true, 'The download attribute is dropped.');
+    expect(notesLink.download).toBe('notes.pdf');
+  });
+
+  test('a text link keeps its ID', () => {
+    // Links to this link by its ID no longer find it.
+    test.fail(true, 'The ID is dropped.');
+    expect(notesLink.id).toBe('notes-link');
+  });
+
+  test('a text link keeps its target and rel', () => {
+    // The link opens in the same tab, without the rel the author set for it.
+    test.fail(true, 'The target and rel are dropped.');
+    expect({ target: notesLink.target, rel: notesLink.rel }).toEqual({
+      target: '_blank',
+      rel: 'noopener',
+    });
+  });
+
+  test('an icon link on its own line keeps its destination', () => {
+    // The icon stays on the slide but no longer leads anywhere.
+    test.fail(true, 'The icon loses its link.');
+    expect(iconLinks).toEqual(['./next.html']);
+  });
+
+  test('a link inside a link is saved the same way after a reopen', () => {
+    // After a reopen the outer link is saved as plain text.
+    test.fail(true, 'The outer link changes on the second save.');
+    expect(second.Nested).toBe(first.Nested);
+  });
+
+  test('a link inside a link shows both destinations after each reopen', () => {
+    // The author sees the outer destination as text instead of a link.
+    test.fail(true, 'The outer link is not shown as a link.');
+    expect(nestedDestinations).toEqual([
+      ['./inner.html', './outer.html'],
+      ['./inner.html', './outer.html'],
+    ]);
+  });
 });
 
 // Writes a 320 by 240 PNG beside the slide, so the image has a real file.
