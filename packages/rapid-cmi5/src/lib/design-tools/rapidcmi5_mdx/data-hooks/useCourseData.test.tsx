@@ -13,7 +13,7 @@ import {
   updateCourseData,
 } from '../../../redux/courseBuilderReducer';
 import { currentRepoAccessObjectSel } from '../../../redux/repoManagerReducer';
-import { createLesson } from '../../course-builder/GitViewer/utils/useCourseOperationsUtils';
+import { createLesson } from '../../../services/course/useCourseOperationsUtils';
 import { useCourseData } from './useCourseData';
 
 const mockDispatch = jest.fn();
@@ -29,11 +29,10 @@ jest.mock('../../course-builder/GitViewer/session/GitContext', () => ({
 jest.mock('../contexts/RC5Context', () => ({
   RC5Context: jest.requireActual('react').createContext({}),
 }));
-jest.mock(
-  '../../course-builder/GitViewer/utils/useCourseOperationsUtils',
-  () => ({ createLesson: jest.fn() }),
-);
-jest.mock('../../course-builder/GitViewer/utils/gitFsInstance', () => ({
+jest.mock('../../../services/course/useCourseOperationsUtils', () => ({
+  createLesson: jest.fn(),
+}));
+jest.mock('../../../services/storage/gitFsInstance', () => ({
   getFsInstance: jest.fn(),
 }));
 

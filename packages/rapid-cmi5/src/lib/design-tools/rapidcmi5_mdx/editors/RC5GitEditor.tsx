@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import { errorMessage } from '../../course-builder/GitViewer/utils/gitErrors';
+import { errorMessage } from '../../../services/git/gitErrors';
 import { useDispatch, useSelector } from 'react-redux';
 import { AppDispatch } from '../../../redux/store';
 import {

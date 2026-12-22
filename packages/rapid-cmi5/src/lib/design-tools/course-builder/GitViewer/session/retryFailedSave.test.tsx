@@ -25,10 +25,13 @@ import repoManagerReducer, {
   fsType,
   initFileState,
 } from '../../../../redux/repoManagerReducer';
-import { GitFS } from '../utils/fileSystem';
-import { createNewFsInstance } from '../utils/gitFsInstance';
-import { getRepoPath, GitOperations } from '../utils/gitOperations';
-import { createCourseInFs } from '../utils/useCourseOperationsUtils';
+import { GitFS } from '../../../../services/storage/fileSystem';
+import { createNewFsInstance } from '../../../../services/storage/gitFsInstance';
+import {
+  getRepoPath,
+  GitOperations,
+} from '../../../../services/git/gitOperations';
+import { createCourseInFs } from '../../../../services/course/useCourseOperationsUtils';
 import { ViewModeEnum } from '../../CourseBuilderTypes';
 import { useCourseOperations } from './useCourseOperations';
 

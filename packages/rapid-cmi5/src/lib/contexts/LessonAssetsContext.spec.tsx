@@ -35,15 +35,12 @@ jest.mock('../redux/repoManagerReducer', () => ({
     repoName: 'course',
   }),
 }));
-jest.mock(
-  '../design-tools/course-builder/GitViewer/utils/gitFsInstance',
-  () => ({
-    getFsInstance: () => ({
-      fs: { promises: { stat: mockStat } },
-      createFile: mockWrite,
-    }),
+jest.mock('../services/storage/gitFsInstance', () => ({
+  getFsInstance: () => ({
+    fs: { promises: { stat: mockStat } },
+    createFile: mockWrite,
   }),
-);
+}));
 jest.mock('../design-tools/course-builder/GitViewer/session/GitContext', () => {
   const { createContext } = jest.requireActual<typeof import('react')>('react');
   return {

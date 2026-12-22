@@ -33,8 +33,8 @@ import {
 } from '../../../rapidcmi5_mdx/modals/constants';
 import { basename } from 'path-browserify';
 import { GitContext } from '../../GitViewer/session/GitContext';
-import { errorMessage } from '../../GitViewer/utils/gitErrors';
-import { slugifyPath } from '../../GitViewer/utils/useCourseOperationsUtils';
+import { errorMessage } from '../../../../services/git/gitErrors';
+import { slugifyPath } from '../../../../services/course/useCourseOperationsUtils';
 import CreateCourseForm from '../courses/CreateCourseForm';
 import CreateLessonForm from '../courses/CreateLessonForm';
 import DownloadCmi5ZipForm from '../courses/DownloadCmi5ZipForm';

@@ -14,8 +14,8 @@ import { useDispatch, useSelector } from 'react-redux';
 
 import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
 import { courseNotReadMessage } from '../../course-builder/GitViewer/session/constants';
-import { AuthorError } from '../../course-builder/GitViewer/utils/authorError';
-import { assertNoCourseDeletion } from '../../course-builder/GitViewer/utils/exclusiveSave';
+import { AuthorError } from '../../../services/course/authorError';
+import { assertNoCourseDeletion } from '../../../services/course/exclusiveSave';
 
 import {
   createCourseModalId,

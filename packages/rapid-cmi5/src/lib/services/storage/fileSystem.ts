@@ -1,4 +1,4 @@
-import { errorMessage, hasErrorCode } from './gitErrors';
+import { errorMessage, hasErrorCode } from '../git/gitErrors';
 import {
   FolderStruct,
   generateCourseJson,
@@ -16,12 +16,12 @@ import { IndexedDB, WebAccess } from '@zenfs/dom';
 import { serializeDirectoryCreation } from './serializeDirectoryCreation';
 import { wrapBrowserGitFs } from './browserGitFs';
 import type { RepositoryCompatibilityWarning } from './repositoryCompatibility';
-import { fsType, RepoAccessObject } from '../../../../redux/repoManagerReducer';
+import { fsType, RepoAccessObject } from '../../redux/repoManagerReducer';
 import { set, get, keys, getMany, del } from 'idb-keyval';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import { DirEntry, electronFs } from './ElectronFsApi';
-import { AuthorError } from './authorError';
-import { FileRenameError } from './partialSaveError';
+import { AuthorError } from '../course/authorError';
+import { FileRenameError } from '../course/partialSaveError';
 import { IFs } from 'memfs';
 import saveAs from 'file-saver';
 import {
@@ -35,13 +35,13 @@ import {
   BROWSER_GIT_IGNORE,
   getGitDirectory,
   prepareLocalGitDirectory,
-} from './gitMetadata';
+} from '../git/gitMetadata';
 import {
   getRc5Content,
   isExcludedAuFile,
   resolveCourseZipPaths,
   updateCourseData,
-} from './courseImport';
+} from '../course/courseImport';
 import { StepTimeoutError, withTimeout, withTimeoutOr } from './withTimeout';
 
 // Bounds for browser storage calls that have been seen to stall indefinitely.

@@ -13,15 +13,12 @@ import CloneLoadingOverlay from './Components/LoadingOverlay';
 import { HiddenHeader, useToaster } from '@rapid-cmi5/ui';
 import { DirMeta } from '@rapid-cmi5/cmi5-build-common';
 import { CustomTheme } from '../styles/createPalette';
-import {
-  errorMessage,
-  hasErrorName,
-} from '../../course-builder/GitViewer/utils/gitErrors';
-import { StepTimeoutError } from '../../course-builder/GitViewer/utils/withTimeout';
+import { errorMessage, hasErrorName } from '../../../services/git/gitErrors';
+import { StepTimeoutError } from '../../../services/storage/withTimeout';
 import type {
   RepositoryCompatibilityWarning,
   RepositoryEnvironment,
-} from '../../course-builder/GitViewer/utils/repositoryCompatibility';
+} from '../../../services/storage/repositoryCompatibility';
 
 interface OptionDocumentation {
   title: string;

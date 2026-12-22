@@ -14,7 +14,7 @@ import {
 } from '../../../../redux/repoManagerReducer';
 import { RootState } from '../../../../redux/store';
 import { getRepoAccess } from './GitContext';
-import { getRepoPath, GitFS } from '../utils/fileSystem';
+import { getRepoPath, GitFS } from '../../../../services/storage/fileSystem';
 import { join } from 'path-browserify';
 import {
   CourseAU,

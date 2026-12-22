@@ -5,8 +5,8 @@ import { createFsFromVolume, Volume } from 'memfs';
 import courseBuilder from '../../../redux/courseBuilderReducer';
 import repoManager from '../../../redux/repoManagerReducer';
 import { GitContextProvider } from '../../course-builder/GitViewer/session/GitContext';
-import { GitOperations } from '../../course-builder/GitViewer/utils/gitOperations';
-import { createNewFsInstance } from '../../course-builder/GitViewer/utils/gitFsInstance';
+import { GitOperations } from '../../../services/git/gitOperations';
+import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
 import SelectProjectHomePage from './SelectProject';
 
 const mockToast = jest.fn();

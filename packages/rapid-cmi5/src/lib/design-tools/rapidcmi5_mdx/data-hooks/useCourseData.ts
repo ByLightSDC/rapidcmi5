@@ -26,9 +26,9 @@ import { Operation, ScenarioContent } from '@rapid-cmi5/cmi5-build-common';
 import { CreateLessonType } from '../../course-builder/CourseBuilderApiTypes';
 
 import { currentRepoAccessObjectSel } from '../../../redux/repoManagerReducer';
-import { runExclusiveSave } from '../../course-builder/GitViewer/utils/exclusiveSave';
-import { createLesson } from '../../course-builder/GitViewer/utils/useCourseOperationsUtils';
-import { getFsInstance } from '../../course-builder/GitViewer/utils/gitFsInstance';
+import { runExclusiveSave } from '../../../services/course/exclusiveSave';
+import { createLesson } from '../../../services/course/useCourseOperationsUtils';
+import { getFsInstance } from '../../../services/storage/gitFsInstance';
 
 /**
  * Hook for dealing with course data

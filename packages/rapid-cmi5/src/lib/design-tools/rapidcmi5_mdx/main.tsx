@@ -11,7 +11,7 @@ import { Provider } from 'react-redux';
 import { persistor, store } from '../../redux/store';
 import { PersistGate } from 'redux-persist/integration/react';
 import { ApiProviders } from '@rapid-cmi5/ui';
-import { detectIsElectron } from '../course-builder/GitViewer/utils/gitFsInstance';
+import { detectIsElectron } from '../../services/storage/gitFsInstance';
 
 export function RapidCmi5(rapidCmi5Opts: RapidCmi5Opts) {
   const isElectron = detectIsElectron();

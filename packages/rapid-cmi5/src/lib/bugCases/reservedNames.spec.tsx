@@ -1,4 +1,4 @@
-import { GitFS } from '../design-tools/course-builder/GitViewer/utils/fileSystem';
+import { GitFS } from '../services/storage/fileSystem';
 import { fsType } from '../redux/repoManagerReducer';
 
 // The package's test setup replaces the storage libraries with stand-ins, so

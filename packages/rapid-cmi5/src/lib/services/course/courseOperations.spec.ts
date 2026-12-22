@@ -1,6 +1,6 @@
 import { vol } from 'memfs';
 import { createFsFromVolume } from 'memfs';
-import { GitOperations } from './gitOperations';
+import { GitOperations } from '../git/gitOperations';
 import { CourseData, Operation } from '@rapid-cmi5/cmi5-build-common';
 import JSZip from 'jszip';
 import YAML from 'yaml';
@@ -17,14 +17,14 @@ import {
   slugifyPath,
 } from './useCourseOperationsUtils';
 
-import { GitFS } from './fileSystem';
-import { createNewFsInstance } from './gitFsInstance';
+import { GitFS } from '../storage/fileSystem';
+import { createNewFsInstance } from '../storage/gitFsInstance';
 import {
   FileState,
   fsType,
   initFileState,
   RepoAccessObject,
-} from '../../../../redux/repoManagerReducer';
+} from '../../redux/repoManagerReducer';
 
 // ============================================================================
 // Test Fixtures and Types

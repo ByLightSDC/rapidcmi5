@@ -19,10 +19,10 @@ import {
   GitContext,
   GitContextProvider,
 } from '../../course-builder/GitViewer/session/GitContext';
-import { GitOperations } from '../../course-builder/GitViewer/utils/gitOperations';
-import { GitFS } from '../../course-builder/GitViewer/utils/fileSystem';
-import { createNewFsInstance } from '../../course-builder/GitViewer/utils/gitFsInstance';
-import { createNewCourseInFs } from '../../course-builder/GitViewer/utils/useCourseOperationsUtils';
+import { GitOperations } from '../../../services/git/gitOperations';
+import { GitFS } from '../../../services/storage/fileSystem';
+import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
+import { createNewCourseInFs } from '../../../services/course/useCourseOperationsUtils';
 import { RC5Context, RC5ContextProvider } from '../contexts/RC5Context';
 import { useCourseData } from './useCourseData';
 

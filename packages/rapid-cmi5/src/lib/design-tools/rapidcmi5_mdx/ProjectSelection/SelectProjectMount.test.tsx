@@ -5,8 +5,8 @@ import { createFsFromVolume, Volume } from 'memfs';
 import { Provider } from 'react-redux';
 
 import { GitContextProvider } from '../../course-builder/GitViewer/session/GitContext';
-import { GitFS } from '../../course-builder/GitViewer/utils/fileSystem';
-import { createNewFsInstance } from '../../course-builder/GitViewer/utils/gitFsInstance';
+import { GitFS } from '../../../services/storage/fileSystem';
+import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
 import { setCurrentRepo } from '../../../redux/repoManagerReducer';
 import { store } from '../../../redux/store';
 import SelectProjectHomePage from './SelectProject';

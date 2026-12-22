@@ -21,11 +21,11 @@ import repoManager, {
 } from '../../../../redux/repoManagerReducer';
 import { warningModalId } from '../../../rapidcmi5_mdx/modals/constants';
 import { ViewModeEnum } from '../../CourseBuilderTypes';
-import { createNewFsInstance } from '../utils/gitFsInstance';
+import { createNewFsInstance } from '../../../../services/storage/gitFsInstance';
 import { useContextMenu } from '../hooks/useContextMenu';
-import { GitFS } from '../utils/fileSystem';
-import { GitOperations } from '../utils/gitOperations';
-import { createNewCourseInFs } from '../utils/useCourseOperationsUtils';
+import { GitFS } from '../../../../services/storage/fileSystem';
+import { GitOperations } from '../../../../services/git/gitOperations';
+import { createNewCourseInFs } from '../../../../services/course/useCourseOperationsUtils';
 import { GitContext, GitContextProvider } from './GitContext';
 
 const mockToast = jest.fn();

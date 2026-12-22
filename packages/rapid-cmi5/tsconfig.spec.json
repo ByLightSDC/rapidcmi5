@@ -7,7 +7,7 @@
   },
   "include": [
     "jest.config.ts",
-    "src/lib/window.tsx",
+    "src/lib/services/desktop/window.tsx",
     "**/*.test.ts",
     "**/*.spec.ts",
     "**/*.test.tsx",

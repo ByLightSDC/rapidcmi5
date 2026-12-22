@@ -41,7 +41,7 @@ import { HTML5Backend } from 'react-dnd-html5-backend';
 import { GitContext } from '../../../course-builder/GitViewer/session/GitContext';
 import { addSlideFailMessage } from '../../../course-builder/GitViewer/session/constants';
 import { currentRepoAccessObjectSel } from '../../../../redux/repoManagerReducer';
-import { slugifyPath } from '../../../course-builder/GitViewer/utils/useCourseOperationsUtils';
+import { slugifyPath } from '../../../../services/course/useCourseOperationsUtils';
 import { appHeaderVisible, useToaster } from '@rapid-cmi5/ui';
 import { Box } from '@mui/system';
 

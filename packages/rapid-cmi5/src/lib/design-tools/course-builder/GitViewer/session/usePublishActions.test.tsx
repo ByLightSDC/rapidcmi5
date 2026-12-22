@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react';
 import { usePublishActions } from './usePublishActions';
-import { GitFS } from '../utils/fileSystem';
+import { GitFS } from '../../../../services/storage/fileSystem';
 import { fsType } from '../../../../redux/repoManagerReducer';
 
 const mockProcessAu = jest.fn();

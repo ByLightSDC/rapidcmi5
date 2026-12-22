@@ -13,7 +13,7 @@ import {
   updateExpandedFileTreeNodes,
 } from '../../../../redux/courseBuilderReducer';
 import { GitContext } from '../session/GitContext';
-import { AuthorError } from '../utils/authorError';
+import { AuthorError } from '../../../../services/course/authorError';
 
 export const useContextMenu = () => {
   const dispatch = useDispatch<AppDispatch>();

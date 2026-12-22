@@ -14,7 +14,7 @@ import {
   dropFolderOperations,
   PendingMove,
   SaveProgress,
-} from '../design-tools/course-builder/GitViewer/utils/saveProgress';
+} from '../services/course/saveProgress';
 
 /**
  * Before user is connected to repo, they can play in slides sandbox
