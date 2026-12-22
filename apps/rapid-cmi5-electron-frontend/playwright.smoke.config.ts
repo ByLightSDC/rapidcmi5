@@ -7,21 +7,31 @@ import { workspaceRoot } from '@nx/devkit';
 const port = 4310;
 const baseURL = process.env.BASE_URL || `http://localhost:${port}`;
 
-// CI sets SMOKE_SUITE to run known-bug specs in their own job, and leaving
-// it unset runs everything.
-const suite = process.env.SMOKE_SUITE;
-if (suite !== undefined && suite !== 'editor' && suite !== 'bugs') {
-  throw new Error('SMOKE_SUITE must be unset, "editor" or "bugs".');
-}
-
+// CI sets SMOKE_SUITE to run the editor suite, the known-bug specs and the
+// storage contract in their own jobs. Leaving it unset runs the editor suite
+// and the known-bug specs, because the storage contract takes far longer.
 const bugSpecs = '**/bug-*.spec.ts';
-const output = suite === 'bugs' ? 'known-bugs' : 'smoke';
-const outputRoot = `../../dist/.playwright/${output}`;
+const storageSpec = '**/storage-contract.spec.ts';
+const suites: Record<
+  string,
+  { output: string; match?: string; ignore?: string | string[] }
+> = {
+  editor: { output: 'smoke', ignore: [bugSpecs, storageSpec] },
+  bugs: { output: 'known-bugs', match: bugSpecs },
+  storage: { output: 'storage-contract', match: storageSpec },
+};
+const suite = process.env.SMOKE_SUITE
+  ? suites[process.env.SMOKE_SUITE]
+  : { output: 'smoke', ignore: storageSpec };
+if (!suite) {
+  throw new Error('SMOKE_SUITE must be unset, "editor", "bugs" or "storage".');
+}
+const outputRoot = `../../dist/.playwright/${suite.output}`;
 
 export default defineConfig({
   testDir: './e2e/smoke',
-  testIgnore: suite === 'editor' ? bugSpecs : undefined,
-  testMatch: suite === 'bugs' ? bugSpecs : undefined,
+  testIgnore: suite.ignore,
+  testMatch: suite.match,
   outputDir: `${outputRoot}/results`,
   reporter: [
     ['list'],
