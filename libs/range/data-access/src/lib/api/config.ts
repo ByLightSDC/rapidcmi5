@@ -1,6 +1,23 @@
 /* defaults to be used by hooks */
 
-import { config } from '@rapid-cmi5/ui';
+/**
+ * The addresses of the range GraphQL server. The app may change them after start, so the hooks
+ * read them from the app's own object each time they make a request.
+ */
+export interface RangeGraphQLConfig {
+  DEVOPS_GQL_URL?: string;
+  DEVOPS_GQL_SUBSCRIPTIONS_URL?: string;
+}
+
+let graphQLConfig: RangeGraphQLConfig = {};
+
+/**
+ * Gives the hooks the app's configuration object. The app calls this once before it renders.
+ * @param appConfig The object that holds the current addresses
+ */
+export function setRangeGraphQLConfig(appConfig: RangeGraphQLConfig) {
+  graphQLConfig = appConfig;
+}
 
 export const defaultSortOrderBy = 'dateEdited';
 export const defaultSortOrder = 'desc'; // this will put the last edited at the top
@@ -20,11 +37,11 @@ export const queryHooksConfig: any = {
 };
 
 export function getGraphQLUrl(): string {
-  return config.DEVOPS_GQL_URL || 'http://localhost';
+  return graphQLConfig.DEVOPS_GQL_URL || 'http://localhost';
 }
 
 export function getGraphQLSubscriptionsUrl(): string {
-  return config.DEVOPS_GQL_SUBSCRIPTIONS_URL || 'http://localhost';
+  return graphQLConfig.DEVOPS_GQL_SUBSCRIPTIONS_URL || 'http://localhost';
 }
 
 export const infiniteRecordLimit = 9999;
