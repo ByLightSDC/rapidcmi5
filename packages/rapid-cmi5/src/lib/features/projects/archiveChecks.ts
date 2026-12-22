@@ -421,8 +421,9 @@ const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, index) => {
 /** The checksum that a ZIP keeps of the content of each entry. */
 export function crc32(content: Uint8Array) {
   let value = 0xffffffff;
-  for (const byte of content) {
-    value = CRC_TABLE[(value ^ byte) & 0xff] ^ (value >>> 8);
+  // Going by index is several times faster here than going over the values.
+  for (let at = 0; at < content.length; at++) {
+    value = CRC_TABLE[(value ^ content[at]) & 0xff] ^ (value >>> 8);
   }
   return (value ^ 0xffffffff) >>> 0;
 }
