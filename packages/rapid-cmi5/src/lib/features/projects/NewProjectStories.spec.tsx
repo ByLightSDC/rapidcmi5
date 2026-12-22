@@ -1,0 +1,39 @@
+import '@testing-library/jest-dom';
+import { createElement } from 'react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createProductTheme } from '@rapid-cmi5/ui';
+import { ThemeProvider } from '@mui/material/styles';
+import meta, { Web } from './NewProjectDialog.stories';
+
+function openStory() {
+  if (!meta.component) throw new Error('The stories have no component.');
+  render(
+    <ThemeProvider theme={createProductTheme('light')}>
+      {createElement(meta.component, Web.args)}
+    </ThemeProvider>,
+  );
+  return userEvent.setup();
+}
+
+const field = (name: RegExp) => screen.getByRole('textbox', { name });
+const button = (name: string) => screen.getByRole('button', { name });
+
+describe('New project stories', () => {
+  it('never show the sign-in in the preview of the request', async () => {
+    const user = openStory();
+    await user.type(field(/Project name/), 'Networks');
+    await user.click(button('Advanced'));
+    await user.type(field(/Remote URL/), 'https://example.com/a.git');
+    await user.type(field(/User name/), 'dummy-user');
+    await user.type(
+      screen.getByLabelText(/Personal access token/, { selector: 'input' }),
+      'dummy-marker',
+    );
+    await user.click(button('Create'));
+    const preview = screen.getByTestId('request');
+    expect(preview).toHaveTextContent('"name": "networks"');
+    expect(preview).not.toHaveTextContent('dummy-marker');
+    expect(preview).not.toHaveTextContent('dummy-user');
+  });
+});

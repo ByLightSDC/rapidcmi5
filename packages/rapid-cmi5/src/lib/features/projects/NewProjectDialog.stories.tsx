@@ -9,6 +9,7 @@ import {
   NewProjectStep,
   PackageResult,
 } from './NewProjectDialog';
+import { NewProjectRequest, RemoteUrlCheck } from './newProjectForm';
 
 type DialogProps = ComponentProps<typeof NewProjectDialog>;
 
@@ -38,6 +39,25 @@ const created: CreatedProject = {
   missing: 'course',
   canOpen: true,
 };
+
+/**
+ * Picks what a story shows of a request. The sign-in is left out, so nobody can
+ * read an access token from the page or from a screenshot.
+ */
+function requestSummary(request: NewProjectRequest) {
+  const { name, place, start, courseName, description, branch } = request;
+  return {
+    name,
+    place,
+    start:
+      start.kind === 'package' ? { ...start, file: start.file.name } : start,
+    courseName,
+    description,
+    branch,
+    hasAuthor: Boolean(request.author),
+    hasRemote: Boolean(request.remote),
+  };
+}
 
 /** Opens the dialog from a button, so a story also shows where the focus returns. */
 function NewProjectStory({
@@ -88,7 +108,7 @@ function NewProjectStory({
         packageResult={result}
         onChoosePackage={(file) => setResult(packageResult?.(file))}
         onCreate={(next, onStep) => {
-          setRequest(JSON.stringify(next, null, 2));
+          setRequest(JSON.stringify(requestSummary(next), null, 2));
           if (step) onStep(step);
           return new Promise((resolve) => {
             stopRef.current = () => resolve({ kind: 'cancelled' });
