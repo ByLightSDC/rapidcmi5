@@ -25,8 +25,7 @@ cmi5.zip
 apps/cc-cmi5-player/src/test/*
 !apps/cc-cmi5-player/src/test/.gitkeep
 
-libs/ui/components/branded/src/assets/cmi5-player/background.png
-libs/ui/components/branded/src/assets/cmi5-player/**
+test-results/
 cmi5-test-lessons/**
 
 
