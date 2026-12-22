@@ -7,7 +7,9 @@ import { join } from 'node:path';
  * cannot be read stops the run, so that a comparison is never incomplete.
  */
 export async function hashes(folder) {
-  const result = {};
+  // Pairs keep every name, also one such as __proto__ that an object would
+  // take for its prototype.
+  const result = [];
   const entries = await readdir(folder, {
     recursive: true,
     withFileTypes: true,
@@ -16,9 +18,10 @@ export async function hashes(folder) {
     if (entry.isDirectory()) continue;
     const path = join(entry.parentPath, entry.name);
     const data = await readFile(path);
-    result[path.slice(folder.length + 1)] = createHash('sha256')
-      .update(data)
-      .digest('hex');
+    result.push([
+      path.slice(folder.length + 1),
+      createHash('sha256').update(data).digest('hex'),
+    ]);
   }
-  return Object.fromEntries(Object.entries(result).sort());
+  return Object.fromEntries(result.sort());
 }

@@ -1,20 +1,23 @@
 /**
  * Decides whether a folder may be replaced by a new set, and replaces it.
  * A folder is only replaced when it is missing, empty or a set that the
- * generator wrote, and only with the contents it had when that was checked.
+ * generator wrote. The old set is never removed: it is moved to a new folder
+ * outside the repository, which the person running the generator removes.
  */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import {
   copyFile,
   mkdir,
+  mkdtemp,
   readFile,
   readdir,
   realpath,
   rename,
-  rm,
+  rmdir,
   stat,
 } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
@@ -44,29 +47,6 @@ export async function overlap(first, second) {
   const inside = (folder, parent) =>
     folder === parent || folder.startsWith(parent + sep);
   return inside(a, b) || inside(b, a);
-}
-
-/**
- * Everything in a folder, with the hash of each file, so that a later look
- * shows whether anything was added, removed or changed.
- */
-export async function snapshot(folder) {
-  const entries = await readdir(folder, {
-    recursive: true,
-    withFileTypes: true,
-  });
-  const result = {};
-  for (const entry of entries) {
-    const path = join(entry.parentPath, entry.name);
-    const name = path
-      .slice(folder.length + 1)
-      .split(sep)
-      .join('/');
-    if (entry.isFile()) result[name] = sha256(await readFile(path));
-    else if (entry.isDirectory()) result[name] = 'folder';
-    else result[name] = 'other';
-  }
-  return JSON.stringify(Object.entries(result).sort());
 }
 
 const setRoot = (hosts) =>
@@ -165,29 +145,60 @@ export async function copyReadme(output, repoReadme, staging) {
   );
 }
 
+/** A new folder for the old set, named with the time of the run. */
+const keepIn = (base) =>
+  mkdtemp(
+    join(
+      base,
+      `old-courses-replaced-${new Date().toISOString().replace(/[:.]/g, '-')}-`,
+    ),
+  );
+
 /**
- * Puts the new set in place of the old one. The old one is kept until the new
- * one is in place, and it is put back when the new one cannot be, or when
- * anything in it changed since `before` was taken.
+ * Moves a folder into a new folder for the old set. That goes in the system
+ * temporary folder, or, when that is on another disk, beside the repository,
+ * or beside the folder when it is outside the repository.
  */
-export async function replaceFolder(staging, output, before) {
+async function moveAside(folder, repo) {
+  const kept = await keepIn(tmpdir());
+  try {
+    await rename(folder, join(kept, basename(folder)));
+    return join(kept, basename(folder));
+  } catch (error) {
+    if (error.code !== 'EXDEV') throw error;
+  }
+  // The empty folder made above is the only thing this removes.
+  await rmdir(kept);
+  const [physical, physicalRepo] = await Promise.all([
+    physicalPath(folder),
+    physicalPath(repo),
+  ]);
+  const inRepo =
+    physical === physicalRepo || physical.startsWith(physicalRepo + sep);
+  const nearby = await keepIn(dirname(inRepo ? physicalRepo : physical));
+  await rename(folder, join(nearby, basename(folder)));
+  return join(nearby, basename(folder));
+}
+
+/**
+ * Puts the new set in place of the old one. The old one is moved aside first
+ * and put back when the new one cannot be put in place. Nothing is removed:
+ * the path of the old set is returned, so that it can be shown.
+ */
+export async function replaceFolder(staging, output, repo) {
   if (!existsSync(output)) {
     await mkdir(dirname(output), { recursive: true });
     await rename(staging, output);
-    return;
+    return undefined;
   }
-  const old = `${staging}.old`;
-  await rename(output, old);
+  const old = await moveAside(output, repo);
   try {
-    if ((await snapshot(old)) !== before) {
-      throw new Error(
-        `"${output}" changed while the new set was made. It was left as it is, and the new set is in ${staging}.`,
-      );
-    }
     await rename(staging, output);
   } catch (error) {
     await rename(old, output);
+    // The folder made for the old set is empty again, and only it is removed.
+    await rmdir(dirname(old));
     throw error;
   }
-  await rm(old, { recursive: true, force: true });
+  return old;
 }

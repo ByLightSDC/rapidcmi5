@@ -4,7 +4,6 @@
  * Usage: node scripts/old-courses/install.test.mjs
  */
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
 import {
   mkdir,
   mkdtemp,
@@ -16,13 +15,8 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import {
-  copyReadme,
-  overlap,
-  refusal,
-  replaceFolder,
-  snapshot,
-} from './install.mjs';
+import { hashes } from './hashes.mjs';
+import { copyReadme, overlap, refusal, replaceFolder } from './install.mjs';
 
 const hosts = ['0.28.0', '0.28.0-web', '0.16.0', '0.11.0'];
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
@@ -88,32 +82,37 @@ const cases = {
       (await refusal(join(root, 'missing'), hosts)) === undefined
     );
   },
-  async 'a file added while the new set is made is kept'(root) {
-    const output = join(root, 'output');
-    const staging = join(root, 'staging');
-    await writeSet(output);
-    await writeSet(staging);
-    const before = await snapshot(output);
-    await writeFile(join(output, 'extra.txt'), 'Keep me.\n');
-    const failed = await replaceFolder(staging, output, before).then(
-      () => false,
-      () => true,
-    );
-    return (
-      failed &&
-      (await readFile(join(output, 'extra.txt'), 'utf8')) === 'Keep me.\n' &&
-      existsSync(join(staging, slide))
-    );
-  },
-  async 'an unchanged set is replaced and no copy is left'(root) {
+  async 'the old set is moved aside with every file, and nothing is removed'(
+    root,
+  ) {
     const output = join(root, 'output');
     const staging = join(root, 'staging');
     await writeSet(output, 'Old.\n');
     await writeSet(staging, 'New.\n');
-    await replaceFolder(staging, output, await snapshot(output));
+    // Files written during the run, one with a name that an object would
+    // take for its prototype.
+    await writeFile(join(output, '__proto__'), 'Keep me too.\n');
+    await writeFile(join(output, 'extra.txt'), 'Keep me.\n');
+    const old = await replaceFolder(staging, output, root);
+    kept.push(old && dirname(old));
     return (
+      !!old &&
+      !old.startsWith(root) &&
       (await readFile(join(output, 'README.md'), 'utf8')) === 'New.\n' &&
+      (await readFile(join(old, 'README.md'), 'utf8')) === 'Old.\n' &&
+      (await readFile(join(old, '__proto__'), 'utf8')) === 'Keep me too.\n' &&
+      (await readFile(join(old, 'extra.txt'), 'utf8')) === 'Keep me.\n' &&
       (await readdir(root)).join() === 'output'
+    );
+  },
+  async 'a new set goes in place when there was none'(root) {
+    const output = join(root, 'output');
+    const staging = join(root, 'staging');
+    await writeSet(staging, 'New.\n');
+    const old = await replaceFolder(staging, output, root);
+    return (
+      old === undefined &&
+      (await readFile(join(output, 'README.md'), 'utf8')) === 'New.\n'
     );
   },
   async 'the old set is put back when the new one cannot be put in place'(
@@ -121,14 +120,33 @@ const cases = {
   ) {
     const output = join(root, 'output');
     await writeSet(output, 'Old.\n');
-    const before = await snapshot(output);
-    const failed = await replaceFolder(join(root, 'gone'), output, before).then(
+    await writeFile(join(output, '__proto__'), 'Keep me too.\n');
+    const failed = await replaceFolder(join(root, 'gone'), output, root).then(
       () => false,
       () => true,
     );
     return (
-      failed && (await readFile(join(output, 'README.md'), 'utf8')) === 'Old.\n'
+      failed &&
+      (await readFile(join(output, 'README.md'), 'utf8')) === 'Old.\n' &&
+      (await readFile(join(output, '__proto__'), 'utf8')) === 'Keep me too.\n'
     );
+  },
+  async 'a file named __proto__ is hashed'(root) {
+    await writeFile(join(root, '__proto__'), 'A file.\n');
+    await writeFile(join(root, 'other.txt'), 'Another.\n');
+    const found = await hashes(root);
+    return (
+      Object.keys(found).join() === '__proto__,other.txt' &&
+      found.__proto__ === sha256('A file.\n')
+    );
+  },
+  async 'a file named __proto__ that the manifest does not list is refused'(
+    root,
+  ) {
+    const output = join(root, 'output');
+    await writeSet(output);
+    await writeFile(join(output, '__proto__'), 'Keep me.\n');
+    return (await refusal(output, hosts)) !== undefined;
   },
   async 'the README of an existing set is kept'(root) {
     const output = join(root, 'output');
@@ -166,6 +184,8 @@ const cases = {
   },
 };
 
+// The folders that a case moved an old set to, which the test removes.
+const kept = [];
 const failures = [];
 for (const [name, run] of Object.entries(cases)) {
   const root = await mkdtemp(join(tmpdir(), 'install-test-'));
@@ -175,6 +195,9 @@ for (const [name, run] of Object.entries(cases)) {
     failures.push(`${name}: ${error.message}`);
   } finally {
     await rm(root, { recursive: true, force: true });
+    for (const folder of kept.splice(0).filter(Boolean)) {
+      await rm(folder, { recursive: true, force: true });
+    }
   }
 }
 for (const failure of failures) console.error(`failed: ${failure}`);

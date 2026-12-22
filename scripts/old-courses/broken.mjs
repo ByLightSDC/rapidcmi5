@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 /**
@@ -79,10 +79,9 @@ const courses = {
   },
 };
 
-/** Writes the courses and returns their entry for the manifest. */
+/** Writes the courses into a new set and returns their entry for the manifest. */
 export async function writeBroken(folder) {
   const root = join(folder, 'broken');
-  await rm(root, { recursive: true, force: true });
   for (const [name, { lessons, slides }] of Object.entries(courses)) {
     const files = { 'RC5.yaml': config(name, lessons), ...slides };
     for (const [path, text] of Object.entries(files)) {

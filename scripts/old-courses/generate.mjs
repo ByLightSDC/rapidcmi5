@@ -7,9 +7,11 @@
  * --collect the last run in the work folder is used and nothing is started.
  * --compare <course> also checks that no text of that course is in the set.
  *
- * Nothing is removed before every input is checked. Each run goes to a new
+ * Every input is checked before anything is written. Each run goes to a new
  * folder, and the set is written to a new folder too. Only when every run and
- * every check passed does the new set replace the old one.
+ * every check passed does the new set replace the old one. Nothing is ever
+ * removed: an earlier run and the old set are moved aside, and their new
+ * places are printed.
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -21,7 +23,6 @@ import {
   readFile,
   readdir,
   rename,
-  rm,
   stat,
   writeFile,
 } from 'node:fs/promises';
@@ -38,7 +39,6 @@ import {
   physicalPath,
   refusal,
   replaceFolder,
-  snapshot,
 } from './install.mjs';
 import { failure } from './outcome.mjs';
 import { formOptions, formResults } from './forms.mjs';
@@ -111,15 +111,11 @@ if (values.collect) {
 }
 // The output is replaced as a whole, so it must be missing, empty or a set
 // that this script wrote, with nothing in it that its manifest does not list.
-// What it holds now is noted, so that a change during the run is not lost.
 const oldManifest = join(outputFolder, 'manifest.json');
 const outputRefusal = await refusal(outputFolder, knownHosts);
 if (outputRefusal) refuse(outputRefusal);
 const oldSet = existsSync(oldManifest)
   ? JSON.parse(await readFile(oldManifest, 'utf8'))
-  : undefined;
-const before = existsSync(outputFolder)
-  ? await snapshot(outputFolder)
   : undefined;
 
 // A set is made as a whole. Leaving out a host that the set already has would
@@ -162,11 +158,13 @@ async function filesIn(folder) {
  */
 async function storePackage(zipPath, folder) {
   const zip = await JSZip.loadAsync(await readFile(zipPath));
-  const hashes = {};
+  // Pairs keep every name, also one that an object would take for its
+  // prototype.
+  const pairs = [];
   for (const name of Object.keys(zip.files).sort(byName)) {
     if (zip.files[name].dir) continue;
     const data = await zip.files[name].async('nodebuffer');
-    hashes[name] = sha256(data);
+    pairs.push([name, sha256(data)]);
     if (
       /^(cmi5\.xml|UCC_Schema\.json)$/.test(name) ||
       /^compiled_course\/.*\/config\.json$/.test(name)
@@ -177,9 +175,9 @@ async function storePackage(zipPath, folder) {
   }
   await writeFile(
     join(folder, 'files.json'),
-    `${JSON.stringify(hashes, null, 2)}\n`,
+    `${JSON.stringify(Object.fromEntries(pairs), null, 2)}\n`,
   );
-  return Object.keys(hashes);
+  return pairs.map(([name]) => name);
 }
 
 /** Notes a failed command and says whether the command ended well. */
@@ -202,8 +200,13 @@ async function runHost(host, app) {
     console.error(`The run of ${host} is kept for inspection in ${fresh}.`);
     return false;
   }
+  // An earlier run is moved aside, not removed.
   const work = join(workFolder, host);
-  await rm(work, { recursive: true, force: true });
+  if (existsSync(work)) {
+    const earlier = await mkdtemp(join(workFolder, `${host}.earlier-`));
+    await rename(work, join(earlier, host));
+    console.log(`The earlier run of ${host} is now in ${earlier}.`);
+  }
   await rename(fresh, work);
   return true;
 }
@@ -406,5 +409,10 @@ if (problems.length) {
   console.error(`The set was not changed. The new one is in ${staging}.`);
   process.exitCode = 1;
 } else {
-  await replaceFolder(staging, outputFolder, before);
+  const old = await replaceFolder(staging, outputFolder, repo);
+  if (old) {
+    console.log(
+      `The old set is now in ${old}. Nothing removes it, so remove it when you no longer need it.`,
+    );
+  }
 }
