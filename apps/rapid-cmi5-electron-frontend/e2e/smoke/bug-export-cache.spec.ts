@@ -1,4 +1,11 @@
-import { expect, Download, JSHandle, Page, test } from '@playwright/test';
+import {
+  Browser,
+  expect,
+  Download,
+  JSHandle,
+  Page,
+  test,
+} from '@playwright/test';
 import JSZip from 'jszip';
 import { readFile } from 'node:fs/promises';
 
@@ -184,6 +191,21 @@ async function heldBuildLocks(page: Page) {
 }
 
 /**
+ * Kills the process of every open tab, so that no page runs any more code.
+ * Opening chrome://crash raises a fatal signal instead, and where the system
+ * handles crashes slowly the process then keeps its locks and the tab does not
+ * count as crashed until that has finished.
+ */
+async function killRenderers(browser: Browser) {
+  const session = await browser.newBrowserCDPSession();
+  const { processInfo } = await session.send('SystemInfo.getProcessInfo');
+  for (const { id, type } of processInfo) {
+    if (type === 'renderer') process.kill(id, 'SIGKILL');
+  }
+  await session.detach();
+}
+
+/**
  * Writes the files that an export of an earlier editor version has in its
  * shared folder while it is held after its first course file.
  */
@@ -283,19 +305,26 @@ test('the next start removes the build folder of an export in a closed tab', asy
 });
 
 test('the next start removes the build folder of an export in a crashed tab', async ({
+  browser,
   context,
 }) => {
   const crashed = await context.newPage();
   await launchSandbox(crashed);
   await startHeldExport(crashed);
-  expect(await buildFolders(crashed)).toHaveLength(1);
-  // Chromium ends the tab's renderer when it opens this address.
-  await Promise.all([
-    crashed.waitForEvent('crash'),
-    expect(crashed.goto('chrome://crash')).rejects.toThrow('ERR_ABORTED'),
+  const folders = await buildFolders(crashed);
+  expect(folders).toHaveLength(1);
+  expect(await heldBuildLocks(crashed)).toEqual([
+    `rapid-cmi5:build:${folders[0]}`,
   ]);
+  await Promise.all([crashed.waitForEvent('crash'), killRenderers(browser)]);
 
+  // This file is on the editor's origin but does not start the editor, so the
+  // tab shows what the crashed one left: its folder, and no lock.
   const next = await context.newPage();
+  await next.goto('/assets/plugins.json');
+  await expect.poll(() => heldBuildLocks(next)).toEqual([]);
+  expect(await buildFolders(next)).toEqual(folders);
+
   await launchSandbox(next);
   expect(await buildFolders(next)).toEqual([]);
 });
