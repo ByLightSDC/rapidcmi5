@@ -10,6 +10,8 @@ import {
   ProductMode,
   productTokens,
 } from '../../../packages/ui/src/lib/styles/theme/tokens';
+// The adapters import only types, so they also load without React or MUI.
+import { cssVariables } from '../../../packages/ui/src/lib/styles/theme/adapters';
 
 const storybookDir = path.resolve(
   workspaceRoot,
@@ -36,9 +38,17 @@ function readEntries(): IndexEntry[] {
     index.entries !== null
       ? Object.values(index.entries)
       : [];
-  // Docs entries are left out. Their renderer comes from @storybook/addon-docs,
-  // which the workspace does not install, so every docs page fails with
-  // "renderer is not a function" before a story renders.
+  // The workspace installs no docs addon, so a docs page in the index could
+  // only open an error screen. Installing the addon means checking those pages here too.
+  const docs = listed.filter(
+    (entry) =>
+      typeof entry === 'object' && entry !== null && entry.type === 'docs',
+  );
+  if (docs.length > 0) {
+    throw new Error(
+      `The Storybook index in ${storybookDir} lists docs pages, which nothing can render.`,
+    );
+  }
   const entries = listed.filter(
     (entry): entry is IndexEntry =>
       typeof entry === 'object' &&
@@ -214,6 +224,70 @@ async function expectWarningAndError(page: Page, mode: ProductMode) {
   expect(criticalOutsideFailure).toEqual([]);
 }
 
+/** Checks that every colour role is listed with a swatch painted in its value. */
+async function expectSwatches(page: Page, mode: ProductMode) {
+  const expected = Object.entries(cssVariables(productTokens, mode))
+    .filter(([, value]) => value.startsWith('#'))
+    .map(([name, value]) => ({
+      label: `${name} ${value}`,
+      swatch: rgb(value),
+    }));
+  const rows = page.locator(`${scopeSelector} li`);
+  await expect(rows).toHaveCount(expected.length);
+  await expect(rows.first()).toBeVisible();
+  const shown = await rows.evaluateAll((items) =>
+    items.map((item) => {
+      const swatch = item.firstElementChild;
+      return {
+        label: item.textContent?.trim() ?? '',
+        swatch: swatch ? getComputedStyle(swatch).backgroundColor : '',
+      };
+    }),
+  );
+  expect(shown).toEqual(expected);
+  // The action role is stated here as well, so a wrong mapping in the adapter still fails.
+  expect(shown).toContainEqual({
+    label: `--rc-action ${productTokens.accent[mode].fill}`,
+    swatch: rgb(productTokens.accent[mode].fill),
+  });
+}
+
+test('the Mode toolbar switches a story between Dark and Light', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto(`${baseURL}/?path=/story/theme-product-theme--components`);
+  const preview = page.frameLocator('#storybook-preview-iframe');
+  await expect(preview.locator(scopeSelector).first()).toBeAttached();
+
+  const modes: [string, ProductMode][] = [
+    ['Dark', 'dark'],
+    ['Light', 'light'],
+  ];
+  for (const [choice, mode] of modes) {
+    const fill = productTokens.accent[mode].fill;
+    await page.getByTitle('Colour mode of the product theme').click();
+    await page.getByRole('button', { name: choice, exact: true }).click();
+    await expect
+      .poll(() =>
+        preview
+          .locator(scopeSelector)
+          .first()
+          .evaluate((scope) =>
+            getComputedStyle(scope).getPropertyValue('--rc-action').trim(),
+          ),
+      )
+      .toBe(fill);
+    await expect(preview.locator(primaryButtonSelector).first()).toHaveCSS(
+      'background-color',
+      rgb(fill),
+    );
+  }
+  expect(errors).toEqual([]);
+});
+
 for (const entry of readEntries()) {
   for (const { preference, device, mode } of cases) {
     test(`${entry.title} › ${entry.name} › ${preference} on a ${device} device`, async ({
@@ -261,6 +335,9 @@ for (const entry of readEntries()) {
         description: String(buttons.length),
       });
 
+      if (entry.id === 'theme-product-theme--tokens') {
+        await expectSwatches(page, mode);
+      }
       if (entry.id === 'theme-product-theme--components') {
         expect(buttons.length).toBeGreaterThan(0);
         await expectWarningAndError(page, mode);
