@@ -1,6 +1,6 @@
 import { createTheme, ThemeProvider } from '@mui/material';
 import { render, screen } from '@testing-library/react';
-import { LoadingState } from '../../../../state/store/repoManagerReducer';
+import { LoadingState } from '../../../state/store/repoManagerReducer';
 import { CloneLoadingOverlay } from './LoadingOverlay';
 
 const theme = createTheme();

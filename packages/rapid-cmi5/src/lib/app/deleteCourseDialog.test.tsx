@@ -13,31 +13,31 @@ import { Provider } from 'react-redux';
 
 import courseBuilder, {
   changeViewMode,
-} from '../../../state/store/courseBuilderReducer';
+} from '../state/store/courseBuilderReducer';
 import repoManager, {
   fsType,
   selectCourse,
   setCurrentRepo,
-} from '../../../state/store/repoManagerReducer';
-import { ViewModeEnum } from '../../../state/dialogs/CourseBuilderTypes';
-import { GitContextProvider } from '../../../state/session/GitContext';
-import { GitFS } from '../../../services/storage/fileSystem';
-import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
-import { GitOperations } from '../../../services/git/gitOperations';
-import { createNewCourseInFs } from '../../../services/course/useCourseOperationsUtils';
-import { RC5ContextProvider } from '../../../state/course/RC5Context';
+} from '../state/store/repoManagerReducer';
+import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
+import { GitContextProvider } from '../state/session/GitContext';
+import { GitFS } from '../services/storage/fileSystem';
+import { createNewFsInstance } from '../services/storage/gitFsInstance';
+import { GitOperations } from '../services/git/gitOperations';
+import { createNewCourseInFs } from '../services/course/useCourseOperationsUtils';
+import { RC5ContextProvider } from '../state/course/RC5Context';
 import {
   deleteCourseModalId,
   warningModalId,
-} from '../../../state/dialogs/constants';
+} from '../state/dialogs/constants';
 import RC5Modals from './RC5Modals';
 
-jest.mock('../../../state/session/usePublishActions', () => ({
+jest.mock('../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
 }));
-jest.mock('../../course-builder/modals/git/SelectGitDialogs', () => () => null);
+jest.mock('../design-tools/course-builder/modals/git/SelectGitDialogs', () => () => null);
 jest.mock(
-  '../../course-builder/modals/courses/SaveCourseForm',
+  '../design-tools/course-builder/modals/courses/SaveCourseForm',
   () => () => null,
 );
 

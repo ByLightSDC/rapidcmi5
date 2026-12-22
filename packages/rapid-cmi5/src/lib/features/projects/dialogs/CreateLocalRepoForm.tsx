@@ -22,9 +22,9 @@ import { Alert, Typography } from '@mui/material';
 
 import CheckIcon from '@mui/icons-material/Check';
 import ReportProblemIcon from '@mui/icons-material/ReportProblem';
-import { createLocalRepoModalId } from '../../../../state/dialogs/constants';
-import { CreateLocalRepoType } from '../../../../state/dialogs/CourseBuilderApiTypes';
-import { GitContext } from '../../../../state/session/GitContext';
+import { createLocalRepoModalId } from '../../../state/dialogs/constants';
+import { CreateLocalRepoType } from '../../../state/dialogs/CourseBuilderApiTypes';
+import { GitContext } from '../../../state/session/GitContext';
 
 const validationSchema = yup.object().shape({
   repoDirName: NAME_GROUP,

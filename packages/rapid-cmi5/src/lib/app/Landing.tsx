@@ -23,31 +23,31 @@ import {
 } from '@rapid-cmi5/ui';
 
 /** Data */
-import { LessonDrawer } from './drawers/LessonDrawer';
+import { LessonDrawer } from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
 import {
   ImperativePanelHandle,
   Panel,
   PanelGroup,
   PanelResizeHandle,
 } from 'react-resizable-panels';
-import { NavViewMenu } from './menu/NavViewMenu';
+import { NavViewMenu } from '../design-tools/rapidcmi5_mdx/menu/NavViewMenu';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   changeViewMode,
   currentViewMode,
-} from '../../state/store/courseBuilderReducer';
-import { ViewModeEnum } from '../../state/dialogs/CourseBuilderTypes';
+} from '../state/store/courseBuilderReducer';
+import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
 
-import { FileDrawer } from './drawers/FileDrawer';
-import RC5FileEditor from './editors/RC5FileEditor';
-import RC5VisualEditor from './editors/RC5VisualEditor';
-import RC5GitEditor from './editors/RC5GitEditor';
-import { GitDrawer } from './drawers/GitDrawer';
+import { FileDrawer } from '../design-tools/rapidcmi5_mdx/drawers/FileDrawer';
+import RC5FileEditor from '../design-tools/rapidcmi5_mdx/editors/RC5FileEditor';
+import RC5VisualEditor from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
+import RC5GitEditor from '../design-tools/rapidcmi5_mdx/editors/RC5GitEditor';
+import { GitDrawer } from '../design-tools/rapidcmi5_mdx/drawers/GitDrawer';
 import { dividerColor } from '@rapid-cmi5/ui';
-import SelectProjectHomePage from './ProjectSelection/SelectProject';
+import SelectProjectHomePage from '../features/projects/SelectProject';
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { GitContext } from '../../state/session/GitContext';
-import { RC5Context } from '../../state/course/RC5Context';
+import { GitContext } from '../state/session/GitContext';
+import { RC5Context } from '../state/course/RC5Context';
 
 /**
  * Icons
@@ -55,11 +55,11 @@ import { RC5Context } from '../../state/course/RC5Context';
 
 import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
 import SettingsIcon from '@mui/icons-material/Settings';
-import { useRC5Prompts } from '../../state/dialogs/useRC5Prompts';
-import { listItemProps } from './drawers/components/LessonTreeNode';
-import { getSvgStyleIcon, StyleIconTypeEnum } from './styles/styleSvgConstants';
-import { CurrentLessonAssetsContextProvider } from '../../state/course/LessonAssetsContext';
-import { CustomTheme } from './styles/createPalette';
+import { useRC5Prompts } from '../state/dialogs/useRC5Prompts';
+import { listItemProps } from '../design-tools/rapidcmi5_mdx/drawers/components/LessonTreeNode';
+import { getSvgStyleIcon, StyleIconTypeEnum } from '../design-tools/rapidcmi5_mdx/styles/styleSvgConstants';
+import { CurrentLessonAssetsContextProvider } from '../state/course/LessonAssetsContext';
+import { CustomTheme } from '../design-tools/rapidcmi5_mdx/styles/createPalette';
 
 enum RepoActionEnum {
   Config,
