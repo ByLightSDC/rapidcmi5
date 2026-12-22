@@ -121,10 +121,32 @@ function imageBlock(page: Page, alt: string) {
     .filter({ has: page.locator(`img[alt="${alt}"]`) });
 }
 
+// Puts the caret at the end of the slide heading and waits until it is there,
+// because a late editor update can move a caret placed by a click.
+async function caretAfterHeading(page: Page) {
+  const heading = editor(page).locator('h1');
+  await heading.getByText('Slide', { exact: true }).click();
+  await page.keyboard.press('End');
+  await expect
+    .poll(() =>
+      heading.evaluate((element) => {
+        const selection = getSelection();
+        const node = selection?.anchorNode;
+        if (!selection?.isCollapsed || !node || !element.contains(node)) {
+          return null;
+        }
+        const before = document.createRange();
+        before.setStart(element, 0);
+        before.setEnd(node, selection.anchorOffset);
+        return before.toString();
+      }),
+    )
+    .toBe('Slide');
+}
+
 // Each picture goes into a new paragraph right below the slide heading.
 async function addPicture(page: Page, file: ReturnType<typeof picture>) {
-  await editor(page).getByText('Slide', { exact: true }).click();
-  await page.keyboard.press('End');
+  await caretAfterHeading(page);
   await page.keyboard.press('Enter');
   await button(page, 'Insert Image').click();
   const dialog = page.getByRole('dialog');
@@ -198,6 +220,7 @@ async function savedPictures(page: Page) {
           .parseFromString(markup, 'text/html')
           .querySelectorAll('img'),
       ].map((img) => ({
+        id: img.getAttribute('id'),
         src: img.getAttribute('src'),
         width: img.getAttribute('width'),
         height: img.getAttribute('height'),
@@ -245,6 +268,12 @@ test('choosing a taller uploaded picture keeps it in proportion', async ({
   await start(page);
   await addPicture(page, picture('tall.png', 100, 200));
   await addPicture(page, picture('wide.png', 200, 100));
+  const pictureId = (alt: string) =>
+    imageBlock(page, alt).locator('img').getAttribute('id');
+  const tallId = await pictureId('tall');
+  const wideId = await pictureId('wide');
+  expect(wideId).toMatch(/^\d{14}-[0-9a-f-]{36}$/);
+  expect(tallId).toMatch(/^\d{14}-[0-9a-f-]{36}$/);
   const before = await measured(page, 100, 200);
   const dialog = await editPicture(page, 'wide');
   await expect(dialog.locator('input[name="image-height"]')).toHaveValue('100');
@@ -257,12 +286,16 @@ test('choosing a taller uploaded picture keeps it in proportion', async ({
   );
   await applyPicture(page);
   await save(page);
-  const [replaced, inserted] = await savedPictures(page);
-  expect(inserted).toEqual({
+  const pictures = await savedPictures(page);
+  expect(pictures).toHaveLength(2);
+  expect(pictures).toContainEqual({
+    id: tallId,
     src: './Assets/Images/tall.png',
     width: null,
     height: null,
   });
+  const replaced = pictures.find(({ id }) => id === wideId);
+  if (!replaced) throw new Error('The replaced picture is missing.');
   expect(replaced.src).toBe('./Assets/Images/tall.png');
   // The chosen picture is squeezed into the size of the picture it replaced.
   test.fail(true, 'A replacement keeps the size of the old picture.');
@@ -419,8 +452,9 @@ async function setStyle(
   await expect(dialog).toBeHidden();
 }
 
-// Sets a style and saves it, then sets the opacity again with a content
-// width, which shows in the saved picture that the second dialog was applied.
+// Sets a style and saves it, then edits the heading so that Save is enabled
+// and sets the opacity again with a content width, which shows in the saved
+// picture that the second dialog was applied.
 async function restyle(page: Page, opacity: string) {
   await startWithPicture(page);
   await setStyle(page, '1', '0.5');
@@ -431,10 +465,9 @@ async function restyle(page: Page, opacity: string) {
     src: './Assets/Images/wide.png',
     style: 'opacity: 0.5; ',
   });
-  await setStyle(page, '0.5', opacity, 'M');
-  await editor(page).getByText('Slide', { exact: true }).click();
-  await page.keyboard.press('End');
+  await caretAfterHeading(page);
   await page.keyboard.type(' tour');
+  await setStyle(page, '0.5', opacity, 'M');
   await save(page);
   expect(await readSlide(page)).toMatch(/^# Slide tour\n/);
   const { id: savedId, ...attributes } = await savedAttributes(page, 'img');
