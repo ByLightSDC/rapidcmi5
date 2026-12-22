@@ -108,7 +108,10 @@ browser, which has the same interface, and its files are copied out at the end.
 
 The generator checks its inputs before it removes anything and refuses to
 refresh only some of the sets. It writes the new set beside the output and
-replaces the output only when every check passed. Each course is read with the
+replaces the output only when every check passed. The old output is moved to a
+new folder outside every Git checkout, normally in the system temporary folder,
+and when there is none it stops, so set `TMPDIR` to a folder outside any
+checkout on the same disk. Each course is read with the
 reader of the editor, which must find every quiz, and each local file that a
 slide refers to must be in the project and in the package.
 

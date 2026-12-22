@@ -4,6 +4,7 @@
  * Usage: node scripts/old-courses/install.test.mjs
  */
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import {
   mkdir,
   mkdtemp,
@@ -144,6 +145,16 @@ const cases = {
       (await readFile(join(old, 'README.md'), 'utf8')) === 'Old.\n'
     );
   },
+  async 'no old set goes into an enclosing checkout with a .git folder'(root) {
+    return refusedInCheckout(root, (outer) =>
+      mkdir(join(outer, '.git'), { recursive: true }),
+    );
+  },
+  async 'no old set goes into an enclosing checkout with a .git file'(root) {
+    return refusedInCheckout(root, (outer) =>
+      writeFile(join(outer, '.git'), 'gitdir: ../elsewhere/.git\n'),
+    );
+  },
   async 'an output that is a link is refused'(root) {
     const target = join(root, 'real-set');
     await writeSet(target);
@@ -231,6 +242,37 @@ const cases = {
 
 // The folders that a case moved an old set to, which the test removes.
 const kept = [];
+/**
+ * Nests the repository in another checkout, made by `makeCheckout`, with the
+ * temporary folder inside the repository. The only places left for the old
+ * set are then in a checkout, so the set must stay where it is.
+ */
+async function refusedInCheckout(root, makeCheckout) {
+  const outer = join(root, 'outer');
+  const repo = join(outer, 'inner');
+  await mkdir(join(repo, '.git'), { recursive: true });
+  await mkdir(join(repo, 'local-tmp'));
+  await makeCheckout(outer);
+  const output = join(repo, 'test/old-courses');
+  const staging = join(repo, 'test/staging');
+  await writeSet(output, 'Old.\n');
+  await writeSet(staging, 'New.\n');
+  const before = (await readdir(outer)).sort().join();
+  const error = await withTemporary(join(repo, 'local-tmp'), () =>
+    replaceFolder(staging, output, repo),
+  ).then(
+    () => undefined,
+    (failure) => failure,
+  );
+  return (
+    /TMPDIR/.test(error?.message ?? '') &&
+    (await readdir(outer)).sort().join() === before &&
+    (await readdir(join(repo, 'local-tmp'))).length === 0 &&
+    (await readFile(join(output, 'README.md'), 'utf8')) === 'Old.\n' &&
+    existsSync(join(staging, 'README.md'))
+  );
+}
+
 /** Runs a step with the system temporary folder set to another folder. */
 async function withTemporary(folder, step) {
   const saved = process.env.TMPDIR;

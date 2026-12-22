@@ -167,11 +167,22 @@ const inside = (path, parent) =>
   path === parent || path.startsWith(parent + sep);
 
 /**
- * Moves a folder into a new folder for the old set, outside the repository so
- * that Git never picks it up. That goes in the system temporary folder, or,
- * when that is inside the repository or on another disk, beside the
- * repository, or beside the folder when it is outside the repository. When
- * none of these is outside the repository, nothing is moved.
+ * Whether a folder is in a Git checkout: it or a folder above it holds `.git`,
+ * as a folder or as the file that points to one.
+ */
+function inCheckout(folder) {
+  for (let at = folder; ; at = dirname(at)) {
+    if (existsSync(join(at, '.git'))) return true;
+    if (at === dirname(at)) return false;
+  }
+}
+
+/**
+ * Moves a folder into a new folder for the old set, outside the repository and
+ * any other checkout, so that Git never picks it up. That goes in the system
+ * temporary folder, or, when that is in a checkout or on another disk, beside
+ * the repository, or beside the folder when it is outside the repository.
+ * When none of these is outside every checkout, nothing is moved.
  */
 async function moveAside(folder, repo) {
   const [physical, physicalRepo, temporary] = await Promise.all([
@@ -183,7 +194,7 @@ async function moveAside(folder, repo) {
     inside(physical, physicalRepo) ? physicalRepo : physical,
   );
   const bases = [...new Set([temporary, nearby])].filter(
-    (base) => !inside(base, physicalRepo),
+    (base) => !inside(base, physicalRepo) && !inCheckout(base),
   );
   for (const base of bases) {
     const kept = await keepIn(base);
@@ -197,7 +208,7 @@ async function moveAside(folder, repo) {
     }
   }
   throw new Error(
-    `There is no folder outside the repository on the disk of "${folder}" for the old set, so it was left in place.`,
+    `There is no folder outside every Git checkout on the disk of "${folder}" for the old set, so it was left in place. Set TMPDIR to a folder on that disk that is outside any checkout, and run again.`,
   );
 }
 
