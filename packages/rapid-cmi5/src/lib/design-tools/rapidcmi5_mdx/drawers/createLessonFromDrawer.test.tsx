@@ -16,25 +16,25 @@ import courseBuilder, {
   updateBlockIndex,
   updateCourseAuData,
   updateCourseData,
-} from '../../../redux/courseBuilderReducer';
+} from '../../../state/store/courseBuilderReducer';
 import repoManager, {
   fsType,
   setCurrentRepo,
-} from '../../../redux/repoManagerReducer';
-import { GitContextProvider } from '../../course-builder/GitViewer/session/GitContext';
+} from '../../../state/store/repoManagerReducer';
+import { GitContextProvider } from '../../../state/session/GitContext';
 import { runExclusiveSave } from '../../../services/course/exclusiveSave';
 import { GitOperations } from '../../../services/git/gitOperations';
 import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
 import { createNewCourseInFs } from '../../../services/course/useCourseOperationsUtils';
 import SelectGitDialogs from '../../course-builder/modals/git/SelectGitDialogs';
-import { RC5ContextProvider } from '../contexts/RC5Context';
+import { RC5ContextProvider } from '../../../state/course/RC5Context';
 import { LessonDrawer } from './LessonDrawer';
 
 jest.mock('@rapid-cmi5/ui', () => ({
   ...jest.requireActual('@rapid-cmi5/ui'),
   ButtonOptions: () => null,
 }));
-jest.mock('../../course-builder/GitViewer/session/usePublishActions', () => ({
+jest.mock('../../../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
 }));
 jest.mock('../../course-builder/selectors/CourseSelector', () => () => null);

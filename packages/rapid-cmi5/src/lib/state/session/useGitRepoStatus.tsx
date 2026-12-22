@@ -1,21 +1,21 @@
-import { getFailedMergePath } from '../../../../services/git/gitMetadata';
+import { getFailedMergePath } from '../../services/git/gitMetadata';
 import { ReadCommitResult } from 'isomorphic-git';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ModifiedFile } from '../Components/GitActions/GitFileStatus';
+import { ModifiedFile } from '../../design-tools/course-builder/GitViewer/Components/GitActions/GitFileStatus';
 
-import { stagedStatuses } from '../../../../services/git/StatusMatrix';
-import { RootState } from '../../../../redux/store';
+import { stagedStatuses } from '../../services/git/StatusMatrix';
+import { RootState } from '../store/store';
 import { useSelector } from 'react-redux';
 import {
   RepoAccessObject,
   RepoState,
-} from '../../../../redux/repoManagerReducer';
+} from '../store/repoManagerReducer';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import {
   FolderStructWithMtime,
   getRepoPath,
   GitFS,
-} from '../../../../services/storage/fileSystem';
+} from '../../services/storage/fileSystem';
 import { useGitOperator } from './useGitOperator';
 
 export function useGitRepoStatus(

@@ -12,11 +12,11 @@ import { join } from 'path';
 import { Provider } from 'react-redux';
 import { resetPersistance } from '@rapid-cmi5/ui';
 
-import { GitContextProvider } from '../design-tools/course-builder/GitViewer/session/GitContext';
+import { GitContextProvider } from '../state/session/GitContext';
 import { GitFS } from '../services/storage/fileSystem';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
 import SelectProjectHomePage from '../design-tools/rapidcmi5_mdx/ProjectSelection/SelectProject';
-import { store } from '../redux/store';
+import { store } from '../state/store/store';
 
 // The package's test setup replaces the storage libraries with stand-ins, so
 // this spec loads the real ones through Node, outside Jest's module registry.

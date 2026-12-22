@@ -24,12 +24,12 @@ import {
   Message,
   MessageType,
   ViewModeEnum,
-} from '../../course-builder/CourseBuilderTypes';
+} from './CourseBuilderTypes';
 
-import { isDisplayDirty } from '../../../redux/courseBuilderReducer';
-import { RootState } from '../../../redux/store';
+import { isDisplayDirty } from '../store/courseBuilderReducer';
+import { RootState } from '../store/store';
 import { useContext } from 'react';
-import { RC5Context } from '../contexts/RC5Context';
+import { RC5Context } from '../course/RC5Context';
 
 export const useRC5Prompts = () => {
   const dispatch = useDispatch();

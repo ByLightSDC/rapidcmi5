@@ -19,9 +19,9 @@ import { UseFormReturn } from 'react-hook-form';
 import { NAME_GROUP_OPT } from '@rapid-cmi5/ui';
 import { useContext } from 'react';
 import { Alert, Typography } from '@mui/material';
-import { setGitConfigModalId } from '../../../rapidcmi5_mdx/modals/constants';
-import { GitConfigType } from '../../CourseBuilderApiTypes';
-import { GitContext } from '../../GitViewer/session/GitContext';
+import { setGitConfigModalId } from '../../../../state/dialogs/constants';
+import { GitConfigType } from '../../../../state/dialogs/CourseBuilderApiTypes';
+import { GitContext } from '../../../../state/session/GitContext';
 
 export function GitConfigForm({
   defaultData,

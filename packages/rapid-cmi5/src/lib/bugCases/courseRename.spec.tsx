@@ -3,7 +3,7 @@ import JSZip from 'jszip';
 import { createFsFromVolume, Volume } from 'memfs';
 import YAML from 'yaml';
 
-import { fsType } from '../redux/repoManagerReducer';
+import { fsType } from '../state/store/repoManagerReducer';
 import { cmi5BuildCache, GitFS } from '../services/storage/fileSystem';
 import { GitOperations } from '../services/git/gitOperations';
 import {

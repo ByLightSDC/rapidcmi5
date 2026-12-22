@@ -11,9 +11,9 @@ import {
   updateAuIndex,
   updateBlockIndex,
   updateCourseData,
-} from '../../../redux/courseBuilderReducer';
-import { currentRepoAccessObjectSel } from '../../../redux/repoManagerReducer';
-import { createLesson } from '../../../services/course/useCourseOperationsUtils';
+} from '../store/courseBuilderReducer';
+import { currentRepoAccessObjectSel } from '../store/repoManagerReducer';
+import { createLesson } from '../../services/course/useCourseOperationsUtils';
 import { useCourseData } from './useCourseData';
 
 const mockDispatch = jest.fn();
@@ -23,16 +23,16 @@ jest.mock('react-redux', () => ({
   useDispatch: () => mockDispatch,
   useSelector: (selector: unknown) => mockSelected.get(selector),
 }));
-jest.mock('../../course-builder/GitViewer/session/GitContext', () => ({
+jest.mock('../session/GitContext', () => ({
   GitContext: jest.requireActual('react').createContext({}),
 }));
-jest.mock('../contexts/RC5Context', () => ({
+jest.mock('./RC5Context', () => ({
   RC5Context: jest.requireActual('react').createContext({}),
 }));
-jest.mock('../../../services/course/useCourseOperationsUtils', () => ({
+jest.mock('../../services/course/useCourseOperationsUtils', () => ({
   createLesson: jest.fn(),
 }));
-jest.mock('../../../services/storage/gitFsInstance', () => ({
+jest.mock('../../services/storage/gitFsInstance', () => ({
   getFsInstance: jest.fn(),
 }));
 

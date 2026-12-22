@@ -6,9 +6,9 @@ import {
   navigateSlide,
   scenario,
   slideDeck,
-} from '../../../redux/courseBuilderReducer';
+} from '../store/courseBuilderReducer';
 import { useDispatch, useSelector } from 'react-redux';
-import { useLessonAssets } from '../../../contexts/LessonAssetsContext';
+import { useLessonAssets } from './LessonAssetsContext';
 import { AuContextProps } from '@rapid-cmi5/cmi5-build-common';
 
 /**

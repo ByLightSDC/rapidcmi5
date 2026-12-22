@@ -5,8 +5,8 @@ import { Provider } from 'react-redux';
 import { commonAppReducer } from '@rapid-cmi5/ui';
 import courseBuilder, {
   updateDirtyDisplay,
-} from '../../../redux/courseBuilderReducer';
-import { ViewModeEnum } from '../../course-builder/CourseBuilderTypes';
+} from '../store/courseBuilderReducer';
+import { ViewModeEnum } from './CourseBuilderTypes';
 import { useRC5Prompts } from './useRC5Prompts';
 
 type Prompts = ReturnType<typeof useRC5Prompts>;

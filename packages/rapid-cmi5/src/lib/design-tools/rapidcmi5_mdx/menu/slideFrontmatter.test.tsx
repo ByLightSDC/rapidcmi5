@@ -22,27 +22,27 @@ import courseBuilder, {
   updateDirtyDisplay,
   updateScenario,
   updateTeamScenario,
-} from '../../../redux/courseBuilderReducer';
+} from '../../../state/store/courseBuilderReducer';
 import repoManager, {
   fsType,
   selectCourse,
   setCurrentRepo,
-} from '../../../redux/repoManagerReducer';
+} from '../../../state/store/repoManagerReducer';
 import {
   MessageType,
   ViewModeEnum,
-} from '../../course-builder/CourseBuilderTypes';
-import { courseNotReadMessage } from '../../course-builder/GitViewer/session/constants';
+} from '../../../state/dialogs/CourseBuilderTypes';
+import { courseNotReadMessage } from '../../../state/session/constants';
 import {
   GitContext,
   GitContextProvider,
-} from '../../course-builder/GitViewer/session/GitContext';
+} from '../../../state/session/GitContext';
 import { GitFS } from '../../../services/storage/fileSystem';
 import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
 import { GitOperations } from '../../../services/git/gitOperations';
 import { createNewCourseInFs } from '../../../services/course/useCourseOperationsUtils';
-import { RC5Context, RC5ContextProvider } from '../contexts/RC5Context';
-import { useCourseData } from '../data-hooks/useCourseData';
+import { RC5Context, RC5ContextProvider } from '../../../state/course/RC5Context';
+import { useCourseData } from '../../../state/course/useCourseData';
 import { LessonDrawer } from '../drawers/LessonDrawer';
 import { useDebouncedDirtyFlag } from '../editors/useDebouncedDirtyFlag';
 import RC5Modals from '../modals/RC5Modals';
@@ -50,7 +50,7 @@ import {
   saveCourseFileBeforeModalId,
   saveCourseFileModalId,
   warningModalId,
-} from '../modals/constants';
+} from '../../../state/dialogs/constants';
 import { SaveSlideButton } from '../toolbar/components/SaveSlideButton';
 import { NavViewMenu } from './NavViewMenu';
 import { SlideMenu } from './SlideMenu';
@@ -60,7 +60,7 @@ jest.mock('@rapid-cmi5/ui', () => ({
   useToaster: () => jest.fn(),
   ButtonOptions: ({ children }: React.PropsWithChildren) => children,
 }));
-jest.mock('../../course-builder/GitViewer/session/usePublishActions', () => ({
+jest.mock('../../../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
 }));
 jest.mock('../../course-builder/modals/git/SelectGitDialogs', () => () => null);

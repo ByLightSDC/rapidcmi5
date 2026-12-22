@@ -35,7 +35,7 @@
                   "packages/rapid-cmi5/src/lib/design-tools/course-builder/GitViewer/session",
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/contexts",
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/data-hooks",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/modals/useRC5Prompts.ts",
+                  "packages/rapid-cmi5/src/lib/state/dialogs/useRC5Prompts.ts",
                   "packages/rapid-cmi5/src/lib/features",
                   "packages/rapid-cmi5/src/lib/design-tools/course-builder/GitViewer/Components",
                   "packages/rapid-cmi5/src/lib/design-tools/course-builder/GitViewer/modals",
@@ -61,7 +61,7 @@
                   "packages/rapid-cmi5/src/lib/design-tools/course-builder/GitViewer/session",
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/contexts",
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/data-hooks",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/modals/useRC5Prompts.ts"
+                  "packages/rapid-cmi5/src/lib/state/dialogs/useRC5Prompts.ts"
                 ],
                 "from": [
                   "packages/rapid-cmi5/src/lib/app",

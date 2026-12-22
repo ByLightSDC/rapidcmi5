@@ -12,13 +12,13 @@ import {
 } from 'react';
 
 import { useSelector } from 'react-redux';
-import { getRepoPath, statIfExists } from '../services/storage/fileSystem';
-import { getFsInstance } from '../services/storage/gitFsInstance';
+import { getRepoPath, statIfExists } from '../../services/storage/fileSystem';
+import { getFsInstance } from '../../services/storage/gitFsInstance';
 import { join } from 'path-browserify';
 import { debugLogError } from '@rapid-cmi5/ui';
-import { currentRepoAccessObjectSel } from '../redux/repoManagerReducer';
-import { currentAuPath, currentSlideNum } from '../redux/courseBuilderReducer';
-import { GitContext } from '../design-tools/course-builder/GitViewer/session/GitContext';
+import { currentRepoAccessObjectSel } from '../store/repoManagerReducer';
+import { currentAuPath, currentSlideNum } from '../store/courseBuilderReducer';
+import { GitContext } from '../session/GitContext';
 
 export type AssetType = 'image' | 'video' | 'audio' | 'file';
 

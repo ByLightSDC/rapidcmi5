@@ -25,23 +25,23 @@ jest.mock('@rapid-cmi5/ui', () => ({ debugLogError: jest.fn() }));
 jest.mock('react-redux', () => ({
   useSelector: (selector: () => unknown) => selector(),
 }));
-jest.mock('../redux/courseBuilderReducer', () => ({
+jest.mock('../store/courseBuilderReducer', () => ({
   currentAuPath: () => 'lesson',
   currentSlideNum: () => 1,
 }));
-jest.mock('../redux/repoManagerReducer', () => ({
+jest.mock('../store/repoManagerReducer', () => ({
   currentRepoAccessObjectSel: () => ({
     fileSystemType: 'local',
     repoName: 'course',
   }),
 }));
-jest.mock('../services/storage/gitFsInstance', () => ({
+jest.mock('../../services/storage/gitFsInstance', () => ({
   getFsInstance: () => ({
     fs: { promises: { stat: mockStat } },
     createFile: mockWrite,
   }),
 }));
-jest.mock('../design-tools/course-builder/GitViewer/session/GitContext', () => {
+jest.mock('../session/GitContext', () => {
   const { createContext } = jest.requireActual<typeof import('react')>('react');
   return {
     GitContext: createContext({

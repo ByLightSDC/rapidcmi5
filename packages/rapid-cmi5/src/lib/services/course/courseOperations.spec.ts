@@ -24,7 +24,7 @@ import {
   fsType,
   initFileState,
   RepoAccessObject,
-} from '../../redux/repoManagerReducer';
+} from '../../state/store/repoManagerReducer';
 
 // ============================================================================
 // Test Fixtures and Types

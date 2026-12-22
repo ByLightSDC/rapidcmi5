@@ -11,21 +11,21 @@ import {
   type AssetType,
   CurrentLessonAssetsContextProvider,
   useLessonAssets,
-} from '../../../../contexts/LessonAssetsContext';
+} from '../course/LessonAssetsContext';
 import courseBuilder, {
   updateAuPath,
-} from '../../../../redux/courseBuilderReducer';
+} from '../store/courseBuilderReducer';
 import repoManager, {
   fsType,
   LoadingState,
-} from '../../../../redux/repoManagerReducer';
-import { warningModalId } from '../../../rapidcmi5_mdx/modals/constants';
-import { ViewModeEnum } from '../../CourseBuilderTypes';
-import { createNewFsInstance } from '../../../../services/storage/gitFsInstance';
-import { useContextMenu } from '../hooks/useContextMenu';
-import { GitFS } from '../../../../services/storage/fileSystem';
-import { GitOperations } from '../../../../services/git/gitOperations';
-import { createNewCourseInFs } from '../../../../services/course/useCourseOperationsUtils';
+} from '../store/repoManagerReducer';
+import { warningModalId } from '../dialogs/constants';
+import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
+import { createNewFsInstance } from '../../services/storage/gitFsInstance';
+import { useContextMenu } from '../../design-tools/course-builder/GitViewer/hooks/useContextMenu';
+import { GitFS } from '../../services/storage/fileSystem';
+import { GitOperations } from '../../services/git/gitOperations';
+import { createNewCourseInFs } from '../../services/course/useCourseOperationsUtils';
 import { GitContext, GitContextProvider } from './GitContext';
 
 const mockToast = jest.fn();

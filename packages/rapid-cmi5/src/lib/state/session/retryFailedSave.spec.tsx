@@ -20,19 +20,19 @@ import courseBuilderReducer, {
   updateCourseAuData,
   updateCourseSlideData,
   updateDirtyDisplay,
-} from '../../../../redux/courseBuilderReducer';
+} from '../store/courseBuilderReducer';
 import repoManagerReducer, {
   fsType,
   initFileState,
-} from '../../../../redux/repoManagerReducer';
-import { GitFS } from '../../../../services/storage/fileSystem';
-import { createNewFsInstance } from '../../../../services/storage/gitFsInstance';
+} from '../store/repoManagerReducer';
+import { GitFS } from '../../services/storage/fileSystem';
+import { createNewFsInstance } from '../../services/storage/gitFsInstance';
 import {
   getRepoPath,
   GitOperations,
-} from '../../../../services/git/gitOperations';
-import { createCourseInFs } from '../../../../services/course/useCourseOperationsUtils';
-import { ViewModeEnum } from '../../CourseBuilderTypes';
+} from '../../services/git/gitOperations';
+import { createCourseInFs } from '../../services/course/useCourseOperationsUtils';
+import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
 import { useCourseOperations } from './useCourseOperations';
 
 jest.mock('./GitContext', () => ({

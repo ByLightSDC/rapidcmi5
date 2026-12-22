@@ -16,21 +16,21 @@ import { Alert } from '@mui/material';
 import * as yup from 'yup';
 
 import { UseFormReturn } from 'react-hook-form';
-import { SuperSaveFormType } from '../../CourseBuilderApiTypes';
+import { SuperSaveFormType } from '../../../../state/dialogs/CourseBuilderApiTypes';
 
 import {
   cacheWarning,
   saveCourseFileModalId,
-} from '../../../rapidcmi5_mdx/modals/constants';
+} from '../../../../state/dialogs/constants';
 import { useContext, useEffect, useRef, useState } from 'react';
-import { GitContext } from '../../GitViewer/session/GitContext';
+import { GitContext } from '../../../../state/session/GitContext';
 import { useDispatch, useSelector } from 'react-redux';
-import { RC5Context } from '../../../rapidcmi5_mdx/contexts/RC5Context';
+import { RC5Context } from '../../../../state/course/RC5Context';
 import {
   courseOperations,
   hasUnfinishedSave,
   updateDirtyDisplay,
-} from '../../../../redux/courseBuilderReducer';
+} from '../../../../state/store/courseBuilderReducer';
 
 export function SaveCourseForm({
   defaultData,

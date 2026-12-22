@@ -8,13 +8,13 @@ import {
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { RootState } from './store';
 import { defaultCourseData, resetPersistance } from '@rapid-cmi5/ui';
-import { ViewModeEnum } from '../design-tools/course-builder/CourseBuilderTypes';
+import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
 import {
   applySaveSteps,
   dropFolderOperations,
   PendingMove,
   SaveProgress,
-} from '../services/course/saveProgress';
+} from '../../services/course/saveProgress';
 
 /**
  * Before user is connected to repo, they can play in slides sandbox

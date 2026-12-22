@@ -1,6 +1,6 @@
 // These are used to separate the react / redux logic from the actual operations
 
-import { Course, RepoAccessObject } from '../../redux/repoManagerReducer';
+import { Course, RepoAccessObject } from '../../state/store/repoManagerReducer';
 
 import YAML from 'yaml';
 import {
@@ -14,7 +14,7 @@ import {
   SlideType,
   parseCourseDataYaml,
 } from '@rapid-cmi5/cmi5-build-common';
-import { courseNameInUseMessage } from '../../design-tools/course-builder/GitViewer/session/constants';
+import { courseNameInUseMessage } from '../../state/session/constants';
 import { GitFS, MAX_FS_SLUG_LENGTH, statIfExists } from '../storage/fileSystem';
 import { AuthorError } from './authorError';
 import { runExclusiveSave } from './exclusiveSave';

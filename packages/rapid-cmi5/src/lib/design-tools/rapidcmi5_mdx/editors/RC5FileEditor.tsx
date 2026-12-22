@@ -1,10 +1,10 @@
 /* MUI */
 import { Box } from '@mui/material';
 import ViewFile from '../../course-builder/GitViewer/Components/SelectedRepo/ViewFile';
-import { currentFsTypeSel } from '../../../redux/repoManagerReducer';
+import { currentFsTypeSel } from '../../../state/store/repoManagerReducer';
 import { useContext } from 'react';
 import { useSelector } from 'react-redux';
-import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
+import { GitContext } from '../../../state/session/GitContext';
 import FileSystemLoader from './components/FileSystemLoader';
 
 /**

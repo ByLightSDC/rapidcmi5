@@ -4,22 +4,22 @@ import { configureStore } from '@reduxjs/toolkit';
 import { renderHook } from '@testing-library/react';
 import { CourseData, Operation } from '@rapid-cmi5/cmi5-build-common';
 import { useCourseOperations } from './useCourseOperations';
-import { getRepoPath, GitFS } from '../../../../services/storage/fileSystem';
-import { computeCourseFromJsonFs } from '../../../../services/course/useCourseOperationsUtils';
-import { fsType, initFileState } from '../../../../redux/repoManagerReducer';
+import { getRepoPath, GitFS } from '../../services/storage/fileSystem';
+import { computeCourseFromJsonFs } from '../../services/course/useCourseOperationsUtils';
+import { fsType, initFileState } from '../store/repoManagerReducer';
 import courseBuilder, {
   addCourseOperation,
   openCourse,
-} from '../../../../redux/courseBuilderReducer';
+} from '../store/courseBuilderReducer';
 
 jest.mock('./GitContext', () => ({
   getRepoAccess: (repo: unknown) => repo,
 }));
-jest.mock('../../../../redux/repoManagerReducer', () => ({
-  ...jest.requireActual('../../../../redux/repoManagerReducer'),
+jest.mock('../store/repoManagerReducer', () => ({
+  ...jest.requireActual('../store/repoManagerReducer'),
   recalculateFileTree: () => ({ type: 'recalculateFileTree' }),
 }));
-jest.mock('../../../../services/course/useCourseOperationsUtils', () => ({
+jest.mock('../../services/course/useCourseOperationsUtils', () => ({
   computeCourseFromJsonFs: jest.fn(),
 }));
 

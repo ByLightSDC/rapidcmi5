@@ -4,15 +4,15 @@ import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 
 import { debugLogError, useToaster } from '@rapid-cmi5/ui';
 import { useDispatch, useSelector } from 'react-redux';
-import { RepoState, setClipBoard } from '../../../../redux/repoManagerReducer';
-import { AppDispatch, RootState } from '../../../../redux/store';
+import { RepoState, setClipBoard } from '../../../../state/store/repoManagerReducer';
+import { AppDispatch, RootState } from '../../../../state/store/store';
 import {
   expandedFileTreeNodes,
   repoFolderChange,
   toggleRepoFolderChange,
   updateExpandedFileTreeNodes,
-} from '../../../../redux/courseBuilderReducer';
-import { GitContext } from '../session/GitContext';
+} from '../../../../state/store/courseBuilderReducer';
+import { GitContext } from '../../../../state/session/GitContext';
 import { AuthorError } from '../../../../services/course/authorError';
 
 export const useContextMenu = () => {

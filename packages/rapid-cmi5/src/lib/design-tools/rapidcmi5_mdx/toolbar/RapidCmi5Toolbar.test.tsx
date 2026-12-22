@@ -92,13 +92,13 @@ jest.mock('react-redux', () => ({ useSelector: () => '' }));
 jest.mock('@lexical/react/LexicalComposerContext', () => ({
   useLexicalComposerContext: () => [mockEditor],
 }));
-jest.mock('../contexts/RC5Context', () => ({
+jest.mock('../../../state/course/RC5Context', () => ({
   RC5Context: jest
     .requireActual('react')
     .createContext({ getMarkdownData: () => '' }),
 }));
-jest.mock('../../../redux/courseBuilderReducer', () => ({}));
-jest.mock('../modals/useRC5Prompts', () => ({ useRC5Prompts: () => ({}) }));
+jest.mock('../../../state/store/courseBuilderReducer', () => ({}));
+jest.mock('../../../state/dialogs/useRC5Prompts', () => ({ useRC5Prompts: () => ({}) }));
 
 jest.mock('../constants/toolbar', () => ({}));
 jest.mock('./components/drawers', () => ({

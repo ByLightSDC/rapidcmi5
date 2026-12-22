@@ -11,13 +11,13 @@ import {
   addASlide,
   currentBlock,
   navigateSlide,
-} from '../../../../redux/courseBuilderReducer';
+} from '../../../../state/store/courseBuilderReducer';
 
-import { AppDispatch } from '../../../../redux/store';
+import { AppDispatch } from '../../../../state/store/store';
 
 //REF if we want to change colors
 // import './tree-view.css';
-import { useCourseData } from '../../data-hooks/useCourseData';
+import { useCourseData } from '../../../../state/course/useCourseData';
 import {
   ILessonNode,
   ILessonNodeSelectProps,
@@ -31,16 +31,16 @@ import {
   MoveOnCriteriaEnum,
 } from '@rapid-cmi5/cmi5-build-common';
 
-import { RC5Context } from '../../contexts/RC5Context';
-import { useRC5Prompts } from '../../modals/useRC5Prompts';
+import { RC5Context } from '../../../../state/course/RC5Context';
+import { useRC5Prompts } from '../../../../state/dialogs/useRC5Prompts';
 import { Renamer } from './Renamer';
 import { MoveOnCriteriaForm } from './MoveOnCriteriaForm';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 
-import { GitContext } from '../../../course-builder/GitViewer/session/GitContext';
-import { addSlideFailMessage } from '../../../course-builder/GitViewer/session/constants';
-import { currentRepoAccessObjectSel } from '../../../../redux/repoManagerReducer';
+import { GitContext } from '../../../../state/session/GitContext';
+import { addSlideFailMessage } from '../../../../state/session/constants';
+import { currentRepoAccessObjectSel } from '../../../../state/store/repoManagerReducer';
 import { slugifyPath } from '../../../../services/course/useCourseOperationsUtils';
 import { appHeaderVisible, useToaster } from '@rapid-cmi5/ui';
 import { Box } from '@mui/system';

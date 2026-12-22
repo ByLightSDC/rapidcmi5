@@ -50,10 +50,10 @@ jest.mock('@mdxeditor/gurx', () => ({
 }));
 const mockGetAllAssets = jest.fn<Promise<string[]>, []>();
 const mockGetLocalFileBlobUrl = jest.fn<Promise<string | null>, [string]>();
-jest.mock('../../data-hooks/useUploadFile', () => ({
+jest.mock('../../../../state/course/useUploadFile', () => ({
   useMediaUploadError: jest.fn(),
 }));
-jest.mock('../../../../contexts/LessonAssetsContext', () => ({
+jest.mock('../../../../state/course/LessonAssetsContext', () => ({
   useLessonAssets: () => ({
     getAllAssets: mockGetAllAssets,
     getLocalFileBlobUrl: mockGetLocalFileBlobUrl,

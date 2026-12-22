@@ -1,7 +1,7 @@
 import * as git from 'isomorphic-git';
 import { createFsFromVolume, Volume } from 'memfs';
 import type { fsApi } from '../desktop/window';
-import { fsType } from '../../redux/repoManagerReducer';
+import { fsType } from '../../state/store/repoManagerReducer';
 import { GitFS } from '../storage/fileSystem';
 import { getGitDirectory } from './gitMetadata';
 import { getRepoPath, GitOperations } from './gitOperations';

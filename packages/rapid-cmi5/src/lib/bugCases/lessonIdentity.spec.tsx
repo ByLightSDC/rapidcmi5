@@ -11,15 +11,15 @@ import YAML from 'yaml';
 import { GitFS } from '../services/storage/fileSystem';
 import { GitOperations } from '../services/git/gitOperations';
 import { getCourseDataInFs } from '../services/course/useCourseOperationsUtils';
-import { RC5ContextProvider } from '../design-tools/rapidcmi5_mdx/contexts/RC5Context';
-import { useCourseData } from '../design-tools/rapidcmi5_mdx/data-hooks/useCourseData';
+import { RC5ContextProvider } from '../state/course/RC5Context';
+import { useCourseData } from '../state/course/useCourseData';
 import { LessonDrawer } from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
 import courseBuilder, {
   updateAuIndex,
   updateBlockIndex,
   updateCourseData,
-} from '../redux/courseBuilderReducer';
-import repoManager, { fsType } from '../redux/repoManagerReducer';
+} from '../state/store/courseBuilderReducer';
+import repoManager, { fsType } from '../state/store/repoManagerReducer';
 
 // Drag and drop is unrelated to selecting a slide and ships as ES modules.
 jest.mock('react-dnd', () => ({

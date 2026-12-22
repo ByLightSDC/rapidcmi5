@@ -98,11 +98,11 @@ import {
   updateDirtyDisplay,
   updateTeamScenario,
   courseDataCache,
-} from '../../../redux/courseBuilderReducer';
-import { currentRepoAccessObjectSel } from '../../../redux/repoManagerReducer';
+} from '../../../state/store/courseBuilderReducer';
+import { currentRepoAccessObjectSel } from '../../../state/store/repoManagerReducer';
 
-import { useAssetUploadHandlers } from '../data-hooks/useUploadFile';
-import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
+import { useAssetUploadHandlers } from '../../../state/course/useUploadFile';
+import { GitContext } from '../../../state/session/GitContext';
 
 import { directiveLinter } from './code/codeMirrorUtils';
 
@@ -111,7 +111,7 @@ import { LayoutBoxDirectiveDescriptor } from './directives/layout-box/LayoutBoxD
 
 import { CoursePresentationProvider } from '@rapid-cmi5/ui';
 
-import { RC5Context } from '../contexts/RC5Context';
+import { RC5Context } from '../../../state/course/RC5Context';
 import { RapidCmi5Toolbar } from '../toolbar/RapidCmi5Toolbar';
 import { ErrorBoundary } from './ErrorBoundary';
 import { linkDialogPlugin } from '../plugins/link-dialog';

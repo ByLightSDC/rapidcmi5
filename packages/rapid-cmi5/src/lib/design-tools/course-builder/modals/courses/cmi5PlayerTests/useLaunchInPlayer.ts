@@ -16,7 +16,7 @@ import { getFsInstance } from '../../../../../services/storage/gitFsInstance';
 import type {
   Course,
   RepoAccessObject,
-} from '../../../../../redux/repoManagerReducer';
+} from '../../../../../state/store/repoManagerReducer';
 
 export const DEFAULT_ACTOR_HOMEPAGE = 'https://moodle.com';
 export const DEFAULT_RETURN_URL = 'https://lms.example.com/return';
