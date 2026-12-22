@@ -1,0 +1,339 @@
+import { useContext } from 'react';
+import { act, render } from '@testing-library/react';
+import { configureStore } from '@reduxjs/toolkit';
+import { commonAppReducer } from '@rapid-cmi5/ui';
+import { createFsFromVolume, Volume } from 'memfs';
+import * as isomorphicGit from 'isomorphic-git';
+import { Provider } from 'react-redux';
+
+import courseBuilder from '../../../../redux/courseBuilderReducer';
+import repoManager, { fsType } from '../../../../redux/repoManagerReducer';
+import { warningModalId } from '../../../rapidcmi5_mdx/modals/constants';
+import { createNewFsInstance } from '../utils/gitFsInstance';
+import { GitFS } from '../utils/fileSystem';
+import { GitOperations } from '../utils/gitOperations';
+import { createNewCourseInFs } from '../utils/useCourseOperationsUtils';
+import { gitStatusNotReadTitle } from './constants';
+import { GitContext, GitContextProvider } from './GitContext';
+
+jest.mock('./usePublishActions', () => ({ usePublishActions: () => ({}) }));
+
+const repo = { repoName: 'repo', fileSystemType: fsType.localFileSystem };
+const disk = '/localFileSystem/repo/';
+const index = `${disk}.rapid-git/index`;
+
+const createStore = () =>
+  configureStore({
+    reducer: { commonApp: commonAppReducer, courseBuilder, repoManager },
+    middleware: (getDefault) => getDefault({ serializableCheck: false }),
+  });
+
+let store: ReturnType<typeof createStore>;
+let volume: InstanceType<typeof Volume>;
+let fs: GitFS;
+let operations: GitOperations;
+let git: React.ContextType<typeof GitContext>;
+
+const Probe = () => {
+  git = useContext(GitContext);
+  return null;
+};
+
+// The result of act is not a full promise, so it cannot be passed to expect.
+const run = async (work: () => unknown) => {
+  await act(async () => {
+    await work();
+  });
+};
+
+const modal = () => store.getState().commonApp.modal;
+const readIndex = () => Array.from(volume.readFileSync(index) as Buffer);
+// A time well after the commit, so a changed file never looks unchanged.
+const later = new Date(Date.now() + 60_000);
+
+/** The status that Git itself reports, read without writing the index. */
+const statusInIndex = async () =>
+  (
+    await isomorphicGit.statusMatrix({
+      fs: fs.getFs(),
+      dir: disk,
+      gitdir: `${disk}.rapid-git`,
+      refresh: false,
+    })
+  ).filter(
+    ([, head, workdir, stage]) => !(head === 1 && workdir === 1 && stage === 1),
+  );
+
+/** Fails the next calls of one file system function for the index file. */
+const refuseIndex = (call: 'readFile' | 'writeFile', times: number) => {
+  const original = fs.fs.promises[call];
+  let failures = times;
+  return jest
+    .spyOn(fs.fs.promises, call)
+    .mockImplementation(async (...args: unknown[]) => {
+      if (args[0] === index && failures > 0) {
+        failures--;
+        throw Object.assign(new Error('Permission denied'), {
+          code: 'EACCES',
+        });
+      }
+      return Reflect.apply(original, fs.fs.promises, args);
+    });
+};
+
+beforeEach(async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  volume = new Volume();
+  fs = createNewFsInstance(false);
+  fs.fs = createFsFromVolume(volume);
+  operations = new GitOperations(fs);
+  await operations.initGitRepo(repo);
+  await createNewCourseInFs({
+    r: repo,
+    fsInstance: fs,
+    courseTitle: 'Course',
+    coursePath: 'course',
+    courseAu: 'intro',
+    courseDescription: 'Course',
+    courseId: 'course',
+  });
+  await fs.createFile(repo, 'notes.txt', 'notes');
+  await operations.gitAddAllModified(
+    repo,
+    await operations.gitRepoStatus(repo),
+  );
+  await operations.gitCommit(repo, 'First', 'author@example.com', 'Author');
+  jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(repo.repoName);
+
+  store = createStore();
+  render(
+    <Provider store={store}>
+      <GitContextProvider>
+        <Probe />
+      </GitContextProvider>
+    </Provider>,
+  );
+});
+
+afterEach(() => jest.restoreAllMocks());
+
+describe('reading the status', () => {
+  const changes: [string, () => Promise<unknown>, object[]][] = [
+    [
+      'a staged edit',
+      async () => {
+        await fs.createFile(repo, 'notes.txt', 'staged');
+        await operations.gitStageFile(repo, 'notes.txt');
+      },
+      [{ name: 'notes.txt', status: 'staged' }],
+    ],
+    [
+      'a deleted file',
+      () => fs.deleteFile(repo, 'notes.txt'),
+      [{ name: 'notes.txt', status: 'deleted_unstaged' }],
+    ],
+    [
+      'an untracked file',
+      () => fs.createFile(repo, 'new.txt', 'new'),
+      [{ name: 'new.txt', status: 'untracked' }],
+    ],
+    [
+      'a new file that was staged and then deleted',
+      async () => {
+        await fs.createFile(repo, 'new.txt', 'new');
+        await operations.gitStageFile(repo, 'new.txt');
+        await fs.deleteFile(repo, 'new.txt');
+      },
+      [],
+    ],
+    [
+      'an edit of equal size',
+      async () => {
+        await fs.createFile(repo, 'notes.txt', 'NOTES');
+        volume.utimesSync(`${disk}notes.txt`, later, later);
+      },
+      [{ name: 'notes.txt', status: 'modified' }],
+    ],
+    [
+      'a changed timestamp',
+      async () => volume.utimesSync(`${disk}notes.txt`, later, later),
+      [],
+    ],
+  ];
+
+  it.each(changes)(
+    'leaves the index as it was after %s',
+    async (_change, change, listed) => {
+      await change();
+      const before = readIndex();
+
+      await run(() => git.openLocalRepo());
+
+      expect(git.modifiedFiles).toEqual(listed);
+      expect(readIndex()).toEqual(before);
+    },
+  );
+
+  it('leaves the index as it was when a staged new file is deleted from the list', async () => {
+    await run(() => git.openLocalRepo());
+    await fs.createFile(repo, 'new.txt', 'new');
+    await run(() => git.handleStageFile('new.txt'));
+    expect(git.modifiedFiles).toEqual([{ name: 'new.txt', status: 'added' }]);
+    const before = readIndex();
+
+    await run(() => git.handleRemoveFile('new.txt'));
+
+    expect(git.modifiedFiles).toEqual([]);
+    expect(readIndex()).toEqual(before);
+  });
+
+  it('lists the changes when the index cannot be written', async () => {
+    await fs.createFile(repo, 'new.txt', 'new');
+    await operations.gitStageFile(repo, 'new.txt');
+    await fs.deleteFile(repo, 'new.txt');
+    await fs.deleteFile(repo, 'notes.txt');
+    volume.utimesSync(`${disk}course/RC5.yaml`, later, later);
+    refuseIndex('writeFile', Infinity);
+
+    await run(() => git.openLocalRepo());
+
+    expect(modal().type).toBe('');
+    expect(git.modifiedFiles).toEqual([
+      { name: 'notes.txt', status: 'deleted_unstaged' },
+    ]);
+  });
+
+  it('warns instead of listing too little when the index cannot be read', async () => {
+    await fs.deleteFile(repo, 'notes.txt');
+    refuseIndex('readFile', 1);
+
+    await run(() => git.openLocalRepo());
+
+    expect(modal()).toMatchObject({
+      type: warningModalId,
+      meta: { title: gitStatusNotReadTitle },
+    });
+  });
+});
+
+describe('committing', () => {
+  it('leaves out a new file that was staged and then deleted', async () => {
+    await run(() => git.openLocalRepo());
+    await fs.createFile(repo, 'new.txt', 'new');
+    await fs.createFile(repo, 'notes.txt', 'changed');
+    await run(() => git.handleStageFile('new.txt'));
+    await run(() => git.handleStageFile('notes.txt'));
+    await fs.deleteFile(repo, 'new.txt');
+
+    await run(() =>
+      git.handleCommit({
+        authorEmail: 'author@example.com',
+        authorName: 'Author',
+        commitMessage: 'Notes',
+      }),
+    );
+
+    const options = { fs: fs.getFs(), dir: disk, gitdir: `${disk}.rapid-git` };
+    const committed = await isomorphicGit.listFiles({
+      ...options,
+      ref: 'HEAD',
+    });
+    expect(committed).toContain('notes.txt');
+    expect(committed).not.toContain('new.txt');
+    expect(await isomorphicGit.listFiles(options)).not.toContain('new.txt');
+    expect(git.modifiedFiles).toEqual([]);
+  });
+});
+
+describe('committing on desktop', () => {
+  afterEach(() => Reflect.deleteProperty(window, 'fsApi'));
+
+  it('leaves out a new file that was staged and then deleted', async () => {
+    const options = (dir: string) => ({
+      fs: fs.getFs(),
+      dir,
+      gitdir: `${dir}/.rapid-git`,
+    });
+    // The desktop host runs these Git calls in its main process.
+    Object.defineProperty(window, 'fsApi', {
+      configurable: true,
+      value: {
+        getStatus: (dir: string) =>
+          isomorphicGit.statusMatrix({ ...options(dir), refresh: false }),
+        gitRemove: (dir: string, filepath: string) =>
+          isomorphicGit.remove({ ...options(dir), filepath }),
+        gitCommit: (
+          dir: string,
+          message: string,
+          name: string,
+          email: string,
+        ) =>
+          isomorphicGit.commit({
+            ...options(dir),
+            message,
+            author: { name, email },
+          }),
+      },
+    });
+    await fs.createFile(repo, 'new.txt', 'new');
+    await fs.createFile(repo, 'notes.txt', 'changed');
+    await operations.gitStageFile(repo, 'new.txt');
+    await operations.gitStageFile(repo, 'notes.txt');
+    await fs.deleteFile(repo, 'new.txt');
+    const desktop = createNewFsInstance(false);
+    desktop.fs = fs.fs;
+    desktop.isElectron = true;
+
+    await new GitOperations(desktop).gitCommit(
+      repo,
+      'Notes',
+      'author@example.com',
+      'Author',
+    );
+
+    const committed = await isomorphicGit.listFiles({
+      ...options(disk),
+      ref: 'HEAD',
+    });
+    expect(committed).toContain('notes.txt');
+    expect(committed).not.toContain('new.txt');
+    expect(await isomorphicGit.listFiles(options(disk))).not.toContain(
+      'new.txt',
+    );
+  });
+});
+
+describe('unstaging all files', () => {
+  it('names a file that stays staged and lists what the index holds', async () => {
+    await run(() => git.openLocalRepo());
+    await fs.createFile(repo, 'a.txt', 'a');
+    await fs.createFile(repo, 'b.txt', 'b');
+    await run(() => git.handleStageFile('a.txt'));
+    await run(() => git.handleStageFile('b.txt'));
+    const [first, second] = git.modifiedFiles.map(({ name }) => name);
+    // The Git library repeats a failed write once, so the first reset needs
+    // two refusals.
+    refuseIndex('writeFile', 2);
+
+    await expect(run(() => git.handleUnstageAll())).rejects.toThrow(
+      `Could not unstage ${first}.`,
+    );
+    // A rejected act leaves the last state update unrendered.
+    await run(() => undefined);
+
+    expect(git.modifiedFiles).toEqual(
+      expect.arrayContaining([
+        { name: first, status: 'added' },
+        { name: second, status: 'untracked' },
+      ]),
+    );
+    expect(git.modifiedFiles).toHaveLength(2);
+    expect(await statusInIndex()).toEqual(
+      expect.arrayContaining([
+        [first, 0, 2, 2],
+        [second, 0, 2, 0],
+      ]),
+    );
+  });
+});
