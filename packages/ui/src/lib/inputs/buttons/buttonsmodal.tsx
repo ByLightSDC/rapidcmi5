@@ -36,7 +36,7 @@ export function ButtonModalMainUi(props: ButtonProps) {
         border: '1px solid',
         borderColor: 'primary.light',
 
-        color: 'common.white',
+        color: 'primary.contrastText',
         minWidth: minButtonWidth,
         //maxHeight: maxButtonHeight,
         paddingLeft: props?.startIcon ? '0px' : '6px',
@@ -49,7 +49,7 @@ export function ButtonModalMainUi(props: ButtonProps) {
         '&:hover': {
           border: '2px solid',
           borderColor: 'primary.light',
-          backgroundColor: 'primary.light',
+          backgroundColor: 'primary.main',
           cursor: 'pointer',
         },
         '&:disabled': {
@@ -78,7 +78,7 @@ export function ButtonModalMinorUi(props: ButtonProps) {
       sx={{
         boxShadow: 1,
         backgroundColor: 'primary.dark',
-        color: 'common.white',
+        color: 'primary.contrastText',
         minWidth: minButtonWidth,
         // minHeight: minButtonHeight,
         paddingLeft: props?.startIcon ? '4px' : '12px',
@@ -89,7 +89,7 @@ export function ButtonModalMinorUi(props: ButtonProps) {
           : '0px',
         '&:hover': {
           boxShadow: 2,
-          backgroundColor: 'primary.light',
+          backgroundColor: 'primary.main',
           //color: 'primary.light',
           borderColor: 'primary.light',
         },
@@ -133,8 +133,8 @@ export function ButtonModalCancelUi(props: ButtonProps) {
           : '0px',
         '&:hover': {
           boxShadow: 2,
-          backgroundColor: 'primary.light',
-          color: 'common.white',
+          backgroundColor: 'primary.main',
+          color: 'primary.contrastText',
           borderColor: 'primary.light',
         },
         '&:disabled': {

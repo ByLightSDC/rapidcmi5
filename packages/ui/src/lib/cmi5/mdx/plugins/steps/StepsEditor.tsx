@@ -444,10 +444,7 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
                 {!isPlayback && (
                   <Box
                     sx={{
-                      backgroundColor:
-                        muiTheme.palette.mode === 'dark'
-                          ? '#282b30e6'
-                          : '#EEEEEEe6',
+                      backgroundColor: muiTheme.palette.background.paper,
                       position: 'absolute',
                       display: 'flex',
                       top: backgroundColor ? blockPadding : 0,

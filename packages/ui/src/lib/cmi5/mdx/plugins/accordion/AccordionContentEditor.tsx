@@ -57,9 +57,9 @@ export const AccordionContentEditor: React.FC<
    */
   const basePageBg = useMemo(() => {
     if (muiTheme.palette.mode === 'dark') {
-      return '#212125';
+      return muiTheme.palette.background.paper;
     }
-    return '#f8f8f8';
+    return muiTheme.palette.background.paper;
   }, [muiTheme.palette.mode]);
 
   /**
@@ -92,7 +92,7 @@ export const AccordionContentEditor: React.FC<
       sx={{
         width: '100%',
         backgroundColor: (theme: any) => `${theme.form.backgroundColor}`,
-        borderColor: 'white',
+        borderColor: 'divider',
         border: (theme: any) => `1px solid ${theme.palette.divider}`,
         '&:not(:last-child)': {
           borderBottom: 0,
@@ -128,8 +128,7 @@ export const AccordionContentEditor: React.FC<
               right: 4,
               zIndex: 10,
               display: 'flex',
-              backgroundColor:
-                muiTheme.palette.mode === 'dark' ? '#282b30e6' : '#EEEEEEe6',
+              backgroundColor: muiTheme.palette.background.paper,
               borderRadius: 1,
             }}
           >

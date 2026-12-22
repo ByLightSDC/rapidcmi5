@@ -263,7 +263,7 @@ export function ButtonMainUi(props: BrandedButtonProps) {
         borderWidth: '1px',
         borderColor: 'primary.light',
         background: (theme) => `${(theme as any).button.gradient}`,
-        color: 'common.white',
+        color: 'primary.contrastText',
         //Recent fix to make button fit child text
         minWidth: 'auto',
         //this effects select & create button
@@ -283,7 +283,7 @@ export function ButtonMainUi(props: BrandedButtonProps) {
         whiteSpace: 'nowrap',
         '&:hover': {
           background: 'transparent',
-          backgroundColor: 'primary.light',
+          backgroundColor: 'primary.main',
           cursor: 'pointer',
         },
         '&:disabled': {
@@ -293,7 +293,7 @@ export function ButtonMainUi(props: BrandedButtonProps) {
           boxShadow: 2,
           backgroundColor: (theme: any) =>
             `${theme.button.disabledBackgroundColor}`,
-          color: '#FFFFFFB3',
+          color: 'text.secondary',
         },
         ...props?.sxProps,
       }}
@@ -403,15 +403,15 @@ export function ButtonAlertUi({
   const getButtonColor = (theme: any) => {
     switch (severity) {
       case 'info':
-        return `${theme.palette.info.light}`;
+        return `${theme.palette.info.main}`;
       case 'warning':
-        return `${theme.palette.warning.light}`;
+        return `${theme.palette.warning.main}`;
       case 'error':
-        return `${theme.palette.error.light}`;
+        return `${theme.palette.error.main}`;
       case 'success':
-        return `${theme.palette.success.light}`;
+        return `${theme.palette.success.main}`;
       default:
-        return `${theme.palette.info.light}`;
+        return `${theme.palette.info.main}`;
     }
   };
 
@@ -425,7 +425,7 @@ export function ButtonAlertUi({
       {...props} //order important
       sx={{
         backgroundColor: (theme: any) => getButtonColor(theme),
-        color: 'white',
+        color: (theme) => theme.palette.getContrastText(getButtonColor(theme)),
         margin: '6px',
         ...sxProps,
         maxHeight: maxButtonHeight,
@@ -485,10 +485,10 @@ export function ButtonLoadingUi(props: BrandedButtonProps) {
               `${theme.button.disabledBackgroundColor}`,
           }}
         >
-          <CircularProgress sx={{ color: 'common.white' }} size={14} />
+          <CircularProgress sx={{ color: 'text.primary' }} size={14} />
           <Typography
             sx={{
-              color: 'common.white',
+              color: 'text.primary',
               marginLeft: '4px',
               fontSize: '12px',
               minWidth: '52px',
@@ -505,14 +505,14 @@ export function ButtonLoadingUi(props: BrandedButtonProps) {
         border: '1px solid',
         borderColor: 'primary.main',
         backgroundColor: 'primary.dark',
-        color: 'common.white',
+        color: 'primary.contrastText',
         minHeight: minButtonHeight,
         paddingLeft: props?.startIcon ? '8px' : '12px',
         paddingRight: '12px',
         '&:hover': {
           border: '1px solid',
           borderColor: 'primary.light',
-          backgroundColor: 'primary.light',
+          backgroundColor: 'primary.main',
           cursor: 'pointer',
         },
         '&:disabled': {
@@ -546,7 +546,7 @@ export function ButtonSelectUi(props: BrandedButtonProps) {
         borderWidth: '1px',
         borderColor: 'primary.light',
         background: (theme) => `${(theme as any).button.gradient}`,
-        color: 'common.white',
+        color: 'primary.contrastText',
         minWidth: 'auto',
         height: '36px',
         paddingLeft: '6px',
@@ -555,7 +555,7 @@ export function ButtonSelectUi(props: BrandedButtonProps) {
         whiteSpace: 'nowrap',
         '&:hover': {
           background: 'transparent',
-          backgroundColor: 'primary.light',
+          backgroundColor: 'primary.main',
           cursor: 'pointer',
         },
         '&:disabled': {

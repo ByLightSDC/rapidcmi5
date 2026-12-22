@@ -312,8 +312,7 @@ export const AccordionEditor: React.FC<
             ref={gutterRef as any}
             id="context-menu"
             sx={{
-              backgroundColor:
-                muiTheme.palette.mode === 'dark' ? '#282b30e6' : '#EEEEEEe6',
+              backgroundColor: muiTheme.palette.background.paper,
               display: 'flex',
               position: 'absolute',
               top: backgroundColor ? blockPadding : 0,
