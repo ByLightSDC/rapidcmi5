@@ -1,3 +1,5 @@
+import { randomUuid } from '../../design-tools/course-builder/modals/courses/cmi5PlayerTests/cmi5LaunchLinks';
+
 // Every export or player launch in the browser builds its package in a folder
 // of its own under the editor's cache directory, and holds a Web Lock named for
 // that folder while it runs. All tabs of the editor share the cache directory,
@@ -45,7 +47,9 @@ function hasWebLocks() {
 export async function withBuildLock<T>(
   build: (name: string) => Promise<T>,
 ): Promise<T> {
-  const name = crypto.randomUUID();
+  // crypto.randomUUID exists only in secure contexts. Over plain HTTP the
+  // cache is in memory, and the helper's fallback still gives a unique name.
+  const name = randomUuid();
   // Without Web Locks no tab removes any build folder, so a build that cannot
   // take a lock is still never removed by another tab.
   if (!hasWebLocks()) return build(name);

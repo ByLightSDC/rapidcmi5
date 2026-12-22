@@ -1,5 +1,6 @@
 import { createFsFromVolume, Volume } from 'memfs';
-import { join } from 'path-browserify';
+import JSZip from 'jszip';
+import { basename, join } from 'path-browserify';
 
 import { CourseData } from '@rapid-cmi5/cmi5-build-common';
 import YAML from 'yaml';
@@ -44,7 +45,8 @@ describe('the build folder of an export', () => {
     expect(await cacheEntries(instance)).toEqual([]);
   });
 
-  it('is removed when the file system refuses a write of the export, and the failure reaches the caller', async () => {
+  /** A project with one course in memory, as the browser storage holds it. */
+  function courseProject() {
     const volume = new Volume();
     const files = createFsFromVolume(volume);
     const instance = new GitFS(false);
@@ -70,6 +72,24 @@ describe('the build folder of an export', () => {
       [`${getRepoPath(repo)}/field/RC5.yaml`]: YAML.stringify(course),
       [`${getRepoPath(repo)}/field/map/start.md`]: '# Start',
     });
+    return { instance, files };
+  }
+
+  /** Exports the course in a build folder and returns that folder and the package. */
+  function exportCourse({ instance, files }: ReturnType<typeof courseProject>) {
+    return instance.withBuildFolder(async (folder) => {
+      // The exporter copies these player assets into each lesson folder.
+      for (const [name, text] of Object.entries(player)) {
+        await files.promises.writeFile(join(folder, name), text);
+      }
+      const blob = await instance.buildCmi5CourseBlob(repo, 'field', folder);
+      return { folder, blob };
+    });
+  }
+
+  it('is removed when the file system refuses a write of the export, and the failure reaches the caller', async () => {
+    const project = courseProject();
+    const { files } = project;
     // The storage is full when the exporter writes the course manifest.
     const write = files.promises.writeFile.bind(files.promises);
     jest
@@ -83,15 +103,38 @@ describe('the build folder of an export', () => {
         return write(file, data, options);
       });
 
-    const exported = instance.withBuildFolder(async (folder) => {
-      // The exporter copies these player assets into each lesson folder.
-      for (const [name, text] of Object.entries(player)) {
-        await files.promises.writeFile(join(folder, name), text);
-      }
-      return instance.buildCmi5CourseBlob(repo, 'field', folder);
-    });
+    await expect(exportCourse(project)).rejects.toThrow(
+      'no space left on device',
+    );
+    expect(await cacheEntries(project.instance)).toEqual([]);
+  });
 
-    await expect(exported).rejects.toThrow('no space left on device');
-    expect(await cacheEntries(instance)).toEqual([]);
+  it('gets a valid name and the export completes where crypto.randomUUID is missing', async () => {
+    // Browsers expose crypto.randomUUID only in secure contexts, so a page
+    // served over plain HTTP has crypto without it.
+    const secure = globalThis.crypto;
+    Object.defineProperty(globalThis, 'crypto', {
+      value: { getRandomValues: secure.getRandomValues.bind(secure) },
+      configurable: true,
+    });
+    try {
+      const project = courseProject();
+
+      const { folder, blob } = await exportCourse(project);
+
+      expect(basename(folder)).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+      );
+      const archive = await JSZip.loadAsync(blob);
+      expect(await archive.file('cmi5.xml')?.async('string')).toContain(
+        '<course id="https://example.org/field">',
+      );
+      expect(await cacheEntries(project.instance)).toEqual([]);
+    } finally {
+      Object.defineProperty(globalThis, 'crypto', {
+        value: secure,
+        configurable: true,
+      });
+    }
   });
 });
