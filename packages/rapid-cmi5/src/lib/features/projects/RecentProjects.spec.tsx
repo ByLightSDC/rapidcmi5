@@ -144,6 +144,52 @@ describe('the keyboard', () => {
     expect(openNames()).toHaveLength(3);
   });
 
+  it.each([
+    ['another match can be opened', ['denied', 'ready'] as const],
+    ['it is the only match', ['denied'] as const],
+  ])('tries the first match again with Enter when %s', async (_when, all) => {
+    const { user, host } = await renderScreen({
+      recent: all.map((access, index) =>
+        folderEntry(`Course ${index}`, { access }),
+      ),
+    });
+    await user.type(search(), 'course{Enter}');
+    await waitFor(() => expect(host.calls).toEqual(['open folder:Course 0']));
+  });
+
+  it('skips what the browser cannot open on Enter', async () => {
+    const { user, host } = await renderScreen(
+      {
+        recent: [folderEntry('Course 2')],
+        browser: [browserEntry('Course 1', { pinned: true })],
+      },
+      { environment: { ...browser, storageAvailable: false } },
+    );
+    await user.type(search(), 'course{Enter}');
+    await waitFor(() => expect(host.calls).toEqual(['open folder:Course 2']));
+  });
+
+  it('leaves a first match that is busy alone on Enter', async () => {
+    const { user, host } = await renderScreen({
+      ...two,
+      onOpen: { Networks: { kind: 'hang' } },
+    });
+    await user.type(search(), '{Enter}{Enter}');
+    expect(host.calls).toEqual(['open folder:Networks']);
+  });
+
+  it('opens nothing on Enter while the first match is being removed', async () => {
+    const { user, host } = await renderScreen(two);
+    host.forget = () => new Promise(() => undefined);
+    await user.click(button('Project options for Networks'));
+    await user.click(
+      screen.getByRole('menuitem', { name: 'Remove from list' }),
+    );
+    await waitFor(() => expect(isOff('Open Networks')).toBe(true));
+    await user.type(search(), '{Enter}');
+    expect(host.calls).toEqual([]);
+  });
+
   it('types "/" in the field and leaves it alone with a modifier or an open menu', async () => {
     const { user } = await renderScreen(two);
     const field = search();

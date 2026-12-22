@@ -354,8 +354,15 @@ export function useRecentProjects({
       call: (request: HostRequest) => Promise<Outcome<ProjectInfo>>,
     ) => {
       const running = current.current;
-      // The same choice runs once, and nothing replaces the tutorial while it is written.
-      if (running?.key === key || running?.key === tutorialKey) return;
+      // The same choice runs once, nothing replaces the tutorial while it is written,
+      // and a project that is being removed is not opened.
+      if (
+        running?.key === key ||
+        running?.key === tutorialKey ||
+        beingRemoved.current.has(key)
+      ) {
+        return;
+      }
       if (running) host.cancel(running.requestId);
       const request = { ...nextRequest(), key, action };
       current.current = request;

@@ -514,6 +514,17 @@ describe('removing', () => {
     expect(names(result.current.rows)).toEqual(['Other', tutorialName]);
   });
 
+  it('opens nothing that is being removed', async () => {
+    const host = createFixtureHost({ recent: [folderEntry('Networks')] });
+    host.forget = () => new Promise(() => undefined);
+    const { result, row } = await renderProjects(host);
+    act(() => result.current.forget(row('Networks'), jest.fn()));
+    act(() => result.current.open(row('Networks')));
+    act(() => result.current.locate(row('Networks')));
+    expect(host.calls).toEqual([]);
+    expect(result.current.openingKey).toBeUndefined();
+  });
+
   it('keeps the row and its reason when the removal fails', async () => {
     const host = createFixtureHost({
       browser: [browserEntry('Damaged', { access: 'unreadable' })],

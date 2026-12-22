@@ -36,7 +36,7 @@ import type { ProjectRow } from './useRecentProjects';
  * Whether choosing the row can open the project, possibly after a question. A
  * folder that was not found may be back when its drive is connected again.
  */
-export function canOpen({ entry }: ProjectRow): boolean {
+function canOpen({ entry }: ProjectRow): boolean {
   return ['ready', 'needs-permission', 'open-elsewhere', 'not-found'].includes(
     entry.access,
   );

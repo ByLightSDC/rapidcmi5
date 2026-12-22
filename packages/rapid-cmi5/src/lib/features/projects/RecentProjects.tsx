@@ -43,7 +43,7 @@ import {
   persistenceText,
 } from './projectLocation';
 import { ProjectPromptDialog } from './ProjectPromptDialog';
-import { canBackUp, canOpen, RecentProjectRow } from './RecentProjectRow';
+import { canBackUp, RecentProjectRow } from './RecentProjectRow';
 import { ReducedMotionTheme } from './ReducedMotionTheme';
 import {
   arrangeProjects,
@@ -401,8 +401,16 @@ function RecentProjectsScreen({
     }
     if (event.key === 'Enter') {
       event.preventDefault();
-      const first = shown.find((row) => canOpen(row) && !isRowDisabled(row));
-      if (first) openRow(first);
+      // A project that cannot be opened is tried again, as its own button does. The
+      // first match is never passed over because something still runs on it.
+      const first = shown.find((row) => !isRowDisabled(row));
+      if (
+        first &&
+        projects.openingKey !== first.key &&
+        !projects.removing.has(first.key)
+      ) {
+        openRow(first);
+      }
     }
   };
 
