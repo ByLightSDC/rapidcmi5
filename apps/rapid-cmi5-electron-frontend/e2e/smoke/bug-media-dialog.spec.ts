@@ -179,6 +179,37 @@ async function applyPicture(page: Page) {
   await expect(dialog).toBeHidden();
 }
 
+// Reads the id, text, source and size of every saved picture, in slide order.
+async function savedPictures(page: Page) {
+  const markup = await readSlide(page);
+  return page.evaluate(
+    (markup) =>
+      [
+        ...new DOMParser()
+          .parseFromString(markup, 'text/html')
+          .querySelectorAll('img'),
+      ].map((img) => ({
+        id: img.getAttribute('id'),
+        alt: img.getAttribute('alt'),
+        src: img.getAttribute('src'),
+        width: img.getAttribute('width'),
+        height: img.getAttribute('height'),
+      })),
+    markup,
+  );
+}
+
+// Gives the height of a saved picture for each pixel of its width. A picture
+// saved without a size shows at its own proportions.
+function proportion(
+  saved: { width: string | null; height: string | null },
+  own: number,
+) {
+  return saved.width && saved.height
+    ? Number(saved.height) / Number(saved.width)
+    : own;
+}
+
 test('a replaced picture stays after its alt text is edited again', async ({
   page,
 }) => {
@@ -200,45 +231,29 @@ test('a replaced picture stays after its alt text is edited again', async ({
   await dialog.locator('input[name="alt-text"]').fill('Harbour at dusk');
   await applyPicture(page);
   await save(page);
-  const { id, ...attributes } = await savedAttributes(page, 'img');
-  expect(id).toMatch(/^\d{14}-[0-9a-f-]{36}$/);
-  expect(attributes).toEqual({
-    alt: 'Harbour at dusk',
-    height: '100',
-    src: './Assets/Images/broad.png',
-    width: '200',
-  });
-});
-
-// Reads the source and size of every saved picture, in slide order.
-async function savedPictures(page: Page) {
-  const markup = await readSlide(page);
-  return page.evaluate(
-    (markup) =>
-      [
-        ...new DOMParser()
-          .parseFromString(markup, 'text/html')
-          .querySelectorAll('img'),
-      ].map((img) => ({
-        id: img.getAttribute('id'),
-        src: img.getAttribute('src'),
-        width: img.getAttribute('width'),
-        height: img.getAttribute('height'),
-      })),
-    markup,
+  const [replaced, ...others] = await savedPictures(page);
+  expect(others).toEqual([]);
+  expect(replaced.id).toMatch(/^\d{14}-[0-9a-f-]{36}$/);
+  expect(replaced.alt).toBe('Harbour at dusk');
+  expect(replaced.src).toBe('./Assets/Images/broad.png');
+  expect(proportion(replaced, 0.5)).toBe(0.5);
+  // Choosing the first picture again from the Image list replaces it the same way.
+  const before = await measured(page, 200, 100);
+  await editPicture(page, 'Harbour at dusk');
+  await dialog.getByRole('combobox', { name: 'Image' }).click();
+  await page.getByRole('option', { name: 'wide.png', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-measured200x100',
+    String(before + 1),
   );
-}
-
-// Gives the height of a saved picture for each pixel of its width. A picture
-// saved without a size shows at its own proportions.
-function proportion(
-  saved: { width: string | null; height: string | null },
-  own: number,
-) {
-  return saved.width && saved.height
-    ? Number(saved.height) / Number(saved.width)
-    : own;
-}
+  await applyPicture(page);
+  await save(page);
+  const [chosen, ...rest] = await savedPictures(page);
+  expect(rest).toEqual([]);
+  expect(chosen.id).toBe(replaced.id);
+  expect(chosen.src).toBe('./Assets/Images/wide.png');
+  expect(proportion(chosen, 0.5)).toBe(0.5);
+});
 
 test('uploading a taller picture keeps it in proportion', async ({ page }) => {
   await startWithPicture(page);
@@ -290,6 +305,7 @@ test('choosing a taller uploaded picture keeps it in proportion', async ({
   expect(pictures).toHaveLength(2);
   expect(pictures).toContainEqual({
     id: tallId,
+    alt: 'tall',
     src: './Assets/Images/tall.png',
     width: null,
     height: null,
