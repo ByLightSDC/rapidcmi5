@@ -281,19 +281,50 @@ describe('the new project', () => {
     );
   });
 
-  it('stops before writing when the browser has too little room', async () => {
-    const freeBrowserSpace = jest.fn(async () => 199);
-    const props = open({ freeBrowserSpace });
-    choose(await craftBackup());
-    fireEvent.click(await screen.findByLabelText('In this browser only'));
-    await nameField();
-    await press('Restore');
+  it.each([true, false])(
+    'is refused when the browser has too little room (folder picker: %s)',
+    async (canPickFolder) => {
+      const props = open({
+        host: { kind: 'web', canPickFolder },
+        freeBrowserSpace: async () => 199,
+      });
+      choose(await craftBackup());
+      await nameField();
+      if (canPickFolder) {
+        fireEvent.click(screen.getByLabelText('In this browser only'));
+        await nameField();
+      }
+      await press('Restore');
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'This backup needs 0.3 KB; this browser has 0.1 KB left. No project was created.',
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        /^This backup needs 0\.3 KB; this browser has 0\.1 KB left\. No project was created\.$/,
+      );
+      expect(dialog()).toHaveAccessibleName("Couldn't open backup");
+      expect(screen.getByTestId('file-name')).toHaveTextContent('backup.zip');
+      expect(button('Choose another file')).toHaveFocus();
+      expect(props.onRestore).not.toHaveBeenCalled();
+    },
+  );
+
+  it('can go to a folder when the browser has too little room', async () => {
+    const props = open({ freeBrowserSpace: async () => 199 });
+    choose(await craftBackup());
+    await nameField();
+    fireEvent.click(screen.getByLabelText('In this browser only'));
+    const field = await nameField();
+    fireEvent.change(field, { target: { value: 'My copy' } });
+    await press('Restore');
+    await screen.findByRole('alert');
+
+    fireEvent.click(screen.getByLabelText('In a folder on this computer'));
+    expect(await nameField()).toHaveValue('My copy');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(dialog()).toHaveAccessibleName('Open backup');
+    await press('Restore');
+    expect(props.onRestore).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'My copy', place: 'folder' }),
+      expect.any(Function),
     );
-    expect(screen.getByLabelText('In this browser only')).toHaveFocus();
-    expect(props.onRestore).not.toHaveBeenCalled();
   });
 });
 

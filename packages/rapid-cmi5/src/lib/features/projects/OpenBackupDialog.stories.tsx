@@ -228,6 +228,17 @@ export const TooLittleRoomInTheBrowser: Story = {
   },
 };
 
+export const TooLittleRoomWithoutAFolderPicker: Story = {
+  args: {
+    host: { kind: 'web', canPickFolder: false },
+    freeBrowserSpace: async () => 200,
+  },
+  play: async (context) => {
+    await restored()?.(context);
+    await screen.findByText(/this browser has/);
+  },
+};
+
 export const Restoring: Story = {
   args: {
     onRestore: (_request, onStep) => {

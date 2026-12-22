@@ -56,7 +56,8 @@ export type RestoreOutcome =
   | {
       kind: 'failed';
       message: string;
-      field?: 'name' | 'place';
+      /** Where the author can change it. A failure of the file is a refusal. */
+      field?: 'name' | 'place' | 'file';
       created?: UnfinishedRestore;
     };
 
@@ -191,7 +192,7 @@ export function OpenBackupDialog({
   }>();
   const [failure, setFailure] = useState<{
     message: string;
-    field?: 'name' | 'place';
+    field?: 'name' | 'place' | 'file';
   }>();
 
   const runCheck = useSingleRun();
@@ -348,7 +349,7 @@ export function OpenBackupDialog({
     if (free !== undefined && needed > free) {
       return {
         kind: 'failed',
-        field: 'place',
+        field: 'file',
         message: `This backup needs ${sizeText(needed)}; this browser has ${sizeText(free, Math.floor)} left. No project was created.`,
       };
     }
@@ -427,7 +428,7 @@ export function OpenBackupDialog({
     <BackupDialogFrame
       testId="open-backup-dialog"
       title={
-        phase.kind === 'refused'
+        phase.kind === 'refused' || failure?.field === 'file'
           ? "Couldn't open backup"
           : phase.kind === 'done'
             ? 'Backup restored'
@@ -459,6 +460,9 @@ export function OpenBackupDialog({
                 )}{' '}
                 No project was created.
               </Alert>
+            )}
+            {failure?.field === 'file' && (
+              <Alert severity="error">{failure.message}</Alert>
             )}
             <Box data-focus="file">
               <FileUpload
