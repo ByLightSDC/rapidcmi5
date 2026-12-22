@@ -458,6 +458,55 @@ describe('committing files that changed after they were staged', () => {
   });
 });
 
+describe('a staged edit whose file is back to its last commit', () => {
+  /** Stages an edit of notes.txt, then puts its committed text back on disk. */
+  const stageThenRestore = async () => {
+    await run(() => git.openLocalRepo());
+    await fs.createFile(repo, 'notes.txt', 'staged edit');
+    await run(() => git.handleStageFile('notes.txt'));
+    await fs.createFile(repo, 'notes.txt', 'notes');
+    await fs.createFile(repo, 'other.txt', 'other');
+    await run(() => git.handleStageFile('other.txt'));
+  };
+
+  it.each([
+    ['a full read', () => git.openLocalRepo()],
+    ['a read of the file', () => git.handleUpdateFile('notes.txt', 'notes')],
+  ])('has a row whose tick clears the stop, after %s', async (_, read) => {
+    await stageThenRestore();
+    await run(read);
+
+    expect(git.modifiedFiles).toContainEqual({
+      name: 'notes.txt',
+      status: 'staged_with_changes',
+    });
+    await expect(run(commit)).rejects.toThrow('notes.txt');
+
+    await run(() => git.handleStageFile('notes.txt'));
+    await run(commit);
+
+    expect(await readCommitted('notes.txt')).toBe('notes');
+    expect(await readCommitted('other.txt')).toBe('other');
+    expect(git.modifiedFiles).toEqual([]);
+  });
+
+  it('has a row whose revert clears the stop', async () => {
+    await stageThenRestore();
+    await run(() => git.openLocalRepo());
+    expect(git.modifiedFiles).toContainEqual({
+      name: 'notes.txt',
+      status: 'staged_with_changes',
+    });
+    await expect(run(commit)).rejects.toThrow('notes.txt');
+
+    await run(() => git.handleRevertFile('notes.txt'));
+    await run(commit);
+
+    expect(await readCommitted('notes.txt')).toBe('notes');
+    expect(await readCommitted('other.txt')).toBe('other');
+  });
+});
+
 describe('a commit whose status cannot be read again', () => {
   /** Refuses the first read of the index after the branch moves. */
   const refuseReadAfterCommit = () => {
