@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Locator, Page, test } from '@playwright/test';
 import JSZip from 'jszip';
 import { isUtf8 } from 'node:buffer';
 import { readFileSync } from 'node:fs';
@@ -9,11 +9,12 @@ import {
   courseDirectory,
   launchProject,
   openProject,
+  readProjectFile,
 } from '../smoke/support/project';
 
 // Each course of test/old-courses was written and exported by an old release.
-// It is put into a project in browser storage, exported, opened slide by slide
-// and saved, and every file is compared with the one of the old release.
+// It is put into a project in browser storage, exported, opened slide by slide,
+// saved and exported again, and every file is compared with the old one.
 
 const root = join(__dirname, '../../../../test/old-courses');
 const project = 'local-project';
@@ -29,51 +30,162 @@ const manifest: Manifest = JSON.parse(
 /** The part of a lesson's config.json that these tests read. */
 type Lesson = {
   auName: string;
+  dirPath: string;
   slides: { filepath: string; content: string }[];
 };
 
-// The real player is not built here. The export copies these three files into
-// every lesson, and the stored packages leave the player out as well.
+// The real player is not built here. The export copies these three files to its
+// root and into every lesson, where the old packages list the ones of the player.
 const player = {
   'index.html': '<html></html>',
   'cfg.json': '{}',
   'favicon.ico': 'icon',
 };
 
-type Files = Record<string, string>;
+/** A text file is its text, and any other file is tagged as base64. */
+type Content = string | { base64: string };
+type Files = Record<string, Content>;
 
-// Rich text writes these slides in another spelling when they were only opened
-// and left. Every other file has to stay as it is.
-const rewritten: Record<string, string[]> = {
-  animations: [1, 2, 3, 4, 5, 6].map((n) => `animations/slide-${n}.md`),
-  blocks: [
-    'containers/slide-25.md',
-    'containers/slide-26.md',
-    'text/slide-3.md',
-    'text/slide-12.md',
-    'text/slide-16.md',
-    'text/slide-23.md',
-  ],
-  media: ['media/slide-2.md'],
-  nested: ['nested/slide-7.md', 'nested/slide-9.md', 'nested/slide-10.md'],
-  'odd-text': ['odd-text/slide-2.md', 'odd-text/slide-5.md'],
-  'windows-lines': ['lines/slide-1.md'],
+type Edit = [from: string | RegExp, to: string];
+
+// The order of the keys of an animation changes.
+const animationKeys: Edit = [
+  /((?: {4}targetLabel: .+\n)?(?: {4}(?:entrance|exit)Effect: .+\n)+)((?: {4}(?:trigger|duration|delay): .+\n)+)((?: {4}direction: .+\n)?)( {4}enabled: .+\n)/g,
+  '$2$4$1$3',
+];
+const noFinalLineEnd: Edit = [/\n$/, ''];
+const oneEmptyLine: Edit = [/\n{3,}/g, '\n\n'];
+const noEmptyBlockLine: Edit = [/\}\n\n:::/g, '}\n:::'];
+
+const nodeKey = /(?<=targetNodeKey: ")\d+(?=")/g;
+const imageId =
+  /(?<= id=")\d{14}-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}(?=")/g;
+const newValue = '<new>';
+
+// Rich text writes these slides in another spelling although the author did not
+// change their text. The edits give exactly that spelling, in which only the values that
+// the editor makes up may vary. Every other file has to stay as it is.
+const rewritten: Record<string, { edits: Edit[]; varying?: RegExp }> = {
+  ...Object.fromEntries(
+    [1, 2, 3, 4, 5, 6].map((number) => [
+      `animations/animations/slide-${number}.md`,
+      { edits: [animationKeys], varying: nodeKey },
+    ]),
+  ),
+  'blocks/containers/slide-25.md': { edits: [noEmptyBlockLine, oneEmptyLine] },
+  'blocks/containers/slide-26.md': { edits: [noEmptyBlockLine] },
+  'blocks/text/slide-3.md': {
+    edits: [
+      ['- dash one\n- dash two', '* dash one\n* dash two'],
+      ['__strong__ and _emphasis_', '**strong** and *emphasis*'],
+      ['spaces  \n', 'spaces\n'],
+      ['Setext heading\n--------------', '## Setext heading'],
+      noFinalLineEnd,
+    ],
+  },
+  'blocks/text/slide-12.md': {
+    edits: [['[^note]\n\n', `[^note]${'\n'.repeat(8)}`]],
+  },
+  'blocks/text/slide-16.md': { edits: [oneEmptyLine] },
+  'blocks/text/slide-23.md': { edits: [['hidden;  --', 'hidden; --']] },
+  'media/media/slide-2.md': { edits: [[/\n:::image/g, '\n\n:::image']] },
+  'nested/nested/slide-7.md': {
+    edits: [
+      [
+        '| Key | Value |\n| --- | --- |\n| one<br />two | ![A check pattern](./Assets/Images/pattern.png) |\n',
+        '<table class="rc5-table"><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody><tr><td>one<br />two</td><td><img src="./Assets/Images/pattern.png" alt="A check pattern" /></td></tr></tbody></table>',
+      ],
+    ],
+  },
+  'nested/nested/slide-9.md': {
+    edits: [
+      [
+        '![A check pattern](./Assets/Images/pattern.png)',
+        '<img alt="A check pattern" src="./Assets/Images/pattern.png" />',
+      ],
+      [/ src=/g, ` id="${newValue}" src=`],
+      ['q=1&r=%22', 'q=1\\&r=%22'],
+      noFinalLineEnd,
+    ],
+    varying: imageId,
+  },
+  'nested/nested/slide-10.md': {
+    edits: [
+      animationKeys,
+      ['::::grid\nStill', ':::grid\nStill'],
+      ['column.\n::::\n:::::', 'column.\n:::\n:::::'],
+      noFinalLineEnd,
+    ],
+  },
+  'odd-text/odd-text/slide-2.md': {
+    edits: [
+      ['1 &lt; 2', '1 \\< 2'],
+      ['a_b_c', 'a\\_b\\_c'],
+      [':smile:', '\\:smile:'],
+      ['+ plus one\n+ plus two', '* plus one\n* plus two'],
+      [/~~~/g, '```'],
+      ['here   \n', 'here\n'],
+      oneEmptyLine,
+      noFinalLineEnd,
+    ],
+  },
+  'odd-text/odd-text/slide-5.md': {
+    edits: [['"questions": []', '"questions": \\[]'], noFinalLineEnd],
+  },
+  'windows-lines/lines/slide-1.md': { edits: [[/\r\n/g, '\n']] },
 };
 
-// The tests at the end of this file check that these slides open.
-const unopened = [
-  'blocks/text/slide-7.md',
-  'odd-text/odd-text/slide-4.md',
-  'odd-text/odd-text/slide-6.md',
-];
+const unsupported = (type: string, name: string) =>
+  `Parsing of the following markdown structure failed: ${JSON.stringify({ type, name })}.`;
+
+// Rich text refuses these slides with this error. Once one of them opens, it has
+// to show this content. The tests at the end of this file demand that they open.
+const refused: Record<string, { error: string; content: unknown }> = {
+  'blocks/text/slide-7.md': {
+    error: unsupported('linkReference', 'N/A'),
+    content: expect.objectContaining({
+      links: [
+        ['the guide', 'https://example.com/guide'],
+        ['mail', 'mailto:author@example.com'],
+        ['Site', 'https://example.com'],
+      ],
+    }),
+  },
+  'odd-text/odd-text/slide-6.md': {
+    error: unsupported('linkReference', 'N/A'),
+    content: expect.objectContaining({
+      links: expect.arrayContaining([
+        ['full', 'https://example.com/1'],
+        ['collapsed', 'https://example.com/2'],
+        ['shortcut', 'https://example.com/3'],
+      ]),
+    }),
+  },
+  'odd-text/odd-text/slide-4.md': {
+    error: unsupported('containerDirective', 'mystery'),
+    content: expect.objectContaining({
+      lines: expect.arrayContaining([
+        'Unknown block',
+        'Text before.',
+        'Text in a block no release knows.',
+        'Text after.',
+      ]),
+    }),
+  },
+};
 
 // The manifest marks the slide with this error as an expected import failure.
 const importFailure =
   'Error parsing markdown: Unexpected closing tag `</td>`, expected corresponding closing tag for `<br>` (3:104-3:108).';
 
-/** Shows a text file as its text and any other file as base64. */
-const readable = (data: Buffer) =>
-  data.toString(isUtf8(data) ? 'utf8' : 'base64');
+const readable = (data: Buffer): Content =>
+  isUtf8(data) ? data.toString() : { base64: data.toString('base64') };
+
+function textOf(files: Files, path: string) {
+  const content = files[path];
+  if (typeof content !== 'string') throw new Error(`${path} is not a text.`);
+  return content;
+}
 
 async function readFolder(folder: string) {
   const files: Record<string, Buffer> = {};
@@ -129,7 +241,7 @@ async function readProject(page: Page): Promise<Files> {
     const found: [string, string][] = [];
     const read = async (folder: FileSystemDirectoryHandle, prefix: string) => {
       for await (const [name, handle] of folder.entries()) {
-        if (name === '.rapid-git') continue;
+        if (!prefix && name === '.rapid-git') continue;
         if (handle instanceof FileSystemDirectoryHandle) {
           await read(handle, `${prefix}${name}/`);
         } else if (handle instanceof FileSystemFileHandle) {
@@ -153,7 +265,7 @@ async function readProject(page: Page): Promise<Files> {
   );
 }
 
-/** Opens the project and picks the course, and waits until it is loaded. */
+/** Opens the project and picks the course. */
 async function openCourse(page: Page, course: string) {
   await openProject(page);
   // The save button replaces its spinner once Git has loaded the project, and
@@ -165,6 +277,13 @@ async function openCourse(page: Page, course: string) {
     await page.getByRole('option', { name: course, exact: true }).click();
   }
   await expect(courseDirectory(page)).toHaveValue(course);
+}
+
+const saveButton = (page: Page) =>
+  page.getByRole('button', { name: 'Save Files', exact: true });
+
+/** Exports the picked course and returns the files of the package. */
+async function exportCourse(page: Page, course: string) {
   // The list shows the picked name before the course is loaded. The export
   // offers the name of the course that is loaded, so it tells when that is done.
   const dialog = page.getByRole('dialog');
@@ -173,19 +292,12 @@ async function openCourse(page: Page, course: string) {
     const name = await dialog
       .getByRole('textbox', { name: 'Zip Name' })
       .inputValue();
-    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await expect(dialog).toBeHidden();
+    if (name !== `${course}.zip`) {
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await expect(dialog).toBeHidden();
+    }
     expect(name).toBe(`${course}.zip`);
   }).toPass({ timeout: 30_000 });
-}
-
-const saveButton = (page: Page) =>
-  page.getByRole('button', { name: 'Save Files', exact: true });
-
-/** Exports the open course and returns its files without the player. */
-async function exportCourse(page: Page) {
-  await page.getByRole('button', { name: 'publish course' }).click();
-  const dialog = page.getByRole('dialog');
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     dialog.getByRole('button', { name: 'Download', exact: true }).click(),
@@ -193,11 +305,30 @@ async function exportCourse(page: Page) {
   await expect(dialog).toBeHidden();
   const archive = await JSZip.loadAsync(await readFile(await download.path()));
   const files: Files = {};
-  for (const { dir, name } of Object.values(archive.files)) {
-    if (dir || basename(name) in player) continue;
-    files[name] = readable(await archive.files[name].async('nodebuffer'));
-  }
+  for (const { dir, name } of Object.values(archive.files))
+    if (!dir)
+      files[name] = readable(await archive.files[name].async('nodebuffer'));
   return files;
+}
+
+/** The package of the old release, with the course files of the project. */
+function packageOf(
+  packaged: Files,
+  project: Files,
+  course: string,
+  lessons: Lesson[],
+): Files {
+  const expected = { ...packaged };
+  delete expected['files.json'];
+  for (const [path, content] of Object.entries(project))
+    if (path.startsWith(`${course}/`))
+      expected[`compiled_course/blocks/${path}`] = content;
+  for (const [name, content] of Object.entries(player)) {
+    expected[name] = content;
+    for (const { dirPath } of lessons)
+      expected[`compiled_course/blocks/${dirPath}/${name}`] = content;
+  }
+  return expected;
 }
 
 const richText = (page: Page) =>
@@ -208,8 +339,14 @@ const parseError = (page: Page) =>
     /^(Error parsing markdown|Parsing of the following markdown structure failed): /,
   );
 
-/** Finds the first heading, or else the first line, of a slide in rich text. */
-function startOf(page: Page, content: string) {
+/** Checks that rich text shows the first heading, or else the first line. */
+async function expectStart(page: Page, content: string) {
+  if (content) await expect(startOf(page, content)).toBeVisible();
+  else await expect(richText(page)).toHaveText('');
+  await expect(parseError(page)).toBeHidden();
+}
+
+function startOf(page: Page, content: string): Locator {
   const title = content.match(/^# (.+?)\r?$/m)?.[1];
   if (title)
     return richText(page).getByRole('heading', {
@@ -217,10 +354,29 @@ function startOf(page: Page, content: string) {
       name: title,
       exact: true,
     });
-  const [line] = content.split('\n');
-  return line
-    ? richText(page).getByText(line, { exact: true })
-    : richText(page);
+  return richText(page).getByText(content.split('\n')[0], { exact: true });
+}
+
+/**
+ * Returns the lines and the links that rich text shows, or nothing if it
+ * refuses the slide with the known error.
+ */
+async function readRefused(page: Page, content: string, error: string) {
+  await expect(
+    startOf(page, content).or(parseError(page)).first(),
+  ).toBeVisible();
+  if (await parseError(page).isVisible()) {
+    await expect(parseError(page)).toHaveText(error);
+    return undefined;
+  }
+  return {
+    lines: (await richText(page).innerText()).split('\n').filter(Boolean),
+    links: await richText(page)
+      .getByRole('link')
+      .evaluateAll((links) =>
+        links.map((link) => [link.textContent, link.getAttribute('href')]),
+      ),
+  };
 }
 
 /** Opens the lesson in the tree and then the slide with this number. */
@@ -251,22 +407,22 @@ async function visitSlides(
     if (expected) {
       expect(expected).toMatch(/^import failure: /);
       await expect(parseError(page)).toHaveText(importFailure);
-    } else if (unopened.includes(filepath)) {
-      await expect(
-        startOf(page, content).or(parseError(page)).first(),
-      ).toBeVisible();
+    } else if (refused[filepath]) {
+      const { error, content: known } = refused[filepath];
+      const shown = await readRefused(page, content, error);
+      if (shown) expect(shown).toEqual(known);
     } else {
-      await expect(startOf(page, content)).toBeVisible();
-      await expect(parseError(page)).toBeHidden();
+      await expectStart(page, content);
     }
   }
 }
 
 /**
  * Types a character on the open slide and removes it, because the course can
- * only be saved after an edit, and saves it without a commit.
+ * only be saved after an edit, and saves it without a commit. Returns the
+ * metadata of the course as they were stored just before.
  */
-async function saveUnchanged(page: Page) {
+async function saveUnchanged(page: Page, metadata: string) {
   await richText(page).getByRole('heading').first().click();
   await page.keyboard.press('End');
   await page.keyboard.type('x');
@@ -275,9 +431,22 @@ async function saveUnchanged(page: Page) {
   await saveButton(page).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('checkbox').uncheck();
+  const before = await readProjectFile(page, metadata);
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dialog).toBeHidden({ timeout: 30_000 });
+  return before ?? '';
 }
+
+/** Returns the time of the last save, and fails if it is not a valid one. */
+function buildTimeOf(metadata: string) {
+  const time = metadata.match(/^buildTime: (.+)$/m)?.[1] ?? '';
+  expect(new Date(time).toISOString()).toBe(time);
+  return time;
+}
+
+/** Applies the known edits to a slide of the old release. */
+const rewrite = (text: string, edits: Edit[]) =>
+  edits.reduce((result, [from, to]) => result.replace(from, to), text);
 
 /** The lessons of a course, as the old release exported them. */
 const lessonsOf = (packaged: Record<string, Buffer>): Lesson[] =>
@@ -288,11 +457,6 @@ const lessonsOf = (packaged: Record<string, Buffer>): Lesson[] =>
 const pick = (files: Files, paths: string[]): Files =>
   Object.fromEntries(paths.map((path) => [path, files[path]]));
 
-const omit = (files: Files, paths: string[]): Files =>
-  Object.fromEntries(
-    Object.entries(files).filter(([path]) => !paths.includes(path)),
-  );
-
 test.beforeEach(async ({ context }) => {
   const zip = new JSZip();
   for (const [name, content] of Object.entries(player)) zip.file(name, content);
@@ -302,21 +466,29 @@ test.beforeEach(async ({ context }) => {
   );
 });
 
-/** Makes a project from an old one and opens one of its courses. */
+/** Makes a project from an old one, or from one course of it, and opens it. */
 async function openOldCourse(
   page: Page,
-  set: string,
-  folder: string,
   course: string,
+  { set, folder, alone }: { set: string; folder: string; alone?: boolean },
 ) {
-  const written = await readFolder(join(root, set, 'projects', folder));
+  const files = await readFolder(join(root, set, 'projects', folder));
+  const written = Object.fromEntries(
+    Object.entries(files).filter(
+      ([path]) => !alone || path.startsWith(`${course}/`),
+    ),
+  );
   const packaged = await readFolder(join(root, set, 'packages', course));
   const stored = allReadable(written);
   await launchProject(page);
   await writeProject(page, written);
   expect(await readProject(page)).toEqual(stored);
   await openCourse(page, course);
-  return { stored, packaged, lessons: lessonsOf(packaged) };
+  return {
+    stored,
+    packaged: allReadable(packaged),
+    lessons: lessonsOf(packaged),
+  };
 }
 
 for (const [set, { courses }] of Object.entries(manifest.sets)) {
@@ -324,29 +496,19 @@ for (const [set, { courses }] of Object.entries(manifest.sets)) {
     test(`${set} ${course} opens, saves and exports as the release wrote it`, async ({
       page,
     }) => {
-      const { stored, packaged, lessons } = await openOldCourse(
-        page,
+      const { stored, packaged, lessons } = await openOldCourse(page, course, {
         set,
         folder,
-        course,
-      );
+      });
 
       await test.step('the export has the files of the old package', async () => {
-        const { 'files.json': list, ...expected } = allReadable(packaged);
-        for (const [path, text] of Object.entries(stored)) {
-          if (path.startsWith(`${course}/`))
-            expected[`compiled_course/blocks/${path}`] = text;
-        }
-        const listed = Object.keys(JSON.parse(list)).filter(
-          (path) =>
-            path.startsWith('compiled_course/') && !(basename(path) in player),
+        const expected = packageOf(packaged, stored, course, lessons);
+        const compiled = (paths: string[]) =>
+          paths.filter((path) => path.startsWith('compiled_course/')).sort();
+        expect(compiled(Object.keys(expected))).toEqual(
+          compiled(Object.keys(JSON.parse(textOf(packaged, 'files.json')))),
         );
-        expect(
-          Object.keys(expected)
-            .filter((path) => path.startsWith('compiled_course/'))
-            .sort(),
-        ).toEqual(listed.sort());
-        expect(await exportCourse(page)).toEqual(expected);
+        expect(await exportCourse(page, course)).toEqual(expected);
       });
 
       await test.step('every slide opens in rich text', async () => {
@@ -354,118 +516,137 @@ for (const [set, { courses }] of Object.entries(manifest.sets)) {
           await visitSlides(page, set, folder, lesson);
       });
 
-      const changing = (rewritten[course] ?? []).map(
-        (path) => `${course}/${path}`,
+      const changing = Object.keys(rewritten).filter((path) =>
+        path.startsWith(`${course}/`),
       );
       const metadata = `${course}/RC5.yaml`;
-      const saved = await test.step('save without a change', async () => {
-        // The typing goes to a slide that rich text does not rewrite, if there is one.
-        const steady = lessons.flatMap((lesson) =>
-          lesson.slides.flatMap(({ filepath, content }, index) =>
-            !changing.includes(filepath) && /^# /m.test(content)
-              ? [{ lesson, number: index + 1, content }]
-              : [],
-          ),
+      const { before, saved } =
+        await test.step('save without a change', async () => {
+          // The typing goes to a slide that rich text does not rewrite, if there is one.
+          const steady = lessons.flatMap((lesson) =>
+            lesson.slides.flatMap(({ filepath, content }, index) =>
+              !changing.includes(filepath) && /^# /m.test(content)
+                ? [{ lesson, number: index + 1, content }]
+                : [],
+            ),
+          );
+          const { lesson, number, content } = steady[0] ?? {
+            lesson: lessons[0],
+            number: 1,
+            content: lessons[0].slides[0].content,
+          };
+          await openSlide(page, lesson, number);
+          await expectStart(page, content);
+          const before = await saveUnchanged(page, metadata);
+          return { before, saved: await readProject(page) };
+        });
+
+      await test.step('the save loses nothing', async () => {
+        expect(Object.keys(saved).sort()).toEqual(Object.keys(stored).sort());
+
+        // The editor records when and with which release it saved the course.
+        const time = buildTimeOf(textOf(saved, metadata));
+        expect(Date.parse(time)).toBeGreaterThan(
+          Date.parse(buildTimeOf(before)),
         );
-        const { lesson, number, content } = steady[0] ?? {
-          lesson: lessons[0],
-          number: 1,
-          content: lessons[0].slides[0].content,
+        const expected: Files = {
+          ...stored,
+          [metadata]: textOf(stored, metadata)
+            .replace(/^buildTime: .+$/m, `buildTime: ${time}`)
+            .replace(/^rc5Version: .+$/m, `rc5Version: ${version}`),
         };
-        await openSlide(page, lesson, number);
-        await expect(startOf(page, content)).toBeVisible();
-        await saveUnchanged(page);
-        return readProject(page);
+        const found = { ...saved };
+        for (const path of changing) {
+          if (saved[path] === stored[path]) continue;
+          const { edits, varying } = rewritten[path];
+          const plain = (text: string) =>
+            varying ? text.replace(varying, newValue) : text;
+          found[path] = plain(textOf(saved, path));
+          expected[path] = plain(rewrite(textOf(stored, path), edits));
+        }
+        expect(found).toEqual(expected);
       });
 
-      await test.step('every steady file is kept', async () => {
-        const time = /^buildTime: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/m;
-        // The editor records when and with which release it saved the course.
-        expect(saved[metadata]).toMatch(time);
-        expect(saved[metadata].replace(time, 'buildTime: <time>')).toBe(
-          stored[metadata]
-            .replace(time, 'buildTime: <time>')
-            .replace(/^rc5Version: .+$/m, `rc5Version: ${version}`),
-        );
-        expect(omit(saved, [metadata, ...changing])).toEqual(
-          omit(stored, [metadata, ...changing]),
-        );
+      await test.step('the next export has the saved files', async () => {
+        const expected = packageOf(packaged, saved, course, lessons);
+        for (const lesson of lessons)
+          expected[`compiled_course/blocks/${lesson.dirPath}/config.json`] =
+            JSON.stringify(
+              {
+                ...lesson,
+                slides: lesson.slides.map((slide) => ({
+                  ...slide,
+                  content: textOf(saved, slide.filepath),
+                })),
+              },
+              null,
+              2,
+            );
+        expect(await exportCourse(page, course)).toEqual(expected);
       });
 
       if (!changing.length) return;
-      // Slides that the author only opened are stored in another spelling with the next save.
-      test.fail(true, 'A save rewrites slides that were only opened.');
+      // Slides whose text the author did not change are stored in another spelling.
+      test.fail(true, 'A save rewrites slides whose text did not change.');
       expect(pick(saved, changing)).toEqual(pick(stored, changing));
     });
   }
 }
 
 /**
- * Opens a slide of an old course after the one before it, and returns the
- * lines and the links that rich text shows, which are none if it does not open.
+ * Opens a refused slide after the one before it, and returns what rich text
+ * shows, which is nothing if it still refuses the slide.
  */
-async function readInRichText(page: Page, course: string, number: number) {
-  const { lessons } = await openOldCourse(page, 'v0.28.0', 'fixtures', course);
-  const [lesson] = lessons;
-  const { content: before } = lesson.slides[number - 2];
-  await openSlide(page, lesson, number - 1);
-  await expect(startOf(page, before)).toBeVisible();
-
-  await openSlide(page, lesson, number);
-  const start = startOf(page, lesson.slides[number - 1].content);
-  await expect(start.or(parseError(page)).first()).toBeVisible();
-  if (!(await start.isVisible())) return { lines: [], links: [] };
-  return {
-    lines: (await richText(page).innerText()).split('\n').filter(Boolean),
-    links: await richText(page)
-      .getByRole('link')
-      .evaluateAll((links) =>
-        links.map((link) => [link.textContent, link.getAttribute('href')]),
-      ),
-  };
+async function openRefused(page: Page, path: string) {
+  const [course] = path.split('/');
+  const { lessons } = await openOldCourse(page, course, {
+    set: 'v0.28.0',
+    folder: 'fixtures',
+    alone: true,
+  });
+  for (const lesson of lessons) {
+    const index = lesson.slides.findIndex(({ filepath }) => filepath === path);
+    if (index < 0) continue;
+    await openSlide(page, lesson, index);
+    await expectStart(page, lesson.slides[index - 1].content);
+    await openSlide(page, lesson, index + 1);
+    const { error, content: known } = refused[path];
+    const { content } = lesson.slides[index];
+    return { known, shown: await readRefused(page, content, error) };
+  }
+  throw new Error(`No lesson has ${path}.`);
 }
 
 test('a slide with a reference link among other links opens in rich text', async ({
   page,
 }) => {
-  const { links } = await readInRichText(page, 'blocks', 7);
+  const { known, shown } = await openRefused(page, 'blocks/text/slide-7.md');
 
   // The author can edit a slide with a reference link only as Markdown.
   test.fail(true, 'A reference link keeps the slide from opening.');
-  expect(links).toEqual([
-    ['the guide', 'https://example.com/guide'],
-    ['mail', 'mailto:author@example.com'],
-    ['Site', 'https://example.com'],
-  ]);
+  expect(shown).toEqual(known);
 });
 
 test('a slide with every kind of reference link opens in rich text', async ({
   page,
 }) => {
-  const { links } = await readInRichText(page, 'odd-text', 6);
+  const { known, shown } = await openRefused(
+    page,
+    'odd-text/odd-text/slide-6.md',
+  );
 
   // The author can edit a slide with reference links only as Markdown.
   test.fail(true, 'Reference links keep the slide from opening.');
-  expect(links).toEqual(
-    expect.arrayContaining([
-      ['full', 'https://example.com/1'],
-      ['collapsed', 'https://example.com/2'],
-      ['shortcut', 'https://example.com/3'],
-    ]),
-  );
+  expect(shown).toEqual(known);
 });
 
 test('a slide with an unknown block opens in rich text', async ({ page }) => {
-  const { lines } = await readInRichText(page, 'odd-text', 4);
+  const { known, shown } = await openRefused(
+    page,
+    'odd-text/odd-text/slide-4.md',
+  );
 
   // The author can edit the text around a block of another tool only as Markdown.
   test.fail(true, 'An unknown block keeps the slide from opening.');
-  expect(lines).toEqual(
-    expect.arrayContaining([
-      'Unknown block',
-      'Text before.',
-      'Text in a block no release knows.',
-      'Text after.',
-    ]),
-  );
+  expect(shown).toEqual(known);
 });
