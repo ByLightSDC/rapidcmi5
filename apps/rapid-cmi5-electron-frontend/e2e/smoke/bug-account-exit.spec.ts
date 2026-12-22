@@ -1,11 +1,11 @@
 import { test, expect, Page } from '@playwright/test';
 
 // A fresh browser context starts from an empty sandbox. The page clock only
-// moves by hand once the sandbox is open, so each answer to Clear Data comes
-// 800 ms after the last keystroke, inside the editor's one second delay.
+// moves by hand once the sandbox is open, so Clear Data is confirmed 800 ms
+// after the first edit, while the editor's one second delay still holds it.
 
 const typed = 'Typed before clearing data';
-const typedLast = ' and just before confirming';
+const typedLater = ' and before cancelling';
 
 function saveButton(page: Page) {
   return page.getByRole('button', { name: 'Save Files', exact: true });
@@ -55,16 +55,16 @@ test('Clear Data keeps an edit that is not saved yet', async ({ page }) => {
   await typeOnSlide(page, typed);
   await expect(slideEditor(page)).toContainText(typed);
 
-  await clearData(page, 'Cancel');
-  await expect(slideEditor(page)).toContainText(typed);
-
-  // The new keystrokes start the delay again before Clear Data is confirmed.
-  await typeOnSlide(page, typedLast);
-  await expect(slideEditor(page)).toContainText(typed + typedLast);
   await clearData(page, 'Clear Data');
-  await expect(slideEditor(page)).toContainText(typed + typedLast);
+  await expect(slideEditor(page)).toContainText(typed);
+  // Nothing has been typed since, so only the pending edit can turn Save on.
   await page.clock.runFor(1_500);
   await expect(saveButton(page)).toBeEnabled();
+
+  await typeOnSlide(page, typedLater);
+  await expect(slideEditor(page)).toContainText(typed + typedLater);
+  await clearData(page, 'Cancel');
+  await expect(slideEditor(page)).toContainText(typed + typedLater);
 
   await saveButton(page).click();
   const dialog = page.getByRole('dialog');
@@ -80,5 +80,5 @@ test('Clear Data keeps an edit that is not saved yet', async ({ page }) => {
   await page.clock.resume();
   await page.reload();
   await launchSandbox(page);
-  await expect(slideEditor(page)).toContainText(typed + typedLast);
+  await expect(slideEditor(page)).toContainText(typed + typedLater);
 });
