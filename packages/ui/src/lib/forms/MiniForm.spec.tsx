@@ -579,11 +579,18 @@ describe('MiniForm autosave', () => {
     expect(getFieldDrafts(editor)).toHaveLength(1);
   });
 
-  it('gives up after two seconds and ignores the save that ends later', async () => {
+  it.each([
+    ['success', (resolve: () => void) => resolve()],
+    ['failure', (_: () => void, reject: (error: Error) => void) =>
+      reject(new Error('Disk full'))],
+  ])('gives up after two seconds and ignores a later %s', async (_, end) => {
     doAction.mockImplementation(
-      () => new Promise<void>((resolve) => setTimeout(resolve, 3000)),
+      () =>
+        new Promise<void>((resolve, reject) =>
+          setTimeout(() => end(resolve, reject), 3000),
+        ),
     );
-    renderForm(doAction, true, dataCache, undefined, 'quiz');
+    renderForm(doAction, true, dataCache, 'Cannot save', 'quiz');
     await settle();
     await change('title', 'New title');
 
@@ -606,12 +613,18 @@ describe('MiniForm autosave', () => {
     expect(getFieldDrafts(editor)).toEqual([
       { key: 'quiz', values: { ...dataCache, title: 'New title' } },
     ]);
+    // The form looks as it did when the capture gave up.
+    expect(screen.getByText('Unsaved')).toBeTruthy();
+    expect(screen.queryByText('Disk full')).toBeNull();
+    expect(screen.queryByText('Cannot save')).toBeNull();
 
     // Retry saves again and confirms that the slide holds the values.
     doAction.mockReturnValue(undefined);
     await act(capture);
+    expect(doAction).toHaveBeenCalledTimes(2);
     expect(holds).toHaveBeenCalledTimes(1);
     expect(getFieldDrafts(editor)).toEqual([]);
+    expect(screen.getByText('Saved')).toBeTruthy();
   });
 
   it('does not attach a form opened from inside a block form', async () => {

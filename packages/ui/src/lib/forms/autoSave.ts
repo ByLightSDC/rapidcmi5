@@ -54,9 +54,10 @@ export class FieldCaptureError extends Error {
 
 /**
  * Starts the save of the pending values at once and settles when that save is
- * done. It rejects with the reason the author sees.
+ * done. It rejects with the reason the author sees. Once the signal aborts,
+ * the save must no longer change the form.
  */
-type Settle = () => Promise<void>;
+type Settle = (signal: AbortSignal) => Promise<void>;
 
 /**
  * Returns why the parent editor does not hold what the field saved last, or
@@ -145,9 +146,9 @@ export class FieldAttachment {
 
   /**
    * Settles the pending values, then checks that the parent editor holds
-   * them. Nothing is applied once isCurrent says the capture has ended.
+   * them. Nothing is applied once the signal says the capture has ended.
    */
-  async capture(isCurrent: () => boolean): Promise<void> {
+  async capture(signal: AbortSignal): Promise<void> {
     if (!this.pendingDraft()) return;
     const revision = this.revision;
     const settle = this.owner && this.connections.get(this.owner);
@@ -158,12 +159,12 @@ export class FieldAttachment {
       );
     }
     try {
-      await settle();
+      await settle(signal);
     } catch (error) {
-      if (!isCurrent()) return;
+      if (signal.aborted) return;
       throw new FieldCaptureError(this.key, reasonOf(error));
     }
-    if (!isCurrent()) return;
+    if (signal.aborted) return;
     const reason = this.missing();
     if (reason) throw new FieldCaptureError(this.key, reason);
     // A change typed during the save stays pending for the next round.
@@ -257,14 +258,14 @@ export function getFieldDrafts(editor: object): FieldDraft[] {
  * Settles every pending field under the editor and resolves once the editor
  * holds their values. It rejects with a FieldCaptureError when a save fails,
  * a form closed with a change or the fields do not settle within 2 seconds.
- * A save that ends later changes nothing for this capture.
+ * A save that ends later changes nothing, neither this capture nor the form.
  */
 export function captureFields(editor: object): Promise<void> {
   const scope = scopes.get(editor);
   if (!scope) return Promise.resolve();
+  const controller = new AbortController();
   let ended = false;
   let current: FieldAttachment | undefined;
-  const isCurrent = () => !ended;
   const pendingFields = () =>
     [...scope.values()].filter((field) => field.pendingDraft());
 
@@ -277,8 +278,8 @@ export function captureFields(editor: object): Promise<void> {
       if (fields.length === 0) return;
       for (const field of fields) {
         current = field;
-        await field.capture(isCurrent);
-        if (ended) return;
+        await field.capture(controller.signal);
+        if (controller.signal.aborted) return;
       }
     }
     const [field] = pendingFields();
@@ -291,6 +292,7 @@ export function captureFields(editor: object): Promise<void> {
     const timer = setTimeout(() => {
       ended = true;
       current?.stall();
+      controller.abort();
       reject(
         new FieldCaptureError(
           current?.key ?? '',

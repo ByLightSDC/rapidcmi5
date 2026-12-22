@@ -294,18 +294,33 @@ export function MiniForm({
    * settles when the newest save is done. A failed save is tried again, so
    * that a capture also retries it.
    */
-  const settleAutoSave = useCallback(async () => {
-    if (cancelPendingAutoSave() || !currentSave.current) autoSave();
-    const save = currentSave.current;
-    // An older save started by blur may still end after the newest one.
-    await Promise.allSettled(inFlight.current);
-    if (!save) return;
-    try {
-      await save;
-    } catch (error) {
-      throw new Error(describeSubmitError(error));
-    }
-  }, [autoSave, cancelPendingAutoSave, describeSubmitError]);
+  const settleAutoSave = useCallback(
+    async (signal: AbortSignal) => {
+      if (cancelPendingAutoSave() || !currentSave.current) autoSave();
+      const save = currentSave.current;
+      // A capture that gave up leaves the form as it is, so a late result of
+      // this save must not mark it saved or show an error.
+      const abandon = () => {
+        if (save && currentSave.current === save) {
+          currentSave.current = undefined;
+        }
+      };
+      signal.addEventListener('abort', abandon);
+      try {
+        // An older save started by blur may still end after the newest one.
+        await Promise.allSettled(inFlight.current);
+        if (!save) return;
+        try {
+          await save;
+        } catch (error) {
+          throw new Error(describeSubmitError(error));
+        }
+      } finally {
+        signal.removeEventListener('abort', abandon);
+      }
+    },
+    [autoSave, cancelPendingAutoSave, describeSubmitError],
+  );
   const latestSettle = useRef(settleAutoSave);
   useLayoutEffect(() => {
     latestSettle.current = settleAutoSave;
@@ -318,7 +333,7 @@ export function MiniForm({
   const connection = useRef<FieldConnection>();
   useLayoutEffect(() => {
     if (!shouldAutoSave || !field) return;
-    const connected = field.connect(() => latestSettle.current());
+    const connected = field.connect((signal) => latestSettle.current(signal));
     connection.current = connected;
     return () => {
       connection.current = undefined;
