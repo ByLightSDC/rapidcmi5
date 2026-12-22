@@ -17,12 +17,6 @@
         "main": "apps/cmi5-builder/src/main.ts",
         "tsConfig": "apps/cmi5-builder/tsconfig.app.json",
         "assets": [
-          "apps/cmi5-builder/src/assets",
-          {
-            "glob": "**/*.json",
-            "input": "libs/types/cmi5/src/schemas",
-            "output": "libs/types/cmi5/src/schemas"
-          },
           {
             "glob": "package.json",
             "input": "packages/common",
