@@ -256,9 +256,25 @@ jobs:
             | sudo tee /etc/apparmor.d/rapidcmi5-e2e-electron
           sudo apparmor_parser --replace /etc/apparmor.d/rapidcmi5-e2e-electron
 
-      # Electron always opens a window, so the suite runs on a virtual screen.
+      # The app keeps Git credentials in Electron's safe storage, which on Linux
+      # needs a Secret Service, as a desktop session has. The runner has none.
+      - name: Install GNOME Keyring for Electron safe storage
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends gnome-keyring
+
+      # Electron always opens a window, so the suite runs on a virtual screen. It
+      # also runs in its own D-Bus session with a keyring unlocked by an empty
+      # password, and names a GNOME desktop, so Electron picks that keyring.
       - name: Run the desktop app end-to-end suite
-        run: xvfb-run --auto-servernum npx playwright test --config apps/rapid-cmi5-electron-frontend/playwright.config.ts --project electron
+        env:
+          XDG_CURRENT_DESKTOP: GNOME
+        run: |
+          dbus-run-session -- bash -c '
+            set -eu
+            printf "" | gnome-keyring-daemon --unlock --components=secrets
+            xvfb-run --auto-servernum npx playwright test --config apps/rapid-cmi5-electron-frontend/playwright.config.ts --project electron
+          '
 
       - name: Upload the Playwright report
         if: failure()

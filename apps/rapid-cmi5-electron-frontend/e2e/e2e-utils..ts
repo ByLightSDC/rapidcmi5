@@ -5,10 +5,17 @@ export const PUBLIC_TEST_REPO =
 
 // Electron receives only the environment given to its launch, so the X11
 // display and its authority file are passed on when set. Without them the
-// window cannot open on a virtual screen such as xvfb-run in CI.
+// window cannot open on a virtual screen such as xvfb-run in CI. The session
+// bus and the desktop name are passed on too, because safe storage finds the
+// keyring through them.
 export function electronTestEnv(): Record<string, string> {
   const env: Record<string, string> = { ELECTRON_IS_TEST: 'true' };
-  for (const name of ['DISPLAY', 'XAUTHORITY']) {
+  for (const name of [
+    'DISPLAY',
+    'XAUTHORITY',
+    'DBUS_SESSION_BUS_ADDRESS',
+    'XDG_CURRENT_DESKTOP',
+  ]) {
     const value = process.env[name];
     if (value) {
       env[name] = value;
