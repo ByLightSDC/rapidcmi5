@@ -72,6 +72,7 @@ export function SearchBar({
           backgroundColor: alpha(theme.palette['background']['paper'], 0.5),
           backdropFilter: 'blur(10px)',
           transition: 'all 0.2s ease',
+          '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
           '&:hover': {
             backgroundColor: alpha(theme.palette['background']['paper'], 0.7),
           },
