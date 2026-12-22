@@ -32,6 +32,8 @@ const found = {
   'mac.md': ['/Users/fixture/course', 'path of a home folder'],
   'windows.md': ['C:\\Users\\fixture\\course', 'path of a home folder'],
   'key.json': ['{ "password": "canary-value" }', 'password or key'],
+  // The login is set through the seam of the check and is in no Git identity.
+  'personal-login.md': ['Notes by canarylogin.', 'real name'],
 };
 const passed = {
   'example.md':
@@ -71,16 +73,34 @@ const units = {
 };
 
 const folder = await mkdtemp(join(tmpdir(), 'check-canaries-'));
+const control = await mkdtemp(join(tmpdir(), 'check-control-'));
+const inputs = await mkdtemp(join(tmpdir(), 'check-inputs-'));
 try {
+  const osRelease = join(inputs, 'os-release');
+  await writeFile(osRelease, ubuntu);
+  const runCheck = (target, login) =>
+    spawnSync(process.execPath, [check, target], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        OLD_COURSES_LOGIN: login,
+        OLD_COURSES_OS_RELEASE: osRelease,
+      },
+    });
+  // With the login ubuntu on Ubuntu, the name of the distribution is no
+  // finding.
+  await writeFile(
+    join(control, 'distribution.md'),
+    'Made on ubuntu by the user ubuntu.\n',
+  );
+  const distribution = runCheck(control, 'ubuntu');
   for (const [name, [text]] of Object.entries(found)) {
     await writeFile(join(folder, name), `${text}\n`);
   }
   for (const [name, text] of Object.entries(passed)) {
     await writeFile(join(folder, name), `${text}\n`);
   }
-  const result = spawnSync(process.execPath, [check, folder], {
-    encoding: 'utf8',
-  });
+  const result = runCheck(folder, 'canarylogin');
   const findings = result.stderr.split('\n').filter(Boolean);
   const failures = [];
   for (const [name, [, rule]] of Object.entries(found)) {
@@ -95,6 +115,9 @@ try {
   }
   if (result.status !== 1)
     failures.push(`the check ended with ${result.status}`);
+  if (distribution.status !== 0 || distribution.stderr.trim()) {
+    failures.push('the login ubuntu on Ubuntu gave a finding');
+  }
   for (const [name, passes] of Object.entries(units)) {
     if (!passes) failures.push(`${name}: no`);
   }
@@ -106,5 +129,7 @@ try {
   );
   process.exitCode = failures.length ? 1 : 0;
 } finally {
-  await rm(folder, { recursive: true, force: true });
+  for (const made of [folder, control, inputs]) {
+    await rm(made, { recursive: true, force: true });
+  }
 }

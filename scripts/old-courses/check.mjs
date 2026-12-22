@@ -5,6 +5,8 @@
  * A finding names the file in the set and the rule. It never prints the text,
  * so that the output of a failed check is safe to share. Text from a private
  * course is only looked for when that course is given with --compare.
+ * Its test sets OLD_COURSES_LOGIN and OLD_COURSES_OS_RELEASE in place of the
+ * login of this computer and /etc/os-release.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -89,8 +91,11 @@ async function namesHere() {
   return privateNames({
     people: new Set(log.split('\n')),
     host: hostname(),
-    login: userInfo().username,
-    osRelease: await readFile('/etc/os-release', 'utf8').catch(() => ''),
+    login: process.env.OLD_COURSES_LOGIN ?? userInfo().username,
+    osRelease: await readFile(
+      process.env.OLD_COURSES_OS_RELEASE ?? '/etc/os-release',
+      'utf8',
+    ).catch(() => ''),
   });
 }
 
