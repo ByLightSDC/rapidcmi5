@@ -8,7 +8,7 @@ interface FakeWindow extends EventEmitter {
 }
 
 interface FakeElectron {
-  BrowserWindow: { opened: FakeWindow[] };
+  BrowserWindow: { onOpen?: (window: FakeWindow) => void };
   nativeTheme: { shouldUseDarkColors: boolean };
 }
 
@@ -16,7 +16,8 @@ jest.mock('electron', () => {
   const { EventEmitter: Emitter } =
     jest.requireActual<typeof import('events')>('events');
   class BrowserWindow extends Emitter {
-    static opened: BrowserWindow[] = [];
+    // Called once for the next window, then cleared.
+    static onOpen: ((window: BrowserWindow) => void) | undefined;
     readonly webContents = Object.assign(new Emitter(), {
       loadURL: jest.fn(),
     });
@@ -26,7 +27,9 @@ jest.mock('electron', () => {
 
     constructor(readonly options: { backgroundColor?: string }) {
       super();
-      BrowserWindow.opened.push(this);
+      const onOpen = BrowserWindow.onOpen;
+      BrowserWindow.onOpen = undefined;
+      onOpen?.(this);
     }
   }
   return {
@@ -84,14 +87,17 @@ async function openSignInWindow(): Promise<{
   window: FakeWindow;
   result: Promise<unknown>;
 }> {
-  const opened = electron.BrowserWindow.opened;
-  const before = opened.length;
+  const opened = new Promise<FakeWindow>((resolve) => {
+    electron.BrowserWindow.onOpen = resolve;
+  });
   const result = loginSSORedirect(colours);
-  // The window opens after the identity provider has been discovered.
-  while (opened.length === before) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-  return { window: opened[opened.length - 1], result };
+  // The window opens after the identity provider has been discovered. A sign-in
+  // that settles first ends the wait with its own outcome.
+  const settledFirst = result.then(() => {
+    throw new Error('Sign-in settled before its window opened.');
+  });
+  const window = await Promise.race([opened, settledFirst]);
+  return { window, result };
 }
 
 describe('the sign-in window', () => {
