@@ -302,15 +302,16 @@ describe.each([
 ])('an equation in a cell after editing $change', ({ place }) => {
   const formula = '\\frac{a_1}{b^2}';
   const markdown = table(`Area $${formula}$ wide`);
-  let saved: string;
+  let result: { saved: string; reopened: (string | null)[] };
   beforeEach(async () => {
-    const result = await edit(markdown, place);
-    expect(result.formulas).toEqual([formula]);
-    saved = result.saved;
+    const { formulas, saved } = await edit(markdown, place);
+    expect(formulas).toEqual([formula]);
+    const reopened = (await edit(saved, place)).formulas;
+    result = { saved, reopened };
   });
   // The learner sees the source of the equation instead of the equation.
   it.failing('stays an equation', () => {
-    expect(saved).toBe(markdown);
+    expect(result).toEqual({ saved: markdown, reopened: [formula] });
   });
 });
 

@@ -196,6 +196,9 @@ async function open(markdown: string) {
         const isText = copy.matches('p') && !copy.querySelector('table');
         return isText && copy.textContent ? [copy.textContent] : [];
       }),
+    /** Returns the identifier of each citation shown in a table cell. */
+    cellCitations: () =>
+      Array.from(getField().querySelectorAll('td sup'), (sup) => sup.id),
     /** Selects the citation in the paragraph and deletes it with the keyboard. */
     async removeCitation(start: string) {
       await updateParagraph(getField(), start, (paragraph) => {
@@ -300,6 +303,7 @@ describe('a note that is cited in a cell and below the table', () => {
   let slide: Awaited<ReturnType<typeof open>>;
   beforeEach(async () => {
     slide = await open(`${table('Deep[^depth]')}\n\n${cited}`);
+    expect(slide.cellCitations()).toEqual(['fnref:depth']);
     await slide.removeCitation('North');
     expect(slide.paragraphs()).toEqual(['North shore', 'South* shore']);
   });
@@ -313,6 +317,7 @@ describe('a note that is cited in a cell and below the table', () => {
     beforeEach(async () => {
       await slide.removeCitation('South');
       expect(slide.paragraphs()).toEqual(['North shore', 'South shore']);
+      expect(slide.cellCitations()).toEqual(['fnref:depth']);
       saved = slide.save();
       expect(saved).toContain('<td>Deep');
     });
