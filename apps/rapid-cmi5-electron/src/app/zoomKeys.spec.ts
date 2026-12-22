@@ -256,6 +256,7 @@ describe('addZoomKeys', () => {
     it.each([
       ['K with Caps Lock', { ...k, ...ctrl, key: 'K' }],
       ['K on a Russian keyboard', { ...k, ...ctrl, key: 'л' }],
+      ['K on a Dvorak keyboard', { ...k, ...ctrl, code: 'KeyV' }],
     ])('knows %s', (_name, key) => {
       const { press } = setUp();
       press(key);
@@ -265,6 +266,7 @@ describe('addZoomKeys', () => {
 
     it.each([
       ['K alone', k],
+      ['Ctrl with T on a Dvorak keyboard', { ...k, ...ctrl, key: 't' }],
       ['Ctrl and Shift with K', { ...k, ...ctrl, key: 'K', shift: true }],
       ['Ctrl and Alt with K', { ...k, ...ctrl, alt: true }],
     ])('does not wait after %s', (_name, key) => {

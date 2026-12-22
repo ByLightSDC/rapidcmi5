@@ -49,7 +49,8 @@ function hasPosition(input: Electron.Input, code: string) {
 
 function isChordStart(input: Electron.Input) {
   return (
-    !input.shift && (input.key.toLowerCase() === 'k' || input.code === 'KeyK')
+    !input.shift &&
+    (input.key.toLowerCase() === 'k' || hasPosition(input, 'KeyK'))
   );
 }
 
