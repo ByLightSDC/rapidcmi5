@@ -53,16 +53,6 @@ export const AccordionContentEditor: React.FC<
   );
 
   /**
-   * accordion content background color to contrast with title background
-   */
-  const basePageBg = useMemo(() => {
-    if (muiTheme.palette.mode === 'dark') {
-      return muiTheme.palette.background.paper;
-    }
-    return muiTheme.palette.background.paper;
-  }, [muiTheme.palette.mode]);
-
-  /**
    * determine accordion index for aria labels
    */
   useMemo(() => {
@@ -115,7 +105,10 @@ export const AccordionContentEditor: React.FC<
         id={`panel${accordionIndex}-content`}
         role="region"
         aria-labelledby={`panel${accordionIndex}-header`}
-        sx={{ backgroundColor: basePageBg, position: 'relative' }}
+        sx={{
+          backgroundColor: muiTheme.palette.background.paper,
+          position: 'relative',
+        }}
         ref={contentRef}
       >
         {alignmentStyles}
