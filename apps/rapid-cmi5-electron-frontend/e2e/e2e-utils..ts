@@ -1,4 +1,4 @@
-import { expect, Page } from '@playwright/test';
+import { expect, Locator, Page } from '@playwright/test';
 import { join } from 'path-browserify';
 export const PUBLIC_TEST_REPO =
   'https://github.com/aaiirr123/rapid-cmi5-test-course.git';
@@ -213,10 +213,20 @@ export const createCourse = async (
   await submitButton.click();
   await waitForModalToClose(window);
 
-  // Verify course was created
-  const courseSelector = window.getByTestId('courses-selector');
-  await expect(courseSelector).toHaveText(courseName);
+  // The Course Directory lists the new course. Its selected value is not read
+  // here, because it stays blank after a course is made in a new project.
+  const courseDirectory = courseDirectorySelector(window);
+  await courseDirectory.click();
+  await expect(
+    window.getByRole('option', { name: courseName, exact: true }),
+  ).toBeVisible();
+  await courseDirectory.press('Escape');
+  await expect(window.getByRole('listbox')).toBeHidden();
 };
+
+export function courseDirectorySelector(window: Page): Locator {
+  return window.getByRole('combobox', { name: 'Course Directory' });
+}
 
 export const createLesson = async (window: Page, lessonName: string) => {
   await window.getByTestId('create-lesson-button').click();
