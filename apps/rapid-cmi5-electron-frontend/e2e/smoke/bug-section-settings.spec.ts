@@ -1,4 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
+import { createFirstCourse, readProjectFile } from './support/project';
 
 const blocks = [
   {
@@ -43,37 +44,9 @@ async function save(page: Page) {
   await expect(button(page, 'Save Files')).toBeDisabled();
 }
 
-// The picker returns a real folder confined to this test's browser context.
-async function createProject(page: Page) {
-  await page.clock.install();
-  await page.addInitScript(() => {
-    Object.defineProperty(window, 'showDirectoryPicker', {
-      value: async () =>
-        (await navigator.storage.getDirectory()).getDirectoryHandle('work', {
-          create: true,
-        }),
-    });
-  });
-  await page.goto('/');
-  const dialog = page.getByRole('dialog');
-  await page.getByTestId('create-repo-button').click();
-  await page.getByTestId('field-repoDirName').fill('visits');
-  await page.getByTestId('field-repoBranch').fill('main');
-  await dialog.getByTestId('view-expand').click();
-  await page.getByTestId('field-authorName').fill('Smoke Author');
-  await page.getByTestId('field-authorEmail').fill('author@example.com');
-  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
-  await button(page, 'create new course').click();
-  await page.getByTestId('field-courseName').fill('Tours');
-  await page.getByTestId('field-courseId').fill('https://example.com/tours');
-  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
-  await expect(editor(page)).toBeVisible();
-}
-
 async function openSlide(page: Page, text: string) {
-  await createProject(page);
+  await page.clock.install();
+  await createFirstCourse(page);
   await button(page, 'Edit Markdown').click();
   const source = page.locator('.cm-content').first();
   await source.fill(text);
@@ -84,14 +57,10 @@ async function openSlide(page: Page, text: string) {
   await expect(editor(page)).toContainText('After');
 }
 
-function readSlide(page: Page) {
-  return page.evaluate(async () => {
-    let folder = await navigator.storage.getDirectory();
-    for (const name of ['work', 'visits', 'tours', 'introduction']) {
-      folder = await folder.getDirectoryHandle(name);
-    }
-    return (await (await folder.getFileHandle('slide-1.md')).getFile()).text();
-  });
+async function readSlide(page: Page) {
+  const saved = await readProjectFile(page, 'first/introduction/slide-1.md');
+  if (saved === null) throw new Error('The slide was not saved.');
+  return saved;
 }
 
 function blockMarkdown(block: (typeof blocks)[number]) {
@@ -207,21 +176,6 @@ async function typeAfterAndSave(page: Page) {
   return saved;
 }
 
-test('block appearance keeps the authored ID, class and style', async ({
-  page,
-}) => {
-  await openSlide(page, topLevel);
-  for (const block of blocks) await chooseWidth(page, block);
-  const saved = await typeAfterAndSave(page);
-  const attributes = blocks.map((block) => opening(saved, block.name));
-  expect(attributes.map((text) => attribute(text, 'contentWidth'))).toEqual([
-    'medium',
-    'medium',
-    'medium',
-  ]);
-  expect(attributes.map(authored)).toEqual(authoredSettings);
-});
-
 test('renaming sections keeps the authored ID, class and style', async ({
   page,
 }) => {
@@ -238,7 +192,7 @@ test('renaming sections keeps the authored ID, class and style', async ({
   expect(settings).toEqual(authoredSettings);
 });
 
-test('width and background chosen for top level blocks are saved', async ({
+test('top level blocks keep their width, background and authored settings', async ({
   page,
 }) => {
   await openSlide(page, topLevel);
@@ -258,6 +212,7 @@ test('width and background chosen for top level blocks are saved', async ({
     '#0076ba',
     '#0076ba',
   ]);
+  expect(attributes.map(authored)).toEqual(authoredSettings);
 });
 
 test('width chosen for blocks inside a grid is saved', async ({ page }) => {
