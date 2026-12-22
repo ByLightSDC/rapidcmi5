@@ -84,7 +84,11 @@ async function reopen(page: Page) {
   await expect(button(page, 'Save Files')).toBeVisible({ timeout: 30_000 });
 }
 
-function slideFile(page: Page, number: number, replacement?: string) {
+function readOrReplaceSlideFile(
+  page: Page,
+  number: number,
+  replacement?: string,
+) {
   return page.evaluate(
     async ({ number, replacement }) => {
       let folder = await navigator.storage.getDirectory();
@@ -112,8 +116,8 @@ async function twoSlides(page: Page) {
   await expect(slide(page, 2)).toBeVisible();
   await writeSource(page, saved);
   await save(page);
-  expect(await slideFile(page, 1)).toContain(first);
-  expect(await slideFile(page, 2)).toContain(saved);
+  expect(await readOrReplaceSlideFile(page, 1)).toContain(first);
+  expect(await readOrReplaceSlideFile(page, 2)).toContain(saved);
 }
 
 const failed = 'Editor failed to load';
@@ -159,7 +163,7 @@ async function failMount(page: Page) {
 
 async function loseDraft(page: Page) {
   await twoSlides(page);
-  const original = await slideFile(page, 2);
+  const original = await readOrReplaceSlideFile(page, 2);
   const source = page.locator('.cm-content').first();
   await source.fill(draft);
   await expect(source).toHaveText(draft);
@@ -186,7 +190,7 @@ test('saving after a failed mount preserves the last good slide on disk', async 
   await button(page, 'select-design').click();
   await expect(editor(page)).toContainText(saved);
   await reopen(page);
-  expect(await slideFile(page, 2)).toBe(original);
+  expect(await readOrReplaceSlideFile(page, 2)).toBe(original);
   await slide(page, 2).click();
   await expect(editor(page)).toContainText(saved);
 });
@@ -200,18 +204,21 @@ test('the crash warning lets the author recover the latest source', async ({
     name: /recover|restore|source|markdown/i,
   });
   const source = page.locator('.cm-content:visible, textarea:visible').first();
-  if (await recover.isVisible()) {
-    await recover.click();
-    await expect(source).toBeVisible();
+  let requested = false;
+  async function readRecovered() {
+    if (!requested && (await recover.isVisible())) {
+      await recover.click();
+      requested = true;
+    }
+    return source.evaluateAll(([el]) => {
+      if (!el) return null;
+      return el instanceof HTMLTextAreaElement ? el.value : el.textContent;
+    });
   }
-  const recovered = (await source.isVisible())
-    ? await source.evaluate((el) =>
-        el instanceof HTMLTextAreaElement ? el.value : el.textContent,
-      )
-    : null;
+
   // The author cannot recover the latest draft after the editor crashes.
   test.fail(true, 'The crash warning offers no draft in source.');
-  expect(recovered).toBe(draft);
+  await expect.poll(readRecovered, { timeout: 5_000 }).toBe(draft);
 });
 
 test('a saved slide can be left after a failed mount without a warning', async ({
@@ -267,7 +274,7 @@ async function leaveInvalidSlide(page: Page, body: string) {
   await expect(button(page, 'Previous Slide')).toBeDisabled();
   // Rich text accepts this comment, but saving requires a space before it.
   const invalid = `---\ntitle: "Trip"#note\n---\n\n${body}`;
-  expect(await slideFile(page, 2, invalid)).toBe(invalid);
+  expect(await readOrReplaceSlideFile(page, 2, invalid)).toBe(invalid);
   await reopen(page);
   await expect(editor(page)).toContainText(first);
   await appendText(page);
@@ -282,8 +289,8 @@ async function leaveInvalidSlide(page: Page, body: string) {
     return dialog.innerText();
   }
   await save(page);
-  expect(await slideFile(page, 2)).toBe(invalid);
-  return slideFile(page, 1);
+  expect(await readOrReplaceSlideFile(page, 2)).toBe(invalid);
+  return readOrReplaceSlideFile(page, 1);
 }
 
 test('an untouched invalid slide can be left without losing another edit', async ({
@@ -328,7 +335,7 @@ async function roundTrip(page: Page, blocks: string[]) {
   await expect(editor(page)).toContainText(first + edit);
   await expect(editor(page)).toContainText('Evening');
   await dismissOverlay(page);
-  return slideFile(page, 1);
+  return readOrReplaceSlideFile(page, 1);
 }
 
 test('editing around ordinary blocks preserves the slide on reload', async ({
