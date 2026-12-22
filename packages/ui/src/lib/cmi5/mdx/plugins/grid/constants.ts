@@ -1,4 +1,4 @@
-import { GridCellDirectiveNode, GridPreset } from './types';
+import { GridPreset } from './types';
 
 /**
  * Available grid layout presets.
@@ -26,26 +26,6 @@ export const GRID_PRESETS: GridPreset[] = [
     columns: 4,
   },
 ];
-
-/**
- * Default grid cell node structure for creating new cells.
- */
-export const DEFAULT_GRID_CELL: GridCellDirectiveNode = {
-  type: 'containerDirective',
-  name: 'grid',
-  attributes: {},
-  children: [
-    {
-      type: 'paragraph',
-      children: [
-        {
-          type: 'text',
-          value: 'Grid Content Goes Here',
-        },
-      ],
-    },
-  ],
-};
 
 /**
  * Default markdown for initial grid insertion (single column).

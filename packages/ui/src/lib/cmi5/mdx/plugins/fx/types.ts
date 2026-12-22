@@ -21,5 +21,4 @@ export interface FxDirectiveAttributes {
   brackets?: string[];
 }
 
-export type ApplyFxHandler = (data: FxDirectiveAttributes) => void;
 export type RefreshFxHandler = () => void;

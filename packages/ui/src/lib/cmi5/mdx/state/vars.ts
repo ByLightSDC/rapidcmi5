@@ -18,8 +18,6 @@ export const submitScore$ = Cell<SubmitCmiScoreHandler | null>(null);
 export const getActivityCache$ = Cell<GetActivityCacheHandler | null>(null);
 export const setActivityCache$ = Cell<SetActivityCacheHandler | null>(null);
 
-export const activeTab$ = Cell<number | null>(null);
-
 /**
  * Current lesson theme — published by RC5VisualEditor and RC5Player so that
  * Lexical DecoratorNode editors (e.g. TableEditor) can read lesson theme
