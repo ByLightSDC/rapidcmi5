@@ -20,7 +20,10 @@ import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import path, { join } from 'path-browserify';
 import { fsType, RepoAccessObject } from '../../redux/repoManagerReducer';
 import { slugifyPath } from '../course/useCourseOperationsUtils';
-import { repoNameInUseMessage, sandBoxName } from '../../design-tools/course-builder/GitViewer/session/constants';
+import {
+  repoNameInUseMessage,
+  sandBoxName,
+} from '../../design-tools/course-builder/GitViewer/session/constants';
 
 const AuthenticationErrorMessage =
   'The credentials provided are invalid; authentication has failed.';

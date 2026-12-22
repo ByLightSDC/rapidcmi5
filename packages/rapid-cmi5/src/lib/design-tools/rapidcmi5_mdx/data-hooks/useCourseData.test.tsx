@@ -29,10 +29,9 @@ jest.mock('../../course-builder/GitViewer/session/GitContext', () => ({
 jest.mock('../contexts/RC5Context', () => ({
   RC5Context: jest.requireActual('react').createContext({}),
 }));
-jest.mock(
-  '../../../services/course/useCourseOperationsUtils',
-  () => ({ createLesson: jest.fn() }),
-);
+jest.mock('../../../services/course/useCourseOperationsUtils', () => ({
+  createLesson: jest.fn(),
+}));
 jest.mock('../../../services/storage/gitFsInstance', () => ({
   getFsInstance: jest.fn(),
 }));

@@ -11,7 +11,11 @@ import {
   RepoState,
 } from '../../../../redux/repoManagerReducer';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
-import { FolderStructWithMtime, getRepoPath, GitFS } from '../../../../services/storage/fileSystem';
+import {
+  FolderStructWithMtime,
+  getRepoPath,
+  GitFS,
+} from '../../../../services/storage/fileSystem';
 import { useGitOperator } from './useGitOperator';
 
 export function useGitRepoStatus(

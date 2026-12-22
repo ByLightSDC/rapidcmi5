@@ -59,7 +59,11 @@ import { useCourseOperations } from './useCourseOperations';
 import { type PcteProject, usePublishActions } from './usePublishActions';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 import { INode } from 'react-accessible-treeview';
-import { FileContent, getRepoPath, statIfExists } from '../../../../services/storage/fileSystem';
+import {
+  FileContent,
+  getRepoPath,
+  statIfExists,
+} from '../../../../services/storage/fileSystem';
 import { useGitOperator } from './useGitOperator';
 import { withTimeout } from '../../../../services/storage/withTimeout';
 import type { RepositoryCompatibilityWarning } from '../../../../services/storage/repositoryCompatibility';

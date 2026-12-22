@@ -20,12 +20,9 @@ jest.mock('../design-tools/rapidcmi5_mdx/contexts/RC5Context', () => ({
     hasEditorCrashed: () => mockHasEditorCrashed(),
   }),
 }));
-jest.mock(
-  '../services/storage/gitFsInstance',
-  () => ({
-    getFsInstance: jest.fn(),
-  }),
-);
+jest.mock('../services/storage/gitFsInstance', () => ({
+  getFsInstance: jest.fn(),
+}));
 jest.mock(
   '../design-tools/course-builder/GitViewer/session/useCourseOperations',
   () => ({
@@ -34,12 +31,9 @@ jest.mock(
     }),
   }),
 );
-jest.mock(
-  '../services/course/useCourseOperationsUtils',
-  () => ({
-    createNewCourseFS: () => mockWrite(),
-  }),
-);
+jest.mock('../services/course/useCourseOperationsUtils', () => ({
+  createNewCourseFS: () => mockWrite(),
+}));
 
 const originalEvents = window.electronEvents;
 afterEach(() => {

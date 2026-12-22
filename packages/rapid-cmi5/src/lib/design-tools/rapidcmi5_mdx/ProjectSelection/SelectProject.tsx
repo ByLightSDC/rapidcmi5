@@ -13,10 +13,7 @@ import CloneLoadingOverlay from './Components/LoadingOverlay';
 import { HiddenHeader, useToaster } from '@rapid-cmi5/ui';
 import { DirMeta } from '@rapid-cmi5/cmi5-build-common';
 import { CustomTheme } from '../styles/createPalette';
-import {
-  errorMessage,
-  hasErrorName,
-} from '../../../services/git/gitErrors';
+import { errorMessage, hasErrorName } from '../../../services/git/gitErrors';
 import { StepTimeoutError } from '../../../services/storage/withTimeout';
 import type {
   RepositoryCompatibilityWarning,

@@ -12,12 +12,9 @@ jest.mock('react-redux', () => ({
   useSelector: (selector: (state: unknown) => unknown) =>
     selector({ courseBuilder: mockCourse, repoManager: mockRepo }),
 }));
-jest.mock(
-  '../services/storage/gitFsInstance',
-  () => ({
-    getFsInstance: () => mockFs,
-  }),
-);
+jest.mock('../services/storage/gitFsInstance', () => ({
+  getFsInstance: () => mockFs,
+}));
 jest.mock('../design-tools/course-builder/GitViewer/session/GitContext', () => {
   const { createContext } = jest.requireActual<typeof import('react')>('react');
   return {

@@ -9,10 +9,7 @@ import courseBuilder from '../redux/courseBuilderReducer';
 import { fsType } from '../redux/repoManagerReducer';
 import { useCourseOperations } from '../design-tools/course-builder/GitViewer/session/useCourseOperations';
 import { GitFS } from '../services/storage/fileSystem';
-import {
-  getRepoPath,
-  GitOperations,
-} from '../services/git/gitOperations';
+import { getRepoPath, GitOperations } from '../services/git/gitOperations';
 import {
   createCourseInFs,
   findAllCourses,

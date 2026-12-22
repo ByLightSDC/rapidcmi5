@@ -12,10 +12,7 @@ import {
 } from 'react';
 
 import { useSelector } from 'react-redux';
-import {
-  getRepoPath,
-  statIfExists,
-} from '../services/storage/fileSystem';
+import { getRepoPath, statIfExists } from '../services/storage/fileSystem';
 import { getFsInstance } from '../services/storage/gitFsInstance';
 import { join } from 'path-browserify';
 import { debugLogError } from '@rapid-cmi5/ui';
