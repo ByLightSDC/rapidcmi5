@@ -1174,9 +1174,15 @@ async function runScenario(
   }
 }
 
+/** The runs of one scenario: the control, and by point each run or the harness failure it ended with. */
+interface ScenarioRuns {
+  control: BrowserRun;
+  points: Record<string, BrowserRun | { failure: string }>;
+}
+
 /** Runs each task with at most `limit` running at once, keeping each one's error to itself. */
 async function settleEach<T>(tasks: (() => Promise<T>)[], limit: number) {
-  const results: (T | Error)[] = [];
+  const results: (T | { failure: string })[] = [];
   let next = 0;
   const worker = async () => {
     while (next < tasks.length) {
@@ -1184,7 +1190,9 @@ async function settleEach<T>(tasks: (() => Promise<T>)[], limit: number) {
       try {
         results[i] = await tasks[i]();
       } catch (error) {
-        results[i] = error instanceof Error ? error : new Error(String(error));
+        results[i] = {
+          failure: String(error instanceof Error ? error.stack : error),
+        };
       }
     }
   };
@@ -1203,9 +1211,27 @@ function describeMatrix(
   test.describe(`${backend.name}, ${scenario.title}`, () => {
     let control: BrowserRun;
     let revisions: Revisions;
-    const runs = new Map<string, BrowserRun | Error>();
+    let runs: ScenarioRuns['points'];
 
     test.beforeAll(async () => {
+      const info = test.info();
+      // Playwright starts a new worker after a failed case, which comes here
+      // again. The first worker keeps the runs in a file, so that the cases
+      // after a failure read the same runs as those before it. Playwright
+      // empties this folder when it starts, so no later command reads them.
+      const kept = join(
+        info.project.outputDir,
+        `runs-${backend.name.replace(' ', '-')}-${scenario.id}-${info.repeatEachIndex}.json`,
+      );
+      if (!fs.existsSync(kept)) await runAll(kept);
+      const stored: ScenarioRuns = JSON.parse(fs.readFileSync(kept, 'utf8'));
+      control = stored.control;
+      runs = stored.points;
+      revisions = { before: control.before, after: control.reopened[0] };
+    });
+
+    /** Runs the control and every point, and keeps them in the file. */
+    async function runAll(kept: string) {
       const info = test.info();
       const names = Object.keys(points);
       // A run takes about twenty-five seconds alone, and the runs share the
@@ -1214,8 +1240,7 @@ function describeMatrix(
         120_000 + Math.ceil(names.length / parallelRuns) * 90_000,
       );
       const baseURL = String(info.project.use.baseURL);
-      control = await runScenario(backend, baseURL, scenario, null);
-      revisions = { before: control.before, after: control.reopened[0] };
+      const control = await runScenario(backend, baseURL, scenario, null);
       const done = await settleEach(
         names.map(
           (name) => () =>
@@ -1223,14 +1248,21 @@ function describeMatrix(
         ),
         parallelRuns,
       );
-      names.forEach((name, i) => runs.set(name, done[i]));
-    });
+      const all: ScenarioRuns = {
+        control,
+        points: Object.fromEntries(names.map((name, i) => [name, done[i]])),
+      };
+      // The rename makes the file appear only once it is complete.
+      fs.mkdirSync(info.project.outputDir, { recursive: true });
+      fs.writeFileSync(`${kept}.part`, JSON.stringify(all));
+      fs.renameSync(`${kept}.part`, kept);
+    }
 
     /** The run of one point, or a harness failure that fails its case outside any mark. */
     const runOf = (name: string) => {
-      const run = runs.get(name);
+      const run = runs[name];
       if (!run) throw new Error('The run of this injection is missing.');
-      if (run instanceof Error) throw run;
+      if ('failure' in run) throw new Error(run.failure);
       return run;
     };
 
