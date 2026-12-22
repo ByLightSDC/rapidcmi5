@@ -24,6 +24,17 @@ export function electronTestEnv(): Record<string, string> {
   return env;
 }
 
+// Playwright loads a script into every Electron app it launches that adds the
+// Chromium switch keeping passwords in plain text, so safe storage would never
+// try the keyring. A second script, loaded after it, removes that switch again.
+export function electronTestArgs(): string[] {
+  return [
+    '-r',
+    './apps/rapid-cmi5-electron-frontend/e2e/electron/restore-password-store.js',
+    './dist/apps/rapid-cmi5-electron/main.js',
+  ];
+}
+
 // ============================================================================
 // Helper Functions - Navigation
 // ============================================================================

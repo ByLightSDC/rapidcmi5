@@ -24,6 +24,7 @@ import {
   createRepo,
   selectRecentRepo,
   PUBLIC_TEST_REPO,
+  electronTestArgs,
   electronTestEnv,
   courseDirectorySelector,
   CLONE_TIMEOUT_MS,
@@ -45,7 +46,7 @@ test.describe.configure({ mode: 'serial' });
 
 async function getElectronWindow(): Promise<Page> {
   electronApp = await electron.launch({
-    args: ['./dist/apps/rapid-cmi5-electron/main.js'],
+    args: electronTestArgs(),
     env: electronTestEnv(),
   });
 
@@ -81,18 +82,25 @@ async function getElectronWindow(): Promise<Page> {
   await window.waitForLoadState('domcontentloaded');
 
   // Safe storage decides whether the app can keep Git credentials, so what it
-  // found on this machine, and the variables it was given, are kept with the result.
-  const safeStorageState = await electronApp.evaluate(({ safeStorage }) => ({
-    encryptionAvailable: safeStorage.isEncryptionAvailable(),
-    backend: safeStorage.getSelectedStorageBackend(),
-  }));
-  const launchEnv = electronTestEnv();
+  // chose, and the switch and variables the app itself sees, are kept with the result.
+  const safeStorageState = await electronApp.evaluate(
+    ({ app, safeStorage }) => ({
+      encryptionAvailable: safeStorage.isEncryptionAvailable(),
+      backend: safeStorage.getSelectedStorageBackend(),
+      passwordStore: app.commandLine.hasSwitch('password-store')
+        ? app.commandLine.getSwitchValue('password-store')
+        : '(not set)',
+      sessionBus: process.env['DBUS_SESSION_BUS_ADDRESS'] ?? '(not set)',
+      desktop: process.env['XDG_CURRENT_DESKTOP'] ?? '(not set)',
+    }),
+  );
   await test.info().attach('safe storage', {
     body: [
       `isEncryptionAvailable: ${safeStorageState.encryptionAvailable}`,
       `getSelectedStorageBackend: ${safeStorageState.backend}`,
-      `DBUS_SESSION_BUS_ADDRESS: ${launchEnv['DBUS_SESSION_BUS_ADDRESS'] ?? '(not set)'}`,
-      `XDG_CURRENT_DESKTOP: ${launchEnv['XDG_CURRENT_DESKTOP'] ?? '(not set)'}`,
+      `password-store switch: ${safeStorageState.passwordStore}`,
+      `DBUS_SESSION_BUS_ADDRESS: ${safeStorageState.sessionBus}`,
+      `XDG_CURRENT_DESKTOP: ${safeStorageState.desktop}`,
     ].join('\n'),
     contentType: 'text/plain',
   });
