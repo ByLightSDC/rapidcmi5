@@ -57,7 +57,10 @@ import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
 import SettingsIcon from '@mui/icons-material/Settings';
 import { useRC5Prompts } from '../state/dialogs/useRC5Prompts';
 import { listItemProps } from '../design-tools/rapidcmi5_mdx/drawers/components/LessonTreeNode';
-import { getSvgStyleIcon, StyleIconTypeEnum } from '../design-tools/rapidcmi5_mdx/styles/styleSvgConstants';
+import {
+  getSvgStyleIcon,
+  StyleIconTypeEnum,
+} from '../design-tools/rapidcmi5_mdx/styles/styleSvgConstants';
 import { CurrentLessonAssetsContextProvider } from '../state/course/LessonAssetsContext';
 import { CustomTheme } from '../design-tools/rapidcmi5_mdx/styles/createPalette';
 

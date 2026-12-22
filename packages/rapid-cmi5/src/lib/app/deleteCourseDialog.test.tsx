@@ -35,7 +35,10 @@ import RC5Modals from './RC5Modals';
 jest.mock('../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
 }));
-jest.mock('../design-tools/course-builder/modals/git/SelectGitDialogs', () => () => null);
+jest.mock(
+  '../design-tools/course-builder/modals/git/SelectGitDialogs',
+  () => () => null,
+);
 jest.mock(
   '../design-tools/course-builder/modals/courses/SaveCourseForm',
   () => () => null,
