@@ -53,60 +53,151 @@ async function save(page: Page) {
   await expect(button(page, 'Save Files')).toBeDisabled();
 }
 
+// The tip is shown as a title with an empty looking body, so only its title can be read.
+function tipTitle(page: Page) {
+  return page.getByRole('textbox', { name: 'Admonition Title' });
+}
+
 // The tip body holds a block the editor cannot show, so none of it can be edited in rich text.
-async function saveAroundTip(page: Page, tip: string) {
+const editorTip = [
+  ':::tip{title="A  b"}',
+  'Plain *italic*!  two',
+  '',
+  '::nope{a="b"}',
+  '',
+  '```js',
+  'let a = 1',
+  '```',
+  '',
+  '<audio src="a.mp3" />',
+  ':::',
+].join('\n');
+
+// The same tip with other quotes, escapes, fences and tags than the editor writes.
+const otherTip = [
+  ":::tip{title='A  b'}",
+  'Plain _italic_\\!  two',
+  '',
+  "::nope{a='b'}",
+  '',
+  '~~~js',
+  'let a = 1',
+  '~~~',
+  '',
+  '<audio  src="a.mp3"></audio>',
+  ':::',
+].join('\n');
+
+// The tip is what each case compares, so the paragraphs around it are checked whole.
+function expectAround(saved: string | null, first: string, last: string) {
+  expect(saved?.slice(0, first.length + 2)).toBe(`${first}\n\n`);
+  expect(saved?.slice(-(last.length + 2))).toBe(`\n\n${last}`);
+}
+
+async function openTip(page: Page, tip: string) {
   await openSlide(page, ['Intro', tip, 'Outro'].join('\n\n'));
   await expect(editor(page).getByText('Outro', { exact: true })).toBeVisible();
+  await expect(tipTitle(page)).toHaveText('A  b');
+}
+
+async function saveAroundTip(page: Page, tip: string) {
+  await openTip(page, tip);
   await append(page, 'Intro', ' first');
   await save(page);
+  expectAround(await readProjectFile(page, slidePath), 'Intro first', 'Outro');
   await append(page, 'Outro', ' last');
   await save(page);
   const saved = await readProjectFile(page, slidePath);
-  expect(saved).toContain('Intro first');
-  expect(saved).toContain('Outro last');
+  expectAround(saved, 'Intro first', 'Outro last');
   return saved;
 }
 
 test('a hidden tip written as the editor writes it survives edits elsewhere and two saves', async ({
   page,
 }) => {
-  const tip = [
-    ':::tip{title="A  b"}',
-    'Plain *italic*!  two',
-    '',
-    '::nope{a="b"}',
-    '',
-    '```js',
-    'let a = 1',
-    '```',
-    '',
-    '<audio src="a.mp3" />',
-    ':::',
-  ].join('\n');
-  const saved = await saveAroundTip(page, tip);
-  expect(saved).toBe(['Intro first', tip, 'Outro last'].join('\n\n'));
+  const saved = await saveAroundTip(page, editorTip);
+  expect(saved).toBe(['Intro first', editorTip, 'Outro last'].join('\n\n'));
 });
 
 test('a hidden tip in another spelling survives edits elsewhere and two saves', async ({
   page,
 }) => {
-  const tip = [
-    ":::tip{title='A  b'}",
-    'Plain _italic_\\!  two',
-    '',
-    "::nope{a='b'}",
-    '',
-    '~~~js',
-    'let a = 1',
-    '~~~',
-    '',
-    '<audio  src="a.mp3"></audio>',
-    ':::',
-  ].join('\n');
-  const saved = await saveAroundTip(page, tip);
+  const saved = await saveAroundTip(page, otherTip);
   // The author's quotes, escapes, fences and tags in a block they cannot see are rewritten on save.
   test.fail(true, 'A block the editor cannot show is written in its spelling.');
-  expect(saved).toBe(['Intro first', tip, 'Outro last'].join('\n\n'));
+  expect(saved).toBe(['Intro first', otherTip, 'Outro last'].join('\n\n'));
+});
+
+async function saveAfter(page: Page) {
+  await save(page);
+  const saved = await readProjectFile(page, slidePath);
+  expectAround(saved, 'Intro first', 'Outro');
+  return saved;
+}
+
+// The whole slide is cut and pasted back, so the saved tip is the pasted copy.
+async function saveAfterClipboard(page: Page, tip: string) {
+  await openTip(page, tip);
+  await append(page, 'Intro', ' first');
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('ControlOrMeta+x');
+  await expect(tipTitle(page)).toHaveCount(0);
+  await expect(editor(page)).toHaveText('');
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect(tipTitle(page)).toHaveText('A  b');
+  await expect(editor(page)).toHaveText('Intro firstA  bOutro');
+  return saveAfter(page);
+}
+
+test('a hidden tip written as the editor writes it survives a cut and paste', async ({
+  page,
+}) => {
+  const saved = await saveAfterClipboard(page, editorTip);
+  expect(saved).toBe(['Intro first', editorTip, 'Outro'].join('\n\n'));
+});
+
+test('a hidden tip in another spelling survives a cut and paste', async ({
+  page,
+}) => {
+  const saved = await saveAfterClipboard(page, otherTip);
+  // The author's spelling of a block they cannot see is rewritten when the block is pasted.
+  test.fail(
+    true,
+    'A pasted block the editor cannot show is written in its spelling.',
+  );
+  expect(saved).toBe(['Intro first', otherTip, 'Outro'].join('\n\n'));
+});
+
+// The caret is at the end of Intro, so Delete removes the tip that follows it.
+async function saveAfterUndo(page: Page, tip: string) {
+  await openTip(page, tip);
+  await append(page, 'Intro', ' first');
+  await page.keyboard.press('Delete');
+  await expect(tipTitle(page)).toHaveCount(0);
+  await expect(editor(page)).toHaveText('Intro firstOutro');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(tipTitle(page)).toHaveText('A  b');
+  await expect(editor(page)).toHaveText('Intro firstA  bOutro');
+  return saveAfter(page);
+}
+
+test('a hidden tip written as the editor writes it survives a delete and undo', async ({
+  page,
+}) => {
+  const saved = await saveAfterUndo(page, editorTip);
+  expect(saved).toBe(['Intro first', editorTip, 'Outro'].join('\n\n'));
+});
+
+test('a hidden tip in another spelling survives a delete and undo', async ({
+  page,
+}) => {
+  const saved = await saveAfterUndo(page, otherTip);
+  // The author's spelling of a block they cannot see is rewritten when an undo brings it back.
+  test.fail(
+    true,
+    'A restored block the editor cannot show is written in its spelling.',
+  );
+  expect(saved).toBe(['Intro first', otherTip, 'Outro'].join('\n\n'));
 });
 
 const table = (cell: string) =>
