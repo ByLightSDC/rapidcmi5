@@ -78,8 +78,9 @@ export {
   flushPendingAutoSaves,
   getFieldDrafts,
   useFieldAttachment,
+  useFieldVerifier,
 } from './lib/forms/autoSave';
-export type { FieldDraft } from './lib/forms/autoSave';
+export type { FieldDraft, FieldVerifier } from './lib/forms/autoSave';
 export * from './lib/forms/FormControlCheckboxField';
 export * from './lib/forms/FormControlTextField';
 export * from './lib/forms/FormControlCodeField';

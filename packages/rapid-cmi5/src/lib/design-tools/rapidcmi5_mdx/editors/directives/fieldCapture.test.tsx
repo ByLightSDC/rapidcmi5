@@ -320,3 +320,44 @@ it('keeps nothing of saved slides when the content is replaced', async () => {
 
   expect(editor.getFieldDrafts(lexical)).toEqual([]);
 });
+
+describe('a passing score out of range', () => {
+  const pendingScore = [
+    expect.objectContaining({
+      values: expect.objectContaining({ passingScore: 101 }),
+      error: 'There is a maximum value of 100',
+    }),
+  ];
+
+  it('stays a draft with its reason when captured at once', async () => {
+    await open(quiz);
+    await type('field-passingScore', '101');
+
+    await expect(capture()).rejects.toThrow('There is a maximum value of 100');
+    expect(ref.current?.getMarkdown()).toMatch(/"passingScore": ?80/);
+    expect(editor.getFieldDrafts(slideEditor())).toEqual(pendingScore);
+  });
+
+  it('stays a draft with its reason after the form saved', async () => {
+    await open(quiz);
+    await type('field-passingScore', '101');
+    await wait(600);
+
+    // The autosave kept the accepted score in the block.
+    expect(ref.current?.getMarkdown()).toMatch(/"passingScore": ?80/);
+    expect(editor.getFieldDrafts(slideEditor())).toEqual(pendingScore);
+    await expect(capture()).rejects.toThrow('There is a maximum value of 100');
+    expect(editor.getFieldDrafts(slideEditor())).toEqual(pendingScore);
+  });
+
+  it('is captured once the author puts it back in range', async () => {
+    await open(quiz);
+    await type('field-passingScore', '101');
+    await wait(600);
+    await type('field-passingScore', '90');
+
+    await capture();
+    expect(ref.current?.getMarkdown()).toMatch(/"passingScore": ?90/);
+    expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+  });
+});

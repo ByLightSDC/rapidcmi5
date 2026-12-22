@@ -1,4 +1,10 @@
-import { createContext, useLayoutEffect, useMemo, useRef } from 'react';
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from 'react';
 
 type AutoSave = {
   flush: () => Promise<void> | void;
@@ -39,6 +45,8 @@ export type FieldDraft = {
   key: string;
   /** The values as the author typed them, before any validation. */
   values: unknown;
+  /** Why the block did not accept these values, once a save showed it. */
+  error?: string;
 };
 
 /** Says why a capture did not finish. The field keeps its draft. */
@@ -60,16 +68,16 @@ export class FieldCaptureError extends Error {
 type Settle = (signal: AbortSignal) => Promise<void>;
 
 /**
- * Returns why the parent editor does not hold what the field saved last, or
- * nothing when it does.
+ * Returns why the parent editor does not hold the field's values, or nothing
+ * when it does.
  */
-type Holds = () => string | undefined;
+export type FieldVerifier = (values: unknown) => string | undefined;
 
 /** A mounted form or nested editor of a field. */
 export type FieldConnection = {
   /** Records the raw values of a change at once. */
   change: (values: unknown) => void;
-  /** Records that the form saved the values it changed. */
+  /** Records that the values this connection changed were saved. */
   clean: () => void;
   disconnect: () => void;
 };
@@ -85,14 +93,14 @@ const removedReason = 'The block was removed before its change was saved.';
 export class FieldAttachment {
   private draft: FieldDraft | undefined;
   private owner: FieldConnection | undefined;
-  /** Set when the owner saved the draft, which counts once the block holds it. */
+  /** Set when the owner saved the draft, which counts once a verifier agrees. */
   private saved = false;
   /** Counts the changes, so that a capture sees whether the author typed meanwhile. */
   private revision = 0;
   /** Set when a capture gave up on this field, until a new change or capture. */
   private stalled = false;
   private readonly connections = new Map<FieldConnection, Settle>();
-  private readonly holders = new Set<Holds>();
+  private readonly verifiers = new Set<FieldVerifier>();
 
   constructor(
     readonly key: string,
@@ -133,12 +141,12 @@ export class FieldAttachment {
     return connection;
   }
 
-  /** Lets the block confirm that its parent editor holds the saved values. */
-  retain(holds: Holds): () => void {
-    this.holders.add(holds);
+  /** Lets a block or form confirm that the parent editor holds the values. */
+  verify(verifier: FieldVerifier): () => void {
+    this.verifiers.add(verifier);
     this.scope.set(this.key, this);
     return () => {
-      this.holders.delete(holds);
+      this.verifiers.delete(verifier);
       this.release();
     };
   }
@@ -150,7 +158,7 @@ export class FieldAttachment {
 
   /**
    * Settles the pending values, then checks with the same connection and
-   * block that the parent editor holds them. Nothing is applied once the
+   * verifiers that the parent editor holds them. Nothing is applied once the
    * signal says the capture has ended.
    */
   async capture(signal: AbortSignal): Promise<void> {
@@ -158,46 +166,55 @@ export class FieldAttachment {
     const revision = this.revision;
     const owner = this.owner;
     const settle = owner && this.connections.get(owner);
-    if (!owner || !settle) throw new FieldCaptureError(this.key, closedReason);
-    const holders = [...this.holders];
+    if (!owner || !settle) throw this.fail(closedReason);
+    const verifiers = [...this.verifiers];
     try {
       await settle(signal);
     } catch (error) {
       if (signal.aborted) return;
-      throw new FieldCaptureError(this.key, reasonOf(error));
+      throw this.fail(reasonOf(error));
     }
     if (signal.aborted) return;
     // A block or form that went away during the save confirms nothing.
     if (
-      holders.length === 0 ||
-      holders.some((holds) => !this.holders.has(holds))
+      verifiers.length === 0 ||
+      verifiers.some((verifier) => !this.verifiers.has(verifier))
     ) {
-      throw new FieldCaptureError(this.key, removedReason);
+      throw this.fail(removedReason);
     }
-    if (!this.connections.has(owner)) {
-      throw new FieldCaptureError(this.key, closedReason);
-    }
+    if (!this.connections.has(owner)) throw this.fail(closedReason);
     // The save itself may have confirmed the draft already.
     if (!this.draft) return;
     const reason = this.missing();
-    if (reason) throw new FieldCaptureError(this.key, reason);
+    if (reason) throw this.fail(reason);
     // A change typed during the save stays pending for the next round.
     if (this.revision === revision) this.forget();
   }
 
-  /** Returns why the parent editor does not hold the saved values. */
+  /** Returns why the parent editor does not hold the draft's values. */
   private missing(): string | undefined {
-    if (this.holders.size === 0) return removedReason;
-    for (const holds of this.holders) {
-      const reason = holds();
+    if (this.verifiers.size === 0) return removedReason;
+    const values = this.draft?.values;
+    for (const verifier of this.verifiers) {
+      const reason = verifier(values);
       if (reason) return reason;
     }
     return undefined;
   }
 
-  /** Drops a saved draft once the parent editor holds it. */
+  /** Drops a saved draft that the parent editor holds, else keeps its reason. */
   private confirmSaved(): void {
-    if (!this.missing()) this.forget();
+    const reason = this.missing();
+    if (!reason) {
+      this.forget();
+    } else if (this.draft) {
+      this.draft = { ...this.draft, error: reason };
+    }
+  }
+
+  private fail(reason: string): FieldCaptureError {
+    if (this.draft) this.draft = { ...this.draft, error: reason };
+    return new FieldCaptureError(this.key, reason);
   }
 
   private forget(): void {
@@ -210,7 +227,7 @@ export class FieldAttachment {
 
   /** Drops the field once nothing refers to it and nothing is pending. */
   private release(): void {
-    if (this.draft || this.connections.size > 0 || this.holders.size > 0) {
+    if (this.draft || this.connections.size > 0 || this.verifiers.size > 0) {
       return;
     }
     if (this.scope.get(this.key) === this) this.scope.delete(this.key);
@@ -237,34 +254,49 @@ export const FieldCaptureContext = createContext<FieldAttachment | undefined>(
   undefined,
 );
 
+/** Keeps the latest verifier in a ref and registers it while mounted. */
+function useVerifier(
+  attachment: FieldAttachment | undefined,
+  verifier: FieldVerifier,
+) {
+  const latest = useRef(verifier);
+  useLayoutEffect(() => {
+    latest.current = verifier;
+  }, [verifier]);
+  useLayoutEffect(
+    () => attachment?.verify((values) => latest.current(values)),
+    [attachment],
+  );
+}
+
 /**
  * Gives a field of a block instance its attachment under the editor that owns
  * the document, so that a capture of that editor reaches it. A draft outlives
- * the form that made it until it is saved or captured.
+ * the form that made it until the parent editor holds it.
  * @param editor The root editor of the document, or nothing outside one
  * @param key The block instance and field, unique under the editor
- * @param holds Returns why the parent editor does not hold the saved values
+ * @param verifier Returns why the parent editor does not hold the values
  */
 export function useFieldAttachment(
   editor: object | null | undefined,
   key: string,
-  holds: Holds,
+  verifier: FieldVerifier,
 ): FieldAttachment | undefined {
-  const latestHolds = useRef(holds);
-  useLayoutEffect(() => {
-    latestHolds.current = holds;
-  }, [holds]);
-
   const attachment = useMemo(() => {
     if (!editor) return undefined;
     const scope = scopeOf(editor);
     return scope.get(key) ?? new FieldAttachment(key, scope);
   }, [editor, key]);
-  useLayoutEffect(
-    () => attachment?.retain(() => latestHolds.current()),
-    [attachment],
-  );
+  useVerifier(attachment, verifier);
   return attachment;
+}
+
+/**
+ * Lets a form inside a block add its own check, for values that its save
+ * does not pass on to the block.
+ */
+export function useFieldVerifier(verifier: FieldVerifier): void {
+  useVerifier(useContext(FieldCaptureContext), verifier);
 }
 
 /** Returns the raw values of every field under the editor that it may not hold. */
@@ -277,8 +309,9 @@ export function getFieldDrafts(editor: object): FieldDraft[] {
 /**
  * Settles every pending field under the editor and resolves once the editor
  * holds their values. It rejects with a FieldCaptureError when a save fails,
- * a form closed with a change or the fields do not settle within 2 seconds.
- * A save that ends later changes nothing, neither this capture nor the form.
+ * a form or block went away, the block did not accept the values or the
+ * fields do not settle within 2 seconds. A save that ends later changes
+ * nothing, neither this capture nor the form.
  */
 export function captureFields(editor: object): Promise<void> {
   const scope = scopes.get(editor);

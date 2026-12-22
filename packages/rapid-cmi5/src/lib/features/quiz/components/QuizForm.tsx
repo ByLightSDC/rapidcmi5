@@ -38,6 +38,7 @@ import {
   MiniForm,
   tFormFieldRendererProps,
   ButtonModalMinorUi,
+  useFieldVerifier,
   useQuizBankApi,
 } from '@rapid-cmi5/ui';
 
@@ -108,6 +109,16 @@ export const QuizForm = ({
   useEffect(() => {
     storedPassingScore.current = defaultFormData.passingScore;
   }, [defaultFormData]);
+  // The autosave above keeps the stored score, so a score out of range is not
+  // in the block yet and its draft stays pending with the reason.
+  useFieldVerifier((values) => {
+    const score =
+      typeof values === 'object' && values !== null && 'passingScore' in values
+        ? values.passingScore
+        : undefined;
+    const error = getPassingScoreRangeError(score);
+    return error && score !== storedPassingScore.current ? error : undefined;
+  });
   /* Lesson Theme */
   const validationSchema = yup.object().shape({
     //cmi5QuizId: read-only field auto populated/updated

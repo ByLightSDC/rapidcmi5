@@ -31,7 +31,7 @@ const validationSchema = yup.object().shape({
 /** Stands in for the root editor of a slide. */
 let editor: object;
 /** Says whether the slide holds what a block saved. */
-let holds: jest.Mock<string | undefined, []>;
+let holds: jest.Mock<string | undefined, [unknown]>;
 
 /** A block of the slide that gives the forms inside it a field. */
 function Block({ name, children }: { name: string; children: ReactNode }) {
@@ -115,7 +115,7 @@ describe('MiniForm autosave', () => {
     jest.useFakeTimers();
     doAction = jest.fn();
     editor = {};
-    holds = jest.fn(() => undefined);
+    holds = jest.fn<string | undefined, [unknown]>(() => undefined);
   });
 
   afterEach(() => {
@@ -177,7 +177,11 @@ describe('MiniForm autosave', () => {
     expect(screen.getByText('Save failed')).toBeTruthy();
     expect(screen.getByText('Unsaved')).toBeTruthy();
     expect(getFieldDrafts(editor)).toEqual([
-      { key: 'quiz', values: { ...dataCache, title: 'New title' } },
+      {
+        key: 'quiz',
+        values: { ...dataCache, title: 'New title' },
+        error: 'Save failed',
+      },
     ]);
   });
 
@@ -392,7 +396,11 @@ describe('MiniForm autosave', () => {
     await advance(1000);
     expect(doAction).not.toHaveBeenCalled();
     expect(getFieldDrafts(editor)).toEqual([
-      { key: 'quiz', values: { ...dataCache, title: 'New title' } },
+      {
+        key: 'quiz',
+        values: { ...dataCache, title: 'New title' },
+        error: 'The field closed before its change was saved.',
+      },
     ]);
   });
 
@@ -700,6 +708,22 @@ describe('MiniForm autosave', () => {
     expect(getFieldDrafts(editor)).toEqual([]);
     await act(capture);
     expect(doAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a saved draft that the block does not hold, with the reason', async () => {
+    holds.mockReturnValue('The block does not hold the saved change.');
+    renderForm(doAction, true, dataCache, undefined, 'quiz');
+    await settle();
+    await change('title', 'New title');
+    await advance(500);
+
+    expect(getFieldDrafts(editor)).toEqual([
+      {
+        key: 'quiz',
+        values: { ...dataCache, title: 'New title' },
+        error: 'The block does not hold the saved change.',
+      },
+    ]);
   });
 
   it('does not attach a form opened from inside a block form', async () => {
