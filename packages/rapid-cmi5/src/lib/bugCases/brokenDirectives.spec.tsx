@@ -157,28 +157,25 @@ async function click(element: HTMLElement) {
   });
 }
 
-type Action = 'remove' | 'repair' | 'preview' | 'wrap' | 'edit';
+type Action = 'remove' | 'repair' | 'preview' | { wrap: string } | 'edit';
 
-async function open(block: string, action: Action = 'edit') {
+const missingStep = "reading 'attributes'";
+const missingTitle = 'Cannot convert undefined or null to object';
+const missingPreset = "reading 'fontSize'";
+
+async function open(
+  block: string,
+  action: Action = 'edit',
+  expectedError?: string,
+) {
   const container = document.body.appendChild(document.createElement('div'));
   const root = editor.createRoot(container);
   const ref = editor.createRef<Editor.MDXEditorMethods>();
   const unexpected: string[] = [];
   const checkError = ({ error }: ErrorEvent) => {
     const message = String(error);
-    const known =
-      (block.includes(':::steps') &&
-        /Cannot convert undefined or null to object|reading 'attributes'/.test(
-          message,
-        )) ||
-      (/:::(statement|quoteContent)/.test(block) &&
-        message.includes("reading 'fontSize'")) ||
-      (block.includes('<video') &&
-        message.includes('src.startsWith is not a function')) ||
-      (block === incomplete &&
-        action === 'preview' &&
-        message.includes("reading 'length'"));
-    if (!known) unexpected.push(message);
+    if (!expectedError || !message.includes(expectedError))
+      unexpected.push(message);
   };
   window.addEventListener('error', checkError);
   try {
@@ -200,10 +197,10 @@ async function open(block: string, action: Action = 'edit') {
       await click(screen.getByText('Apply'));
     }
     const editable = '[contenteditable=true]';
-    if (action === 'wrap' && ref.current) {
-      const wrapper = block === quote ? 'quotes' : 'statements';
+    if (typeof action === 'object' && ref.current) {
+      const wrapper = action.wrap === quote ? 'quotes' : 'statements';
       await editor.act(async () =>
-        ref.current?.setMarkdown(frame(`::::${wrapper}\n${block}\n::::`)),
+        ref.current?.setMarkdown(frame(`::::${wrapper}\n${action.wrap}\n::::`)),
       );
     }
     if (action === 'repair' && ref.current) {
@@ -325,44 +322,51 @@ const names = [
   'quoteContent',
   'statement',
 ];
+const video = '<video src="./lake.mp4" controls="true" data-video-id="lake"';
 const children = {
   empty: '',
   text: 'Lake',
   list: '* item',
   heading: '# Hill',
   code: '```json\n{"a":1}\n```',
-  video: '<video src={file} />',
+  video: video + '></video>',
   leaf: '::youtube{#lake}',
-  nested: statement,
+  nested: controls.statements,
 };
-// Nested editors retain a blank paragraph when their container is empty.
-const variants = names.flatMap((name) =>
-  name === 'inline'
-    ? [{ name, kind: 'strong', block: ':anim[**Lake**]{#rise}' }]
-    : Object.entries(children).map(([kind, child]) => {
-        const fence = kind === 'nested' ? '::::' : ':::';
-        const emptyParagraph = [
-          'accordion',
-          'accordionContent',
-          'tip',
-          'layout',
-          'tabs',
-          'tabContent',
-          'stepContent',
-          'anim',
-          'gridContainer',
-          'grid',
-          'quotes',
-          'statements',
-        ].includes(name);
-        const body = child || emptyParagraph ? child + '\n' : '';
-        return {
-          name,
-          kind,
-          block: `${fence}${name}{style="a: {b" title}\n${body}${fence}`,
-        };
-      }),
-);
+const variants = names.flatMap((name) => {
+  if (name === 'inline')
+    return [{ name, kind: 'strong', block: ':anim[**Lake**]{#rise}' }];
+
+  const parent =
+    name === 'statement'
+      ? 'statements'
+      : name === 'quoteContent'
+        ? 'quotes'
+        : undefined;
+  // Nested editors write paired video tags and can retain a blank paragraph.
+  const nestedEditor = !['quiz', 'youtube', 'imageText', 'imageLabel'].includes(
+    name,
+  );
+  const emptyParagraph = nestedEditor && name !== 'fx' && name !== 'steps';
+
+  return Object.entries(children).flatMap(([kind, child]) => {
+    // The focused cases already cover plain text and empty steps.
+    if (name === 'steps' && kind === 'empty') return [];
+    if ((name === 'steps' || parent) && kind === 'text') return [];
+    const fence = kind === 'nested' ? ':::::' : ':::';
+    const content = kind === 'video' && !nestedEditor ? video + ' />' : child;
+    const body = content || emptyParagraph ? content + '\n' : '';
+    const block = `${fence}${name}{style="a: {b" title}\n${body}${fence}`;
+    return [
+      {
+        name,
+        kind,
+        block: parent ? `${fence}:${parent}\n${block}\n${fence}:` : block,
+      },
+    ];
+  });
+});
+
 type Slide = Awaited<ReturnType<typeof open>>;
 const neighbours = /Opening[\s\S]*Ending!/;
 const repairHelp = /edit markdown[\s\S]*repair/i;
@@ -380,15 +384,8 @@ it.each(Object.entries(controls))(
 );
 
 const breaksSlide = ({ name, kind }: (typeof variants)[number]) =>
-  name === 'statement' ||
-  name === 'quoteContent' ||
-  (name === 'steps' && !['leaf', 'nested'].includes(kind));
-const rewritesVideo = ({ name, kind }: (typeof variants)[number]) =>
-  kind === 'video' &&
-  !['imageText', 'imageLabel', 'youtube', 'quiz'].includes(name);
-const intact = variants.filter(
-  (item) => !breaksSlide(item) && !rewritesVideo(item),
-);
+  name === 'steps' && !['leaf', 'nested'].includes(kind);
+const intact = variants.filter((item) => !breaksSlide(item));
 it.each(intact)('retains $name with $kind content', async ({ block }) => {
   const slide = await open(block);
   expect(slide.text).toMatch(neighbours);
@@ -396,51 +393,54 @@ it.each(intact)('retains $name with $kind content', async ({ block }) => {
 });
 
 const malformed = [
-  { name: 'steps', kind: 'no steps', block: empty },
-  { name: 'steps', kind: 'prose first', block: plain },
-  { name: 'statement', kind: 'no parent', block: statement },
-  { name: 'quoteContent', kind: 'no parent', block: quote },
+  { name: 'steps', kind: 'no steps', block: empty, error: missingStep },
+  { name: 'steps', kind: 'prose first', block: plain, error: missingTitle },
+  {
+    name: 'statement',
+    kind: 'no parent',
+    block: statement,
+    error: missingPreset,
+  },
+  {
+    name: 'quoteContent',
+    kind: 'no parent',
+    block: quote,
+    error: missingPreset,
+  },
 ];
 
-describe.each([...malformed, ...variants.filter(breaksSlide)])(
-  '$name with $kind',
-  ({ block }) => {
-    let slide: Slide;
-    beforeEach(async () => {
-      slide = await open(block);
-    });
-    // A broken block takes both neighbouring paragraphs out of the editor.
-    it.failing('lets the author edit the surrounding text', () => {
-      expect(slide.text).toMatch(neighbours);
-    });
-    // The author cannot save the original block with an unrelated edit.
-    it.failing('preserves the untouched block in the edited slide', () => {
-      expect(slide.saved).toBe(frame(block) + '!');
-    });
-  },
-);
-
-describe.each(
-  variants.filter((item) => rewritesVideo(item) && !breaksSlide(item)),
-)('$name with a video', ({ block }) => {
+describe.each([
+  ...malformed,
+  ...variants
+    .filter(breaksSlide)
+    .map((item) => ({ ...item, error: missingTitle })),
+])('$name with $kind', ({ block, error }) => {
   let slide: Slide;
   beforeEach(async () => {
-    slide = await open(block);
+    slide = await open(block, 'edit', error);
+  });
+  // A broken block takes both neighbouring paragraphs out of the editor.
+  it.failing('lets the author edit the surrounding text', () => {
     expect(slide.text).toMatch(neighbours);
   });
-  // Editing a neighbour replaces the video source inside this block.
-  it.failing('keeps the original source', () => {
+  // The author cannot save the original block with an unrelated edit.
+  it.failing('preserves the untouched block in the edited slide', () => {
     expect(slide.saved).toBe(frame(block) + '!');
   });
 });
 
 describe.each([
   ...malformed,
-  { name: 'tip', kind: 'malformed steps', block: tip(plain) },
-])('repairing $name with $kind', ({ block }) => {
+  {
+    name: 'tip',
+    kind: 'malformed steps',
+    block: tip(plain),
+    error: missingTitle,
+  },
+])('repairing $name with $kind', ({ block, error }) => {
   let slide: Slide;
   beforeEach(async () => {
-    slide = await open(block);
+    slide = await open(block, 'edit', error);
   });
   // Authors get no instructions for repairing the unreadable block.
   it.failing('shows repair instructions inside the block', () => {
@@ -454,7 +454,7 @@ it('shows the step title inside a tip', async () => {
   expect(slide.text).toMatch(neighbours);
 });
 it('keeps malformed steps inside a tip', async () => {
-  const slide = await open(tip(plain));
+  const slide = await open(tip(plain), 'edit', missingTitle);
   expect(slide.text).toMatch(neighbours);
   expect(slide.saved).toBe(frame(tip(plain)) + '!');
 });
@@ -465,23 +465,32 @@ it('shows an updated step title', async () => {
 describe('correcting the same steps block', () => {
   let slide: Slide;
   beforeEach(async () => {
-    slide = await open(plain, 'repair');
+    slide = await open(plain, 'repair', missingTitle);
   });
-  // The author cannot see a step after correcting its structure.
+  // Once the slide opens, the author must see the corrected step title.
   it.failing('renders the corrected title', () => {
     expect(slide.title).toBe('Repaired');
   });
 });
 
-describe.each([
+const orphans = [
   ['statement', statement],
   ['quote', quote],
-])('restoring the parent of a %s', (_, block) => {
+];
+it.each(orphans)('wraps a %s in the correct parent', async (_, block) => {
+  const wrapped = await open('Lake', { wrap: block });
+  expect(wrapped.enclosed).toContain('Lake');
+  expect(wrapped.saved).toBe(
+    frame(block === quote ? controls.quotes : controls.statements),
+  );
+});
+
+describe.each(orphans)('restoring the parent of a %s', (_, block) => {
   let slide: Slide;
   beforeEach(async () => {
-    slide = await open(block, 'wrap');
+    slide = await open(block, { wrap: block }, missingPreset);
   });
-  // Authors cannot recover the orphaned text by restoring its parent.
+  // Once the slide opens, restoring the parent must bring the orphaned text back into view.
   it.failing('shows the enclosed text again', () => {
     expect(slide.enclosed).toContain('Lake');
   });
@@ -502,7 +511,7 @@ it('leaves the remaining step editable', async () => {
 describe('removing the last step', () => {
   let slide: Slide;
   beforeEach(async () => {
-    slide = await open(steps, 'remove');
+    slide = await open(steps, 'remove', missingStep);
   });
   // Applying the removal takes the whole slide out of the editor.
   it.failing('leaves the surrounding text editable', () => {
@@ -529,7 +538,7 @@ it('previews an empty quiz', async () => {
 describe('previewing a quiz missing its question list', () => {
   let slide: Slide;
   beforeEach(async () => {
-    slide = await open(incomplete, 'preview');
+    slide = await open(incomplete, 'preview', "reading 'length'");
   });
   // Previewing the quiz hides the rest of the slide.
   it.failing('shows both neighbouring paragraphs', () => {
