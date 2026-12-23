@@ -104,6 +104,9 @@ export function getRecordedFolder(
     .filter(isPath)
     .forEach(refuseOutsidePath);
 
+  // A course without slides has nothing to compare the name on disk with.
+  if (aus.every((au) => au.slides.length === 0)) return nameOnDisk;
+
   const slides = listSlides(course);
   if (slides.length === 0) {
     throw new Error(

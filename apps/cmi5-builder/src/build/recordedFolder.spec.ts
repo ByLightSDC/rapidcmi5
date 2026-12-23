@@ -200,8 +200,25 @@ describe('buildCmi5 and the course folder recorded in RC5.yaml', () => {
     },
   );
 
+  it('builds a course without slides under its name on disk', async () => {
+    const coursePath = await copyCourse('odd');
+    await changeCourseFile(coursePath, (course) => {
+      course.blocks[0].aus[0].slides = [];
+    });
+    const playerPath = await createPlayer('player');
+
+    await buildCmi5(coursePath, playerPath);
+
+    const blocks = path.join(playerPath, 'compiled_course', 'blocks');
+    const lesson = path.join(blocks, 'media', 'media', 'config.json');
+    expect((await fs.readdir(blocks)).sort()).toEqual(['media', 'odd']);
+    expect(await readTree(path.join(blocks, 'odd'))).toEqual(
+      await readTree(coursePath),
+    );
+    expect(JSON.parse(await fs.readFile(lesson, 'utf8')).slides).toEqual([]);
+  });
+
   it.each([
-    ['an empty slide list', () => []],
     [
       'only empty slide paths',
       (slides: SlideType[]) =>
