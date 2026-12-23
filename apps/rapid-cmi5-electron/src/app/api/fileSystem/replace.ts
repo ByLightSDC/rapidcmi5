@@ -55,6 +55,11 @@ export interface ReplaceOptions {
    * whether or not the file is marked as read-only.
    */
   forGit?: boolean;
+  /**
+   * Whether the file can be had again after a power cut, so that nothing waits
+   * for the disk to store it.
+   */
+  isRestorable?: boolean;
   /** The time to wait that is left, shared by all replaces of one call. */
   busyTime?: BusyTime;
 }
@@ -331,7 +336,7 @@ async function replaceNow(
   existing: fs.BigIntStats | null,
   options: ReplaceOptions,
 ) {
-  const { onDiskLimit, forGit = false, mode } = options;
+  const { onDiskLimit, forGit = false, isRestorable = false, mode } = options;
   if (existing && !existing.isFile())
     throw new ReplaceError(
       target,
@@ -365,7 +370,7 @@ async function replaceNow(
             Number(existing.mode) & 0o777,
             onDiskLimit,
           );
-        await flush(file, onDiskLimit);
+        if (!isRestorable) await flush(file, onDiskLimit);
       } finally {
         await file.close();
       }
@@ -388,7 +393,7 @@ async function replaceNow(
   } finally {
     inUse.delete(temporary);
   }
-  await flushFolder(folder, onDiskLimit);
+  if (!isRestorable) await flushFolder(folder, onDiskLimit);
 }
 
 let running = 0;

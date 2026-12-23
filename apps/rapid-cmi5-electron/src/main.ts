@@ -225,10 +225,21 @@ function ensureMcpServer(): Promise<void> {
 const builder = new cmi5Builder();
 let fsHandler: ElectronFsHandler | null = null;
 
+/** Tells the author about the disk of the projects, while the app goes on. */
+function showDiskWarning(message: string) {
+  dialog
+    .showMessageBox(App.mainWindow, {
+      type: 'warning',
+      title: 'The disk of your projects',
+      message,
+    })
+    .catch((error) => console.error(`Could not show: ${message}`, error));
+}
+
 function getFsHandler() {
   if (!fsHandler) {
     const isTestMode = App.isTestMode();
-    fsHandler = new ElectronFsHandler(isTestMode);
+    fsHandler = new ElectronFsHandler(isTestMode, showDiskWarning);
   }
   return fsHandler;
 }

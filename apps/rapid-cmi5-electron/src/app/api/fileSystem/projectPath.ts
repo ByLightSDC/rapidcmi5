@@ -1,5 +1,11 @@
 import fs from 'fs';
 import path from 'path';
+import {
+  createBusyTime,
+  lstatIfThere,
+  replaceFile,
+  type ReplaceOptions,
+} from './replace';
 
 /** The folder inside the RapidCMI5 folder that holds the projects. */
 export const projectsFolder = 'localFileSystem';
@@ -39,17 +45,6 @@ export interface ChangeOptions {
    * to, as removing or staging a link does.
    */
   atLink?: boolean;
-}
-
-/** What is at a path, a link itself included, or null when nothing is. */
-async function lstatIfThere(target: string) {
-  try {
-    return await fs.promises.lstat(target, { bigint: true });
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === 'ENOENT' || code === 'ENOTDIR') return null;
-    throw error;
-  }
 }
 
 /** The path of a file or folder relative to one that holds it, or null when it is elsewhere. */
@@ -176,10 +171,18 @@ export async function resolveGitProject(
  * The file system isomorphic-git works on. A checkout, a pull or a stash picks
  * the files it changes itself, so every call that changes the disk is checked
  * here. The methods of Node are looked up at each call, so that a test that
- * replaces one is seen.
+ * replaces one is seen. Git tries a failed write once more, so all writes of
+ * one file system share the time they wait for other programs. A checkout, a
+ * clone and a pull write files of the project that are in its history, and do
+ * not wait for the disk to store those, because there can be thousands.
  */
-export function createGitFs(base: string) {
+export function createGitFs(
+  base: string,
+  onDiskLimit: ReplaceOptions['onDiskLimit'],
+  writesHistory = false,
+) {
   const { promises } = fs;
+  const busyTime = createBusyTime();
   type Fs = typeof fs.promises;
   return {
     promises: {
@@ -190,15 +193,22 @@ export function createGitFs(base: string) {
       lstat: (target: string) => promises.lstat(target),
       readlink: (...args: Parameters<Fs['readlink']>) =>
         promises.readlink(...args),
+      // Git writes text as UTF-8 only, so no other encoding is looked for.
       writeFile: async (
         target: string,
-        ...rest: [
-          Parameters<Fs['writeFile']>[1],
-          Parameters<Fs['writeFile']>[2],
-        ]
+        data: string | Uint8Array,
+        options?: string | { mode?: number },
       ) => {
         await assertChangeable(base, target);
-        return promises.writeFile(target, ...rest);
+        const mode = typeof options === 'object' ? options.mode : undefined;
+        await replaceFile(target, data, {
+          onDiskLimit,
+          busyTime,
+          mode,
+          forGit: true,
+          isRestorable:
+            writesHistory && !target.split(/[\\/]/).includes('.git'),
+        });
       },
       mkdir: async (target: string) => {
         await assertChangeable(base, target);

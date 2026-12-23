@@ -1,8 +1,10 @@
 import { execFile } from 'child_process';
-import { buildSync } from 'esbuild';
+import { build } from 'esbuild';
 import fs from 'fs';
+import git from 'isomorphic-git';
 import os from 'os';
 import path from 'path';
+import type { ElectronFsHandler } from './fileSystem';
 
 // Each case saves in a process of its own on a real folder. A script that Node
 // loads first stands in for the disk: it refuses one call of the file system,
@@ -28,6 +30,8 @@ type Step =
 /** What happens at a step. Without a number of times it happens at each one. */
 interface Fault {
   step: Step;
+  /** A part of the path that the step has to work on. Without one it is any path. */
+  of?: string;
   kill?: 'before' | 'half way' | 'after';
   code?: string;
   times?: number;
@@ -53,7 +57,9 @@ const hook = `
   const isOurs = (file) => String(file).includes('.rc5-tmp-');
 
   async function step(name, file, run, half) {
-    const faults = (plan.faults ?? []).filter((fault) => fault.step === name);
+    const faults = (plan.faults ?? []).filter(
+      (fault) => fault.step === name && String(file).includes(fault.of ?? ''),
+    );
     for (const fault of faults) {
       if (fault.times === 0) continue;
       if (fault.times) fault.times--;
@@ -104,15 +110,30 @@ const hook = `
         : original[name](file, ...rest);
 `;
 
+/** The app's modules that a save does not use, which need Electron. */
+const replaced: Record<string, string> = {
+  electron: `export const app = { getPath: () => process.env.RC5_USER_DATA };
+    export const dialog = {};`,
+  '@rapid-cmi5/cmi5-build-common':
+    'export const sortProjectMetas = (metas) => metas;',
+  '../cmi5Builder/build': 'export const getAssetPath = () => "";',
+  '../userSettings/recentProjects': `export const recentProjectsStore = {};
+    export const addRecentProject = () => undefined;
+    export const removeRecentProject = () => undefined;`,
+};
+
 const source = `
+  import { ElectronFsHandler } from './fileSystem';
   import { removeLeftovers, replaceFile, replaceWithCopy } from './replace';
 
   const limits = [];
+  const handler = new ElectronFsHandler(false, (text) => limits.push(text));
   const options = { onDiskLimit: (limit) => limits.push(limit) };
   const actions = {
     write: (target, text) => replaceFile(target, text, options),
     copy: (from, to) => replaceWithCopy(from, to, options),
     clean: (folder) => removeLeftovers(folder),
+    handler: (method, ...args) => handler[method](...args),
   };
   const calls = JSON.parse(process.env.RC5_CALLS);
   Promise.allSettled(calls.map(([name, ...args]) => actions[name](...args)))
@@ -129,7 +150,8 @@ const source = `
 type Call =
   | ['write', string, unknown]
   | ['copy', string, string]
-  | ['clean', string];
+  | ['clean', string]
+  | ['handler', keyof ElectronFsHandler, ...string[]];
 
 interface Ended {
   signal: string | null;
@@ -161,6 +183,7 @@ const run = (calls: Call[], plan: Plan = {}) =>
           ...process.env,
           RC5_PLAN: JSON.stringify(plan),
           RC5_CALLS: JSON.stringify(calls),
+          RC5_USER_DATA: path.join(folder, 'app'),
         },
       },
       (error, stdout) => {
@@ -193,14 +216,28 @@ function fillDisk(): Fault[] {
   throw new Error('The small disk took more than it has room for.');
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   scripts = fs.mkdtempSync(path.join(os.tmpdir(), 'rc5-replace-scripts-'));
   fs.writeFileSync(path.join(scripts, 'hook.js'), hook);
-  buildSync({
+  await build({
     stdin: { contents: source, resolveDir: __dirname, loader: 'ts' },
     bundle: true,
     platform: 'node',
     outfile: path.join(scripts, 'save.js'),
+    plugins: [
+      {
+        name: 'replace-electron',
+        setup(builder) {
+          builder.onResolve({ filter: /.*/ }, ({ path: name }) =>
+            name in replaced ? { path: name, namespace: 'replaced' } : null,
+          );
+          builder.onLoad(
+            { filter: /.*/, namespace: 'replaced' },
+            ({ path: name }) => ({ contents: replaced[name] }),
+          );
+        },
+      },
+    ],
   });
 });
 
@@ -210,6 +247,7 @@ beforeEach(() => {
   folder = fs.mkdtempSync(path.join(place, 'rc5-replace-'));
   slide = path.join(folder, 'slide.md');
   created = path.join(folder, 'created.md');
+  fs.mkdirSync(path.join(folder, 'app', 'RapidCMI5'), { recursive: true });
   fs.writeFileSync(slide, old);
   fs.writeFileSync(path.join(folder, 'sibling.md'), 'sibling');
 });
@@ -534,4 +572,183 @@ test('cleaning up removes only files that an earlier process of the app left', a
 
   expect(fs.existsSync(files.newer)).toBe(true);
   expect(fs.existsSync(files.notes)).toBe(true);
+});
+
+describe('the project files of the app', () => {
+  const author = { name: 'Author', email: 'author@example.com' };
+  const project = '/localFileSystem/course-project';
+  let dir: string;
+  let file: string;
+
+  const call = (method: keyof ElectronFsHandler, ...args: string[]): Call => [
+    'handler',
+    method,
+    ...args,
+  ];
+  const commit = call(
+    'gitCommit',
+    project,
+    'Second',
+    author.name,
+    author.email,
+  );
+  const stage = call('gitAdd', project, 'course/slide.md');
+  const gitFiles = () =>
+    fs
+      .readdirSync(path.join(dir, '.git'), { recursive: true })
+      .map((name) => path.basename(String(name)))
+      .filter(isTemporary);
+
+  /** What Git itself finds wrong with the project, or nothing. */
+  const damage = () =>
+    new Promise<string>((resolve) =>
+      execFile('git', ['fsck', '--full', '--strict'], { cwd: dir }, (error) =>
+        resolve(error?.message ?? ''),
+      ),
+    );
+
+  beforeEach(async () => {
+    dir = path.join(folder, 'app', 'RapidCMI5', project);
+    file = path.join(dir, 'course', 'slide.md');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, old);
+    await git.init({ fs, dir, defaultBranch: 'main' });
+    await git.add({ fs, dir, filepath: 'course/slide.md' });
+    await git.commit({ fs, dir, message: 'First', author });
+    fs.writeFileSync(file, next);
+  });
+
+  for (const [name, method, args] of [
+    ['a save', 'writeFile', [`${project}/course/slide.md`, 'x'.repeat(99)]],
+    [
+      'a copy',
+      'copyFile',
+      [`${project}/.git/config`, `${project}/course/slide.md`],
+    ],
+  ] as const)
+    test(`${name} that is killed half way leaves the old file`, async () => {
+      const { signal } = await run([call(method, ...args)], {
+        faults: [{ step: 'write', kill: 'half way' }],
+      });
+
+      expect(signal).toBe('SIGKILL');
+      expect(read(file)).toBe(next);
+    });
+
+  const gitPoints: [string, Call, string][] = [
+    ['an object', stage, 'objects'],
+    ['the index', stage, '.rc5-tmp-index-'],
+    ['the tree and the commit', commit, 'objects'],
+    ['the branch', commit, 'heads'],
+  ];
+  for (const [written, change, of] of gitPoints)
+    for (const [step, kill] of [
+      ['write', 'half way'],
+      ['rename', 'before'],
+      ['rename', 'after'],
+    ] as const)
+      test(`Git killed ${kill} ${step} of ${written} leaves a whole repository`, async () => {
+        if (change === commit) await run([stage]);
+
+        const { signal } = await run([change], {
+          faults: [{ step, kill, of }],
+        });
+        expect(signal).toBe('SIGKILL');
+
+        expect(await damage()).toBe('');
+        const again = await run([
+          ['clean', dir],
+          call('getStatus', project),
+          call('gitLog', project),
+        ]);
+        expect(again.errors).toEqual([null, null, null]);
+        expect(gitFiles()).toEqual([]);
+        expect((await run([stage])).errors).toEqual([null]);
+        expect((await run([commit])).errors).toEqual([null]);
+        expect(await damage()).toBe('');
+      });
+
+  test('staging waits five seconds in all for a busy index, and leaves it whole', async () => {
+    const index = path.join(dir, '.git', 'index');
+    const before = fs.readFileSync(index);
+    const started = Date.now();
+
+    const [error] = (
+      await run([stage], {
+        faults: [{ step: 'rename', code: 'EBUSY', of: '.rc5-tmp-index-' }],
+      })
+    ).errors;
+
+    expect(error?.message).toMatch(
+      /^Could not stage file in project \(EBUSY\)\. It was not saved/,
+    );
+    expect(Date.now() - started).toBeLessThan(7500);
+    expect(fs.readFileSync(index).equals(before)).toBe(true);
+  }, 15_000);
+
+  test('a folder that takes no new files is named, without a path of the computer', async () => {
+    const heads = path.join(dir, '.git', 'refs', 'heads');
+    fs.chmodSync(path.dirname(file), 0o555);
+    fs.chmodSync(heads, 0o555);
+
+    const { errors } = await run([
+      call('writeFile', `${project}/course/slide.md`, 'x'),
+      commit,
+    ]);
+    fs.chmodSync(path.dirname(file), 0o755);
+    fs.chmodSync(heads, 0o755);
+
+    const advice = (name: string) =>
+      `The folder "${name}" does not allow new files, and saving needs to create one there. Allow this for your account and save again.`;
+    expect(errors.map((error) => error?.message)).toEqual([
+      `Could not write course/slide.md (EACCES). ${advice('course')}`,
+      `Could not write "main" (EACCES). ${advice('heads')}`,
+    ]);
+  });
+
+  describe('a flush of the slide that fails', () => {
+    const faults: Fault[] = [{ step: 'sync', code: 'EIO', of: 'slide.md' }];
+
+    test('is not asked for by a checkout, which writes what the history holds', async () => {
+      await git.branch({ fs, dir, ref: 'other' });
+      expect((await run([stage])).errors).toEqual([null]);
+      expect((await run([commit])).errors).toEqual([null]);
+
+      const checkout = call('gitCheckout', project, 'other');
+      expect((await run([checkout], { faults })).errors).toEqual([null]);
+
+      expect(read(file)).toBe(old);
+    });
+
+    test('fails taking back a stash, which can be the only copy', async () => {
+      for (const [key, value] of Object.entries(author))
+        await git.setConfig({ fs, dir, path: `user.${key}`, value });
+      const stash = (op: string) => call('gitStash', project, op);
+      expect((await run([stash('push')])).errors).toEqual([null]);
+      expect(read(file)).toBe(old);
+
+      const { errors } = await run([stash('pop')], { faults });
+
+      expect(errors[0]?.message).toContain('"slide.md" (EIO)');
+      // Git removes the file before it writes it, and keeps the stash until then.
+      expect((await run([stash('pop')])).errors).toEqual([null]);
+      expect(read(file)).toBe(next);
+    });
+  });
+
+  test('a disk that cannot flush is reported once', async () => {
+    const save = call('writeFile', `${project}/course/slide.md`, 'x');
+
+    const { errors, limits } = await run([save, stage, commit], {
+      faults: [
+        { step: 'sync', code: 'EINVAL' },
+        { step: 'sync folder', code: 'EINVAL' },
+      ],
+    });
+
+    expect(errors).toEqual([null, null, null]);
+    expect(limits).toEqual([
+      expect.stringContaining('cannot confirm that they are stored'),
+    ]);
+  });
 });

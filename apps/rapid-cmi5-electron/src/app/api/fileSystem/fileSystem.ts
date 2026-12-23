@@ -28,6 +28,12 @@ import {
   resolveGitProject,
   resolveProject,
 } from './projectPath';
+import {
+  ReplaceError,
+  replaceFile,
+  replaceWithCopy,
+  type DiskLimit,
+} from './replace';
 
 const AuthenticationErrorMessage =
   'The credentials provided are invalid; authentication has failed.';
@@ -102,11 +108,23 @@ async function clearDirectory(dir: string) {
   );
 }
 
+/** What the author is told, once, about a disk that lacks something. */
+const diskWarnings: Record<DiskLimit, string> = {
+  flush:
+    'Your files are saved, but this disk cannot confirm that they are stored. A save can be lost when the power fails or the disk is unplugged right after it.',
+  permissions:
+    'Your files are saved, but this disk does not keep their permissions. A script in a project may have to be made executable again.',
+};
+
 export class ElectronFsHandler {
   public isTestMode: boolean;
   private baseReady: Promise<void>;
+  private warnedOf = new Set<DiskLimit>();
 
-  constructor(isTestMode: boolean) {
+  constructor(
+    isTestMode: boolean,
+    private showWarning: (warning: string) => void = console.warn,
+  ) {
     this.isTestMode = isTestMode;
 
     const base = getRapidBase(isTestMode);
@@ -169,8 +187,19 @@ export class ElectronFsHandler {
     return this.getGitProjectPath(p);
   }
 
+  private onDiskLimit = (limit: DiskLimit) => {
+    if (this.warnedOf.has(limit)) return;
+    this.warnedOf.add(limit);
+    this.showWarning(diskWarnings[limit]);
+  };
+
   private get gitFs() {
-    return createGitFs(getRapidBase(this.isTestMode));
+    return createGitFs(getRapidBase(this.isTestMode), this.onDiskLimit);
+  }
+
+  /** The file system for a Git call that writes project files from the history. */
+  private get historyFs() {
+    return createGitFs(getRapidBase(this.isTestMode), this.onDiskLimit, true);
   }
 
   private async withProjectPath<T>(
@@ -196,9 +225,15 @@ export class ElectronFsHandler {
         'ENOENT',
         'ENOTDIR',
         'EEXIST',
+        'EBUSY',
+        'EXDEV',
+        'ENAMETOOLONG',
+        'EDQUOT',
       ];
       const reason = code && knownCodes.includes(code) ? ` (${code})` : '';
-      throw new Error(`${message}${reason}.`);
+      const advice =
+        error instanceof ReplaceError && error.advice ? ` ${error.advice}` : '';
+      throw new Error(`${message}${reason}.${advice}`);
     }
   }
 
@@ -208,7 +243,7 @@ export class ElectronFsHandler {
       'write',
       async (full) => {
         await fsp.mkdir(path.dirname(full), { recursive: true });
-        await fsp.writeFile(full, data);
+        await replaceFile(full, data, { onDiskLimit: this.onDiskLimit });
         return true;
       },
       () => this.getChangeablePath(p),
@@ -260,7 +295,9 @@ export class ElectronFsHandler {
     const fullSrc = await this.getChangeablePath(src);
     const fullDest = await this.getChangeablePath(dest);
     await fsp.mkdir(path.dirname(fullDest), { recursive: true });
-    await fsp.copyFile(fullSrc, fullDest, constants.COPYFILE_FICLONE);
+    await replaceWithCopy(fullSrc, fullDest, {
+      onDiskLimit: this.onDiskLimit,
+    });
     return true;
   }
 
@@ -479,7 +516,7 @@ export class ElectronFsHandler {
       filepath: fullFilePath,
     });
 
-    await fsp.writeFile(fullFilePath, blob);
+    await replaceFile(fullFilePath, blob, { onDiskLimit: this.onDiskLimit });
     await git.add({ fs: this.gitFs, dir: fullPath, filepath: fullFilePath });
   }
 
@@ -499,7 +536,7 @@ export class ElectronFsHandler {
     const fullPath = await this.getGitProjectPath(p);
 
     await git.checkout({
-      fs: this.gitFs,
+      fs: this.historyFs,
       dir: fullPath,
       ref: branch,
     });
@@ -599,7 +636,7 @@ export class ElectronFsHandler {
   ) {
     const fullPath = await this.getGitProjectPath(p);
     await git.clone({
-      fs: this.gitFs,
+      fs: this.historyFs,
       http,
       dir: fullPath,
       url,
@@ -675,7 +712,7 @@ export class ElectronFsHandler {
   ) {
     const fullPath = await this.getGitProjectPath(p);
     await git.pull({
-      fs: this.gitFs,
+      fs: this.historyFs,
       http,
       dir: fullPath,
       ref: branch,
