@@ -33,19 +33,18 @@ const writtenPaths = new Map<PropertyKey, number[]>([
   ['writeFile', [0]],
 ]);
 
-const mountPoints: Record<StorageRoot, string> = {
-  'browser-store': '/inBrowser',
-  'picked-folders': '/localFileSystem',
-};
+const mountPoints: [string, StorageRoot][] = [
+  ['/inBrowser', 'browser-store'],
+  ['/localFileSystem', 'picked-folders'],
+];
 
 /** The store that holds a path, or nothing for the build cache and memory. */
 function storeOf(path: unknown): StorageRoot | undefined {
   const target = normalize(String(path));
-  return (Object.keys(mountPoints) as StorageRoot[]).find(
-    (store) =>
-      target === mountPoints[store] ||
-      target.startsWith(`${mountPoints[store]}/`),
+  const mount = mountPoints.find(
+    ([point]) => target === point || target.startsWith(`${point}/`),
   );
+  return mount?.[1];
 }
 
 /** The leases a write needs. It fails when this tab does not have one. */
