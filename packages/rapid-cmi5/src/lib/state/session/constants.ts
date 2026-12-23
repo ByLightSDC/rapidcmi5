@@ -1,5 +1,4 @@
 export const cloneFailMessage = 'Clone failed! Please try again.';
-export const importFailMessage = 'Import failed! Please try again.';
 export const pullFailMessage = 'Pull failed! Please try again.';
 export const lastCourseMessage =
   'You MUST have at least one course in your repo.';

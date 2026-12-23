@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
 import { workspaceRoot } from '@nx/devkit';
 
@@ -7,23 +8,39 @@ import { workspaceRoot } from '@nx/devkit';
 const port = 4310;
 const baseURL = process.env.BASE_URL || `http://localhost:${port}`;
 
-// CI sets SMOKE_SUITE to run known-bug specs in their own job, and leaving
-// it unset runs everything.
-const suite = process.env.SMOKE_SUITE;
-if (suite !== undefined && suite !== 'editor' && suite !== 'bugs') {
-  throw new Error('SMOKE_SUITE must be unset, "editor" or "bugs".');
-}
-
+// CI sets SMOKE_SUITE to run the known-bug specs in their own job. The
+// storage contract takes far longer and runs only on a machine where it is
+// asked for, with SMOKE_SUITE set to storage, so leaving it unset or setting
+// it to editor leaves the contract out.
 const bugSpecs = '**/bug-*.spec.ts';
-const output = suite === 'bugs' ? 'known-bugs' : 'smoke';
-const outputRoot = `../../dist/.playwright/${output}`;
+const storageSpec = '**/storage-contract.spec.ts';
+const suites: Record<
+  string,
+  { output: string; match?: string; ignore?: string | string[] }
+> = {
+  editor: { output: 'smoke', ignore: [bugSpecs, storageSpec] },
+  bugs: { output: 'known-bugs', match: bugSpecs },
+  storage: { output: 'storage-contract', match: storageSpec },
+};
+const suite = process.env.SMOKE_SUITE
+  ? suites[process.env.SMOKE_SUITE]
+  : { output: 'smoke', ignore: storageSpec };
+if (!suite) {
+  throw new Error('SMOKE_SUITE must be unset, "editor", "bugs" or "storage".');
+}
+const outputRoot = `../../dist/.playwright/${suite.output}`;
 
 export default defineConfig({
   testDir: './e2e/smoke',
-  testIgnore: suite === 'editor' ? bugSpecs : undefined,
-  testMatch: suite === 'bugs' ? bugSpecs : undefined,
+  testIgnore: suite.ignore,
+  testMatch: suite.match,
   outputDir: `${outputRoot}/results`,
+  // The storage contract keeps its runs for a worker that Playwright starts
+  // after a failed case, and only for the execution named here. The reporter
+  // names each execution anew when the runner stays open for several.
+  metadata: { execution: randomUUID() },
   reporter: [
+    ['./e2e/smoke/storage-contract.execution.ts'],
     ['list'],
     ['html', { outputFolder: `${outputRoot}/report`, open: 'never' }],
   ],

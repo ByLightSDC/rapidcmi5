@@ -3,7 +3,7 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "libs/range/api-client/src",
   "projectType": "library",
-  "tags": [],
+  "tags": ["scope:range", "type:data-access"],
   "targets": {
     "build": {
       "executor": "@nx/rollup:rollup",
