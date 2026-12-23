@@ -51,7 +51,6 @@ export default defineConfig({
   test: {
     globals: true,
     environmentOptions: { jsdom: { url: 'http://localhost/' } },
-    passWithNoTests: true,
     // Hooks run in the order they were written, so Testing Library removes the
     // page before a spec takes back what the page still uses.
     sequence: { hooks: 'list' },
