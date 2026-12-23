@@ -28,7 +28,7 @@ import {
 import {
   maxFormWidths,
   useLessonThemeStyles,
-} from '../../hooks/useLessonThemeStyles';
+} from '../hooks/useLessonThemeStyles';
 import { useCodeRunnerApi } from '../../api/codeRunner/useCodeRunnerApi';
 
 type CodeRunnerProps = {
