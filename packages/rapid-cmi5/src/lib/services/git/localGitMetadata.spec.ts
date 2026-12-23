@@ -10,6 +10,7 @@ import { fsType, RepoAccessObject } from '../storage/repository';
 import { GitFS } from '../storage/fileSystem';
 import { getRepoPath, GitOperations } from './gitOperations';
 import { StepTimeoutError } from '../storage/withTimeout';
+import { StorageHeldError, writerLockName } from '../storage/writerLock';
 import {
   getGitDirectory,
   getFailedMergePath,
@@ -72,7 +73,8 @@ describe('Local Git metadata', () => {
     ops = new GitOperations(instance);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await instance.closeStore('picked-folders');
     expect(blockedWrites).toEqual([]);
   });
 
@@ -542,47 +544,99 @@ describe('Local Git metadata', () => {
     }
   });
 
-  it('waits for the cross-tab Web Lock before creating browser metadata', async () => {
+  it('asks for no folder and writes nothing while another tab has one open', async () => {
     await git.init({ fs, dir, defaultBranch: 'main' });
-    let releaseLock!: () => void;
-    const lockAvailable = new Promise<void>((resolve) => {
-      releaseLock = resolve;
+    let close!: () => void;
+    const closed = new Promise<void>((resolve) => {
+      close = resolve;
     });
-    let notifyRequested!: () => void;
-    const lockRequested = new Promise<void>((resolve) => {
-      notifyRequested = resolve;
-    });
-    const originalLocks = Object.getOwnPropertyDescriptor(navigator, 'locks');
-    const request = jest.fn(
-      async (_name: string, callback: () => Promise<void>) => {
-        notifyRequested();
-        await lockAvailable;
-        await callback();
-      },
+    const otherTab = navigator.locks.request(
+      writerLockName('picked-folders'),
+      () => closed,
     );
-    Object.defineProperty(navigator, 'locks', {
-      configurable: true,
-      value: { request },
-    });
-    const migration = prepareLocalGitDirectory(handle(dir));
+    const originalPicker = testWindow.showDirectoryPicker;
+    const picker = jest.fn().mockResolvedValue(handle(dir));
+    testWindow.showDirectoryPicker = picker;
+    jest.spyOn(instance, 'setDirHandle').mockResolvedValue(undefined);
+    jest.spyOn(instance, 'openLocalDirectory').mockResolvedValue(undefined);
+    const files = volume.toJSON();
     try {
-      await lockRequested;
-      expect(request).toHaveBeenCalledWith(
-        'rapid-cmi5:git-metadata-migration',
-        expect.any(Function),
+      await expect(instance.openLocalRepo()).rejects.toBeInstanceOf(
+        StorageHeldError,
       );
-      expect(fs.existsSync(gitdir)).toBe(false);
-      releaseLock();
-      await migration;
+      await expect(
+        instance.createRepoInDir('course', jest.fn()),
+      ).rejects.toBeInstanceOf(StorageHeldError);
+      expect(picker).not.toHaveBeenCalled();
+      expect(instance.setDirHandle).not.toHaveBeenCalled();
+      expect(volume.toJSON()).toEqual(files);
+
+      close();
+      await otherTab;
+      await expect(instance.openLocalRepo()).resolves.toBe('course');
       expect(await ops.getCurrentGitBranch(r)).toBe('main');
     } finally {
-      releaseLock();
-      await migration;
-      if (originalLocks) {
-        Object.defineProperty(navigator, 'locks', originalLocks);
-      } else {
-        Reflect.deleteProperty(navigator, 'locks');
-      }
+      close();
+      testWindow.showDirectoryPicker = originalPicker;
+      await instance.closeStore('picked-folders');
+    }
+  });
+
+  it('gives the folder lock back when the author cancels the picker', async () => {
+    const originalPicker = testWindow.showDirectoryPicker;
+    testWindow.showDirectoryPicker = jest
+      .fn()
+      .mockRejectedValue(new DOMException('Cancelled', 'AbortError'));
+    try {
+      await expect(instance.openLocalRepo()).rejects.toMatchObject({
+        name: 'AbortError',
+      });
+      await instance.closeStore('picked-folders');
+      expect((await navigator.locks.query()).held).toEqual([]);
+    } finally {
+      testWindow.showDirectoryPicker = originalPicker;
+    }
+  });
+
+  it('keeps the folder lock after an idle timeout until the copy settles', async () => {
+    await git.init({ fs, dir, defaultBranch: 'main' });
+    let finishClose!: () => void;
+    const closeAllowed = new Promise<void>((resolve) => {
+      finishClose = resolve;
+    });
+    let notifyClosing!: () => void;
+    const headClosing = new Promise<void>((resolve) => {
+      notifyClosing = resolve;
+    });
+    const originalPicker = testWindow.showDirectoryPicker;
+    testWindow.showDirectoryPicker = jest.fn().mockResolvedValue(
+      handle(dir, async (filepath) => {
+        if (filepath !== `${gitdir}/HEAD`) return;
+        notifyClosing();
+        await closeAllowed;
+      }),
+    );
+    const heldLocks = async () => (await navigator.locks.query()).held;
+    jest.useFakeTimers({
+      doNotFake: ['nextTick', 'setImmediate', 'performance'],
+    });
+    try {
+      const timedOut = expect(instance.openLocalRepo()).rejects.toBeInstanceOf(
+        StepTimeoutError,
+      );
+      await headClosing;
+      await jest.advanceTimersByTimeAsync(15_000);
+      await timedOut;
+      expect(await heldLocks()).toHaveLength(1);
+
+      const closed = instance.closeStore('picked-folders');
+      finishClose();
+      await closed;
+      expect(await heldLocks()).toEqual([]);
+    } finally {
+      finishClose();
+      jest.useRealTimers();
+      testWindow.showDirectoryPicker = originalPicker;
     }
   });
 
@@ -702,6 +756,18 @@ describe('Local Git metadata', () => {
     } finally {
       testWindow.showDirectoryPicker = originalPicker;
     }
+  });
+
+  it('writes nothing when it reopens a project that is up to date', async () => {
+    await ops.initGitRepo(r);
+    const parent = handle(dir);
+    await prepareLocalGitDirectory(parent);
+    const writes = ['writeFile', 'mkdir', 'rm', 'unlink'] as const;
+    const spies = writes.map((method) => jest.spyOn(fs.promises, method));
+
+    await prepareLocalGitDirectory(parent);
+
+    expect(spies.flatMap((spy) => spy.mock.calls)).toEqual([]);
   });
 
   it.each([undefined, 'course'])(

@@ -41,8 +41,12 @@ export const NavViewMenu = ({
 }) => {
   const dispatch = useDispatch();
   const viewMode = useSelector(currentViewMode);
-  const { isRepoConnectedToRemote, handleNavToDesigner, unpushedCommits } =
-    useContext(GitContext);
+  const {
+    isRepoConnectedToRemote,
+    handleNavToDesigner,
+    storageEnd,
+    unpushedCommits,
+  } = useContext(GitContext);
   const { saveSlide } = useContext(RC5Context);
   const { promptNavAway } = useRC5Prompts();
   const [isToggleTooltipShowing, setIsToggleTooltipShowing] = useState(false);
@@ -165,7 +169,13 @@ export const NavViewMenu = ({
           onClick={() => {
             if (viewMode === ViewModeEnum.Designer) {
               if (!saveSlide()) return;
-              promptNavAway(ViewModeEnum.RepoSelector);
+              // A lost project can be neither saved nor read again, so the text
+              // stays in memory and the project page offers to download it.
+              if (storageEnd === 'lost') {
+                dispatch(changeViewMode(ViewModeEnum.RepoSelector));
+              } else {
+                promptNavAway(ViewModeEnum.RepoSelector);
+              }
             } else {
               dispatch(changeViewMode(ViewModeEnum.RepoSelector));
             }
