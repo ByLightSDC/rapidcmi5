@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { useAutoGraderClient } from '../../../hooks/useAutoGraderClient';
-import type { AutoGrader } from '@rangeos-nx/frontend/clients/devops-api';
+import type { AutoGrader } from '@rapid-cmi5/range-api-client';
 import { logger } from '../../../debug';
 
 const query = `

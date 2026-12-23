@@ -29,7 +29,8 @@ import { findMatchingStatementPreset } from './methods';
 
 import { StatementsContextProvider } from './StatementsContext';
 import StatementsSettings from './StatementsSettings';
-import { BackgroundColorTrigger, useBackgroundColors } from '@rapid-cmi5/ui';
+import { BackgroundColorTrigger } from '../../../../colors/BackgroundColorTrigger';
+import { useBackgroundColors } from '../../../../hooks/useBackgroundColors';
 
 /**
  * Statements Container Editor for the statements layout directive.

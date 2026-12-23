@@ -3,7 +3,7 @@
 import {
   useGetRangeResourceContainersGraph,
   Topic,
-} from '@rangeos-nx/frontend/clients/hooks';
+} from '@rapid-cmi5/range-data-access';
 
 import { useState } from 'react';
 import ContainerSubscription from '../subscriptions/ContainerSubscription';

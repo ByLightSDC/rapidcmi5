@@ -39,11 +39,9 @@ import { useSelector } from 'react-redux';
 import { ButtonIcon } from '../../../../utility/buttons';
 import { debugLog } from '../../../../utility/logger';
 import { editorInPlayback$ } from '../../state/vars';
-import {
-  dividerColor,
-  onCheckClickOutsideImageLabel,
-  toolbarRect$,
-} from '@rapid-cmi5/ui';
+import { dividerColor } from '../../../../redux/commonAppReducer';
+import { onCheckClickOutsideImageLabel } from './methods';
+import { toolbarRect$ } from '../toolbar/vars';
 
 /**
  * Accordion Editor for accordion directives
