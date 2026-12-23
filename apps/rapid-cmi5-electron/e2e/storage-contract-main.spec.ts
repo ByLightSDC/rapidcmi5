@@ -1,8 +1,7 @@
 import {
   _electron as electron,
   ElectronApplication,
-  expect,
-  Locator,
+  expect as playwrightExpect,
   Page,
   test,
 } from '@playwright/test';
@@ -14,6 +13,7 @@ import {
   fixtureBranch,
   fixtureFiles,
   fixturePaths,
+  hungAfter,
   Injection,
   Marks,
   Outcome,
@@ -30,6 +30,7 @@ import {
   Scenario,
   ScenarioId,
   scenarios,
+  settleOpening,
   snapshotProject,
   stableReopenProblems,
   StorageStep,
@@ -56,6 +57,8 @@ import { desktopMatrix } from '../src/app/api/fileSystem/fileSystem.contract.mar
 // and nothing is written to a path that leads outside that profile. It
 // runs with this app's Playwright config, on the built main process and the
 // editor that RENDERER_URL names, by default the dev server on port 4200.
+
+const expect = playwrightExpect.configure({ timeout: hungAfter });
 
 const gitDirectory = '.git';
 const project = 'contract-project';
@@ -320,7 +323,7 @@ async function launch(profile: string) {
     );
   }
   const window = await app.firstWindow();
-  window.setDefaultTimeout(30_000);
+  window.setDefaultTimeout(hungAfter);
   // The manifest records the time of the save, and the contract compares it
   // across runs.
   await window.clock.setFixedTime(saveTime);
@@ -347,42 +350,7 @@ async function openProject(
     });
   }, root);
   await window.getByTestId('open-repo-button').first().click();
-  return settleOpening(
-    window,
-    window.getByRole('button', {
-      name: 'Save Files',
-      exact: true,
-      includeHidden: true,
-    }),
-  );
-}
-
-/**
- * Waits until the opening ends and returns null, or what the author saw
- * instead of a clean opening. The editor shows the designer last, after any
- * dialog about the project, so the opening ends with the designer, with or
- * without a course, or with an error. A success message is not an answer,
- * because the editor shows one whether or not the course loads. An editor
- * that does not end the opening in time fails the run in the harness,
- * outside any mark.
- */
-async function settleOpening(page: Page, ready: Locator) {
-  const noCourse = page.getByText('Please create a course to get started.');
-  const dialog = page.getByRole('dialog').getByRole('heading');
-  const failed = page
-    .getByRole('alert')
-    .filter({ hasNotText: /successfully/ })
-    .or(page.getByText(/^Failed to /));
-  await expect(ready.or(noCourse).or(failed).first()).toBeVisible({
-    timeout: 30_000,
-  });
-  const seen: string[] = [];
-  if (await dialog.count())
-    seen.push(`the dialog "${await dialog.first().innerText()}"`);
-  if (await noCourse.isVisible()) seen.push('no course');
-  if (await failed.count())
-    seen.push(`the error "${await failed.first().innerText()}"`);
-  return seen.length ? `the editor showed ${seen.join(' and ')}` : null;
+  return settleOpening(window, expect);
 }
 
 /** Edits the open slide and saves it through the Save Files dialog. */
@@ -533,7 +501,7 @@ for (const scenario of Object.values(scenarios)) {
     const runs = new Map<string, AppRun | Error>();
 
     test.beforeAll(async () => {
-      test.setTimeout((Object.keys(appPoints).length + 1) * 120_000);
+      test.setTimeout((Object.keys(appPoints).length + 1) * 240_000);
       control = await runScenario(scenario, null);
       revisions = { before: control.before, after: control.reopened[0] };
       for (const name of Object.keys(appPoints)) {

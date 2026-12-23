@@ -25,6 +25,7 @@ import {
   fixtureBranch,
   fixtureFiles,
   fixturePaths,
+  hungAfter,
   Injection,
   Marks,
   objectSubjects,
@@ -46,6 +47,7 @@ import {
   Scenario,
   ScenarioId,
   scenarios,
+  settleOpening,
   snapshotProject,
   stableReopenProblems,
   stepName,
@@ -84,11 +86,6 @@ import {
 
 const readerPath = '/__storage-contract-reader';
 
-// How long a run waits for any one thing before it counts as hung. A run that
-// works never waits this long, however busy the machine is. The limit is twice
-// the ninety seconds after which the editor gives up on a step of an opening
-// and says so, so that a stalled opening is read as what the author sees.
-const hungAfter = 180_000;
 const expect = playwrightExpect.configure({ timeout: hungAfter });
 
 /** The fixture course committed once by Git in a temporary folder, as its files. */
@@ -195,52 +192,6 @@ interface Backend {
     injection: Injection | null,
     names: StepNames,
   ): Promise<void>;
-}
-
-/**
- * Waits until the opening ends and returns null, or what the author saw
- * instead of a clean opening. The editor shows the designer last, after any
- * dialog about the project, but it can show it before the lessons of the
- * course have loaded. Until then the lessons panel holds what it held before,
- * which is no course or the course of the last visit, while the button for a
- * new lesson already tells whether a course is selected. So the opening ends
- * when the two agree, or with an error. A success message is not an answer,
- * because the editor shows one whether or not the course loads. An editor
- * that never ends the opening fails the run in the harness, outside any mark.
- */
-async function settleOpening(page: Page) {
-  const designer = page.getByTestId('create-course-button');
-  const selected = page.getByTestId('create-lesson');
-  const noCourse = page.getByText('Please create a course to get started.');
-  const ready = page.getByRole('button', {
-    name: 'Save Files',
-    exact: true,
-    includeHidden: true,
-  });
-  const dialog = page.getByRole('dialog').getByRole('heading');
-  const failed = page
-    .getByRole('alert')
-    .filter({ hasNotText: /successfully/ })
-    .or(page.getByText(/^Failed to /));
-  await expect
-    .poll(
-      async () => {
-        if (await failed.count()) return true;
-        if (!(await designer.isVisible())) return false;
-        return (await selected.isVisible())
-          ? (await ready.isVisible()) && !(await noCourse.isVisible())
-          : noCourse.isVisible();
-      },
-      { message: 'the opening ends' },
-    )
-    .toBe(true);
-  const seen: string[] = [];
-  if (await dialog.count())
-    seen.push(`the dialog "${await dialog.first().innerText()}"`);
-  if (await noCourse.isVisible()) seen.push('no course');
-  if (await failed.count())
-    seen.push(`the error "${await failed.first().innerText()}"`);
-  return seen.length ? `the editor showed ${seen.join(' and ')}` : null;
 }
 
 /** A page of the editor's origin that holds no editor. */
@@ -384,7 +335,7 @@ const browserStorage: Backend = {
   async open(page) {
     await page.goto('/');
     await page.getByRole('button', { name: 'Launch Sandbox' }).click();
-    return settleOpening(page);
+    return settleOpening(page, expect);
   },
 
   async instrument(page, injection, names) {
@@ -722,7 +673,7 @@ const pickedFolder: Backend = {
     }, pickedProject);
     await page.goto('/');
     await page.getByTestId('open-repo-button').first().click();
-    return settleOpening(page);
+    return settleOpening(page, expect);
   },
 
   async instrument(page, injection) {
@@ -1448,6 +1399,34 @@ function describeMatrix(
     }
   });
 }
+
+test('an opening whose lessons cannot be shown is not a clean one', async () => {
+  const profile = fs.mkdtempSync(join(tmpdir(), 'rc5-contract-profile-'));
+  try {
+    const files = await fixtureRepository(browserStorage.gitDirectory);
+    // A second block with the same lesson gives the tree two nodes of one id,
+    // which it cannot show, so the panel puts an error in place of the lessons.
+    const manifest = text(fixtureFiles[fixturePaths.manifest]);
+    const blocks = /^blocks:\n([\s\S]*?)^courseTheme:/m.exec(manifest);
+    if (!blocks) throw new Error('The fixture manifest has no blocks.');
+    files[fixturePaths.manifest] = new TextEncoder().encode(
+      manifest.replace(blocks[1], blocks[1] + blocks[1]),
+    );
+    const opening = await withProfile(
+      profile,
+      String(test.info().project.use.baseURL),
+      async (context) => {
+        await browserStorage.seed(context, encodeFiles(files));
+        return browserStorage.open(await context.newPage());
+      },
+    );
+    expect(opening).toContain(
+      "The lessons in this course couldn't be displayed",
+    );
+  } finally {
+    fs.rmSync(profile, { recursive: true, force: true });
+  }
+});
 
 for (const [backend, matrix] of [
   [browserStorage, browserMatrix],
