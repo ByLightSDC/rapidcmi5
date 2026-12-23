@@ -235,6 +235,15 @@ const warnings = () =>
     (alert) => alert.textContent,
   );
 
+/**
+ * The app shows one message at a time. When more are waiting, a badge on it
+ * tells how many there are, and otherwise the badge is empty.
+ */
+const messageBadge = () =>
+  document.querySelector('.MuiSnackbar-root')
+    ? find('.MuiSnackbar-root .MuiBadge-badge', HTMLElement).textContent
+    : '';
+
 const guide = new File(['guide'], 'guide.pdf', { type: 'application/pdf' });
 const worksheet: DownloadFileData = {
   name: 'Worksheet',
@@ -407,6 +416,7 @@ describe.each([
         namesInWarnings: warnings().map((warning) =>
           Array.from(new Set(warning?.match(/[\w.-]+\.png/g))),
         ),
+        messageBadge: messageBadge(),
       };
     } finally {
       await close();
@@ -417,6 +427,7 @@ describe.each([
     expect(await addImages([])).toEqual({
       sources: names.map(source),
       namesInWarnings: [],
+      messageBadge: '',
     });
   });
 
@@ -436,7 +447,11 @@ describe.each([
 
     // The message about one refused image also names the images that were uploaded.
     it.failing('name only the refused one in the message', () => {
-      expect(result.namesInWarnings).toEqual([['second.png']]);
+      const { namesInWarnings, messageBadge } = result;
+      expect({ namesInWarnings, messageBadge }).toEqual({
+        namesInWarnings: [['second.png']],
+        messageBadge: '',
+      });
     });
   });
 });
@@ -673,6 +688,7 @@ describe('in a slide of a saved course', () => {
         });
         return {
           warnings: warnings(),
+          messageBadge: messageBadge(),
           uploads: imageUploads.slice(),
           pictures: filesIn('Assets/Images'),
           text: lessons.getMarkdownData(),
@@ -690,6 +706,7 @@ describe('in a slide of a saved course', () => {
     it('gets the downloaded picture', async () => {
       const result = await insertQuote(new Response(picture));
       expect(result.warnings).toEqual([]);
+      expect(result.messageBadge).toBe('');
       expect(result.uploads).toEqual([avatar]);
       expect(result.pictures).toEqual([avatar]);
       expect(
@@ -716,9 +733,11 @@ describe('in a slide of a saved course', () => {
 
       // The author is not told that the picture of the quote could not be downloaded.
       it.failing('says that the avatar or the quote failed', () => {
-        expect(result.warnings).toEqual([
-          expect.stringMatching(readableFailure),
-        ]);
+        const { warnings, messageBadge } = result;
+        expect({ warnings, messageBadge }).toEqual({
+          warnings: [expect.stringMatching(readableFailure)],
+          messageBadge: '',
+        });
       });
 
       // The editor hands the error page of the server to the upload as the picture of the quote.
