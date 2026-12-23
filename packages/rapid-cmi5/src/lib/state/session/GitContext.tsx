@@ -15,7 +15,6 @@ import { useDispatch, useSelector } from 'react-redux';
 import {
   CourseData,
   DirMeta,
-  Credentials,
   GitUserConfig,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
@@ -29,6 +28,10 @@ import {
   PushType,
 } from '../dialogs/CourseBuilderApiTypes';
 import type { GitConfigType } from '../../services/git/types';
+import {
+  readRemoteTargets,
+  type RemoteTargets,
+} from '../../services/git/remoteTargets';
 
 import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
 import {
@@ -198,6 +201,8 @@ interface IGitContext {
   handleNavToGitView: () => Promise<void>;
   handleNavToFile: (filePath: string) => void;
   handlePushRepo: (req: PushType) => Promise<void>;
+  /** Reads where a pull and a push of the open project go. */
+  getRemoteTargets: () => Promise<RemoteTargets>;
   modifiedFiles: ModifiedFile[];
   stashFiles: ModifiedFile[];
   isInMerge: boolean;
@@ -324,6 +329,7 @@ const defaultGitContext: IGitContext = {
   syncCurrentCourseWithGit: async () => [],
   handleCreateCourse: async () => {},
   handlePushRepo: async () => {},
+  getRemoteTargets: async () => ({}),
   handleGetCourseData: async (_coursePath: string): Promise<CourseData> =>
     defaultCourseData,
   directoryTree: [],
@@ -661,27 +667,8 @@ export const GitContextProvider = (props: tProviderProps) => {
     }
   };
 
-  const attemptGlobalGitConfigOverride = (
-    authorEmail: string,
-    authorName: string,
-    repoUsername?: string,
-    repoPassword?: string,
-  ) => {
-    if (rapidCmi5Opts.handleOverrideGlobalGitConfig) {
-      const gitUserConfig: GitUserConfig = {
-        authorEmail: authorEmail,
-        authorName: authorName,
-      };
-
-      const creds: Credentials | undefined =
-        repoUsername && repoPassword
-          ? {
-              username: repoUsername,
-              password: repoPassword,
-            }
-          : undefined;
-      rapidCmi5Opts.handleOverrideGlobalGitConfig(gitUserConfig, creds);
-    }
+  const attemptGlobalGitConfigOverride = (config: GitUserConfig) => {
+    rapidCmi5Opts.handleOverrideGlobalGitConfig?.(config);
   };
 
   const handleCloneRepo = async (req: CreateCloneType) => {
@@ -717,12 +704,10 @@ export const GitContextProvider = (props: tProviderProps) => {
       setLocalFileSystemLoaded(true);
       setBrowserFileSystemLoaded(true);
       await resolveCurrentRepo(r);
-      attemptGlobalGitConfigOverride(
-        req.authorEmail,
-        req.authorName,
-        req.repoUsername,
-        req.repoPassword,
-      );
+      attemptGlobalGitConfigOverride({
+        authorEmail: req.authorEmail,
+        authorName: req.authorName,
+      });
     } catch (error) {
       closeListedProject();
       throw error;
@@ -932,6 +917,11 @@ export const GitContextProvider = (props: tProviderProps) => {
     await resolveGitRepoStatus(r);
     await resolvePushStatus(r);
   };
+
+  const getRemoteTargets = async () =>
+    repoAccessObject && currentBranch
+      ? readRemoteTargets(gitFs, repoAccessObject, currentBranch)
+      : {};
 
   const handleNavToFile = async (filePath: string) => {
     const r = getRepoAccess(repoAccessObject);
@@ -1271,12 +1261,10 @@ export const GitContextProvider = (props: tProviderProps) => {
         fileSystemType: fsType.localFileSystem,
         repoName: cleanedName,
       });
-      attemptGlobalGitConfigOverride(
-        req.authorEmail,
-        req.authorName,
-        req.repoUsername,
-        req.repoPassword,
-      );
+      attemptGlobalGitConfigOverride({
+        authorEmail: req.authorEmail,
+        authorName: req.authorName,
+      });
     } catch (error) {
       closeListedProject();
       throw error;
@@ -1394,6 +1382,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         handleRenameFile: onOpenProject(handleRenameFile),
         handleGitCommitReset: onOpenProject(handleGitCommitReset),
         handlePushRepo: onOpenProject(handlePushRepo),
+        getRemoteTargets,
         syncCurrentCourseWithGit: onOpenProject(syncCurrentCourseWithGit),
         handleLoadCourse: onOpenProject(handleLoadCourse),
         currentRepo,

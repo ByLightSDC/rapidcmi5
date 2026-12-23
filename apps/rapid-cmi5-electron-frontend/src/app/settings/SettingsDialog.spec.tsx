@@ -630,16 +630,19 @@ describe('the sections', () => {
     const select = screen.getByRole('combobox', { name: /Settings section/ });
     expect(select).toHaveTextContent('Appearance');
     await userEvent.click(select);
+    expect(
+      screen.queryByRole('option', { name: 'Editing & saving' }),
+    ).toBeNull();
     await userEvent.click(
-      await screen.findByRole('option', { name: 'Editing & saving' }),
+      await screen.findByRole('option', { name: 'Integrations' }),
     );
 
     // The title can be found by its role only after the menu has closed.
     expect(
-      await screen.findByRole('heading', { name: 'Editing & saving' }),
+      await screen.findByRole('heading', { name: 'Integrations' }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('listbox')).toBeNull();
-    expect(select).toHaveTextContent('Editing & saving');
+    expect(select).toHaveTextContent('Integrations');
   });
 
   it('opens at the section the editor asks for, and at Appearance for one it does not have', async () => {
@@ -651,7 +654,7 @@ describe('the sections', () => {
     await userEvent.click(button('Done'));
     await settingsGone();
 
-    act(() => mockHost.settings?.open('integrations'));
+    act(() => mockHost.settings?.open('developer-tools'));
     expect(
       await screen.findByRole('heading', { name: 'Appearance' }),
     ).toBeInTheDocument();

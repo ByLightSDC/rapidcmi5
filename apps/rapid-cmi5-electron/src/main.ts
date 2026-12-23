@@ -16,19 +16,16 @@ import { app } from 'electron';
 import { cmi5Builder } from './app/api/cmi5Builder/build';
 import fs from 'fs';
 import {
-  Credentials,
-  GitUserConfig,
-  SSOConfig,
-} from '@rapid-cmi5/cmi5-build-common';
-import {
-  decryptCredentials,
-  encryptCredentials,
-  decryptToken,
-  encryptToken,
-  logoutSSO,
+  bindGitAccount,
+  readGitAccounts,
+  removeGitAccount,
+  renewSignIn,
+  saveGitAccount,
+  saveGitAuthor,
+  saveSSOConfig,
+  signIn,
+  signOut,
   store,
-  loginWithRefreshOrRedirect,
-  loginSSORedirect,
 } from './app/api/userSettings/sso';
 import { signInColoursFrom } from './app/api/userSettings/loginPortal';
 import { productTokens } from '@rapid-cmi5/ui/tokens';
@@ -747,84 +744,41 @@ ipcMain.handle('userSettingsApi:getSSOConfig', () => {
   return store.get('ssoConfig');
 });
 
-ipcMain.handle('userSettingsApi:setSSOConfig', (_e, config: SSOConfig) => {
-  store.set('ssoConfig', config);
-  return true;
-});
+ipcMain.handle('userSettingsApi:setSSOConfig', (_e, config: unknown) =>
+  saveSSOConfig(config),
+);
 
 // The sign-in window takes its colours from the product tokens in both appearances.
 const signInColours = signInColoursFrom(productTokens);
 
-ipcMain.handle('userSettingsApi:loginSSO', async (_e, refresh = true) => {
-  if (refresh) {
-    const enc = store.get('refreshToken');
-    const storedRefreshToken = enc ? decryptToken(enc) : null;
-    const tokens = await loginWithRefreshOrRedirect(
-      storedRefreshToken,
-      signInColours,
-    );
-    store.set('refreshToken', encryptToken(tokens.refresh_token));
-    return tokens;
-  } else {
-    const tokens = await loginSSORedirect(signInColours);
-    return tokens;
-  }
-});
-
-ipcMain.handle('userSettingsApi:logoutSSO', async () => {
-  const enc = store.get('refreshToken');
-  const refreshToken = enc ? decryptToken(enc) : null;
-
-  if (refreshToken) {
-    try {
-      await logoutSSO(refreshToken);
-    } catch (err) {
-      console.error('SSO logout failed:', err);
-    }
-  }
-
-  // Clean up stored tokens regardless of whether the server logout succeeded
-  store.delete('refreshToken');
-  store.delete('ssoCredentials');
-});
-
-ipcMain.handle(
-  'userSettingsApi:setGitCredentials',
-  async (_e, creds: Credentials) => {
-    const enc = encryptCredentials(creds);
-    store.set('gitCredentials', enc);
-  },
+ipcMain.handle('userSettingsApi:loginSSO', (_e, byItself: unknown) =>
+  signIn(byItself === true, signInColours),
 );
 
-ipcMain.handle('userSettingsApi:getGitCredentials', (_e) => {
-  const enc = store.get('gitCredentials');
-  if (!enc) return null;
-  return decryptCredentials(enc) ?? null;
-});
+ipcMain.handle('userSettingsApi:renewSSO', () => renewSignIn());
 
-ipcMain.handle(
-  'userSettingsApi:setSSOCredentials',
-  async (_e, creds: Credentials) => {
-    const enc = encryptCredentials(creds);
-    store.set('ssoCredentials', enc);
-  },
+ipcMain.handle('userSettingsApi:logoutSSO', () => signOut());
+
+ipcMain.handle('userSettingsApi:getGitAccounts', () => readGitAccounts());
+
+ipcMain.handle('userSettingsApi:saveGitAccount', (_e, account: unknown) =>
+  saveGitAccount(account),
 );
 
-ipcMain.handle(
-  'userSettingsApi:setGitUserConfig',
-  (_e, config: GitUserConfig) => {
-    store.set('gitUserConfig', config);
-    return true;
-  },
+ipcMain.handle('userSettingsApi:bindGitAccount', (_e, server: unknown) =>
+  bindGitAccount(server),
+);
+
+ipcMain.handle('userSettingsApi:removeGitAccount', (_e, origin: unknown) =>
+  removeGitAccount(origin),
+);
+
+ipcMain.handle('userSettingsApi:setGitUserConfig', (_e, author: unknown) =>
+  saveGitAuthor(author),
 );
 
 ipcMain.handle('userSettingsApi:getGitUserConfig', () => {
   return store.get('gitUserConfig') ?? null;
-});
-
-ipcMain.handle('userSettingsApi:clearGitCredentials', () => {
-  store.delete('gitCredentials');
-  return true;
 });
 
 // Cert Manager

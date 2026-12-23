@@ -35,13 +35,7 @@ import CertificateManagerModal, {
 } from '../modals/CertificateManagerModal';
 import { detectIsElectron } from '../../utils/appType';
 import JsonFileEditorModal from '../modals/JsonFileEditorModal';
-import {
-  configureGlobalGitConfigModalId,
-  ConfigureGlobalGitConfigForm,
-} from '../modals/GitGlobalConfigModal';
-import ConfigureSSOForm, {
-  configureSSOPromptModalId,
-} from '../modals/SsoConfigModal';
+import { openIntegrationsModalId } from '../../settings/openIntegrations';
 import { AuthContext } from '../../contexts/AuthContext';
 import { UserConfigContext } from '../../contexts/UserConfigContext';
 import { useTheme } from '@mui/material/styles';
@@ -80,14 +74,7 @@ export default function UserInfoBox({ anchorEl, onClose }: UserInfoBoxProps) {
   const modalObj = useSelector(modal);
 
   const { logout, token, login } = useContext(AuthContext);
-  const {
-    setGitUser,
-    gitUser,
-    setSSOConfig,
-    ssoConfig,
-    gitCredentials,
-    setGitCredentials,
-  } = useContext(UserConfigContext);
+  const { ssoConfig } = useContext(UserConfigContext);
 
   const [playerConfigContents, setPlayerConfigContents] = useState<
     Record<string, unknown>
@@ -202,43 +189,6 @@ export default function UserInfoBox({ anchorEl, onClose }: UserInfoBoxProps) {
             handleCloseModal={handleCloseModal}
           />
         )}
-        {modalObj.type === configureSSOPromptModalId && (
-          <ConfigureSSOForm
-            defaultData={
-              ssoConfig || {
-                ssoEnabled: false,
-                keycloakClientId: '',
-                keycloakRealm: '',
-                keycloakScope: '',
-                keycloakUrl: '',
-                rangeRestApiUrl: '',
-                quizBankApiUrl: '',
-                redirectUrl: '',
-              }
-            }
-            modalObj={modalObj}
-            handleCloseModal={handleCloseModal}
-            handleModalAction={handleCloseModal}
-            handleSaveSSO={setSSOConfig}
-          />
-        )}
-
-        {modalObj.type === configureGlobalGitConfigModalId && (
-          <ConfigureGlobalGitConfigForm
-            defaultData={{
-              authorEmail: gitUser?.authorEmail ?? '',
-              authorName: gitUser?.authorName ?? '',
-              password: gitCredentials?.password ?? '',
-              username: gitCredentials?.username ?? '',
-            }}
-            modalObj={modalObj}
-            handleCloseModal={handleCloseModal}
-            handleModalAction={handleCloseModal}
-            handleSaveGitConfig={setGitUser}
-            handleSaveGitCredentials={setGitCredentials}
-          />
-        )}
-
         {modalObj.type === configureCmi5CFGModalId && (
           <JsonFileEditorModal
             modalId={configureCmi5CFGModalId}
@@ -296,9 +246,7 @@ export default function UserInfoBox({ anchorEl, onClose }: UserInfoBoxProps) {
         ))}
 
         <MenuItem
-          onClick={() =>
-            openModal(configureGlobalGitConfigModalId, 'Configure Git')
-          }
+          onClick={() => openModal(openIntegrationsModalId, 'Settings')}
         >
           <ListItemIcon>{gitIcon}</ListItemIcon>
           <MenuItemText label="Git Config" />
@@ -307,9 +255,7 @@ export default function UserInfoBox({ anchorEl, onClose }: UserInfoBoxProps) {
         {isElectron && (
           <>
             <MenuItem
-              onClick={() =>
-                openModal(configureSSOPromptModalId, 'Configure SSO')
-              }
+              onClick={() => openModal(openIntegrationsModalId, 'Settings')}
             >
               <ListItemIcon>
                 <KeyIcon />
@@ -338,7 +284,7 @@ export default function UserInfoBox({ anchorEl, onClose }: UserInfoBoxProps) {
               <MenuItemText label="TLS Certificates" />
             </MenuItem>
 
-            {ssoConfig?.ssoEnabled &&
+            {ssoConfig.ssoEnabled &&
               (token ? (
                 <MenuItem onClick={handleLogout}>
                   <ListItemIcon>

@@ -1,5 +1,5 @@
-import {
-  Credentials,
+import type {
+  GitAccount,
   GitUserConfig,
   SSOConfig,
 } from '@rapid-cmi5/cmi5-build-common';
@@ -153,15 +153,17 @@ export const userSettingsApi = {
     ipcRenderer.invoke('userSettingsApi:setGitUserConfig', data),
   getGitUserConfig: () =>
     ipcRenderer.invoke('userSettingsApi:getGitUserConfig'),
-  loginSSO: (refresh?: boolean) =>
-    ipcRenderer.invoke('userSettingsApi:loginSSO', refresh),
+  loginSSO: (byItself?: boolean) =>
+    ipcRenderer.invoke('userSettingsApi:loginSSO', byItself),
+  renewSSO: () => ipcRenderer.invoke('userSettingsApi:renewSSO'),
   logoutSSO: () => ipcRenderer.invoke('userSettingsApi:logoutSSO'),
-  getGitCredentials: () =>
-    ipcRenderer.invoke('userSettingsApi:getGitCredentials'),
-  setGitCredentials: (creds: Credentials) =>
-    ipcRenderer.invoke('userSettingsApi:setGitCredentials', creds),
-  setSSOCredentials: (creds: Credentials) =>
-    ipcRenderer.invoke('userSettingsApi:setSSOCredentials', creds),
+  getGitAccounts: () => ipcRenderer.invoke('userSettingsApi:getGitAccounts'),
+  saveGitAccount: (account: GitAccount) =>
+    ipcRenderer.invoke('userSettingsApi:saveGitAccount', account),
+  bindGitAccount: (server: string) =>
+    ipcRenderer.invoke('userSettingsApi:bindGitAccount', server),
+  removeGitAccount: (origin: string | null) =>
+    ipcRenderer.invoke('userSettingsApi:removeGitAccount', origin),
   listCerts: () => ipcRenderer.invoke('userSettingsApi:listCerts'),
   addCert: (filename: string, contents: string) =>
     ipcRenderer.invoke('userSettingsApi:addCert', filename, contents),

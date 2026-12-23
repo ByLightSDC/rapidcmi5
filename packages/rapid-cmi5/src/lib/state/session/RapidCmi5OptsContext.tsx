@@ -3,8 +3,8 @@
  * When using via an npm package this is very important.
  */
 import {
+  GitAccount,
   GitUserConfig,
-  Credentials,
   ScenarioApi,
 } from '@rapid-cmi5/cmi5-build-common';
 
@@ -20,7 +20,8 @@ export type UserAuth = {
   token?: string;
   userName: string;
   userEmail: string;
-  gitCredentials?: Credentials;
+  /** Saved Git sign-ins. Each is filled in only for a remote on its origin. */
+  gitAccounts?: GitAccount[];
   apiUser?: string;
 };
 
@@ -30,10 +31,8 @@ export interface RapidCmi5Opts {
   userAuth?: UserAuth;
   downloadCmi5Player?: () => Promise<Pick<Response, 'blob'>>;
   fetchScenario?: (uuid: string) => Promise<ScenarioApi>;
-  handleOverrideGlobalGitConfig?: (
-    config?: GitUserConfig,
-    creds?: Credentials,
-  ) => void;
+  /** Gets the commit author of a project that was just created or cloned. */
+  handleOverrideGlobalGitConfig?: (config?: GitUserConfig) => void;
   apiUrls?: ApiUrls;
   onAiClick?: (mode: AiPanelMode) => void;
   aiThinking?: boolean;

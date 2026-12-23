@@ -1,4 +1,4 @@
-import { Credentials, GitUserConfig } from '@rapid-cmi5/cmi5-build-common';
+import type { GitUserConfig } from '@rapid-cmi5/cmi5-build-common';
 import {
   backupText,
   RapidCmi5,
@@ -9,23 +9,30 @@ import {
 import {
   appHeaderVisible,
   breadCrumbVisible,
+  modal,
+  setModal,
   themeColor,
+  useToaster,
 } from '@rapid-cmi5/ui';
-import { useContext, useMemo, useState } from 'react';
-import { useSelector } from 'react-redux';
+import { useContext, useEffect, useMemo, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import { UserConfigContext } from './contexts/UserConfigContext';
 import { AuthContext } from './contexts/AuthContext';
 import { detectIsElectron } from './utils/appType';
 import { useAppUi } from './contexts/AppUiContext';
 import { SettingsDialog } from './settings/SettingsDialog';
+import { reasonOf } from './settings/settingsChecks';
+import { openIntegrationsModalId } from './settings/openIntegrations';
 import { useAppearance } from './styles/ShellThemeProvider';
 
 export function RapidCmi5Wrapper() {
   const isElectron = detectIsElectron();
 
   const { token, parsedUserToken } = useContext(AuthContext);
-  const { gitUser, gitCredentials, ssoConfig, setGitCredentials, setGitUser } =
+  const { gitUser, gitAccounts, ssoConfig, setGitUser, reads } =
     useContext(UserConfigContext);
+  const dispatch = useDispatch();
+  const displayToaster = useToaster();
   const {
     openAiPanel,
     aiThinking,
@@ -52,31 +59,42 @@ export function RapidCmi5Wrapper() {
     }),
     [],
   );
+  // The user menu is not below this component, so it asks through the store.
+  const { type: openModalId } = useSelector(modal);
+  useEffect(() => {
+    if (openModalId !== openIntegrationsModalId) return;
+    dispatch(setModal({ type: '', id: null, name: null }));
+    settings.open('integrations');
+  }, [dispatch, openModalId, settings]);
+
   const [project, setProject] = useState<OpenProject | null>(null);
   const [editorActions, setEditorActions] = useState<EditorActions | null>(
     null,
   );
 
-  const quizBankURL = ssoConfig?.quizBankApiUrl;
-  const rangeURL = ssoConfig?.rangeRestApiUrl;
+  const quizBankURL = ssoConfig.quizBankApiUrl;
+  const rangeURL = ssoConfig.rangeRestApiUrl;
 
-  const handleOverrideGlobalGitConfig = (
-    config?: GitUserConfig,
-    creds?: Credentials,
-  ) => {
-    if (config) {
-      setGitUser(config);
-    }
-    if (setGitCredentials && creds) {
-      setGitCredentials(creds);
+  /** Keeps the first author that a new or cloned project gets, and no later one. */
+  const handleOverrideGlobalGitConfig = async (config?: GitUserConfig) => {
+    // The shown name can come from the sign-in, so the saved one decides.
+    const hasSavedAuthor = !!(gitUser.authorName || gitUser.authorEmail);
+    if (!config || hasSavedAuthor || reads.gitUser.state !== 'loaded') return;
+    try {
+      await setGitUser(config);
+    } catch (error) {
+      displayToaster({
+        message: `Your project is ready, but its author was not saved for the next one. ${reasonOf(error)}`,
+        severity: 'error',
+      });
     }
   };
 
   // Git global config overrides the keycloak name and email
   const userFullName =
-    gitUser?.authorName || parsedUserToken?.name?.toLowerCase() || '';
+    gitUser.authorName || parsedUserToken?.name?.toLowerCase() || '';
   const userEmail =
-    gitUser?.authorEmail || parsedUserToken?.email?.toLowerCase() || '';
+    gitUser.authorEmail || parsedUserToken?.email?.toLowerCase() || '';
 
   return (
     <>
@@ -86,7 +104,7 @@ export function RapidCmi5Wrapper() {
           token,
           userEmail: userEmail,
           userName: userFullName,
-          gitCredentials,
+          gitAccounts: gitAccounts.accounts,
           apiUser: parsedUserToken?.email?.toLowerCase(),
         }}
         downloadCmi5Player={async () => {

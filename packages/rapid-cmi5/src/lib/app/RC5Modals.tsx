@@ -16,6 +16,7 @@ import { useContext, useEffect, useMemo, useState } from 'react';
 import { Alert, Box, TextField, Typography } from '@mui/material';
 import { GitContext } from '../state/session/GitContext';
 import { AuthorError } from '../services/course/authorError';
+import { useAccountOfProject } from '../services/git/savedAccounts';
 import { useRapidCmi5Opts } from '../state/session/RapidCmi5OptsContext';
 
 import { RootState } from '../state/store/store';
@@ -35,10 +36,19 @@ export default function RC5Modals() {
   const {
     currentGitConfig,
     deletingCourse,
+    getRemoteTargets,
     handleDeleteCourse,
     handleDeleteCurrentRepo,
   } = useContext(GitContext);
   const { userAuth: currentAuth } = useRapidCmi5Opts();
+  const isSaveOpen =
+    modalObj.type === saveCourseFileModalId ||
+    modalObj.type === saveCourseFileBeforeModalId;
+  const { ready: isAccountReady, account } = useAccountOfProject(
+    isSaveOpen ? 'push' : undefined,
+    currentAuth?.gitAccounts,
+    getRemoteTargets,
+  );
 
   const { currentBranch }: RepoState = useSelector(
     (state: RootState) => state.repoManager,
@@ -238,8 +248,8 @@ export default function RC5Modals() {
         commitMessage: '',
       },
       push: {
-        repoUsername: currentAuth?.gitCredentials?.username || '',
-        repoPassword: currentAuth?.gitCredentials?.password || '',
+        repoUsername: account?.username || '',
+        repoPassword: account?.password || '',
         branch: currentBranch || 'main',
         force: false,
       },
@@ -253,8 +263,7 @@ export default function RC5Modals() {
 
     return theDefaultData;
   }, [
-    currentAuth?.gitCredentials?.username,
-    currentAuth?.gitCredentials?.password,
+    account,
     currentGitConfig?.authorEmail,
     currentGitConfig?.authorName,
     superSaveDataCache,
@@ -299,7 +308,7 @@ export default function RC5Modals() {
         <>
           <SelectGitDialogs />
           {/* prompt apply changes to code editor view */}
-          {modalObj.type === saveCourseFileModalId && (
+          {modalObj.type === saveCourseFileModalId && isAccountReady && (
             <SaveCourseForm
               defaultData={defaultSaveData}
               modalObj={modalObj}
@@ -309,15 +318,17 @@ export default function RC5Modals() {
           )}
 
           {/* prompt apply changes before course settings or something that   */}
-          <SaveCourseForm
-            defaultData={{
-              ...defaultSaveData,
-            }}
-            modalId={saveCourseFileBeforeModalId}
-            modalObj={modalObj}
-            handleCloseModal={handleCloseModal}
-            handleModalAction={handleModalResponse}
-          />
+          {isAccountReady && (
+            <SaveCourseForm
+              defaultData={{
+                ...defaultSaveData,
+              }}
+              modalId={saveCourseFileBeforeModalId}
+              modalObj={modalObj}
+              handleCloseModal={handleCloseModal}
+              handleModalAction={handleModalResponse}
+            />
+          )}
           {/* delete lesson */}
           <ModalDialog
             testId={deleteLessonModalId}

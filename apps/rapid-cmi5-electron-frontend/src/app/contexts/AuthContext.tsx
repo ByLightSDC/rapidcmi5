@@ -15,28 +15,40 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
   useState,
 } from 'react';
 import { detectIsElectron } from '../utils/appType';
 import { useDispatch, useSelector } from 'react-redux';
 import { UserConfigContext } from './UserConfigContext';
-import { Credentials } from '@rapid-cmi5/cmi5-build-common';
+import type { SSOConfig, TokenResponse } from '@rapid-cmi5/cmi5-build-common';
 
 import { AppDispatch } from '@rapid-cmi5/react-editor';
+import { reasonOf } from '../settings/settingsChecks';
 
 export interface AuthProps {
   children?: ReactNode;
 }
 
-interface AuthContextType {
+/** Where the desktop sign-in stands. */
+export type SignInStatus =
+  | 'signed-in'
+  | 'signing-in'
+  | 'signed-out'
+  | 'expired';
+
+export interface AuthContextType {
   token?: string;
   idToken?: string;
   username?: string;
   roles?: string[];
   isAuthenticated: boolean;
   parsedUserToken?: Record<string, any>;
-  login: () => void;
-  logout: () => void;
+  login: () => Promise<void> | void;
+  logout: () => Promise<void> | void;
+  signInStatus: SignInStatus;
   authError?: { id?: string | null; error?: string | null };
 }
 
@@ -48,6 +60,7 @@ export const AuthContext = createContext<AuthContextType>({
   isAuthenticated: false,
   parsedUserToken: undefined,
   authError: undefined,
+  signInStatus: 'signed-out',
   login: () => {
     return;
   },
@@ -64,6 +77,31 @@ function parseJwtPayload(token: string): Record<string, any> | null {
   }
 }
 
+/** What the app reads from the tokens of a sign-in. */
+function describeTokens({
+  config,
+  tokens,
+}: {
+  config: SSOConfig;
+  tokens: TokenResponse;
+}) {
+  const parsed = parseJwtPayload(tokens.access_token);
+  return {
+    token: tokens.access_token,
+    idToken: tokens.id_token,
+    parsedUserToken: parsed ?? undefined,
+    username: parsed
+      ? parsed['name'] || parsed['preferred_username'] || 'Unknown'
+      : undefined,
+    roles:
+      parsed?.['resource_access']?.[config.keycloakClientId]?.roles ??
+      parsed?.['realm_access']?.roles ??
+      [],
+    expiresAt:
+      typeof parsed?.['exp'] === 'number' ? parsed['exp'] * 1000 : undefined,
+  };
+}
+
 /*
   This context exists to bridge the gap between the web applications auth and the
   electron (Desktop) auth flow.
@@ -76,17 +114,27 @@ export default function Auth(props: AuthProps) {
   const { ssoConfig } = useContext(UserConfigContext);
   const toaster = useToaster();
 
-  // Electron auth state
-  const [electronToken, setElectronToken] = useState<string>();
-  const [electronIdToken, setElectronIdToken] = useState<string>();
+  // The desktop sign-in, with the settings that it was made with.
+  const [session, setSession] = useState<{
+    config: SSOConfig;
+    tokens: TokenResponse;
+  }>();
+  const [isExpired, setIsExpired] = useState(false);
+  const [isSigningIn, setIsSigningIn] = useState(false);
   const [electronError, setElectronError] = useState<{
     id: string;
     error: string;
   }>();
-  const [electronUsername, setElectronUsername] = useState<string>();
-  const [electronRoles, setElectronRoles] = useState<string[]>([]);
-  const [electronIsAuthenticated, setElectronIsAuthenticated] = useState(false);
-  const [electronParsedUserToken, setElectronParsedUserToken] = useState<any>();
+  // Counts what the author and the app ask for, so that a late answer to an
+  // earlier request changes nothing.
+  const request = useRef(0);
+
+  // This is decided while rendering. An effect would come after the clients
+  // below had been given the old sign-in together with the new addresses.
+  const desktop = useMemo(
+    () => (session?.config === ssoConfig ? describeTokens(session) : undefined),
+    [session, ssoConfig],
+  );
 
   // Web auth state (from Redux/Keycloak)
   const webAppToken = useSelector(authToken);
@@ -97,163 +145,135 @@ export default function Auth(props: AuthProps) {
   const webAppIsAuthenticated = useSelector(isAuthenticated);
 
   // Unified values
-  const token = isElectron ? electronToken : webAppToken;
-  const idToken = isElectron ? electronIdToken : webAppIdToken;
+  const token = isElectron ? desktop?.token : webAppToken;
+  const idToken = isElectron ? desktop?.idToken : webAppIdToken;
   const error = isElectron ? electronError : webAppAuthError;
-  const username = isElectron ? electronUsername : webAppAuth?.username;
-  const roles = isElectron ? electronRoles : webAppAuth?.roles;
-  const authenticated = isElectron
-    ? electronIsAuthenticated
-    : webAppIsAuthenticated;
+  const username = isElectron ? desktop?.username : webAppAuth?.username;
+  const roles = isElectron ? desktop?.roles : webAppAuth?.roles;
+  const authenticated = isElectron ? !!desktop : webAppIsAuthenticated;
 
   const parsedUserToken = isElectron
-    ? electronParsedUserToken
+    ? desktop?.parsedUserToken
     : webAppAuth.parsedUserToken;
 
-  const processTokenResponse = useCallback(
-    (tokenResponse: { access_token: string; id_token?: string }) => {
-      const accessToken = tokenResponse.access_token;
-      const idToken = tokenResponse.id_token;
-
-      setElectronToken(accessToken);
-      setElectronIdToken(idToken);
-      setElectronError(undefined);
-      setElectronIsAuthenticated(true);
-
-      const parsed = parseJwtPayload(accessToken);
-      setElectronParsedUserToken(parsed);
-
-      if (parsed) {
-        setElectronUsername(
-          parsed['name'] || parsed['preferred_username'] || 'Unknown',
-        );
-
-        // Extract roles from resource_access using the client ID
-        const clientId = ssoConfig?.keycloakClientId;
-        if (clientId && parsed['resource_access']?.[clientId]?.roles) {
-          setElectronRoles(parsed['resource_access'][clientId].roles);
-        } else if (parsed['realm_access']?.roles) {
-          setElectronRoles(parsed['realm_access'].roles);
-        } else {
-          setElectronRoles([]);
-        }
-      }
-    },
-    [ssoConfig?.keycloakClientId],
-  );
-
-  const clearElectronAuth = useCallback(() => {
-    setElectronToken(undefined);
-    setElectronIdToken(undefined);
-    setElectronError(undefined);
-    setElectronUsername(undefined);
-    setElectronRoles([]);
-    setElectronIsAuthenticated(false);
-  }, []);
-
-  // Login for the web app is taken care of through another library
-  const login = useCallback(async () => {
-    if (isElectron) {
+  /**
+   * Signs in on the desktop. The app also does this by itself, and then nothing
+   * happens for an author who has signed out.
+   */
+  const signIn = useCallback(
+    async (byItself: boolean) => {
+      const current = ++request.current;
+      setIsSigningIn(true);
       try {
-        const tokenResponse = await window.userSettingsApi.loginSSO();
-        processTokenResponse(tokenResponse);
+        const tokens = await window.userSettingsApi.loginSSO(byItself);
+        // Without an answer nothing changes, as after a cancelled sign-in.
+        if (current !== request.current || !tokens) return;
+        setSession({ config: ssoConfig, tokens });
+        setIsExpired(false);
+        setElectronError(undefined);
         toaster({
           message: 'SSO Login Success',
           severity: 'success',
           autoHideDuration: 4,
         });
-      } catch (err: any) {
-        setElectronError({ error: err?.message ?? String(err), id: '0' });
-        setElectronIsAuthenticated(false);
+      } catch (error) {
+        if (current !== request.current) return;
+        setElectronError({ error: reasonOf(error), id: '0' });
         toaster({
           message: 'SSO Login Failed',
           severity: 'error',
           autoHideDuration: 8,
         });
+      } finally {
+        if (current === request.current) setIsSigningIn(false);
       }
-    } else {
+    },
+    [ssoConfig, toaster],
+  );
+
+  // Login for the web app is taken care of through another library
+  const login = useCallback(async () => {
+    if (!isElectron) {
       throw Error('loginElectron called in non-Electron environment');
     }
-  }, [isElectron, processTokenResponse]);
+    await signIn(false);
+  }, [isElectron, signIn]);
 
-  const logout = useCallback(() => {
-    if (isElectron) {
-      clearElectronAuth();
-      window.userSettingsApi.logoutSSO();
-    } else {
+  const logout = useCallback(async () => {
+    if (!isElectron) {
       dispatch(setIsLoggingOut(true));
-    }
-    dispatch(resetPersistance());
-  }, [dispatch, isElectron, clearElectronAuth]);
-
-  // Trigger login when SSO config changes or when SSO is enabled without a valid token.
-  // This is only valid for electron applications
-  useEffect(() => {
-    const attemptLogin = async () => {
-      try {
-        await login();
-      } catch (err) {
-        toaster({
-          message: 'Could not login via SSO',
-          severity: 'error',
-        });
-      }
-    };
-
-    if (!isElectron || !ssoConfig?.ssoEnabled) return;
-
-    const needsLogin = () => {
-      if (!electronToken) return true;
-
-      try {
-        const payload = parseJwtPayload(electronToken);
-        if (!payload) return true;
-        const expiresInMs = payload.exp * 1000 - Date.now();
-        return expiresInMs <= 0;
-      } catch {
-        return true;
-      }
-    };
-
-    if (needsLogin()) {
-      attemptLogin();
-    }
-  }, [isElectron, ssoConfig, electronToken, dispatch, login]);
-
-  // Auto-refresh before token expiry (uses stored creds, no modal).
-  // Only for Electron
-  useEffect(() => {
-    if (!isElectron || !ssoConfig?.ssoEnabled || !electronToken) return;
-
-    try {
-      const payload = parseJwtPayload(electronToken);
-      if (!payload) return;
-
-      const expiresInMs = payload.exp * 1000 - Date.now();
-      if (expiresInMs <= 0) return;
-
-      const refreshIn = Math.max(expiresInMs - 60_000, 0);
-      const timeout = setTimeout(async () => {
-        try {
-          const tokenResponse = await window.userSettingsApi.loginSSO(true);
-          processTokenResponse(tokenResponse);
-        } catch (err) {
-          throw Error(`SSO Login Failed ${err}`);
-        }
-      }, refreshIn);
-
-      return () => clearTimeout(timeout);
-    } catch {
+      dispatch(resetPersistance());
       return;
     }
-  }, [
-    electronToken,
-    login,
-    isElectron,
-    ssoConfig,
-    dispatch,
-    processTokenResponse,
-  ]);
+    request.current += 1;
+    setSession(undefined);
+    setIsExpired(false);
+    setIsSigningIn(false);
+    setElectronError(undefined);
+    dispatch(resetPersistance());
+    try {
+      await window.userSettingsApi.logoutSSO();
+    } catch (error) {
+      console.error('Could not store the sign-out:', error);
+      toaster({
+        message:
+          'You are signed out, but this could not be stored. The app may sign in again when it starts.',
+        severity: 'error',
+      });
+    }
+  }, [dispatch, isElectron, toaster]);
+
+  // The app signs in by itself when it starts and after new settings.
+  const latestSignIn = useRef(signIn);
+  useLayoutEffect(() => {
+    latestSignIn.current = signIn;
+  }, [signIn]);
+  useEffect(() => {
+    if (!isElectron) return;
+    // An answer for the settings from before is not wanted any more.
+    request.current += 1;
+    setIsExpired(false);
+    setIsSigningIn(false);
+    setElectronError(undefined);
+    if (ssoConfig.ssoEnabled) latestSignIn.current(true);
+  }, [isElectron, ssoConfig]);
+
+  // Renews the desktop sign-in shortly before it ends, without a window.
+  const expiresAt = desktop?.expiresAt;
+  useEffect(() => {
+    if (!isElectron || !expiresAt) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let isCurrent = true;
+    const expire = () => {
+      setSession(undefined);
+      setIsExpired(true);
+    };
+    const renew = async () => {
+      try {
+        const tokens = await window.userSettingsApi.renewSSO();
+        if (!isCurrent || !tokens) return;
+        setSession(
+          (before) =>
+            before && { ...before, tokens: { ...before.tokens, ...tokens } },
+        );
+      } catch (error) {
+        console.error('The sign-in could not be renewed:', error);
+        if (!isCurrent) return;
+        // It stays valid until its own end.
+        timer = setTimeout(expire, Math.max(expiresAt - Date.now(), 0));
+      }
+    };
+    timer = setTimeout(renew, Math.max(expiresAt - Date.now() - 60_000, 0));
+    return () => {
+      isCurrent = false;
+      clearTimeout(timer);
+    };
+  }, [expiresAt, isElectron, session]);
+
+  let signInStatus: SignInStatus = 'signed-out';
+  if (authenticated) signInStatus = 'signed-in';
+  else if (isSigningIn) signInStatus = 'signing-in';
+  else if (isExpired) signInStatus = 'expired';
 
   return (
     <AuthContext.Provider
@@ -261,6 +281,7 @@ export default function Auth(props: AuthProps) {
         authError: error,
         login,
         logout,
+        signInStatus,
         token,
         idToken,
         username,
