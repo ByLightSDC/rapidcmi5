@@ -316,7 +316,7 @@ export function ButtonMinorUi(props: BrandedButtonProps) {
               type="button"
               variant={variant}
               sx={{
-                color: (theme: any) => `${theme.breadcrumbs.underline}`,
+                color: 'primary.main',
                 //Recent fix to make button fit child text
                 minWidth: 'auto',
                 whiteSpace: 'nowrap',
@@ -329,13 +329,7 @@ export function ButtonMinorUi(props: BrandedButtonProps) {
                 height: 'auto',
                 minHeight: '32px',
                 //margin: '8px',
-                backgroundColor: (theme: any) => `${theme.nav.fill}`,
-                '&:hover': {
-                  boxShadow: 3,
-                  color: 'primary.light',
-                  borderColor: 'primary.light',
-                  backgroundColor: (theme: any) => `${theme.nav.fill}`,
-                },
+                '&:hover': { boxShadow: 3 },
                 '& .MuiButton-startIcon': {
                   marginRight: props?.children ? '6px' : '0px',
                   marginLeft: '-2px',
@@ -356,7 +350,7 @@ export function ButtonMinorUi(props: BrandedButtonProps) {
           type="button"
           variant="outlined"
           sx={{
-            color: (theme: any) => `${theme.breadcrumbs.underline}`,
+            color: 'primary.main',
             //Recent fix to make button fit child text
             minWidth: 'auto',
             whiteSpace: 'nowrap',
@@ -366,13 +360,7 @@ export function ButtonMinorUi(props: BrandedButtonProps) {
                 ? '8px'
                 : '8px'
               : '4px',
-            backgroundColor: (theme: any) => `${theme.nav.fill}`,
-            '&:hover': {
-              boxShadow: 3,
-              color: 'primary.light',
-              borderColor: 'primary.light',
-              backgroundColor: (theme: any) => `${theme.nav.fill}`,
-            },
+            '&:hover': { boxShadow: 3 },
             ...props?.sxProps,
           }}
           {...buttonProps}
