@@ -80,6 +80,7 @@ import {
   setIsLessonMounted,
   setRepoViewScrollTop,
   changeViewMode,
+  currentViewMode,
 } from '../store/courseBuilderReducer';
 import {
   RepoAccessObject,
@@ -376,6 +377,7 @@ export const GitContextProvider = (props: tProviderProps) => {
 
   const dispatch = useDispatch<AppDispatch>();
   const displayToaster = useToaster();
+  const viewMode = useSelector(currentViewMode);
 
   const {
     availableRepos,
@@ -495,6 +497,20 @@ export const GitContextProvider = (props: tProviderProps) => {
     dispatch(changeViewMode(ViewModeEnum.Designer));
   };
 
+  // No project is open while the list of projects is shown. A record that stays
+  // is overwritten or goes stale, so a failure is only logged.
+  const isInProjectList = viewMode === ViewModeEnum.RepoSelector;
+  const closeListedProject = useCallback(() => {
+    if (!isInProjectList) return;
+    gitFs
+      .closeProject()
+      .catch((error: unknown) =>
+        debugLogError(`Could not note that the project is closed: ${error}`),
+      );
+  }, [gitFs, isInProjectList]);
+
+  useEffect(closeListedProject, [closeListedProject]);
+
   const coursePath = currentCourse?.basePath;
 
   useEffect(() => {
@@ -589,7 +605,8 @@ export const GitContextProvider = (props: tProviderProps) => {
       );
     } catch (error) {
       debugLogError('Failed to stage all files' + error);
-      throw Error('Could not stage all files');
+      if (error instanceof AuthorError) throw error;
+      throw Error('Could not stage all files.');
     }
   };
 
@@ -706,6 +723,9 @@ export const GitContextProvider = (props: tProviderProps) => {
         req.repoUsername,
         req.repoPassword,
       );
+    } catch (error) {
+      closeListedProject();
+      throw error;
     } finally {
       dispatch(setLoadingState(LoadingState.loaded));
     }
@@ -795,6 +815,9 @@ export const GitContextProvider = (props: tProviderProps) => {
         fileSystemType: fsType.localFileSystem,
         repoName: dirName,
       });
+    } catch (error) {
+      closeListedProject();
+      throw error;
     } finally {
       dispatch(setLoadingState(LoadingState.loaded));
     }
@@ -1254,6 +1277,9 @@ export const GitContextProvider = (props: tProviderProps) => {
         req.repoUsername,
         req.repoPassword,
       );
+    } catch (error) {
+      closeListedProject();
+      throw error;
     } finally {
       dispatch(setLoadingState(LoadingState.loaded));
     }
