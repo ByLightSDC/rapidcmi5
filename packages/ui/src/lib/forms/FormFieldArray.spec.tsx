@@ -1,6 +1,7 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { ThemeProvider } from '@mui/material';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { ReactElement } from 'react';
 import { FieldValues, useForm, UseFormReturn } from 'react-hook-form';
 import { Provider } from 'react-redux';
 
@@ -10,7 +11,7 @@ import { FormFieldArray } from './FormFieldArray';
 
 let formMethods: UseFormReturn;
 
-const TestForm = () => {
+const TestForm = ({ errors = {} }: { errors?: object }) => {
   formMethods = useForm<FieldValues>({
     defaultValues: { tags: ['a', 'b', 'c'] },
   });
@@ -19,9 +20,20 @@ const TestForm = () => {
       allowReOrder={true}
       arrayFieldName="tags"
       defaultValues=""
-      errors={{}}
+      errors={errors}
       formMethods={formMethods}
     />
+  );
+};
+
+const renderInApp = (form: ReactElement) => {
+  const store = configureStore({
+    reducer: { commonApp: commonAppSlice.reducer },
+  });
+  render(
+    <Provider store={store}>
+      <ThemeProvider theme={lightTheme}>{form}</ThemeProvider>
+    </Provider>,
   );
 };
 
@@ -38,16 +50,7 @@ const getHandle = (index: number) =>
 
 describe('FormFieldArray reorder', () => {
   beforeEach(() => {
-    const store = configureStore({
-      reducer: { commonApp: commonAppSlice.reducer },
-    });
-    render(
-      <Provider store={store}>
-        <ThemeProvider theme={lightTheme}>
-          <TestForm />
-        </ThemeProvider>
-      </Provider>,
-    );
+    renderInApp(<TestForm />);
     fireEvent.click(document.getElementById('reorder-button') as HTMLElement);
   });
 
@@ -70,5 +73,44 @@ describe('FormFieldArray reorder', () => {
     fireEvent.dragEnd(getHandle(0));
     dropOnRow(2);
     expect(formMethods.getValues('tags')).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('FormFieldArray error on the whole list', () => {
+  const listError = { type: 'min', message: 'Add at least four tags' };
+
+  // The form library stores an error on the whole list in either place,
+  // depending on its release and on whether the list has rows.
+  const places = [
+    ['on the list errors', { tags: listError }],
+    ['under the root key of the list errors', { tags: { root: listError } }],
+  ] as const;
+
+  it.each(places)('shows an error stored %s', (_place, errors) => {
+    renderInApp(<TestForm errors={errors} />);
+
+    expect(screen.getByText('Add at least four tags')).toBeTruthy();
+  });
+
+  it.each(places)(
+    'keeps Add working with an error stored %s',
+    (_place, errors) => {
+      renderInApp(<TestForm errors={errors} />);
+
+      const addButton = screen.getByRole('button', { name: 'Add' });
+      expect(addButton.hasAttribute('disabled')).toBe(false);
+      fireEvent.click(addButton);
+      expect(formMethods.getValues('tags')).toEqual(['a', 'b', 'c', '']);
+    },
+  );
+
+  it('disables Add while only a row has an error', () => {
+    renderInApp(
+      <TestForm errors={{ tags: [undefined, { message: 'Bad tag' }] }} />,
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Add' }).hasAttribute('disabled'),
+    ).toBe(true);
   });
 });
