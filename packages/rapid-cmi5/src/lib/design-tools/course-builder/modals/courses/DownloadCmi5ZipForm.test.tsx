@@ -6,14 +6,14 @@ import { lightTheme } from '@rapid-cmi5/ui';
 import {
   DownloadCmi5Outcome,
   DownloadCmi5Type,
-} from '../../CourseBuilderApiTypes';
-import { downloadCmi5ZipModalId } from '../../../rapidcmi5_mdx/modals/constants';
+} from '../../../../state/dialogs/CourseBuilderApiTypes';
+import { downloadCmi5ZipModalId } from '../../../../state/dialogs/constants';
 import { DownloadCmi5ZipForm } from './DownloadCmi5ZipForm';
 
 const mockExport = jest.fn<Promise<DownloadCmi5Outcome>, [DownloadCmi5Type]>();
 
 // The real context module loads the whole editor, and the form only needs the export action.
-jest.mock('../../GitViewer/session/GitContext', () => ({
+jest.mock('../../../../state/session/GitContext', () => ({
   GitContext: jest.requireActual('react').createContext({
     handleDownloadCmi5Zip: (req: DownloadCmi5Type) => mockExport(req),
   }),

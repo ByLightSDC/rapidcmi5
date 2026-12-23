@@ -3,24 +3,24 @@ import JSZip from 'jszip';
 import { createFsFromVolume, Volume } from 'memfs';
 import YAML from 'yaml';
 
-import { fsType } from '../redux/repoManagerReducer';
-import {
-  cmi5BuildCache,
-  GitFS,
-} from '../design-tools/course-builder/GitViewer/utils/fileSystem';
-import { GitOperations } from '../design-tools/course-builder/GitViewer/utils/gitOperations';
+import { fsType } from '../state/store/repoManagerReducer';
+import { GitFS } from '../services/storage/fileSystem';
+import { GitOperations } from '../services/git/gitOperations';
 import {
   getCourseDataInFs,
   renameCourseInFs,
-} from '../design-tools/course-builder/GitViewer/utils/useCourseOperationsUtils';
+} from '../services/course/useCourseOperationsUtils';
 
 const repo = { repoName: 'atlas', fileSystemType: fsType.inBrowser };
 const names = ['North', 'South'];
 const folders = ['coast/map', 'valley/trail'];
 const texts = ['# Find the inlet', '# Follow the river'];
+const buildFolder = '/gitfs/export';
 
 async function exportedSlides(fs: GitFS, path: string) {
-  const zip = await JSZip.loadAsync(await fs.buildCmi5CourseBlob(repo, path));
+  const zip = await JSZip.loadAsync(
+    await fs.buildCmi5CourseBlob(repo, path, buildFolder),
+  );
   const xml = await zip.file('cmi5.xml')?.async('string');
   if (!xml) throw new Error('Missing course manifest');
   const manifest = new DOMParser().parseFromString(xml, 'application/xml');
@@ -48,9 +48,9 @@ async function rename(title: string, path: string) {
 
   // The exporter copies these player assets into each lesson folder.
   volume.fromJSON({
-    [`${cmi5BuildCache}/index.html`]: '<html></html>',
-    [`${cmi5BuildCache}/cfg.json`]: '{}',
-    [`${cmi5BuildCache}/favicon.ico`]: 'icon',
+    [`${buildFolder}/index.html`]: '<html></html>',
+    [`${buildFolder}/cfg.json`]: '{}',
+    [`${buildFolder}/favicon.ico`]: 'icon',
   });
   const course: CourseData = {
     courseTitle: 'Field',

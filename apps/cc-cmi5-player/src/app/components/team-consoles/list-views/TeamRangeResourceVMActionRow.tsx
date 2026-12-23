@@ -12,7 +12,7 @@ import {
   DeployedRangeConsole,
   RangeVMStatusEnum,
   RangeVMKubevirtVmStatusEnum,
-} from '@rangeos-nx/frontend/clients/devops-api';
+} from '@rapid-cmi5/range-api-client';
 import {
   listStyles,
   OverflowTypography,
@@ -20,7 +20,7 @@ import {
 } from '@rapid-cmi5/ui';
 import ConsoleList from '../../scenario/console/ConsoleList';
 import { getVmImageIcon } from '../../scenario/icons/iconConstants';
-import { getVmStatusIcon } from '@rangeos-nx/frontend/clients/hooks';
+import { getVmStatusIcon } from '../../../utils/rangeStatus';
 
 // widths so name doesn't run into consoles if they exist
 const nameFieldDefaultWidth = '90%';

@@ -2,12 +2,8 @@ const rootMain = require('../../../.storybook/main');
 
 module.exports = {
   ...rootMain,
-  stories: ['../src/app/**/*.mdx', '../src/app/**/*.stories.@(js|jsx|ts|tsx)'],
-  addons: [
-    '@storybook/addon-interactions',
-    ...rootMain.addons,
-    '@nx/react/plugins/storybook',
-  ],
+  stories: ['../src/app/**/*.stories.@(js|jsx|ts|tsx)'],
+  addons: [...rootMain.addons, '@nx/react/plugins/storybook'],
 
   webpackFinal: async (config, { configType }) => {
     if (rootMain.webpackFinal) {
@@ -27,6 +23,4 @@ module.exports = {
     ],
     plugins: options.plugins || [],
   }),
-
-  docs: {},
 };

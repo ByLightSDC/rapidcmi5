@@ -18,11 +18,8 @@ jest.mock('@mdxeditor/editor', () => ({
   useCellValue: () => mockUpload,
 }));
 
-jest.mock('@rapid-cmi5/ui', () => ({
+jest.mock('../../../../utility/useToaster', () => ({
   useToaster: () => mockToast,
-  ...jest.requireActual('./constants'),
-  ...jest.requireActual('../../../../inputs/buttons/buttonsmodal'),
-  ...jest.requireActual('../../../../modals/ModalDialog'),
 }));
 
 it('keeps the current avatar on upload failure and lets the author retry', async () => {

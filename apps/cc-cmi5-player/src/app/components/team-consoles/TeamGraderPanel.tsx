@@ -5,7 +5,7 @@ import {
   AutoGraderMetadata,
   DeployedAutoGrader,
   Topic,
-} from '@rangeos-nx/frontend/clients/hooks';
+} from '@rapid-cmi5/range-data-access';
 import {
   isScenarioAccessIssue,
   ScenarioAccessIssue,

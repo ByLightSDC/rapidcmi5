@@ -1,4 +1,5 @@
 import {
+  Alert,
   Table,
   TableBody,
   TableCell,
@@ -22,18 +23,14 @@ import {
   FileStatus,
   isDeletedStatus,
   stagedStatuses,
-} from '../../utils/StatusMatrix';
+} from '../../../../../services/git/StatusMatrix';
+import { AuthorError } from '../../../../../services/course/authorError';
 import path from 'path-browserify';
 import RestoreIcon from '@mui/icons-material/Restore';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 
 import { useToaster } from '@rapid-cmi5/ui';
-
-export interface ModifiedFile {
-  name: string;
-  status: FileStatus;
-  hasMergeConflict?: boolean;
-}
+import type { ModifiedFile } from '../../../../../services/git/types';
 
 const NoMaxWidthTooltip = styled(({ className, ...props }: TooltipProps) => (
   <Tooltip
@@ -108,6 +105,8 @@ export default function GitFileStatus({
   handleGetDiff,
   handleNavToFile,
   gettingRepoStatus,
+  isStatusStale = false,
+  handleReadStatus,
 }: {
   modifiedFiles: ModifiedFile[];
   handleStageAll?: () => Promise<void>;
@@ -121,8 +120,12 @@ export default function GitFileStatus({
     filepath: string,
   ) => Promise<{ oldFile: string; newFile: string }>;
   gettingRepoStatus: boolean;
+  isStatusStale?: boolean;
+  handleReadStatus?: () => Promise<void>;
 }) {
   const displayToaster = useToaster();
+  // A list that is being read or could not be read may not match the index.
+  const isLocked = gettingRepoStatus || isStatusStale;
   const shouldStageAll =
     modifiedFiles.length > 0 &&
     modifiedFiles.every((file) => stagedStatuses.includes(file.status));
@@ -168,6 +171,35 @@ export default function GitFileStatus({
         </Box>
       )}
 
+      {isStatusStale && !gettingRepoStatus && (
+        <Alert
+          severity="warning"
+          square
+          sx={{ borderBottom: '1px solid', borderColor: 'divider' }}
+          action={
+            handleReadStatus && (
+              <Button
+                size="small"
+                color="inherit"
+                sx={{ textTransform: 'none' }}
+                onClick={() =>
+                  handleReadStatus().catch(() =>
+                    displayToaster({
+                      message: 'The Git status could not be read.',
+                      severity: 'error',
+                    }),
+                  )
+                }
+              >
+                Read Status Again
+              </Button>
+            )
+          }
+        >
+          The Git status could not be read, so this list may be out of date.
+        </Alert>
+      )}
+
       <Box
         sx={{
           display: 'flex',
@@ -182,10 +214,17 @@ export default function GitFileStatus({
           <Checkbox
             size="small"
             checked={shouldStageAll}
-            disabled={modifiedFiles.length <= 0 || gettingRepoStatus}
+            disabled={modifiedFiles.length <= 0 || isLocked}
             onChange={(_, value) => {
               const update = value ? handleStageAll : handleUnstageAll;
-              update().catch(() => showStageError(value, 'all files'));
+              update().catch((error) =>
+                error instanceof AuthorError
+                  ? displayToaster({
+                      message: error.message,
+                      severity: 'error',
+                    })
+                  : showStageError(value, 'all files'),
+              );
             }}
           />
         )}
@@ -278,7 +317,7 @@ export default function GitFileStatus({
                       <Checkbox
                         size="small"
                         checked={stagedStatuses.includes(file.status)}
-                        disabled={gettingRepoStatus}
+                        disabled={isLocked}
                         onChange={(_, value) => {
                           const update = value
                             ? handeleStageFile
@@ -348,7 +387,7 @@ export default function GitFileStatus({
                         variant="outlined"
                         size="small"
                         color={isUntracked ? 'error' : 'primary'}
-                        disabled={gettingRepoStatus}
+                        disabled={isLocked}
                         sx={{
                           textTransform: 'none',
                           minWidth: 'auto',
