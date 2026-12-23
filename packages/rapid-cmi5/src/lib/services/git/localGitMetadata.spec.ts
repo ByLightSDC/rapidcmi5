@@ -851,6 +851,18 @@ describe('Local Git metadata', () => {
     }
   });
 
+  it('writes nothing when it reopens a project that is up to date', async () => {
+    await ops.initGitRepo(r);
+    const parent = handle(dir);
+    await prepareLocalGitDirectory(parent);
+    const writes = ['writeFile', 'mkdir', 'rm', 'unlink'] as const;
+    const spies = writes.map((method) => jest.spyOn(fs.promises, method));
+
+    await prepareLocalGitDirectory(parent);
+
+    expect(spies.flatMap((spy) => spy.mock.calls)).toEqual([]);
+  });
+
   it.each([undefined, 'course'])(
     'blocks browser-only desktop opens from picker/recents: %s',
     async (id) => {

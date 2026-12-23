@@ -380,12 +380,17 @@ export class GitFS {
   async ignoreBrowserGitDirectory(repoPath: string) {
     if (this.isElectron) return;
     const gitDirectory = getGitDirectory(repoPath);
-    if (await this.dirExists(gitDirectory)) {
-      await this.fs.promises.writeFile(
-        join(gitDirectory, '.gitignore'),
-        BROWSER_GIT_IGNORE,
-      );
+    if (!(await this.dirExists(gitDirectory))) return;
+    const ignoreFile = join(gitDirectory, '.gitignore');
+    // This runs at every start, which must not write when nothing changes.
+    if (
+      (await statIfExists(this.fs, ignoreFile)) &&
+      (await this.fs.promises.readFile(ignoreFile, 'utf8')) ===
+        BROWSER_GIT_IGNORE
+    ) {
+      return;
     }
+    await this.fs.promises.writeFile(ignoreFile, BROWSER_GIT_IGNORE);
   }
 
   buildCmi5Course = async (

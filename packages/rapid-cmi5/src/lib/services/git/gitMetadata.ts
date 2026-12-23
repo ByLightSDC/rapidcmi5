@@ -167,6 +167,15 @@ async function ignoreBrowserGitDirectory(
   directory: FileSystemDirectoryHandle,
   onProgress: () => void,
 ) {
+  const existing = await fileIfExists(directory, '.gitignore');
+  // This runs at every open, which must not write when nothing changes.
+  if (
+    existing &&
+    (await (await existing.getFile()).text()) === BROWSER_GIT_IGNORE
+  ) {
+    onProgress();
+    return;
+  }
   const file = await directory.getFileHandle('.gitignore', { create: true });
   const writable = await file.createWritable();
   try {
