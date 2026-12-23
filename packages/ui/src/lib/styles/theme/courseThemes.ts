@@ -1,4 +1,4 @@
-import { createTheme } from '@mui/material/styles';
+import { deepmerge } from '@mui/utils';
 import { lightTheme } from '../muiTheme';
 import { darkTheme } from '../muiThemeDark';
 import { ProductMode, productTokens } from './tokens';
@@ -25,15 +25,12 @@ function createCourseBase(mode: ProductMode) {
   const surface = productTokens.surface[mode];
   const accent = productTokens.accent[mode];
 
-  return createTheme(base, {
+  return deepmerge(base, {
     palette: {
       // Callouts put lesson text on mid-grey and violet fills, where the softer
       // text role is too faint to read.
       text: { primary: surface.heading },
-      action: {
-        disabled: surface.muted,
-        disabledBackground: surface.subtle,
-      },
+      action: { disabled: surface.muted },
     },
     activity: {
       backgroundColor: mode === 'dark' ? darkActivitySurface : surface.panel,

@@ -12,6 +12,8 @@ import { Rc5Theme } from '@rapid-cmi5/cmi5-build-common';
 import {
   ButtonMainUi,
   ButtonSelectUi,
+  courseDarkTheme,
+  courseLightTheme,
   CoursePresentationProvider,
   darkTheme,
   lightTheme,
@@ -19,7 +21,6 @@ import {
   productTokens,
 } from '@rapid-cmi5/ui';
 import auReducer, { initialState } from '../../redux/auReducer';
-import { playerDarkTheme, playerLightTheme } from '../../styles/playerTheme';
 import ConnectionAttemptDisplay from './console/ConnectionAttemptDisplay';
 import ConsoleButton from './console/ConsoleButton';
 import ScenarioConsoles from './ScenarioConsoles';
@@ -85,10 +86,14 @@ const { locations }: { locations: { config: { THEME?: Rc5Theme } }[] } =
 const organisation = locations.find(({ config }) => config.THEME?.light)?.config
   .THEME;
 
+// The two themes that CoursePresentationProvider starts a course from.
 const bases: [string, 'light' | 'dark', Theme][] = [
-  ['player light', 'light', playerLightTheme],
-  ['player dark', 'dark', playerDarkTheme],
-  // The shared themes, which a player theme may build on.
+  ['course light', 'light', courseLightTheme],
+  ['course dark', 'dark', courseDarkTheme],
+];
+const allBases: typeof bases = [
+  ...bases,
+  // The shared themes, which the course themes build on.
   ['shared light', 'light', lightTheme],
   ['shared dark', 'dark', darkTheme],
 ];
@@ -118,8 +123,6 @@ function showActions(
   render(
     <CoursePresentationProvider
       themeMode={mode}
-      baseLightTheme={base}
-      baseDarkTheme={base}
       orgTheme={{ light: overrides, dark: overrides }}
     >
       <Provider store={store}>
@@ -205,12 +208,7 @@ describe.each([
     const card = { backgroundColor: activity.backgroundColor };
     const show = (ui: ReactElement) =>
       render(
-        <CoursePresentationProvider
-          themeMode={mode}
-          baseLightTheme={base}
-          baseDarkTheme={base}
-          orgTheme={orgTheme}
-        >
+        <CoursePresentationProvider themeMode={mode} orgTheme={orgTheme}>
           {ui}
         </CoursePresentationProvider>,
       );
@@ -305,7 +303,7 @@ const filled: [string, (disabled: boolean) => ReactElement][] = [
   ],
 ];
 
-describe.each(bases)('filled buttons on the %s theme', (_, mode, base) => {
+describe.each(allBases)('filled buttons on the %s theme', (_, mode, base) => {
   const page = base.palette.background.default;
   const drawn = (ui: ReactElement, overrides: object) => {
     render(
