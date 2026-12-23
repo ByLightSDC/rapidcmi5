@@ -17,7 +17,10 @@ const question: QuizQuestion = {
   type: QuestionResponse.FreeResponse,
   cmi5QuestionId: 'q1',
   question: 'Which lake is the deepest?',
-  typeAttributes: { correctAnswer: 'Baikal' },
+  typeAttributes: {
+    correctAnswer: 'Baikal',
+    grading: QuestionGrading.Exact,
+  },
 };
 
 // The quiz behind the dialog gives it a new element each time it renders.
