@@ -17,11 +17,10 @@ import { ProductMode, productTokens } from './tokens';
 // rebuilt. No token holds this colour.
 const darkActivitySurface = '#131B29';
 
-// The tokens hold no letter spacing, so the heading spacing stays here. The brand
-// kit sets it for the first three levels only.
+// The tokens hold no letter spacing, so the heading spacing of the brand kit stays
+// here. The player's rc5-styles.css sets the same values for the headings of a slide.
 const title = { letterSpacing: '-0.048em' };
 const heading = { letterSpacing: '-0.035em' };
-const smallHeading = { letterSpacing: '-0.02em' };
 
 function createCourseBase(mode: ProductMode) {
   const base = mode === 'dark' ? darkTheme : lightTheme;
@@ -51,9 +50,9 @@ function createCourseBase(mode: ProductMode) {
       h1: title,
       h2: heading,
       h3: heading,
-      h4: smallHeading,
-      h5: smallHeading,
-      h6: smallHeading,
+      h4: heading,
+      h5: heading,
+      h6: heading,
     },
     components: {
       // Buttons are flat, with the product corner.

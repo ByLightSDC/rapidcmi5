@@ -71,9 +71,6 @@ describe.each(modes)('the %s player theme', (mode) => {
     expect(nav.tabPanel).toBe(surface.outline);
     expect(nav.selectedTab).toBe(accent.fill);
     expect(theme.typography.h1.fontFamily).toBe(productTokens.font.heading);
-    expect(theme.typography.h1.letterSpacing).toBe('-0.048em');
-    expect(theme.typography.h2.letterSpacing).toBe('-0.035em');
-    expect(theme.typography.h3.letterSpacing).toBe('-0.035em');
     expect(theme.typography.body1.fontFamily).toBe(productTokens.font.ui);
     expect(theme.typography.button.fontWeight).toBe(
       productTokens.font.buttonWeight,
@@ -171,6 +168,51 @@ describe.each(modes)('the %s player theme', (mode) => {
     }
 
     expect(tooLow(pairs, 3)).toEqual([]);
+  });
+});
+
+const headings = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const;
+const kitSpacing = {
+  h1: '-0.048em',
+  h2: '-0.035em',
+  h3: '-0.035em',
+  h4: '-0.035em',
+  h5: '-0.035em',
+  h6: '-0.035em',
+};
+
+describe('the letter spacing of headings', () => {
+  it.each(modes)('is that of the brand kit in the %s theme', (mode) => {
+    const { typography } = themes[mode];
+    expect(
+      Object.fromEntries(headings.map((h) => [h, typography[h].letterSpacing])),
+    ).toEqual(kitSpacing);
+  });
+
+  // The style sheet of a slide wins over the theme, so it has to agree with it.
+  it('is that of the brand kit on a slide', () => {
+    // The page of the test cannot read the whole file, so it gets these rules only.
+    const css = read('app/components/player/rc5-styles.css')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .match(/[^{}]+\{[^{}]*letter-spacing:[^{}]*\}/g);
+    const style = document.createElement('style');
+    style.textContent = (css ?? []).join('\n');
+    const slide = document.createElement('div');
+    slide.className = 'mdxeditor-root-contenteditable';
+    slide.append(...headings.map((h) => document.createElement(h)));
+    document.head.append(style);
+    document.body.append(slide);
+
+    const spacing = Object.fromEntries(
+      Array.from(slide.children, (heading) => [
+        heading.localName,
+        getComputedStyle(heading).letterSpacing,
+      ]),
+    );
+    style.remove();
+    slide.remove();
+
+    expect(spacing).toEqual(kitSpacing);
   });
 });
 
