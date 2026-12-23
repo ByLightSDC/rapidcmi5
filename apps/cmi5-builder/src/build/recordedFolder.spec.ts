@@ -344,6 +344,27 @@ describe('buildCmi5 and the course folder recorded in RC5.yaml', () => {
     );
   });
 
+  it('puts the overridden title in the RC5.yaml of the recorded folder', async () => {
+    const coursePath = await copyCourse('odd');
+    const playerPath = await createPlayer('player');
+    const metaPath = path.join(temporaryDirectory, 'course_meta.yaml');
+    await fs.writeFile(metaPath, 'courseName: New title\n');
+
+    const program = new Command();
+    registerBuild(program);
+    await program.parseAsync(
+      ['build', coursePath, playerPath, '--course-meta', metaPath],
+      { from: 'user' },
+    );
+
+    const blocks = path.join(playerPath, 'compiled_course', 'blocks');
+    const courseFile = path.join(blocks, 'media', 'RC5.yaml');
+    expect(await fs.readdir(blocks)).toEqual(['media']);
+    expect(YAML.parse(await fs.readFile(courseFile, 'utf8')).courseTitle).toBe(
+      'New title',
+    );
+  });
+
   it('gives each slide its own text when one path ends with another', async () => {
     const coursePath = path.join(temporaryDirectory, 'courses', 'lab');
     const lessons = ['a-lab/intro', 'intro'];
