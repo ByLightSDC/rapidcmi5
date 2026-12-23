@@ -495,8 +495,10 @@ export class ElectronFsHandler {
   }
 
   async getStatus(p: string): Promise<any[]> {
+    // Reading the status must not write the index, so its stat cache is left
+    // as it is.
     return this.withProjectPath(p, 'read status for', (dir) =>
-      git.statusMatrix({ fs, dir }),
+      git.statusMatrix({ fs, dir, refresh: false }),
     );
   }
 
@@ -640,7 +642,7 @@ export class ElectronFsHandler {
 
   async gitResolveFile(p: string, filepath: string) {
     return this.withProjectPath(p, 'read file status for', (dir) =>
-      git.status({ fs, dir, filepath }),
+      git.status({ fs, dir, filepath, refresh: false }),
     );
   }
 
