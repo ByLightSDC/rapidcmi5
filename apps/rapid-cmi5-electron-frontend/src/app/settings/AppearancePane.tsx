@@ -112,9 +112,10 @@ export function AppearancePane({
         component="p"
         sx={{
           marginBlockEnd: 1,
-          color: 'text.primary',
-          fontWeight: 'fontWeightBold',
-          '&.Mui-focused': { color: 'text.primary' },
+          color: 'var(--rc-heading)',
+          fontFamily: 'var(--rc-heading-font)',
+          fontWeight: 'var(--rc-heading-weight)',
+          '&.Mui-focused': { color: 'var(--rc-heading)' },
         }}
       >
         Theme

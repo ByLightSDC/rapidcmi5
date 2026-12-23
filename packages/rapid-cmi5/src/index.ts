@@ -1,6 +1,7 @@
 export * from './lib/app/main';
 export * from './lib/app/hostOptions';
 export { backupText } from './lib/app/projectLocationText';
+export { BrandWordmark } from './lib/app/BrandArtwork';
 export * from './lib/state/store/store';
 export * from './lib/state/store/repoManagerReducer';
 export * from './lib/state/store/courseBuilderReducer';

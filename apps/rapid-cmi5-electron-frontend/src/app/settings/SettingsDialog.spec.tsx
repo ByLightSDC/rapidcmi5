@@ -54,6 +54,9 @@ jest.mock('@rapid-cmi5/react-editor', () => ({
   ...jest.requireActual(
     '../../../../../packages/rapid-cmi5/src/lib/app/projectLocationText',
   ),
+  ...jest.requireActual(
+    '../../../../../packages/rapid-cmi5/src/lib/app/BrandArtwork',
+  ),
   RapidCmi5: (props: RapidCmi5Opts & Partial<HostOptions>) => {
     mockHost = props;
     const mode = mockUseTheme().palette.mode;
@@ -716,7 +719,13 @@ describe('About', () => {
     act(() => mockHost.settings?.open('about'));
     const pane = await screen.findByRole('region', { name: 'About' });
 
-    expect(within(pane).getByRole('img', { name: 'RapidCMI5' })).toBeVisible();
+    const logo = within(pane).getByRole('img', { name: 'RapidCMI5' });
+    expect(logo).toBeVisible();
+    // The approved artwork, whose shapes the editor compares with the brand files.
+    expect(logo.querySelector('svg')).toHaveAttribute(
+      'data-artwork',
+      'wordmark',
+    );
     expect(pane).toHaveTextContent(`Version ${RC5_VERSION}`);
     const link = within(pane).getByRole('link', {
       name: 'Get the desktop app',

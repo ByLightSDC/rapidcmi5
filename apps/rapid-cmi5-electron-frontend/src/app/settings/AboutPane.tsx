@@ -4,7 +4,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { ExternalLink } from 'lucide-react';
 import { RC5_VERSION } from '@rapid-cmi5/cmi5-build-common';
-import { RapidCmi5Icon, RapidCmi5Title } from '@rapid-cmi5/ui';
+import { BrandWordmark } from '@rapid-cmi5/react-editor';
 
 const releasesPage = 'https://github.com/ByLightSDC/rapidcmi5/releases';
 
@@ -12,17 +12,8 @@ const releasesPage = 'https://github.com/ByLightSDC/rapidcmi5/releases';
 export function AboutPane({ isDesktop }: { isDesktop: boolean }) {
   return (
     <Stack sx={{ gap: 'var(--rc-row)', alignItems: 'flex-start' }}>
-      <Box
-        role="img"
-        aria-label="RapidCMI5"
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          '& svg': { fill: 'var(--rc-wordmark)' },
-        }}
-      >
-        <RapidCmi5Icon />
-        <RapidCmi5Title />
+      <Box role="img" aria-label="RapidCMI5" sx={{ display: 'flex' }}>
+        <BrandWordmark height={36} />
       </Box>
       <Typography variant="body2">Version {RC5_VERSION}</Typography>
       {!isDesktop && (

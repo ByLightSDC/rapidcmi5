@@ -15,7 +15,7 @@ import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
-import { Info, Laptop, Palette, Pencil, X } from 'lucide-react';
+import { CircleAlert, Info, Laptop, Palette, Pencil, X } from 'lucide-react';
 import type { SettingsSection } from '@rapid-cmi5/react-editor';
 import { ModalDialog, SelectorMainUi } from '@rapid-cmi5/ui';
 import { AboutPane } from './AboutPane';
@@ -370,6 +370,7 @@ function SectionBody({
       {failed && (
         <Alert
           severity="error"
+          icon={<CircleAlert size={20} />}
           sx={{ flex: 'none', marginInline: 'var(--rc-panel-pad)' }}
         >
           Your theme could not be saved, so the app looks as it did before. Free
