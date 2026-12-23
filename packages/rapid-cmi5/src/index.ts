@@ -18,7 +18,9 @@ export type {
 export type { AppDispatch } from './lib/state/store/store';
 export type {
   AiPanelMode,
+  ApiUrls,
   RapidCmi5Opts,
+  UserAuth,
 } from './lib/state/session/RapidCmi5OptsContext';
 export type { fsApi, ipc } from './lib/services/desktop/window';
 export { videoPlugin } from './lib/design-tools/rapidcmi5_mdx/plugins/video';
