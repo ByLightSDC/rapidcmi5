@@ -66,4 +66,18 @@ describe('findRecordedFolder', () => {
   ])('returns $name', ({ slidePath, files, folder }) => {
     expect(findRecordedFolder(slidePath, files)).toBe(folder);
   });
+
+  it.each([
+    ['no slide path', '{"files":["intro/one.md"]}'],
+    ['a number as slide path', '{"slidePath":7,"files":["intro/one.md"]}'],
+    ['no list of files', '{"slidePath":"course/intro/one.md","files":null}'],
+    [
+      'an empty entry in the list',
+      '{"slidePath":"course/intro/one.md","files":[null,"intro/one.md"]}',
+    ],
+  ])('returns nothing for %s', (_case, input) => {
+    const { slidePath, files } = JSON.parse(input);
+
+    expect(findRecordedFolder(slidePath, files)).toBeUndefined();
+  });
 });
