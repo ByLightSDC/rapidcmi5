@@ -34,10 +34,11 @@ interface OutputFolders {
 }
 
 /**
- * Throws when a folder of the course would be written outside the package. Only
- * the place where a path ends counts, not how it is written. Windows also reads a
- * backslash as a separator, whatever the join function does with it, so a path
- * has to stay inside with both readings.
+ * Throws when a folder of the course would be written outside the package, or a
+ * lesson over the index page and the settings of the player, which every lesson
+ * is made from. Only the place where a path ends counts, not how it is written.
+ * Windows also reads a backslash as a separator, whatever the join function does
+ * with it, so both readings of a path count.
  */
 export function checkOutputFolders(
   course: CourseData,
@@ -50,15 +51,19 @@ export function checkOutputFolders(
   }: OutputFolders,
 ) {
   const withSlashes = (path: string) => path.replace(/\\/g, '/');
-  const isInside = (folder: string) => {
+  /** Returns the path from the package to a folder, in both readings. */
+  const readPath = (folder: string) => {
     const path = pathJoin(outputPath, folder);
     return [
       pathRelative(packagePath, path),
       pathRelative(withSlashes(packagePath), withSlashes(path)),
-    ].every((relativePath) => withSlashes(relativePath).split('/')[0] !== '..');
+    ].map(withSlashes);
   };
+  const leavesPackage = (folder: string) =>
+    readPath(folder).some((path) => path.split('/')[0] === '..');
+  const isPackage = (folder: string) => readPath(folder).includes('');
 
-  if (courseFolder && !isInside(courseFolder)) {
+  if (courseFolder && leavesPackage(courseFolder)) {
     throw new Error(
       `The course folder "${courseFolder}" is not allowed, because it leads out of the course package. ` +
         'Remove the ".." from it.',
@@ -74,10 +79,16 @@ export function checkOutputFolders(
             'Put it in quotes.',
         );
       }
-      if (!isInside(folder)) {
+      if (leavesPackage(folder)) {
         throw new Error(
           `The path "${folder}" of the lesson "${au.auName}" in ${RC5_FILENAME} is not allowed, ` +
             'because it leads out of the course package. Remove the ".." from it.',
+        );
+      }
+      if (isPackage(folder)) {
+        throw new Error(
+          `The path "${folder}" of the lesson "${au.auName}" in ${RC5_FILENAME} is not allowed, ` +
+            'because the lesson would replace files of the player. Give it a folder of its own.',
         );
       }
     }

@@ -177,6 +177,7 @@ describe.each(BUILDERS)('the lesson folders of the %s builder', (_, paths) => {
     ['lab/first\\..\\intro', 'lab/first\\..\\intro'],
     ['.', '.'],
     ['../beside', '../beside'],
+    ['..', '..'],
     ['lab/../../beside', '../beside'],
     ['..\\beside', '..\\beside'],
   ])('stay where they were for the path %j', async (dirPath, folder) => {
@@ -196,6 +197,21 @@ describe.each(BUILDERS)('the lesson folders of the %s builder', (_, paths) => {
     );
   });
 
+  it('are linked to their files beside the folder of the course', async () => {
+    const course = makeCourse('../beside');
+
+    await build(course, paths);
+
+    const folder = findLinkedFolder(course);
+    expect(folder).toBe(path.join(playerPath, 'compiled_course/beside'));
+    expect(await readTree(folder)).toEqual({
+      'config.json': JSON.stringify(course.blocks[0].aus[1], null, 2),
+      'index.html': '<script src="../../main.js"></script>',
+      'cfg.json': '{"assets":"../../assets"}',
+      'favicon.ico': 'icon',
+    });
+  });
+
   it.each([
     '../../..',
     '../../../outside',
@@ -211,6 +227,26 @@ describe.each(BUILDERS)('the lesson folders of the %s builder', (_, paths) => {
     await expect(build(makeCourse(dirPath), paths)).rejects.toThrow(
       `The path "${dirPath}" of the lesson "Intro" in RC5.yaml is not allowed, ` +
         'because it leads out of the course package. Remove the ".." from it.',
+    );
+
+    expect(await readTree(temporaryDirectory)).toEqual(before);
+  });
+
+  it.each([
+    '../..',
+    '../.././',
+    'lab/../../..',
+    '/../..',
+    'C:/../../..',
+    '../../assets/..',
+    '..\\..',
+    'lab\\..\\..\\..',
+  ])('are refused before they replace the player for %j', async (dirPath) => {
+    const before = await readTree(temporaryDirectory);
+
+    await expect(build(makeCourse(dirPath), paths)).rejects.toThrow(
+      `The path "${dirPath}" of the lesson "Intro" in RC5.yaml is not allowed, ` +
+        'because the lesson would replace files of the player. Give it a folder of its own.',
     );
 
     expect(await readTree(temporaryDirectory)).toEqual(before);
@@ -304,5 +340,12 @@ describe('the check of the folders on Windows', () => {
     ])('refuses %j', (dirPath) => {
       expect(check(dirPath, paths)).toThrow('leads out of the course package');
     });
+
+    it.each(['..\\..', 'lab/..\\..\\..', 'D:\\..\\..\\..'])(
+      'refuses to replace the player for %j',
+      (dirPath) => {
+        expect(check(dirPath, paths)).toThrow('replace files of the player');
+      },
+    );
   });
 });
