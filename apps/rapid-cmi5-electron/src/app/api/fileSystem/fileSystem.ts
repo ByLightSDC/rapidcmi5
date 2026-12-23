@@ -771,10 +771,24 @@ export class ElectronFsHandler {
     }));
   }
 
+  /** The folder name and the full path of a project, which the window names by its folder. */
+  async getProjectLocation(id: string) {
+    await this.baseReady;
+    const base = getRapidBase(this.isTestMode);
+    return { name: id, path: await resolveProject(base, String(id)) };
+  }
+
+  /** The full path of a project whose folder is there to be shown. */
+  async getProjectFolder(id: string): Promise<string> {
+    const { path: folder } = await this.getProjectLocation(id);
+    if (!(await this.stat(`/localFileSystem/${id}`))?.isDirectory)
+      throw new ProjectPathError(`There is no project folder "${id}".`);
+    return folder;
+  }
+
   /** Notes that a project was opened, unless it is one the app cannot save. */
   async addRecentProject(id: string) {
-    await this.baseReady;
-    await resolveProject(getRapidBase(this.isTestMode), String(id));
+    await this.getProjectLocation(id);
     addRecentProject(id);
   }
 

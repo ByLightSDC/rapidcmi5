@@ -16,6 +16,7 @@ const mockHandlers = new Map<
 >();
 const mockListeners = new Map<string, (event: IpcMainEvent) => void>();
 const mockRemoveRecentProject = jest.fn();
+const mockShow = jest.fn();
 
 jest.mock('electron', () => ({
   app: {
@@ -27,6 +28,7 @@ jest.mock('electron', () => ({
     whenReady: () => new Promise(() => undefined),
   },
   dialog: {},
+  shell: { showItemInFolder: (folder: string) => mockShow(folder) },
   ipcMain: {
     handle: (
       channel: string,
@@ -124,7 +126,10 @@ beforeEach(() => {
   openWindow();
 });
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  jest.restoreAllMocks();
+  mockShow.mockClear();
+});
 
 afterAll(() => fs.rmSync(mockUserData, { recursive: true, force: true }));
 
@@ -204,3 +209,42 @@ for (const [name, end, reopen] of endings)
     await save(page(contents), ask(page(contents)));
     expect(fs.readFileSync(file, 'utf8')).toBe('new');
   });
+
+describe('a project named by its folder', () => {
+  const projects = path.join(mockUserData, 'RapidCMI5', 'localFileSystem');
+  const number = () => ask(page(contents));
+
+  beforeEach(() => {
+    fs.rmSync(projects, { recursive: true, force: true });
+    fs.mkdirSync(path.join(projects, 'course'), { recursive: true });
+  });
+
+  test('is located and shown', async () => {
+    const folder = path.join(projects, 'course');
+
+    await expect(
+      call(page(contents), 'fs:projectLocation', number(), 'course'),
+    ).resolves.toEqual({ name: 'course', path: folder });
+    await call(page(contents), 'fs:showProjectInFolder', number(), 'course');
+
+    expect(mockShow).toHaveBeenCalledWith(folder);
+  });
+
+  for (const [id, reason] of [
+    ['..', 'not the name of a project folder'],
+    ['a/b', 'not the name of a project folder'],
+    ['', 'not the name of a project folder'],
+    ['missing', 'There is no project folder "missing"'],
+    ['file.md', 'There is no project folder "file.md"'],
+    ['linked', 'is a link to another place'],
+  ])
+    test(`"${id}" is not shown`, async () => {
+      fs.writeFileSync(path.join(projects, 'file.md'), 'text');
+      fs.symlinkSync(path.dirname(file), path.join(projects, 'linked'));
+
+      await expect(
+        call(page(contents), 'fs:showProjectInFolder', number(), id),
+      ).rejects.toThrow(reason);
+      expect(mockShow).not.toHaveBeenCalled();
+    });
+});

@@ -387,6 +387,25 @@ handleOwned('fs:addRecentProject', async (_e, id: string) => {
   }
 });
 
+// The window names a project by its folder and never by a path.
+handleOwned('fs:projectLocation', async (_e, id: string) => {
+  try {
+    return await getFsHandler().getProjectLocation(id);
+  } catch (error) {
+    console.error('Error locating project:', error);
+    throw error;
+  }
+});
+
+handleOwned('fs:showProjectInFolder', async (_e, id: string) => {
+  try {
+    shell.showItemInFolder(await getFsHandler().getProjectFolder(id));
+  } catch (error) {
+    console.error('Error showing project folder:', error);
+    throw error;
+  }
+});
+
 handleOwned('fs:getStashStatus', async (_e, repoPath: string) => {
   try {
     return await getFsHandler().getStashStatus(repoPath);
