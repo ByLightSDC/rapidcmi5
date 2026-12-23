@@ -1,4 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { expect, Locator, Page, test } from '@playwright/test';
+
+const brandFont = resolve(
+  __dirname,
+  '../../../../assets/brand/fonts/Inter-400.woff2',
+);
 
 async function launchSandbox(page: Page) {
   await page.goto('/');
@@ -52,6 +59,55 @@ function themeColour(page: Page, name: string) {
   }, name);
 }
 
+// The fallback is one of the widest fonts a system has. The brand font gets a
+// name of its own, so that an installed copy cannot stand in for the file.
+const hintFonts = {
+  fallback: '"DejaVu Sans", sans-serif',
+  brand: '"Brand font of the hint check"',
+};
+
+/** Loads the brand font from its file under the name that only this check uses. */
+async function loadBrandFont(page: Page) {
+  await page.evaluate(
+    async ({ family, data }) => {
+      const font = new FontFace(family, `url(data:font/woff2;base64,${data})`);
+      document.fonts.add(await font.load());
+    },
+    {
+      family: hintFonts.brand,
+      data: readFileSync(brandFont).toString('base64'),
+    },
+  );
+}
+
+/**
+ * Draws a field in one font and reads its hint. The room is what the field leaves
+ * beside the hint. It is negative when the hint is cut.
+ */
+function readHint(field: Locator, family: string) {
+  return field.evaluate((input, family) => {
+    if (!(input instanceof HTMLInputElement)) {
+      throw new Error('The field is not an input.');
+    }
+    input.style.fontFamily = family;
+    const { paddingLeft, paddingRight } = getComputedStyle(input);
+    const hint = getComputedStyle(input, '::placeholder');
+    const context = document.createElement('canvas').getContext('2d');
+    if (!context) throw new Error('The browser gives no canvas.');
+    context.font = `${hint.fontWeight} ${hint.fontSize} ${hint.fontFamily}`;
+    return {
+      text: input.placeholder,
+      family: hint.fontFamily,
+      size: hint.fontSize,
+      room:
+        input.clientWidth -
+        parseFloat(paddingLeft) -
+        parseFloat(paddingRight) -
+        context.measureText(input.placeholder).width,
+    };
+  }, family);
+}
+
 for (const touch of [false, true]) {
   test.describe(touch ? 'with touch' : 'with a mouse', () => {
     test.use({ hasTouch: touch, isMobile: touch });
@@ -100,6 +156,17 @@ for (const touch of [false, true]) {
         actions.slice(0, 2).map(bounds),
       );
       if (!touch) expect(second.y).toBeLessThan(first.y + first.height);
+
+      // The round button stands clear of the list and of the next button.
+      const list = await bounds(
+        drawer.locator('.MuiOutlinedInput-root').first(),
+      );
+      expect(first.x - (list.x + list.width)).toBeGreaterThanOrEqual(6);
+      if (!touch) {
+        expect(second.x - (first.x + first.width)).toBeGreaterThanOrEqual(6);
+      }
+      expect(first.width).toBeGreaterThanOrEqual(24);
+      expect(first.height).toBeGreaterThanOrEqual(24);
     });
 
     test('the folder buttons stay inside their own rows', async ({ page }) => {
@@ -130,6 +197,52 @@ for (const touch of [false, true]) {
 }
 
 for (const mode of ['light', 'dark'] as const) {
+  for (const touch of [false, true]) {
+    test.describe(`on a ${mode} device with ${touch ? 'touch' : 'a mouse'}`, () => {
+      test.use({ colorScheme: mode, hasTouch: touch, isMobile: touch });
+
+      test('the password field of a new project shows its whole hint', async ({
+        page,
+      }) => {
+        await page.goto('/');
+        await loadBrandFont(page);
+        await page.getByTestId('create-repo-button').click();
+        const dialog = page.getByRole('dialog');
+        await dialog.getByTestId('view-expand').click();
+        const password = dialog.getByTestId('field-repoPassword');
+        const userName = dialog.getByTestId('field-repoUsername');
+
+        // At 600 pixels the two fields stand side by side in the narrowest
+        // dialog, so the password field has the least room there.
+        for (const width of [600, 1440]) {
+          await page.setViewportSize({ width, height: 900 });
+          await expect
+            .poll(
+              async () =>
+                (await bounds(password)).y - (await bounds(userName)).y,
+            )
+            .toBe(0);
+          for (const family of Object.values(hintFonts)) {
+            const { room, ...hint } = await readHint(password, family);
+            expect(hint).toEqual({
+              text: 'Access token',
+              family,
+              size: '16px',
+            });
+            expect(room).toBeGreaterThanOrEqual(0);
+          }
+        }
+
+        const corners = (field: Locator) =>
+          field.evaluate((element) => {
+            const box = element.closest('.MuiOutlinedInput-root');
+            return box && getComputedStyle(box).borderRadius;
+          });
+        expect(await corners(password)).toBe(await corners(userName));
+      });
+    });
+  }
+
   test.describe(`on a ${mode} device`, () => {
     test.use({ colorScheme: mode });
 
@@ -158,6 +271,57 @@ for (const mode of ['light', 'dark'] as const) {
         await expect(row).toHaveCSS('outline', outline);
       }
       await expect(file).not.toHaveCSS('outline', outline);
+    });
+
+    test('the cards of the Projects page have an edge', async ({ page }) => {
+      await page.goto('/');
+      const edge = `1px solid ${await themeColour(page, '--rc-divider')}`;
+      for (const name of [
+        'Production Mode',
+        'Sandbox Mode',
+        'Recent Projects',
+      ]) {
+        const card = page
+          .getByRole('heading', { name, exact: true })
+          .locator('xpath=ancestor::*[contains(@class, "MuiPaper-root")][1]');
+        await expect(card).toHaveCSS('border', edge);
+      }
+    });
+
+    test('the rows of the Git table have the line of its frame', async ({
+      page,
+    }) => {
+      await launchSandbox(page);
+      // An edit that is saved and not committed gives the table its rows.
+      await page
+        .getByRole('button', { name: 'Edit Markdown', exact: true })
+        .click();
+      await page.locator('.cm-content').first().fill('# Changed slide');
+      await page
+        .getByRole('button', { name: 'Edit Rich Text', exact: true })
+        .click();
+      await page
+        .getByRole('button', { name: 'Save Files', exact: true })
+        .click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('checkbox').uncheck();
+      await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await page.getByRole('button', { name: 'select-git' }).click();
+      const table = page.getByRole('table');
+      await expect(table.getByRole('button').first()).toBeVisible();
+      const line = `1px solid ${await themeColour(page, '--rc-divider')}`;
+
+      await expect(table.getByRole('columnheader').first()).toHaveCSS(
+        'border-bottom',
+        line,
+      );
+      const rows = table.locator('tbody tr');
+      expect(await rows.count()).toBeGreaterThan(1);
+      await expect(rows.first().getByRole('cell').first()).toHaveCSS(
+        'border-bottom',
+        line,
+      );
     });
 
     test('a menu and a dialog take the colours of the mode', async ({

@@ -1,5 +1,6 @@
 import { courseDeletionRunningMessage, saveRunningMessage } from './messages';
 import { AuthorError } from './authorError';
+import { runStorageWork } from '../storage/writerLock';
 
 // Why other work is refused now, or null when nothing is running.
 let runningMessage: string | null = null;
@@ -24,7 +25,7 @@ const runExclusively = async <T>(
   assertNoExclusiveWork();
   runningMessage = message;
   try {
-    return await work();
+    return await runStorageWork(work);
   } finally {
     runningMessage = null;
   }

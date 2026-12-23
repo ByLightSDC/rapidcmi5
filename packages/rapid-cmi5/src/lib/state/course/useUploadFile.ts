@@ -2,11 +2,13 @@ import { NodeRef, useRealm } from '@mdxeditor/gurx';
 import { useEffect, useMemo } from 'react';
 import { AssetType, useLessonAssets } from './LessonAssetsContext';
 import { debugLogError, useToaster } from '@rapid-cmi5/ui';
+import { AuthorError } from '../../services/course/authorError';
+import { runStorageWork } from '../../services/storage/writerLock';
 
 export type AssetUploadHandler = (file: File) => Promise<string>;
 
-const uploadError = (name: string) => ({
-  message: `Failed to upload ${name}. Please try again.`,
+const uploadError = (name: string, error?: unknown) => ({
+  message: `Failed to upload ${name}. ${error instanceof AuthorError ? error.message : 'Please try again.'}`,
   severity: 'error' as const,
 });
 
@@ -54,13 +56,15 @@ export const useAssetUploadHandlers = (): Record<
       (type: AssetType): AssetUploadHandler =>
       async (file) => {
         try {
-          const data = await readFileAsBytes(file);
-          const path = await uploadAsset(type, file.name, data);
+          // A handover must not come between reading the file and storing it.
+          const path = await runStorageWork(async () =>
+            uploadAsset(type, file.name, await readFileAsBytes(file)),
+          );
           if (!path) throw new Error('No saved path');
           return path;
         } catch (error) {
           debugLogError(`[useAssetUploadHandlers] Error saving file: ${error}`);
-          displayToaster(uploadError(file.name));
+          displayToaster(uploadError(file.name, error));
           return '';
         }
       };

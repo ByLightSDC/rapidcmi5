@@ -60,7 +60,7 @@ import {
 import {
   maxFormWidths,
   useLessonThemeStyles,
-} from '../../hooks/useLessonThemeStyles';
+} from '../hooks/useLessonThemeStyles';
 
 import ScoreLabel from './ScoreLabel';
 import QuestionInput from './QuestionInput';

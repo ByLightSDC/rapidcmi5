@@ -1243,7 +1243,7 @@ export function cutShortObjects(
  * object step of the whole run asks the storage for exactly what the
  * control's step of that name does. A refusal refused that step and no other,
  * and after a kill no step but a Git object that was already under way came
- * after it.
+ * after it. A save that is refused can remove the temporary objects it has made.
  */
 export function reachProblems(
   control: StorageStep[],
@@ -1253,6 +1253,9 @@ export function reachProblems(
 ): string[] {
   const problems: string[] = [];
   const target = stepName(injection);
+  const isTemporaryObject = (path: string) =>
+    isGitObject(path, gitDirectory) &&
+    path.slice(path.lastIndexOf('/') + 1).startsWith('.rc5-tmp-');
   const named = (steps: StorageStep[]) =>
     numberSteps(steps).map(({ step, name, occurrence }) => ({
       name: stepName({ step: name, occurrence }),
@@ -1279,12 +1282,30 @@ export function reachProblems(
   const asked = new Map(
     expected.map(({ name, step }) => [name, step.requests ?? []]),
   );
+  // The temporary objects of the control that the run has made and has neither
+  // moved nor removed yet.
+  const temporary = new Set<string>();
   ran.forEach(({ name, step, isObject }, i) => {
     if (i > at && !isObject) return;
     const requests = asked.get(name);
+    const cleansUp =
+      injection.how === 'refuse' &&
+      i > at &&
+      step.action === 'delete' &&
+      temporary.has(step.path);
+    if (!step.refused) {
+      if (
+        step.action === 'truncate' &&
+        requests &&
+        isTemporaryObject(step.path)
+      )
+        temporary.add(step.path);
+      if (step.action === 'delete') temporary.delete(step.path);
+      if (step.action === 'rename' && step.from) temporary.delete(step.from);
+    }
     if (!requests) {
       // The other steps of an unknown name are already reported above.
-      if (isObject)
+      if (isObject && !cleansUp)
         problems.push(`the run took ${name}, which the control did not`);
     } else if (
       JSON.stringify(step.requests ?? []) !== JSON.stringify(requests)

@@ -13,7 +13,7 @@ import {
   COMMON_LANGUAGES,
   isValidLanguageTag,
   labelForLanguageTag,
-} from '../cmi5/mdx/constants/languages';
+} from './languages';
 
 export type LanguageSelectionPopoverProps = {
   anchorEl: HTMLElement | null;

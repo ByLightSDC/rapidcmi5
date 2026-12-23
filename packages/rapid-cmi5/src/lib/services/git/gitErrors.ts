@@ -21,6 +21,16 @@ export function errorMessage(error: unknown, fallback = 'Unknown error') {
     : fallback;
 }
 
+// Electron passes only the text of an error to the window, after the name of
+// the call. The desktop app writes the texts of these calls for the author.
+const stagingFailure =
+  /^Error invoking remote method 'fs:git(?:Add|Remove)': Error: (.+)$/s;
+
+/** What the desktop app says about a file that it could not stage, or null for any other error. */
+export function stagingFailureMessage(error: unknown): string | null {
+  return stagingFailure.exec(errorMessage(error, ''))?.[1] ?? null;
+}
+
 export function gitErrorMessage(error: unknown, fallback: string) {
   const { response } = gitErrorData(error);
   return typeof response === 'string' && response

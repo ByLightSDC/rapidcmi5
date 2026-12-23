@@ -25,6 +25,7 @@ import {
 import { useContext, useEffect, useRef, useState } from 'react';
 import { GitContext } from '../../../../state/session/GitContext';
 import { useDispatch, useSelector } from 'react-redux';
+import { errorMessage } from '../../../../services/git/gitErrors';
 import { RC5Context } from '../../../../state/course/RC5Context';
 import {
   courseOperations,
@@ -147,7 +148,13 @@ export function SaveCourseForm({
           ...new Set([...filesToStage.current, ...changedFiles]),
         ];
 
-        await handleStageAll(false, filesToStage.current);
+        try {
+          await handleStageAll(false, filesToStage.current);
+        } catch (error) {
+          throw new Error(
+            `Your files are saved, but not staged in Git. ${errorMessage(error)} Choose Save to stage them again.`,
+          );
+        }
         filesToStage.current = [];
 
         //Commit

@@ -1,11 +1,20 @@
 import { TextEncoder, TextDecoder } from 'util';
 // This is needed for isomphic git unit tests to work, it will break tests in cc-infra portal if deleted
 import 'fake-indexeddb/auto';
+import {
+  createWebLocks,
+  setWebLocks,
+  TestBroadcastChannel,
+} from './lib/services/storage/test/webLocks';
 
 global.TextEncoder = TextEncoder;
 global.TextDecoder = TextDecoder;
 
 jest.setTimeout(10000);
+
+/** The test page has no Web Locks, and the editor opens no storage without them */
+setWebLocks(createWebLocks());
+window.BroadcastChannel = TestBroadcastChannel;
 
 /** Jest does not handle the scrolling functions since it doesn't do full layout */
 Element.prototype.scrollIntoView = jest.fn();
@@ -147,6 +156,7 @@ jest.mock('@zenfs/core', () => {
   return {
     __esModule: true,
     configure: jest.fn().mockResolvedValue(undefined),
+    fs: { promises: {}, mount: jest.fn(), umount: jest.fn() },
   };
 });
 jest.mock('@zenfs/dom', () => ({

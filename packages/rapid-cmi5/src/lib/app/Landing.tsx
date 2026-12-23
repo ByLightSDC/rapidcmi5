@@ -45,8 +45,10 @@ import RC5GitEditor from '../design-tools/rapidcmi5_mdx/editors/RC5GitEditor';
 import { GitDrawer } from '../design-tools/rapidcmi5_mdx/drawers/GitDrawer';
 import { dividerColor } from '@rapid-cmi5/ui';
 import SelectProjectHomePage from '../features/projects/SelectProject';
+import StorageLostNotice from '../features/projects/StorageLostNotice';
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { GitContext } from '../state/session/GitContext';
+import { useKeepText } from '../state/session/useKeepText';
 import { RC5Context } from '../state/course/RC5Context';
 
 /**
@@ -83,7 +85,8 @@ export function Landing() {
   useEffect(() => {
     dispatch(changeViewMode(ViewModeEnum.RepoSelector));
   }, [dispatch]);
-  const { currentRepo } = useContext(GitContext);
+  const { currentRepo, storageEnd } = useContext(GitContext);
+  const { copyText, downloadText } = useKeepText();
   const { editorRevision } = useContext(RC5Context);
   const { promptDeleteRepo, promptGitConfig } = useRC5Prompts();
 
@@ -156,6 +159,13 @@ export function Landing() {
         minHeight: 0,
       }}
     >
+      {storageEnd === 'lost' && (
+        <StorageLostNotice
+          reason="lost"
+          onCopy={copyText}
+          onDownload={downloadText}
+        />
+      )}
       <Stack
         direction="row"
         sx={{

@@ -41,6 +41,7 @@ import { desktopMatrix } from '../src/app/api/fileSystem/fileSystem.contract.mar
 import {
   gitDirectory,
   nameStorageSteps,
+  ownerRecord,
   readProject,
   readStepLog,
   StepLog,
@@ -77,28 +78,18 @@ const rendererURL = process.env.RENDERER_URL ?? 'http://localhost:4200';
  * The points run here, with what the window shows for each beyond the Node
  * test's marks. Their other outcomes take the Node test's marks.
  */
-const manifestEmptied =
-  'The course does not open, because its manifest reopens empty.';
-const statusUnread =
-  'The editor warns that it cannot read the Git status, because the index reopens empty.';
-
+const slide = 'contract/intro/.rc5-tmp-opening.md-*';
+const object = '86fba4bcc292f60de21df4bd90148fa137def5';
 const points: Partial<Record<ScenarioId, Record<string, Marks>>> = {
   'slide-edit': {
-    'refusing write contract/RC5.yaml #1': {
-      opens: { 'the editor showed no course': manifestEmptied },
-    },
-    'killing after truncate contract/intro/opening.md #1': {},
-    'killing after write contract/intro/opening.md #1': {},
-    'killing after write .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {},
-    'killing after truncate .git/index #1': {
-      opens: {
-        'the editor showed the dialog "Git Status Not Available"': statusUnread,
-      },
-    },
+    'refusing write contract/.rc5-tmp-RC5.yaml-* #1': {},
+    [`killing after truncate ${slide} #1`]: {},
+    [`killing after rename ${slide} to contract/intro/opening.md #1`]: {},
+    [`killing after write .git/objects/1d/.rc5-tmp-${object}-* #1`]: {},
+    'killing after write .git/.rc5-tmp-index-* #1': {},
   },
   commit: {
-    'killing after truncate .git/refs/heads/main #1': {},
+    'killing after write .git/.rc5-tmp-main-* #1': {},
   },
 };
 
@@ -299,6 +290,7 @@ async function runScenario(
       log,
       time: saveTime,
       unique: uniquePart,
+      ignored: ownerRecord,
     });
     await save(window, scenario);
     let saved: SaveReceipt | null = null;

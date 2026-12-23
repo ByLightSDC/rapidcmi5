@@ -43,6 +43,7 @@ import {
   getActivityForDeploymentType,
   getScenarioDeploymentType,
   ScenarioDeploymentType,
+  teamDirectiveName,
 } from './scenarioDeploymentType';
 
 const scenarioTypeOptions: {
@@ -86,12 +87,14 @@ function ScenarioActivityFields({
   formMethods,
   formState,
   isReadOnly,
+  isSavedAsTeam,
 }: {
   formMethods: UseFormReturn;
   formState: FormStateType;
   isReadOnly: boolean;
+  isSavedAsTeam: boolean;
 }) {
-  const { control, setValue, trigger, watch } = formMethods;
+  const { control, getValues, setValue, trigger, watch } = formMethods;
   const { errors } = formState;
   const scenarioType: ScenarioDeploymentType | undefined =
     watch('scenarioType');
@@ -107,6 +110,16 @@ function ScenarioActivityFields({
       trigger('defaultClassId').catch((err) => debugLogError(err));
     }
   }, [trigger, watchPromptClass]);
+
+  useEffect(() => {
+    if (!isSavedAsTeam) return;
+    // The saved team exercise has no class. The form usually gets that content
+    // back, but it skips it when the author typed again meanwhile, and the
+    // hidden class would return with the next class deployment.
+    for (const name of ['promptClassId', 'defaultClassId']) {
+      if (getValues(name)) setValue(name, undefined);
+    }
+  }, [getValues, isSavedAsTeam, setValue]);
 
   const onSelectType = (type: ScenarioDeploymentType) => {
     setValue('scenarioType', type, { shouldDirty: true });
@@ -318,6 +331,7 @@ export const ScenarioActivityForm = ({
       formMethods={formMethods}
       formState={formState}
       isReadOnly={isReadOnly}
+      isSavedAsTeam={directiveName === teamDirectiveName}
     />
   );
 

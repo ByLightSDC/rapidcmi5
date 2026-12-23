@@ -490,7 +490,7 @@ describe('Git choosing the files it changes', () => {
 });
 
 describe('the file system Git works on', () => {
-  const gitFs = createGitFs(() => resolveRoots(base)).promises;
+  const gitFs = createGitFs(() => resolveRoots(base), jest.fn()).promises;
   const kept = path.join(outside, 'kept.md');
   const sub = path.join(outside, 'sub');
 
@@ -555,12 +555,25 @@ describe('opening a project', () => {
     ],
   ] as const;
 
-  for (const [from, open] of opened)
-    test(`from ${from} notes it as recent`, async () => {
-      await open();
+  test('notes it as recent when the window says that it is open', async () => {
+    await handler.addRecentProject(id);
 
-      expect(mockAddRecentProject).toHaveBeenCalledWith(id);
-    });
+    expect(mockAddRecentProject).toHaveBeenCalledWith(id);
+  });
+
+  test('from the folder picker leaves Recent as it is, because the author can still cancel', async () => {
+    choose(dir);
+
+    await expect(handler.chooseProject()).resolves.toBe(id);
+
+    expect(mockAddRecentProject).not.toHaveBeenCalled();
+  });
+
+  test('that was just made leaves Recent as it is, until the window opens it', async () => {
+    await handler.gitInitRepo(project, 'main');
+
+    expect(mockAddRecentProject).not.toHaveBeenCalled();
+  });
 
   /** Refuses to open the project from every place, without a trace. */
   async function refusedFrom(open: () => Promise<unknown>) {
@@ -645,6 +658,86 @@ describe('opening a project', () => {
     });
 });
 
+describe('the first project of a new installation', () => {
+  const goOn = async () => true;
+  /** The calls of the window for a new project, up to its first Git data. */
+  const make = async () => {
+    await handler.makeProjectsFolder();
+    await handler.openProject('first', goOn);
+    await handler.gitInitRepo('/localFileSystem/first', 'main');
+  };
+  const isAway = {
+    name: 'ProjectRefusedError',
+    message: expect.stringContaining('Connect the disk it is on'),
+  };
+
+  test('is made while there is no projects folder', async () => {
+    fs.rmSync(projects, { recursive: true });
+
+    await make();
+
+    expect(read(path.join(projects, 'first', '.git', 'HEAD'))).toContain(
+      'main',
+    );
+  });
+
+  test('leaves the projects that are there as they are', async () => {
+    await handler.makeProjectsFolder();
+
+    expect(contents(projects)).toEqual({ [id]: 'folder', [`${id}/a.md`]: 'a' });
+  });
+
+  test('makes no folder when an existing project is opened', async () => {
+    fs.rmSync(projects, { recursive: true });
+
+    await expect(handler.openProject(id, goOn)).rejects.toMatchObject(isAway);
+
+    expect(contents(base)).toEqual({});
+  });
+
+  for (const [name, link] of [
+    ['projects folder', projects],
+    ['RapidCMI5 folder', base],
+  ])
+    test(`is refused while the ${name} is a link to a disk that is gone`, async () => {
+      // The place where the disk was connected is still there.
+      const place = path.join(mockUserData, 'place');
+      fs.mkdirSync(place);
+      fs.rmSync(link, { recursive: true });
+      fs.symlinkSync(path.join(place, 'disk'), link);
+      const before = contents(mockUserData);
+
+      try {
+        await expect(make()).rejects.toMatchObject(isAway);
+        expect(contents(mockUserData)).toEqual(before);
+      } finally {
+        fs.rmSync(place, { recursive: true });
+      }
+    });
+
+  test('is refused while a file has the name of the projects folder', async () => {
+    fs.rmSync(projects, { recursive: true });
+    write(projects, 'a file');
+
+    await expect(make()).rejects.toMatchObject(isAway);
+
+    expect(read(projects)).toBe('a file');
+  });
+
+  test('names no path of the computer when the folder cannot be made', async () => {
+    fs.rmSync(projects, { recursive: true });
+    jest.spyOn(fs.promises, 'mkdir').mockRejectedValue(
+      Object.assign(new Error(`EACCES: mkdir '${projects}'`), {
+        code: 'EACCES',
+      }),
+    );
+
+    expect(await refusal(() => handler.makeProjectsFolder())).toBe(
+      'Could not create the folder that holds the projects (EACCES).',
+    );
+  });
+});
+
 /** Why a folder that is no project is not opened, chosen by the path it has and by the real one. */
 async function choiceRefusals(folder: string) {
   const reasons = [];
@@ -715,7 +808,6 @@ describe.each([
     });
 
     await expect(handler.chooseProject()).resolves.toBe(id);
-    expect(mockAddRecentProject.mock.calls).toEqual([[id]]);
   });
 
   for (const [choice, folder] of wrongChoices)
@@ -736,13 +828,17 @@ describe.each([
       name: id,
       path: real,
     });
-    const writeFile = jest.spyOn(fs.promises, 'writeFile');
+    // A save puts its file in place by one of these.
+    const link = jest.spyOn(fs.promises, 'link');
+    const rename = jest.spyOn(fs.promises, 'rename');
     await handler.gitInitRepo(project, 'main');
     await handler.writeFile(`${project}/b.md`, 'b');
     await handler.gitAdd(project, 'b.md');
     await handler.writeFile('/gitfs/player/index.html', 'player');
 
-    const written = writeFile.mock.calls.map(([file]) => String(file));
+    const written = [...link.mock.calls, ...rename.mock.calls].map(([, file]) =>
+      String(file),
+    );
     expect(written).toContain(path.join(real, 'b.md'));
     expect(written).toContain(path.join(real, '.git', 'index'));
     expect(written.filter((file) => !file.startsWith(real))).toEqual([

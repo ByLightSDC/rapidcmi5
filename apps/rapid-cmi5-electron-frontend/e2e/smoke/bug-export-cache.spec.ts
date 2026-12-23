@@ -6,6 +6,7 @@ import {
   Page,
   test,
 } from '@playwright/test';
+import { waitingPanel } from './support/project';
 import JSZip from 'jszip';
 import { readFile } from 'node:fs/promises';
 
@@ -283,7 +284,10 @@ test('opening a second tab during an export keeps the archive complete', async (
 }) => {
   await launchSandbox(page);
   const release = await startHeldExport(page);
-  await launchSandbox(await context.newPage());
+  const other = await context.newPage();
+  await other.goto('/');
+  await other.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await expect(waitingPanel(other)).toBeVisible();
   const { files, error } = await finishExport(page, release);
 
   expect(files, error).toEqual(completeArchive);

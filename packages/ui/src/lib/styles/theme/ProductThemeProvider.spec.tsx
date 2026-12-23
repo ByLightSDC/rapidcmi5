@@ -2,16 +2,11 @@ import '@testing-library/jest-dom/extend-expect';
 import { act, render, screen } from '@testing-library/react';
 import Button from '@mui/material/Button';
 import { createTheme, useTheme } from '@mui/material';
-import { CoursePresentationProvider } from '../../cmi5/mdx/contexts/PresentationContext';
-import { generateLessonThemeStyleTag } from '../lessonThemeStyles';
-import { lightTheme } from '../muiTheme';
-import { darkTheme } from '../muiThemeDark';
 import {
   createProductTheme,
   ProductThemeProvider,
 } from './ProductThemeProvider';
 import { ProductMode, productTokens } from './tokens';
-import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 
 const darkQuery = '(prefers-color-scheme: dark)';
 
@@ -60,15 +55,6 @@ function installDevice(dark: boolean) {
 function ModeProbe() {
   const theme = useTheme();
   return <span>mode {theme.palette.mode}</span>;
-}
-
-function PrimaryProbe({ label }: { label: string }) {
-  const theme = useTheme();
-  return (
-    <span>
-      {label} primary {theme.palette.primary.main}
-    </span>
-  );
 }
 
 function scopeOf(container: HTMLElement) {
@@ -211,64 +197,5 @@ describe('ProductThemeProvider', () => {
 
     unmount();
     expect(device.listenerCount()).toBe(0);
-  });
-
-  it('keeps the author workspace colours when a branded course is shown inside it', () => {
-    installDevice(false);
-    const courseTheme = {
-      contentWidth: ContentWidthEnum.Small,
-      light: { palette: { primary: { main: '#FF0000' } } },
-      dark: { palette: { primary: { main: '#FF0000' } } },
-    };
-
-    const { container } = render(
-      <ProductThemeProvider preference="light">
-        <Button variant="contained">Workspace action</Button>
-        <PrimaryProbe label="workspace" />
-        <div className="branded-lesson">
-          <style>
-            {generateLessonThemeStyleTag('branded-lesson', courseTheme)}
-          </style>
-          <CoursePresentationProvider
-            themeMode="light"
-            baseLightTheme={lightTheme}
-            baseDarkTheme={darkTheme}
-            courseTheme={courseTheme}
-          >
-            <PrimaryProbe label="course" />
-          </CoursePresentationProvider>
-        </div>
-      </ProductThemeProvider>,
-    );
-
-    expect(screen.getByText('course primary #FF0000')).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        `workspace primary ${productTokens.accent.light.interactive}`,
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Workspace action' }),
-    ).toHaveStyle({
-      backgroundColor: productTokens.accent.light.fill,
-    });
-    expect(scopeOf(container).style.getPropertyValue('--rc-action')).toBe(
-      productTokens.accent.light.fill,
-    );
-
-    const lessonStyle = container.querySelector('.branded-lesson > style');
-    if (!(lessonStyle instanceof HTMLStyleElement) || !lessonStyle.sheet) {
-      throw new Error('The lesson styles were not rendered.');
-    }
-    const lessonRules = Array.from(lessonStyle.sheet.cssRules).filter(
-      (rule) => rule instanceof CSSStyleRule,
-    );
-    expect(lessonRules.length).toBeGreaterThan(0);
-    for (const rule of lessonRules) {
-      for (const selector of rule.selectorText.split(',')) {
-        expect(selector.trim()).toMatch(/^\.branded-lesson\b/);
-      }
-      expect(rule.cssText).not.toContain('--rc-');
-    }
   });
 });

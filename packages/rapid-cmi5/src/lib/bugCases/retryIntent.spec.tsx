@@ -203,7 +203,7 @@ async function savedAndCommitted() {
 async function saveWithRefusedWrite(
   dialog: HTMLElement,
   path: string,
-  failure: RegExp,
+  failure: string | RegExp,
 ) {
   const { promises } = disk;
   const write = promises.writeFile.bind(promises);
@@ -243,7 +243,7 @@ describe('saving after a save that could not stage its files', () => {
     await saveWithRefusedWrite(
       dialog,
       `${gitdir}/objects/`,
-      /^Could not stage all files$/,
+      'Your files are saved, but not staged in Git. Could not stage all files. Choose Save to stage them again.',
     );
     expect(written(firstSlide)).toBe(draft);
     expect(await head()).toBe(before);

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { StorageNotOwnedError } from '../../../../../services/storage/writerLock';
 import GitFileStatus from './GitFileStatus';
 
 const mockToaster = jest.fn();
@@ -57,6 +58,26 @@ it.each(['modified', 'staged'] as const)(
     );
   },
 );
+
+it('shows why a file was not staged when the reason is for the author', async () => {
+  const stage = jest.fn().mockRejectedValue(new StorageNotOwnedError());
+  render(
+    <GitFileStatus
+      modifiedFiles={[{ name: 'notes.txt', status: 'modified' }]}
+      gettingRepoStatus={false}
+      handeleStageFile={stage}
+      handeleUnStageFile={stage}
+    />,
+  );
+  fireEvent.click(screen.getByRole('checkbox'));
+
+  await waitFor(() =>
+    expect(mockToaster).toHaveBeenCalledWith({
+      message: expect.stringContaining('nothing was saved'),
+      severity: 'error',
+    }),
+  );
+});
 
 // These are the rows of the files that stop a commit until they are staged.
 it.each([

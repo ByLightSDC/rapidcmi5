@@ -187,6 +187,15 @@ export interface fsApi {
   getRecentProjects: () => Promise<DirMeta[]>;
   removeRecentProject: (id: string) => Promise<void>;
   addRecentProject: (id: string) => Promise<void>;
+  /** Makes the folder that holds the projects when nothing has its name, as in a new installation. */
+  makeProjectsFolder: () => Promise<void>;
+  /**
+   * Gets a project, named by its folder, ready to be read and worked on. Returns
+   * false when the author leaves it to another RapidCMI5 that has it open.
+   */
+  openProject: (id: string) => Promise<boolean>;
+  /** Notes that the author has left the open project, so that another RapidCMI5 can open it. */
+  closeProject: () => Promise<void>;
   /**
    * The folder name and full path of a project, named by its folder. It fails
    * when the app does not open the project, and changes nothing.

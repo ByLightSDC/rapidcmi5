@@ -11,6 +11,7 @@ import {
   resolveSafe,
 } from './app/api/fileSystem/fileSystem';
 
+import type { ProjectHolder } from './app/api/fileSystem/projectOwner';
 import { app } from 'electron';
 import { cmi5Builder } from './app/api/cmi5Builder/build';
 import fs from 'fs';
@@ -228,10 +229,38 @@ function ensureMcpServer(): Promise<void> {
 const builder = new cmi5Builder();
 let fsHandler: ElectronFsHandler | null = null;
 
+/** Tells the author about the disk of the projects, while the app goes on. */
+function showDiskWarning(message: string) {
+  dialog
+    .showMessageBox(App.mainWindow, {
+      type: 'warning',
+      title: 'The disk of your projects',
+      message,
+    })
+    .catch((error) => console.error(`Could not show: ${message}`, error));
+}
+
+/** Asks the author whether to open a project that another RapidCMI5 has open. */
+async function askToOpenAnyway({ host, lastSeen }: ProjectHolder) {
+  const place = host === 'browser' ? 'a browser' : 'the desktop app';
+  const time = new Date(lastSeen).toLocaleTimeString();
+  const { response } = await dialog.showMessageBox(App.mainWindow, {
+    type: 'warning',
+    title: 'Open project',
+    message: 'This folder is open in another RapidCMI5',
+    detail: `It was last in use at ${time} in ${place}. When both save, one can overwrite the work of the other. Close it there first, or open it anyway.`,
+    buttons: ['Cancel', 'Open anyway'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  });
+  return response === 1;
+}
+
 function getFsHandler() {
   if (!fsHandler) {
     const isTestMode = App.isTestMode();
-    fsHandler = new ElectronFsHandler(isTestMode);
+    fsHandler = new ElectronFsHandler(isTestMode, showDiskWarning);
   }
   return fsHandler;
 }
@@ -390,7 +419,22 @@ handleOwned('fs:addRecentProject', async (_e, id: string) => {
   }
 });
 
+handleOwned('fs:makeProjectsFolder', () => getFsHandler().makeProjectsFolder());
+
 // The window names a project by its folder and never by a path.
+handleOwned('fs:openProject', async (_e, id: string) => {
+  try {
+    return await getFsHandler().openProject(id, askToOpenAnyway);
+  } catch (error) {
+    console.error('Error opening project:', error);
+    throw error;
+  }
+});
+
+handleOwned('fs:closeProject', async () => {
+  getFsHandler().closeProject();
+});
+
 handleOwned('fs:projectLocation', async (_e, id: string) => {
   try {
     return await getFsHandler().getProjectLocation(id);
@@ -966,6 +1010,12 @@ ipcMain.handle(
 ipcMain.handle('terminal:stop', (_e, sessionId: string) => {
   stopSession(sessionId);
 });
+
+// Quitting closes the window without the first of these events, and on macOS
+// the app goes on after it.
+const closeProject = () => fsHandler?.closeProject();
+app.on('window-all-closed', closeProject);
+app.on('will-quit', closeProject);
 
 app.on('web-contents-created', (_e, wc) => {
   wc.on('destroyed', () => stopAllSessionsForWebContents(wc));
