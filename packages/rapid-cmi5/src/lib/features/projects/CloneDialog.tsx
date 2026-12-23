@@ -54,6 +54,7 @@ import { ReducedMotionTheme } from './ReducedMotionTheme';
 import {
   browserUnreachableText,
   desktopUnreachableText,
+  hasCredentials,
   serverOf,
 } from './remoteUrl';
 
@@ -207,6 +208,8 @@ function OpenCloneDialog({
   const [submitted, setSubmitted] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  // A new count draws the URL field anew, also when its value stays empty.
+  const [urlCount, setUrlCount] = useState(0);
   const [signInCleared, setSignInCleared] = useState(false);
   const [signInAskedFor, setSignInAskedFor] = useState<string>();
   const [pickedFolder, setPickedFolder] = useState<string>();
@@ -297,6 +300,18 @@ function OpenCloneDialog({
   };
 
   const changeUrl = (url: string) => {
+    if (hasCredentials(url)) {
+      // The field shows what it holds, so a password does not stay in it.
+      change({ ...values, url: '' });
+      setFailure({
+        field: 'url',
+        message:
+          'The URL held a user name or a password, so it was removed. Enter it without them. Sign-in has its own fields under Advanced.',
+      });
+      setUrlCount(urlCount + 1);
+      moveFocus('url');
+      return;
+    }
     const next = withUrl(values, url);
     if (values.typedSignIn && !next.typedSignIn) {
       setSignInCleared(true);
@@ -309,10 +324,13 @@ function OpenCloneDialog({
     change(withSignIn(values, savedSignIns, changed));
   };
 
-  const withSuggestedName = () =>
-    values.name.trim()
+  // Only a URL that can be used gives a name. Any other text may hold a password.
+  const withSuggestedName = () => {
+    const url = repositoryOf(values.url);
+    return values.name.trim() || !url
       ? values
-      : { ...values, name: projectNameFromUrl(values.url) };
+      : { ...values, name: projectNameFromUrl(url) };
+  };
   const suggestName = () => {
     const next = withSuggestedName();
     if (next.name !== values.name) change(next);
@@ -480,7 +498,7 @@ function OpenCloneDialog({
     const { hint, detail, ...fieldProps } = more;
     const message = problems[field] ?? hint;
     return (
-      <Box data-focus={field}>
+      <Box key={field === 'url' ? urlCount : field} data-focus={field}>
         <TextFieldMainUi
           disabled={locked}
           {...fieldProps}

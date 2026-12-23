@@ -23,6 +23,8 @@ jest.mock('./ProjectHelpDialog', () => ({
   }) => <button onClick={onClose}>Close the help for {topic}</button>,
 }));
 
+/** Stands for a password or a token. No host or message holds this text. */
+const marker = 'zz-marker';
 const repo = 'https://git.example.com/team/networks.git';
 const complete: ClonedProject = {
   name: 'networks',
@@ -241,18 +243,41 @@ describe('Clone dialog, errors', () => {
     expect(props.onClone).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['http://git.example.com/a', 'Must start with https://'],
-    [
-      'https://ann:hidden@git.example.com/a',
-      'Remove the user name and password from the URL. Sign-in has its own fields under Advanced.',
-    ],
-  ])('refuses %s on its field', async (url, message) => {
+  it('refuses http on its field', async () => {
     const { props, user } = setup();
-    await clone(user, url);
+    await clone(user, 'http://git.example.com/a');
     expect(urlField()).toHaveFocus();
-    expect(urlField()).toHaveAccessibleDescription(message);
+    expect(urlField()).toHaveAccessibleDescription('Must start with https://');
+    expect(nameField()).toHaveValue('');
     expect(props.onClone).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a user and a password', `https://ann:${marker}@git.example.com/a.git`],
+    ['a user in the path', `https://a/${marker}@git.example.com`],
+  ])('takes a URL with %s out of the field', async (_label, url) => {
+    const { props, user } = setup();
+    await enterUrl(user, url);
+    expect(urlField()).toHaveValue('');
+    expect(urlField()).toHaveFocus();
+    expect(urlField()).toHaveAccessibleDescription(
+      /^The URL held a user name or a password, so it was removed/,
+    );
+    await user.keyboard('{Enter}');
+    expect(props.onClone).not.toHaveBeenCalled();
+    expect(nameField()).toHaveValue('');
+    expect(document.body.innerHTML).not.toContain(marker);
+    await clone(user);
+    expect(JSON.stringify(requestOf(props, 0))).not.toContain(marker);
+    expect(requestOf(props, 0).name).toBe('networks');
+  });
+
+  it('takes no name from a URL that cannot be used', async () => {
+    const { user } = setup();
+    await enterUrl(user, `https://git.example.com:bad/${marker}`);
+    await user.tab();
+    expect(nameField()).toHaveValue('');
+    expect(nameField()).not.toHaveAccessibleDescription();
   });
 
   it('refuses a name that a project already has', async () => {
