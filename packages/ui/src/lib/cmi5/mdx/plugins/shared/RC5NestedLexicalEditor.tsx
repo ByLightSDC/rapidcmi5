@@ -43,6 +43,7 @@ import { exportLexicalTreeToMdast } from '../../util/exportMarkdownFromLexical';
 import { importMdastTreeToLexical } from '../../util/importMarkdownToLexical';
 import { RC5SharedHistoryPlugin } from '../history/RC5SharedHistoryPlugin';
 import { useEffect, useState } from 'react';
+import { useNestedFieldCapture } from './useNestedFieldCapture';
 
 /**
  * A nested editor React component that allows editing of the contents of complex markdown nodes that have nested markdown content (for example, custom directives or JSX elements).
@@ -71,8 +72,13 @@ export const RC5NestedLexicalEditor = function <
 
   /**
    * A function that should return the updated mdast node based on the original mdast node and the new content (serialized as mdast tree) produced by the editor.
+   * It calls refuse with the reason when the block cannot take the content, so that a capture fails with it.
    */
-  getUpdatedMdastNode: (mdastNode: T, children: Mdast.RootContent[]) => T;
+  getUpdatedMdastNode: (
+    mdastNode: T,
+    children: Mdast.RootContent[],
+    refuse: (reason: string) => void,
+  ) => T;
 
   /**
    * Props passed to the {@link https://github.com/facebook/lexical/blob/main/packages/lexical-react/src/LexicalContentEditable.tsx | ContentEditable} component.
@@ -90,7 +96,8 @@ export const RC5NestedLexicalEditor = function <
     contentEditableProps,
     block = false,
   } = props;
-  const { mdastNode, lexicalNode, focusEmitter } = useNestedEditorContext<T>();
+  const { mdastNode, lexicalNode, focusEmitter, parentEditor } =
+    useNestedEditorContext<T>();
   const updateMdastNode = useMdastNodeUpdater<T>();
   const removeNode = useLexicalNodeRemove();
   const content = getContent(mdastNode);
@@ -150,6 +157,17 @@ export const RC5NestedLexicalEditor = function <
     return false; // dont trap this event
   };
 
+  // The text of this editor is a field of its block, which a capture of the
+  // document passes to the parent editor even while it still has focus.
+  const { track } = useNestedFieldCapture<T>({
+    lexicalNode,
+    parentEditor,
+    name: editor.getKey(),
+    block,
+    getUpdatedMdastNode,
+    editor,
+  });
+
   useEffect(() => {
     focusEmitter.subscribe(() => {
       editor.focus();
@@ -186,8 +204,8 @@ export const RC5NestedLexicalEditor = function <
   }, [editor, block, importVisitors]);
 
   useEffect(() => {
-    function updateParentNode() {
-      editor.getEditorState().read(() => {
+    function readContent() {
+      return editor.getEditorState().read(() => {
         const mdast = exportLexicalTreeToMdast({
           root: $getRoot(),
           visitors: exportVisitors,
@@ -198,13 +216,12 @@ export const RC5NestedLexicalEditor = function <
         const content: Mdast.RootContent[] = block
           ? mdast.children
           : (mdast.children[0] as Mdast.Paragraph)!.children;
-        updateMdastNode(
-          getUpdatedMdastNode(
-            structuredClone(mdastNode) as any,
-            content as any,
-          ),
-        );
+        return content;
       });
+    }
+
+    function updateParentNode() {
+      updateMdastNode(track(structuredClone(mdastNode), readContent()));
     }
 
     return mergeRegister(
@@ -271,7 +288,7 @@ export const RC5NestedLexicalEditor = function <
     block,
     editor,
     exportVisitors,
-    getUpdatedMdastNode,
+    track,
     jsxComponentDescriptors,
     jsxIsAvailable,
     lexicalNode,

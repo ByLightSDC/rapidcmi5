@@ -51,6 +51,8 @@ import {
   courseRenamedNotStagedMessage,
   gitStatusNotReadMessage,
   gitStatusNotReadTitle,
+  statusNotReadAfterCommitMessage,
+  statusNotReadAgainMessage,
 } from './constants';
 import { sandBoxName } from '../../services/course/messages';
 import { AuthorError } from '../../services/course/authorError';
@@ -210,6 +212,8 @@ interface IGitContext {
   deleteRecentProject: (id: string) => Promise<void>;
   getDirHandle: () => Promise<FileSystemDirectoryHandle | null>;
   gettingRepoStatus: boolean;
+  isStatusStale: boolean;
+  handleReadStatus: () => Promise<void>;
   downloadCmi5Player?: () => Promise<Pick<Response, 'blob'>>;
 }
 
@@ -323,6 +327,8 @@ const defaultGitContext: IGitContext = {
   deleteRecentProject: async (): Promise<void> => {},
   getDirHandle: async (): Promise<FileSystemDirectoryHandle | null> => null,
   gettingRepoStatus: false,
+  isStatusStale: false,
+  handleReadStatus: async () => {},
 };
 
 export const GitContext = createContext<IGitContext>(defaultGitContext);
@@ -405,6 +411,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     setCanCommit,
     resolveDir,
     gettingRepoStatus,
+    isStatusStale,
   } = useGitRepoStatus(repoAccessObject, isGitLoaded, gitFs);
 
   const {
@@ -550,8 +557,26 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleUnstageAll = async () => {
     const r = getRepoAccess(repoAccessObject);
 
-    await unstageFiles(modifiedFiles);
-    await resolveGitRepoStatus(r);
+    let unstageError: unknown;
+    try {
+      await unstageFiles(modifiedFiles);
+    } catch (error) {
+      unstageError = error;
+    }
+    // A reset that failed leaves its file staged, so the list is read again.
+    try {
+      await resolveGitRepoStatus(r);
+    } catch (statusError) {
+      // The files that stay staged are still named, with the reason the list
+      // may be out of date.
+      if (!unstageError) throw statusError;
+      if (unstageError instanceof AuthorError) {
+        throw new AuthorError(
+          `${unstageError.message} ${statusNotReadAgainMessage}`,
+        );
+      }
+    }
+    if (unstageError) throw unstageError;
     setCanCommit(false);
   };
 
@@ -1051,8 +1076,21 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleCommit = async (req: CreateCommitType) => {
     const r = getRepoAccess(repoAccessObject);
     await commit(req);
-    await resolveGitRepoStatus(r);
+    // The commit is made, so a status that cannot be read only warns. The
+    // list stays out of date, and its actions stay off, until a read succeeds.
+    try {
+      await resolveGitRepoStatus(r);
+    } catch {
+      displayToaster({
+        message: statusNotReadAfterCommitMessage,
+        severity: 'warning',
+      });
+    }
     await resolvePushStatus(r);
+  };
+
+  const handleReadStatus = async () => {
+    await resolveGitRepoStatus(getRepoAccess(repoAccessObject));
   };
 
   const handleGitStashChanges = async () => {
@@ -1275,6 +1313,8 @@ export const GitContextProvider = (props: tProviderProps) => {
     <GitContext.Provider
       value={{
         gettingRepoStatus: gettingRepoStatus || isPerformingOperation,
+        isStatusStale,
+        handleReadStatus,
         isElectron,
         isFsLoaded,
         isGitLoaded,

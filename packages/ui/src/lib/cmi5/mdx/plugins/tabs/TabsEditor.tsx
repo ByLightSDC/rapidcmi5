@@ -381,8 +381,7 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
           <Box
             ref={gutterRef}
             sx={{
-              backgroundColor:
-                muiTheme.palette.mode === 'dark' ? '#282b30e6' : '#EEEEEEe6',
+              backgroundColor: muiTheme.palette.background.paper,
               display: 'flex',
               position: 'absolute',
               top: backgroundColor ? blockPadding : 0,

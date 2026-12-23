@@ -3,10 +3,10 @@ import { CourseAU, ScenarioApi } from '@rapid-cmi5/cmi5-build-common';
 import { debugLogError, useRangeApi } from '@rapid-cmi5/ui';
 import {
   fetchLaunchUrl,
-  randomUuid,
   rewriteLaunchHost,
   fetchFirstAuId,
 } from './cmi5LaunchLinks';
+import { randomUuid } from '../../../../../shared/randomUuid';
 import {
   writeConfigViaIpc,
   writeConfigViaHttp,
@@ -94,21 +94,32 @@ export function useLaunchInPlayer() {
         const auJson = JSON.stringify(currentLesson, null, 2);
         await writeConfigViaIpc(auJson, playerUrl, configPath);
       } else if (repoAccessObject && currentCourse?.basePath) {
-        if (rebuildPlayerZip && downloadCmi5Player) {
-          setStatusMsg('Downloading player zip…');
-          await fsInstance.downloadCmi5PlayerIfNeeded(downloadCmi5Player);
-        } else {
-          setStatusMsg('Seeding player cache from dev server…');
-          await fsInstance.seedPlayerCacheFromDevServer(playerUrl);
-        }
+        const zipBlob = await fsInstance.withBuildFolder(
+          async (buildFolder) => {
+            if (rebuildPlayerZip && downloadCmi5Player) {
+              setStatusMsg('Downloading player zip…');
+              await fsInstance.downloadCmi5PlayerIfNeeded(
+                downloadCmi5Player,
+                buildFolder,
+              );
+            } else {
+              setStatusMsg('Seeding player cache from dev server…');
+              await fsInstance.seedPlayerCacheFromDevServer(
+                playerUrl,
+                buildFolder,
+              );
+            }
 
-        setStatusMsg('Building course zip…');
+            setStatusMsg('Building course zip…');
+            return fsInstance.buildCmi5CourseBlob(
+              repoAccessObject,
+              currentCourse.basePath,
+              buildFolder,
+            );
+          },
+        );
         const lessonDirPath = `compiled_course/blocks/${currentLesson.dirPath}`;
         const courseDirPath = `compiled_course/blocks/${currentCourse.basePath}`;
-        const zipBlob = await fsInstance.buildCmi5CourseBlob(
-          repoAccessObject,
-          currentCourse.basePath,
-        );
 
         setStatusMsg('Uploading to player…');
         await loadLessonViaZip(
