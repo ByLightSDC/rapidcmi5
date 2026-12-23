@@ -1,157 +1,25 @@
-import { setImmediate } from 'timers';
-import { execFileSync } from 'child_process';
-import type * as Editor from '@mdxeditor/editor';
-import type * as Lexical from 'lexical';
-import type * as React from 'react';
-import type * as ReactDom from 'react-dom/client';
+import type { ElementNode } from 'lexical';
+import {
+  EDITABLE,
+  edit,
+  editor,
+  leave,
+  openSlide,
+  setUpEditor,
+} from './editorHarness.spec.helper';
 
-type Bundle = Pick<
-  typeof Lexical,
-  '$getRoot' | '$isElementNode' | 'getNearestEditorFromDOMNode'
-> &
-  Pick<typeof React, 'act' | 'createRef'> &
-  Pick<typeof ReactDom, 'createRoot'> & {
-    slide: (
-      ref: React.RefObject<Editor.MDXEditorMethods>,
-      onError: (payload: { error: string }) => void,
-    ) => React.ReactElement;
-  };
+setUpEditor({ plugins: ['footnote'], replacesSlide: true });
 
-// Jest substitutes the editor, so bundle the browser modules together outside jsdom.
-function loadEditor(): Bundle {
-  const options = {
-    stdin: {
-      contents: `
-        import { MDXEditor, linkPlugin, listsPlugin, realmPlugin } from '@mdxeditor/editor';
-        import { configureStore } from '@reduxjs/toolkit';
-        import { Provider } from 'react-redux';
-        import { footnotePlugin } from '../cmi5/mdx/plugins/footnote';
-        import { FootnoteDefinitionDescriptor } from '../cmi5/mdx/plugins/footnote/FootnoteDefinitionDescriptor';
-        import { FootnoteReferenceDescriptor } from '../cmi5/mdx/plugins/footnote/FootnoteReferenceDescriptor';
-        import { keepBlockPlugin } from '../cmi5/mdx/plugins/shared/keepBlockPlugin';
-        import { htmlPlugin } from '../cmi5/mdx/plugins/html';
-        import { rc5TablePlugin } from '../cmi5/mdx/plugins/table';
-        import { headingsPlugin } from '../cmi5/mdx/plugins/TOC';
-        import { editorInPlayback$ } from '../cmi5/mdx/state/vars';
-        import { commonAppReducer } from '../redux/commonAppReducer';
-        export { $getRoot, $isElementNode, getNearestEditorFromDOMNode } from 'lexical';
-        export { act, createRef } from 'react';
-        export { createRoot } from 'react-dom/client';
-
-        const authoring = realmPlugin({ init: realm => realm.pub(editorInPlayback$, false) });
-        const store = configureStore({ reducer: { commonApp: commonAppReducer } });
-        export const slide = (ref, onError) => (
-          <Provider store={store}>
-            <MDXEditor ref={ref} markdown="Ready" onError={onError} plugins={[
-              authoring(),
-              footnotePlugin({
-                footnoteDefinitionEditorDescriptors: [FootnoteDefinitionDescriptor],
-                footnoteReferenceEditorDescriptors: [FootnoteReferenceDescriptor],
-              }),
-              keepBlockPlugin(), htmlPlugin(), listsPlugin(), linkPlugin(),
-              rc5TablePlugin(), headingsPlugin(),
-            ]} />
-          </Provider>
-        );
-      `,
-      loader: 'jsx',
-      resolveDir: __dirname,
-    },
-    bundle: true,
-    format: 'iife',
-    globalName: 'installedEditor',
-    platform: 'browser',
-    jsx: 'automatic',
-    define: { 'process.env.NODE_ENV': '"test"', global: 'globalThis' },
-    loader: { '.svg': 'dataurl', '.png': 'dataurl' },
-    outfile: 'editor.js',
-    write: false,
-  };
-  const code = execFileSync(
-    process.execPath,
-    [
-      '-e',
-      `
-    const result = require('esbuild').buildSync(${JSON.stringify(options)});
-    process.stdout.write(result.outputFiles.find(file => file.path.endsWith('.js')).text);
-  `,
-    ],
-    { cwd: __dirname, encoding: 'utf8', maxBuffer: 2 ** 28 },
-  );
-  const script = document.createElement('script');
-  let loaded: Bundle | undefined;
-  Object.assign(script, {
-    ready: (modules: Bundle) => {
-      loaded = modules;
-    },
-  });
-  script.textContent = `(() => {
-    ${code}
-    document.currentScript.ready(installedEditor);
-  })();`;
-  try {
-    document.head.appendChild(script);
-    if (!loaded) throw new Error('The editor bundle did not load');
-    return loaded;
-  } finally {
-    script.remove();
-  }
-}
-
-// React uses a message channel to flush work after each interaction in the browser.
-class TaskChannel {
-  port1 = { onmessage: () => undefined };
-  port2 = { postMessage: () => setImmediate(() => this.port1.onmessage()) };
-}
-
-// The table watches its size, and jsdom has no layout that could change.
-class StillObserver {
-  observe = () => undefined;
-  unobserve = () => undefined;
-  disconnect = () => undefined;
-}
-
-let editor: Bundle;
-beforeAll(() => {
-  // The table reports each render.
-  jest.spyOn(console, 'log').mockImplementation();
-  editor = loadEditor();
-  Object.assign(window, {
-    MessageChannel: TaskChannel,
-    ResizeObserver: StillObserver,
-    IS_REACT_ACT_ENVIRONMENT: true,
-  });
-  // The editor scrolls to the selection, which has no position in jsdom.
-  Object.assign(Range.prototype, {
-    getBoundingClientRect: () => document.body.getBoundingClientRect(),
-  });
-}, 60000);
-
-let close: () => Promise<void>;
+let close: () => Promise<void> = async () => undefined;
 afterEach(() => close());
 
 /** Opens the slide and returns the ways an author edits it. */
 async function open(markdown: string) {
-  const container = document.body.appendChild(document.createElement('div'));
-  const root = editor.createRoot(container);
-  const ref = editor.createRef<Editor.MDXEditorMethods>();
-  const errors: string[] = [];
-  const checkError = ({ error }: ErrorEvent) => errors.push(String(error));
-  window.addEventListener('error', checkError);
-  close = async () => {
-    await editor.act(async () => root.unmount());
-    container.remove();
-    window.removeEventListener('error', checkError);
-    expect(errors).toEqual([]);
-  };
-  await editor.act(async () =>
-    root.render(editor.slide(ref, ({ error }) => errors.push(error))),
-  );
-  expect(container.textContent).toBe('Ready');
-  await editor.act(async () => ref.current?.setMarkdown(markdown));
+  const { container, errors, getMarkdown, ...slide } =
+    await openSlide(markdown);
+  close = slide.close;
 
-  // The first field on the page is the slide itself.
-  const getField = (selector = '[contenteditable=true]') => {
+  const getField = (selector = EDITABLE) => {
     const field = container.querySelector(selector);
     if (!field) throw new Error(`Missing field ${selector}`);
     return field;
@@ -159,22 +27,17 @@ async function open(markdown: string) {
   const updateParagraph = (
     field: Element,
     start: string,
-    change: (paragraph: Lexical.ElementNode) => void,
+    change: (paragraph: ElementNode) => void,
   ) =>
-    editor.act(async () => {
-      editor.getNearestEditorFromDOMNode(field)?.update(
-        () => {
-          const paragraph = editor
-            .$getRoot()
-            .getChildren()
-            .find((node) => node.getTextContent().startsWith(start));
-          if (!editor.$isElementNode(paragraph)) {
-            throw new Error(`Missing paragraph ${start}`);
-          }
-          change(paragraph);
-        },
-        { discrete: true },
-      );
+    edit(field, () => {
+      const paragraph = editor
+        .$getRoot()
+        .getChildren()
+        .find((node) => node.getTextContent().startsWith(start));
+      if (!editor.$isElementNode(paragraph)) {
+        throw new Error(`Missing paragraph ${start}`);
+      }
+      change(paragraph);
     });
   const press = (key: KeyboardEventInit) =>
     editor.act(async () => {
@@ -216,11 +79,9 @@ async function open(markdown: string) {
       await updateParagraph(field, start, (paragraph) => {
         paragraph.selectEnd().insertText('!');
       });
-      await editor.act(async () => {
-        field.dispatchEvent(new FocusEvent('blur'));
-      });
+      await leave(field);
     },
-    save: () => ref.current?.getMarkdown() ?? '',
+    save: getMarkdown,
     /** Returns the errors so far and leaves none for the check on closing. */
     takeErrors: () => errors.splice(0),
   };
@@ -306,7 +167,7 @@ async function saveTwice(markdown: string) {
   await close();
 
   slide = await open(first.replace('!', ''));
-  await slide.type('Deep', 'td [contenteditable=true]');
+  await slide.type('Deep', `td ${EDITABLE}`);
   const second = slide.save();
   expect(second).toContain('!</td>');
   return [first, second].map((saved) => {
