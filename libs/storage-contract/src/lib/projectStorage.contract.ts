@@ -648,6 +648,13 @@ function isGitPath(path: string, gitDirectory: string) {
   return path === gitDirectory || path.startsWith(gitDirectory + '/');
 }
 
+/** Whether a save moves the branch at this path, which is the one HEAD names and no other. */
+function isMovedBranch(scenario: Scenario, path: string, gitDirectory: string) {
+  return (
+    scenario.commits && path === `${gitDirectory}/refs/heads/${fixtureBranch}`
+  );
+}
+
 function isGitObject(path: string, gitDirectory: string) {
   return path.startsWith(`${gitDirectory}/objects/`);
 }
@@ -726,7 +733,7 @@ export function completedSaveProblems(
       if (!parentOfTouched) expectEntry(path, before.entries[path]);
     } else if (isGitObject(path, gitDirectory)) {
       if (path in before.entries) expectEntry(path, before.entries[path]);
-    } else if (!scenario.commits || !path.startsWith(`${gitDirectory}/refs/`)) {
+    } else if (!isMovedBranch(scenario, path, gitDirectory)) {
       expectEntry(path, before.entries[path]);
     }
   }
@@ -900,8 +907,8 @@ export function indexProblems(
 /**
  * Everything the save does not change reopens as it was, and nothing appears
  * beside it: every working folder and file and every file of the Git folder
- * other than the index, the objects and, when the scenario commits, the refs,
- * which the Git check covers.
+ * other than the index, the objects and, when the scenario commits, the branch
+ * it moves, which the index and Git checks cover.
  */
 export function untouchedProblems(
   scenario: Scenario,
@@ -923,7 +930,7 @@ export function untouchedProblems(
         (path) =>
           !changed.has(path) &&
           !isGitObject(path, gitDirectory) &&
-          !(scenario.commits && path.startsWith(`${gitDirectory}/refs/`)) &&
+          !isMovedBranch(scenario, path, gitDirectory) &&
           snapshot.entries[path] !== before.entries[path],
       )
       .map((path) => ({

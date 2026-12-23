@@ -13,6 +13,7 @@ import {
   parsePoint,
   pointName,
   ProjectFiles,
+  ProjectSnapshot,
   reachProblems,
   receiptProblems,
   requiredInjections,
@@ -629,6 +630,41 @@ describe('the checks of the contract', () => {
   const file = (digit: string) => `${digit.repeat(2)}/${digit.repeat(38)}`;
   const objectPath = (digit: string) =>
     `${gitDirectory}/objects/${file(digit)}`;
+
+  describe('notice a branch that the commit does not move', () => {
+    const scenario = scenarios.commit;
+    const unrelated = `${gitDirectory}/refs/heads/unrelated`;
+    const withBranch = (snapshot: ProjectSnapshot): ProjectSnapshot => ({
+      ...snapshot,
+      entries: { ...snapshot.entries, [unrelated]: btoa('invalid') },
+    });
+    let control: DesktopRun;
+    let revisions: Revisions;
+
+    beforeAll(async () => {
+      control = await runScenario(scenario, null);
+      revisions = { before: control.before, after: control.reopened[0] };
+    });
+
+    test('after a completed commit', () => {
+      const after = withBranch(revisions.after);
+      expect(
+        completedSaveProblems(scenario, { ...revisions, after }, gitDirectory),
+      ).toEqual([expect.stringContaining(unrelated)]);
+    });
+
+    test('after an interrupted commit', () => {
+      const run = {
+        ...control,
+        reopened: [withBranch(revisions.before), withBranch(revisions.after)],
+      };
+      expect(
+        outcomes.untouched
+          .problems(scenario, run, revisions, gitDirectory)
+          .map(({ subject }) => subject),
+      ).toEqual([unrelated, unrelated]);
+    });
+  });
 
   describe('notice a run that is not the one its point names', () => {
     const slide: StorageStep = {
