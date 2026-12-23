@@ -780,6 +780,7 @@ describe('Local Git metadata', () => {
       const addRecentProject = jest.fn();
       testWindow.fsApi = {
         chooseProject: jest.fn().mockResolvedValue('course'),
+        projectLocation: jest.fn().mockResolvedValue({ name: 'course' }),
         addRecentProject,
       };
       const warning = jest.fn().mockResolvedValue(false);
@@ -803,7 +804,10 @@ describe('Local Git metadata', () => {
     instance.isElectron = true;
     const previous = window.fsApi;
     const addRecentProject = jest.fn();
-    testWindow.fsApi = { addRecentProject };
+    testWindow.fsApi = {
+      projectLocation: jest.fn().mockResolvedValue({ name: 'course' }),
+      addRecentProject,
+    };
     const warning = jest.fn();
     try {
       await expect(instance.openLocalRepo('course', warning)).resolves.toBe(
