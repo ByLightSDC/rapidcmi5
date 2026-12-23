@@ -193,6 +193,18 @@ describe('buildCmi5 with an existing RC5 course', () => {
     );
   });
 
+  it('leaves a lesson folder that is a link as it was', async () => {
+    const sharedLesson = path.join(temporaryDirectory, 'shared-lesson');
+    await fs.rename(path.join(coursePath, 'lesson'), sharedLesson);
+    await fs.symlink(sharedLesson, path.join(coursePath, 'lesson'), 'junction');
+    const before = await readTree(sharedLesson);
+
+    await buildCmi5(coursePath, playerPath, COURSE_META);
+
+    expect(await readTree(sharedLesson)).toEqual(before);
+    expect((await readLesson()).rangeosScenarioUUID).toBe('lab-one');
+  });
+
   it('leaves an RC5.yaml that is a link as it was', async () => {
     const sharedFile = path.join(temporaryDirectory, 'shared.yaml');
     await fs.rename(path.join(coursePath, 'RC5.yaml'), sharedFile);
@@ -201,6 +213,16 @@ describe('buildCmi5 with an existing RC5 course', () => {
     await buildCmi5(coursePath, playerPath, COURSE_META);
 
     expect(await fs.readFile(sharedFile, 'utf8')).toBe(COURSE_FILE);
+    expect(parseCourseDataYaml(await readCourseFile()).courseTitle).toBe(
+      COURSE_META.courseName,
+    );
+  });
+
+  it('overrides a course whose RC5.yaml is read only', async () => {
+    await fs.chmod(path.join(coursePath, 'RC5.yaml'), 0o444);
+
+    await buildCmi5(coursePath, playerPath, COURSE_META);
+
     expect(parseCourseDataYaml(await readCourseFile()).courseTitle).toBe(
       COURSE_META.courseName,
     );

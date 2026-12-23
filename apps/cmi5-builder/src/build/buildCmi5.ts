@@ -60,9 +60,6 @@ export async function buildCmi5(
       courseData = generateCourseJson(folderStructure);
 
       if (courseData && overrideData) {
-        // A linked course folder would be copied as a link, and the output would
-        // then be written into the author's own folder.
-        distFolderPath = await fs.realpath(inputPath);
         overriddenCourseFile = {
           path: join(
             outputPath,
@@ -125,7 +122,12 @@ export async function buildCmi5(
         dest: string,
         options: { recursive: boolean },
       ) => {
-        await fs.cp(src, dest, { recursive: true });
+        // A link would be copied as a link, and the changed course would then be
+        // written into the author's own files.
+        await fs.cp(src, dest, {
+          recursive: true,
+          dereference: overriddenCourseFile !== undefined,
+        });
       },
       mkdir: async (path: string, options: { recursive: boolean }) => {
         await fs.mkdir(path, options);
@@ -142,8 +144,8 @@ export async function buildCmi5(
     );
 
     if (overriddenCourseFile) {
-      // The copy can be a link to the author's file, so it is replaced instead of
-      // written to.
+      // The copy is read only when the author's file is, so it is replaced instead
+      // of written to.
       await fs.rm(overriddenCourseFile.path);
       await fs.writeFile(
         overriddenCourseFile.path,
