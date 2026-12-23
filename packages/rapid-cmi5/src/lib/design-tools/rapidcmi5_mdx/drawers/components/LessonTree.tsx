@@ -20,6 +20,9 @@ import { AppDispatch } from '../../../../state/store/store';
 import { useCourseData } from '../../../../state/course/useCourseData';
 import {
   ILessonNode,
+  LessonTreeNodeType,
+} from '../../../../state/course/lessonNode';
+import {
   ILessonNodeSelectProps,
   LessonNodeActionEnum,
   LessonTreeNode,
@@ -53,14 +56,6 @@ interface LessonTreeViewProps {
   isReadOnly?: boolean;
   paddingBase?: number;
   onCreateLesson?: () => void;
-}
-
-export enum LessonTreeNodeType {
-  Root,
-  Course,
-  Block,
-  Lesson,
-  Slide,
 }
 
 function LessonTree({

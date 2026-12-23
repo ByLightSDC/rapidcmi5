@@ -69,12 +69,6 @@ export type DownloadCmi5Type = {
 /** How an export ended when it did not fail. A failed export rejects. */
 export type DownloadCmi5Outcome = 'completed' | 'canceled';
 
-export type GitConfigType = {
-  authorName: string;
-  authorEmail: string;
-  remoteRepoUrl: string;
-};
-
 export type PushType = {
   branch?: string;
   repoUsername: string;

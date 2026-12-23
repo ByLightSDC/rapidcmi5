@@ -24,7 +24,7 @@ import {
   testInPlayerModalId,
   warningModalId,
 } from '../dialogs/constants';
-import { ILessonNode } from '../../design-tools/rapidcmi5_mdx/drawers/components/LessonTreeNode';
+import type { ILessonNode } from './lessonNode';
 import {
   MoveOnCriteriaEnum,
   Operation,

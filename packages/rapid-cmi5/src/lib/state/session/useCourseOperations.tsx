@@ -28,7 +28,6 @@ import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
 import { CourseData, RC5_FILENAME } from '@rapid-cmi5/cmi5-build-common';
 import { CreateCourseType } from '../dialogs/CourseBuilderApiTypes';
 import {
-  courseNameInUseMessage,
   deleteCourseFailMessage,
   gitStatusNotReadMessage,
   gitStatusNotReadTitle,
@@ -37,6 +36,7 @@ import {
   otherCourseOpenMessage,
   unfinishedSaveMessage,
 } from './constants';
+import { courseNameInUseMessage } from '../../services/course/messages';
 import { join } from 'path-browserify';
 import {
   getRepoPath,
