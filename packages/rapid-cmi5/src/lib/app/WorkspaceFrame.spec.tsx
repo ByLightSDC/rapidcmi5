@@ -39,10 +39,12 @@ const actions = {
 function Subject({
   options = { desktop: true, developerTools: true },
   onProjectChange,
+  onEditorActionsChange,
   ...frame
 }: Omit<FrameProps, 'host'> & {
   options?: FixtureOptions;
   onProjectChange?: (project: OpenProject | null) => void;
+  onEditorActionsChange?: (actions: EditorActions | null) => void;
 }) {
   const host = useFixtureHost(options);
   return (
@@ -52,6 +54,7 @@ function Subject({
       host={{
         ...host,
         onProjectChange: onProjectChange ?? host.onProjectChange,
+        onEditorActionsChange,
       }}
     />
   );
@@ -668,6 +671,29 @@ describe('the actions that the host gets from the editor', () => {
     unmount();
     expect(given[given.length - 1]).toBeNull();
     await expectExpired(held, handlers);
+  });
+
+  it('reach a listener that comes later, and are taken back when it leaves', () => {
+    const calls: [string, EditorActions | null][] = [];
+    const listener = (name: string) => (next: EditorActions | null) =>
+      calls.push([name, next]);
+    const live = expect.objectContaining({ backupAction: null });
+    const { rerender, unmount } = render(<Subject />);
+    const show = (name?: string) =>
+      rerender(
+        <Subject onEditorActionsChange={name ? listener(name) : undefined} />,
+      );
+
+    show('first');
+    expect(calls).toEqual([['first', live]]);
+    show('first, new function');
+    expect(calls).toHaveLength(1);
+    show();
+    expect(calls.slice(1)).toEqual([['first, new function', null]]);
+    show('second');
+    expect(calls.slice(2)).toEqual([['second', live]]);
+    unmount();
+    expect(calls.slice(3)).toEqual([['second', null]]);
   });
 
   it('are not needed by the frame', async () => {

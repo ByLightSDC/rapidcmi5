@@ -218,7 +218,6 @@ export function WorkspaceFrame({
     activeTool,
     showTool,
     onProjectChange,
-    onEditorActionsChange,
     backupAction,
     closeProject,
     closeRisk,
@@ -226,6 +225,13 @@ export function WorkspaceFrame({
   const latest = useRef(newest);
   useLayoutEffect(() => {
     latest.current = newest;
+  });
+
+  // The last listener stays known, because it is told when it is taken away.
+  const hasListener = onEditorActionsChange !== undefined;
+  const listener = useRef(onEditorActionsChange);
+  useLayoutEffect(() => {
+    if (onEditorActionsChange) listener.current = onEditorActionsChange;
   });
 
   // One stay in one project. It ends with the frame or with the next project.
@@ -281,9 +287,10 @@ export function WorkspaceFrame({
   const canBackUp =
     backupAction?.projectId === projectId ? backupAction.available : null;
   useEffect(() => {
+    if (!hasListener) return;
     const own = visit.current;
     const isLive = () => own !== null && visit.current === own;
-    latest.current.onEditorActionsChange?.({
+    listener.current?.({
       backupAction:
         canBackUp === null
           ? null
@@ -304,8 +311,11 @@ export function WorkspaceFrame({
           ? latest.current.closeRisk()
           : { safe: false, what: 'This project is no longer open here.' },
     });
-  }, [projectId, canBackUp]);
-  useEffect(() => () => latest.current.onEditorActionsChange?.(null), []);
+  }, [hasListener, projectId, canBackUp]);
+  useEffect(() => {
+    if (!hasListener) return undefined;
+    return () => listener.current?.(null);
+  }, [hasListener]);
 
   const sidePanelRef = useRef<ImperativePanelHandle>(null);
   // The panel starts at its default size, so only a later change moves it.
