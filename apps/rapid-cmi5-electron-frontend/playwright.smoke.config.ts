@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
 import { workspaceRoot } from '@nx/devkit';
 
@@ -34,7 +35,12 @@ export default defineConfig({
   testIgnore: suite.ignore,
   testMatch: suite.match,
   outputDir: `${outputRoot}/results`,
+  // The storage contract keeps its runs for a worker that Playwright starts
+  // after a failed case, and only for the execution named here. The reporter
+  // names each execution anew when the runner stays open for several.
+  metadata: { execution: randomUUID() },
   reporter: [
+    ['./e2e/smoke/storage-contract.execution.ts'],
     ['list'],
     ['html', { outputFolder: `${outputRoot}/report`, open: 'never' }],
   ],

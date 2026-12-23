@@ -6,9 +6,13 @@ import {
   expect as playwrightExpect,
   Page,
   test,
+  TestInfo,
 } from '@playwright/test';
+import { workspaceRoot } from '@nx/devkit';
 import { build } from 'esbuild';
 import git from 'isomorphic-git';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
@@ -1249,6 +1253,32 @@ async function settleEach<T>(tasks: (() => Promise<T>)[], limit: number) {
   return results;
 }
 
+/**
+ * What the kept runs of a scenario belong to: this execution of the tests,
+ * which the runner's configuration names, the commit that is checked out and
+ * the contract's own sources. A later or a concurrent command is another
+ * execution, and a commit or an edit made during one starts the runs again.
+ */
+function runsKey({ config }: TestInfo) {
+  const execution: unknown = config.metadata['execution'];
+  if (typeof execution !== 'string')
+    throw new Error('The configuration does not name this execution.');
+  // A copy without a repository has no commit, and its execution still tells.
+  const head = spawnSync('git', ['rev-parse', 'HEAD'], {
+    cwd: __dirname,
+    encoding: 'utf8',
+  });
+  const key = createHash('sha256').update(`${execution} ${head.stdout}`);
+  const library = join(workspaceRoot, 'libs/storage-contract/src/lib');
+  for (const source of [
+    __filename,
+    join(__dirname, 'storage-contract.marks.ts'),
+    ...fs.readdirSync(library).map((name) => join(library, name)),
+  ])
+    key.update(fs.readFileSync(source));
+  return key.digest('hex').slice(0, 16);
+}
+
 // Runs of one scenario share the machine, three at a time unless set otherwise.
 const parallelRuns = Number(process.env.STORAGE_CONTRACT_RUNS ?? 3);
 
@@ -1266,11 +1296,11 @@ function describeMatrix(
       const info = test.info();
       // Playwright starts a new worker after a failed case, which comes here
       // again. The first worker keeps the runs in a file, so that the cases
-      // after a failure read the same runs as those before it. Playwright
-      // empties this folder when it starts, so no later command reads them.
+      // after a failure read the same runs as those before it. The file's
+      // name holds what the runs belong to, so nothing else reads them.
       const kept = join(
         info.project.outputDir,
-        `runs-${backend.name.replace(' ', '-')}-${scenario.id}-${info.repeatEachIndex}.json`,
+        `runs-${backend.name.replace(' ', '-')}-${scenario.id}-${info.repeatEachIndex}-${runsKey(info)}.json`,
       );
       if (!fs.existsSync(kept)) await runAll(kept);
       const stored: ScenarioRuns = JSON.parse(fs.readFileSync(kept, 'utf8'));
