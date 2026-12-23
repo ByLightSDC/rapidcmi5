@@ -290,7 +290,7 @@ describe('a removal that does not end', () => {
     expect(folder.text('b.md')).toBe('text');
   });
 
-  it('gives the file its old name alone once the removal is refused', async () => {
+  it('leaves the copy alone also when the removal is refused', async () => {
     let isRefused = false;
     folder.before = (call) => {
       if (call !== 'removeEntry' || isRefused) return;
@@ -300,9 +300,9 @@ describe('a removal that does not end', () => {
     const { removal } = await stall();
     removal.resume();
     await jest.runAllTimersAsync();
-    expect(folder.files()).toEqual(['a.md']);
-    await store.rename('/a.md', '/b.md');
+    expect(isRefused).toBe(true);
     expect(folder.files()).toEqual(['b.md']);
+    expect(folder.text('b.md')).toBe('text');
   });
 
   it('ends a change of case under the new name', async () => {
@@ -340,15 +340,19 @@ describe('a removal that does not end', () => {
     expect(folder.files()).toEqual(['b.md']);
   });
 
-  it('holds both names until then', async () => {
+  it('holds the old name until then, and not the new one', async () => {
     const { removal } = await stall();
-    for (const path of ['/a.md', '/b.md'])
-      await expect(store.writeFile(path, 'new')).rejects.toMatchObject({
+    for (const change of [
+      store.writeFile('/a.md', 'new'),
+      store.rename('/a.md', '/c.md'),
+    ])
+      await expect(change).rejects.toMatchObject({
         name: 'StalledWriteError',
       });
+    await store.writeFile('/b.md', 'new');
     removal.resume();
     await Promise.allSettled(tracked);
-    await store.writeFile('/b.md', 'new');
+    expect(folder.files()).toEqual(['b.md']);
     expect(folder.text('b.md')).toBe('new');
   });
 });

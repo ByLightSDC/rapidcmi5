@@ -28,6 +28,7 @@ import {
   FolderPermissionError,
   FolderStore,
   FolderUnavailableError,
+  KeptFileError,
   StalledMoveError,
   StalledReadError,
   StalledWriteError,
@@ -994,7 +995,7 @@ export class GitFS {
     this.openLocalDirectory(dirHandle, parentPath);
     try {
       // Not bounded here: clone time depends on repo size and network. Its
-      // individual file operations are bounded in wrapBrowserGitFs.
+      // individual file operations are bounded in the folder store.
       await create(r);
 
       // verify repo dir actually exits
@@ -2106,20 +2107,45 @@ export class GitFS {
   }
 
   /**
-   * @param isLastStep Whether the source is a temporary name. Once the target is
-   * complete, a slow removal ends with the target alone.
+   * Removes a file that was copied. It stays when it is not the same as its
+   * copy, or when there is no copy any more.
+   * @returns Whether the file is gone.
    */
-  private async moveLocalFolder(
+  private async removeCopied(file: string, copy: string) {
+    // The folder compares the two as a part of the removal, after every save.
+    if (this.folders.isOpen(file)) return this.folders.removeCopied(file, copy);
+    if (!(await statIfExists(this.fs, file))) return true;
+    if (!(await this.isSameFile(file, copy))) return false;
+    await this.fs.promises.unlink(file);
+    return true;
+  }
+
+  /** Removes a folder that was copied, except for what is not in its copy. */
+  private async removeCopiedFolder(
     source: string,
-    target: string,
-    isLastStep = false,
+    copy: string,
+    files: string[],
+    folders: string[],
   ) {
+    const kept: string[] = [];
+    for (const file of files)
+      if (!(await this.removeCopied(join(source, file), join(copy, file))))
+        kept.push(join(basename(source), file));
+    if (kept.length > 0) throw new KeptFileError(kept, basename(copy));
+    // A new entry stops the removal of its folder.
+    const paths = folders.map((folder) => join(source, folder));
+    await this.removeMade([], paths);
+  }
+
+  private async moveLocalFolder(source: string, target: string) {
     const fs = this.fs.promises;
     const folders = [''];
     const files: string[] = [];
     const inside = (root: string, paths: string[]) =>
       paths.map((path) => join(root, path));
 
+    // While an earlier move is still removing files, a copy would lack some.
+    this.folders.assertSettled(source);
     // Only a newly created folder belongs to this move.
     if (await statIfExists(this.fs, target)) {
       throw new Error(`Destination already exists: ${target}`);
@@ -2151,7 +2177,7 @@ export class GitFS {
       if (error instanceof StalledWriteError) {
         // The store reports a repair that fails, and nobody waits for it here.
         this.folders
-          .repairAfter(error.settled, [target], undo)
+          .repairAfter(error.settled, target, undo)
           .catch(() => undefined);
         throw error;
       }
@@ -2159,31 +2185,26 @@ export class GitFS {
       throw error;
     }
 
-    // Remove only what was copied. A new entry must stop directory removal.
+    const remove = () =>
+      this.removeCopiedFolder(source, target, files, folders);
     try {
-      for (const file of files) await fs.unlink(join(source, file));
-      for (const folder of [...folders].reverse()) {
-        await fs.rmdir(join(source, folder));
-      }
+      await remove();
     } catch (error) {
-      const undo = async () => {
-        await this.restoreFolder(source, target, files, folders);
-        await inGit.undo();
-      };
       if (error instanceof StalledWriteError) {
-        // A file can go at any moment, so the complete copy has to stay.
-        const complete = async () => {
-          await this.restoreFolder(target, source, files, folders);
-          await inGit.finish();
-        };
+        // The author is told to keep the copy, so the move ends there.
         const repair = this.folders.repairAfter(
           error.settled,
-          [source, target],
-          isLastStep ? complete : undo,
+          source,
+          async () => {
+            await remove();
+            await inGit.finish();
+          },
         );
         throw new StalledMoveError(basename(source), basename(target), repair);
       }
-      await undo();
+      if (error instanceof KeptFileError) throw error;
+      await this.restoreFolder(source, target, files, folders);
+      await inGit.undo();
       throw error;
     }
     await inGit.finish();
@@ -2206,11 +2227,6 @@ export class GitFS {
         const [from, to] = [join(copy, file), join(source, file)];
         if (!(await statIfExists(this.fs, to)))
           await this.copyVerified(from, to);
-        else if (
-          (await statIfExists(this.fs, from)) &&
-          !(await this.isSameFile(from, to))
-        )
-          throw new Error(`${to} is not the same as its copy`);
       }
     } catch {
       // The copy stays until everything is back.
@@ -2218,10 +2234,7 @@ export class GitFS {
         `Could not restore ${source}. The complete copy is at ${copy}.`,
       );
     }
-    await this.removeMade(
-      files.map((file) => join(copy, file)),
-      folders.map((folder) => join(copy, folder)),
-    );
+    await this.removeCopiedFolder(copy, source, files, folders);
   }
 
   /**
@@ -2363,13 +2376,16 @@ export class GitFS {
   }
 
   /** Moves a file or folder by copying it and then removing the source. */
-  private async moveByCopy(source: string, target: string, isLastStep = false) {
+  private async moveByCopy(source: string, target: string) {
     if ((await this.fs.promises.stat(source)).isFile()) {
+      // A picked folder checks that nobody changed the file meanwhile.
+      if (this.folders.isOpen(source))
+        return this.fs.promises.rename(source, target);
       const content = await this.fs.promises.readFile(source);
       await this.fs.promises.writeFile(target, content);
       await this.fs.promises.rm(source);
     } else if (this.isPickedPath(source)) {
-      await this.moveLocalFolder(source, target, isLastStep);
+      await this.moveLocalFolder(source, target);
     } else {
       await this.copyRecursive(source, target);
       await this.clearDirectory(source);
@@ -2397,7 +2413,7 @@ export class GitFS {
       } else {
         await this.moveByCopy(source, copy);
         otherName = basename(target);
-        await this.moveByCopy(copy, target, true);
+        await this.moveByCopy(copy, target);
       }
     } catch (error) {
       // The folder finishes this move itself, and the error says what is whole.

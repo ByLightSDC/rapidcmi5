@@ -1,6 +1,9 @@
 import { Alert, AlertTitle, Button, Stack, Typography } from '@mui/material';
 
-import { FolderPermissionError } from '../../services/storage/folderStore';
+import {
+  FolderPermissionError,
+  KeptFileError,
+} from '../../services/storage/folderStore';
 import type { FolderTrouble } from '../../services/storage/pickedFolders';
 import type { FolderAccess } from '../../state/session/useStorageOwnership';
 
@@ -11,7 +14,7 @@ export interface FolderTroubleNoticeProps {
   onDownload: () => void;
 }
 
-/** Tells the author that the open project cannot be saved to its folder now. */
+/** Tells the author what is wrong with the folder of the open project. */
 export default function FolderTroubleNotice({
   trouble,
   access,
@@ -21,7 +24,11 @@ export default function FolderTroubleNotice({
   const canGrant = trouble instanceof FolderPermissionError;
   return (
     <Alert severity="error" data-testid="folder-trouble-notice">
-      <AlertTitle>Your changes are not in the project folder yet</AlertTitle>
+      <AlertTitle>
+        {trouble instanceof KeptFileError
+          ? 'Some files were not moved with their folder'
+          : 'Your changes are not in the project folder yet'}
+      </AlertTitle>
       {trouble.message}
       {canGrant && ' Allow it, then save again.'}
       {canGrant && access === 'refused' && (

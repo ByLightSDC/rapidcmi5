@@ -10,6 +10,7 @@ import { GitContextProvider } from '../../state/session/GitContext';
 import {
   FolderPermissionError,
   FolderUnavailableError,
+  KeptFileError,
   StalledWriteError,
 } from '../../services/storage/folderStore';
 import { GitFS } from '../../services/storage/fileSystem';
@@ -200,4 +201,18 @@ it('offers the text of a stalled save, for which no permission helps', () => {
     screen.getByRole('button', { name: 'Download my latest edits' }),
   );
   expect(onDownload).toHaveBeenCalled();
+});
+
+it('names a file that stayed when its folder was moved', () => {
+  render(
+    <FolderTroubleNotice
+      trouble={new KeptFileError(['lesson/a.md'], 'other')}
+      access="needed"
+      onGrant={jest.fn()}
+      onDownload={jest.fn()}
+    />,
+  );
+  const notice = screen.getByTestId('folder-trouble-notice');
+  expect(notice).toHaveTextContent('not moved with their folder');
+  expect(notice).toHaveTextContent('"lesson/a.md"');
 });

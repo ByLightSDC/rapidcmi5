@@ -7,13 +7,17 @@ import {
   FolderStore,
   FolderUnavailableError,
   isWithin,
+  KeptFileError,
   StalledWriteError,
 } from './folderStore';
 import { fsType } from './repository';
 import { withTimeout } from './withTimeout';
 
 /** A failure that ends only when the author does something. */
-export type FolderTrouble = FolderPermissionError | StalledWriteError;
+export type FolderTrouble =
+  | FolderPermissionError
+  | KeptFileError
+  | StalledWriteError;
 
 /** A folder that the author chose for a project it may not belong to. */
 export interface ChosenFolder {
@@ -181,17 +185,30 @@ export class PickedFolders {
     return store.removeMade(file);
   }
 
+  /** Removes a file that was copied, unless it is not the same as its copy. */
+  removeCopied(path: string, copy: string): Promise<boolean> {
+    const { store, mount, file } = this.find(normalize(path));
+    return this.reportTrouble(mount, () =>
+      store.removeCopied(file, this.find(normalize(copy)).file),
+    );
+  }
+
+  /** Fails while a change of a path, or of something in it, has not ended. */
+  assertSettled(path: string) {
+    if (!this.isOpen(path)) return;
+    const { store, file } = this.find(normalize(path));
+    store.assertSettled(file);
+  }
+
   /** Runs work on a folder once a change that stalled in it has ended. */
   repairAfter(
     settled: Promise<unknown>,
-    paths: string[],
+    path: string,
     work: () => Promise<unknown>,
   ): Promise<unknown> {
-    const places = paths.map((path) => this.find(normalize(path)));
-    return places[0].store.repairAfter(
-      settled,
-      places.map(({ file }) => file),
-      work,
+    const { store, mount, file } = this.find(normalize(path));
+    return store.repairAfter(settled, file, () =>
+      this.reportTrouble(mount, work),
     );
   }
 
@@ -238,6 +255,7 @@ export class PickedFolders {
     } catch (error) {
       if (
         error instanceof FolderPermissionError ||
+        error instanceof KeptFileError ||
         error instanceof StalledWriteError
       )
         this.listeners.forEach((listener) => listener(error, mount));

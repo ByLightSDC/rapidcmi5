@@ -1,7 +1,7 @@
 /// <reference lib="dom.asynciterable" />
 import { basename, dirname, join, normalize } from 'path-browserify';
 import { AuthorError } from '../course/authorError';
-import { hasErrorName } from '../git/gitErrors';
+import { hasErrorCode, hasErrorName } from '../git/gitErrors';
 import { StepTimeoutError, withTimeout } from './withTimeout';
 import { StorageNotOwnedError } from './writerLock';
 
@@ -147,6 +147,16 @@ export class StalledMoveError extends StalledWriteError {
       `the browser has not finished removing it after a copy was made. "${copy}" is complete. Keep it, download your latest edits, close the tab and open the project again`,
     );
     this.name = 'StalledMoveError';
+  }
+}
+
+/** Files that were left where they are when the rest of their folder moved. */
+export class KeptFileError extends AuthorError {
+  constructor(files: string[], folder: string) {
+    super(
+      `${files.map((file) => `"${file}"`).join(', ')}: not the same as the copy in "${folder}", so both were kept. Compare the two, then remove the one that you do not need.`,
+    );
+    this.name = 'KeptFileError';
   }
 }
 
@@ -318,21 +328,21 @@ export class FolderStore {
   }
 
   /**
-   * Holds paths until a stalled change has ended, and then runs the work that
+   * Holds a path until a stalled change has ended, and then runs the work that
    * the change was in the way of.
    */
   repairAfter(
     settled: Promise<unknown>,
-    paths: string[],
+    path: string,
     work: () => Promise<unknown>,
   ): Promise<unknown> {
-    const targets = paths.map((path) => this.relative(path));
+    const target = this.relative(path);
     const release = () => {
-      targets.forEach((path) => this.held.delete(path));
+      this.held.delete(target);
       return work();
     };
     const repair = settled.then(release, release);
-    targets.forEach((path) => this.held.set(path, repair));
+    this.held.set(target, repair);
     this.keepBusyWith(repair);
     // The author was already told where the complete copy is, and it stays.
     repair.catch((error) =>
@@ -355,6 +365,14 @@ export class FolderStore {
       if (isWithin(path, held)) return settled;
     return undefined;
   }
+
+  /** Fails while a change of a path, or of something in it, has not ended. */
+  assertSettled = (path: string) => {
+    const target = this.relative(path);
+    for (const [held, settled] of this.held)
+      if (isWithin(target, held) || isWithin(held, target))
+        throw new StalledWriteError(held, settled);
+  };
 
   private assertWritable() {
     if (!this.isWritable) throw new StorageNotOwnedError();
@@ -689,31 +707,58 @@ export class FolderStore {
     }
   }
 
-  unlink = (path: string) => this.removeFile(this.relative(path));
+  unlink = async (path: string) => {
+    await this.removeFile(this.relative(path));
+  };
 
-  /** @param isExpected Whether this is still the file to remove, or it stays. */
+  /**
+   * @param isExpected Whether this is still the file to remove, or it stays.
+   * @returns Whether it was removed.
+   */
   private removeFile(
     path: string,
     isExpected?: (file: File, onProgress: OnProgress) => Promise<boolean>,
-  ) {
+  ): Promise<boolean> {
     return this.change(path, async (assertWanted, onProgress) => {
       // Without this check, an empty folder of this name would be removed.
       const file = await this.getFile(path);
       if (isExpected && !(await isExpected(await file.getFile(), onProgress)))
-        throw new FolderFileError(
-          'EIO',
-          path,
-          undefined,
-          'another program changed it before it was removed',
-        );
+        return false;
       const { parent, name } = await this.locate(path);
       assertWanted();
       await parent.removeEntry(name);
       this.files.delete(path);
       this.modes.delete(path);
       this.made.delete(path);
+      return true;
     });
   }
+
+  /**
+   * Removes a file that was copied. It stays when it is not the same as its
+   * copy, or when there is no copy any more.
+   * @returns Whether the file is gone.
+   */
+  removeCopied = async (path: string, copy: string): Promise<boolean> => {
+    const [source, target] = [this.relative(path), this.relative(copy)];
+    const isCopied = async (file: File, onProgress: OnProgress) => {
+      try {
+        const bytes = await this.run(target, () =>
+          this.loadBytes(target, onProgress),
+        );
+        return await isFileOf(file, bytes, onProgress);
+      } catch (error) {
+        if (hasErrorCode(error, 'ENOENT')) return false;
+        throw error;
+      }
+    };
+    try {
+      return await this.removeFile(source, isCopied);
+    } catch (error) {
+      if (hasErrorCode(error, 'ENOENT')) return true;
+      throw error;
+    }
+  };
 
   readdir = (path: string) => {
     const target = this.relative(path);
@@ -809,9 +854,7 @@ export class FolderStore {
     // The author picked this folder, so it is theirs to remove.
     if (!path) throw new FolderFileError('EBUSY', this.root.name);
     // What a stalled move left inside can be the only complete copy.
-    for (const [held, settled] of this.held)
-      if (held !== path && isWithin(held, path))
-        throw new StalledWriteError(held, settled);
+    this.assertSettled(path);
     const { parent, name } = await this.locate(path);
     // Without this check, a file of this name would be removed.
     await parent.getDirectoryHandle(name);
@@ -903,8 +946,7 @@ export class FolderStore {
 
   /**
    * Moves a file by writing its copy first. It never replaces another file, so
-   * the copy can be removed again when the source cannot. While it is not known
-   * whether the source is gone, both stay.
+   * the copy can be removed again when the source cannot.
    */
   rename = async (from: string, to: string) => {
     const source = this.relative(from);
@@ -929,7 +971,7 @@ export class FolderStore {
     );
     await this.moveFile(source, halfway);
     try {
-      await this.moveFile(halfway, target, true);
+      await this.moveFile(halfway, target);
     } catch (error) {
       // The new name is complete, and only its copy is still being removed.
       if (error instanceof StalledMoveError) throw error;
@@ -949,64 +991,38 @@ export class FolderStore {
     });
   }
 
-  /**
-   * @param isLastStep Whether the source is a name that the file only went
-   * through. Once the target is complete, that name is the one to remove.
-   */
-  private async moveFile(source: string, target: string, isLastStep = false) {
+  private async moveFile(source: string, target: string) {
+    // The removal could not begin, and there would be two files.
+    this.assertSettled(source);
     const bytes = await this.readBytes(source);
     const mode = this.modes.get(source);
     await this.createFile(target, bytes);
     if (mode !== undefined) this.modes.set(target, mode);
+    let refusal: unknown;
     try {
-      await this.removeFile(source, (file, onProgress) =>
-        isFileOf(file, bytes, onProgress),
-      );
+      if (await this.removeCopied(source, target)) return;
     } catch (error) {
       if (error instanceof StalledWriteError) {
-        const [kept, extra] = isLastStep ? [target, source] : [source, target];
-        const repair = this.repairAfter(error.settled, [source, target], () =>
-          this.removeCopy(kept, extra, bytes),
+        const repair = this.repairAfter(error.settled, source, () =>
+          this.removeCopied(source, target),
         );
         throw new StalledMoveError(source, target, repair);
       }
+      // The browser can refuse a removal that it made.
+      const isThere = await this.read(source, async () =>
+        this.findFile(await this.locate(source), source),
+      );
+      if (!isThere) return;
       // Two copies would stop the next save, so the new one goes again.
-      if (await this.removeCopy(source, target, bytes)) throw error;
+      if (await this.removeCopied(target, source).catch(() => false))
+        throw error;
+      refusal = error;
     }
-  }
-
-  /**
-   * Removes the second copy of a file. It stays when it is the only one, or
-   * when another program changed one of the two.
-   * @returns Whether the original is there.
-   */
-  private async removeCopy(source: string, copy: string, bytes: Uint8Array) {
-    const original = await this.read(source, async () =>
-      this.findFile(await this.locate(source), source),
+    throw new FolderFileError(
+      'EIO',
+      source,
+      refusal,
+      `it could not be moved. A copy of it is "${target}", so check both`,
     );
-    if (!original) return false;
-    try {
-      const isWhole = await this.read(source, async (onProgress) =>
-        isFileOf(await original.getFile(), bytes, onProgress),
-      );
-      if (!isWhole)
-        throw new FolderFileError(
-          'EIO',
-          source,
-          undefined,
-          'another program changed it while it was moved',
-        );
-      await this.removeFile(copy, (file, onProgress) =>
-        isFileOf(file, bytes, onProgress),
-      );
-      return true;
-    } catch (error) {
-      throw new FolderFileError(
-        'EIO',
-        source,
-        error,
-        `it could not be moved. A copy of it is "${copy}", so check both`,
-      );
-    }
   }
 }
