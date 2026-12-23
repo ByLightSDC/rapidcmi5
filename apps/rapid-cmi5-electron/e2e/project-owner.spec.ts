@@ -138,19 +138,25 @@ test('a page of another server on this computer cannot save', async ({
 });
 
 /** Every file and link under a folder with what it holds, or null when the folder is gone. */
-const contents = (folder: string) =>
-  fs.existsSync(folder)
-    ? fs
-        .readdirSync(folder, { recursive: true, withFileTypes: true })
-        .filter((entry) => !entry.isDirectory())
-        .map((entry) => path.join(entry.parentPath, entry.name))
-        .sort()
-        .map((file) =>
-          fs.lstatSync(file).isSymbolicLink()
-            ? `${file} leads to ${fs.readlinkSync(file)}`
-            : `${file} ${fs.readFileSync(file, 'base64')}`,
-        )
-    : null;
+function contents(folder: string) {
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(folder, { recursive: true, withFileTypes: true });
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
+      return null;
+    throw error;
+  }
+  return entries
+    .filter((entry) => !entry.isDirectory())
+    .map((entry) => {
+      const file = path.join(entry.parentPath, entry.name);
+      return entry.isSymbolicLink()
+        ? `${file} leads to ${fs.readlinkSync(file)}`
+        : `${file} ${fs.readFileSync(file, 'base64')}`;
+    })
+    .sort();
+}
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync(
