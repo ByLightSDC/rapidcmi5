@@ -192,7 +192,10 @@ export interface fsApi {
    * false when the author leaves it to another RapidCMI5 that has it open.
    */
   openProject: (id: string) => Promise<boolean>;
-  /** The folder name and full path of a project, named by its folder. */
+  /**
+   * The folder name and full path of a project, named by its folder. It fails
+   * when the app does not open the project, and changes nothing.
+   */
   projectLocation: (id: string) => Promise<{ name: string; path: string }>;
   /** Shows a project's folder in the computer's file manager. */
   showProjectInFolder: (id: string) => Promise<void>;

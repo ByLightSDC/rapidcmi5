@@ -4,8 +4,15 @@ import git from 'isomorphic-git';
 import os from 'os';
 import path from 'path';
 import { ElectronFsHandler } from './fileSystem';
+import {
+  assertNotProjectsFolder,
+  createGitFs,
+  resolveRoots,
+} from './projectPath';
 
-const mockUserData = fs.mkdtempSync(path.join(os.tmpdir(), 'rc5-paths-'));
+const mockUserData = fs.realpathSync(
+  fs.mkdtempSync(path.join(os.tmpdir(), 'rc5-paths-')),
+);
 const mockAddRecentProject = jest.fn();
 
 jest.mock('electron', () => ({
@@ -72,6 +79,8 @@ async function refusal(run: () => Promise<unknown>, unchanged = outside) {
 
 const isLink = 'is a link to another place';
 const isElsewhere = 'outside the RapidCMI5 folder';
+const isLinkedProject = `The project folder "${id}" ${isLink}. Nothing was changed. Move the project into the RapidCMI5 folder, or link the whole RapidCMI5 folder instead.`;
+const hasOtherGitData = `The project folder "${id}" keeps its Git data in another place, as a linked worktree or a submodule does. Nothing was changed. Open a normal clone of the repository instead.`;
 
 async function commitProject(at = dir) {
   await git.init({ fs, dir: at, defaultBranch: 'main' });
@@ -285,7 +294,7 @@ describe('the Git data of a project', () => {
       await commitProject(outside);
       fs.symlinkSync(path.join(outside, '.git'), path.join(dir, '.git'));
 
-      expect(await refusal(run)).toContain(`".git" ${isLink}`);
+      expect(await refusal(run)).toContain(hasOtherGitData);
     });
 
   for (const [action, run] of changes)
@@ -293,7 +302,7 @@ describe('the Git data of a project', () => {
       await commitProject(outside);
       write(path.join(dir, '.git'), `gitdir: ${path.join(outside, '.git')}\n`);
 
-      expect(await refusal(run)).toContain('kept in another place');
+      expect(await refusal(run)).toContain(hasOtherGitData);
     });
 
   for (const [action, run] of changes)
@@ -306,6 +315,86 @@ describe('the Git data of a project', () => {
         `The project folder "${id}" ${isLink}`,
       );
     });
+});
+
+describe('a project whose Git data is kept elsewhere', () => {
+  /** Moves a part of the project outside it and leaves a link in its place. */
+  const moveOut = (part: string) => {
+    const target = path.join(outside, path.basename(part));
+    fs.renameSync(path.join(dir, part), target);
+    fs.symlinkSync(target, path.join(dir, part));
+  };
+  const layouts: [string, () => void][] = [
+    [
+      'a .git file that leads outside',
+      () => {
+        fs.renameSync(path.join(dir, '.git'), path.join(outside, 'data'));
+        write(path.join(dir, '.git'), `gitdir: ${path.join(outside, 'data')}`);
+      },
+    ],
+    [
+      'a .git file that leads into the project',
+      () => {
+        fs.renameSync(path.join(dir, '.git'), path.join(dir, 'data'));
+        write(path.join(dir, '.git'), 'gitdir: data');
+      },
+    ],
+    ...['.git', '.git/HEAD', '.git/index', '.git/objects', '.git/refs'].map(
+      (part): [string, () => void] => [`a linked ${part}`, () => moveOut(part)],
+    ),
+  ];
+
+  /** What the editor does to save a slide, in its order. */
+  const save = async () => {
+    await handler.writeFile(`${project}/a.md`, 'new');
+    await handler.gitAdd(project, 'a.md');
+    await handler.gitCommit(project, 'New', author.name, author.email);
+  };
+
+  beforeEach(() => commitProject());
+
+  test('is not what an ordinary repository is, which opens and saves', async () => {
+    // Many authors share their hooks this way, and the app never writes one.
+    fs.rmSync(path.join(dir, '.git', 'hooks'), { recursive: true });
+    fs.symlinkSync(outside, path.join(dir, '.git', 'hooks'));
+
+    await handler.addRecentProject(id);
+    await save();
+
+    const [{ oid }] = await git.log({ fs, dir });
+    expect(await git.listFiles({ fs, dir, ref: oid })).toContain('a.md');
+    expect(mockAddRecentProject).toHaveBeenCalledWith(id);
+  });
+
+  for (const [layout, arrange] of layouts)
+    test(`does not open with ${layout}, and no part of a save reaches it`, async () => {
+      arrange();
+
+      expect(
+        await refusal(() => handler.addRecentProject(id), mockUserData),
+      ).toBe(hasOtherGitData);
+      expect(mockAddRecentProject).not.toHaveBeenCalled();
+      expect(await refusal(save, mockUserData)).toContain(hasOtherGitData);
+      const changes: (() => Promise<unknown>)[] = [
+        () => handler.writeFile(`${project}/course/new/b.md`, 'new'),
+        () => handler.mkdir(`${project}/new`),
+        () => handler.copyFile(`${project}/a.md`, `${project}/b.md`),
+        () => handler.rename(`${project}/a.md`, `${project}/b.md`),
+        () => handler.rm(`${project}/a.md`),
+      ];
+      for (const change of changes)
+        expect(await refusal(change, mockUserData)).toContain(hasOtherGitData);
+    });
+
+  test('can still be deleted, and its Git data stays', async () => {
+    moveOut('.git');
+    const before = contents(outside);
+
+    await handler.rm(project, true);
+
+    expect(fs.existsSync(dir)).toBe(false);
+    expect(contents(outside)).toEqual(before);
+  });
 });
 
 describe('Git choosing the files it changes', () => {
@@ -335,10 +424,20 @@ describe('Git choosing the files it changes', () => {
     await git.add({ fs, dir, filepath: 'media/image.txt' });
     await git.commit({ fs, dir, message: 'Other', author });
     await git.checkout({ fs, dir, ref: 'main' });
+    // The same checkout works while the folder is the project's own.
+    await handler.gitCheckout(project, 'other');
+    expect(read(path.join(dir, 'media', 'image.txt'))).toBe('other image');
+    await handler.gitCheckout(project, 'main');
     linkOutside('media');
+
     const before = contents(outside);
 
-    await expect(handler.gitCheckout(project, 'other')).rejects.toThrow();
+    // Git looks at the folders above a file itself before it writes the file.
+    await expect(handler.gitCheckout(project, 'other')).rejects.toMatchObject({
+      errors: [
+        { code: 'UnsafeFilepathError', data: { filepath: 'media/image.txt' } },
+      ],
+    });
 
     expect(contents(outside)).toEqual(before);
     expect(await handler.getCurrentBranch(project)).toBe('main');
@@ -358,19 +457,18 @@ describe('Git choosing the files it changes', () => {
     );
   });
 
-  for (const folder of ['objects', 'refs'])
-    test(`does not commit through a linked .git/${folder}`, async () => {
-      await commitProject();
-      write(path.join(dir, 'course', 'RC5.yaml'), 'title: new');
-      await git.add({ fs, dir, filepath: 'course/RC5.yaml' });
-      linkOutside(`.git/${folder}`);
+  test('does not commit through a link deeper in the Git data', async () => {
+    await commitProject();
+    write(path.join(dir, 'course', 'RC5.yaml'), 'title: new');
+    await git.add({ fs, dir, filepath: 'course/RC5.yaml' });
+    linkOutside('.git/refs/heads');
 
-      expect(
-        await refusal(() =>
-          handler.gitCommit(project, 'New', author.name, author.email),
-        ),
-      ).toContain(`".git/${folder}" ${isLink}`);
-    });
+    expect(
+      await refusal(() =>
+        handler.gitCommit(project, 'New', author.name, author.email),
+      ),
+    ).toContain(`".git/refs/heads" ${isLink}`);
+  });
 
   test('writes and removes the links and files a repository holds', async () => {
     await commitProject();
@@ -388,6 +486,56 @@ describe('Git choosing the files it changes', () => {
 
     expect(fs.readlinkSync(path.join(dir, 'manifest'))).toBe('course/RC5.yaml');
     expect(read(path.join(dir, 'deep', 'er', 'b.md'))).toBe('b');
+  });
+});
+
+describe('the file system Git works on', () => {
+  const gitFs = createGitFs(() => resolveRoots(base), jest.fn()).promises;
+  const kept = path.join(outside, 'kept.md');
+  const sub = path.join(outside, 'sub');
+
+  const removals: [string, (target: string) => Promise<unknown>, string][] = [
+    ['unlink', (target) => gitFs.unlink(target), 'kept.md'],
+    ['rmdir', (target) => gitFs.rmdir(target), 'empty'],
+    ['rm', (target) => gitFs.rm(target, { recursive: true }), 'sub'],
+  ];
+  for (const [name, remove, part] of removals) {
+    test(`does not ${name} through a link`, async () => {
+      fs.mkdirSync(path.join(outside, 'empty'));
+      fs.symlinkSync(outside, path.join(dir, 'out'));
+
+      expect(
+        await refusal(() => remove(path.join(dir, 'out', part))),
+      ).toContain(`"out" ${isLink}`);
+    });
+
+    test(`does not ${name} outside the RapidCMI5 folder`, async () => {
+      fs.mkdirSync(path.join(outside, 'empty'));
+
+      expect(await refusal(() => remove(path.join(outside, part)))).toContain(
+        isElsewhere,
+      );
+    });
+  }
+
+  test('removes what the project holds', async () => {
+    write(path.join(dir, 'sub', 'a.md'), 'a');
+    fs.mkdirSync(path.join(dir, 'empty'));
+
+    await gitFs.unlink(path.join(dir, 'a.md'));
+    await gitFs.rmdir(path.join(dir, 'empty'));
+    await gitFs.rm(path.join(dir, 'sub'), { recursive: true });
+
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  test('makes nothing outside the RapidCMI5 folder', async () => {
+    for (const change of [
+      () => gitFs.writeFile(kept, 'new', {}),
+      () => gitFs.mkdir(path.join(sub, 'new')),
+      () => gitFs.symlink('kept.md', path.join(outside, 'link')),
+    ])
+      expect(await refusal(change)).toContain(isElsewhere);
   });
 });
 
@@ -414,16 +562,79 @@ describe('opening a project', () => {
       expect(mockAddRecentProject).toHaveBeenCalledWith(id);
     });
 
-  for (const [from, open] of opened)
-    test(`from ${from} is refused when its folder is a link`, async () => {
-      fs.rmSync(dir, { recursive: true });
-      fs.symlinkSync(outside, dir);
+  /** Refuses to open the project from every place, without a trace. */
+  async function refusedFrom(open: () => Promise<unknown>) {
+    const reason = await refusal(open, mockUserData);
+    expect(mockAddRecentProject).not.toHaveBeenCalled();
+    return reason;
+  }
 
-      expect(await refusal(open)).toContain(
-        `The project folder "${id}" ${isLink}. Nothing was changed. Move the project into the RapidCMI5 folder, or link the whole RapidCMI5 folder instead.`,
-      );
-      expect(mockAddRecentProject).not.toHaveBeenCalled();
+  const linked: [string, () => void][] = [
+    ['leads to a folder', () => undefined],
+    [
+      'leads to a browser project',
+      () => write(path.join(outside, '.rapid-git', 'HEAD'), 'ref: x'),
+    ],
+    ['leads nowhere', () => fs.rmSync(outside, { recursive: true })],
+  ];
+  for (const [from, open] of opened)
+    for (const [where, change] of linked)
+      test(`from ${from} is refused when its folder is a link that ${where}`, async () => {
+        fs.rmSync(dir, { recursive: true });
+        fs.symlinkSync(outside, dir);
+        change();
+
+        expect(await refusedFrom(open)).toBe(isLinkedProject);
+      });
+
+  test('from a picker that names a link by where it leads is refused by its own name', async () => {
+    fs.symlinkSync(outside, path.join(projects, 'alias'));
+    choose(outside);
+
+    expect(await refusedFrom(() => handler.chooseProject())).toContain(
+      `The project folder "alias" ${isLink}`,
+    );
+  });
+
+  test('from the folder picker is refused by the name the window looks for', async () => {
+    for (const folder of [outside, path.join(projects, 'gone')]) {
+      choose(folder);
+
+      await expect(handler.chooseProject()).rejects.toMatchObject({
+        name: 'ProjectRefusedError',
+      });
+    }
+  });
+
+  test('from the folder picker is refused when the folder is gone', async () => {
+    fs.rmSync(dir, { recursive: true });
+    choose(dir);
+
+    expect(await refusedFrom(() => handler.chooseProject())).toBe(
+      `There is no project folder "${id}".`,
+    );
+  });
+
+  test('is refused while the disk that holds all projects is gone', async () => {
+    const disk = path.join(mockUserData, 'disk');
+    fs.renameSync(projects, disk);
+    fs.symlinkSync(disk, projects);
+    // The disk goes while the folder picker is open.
+    jest.mocked(dialog.showOpenDialog).mockImplementation(async () => {
+      fs.rmSync(disk, { recursive: true });
+      return { canceled: false, filePaths: [dir] };
     });
+
+    for (const open of [
+      () => handler.chooseProject(),
+      () => handler.addRecentProject(id),
+    ])
+      await expect(open()).rejects.toMatchObject({
+        name: 'ProjectRefusedError',
+        message: expect.stringContaining('Connect the disk it is on'),
+      });
+    expect(mockAddRecentProject).not.toHaveBeenCalled();
+  });
 
   for (const name of ['', '.', '..', 'a/b', 'a\\b'])
     test(`refuses "${name}" as the name of its folder`, async () => {
@@ -433,6 +644,39 @@ describe('opening a project', () => {
       expect(mockAddRecentProject).not.toHaveBeenCalled();
     });
 });
+
+/** Why a folder that is no project is not opened, chosen by the path it has and by the real one. */
+async function choiceRefusals(folder: string) {
+  const reasons = [];
+  for (const chosen of [folder, fs.realpathSync(folder)]) {
+    jest
+      .mocked(dialog.showOpenDialog)
+      .mockResolvedValue({ canceled: false, filePaths: [chosen] });
+    reasons.push(
+      await refusal(() => handler.chooseProject(), fs.realpathSync(projects)),
+    );
+  }
+  return reasons;
+}
+const notAProject =
+  'Choose the folder of one project, directly inside the folder that holds the projects.';
+
+const wrongChoices: [string, () => string][] = [
+  [
+    'a folder deeper down with the name of a project',
+    () => path.join(projects, 'other', id),
+  ],
+  ['the folder that holds the projects', () => projects],
+  ['the RapidCMI5 folder', () => base],
+  ['a folder elsewhere', () => outside],
+];
+for (const [name, folder] of wrongChoices)
+  test(`the folder picker does not open ${name}`, async () => {
+    fs.mkdirSync(path.join(projects, 'other', id), { recursive: true });
+
+    expect(await choiceRefusals(folder())).toEqual([notAProject, notAProject]);
+    expect(mockAddRecentProject).not.toHaveBeenCalled();
+  });
 
 describe.each([
   ['the user data folder', () => mockUserData, 'userData'],
@@ -471,11 +715,56 @@ describe.each([
     });
 
     await expect(handler.chooseProject()).resolves.toBe(id);
+    expect(mockAddRecentProject.mock.calls).toEqual([[id]]);
+  });
+
+  for (const [choice, folder] of wrongChoices)
+    test(`the folder picker does not open ${choice}`, async () => {
+      fs.mkdirSync(path.join(projects, 'other', id), { recursive: true });
+
+      expect(await choiceRefusals(folder())).toEqual([
+        notAProject,
+        notAProject,
+      ]);
+      expect(mockAddRecentProject).not.toHaveBeenCalled();
+    });
+
+  test('a project is located and changed where the link leads', async () => {
+    const real = path.join(fs.realpathSync(projects), id);
+
+    await expect(handler.getProjectLocation(id)).resolves.toEqual({
+      name: id,
+      path: real,
+    });
+    // A save puts its file in place by one of these.
+    const link = jest.spyOn(fs.promises, 'link');
+    const rename = jest.spyOn(fs.promises, 'rename');
+    await handler.gitInitRepo(project, 'main');
+    await handler.writeFile(`${project}/b.md`, 'b');
+    await handler.gitAdd(project, 'b.md');
+    await handler.writeFile('/gitfs/player/index.html', 'player');
+
+    const written = [...link.mock.calls, ...rename.mock.calls].map(([, file]) =>
+      String(file),
+    );
+    expect(written).toContain(path.join(real, 'b.md'));
+    expect(written).toContain(path.join(real, '.git', 'index'));
+    expect(written.filter((file) => !file.startsWith(real))).toEqual([
+      path.join(fs.realpathSync(base), 'gitfs', 'player', 'index.html'),
+    ]);
   });
 
   test('the folder that holds the projects stays', async () => {
     expect(
       await refusal(() => handler.rm('/localFileSystem', true), elsewhere),
     ).toContain('cannot be moved or deleted');
+  });
+
+  test('the entry of the projects folder stays, by whatever name a disk finds it', async () => {
+    const entry = path.join(fs.realpathSync(base), 'localFileSystem');
+
+    await expect(
+      assertNotProjectsFolder(await resolveRoots(base), entry),
+    ).rejects.toThrow('cannot be moved or deleted');
   });
 });

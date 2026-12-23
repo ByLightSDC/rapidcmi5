@@ -23,11 +23,15 @@ jest.mock('../../state/dialogs/useRC5Prompts', () => ({
 // Electron makes of an error of the main process.
 const reason =
   'The project folder "linked" is a link to another place. Nothing was changed.';
-const refused = (channel: string, name = 'LinkedProjectError', text = reason) =>
-  new Error(`Error invoking remote method '${channel}': ${name}: ${text}`);
+const refused = (
+  channel: string,
+  name = 'ProjectRefusedError',
+  text = reason,
+) => new Error(`Error invoking remote method '${channel}': ${name}: ${text}`);
 
 const theme = createTheme({ gradients: {} } as ThemeOptions);
 const stat = jest.fn();
+const projectLocation = jest.fn();
 const openProject = jest.fn();
 const addRecentProject = jest.fn();
 const removeRecentProject = jest.fn();
@@ -37,7 +41,12 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
   store.dispatch(setCurrentRepo(null));
-  stat.mockResolvedValue({ isDirectory: true });
+  // What the link leads to is a browser project, which the window would offer
+  // to convert if it looked there.
+  stat.mockImplementation(async (path: string) =>
+    path.endsWith('/.git') ? null : { isDirectory: true },
+  );
+  projectLocation.mockImplementation(async (name: string) => ({ name }));
   openProject.mockResolvedValue(true);
   const project = {
     id: 'linked',
@@ -52,6 +61,7 @@ beforeEach(() => {
   // Any other call, such as a write, is missing here and fails the case.
   Reflect.set(window, 'fsApi', {
     stat,
+    projectLocation,
     openProject,
     addRecentProject,
     removeRecentProject,
@@ -81,34 +91,53 @@ const toast = () =>
     return mockToaster.mock.calls[0][0];
   });
 
-it('keeps a recent project that is a link, and says why it does not open', async () => {
-  openProject.mockRejectedValue(refused('fs:openProject'));
-
-  fireEvent.click(await screen.findByText('linked'));
-
+/** The project is not opened, not looked into and still listed, and the author is told why. */
+async function expectRefused() {
   expect(await toast()).toMatchObject({
     message: `Open repository failed: ${reason}`,
     severity: 'error',
   });
   expect(screen.queryByText('linked')).not.toBeNull();
+  expect(screen.queryByTestId('repository-compatibility-dialog')).toBeNull();
+  expect(stat).not.toHaveBeenCalled();
+  expect(addRecentProject).not.toHaveBeenCalled();
   expect(removeRecentProject).not.toHaveBeenCalled();
   expect(store.getState().repoManager.repoAccessObject).toBeNull();
-});
+}
 
-it('says why a chosen project that is a link does not open', async () => {
+for (const [where, look] of [
+  ['leads to a browser project', () => undefined],
+  ['leads nowhere', () => stat.mockResolvedValue(null)],
+] as const)
+  it(`keeps a recent project whose link ${where}, and says why it does not open`, async () => {
+    look();
+    projectLocation.mockRejectedValue(refused('fs:projectLocation'));
+
+    fireEvent.click(await screen.findByText('linked'));
+
+    await expectRefused();
+    expect(projectLocation).toHaveBeenCalledWith('linked');
+  });
+
+it('says why a chosen project does not open', async () => {
   chooseProject.mockRejectedValue(refused('fs:chooseProject'));
 
   fireEvent.click(await screen.findByTestId('open-repo-button'));
 
-  expect(await toast()).toMatchObject({
-    message: `Open repository failed: ${reason}`,
-    severity: 'error',
-  });
-  expect(store.getState().repoManager.repoAccessObject).toBeNull();
+  await expectRefused();
 });
 
-it('still drops a recent project that fails to open for another reason', async () => {
-  openProject.mockRejectedValue(refused('fs:openProject', 'Error', 'gone'));
+it('says why a chosen project does not open when it changed after it was chosen', async () => {
+  chooseProject.mockResolvedValue('linked');
+  projectLocation.mockRejectedValue(refused('fs:projectLocation'));
+
+  fireEvent.click(await screen.findByTestId('open-repo-button'));
+
+  await expectRefused();
+});
+
+it('still drops a recent project whose folder is gone', async () => {
+  stat.mockResolvedValue(null);
 
   fireEvent.click(await screen.findByText('linked'));
 
@@ -117,6 +146,7 @@ it('still drops a recent project that fails to open for another reason', async (
 });
 
 it('keeps a recent project that the author leaves to another app, and says nothing', async () => {
+  stat.mockResolvedValue({ isDirectory: true });
   openProject.mockResolvedValue(false);
 
   fireEvent.click(await screen.findByText('linked'));

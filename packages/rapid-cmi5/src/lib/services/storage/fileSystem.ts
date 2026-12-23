@@ -499,8 +499,11 @@ export class GitFS {
     onCompatibilityWarning?: RepositoryCompatibilityWarning,
   ) {
     if (this.isElectron) {
-      const dirName = id ? basename(id) : await window.fsApi.chooseProject();
+      const dirName = id || (await window.fsApi.chooseProject());
       if (!dirName) throw new DOMException('No project selected', 'AbortError');
+      // The desktop app says first whether it opens this project. Everything
+      // below follows links, and could offer to convert a folder elsewhere.
+      await window.fsApi.projectLocation(dirName);
       const repoPath = join('/', fsType.localFileSystem, dirName);
       if (id && !(await this.dirExists(repoPath)))
         throw Error('Could not find dir');

@@ -101,15 +101,19 @@ export class ReplaceError extends Error {
   }
 }
 
-/** What is at a path, a link itself included, or null when nothing is. */
-export async function lstatIfThere(target: string) {
+/** What a look at the disk finds, or null when nothing is there. */
+export async function ifThere<T>(look: Promise<T>): Promise<T | null> {
   try {
-    return await fs.promises.lstat(target, { bigint: true });
+    return await look;
   } catch (error) {
     if (['ENOENT', 'ENOTDIR'].includes(codeOf(error))) return null;
     throw error;
   }
 }
+
+/** What is at a path, a link itself included, or null when nothing is. */
+export const lstatIfThere = (target: string) =>
+  ifThere(fs.promises.lstat(target, { bigint: true }));
 
 /** Whether a name is one that this file gives to temporary files. */
 export const isTemporaryName = (name: string) => temporaryName.test(name);
