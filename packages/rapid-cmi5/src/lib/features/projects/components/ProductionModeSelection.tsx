@@ -3,7 +3,7 @@ import { List, alpha, useTheme } from '@mui/material';
 import {
   getSvgStyleIcon,
   StyleIconTypeEnum,
-} from '../../styles/styleSvgConstants';
+} from '../../../design-tools/rapidcmi5_mdx/styles/styleSvgConstants';
 import OptionCard from './OptionCard';
 import { GlassCard } from './GlassCard';
 
