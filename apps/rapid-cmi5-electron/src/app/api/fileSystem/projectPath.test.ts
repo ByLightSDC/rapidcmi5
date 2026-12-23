@@ -596,6 +596,16 @@ describe('opening a project', () => {
     );
   });
 
+  test('from the folder picker is refused by the name the window looks for', async () => {
+    for (const folder of [outside, path.join(projects, 'gone')]) {
+      choose(folder);
+
+      await expect(handler.chooseProject()).rejects.toMatchObject({
+        name: 'ProjectRefusedError',
+      });
+    }
+  });
+
   test('from the folder picker is refused when the folder is gone', async () => {
     fs.rmSync(dir, { recursive: true });
     choose(dir);

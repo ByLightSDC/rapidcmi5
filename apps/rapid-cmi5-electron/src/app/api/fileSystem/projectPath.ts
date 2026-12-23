@@ -273,7 +273,7 @@ export async function chosenProject(
     const place = await ifThere(realpath(path.join(projects, entry.name)));
     if (place !== null && place === target) return entry.name;
   }
-  throw new ProjectPathError(
+  throw new ProjectRefusedError(
     'Choose the folder of one project, directly inside the folder that holds the projects.',
   );
 }

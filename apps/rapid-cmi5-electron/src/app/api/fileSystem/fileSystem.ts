@@ -24,6 +24,7 @@ import {
   createGitFs,
   locate,
   ProjectPathError,
+  ProjectRefusedError,
   projectsFolder,
   resolveChangeable,
   resolveGitProject,
@@ -806,7 +807,7 @@ export class ElectronFsHandler {
   async getProjectFolder(id: string): Promise<string> {
     const { path: folder } = await this.getProjectLocation(id);
     if (!(await this.stat(`/localFileSystem/${id}`))?.isDirectory)
-      throw new ProjectPathError(`There is no project folder "${id}".`);
+      throw new ProjectRefusedError(`There is no project folder "${id}".`);
     return folder;
   }
 
