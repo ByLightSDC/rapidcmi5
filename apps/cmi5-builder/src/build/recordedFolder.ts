@@ -103,6 +103,13 @@ export function getRecordedFolder(
     .flatMap((au) => [au.dirPath, ...au.slides.map((slide) => slide.filepath)])
     .filter(isPath)
     .forEach(refuseOutsidePath);
+  for (const { auName, dirPath } of aus) {
+    if (typeof dirPath === 'string' && dirPath !== '' && !isPath(dirPath)) {
+      throw new Error(
+        `The folder path of the lesson "${auName}" in ${RC5_FILENAME} has only spaces.`,
+      );
+    }
+  }
 
   // A course without slides has nothing to compare the name on disk with.
   if (aus.every((au) => au.slides.length === 0)) return nameOnDisk;

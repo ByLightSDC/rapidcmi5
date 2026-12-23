@@ -366,6 +366,18 @@ describe('buildCmi5 and the course folder recorded in RC5.yaml', () => {
     },
   );
 
+  it('stops before the output changes for a lesson folder of only spaces', async () => {
+    const coursePath = await copyCourse('media');
+    await changeCourseFile(coursePath, (course) => {
+      course.blocks[0].aus[0].dirPath = '  ';
+    });
+
+    await expectRefusal(
+      coursePath,
+      'The folder path of the lesson "Media" in RC5.yaml has only spaces.',
+    );
+  });
+
   it('builds the other slides when a slide path is a number', async () => {
     const warn = vi.spyOn(console, 'warn').mockReturnValue(undefined);
     const coursePath = await copyCourse('odd');
