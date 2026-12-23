@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material';
 import { configureStore } from '@reduxjs/toolkit';
@@ -322,7 +323,8 @@ describe.each([
 async function rename() {
   fireEvent.click(screen.getByLabelText('course options'));
   fireEvent.click(await screen.findByText('Rename Course'));
-  const input = await screen.findByDisplayValue('alpha');
+  const menu = within(await screen.findByTestId('renamer'));
+  const input = menu.getByDisplayValue('alpha');
   fireEvent.change(input, { target: { value: 'Renamed' } });
   fireEvent.keyDown(input, { key: 'Enter' });
   // The rename holds the save lock until it has changed the selected course.
