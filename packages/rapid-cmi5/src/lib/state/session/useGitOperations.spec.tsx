@@ -43,7 +43,11 @@ const createRequest = async (
 });
 
 describe('importing a repository zip', () => {
-  const fs = { importGitRepoZip: jest.fn(), deleteRepo: jest.fn() };
+  const fs = {
+    importGitRepoZip: jest.fn(),
+    deleteRepo: jest.fn(),
+    savesTogether: () => false,
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();

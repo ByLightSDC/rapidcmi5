@@ -1,6 +1,7 @@
 import { expect, Page, test } from '@playwright/test';
 import { build } from 'esbuild';
 import { join } from 'node:path';
+import { submitCourse } from './support/project';
 
 // These tests end the page, or open a second one, around a save of a project
 // in the browser's own storage, and then check which files were stored.
@@ -57,20 +58,26 @@ async function addReader(page: Page) {
   await page.addScriptTag({ content: bundle.outputFiles[0].text });
 }
 
-/** Reads the stored slide and course file without the editor. */
-async function readStoredFiles(page: Page) {
+/** Opens the stored projects as a page of an older editor does. */
+async function mountOriginal(page: Page) {
   await addReader(page);
+  await page.evaluate(async () => {
+    const { IndexedDB, configure } = reader;
+    const projects = await IndexedDB.create({ storeName: 'rc5DB' });
+    projects.attributes.set('no_atime', undefined);
+    await configure({ mounts: { '/inBrowser': projects } });
+  });
+}
+
+/** Reads stored files without the editor. */
+async function readStoredFiles(page: Page, paths = [slide, manifest]) {
+  await mountOriginal(page);
   return page.evaluate(
-    async (paths) => {
-      const { IndexedDB, configure, fs } = reader;
-      const projects = await IndexedDB.create({ storeName: 'rc5DB' });
-      projects.attributes.set('no_atime', undefined);
-      await configure({ mounts: { '/inBrowser': projects } });
-      return Promise.all(
-        paths.map((path) => fs.promises.readFile(path, 'utf8')),
-      );
-    },
-    [slide, manifest],
+    (paths) =>
+      Promise.all(
+        paths.map((path) => reader.fs.promises.readFile(path, 'utf8')),
+      ),
+    paths,
   );
 }
 
@@ -163,4 +170,52 @@ test('a second tab lists the projects while the first one writes them', async ({
   await (await openSource(page)).fill(`# Edited\n\n${marker}\n`);
   await submitSave(page);
   await expect(page.getByText('Files Saved Locally')).toBeVisible();
+});
+
+test('a refused new course leaves the course that an older tab stored under its name', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/');
+  await launchSandbox(page);
+  // An older editor takes no lock, so it can still write beside this one.
+  const older = await context.newPage();
+  await older.goto('/');
+  await mountOriginal(older);
+  const files = ['RC5.yaml', 'work.md'].map(
+    (name) => `/inBrowser/sandbox/second/${name}`,
+  );
+  const work = files.map((path) => `The older tab wrote ${path}`);
+  await older.evaluate(
+    async ({ files, work }) => {
+      const { promises } = reader.fs;
+      await promises.mkdir('/inBrowser/sandbox/second');
+      for (const [i, path] of files.entries()) {
+        await promises.writeFile(path, work[i]);
+      }
+    },
+    { files, work },
+  );
+  await page.bringToFront();
+  await submitCourse(page, 'Second', 'second');
+  await expect(
+    page.getByText('The project files were changed outside this tab'),
+  ).toBeVisible();
+
+  const readBack = async () => {
+    const reading = await context.newPage();
+    await reading.goto('/');
+    const stored = await readStoredFiles(reading, files);
+    await reading.close();
+    return stored;
+  };
+  expect(await readBack()).toEqual(work);
+
+  // The message asks the author to try again, which must not replace it either.
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Create', exact: true })
+    .click();
+  await expect(page.getByText(/already in use/)).toBeVisible();
+  expect(await readBack()).toEqual(work);
 });

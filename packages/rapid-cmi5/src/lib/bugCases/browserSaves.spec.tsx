@@ -1,4 +1,6 @@
 import { configureStore } from '@reduxjs/toolkit';
+import { bindContext, fs as zenFs } from '@zenfs/core';
+import { IndexedDB } from '@zenfs/dom';
 import { renderHook } from '@testing-library/react';
 import * as git from 'isomorphic-git';
 import JSZip from 'jszip';
@@ -8,12 +10,21 @@ import { CourseData, Operation } from '@rapid-cmi5/cmi5-build-common';
 
 import { GitFS } from '../services/storage/fileSystem';
 import { fsType } from '../services/storage/repository';
-import { WRITER_RECORD } from '../services/storage/browserStore';
+import {
+  PROJECT_DATABASE,
+  StorageChangedError,
+  WRITER_RECORD,
+} from '../services/storage/browserStore';
 import { GitOperations } from '../services/git/gitOperations';
 import {
   createCourseInFs,
   renameCourseInFs,
 } from '../services/course/useCourseOperationsUtils';
+import {
+  courseNameInUseMessage,
+  repoNameInUseMessage,
+} from '../services/course/messages';
+import { useGitOperations } from '../state/session/useGitOperations';
 import { useCourseOperations } from '../state/session/useCourseOperations';
 import { initFileState } from '../state/store/repoManagerReducer';
 import courseBuilder, {
@@ -109,9 +120,10 @@ async function reload() {
 /** Every file of the browser projects with its bytes. */
 async function allFiles(folder = '/inBrowser') {
   const files: Record<string, string> = {};
-  for (const name of await storage.fs.promises.readdir(folder)) {
-    const path = `${folder}/${name}`;
-    if ((await storage.fs.promises.stat(path)).isDirectory()) {
+  const entries = await zenFs.promises.readdir(folder, { withFileTypes: true });
+  for (const entry of entries) {
+    const path = `${folder}/${entry.name}`;
+    if (entry.isDirectory()) {
       Object.assign(files, { [path]: 'folder' }, await allFiles(path));
     } else {
       files[path] = Buffer.from(
@@ -125,10 +137,11 @@ async function allFiles(folder = '/inBrowser') {
 const readText = (path: string) =>
   storage.fs.promises.readFile(`${dir}/${path}`, 'utf8');
 
-const createCourse = (courseTitle: string) =>
+const createCourse = (courseTitle: string, zipFile?: File) =>
   createCourseInFs({
     availableCourses: [],
     courseTitle,
+    zipFile,
     fsInstance: storage,
     r: repo,
     courseAu: 'lesson',
@@ -271,6 +284,96 @@ async function repoZip() {
   zip.file('imported/course/lesson/slide.md', 'slide');
   return JSZip.loadAsync(await zip.generateAsync({ type: 'uint8array' }));
 }
+
+/** Opens the projects as an older editor does, which takes no lock. */
+async function openOlderTab() {
+  const mount = await IndexedDB.create({ storeName: PROJECT_DATABASE });
+  mount.attributes.set('no_atime');
+  await mount.ready();
+  return bindContext({ mounts: { '/inBrowser': mount } }).fs.promises;
+}
+
+describe('a folder that an older tab made under the same name', () => {
+  const work = 'The work of the older tab';
+
+  /** Stores the folder of the older tab, and gives a way to read it again. */
+  async function writeFolder(folder: string, files: string[]) {
+    const older = await openOlderTab();
+    await older.mkdir(folder);
+    for (const file of files) await older.writeFile(`${folder}/${file}`, work);
+    return async () => {
+      const files: Record<string, string> = {};
+      const reopened = await openOlderTab();
+      for (const name of await reopened.readdir(folder)) {
+        files[name] = await reopened.readFile(`${folder}/${name}`, 'utf8');
+      }
+      return files;
+    };
+  }
+
+  const courseZip = async () => {
+    const zip = new JSZip();
+    zip.file(
+      'compiled_course/blocks/original/RC5.yaml',
+      'courseTitle: Original\ncourseId: id\nrc5Version: 0.0.1\nblocks: []\n',
+    );
+    const content = await zip.generateAsync({ type: 'arraybuffer' });
+    // The File of the test environment cannot be read as an array buffer.
+    return { arrayBuffer: async () => content } as File;
+  };
+
+  it.each([
+    ['a created course', async () => undefined],
+    ['an imported course', courseZip],
+  ])('is kept when %s is refused', async (_name, zipFile) => {
+    const read = await writeFolder(`${dir}/second`, ['RC5.yaml', 'work.md']);
+    const file = await zipFile();
+
+    await expect(createCourse('second', file)).rejects.toThrow(
+      StorageChangedError,
+    );
+    expect(await read()).toEqual({ 'RC5.yaml': work, 'work.md': work });
+
+    // The author is asked to try again, which must not replace it either.
+    await expect(createCourse('second', file)).rejects.toThrow(
+      courseNameInUseMessage,
+    );
+    expect(await read()).toEqual({ 'RC5.yaml': work, 'work.md': work });
+  });
+
+  it('is kept when an imported project is refused', async () => {
+    const store = configureStore({
+      reducer: {
+        courseBuilder,
+        repoManager: (
+          state = { ...initFileState, fileSystemType: fsType.inBrowser },
+        ) => state,
+      },
+    });
+    const { result } = renderHook(() => useGitOperations(storage, repo), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <Provider store={store}>{children}</Provider>
+      ),
+    });
+    const content = await (
+      await repoZip()
+    ).generateAsync({ type: 'arraybuffer' });
+    const read = await writeFolder('/inBrowser/imported', ['work.md']);
+    const importProject = () =>
+      result.current.handleImportRepoZip({
+        repoDirName: 'imported',
+        authorName: author.name,
+        authorEmail: author.email,
+        zipFile: { arrayBuffer: async () => content } as File,
+      });
+
+    await expect(importProject()).rejects.toThrow('changed outside this tab');
+    expect(await read()).toEqual({ 'work.md': work });
+
+    await expect(importProject()).rejects.toThrow(repoNameInUseMessage);
+    expect(await read()).toEqual({ 'work.md': work });
+  });
+});
 
 it('creates courses while a pull does not answer', async () => {
   let answer: () => void = () => undefined;

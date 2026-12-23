@@ -92,6 +92,17 @@ export const getCourseDataInFs = async ({
 
 const courseNotCreatedMessage = 'Course Data Could Not Be Created';
 
+/** Fails when the folder already holds a course, also one of another tab. */
+const assertNoCourseIn = async (
+  { r, fsInstance }: FsContextOptions,
+  folder: string,
+) => {
+  const metaPath = join(getRepoPath(r), folder, RC5_FILENAME);
+  if (await statIfExists(fsInstance.fs, metaPath)) {
+    throw Error(courseNameInUseMessage);
+  }
+};
+
 type CourseOrigin = Pick<CourseData, 'remoteGitUrl' | 'gitBranch'>;
 
 /**
@@ -125,6 +136,11 @@ const removeNewFolderOnError = async <T>(
   create: (fsInstance: GitFS) => Promise<T>,
 ): Promise<T> => {
   const repoPath = getRepoPath(r);
+  if (fsInstance.savesTogether(repoPath)) {
+    // Browser storage keeps nothing of work that failed, so a folder that is
+    // there afterwards was made by another tab and is not removed.
+    return fsInstance.inOneSave(repoPath, create);
+  }
   const fullPath = join(repoPath, folder);
   const exists = () =>
     // A folder that cannot be checked could hold the work of the author.
@@ -132,7 +148,7 @@ const removeNewFolderOnError = async <T>(
   const isNew = isInside(repoPath, fullPath) && !(await exists());
 
   try {
-    return await fsInstance.inOneSave(repoPath, create);
+    return await create(fsInstance);
   } catch (error) {
     if (isNew && (await exists())) await fsInstance.deleteDir(r, folder);
     throw error;
@@ -288,6 +304,7 @@ const writeCourse = async ({
       { r, fsInstance },
       coursePath,
       async (files) => {
+        await assertNoCourseIn({ r, fsInstance: files }, coursePath);
         const course = await createNewCourseInFs({
           r,
           fsInstance: files,
@@ -313,6 +330,7 @@ const writeCourse = async ({
     { r, fsInstance },
     courseTitle,
     async (files) => {
+      await assertNoCourseIn({ r, fsInstance: files }, courseTitle);
       await files.importCmi5CourseZip(
         zip,
         r,

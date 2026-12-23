@@ -38,7 +38,7 @@ import {
 import JSZip from 'jszip';
 import { getRepoAccess } from './GitContext';
 import { useGitOperator } from './useGitOperator';
-import { GitFS } from '../../services/storage/fileSystem';
+import { getRepoPath, GitFS } from '../../services/storage/fileSystem';
 import { slugifyPath } from '../../services/course/useCourseOperationsUtils';
 
 export const useGitOperations = (
@@ -105,6 +105,10 @@ export const useGitOperations = (
 
     if (!req.zipFile) return;
 
+    // Browser storage keeps nothing of an import that failed, so a project that
+    // is there afterwards was made by another tab and must not be deleted.
+    const isStoredWhole = fsInstance.savesTogether(getRepoPath(r));
+
     // This check stays outside the try block because the catch deletes the repo.
     const currentRepos = await gitOperator.listRepos(fileSystemType);
     if (currentRepos.includes(cleanedName)) {
@@ -132,7 +136,7 @@ export const useGitOperations = (
     } catch (error) {
       debugLog('Failed to import repo ', cleanedName);
       const errorMessage = gitErrorMessage(error, importFailMessage);
-      await fsInstance.deleteRepo(r);
+      if (!isStoredWhole) await fsInstance.deleteRepo(r);
       throw Error(errorMessage);
     }
   };
