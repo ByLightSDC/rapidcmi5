@@ -58,8 +58,13 @@ describe('the font stylesheet in the build', () => {
     });
 
     // The bundle puts the rules into the page, so the page is what is read.
-    window.eval(readFileSync(join(output, 'main.js'), 'utf8'));
-    const css = document.head.textContent ?? '';
+    const bundle = document.createElement('script');
+    bundle.textContent = readFileSync(join(output, 'main.js'), 'utf8');
+    document.head.append(bundle);
+    const css = Array.from(
+      document.querySelectorAll('style'),
+      (style) => style.textContent,
+    ).join('');
     const fonts = (css.match(/@font-face\s*{[^}]*}/g) ?? []).map((rule) => {
       const value = (pattern: RegExp) => pattern.exec(rule)?.[1] ?? '';
       return {
