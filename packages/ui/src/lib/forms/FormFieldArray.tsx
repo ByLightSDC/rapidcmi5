@@ -64,8 +64,7 @@ const itemBoxStyle = {
   borderWidth: '1px',
   display: 'flex',
   alignContent: 'center',
-  backgroundColor: (theme: any) => `${theme.nav.fill}`,
-  borderColor: (theme: any) => `${theme.input.outlineColor}`,
+  borderColor: 'text.disabled',
   borderRadius: '8px',
   padding: '2px',
   paddingLeft: '12px',
@@ -205,6 +204,18 @@ export type tFormFieldRendererProps = {
 };
 
 /**
+ * Returns the message of an error on the list itself, as opposed to an error
+ * on one of its rows. The form library stores it on the list errors in some
+ * cases and under their root key in others, depending on its release and on
+ * whether the list has rows, so both places are read.
+ * @param {object} arrayErrors React hook form errors of the list
+ * @return {string | undefined} The message, if the list itself has an error
+ */
+const getListErrorMessage = (
+  arrayErrors: { message?: string; root?: { message?: string } } | null,
+): string | undefined => arrayErrors?.root?.message ?? arrayErrors?.message;
+
+/**
  * Form Field Array Component renders a list of strings or objects
  * using a custom render item, a default render item, or a FormControlTextField
  * See DemoForm for examples
@@ -317,6 +328,7 @@ export function FormFieldArray({
     errors && Object.prototype.hasOwnProperty.call(errors, arrayErrorName)
       ? errors[arrayErrorName]
       : null;
+  const listErrorMessage = getListErrorMessage(arrayErrors);
 
   // expand stuff
   const iconTransform = isExpanded ? 'rotate(180deg)' : 'rotate(90deg)';
@@ -340,9 +352,9 @@ export function FormFieldArray({
       !allowAdd ||
       readOnly ||
       listCount >= maxArrayLength ||
-      (fields.length > 0 && arrayErrors && !arrayErrors.message)
+      (fields.length > 0 && arrayErrors && !listErrorMessage)
     );
-  }, [!allowAdd, readOnly, arrayErrors, fields, listCount]);
+  }, [!allowAdd, readOnly, arrayErrors, listErrorMessage, fields, listCount]);
 
   const isDeleteAllDisabled = !allowDelete || readOnly || fields.length === 0;
   const isRemoveDisabled = !allowDelete || readOnly || isRemoveItemDisabled;
@@ -731,10 +743,6 @@ export function FormFieldArray({
                     display: 'flex',
                     flexDirection: 'row',
                     alignContent: 'center',
-                    backgroundColor: (theme: any) => `${theme.nav.fill}`,
-                    borderColor: (theme: any) => 'primary.light',
-                    borderStyle: 'none',
-                    borderWidth: '1px',
                   }}
                 >
                   <Tooltip
@@ -766,7 +774,7 @@ export function FormFieldArray({
                     // variant="middle"
                     flexItem
                     sx={{
-                      backgroundColor: (theme: any) => `primary.light`,
+                      backgroundColor: 'primary.light',
                       borderRadius: '2px',
                       // top/bottom  left/right
                       margin: '4px 0px',
@@ -868,13 +876,10 @@ export function FormFieldArray({
               )}
             </div>
           </div>
-          {arrayErrors?.message &&
+          {listErrorMessage &&
             (listCount === 0 || !hideArrayErrorIfElements) && (
-              <Typography
-                variant="body2"
-                sx={{ color: (theme: any) => `${theme.palette.error.main}` }}
-              >
-                {arrayErrors.message}
+              <Typography variant="body2" sx={{ color: 'error.main' }}>
+                {listErrorMessage}
               </Typography>
             )}
         </div>
@@ -1012,7 +1017,6 @@ export function FormFieldArray({
                               display: 'flex',
                               flexDirection: 'row',
                               padding: '8px 0px 4px',
-                              backgroundColor: (theme) => 'none',
                             }}
                           >
                             {/* List view shows item number */}
@@ -1022,8 +1026,7 @@ export function FormFieldArray({
                                   minWidth: '2em',
                                   height: 'auto',
                                   borderStyle: 'solid',
-                                  borderColor: (theme: any) =>
-                                    `${theme.input.outlineColor}`,
+                                  borderColor: 'text.disabled',
                                   borderWidth: '1px',
                                   borderRadius: '6px',
                                   alignSelf: itemNumberPosition,

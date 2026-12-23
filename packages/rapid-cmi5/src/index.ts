@@ -1,4 +1,5 @@
 export * from './lib/app/main';
+export * from './lib/app/hostOptions';
 export * from './lib/state/store/store';
 export * from './lib/state/store/repoManagerReducer';
 export * from './lib/state/store/courseBuilderReducer';

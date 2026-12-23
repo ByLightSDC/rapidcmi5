@@ -1,6 +1,7 @@
 // Pure mappings from the product tokens. They accept resolved modes only and hold
 // no React state, storage, course data or DOM writes.
-import type { ThemeOptions } from '@mui/material';
+import type { Theme, ThemeOptions } from '@mui/material';
+import { decomposeColor, getContrastRatio } from '@mui/system/colorManipulator';
 import type { ProductMode, ProductPreference, ProductTokens } from './tokens';
 
 export function resolveMode(
@@ -58,8 +59,103 @@ export function cssVariables(t: ProductTokens, mode: ProductMode) {
   };
 }
 
-// An options fragment that is merged into the raw theme options before createTheme.
-export function muiOptions(t: ProductTokens, mode: ProductMode) {
+const colourPattern = /#[\da-f]+\b|(?:rgb|hsl)a?\([^()]*\)/gi;
+const gradientWord =
+  /^(?:(?:repeating-)?(?:linear|radial|conic)-gradient|to|from|at|top|right|bottom|left|center|circle|ellipse|(?:closest|farthest)-(?:side|corner)|-?[\d.]+(?:%|deg|turn|g?rad|px|r?em)?)$/i;
+
+function isSolidColour(colour: string) {
+  try {
+    const { type, values } = decomposeColor(colour);
+    return (
+      values.length >= 3 &&
+      values.every(Number.isFinite) &&
+      (values[3] ?? 1) === 1 &&
+      !(type.startsWith('rgb') && colour.includes('%'))
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** A theme value, or nothing when the theme holds something other than text there. */
+const asText = (value: unknown) =>
+  typeof value === 'string' ? value : undefined;
+
+/** Every colour of a solid fill or gradient, or none when one of them cannot be read. */
+function fillColours(fill: string): string[] {
+  const colours = fill.match(colourPattern) ?? [];
+  const isRead =
+    colours.every(isSolidColour) &&
+    fill
+      .replace(colourPattern, ' ')
+      .split(/[\s,()]+/)
+      .every((word) => !word || gradientWord.test(word));
+  return isRead ? colours : [];
+}
+
+/**
+ * The colours of a filled primary button. An organisation or course theme is
+ * merged on top of the product theme, so this reads the merged theme when a
+ * button is drawn. Such a theme can set a button gradient or a primary colour,
+ * and its values are not checked. The label is the first one that reads at least
+ * 4.5:1 on the whole fill. On a fill whose colours cannot be read it stays the
+ * product label.
+ */
+function filledButton(
+  theme: Theme & { button?: { gradient?: string } },
+  t: ProductTokens,
+  mode: ProductMode,
+) {
+  const c = roles(t, mode);
+  const { primary } = theme.palette;
+  const gradient = asText(theme.button?.gradient);
+  const main = asText(primary.main);
+  const ownPrimary = main === c.interactive ? undefined : main;
+  const fill =
+    gradient && !['transparent', 'none', c.fill].includes(gradient)
+      ? gradient
+      : ownPrimary;
+  if (!fill) {
+    return {
+      color: c.onFill,
+      backgroundColor: c.fill,
+      '&:hover': { backgroundColor: c.hover },
+      '&:active': { backgroundColor: c.pressed },
+    };
+  }
+
+  const lowestContrast = (label: string, colours: string[]) =>
+    isSolidColour(label)
+      ? Math.min(...colours.map((colour) => getContrastRatio(label, colour)))
+      : 0;
+  const colours = fillColours(fill);
+  const labels = [primary.contrastText, '#FFFFFF', '#000000'];
+  const label = colours.length
+    ? (labels.find((text) => lowestContrast(text, colours) >= 4.5) ??
+      labels.reduce((best, text) =>
+        lowestContrast(text, colours) > lowestContrast(best, colours)
+          ? text
+          : best,
+      ))
+    : c.onFill;
+  const hover =
+    ownPrimary &&
+    isSolidColour(ownPrimary) &&
+    lowestContrast(label, [ownPrimary]) >= 4.5
+      ? ownPrimary
+      : fill;
+  return {
+    color: label,
+    // The product fill shows when the browser cannot use the fill of the theme.
+    backgroundColor: c.fill,
+    background: fill,
+    '&:hover': { background: hover },
+  };
+}
+
+// The colours and type of the product theme, with no control sizes, so screens built
+// for the older sizes can take the product colours without changing their layout.
+export function muiColourOptions(t: ProductTokens, mode: ProductMode) {
   const c = roles(t, mode);
   const heading = {
     fontFamily: t.font.heading,
@@ -69,10 +165,6 @@ export function muiOptions(t: ProductTokens, mode: ProductMode) {
   const focus = {
     outline: `${t.focusWidth}px solid ${c.interactive}`,
     outlineOffset: t.focusWidth,
-  };
-  const target = {
-    minHeight: t.minHeight.control,
-    '@media (pointer: coarse)': { minHeight: t.minHeight.touch },
   };
   return {
     palette: {
@@ -87,9 +179,12 @@ export function muiOptions(t: ProductTokens, mode: ProductMode) {
       background: { default: c.canvas, paper: c.panel },
       text: { primary: c.text, secondary: c.muted },
       divider: c.divider,
-      action: { hover: c.tint, selected: c.selected },
+      action: {
+        hover: c.tint,
+        selected: c.selected,
+        disabledBackground: c.subtle,
+      },
     },
-    shape: { borderRadius: t.radius.control },
     typography: {
       fontFamily: t.font.ui,
       h1: heading,
@@ -106,27 +201,12 @@ export function muiOptions(t: ProductTokens, mode: ProductMode) {
       },
       MuiButton: {
         styleOverrides: {
-          root: {
-            ...target,
-            '&.MuiButton-contained.MuiButton-colorPrimary:not(.Mui-disabled)': {
-              color: c.onFill,
-              backgroundColor: c.fill,
-              '&:hover': { backgroundColor: c.hover },
-              '&:active': { backgroundColor: c.pressed },
-            },
-          },
-        },
-      },
-      MuiIconButton: {
-        styleOverrides: {
-          root: {
-            ...target,
-            minWidth: t.minHeight.control,
-            '@media (pointer: coarse)': {
-              minWidth: t.minHeight.touch,
-              minHeight: t.minHeight.touch,
-            },
-          },
+          // A theme that sets the root styles is merged over them, which would
+          // replace a function there, so this one has a key of its own.
+          containedPrimary: ({ theme }: { theme: Theme }) => ({
+            '&.MuiButton-contained.MuiButton-colorPrimary:not(.Mui-disabled)':
+              filledButton(theme, t, mode),
+          }),
         },
       },
       MuiOutlinedInput: {
@@ -144,6 +224,50 @@ export function muiOptions(t: ProductTokens, mode: ProductMode) {
           root: {
             '&:focus-visible': focus,
             '&.MuiLink-root': { textUnderlineOffset: '0.16em' },
+          },
+        },
+      },
+    },
+  } satisfies Pick<ThemeOptions, 'palette' | 'typography' | 'components'>;
+}
+
+// An options fragment that is merged into the raw theme options before createTheme.
+// It adds the product control sizes and corner radius to the colours and type.
+export function muiOptions(t: ProductTokens, mode: ProductMode) {
+  const colour = muiColourOptions(t, mode);
+  const target = {
+    minHeight: t.minHeight.control,
+    '@media (pointer: coarse)': { minHeight: t.minHeight.touch },
+  };
+  return {
+    ...colour,
+    shape: { borderRadius: t.radius.control },
+    components: {
+      ...colour.components,
+      MuiButton: {
+        styleOverrides: {
+          ...colour.components.MuiButton.styleOverrides,
+          root: target,
+        },
+      },
+      MuiIconButton: {
+        styleOverrides: {
+          root: {
+            ...target,
+            minWidth: t.minHeight.control,
+            '@media (pointer: coarse)': {
+              minWidth: t.minHeight.touch,
+              minHeight: t.minHeight.touch,
+            },
+          },
+        },
+      },
+      MuiTab: {
+        styleOverrides: {
+          root: {
+            height: t.minHeight.control,
+            minHeight: t.minHeight.control,
+            borderRadius: t.radius.control,
           },
         },
       },

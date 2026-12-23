@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ContentWidthEnum, CourseData } from '@rapid-cmi5/cmi5-build-common';
-import { applyOverrides } from './courseOverrides';
+import { applyOverrides, overrideCourseFile } from './courseOverrides';
 
 describe('applyOverrides', () => {
   it('updates descriptive metadata without inserting scenario slides or changing block names', () => {
@@ -88,5 +88,45 @@ describe('applyOverrides', () => {
         slide.content?.includes('"cmi5QuizId": "course-completion"'),
       ),
     ).toHaveLength(1);
+  });
+});
+
+describe('overrideCourseFile', () => {
+  const overrideColor = (color: string) =>
+    overrideCourseFile('courseTitle: Course\n', {
+      courseTheme: { light: { palette: { primary: { main: color } } } },
+    });
+
+  it.each([
+    '#39F',
+    '#39FC',
+    '#315A96',
+    '#315a96cc',
+    'rgb(49, 90, 150)',
+    'rgba(0, 0, 0, .6)',
+    'hsl(216, 51%, 39%)',
+    'hsla(216, 51%, 39%, 0.5)',
+    'hsl(330deg, 77.8%, 35.3%)',
+    'hsla(330deg, 77.8%, 35.3%, 0.5)',
+    'color(display-p3 0.2 0.35 0.6)',
+    'color(srgb 0.2 0.35 0.6 /0.5)',
+  ])('accepts %s, which the player can read', (color) => {
+    expect(overrideColor(color)).toContain(color);
+  });
+
+  it.each([
+    '315A96',
+    'white',
+    'RGB(49, 90, 150)',
+    'color(hsl 1 2 3)',
+    '#12345',
+    '#GGGGGG',
+    'rgb(11 23 40)',
+    'hsl(216, 51, 39)',
+    'hsl(216, 51deg, 39%)',
+  ])('refuses %s, which the player cannot read', (color) => {
+    expect(() => overrideColor(color)).toThrow(
+      'courseTheme.light.palette.primary.main: Invalid color',
+    );
   });
 });

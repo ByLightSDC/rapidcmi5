@@ -9,7 +9,6 @@ import { SxProps } from '@mui/system';
 function LinearProgressWithLabel(
   props: LinearProgressProps & {
     fillColor?: string;
-    completeFillColor?: string;
     sxProps?: SxProps;
     textProps?: SxProps;
     value: number;
@@ -20,27 +19,19 @@ function LinearProgressWithLabel(
       data-testid="player-progress-bar"
       data-progress={String(Math.round(props.value))}
     >
-      <Box
+      <LinearProgress
+        variant="determinate"
+        aria-label="Course Progress"
+        {...props}
         sx={{
-          width: '100%',
-          color:
-            props.value === 100
-              ? (props.completeFillColor ?? 'success')
-              : (props.fillColor ?? 'primary'),
+          borderRadius: 5,
+          height: 10,
+          '& .MuiLinearProgress-bar': {
+            backgroundColor: props.fillColor ?? 'primary.main',
+          },
+          ...props.sxProps,
         }}
-      >
-        <LinearProgress
-          variant="determinate"
-          aria-label="Course Progress"
-          {...props}
-          sx={{
-            borderRadius: 5,
-            color: 'inherit',
-            height: 10,
-            ...props.sxProps,
-          }}
-        />
-      </Box>
+      />
       {/* The figure sits under the bar as a small caption. The number and the word
           are separate elements so the number can still be read on its own. */}
       <Box
@@ -66,12 +57,10 @@ function LinearProgressWithLabel(
 
 export default function ProgressBar({
   fillColor,
-  completeFillColor,
   sxProps,
   textProps,
 }: {
   fillColor?: string;
-  completeFillColor?: string;
   sxProps?: SxProps;
   textProps?: SxProps;
 }) {
@@ -86,7 +75,6 @@ export default function ProgressBar({
     >
       <LinearProgressWithLabel
         fillColor={fillColor}
-        completeFillColor={completeFillColor}
         sxProps={sxProps}
         textProps={textProps}
         value={auProgress}

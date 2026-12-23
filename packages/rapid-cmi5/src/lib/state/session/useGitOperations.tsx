@@ -5,7 +5,6 @@ import type { ModifiedFile } from '../../services/git/types';
 import {
   CreateCloneType,
   CreateCommitType,
-  ImportRepoZipType,
   PullType,
   PushType,
 } from '../dialogs/CourseBuilderApiTypes';
@@ -25,17 +24,12 @@ import {
 } from '../store/repoManagerReducer';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import { AppDispatch, RootState } from '../store/store';
-import {
-  cloneFailMessage,
-  importFailMessage,
-  pullFailMessage,
-} from './constants';
+import { cloneFailMessage, pullFailMessage } from './constants';
 import { repoNameInUseMessage } from '../../services/course/messages';
 import {
   handleRepoDeletion,
   setRepoViewScrollTop,
 } from '../store/courseBuilderReducer';
-import JSZip from 'jszip';
 import { getRepoAccess } from './GitContext';
 import { useGitOperator } from './useGitOperator';
 import { GitFS } from '../../services/storage/fileSystem';
@@ -92,47 +86,6 @@ export const useGitOperations = (
     } catch (error) {
       debugLog('Failed to add repo ', req.repoDirName);
       const errorMessage = gitErrorMessage(error, cloneFailMessage);
-      throw Error(errorMessage);
-    }
-  };
-
-  const handleImportRepoZip = async (req: ImportRepoZipType) => {
-    debugLog('import repo zip', req);
-
-    const cleanedName = slugifyPath(req.repoDirName);
-
-    const r: RepoAccessObject = { repoName: cleanedName, fileSystemType };
-
-    if (!req.zipFile) return;
-
-    // This check stays outside the try block because the catch deletes the repo.
-    const currentRepos = await gitOperator.listRepos(fileSystemType);
-    if (currentRepos.includes(cleanedName)) {
-      throw Error(repoNameInUseMessage);
-    }
-
-    try {
-      const arrayBuffer = await req.zipFile.arrayBuffer();
-
-      const zip = await JSZip.loadAsync(arrayBuffer);
-      await fsInstance.importGitRepoZip(zip, r);
-
-      const remoteRepoUrls = await gitOperator.listRepoRemotes(r);
-      await setConfig(r, {
-        authorEmail: req.authorEmail,
-        authorName: req.authorName,
-        remoteRepoUrl: remoteRepoUrls[0]?.url || '',
-      });
-
-      debugLog('adding repo', cleanedName);
-      dispatch(setRepoViewScrollTop(0));
-      dispatch(addRepo(cleanedName));
-      removeRepoFileSelection();
-      dispatch(setCurrentRepo(cleanedName));
-    } catch (error) {
-      debugLog('Failed to import repo ', cleanedName);
-      const errorMessage = gitErrorMessage(error, importFailMessage);
-      await fsInstance.deleteRepo(r);
       throw Error(errorMessage);
     }
   };
@@ -338,7 +291,6 @@ export const useGitOperations = (
     unStageFile,
     unstageFiles,
     revertFile,
-    handleImportRepoZip,
     getFileDiff,
     handleRenameCurrentRepo,
     resolveGitConfig,
