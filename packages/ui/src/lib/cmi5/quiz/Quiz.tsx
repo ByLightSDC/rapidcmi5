@@ -43,7 +43,7 @@ import { useCoursePresentation } from '../mdx/contexts/PresentationContext';
 import {
   maxFormWidths,
   useLessonThemeStyles,
-} from '../../hooks/useLessonThemeStyles';
+} from '../hooks/useLessonThemeStyles';
 
 export function AuQuiz({
   auProps,
