@@ -28,7 +28,7 @@ export class LinkedProjectError extends ProjectPathError {
 
   constructor(folder: string) {
     super(
-      `The project folder "${folder}" is a link to another place. Move the project into the RapidCMI5 folder, or link the whole RapidCMI5 folder instead.`,
+      `The project folder "${folder}" is a link to another place. Nothing was changed. Move the project into the RapidCMI5 folder, or link the whole RapidCMI5 folder instead.`,
     );
   }
 }

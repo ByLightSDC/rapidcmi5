@@ -14,6 +14,7 @@ import { HiddenHeader, useToaster } from '@rapid-cmi5/ui';
 import { DirMeta } from '@rapid-cmi5/cmi5-build-common';
 import { CustomTheme } from '../../design-tools/rapidcmi5_mdx/styles/createPalette';
 import { errorMessage, hasErrorName } from '../../services/git/gitErrors';
+import { linkedProjectMessage } from '../../services/storage/linkedProject';
 import { StepTimeoutError } from '../../services/storage/withTimeout';
 import type {
   RepositoryCompatibilityWarning,
@@ -68,6 +69,18 @@ export default function SelectProjectHomePage() {
       setCompatibilityWarning(environment);
     });
 
+  /** Tells the author when a project was not opened because its folder is a link. */
+  const showLinkedProject = (error: unknown) => {
+    const message = linkedProjectMessage(error);
+    if (!message) return false;
+    displayToaster({
+      message: `Open repository failed: ${message}`,
+      severity: 'error',
+      autoHideDuration: 10000,
+    });
+    return true;
+  };
+
   const handleOpenLocalFolder = async (id?: string) => {
     try {
       await openLocalRepo(id, warnAboutRepositoryCompatibility);
@@ -80,6 +93,7 @@ export default function SelectProjectHomePage() {
     } catch (e: unknown) {
       // We shouldn't show an error if a user aborts the folder selection
       if (e instanceof DOMException && e.name === 'AbortError') return;
+      if (showLinkedProject(e)) return;
 
       const msg =
         e instanceof Error
@@ -135,6 +149,8 @@ export default function SelectProjectHomePage() {
       });
     } catch (e) {
       if (hasErrorName(e, 'AbortError')) return;
+      // The project is still there, so it stays in the list.
+      if (showLinkedProject(e)) return;
       // A stall says nothing about the folder itself — keep it in recents
       if (e instanceof StepTimeoutError) {
         console.error(e);

@@ -420,7 +420,7 @@ describe('opening a project', () => {
       fs.symlinkSync(outside, dir);
 
       expect(await refusal(open)).toContain(
-        `The project folder "${id}" ${isLink}. Move the project into the RapidCMI5 folder, or link the whole RapidCMI5 folder instead.`,
+        `The project folder "${id}" ${isLink}. Nothing was changed. Move the project into the RapidCMI5 folder, or link the whole RapidCMI5 folder instead.`,
       );
       expect(mockAddRecentProject).not.toHaveBeenCalled();
     });
