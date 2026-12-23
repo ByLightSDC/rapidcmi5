@@ -34,7 +34,7 @@ import type * as RepoManager from '../state/store/repoManagerReducer';
 
 type Bundle = Pick<
   typeof React,
-  'act' | 'createElement' | 'createRef' | 'useContext'
+  'act' | 'createElement' | 'createRef' | 'useCallback' | 'useContext'
 > &
   Pick<typeof ReactDom, 'createRoot'> &
   Pick<
@@ -72,7 +72,7 @@ type Bundle = Pick<
   };
 
 const entry = `
-  export { act, createElement, createRef, useContext } from 'react';
+  export { act, createElement, createRef, useCallback, useContext } from 'react';
   export { createRoot } from 'react-dom/client';
   export { Provider } from 'react-redux';
   export { configureStore } from '@reduxjs/toolkit';
@@ -403,7 +403,10 @@ describe.each([
       expect(text).toMatch(/^Opening/);
       return {
         sources: Array.from(text.matchAll(/ src="([^"]*)"/g), ([, src]) => src),
-        warnings: warnings(),
+        // The wording is free, so each message is reduced to the files it names.
+        namesInWarnings: warnings().map((warning) =>
+          Array.from(new Set(warning?.match(/[\w.-]+\.png/g))),
+        ),
       };
     } finally {
       await close();
@@ -413,7 +416,7 @@ describe.each([
   it('are all inserted when every upload succeeds', async () => {
     expect(await addImages([])).toEqual({
       sources: names.map(source),
-      warnings: [],
+      namesInWarnings: [],
     });
   });
 
@@ -433,9 +436,7 @@ describe.each([
 
     // The message about one refused image also names the images that were uploaded.
     it.failing('name only the refused one in the message', () => {
-      expect(result.warnings).toEqual([
-        'Failed to upload second.png. Please try again.',
-      ]);
+      expect(result.namesInWarnings).toEqual([['second.png']]);
     });
   });
 });
@@ -450,6 +451,7 @@ describe('in a slide of a saved course', () => {
   let disk: ReturnType<typeof createFsFromVolume>;
   let git: React.ContextType<typeof Git.GitContext>;
   let lessons: React.ContextType<typeof Lessons.RC5Context>;
+  let imageUploads: string[];
 
   /** Gives the cases the contexts, and opens the lesson as the page does. */
   function Probe() {
@@ -459,8 +461,27 @@ describe('in a slide of a saved course', () => {
     return null;
   }
 
+  /** Notes each image that the editor uploads and passes the call on unchanged. */
+  function UploadRecorder({ children }: React.PropsWithChildren) {
+    const assets = app.useContext(app.CurrentLessonAssetsContext);
+    const { uploadAsset } = assets;
+    const recordUpload = app.useCallback<typeof uploadAsset>(
+      (type, fileName, data) => {
+        if (type === 'image') imageUploads.push(fileName);
+        return uploadAsset(type, fileName, data);
+      },
+      [uploadAsset],
+    );
+    return app.createElement(
+      app.CurrentLessonAssetsContext.Provider,
+      { value: { ...assets, uploadAsset: recordUpload } },
+      children,
+    );
+  }
+
   /** Opens the sandbox with a course whose only slide has a download. */
   async function openSlide() {
+    imageUploads = [];
     const fsInstance = app.createNewFsInstance(false);
     disk = createFsFromVolume(new Volume());
     fsInstance.fs = disk;
@@ -493,7 +514,7 @@ describe('in a slide of a saved course', () => {
             h(
               app.CurrentLessonAssetsContextProvider,
               null,
-              h(app.RC5VisualEditor),
+              h(UploadRecorder, null, h(app.RC5VisualEditor)),
             ),
           ),
         ),
@@ -652,6 +673,7 @@ describe('in a slide of a saved course', () => {
         });
         return {
           warnings: warnings(),
+          uploads: imageUploads.slice(),
           pictures: filesIn('Assets/Images'),
           text: lessons.getMarkdownData(),
         };
@@ -668,6 +690,7 @@ describe('in a slide of a saved course', () => {
     it('gets the downloaded picture', async () => {
       const result = await insertQuote(new Response(picture));
       expect(result.warnings).toEqual([]);
+      expect(result.uploads).toEqual([avatar]);
       expect(result.pictures).toEqual([avatar]);
       expect(
         disk.readFileSync(`${lesson}/Assets/Images/${avatar}`, 'hex'),
@@ -686,11 +709,21 @@ describe('in a slide of a saved course', () => {
         );
       }, 30_000);
 
+      // The wording is free, but it names the avatar or the quote, says that
+      // something failed and is not the text of an exception.
+      const readableFailure =
+        /^(?!.*(?:Error:|undefined|\bnull\b|\[object|<\w))(?=.*(?:avatar|insert|quote))(?=.*(?:fail|unable|cannot|can['’]t|could|\bnot\b))/i;
+
       // The author is not told that the picture of the quote could not be downloaded.
-      it.failing('says that the quote could not be inserted', () => {
+      it.failing('says that the avatar or the quote failed', () => {
         expect(result.warnings).toEqual([
-          'Failed to insert quotes. Please try again.',
+          expect.stringMatching(readableFailure),
         ]);
+      });
+
+      // The editor hands the error page of the server to the upload as the picture of the quote.
+      it.failing('uploads nothing', () => {
+        expect(result.uploads).toEqual([]);
       });
 
       // The error page of the server is stored in the lesson as the picture of the quote.
