@@ -270,6 +270,20 @@ describe('renaming', () => {
     expect(folder.text('lesson/b.md')).toBe('text');
   });
 
+  it('gives the old name back when only the case changes and that fails', async () => {
+    const disk = new TestFolder('course', true);
+    disk.put('a.md', 'text');
+    disk.before = (call, path) => {
+      if (call === 'createWritable' && path === 'A.md')
+        throw new DOMException('Refused', 'QuotaExceededError');
+    };
+    await expect(open(disk).rename('/a.md', '/A.md')).rejects.toMatchObject({
+      code: 'ENOSPC',
+    });
+    expect(disk.files()).toEqual(['a.md']);
+    expect(disk.text('a.md')).toBe('text');
+  });
+
   it('does not replace another file', async () => {
     folder.put('a.md', 'a');
     folder.put('b.md', 'b');
