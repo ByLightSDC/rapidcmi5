@@ -43,7 +43,9 @@ function Notice() {
 const notice = () => screen.queryByTestId('folder-trouble-notice');
 const grant = () => screen.getByRole('button', { name: 'Grant access' });
 const open = (r: RepoAccessObject) =>
-  act(() => void store.dispatch(setCurrentRepo(r)));
+  act(() => {
+    store.dispatch(setCurrentRepo(r));
+  });
 
 beforeEach(async () => {
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
