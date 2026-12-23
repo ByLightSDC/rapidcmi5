@@ -269,6 +269,8 @@ for (const [loss, cause] of Object.entries(losses)) {
     );
 
     await other.close();
+    // The other page can hold the lock for a moment after it has closed.
+    await expect.poll(() => heldLocks(page)).not.toContain(lockName);
     await launchButton(page).click();
     await sandboxIsReady(page);
     await expect(endNotice(page)).toBeHidden();
