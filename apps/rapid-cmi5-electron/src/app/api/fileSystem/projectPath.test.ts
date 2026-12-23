@@ -4,7 +4,11 @@ import git from 'isomorphic-git';
 import os from 'os';
 import path from 'path';
 import { ElectronFsHandler } from './fileSystem';
-import { assertNotProjectsFolder, resolveRoots } from './projectPath';
+import {
+  assertNotProjectsFolder,
+  createGitFs,
+  resolveRoots,
+} from './projectPath';
 
 const mockUserData = fs.realpathSync(
   fs.mkdtempSync(path.join(os.tmpdir(), 'rc5-paths-')),
@@ -420,10 +424,20 @@ describe('Git choosing the files it changes', () => {
     await git.add({ fs, dir, filepath: 'media/image.txt' });
     await git.commit({ fs, dir, message: 'Other', author });
     await git.checkout({ fs, dir, ref: 'main' });
+    // The same checkout works while the folder is the project's own.
+    await handler.gitCheckout(project, 'other');
+    expect(read(path.join(dir, 'media', 'image.txt'))).toBe('other image');
+    await handler.gitCheckout(project, 'main');
     linkOutside('media');
+
     const before = contents(outside);
 
-    await expect(handler.gitCheckout(project, 'other')).rejects.toThrow();
+    // Git looks at the folders above a file itself before it writes the file.
+    await expect(handler.gitCheckout(project, 'other')).rejects.toMatchObject({
+      errors: [
+        { code: 'UnsafeFilepathError', data: { filepath: 'media/image.txt' } },
+      ],
+    });
 
     expect(contents(outside)).toEqual(before);
     expect(await handler.getCurrentBranch(project)).toBe('main');
@@ -472,6 +486,56 @@ describe('Git choosing the files it changes', () => {
 
     expect(fs.readlinkSync(path.join(dir, 'manifest'))).toBe('course/RC5.yaml');
     expect(read(path.join(dir, 'deep', 'er', 'b.md'))).toBe('b');
+  });
+});
+
+describe('the file system Git works on', () => {
+  const gitFs = createGitFs(() => resolveRoots(base)).promises;
+  const kept = path.join(outside, 'kept.md');
+  const sub = path.join(outside, 'sub');
+
+  const removals: [string, (target: string) => Promise<unknown>, string][] = [
+    ['unlink', (target) => gitFs.unlink(target), 'kept.md'],
+    ['rmdir', (target) => gitFs.rmdir(target), 'empty'],
+    ['rm', (target) => gitFs.rm(target, { recursive: true }), 'sub'],
+  ];
+  for (const [name, remove, part] of removals) {
+    test(`does not ${name} through a link`, async () => {
+      fs.mkdirSync(path.join(outside, 'empty'));
+      fs.symlinkSync(outside, path.join(dir, 'out'));
+
+      expect(
+        await refusal(() => remove(path.join(dir, 'out', part))),
+      ).toContain(`"out" ${isLink}`);
+    });
+
+    test(`does not ${name} outside the RapidCMI5 folder`, async () => {
+      fs.mkdirSync(path.join(outside, 'empty'));
+
+      expect(await refusal(() => remove(path.join(outside, part)))).toContain(
+        isElsewhere,
+      );
+    });
+  }
+
+  test('removes what the project holds', async () => {
+    write(path.join(dir, 'sub', 'a.md'), 'a');
+    fs.mkdirSync(path.join(dir, 'empty'));
+
+    await gitFs.unlink(path.join(dir, 'a.md'));
+    await gitFs.rmdir(path.join(dir, 'empty'));
+    await gitFs.rm(path.join(dir, 'sub'), { recursive: true });
+
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  test('makes nothing outside the RapidCMI5 folder', async () => {
+    for (const change of [
+      () => gitFs.writeFile(kept, 'new', {}),
+      () => gitFs.mkdir(path.join(sub, 'new')),
+      () => gitFs.symlink('kept.md', path.join(outside, 'link')),
+    ])
+      expect(await refusal(change)).toContain(isElsewhere);
   });
 });
 
