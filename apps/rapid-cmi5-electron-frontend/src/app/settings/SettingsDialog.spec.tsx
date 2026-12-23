@@ -1,5 +1,12 @@
 import '@testing-library/jest-dom';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { PersistGate } from 'redux-persist/integration/react';
@@ -320,6 +327,68 @@ describe('Appearance', () => {
 
     expect(shell.shown()).toBe('light');
     expect(shell.saved()).toBe('system');
+  });
+});
+
+describe('closing', () => {
+  const stillFading = () => screen.queryByTestId('settings-dialog');
+
+  it.each([
+    ['Escape', () => userEvent.keyboard('{Escape}')],
+    ['Cancel', () => userEvent.click(button('Cancel'))],
+  ])(
+    'ignores a click on the dialog while it fades out after %s',
+    async (_, leave) => {
+      const shell = await launch();
+      await openSettings();
+      await userEvent.click(radio('Dark'));
+      const dark = radio('Dark');
+      const about = button('About');
+
+      await leave();
+      // These events take no time, so all of them fall within the fade.
+      const pressed = [dark, about].map((control) => {
+        const focusMoves = fireEvent.mouseDown(control);
+        fireEvent.click(control);
+        return focusMoves;
+      });
+      expect(stillFading()).toBeInTheDocument();
+      expect(shell.shown()).toBe('light');
+      // A press that moved focus into the dialog would lose it with the dialog.
+      expect(pressed).toEqual([false, false]);
+
+      await settingsGone();
+      expect(shell.shown()).toBe('light');
+      expect(shell.saved()).toBe('system');
+      expect(button('Open Settings')).toHaveFocus();
+    },
+  );
+
+  it('starts anew when it is opened again before it has faded out', async () => {
+    const shell = await launch();
+    await openSettings();
+    await userEvent.click(radio('Dark'));
+    await userEvent.click(button('About'));
+
+    await userEvent.keyboard('{Escape}');
+    expect(stillFading()).toBeInTheDocument();
+    await userEvent.keyboard('{Enter}');
+
+    const title = await screen.findByRole('heading', { name: 'Appearance' });
+    expect(title).toHaveFocus();
+    expect(radio('Follow device')).toBeChecked();
+    expect(button('Done')).toBeEnabled();
+    expect(shell.shown()).toBe('light');
+
+    // The fade that was under way must not take the new dialog with it.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 450)));
+    expect(title).toHaveFocus();
+    await userEvent.click(radio('Dark'));
+    expect(shell.shown()).toBe('dark');
+    await userEvent.keyboard('{Escape}');
+    await settingsGone();
+    expect(shell.shown()).toBe('light');
+    expect(button('Open Settings')).toHaveFocus();
   });
 });
 

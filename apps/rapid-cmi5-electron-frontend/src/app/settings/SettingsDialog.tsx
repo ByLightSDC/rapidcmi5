@@ -6,6 +6,7 @@ import {
   type ComponentType,
   type ReactNode,
   type RefObject,
+  type SyntheticEvent,
 } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -63,11 +64,29 @@ export interface SettingsDialogProps extends EditingSavingPaneProps {
   isDesktop: boolean;
 }
 
+const ignoreInput = (event: SyntheticEvent) => {
+  event.preventDefault();
+  event.stopPropagation();
+};
+
 /**
  * Settings of this device. A choice shows at once and is saved by Apply, while
  * Cancel, Close and Escape put back what was there before.
  */
-export function SettingsDialog({
+export function SettingsDialog(props: SettingsDialogProps) {
+  const { open } = props;
+  const [wasOpen, setWasOpen] = useState(open);
+  const [opening, setOpening] = useState(0);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setOpening(opening + 1);
+  }
+  // Each opening is a new dialog, also while the last one is still fading out,
+  // so the section, the focus and the choices always start anew.
+  return <SettingsWindow key={opening} {...props} />;
+}
+
+function SettingsWindow({
   open,
   initialSection,
   onClose,
@@ -79,12 +98,8 @@ export function SettingsDialog({
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)', {
     noSsr: true,
   });
-  const preferences = usePreferences();
+  const preferences = usePreferences(open);
 
-  const cancel = () => {
-    preferences.revert();
-    onClose();
-  };
   const apply = () => {
     preferences.apply();
     onClose();
@@ -98,15 +113,22 @@ export function SettingsDialog({
       maxWidth="md"
       buttons={buttons}
       handleAction={(index) =>
-        index === buttons.length - 1 ? apply() : cancel()
+        index === buttons.length - 1 ? apply() : onClose()
       }
       dialogProps={{
         open,
         fullWidth: true,
         // A press beside the dialog is too easily an accident to drop a choice.
         onClose: (_event, reason) => {
-          if (reason === 'escapeKeyDown') cancel();
+          if (reason === 'escapeKeyDown') onClose();
         },
+        // The controls are still there while the dialog fades out. Input that
+        // reaches them then must change nothing and must not take the focus.
+        ...(!open && {
+          onMouseDownCapture: ignoreInput,
+          onClickCapture: ignoreInput,
+          onKeyDownCapture: ignoreInput,
+        }),
         ...(reducedMotion && { transitionDuration: 0 }),
         sx: {
           // The panel of AI Tools lies above the usual dialogs and would cover the buttons.
@@ -139,7 +161,7 @@ export function SettingsDialog({
       <>
         <IconButton
           aria-label="Close settings"
-          onClick={cancel}
+          onClick={onClose}
           sx={{
             position: 'absolute',
             insetBlockStart: 'var(--rc-row)',
