@@ -49,7 +49,10 @@ function TagInput({
       e.preventDefault();
       const newTag = tagInput.trim().replace(/,$/, '');
       if (newTag && !tags.includes(newTag)) {
-        setValue('tags', [...tags, newTag], { shouldValidate: true });
+        setValue('tags', [...tags, newTag], {
+          shouldDirty: true,
+          shouldValidate: true,
+        });
       }
       setTagInput('');
     }
@@ -59,7 +62,7 @@ function TagInput({
     setValue(
       'tags',
       tags.filter((t) => t !== tag),
-      { shouldValidate: true },
+      { shouldDirty: true, shouldValidate: true },
     );
   };
 
