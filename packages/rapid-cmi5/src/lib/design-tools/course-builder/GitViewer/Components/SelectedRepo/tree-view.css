@@ -25,12 +25,17 @@
   cursor: pointer;
 }
 
+/* The lesson tree clears these fills with rules of its own, so Project Files names
+   itself to keep them whichever stylesheet loads last. */
 .directory .tree-node:hover,
-.directory .tree .tree-node--focused {
+.directory .tree .tree-node--focused,
+.directory.project-files .tree-node:hover,
+.directory.project-files .tree .tree-node--focused {
   background: var(--rc-tint);
 }
 
-.directory .tree .tree-node--selected {
+.directory .tree .tree-node--selected,
+.directory.project-files .tree .tree-node--selected {
   background: var(--rc-selected);
 }
 
