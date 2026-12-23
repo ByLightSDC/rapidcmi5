@@ -704,6 +704,8 @@ export class GitOperations {
     const filesToAdd = files.filter(
       (f) => !isGitMetadataPath(f.name) && !skipStatuses.includes(f.status),
     );
+    for (const { name } of filesToAdd)
+      await this.gitFs.assertShownName(join(dir, name));
 
     if (this.gitFs.isElectron) {
       for (const file of filesToAdd) {
@@ -1202,6 +1204,7 @@ export class GitOperations {
         if (!hasErrorCode(error, 'ENOENT')) throw error;
       }
       if (stat) {
+        await this.gitFs.assertShownName(absPath);
         if (this.gitFs.isElectron) {
           await window.fsApi.gitAdd(dir, filepath);
         } else {

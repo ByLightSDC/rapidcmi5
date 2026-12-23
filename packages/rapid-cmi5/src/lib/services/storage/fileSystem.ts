@@ -1484,6 +1484,9 @@ export class GitFS {
         const entry = zip.files[relativePath];
 
         if (isExcludedAuFile(pathInZip, auDirPaths)) continue;
+        // The archive was made while a save was running.
+        if (isUnfinishedSave(pathInRepo) && this.hidesUnfinished(repoPath))
+          continue;
 
         if (entry.dir) {
           await this.createDirRecursive(`${repoPath}/${pathInRepo}`);
@@ -1885,20 +1888,11 @@ export class GitFS {
     const unfinished = names.filter(isUnfinishedSave);
     if (!this.hidesUnfinished(dir) || unfinished.length === 0) return names;
 
-    const root = this.folders.rootOf(dir);
     try {
-      const tracked = await git.listFiles({
-        fs: this.getFs(),
-        dir: root,
-        gitdir: getGitDirectory(root),
-      });
-      return names.filter((name) => {
-        const path = join(dir, name).slice(root.length + 1);
-        return (
-          !isUnfinishedSave(name) ||
-          tracked.some((file) => file === path || file.startsWith(`${path}/`))
-        );
-      });
+      const isTracked = await this.readTracked(dir);
+      return names.filter(
+        (name) => !isUnfinishedSave(name) || isTracked(join(dir, name)),
+      );
     } catch (error) {
       rethrowStall(error);
       console.error('Could not read which files are in Git:', error);
@@ -1912,6 +1906,31 @@ export class GitFS {
   /** Whether the browser puts the files of a save beside the files of a path. */
   hidesUnfinished = (path: string) =>
     !this.isElectron && this.folders.isOpen(path);
+
+  /** Tells which files of a picked project, and which folders, Git knows. */
+  private async readTracked(path: string) {
+    const dir = this.folders.rootOf(path);
+    const gitdir = getGitDirectory(dir);
+    const files = await git.listFiles({ fs: this.getFs(), dir, gitdir });
+    return (entry: string) => {
+      const tracked = entry.slice(dir.length + 1);
+      return files.some(
+        (file) => file === tracked || file.startsWith(`${tracked}/`),
+      );
+    };
+  }
+
+  /**
+   * Refuses a file with the name of an unfinished save, unless Git knows it.
+   * Nothing would show it, so it would be lost to its author.
+   */
+  assertShownName = async (path: string) => {
+    if (!isUnfinishedSave(path) || !this.hidesUnfinished(path)) return;
+    if ((await this.readTracked(path))(path)) return;
+    throw new AuthorError(
+      `"${basename(path)}" has the name of a file that the browser is still saving, so it would not be shown. Give it another name.`,
+    );
+  };
 
   /**
    * Adds files to Git under their new paths before they move, when their names
@@ -2265,6 +2284,7 @@ export class GitFS {
 
       const dirPath = fullPath.substring(0, fullPath.lastIndexOf('/'));
 
+      await this.assertShownName(fullPath);
       await this.inOneSave(fullPath, async (files) => {
         await files.createDirRecursive(dirPath);
         await files.fs.promises.writeFile(fullPath, content);
@@ -2351,6 +2371,7 @@ export class GitFS {
       // Ensure the old file/folder exists
       await this.fs.promises.stat(fullOldPath);
       await this.assertFreeTarget(fullOldPath, fullNewPath);
+      await this.assertShownName(fullNewPath);
 
       if (this.isInSave) {
         // Browser storage tells names apart by case and moves them in one step.
@@ -2471,18 +2492,11 @@ export class GitFS {
       throw new Error(`Directory does not exist: ${fullPath}`);
     }
 
-    const items = await this.fs.promises.readdir(fullPath);
-    const files: string[] = [];
-
-    for (const item of items) {
-      const itemPath = `${fullPath}/${item}`;
-      const stat = await this.fs.promises.stat(itemPath);
-      if (stat.isFile()) {
-        files.push(item.toString());
-      }
-    }
-
-    return files;
+    const entries = await this.readEntries(fullPath, {
+      mustBeComplete: false,
+      isArchive: false,
+    });
+    return entries.flatMap(({ name, stat }) => (stat.isFile() ? [name] : []));
   };
 
   getFileContent = async (

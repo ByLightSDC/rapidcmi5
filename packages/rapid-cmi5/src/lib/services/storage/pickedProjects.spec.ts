@@ -3,6 +3,7 @@ import * as git from 'isomorphic-git';
 import JSZip from 'jszip';
 import YAML from 'yaml';
 import { defaultCourseData } from '@rapid-cmi5/ui';
+import { COMPILED_COURSE_PREFIX } from '../course/courseImport';
 import { repoNameInUseMessage } from '../course/messages';
 import {
   findAllCourses,
@@ -523,6 +524,44 @@ describe('files that a save is still writing', () => {
       instance.renameFileOrFolder(r, 'lesson', 'renamed'),
     ).rejects.toThrow();
     expect(await operations.gitRepoStatus(r)).toEqual([]);
+  });
+
+  it('are staged only once they belong to the project', async () => {
+    await expect(
+      operations.gitStageFile(r, 'lesson/a.md.crswap'),
+    ).rejects.toThrow('"a.md.crswap"');
+    await commitAll();
+    expect(await committed()).toEqual(['lesson/a.md']);
+  });
+
+  it('are not offered as media, and not taken as an upload', async () => {
+    expect(await instance.listDirectoryFiles(r, 'lesson')).toEqual(['a.md']);
+    await expect(
+      instance.createFile(r, 'lesson/b.png.crswap', 'image'),
+    ).rejects.toThrow('"b.png.crswap"');
+    expect(folder.files()).not.toContain('course/lesson/b.png.crswap');
+  });
+
+  it('are left out of a course that is imported', async () => {
+    const zip = new JSZip();
+    const course = zip.folder(`${COMPILED_COURSE_PREFIX}/original`);
+    const data = { ...defaultCourseData, rc5Version: '0.0.1' };
+    course?.file('RC5.yaml', YAML.stringify(data));
+    course?.file('RC5.yaml.crswap', 'part');
+    await instance.importCmi5CourseZip(zip, r, 'safety', '', 'https://safety');
+    expect(folder.files()).toContain('course/safety/RC5.yaml');
+    expect(folder.files()).not.toContain('course/safety/RC5.yaml.crswap');
+  });
+
+  it('give their names to no file of the author', async () => {
+    await expect(
+      instance.renameFileOrFolder(r, 'lesson/a.md', 'b.crswap'),
+    ).rejects.toThrow('"b.crswap"');
+    expect(folder.text('course/lesson/a.md')).toBe('text');
+    // A file that has such a name already can still be saved.
+    await track('lesson/a.md.crswap');
+    await instance.createFile(r, 'lesson/a.md.crswap', 'new');
+    expect(folder.text('course/lesson/a.md.crswap')).toBe('new');
   });
 
   it('leave no file out of an archive without saying so', async () => {
