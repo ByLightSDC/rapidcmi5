@@ -71,7 +71,10 @@ import { useStorageOwnership } from './useStorageOwnership';
 import type { StorageEnd } from './useStorageOwnership';
 import { withTimeout } from '../../services/storage/withTimeout';
 import type { TakeOverResult } from '../../services/storage/writerHandover';
-import { runStorageWork } from '../../services/storage/writerLock';
+import {
+  runStorageWork,
+  StorageNotOwnedError,
+} from '../../services/storage/writerLock';
 import type { StorageRoot } from '../../services/storage/writerLock';
 import type { RepositoryCompatibilityWarning } from '../../services/storage/repositoryCompatibility';
 
@@ -417,6 +420,19 @@ export const GitContextProvider = (props: tProviderProps) => {
     dispatch(openCourse({ courseData: defaultCourseData, source: null }));
     setIsGitLoaded(false);
   });
+
+  /**
+   * Runs an action on the open project as one step. A project whose storage was
+   * lost may not even be readable, and the reason of a failed read would not
+   * tell the author what is wrong.
+   */
+  const onOpenProject = <A extends unknown[], T>(
+    action: (...args: A) => Promise<T>,
+  ) =>
+    asOneStep(async (...args: A) => {
+      if (storageEnd === 'lost') throw new StorageNotOwnedError();
+      return action(...args);
+    });
 
   const isFsLoaded = useMemo(() => {
     if (fileSystemType === fsType.inBrowser) return browserFileSystemLoaded;
@@ -1357,41 +1373,41 @@ export const GitContextProvider = (props: tProviderProps) => {
         handleGetUniqueDirPath,
         handlePathExists,
         handleBlobImageFile,
-        handleGitSetConfig: asOneStep(handleGitSetConfig),
-        handleGitStashChanges: asOneStep(handleGitStashChanges),
-        handleGitStashPopChanges: asOneStep(handleGitStashPopChanges),
+        handleGitSetConfig: onOpenProject(handleGitSetConfig),
+        handleGitStashChanges: onOpenProject(handleGitStashChanges),
+        handleGitStashPopChanges: onOpenProject(handleGitStashPopChanges),
         handleStageFile,
-        handleCheckoutBranch: asOneStep(handleCheckoutBranch),
-        handleUnStageFile: asOneStep(handleUnStageFile),
-        handleRevertFile: asOneStep(handleRevertFile),
-        handleCreateFile: asOneStep(handleCreateFile),
-        handleUpdateFile: asOneStep(handleUpdateFile),
-        handleDeleteFile: asOneStep(handleDeleteFile),
+        handleCheckoutBranch: onOpenProject(handleCheckoutBranch),
+        handleUnStageFile: onOpenProject(handleUnStageFile),
+        handleRevertFile: onOpenProject(handleRevertFile),
+        handleCreateFile: onOpenProject(handleCreateFile),
+        handleUpdateFile: onOpenProject(handleUpdateFile),
+        handleDeleteFile: onOpenProject(handleDeleteFile),
         handleGetFileContents,
-        handleCopyFile: asOneStep(handleCopyFile),
-        handleRenameFile: asOneStep(handleRenameFile),
-        handleGitCommitReset: asOneStep(handleGitCommitReset),
-        handlePushRepo: asOneStep(handlePushRepo),
-        syncCurrentCourseWithGit,
+        handleCopyFile: onOpenProject(handleCopyFile),
+        handleRenameFile: onOpenProject(handleRenameFile),
+        handleGitCommitReset: onOpenProject(handleGitCommitReset),
+        handlePushRepo: onOpenProject(handlePushRepo),
+        syncCurrentCourseWithGit: onOpenProject(syncCurrentCourseWithGit),
         handleLoadCourse,
         currentRepo,
         availableRepos,
         handleChangeFileSystem,
-        handleChangeRepo: asOneStep(handleChangeRepo),
-        handleChangeRepoName: asOneStep(handleChangeRepoName),
-        handleDeleteCurrentRepo: asOneStep(handleDeleteCurrentRepo),
-        handleDeleteCourse: asOneStep(handleDeleteCourse),
+        handleChangeRepo: onOpenProject(handleChangeRepo),
+        handleChangeRepoName: onOpenProject(handleChangeRepoName),
+        handleDeleteCurrentRepo: onOpenProject(handleDeleteCurrentRepo),
+        handleDeleteCourse: onOpenProject(handleDeleteCourse),
         deletingCourse,
         handleCloneRepo: asOneStep(trackOpening(handleCloneRepo)),
-        handlePull: asOneStep(handlePull),
+        handlePull: onOpenProject(handlePull),
         handleDownloadCmi5Zip,
-        handleCommit: asOneStep(handleCommit),
-        handleResolveMerge: asOneStep(handleResolveMerge),
-        handleStageAll: asOneStep(handleStageAll),
-        handleUnstageAll: asOneStep(handleUnstageAll),
+        handleCommit: onOpenProject(handleCommit),
+        handleResolveMerge: onOpenProject(handleResolveMerge),
+        handleStageAll: onOpenProject(handleStageAll),
+        handleUnstageAll: onOpenProject(handleUnstageAll),
         availableCourses,
         currentCourse,
-        handleCreateCourse: asOneStep(handleCreateCourse),
+        handleCreateCourse: onOpenProject(handleCreateCourse),
         handleNavToDesigner,
         handleNavToGitView,
         modifiedFiles,
@@ -1400,10 +1416,10 @@ export const GitContextProvider = (props: tProviderProps) => {
         publishToPCTE,
         handleGetCourseData,
         directoryTree,
-        handleRenameCourse: asOneStep(handleRenameCourse),
-        handleImportRepoZip: asOneStep(handleImportRepoZip),
+        handleRenameCourse: onOpenProject(handleRenameCourse),
+        handleImportRepoZip: onOpenProject(handleImportRepoZip),
         handleCreateLocalRepo: asOneStep(trackOpening(handleCreateLocalRepo)),
-        handleRemoveFile: asOneStep(handleRemoveFile),
+        handleRemoveFile: onOpenProject(handleRemoveFile),
         handleGetDiff,
         numStaged,
         handleNavToFile,

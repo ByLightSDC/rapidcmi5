@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom';
+import { ContextType, useContext, useEffect } from 'react';
 import { createTheme, ThemeOptions, ThemeProvider } from '@mui/material';
 import {
   act,
@@ -10,7 +11,8 @@ import {
 import { createFsFromVolume, Volume } from 'memfs';
 import { Provider } from 'react-redux';
 
-import { GitContextProvider } from '../../state/session/GitContext';
+import { GitContext, GitContextProvider } from '../../state/session/GitContext';
+import { defaultCourseData } from '@rapid-cmi5/ui';
 import { fenceWrites } from '../../services/storage/writeFence';
 import { GitFS } from '../../services/storage/fileSystem';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';
@@ -50,6 +52,15 @@ const pageLocks = navigator.locks;
 const CHANNEL = 'rapidcmi5:storage-handover';
 
 let gitFs: GitFS;
+let session: ContextType<typeof GitContext>;
+
+function Session() {
+  const value = useContext(GitContext);
+  useEffect(() => {
+    session = value;
+  });
+  return null;
+}
 
 /** Holds a store as another tab does, until it is closed. */
 async function otherTab(root: StorageRoot) {
@@ -109,7 +120,10 @@ function renderPage() {
     <Provider store={store}>
       <ThemeProvider theme={theme}>
         <GitContextProvider>
-          <SelectProjectHomePage />
+          <>
+            <SelectProjectHomePage />
+            <Session />
+          </>
         </GitContextProvider>
       </ThemeProvider>
     </Provider>,
@@ -269,6 +283,13 @@ describe('with the sandbox open', () => {
     await expect(
       gitFs.fs.promises.writeFile('/inBrowser/sandbox/new.md', 'x'),
     ).rejects.toThrow('nothing was saved');
+
+    // A save must give the reason, also when the files can no longer be read.
+    const read = jest.spyOn(gitFs, 'getFileContent');
+    await expect(
+      session.syncCurrentCourseWithGit(defaultCourseData),
+    ).rejects.toThrow('nothing was saved');
+    expect(read).not.toHaveBeenCalled();
   });
 });
 
