@@ -820,22 +820,37 @@ describe('uploading media into a lesson', () => {
     },
   );
 
-  it('writes the index once for a deleted folder of new files', async () => {
+  it('writes the index once, at the commit, for a deleted folder of new files', async () => {
+    const names = ['a.png', 'b.png', 'c.png'];
     await run(() =>
       Promise.all(
-        ['a.png', 'b.png', 'c.png'].map((name) =>
-          assets.uploadAsset('image', name, media),
-        ),
+        names.map((name) => assets.uploadAsset('image', name, media)),
       ),
     );
     expect(git.modifiedFiles).toHaveLength(3);
     const write = jest.spyOn(fs.fs.promises, 'writeFile');
+    const indexWrites = () =>
+      write.mock.calls.filter(([path]) => String(path).endsWith('/index'));
     await run(() => git.handleDeleteFile('course/intro/Assets', true));
 
     expect(git.modifiedFiles).toEqual([]);
-    expect(
-      write.mock.calls.filter(([path]) => String(path).endsWith('/index')),
-    ).toHaveLength(1);
+    expect(indexWrites()).toHaveLength(0);
+
+    await fs.createFile(repo, 'notes.txt', 'changed');
+    await run(() => git.handleStageFile('notes.txt'));
+    write.mockClear();
+    await commitAll();
+
+    // One write takes the deleted files out, and the staged file is committed.
+    expect(indexWrites()).toHaveLength(1);
+    for (const name of names) {
+      expect(
+        await readCommitted(`course/intro/Assets/Images/${name}`),
+      ).toBeNull();
+    }
+    expect(await readCommitted('notes.txt')).toEqual(
+      Array.from(new TextEncoder().encode('changed')),
+    );
   });
 });
 

@@ -71,13 +71,18 @@ export const usePublishActions = (
         }
       } else {
         if (!downloadCmi5Zip) throw Error('Download cmi5 zip is not defined');
-        await fsInstance.downloadCmi5PlayerIfNeeded(downloadCmi5Zip);
-
-        await fsInstance.buildCmi5Course(
-          r,
-          currentCourse.basePath,
-          req.zipName,
-        );
+        await fsInstance.withBuildFolder(async (buildFolder) => {
+          await fsInstance.downloadCmi5PlayerIfNeeded(
+            downloadCmi5Zip,
+            buildFolder,
+          );
+          await fsInstance.buildCmi5Course(
+            r,
+            currentCourse.basePath,
+            req.zipName,
+            buildFolder,
+          );
+        });
       }
 
       if (isRangeEnabled) {
