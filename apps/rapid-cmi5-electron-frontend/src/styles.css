@@ -128,25 +128,21 @@ div#horizontalgap {
 .skip-link {
   position: absolute;
   top: -100%;
-  left: 0;
+  left: 12px;
   z-index: 10000;
-  min-height: 40px;
-  padding: 8px 24px;
-  display: flex;
-  align-items: center;
-  background: var(--rc-action);
-  color: var(--rc-action-text) !important;
-  font-family: var(--rc-ui);
-  font-size: 16px;
-  font-weight: 600;
+  padding: 10px 14px;
+  border-radius: var(--rc-control-radius);
+  background: var(--rc-field);
+  color: var(--rc-link) !important;
+  font: 600 14px/1.4 var(--rc-ui);
   text-decoration: none;
   white-space: nowrap;
+  box-shadow: var(--rc-shadow);
 }
 
 .skip-link:focus {
-  top: 0;
-  outline: 2px solid transparent;
-  box-shadow: 0 0 0 3px var(--skip-link-outline-color, var(--rc-focus));
+  top: 10px;
+  outline: 3px solid var(--rc-focus);
 }
 
 /* REF  Scrollbar Styles

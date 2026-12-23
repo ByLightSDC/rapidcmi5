@@ -161,7 +161,6 @@ export function CloneLoadingOverlay({
           <Typography
             variant="h6"
             sx={{
-              fontFamily: 'var(--rc-mono)',
               fontWeight: 600,
               mb: 1,
               color: 'white',
