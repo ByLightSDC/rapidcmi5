@@ -150,7 +150,8 @@ describe('New project dialog, what it asks', () => {
 
   it('creates with the name alone and closes', async () => {
     const { props, user } = setup();
-    await user.type(nameField(), ' My Course {Enter}');
+    await fill(user, nameField(), ' My Cour');
+    await user.keyboard('se {Enter}');
     expect(props.onCreate).toHaveBeenCalledTimes(1);
     expect(props.onCreate).toHaveBeenCalledWith(
       {
@@ -181,7 +182,7 @@ describe('New project dialog, what it asks', () => {
   it('names the place on desktop instead of asking for it', async () => {
     const { props, user } = setup({ host: { kind: 'desktop' } });
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
-    await user.type(nameField(), 'My Course');
+    await fill(user, nameField(), 'My Course');
     expect(
       screen.getByText('Saved in your RapidCMI5 folder as my-course.'),
     ).toBeVisible();
@@ -200,7 +201,8 @@ describe('New project dialog, what it asks', () => {
     expect(
       screen.getByRole('radio', { name: /In a folder on this computer/ }),
     ).toBeDisabled();
-    await user.type(nameField(), 'My Course{Enter}');
+    await fill(user, nameField(), 'My Course');
+    await user.keyboard('{Enter}');
     expect(jest.mocked(props.onCreate).mock.calls[0][0].place).toBe('browser');
   });
 });
@@ -738,12 +740,13 @@ describe('New project dialog, author and remote', () => {
   it('suggests an empty name from the remote and keeps a typed one', async () => {
     const { user } = setup();
     await user.click(advanced());
-    // The last characters are typed, because a name must not come from half a URL.
-    await fill(user, field(/Remote URL/), 'https://example.com/team/net');
-    await user.keyboard('works.git');
+    const url = field(/Remote URL/);
+    // The last character is typed, because a name must not come from half a URL.
+    await fill(user, url, 'https://example.com/team/networks.gi');
+    await user.keyboard('t');
     await user.tab();
     expect(nameField()).toHaveValue('networks');
-    await user.type(field(/Remote URL/), '/other');
+    await fill(user, url, '/other');
     await user.tab();
     expect(nameField()).toHaveValue('networks');
   });
@@ -751,8 +754,12 @@ describe('New project dialog, author and remote', () => {
   it('uses the suggested name when Enter leaves the URL', async () => {
     const { props, user } = setup();
     await user.click(advanced());
-    await fill(user, field(/Remote URL/), 'https://example.com/team/Net');
-    await user.keyboard('works.git{Enter}');
+    await fill(
+      user,
+      field(/Remote URL/),
+      'https://example.com/team/Networks.gi',
+    );
+    await user.keyboard('t{Enter}');
     expect(props.onCreate).toHaveBeenCalledTimes(1);
     expect(jest.mocked(props.onCreate).mock.calls[0][0]).toMatchObject({
       name: 'networks',
@@ -773,14 +780,16 @@ describe('New project dialog, author and remote', () => {
     const { props, user } = setup();
     await fill(user, nameField(), 'My Course');
     await user.click(advanced());
-    await fill(user, field(/Remote URL/), 'https://one.example/a.git');
+    const url = field(/Remote URL/);
+    const access = accessField();
+    await fill(user, url, 'https://one.example/a.git');
     await fill(user, field(/User name/), 'ann');
-    await user.type(accessField(), 'x');
+    await user.type(access, 'x');
     await user.click(remember('Remember for this server'));
-    await user.clear(accessField());
-    await user.clear(field(/Remote URL/));
-    await fill(user, field(/Remote URL/), 'https://two.example/a.git');
-    await user.type(accessField(), 'y');
+    await user.clear(access);
+    await user.clear(url);
+    await fill(user, url, 'https://two.example/a.git');
+    await user.type(access, 'y');
     expect(remember('Remember for this server')).not.toBeChecked();
     await user.click(button('Create'));
     expect(jest.mocked(props.onCreate).mock.calls[0][0].remote?.signIn).toEqual(
@@ -799,11 +808,12 @@ describe('New project dialog, author and remote', () => {
     });
     await fill(user, nameField(), 'My Course');
     await user.click(advanced());
+    const email = field(/Author email/);
     await user.click(remember('Remember as my Git account'));
-    await user.clear(field(/Author email/));
-    await fill(user, field(/Author email/), 'other@example.com');
+    await user.clear(email);
+    await fill(user, email, 'other@example.com');
     expect(remember('Remember as my Git account')).not.toBeChecked();
-    await user.clear(field(/Author email/));
+    await user.clear(email);
     await user.click(button('Create'));
     expect(jest.mocked(props.onCreate).mock.calls[0][0].author).toEqual({
       name: 'Ann',
@@ -815,18 +825,20 @@ describe('New project dialog, author and remote', () => {
   it('clears the access token when the server changes', async () => {
     const { user } = setup();
     await user.click(advanced());
+    const url = field(/Remote URL/);
     const access = accessField();
-    await fill(user, field(/Remote URL/), 'https://one.example/a.git');
+    await fill(user, url, 'https://one.example/a.git');
     await fill(user, field(/User name/), 'ann');
     await user.type(access, 'x');
     await user.click(
       screen.getByRole('checkbox', { name: 'Remember for this server' }),
     );
-    await user.type(field(/Remote URL/), '/b');
+    await fill(user, url, '/b');
     expect(access).toHaveValue('x');
-    await user.clear(field(/Remote URL/));
-    await fill(user, field(/Remote URL/), 'https://two.example/a');
-    await user.keyboard('.git');
+    await user.clear(url);
+    await fill(user, url, 'https://two.example/a.gi');
+    // The message and the empty field also stay while the URL changes further.
+    await user.keyboard('t');
     expect(access).toHaveValue('');
     expect(access).toHaveAccessibleDescription(
       'Cleared because the server changed. Enter the one for this server.',
