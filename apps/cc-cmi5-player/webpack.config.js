@@ -1,6 +1,7 @@
 const { merge } = require('webpack-merge');
 const { composePlugins, withNx } = require('@nx/webpack');
 const { withReact } = require('@nx/react');
+const MiniCssExtractPlugin = require('mini-css-extract-plugin');
 const fs = require('fs');
 const path = require('path');
 
@@ -79,9 +80,15 @@ module.exports = composePlugins(withNx(), withReact(), (config) => {
 
   // Handle the font stylesheet without postcss; url:false leaves the relative
   // font references as-is (the files are copied as static assets, see above).
+  // The rules go into main.css at the package root, beside assets/. An exported
+  // lesson page sits in a folder below that, so rules injected into the page
+  // would look for the fonts in the wrong place.
   config.module.rules.unshift({
     test: FONT_CSS,
-    use: ['style-loader', { loader: 'css-loader', options: { url: false } }],
+    use: [
+      MiniCssExtractPlugin.loader,
+      { loader: 'css-loader', options: { url: false } },
+    ],
   });
 
   // Handle monaco-editor CSS without postcss-loader

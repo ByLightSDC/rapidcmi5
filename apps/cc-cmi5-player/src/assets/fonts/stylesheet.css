@@ -1,8 +1,8 @@
 /*
  * Inter: interface and body text.
  *
- * This stylesheet is injected into the page, so a relative address is resolved
- * against the page (index.html at the player root) and not against this file.
+ * The build puts these rules into main.css at the player root, so a relative
+ * address is resolved from there and not from this file.
  * The addresses below therefore start from the player root.
  */
 @font-face {

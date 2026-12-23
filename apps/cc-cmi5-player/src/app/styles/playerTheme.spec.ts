@@ -193,7 +193,7 @@ describe('the player style sheets', () => {
 
     expect(new Set(families)).toEqual(new Set(['Inter', 'Manrope']));
     expect(files).toHaveLength(families.length);
-    // An address starts at the player root, where index.html is.
+    // An address starts at the player root, where the built main.css is.
     expect(
       files.filter(
         (url) => !url.startsWith('./assets/') || !existsSync(join(source, url)),
