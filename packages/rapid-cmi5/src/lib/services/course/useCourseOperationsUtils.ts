@@ -92,6 +92,24 @@ export const getCourseDataInFs = async ({
 
 const courseNotCreatedMessage = 'Course Data Could Not Be Created';
 
+type CourseOrigin = Pick<CourseData, 'remoteGitUrl' | 'gitBranch'>;
+
+/**
+ * Reads the remote and the branch that a course is stored with. Git can hold
+ * its files for as long as a pull takes, so a save must not read them itself.
+ */
+const readCourseOrigin = async ({
+  r,
+  fsInstance,
+}: FsContextOptions): Promise<CourseOrigin> => {
+  const gitOps = new GitOperations(fsInstance);
+  const remotes = await gitOps.listRepoRemotes(r);
+  return {
+    remoteGitUrl: remotes.find((rem) => rem.remote === 'origin')?.url,
+    gitBranch: (await gitOps.getCurrentGitBranch(r)) ?? undefined,
+  };
+};
+
 /**
  * Runs work that creates a folder in the project, with the files that it is
  * given. If the work fails, a folder that was not there before is removed, so
@@ -114,10 +132,7 @@ const removeNewFolderOnError = async <T>(
   const isNew = isInside(repoPath, fullPath) && !(await exists());
 
   try {
-    // The work also reads the branch and the remote of the project.
-    return await new GitOperations(fsInstance).inOneSave(r, (_git, files) =>
-      create(files),
-    );
+    return await fsInstance.inOneSave(repoPath, create);
   } catch (error) {
     if (isNew && (await exists())) await fsInstance.deleteDir(r, folder);
     throw error;
@@ -132,6 +147,8 @@ export interface CreateNewCourseInFsOptions extends FsContextOptions {
   courseId: string;
   baseSlideTitle?: string;
   baseSlideContent?: string;
+  /** Read from the project when it is not given. */
+  origin?: CourseOrigin;
 }
 
 /**
@@ -146,6 +163,7 @@ export interface CreateNewCourseInFsOptions extends FsContextOptions {
  * @param courseId - A unique identifier or URL for the course.
  * @param baseSlideTitle - The filename for the initial slide (defaults to "01_slide.md").
  * @param baseSlideContent - The initial content of the first slide (defaults to a predefined template).
+ * @param origin - The remote and the branch of the project (read from the project by default).
  *
  * @returns A `Course` object containing metadata and parsed structure for the created course.
  *
@@ -162,6 +180,7 @@ export const createNewCourseInFs = async ({
   courseId,
   baseSlideTitle = 'Slide 1',
   baseSlideContent = defaultEmptySlide.content ?? '',
+  origin,
 }: CreateNewCourseInFsOptions) => {
   try {
     await fsInstance.createDir(r, coursePath);
@@ -171,12 +190,9 @@ export const createNewCourseInFs = async ({
     const sluggedFilename = slugifyPath(baseSlideTitle);
     const firstSlidePath = join(auDirPath, sluggedFilename + '.md');
 
-    const gitOps = new GitOperations(fsInstance);
-    const remotes = await gitOps.listRepoRemotes(r);
-
-    const gitBranch = (await gitOps.getCurrentGitBranch(r)) ?? undefined;
+    const { gitBranch, remoteGitUrl } =
+      origin ?? (await readCourseOrigin({ r, fsInstance }));
     const buildTime = new Date().toISOString();
-    const remoteGitUrl = remotes.find((rem) => rem.remote === 'origin')?.url;
 
     // Create the course meta file
     const courseDataFileContent: CourseData = {
@@ -267,6 +283,7 @@ const writeCourse = async ({
   }
 
   if (!zipFile) {
+    const origin = await readCourseOrigin({ r, fsInstance });
     return removeNewFolderOnError(
       { r, fsInstance },
       coursePath,
@@ -279,6 +296,7 @@ const writeCourse = async ({
           courseAu,
           courseDescription,
           courseId,
+          origin,
         });
         if (!course.courseData) throw Error(courseNotCreatedMessage);
         return course;
@@ -794,14 +812,7 @@ export const computeCourseFromJsonFs = async (
 ): Promise<SavedCourse> => {
   const { r, course, fsInstance, earlierChangedFiles, pendingMove } = options;
   const repoPath = getRepoPath(r);
-  // Git can hold its files for as long as a pull takes, so the save itself must
-  // not read them.
-  const gitOps = new GitOperations(fsInstance);
-  const remotes = await gitOps.listRepoRemotes(r);
-  const origin = {
-    remoteGitUrl: remotes.find((rem) => rem.remote === 'origin')?.url,
-    gitBranch: (await gitOps.getCurrentGitBranch(r)) ?? undefined,
-  };
+  const origin = await readCourseOrigin(options);
   try {
     return await fsInstance.inOneSave(repoPath, (files) =>
       writeCourseFiles({ ...options, fsInstance: files }, origin),
@@ -855,7 +866,7 @@ const writeCourseFiles = async (
     earlierChangedFiles = [],
     pendingMove,
   }: ComputeCourseJsonOptions,
-  origin: Pick<CourseData, 'remoteGitUrl' | 'gitBranch'>,
+  origin: CourseOrigin,
 ): Promise<SavedCourse> => {
   const editableCourseData = structuredClone(course.courseData);
 
@@ -1062,19 +1073,19 @@ interface CreateNewCourseFSOptions extends FsContextOptions {
 
 /** Creates a course for a desktop client, with the same lock as the editor. */
 export const createNewCourseFS = async (options: CreateNewCourseFSOptions) =>
-  runExclusiveSave(() =>
-    removeNewFolderOnError(
+  runExclusiveSave(async () => {
+    const origin = await readCourseOrigin(options);
+    return removeNewFolderOnError(
       options,
       slugifyPath(options.course.courseTitle),
-      (fsInstance) => writeNewCourse({ ...options, fsInstance }),
-    ),
-  );
+      (fsInstance) => writeNewCourse({ ...options, fsInstance }, origin),
+    );
+  });
 
-const writeNewCourse = async ({
-  course,
-  r,
-  fsInstance,
-}: CreateNewCourseFSOptions) => {
+const writeNewCourse = async (
+  { course, r, fsInstance }: CreateNewCourseFSOptions,
+  origin: CourseOrigin,
+) => {
   const repoPath = getRepoPath(r);
   const courseSlug = slugifyPath(course.courseTitle);
 
@@ -1104,15 +1115,7 @@ const writeNewCourse = async ({
   }
 
   course.rc5Version = RC5_VERSION;
-  const gitOps = new GitOperations(fsInstance);
-
-  const remotes = (await gitOps.listRepoRemotes?.(r)) ?? [];
-  const branch = await gitOps.getCurrentGitBranch?.(r);
-
-  course.remoteGitUrl = remotes.find((rem) => rem.remote === 'origin')?.url;
-
-  course.gitBranch = branch ?? undefined;
-
+  Object.assign(course, origin);
   course.buildTime = new Date().toISOString();
 
   // update the file system

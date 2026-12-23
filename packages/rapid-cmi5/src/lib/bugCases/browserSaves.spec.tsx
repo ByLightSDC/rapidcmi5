@@ -272,6 +272,31 @@ async function repoZip() {
   return JSZip.loadAsync(await zip.generateAsync({ type: 'uint8array' }));
 }
 
+it('creates courses while a pull does not answer', async () => {
+  let answer: () => void = () => undefined;
+  jest.mocked(git.pull).mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        answer = resolve;
+      }),
+  );
+  const pull = operations.gitPull(repo, 'main', '', '', false);
+
+  try {
+    const outcome = await Promise.race([
+      createCourse('second').then(() => createCourse('third')),
+      new Promise((resolve) => setTimeout(resolve, 2_000, 'still waiting')),
+    ]);
+    expect(outcome).toMatchObject({
+      basePath: 'third',
+      courseData: { gitBranch: 'main' },
+    });
+  } finally {
+    answer();
+    await pull;
+  }
+});
+
 const changes: [string, () => Promise<unknown>][] = [
   ['creating a course', () => createCourse('second')],
   [
