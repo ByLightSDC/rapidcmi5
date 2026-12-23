@@ -24,6 +24,8 @@ const statusUnread =
   'The editor warns that it cannot read the Git status, because the index reopens empty.';
 export const emptyObject =
   'A Git object reopens empty, because Git writes it in place and the save stopped before its bytes.';
+export const swapFileLeft =
+  'A swap file is left beside a Git object, because the save was killed while the stream it writes the object through was open.';
 const emptyBranch =
   'The branch reopens empty, so HEAD resolves to no commit, because Git writes over the ref in place.';
 const emptyConfig =

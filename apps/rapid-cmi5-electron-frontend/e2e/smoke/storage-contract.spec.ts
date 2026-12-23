@@ -23,6 +23,7 @@ import {
   fixturePaths,
   Injection,
   Marks,
+  objectSubjects,
   Outcome,
   outcomeNames,
   outcomes,
@@ -35,6 +36,7 @@ import {
   receiptProblems,
   requiredInjections,
   Revisions,
+  savedObjects,
   saveTime,
   SaveReceipt,
   Scenario,
@@ -44,11 +46,13 @@ import {
   stableReopenProblems,
   stepName,
   StorageStep,
+  unmarkedProblems,
 } from '@rapid-cmi5/storage-contract';
 import {
   browserMatrix,
   emptyObject,
   pickedMatrix,
+  swapFileLeft,
 } from './storage-contract.marks';
 
 // Each backend seeds the shared contract's fixture course, the editor
@@ -164,6 +168,8 @@ declare global {
 interface Backend {
   name: string;
   gitDirectory: string;
+  /** Whether an open stream keeps its bytes in a swap file beside the file. */
+  swapFiles: boolean;
   /** Writes the fixture repository where the editor will look for it. */
   seed(context: BrowserContext, files: EncodedFiles): Promise<void>;
   /** Reads the whole project cold, without the editor. */
@@ -287,6 +293,7 @@ const browserRoot = '/inBrowser/sandbox';
 const browserStorage: Backend = {
   name: 'browser storage',
   gitDirectory: '.rapid-git',
+  swapFiles: false,
 
   async seed(context, files) {
     const page = await openReader(context);
@@ -627,6 +634,7 @@ const pickedProject = 'contract-project';
 const pickedFolder: Backend = {
   name: 'picked folder',
   gitDirectory: '.rapid-git',
+  swapFiles: true,
 
   async seed(context, files) {
     const page = await openBlankPage(context);
@@ -728,7 +736,10 @@ const pickedFolder: Backend = {
           [...((await root.resolve(handle)) ?? ['outside']), name ?? '']
             .filter(Boolean)
             .join('/');
-        const streams = new WeakMap<FileSystemWritableFileStream, string>();
+        // Holding each stream here keeps it open until it is closed or the
+        // browser is killed, because Chromium removes the swap file of a
+        // stream that nothing refers to.
+        const streams = new Map<FileSystemWritableFileStream, string>();
         const counts = new Map<string, number>();
         let killed = false;
         // Runs one changing call as its step, named by its action and path
@@ -1345,8 +1356,24 @@ function describeMatrix(
         revisions,
         backend.gitDirectory,
       );
-    const cutShort = (name: string) =>
-      cutShortObjects(runOf(name).steps, backend.gitDirectory);
+    // Which objects a run cuts short is up to the run, because Git writes
+    // them at once, so the run's own steps tell and no point lists them. Every
+    // object the save writes has a case of its own at every point, and so has
+    // the swap file that an open stream keeps beside it, each expected to fail
+    // exactly when the run cut that object short or left that stream open.
+    const objectLosses = Object.fromEntries(
+      savedObjects(Object.keys(points), backend.gitDirectory).flatMap(
+        (file) => {
+          const { object, swap } = objectSubjects(file);
+          return backend.swapFiles
+            ? [
+                [object, emptyObject],
+                [swap, swapFileLeft],
+              ]
+            : [[object, emptyObject]];
+        },
+      ),
+    );
 
     for (const [name, marks] of Object.entries(points)) {
       const injection = parsePoint(name);
@@ -1357,13 +1384,10 @@ function describeMatrix(
         if (outcome === 'receipt' && injection.how === 'kill') continue;
         const { title } = outcomes[outcome];
         const marked = marks[outcome] ?? {};
+        const ownCases = outcome === 'git' ? objectLosses : {};
         test(`${name}: ${title}`, () => {
-          // An object the run cut short has a case of its own below.
-          const cut = cutShort(name);
           expect(
-            found(name, outcome).filter(
-              ({ subject }) => !marked[subject] && !cut.has(subject),
-            ),
+            unmarkedProblems(found(name, outcome), { ...marked, ...ownCases }),
           ).toEqual([]);
         });
         for (const [subject, loss] of Object.entries(marked)) {
@@ -1377,72 +1401,23 @@ function describeMatrix(
           });
         }
       }
-      test(`${name}: every Git object the save cut short reopens whole`, () => {
-        // Which objects these are is up to the run, because Git writes them
-        // at once, so the run's own steps tell and no point lists them.
-        const cut = cutShort(name);
-        const problems = found(name, 'git');
-        test.fail(cut.size > 0, emptyObject);
-        expect(problems.filter(({ subject }) => cut.has(subject))).toEqual([]);
-      });
+      for (const [subject, loss] of Object.entries(objectLosses)) {
+        test(`${name}: ${outcomes.git.title}, ${subject}`, () => {
+          const cut = cutShortObjects(
+            runOf(name).steps,
+            injection.how,
+            backend.gitDirectory,
+          );
+          const problems = found(name, 'git');
+          test.fail(cut.has(subject), loss);
+          expect(
+            problems.filter((problem) => problem.subject === subject),
+          ).toEqual([]);
+        });
+      }
     }
   });
 }
-
-test('only an object that a run cut short may reopen damaged', async () => {
-  const gitDirectory = '.rapid-git';
-  const files = await fixtureRepository(gitDirectory);
-  const read = (project: ProjectFiles) =>
-    snapshotProject(project, gitDirectory, inflate);
-  const before = read(files);
-  // Both objects reopen empty and beside a swap file, but the steps show that
-  // the bytes of the second were published.
-  const [cut, published] = ['a', 'b'].map((digit) => ({
-    path: `${gitDirectory}/objects/${digit.repeat(2)}/${digit.repeat(38)}`,
-    subjects: [
-      `object ${digit.repeat(40)}`,
-      `object ${digit.repeat(2)}/${digit.repeat(38)}.crswap`,
-    ],
-  }));
-  const damaged = { ...files };
-  for (const { path } of [cut, published]) {
-    damaged[path] = new Uint8Array();
-    damaged[`${path}.crswap`] = new Uint8Array();
-  }
-  const write = (path: string): StorageStep[] => [
-    { action: 'listing', path },
-    { action: 'open', path },
-    { action: 'write', path, buffered: true },
-  ];
-  const steps: StorageStep[] = [
-    ...write(cut.path),
-    ...write(published.path),
-    { action: 'commit', path: cut.path, refused: true },
-    { action: 'commit', path: published.path },
-  ];
-  const run: ContractRun = {
-    before,
-    receipt: null,
-    openings: [null],
-    reopened: [read(damaged)],
-    steps,
-  };
-  const found = outcomes.git
-    .problems(
-      scenarios['slide-edit'],
-      run,
-      { before, after: before },
-      gitDirectory,
-    )
-    .map(({ subject }) => subject);
-  expect([...found].sort()).toEqual(
-    [...cut.subjects, ...published.subjects].sort(),
-  );
-  const expected = cutShortObjects(steps, gitDirectory);
-  expect(found.filter((subject) => !expected.has(subject)).sort()).toEqual(
-    [...published.subjects].sort(),
-  );
-});
 
 for (const [backend, matrix] of [
   [browserStorage, browserMatrix],

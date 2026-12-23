@@ -1136,36 +1136,58 @@ export function requiredInjections(steps: StorageStep[]): Injection[] {
   });
 }
 
+/** The subjects under which the Git check reports one loose object and the swap file beside it. */
+export function objectSubjects(file: string) {
+  return {
+    object: `object ${file.replace('/', '')}`,
+    swap: `object ${file}.crswap`,
+  };
+}
+
+/** The loose object a path names, as its folder and file name, or null for any other path. */
+function objectFile(path: string, gitDirectory: string) {
+  const prefix = `${gitDirectory}/objects/`;
+  const file = path.startsWith(prefix) ? path.slice(prefix.length) : '';
+  return /^[0-9a-f]{2}\/[0-9a-f]{38}$/.test(file) ? file : null;
+}
+
+/** Every Git object that the steps named by a matrix's points write, each once. */
+export function savedObjects(points: string[], gitDirectory: string) {
+  const files = points.flatMap(
+    (name) =>
+      objectFile(parsePoint(name).step.replace(/^\S+ /, ''), gitDirectory) ??
+      [],
+  );
+  return [...new Set(files)].sort();
+}
+
 /**
- * The subjects under which the Git check reports the objects that a run's own
- * steps started and stopped before their bytes were published. Git writes
- * objects at once, so which of them an interruption cuts short is up to the
- * run, and only its steps tell. A write that is buffered publishes nothing,
- * and a refused step changed nothing. Chromium keeps the bytes of an open
- * stream in a swap file beside the object, which a kill leaves there.
+ * The subjects that a run's own steps left damaged: each Git object it
+ * started and stopped before its bytes were published and, apart from it,
+ * each swap file a kill left. Git writes objects at once, so which of them an
+ * interruption cuts short is up to the run, and only its steps tell. A write
+ * that is buffered publishes nothing, and a refused step changed nothing.
+ * Chromium keeps the bytes of an open stream in a swap file beside the object
+ * and removes it when the stream ends, which a kill never lets happen.
  */
 export function cutShortObjects(
   steps: StorageStep[],
+  how: Injection['how'],
   gitDirectory: string,
 ): Set<string> {
-  const prefix = `${gitDirectory}/objects/`;
   const started = new Set<string>();
-  const published = new Set<string>();
+  const open = new Set<string>();
   for (const { action, path, buffered, refused } of steps) {
-    const file = path.startsWith(prefix) ? path.slice(prefix.length) : '';
-    if (refused || !/^[0-9a-f]{2}\/[0-9a-f]{38}$/.test(file)) continue;
-    started.add(file);
-    if (action === 'commit' || (action === 'write' && !buffered))
-      published.add(file);
+    const file = objectFile(path, gitDirectory);
+    if (refused || !file) continue;
+    const { object, swap } = objectSubjects(file);
+    if (action === 'open') open.add(swap);
+    if (action === 'commit') open.delete(swap);
+    if (buffered) continue;
+    if (action === 'listing' || action === 'truncate') started.add(object);
+    if (action === 'write' || action === 'commit') started.delete(object);
   }
-  return new Set(
-    [...started]
-      .filter((file) => !published.has(file))
-      .flatMap((file) => [
-        `object ${file.replace('/', '')}`,
-        `object ${file}.crswap`,
-      ]),
-  );
+  return new Set(how === 'kill' ? [...started, ...open] : started);
 }
 
 /**

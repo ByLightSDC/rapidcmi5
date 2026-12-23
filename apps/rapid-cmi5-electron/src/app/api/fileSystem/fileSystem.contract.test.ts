@@ -1,6 +1,7 @@
 import {
   completedSaveProblems,
   ContractRun,
+  cutShortObjects,
   describeStep,
   fixtureAuthor,
   fixtureBranch,
@@ -8,6 +9,7 @@ import {
   fixturePaths,
   Injection,
   Marks,
+  objectSubjects,
   outcomeNames,
   outcomes,
   parsePoint,
@@ -711,5 +713,30 @@ describe('the checks of the contract', () => {
         expect.stringContaining(unknown.path),
       ]);
     });
+  });
+
+  test('expect the loss of each object a run cut short apart from its swap file', () => {
+    const [begun, streaming, published] = ['a', 'b', 'c'].map(objectPath);
+    const steps: StorageStep[] = [
+      { action: 'listing', path: begun },
+      { action: 'listing', path: streaming },
+      { action: 'open', path: streaming },
+      { action: 'write', path: streaming, buffered: true },
+      { action: 'listing', path: published },
+      { action: 'open', path: published },
+      { action: 'write', path: published, buffered: true },
+      { action: 'commit', path: published },
+      { action: 'commit', path: streaming, refused: true },
+    ];
+    const cut = (how: Injection['how']) =>
+      [...cutShortObjects(steps, how, gitDirectory)].sort();
+    const [first, second] = ['a', 'b'].map((digit) =>
+      objectSubjects(file(digit)),
+    );
+    expect(cut('kill')).toEqual(
+      [first.object, second.swap, second.object].sort(),
+    );
+    // A browser that closes removes the swap files of its open streams.
+    expect(cut('refuse')).toEqual([first.object, second.object].sort());
   });
 });
