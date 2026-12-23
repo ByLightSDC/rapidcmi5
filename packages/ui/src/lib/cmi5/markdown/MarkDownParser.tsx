@@ -57,11 +57,13 @@ export const parseStyleString = (style: string): React.CSSProperties => {
       .filter(Boolean)
       .map((rule) => {
         const [key, value] = rule.split(':');
-        const camelCaseKey = key
-          .trim()
-          .replace(/-([a-z])/g, (_, char) => char.toUpperCase());
+        const name = key.trim();
+        // A CSS variable keeps its name. Other names take the form that React expects.
+        const reactName = name.startsWith('--')
+          ? name
+          : name.replace(/-([a-z])/g, (_, char) => char.toUpperCase());
 
-        return [camelCaseKey, value ? value.trim() : ''];
+        return [reactName, value ? value.trim() : ''];
       }),
   );
 };

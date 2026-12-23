@@ -8,6 +8,7 @@ import { remarkAdmonitions } from './AdmonitionsPlugIn';
 import { customRemarkPlugin } from './CustomPlugIn';
 import { imagePlugin } from './ImagePlugin';
 import { linkPlugin } from './LinkPlugin';
+import { rehypeLinkColours } from './rehypeLinkColours';
 import { customMarkdownParser } from './MarkDownParser';
 import { AuContextProps } from '@rapid-cmi5/cmi5-build-common';
 import { remarkKeyboardPlugin } from './KeyboardPlugin';
@@ -39,7 +40,7 @@ export function MarkdownConvertorQuiz({
           customRemarkPlugin,
           remarkKeyboardPlugin,
         ]}
-        rehypePlugins={[rehypeRaw, rehypeKatex]}
+        rehypePlugins={[rehypeRaw, rehypeKatex, rehypeLinkColours]}
         components={customMarkdownParser(auProps, lookupState)}
       >
         {markdown}

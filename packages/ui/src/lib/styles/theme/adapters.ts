@@ -99,14 +99,18 @@ function fillColours(fill: string): string[] {
   return isRead ? colours : [];
 }
 
+const noFill = /^(?:transparent|none|inherit|initial|unset)$/i;
+
 /**
  * The colour of the links on a surface that has a fill of its own, as a CSS variable
  * for that surface. It is the first link colour of the product that reads at least
- * 4.5:1 on the fill, or else white or black. A fill that is not one solid colour gets
- * no variable, so its links keep the colour of the page.
+ * 4.5:1 on the fill, or else white or black. The elements inside the surface inherit
+ * it, so each surface inside another one needs a value for its own fill. A fill that
+ * is not one solid colour gives its links the colour of the page again.
  */
 export function linkOnFill(fill?: string): { '--rc-link-on-fill'?: string } {
-  if (!fill || !isSolidColour(fill)) return {};
+  if (!fill || noFill.test(fill)) return {};
+  if (!isSolidColour(fill)) return { '--rc-link-on-fill': 'initial' };
   const { light, dark } = productTokens.accent;
   const link = [light.interactive, dark.interactive, '#FFFFFF', '#000000'].find(
     (colour) => getContrastRatio(colour, fill) >= 4.5,

@@ -56,14 +56,19 @@ describe('linkOnFill', () => {
     expect(linkOnFill(card)).toEqual({ '--rc-link-on-fill': dark.interactive });
   });
 
-  it.each([
-    undefined,
-    'transparent',
-    'background.default',
-    'rgba(0, 0, 0, 0.5)',
-  ])('leaves the link colour of the page on %s', (fill) => {
-    expect(linkOnFill(fill)).toEqual({});
-  });
+  it.each([undefined, 'transparent', 'none', 'inherit'])(
+    'leaves the link colour alone on a surface with the fill %s',
+    (fill) => {
+      expect(linkOnFill(fill)).toEqual({});
+    },
+  );
+
+  it.each(['white', 'rgba(0, 0, 0, 0.5)', 'linear-gradient(#000, #FFF)'])(
+    'goes back to the link colour of the page on %s',
+    (fill) => {
+      expect(linkOnFill(fill)).toEqual({ '--rc-link-on-fill': 'initial' });
+    },
+  );
 });
 
 describe.each(modes)('product roles in %s mode', (mode) => {
