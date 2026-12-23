@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import IconButton from '@mui/material/IconButton';
 import AccountCircleIcon from '@mui/icons-material/AccountCircle';
 import AssignmentIndIcon from '@mui/icons-material/AssignmentInd';
-import { Stack, Tooltip, Typography } from '@mui/material';
+import { Stack, Theme, Tooltip, Typography } from '@mui/material';
 import { useDispatch, useSelector } from 'react-redux';
 import { classIdSel, studentIdSel } from '../../redux/auReducer';
 import { cmi5Instance } from '../../session/cmi5';
@@ -13,7 +13,6 @@ import {
   ButtonMainUi,
   setModal,
 } from '@rapid-cmi5/ui';
-import { CustomTheme } from '../../styles/createPalette';
 import { TOOLTIP_ENTER_DELAY, TOOLTIP_ENTER_NEXT_DELAY } from './shared';
 
 const featureFlagChangeClassRoom = false;
@@ -65,7 +64,7 @@ export default function StudentInfoButton({ color }: { color?: string }) {
         alertSxProps={{
           borderStyle: 'solid',
           borderWidth: '1px',
-          borderColor: (theme: CustomTheme) => `${theme.input.outlineColor}`,
+          borderColor: (theme: Theme) => `${theme.input.outlineColor}`,
           color: 'white',
         }}
         infoIcon={<AccountCircleIcon fontSize="inherit" color="inherit" />}

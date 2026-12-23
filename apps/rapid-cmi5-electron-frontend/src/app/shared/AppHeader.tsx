@@ -69,8 +69,12 @@ export default function AppHeader() {
    */
   const logoIcon = useMemo(() => {
     return (
-      <Stack direction="row" sx={{ paddingLeft: '4px' }} aria-label="RapidCMI5">
-        <RapidCmi5Icon isDarkThemeOnly={true} />
+      <Stack
+        direction="row"
+        sx={{ paddingLeft: '4px', '& svg': { fill: 'var(--rc-wordmark)' } }}
+        aria-label="RapidCMI5"
+      >
+        <RapidCmi5Icon />
         <RapidCmi5Title />
       </Stack>
     );

@@ -122,9 +122,15 @@ export async function pasteImage(page: Page, name: string, color: string) {
 /** The folder of the images in the first course. */
 export const imageFolder = 'first/introduction/Assets/Images/';
 
-export function readProjectFile(page: Page, path: string) {
+// A save that replaces the file during a read makes Chromium refuse that read.
+// Only a poll may set duringSave, because it gets null and reads again.
+export function readProjectFile(
+  page: Page,
+  path: string,
+  { duringSave = false } = {},
+) {
   return page.evaluate(
-    async ({ project, path }) => {
+    async ({ project, path, duringSave }) => {
       const parts = path.split('/');
       const file = parts.pop();
       if (!file) throw new Error('Missing file name.');
@@ -138,12 +144,14 @@ export function readProjectFile(page: Page, path: string) {
           await (await folder.getFileHandle(file)).getFile()
         ).text();
       } catch (error) {
-        if (error instanceof DOMException && error.name === 'NotFoundError')
-          return null;
+        if (error instanceof DOMException) {
+          if (error.name === 'NotFoundError') return null;
+          if (duringSave && error.name === 'NotReadableError') return null;
+        }
         throw error;
       }
     },
-    { project, path },
+    { project, path, duringSave },
   );
 }
 

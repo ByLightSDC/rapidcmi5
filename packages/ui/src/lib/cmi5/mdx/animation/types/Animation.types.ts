@@ -38,11 +38,6 @@ export interface AnimationConfig {
   enabled: boolean;
 }
 
-export interface SlideAnimationData {
-  version: string;
-  animations: AnimationConfig[];
-}
-
 /**
  * Playback state enum for animation engine
  */

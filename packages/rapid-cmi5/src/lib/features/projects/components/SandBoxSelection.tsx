@@ -21,7 +21,7 @@ export default function SandBoxSelection({
     <GlassCard
       ariaLabelId={ariaLabelId}
       title="Sandbox Mode"
-      icon={<SandboxIcon sx={{ color: 'white' }} />}
+      icon={<SandboxIcon sx={{ color: 'primary.contrastText' }} />}
     >
       <Typography
         variant="body1"

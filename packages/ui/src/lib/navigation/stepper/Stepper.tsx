@@ -66,7 +66,7 @@ export function StepperUi(props: StepperProps) {
     <Paper
       className="paper-form"
       sx={{
-        backgroundColor: (theme: any) => `${theme.palette.background.default}`,
+        backgroundColor: 'background.default',
         flexDirection: orientation === 'horizontal' ? 'row' : 'column',
         width: width,
         minWidth: width,
@@ -85,13 +85,11 @@ export function StepperUi(props: StepperProps) {
             orientation === 'horizontal'
               ? {
                   width: 'auto',
-                  color: (theme: any) => `${theme.header.title}`,
                   padding: '12px 8px 8px 8px',
                   textTransform: 'uppercase',
                 }
               : {
                   width: '100%',
-                  color: (theme: any) => `${theme.header.title}`,
                   padding: '8px 8px 8px 0px',
                 }
           }

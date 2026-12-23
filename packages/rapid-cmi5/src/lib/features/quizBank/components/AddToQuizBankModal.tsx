@@ -30,9 +30,11 @@ import { FormatQuestionOptions, QuestionTypeChip } from './QuestionCard';
 
 function TagInput({
   control,
+  errorMessage,
   setValue,
 }: {
   control: Control;
+  errorMessage?: string;
   setValue: UseFormSetValue<FieldValues>;
 }) {
   const tags = (useWatch({ control, name: 'tags' }) as string[]) ?? [];
@@ -64,6 +66,8 @@ function TagInput({
         size="small"
         label="Tags — press Enter to add"
         placeholder="Add tag..."
+        error={Boolean(errorMessage)}
+        helperText={errorMessage}
         value={tagInput}
         onChange={(e) => setTagInput(e.target.value)}
         onKeyDown={handleTagKeyDown}
@@ -117,9 +121,10 @@ export function AddToQuizBankForm({
 
   const getFormFields = (
     formMethods: UseFormReturn,
-    _formState: FormStateType,
+    formState: FormStateType,
   ): JSX.Element => {
     const { control, setValue } = formMethods;
+    const { errors } = formState;
 
     return (
       <>
@@ -145,7 +150,11 @@ export function AddToQuizBankForm({
         </Grid>
 
         <Grid size={12} sx={{ paddingTop: 1 }}>
-          <TagInput control={control} setValue={setValue} />
+          <TagInput
+            control={control}
+            errorMessage={errors?.tags?.message}
+            setValue={setValue}
+          />
         </Grid>
 
         {/* Whether to show question to all users*/}

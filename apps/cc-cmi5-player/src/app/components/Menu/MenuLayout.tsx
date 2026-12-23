@@ -21,7 +21,6 @@ import {
   maxSlideWidth$,
   ApiProviders,
 } from '@rapid-cmi5/ui';
-import { CustomTheme } from '../../styles/createPalette';
 import LessonToolbar from './LessonToolbar';
 import SkipLink from './SkipLink';
 import { cmi5Instance } from '../../session/cmi5';
@@ -29,7 +28,7 @@ import { cmi5Instance } from '../../session/cmi5';
 export default function MenuLayout() {
   const [isMenuDrawerOpen, setIsMenuDrawerOpen] = useState(true);
   const [isSplitPanelShown, setIsSplitPanelShown] = useState(false);
-  const currentTheme: CustomTheme = useTheme();
+  const currentTheme = useTheme();
   const dispatch = useDispatch();
   const auJson = useSelector(auJsonSel);
   const activeTab = useSelector(activeTabSel);

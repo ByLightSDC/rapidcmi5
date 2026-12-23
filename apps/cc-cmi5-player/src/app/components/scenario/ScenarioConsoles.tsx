@@ -12,6 +12,7 @@ import {
 } from '../../redux/auReducer';
 import { ScenarioUpdatesContext } from './ScenarioUpdatesContext';
 import { ScenarioActivityIdContext } from './console/ConsoleContext';
+import { activityActionColour } from '../../styles/activityAction';
 import ScenarioAccessAlert from './ScenarioAccessAlert';
 
 /* MUI */
@@ -225,6 +226,7 @@ function ScenarioConsoles({
             >
               <AlertTitle>{rangeConsoleDataError}</AlertTitle>
               <ButtonMinorUi
+                sxProps={{ color: activityActionColour }}
                 onClick={() => {
                   // -1 tells useCMI5Session to reset the attempt count and retry
                   dispatch(setRangeConsoleDataAttempts(-1));
@@ -249,6 +251,7 @@ function ScenarioConsoles({
               >
                 <AlertTitle>{agsError}</AlertTitle>
                 <ButtonMinorUi
+                  sxProps={{ color: activityActionColour }}
                   startIcon={<ReplayIcon />}
                   onClick={retryAutoGraders}
                 >

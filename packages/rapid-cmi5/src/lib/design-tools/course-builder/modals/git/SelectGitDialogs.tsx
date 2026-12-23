@@ -8,7 +8,6 @@ import {
   defaultCreateCourseData,
   defaultCreateLessonData,
   defaultGitConfigData,
-  defaultImportRepoZipData,
   ModalDialog,
 } from '@rapid-cmi5/ui';
 import { useContext, useEffect, useState } from 'react';
@@ -22,7 +21,6 @@ import {
   cloneRepoModalId,
   createNewLessonModalId,
   createLocalRepoModalId,
-  importRepoZipModalId,
   commitChangesModalId,
   revertCommitModalId,
   gitPullModalId,
@@ -39,7 +37,6 @@ import CreateCourseForm from '../courses/CreateCourseForm';
 import CreateLessonForm from '../courses/CreateLessonForm';
 import DownloadCmi5ZipForm from '../courses/DownloadCmi5ZipForm';
 import TestInPlayerDialog from '../courses/cmi5PlayerTests/TestInPlayerDialog';
-import ImportRepoZipForm from '../courses/ImportRepoZipForm';
 import CloneRepoForm from '../../../../features/projects/dialogs/CloneRepoForm';
 import CommitForm from './CommitForm';
 import CreateLocalRepoForm from '../../../../features/projects/dialogs/CreateLocalRepoForm';
@@ -152,18 +149,6 @@ export function SelectGitDialogs() {
             authorName: currentAuth?.userName || '',
             repoUsername: currentAuth?.gitCredentials?.username || '',
             repoPassword: currentAuth?.gitCredentials?.password || '',
-          }}
-          modalObj={modalObj}
-          handleCloseModal={handleCloseModal}
-          handleModalAction={handleModalResponse}
-        />
-      )}
-      {modalObj.type === importRepoZipModalId && (
-        <ImportRepoZipForm
-          defaultData={{
-            ...defaultImportRepoZipData,
-            authorEmail: currentAuth?.userEmail?.toLowerCase() || '',
-            authorName: currentAuth?.userName || '',
           }}
           modalObj={modalObj}
           handleCloseModal={handleCloseModal}

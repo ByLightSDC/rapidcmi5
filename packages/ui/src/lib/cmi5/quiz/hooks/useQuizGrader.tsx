@@ -1,16 +1,8 @@
 import { useCallback, useState } from 'react';
-import {
-  gradeQuestion,
-  optionIsCorrect,
-  QuestionGrading,
-  QuestionResponse,
-} from '@rapid-cmi5/cmi5-build-common';
+import { gradeQuestion, QuestionGrading } from '@rapid-cmi5/cmi5-build-common';
 import type { AnswerType, QuizQuestion } from '@rapid-cmi5/cmi5-build-common';
 
 export { gradeQuestion };
-
-const CORRECT_CLASS = 'bg-green-800';
-const INCORRECT_CLASS = 'bg-red-800';
 
 export type QuizGrade = {
   score: number;
@@ -39,30 +31,6 @@ export function calculateQuizGrade(
   };
 }
 
-export function getReviewIndication(
-  question: QuizQuestion,
-  answer: AnswerType,
-  optionIndex?: number,
-): string {
-  if (question.typeAttributes.grading === QuestionGrading.None) return '';
-
-  if (
-    optionIndex !== undefined &&
-    (question.type === QuestionResponse.MultipleChoice ||
-      question.type === QuestionResponse.SelectAll)
-  ) {
-    const selected = Array.isArray(answer)
-      ? answer.map(Number)
-      : [Number(answer)];
-    if (!selected.includes(optionIndex)) return '';
-    return optionIsCorrect(question, optionIndex)
-      ? CORRECT_CLASS
-      : INCORRECT_CLASS;
-  }
-
-  return gradeQuestion(question, answer) ? CORRECT_CLASS : INCORRECT_CLASS;
-}
-
 export default function useQuizGrader() {
   const [grades, setGrades] = useState<boolean[]>([]);
 
@@ -77,5 +45,5 @@ export default function useQuizGrader() {
     [],
   );
 
-  return { gradeQuiz, getGrade, getReviewIndication };
+  return { gradeQuiz, getGrade };
 }

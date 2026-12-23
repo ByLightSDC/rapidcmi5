@@ -3,7 +3,6 @@ import { config } from '../environments/FrontendEnvironment.env';
 export const debugColorSuccess = 'background:lightgreen';
 export const debugColor2 = 'background:lightblue';
 export const debugColor3 = 'background:lightgrey';
-export const debugColorWarning = 'background:lightyellow';
 export const debugColorError = 'background:lightred';
 const currentMinLogLevel = config.CLIENT_LOG ? 0 : -1;
 
@@ -87,8 +86,6 @@ const isNamespaceEnabled = (namespace?: string): boolean => {
   return !defaultIgnoreNamespaces.has(namespace);
 };
 
-export const delay = (ms: number) => new Promise((res) => setTimeout(res, ms));
-
 //REF console.log('Client log Level', currentMinLogLevel);
 export const debugLogError = (m1: string) => {
   if (currentMinLogLevel >= 0) {
@@ -99,12 +96,6 @@ export const debugLogError = (m1: string) => {
 export const debugLogSuccess = (m1: string) => {
   if (currentMinLogLevel >= 0) {
     console.log('%c ' + m1, debugColorSuccess);
-  }
-};
-
-export const debugLogWarning = (m1: string) => {
-  if (currentMinLogLevel >= 0) {
-    console.log('%c ' + m1, debugColorWarning);
   }
 };
 
@@ -147,11 +138,5 @@ export const debugLog = (
       //console.log(m1);
       console.log('%c ' + m1, debugColor3);
     }
-  }
-};
-
-export const debugLogObj = (m1: any) => {
-  if (currentMinLogLevel >= 0) {
-    console.log(m1);
   }
 };

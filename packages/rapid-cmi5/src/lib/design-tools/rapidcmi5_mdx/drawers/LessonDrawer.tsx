@@ -216,14 +216,15 @@ export const LessonDrawer = () => {
       >
         VISUAL DESIGNER
       </Typography>
-      <Grid container wrap="wrap">
+      {/* Each group is as wide as its controls, so the second one moves to its
+          own line before the two can touch. */}
+      <Grid container wrap="wrap" columnSpacing={0.25}>
         <Grid
-          size={{ xs: 12, sm: 8, md: 8 }}
+          size="auto"
           sx={{
             display: 'flex',
             justifyContent: 'flex-start',
 
-            minWidth: '100px',
             marginTop: '4px',
             marginBottom: 1,
             gap: 0.5,
@@ -254,7 +255,7 @@ export const LessonDrawer = () => {
                 size="small"
                 sx={(theme) => ({
                   backgroundColor: 'primary.main',
-                  color: 'common.white',
+                  color: 'primary.contrastText',
                   borderRadius: 6,
                   border: `1px solid ${theme.palette.primary.light}`,
                   marginTop: '6px',
@@ -275,12 +276,12 @@ export const LessonDrawer = () => {
         </Grid>
         {currentCourse?.basePath && (
           <Grid
-            size={{ xs: 12, sm: 4, md: 4 }}
+            size="auto"
             sx={{
               display: 'flex',
+              flexGrow: 1,
               gap: 0.5,
               justifyContent: 'flex-end',
-              minWidth: '112px',
               marginTop: '6px',
             }}
           >
@@ -329,6 +330,7 @@ export const LessonDrawer = () => {
                   sx={(theme) => ({
                     borderRadius: 1,
                     border: `1px solid ${theme.palette.primary.light}`,
+                    minWidth: 30,
                     transition:
                       'transform 120ms ease, background-color 120ms ease',
                     '&:hover': {
@@ -358,6 +360,7 @@ export const LessonDrawer = () => {
                       sx={(theme) => ({
                         borderRadius: 1,
                         border: `1px solid ${theme.palette.primary.light}`,
+                        minWidth: 30,
                         '&:hover': {
                           bgcolor: alpha(theme.palette.primary.main, 0.15),
                         },

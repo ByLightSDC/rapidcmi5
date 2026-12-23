@@ -85,6 +85,8 @@ interface Request {
 interface Result {
   /** The first call that failed, as the window would show it, or null. */
   failure: string | null;
+  /** The method of that call, or null. */
+  failedMethod: string | null;
 }
 
 /**
@@ -101,12 +103,17 @@ const processSource = (imports: string, target: string) => `
     nameStorageSteps(undefined, steps);
     const target = ${target};
     let failure = null;
-    try {
-      for (const { method, args } of calls) await target[method](...args);
-    } catch (error) {
-      failure = error instanceof Error ? error.message : String(error);
+    let failedMethod = null;
+    for (const { method, args } of calls) {
+      try {
+        await target[method](...args);
+      } catch (error) {
+        failure = error instanceof Error ? error.message : String(error);
+        failedMethod = method;
+        break;
+      }
     }
-    fs.writeFileSync(resultFile, JSON.stringify({ failure }));
+    fs.writeFileSync(resultFile, JSON.stringify({ failure, failedMethod }));
     process.exit(0);
   });
 `;
@@ -210,11 +217,14 @@ async function runProcess(
     child.send(request);
   });
   const { steps, faults } = readStepLog(log);
-  if (signal) return { steps, faults, failure: null, signal };
+  if (signal)
+    return { steps, faults, failure: null, failedMethod: null, signal };
   if (!fs.existsSync(resultFile))
     throw new Error('The process wrote no result.');
-  const { failure }: Result = JSON.parse(fs.readFileSync(resultFile, 'utf8'));
-  return { steps, faults, failure, signal };
+  const { failure, failedMethod }: Result = JSON.parse(
+    fs.readFileSync(resultFile, 'utf8'),
+  );
+  return { steps, faults, failure, failedMethod, signal };
 }
 
 /** The fixture course committed once by Git in the project folder. */
@@ -334,6 +344,25 @@ const openingCalls: HandlerCall[] = [
   { method: 'getStatus', args: [repository] },
 ];
 
+/** The calls the Save Files dialog makes to stage what it saved. */
+const stagingMethods: (string | null)[] = ['getStatus', 'gitAdd', 'gitRemove'];
+
+/**
+ * What the window tells the author once its calls have ended. Only the Save
+ * Files dialog says that the files could not be staged. A pasted image that
+ * cannot be staged is reported as an upload that failed.
+ */
+function windowReceipt(
+  scenario: Scenario,
+  { failure, failedMethod }: Result,
+): SaveReceipt {
+  if (!failure)
+    return { state: 'saved', message: 'every handler call resolved' };
+  const unstaged =
+    scenario.id !== 'image-paste' && stagingMethods.includes(failedMethod);
+  return { state: unstaged ? 'unstaged' : 'failed', message: failure };
+}
+
 interface DesktopRun extends ContractRun {
   faults: StepLog['faults'];
   signal: NodeJS.Signals | null;
@@ -349,17 +378,13 @@ async function runScenario(
     fs.mkdirSync(root, { recursive: true });
     await seedFixture(root);
     const before = readProject(root);
-    const { steps, faults, failure, signal } = await runProcess(
+    const { steps, faults, signal, ...result } = await runProcess(
       handlerSource,
       userData,
       { root, calls: windowCalls(scenario), injection },
     );
-    const receipt: SaveReceipt | null =
-      signal === 'SIGKILL'
-        ? null
-        : failure
-          ? { state: 'failed', message: failure }
-          : { state: 'saved', message: 'every handler call resolved' };
+    const receipt =
+      signal === 'SIGKILL' ? null : windowReceipt(scenario, result);
     faults.push(...unnamedChanges(before, readProject(root), steps));
     const openings: (string | null)[] = [];
     const reopened = [];
@@ -445,8 +470,7 @@ function describeMatrix(scenario: Scenario, points: Record<string, Marks>) {
       );
       expect(stableReopenProblems(control.reopened)).toEqual([]);
       expect(
-        control.receipt &&
-          receiptProblems(control.receipt, control.reopened, revisions),
+        receiptProblems(scenario, control, revisions, gitDirectory),
       ).toEqual([]);
     });
 
@@ -575,11 +599,91 @@ describe('the checks of the contract', () => {
     ).toEqual([]);
   });
 
+  describe('accept files that wait to be staged', () => {
+    const scenario = scenarios['slide-edit'];
+    const slide = fixturePaths.firstSlide;
+    const mixture = `${slide} from the save, the index from before the save`;
+    let control: DesktopRun;
+    let revisions: Revisions;
+    /** The files of the save with the index from before it. */
+    let waiting: ProjectSnapshot;
+
+    beforeAll(async () => {
+      control = await runScenario(scenario, null);
+      const { before } = control;
+      const after = control.reopened[0];
+      revisions = { before, after };
+      waiting = {
+        ...after,
+        index: before.index,
+        indexBytes: before.indexBytes,
+      };
+    });
+
+    function subjects(
+      outcome: 'one revision' | 'index' | 'receipt',
+      state: SaveReceipt['state'],
+      reopened: ProjectSnapshot,
+    ) {
+      const run: DesktopRun = {
+        ...control,
+        receipt: { state, message: 'told' },
+        reopened: [reopened],
+      };
+      return outcomes[outcome]
+        .problems(scenario, run, revisions, gitDirectory)
+        .map(({ subject }) => subject);
+    }
+
+    test('when the author was told so', () => {
+      expect(subjects('one revision', 'unstaged', waiting)).toEqual([]);
+      expect(subjects('receipt', 'unstaged', waiting)).toEqual([]);
+    });
+
+    test('but not when the author was told something else', () => {
+      expect(subjects('one revision', 'failed', waiting)).toEqual([mixture]);
+      expect(subjects('one revision', 'saved', waiting)).toEqual([mixture]);
+    });
+
+    test('but not when the index was written again with the same entries', () => {
+      const rewritten = { ...waiting, indexBytes: btoa('other times') };
+      expect(subjects('one revision', 'unstaged', rewritten)).toEqual([
+        mixture,
+      ]);
+    });
+
+    test('but not when HEAD moved', () => {
+      const git = { ...waiting.git, head: 'f'.repeat(40) };
+      expect(subjects('one revision', 'unstaged', { ...waiting, git })).toEqual(
+        [mixture],
+      );
+    });
+
+    test('but not when the index is damaged', () => {
+      const damaged = {
+        ...waiting,
+        index: {},
+        indexBytes: '',
+        indexDamage: 'the index has 0 bytes',
+      };
+      expect(subjects('index', 'unstaged', damaged)).toEqual([
+        'the index: the index has 0 bytes',
+      ]);
+    });
+
+    test('but not when a file of the save is still the old one', () => {
+      expect(subjects('receipt', 'unstaged', revisions.before)).toEqual([
+        expect.stringContaining(`${slide} is at `),
+      ]);
+    });
+  });
+
   test('tell a missing, an empty and a damaged file apart at one path', () => {
     const slide = fixturePaths.firstSlide;
     const holding = (entries: ProjectSnapshot['entries']): ProjectSnapshot => ({
       entries,
       index: {},
+      indexBytes: null,
       indexDamage: null,
       git: { head: null, headDamage: null, objects: {}, commit: null },
     });
@@ -670,6 +774,7 @@ describe('the checks of the contract', () => {
     const after: ProjectSnapshot = {
       entries: { [streaming]: btoa('object') },
       index: {},
+      indexBytes: null,
       indexDamage: null,
       git: { head: null, headDamage: null, objects: {}, commit: null },
     };

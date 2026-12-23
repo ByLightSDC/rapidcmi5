@@ -1,6 +1,5 @@
 import { useTheme } from '@mui/material';
 import { MouseEvent } from 'react';
-import { CustomTheme } from '../../styles/createPalette';
 
 /**
  * A skiplink component that enables a hidden link to appear on tab.
@@ -8,7 +7,7 @@ import { CustomTheme } from '../../styles/createPalette';
  * @returns skiplink component
  */
 export default function SkipLink() {
-  const theme: CustomTheme = useTheme();
+  const theme = useTheme();
 
   // Click handler because browser will scroll to target with just href, but we also
   // want to move the keyboard focus. #main-content has tabIndex={-1} specifically

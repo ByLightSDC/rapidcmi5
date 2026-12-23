@@ -6,7 +6,6 @@ export const remindFileSystem =
 // modal ids
 export const cloneRepoModalId = 'cloneRepoModalId';
 export const createLocalRepoModalId = 'createLocalRepoModalId';
-export const importRepoZipModalId = 'importRepoZipModalId';
 export const commitChangesModalId = 'commitChangesModalId';
 export const createCourseModalId = 'createCourseModalId';
 export const createNewLessonModalId = 'createNewLessonModalId';

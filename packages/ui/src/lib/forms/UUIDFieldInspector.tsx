@@ -330,7 +330,7 @@ export function UUIDFieldInspector(props: tUUIDFieldInspectorProps) {
             InputLabelProps={{ shrink: true }} // always put label above box even if empty
             InputProps={{
               sx: {
-                backgroundColor: (theme: any) => `${theme.input.fill}`,
+                backgroundColor: 'background.paper',
 
                 '& .MuiOutlinedInput-root': {
                   width: 'inherit',

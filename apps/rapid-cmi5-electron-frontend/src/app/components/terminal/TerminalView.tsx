@@ -210,6 +210,19 @@ export function TerminalView({
   return <div ref={containerRef} style={{ width: '100%', height: '100%' }} />;
 }
 
+/**
+ * The Hide button of a panel. The strip it sits in is 30 pixels high and dark
+ * in both modes, so the button takes neither the hover fill nor the control
+ * height of the theme.
+ */
+export const hideButtonStyle = {
+  color: '#cccccc',
+  height: 28,
+  minHeight: 28,
+  '@media (pointer: coarse)': { minHeight: 28 },
+  '&:hover': { color: '#ffffff', backgroundColor: '#3c3c3c' },
+};
+
 interface TabButtonProps {
   active: boolean;
   onClick: () => void;

@@ -10,56 +10,8 @@ import ReadOnlyTextField from './ReadOnlyTextField';
 /* MUI */
 import FormControl from '@mui/material/FormControl';
 import TextField from '@mui/material/TextField';
-import MenuItem from '@mui/material/MenuItem';
 import { fieldMarginTop } from '../styles/muiTheme';
 import { ButtonInfoField } from '../utility/buttons';
-/**
- * @typedef MenuOptionsProps - menu option props
- * @property { [key: string]: string } options enumerated list of options
- * @property {boolean} [allowNoneOption=false] Include an empty entry at top of list
- * @property {boolean} [displayByKey=true] Display the Key of option item to user (vs value)
- * @property {boolean} [ignoreNull=true] Whether to ignore "Null" option if it exists in options list
- */
-type MenuOptionsProps = {
-  options: { [key: string]: string };
-  allowNoneOption?: boolean;
-  displayByKey?: boolean;
-  ignoreNull?: boolean;
-};
-/**
- * Displays Menu Options
- * @param {MenuOptionsProps} props Component Prop
- *  @returns {JSX.Element[]} React Component
- */
-export function getMenuOptions({
-  options,
-  allowNoneOption = false,
-  displayByKey = true,
-  ignoreNull = true,
-}: MenuOptionsProps) {
-  const menuOptions = [];
-
-  // minHeight is so that the "default" - empty value has same height as other(s)
-  const itemStyle = allowNoneOption ? { minHeight: '24px' } : {};
-
-  if (allowNoneOption) {
-    menuOptions.push(
-      <MenuItem key={''} value={''} style={itemStyle}></MenuItem>,
-    );
-  }
-  for (const [optionKey, option] of Object.entries(options)) {
-    if (optionKey === 'Null' && ignoreNull) {
-      continue;
-    } else {
-      menuOptions.push(
-        <MenuItem key={optionKey} value={option} style={itemStyle}>
-          {displayByKey ? optionKey : option}
-        </MenuItem>,
-      );
-    }
-  }
-  return menuOptions;
-}
 
 export enum EmptyValueSetting {
   Undefined = 'undefined',
@@ -157,7 +109,7 @@ export function FormControlSelectField({
                 InputLabelProps={{ shrink: true }} // always put label above box even if empty
                 InputProps={{
                   sx: {
-                    backgroundColor: (theme: any) => `${theme.input.fill}`,
+                    backgroundColor: 'background.paper',
                   },
                   inputProps: {
                     'data-testid': 'field-' + field.name,

@@ -10,7 +10,6 @@ import {
   deleteRepoModalId,
   gitPullModalId,
   gitPushModalId,
-  importRepoZipModalId,
   publishPcteModalId,
   remindFileSystem,
   revertCommitModalId,
@@ -115,19 +114,6 @@ export const useRC5Prompts = () => {
         name: null,
         meta: {
           title: 'Create Local Repo',
-        },
-      }),
-    );
-  };
-
-  const promptImportRepoZip = () => {
-    dispatch(
-      setModal({
-        type: importRepoZipModalId,
-        id: null,
-        name: null,
-        meta: {
-          title: 'Import Repo Zip',
         },
       }),
     );
@@ -352,7 +338,6 @@ export const useRC5Prompts = () => {
     promptChangeCourse,
     promptCloneRepo,
     promptCreateLocalRepo,
-    promptImportRepoZip,
     promptCommit,
     promptRevertToCommit,
     promptDeleteAllSlides,

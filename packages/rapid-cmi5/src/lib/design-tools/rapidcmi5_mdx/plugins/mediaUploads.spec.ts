@@ -275,6 +275,42 @@ it.each(['paste', 'drop'])('skips a failed image %s', async (action) => {
   expect(view.nodes()).toEqual([]);
 });
 
+it.each(['paste', 'drop'])(
+  'names every refused image of one %s in a single message',
+  async (action) => {
+    const view = setup(media[0]);
+    view.setUpload(async ({ name }) => {
+      if (name !== 'second.png') throw new Error('Refused');
+      return name;
+    });
+    const items = ['first.png', 'second.png', 'third.png'].map((name) => ({
+      type: 'image/png',
+      kind: 'file',
+      getAsFile: () => files(name)[0],
+    }));
+    const event = new Event(action);
+    Object.defineProperty(
+      event,
+      action === 'paste' ? 'clipboardData' : 'dataTransfer',
+      { value: { items } },
+    );
+    if (action === 'paste')
+      view.editor.dispatchCommand(PASTE_COMMAND, event as ClipboardEvent);
+    else view.editor.dispatchCommand(DROP_COMMAND, event as DragEvent);
+    await waitFor(() =>
+      expect(view.nodes().map(({ src }) => src)).toEqual(['second.png']),
+    );
+    expect(mockToast.mock.calls).toEqual([
+      [
+        {
+          message: 'Failed to upload first.png, third.png. Please try again.',
+          severity: 'error',
+        },
+      ],
+    ]);
+  },
+);
+
 function delayedUpload() {
   let finish: (src: string) => void;
   const pending = new Promise<string>((resolve) => {

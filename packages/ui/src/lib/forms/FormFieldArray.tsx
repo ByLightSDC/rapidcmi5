@@ -64,8 +64,7 @@ const itemBoxStyle = {
   borderWidth: '1px',
   display: 'flex',
   alignContent: 'center',
-  backgroundColor: (theme: any) => `${theme.nav.fill}`,
-  borderColor: (theme: any) => `${theme.input.outlineColor}`,
+  borderColor: 'text.disabled',
   borderRadius: '8px',
   padding: '2px',
   paddingLeft: '12px',
@@ -744,10 +743,6 @@ export function FormFieldArray({
                     display: 'flex',
                     flexDirection: 'row',
                     alignContent: 'center',
-                    backgroundColor: (theme: any) => `${theme.nav.fill}`,
-                    borderColor: (theme: any) => 'primary.light',
-                    borderStyle: 'none',
-                    borderWidth: '1px',
                   }}
                 >
                   <Tooltip
@@ -779,7 +774,7 @@ export function FormFieldArray({
                     // variant="middle"
                     flexItem
                     sx={{
-                      backgroundColor: (theme: any) => `primary.light`,
+                      backgroundColor: 'primary.light',
                       borderRadius: '2px',
                       // top/bottom  left/right
                       margin: '4px 0px',
@@ -883,10 +878,7 @@ export function FormFieldArray({
           </div>
           {listErrorMessage &&
             (listCount === 0 || !hideArrayErrorIfElements) && (
-              <Typography
-                variant="body2"
-                sx={{ color: (theme: any) => `${theme.palette.error.main}` }}
-              >
+              <Typography variant="body2" sx={{ color: 'error.main' }}>
                 {listErrorMessage}
               </Typography>
             )}
@@ -1025,7 +1017,6 @@ export function FormFieldArray({
                               display: 'flex',
                               flexDirection: 'row',
                               padding: '8px 0px 4px',
-                              backgroundColor: (theme) => 'none',
                             }}
                           >
                             {/* List view shows item number */}
@@ -1035,8 +1026,7 @@ export function FormFieldArray({
                                   minWidth: '2em',
                                   height: 'auto',
                                   borderStyle: 'solid',
-                                  borderColor: (theme: any) =>
-                                    `${theme.input.outlineColor}`,
+                                  borderColor: 'text.disabled',
                                   borderWidth: '1px',
                                   borderRadius: '6px',
                                   alignSelf: itemNumberPosition,

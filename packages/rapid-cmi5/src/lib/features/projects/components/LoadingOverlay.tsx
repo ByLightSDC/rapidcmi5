@@ -130,9 +130,13 @@ export function CloneLoadingOverlay({
             }}
           >
             {showHourglass ? (
-              <HourglassBottomIcon sx={{ fontSize: 40, color: 'white' }} />
+              <HourglassBottomIcon
+                sx={{ fontSize: 40, color: 'primary.contrastText' }}
+              />
             ) : (
-              <CloudDownload sx={{ fontSize: 40, color: 'white' }} />
+              <CloudDownload
+                sx={{ fontSize: 40, color: 'primary.contrastText' }}
+              />
             )}
           </Box>
 

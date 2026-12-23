@@ -58,6 +58,13 @@ function leaves(value: unknown, path: string, out: Leaf[] = []) {
   return out;
 }
 
+/** The rule of the filled primary button, which takes its colours from the merged theme. */
+function filledButton(theme: Theme) {
+  const rule = theme.components?.MuiButton?.styleOverrides?.containedPrimary;
+  if (typeof rule !== 'function') throw new Error('The rule is no function.');
+  return rule({ theme, ownerState: {} });
+}
+
 /** Everything the shared theme writes itself, leaving out what MUI adds. */
 function written(theme: Theme) {
   const { palette, typography } = theme;
@@ -73,6 +80,7 @@ function written(theme: Theme) {
         sectionNames.map((name) => [name, Reflect.get(theme, name)]),
       ),
       components: theme.components,
+      filledButton: filledButton(theme),
       palette: {
         primary: palette.primary.main,
         primaryText: palette.primary.contrastText,
@@ -95,6 +103,7 @@ function written(theme: Theme) {
         action: {
           hover: palette.action.hover,
           selected: palette.action.selected,
+          disabledBackground: palette.action.disabledBackground,
         },
       },
       typography: { fontFamily: typography.fontFamily, headings },
@@ -150,7 +159,7 @@ describe.each(modes)('the shared %s theme', (mode) => {
     const iconButton = (from: Theme) =>
       data(from.components?.MuiIconButton?.styleOverrides?.root);
     const button = (from: Theme) =>
-      data(from.components?.MuiButton?.styleOverrides?.root);
+      data(from.components?.MuiButton?.styleOverrides?.root ?? {});
     const tab = data(theme.components?.MuiTab?.styleOverrides?.root);
 
     expect(iconButton(theme)).not.toHaveProperty('minHeight');

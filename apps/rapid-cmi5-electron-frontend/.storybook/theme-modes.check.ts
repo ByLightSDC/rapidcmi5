@@ -10,7 +10,7 @@ import {
   ProductMode,
   productTokens,
 } from '../../../packages/ui/src/lib/styles/theme/tokens';
-// The adapters import only types, so they also load without React or MUI.
+// The adapters load only the colour helpers of MUI, so they also load without React.
 import { cssVariables } from '../../../packages/ui/src/lib/styles/theme/adapters';
 
 const storybookDir = path.resolve(
@@ -252,6 +252,27 @@ async function expectSwatches(page: Page, mode: ProductMode) {
   });
 }
 
+/** Checks that a form taller than the window scrolls to its end between the title and the actions. */
+async function expectLongFormScrolls(page: Page) {
+  const dialog = page.getByRole('dialog');
+  const field = (name: string) =>
+    dialog.getByRole('textbox', { name, exact: true });
+  const lastField = field('Setting 30');
+  const actions = ['Cancel', 'Save'].map((name) =>
+    dialog.getByRole('button', { name }),
+  );
+  await expect(lastField).not.toBeInViewport();
+
+  // The wheel moves only what an author can scroll, while a scroll from a
+  // script would also move a form that is cut off.
+  await field('Setting 1').hover();
+  await page.mouse.wheel(0, 10_000);
+  await expect(lastField).toBeInViewport({ ratio: 1 });
+  for (const action of actions) {
+    await expect(action).toBeInViewport({ ratio: 1 });
+  }
+}
+
 test('the Mode toolbar switches a story between Dark and Light', async ({
   page,
 }) => {
@@ -341,6 +362,9 @@ for (const entry of readEntries()) {
       if (entry.id === 'theme-product-theme--components') {
         expect(buttons.length).toBeGreaterThan(0);
         await expectWarningAndError(page, mode);
+      }
+      if (entry.id === 'theme-shared-controls--long-dialog') {
+        await expectLongFormScrolls(page);
       }
 
       await page.screenshot({

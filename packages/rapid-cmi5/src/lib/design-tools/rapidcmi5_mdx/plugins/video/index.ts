@@ -83,13 +83,6 @@ interface BaseVideoParameters {
 /**
  * @group Video
  */
-export interface FileVideoParameters extends BaseVideoParameters {
-  file: File;
-}
-
-/**
- * @group Video
- */
 export interface SrcVideoParameters extends BaseVideoParameters {
   src: string;
   rest?: (MdxJsxAttribute | MdxJsxExpressionAttribute)[];
@@ -98,11 +91,6 @@ export interface SrcVideoParameters extends BaseVideoParameters {
   autoplay?: boolean;
   captionSrc?: string;
 }
-
-/**
- * @group Video
- */
-export type InsertVideoParameters = FileVideoParameters | SrcVideoParameters;
 
 /**
  * @group Video
@@ -194,30 +182,6 @@ const internalInsertVideo$ = Signal<SrcVideoParameters>((r) => {
           }
         }
       });
-    },
-  );
-});
-
-/**
- * A signal that inserts a new video node with the published payload.
- * @group Video
- */
-export const insertVideo$ = Signal<InsertVideoParameters>((r) => {
-  r.sub(
-    r.pipe(insertVideo$, withLatestFrom(videoUploadHandler$)),
-    ([values, videoUploadHandler]) => {
-      const handler = (src: string) => {
-        if (!src) return;
-        r.pub(internalInsertVideo$, { ...values, src });
-      };
-
-      if ('file' in values) {
-        videoUploadHandler?.(values.file)
-          .then(handler)
-          .catch(() => r.pub(videoUploadError$, values.file.name));
-      } else {
-        handler(values.src);
-      }
     },
   );
 });

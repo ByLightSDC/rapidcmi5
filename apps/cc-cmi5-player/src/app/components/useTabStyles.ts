@@ -1,5 +1,4 @@
 import { useTheme } from '@mui/material';
-import { CustomTheme } from '../styles/createPalette';
 import { useMemo } from 'react';
 
 export const useTabStyles = (
@@ -11,7 +10,7 @@ export const useTabStyles = (
     failed: boolean;
   },
 ) => {
-  const currentTheme: CustomTheme = useTheme();
+  const currentTheme = useTheme();
 
   const selectedColor = useMemo(
     () => currentTheme.nav.selectedTab,

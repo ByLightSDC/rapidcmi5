@@ -11,6 +11,7 @@ import {
 } from '@rapid-cmi5/cmi5-build-common';
 import {
   commonAppReducer,
+  defaultQuestion,
   defaultQuizContent,
   FormCrudType,
   lightTheme,
@@ -274,5 +275,39 @@ describe('QuizForm malformed option list', () => {
 
     expect(optionField(0, 'text').getAttribute('aria-invalid')).toBe('true');
     expect(optionField(1, 'text').getAttribute('aria-invalid')).toBe('false');
+  });
+});
+
+describe('QuizForm question list', () => {
+  const noQuestions = 'You must specify at least one';
+  const addQuestion = () =>
+    screen.getByRole<HTMLButtonElement>('button', { name: 'Add' });
+
+  it.each([
+    ['empty', []],
+    ['null', null],
+  ])('asks for a question when the list is %s', async (_name, questions) => {
+    await renderQuiz({ questions });
+
+    expect(screen.getByText(noQuestions)).toBeTruthy();
+  });
+
+  it('stops asking once a question is added', async () => {
+    await renderQuiz({ questions: [] });
+    expect(screen.getByText(noQuestions)).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.click(addQuestion());
+    });
+
+    expect(document.getElementById('questions[0].question')).toBeTruthy();
+    expect(screen.queryByText(noQuestions)).toBeNull();
+  });
+
+  it('can add a question while another one has an error', async () => {
+    await renderQuiz({ questions: [defaultQuestion] });
+    expect(screen.getByText('Field is required')).toBeTruthy();
+
+    expect(addQuestion().disabled).toBe(false);
   });
 });

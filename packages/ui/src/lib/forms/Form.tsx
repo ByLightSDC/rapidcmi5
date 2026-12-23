@@ -93,9 +93,7 @@ export function Form({
                     <Typography
                       className="clipped-text"
                       variant="h5"
-                      sx={{
-                        color: (theme: any) => `${theme.breadcrumbs.default}`,
-                      }}
+                      sx={{ color: 'text.secondary' }}
                     >
                       {subTitle}
                     </Typography>
@@ -224,7 +222,7 @@ function FormPaperOrBox({
       className="paper-form"
       sx={{
         ...sxDisplayProps,
-        backgroundColor: (theme: any) => `${theme.form.backgroundColor}`,
+        backgroundColor: 'background.default',
       }}
       elevation={elevation}
       variant={variant}

@@ -144,6 +144,7 @@ export default function ConnectionAttemptDisplay({
                 </Box>
                 <Box>
                   <ButtonMinorUi
+                    sxProps={{ color: 'inherit' }}
                     startIcon={<ArrowBackIosIcon />}
                     onClick={onRetryNowClick}
                   >
@@ -158,6 +159,7 @@ export default function ConnectionAttemptDisplay({
                 <Box>{errorMsg}</Box>
                 <Box>
                   <ButtonMinorUi
+                    sxProps={{ color: 'inherit' }}
                     startIcon={<ArrowBackIosIcon />}
                     onClick={onRetryNowClick}
                   >

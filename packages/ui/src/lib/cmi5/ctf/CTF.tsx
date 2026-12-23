@@ -590,7 +590,7 @@ export function AuCTF({
                           borderRadius: 2,
                           background:
                             currentQuestionIndex === index && isFocused
-                              ? alpha(palette.primary.main, 0.5)
+                              ? palette.action.selected
                               : undefined,
                           backgroundColor:
                             currentQuestionIndex === index && isFocused
@@ -601,10 +601,7 @@ export function AuCTF({
                               ? `2px solid ${alpha(palette.primary.main, 0.8)}`
                               : `2px solid ${alpha(palette.primary.main, 0.4)}`,
                           transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                          color:
-                            currentQuestionIndex === index && isFocused
-                              ? 'common.white'
-                              : 'text.primary',
+                          color: 'text.primary',
                           '&:disabled': {
                             backgroundColor: 'pink',
                             background: 'none',

@@ -88,6 +88,8 @@ export const TreeFolderIcon: React.FC<FolderIconProps> = ({
         justifyContent: 'space-between', //makes action icons align far right
         width: '100%',
         height: '24px', //no other way to trim vertical padding on folder icons
+        // A touch screen gets the taller buttons of the theme, so the row grows with them.
+        '@media (pointer: coarse)': { height: '44px' },
         color: 'text.hint',
       }}
       onContextMenu={(e) => {
@@ -137,6 +139,8 @@ export const TreeFolderIcon: React.FC<FolderIconProps> = ({
           <IconButton
             sx={{
               '&:focus': { outline: 'none' },
+              minWidth: 32,
+              minHeight: 24,
             }}
             size="small"
             onKeyDown={(e) => e.stopPropagation()}
@@ -153,6 +157,8 @@ export const TreeFolderIcon: React.FC<FolderIconProps> = ({
           <IconButton
             sx={{
               '&:focus': { outline: 'none' },
+              minWidth: 32,
+              minHeight: 24,
             }}
             size="small"
             onKeyDown={(e) => e.stopPropagation()}

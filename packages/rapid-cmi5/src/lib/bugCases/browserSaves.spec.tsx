@@ -28,7 +28,6 @@ import {
   courseNameInUseMessage,
   repoNameInUseMessage,
 } from '../services/course/messages';
-import { useGitOperations } from '../state/session/useGitOperations';
 import { useCourseOperations } from '../state/session/useCourseOperations';
 import { initFileState } from '../state/store/repoManagerReducer';
 import courseBuilder, {
@@ -316,14 +315,6 @@ it('stages a file while a pull is changing the same index', async () => {
   ).toEqual(['pulled.md', 'slide.md']);
 });
 
-async function repoZip() {
-  const zip = new JSZip();
-  zip.file('imported/.git/HEAD', 'ref: refs/heads/main\n');
-  zip.file('imported/course/RC5.yaml', 'courseTitle: Course');
-  zip.file('imported/course/lesson/slide.md', 'slide');
-  return JSZip.loadAsync(await zip.generateAsync({ type: 'uint8array' }));
-}
-
 /** Opens the projects as an older editor does, which takes no lock. */
 async function openOlderTab() {
   const mount = await IndexedDB.create({ storeName: PROJECT_DATABASE });
@@ -378,39 +369,6 @@ describe('a folder that an older tab made under the same name', () => {
       courseNameInUseMessage,
     );
     expect(await read()).toEqual({ 'RC5.yaml': work, 'work.md': work });
-  });
-
-  it('is kept when an imported project is refused', async () => {
-    const store = configureStore({
-      reducer: {
-        courseBuilder,
-        repoManager: (
-          state = { ...initFileState, fileSystemType: fsType.inBrowser },
-        ) => state,
-      },
-    });
-    const { result } = renderHook(() => useGitOperations(storage, repo), {
-      wrapper: ({ children }: { children: ReactNode }) => (
-        <Provider store={store}>{children}</Provider>
-      ),
-    });
-    const content = await (
-      await repoZip()
-    ).generateAsync({ type: 'arraybuffer' });
-    const read = await writeFolder('/inBrowser/imported', ['work.md']);
-    const importProject = () =>
-      result.current.handleImportRepoZip({
-        repoDirName: 'imported',
-        authorName: author.name,
-        authorEmail: author.email,
-        zipFile: { arrayBuffer: async () => content } as File,
-      });
-
-    await expect(importProject()).rejects.toThrow('changed outside this tab');
-    expect(await read()).toEqual({ 'work.md': work });
-
-    await expect(importProject()).rejects.toThrow(repoNameInUseMessage);
-    expect(await read()).toEqual({ 'work.md': work });
   });
 
   it('is kept when a clone is refused', async () => {
@@ -559,14 +517,6 @@ const changes: [string, () => Promise<unknown>][] = [
   [
     'renaming a folder',
     () => storage.renameFileOrFolder(repo, 'course/lesson', 'unit'),
-  ],
-  [
-    'importing a project',
-    async () =>
-      storage.importGitRepoZip(await repoZip(), {
-        ...repo,
-        repoName: 'imported',
-      }),
   ],
   ['cloning a project', () => cloneProject()],
   ['deleting a project', () => storage.deleteRepo(repo)],

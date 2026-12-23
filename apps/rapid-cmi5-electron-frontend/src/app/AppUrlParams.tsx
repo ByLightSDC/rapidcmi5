@@ -1,8 +1,4 @@
-import {
-  setAppHeaderVisible,
-  setBreadCrumbVisible,
-  setTheme,
-} from '@rapid-cmi5/ui';
+import { setAppHeaderVisible, setBreadCrumbVisible } from '@rapid-cmi5/ui';
 import { useEffect } from 'react';
 import { useDispatch } from 'react-redux';
 
@@ -10,12 +6,9 @@ export default function AppUrlParams() {
   const dispatch = useDispatch();
   const searchParams = new URLSearchParams(window.location.search);
 
+  // The theme parameter is read by ShellThemeProvider, which applies it to
+  // this launch only instead of saving it as the author's preference.
   const checkParams = () => {
-    //to force a theme
-    const themeParam = searchParams.get('theme');
-    if (themeParam === 'light' || themeParam === 'dark') {
-      dispatch(setTheme(themeParam));
-    }
     const navDisabled = searchParams.get('nav_disabled') || '';
     if (navDisabled) {
       dispatch(setAppHeaderVisible(false));

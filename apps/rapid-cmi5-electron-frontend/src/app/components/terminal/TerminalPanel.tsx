@@ -8,6 +8,7 @@ import {
   SessionStatus,
   TabButton,
   TerminalView,
+  hideButtonStyle,
   readStoredBool,
 } from './TerminalView';
 
@@ -159,10 +160,7 @@ function TerminalPanelInner({
               <IconButton
                 size="small"
                 onClick={() => setPanelOpen(false)}
-                sx={{
-                  color: '#cccccc',
-                  '&:hover': { color: '#ffffff' },
-                }}
+                sx={hideButtonStyle}
               >
                 <PanelBottomClose {...thinIconProps} size={18} />
               </IconButton>

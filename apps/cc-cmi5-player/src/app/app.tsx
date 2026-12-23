@@ -1,10 +1,13 @@
 /* Material */
-import { NotificationsProvider } from '@toolpad/core';
 import AppRoutes from './AppRoutes';
 
 import { LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
-import { CoursePresentationProvider, themeColor } from '@rapid-cmi5/ui';
+import {
+  AppNotificationsProvider,
+  CoursePresentationProvider,
+  themeColor,
+} from '@rapid-cmi5/ui';
 import { playerDarkTheme, playerLightTheme } from './styles/playerTheme';
 import { useSelector } from 'react-redux';
 import { alpha, GlobalStyles, Theme } from '@mui/material';
@@ -51,15 +54,9 @@ export function App() {
     >
       <GlobalStyles styles={scrollbarStyles} />
       <LocalizationProvider dateAdapter={AdapterDateFns}>
-        <NotificationsProvider
-          slotProps={{
-            snackbar: {
-              anchorOrigin: { vertical: 'bottom', horizontal: 'right' },
-            },
-          }}
-        >
+        <AppNotificationsProvider>
           <AppRoutes />
-        </NotificationsProvider>
+        </AppNotificationsProvider>
       </LocalizationProvider>
     </CoursePresentationProvider>
   );

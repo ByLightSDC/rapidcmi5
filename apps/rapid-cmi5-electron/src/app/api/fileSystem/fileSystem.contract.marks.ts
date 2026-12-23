@@ -79,12 +79,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
-    'refusing listing .git/objects/1d #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
+    'refusing listing .git/objects/1d #1': {},
     'killing after listing .git/objects/1d #1': {
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
@@ -92,12 +87,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     },
     'refusing truncate .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/intro/opening.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'killing after truncate .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
       {
         'one revision': {
@@ -111,10 +101,6 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     'refusing write .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
       {
-        'one revision': {
-          'contract/intro/opening.md from the save, the index from before the save':
-            mixedRevisions,
-        },
         git: {
           'object 1d86fba4bcc292f60de21df4bd90148fa137def5 is empty':
             emptyObject,
@@ -199,12 +185,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
-    'refusing listing .git/objects/1d #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
+    'refusing listing .git/objects/1d #1': {},
     'killing after listing .git/objects/1d #1': {
       'one revision': {
         'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
@@ -212,12 +193,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     },
     'refusing truncate .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'killing after truncate .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
       {
         'one revision': {
@@ -231,10 +207,6 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     'refusing write .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
       {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-            mixedRevisions,
-        },
         git: {
           'object 1d86fba4bcc292f60de21df4bd90148fa137def5 is empty':
             emptyObject,
@@ -419,12 +391,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
-    'refusing listing .git/objects/c1 #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
+    'refusing listing .git/objects/c1 #1': {},
     'killing after listing .git/objects/c1 #1': {
       'one revision': {
         'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
@@ -432,12 +399,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     },
     'refusing truncate .git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'killing after truncate .git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8 #1':
       {
         'one revision': {
@@ -451,10 +413,6 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     'refusing write .git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8 #1':
       {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-            mixedRevisions,
-        },
         git: {
           'object c12071833910e3c7535ad380e5e7141d7f4aeef8 is empty':
             emptyObject,
@@ -753,12 +711,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
-    'refusing listing .git/objects/24 #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
+    'refusing listing .git/objects/24 #1': {},
     'killing after listing .git/objects/24 #1': {
       'one revision': {
         'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
@@ -766,12 +719,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     },
     'refusing truncate .git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'killing after truncate .git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2 #1':
       {
         'one revision': {
@@ -785,10 +733,6 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     'refusing write .git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2 #1':
       {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
-            mixedRevisions,
-        },
         git: {
           'object 2479cf59d8f28bdaaa66b416735dc02d30cbe0b2 is empty':
             emptyObject,
@@ -877,12 +821,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
-    'refusing listing .git/objects/1d #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
+    'refusing listing .git/objects/1d #1': {},
     'killing after listing .git/objects/1d #1': {
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
@@ -890,12 +829,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     },
     'refusing truncate .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/intro/opening.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'killing after truncate .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
       {
         'one revision': {
@@ -909,10 +843,6 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     'refusing write .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
       {
-        'one revision': {
-          'contract/intro/opening.md from the save, the index from before the save':
-            mixedRevisions,
-        },
         git: {
           'object 1d86fba4bcc292f60de21df4bd90148fa137def5 is empty':
             emptyObject,

@@ -1,7 +1,6 @@
 import {
   activeEditor$,
   currentSelection$,
-  DirectiveDescriptor,
   DirectiveEditorProps,
   editorInFocus$,
   NestedLexicalEditor,
@@ -10,8 +9,7 @@ import {
   useLexicalNodeRemove,
   useMdastNodeUpdater,
 } from '@mdxeditor/editor';
-import { LexicalEditor } from 'lexical';
-import { ContainerDirective, Directives } from 'mdast-util-directive';
+import { ContainerDirective } from 'mdast-util-directive';
 
 import {
   Accordion,
@@ -49,7 +47,6 @@ import {
   getSeverityHexColor,
 } from '../../markdown/components/AdmonitionStyles';
 
-import { AdmonitionDirectiveNode } from './AdmonitionDirectiveDescriptor';
 import DeleteIconButton from '../components/DeleteIconButton';
 import InsertLineReturnButton from '../components/InsertLineReturnButton';
 import { AdmonitionTypeEnum } from '@rapid-cmi5/cmi5-build-common';
@@ -69,27 +66,6 @@ import { SHAPE_PRESET_COLORS } from '../constants/colors';
 import { useBackgroundColors } from '../../../hooks/useBackgroundColors';
 import EditIcon from '@mui/icons-material/Edit';
 import { BackgroundColorTrigger } from '../../../colors/BackgroundColorTrigger';
-
-export declare interface AdmonitionDirectiveEditorProps<
-  T extends Directives = Directives,
-> {
-  /**
-   * The mdast directive node.
-   */
-  mdastNode: T;
-  /**
-   * The parent lexical editor - use this if you are dealing with the Lexical APIs.
-   */
-  parentEditor: LexicalEditor;
-  /**
-   * The Lexical directive node.
-   */
-  lexicalNode: AdmonitionDirectiveNode;
-  /**
-   * The descriptor that activated the editor
-   */
-  descriptor: DirectiveDescriptor;
-}
 
 /**
  * AdmonitionEditor

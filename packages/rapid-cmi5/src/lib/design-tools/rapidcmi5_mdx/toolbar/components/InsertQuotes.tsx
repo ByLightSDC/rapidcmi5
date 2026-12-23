@@ -111,6 +111,10 @@ export const InsertQuotes = ({ isDrawer }: { isDrawer?: boolean }) => {
       // Upload the default avatar if none was supplied.
       if (!finalAvatar) {
         const res = await fetch(quoteAuthorPlaceholder);
+        // The body of a failed answer is an error page and not the picture.
+        if (!res.ok) {
+          throw new Error(`The avatar download failed with ${res.status}`);
+        }
         finalAvatar = await uploadAsset(
           'image',
           PLACEHOLDER_AVATAR_FILENAME,

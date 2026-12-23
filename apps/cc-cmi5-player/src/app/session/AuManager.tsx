@@ -56,7 +56,6 @@ import { config } from '@rapid-cmi5/ui';
 import { useActivitySession } from '../hooks/useActivitySession';
 import { handleActivityScoring } from '../utils/LmsStatementManager';
 import { debugLog } from '@rapid-cmi5/ui';
-import { CustomTheme } from '../styles/createPalette';
 import ErrorIcon from '@mui/icons-material/Error';
 import { createPortal } from 'react-dom';
 

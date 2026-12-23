@@ -14,6 +14,9 @@ export function SearchBar({
   isLoading = false,
   fullWidth = false,
   placeholder = 'Search...',
+  inputLabel = placeholder,
+  clearLabel = 'Clear search',
+  inputRef,
   handleSearchChange,
   handleClearSearch,
 }: {
@@ -22,6 +25,9 @@ export function SearchBar({
   isLoading?: boolean;
   fullWidth?: boolean;
   placeholder?: string;
+  inputLabel?: string;
+  clearLabel?: string;
+  inputRef?: React.Ref<HTMLInputElement>;
   handleSearchChange: React.ChangeEventHandler<
     HTMLInputElement | HTMLTextAreaElement
   >;
@@ -37,6 +43,7 @@ export function SearchBar({
     <InputAdornment position="end">
       <IconButton
         size="small"
+        aria-label={clearLabel}
         onClick={handleClearSearch}
         edge="end"
         disabled={isDisabled}
@@ -51,6 +58,7 @@ export function SearchBar({
     <TextField
       size="small"
       fullWidth={fullWidth}
+      inputRef={inputRef}
       placeholder={placeholder}
       value={searchQuery}
       onChange={handleSearchChange}
@@ -64,6 +72,7 @@ export function SearchBar({
           backgroundColor: alpha(theme.palette['background']['paper'], 0.5),
           backdropFilter: 'blur(10px)',
           transition: 'all 0.2s ease',
+          '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
           '&:hover': {
             backgroundColor: alpha(theme.palette['background']['paper'], 0.7),
           },
@@ -74,6 +83,7 @@ export function SearchBar({
         },
       }}
       slotProps={{
+        htmlInput: { 'aria-label': inputLabel },
         input: {
           startAdornment: (
             <InputAdornment position="start">

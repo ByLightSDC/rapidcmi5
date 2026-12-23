@@ -9,22 +9,20 @@ type tLoadingUiProps = {
   sxProps?: SxProps;
 };
 
-const StyledProgress = styled(CircularProgress)(
-  ({ theme }: { theme: any }) => ({
-    color: theme.header.title,
-    height: '100%',
-    margin: 1,
-    marginRight: 8,
-  }),
-);
+const StyledProgress = styled(CircularProgress)(({ theme }) => ({
+  color: theme.palette.text.primary,
+  height: '100%',
+  margin: 1,
+  marginRight: 8,
+}));
 
-const StyledTypography = styled(Typography)(({ theme }: { theme: any }) => ({
-  color: theme.header.title,
+// The heading variant of the message brings its own colour.
+const StyledTypography = styled(Typography)({
   height: '100%',
   display: 'flex',
   flexDirection: 'column',
   justifyContent: 'center',
-}));
+});
 
 export function LoadingUi(props: tLoadingUiProps) {
   const { message = 'Loading ...', sxProps = {} } = props;

@@ -143,7 +143,7 @@ export function KSATsFieldGroup(props: tFieldGroupProps) {
 
   return (
     <FormFieldArray
-      errors={errors?.[scopedKsatsFieldName]}
+      errors={errors}
       arrayFieldName={scopedKsatsFieldName}
       arrayRenderItem={(props: tFormFieldRendererProps) => {
         const ksatFieldName = props.indexedArrayField + '.element_identifier';
