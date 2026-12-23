@@ -29,7 +29,7 @@
       }
     },
     {
-      // The colour check cannot load React, so it reads two import-free ui files by path.
+      // The colour check cannot load React, so it reads by path two ui files that load nothing else.
       // The tokens entry goes once the check uses the @rapid-cmi5/ui/tokens alias.
       // The adapters entry goes once ui has a public entry for them that does not load React.
       // ESLint replaces rule options, so the constraints repeat those in the root configuration.
