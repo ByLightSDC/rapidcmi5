@@ -255,11 +255,18 @@ export function cloneRequest(
  * "@" or a space would change where a URL seems to end.
  */
 export function hostText(text: string, sentTokens: readonly string[]): string {
-  // A longer token goes before one that is a part of it.
   const spellings = sentTokens
-    .flatMap((sent) => [sent, encodeURIComponent(sent)])
-    .sort((one, other) => other.length - one.length);
+    .flatMap((sent) => [
+      { spelling: sent, flags: 'g' },
+      // A server may encode with small or with capital letters.
+      { spelling: encodeURIComponent(sent), flags: 'gi' },
+    ])
+    // A longer token goes before one that is a part of it.
+    .sort((one, other) => other.spelling.length - one.spelling.length);
   return safeText(
-    spellings.reduce((shown, sent) => shown.replaceAll(sent, '…'), text),
+    spellings.reduce((shown, { spelling, flags }) => {
+      const literal = spelling.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return shown.replace(new RegExp(literal, flags), '…');
+    }, text),
   );
 }

@@ -3,6 +3,7 @@ import {
   cloneProblems,
   cloneRequest,
   CloneValues,
+  hostText,
   requestSignIn,
   shownSignIn,
   withoutStaleConsent,
@@ -208,5 +209,21 @@ describe('cloneRequest', () => {
   it('is not built for a URL that cannot be used', () => {
     const url = 'https://ann:x@one.example/a';
     expect(cloneRequest({ ...empty, url }, [], false)).toBeUndefined();
+  });
+});
+
+describe('hostText', () => {
+  const sent = 'zz/ab+C=9(1)%';
+
+  it.each([
+    ['as it was sent', sent],
+    ['encoded', encodeURIComponent(sent)],
+    ['encoded with small letters', 'zz%2fab%2bC%3d9(1)%25'],
+  ])('hides a token %s', (_label, shown) => {
+    expect(hostText(`Bad ${shown} here`, ['zz', sent])).toBe('Bad … here');
+  });
+
+  it('keeps a text without a token', () => {
+    expect(hostText('Documents/networks', [sent])).toBe('Documents/networks');
   });
 });
