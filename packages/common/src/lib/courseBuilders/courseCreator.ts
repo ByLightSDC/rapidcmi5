@@ -93,6 +93,11 @@ export function generateCourseFromNav(
           );
           if (file) {
             slide.content = contentToString(file.content);
+          } else {
+            console.warn(
+              `The slide file "${slide.filepath}" was not found in the course folder. ` +
+                `The slide "${slide.slideTitle}" ${slide.content ? 'keeps the text saved in RC5.yaml' : 'is empty'}.`,
+            );
           }
         }
 

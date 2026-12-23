@@ -128,6 +128,29 @@ describe('buildCmi5 and the course folder recorded in RC5.yaml', () => {
     },
   );
 
+  it.each(['media', 'odd'])(
+    'names a missing slide file and builds the rest from a folder named %s',
+    async (name) => {
+      const warn = vi.spyOn(console, 'warn').mockReturnValue(undefined);
+      const coursePath = await copyCourse(name);
+      await fs.rm(path.join(coursePath, 'media', 'slide-3.md'));
+
+      const course = await buildCmi5(coursePath, await createPlayer('player'));
+
+      const slides = course?.blocks[0].aus[0].slides ?? [];
+      expect(slides).toHaveLength(12);
+      expect(
+        slides.filter(({ content }) => !content).map((slide) => slide.filepath),
+      ).toEqual(['media/media/slide-3.md']);
+      expect(warn.mock.calls).toEqual([
+        [
+          'The slide file "media/media/slide-3.md" was not found in the course folder. ' +
+            `The slide "${slides[2].slideTitle}" is empty.`,
+        ],
+      ]);
+    },
+  );
+
   it('stops before the output changes when no slide is found', async () => {
     const coursePath = await copyCourse('odd');
     await fs.rename(
