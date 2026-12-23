@@ -624,9 +624,9 @@ describe('reading while a save is stored', () => {
 /** Every file below a folder, with its bytes. */
 async function filesIn(files: DraftFs['promises'], folder = '/inBrowser') {
   const found: Record<string, string> = {};
-  for (const name of await files.readdir(folder)) {
-    const path = `${folder}/${name}`;
-    if ((await files.stat(path)).isDirectory()) {
+  for (const entry of await files.readdir(folder, { withFileTypes: true })) {
+    const path = `${folder}/${entry.name}`;
+    if (entry.isDirectory()) {
       Object.assign(found, await filesIn(files, path));
     } else {
       found[path] = text(await files.readFile(path));
