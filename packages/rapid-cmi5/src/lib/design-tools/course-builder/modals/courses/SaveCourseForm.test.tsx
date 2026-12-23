@@ -104,7 +104,11 @@ it('shows why the changes could not be discarded and keeps them', async () => {
 it('stages the files of the first attempt when the save is repeated', async () => {
   const handleStageAll = jest
     .fn()
-    .mockRejectedValueOnce(new Error('Could not stage all files'))
+    .mockRejectedValueOnce(
+      new Error(
+        'Could not stage file in project (EBUSY). Another program may have it open.',
+      ),
+    )
     .mockResolvedValue(undefined);
   const saveCourseFile = jest
     .fn()
@@ -120,7 +124,11 @@ it('stages the files of the first attempt when the save is repeated', async () =
     );
 
   await save();
-  expect(screen.getByText('Could not stage all files')).toBeTruthy();
+  expect(
+    screen.getByText(
+      'Your files are saved, but not staged in Git. Could not stage file in project (EBUSY). Another program may have it open. Choose Save to stage them again.',
+    ),
+  ).toBeTruthy();
   expect(handleModalAction).not.toHaveBeenCalled();
 
   await save();
