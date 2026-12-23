@@ -4,7 +4,11 @@ import {
   checkRemoteUrl,
   desktopUnreachableText,
   isAllowedServer,
+  serverOf,
 } from './remoteUrl';
+
+/** Stands for a user name or a password. No host or message holds this text. */
+const marker = 'zz-marker';
 
 describe('checkRemoteUrl', () => {
   it.each([
@@ -38,12 +42,13 @@ describe('checkRemoteUrl', () => {
       'http://localhost:3000',
       'http://localhost:3000/a',
     ],
+    ['http://LoCALhosT/a', 'http://localhost', 'http://localhost/a'],
     [
       'http://127.0.0.1:3000/a',
       'http://127.0.0.1:3000',
       'http://127.0.0.1:3000/a',
     ],
-    ['http://127.8.0.1/a', 'http://127.8.0.1', 'http://127.8.0.1/a'],
+    ['http://127.8.0.255/a', 'http://127.8.0.255', 'http://127.8.0.255/a'],
     ['http://[::1]:3000/a', 'http://[::1]:3000', 'http://[::1]:3000/a'],
   ])('accepts %s', (text, origin, url) => {
     expect(checkRemoteUrl(text)).toEqual({ origin, url });
@@ -53,10 +58,8 @@ describe('checkRemoteUrl', () => {
     '',
     'git.example.com/a',
     'http://git.example.com/a',
-    'http://localhost.example.com/a',
-    'http://127.0.0.1.example.com/a',
-    'http://10.0.0.1/a',
     'http://git.example.com/a?b',
+    'http://10.0.0.1/a',
     'ssh://git.example.com/a',
     'git@git.example.com:a/b.git',
     'https:git.example.com/a',
@@ -68,39 +71,77 @@ describe('checkRemoteUrl', () => {
   });
 
   it.each([
-    'https://ann:hidden@git.example.com/a.git',
-    'https://hidden@git.example.com/a.git',
-    'https://@git.example.com/a.git',
-    'https://ann:hid den@git.example.com/a.git',
-    'https://ann:hid@den@git.example.com/a.git',
-    'https://ann:hidden@git.example.com:bad/a.git',
-    'https:///ann:hidden@git.example.com/a.git',
-    'https://ann/hid:den@git.example.com/a.git',
-    'https://ann:hid\nden@git.example.com/a.git',
-    'http://ann:hidden@localhost/a.git',
-    'http://ann:hidden@git.example.com/a.git',
-  ])('refuses the credentials in %s without repeating them', (text) => {
+    ['a longer name', 'localhost.example.com'],
+    ['a longer number', '127.0.0.1.example.com'],
+    ['one number', '2130706433'],
+    ['a short number', '127.1'],
+    ['an octal part', '0177.0.0.1'],
+    ['a leading zero', '127.0.0.01'],
+    ['a hexadecimal number', '0x7f000001'],
+    ['a hexadecimal part', '0x7f.0.0.1'],
+    ['a dot after the number', '127.0.0.1.'],
+    ['a dot after the name', 'localhost.'],
+    ['an encoded name', '%6cocalhost'],
+    ['an encoded number', '%3127.0.0.1'],
+    ['a fullwidth name', '\uff4cocalhost'],
+    ['a fullwidth number', '\uff1127.0.0.1'],
+    ['a fullwidth dot', '127\uff0e0.0.1'],
+    ['the long IPv6 form', '[0:0:0:0:0:0:0:1]'],
+    ['a padded IPv6 form', '[::0001]'],
+    ['an IPv4 address in IPv6', '[::ffff:127.0.0.1]'],
+  ])('refuses http for this computer written with %s', (_label, host) => {
+    expect(checkRemoteUrl(`http://${host}/a`)).toEqual({
+      problem: 'Must start with https://',
+    });
+    expect(isAllowedServer(`http://${host}`)).toBe(false);
+  });
+
+  it.each([
+    ['a user and a password', `https://ann:${marker}@git.example.com/a.git`],
+    ['a user alone', `https://${marker}@git.example.com/a.git`],
+    ['an empty user', 'https://@git.example.com/a.git'],
+    ['a space', `https://ann:a ${marker}@git.example.com/a.git`],
+    ['a second "@"', `https://ann:a@${marker}@git.example.com/a.git`],
+    ['a wrong port', `https://ann:${marker}@git.example.com:bad/a.git`],
+    ['three slashes', `https:///ann:${marker}@git.example.com/a.git`],
+    ['a slash', `https://ann/${marker}@git.example.com/a.git`],
+    ['a line break', `https://ann:a\n${marker}@git.example.com/a.git`],
+    ['this computer', `http://ann:${marker}@localhost/a.git`],
+    ['http', `http://ann:${marker}@git.example.com/a.git`],
+  ])('refuses a sign-in with %s and does not repeat it', (_label, text) => {
     const check = checkRemoteUrl(text);
     expect(check).toEqual({
       problem: expect.stringMatching(/^Remove the user name and password/),
     });
-    expect(JSON.stringify(check)).not.toMatch(/hid|den@|ann/);
+    expect(JSON.stringify(check)).not.toContain(marker);
+    expect(serverOf(text)).toBeUndefined();
   });
 
   it.each([
-    ['https://git.example.com/a?key=hidden', /"\?" or "#"/],
-    ['https://git.example.com/a#main', /"\?" or "#"/],
-    ['https://git.example.com/a b', /spaces/],
-    ['https://git.exam\nple.com/a', /spaces/],
-    ['https://git.example.com\\other/a', /backslashes/],
-    ['https://git.example.com:bad/a', /not a valid URL/],
-    ['https://', /not a valid URL/],
-    ['https://git.example.com', /path of the repository/],
-    ['https://git.example.com/', /path of the repository/],
-  ])('refuses %j', (text, problem) => {
+    ['a query', `https://git.example.com/a?key=${marker}`, /"\?" or "#"/],
+    ['a hash', `https://git.example.com/a#${marker}`, /"\?" or "#"/],
+    ['a space', 'https://git.example.com/a b', /spaces/],
+    ['a line break', 'https://git.exam\nple.com/a', /spaces/],
+    ['a backslash', 'https://git.example.com\\other/a', /backslashes/],
+    ['a wrong port', 'https://git.example.com:bad/a', /not a valid URL/],
+    ['no server', 'https://', /not a valid URL/],
+    ['no path', 'https://git.example.com', /path of the repository/],
+    ['an empty path', 'https://git.example.com/', /path of the repository/],
+  ])('refuses a URL with %s', (_label, text, problem) => {
     const check = checkRemoteUrl(text);
     expect(check).toEqual({ problem: expect.stringMatching(problem) });
-    expect(JSON.stringify(check)).not.toContain('hidden');
+    expect(JSON.stringify(check)).not.toContain(marker);
+  });
+});
+
+describe('serverOf', () => {
+  it('knows the server before the path is there', () => {
+    expect(serverOf('https://Git.example.com')).toBe('https://git.example.com');
+    expect(serverOf('https://git.example.com/a')).toBe(
+      'https://git.example.com',
+    );
+    expect(serverOf('http://git.example.com/a')).toBeUndefined();
+    expect(serverOf('')).toBeUndefined();
   });
 });
 
@@ -111,10 +152,14 @@ describe('isAllowedServer', () => {
     ['http://127.0.0.1', true],
     ['http://[::1]', true],
     ['http://git.example.com', false],
-    ['http://localhost.example.com', false],
     ['ftp://localhost', false],
+    ['localhost', false],
   ])('answers for %s with %s', (address, allowed) => {
-    expect(isAllowedServer(new URL(address))).toBe(allowed);
+    expect(isAllowedServer(address)).toBe(allowed);
+  });
+
+  it('refuses a sign-in in the address', () => {
+    expect(isAllowedServer('https://ann@git.example.com')).toBe(false);
   });
 });
 
@@ -143,6 +188,7 @@ describe('branchProblem', () => {
     'a*',
     'a[b',
     'a\\b',
+    'a\u00a0b',
     'a..b',
     'a@{1}',
     '@',
