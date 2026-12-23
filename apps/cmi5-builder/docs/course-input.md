@@ -50,4 +50,5 @@ The course directory can have any name. The output uses the course folder that t
 - `RC5.yaml` names no slide file, or none of the slide files is found in its lesson folder.
 - The slide paths start with different course folders.
 - A slide or lesson path is absolute, starts with a drive letter or contains `..`.
-- The course directory contains a link to a file or folder.
+
+Links in a course are followed, also when they lead outside the course folder, so build only courses that you trust.
