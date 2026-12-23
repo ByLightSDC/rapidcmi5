@@ -104,9 +104,8 @@ test('a save that does not fit in the browser storage is reported', async ({
   ).toContainText('Rapid CMI5');
 });
 
-test('a project stored by the older file system library still opens', async ({
-  page,
-}) => {
+/** Opens the start page with a project that an older version stored. */
+async function restoreOlderProject(page: Page) {
   // The editor recorded this project with ZenFS 2.8.3, which kept its folder
   // listings as JSON. Each record is its length and its bytes without the
   // zeros at the end.
@@ -118,6 +117,12 @@ test('a project stored by the older file system library still opens', async ({
   );
   await page.goto('/');
   await page.evaluate(restoreRecords, records);
+}
+
+test('a project stored by the older file system library still opens', async ({
+  page,
+}) => {
+  await restoreOlderProject(page);
 
   const courses = page.getByRole('combobox', { name: 'Course Directory' });
   const slide = page.getByRole('textbox', { name: 'editable markdown' });
@@ -136,6 +141,70 @@ test('a project stored by the older file system library still opens', async ({
       await expect(slide).toContainText('Written by the older version ünï');
     });
   }
+});
+
+/** The stored listing of the top folder, which older versions wrote as JSON. */
+const topListing = (page: Page) =>
+  page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('rc5DB');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const data = await new Promise<Uint8Array>((resolve, reject) => {
+      const request = database.transaction('rc5DB').objectStore('rc5DB').get(1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    database.close();
+    return new TextDecoder().decode(data);
+  });
+
+test('a project of an older version opens in a full storage and is converted by the first save with room', async ({
+  page,
+  baseURL,
+}) => {
+  await page.goto('/');
+  const devTools = await page.context().newCDPSession(page);
+  const limitStorage = (quotaSize: number) =>
+    devTools.send('Storage.overrideQuotaForOrigin', {
+      origin: new URL(baseURL ?? page.url()).origin,
+      quotaSize,
+    });
+  // The browser remembers the free space for a while, so the limit is set
+  // before anything is stored.
+  await limitStorage(4_000_000);
+  await restoreOlderProject(page);
+  await page.evaluate(fillStorage);
+  await page.reload();
+
+  await launchSandbox(page);
+  await page.getByRole('combobox', { name: 'Course Directory' }).click();
+  await page.getByRole('option', { name: 'older-course' }).click();
+  await expect(
+    page.getByRole('textbox', { name: 'editable markdown' }),
+  ).toContainText('Written by the older version ünï');
+  expect(await topListing(page)).toMatch(/^{/);
+
+  await limitStorage(400_000_000);
+  await page
+    .getByRole('button', { name: 'Edit Markdown', exact: true })
+    .click();
+  await page.locator('.cm-content').first().fill(`# Edited\n\n${marker}\n`);
+  await page.getByRole('button', { name: 'Save Files', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('checkbox').uncheck();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Files Saved Locally')).toBeVisible();
+  expect(await topListing(page)).not.toMatch(/^{/);
+
+  await page.reload();
+  await launchSandbox(page);
+  await page.getByRole('combobox', { name: 'Course Directory' }).click();
+  await page.getByRole('option', { name: 'older-course' }).click();
+  await expect(
+    page.getByRole('textbox', { name: 'editable markdown' }),
+  ).toContainText(marker);
 });
 
 /** Creates the editor's database with the given records. */

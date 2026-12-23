@@ -34,6 +34,9 @@ export const PROJECTS_MOUNT = '/inBrowser';
  */
 export const WRITER_RECORD = 'writer';
 
+/** The record that describes the root folder of the projects. */
+const ROOT_RECORD = 0;
+
 /** The highest record number that fits the inode format of ZenFS. */
 const MAX_RECORD_ID = 0xffffffff;
 
@@ -91,6 +94,9 @@ export class SaveNotConfirmedError extends AuthorError {
 
 /** The new content of each changed record, or nothing for a removed one. */
 type Changes = Map<number, Uint8Array | undefined>;
+
+/** The changes of a save, in the order in which they are stored. */
+type Delta = [id: number, data: Uint8Array | undefined][];
 
 /** The bytes of a stored value. A value of another type counts as missing. */
 function asBytes(value: unknown): Uint8Array | undefined {
@@ -349,6 +355,8 @@ class Draft implements RecordSource {
   readonly changes: Changes = new Map();
   /** Every stored record that the save has relied on, also a missing one. */
   readonly used = new Set<number>();
+  /** The folder listings that were only rewritten from an older format. */
+  private converted: Changes = new Map();
   private isClosed = false;
 
   constructor(
@@ -370,15 +378,29 @@ class Draft implements RecordSource {
       this.changes.set(id, data);
     });
   }
+
+  /** Rewrites the folder listings of an older version, before the save's work. */
+  convert(mount: StoreFS) {
+    mount.readySync();
+    this.converted = new Map(this.changes);
+  }
+
   close() {
     this.isClosed = true;
   }
 
   /** What to store, in a fixed order and without what the save made and undid. */
-  delta(): [id: number, data: Uint8Array | undefined][] {
+  delta(): Delta {
     return [...this.changes]
       .filter(([id, data]) => data || this.base.has(id))
       .sort(([left], [right]) => left - right);
+  }
+
+  /** What to store when there is no room for the conversion. */
+  deltaOfWork(): Delta {
+    return this.delta().filter(
+      ([id, data]) => !data || this.converted.get(id) !== data,
+    );
   }
 }
 
@@ -419,6 +441,8 @@ export class BrowserStore {
   private isLost = false;
   /** Whether the records in memory may differ from the stored ones. */
   private isStale = false;
+  /** Whether folder listings may still have the format of an older version. */
+  private isUnconverted = true;
   private nextId = 2;
 
   /** Settles when every save that was started so far has ended. */
@@ -441,15 +465,15 @@ export class BrowserStore {
   /**
    * Opens the store for writing. The tab must hold the writer lock.
    * It also opens when the storage is full, so that projects can be read and
-   * exported. The first save then raises the writer number.
+   * exported. The first save with room then raises the writer number and
+   * converts the folder listings of an older version.
    */
   static async open(): Promise<BrowserStore> {
     const store = new BrowserStore(await openDatabase());
     try {
       await store.load();
-      // Creates the root folder of a new store, and rewrites folder listings
-      // of an older version.
-      await store.save(async (_fs, mount) => mount.readySync());
+      // The first save creates the root folder of a new store.
+      await store.save(async () => undefined);
       return store;
     } catch (error) {
       store.close();
@@ -514,15 +538,18 @@ export class BrowserStore {
     if (this.isLost) throw new OpenedInAnotherTabError();
     if (this.isStale) await this.reopen();
     const draft = new Draft(this.records, () => this.allocate());
-    const result = await onDraft(draft, work);
-    const delta = draft.delta();
-    if (!delta.length) return result;
+    const result = await onDraft(draft, async (fs, mount) => {
+      if (this.isUnconverted) draft.convert(mount);
+      return work(fs, mount);
+    });
+    let delta: Delta;
     try {
-      await this.store(delta, draft.used);
+      delta = await this.storeDraft(draft);
     } catch (error) {
       await this.recover(error);
       throw error;
     }
+    if (!delta.length) return result;
     await this.publish(() => {
       delta.forEach(([id, data]) => {
         if (data) this.records.set(id, data);
@@ -532,7 +559,25 @@ export class BrowserStore {
     return result;
   }
 
-  private async store(delta: ReturnType<Draft['delta']>, used: Set<number>) {
+  /** Stores a draft and returns what was stored. */
+  private async storeDraft(draft: Draft): Promise<Delta> {
+    const delta = draft.delta();
+    try {
+      if (delta.length) await this.store(delta, draft.used);
+      this.isUnconverted = false;
+      return delta;
+    } catch (error) {
+      const canWait = this.isUnconverted && this.records.has(ROOT_RECORD);
+      if (!canWait || !(error instanceof StorageFullError)) throw error;
+    }
+    // Older listings can still be read, so the conversion waits for a save that
+    // has room for it.
+    const needed = draft.deltaOfWork();
+    if (needed.length) await this.store(needed, draft.used);
+    return needed;
+  }
+
+  private async store(delta: Delta, used: Set<number>) {
     const writer = this.isCounted ? this.writer : nextWriter(this.writer);
     await inTransaction(this.database, 'readwrite', async (records) => {
       const stored = asBytes(await resultOf(records.get(WRITER_RECORD)));
@@ -557,7 +602,7 @@ export class BrowserStore {
   }
 
   /** Reads a save back, because only what can be read again is saved. */
-  private async confirm(delta: ReturnType<Draft['delta']>) {
+  private async confirm(delta: Delta) {
     const isStored = await inTransaction(
       this.database,
       'readonly',

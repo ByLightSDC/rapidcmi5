@@ -421,6 +421,74 @@ describe('opening', () => {
     );
   });
 
+  it('shows a project of an older version on a full store, and converts it in the first save with room', async () => {
+    await restoreOlderProject();
+    const before = await rawRecords();
+    const isOlder = (data = '') => data.startsWith('{');
+    const olderListings = async () =>
+      [...(await rawRecords()).values()].filter(isOlder).length;
+    const refused = refusePuts(() => true);
+    const store = await open();
+
+    const files = await filesIn(reader(store));
+    expect(Object.keys(files)).toContain(
+      '/inBrowser/sandbox/older-course/RC5.yaml',
+    );
+    await expect(store.save(writeCourse)).rejects.toThrow(StorageFullError);
+    expect(await filesIn(reader(store))).toEqual(files);
+    expect(await rawRecords()).toEqual(before);
+    refused.mockRestore();
+
+    await store.save(writeCourse);
+
+    expect(await olderListings()).toBe(0);
+    expect(await filesIn(await openStock())).toEqual({
+      ...files,
+      ...Object.fromEntries(
+        [slide, manifest, media].map((path, i) => [path, oldFiles[i]]),
+      ),
+    });
+  });
+
+  it('stores a change that fits when the conversion of an older version does not', async () => {
+    await restoreOlderProject();
+    const older = new Set(
+      [...(await rawRecords())]
+        .filter(([, data]) => data.startsWith('{'))
+        .map(([key]) => key),
+    );
+    const removed = '/inBrowser/sandbox/older-course/RC5.yaml';
+    // Only the listings of the top folder and of that course have room.
+    const changed: (IDBValidKey | undefined)[] = [1, 69];
+    const refused = refusePuts(
+      (key = '') => older.has(key) && !changed.includes(key),
+    );
+    const store = await open();
+    const { [removed]: _content, ...rest } = await filesIn(reader(store));
+
+    await store.save((fs) => fs.promises.readdir('/inBrowser'));
+    await store.save(async (fs) => {
+      await writeCourse(fs);
+      // An author removes files to make room.
+      await fs.promises.rm(removed);
+    });
+
+    refused.mockRestore();
+    const stored = await filesIn(await openStock());
+    expect(stored).toMatchObject(rest);
+    expect(stored[slide]).toBe('old slide');
+    expect(Object.keys(stored)).not.toContain(removed);
+    // The two records of the removed file no longer take any room.
+    const keys = new Set((await rawRecords()).keys());
+    expect([70, 71].filter((key) => keys.has(key))).toEqual([]);
+  });
+
+  it('fails on a full store that has no projects yet', async () => {
+    refusePuts(() => true);
+
+    await expect(open()).rejects.toThrow(StorageFullError);
+  });
+
   it('creates an object store that is missing', async () => {
     await new Promise<void>((resolve, reject) => {
       const request = indexedDB.open(PROJECT_DATABASE);
