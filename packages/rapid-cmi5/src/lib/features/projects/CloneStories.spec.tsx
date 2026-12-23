@@ -18,10 +18,20 @@ function openStory(args: ComponentProps<NonNullable<typeof meta.component>>) {
   return userEvent.setup();
 }
 
-async function enterUrl(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('textbox', { name: /Repository URL/ }));
-  await user.paste('https://git.example.com/networks.git');
+type User = ReturnType<typeof userEvent.setup>;
+
+/** Fills a field in one step, because no case here is about typing. */
+async function fill(user: User, element: HTMLElement, text: string) {
+  await user.click(element);
+  await user.paste(text);
 }
+
+const enterUrl = (user: User) =>
+  fill(
+    user,
+    screen.getByRole('textbox', { name: /Repository URL/ }),
+    'https://git.example.com/networks.git',
+  );
 
 const accessField = () =>
   screen.getByLabelText(/Personal access token/, { selector: 'input' });
@@ -38,11 +48,13 @@ describe('Clone stories', () => {
     const user = openStory(Web.args ?? {});
     await enterUrl(user);
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
-    await user.type(
+    await fill(
+      user,
       screen.getByRole('textbox', { name: /User name/ }),
       'zz-user',
     );
-    await user.type(accessField(), `${marker}{Enter}`);
+    await fill(user, accessField(), marker);
+    await user.keyboard('{Enter}');
     const preview = await cloned();
     expect(preview).toHaveTextContent('"hasSignIn": true');
     expect(document.body.innerHTML).not.toContain(marker);

@@ -122,10 +122,13 @@ const requestOf = (
   call: number,
 ) => jest.mocked(onClone).mock.calls[call][0];
 
-async function enterUrl(user: User, url = repo) {
-  await user.click(urlField());
-  await user.paste(url);
+/** Fills a field in one step, for the cases that are not about typing. */
+async function fill(user: User, element: HTMLElement, text: string) {
+  await user.click(element);
+  await user.paste(text);
 }
+
+const enterUrl = (user: User, url = repo) => fill(user, urlField(), url);
 
 /**
  * Returns the colour that a browser would paint, from the style rules on the
@@ -264,7 +267,7 @@ describe('Clone dialog, what it asks', () => {
     const { props, user } = setup();
     await enterUrl(user);
     await user.click(advanced());
-    await user.type(field(/Branch/), 'draft');
+    await fill(user, field(/Branch/), 'draft');
     await user.click(screen.getByRole('checkbox', { name: 'Shallow clone' }));
     await user.click(button('Clone'));
     expect(requestOf(props, 0)).toMatchObject({
@@ -363,7 +366,7 @@ describe('Clone dialog, errors', () => {
     const { user } = setup();
     await enterUrl(user);
     await user.click(advanced());
-    await user.type(field(/Branch/), 'two words');
+    await fill(user, field(/Branch/), 'two words');
     await user.click(advanced());
     await user.click(button('Clone'));
     expect(advanced()).toHaveAttribute('aria-expanded', 'true');
@@ -472,8 +475,8 @@ describe('Clone dialog, errors', () => {
       await enterUrl(user);
       if (sent) {
         await user.click(advanced());
-        await user.type(userField(), 'ann');
-        await user.type(accessField(), sent);
+        await fill(user, userField(), 'ann');
+        await fill(user, accessField(), sent);
       }
       await user.click(urlField());
       await user.keyboard('{Enter}');
@@ -546,11 +549,11 @@ describe('Clone dialog, errors', () => {
 describe('Clone dialog, sign-in', () => {
   it('opens the fields after the server asked and keeps everything else', async () => {
     const { props, user } = setup({
-      onClone: answers(signInAsked, signInAsked, { kind: 'done' }),
+      onClone: answers(signInAsked, { kind: 'done' }),
     });
     await enterUrl(user);
     await user.click(advanced());
-    await user.type(field(/Branch/), 'draft');
+    await fill(user, field(/Branch/), 'draft');
     await user.click(advanced());
     await user.click(button('Clone'));
     await waitFor(() => expect(userField()).toHaveFocus());
@@ -563,14 +566,10 @@ describe('Clone dialog, sign-in', () => {
     expect(field(/Branch/)).toHaveValue('draft');
     expect(screen.getByText('You chose Documents.')).toBeVisible();
 
-    await user.type(userField(), 'ann');
-    await user.type(accessField(), 'x');
+    await fill(user, userField(), 'ann');
+    await fill(user, accessField(), 'x');
     expect(remember()).not.toBeChecked();
     await user.keyboard('{Enter}');
-    await waitFor(() => expect(accessField()).toHaveFocus());
-    expect(accessField()).toHaveAccessibleDescription(
-      'This server refused the sign-in. Check the user name and the token.',
-    );
     expect(requestOf(props, 1)).toMatchObject({
       branch: 'draft',
       usePickedFolder: true,
@@ -581,10 +580,25 @@ describe('Clone dialog, sign-in', () => {
         remember: false,
       },
     });
+  });
+
+  it('says that a sign-in was refused and takes a corrected one', async () => {
+    const { props, user } = setup({
+      onClone: answers(signInAsked, { kind: 'done' }),
+    });
+    await enterUrl(user);
+    await user.click(advanced());
+    await fill(user, userField(), 'ann');
+    await fill(user, accessField(), 'x');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(accessField()).toHaveFocus());
+    expect(accessField()).toHaveAccessibleDescription(
+      'This server refused the sign-in. Check the user name and the token.',
+    );
     await user.type(accessField(), 'y');
     await user.click(remember());
     await user.click(button('Clone'));
-    expect(requestOf(props, 2).signIn).toMatchObject({
+    expect(requestOf(props, 1).signIn).toMatchObject({
       password: 'xy',
       remember: true,
     });
@@ -600,11 +614,13 @@ describe('Clone dialog, sign-in', () => {
     });
     await enterUrl(user);
     await user.click(advanced());
-    await user.type(userField(), 'ann');
-    await user.type(accessField(), `${marker}{Enter}`);
+    await fill(user, userField(), 'ann');
+    await fill(user, accessField(), marker);
+    await user.keyboard('{Enter}');
     await waitFor(() => expect(accessField()).toHaveFocus());
     await user.clear(accessField());
-    await user.type(accessField(), 'zz-second{Enter}');
+    await fill(user, accessField(), 'zz-second');
+    await user.keyboard('{Enter}');
     expect(await focusedAlert()).toHaveTextContent('Bad … and new.');
   });
 
@@ -665,8 +681,8 @@ describe('Clone dialog, sign-in', () => {
       const { props, user } = setup();
       await enterUrl(user, from);
       await user.click(advanced());
-      await user.type(userField(), 'ann');
-      await user.type(accessField(), 'x');
+      await fill(user, userField(), 'ann');
+      await fill(user, accessField(), 'x');
       await user.click(remember());
       await user.clear(urlField());
       await enterUrl(user, 'https://other.example/a.git');
@@ -742,8 +758,9 @@ describe('Clone dialog, commit author', () => {
     expect(field(/Author name/)).toHaveAccessibleDescription(
       'Enter your name.',
     );
-    await user.type(field(/Author name/), author.name);
-    await user.type(field(/Author email/), `${author.email}{Enter}`);
+    await fill(user, field(/Author name/), author.name);
+    await fill(user, field(/Author email/), author.email);
+    await user.keyboard('{Enter}');
     expect(requestOf(props, 0).author).toEqual({
       ...author,
       remember: false,
