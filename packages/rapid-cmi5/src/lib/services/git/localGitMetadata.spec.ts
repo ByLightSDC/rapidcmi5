@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { File } from 'node:buffer';
 import { Volume, createFsFromVolume } from 'memfs';
+import type Dirent from 'memfs/lib/Dirent';
 import JSZip from 'jszip';
 import * as git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
@@ -122,11 +123,16 @@ describe('Local Git metadata', () => {
       },
       async getFileHandle(name: string, options?: { create?: boolean }) {
         const child = `${path}/${name}`;
-        if (options?.create) rejectProtectedWrite(child);
-        if (!fs.existsSync(child)) {
-          if (!options?.create)
-            throw new DOMException('Not found', 'NotFoundError');
-          await fs.promises.writeFile(child, '');
+        if (options?.create) {
+          rejectProtectedWrite(child);
+          try {
+            await fs.promises.writeFile(child, '', { flag: 'wx' });
+          } catch (error) {
+            // A file that is already there is kept as it is.
+            if ((error as { code?: string }).code !== 'EEXIST') throw error;
+          }
+        } else if (!fs.existsSync(child)) {
+          throw new DOMException('Not found', 'NotFoundError');
         }
         return {
           kind: 'file',
@@ -153,11 +159,14 @@ describe('Local Git metadata', () => {
         await fs.promises.rm(`${path}/${name}`, options);
       },
       async *values() {
-        for (const name of await fs.promises.readdir(path)) {
+        const entries = (await fs.promises.readdir(path, {
+          withFileTypes: true,
+        })) as Dirent[];
+        for (const entry of entries) {
           const parent = handle(path, onFileClose);
-          yield (await fs.promises.stat(`${path}/${name}`)).isDirectory()
-            ? await parent.getDirectoryHandle(name.toString())
-            : await parent.getFileHandle(name.toString());
+          yield entry.isDirectory()
+            ? await parent.getDirectoryHandle(entry.name.toString())
+            : await parent.getFileHandle(entry.name.toString());
         }
       },
     } as unknown as FileSystemDirectoryHandle;

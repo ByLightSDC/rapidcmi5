@@ -12,8 +12,12 @@ const saved = ({ projects }: Profile) =>
 const agentFiles = ['.mcp.json', '.codex/config.toml', 'AGENTS.md'];
 const readAgentFiles = ({ projects }: Profile) =>
   agentFiles.map((file) => {
-    const full = path.join(projects, file);
-    return `${fs.statSync(full).mtimeMs} ${fs.readFileSync(full, 'utf8')}`;
+    const opened = fs.openSync(path.join(projects, file), 'r');
+    try {
+      return `${fs.fstatSync(opened).mtimeMs} ${fs.readFileSync(opened, 'utf8')}`;
+    } finally {
+      fs.closeSync(opened);
+    }
   });
 
 test('starting the app again shows the open one and changes nothing', async ({
