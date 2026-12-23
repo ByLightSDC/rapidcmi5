@@ -1,6 +1,6 @@
 import { join } from 'path';
 import Store from 'electron-store';
-import { BrowserWindow, safeStorage } from 'electron';
+import { BrowserWindow, nativeTheme, safeStorage } from 'electron';
 import * as oidc from 'openid-client';
 
 import {
@@ -9,7 +9,7 @@ import {
   SSOConfig,
   TokenResponse,
 } from '@rapid-cmi5/cmi5-build-common';
-import { STANDARD_SPLASH } from './loginPortal';
+import { SignInColours, standardSplash } from './loginPortal';
 
 interface StoreSchema {
   ssoConfig: SSOConfig | null;
@@ -89,7 +89,8 @@ export function decryptToken(encrypted: string): string | null {
 }
 
 export async function loginWithRefreshOrRedirect(
-  currentRefreshToken?: string | null,
+  currentRefreshToken: string | null,
+  colours: SignInColours,
 ): Promise<TokenResponse> {
   if (currentRefreshToken) {
     try {
@@ -103,10 +104,12 @@ export async function loginWithRefreshOrRedirect(
     }
   }
 
-  return loginSSORedirect();
+  return loginSSORedirect(colours);
 }
 
-export async function loginSSORedirect(): Promise<TokenResponse> {
+export async function loginSSORedirect(
+  colours: SignInColours,
+): Promise<TokenResponse> {
   const ssoConfig = store.get('ssoConfig') as SSOConfig | null;
 
   if (!ssoConfig) throw new Error('SSO config not found');
@@ -137,6 +140,11 @@ export async function loginSSORedirect(): Promise<TokenResponse> {
     state,
   });
 
+  // The window opens in the appearance the device asks for, like the splash page it shows.
+  const palette = nativeTheme.shouldUseDarkColors
+    ? colours.dark
+    : colours.light;
+
   return new Promise((resolve, reject) => {
     let handled = false;
 
@@ -150,7 +158,7 @@ export async function loginSSORedirect(): Promise<TokenResponse> {
         process.platform === 'win32' ? 'icon.ico' : 'icon.png',
       ),
       autoHideMenuBar: true,
-      backgroundColor: '#0f172a',
+      backgroundColor: palette.background,
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
@@ -159,7 +167,7 @@ export async function loginSSORedirect(): Promise<TokenResponse> {
 
     // Keycloak requests a client certificate for CAC login.
     // Only update the title — do NOT loadURL here or it cancels the auth navigation.
-    // The dark backgroundColor keeps the window from looking broken while the OS picker is open.
+    // The backgroundColor keeps the window from looking broken while the OS picker is open.
     win.webContents.on('select-client-certificate', () => {
       win.setTitle('CAC Authentication – Select Your Certificate');
     });
@@ -195,7 +203,7 @@ export async function loginSSORedirect(): Promise<TokenResponse> {
 
     // Show generic splash, then navigate to auth URL once it renders.
     win.loadURL(
-      `data:text/html;charset=utf-8,${encodeURIComponent(STANDARD_SPLASH)}`,
+      `data:text/html;charset=utf-8,${encodeURIComponent(standardSplash(colours))}`,
     );
     win.webContents.once('did-finish-load', () => {
       win.webContents.loadURL(authUrl.href);

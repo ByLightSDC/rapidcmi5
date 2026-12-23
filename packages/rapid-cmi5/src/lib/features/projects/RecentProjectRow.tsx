@@ -1,0 +1,510 @@
+import { useId, useRef, useState } from 'react';
+import {
+  Box,
+  Button,
+  ButtonBase,
+  Chip,
+  IconButton,
+  Menu,
+  MenuItem,
+  Typography,
+} from '@mui/material';
+import {
+  Ellipsis,
+  Folder,
+  Laptop,
+  Pin,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react';
+import type { CreatedParts, HostError } from './projectHost';
+import {
+  accessText,
+  actionErrorText,
+  backupText,
+  chipText,
+  createdText,
+  destinationSentence,
+  ProjectFacts,
+  remoteText,
+  sameNameContext,
+  timeText,
+} from './projectLocation';
+import type { ProjectRow } from './useRecentProjects';
+
+/**
+ * Whether choosing the row can open the project, possibly after a question. A
+ * folder that was not found may be back when its drive is connected again.
+ */
+function canOpen({ entry }: ProjectRow): boolean {
+  return ['ready', 'needs-permission', 'open-elsewhere', 'not-found'].includes(
+    entry.access,
+  );
+}
+
+/** Whether a backup can be made. A project that another program holds is not read. */
+export function canBackUp({ ref, entry }: ProjectRow): boolean {
+  return (
+    ref !== undefined && ['ready', 'needs-permission'].includes(entry.access)
+  );
+}
+
+function LocationChip({
+  entry,
+  sitesExpire,
+}: {
+  entry: ProjectFacts;
+  sitesExpire: boolean;
+}) {
+  const { kind } = entry.destination;
+  const warns = kind === 'browser' || entry.access === 'needs-permission';
+  const Icon: LucideIcon = warns
+    ? TriangleAlert
+    : kind === 'folder'
+      ? Folder
+      : Laptop;
+  return (
+    <Chip
+      component="span"
+      size="small"
+      variant="outlined"
+      color={warns ? 'warning' : 'default'}
+      icon={<Icon size={14} aria-hidden="true" />}
+      label={chipText(entry)}
+      title={destinationSentence(entry.destination, sitesExpire)}
+      sx={{
+        height: 'auto',
+        maxWidth: '100%',
+        '& .MuiChip-icon': { flexShrink: 0 },
+        '& .MuiChip-label': { whiteSpace: 'normal', overflowWrap: 'anywhere' },
+      }}
+    />
+  );
+}
+
+/** Says why an action of the row failed. It takes the focus when that happens. */
+function RowMessage({
+  action,
+  isError,
+  children,
+}: {
+  action: 'open' | 'locate';
+  isError: boolean;
+  children: string;
+}) {
+  return (
+    <Box
+      data-row-message={action}
+      tabIndex={-1}
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 1,
+        color: isError ? 'error.main' : 'warning.main',
+        overflowWrap: 'anywhere',
+        '&:focus': {
+          outline: 'var(--rc-focus-width) solid var(--rc-focus)',
+        },
+      }}
+    >
+      <Box component="span" sx={{ display: 'flex', flexShrink: 0 }}>
+        <TriangleAlert size={16} aria-hidden="true" />
+      </Box>
+      <span>{children}</span>
+    </Box>
+  );
+}
+
+export interface RecentProjectRowProps {
+  row: ProjectRow;
+  /** Another listed project has the same name, so this row shows what tells them apart. */
+  sharesName: boolean;
+  /** Whether this browser deletes the data of sites that are not visited. */
+  sitesExpire: boolean;
+  isOpening: boolean;
+  isDisabled: boolean;
+  isRemoving: boolean;
+  error?: HostError;
+  locateError?: HostError;
+  removeError?: HostError;
+  created?: CreatedParts;
+  onOpen: () => void;
+  onRetry: () => void;
+  onLocate: () => void;
+  onForget: () => void;
+  /** Without it the row offers no removal from the browser. */
+  onRemoveClosed?: () => void;
+  onDownloadBackup?: () => void;
+}
+
+/** One project in the list, with its place, its times, its problem and its menu. */
+export function RecentProjectRow({
+  row,
+  sharesName,
+  sitesExpire,
+  isOpening,
+  isDisabled,
+  isRemoving,
+  error,
+  locateError,
+  removeError,
+  created,
+  onOpen,
+  onRetry,
+  onLocate,
+  onForget,
+  onRemoveClosed,
+  onDownloadBackup,
+}: RecentProjectRowProps) {
+  const { entry, ref } = row;
+  const { name, destination, access } = entry;
+  const id = useId();
+  const optionsButton = useRef<HTMLButtonElement>(null);
+  const afterMenu = useRef<() => void>();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const isNew = !ref;
+  const opens = canOpen(row);
+  const isMissing = access === 'not-found';
+  // Only the browser store holds space that the author cannot free elsewhere.
+  const removeLost =
+    ref?.kind === 'browser' &&
+    (access === 'unreadable' || access === 'incomplete')
+      ? onRemoveClosed
+      : undefined;
+  const isShortcut =
+    destination.kind === 'folder' ||
+    (destination.kind === 'desktop' && isMissing);
+  const isBusy = isOpening || isRemoving || isDisabled;
+
+  const problem =
+    accessText(entry) ??
+    (error && actionErrorText(`Couldn't open ${name}`, error));
+  const canRetry = !isMissing && (Boolean(error) || !opens);
+  const kept = created ?? entry.created;
+  const locateProblem =
+    locateError && actionErrorText(`Couldn't locate ${name}`, locateError);
+  const removeProblem =
+    removeError && actionErrorText(`Couldn't remove ${name}`, removeError);
+
+  const opened = timeText('Opened', entry.lastOpened);
+  const createdTime = timeText('Created', entry.createdAt);
+  const backup =
+    destination.kind === 'browser' && !isNew
+      ? backupText(entry.lastBackup)
+      : undefined;
+  const facts = sharesName
+    ? sameNameContext(entry)
+    : [remoteText(entry.remoteUrl)].filter((fact) => fact !== undefined);
+
+  const menuItems = [
+    isShortcut && { label: 'Locate folder…', run: onLocate },
+    onDownloadBackup &&
+      canBackUp(row) && { label: 'Download backup', run: onDownloadBackup },
+    isShortcut && { label: 'Remove from list', run: onForget },
+    removeLost && { label: 'Remove from this browser…', run: removeLost },
+  ].filter((item) => item !== false && item !== undefined);
+
+  const chooseItem = (run: () => void) => {
+    // The menu gives focus back to its button first, so a dialog that opens next
+    // returns focus there when it closes.
+    afterMenu.current = run;
+    setMenuOpen(false);
+  };
+
+  return (
+    <>
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: {
+            xs: 'minmax(0, 1fr) auto',
+            md: 'minmax(0, 1fr) auto auto',
+          },
+          columnGap: 2,
+          rowGap: 1,
+          alignItems: 'center',
+          px: { xs: 1.5, sm: 'var(--rc-panel-pad)' },
+          py: 'var(--rc-row)',
+        }}
+      >
+        <Box
+          sx={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'flex-start',
+            gap: 0.75,
+            minWidth: 0,
+          }}
+        >
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 1,
+              maxWidth: '100%',
+            }}
+          >
+            {opens ? (
+              <ButtonBase
+                data-row-focus
+                aria-label={`Open ${name}`}
+                aria-describedby={`${id}-facts ${id}-times`}
+                // A disabled button would lose focus while its project opens.
+                aria-disabled={isBusy}
+                disableRipple
+                onClick={() => {
+                  if (!isBusy) onOpen();
+                }}
+                sx={{
+                  // The click area below covers the row, so it is placed against the row.
+                  position: 'static',
+                  typography: 'subtitle1',
+                  fontWeight: 'var(--rc-heading-weight)',
+                  color: 'var(--rc-heading)',
+                  textAlign: 'left',
+                  overflowWrap: 'anywhere',
+                  cursor: isBusy ? 'default' : 'pointer',
+                  '&::after': {
+                    content: '""',
+                    position: 'absolute',
+                    inset: 0,
+                    borderRadius: 'var(--rc-control-radius)',
+                  },
+                  '&.Mui-focusVisible': { outline: 'none' },
+                  '&.Mui-focusVisible::after': {
+                    outline: 'var(--rc-focus-width) solid var(--rc-focus)',
+                    outlineOffset: 'calc(-1 * var(--rc-focus-width))',
+                  },
+                }}
+              >
+                {name}
+              </ButtonBase>
+            ) : (
+              <Typography
+                component="span"
+                variant="subtitle1"
+                sx={{
+                  fontWeight: 'var(--rc-heading-weight)',
+                  color: 'var(--rc-heading)',
+                  overflowWrap: 'anywhere',
+                }}
+              >
+                {name}
+              </Typography>
+            )}
+            {entry.pinned && (
+              <Box
+                component="span"
+                role="img"
+                aria-label="Pinned"
+                sx={{ display: 'flex', color: 'text.secondary' }}
+              >
+                <Pin size={16} aria-hidden="true" />
+              </Box>
+            )}
+          </Box>
+          <Box
+            id={`${id}-facts`}
+            sx={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              columnGap: 1.5,
+              rowGap: 0.5,
+              maxWidth: '100%',
+              typography: 'body2',
+              color: 'text.secondary',
+              '& > *': { overflowWrap: 'anywhere', minWidth: 0 },
+            }}
+          >
+            {entry.tutorial && <span>Sample</span>}
+            <LocationChip entry={entry} sitesExpire={sitesExpire} />
+            {backup && <span title={backup.full}>{backup.text}</span>}
+            {facts.map((fact) => (
+              <span key={fact}>{fact}</span>
+            ))}
+          </Box>
+        </Box>
+        <Box
+          id={`${id}-times`}
+          sx={{
+            gridColumn: { xs: '1 / -1', md: 'auto' },
+            gridRow: { xs: 2, md: 'auto' },
+            display: 'flex',
+            flexDirection: { xs: 'row', md: 'column' },
+            flexWrap: 'wrap',
+            columnGap: 1.5,
+            alignItems: { md: 'flex-end' },
+            typography: 'body2',
+            color: 'text.secondary',
+          }}
+        >
+          {isOpening ? (
+            <span>{isNew ? 'Creating the tutorial…' : 'Opening…'}</span>
+          ) : (
+            <>
+              {opened && !isMissing && (
+                <span title={opened.full}>{opened.text}</span>
+              )}
+              {createdTime && !sharesName && (
+                <span title={createdTime.full}>{createdTime.text}</span>
+              )}
+            </>
+          )}
+        </Box>
+        {menuItems.length > 0 && (
+          <Box
+            sx={{
+              gridColumn: { xs: 2, md: 3 },
+              gridRow: 1,
+              position: 'relative',
+            }}
+          >
+            <IconButton
+              ref={optionsButton}
+              data-row-focus={opens ? undefined : true}
+              aria-label={`Project options for ${name}`}
+              aria-describedby={`${id}-facts`}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-controls={menuOpen ? `${id}-menu` : undefined}
+              disabled={isBusy}
+              onClick={() => setMenuOpen(true)}
+            >
+              <Ellipsis size={20} aria-hidden="true" />
+            </IconButton>
+            <Menu
+              id={`${id}-menu`}
+              anchorEl={optionsButton.current}
+              open={menuOpen}
+              onClose={() => setMenuOpen(false)}
+              slotProps={{
+                transition: {
+                  onExited: () => {
+                    const run = afterMenu.current;
+                    afterMenu.current = undefined;
+                    run?.();
+                  },
+                },
+              }}
+              MenuListProps={{ 'aria-label': `Project options for ${name}` }}
+            >
+              {menuItems.map(({ label, run }) => (
+                <MenuItem key={label} onClick={() => chooseItem(run)}>
+                  {label}
+                </MenuItem>
+              ))}
+            </Menu>
+          </Box>
+        )}
+      </Box>
+      {(problem || locateProblem || removeProblem || kept) && !isOpening && (
+        <Box
+          sx={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 0.5,
+            px: { xs: 1.5, sm: 'var(--rc-panel-pad)' },
+            pb: 'var(--rc-row)',
+            typography: 'body2',
+          }}
+        >
+          {problem && (
+            <Box
+              sx={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                columnGap: 1,
+              }}
+            >
+              <RowMessage action="open" isError={Boolean(error)}>
+                {problem}
+              </RowMessage>
+              <Box
+                sx={{ display: 'flex', flexWrap: 'wrap', position: 'relative' }}
+              >
+                {canRetry && (
+                  <Button
+                    size="small"
+                    aria-label={`Try again to open ${name}`}
+                    disabled={isBusy}
+                    onClick={onRetry}
+                  >
+                    Try again
+                  </Button>
+                )}
+                {isMissing && (
+                  <>
+                    <Button
+                      size="small"
+                      aria-label={`Locate folder… for ${name}`}
+                      disabled={isBusy}
+                      onClick={onLocate}
+                    >
+                      Locate folder…
+                    </Button>
+                    <Button
+                      size="small"
+                      aria-label={`Remove from list: ${name}`}
+                      disabled={isBusy}
+                      onClick={onForget}
+                    >
+                      Remove from list
+                    </Button>
+                  </>
+                )}
+                {removeLost && (
+                  <Button
+                    size="small"
+                    aria-label={`Remove from this browser… ${name}`}
+                    disabled={isBusy}
+                    onClick={removeLost}
+                  >
+                    Remove from this browser…
+                  </Button>
+                )}
+              </Box>
+            </Box>
+          )}
+          {locateProblem && (
+            <Box
+              sx={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                columnGap: 1,
+              }}
+            >
+              <RowMessage action="locate" isError>
+                {locateProblem}
+              </RowMessage>
+              <Box sx={{ position: 'relative' }}>
+                <Button
+                  size="small"
+                  aria-label={`Try again to locate ${name}`}
+                  disabled={isBusy}
+                  onClick={onLocate}
+                >
+                  Try again
+                </Button>
+              </Box>
+            </Box>
+          )}
+          {removeProblem && (
+            <Box sx={{ color: 'error.main', overflowWrap: 'anywhere' }}>
+              {removeProblem}
+            </Box>
+          )}
+          {kept && (
+            <Box sx={{ color: 'text.secondary', overflowWrap: 'anywhere' }}>
+              {created ? 'Stopped. ' : ''}
+              {createdText(kept)}
+            </Box>
+          )}
+        </Box>
+      )}
+    </>
+  );
+}

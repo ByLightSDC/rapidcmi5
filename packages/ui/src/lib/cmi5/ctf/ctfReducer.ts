@@ -47,21 +47,6 @@ export const ctfSlice = createSlice({
     setCurrentCTFGrade: (state, action) => {
       state.currentGrades[state.currentQuestion] = action.payload;
     },
-    setSelectAllCTFAnswer: (state, action) => {
-      const answer = action.payload;
-      const questionIndex = state.currentQuestion;
-
-      let answers = state.currentAnswers[questionIndex] as number[];
-      if (!answers) {
-        answers = [] as number[];
-      }
-      if (answers.includes(answer)) {
-        answers = answers.filter((item) => item !== answer);
-      } else {
-        answers.push(answer);
-      }
-      state.currentAnswers[questionIndex] = answers;
-    },
     setCTFScore: (state, action) => {
       state.score = action.payload;
       state.submitted = true;
@@ -75,19 +60,6 @@ export const ctfSlice = createSlice({
     },
   },
 });
-
-export function getCurrentCTFAnswer(state: State): AnswerType {
-  const questionIndex = state.auCTF.currentQuestion;
-  return state.auCTF.currentAnswers[questionIndex];
-}
-
-export function getCurrentCTFAnswers(state: State): AnswerType {
-  const questionIndex = state.auCTF.currentQuestion;
-  if (state.auCTF.currentAnswers[questionIndex] === undefined) {
-    return [];
-  }
-  return state.auCTF.currentAnswers[questionIndex];
-}
 
 export function getAllCTFAnswers(state: State): AnswerType[] {
   return Object.entries(state.auCTF.currentAnswers).reduce<AnswerType[]>(
@@ -115,7 +87,6 @@ export function getCTFSubmitted(state: State): boolean {
 export const {
   hydrateCTFActivity,
   setCurrentCTFQuestion,
-  setSelectAllCTFAnswer,
   setCurrentCTFAnswer,
   setCurrentCTFGrade,
   setCTFScore,

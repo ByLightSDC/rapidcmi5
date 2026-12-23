@@ -29,6 +29,8 @@ import {
   loginWithRefreshOrRedirect,
   loginSSORedirect,
 } from './app/api/userSettings/sso';
+import { signInColoursFrom } from './app/api/userSettings/loginPortal';
+import { productTokens } from '@rapid-cmi5/ui/tokens';
 import {
   applyCustomCerts,
   listCerts,
@@ -706,15 +708,21 @@ ipcMain.handle('userSettingsApi:setSSOConfig', (_e, config: SSOConfig) => {
   return true;
 });
 
+// The sign-in window takes its colours from the product tokens in both appearances.
+const signInColours = signInColoursFrom(productTokens);
+
 ipcMain.handle('userSettingsApi:loginSSO', async (_e, refresh = true) => {
   if (refresh) {
     const enc = store.get('refreshToken');
     const storedRefreshToken = enc ? decryptToken(enc) : null;
-    const tokens = await loginWithRefreshOrRedirect(storedRefreshToken);
+    const tokens = await loginWithRefreshOrRedirect(
+      storedRefreshToken,
+      signInColours,
+    );
     store.set('refreshToken', encryptToken(tokens.refresh_token));
     return tokens;
   } else {
-    const tokens = await loginSSORedirect();
+    const tokens = await loginSSORedirect(signInColours);
     return tokens;
   }
 });

@@ -427,9 +427,6 @@ align-items: center; */
   @apply bg-blue-700 scale-95;
 }
 
-.option-rangeos {
-  @apply rounded-xl my-4 px-6 prose-p:my-0 prose-li:my-0 prose-h1:my-1 prose-h2:my-1 py-2;
-}
 .slide-rangeos {
   @apply prose prose-invert prose-xl w-full;
 }

@@ -12,8 +12,10 @@
 
   "files": [],
   "exclude": [
+    "**/fixtureHost.*",
     "**/*.spec.*",
     "**/*.test.*",
+    "**/*.stories.*",
     "**/setupTests.*",
     "**/test/**",
     "jest.config.*"

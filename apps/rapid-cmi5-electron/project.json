@@ -3,6 +3,7 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "apps/rapid-cmi5-electron/src",
   "projectType": "application",
+  "tags": ["scope:studio", "type:app"],
   "targets": {
     "build": {
       "executor": "nx-electron:build",

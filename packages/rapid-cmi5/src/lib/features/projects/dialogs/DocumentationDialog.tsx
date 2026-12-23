@@ -78,7 +78,7 @@ export default function DocumentationDialog({
               sx={{
                 fontSize: '1.2rem',
                 fontWeight: 700,
-                color: 'white',
+                color: 'primary.contrastText',
               }}
             >
               ?

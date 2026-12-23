@@ -1,8 +1,15 @@
 import fs from 'fs';
 import { FolderStruct } from '@rapid-cmi5/cmi5-build-common';
 
+/**
+ * Reads a folder with everything below it. A file that cannot be read ends the
+ * list of its folder with a message, or the whole read when `failOnError` is set.
+ * The check runs for each entry before its content is read, and can throw.
+ */
 export const getFolderStructureBackend = async (
   dir: string,
+  failOnError = false,
+  checkEntry?: (entryPath: string) => Promise<void>,
 ): Promise<FolderStruct[]> => {
   const childItems: FolderStruct[] = [];
   try {
@@ -11,6 +18,7 @@ export const getFolderStructureBackend = async (
     for (const item of items) {
       const itemPath = `${dir}/${item}`;
       const stat = await fs.promises.stat(itemPath);
+      await checkEntry?.(itemPath);
       const id = itemPath.split('/').slice(2).join('/');
       const node: FolderStruct = { id: id, name: item, isBranch: true };
 
@@ -22,12 +30,17 @@ export const getFolderStructureBackend = async (
       } else if (stat.isDirectory()) {
         node.isBranch = true;
 
-        node.children = await getFolderStructureBackend(itemPath);
+        node.children = await getFolderStructureBackend(
+          itemPath,
+          failOnError,
+          checkEntry,
+        );
       }
 
       childItems.push(node);
     }
   } catch (error) {
+    if (failOnError) throw error;
     console.error(`Error reading directory: ${dir}`, error);
   }
 
