@@ -30,7 +30,6 @@
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/drawers",
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/editors",
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/ProjectSelection",
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/toolbar",
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/menu"
                 ],
@@ -38,12 +37,7 @@
               },
               {
                 "target": ["packages/rapid-cmi5/src/lib/services"],
-                "from": [
-                  "packages/rapid-cmi5/src/lib/app",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/main.tsx",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/Landing.tsx",
-                  "packages/rapid-cmi5/src/lib/hooks/useElectronEvents.ts"
-                ],
+                "from": ["packages/rapid-cmi5/src/lib/app"],
                 "message": "Services must not import app wiring because they must run independently of editor startup."
               },
               {
@@ -56,13 +50,9 @@
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/drawers",
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/editors",
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/ProjectSelection",
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/toolbar",
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/menu",
-                  "packages/rapid-cmi5/src/lib/app",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/main.tsx",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/Landing.tsx",
-                  "packages/rapid-cmi5/src/lib/hooks/useElectronEvents.ts"
+                  "packages/rapid-cmi5/src/lib/app"
                 ],
                 "message": "Shared code must not import state, features, or app wiring because it must remain reusable across layers."
               },
@@ -75,7 +65,6 @@
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/drawers",
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/editors",
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/ProjectSelection",
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/toolbar",
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/menu"
                 ],
@@ -83,22 +72,12 @@
               },
               {
                 "target": ["packages/rapid-cmi5/src/lib/state"],
-                "from": [
-                  "packages/rapid-cmi5/src/lib/app",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/main.tsx",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/Landing.tsx",
-                  "packages/rapid-cmi5/src/lib/hooks/useElectronEvents.ts"
-                ],
+                "from": ["packages/rapid-cmi5/src/lib/app"],
                 "message": "State modules must not import app wiring because the app initializes the state they manage."
               },
               {
                 "target": ["packages/rapid-cmi5/src/lib/features"],
-                "from": [
-                  "packages/rapid-cmi5/src/lib/app",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/main.tsx",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/Landing.tsx",
-                  "packages/rapid-cmi5/src/lib/hooks/useElectronEvents.ts"
-                ],
+                "from": ["packages/rapid-cmi5/src/lib/app"],
                 "message": "Features must not import app wiring because that can create a cycle when the app loads them."
               }
             ]
