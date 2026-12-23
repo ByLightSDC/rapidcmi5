@@ -3,7 +3,7 @@ import path from 'node:path';
 import { ReactElement } from 'react';
 import { Provider } from 'react-redux';
 import Box from '@mui/material/Box';
-import { Theme } from '@mui/material/styles';
+import { Theme, ThemeProvider } from '@mui/material/styles';
 import { deepmerge } from '@mui/utils';
 import { configureStore } from '@reduxjs/toolkit';
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -66,10 +66,13 @@ jest.mock('./hooks/useAutoGraderProgress', () => ({
   useScenarioScore: jest.fn(),
 }));
 
-const { hoverOver, textContrast } = jest.requireActual<{
-  hoverOver: (element: Element) => void;
-  textContrast: (element: Element, page: string) => number;
-}>('../../../../../../packages/ui/src/lib/accessibility/paintedColours');
+const { hoverOver, parseColour, textColour, textContrast } =
+  jest.requireActual<{
+    hoverOver: (element: Element) => void;
+    parseColour: (value: string) => number[];
+    textColour: (element: Element) => number[];
+    textContrast: (element: Element, page: string) => number;
+  }>('../../../../../../packages/ui/src/lib/accessibility/paintedColours');
 
 const { locations }: { locations: { config: { THEME?: Rc5Theme } }[] } =
   JSON.parse(readFileSync(path.join(__dirname, '../../../cfg.json'), 'utf8'));
@@ -83,6 +86,106 @@ const bases: [string, 'light' | 'dark', Theme][] = [
   ['shared light', 'light', lightTheme],
   ['shared dark', 'dark', darkTheme],
 ];
+
+const consoleAction = (
+  <ConsoleButton
+    addConsoleWindow={jest.fn()}
+    isConsoleReady={() => true}
+    rangeOSConsole={{ protocol: 'ssh', url: 'console' }}
+  />
+);
+
+/** Draws the console action of a scenario and both of its Try Again actions. */
+function showActions(
+  mode: 'light' | 'dark',
+  base: Theme,
+  overrides: object,
+  painted: string,
+) {
+  const store = configureStore({
+    reducer: { au: auReducer },
+    preloadedState: {
+      au: { ...initialState, rangeConsoleDataError: 'No credentials' },
+    },
+  });
+  const card = { backgroundColor: painted };
+  render(
+    <CoursePresentationProvider
+      themeMode={mode}
+      baseLightTheme={base}
+      baseDarkTheme={base}
+      orgTheme={{ light: overrides, dark: overrides }}
+    >
+      <Provider store={store}>
+        <ScenarioConsoles
+          auProps={{}}
+          content={{ name: 'Lab', uuid: 'lab' }}
+          innerSx={card}
+        />
+      </Provider>
+      <Box sx={card}>{consoleAction}</Box>
+    </CoursePresentationProvider>,
+  );
+  const actions = screen.getAllByRole('button', { name: /^(Try Again|ssh)$/ });
+  expect(actions).toHaveLength(3);
+  return actions;
+}
+
+// A theme can hold any text as a colour, because nothing checks its values.
+describe.each(bases)('a card colour set over the %s theme', (_, mode, base) => {
+  it.each([
+    ['', 'transparent'],
+    ['transparent', 'transparent'],
+    ['rgba(255, 255, 255, 0.05)', 'rgba(255, 255, 255, 0.05)'],
+    ['#ffffff0d', '#ffffff0d'],
+    ['rgba(0, 0, 0, 0.4)', 'rgba(0, 0, 0, 0.4)'],
+    ['hsla(0, 0%, 100%, 0.05)', 'rgba(255, 255, 255, 0.05)'],
+    ['hsl(0, 0%, 10%)', '#1a1a1a'],
+    ['#777777', '#777777'],
+    ['#808080', '#808080'],
+    ['#949494', '#949494'],
+  ])('keeps the actions readable on "%s"', (backgroundColor, painted) => {
+    const overrides = { activity: { backgroundColor } };
+    showActions(mode, base, overrides, painted).forEach((action) => {
+      const page = base.palette.background.default;
+      expect(textContrast(action, page)).toBeGreaterThanOrEqual(4.5);
+      hoverOver(action);
+      expect(textContrast(action, page)).toBeGreaterThanOrEqual(4.5);
+    });
+  });
+
+  const card = (backgroundColor: string) => ({ activity: { backgroundColor } });
+  it.each<[string, object]>([
+    ['a named card', card('black')],
+    ['a card from a variable', card('var(--card)')],
+    ['a card in the space notation', card('rgb(255 255 255 / 5%)')],
+    ['a card in percentages', card('rgb(10%, 10%, 10%)')],
+    ['a card in another colour space', card('color(srgb 0.1 0.1 0.1)')],
+    ['a card that is no colour', card('#nothex')],
+    [
+      'an empty card on a named page',
+      { ...card(''), palette: { background: { default: 'white' } } },
+    ],
+  ])('draws the actions in their usual colour with %s', (_case, overrides) => {
+    showActions(mode, base, overrides, '#808080').forEach((action) =>
+      expect(textColour(action)).toEqual(
+        parseColour(base.breadcrumbs.underline ?? ''),
+      ),
+    );
+  });
+
+  it('draws a console action with a named primary shade', () => {
+    // The alert around Try Again cannot take such a shade, so it is left out.
+    const theme = deepmerge(base, {
+      ...card('#808080'),
+      palette: { primary: { light: 'red' } },
+    });
+    render(<ThemeProvider theme={theme}>{consoleAction}</ThemeProvider>);
+    expect(textColour(screen.getByRole('button', { name: 'ssh' }))).toEqual(
+      parseColour(base.breadcrumbs.underline ?? ''),
+    );
+  });
+});
 
 describe.each([
   ['the bundled organisation theme', organisation],
