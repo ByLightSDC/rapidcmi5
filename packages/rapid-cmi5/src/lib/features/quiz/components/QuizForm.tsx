@@ -154,6 +154,7 @@ export const QuizForm = ({
                     text: REQUIRED_ENTRY,
                   }),
                 )
+                .typeError(SPECIFY_AT_LEAST_ONE_ERROR)
                 .min(1, SPECIFY_AT_LEAST_ONE_ERROR),
             }),
           })
