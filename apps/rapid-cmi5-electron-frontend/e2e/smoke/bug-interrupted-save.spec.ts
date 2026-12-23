@@ -98,7 +98,11 @@ async function startRename(page: Page) {
   return gate;
 }
 
-async function createAfterRename(page: Page, stall: boolean) {
+async function createAfterRename(
+  page: Page,
+  stall: boolean,
+  savesFirst = false,
+) {
   await page.clock.install();
   const gate = await startRename(page);
   if (!stall) {
@@ -106,13 +110,30 @@ async function createAfterRename(page: Page, stall: boolean) {
     await expect(courseDirectory(page)).toHaveValue('renamed');
   }
   await page.clock.fastForward('02:00');
-  if (stall) {
-    // The rename was given up, so the course is saved under its old name first.
+  if (stall)
     await expect(page.getByTestId('folder-trouble-notice')).toBeVisible();
+  if (savesFirst) {
+    // The rename was given up, so the course is saved under its old name first.
     await expect(await saveFiles(page)).toBeHidden();
+  } else if (stall) {
+    // Without that, the editor asks for it when the author adds a course.
+    await page.getByRole('button', { name: 'create new course' }).click();
+    const question = page
+      .getByRole('dialog')
+      .filter({ hasText: 'Save Changes First?' });
+    await question.getByRole('checkbox').uncheck();
+    await question.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(question).toBeHidden();
   }
-  await submitCourse(page, 'Second', 'second');
   const dialog = page.getByRole('dialog');
+  if (stall && !savesFirst) {
+    // The form opens by itself after that save.
+    await page.getByTestId('field-courseName').fill('Second');
+    await page.getByTestId('field-courseId').fill('https://example.com/second');
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+  } else {
+    await submitCourse(page, 'Second', 'second');
+  }
   const refusal = dialog
     .getByRole('alert')
     .filter({ hasText: 'already being saved' });
@@ -130,8 +151,16 @@ test('a new course opens after a delayed rename finishes', async ({ page }) => {
   expect(await createAfterRename(page, false)).toBe('second');
 });
 
-test('a new course can be created after a stalled rename', async ({ page }) => {
+test('a new course can be created right after a stalled rename', async ({
+  page,
+}) => {
   expect(await createAfterRename(page, true)).toBe('second');
+});
+
+test('a new course can be created once the old one is saved after a stalled rename', async ({
+  page,
+}) => {
+  expect(await createAfterRename(page, true, true)).toBe('second');
   expect(await readProjectFile(page, 'first/RC5.yaml')).not.toBeNull();
   expect(await readProjectFile(page, 'renamed/RC5.yaml')).toBeNull();
 });
