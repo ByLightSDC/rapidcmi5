@@ -18,13 +18,14 @@
       // The player still takes its audio and video plugins from the editor.
       // Remove this override when the move that separates media playback from authoring lands.
       // ESLint replaces rule options, so the constraints repeat those in the root configuration.
+      // Nx reads each allowed import as a regular expression, so both ends are anchored.
       "files": ["src/app/components/player/RC5Player.tsx"],
       "rules": {
         "@nx/enforce-module-boundaries": [
           "error",
           {
             "enforceBuildableLibDependency": true,
-            "allow": ["@rapid-cmi5/react-editor"],
+            "allow": ["^@rapid-cmi5/react-editor$"],
             "depConstraints": [
               {
                 "sourceTag": "type:util",
@@ -106,6 +107,24 @@
                 "onlyDependOnLibsWithTags": ["*"]
               }
             ]
+          }
+        ]
+      }
+    },
+    {
+      // The build reads the version of the common package from its manifest, which has no public entry point.
+      // ESLint replaces rule options, so the selectors repeat those in the root configuration.
+      "files": ["webpack.config.js"],
+      "rules": {
+        "no-restricted-syntax": [
+          "error",
+          {
+            "selector": ":matches(ImportDeclaration,ExportNamedDeclaration,ExportAllDeclaration,ImportExpression)[source.value=/^((packages|libs|apps)\\u002f|@(rapid-cmi5|rangeos-nx)\\u002f[^\\u002f]+\\u002f)/]",
+            "message": "Import another project through its public entry point, and use a relative path inside a project."
+          },
+          {
+            "selector": "CallExpression[callee.name=\"require\"][arguments.0.value=/^((packages|libs|apps)\\u002f|@(rapid-cmi5|rangeos-nx)\\u002f|(?!\\.\\.\\u002f\\.\\.\\u002fpackages\\u002fcommon\\u002fpackage\\.json$)(?=\\.\\.?\\u002f)(.*\\u002f)?\\.\\.\\u002f((.*\\u002f)?\\.\\.|.+\\u002fsrc)(\\u002f|$))/]",
+            "message": "Use an import for this path, because lint cannot check the project rules on a require call."
           }
         ]
       }
