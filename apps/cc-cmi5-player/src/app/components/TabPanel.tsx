@@ -371,8 +371,10 @@ export default function TabPanel() {
       {/* Pinned Exit — only appears when the real Exit tab has scrolled out of view */}
       {!isExitTabVisible && (
         <Box
+          // The class gives this copy the fill of a current tab, to go with its text.
+          className={isExitActive ? 'Mui-selected' : undefined}
           onClick={() => dispatch(setActiveTab(auJson?.slides?.length ?? 0))}
-          sx={{ ...baseTabStyle, cursor: 'pointer' }}
+          sx={{ ...baseTabStyle, borderRadius: '6px', cursor: 'pointer' }}
         >
           {/* Change typography to mimic tabs */}
           <Typography
