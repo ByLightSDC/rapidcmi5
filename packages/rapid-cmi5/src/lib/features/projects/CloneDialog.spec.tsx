@@ -274,7 +274,7 @@ describe('Clone dialog, errors', () => {
 
   it('takes no name from a URL that cannot be used', async () => {
     const { user } = setup();
-    await enterUrl(user, `https://git.example.com:bad/${marker}`);
+    await enterUrl(user, `https://git.example.com/${marker}?a`);
     await user.tab();
     expect(nameField()).toHaveValue('');
     expect(nameField()).not.toHaveAccessibleDescription();
@@ -344,20 +344,87 @@ describe('Clone dialog, errors', () => {
     expect(alert).not.toHaveTextContent('browser');
   });
 
-  it('removes credentials from the words of the host', async () => {
-    const { user } = setup({
-      onClone: answers({
-        kind: 'failed',
-        reason: 'other',
-        message: 'https://ann:hidden@git.example.com/a broke off.',
-        leftAt: 'Documents/networks',
-      }),
+  describe('a text of the host that holds a token', () => {
+    const held = `https://ann:${marker}@git.example.com/a`;
+    const other = { kind: 'failed', reason: 'other', message: 'No.' } as const;
+    // The last value is the token that was sent, and is empty in the other cases.
+    it.each<[string, CloneOutcome, string, string]>([
+      [
+        'the message',
+        { ...other, message: `${held} broke off.` },
+        'broke off',
+        '',
+      ],
+      [
+        'the message alone',
+        { ...other, message: `Bad ${marker}` },
+        'Bad …',
+        marker,
+      ],
+      [
+        'the encoded token',
+        { ...other, message: `Bad ${marker}%2F1` },
+        'Bad …',
+        `${marker}/1`,
+      ],
+      [
+        'the message of a field',
+        { ...other, field: 'name', message: held },
+        '',
+        '',
+      ],
+      [
+        'the place that is left',
+        { ...other, leftAt: held },
+        'left at https',
+        '',
+      ],
+      [
+        'the token as a folder',
+        { ...other, leftAt: `a/${marker}` },
+        'at a/…',
+        marker,
+      ],
+      ['the picked folder', { ...other, pickedFolder: held }, 'No.', ''],
+      [
+        'the place of a part',
+        { ...other, created: { ...complete, place: held } },
+        'Cloned to https://git.example.com/a, but',
+        '',
+      ],
+      [
+        'the place of a stopped clone',
+        { kind: 'cancelled', created: { ...incomplete, place: held } },
+        'Stopped. https://git.example.com/a holds',
+        '',
+      ],
+    ])('shows none in %s', async (_label, outcome, words, sent) => {
+      const { props, user } = setup({ onClone: answers(outcome) });
+      await enterUrl(user);
+      if (sent) {
+        await user.click(advanced());
+        await user.type(userField(), 'ann');
+        await user.type(accessField(), sent);
+      }
+      await user.click(urlField());
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(props.onClone).toHaveBeenCalledTimes(1));
+      if (words) {
+        expect(await focusedAlert()).toHaveTextContent(words);
+      } else {
+        await waitFor(() => expect(nameField()).toHaveFocus());
+      }
+      expect(screen.getByRole('dialog')).not.toHaveTextContent(marker);
+      if ('created' in outcome && outcome.created) {
+        await user.click(
+          screen.getByRole('button', { name: /^(Retry|Finish)/ }),
+        );
+        // The host gets back what it named, and not the text on the screen.
+        expect(jest.mocked(props.onRetry).mock.calls[0]).toContain(
+          outcome.created,
+        );
+      }
     });
-    await clone(user);
-    const alert = await focusedAlert();
-    expect(alert).toHaveTextContent('https://git.example.com/a broke off.');
-    expect(alert).toHaveTextContent('left at Documents/networks');
-    expect(alert).not.toHaveTextContent('hidden');
   });
 
   it('shows a failure of the place on its group', async () => {
@@ -534,6 +601,9 @@ describe('Clone dialog, sign-in', () => {
     );
     await enterUrl(user);
     expect(accessField()).toBeEnabled();
+    // The token is masked, and a browser is not asked to make a new password.
+    expect(accessField()).toHaveAttribute('type', 'password');
+    expect(accessField()).toHaveAttribute('autocomplete', 'off');
   });
 
   it('tries another repository of the same server without a sign-in', async () => {

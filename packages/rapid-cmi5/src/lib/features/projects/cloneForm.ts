@@ -1,5 +1,6 @@
 import { EMAIL_BASE } from '@rapid-cmi5/ui';
 import { NewProjectPlace, optionalNameProblem } from './newProjectForm';
+import { safeText } from './projectLocation';
 import { projectFolderName, projectNameProblem } from './projectName';
 import { branchProblem, checkRemoteUrl, serverOf } from './remoteUrl';
 
@@ -246,4 +247,19 @@ export function cloneRequest(
         : undefined,
     shallow: values.shallow,
   };
+}
+
+/**
+ * Shows a text of the host without the tokens that were sent and without the
+ * user and password of any URL. A token goes first, because one that holds an
+ * "@" or a space would change where a URL seems to end.
+ */
+export function hostText(text: string, sentTokens: readonly string[]): string {
+  // A longer token goes before one that is a part of it.
+  const spellings = sentTokens
+    .flatMap((sent) => [sent, encodeURIComponent(sent)])
+    .sort((one, other) => other.length - one.length);
+  return safeText(
+    spellings.reduce((shown, sent) => shown.replaceAll(sent, '…'), text),
+  );
 }

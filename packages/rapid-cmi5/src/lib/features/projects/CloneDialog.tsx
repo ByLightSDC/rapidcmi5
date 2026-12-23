@@ -32,6 +32,7 @@ import {
   CloneRequest,
   CloneSignIn,
   CloneValues,
+  hostText,
   isAdvancedField,
   repositoryOf,
   requestSignIn,
@@ -48,7 +49,6 @@ import {
   NewProjectHost,
 } from './NewProjectDialog';
 import { ProjectHelpDialog } from './ProjectHelpDialog';
-import { safeText } from './projectLocation';
 import { projectFolderName, projectNameFromUrl } from './projectName';
 import { ReducedMotionTheme } from './ReducedMotionTheme';
 import {
@@ -146,7 +146,8 @@ function countText({ done, total }: { done: number; total?: number }): string {
 }
 
 function partText(
-  { place, missing, received }: ClonedProject,
+  place: string,
+  { missing, received }: ClonedProject,
   stopped: boolean,
   reason: string | undefined,
 ): string {
@@ -217,6 +218,8 @@ function OpenCloneDialog({
     progress?: CloneProgress;
     stopping: boolean;
   }>();
+  // No text of the host may show a token that this dialog sent.
+  const [sentTokens, setSentTokens] = useState<readonly string[]>([]);
   const [failure, setFailure] = useState<Failure>();
   // This stays in view while the author corrects a field, until the next try.
   const [leftAt, setLeftAt] = useState<string>();
@@ -347,6 +350,7 @@ function OpenCloneDialog({
   const showOutcome = (
     outcome: CloneOutcome,
     sentSignIn: CloneSignIn | undefined,
+    tokens: readonly string[],
   ) => {
     switch (outcome.kind) {
       case 'done':
@@ -386,7 +390,10 @@ function OpenCloneDialog({
         setPartial(created && { created, stopped: false });
         showFailure(
           outcome.reason === 'other'
-            ? { field: outcome.field, message: safeText(outcome.message) }
+            ? {
+                field: outcome.field,
+                message: hostText(outcome.message, tokens),
+              }
             : outcome.reason === 'not-found'
               ? {
                   field: 'url',
@@ -415,11 +422,15 @@ function OpenCloneDialog({
     runRef.current += 1;
     const current = runRef.current;
     const isCurrent = () => current === runRef.current;
+    const tokens = sentSignIn
+      ? [...sentTokens, sentSignIn.password]
+      : sentTokens;
+    setSentTokens(tokens);
     const finish = (outcome: CloneOutcome) => {
       if (!isCurrent()) return;
       runningRef.current = false;
       setWork(undefined);
-      showOutcome(outcome, sentSignIn);
+      showOutcome(outcome, sentSignIn, tokens);
     };
     setFailure(undefined);
     setLeftAt(undefined);
@@ -491,7 +502,6 @@ function OpenCloneDialog({
       autoFocus?: boolean;
       placeholder?: string;
       type?: string;
-      autoComplete?: string;
       onBlur?: () => void;
     } = {},
   ) => {
@@ -533,7 +543,12 @@ function OpenCloneDialog({
   // Only the sentence about a part names the reason of its failure.
   const partMessage =
     partial &&
-    partText(partial.created, partial.stopped, alertFailure?.message);
+    partText(
+      hostText(partial.created.place, sentTokens),
+      partial.created,
+      partial.stopped,
+      alertFailure?.message,
+    );
   const isLastStep = Boolean(partial && partial.created.missing !== 'files');
 
   const progress = work?.stopping ? undefined : work?.progress;
@@ -651,7 +666,7 @@ function OpenCloneDialog({
                       !host.canPickFolder
                         ? 'This browser cannot save to a folder. Use Chrome, Edge or the desktop app for that.'
                         : pickedFolder
-                          ? `You chose ${pickedFolder}.`
+                          ? `You chose ${hostText(pickedFolder, sentTokens)}.`
                           : 'You choose the folder after you press Clone. The browser asks for permission again in a new session.'
                     }
                     disabled={locked || !host.canPickFolder}
@@ -740,7 +755,6 @@ function OpenCloneDialog({
                   {
                     disabled: signInLocked,
                     type: 'password',
-                    autoComplete: 'new-password',
                   },
                 )}
                 <FormControlLabel
@@ -872,8 +886,8 @@ function OpenCloneDialog({
                 )}
                 {leftAt && (
                   <Typography>
-                    Some files may be left at {leftAt}. Check them before you
-                    try again.
+                    Some files may be left at {hostText(leftAt, sentTokens)}.
+                    Check them before you try again.
                   </Typography>
                 )}
               </Alert>
