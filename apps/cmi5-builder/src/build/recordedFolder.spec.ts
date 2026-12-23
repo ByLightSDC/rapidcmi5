@@ -167,6 +167,57 @@ describe('buildCmi5 and the course folder recorded in RC5.yaml', () => {
     ).toEqual(['media']);
   });
 
+  it('gives each slide its own text when one path ends with another', async () => {
+    const coursePath = path.join(temporaryDirectory, 'courses', 'lab');
+    const lessons = ['a-lab/intro', 'intro'];
+    for (const lesson of lessons) {
+      await fs.mkdir(path.join(coursePath, lesson), { recursive: true });
+      await fs.writeFile(
+        path.join(coursePath, lesson, 'slide-1.md'),
+        `# Text of ${lesson}`,
+      );
+    }
+    const course: CourseData = {
+      courseTitle: 'Lab',
+      courseId: 'https://example.test/lab',
+      blocks: [
+        {
+          blockName: 'Lab',
+          aus: lessons.map((lesson) => ({
+            auName: lesson,
+            dirPath: `lab/${lesson}`,
+            slides: [
+              { slideTitle: lesson, filepath: `lab/${lesson}/slide-1.md` },
+            ],
+          })),
+        },
+      ],
+    };
+    await fs.writeFile(
+      path.join(coursePath, 'RC5.yaml'),
+      YAML.stringify(course),
+    );
+    const playerPath = await createPlayer('player');
+
+    await buildCmi5(coursePath, playerPath);
+
+    const texts = await Promise.all(
+      lessons.map(async (lesson) => {
+        const config = await fs.readFile(
+          path.join(
+            playerPath,
+            'compiled_course/blocks/lab',
+            lesson,
+            'config.json',
+          ),
+          'utf8',
+        );
+        return JSON.parse(config).slides[0].content;
+      }),
+    );
+    expect(texts).toEqual(['# Text of a-lab/intro', '# Text of intro']);
+  });
+
   it('stops before the output changes when no slide is found', async () => {
     const coursePath = await copyCourse('odd');
     await fs.rename(

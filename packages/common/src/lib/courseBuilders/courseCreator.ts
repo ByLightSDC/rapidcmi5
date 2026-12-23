@@ -80,9 +80,10 @@ export function generateCourseFromNav(
     for (const block of courseData.blocks) {
       for (const au of block.aus) {
         for (const slide of au.slides) {
-          const file = flatTree.find((node) =>
-            node.id.endsWith(slide.filepath),
-          );
+          // The path of another lesson can end with the whole path of this slide.
+          const file =
+            flatTree.find((node) => node.id === slide.filepath) ??
+            flatTree.find((node) => node.id.endsWith(slide.filepath));
           if (file) {
             slide.content = contentToString(file.content);
           } else {
