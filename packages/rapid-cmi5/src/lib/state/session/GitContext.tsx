@@ -563,7 +563,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     } catch (error) {
       debugLogError('Failed to stage all files' + error);
       if (error instanceof AuthorError) throw error;
-      throw Error('Could not stage all files');
+      throw Error('Could not stage all files.');
     }
   };
 
