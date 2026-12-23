@@ -1,5 +1,7 @@
 import { ReactElement } from 'react';
 import { FieldValues, useForm } from 'react-hook-form';
+import { Provider } from 'react-redux';
+import { configureStore } from '@reduxjs/toolkit';
 import { render, screen, within } from '@testing-library/react';
 import Box from '@mui/material/Box';
 import MenuItem from '@mui/material/MenuItem';
@@ -19,6 +21,7 @@ import { TextFieldMainUi } from '../inputs/textfields/textfields';
 import { DynamicModal } from '../modals/DynamicModal';
 import { ModalDialog } from '../modals/ModalDialog';
 import { StepperUi } from '../navigation/stepper/Stepper';
+import { commonAppSlice } from '../redux/commonAppReducer';
 import { lightTheme } from '../styles/muiTheme';
 import { darkTheme } from '../styles/muiThemeDark';
 import { createProductTheme } from '../styles/theme';
@@ -34,7 +37,7 @@ import { FormControlIntegerField } from './FormControlIntegerField';
 import { FormControlPassword } from './FormControlPassword';
 import { FormControlSelectField } from './FormControlSelectField';
 import { FormControlTextField } from './FormControlTextField';
-import { ReadOnlyTextField } from './ReadOnlyTextField';
+import { DelimStyle, FormFieldArray } from './FormFieldArray';
 
 type Colour = [red: number, green: number, blue: number, alpha: number];
 
@@ -190,6 +193,27 @@ function Fields({ error = false, disabled = false }: FieldState) {
   );
 }
 
+const store = configureStore({
+  reducer: { commonApp: commonAppSlice.reducer },
+});
+
+function ListField() {
+  const formMethods = useForm<FieldValues>({
+    defaultValues: { tags: ['network', 'security'] },
+  });
+  return (
+    <FormFieldArray
+      allowSingleItemView
+      arrayFieldName="tags"
+      defaultValues=""
+      delimStyle={DelimStyle.Box}
+      errors={{ tags: { message: 'Remove one tag.' } }}
+      formMethods={formMethods}
+      title="Tags"
+    />
+  );
+}
+
 /** Every value, label and helper text of the rendered fields. */
 function fieldTexts() {
   const texts = document.querySelectorAll(
@@ -321,6 +345,32 @@ describe.each(themes)('the shared controls in the %s theme', (_name, theme) => {
     );
     const spinner = screen.getByRole('progressbar');
     expect(textContrast(spinner, theme)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('keeps the texts of a list field readable and outlines its box', () => {
+    show(
+      <Provider store={store}>
+        <ListField />
+      </Provider>,
+    );
+    const texts = [
+      ...fieldTexts(),
+      ...[/^Tags/, 'Remove one tag.', '1', '2'].map((text) =>
+        screen.getByText(text),
+      ),
+    ];
+    expect(texts.length).toBeGreaterThanOrEqual(6);
+    texts.forEach((text) =>
+      expect(textContrast(text, theme)).toBeGreaterThanOrEqual(4.5),
+    );
+    const number = screen.getByText('1').parentElement;
+    if (!number) throw new Error('The item number has no box.');
+    expect(
+      ratio(
+        parse(getComputedStyle(number).borderColor),
+        surfaceBehind(number, theme.palette.background.default),
+      ),
+    ).toBeGreaterThanOrEqual(3);
   });
 
   it('keeps the texts of the file upload readable', () => {
