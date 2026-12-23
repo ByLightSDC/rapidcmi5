@@ -1883,7 +1883,7 @@ export class GitFS {
   ): Promise<string[]> {
     const names = (await this.fs.promises.readdir(dir)).map(String);
     const unfinished = names.filter(isUnfinishedSave);
-    if (!this.isPickedPath(dir) || unfinished.length === 0) return names;
+    if (!this.hidesUnfinished(dir) || unfinished.length === 0) return names;
 
     const root = this.folders.rootOf(dir);
     try {
@@ -1907,6 +1907,68 @@ export class GitFS {
         `No archive was made, because the Git data of the project cannot be read. It would tell whether "${unfinished[0]}" is your file. If you do not need that file, remove it and try again.`,
       );
     }
+  }
+
+  /** Whether the browser puts the files of a save beside the files of a path. */
+  hidesUnfinished = (path: string) =>
+    !this.isElectron && this.folders.isOpen(path);
+
+  /**
+   * Adds files to Git under their new paths before they move, when their names
+   * are those of a save. Such a file is only shown while Git knows it, so it
+   * would be missing from the next commit.
+   * @param files The files that move, relative to the source.
+   * @returns What to do once the move has worked, or has been undone.
+   */
+  private async trackMove(source: string, target: string, files: string[]) {
+    const unfinished = files.filter((file) =>
+      isUnfinishedSave(join(source, file)),
+    );
+    if (unfinished.length === 0 || !this.hidesUnfinished(source))
+      return { finish: async () => undefined, undo: async () => undefined };
+
+    const dir = this.folders.rootOf(source);
+    const repo = { fs: this.getFs(), dir, gitdir: getGitDirectory(dir) };
+    const inProject = (path: string) => path.slice(dir.length + 1);
+    const targets = new Map(
+      unfinished.map((file) => [
+        inProject(join(source, file)),
+        inProject(join(target, file)),
+      ]),
+    );
+    const tracked: { from: string; to: string; oid: string; mode: number }[] =
+      await git.walk({
+        ...repo,
+        trees: [git.STAGE()],
+        map: async (from, [entry]) => {
+          const to = targets.get(from);
+          if (!to || !entry) return undefined;
+          const [oid, mode] = [await entry.oid(), await entry.mode()];
+          return { from, to, oid, mode };
+        },
+      });
+    const remove = async (paths: string[]) => {
+      for (const filepath of paths) await git.remove({ ...repo, filepath });
+    };
+    for (const { to: filepath, oid, mode } of tracked)
+      await git.updateIndex({ ...repo, filepath, oid, mode, add: true });
+    return {
+      finish: () => remove(tracked.map(({ from }) => from)),
+      undo: () => remove(tracked.map(({ to }) => to)),
+    };
+  }
+
+  /** Moves one file of a project. */
+  private async moveSingleFile(source: string, target: string) {
+    const inGit = await this.trackMove(source, target, ['']);
+    try {
+      await this.fs.promises.rename(source, target);
+    } catch (error) {
+      // The copy of a stalled move is complete, so Git keeps knowing it.
+      if (!(error instanceof StalledMoveError)) await inGit.undo();
+      throw error;
+    }
+    await inGit.finish();
   }
 
   /** Lists a folder. A link is neither a file nor a directory here. */
@@ -2024,6 +2086,7 @@ export class GitFS {
       throw new Error(`Destination already exists: ${target}`);
     }
     await fs.mkdir(target);
+    let inGit: Awaited<ReturnType<typeof this.trackMove>>;
     try {
       for (const folder of folders) {
         for (const name of await fs.readdir(join(source, folder))) {
@@ -2042,6 +2105,7 @@ export class GitFS {
           }
         }
       }
+      inGit = await this.trackMove(source, target, files);
     } catch (error) {
       const undo = () =>
         this.removeMade(inside(target, files), inside(target, folders));
@@ -2063,7 +2127,10 @@ export class GitFS {
         await fs.rmdir(join(source, folder));
       }
     } catch (error) {
-      const undo = () => this.restoreFolder(source, target, files, folders);
+      const undo = async () => {
+        await this.restoreFolder(source, target, files, folders);
+        await inGit.undo();
+      };
       if (error instanceof StalledWriteError) {
         // A file can go at any moment, so the complete copy has to stay.
         const repair = this.folders.repairAfter(
@@ -2076,6 +2143,7 @@ export class GitFS {
       await undo();
       throw error;
     }
+    await inGit.finish();
   }
 
   /** Puts a folder back whose removal stopped, and then removes its copy. */
@@ -2141,7 +2209,7 @@ export class GitFS {
       if (localFolder) {
         await this.moveLocalFolder(fullSrcPath, fullDestPath);
       } else {
-        await this.fs.promises.rename(fullSrcPath, fullDestPath);
+        await this.moveSingleFile(fullSrcPath, fullDestPath);
       }
     } catch (error) {
       console.error(

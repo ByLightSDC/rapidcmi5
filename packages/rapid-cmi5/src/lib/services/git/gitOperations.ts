@@ -543,11 +543,18 @@ export class GitOperations {
 
     if (!status) throw new Error('Could not read repository status');
 
-    // A file that a save is still writing counts only once it was committed.
+    // The browser writes the files of a save into a picked folder. One counts
+    // only once it was committed.
+    const hidesUnfinished = this.gitFs.hidesUnfinished(dir);
     return status.filter(
       ([file, head, , stage]) =>
         !isGitMetadataPath(file) &&
-        !(isUnfinishedSave(file) && head === 0 && stage === 0),
+        !(
+          hidesUnfinished &&
+          isUnfinishedSave(file) &&
+          head === 0 &&
+          stage === 0
+        ),
     );
   };
 

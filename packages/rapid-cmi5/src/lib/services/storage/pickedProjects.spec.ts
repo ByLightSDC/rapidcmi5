@@ -489,6 +489,42 @@ describe('files that a save is still writing', () => {
     });
   });
 
+  it('stay in the history when their folder is moved', async () => {
+    folder.put('course/lesson/author.crswap', 'of the author');
+    await track('lesson/author.crswap');
+    await commitAll();
+    await instance.renameFileOrFolder(r, 'lesson', 'renamed');
+    await commitAll();
+    expect(await committed()).toEqual([
+      'renamed/a.md',
+      'renamed/author.crswap',
+    ]);
+  });
+
+  it('stay in the history when they are moved alone', async () => {
+    folder.put('course/lesson/author.crswap', 'of the author');
+    await track('lesson/author.crswap');
+    await commitAll();
+    const root = getRepoPath(r).slice(1);
+    await instance.mvFile(root, 'lesson/author.crswap', 'other/author.crswap');
+    await commitAll();
+    expect(await committed()).toEqual(['lesson/a.md', 'other/author.crswap']);
+  });
+
+  it('keep their place in Git when the move of their folder fails', async () => {
+    folder.put('course/lesson/author.crswap', 'of the author');
+    await track('lesson/author.crswap');
+    await commitAll();
+    folder.before = (call, path) => {
+      if (call === 'removeEntry' && path === 'course/lesson/a.md')
+        throw new DOMException('Refused', 'NoModificationAllowedError');
+    };
+    await expect(
+      instance.renameFileOrFolder(r, 'lesson', 'renamed'),
+    ).rejects.toThrow();
+    expect(await operations.gitRepoStatus(r)).toEqual([]);
+  });
+
   it('leave no file out of an archive without saying so', async () => {
     folder.beforeRead = (call, path) => {
       if (call === 'getFile' && path === 'course/lesson/a.md')
