@@ -59,6 +59,7 @@ const pageLocks = navigator.locks;
 const CHANNEL = 'rapidcmi5:storage-handover';
 
 let gitFs: GitFS;
+let disk: ReturnType<typeof createFsFromVolume>;
 let session: ContextType<typeof GitContext>;
 
 function Session() {
@@ -109,7 +110,8 @@ beforeEach(() => {
   setWebLocks(createWebLocks());
   store.dispatch(setCurrentRepo(null));
   gitFs = createNewFsInstance(false);
-  gitFs.fs = fenceWrites(createFsFromVolume(new Volume()));
+  disk = createFsFromVolume(new Volume());
+  gitFs.fs = fenceWrites(disk);
   jest
     .spyOn(BrowserStore, 'open')
     .mockResolvedValue(projectsOn(() => gitFs.fs));
@@ -309,9 +311,9 @@ describe('with the sandbox open', () => {
     await act(async () => writerLease('browser-store')?.lose());
     // The files of a database that was taken away cannot be read either.
     const unreadable = new Error('The database connection is closing.');
-    jest.spyOn(gitFs.fs.promises, 'stat').mockRejectedValue(unreadable);
-    jest.spyOn(gitFs.fs.promises, 'readdir').mockRejectedValue(unreadable);
-    jest.spyOn(gitFs.fs.promises, 'readFile').mockRejectedValue(unreadable);
+    jest.spyOn(disk.promises, 'stat').mockRejectedValue(unreadable);
+    jest.spyOn(disk.promises, 'readdir').mockRejectedValue(unreadable);
+    jest.spyOn(disk.promises, 'readFile').mockRejectedValue(unreadable);
 
     await expect(action()).rejects.toThrow('nothing was saved');
   });
