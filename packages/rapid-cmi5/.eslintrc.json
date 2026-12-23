@@ -18,12 +18,26 @@
             "zones": [
               {
                 "target": ["packages/rapid-cmi5/src/lib/services"],
+                "from": ["packages/rapid-cmi5/src/lib/state"],
+                "message": "Services must not import editor state because state uses services to load and save projects."
+              },
+              {
+                "target": ["packages/rapid-cmi5/src/lib/services"],
                 "from": [
-                  "packages/rapid-cmi5/src/lib/app",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/main.tsx",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/Landing.tsx",
-                  "packages/rapid-cmi5/src/lib/hooks/useElectronEvents.ts"
+                  "packages/rapid-cmi5/src/lib/features",
+                  "packages/rapid-cmi5/src/lib/design-tools/course-builder/GitViewer/Components",
+                  "packages/rapid-cmi5/src/lib/design-tools/course-builder/GitViewer/modals",
+                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/drawers",
+                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/editors",
+                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins",
+                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/toolbar",
+                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/menu"
                 ],
+                "message": "Services must not import features because they must work independently of the editor screens."
+              },
+              {
+                "target": ["packages/rapid-cmi5/src/lib/services"],
+                "from": ["packages/rapid-cmi5/src/lib/app"],
                 "message": "Services must not import app wiring because they must run independently of editor startup."
               },
               {
@@ -36,35 +50,34 @@
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/drawers",
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/editors",
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/ProjectSelection",
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/toolbar",
                   "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/menu",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/constants/sandboxIntro.ts",
-                  "packages/rapid-cmi5/src/lib/app",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/main.tsx",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/Landing.tsx",
-                  "packages/rapid-cmi5/src/lib/hooks/useElectronEvents.ts"
+                  "packages/rapid-cmi5/src/lib/app"
                 ],
                 "message": "Shared code must not import state, features, or app wiring because it must remain reusable across layers."
               },
               {
                 "target": ["packages/rapid-cmi5/src/lib/state"],
                 "from": [
-                  "packages/rapid-cmi5/src/lib/app",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/main.tsx",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/Landing.tsx",
-                  "packages/rapid-cmi5/src/lib/hooks/useElectronEvents.ts"
+                  "packages/rapid-cmi5/src/lib/features",
+                  "packages/rapid-cmi5/src/lib/design-tools/course-builder/GitViewer/Components",
+                  "packages/rapid-cmi5/src/lib/design-tools/course-builder/GitViewer/modals",
+                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/drawers",
+                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/editors",
+                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/plugins",
+                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/toolbar",
+                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/menu"
                 ],
+                "message": "State must not import features because multiple features depend on the same state."
+              },
+              {
+                "target": ["packages/rapid-cmi5/src/lib/state"],
+                "from": ["packages/rapid-cmi5/src/lib/app"],
                 "message": "State modules must not import app wiring because the app initializes the state they manage."
               },
               {
                 "target": ["packages/rapid-cmi5/src/lib/features"],
-                "from": [
-                  "packages/rapid-cmi5/src/lib/app",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/main.tsx",
-                  "packages/rapid-cmi5/src/lib/design-tools/rapidcmi5_mdx/Landing.tsx",
-                  "packages/rapid-cmi5/src/lib/hooks/useElectronEvents.ts"
-                ],
+                "from": ["packages/rapid-cmi5/src/lib/app"],
                 "message": "Features must not import app wiring because that can create a cycle when the app loads them."
               }
             ]

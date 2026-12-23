@@ -1,7 +1,7 @@
 import { getFailedMergePath } from '../../services/git/gitMetadata';
 import { ReadCommitResult } from 'isomorphic-git';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ModifiedFile } from '../../design-tools/course-builder/GitViewer/Components/GitActions/GitFileStatus';
+import type { ModifiedFile } from '../../services/git/types';
 
 import { stagedStatuses } from '../../services/git/StatusMatrix';
 import { RootState } from '../store/store';

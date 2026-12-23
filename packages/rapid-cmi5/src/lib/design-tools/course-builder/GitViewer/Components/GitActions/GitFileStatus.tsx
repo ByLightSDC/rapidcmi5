@@ -28,12 +28,7 @@ import RestoreIcon from '@mui/icons-material/Restore';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 
 import { useToaster } from '@rapid-cmi5/ui';
-
-export interface ModifiedFile {
-  name: string;
-  status: FileStatus;
-  hasMergeConflict?: boolean;
-}
+import type { ModifiedFile } from '../../../../../services/git/types';
 
 const NoMaxWidthTooltip = styled(({ className, ...props }: TooltipProps) => (
   <Tooltip

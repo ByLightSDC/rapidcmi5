@@ -1,24 +1,24 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Box, Container, useTheme } from '@mui/material';
 import { useSelector } from 'react-redux';
-import { GitContext } from '../../../state/session/GitContext';
-import DocumentationDialog from './Dialogs/DocumentationDialog';
-import RepositoryCompatibilityDialog from './Dialogs/RepositoryCompatibilityDialog';
-import { useRC5Prompts } from '../../../state/dialogs/useRC5Prompts';
-import { RepoState } from '../../../state/store/repoManagerReducer';
-import { RootState } from '../../../state/store/store';
-import WebAppSelection from './Components/WebAppSelection';
-import ElectronAppSelection from './Components/ElectronSelection';
-import CloneLoadingOverlay from './Components/LoadingOverlay';
+import { GitContext } from '../../state/session/GitContext';
+import DocumentationDialog from './dialogs/DocumentationDialog';
+import RepositoryCompatibilityDialog from './dialogs/RepositoryCompatibilityDialog';
+import { useRC5Prompts } from '../../state/dialogs/useRC5Prompts';
+import { RepoState } from '../../state/store/repoManagerReducer';
+import { RootState } from '../../state/store/store';
+import WebAppSelection from './components/WebAppSelection';
+import ElectronAppSelection from './components/ElectronSelection';
+import CloneLoadingOverlay from './components/LoadingOverlay';
 import { HiddenHeader, useToaster } from '@rapid-cmi5/ui';
 import { DirMeta } from '@rapid-cmi5/cmi5-build-common';
-import { CustomTheme } from '../styles/createPalette';
-import { errorMessage, hasErrorName } from '../../../services/git/gitErrors';
-import { StepTimeoutError } from '../../../services/storage/withTimeout';
+import { CustomTheme } from '../../design-tools/rapidcmi5_mdx/styles/createPalette';
+import { errorMessage, hasErrorName } from '../../services/git/gitErrors';
+import { StepTimeoutError } from '../../services/storage/withTimeout';
 import type {
   RepositoryCompatibilityWarning,
   RepositoryEnvironment,
-} from '../../../services/storage/repositoryCompatibility';
+} from '../../services/storage/repositoryCompatibility';
 
 interface OptionDocumentation {
   title: string;
