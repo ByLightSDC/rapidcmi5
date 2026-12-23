@@ -230,17 +230,19 @@ describe.each(modes)('the shared %s theme', (mode) => {
     expect(theme.header.selColor).toBe(productTokens.accent[mode].interactive);
   });
 
-  it('carries one changed surface token into header, nav and input', () => {
+  it('carries changed surface tokens into header, nav and input', () => {
     const tokens = structuredClone(productTokens);
-    tokens.surface[mode].divider = '#4534A1';
+    tokens.surface[mode].panel = '#4534A1';
+    tokens.surface[mode].divider = '#4534A2';
+    tokens.surface[mode].fieldBorder = '#4534A3';
     const next = createLegacyTheme(mode, tokens);
 
-    expect(next.header.border).toBe('#4534A1');
-    expect(next.nav.deselectedTabBorder).toBe('#4534A1');
-    expect(next.input.disabledOutlineColor).toBe('#4534A1');
-    expect(next.palette.divider).toBe('#4534A1');
-    expect(theme.input.disabledOutlineColor).toBe(
-      productTokens.surface[mode].divider,
+    expect(next.header.default).toBe('#4534A1');
+    expect(next.nav.deselectedTabBorder).toBe('#4534A2');
+    expect(next.input.outlineColor).toBe('#4534A3');
+    expect(next.palette.divider).toBe('#4534A2');
+    expect(theme.input.outlineColor).toBe(
+      productTokens.surface[mode].fieldBorder,
     );
   });
 
@@ -254,13 +256,11 @@ describe.each(modes)('the shared %s theme', (mode) => {
       theme.header.default,
       theme.nav.deselectedTab,
       theme.nav.tabPanel,
-      theme.accordion.backgroundColor,
     ];
     const inks = [
       palette.text.primary,
       palette.text.secondary,
       theme.header.title,
-      theme.breadcrumbs.default,
       theme.breadcrumbs.underline,
       theme.nav.deselectedTabText,
       palette.primary.main,
@@ -280,9 +280,6 @@ describe.each(modes)('the shared %s theme', (mode) => {
       [palette.secondary.contrastText, palette.secondary.main],
       [palette.info.contrastText, palette.info.main],
       [theme.nav.selectedTabText, theme.nav.selectedTab],
-      [theme.nav.currentTabIndicatorText, theme.nav.currentTabIndicator],
-      [theme.card.titleColor, theme.card.default],
-      [palette.text.primary, theme.card.formInstructionsColor],
       [palette.text.primary, theme.nav.tabHover],
       [palette.secondary.main, palette.action.selected],
     ];

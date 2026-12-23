@@ -5,6 +5,7 @@
     "module": "commonjs",
     "types": ["jest", "node"]
   },
+  "files": ["../ui/src/lib/styles/palette.ts"],
   "include": [
     "jest.config.ts",
     "src/lib/services/desktop/window.tsx",

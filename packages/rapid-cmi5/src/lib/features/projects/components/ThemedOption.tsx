@@ -1,8 +1,7 @@
 import { ListItem, Box, useTheme, alpha } from '@mui/material';
-import { CustomTheme } from '../../../design-tools/rapidcmi5_mdx/styles/createPalette';
 
 const ThemedOptionCard = ({ children }: { children: React.ReactNode }) => {
-  const theme: CustomTheme = useTheme();
+  const theme = useTheme();
   const { palette } = theme;
 
   return (

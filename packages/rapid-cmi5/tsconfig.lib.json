@@ -10,7 +10,7 @@
     "declaration": true
   },
 
-  "files": [],
+  "files": ["../ui/src/lib/styles/palette.ts"],
   "exclude": [
     "**/fixtureHost.*",
     "**/*.spec.*",

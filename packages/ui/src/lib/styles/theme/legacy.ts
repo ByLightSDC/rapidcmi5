@@ -10,38 +10,13 @@ import { productTokens } from './tokens';
 import type { ProductMode, ProductTokens } from './tokens';
 
 /**
- * The custom sections of the shared theme. Most keys are read by older screens.
- * The keys under accordion, and those marked below, are read by nothing: the
- * theme types of the editor and the player require them, so they stay until
- * those type copies are removed.
+ * The custom sections of the shared theme, which older screens read. The theme
+ * type takes them from here through palette.ts, so a key is typed in one place.
  */
 export interface LegacySections {
-  accordion: {
-    backgroundColor: string;
-    borderBottom: string;
-    borderColor: string;
-    titleBackgroundColor: string;
-  };
   activity: { backgroundColor: string };
-  breadcrumbs: { default: string; underline: string };
-  button: {
-    disabledBackgroundColor: string;
-    disabledColor: string;
-    iconColor: string;
-    gradient: string;
-    // Required only by the theme types.
-    minorBackgroundColor: string;
-    indicatorColor: string;
-  };
-  card: {
-    formInstructionsColor: string;
-    // Required only by the theme types.
-    default: string;
-    defaultHover: string;
-    borderColor: string;
-    instructionsColor: string;
-    titleColor: string;
-  };
+  breadcrumbs: { underline: string };
+  button: { iconColor: string; gradient: string };
   form: { backgroundColor: string };
   gradients: {
     background: string;
@@ -52,21 +27,12 @@ export interface LegacySections {
   };
   header: {
     buttonColor: string;
-    dark: string;
     default: string;
     hoverColor: string;
     selColor: string;
     title: string;
-    // Required only by the theme types.
-    border: string;
-    light: string;
   };
-  input: {
-    outlineColor: string;
-    fill: string;
-    disabledFill: string;
-    disabledOutlineColor: string;
-  };
+  input: { outlineColor: string; fill: string };
   nav: {
     fill: string;
     icon: string;
@@ -82,12 +48,6 @@ export interface LegacySections {
     progressBarFill: string;
     tabHover: string;
     tabPanel: string;
-    // Required only by the theme types.
-    fillSelected: string;
-    iconSelected: string;
-    border: string;
-    borderSelected: string;
-    currentTabIndicatorText: string;
   };
 }
 
@@ -101,32 +61,11 @@ export function legacySections(
 ): LegacySections {
   const c = roles(t, mode);
   return {
-    accordion: {
-      backgroundColor: c.canvas,
-      borderBottom: `1px solid ${c.divider}`,
-      borderColor: c.divider,
-      titleBackgroundColor: c.canvas,
-    },
     // Activities keep their dark card in both modes until quiz, code and lab
     // surfaces have been compared, so they take the dark panel.
     activity: { backgroundColor: t.surface.dark.panel },
-    breadcrumbs: { default: c.muted, underline: c.interactive },
-    button: {
-      disabledBackgroundColor: c.subtle,
-      disabledColor: c.inactive,
-      iconColor: c.fill,
-      gradient: c.fill,
-      minorBackgroundColor: c.fill,
-      indicatorColor: c.interactive,
-    },
-    card: {
-      formInstructionsColor: c.tint,
-      default: c.fill,
-      defaultHover: c.hover,
-      borderColor: c.divider,
-      instructionsColor: c.warning,
-      titleColor: c.onFill,
-    },
+    breadcrumbs: { underline: c.interactive },
+    button: { iconColor: c.fill, gradient: c.fill },
     form: { backgroundColor: c.canvas },
     gradients: {
       background: c.tint,
@@ -137,20 +76,12 @@ export function legacySections(
     },
     header: {
       buttonColor: c.fill,
-      dark: c.subtle,
       default: c.panel,
       hoverColor: c.hover,
       selColor: c.interactive,
       title: c.heading,
-      border: c.divider,
-      light: c.interactive,
     },
-    input: {
-      outlineColor: c.fieldBorder,
-      fill: c.field,
-      disabledFill: c.subtle,
-      disabledOutlineColor: c.divider,
-    },
+    input: { outlineColor: c.fieldBorder, fill: c.field },
     nav: {
       // An empty fill leaves the button its own background, as before.
       fill: '',
@@ -167,11 +98,6 @@ export function legacySections(
       progressBarFill: c.interactive,
       tabHover: c.tint,
       tabPanel: c.panel,
-      fillSelected: c.selected,
-      iconSelected: c.interactive,
-      border: c.divider,
-      borderSelected: c.interactive,
-      currentTabIndicatorText: c.onFill,
     },
   };
 }
