@@ -9,15 +9,16 @@ import {
 } from './editorBundle.spec.helper';
 import type * as React from 'react';
 import type * as ReactDom from 'react-dom/client';
-import type * as LandingModule from '../design-tools/rapidcmi5_mdx/Landing';
-import type * as ModalsModule from '../design-tools/rapidcmi5_mdx/modals/RC5Modals';
-import type * as RC5ContextModule from '../design-tools/rapidcmi5_mdx/contexts/RC5Context';
-import type * as GitContextModule from '../design-tools/course-builder/GitViewer/session/GitContext';
-import type * as GitFsInstanceModule from '../design-tools/course-builder/GitViewer/utils/gitFsInstance';
-import type * as GitOperationsModule from '../design-tools/course-builder/GitViewer/utils/gitOperations';
-import type * as CourseBuilderModule from '../redux/courseBuilderReducer';
-import type * as RepoManagerModule from '../redux/repoManagerReducer';
-import type * as BuilderTypesModule from '../design-tools/course-builder/CourseBuilderTypes';
+import type * as LandingModule from '../app/Landing';
+import type * as ModalsModule from '../app/RC5Modals';
+import type * as RC5ContextModule from '../state/course/RC5Context';
+import type * as GitContextModule from '../state/session/GitContext';
+import type * as GitFsInstanceModule from '../services/storage/gitFsInstance';
+import type * as GitOperationsModule from '../services/git/gitOperations';
+import type * as CourseBuilderModule from '../state/store/courseBuilderReducer';
+import type * as RepoManagerModule from '../state/store/repoManagerReducer';
+import type * as RepositoryModule from '../services/storage/repository';
+import type * as BuilderTypesModule from '../state/dialogs/CourseBuilderTypes';
 import type * as UiModule from '@rapid-cmi5/ui';
 import type * as ReduxModule from 'react-redux';
 import type * as MuiModule from '@mui/material';
@@ -38,6 +39,7 @@ type Editor = {
   GitOperations: typeof GitOperationsModule.GitOperations;
   courseBuilder: typeof CourseBuilderModule;
   repoManager: typeof RepoManagerModule;
+  fsType: typeof RepositoryModule.fsType;
   ViewModeEnum: typeof BuilderTypesModule.ViewModeEnum;
   commonAppReducer: typeof UiModule.commonAppReducer;
   commonAppTransReducer: typeof UiModule.commonAppTransReducer;
@@ -50,15 +52,16 @@ type Editor = {
 const entry = `
 export { act, createElement, useContext } from 'react';
 export { createRoot } from 'react-dom/client';
-export { default as Landing } from '../design-tools/rapidcmi5_mdx/Landing';
-export { default as RC5Modals } from '../design-tools/rapidcmi5_mdx/modals/RC5Modals';
-export { RC5Context, RC5ContextProvider } from '../design-tools/rapidcmi5_mdx/contexts/RC5Context';
-export { GitContextProvider } from '../design-tools/course-builder/GitViewer/session/GitContext';
-export { createNewFsInstance } from '../design-tools/course-builder/GitViewer/utils/gitFsInstance';
-export { GitOperations } from '../design-tools/course-builder/GitViewer/utils/gitOperations';
-export * as courseBuilder from '../redux/courseBuilderReducer';
-export * as repoManager from '../redux/repoManagerReducer';
-export { ViewModeEnum } from '../design-tools/course-builder/CourseBuilderTypes';
+export { default as Landing } from '../app/Landing';
+export { default as RC5Modals } from '../app/RC5Modals';
+export { RC5Context, RC5ContextProvider } from '../state/course/RC5Context';
+export { GitContextProvider } from '../state/session/GitContext';
+export { createNewFsInstance } from '../services/storage/gitFsInstance';
+export { GitOperations } from '../services/git/gitOperations';
+export * as courseBuilder from '../state/store/courseBuilderReducer';
+export * as repoManager from '../state/store/repoManagerReducer';
+export { fsType } from '../services/storage/repository';
+export { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
 export { commonAppReducer, commonAppTransReducer, lightTheme } from '@rapid-cmi5/ui';
 export { Provider } from 'react-redux';
 export { ThemeProvider } from '@mui/material';
@@ -158,7 +161,7 @@ const readSlide = (lesson: string, slide: string) =>
 const openCourse = async (lessonList: Lesson[]) => {
   const repo = {
     repoName: 'training',
-    fileSystemType: editor.repoManager.fsType.inBrowser,
+    fileSystemType: editor.fsType.inBrowser,
   };
   volume = new Volume();
   const fs = editor.createNewFsInstance(false);
