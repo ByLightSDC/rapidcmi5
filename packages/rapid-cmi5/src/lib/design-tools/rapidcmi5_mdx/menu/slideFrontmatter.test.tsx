@@ -48,7 +48,7 @@ import {
 import { useCourseData } from '../../../state/course/useCourseData';
 import { LessonDrawer } from '../drawers/LessonDrawer';
 import { useDebouncedDirtyFlag } from '../editors/useDebouncedDirtyFlag';
-import RC5Modals from '../modals/RC5Modals';
+import RC5Modals from '../../../app/RC5Modals';
 import {
   saveCourseFileBeforeModalId,
   saveCourseFileModalId,

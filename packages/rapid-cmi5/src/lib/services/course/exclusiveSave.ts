@@ -1,7 +1,4 @@
-import {
-  courseDeletionRunningMessage,
-  saveRunningMessage,
-} from '../../state/session/constants';
+import { courseDeletionRunningMessage, saveRunningMessage } from './messages';
 import { AuthorError } from './authorError';
 
 // Why other work is refused now, or null when nothing is running.

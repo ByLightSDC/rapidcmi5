@@ -20,7 +20,7 @@ import { NAME_GROUP_OPT } from '@rapid-cmi5/ui';
 import { useContext } from 'react';
 import { Alert, Typography } from '@mui/material';
 import { setGitConfigModalId } from '../../../../state/dialogs/constants';
-import { GitConfigType } from '../../../../state/dialogs/CourseBuilderApiTypes';
+import type { GitConfigType } from '../../../../services/git/types';
 import { GitContext } from '../../../../state/session/GitContext';
 
 export function GitConfigForm({
