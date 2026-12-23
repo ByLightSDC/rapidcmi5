@@ -1,24 +1,42 @@
 import { expect, Page, test } from '@playwright/test';
 import {
+  askOtherTab,
+  chooseProject,
   courseDirectory,
   createFirstCourse,
-  launchProject,
+  endNotice,
+  imageFolder,
   openProject,
-  pauseCreation,
+  pasteImage,
   readProjectFile,
   renameCourse,
+  saveFiles,
   submitCourse,
+  waitingPanel,
 } from './support/project';
 
-async function secondTab(page: Page) {
-  await createFirstCourse(page);
+const editor = (page: Page) =>
+  page.getByRole('textbox', { name: 'editable markdown' });
+
+/** Opens the project of the first tab in a second one, which has to wait. */
+async function waitingTab(page: Page) {
   const other = await page.context().newPage();
   await openProject(other);
-  await expect(courseDirectory(other)).toHaveValue('first');
-  await expect(
-    other.getByRole('textbox', { name: 'editable markdown' }),
-  ).toBeVisible();
+  await expect(waitingPanel(other)).toContainText(
+    'Another tab has a project folder open',
+  );
+  await expect(courseDirectory(other)).toBeHidden();
   return other;
+}
+
+/** Moves the project from the first tab to the one that waits. */
+async function handOver(page: Page, other: Page) {
+  await askOtherTab(other);
+  await expect(waitingPanel(other)).toBeHidden();
+  await expect(endNotice(page)).toContainText('moved to another tab');
+  await chooseProject(other);
+  await expect(courseDirectory(other)).toHaveValue('first');
+  await expect(editor(other)).toBeVisible();
 }
 
 async function writeCourses(
@@ -26,129 +44,95 @@ async function writeCourses(
   action: 'create' | 'rename',
   target: string,
 ) {
-  // Keep the creating tab on the empty project so it never saves the course being renamed.
-  await launchProject(page);
-  const writer = await page.context().newPage();
-  await openProject(writer);
-  await expect(
-    writer.getByText('Please create or open a course to begin editing'),
-  ).toBeVisible();
-  await submitCourse(writer, 'First', 'first');
-  await expect(writer.getByRole('dialog')).toBeHidden();
-  await openProject(writer);
-  await expect(courseDirectory(writer)).toHaveValue('first');
-  const gate = await pauseCreation(writer, target, 'folder');
-  if (action === 'create') await submitCourse(writer, target, 'third');
-  else await renameCourse(writer, target);
-  await gate.wait();
+  await createFirstCourse(page);
+  const other = await waitingTab(page);
+  await page.bringToFront();
   await submitCourse(page, 'Second', 'second');
   await expect(page.getByRole('dialog')).toBeHidden();
   const original = await readProjectFile(page, 'second/RC5.yaml');
   expect(original).toContain('https://example.com/second/');
-  await gate.resume();
-  const refusal = writer
-    .getByText(/could not be renamed|already in use|Submit Error/i)
-    .first();
-  await expect
-    .poll(
-      async () =>
-        (await refusal.isVisible()) ||
-        ((await writer.getByRole('dialog').isHidden()) &&
-          (await courseDirectory(writer).inputValue()) === target),
-    )
-    .toBe(true);
-  const saved = await readProjectFile(page, 'second/RC5.yaml');
-  if (target !== 'second') {
-    await expect(courseDirectory(writer)).toHaveValue(target);
-    expect(await readProjectFile(writer, target + '/RC5.yaml')).toContain(
+
+  await other.bringToFront();
+  await handOver(page, other);
+  if (action === 'create') await submitCourse(other, target, 'third');
+  else await renameCourse(other, target);
+  return { other, original };
+}
+
+for (const action of ['create', 'rename'] as const) {
+  test(`a second tab can ${action} a course after the handover`, async ({
+    page,
+  }) => {
+    const { other, original } = await writeCourses(page, action, 'third');
+
+    await expect(courseDirectory(other)).toHaveValue('third');
+    expect(await readProjectFile(other, 'third/RC5.yaml')).toContain(
       action === 'create'
         ? 'https://example.com/third/'
         : 'https://example.com/first/',
     );
-  } else {
-    const source = await readProjectFile(page, 'first/RC5.yaml');
-    expect([source, saved]).toContainEqual(
-      expect.stringContaining('https://example.com/first/'),
+    expect(await readProjectFile(other, 'second/RC5.yaml')).toBe(original);
+  });
+
+  test(`a ${action} in a second tab preserves the course just saved under the same name`, async ({
+    page,
+  }) => {
+    const { other, original } = await writeCourses(page, action, 'second');
+
+    await expect(
+      other
+        .getByText(/could not be renamed|already in use|Submit Error/i)
+        .first(),
+    ).toBeVisible();
+    expect(await readProjectFile(other, 'second/RC5.yaml')).toBe(original);
+    expect(await readProjectFile(other, 'first/RC5.yaml')).toContain(
+      'https://example.com/first/',
     );
-  }
-  return { original, saved };
-}
-
-for (const action of ['create', 'rename'] as const) {
-  test(`two tabs can ${action} courses under different names`, async ({
-    page,
-  }) => {
-    const { original, saved } = await writeCourses(page, action, 'third');
-    expect(saved).toBe(original);
-  });
-  test(`a concurrent ${action} preserves the course just saved under the same name`, async ({
-    page,
-  }) => {
-    const { original, saved } = await writeCourses(page, action, 'second');
-    // The author loses the course another tab just saved under the same name.
-    test.fail(true, 'A second writer replaces the newly saved course.');
-    expect(saved).toBe(original);
   });
 }
 
-async function pasteImage(page: Page, name: string, color: string) {
-  await page.bringToFront();
-  const editor = page.getByRole('textbox', { name: 'editable markdown' });
-  await editor.click();
-  const content =
-    '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="' +
-    color +
-    '"/></svg>';
-  await editor.evaluate(
-    (element, { name, content }) => {
-      const clipboardData = new DataTransfer();
-      clipboardData.items.add(
-        new File([content], name, { type: 'image/svg+xml' }),
-      );
-      element.dispatchEvent(
-        new ClipboardEvent('paste', { bubbles: true, clipboardData }),
-      );
-    },
-    { name, content },
+/** Pastes a red image in the first tab and a blue one in the second. */
+async function pasteImages(page: Page, name: string) {
+  await createFirstCourse(page);
+  const other = await waitingTab(page);
+  const red = await pasteImage(page, 'map.svg', 'red');
+  await expect(editor(page).locator('img')).toBeVisible();
+
+  // The slide with the image is not saved yet, so the first tab keeps it.
+  await other.bringToFront();
+  await askOtherTab(other);
+  await expect(waitingPanel(other).getByRole('alert')).toContainText(
+    'save in the other tab, then ask again.',
   );
-  return content;
-}
-
-async function uploadImages(page: Page, name: string) {
-  const other = await secondTab(page);
-  const gate = await pauseCreation(page, name, 'file');
-  const blue = await pasteImage(page, name, 'blue');
-  await gate.wait();
-  const red = await pasteImage(other, 'map.svg', 'red');
-  await expect(
-    other.getByRole('textbox', { name: 'editable markdown' }).locator('img'),
-  ).toBeVisible();
-  const path = 'first/introduction/Assets/Images/map.svg';
-  expect(await readProjectFile(other, path)).toBe(red);
+  await expect(editor(page)).toBeVisible();
   await page.bringToFront();
-  await page.getByRole('textbox', { name: 'editable markdown' }).click();
-  await gate.resume();
-  const image = page
-    .getByRole('textbox', { name: 'editable markdown' })
-    .locator('img');
-  await expect(image.or(page.getByText(/Failed to upload/))).toBeVisible();
-  if (name !== 'map.svg')
-    expect(
-      await readProjectFile(page, 'first/introduction/Assets/Images/' + name),
-    ).toBe(blue);
-  return { red, saved: await readProjectFile(other, path) };
+  await expect(await saveFiles(page)).toBeHidden();
+  expect(await readProjectFile(page, imageFolder + 'map.svg')).toBe(red);
+
+  await other.bringToFront();
+  await handOver(page, other);
+  await expect(editor(other).locator('img')).toHaveCount(1);
+  const blue = await pasteImage(other, name, 'blue');
+  await expect(
+    editor(other)
+      .locator('img')
+      .nth(1)
+      .or(other.getByText(/Failed to upload/)),
+  ).toBeVisible();
+  return { other, red, blue };
 }
 
-test('two tabs can paste images with different names', async ({ page }) => {
-  const { red, saved } = await uploadImages(page, 'river.svg');
-  expect(saved).toBe(red);
+test('a second tab can paste another image after the handover', async ({
+  page,
+}) => {
+  const { other, red, blue } = await pasteImages(page, 'river.svg');
+  expect(await readProjectFile(other, imageFolder + 'river.svg')).toBe(blue);
+  expect(await readProjectFile(other, imageFolder + 'map.svg')).toBe(red);
 });
 
 test('pasting an image with the same name in another tab preserves the first image', async ({
   page,
 }) => {
-  const { red, saved } = await uploadImages(page, 'map.svg');
-  // The author loses the first image when another tab pastes one with the same name.
-  test.fail(true, 'The second paste replaces the image from the other tab.');
-  expect(saved).toBe(red);
+  const { other, red } = await pasteImages(page, 'map.svg');
+  expect(await readProjectFile(other, imageFolder + 'map.svg')).toBe(red);
 });

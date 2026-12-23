@@ -32,6 +32,7 @@ const nodeGlobal: typeof globalThis = process
   .runInThisContext('globalThis');
 
 const nodeIndexedDb = Object.getOwnPropertyDescriptor(nodeGlobal, 'indexedDB');
+const pageIndexedDb = window.indexedDB;
 
 const project = { fileSystemType: fsType.inBrowser, repoName: 'course' };
 const dir = '/inBrowser/course';
@@ -48,6 +49,7 @@ let expectedErrors: ((args: unknown[]) => boolean)[];
 beforeEach(() => {
   // Each case gets its own browser storage.
   nodeGlobal.indexedDB = new fakeIndexedDb.IDBFactory();
+  window.indexedDB = nodeGlobal.indexedDB;
   navigator.storage.getDirectory = jest.fn().mockRejectedValue(cacheRefusal);
   consoleErrors = [];
   expectedErrors = [
@@ -65,6 +67,7 @@ afterEach(() => {
   for (const point of ['/gitfs', '/inBrowser']) {
     if (zenFs.mounts.has(point)) zenFs.umount(point);
   }
+  window.indexedDB = pageIndexedDb;
   if (nodeIndexedDb) {
     Object.defineProperty(nodeGlobal, 'indexedDB', nodeIndexedDb);
   } else {
