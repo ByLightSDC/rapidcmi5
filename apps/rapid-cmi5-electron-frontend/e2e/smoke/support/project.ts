@@ -95,6 +95,33 @@ export async function renameCourse(page: Page, name: string) {
   await field.press('Enter');
 }
 
+/** Pastes a square of a color in the open slide, and gives the file content. */
+export async function pasteImage(page: Page, name: string, color: string) {
+  const editor = page.getByRole('textbox', { name: 'editable markdown' });
+  await page.bringToFront();
+  await editor.click();
+  const content =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="' +
+    color +
+    '"/></svg>';
+  await editor.evaluate(
+    (element, { name, content }) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.items.add(
+        new File([content], name, { type: 'image/svg+xml' }),
+      );
+      element.dispatchEvent(
+        new ClipboardEvent('paste', { bubbles: true, clipboardData }),
+      );
+    },
+    { name, content },
+  );
+  return content;
+}
+
+/** The folder of the images in the first course. */
+export const imageFolder = 'first/introduction/Assets/Images/';
+
 export function readProjectFile(page: Page, path: string) {
   return page.evaluate(
     async ({ project, path }) => {
@@ -120,10 +147,14 @@ export function readProjectFile(page: Page, path: string) {
   );
 }
 
+/**
+ * Holds the first call that creates a file or a folder, or that looks whether
+ * something has the name already, until the test lets it go on.
+ */
 export async function pauseCreation(
   page: Page,
   target: string,
-  kind: 'folder' | 'file',
+  kind: 'folder' | 'file' | 'lookup',
 ) {
   const release = await page.evaluateHandle(
     ({ target, kind }) => {
@@ -140,9 +171,12 @@ export async function pauseCreation(
         document.documentElement.dataset.waiting = target;
         await waiting;
       };
-      if (kind === 'folder') {
+      if (kind !== 'file') {
         prototype.getDirectoryHandle = async function (name, options) {
-          if (options?.create && name === target) await hold();
+          const isCreation = options?.create === true;
+          if (isCreation === (kind === 'folder') && name === target) {
+            await hold();
+          }
           return getDirectory.call(this, name, options);
         };
       } else {

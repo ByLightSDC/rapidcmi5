@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from 'react-redux';
 
 import type { GitFS } from '../../services/storage/fileSystem';
-import { fsType } from '../../services/storage/repository';
+import {
+  isProjectLost,
+  storeOfProject,
+} from '../../services/storage/projectWork';
 import { hasUnsavedText } from '../../services/storage/unsavedText';
 import {
   answerStoreRequests,
@@ -13,15 +16,23 @@ import {
   StorageHeldError,
   StorageRoot,
 } from '../../services/storage/writerLock';
+import { updateDirtyDisplay } from '../store/courseBuilderReducer';
 import type { RootState } from '../store/store';
 
 /** Why this tab no longer writes the project that was open. */
 export type StorageEnd = 'handed-over' | 'lost';
 
-const stores: Record<fsType, StorageRoot> = {
-  [fsType.inBrowser]: 'browser-store',
-  [fsType.localFileSystem]: 'picked-folders',
-};
+const roots: StorageRoot[] = ['browser-store', 'picked-folders'];
+
+/**
+ * Whether a dialog or a menu is open. Both can hold text that the author has
+ * not submitted yet, and many keep it in fields that nothing else can read.
+ * Some menus stay in the page while they are closed.
+ */
+const hasOpenDialog = () =>
+  document.querySelector(
+    '.MuiDialog-root:not(.MuiModal-hidden), .MuiPopover-root:not(.MuiModal-hidden)',
+  ) !== null;
 
 /**
  * Follows which stores this tab may write while projects are opened, handed
@@ -42,12 +53,12 @@ export function useStorageOwnership(gitFs: GitFS, closeProject: () => void) {
     const isProjectIn = (root: StorageRoot) => {
       const { repoAccessObject } = store.getState().repoManager;
       return (
-        repoAccessObject !== null &&
-        stores[repoAccessObject.fileSystemType] === root
+        repoAccessObject !== null && storeOfProject(repoAccessObject) === root
       );
     };
     const stopAnswering = answerStoreRequests({
       hasUnsavedText: (root) => isProjectIn(root) && hasUnsavedText(),
+      hasOpenDialog: (root) => isProjectIn(root) && hasOpenDialog(),
       handOver: async (root) => {
         const closing = gitFs.closeStore(root);
         if (isProjectIn(root)) {
@@ -63,7 +74,7 @@ export function useStorageOwnership(gitFs: GitFS, closeProject: () => void) {
     return () => {
       stopListening();
       stopAnswering();
-      for (const root of Object.values(stores)) {
+      for (const root of roots) {
         gitFs
           .closeStore(root)
           .catch((error) =>
@@ -80,7 +91,14 @@ export function useStorageOwnership(gitFs: GitFS, closeProject: () => void) {
       try {
         await open(...args);
         setHeldStore(null);
-        setStorageEnd(null);
+        // The store can be lost again before the opening has finished.
+        const { repoAccessObject } = store.getState().repoManager;
+        const isLost = repoAccessObject && isProjectLost(repoAccessObject);
+        // The opening replaced the text that was left in a lost project.
+        if (storageEnd === 'lost' && !isLost) {
+          store.dispatch(updateDirtyDisplay({ counter: 0 }));
+        }
+        setStorageEnd(isLost ? 'lost' : null);
       } catch (error) {
         if (error instanceof StorageHeldError) setHeldStore(error.store);
         throw error;

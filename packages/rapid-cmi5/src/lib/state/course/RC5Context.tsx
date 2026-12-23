@@ -164,8 +164,12 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   const { children, isEnabled = true } = props;
   const dispatch = useDispatch();
   const store = useStore<RootState>();
-  const { handleLoadCourse, syncCurrentCourseWithGit, handleRenameCourse } =
-    useContext(GitContext);
+  const {
+    handleLoadCourse,
+    syncCurrentCourseWithGit,
+    handleRenameCourse,
+    storageEnd,
+  } = useContext(GitContext);
   const currentCourseName = useSelector(currentCourse);
   const currentSlideIndex = useSelector(currentSlideNum);
   const courseData = useSelector(courseDataCache);
@@ -526,7 +530,9 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     }
 
     const validationResult = validateYamlFrontmatter(slideContent);
-    if (!validationResult.isValid) {
+    // The text of a lost project is never written, only downloaded, so there it
+    // is kept as it was typed and does not stop the author.
+    if (!validationResult.isValid && storageEnd !== 'lost') {
       // A slide that was already invalid in its file has no edit to lose, so
       // the author can leave it without repairing it.
       if (slideContent === lessonSlides[currentSlideIndex]?.content)

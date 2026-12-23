@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { BrowserContext, expect, Page, test } from '@playwright/test';
 import {
   askOtherTab,
@@ -5,7 +6,9 @@ import {
   courseDirectory,
   createFirstCourse,
   endNotice,
+  imageFolder,
   openProject,
+  pasteImage,
   pauseCreation,
   readProjectFile,
   saveFiles,
@@ -116,6 +119,65 @@ test('a handover waits for the write that is running', async ({
   );
 });
 
+test('a handover waits for the image that is being stored', async ({
+  page,
+  context,
+}) => {
+  await createFirstCourse(page);
+  const other = await context.newPage();
+  await openProject(other);
+  await expect(waitingPanel(other)).toBeVisible();
+  // The upload first looks whether the name is free, which writes nothing. The
+  // folder of the images does not exist before the first one.
+  const gate = await pauseCreation(page, 'Assets', 'lookup');
+  const image = await pasteImage(page, 'map.svg', 'red');
+  await gate.wait();
+  await other.bringToFront();
+  await askOtherTab(other);
+  // The upload stays paused for a while, and the tab must still be waiting.
+  await other.waitForTimeout(1_000);
+  await expect(waitingPanel(other)).toHaveAttribute('aria-busy', 'true');
+  await expect(endNotice(page)).toBeHidden();
+
+  await gate.resume();
+  // The slide with the new image is not saved yet, so the project stays.
+  await expect(waitingPanel(other).getByRole('alert')).toContainText(
+    'The other tab has unsaved changes',
+  );
+  await expect(editor(page).locator('img')).toBeVisible();
+  expect(await readProjectFile(page, imageFolder + 'map.svg')).toBe(image);
+});
+
+test('a dialog that is being filled in keeps the project in its tab', async ({
+  page,
+  context,
+}) => {
+  await launchSandbox(page);
+  await page.getByRole('button', { name: 'create new course' }).click();
+  await page.getByTestId('field-courseName').fill('Half a name');
+  const other = await context.newPage();
+  await other.goto('/');
+  await launchButton(other).click();
+  await askOtherTab(other);
+
+  await expect(waitingPanel(other).getByRole('alert')).toContainText(
+    'an open dialog',
+  );
+  await page.bringToFront();
+  await expect(page.getByTestId('field-courseName')).toHaveValue('Half a name');
+  await expect(endNotice(page)).toBeHidden();
+
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Cancel', exact: true })
+    .click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await other.bringToFront();
+  await askOtherTab(other);
+  await sandboxIsReady(other);
+  await expect(endNotice(page)).toContainText('moved to another tab');
+});
+
 const losses = {
   'takes the lock': (page: Page) =>
     page.evaluate(
@@ -140,6 +202,15 @@ const losses = {
             request.result.close();
             resolve();
           };
+          request.onerror = () => reject(request.error);
+        }),
+    ),
+  'deletes the database': (page: Page) =>
+    page.evaluate(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const request = indexedDB.deleteDatabase('rc5DB');
+          request.onsuccess = () => resolve();
           request.onerror = () => reject(request.error);
         }),
     ),
@@ -171,12 +242,44 @@ for (const [loss, cause] of Object.entries(losses)) {
 
     const dialog = await saveFiles(page);
     await expect(dialog.getByText(/nothing was saved/)).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await dialog.getByRole('button', { name: 'Discard' }).click();
+    await expect(dialog.getByText(/nothing was saved/)).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
 
-    await page.close();
+    // An upload gives the same reason, and not only that it failed.
+    await pasteImage(page, 'map.svg', 'red');
+    await expect(
+      page.getByText(/Failed to upload map\.svg\..*nothing was saved/),
+    ).toBeVisible();
+
+    // The author can leave without saving, and the text goes along.
+    await page.getByTestId('repo-selection-button').click();
+    await expect(launchButton(page)).toBeVisible();
+    await expect(endNotice(page)).toContainText('This tab can no longer save');
+    const kept = page.waitForEvent('download');
+    await endNotice(page)
+      .getByRole('button', { name: 'Download text' })
+      .click();
+    expect(await readFile(await (await kept).path(), 'utf8')).toContain(
+      'Typed before the loss',
+    );
+
     await other.close();
-    const next = await context.newPage();
-    await launchSandbox(next);
-    await expect(editor(next)).not.toContainText('Typed before the loss');
+    await launchButton(page).click();
+    await sandboxIsReady(page);
+    await expect(endNotice(page)).toBeHidden();
+    // The project was opened again from storage, where nothing was written.
+    await expect(editor(page)).not.toContainText('Typed before the loss');
+    await expect(
+      page.getByRole('button', { name: 'Save Files', exact: true }),
+    ).toBeDisabled();
+    await typeText(page, 'Typed after the loss ');
+    await expect(await saveFiles(page)).toBeHidden();
+    await page.reload();
+    await launchSandbox(page);
+    await expect(editor(page)).toContainText('Typed after the loss');
   });
 }
 

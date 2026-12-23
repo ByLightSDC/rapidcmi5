@@ -71,10 +71,8 @@ import { useStorageOwnership } from './useStorageOwnership';
 import type { StorageEnd } from './useStorageOwnership';
 import { withTimeout } from '../../services/storage/withTimeout';
 import type { TakeOverResult } from '../../services/storage/writerHandover';
-import {
-  runStorageWork,
-  StorageNotOwnedError,
-} from '../../services/storage/writerLock';
+import { runProjectWork } from '../../services/storage/projectWork';
+import { runStorageWork } from '../../services/storage/writerLock';
 import type { StorageRoot } from '../../services/storage/writerLock';
 import type { RepositoryCompatibilityWarning } from '../../services/storage/repositoryCompatibility';
 
@@ -421,18 +419,10 @@ export const GitContextProvider = (props: tProviderProps) => {
     setIsGitLoaded(false);
   });
 
-  /**
-   * Runs an action on the open project as one step. A project whose storage was
-   * lost may not even be readable, and the reason of a failed read would not
-   * tell the author what is wrong.
-   */
-  const onOpenProject = <A extends unknown[], T>(
-    action: (...args: A) => Promise<T>,
-  ) =>
-    asOneStep(async (...args: A) => {
-      if (storageEnd === 'lost') throw new StorageNotOwnedError();
-      return action(...args);
-    });
+  const onOpenProject =
+    <A extends unknown[], T>(action: (...args: A) => Promise<T>) =>
+    (...args: A) =>
+      runProjectWork(repoAccessObject, () => action(...args));
 
   const isFsLoaded = useMemo(() => {
     if (fileSystemType === fsType.inBrowser) return browserFileSystemLoaded;
@@ -1091,7 +1081,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     async (filepath: string) => {
       const r = getRepoAccess(repoAccessObject);
 
-      await runStorageWork(async () => {
+      await runProjectWork(r, async () => {
         await stageFile(filepath);
         await resolveFile(r, filepath);
       });
@@ -1386,7 +1376,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         handleGitCommitReset: onOpenProject(handleGitCommitReset),
         handlePushRepo: onOpenProject(handlePushRepo),
         syncCurrentCourseWithGit: onOpenProject(syncCurrentCourseWithGit),
-        handleLoadCourse,
+        handleLoadCourse: onOpenProject(handleLoadCourse),
         currentRepo,
         availableRepos,
         handleChangeFileSystem,
