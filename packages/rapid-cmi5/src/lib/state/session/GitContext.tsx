@@ -1175,33 +1175,30 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleCreateSandBox = async (repo: RepoAccessObject) => {
     // Only the finished repository should be visible to checkSandBox.
     const r = { ...repo, repoName: '.sandbox-setup' };
-    await gitOperator.initGitRepo(r);
+    await gitOperator.inOneSave(r, async (git, files) => {
+      await git.initGitRepo(r);
 
-    await createNewCourseInFs({
-      r,
-      fsInstance: gitFs,
-      courseTitle: 'sandbox',
-      coursePath: 'sandbox',
-      courseAu: 'intro',
-      courseDescription: 'A place to test CMI5 content',
-      courseId: 'https://sandbox',
-      baseSlideTitle: 'Slide 1',
-      baseSlideContent: sandboxIntro,
+      await createNewCourseInFs({
+        r,
+        fsInstance: files,
+        courseTitle: 'sandbox',
+        coursePath: 'sandbox',
+        courseAu: 'intro',
+        courseDescription: 'A place to test CMI5 content',
+        courseId: 'https://sandbox',
+        baseSlideTitle: 'Slide 1',
+        baseSlideContent: sandboxIntro,
+      });
+
+      // await gitFs.copyGit(r);
+      const modifiedFiles: ModifiedFile[] = await git.gitRepoStatus(r);
+
+      await git.gitAddAllModified(r, modifiedFiles);
+      // Commit the inital files that are added to make the sandbox course
+
+      await git.gitCommit(r, 'Initial commit', 'admin@bylight.com', 'Admin');
+      await files.fs.promises.rename(getRepoPath(r), getRepoPath(repo));
     });
-
-    // await gitFs.copyGit(r);
-    const modifiedFiles: ModifiedFile[] = await gitOperator.gitRepoStatus(r);
-
-    await gitOperator.gitAddAllModified(r, modifiedFiles);
-    // Commit the inital files that are added to make the sandbox course
-
-    await gitOperator.gitCommit(
-      r,
-      'Initial commit',
-      'admin@bylight.com',
-      'Admin',
-    );
-    await gitFs.fs.promises.rename(getRepoPath(r), getRepoPath(repo));
     await configureNewCourse(repo);
   };
 

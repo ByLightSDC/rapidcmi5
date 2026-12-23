@@ -9,6 +9,7 @@ import courseBuilder, {
 import { GitContext } from '../../../../state/session/GitContext';
 import { RC5Context } from '../../../../state/course/RC5Context';
 import { saveCourseFileModalId } from '../../../../state/dialogs/constants';
+import { getFsInstance } from '../../../../services/storage/gitFsInstance';
 import { SaveCourseForm } from './SaveCourseForm';
 
 const mockToast = jest.fn();
@@ -30,7 +31,7 @@ const renderForm = (
   render(
     <Provider store={store}>
       <ThemeProvider
-        theme={{ ...createTheme(), button: {}, input: {} } as never}
+        theme={{ ...createTheme(), button: {}, header: {}, input: {} } as never}
       >
         <GitContext.Provider
           value={{ isRepoConnectedToRemote: false, ...actions } as never}
@@ -84,6 +85,46 @@ it('does not offer Discard after a save that stopped part way', () => {
 
   expect(discardButton()).toHaveProperty('disabled', true);
   expect(screen.getByText(explanation)).toBeTruthy();
+});
+
+it('warns about a refused save, and still offers Discard', () => {
+  const store = createStore();
+  store.dispatch({
+    type: 'courseBuilder/recordSaveProgress',
+    payload: { steps: [], changedFiles: [], isRefused: true },
+  });
+  renderForm(store, jest.fn());
+
+  expect(
+    screen.getByText(/Do not reload the page until a save succeeds/),
+  ).toBeTruthy();
+  expect(screen.queryByText(/stopped part way/)).toBeNull();
+  expect(discardButton()).toHaveProperty('disabled', false);
+});
+
+it('says that a save waits for other work on the project', async () => {
+  let finish: () => void = () => undefined;
+  const otherWork = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  jest
+    .spyOn(getFsInstance(), 'runningSaves', 'get')
+    .mockReturnValueOnce(otherWork);
+  const saveCourseFile = jest.fn().mockResolvedValue([]);
+  const { handleModalAction } = renderForm(createStore(), jest.fn(), {
+    handleStageAll: jest.fn().mockResolvedValue(undefined),
+    saveCourseFile,
+  });
+
+  await act(async () =>
+    fireEvent.click(screen.getByRole('button', { name: 'Save' })),
+  );
+  expect(screen.getByText('Waiting for Other Project Work...')).toBeTruthy();
+  expect(saveCourseFile).not.toHaveBeenCalled();
+
+  await act(async () => finish());
+  expect(saveCourseFile).toHaveBeenCalled();
+  expect(handleModalAction).toHaveBeenCalled();
 });
 
 it('shows why the changes could not be discarded and keeps them', async () => {

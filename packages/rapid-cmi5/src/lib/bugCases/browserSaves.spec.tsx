@@ -1,0 +1,361 @@
+import { configureStore } from '@reduxjs/toolkit';
+import { renderHook } from '@testing-library/react';
+import * as git from 'isomorphic-git';
+import JSZip from 'jszip';
+import { ReactNode } from 'react';
+import { Provider } from 'react-redux';
+import { CourseData, Operation } from '@rapid-cmi5/cmi5-build-common';
+
+import { GitFS } from '../services/storage/fileSystem';
+import { fsType } from '../services/storage/repository';
+import { WRITER_RECORD } from '../services/storage/browserStore';
+import { GitOperations } from '../services/git/gitOperations';
+import {
+  createCourseInFs,
+  renameCourseInFs,
+} from '../services/course/useCourseOperationsUtils';
+import { useCourseOperations } from '../state/session/useCourseOperations';
+import { initFileState } from '../state/store/repoManagerReducer';
+import courseBuilder, {
+  addCourseOperation,
+  hasRefusedSave,
+  hasUnfinishedSave,
+  openCourse,
+  updateCourseData,
+} from '../state/store/courseBuilderReducer';
+import type { RootState } from '../state/store/store';
+
+// The package's test setup replaces the storage libraries with stand-ins, so
+// this spec loads the real ones through Node, outside Jest's module registry.
+jest.mock('@zenfs/core', () =>
+  process.getBuiltinModule('node:module').createRequire(__filename)(
+    '@zenfs/core',
+  ),
+);
+jest.mock('@zenfs/dom', () =>
+  process.getBuiltinModule('node:module').createRequire(__filename)(
+    '@zenfs/dom',
+  ),
+);
+jest.mock('isomorphic-git', () => {
+  const original = jest.requireActual('isomorphic-git');
+  return { ...original, pull: jest.fn() };
+});
+jest.mock('../state/session/GitContext', () => ({
+  getRepoAccess: (repo: unknown) => repo,
+}));
+jest.mock('../state/store/repoManagerReducer', () => ({
+  ...jest.requireActual('../state/store/repoManagerReducer'),
+  recalculateFileTree: () => ({ type: 'recalculateFileTree' }),
+}));
+
+const nodeRequire = process
+  .getBuiltinModule('node:module')
+  .createRequire(__filename);
+const fakeIndexedDb: typeof import('fake-indexeddb') =
+  nodeRequire('fake-indexeddb');
+// The real storage libraries run in Node's own realm and use its IndexedDB.
+const nodeGlobal: typeof globalThis = process
+  .getBuiltinModule('node:vm')
+  .runInThisContext('globalThis');
+const nodeIndexedDb = Object.getOwnPropertyDescriptor(nodeGlobal, 'indexedDB');
+const pageIndexedDb = window.indexedDB;
+const originalGetDirectory = navigator.storage.getDirectory;
+const { prototype: records } = fakeIndexedDb.IDBObjectStore;
+const { prototype: databases } = fakeIndexedDb.IDBDatabase;
+const originalPut = records.put;
+
+const repo = { repoName: 'project', fileSystemType: fsType.inBrowser };
+const dir = '/inBrowser/project';
+const author = { name: 'Author', email: 'author@example.com' };
+
+let storage: GitFS;
+let operations: GitOperations;
+
+/** Refuses every write of project files, as a browser without space does. */
+function refuseWrites() {
+  return jest.spyOn(records, 'put').mockImplementation(function (
+    this: IDBObjectStore,
+    value,
+    key,
+  ) {
+    if (key === WRITER_RECORD) return originalPut.call(this, value, key);
+    throw Object.assign(new Error('The quota has been exceeded.'), {
+      name: 'QuotaExceededError',
+    });
+  });
+}
+
+/** Counts the transactions that change the projects. */
+function countSaves() {
+  const start = jest.spyOn(databases, 'transaction');
+  return () =>
+    start.mock.calls.filter(([, mode]) => mode === 'readwrite').length;
+}
+
+/** Opens the browser storage as a page does that was just loaded. */
+async function start() {
+  storage = new GitFS(false);
+  await storage.init();
+  operations = new GitOperations(storage);
+}
+
+/** Loads the page again, so that only what was stored is left. */
+async function reload() {
+  await storage.closeStore('browser-store');
+  await start();
+}
+
+/** Every file of the browser projects with its bytes. */
+async function allFiles(folder = '/inBrowser') {
+  const files: Record<string, string> = {};
+  for (const name of await storage.fs.promises.readdir(folder)) {
+    const path = `${folder}/${name}`;
+    if ((await storage.fs.promises.stat(path)).isDirectory()) {
+      Object.assign(files, { [path]: 'folder' }, await allFiles(path));
+    } else {
+      files[path] = Buffer.from(
+        await storage.fs.promises.readFile(path),
+      ).toString('latin1');
+    }
+  }
+  return files;
+}
+
+const readText = (path: string) =>
+  storage.fs.promises.readFile(`${dir}/${path}`, 'utf8');
+
+const createCourse = (courseTitle: string) =>
+  createCourseInFs({
+    availableCourses: [],
+    courseTitle,
+    fsInstance: storage,
+    r: repo,
+    courseAu: 'lesson',
+    courseId: 'https://example.com/course',
+    courseDescription: 'A course',
+  });
+
+beforeEach(async () => {
+  nodeGlobal.indexedDB = new fakeIndexedDb.IDBFactory();
+  window.indexedDB = nodeGlobal.indexedDB;
+  // The build cache is kept in the page's memory when it is refused.
+  navigator.storage.getDirectory = jest
+    .fn()
+    .mockRejectedValue(new DOMException('No private file system', 'NotFound'));
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  await start();
+  await operations.initGitRepo(repo);
+});
+
+afterEach(async () => {
+  jest.restoreAllMocks();
+  await storage.closeStore('browser-store');
+  navigator.storage.getDirectory = originalGetDirectory;
+  window.indexedDB = pageIndexedDb;
+  if (nodeIndexedDb) {
+    Object.defineProperty(nodeGlobal, 'indexedDB', nodeIndexedDb);
+  } else {
+    Reflect.deleteProperty(nodeGlobal, 'indexedDB');
+  }
+});
+
+/** Opens a new course in the editor, with one slide that was changed. */
+async function editSlide() {
+  const course = await createCourse('course');
+  const courseData = course.courseData as CourseData;
+  const slide = courseData.blocks[0].aus[0].slides[0];
+  const store = configureStore({ reducer: { courseBuilder } });
+  store.dispatch(
+    openCourse({
+      courseData,
+      source: { repoPath: dir, basePath: course.basePath },
+    }),
+  );
+  const edited = structuredClone(courseData);
+  edited.blocks[0].aus[0].slides[0].content = 'The new text';
+  store.dispatch(updateCourseData(edited));
+  store.dispatch(
+    addCourseOperation({ filepath: slide.filepath, operation: Operation.Edit }),
+  );
+  const { result } = renderHook(
+    () =>
+      useCourseOperations(storage, repo, {
+        ...initFileState,
+        selectedCourse: course,
+      }),
+    {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <Provider store={store}>{children}</Provider>
+      ),
+    },
+  );
+  return {
+    slide: slide.filepath,
+    save: () => result.current.syncCurrentCourseWithGit(edited),
+    state: () => store.getState() as RootState,
+  };
+}
+
+it('keeps the old files when a save is refused, and stores the retry', async () => {
+  const { slide, save, state } = await editSlide();
+  const before = await allFiles();
+  const refused = refuseWrites();
+
+  await expect(save()).rejects.toThrow(/^There is no space left/);
+
+  refused.mockRestore();
+  expect(await allFiles()).toEqual(before);
+  expect(hasRefusedSave(state())).toBe(true);
+  // The files are the ones of the last save, so the changes can be discarded.
+  expect(hasUnfinishedSave(state())).toBe(false);
+  expect(state().courseBuilder.courseOperations).toEqual({
+    [slide]: Operation.Edit,
+  });
+
+  expect(await save()).toEqual(expect.arrayContaining([slide]));
+
+  expect(hasRefusedSave(state())).toBe(false);
+  await reload();
+  expect(await readText(slide)).toContain('The new text');
+});
+
+it('keeps the saved slide when staging is refused, and stages the retry', async () => {
+  const { slide, save } = await editSlide();
+  const files = await operations.gitRepoStatus(repo, await save());
+  const before = await allFiles();
+  const refused = refuseWrites();
+
+  await expect(operations.gitAddAllModified(repo, files)).rejects.toThrow(
+    'Could not stage files',
+  );
+
+  refused.mockRestore();
+  expect(await allFiles()).toEqual(before);
+  expect(await readText(slide)).toContain('The new text');
+
+  await operations.gitAddAllModified(repo, files);
+  await operations.gitCommit(repo, 'Retry', author.email, author.name);
+  await reload();
+  const fs = storage.getFs();
+  const gitdir = `${dir}/.rapid-git`;
+  const oid = await git.resolveRef({ fs, gitdir, ref: 'HEAD' });
+  const { blob } = await git.readBlob({ fs, gitdir, oid, filepath: slide });
+  expect(Buffer.from(blob).toString()).toBe(await readText(slide));
+});
+
+it('stages a file while a pull is changing the same index', async () => {
+  await storage.createFile(repo, 'pulled.md', 'pulled');
+  await storage.createFile(repo, 'slide.md', 'slide');
+  // A pull keeps the index locked in the Git library while it writes.
+  jest
+    .mocked(git.pull)
+    .mockImplementationOnce(({ fs, dir, gitdir }) =>
+      git.add({ fs, dir: String(dir), gitdir, filepath: 'pulled.md' }),
+    );
+
+  await Promise.all([
+    operations.gitPull(repo, 'main', '', '', false),
+    operations.gitStageFile(repo, 'slide.md'),
+  ]);
+
+  expect(
+    await git.listFiles({ fs: storage.getFs(), gitdir: `${dir}/.rapid-git` }),
+  ).toEqual(['pulled.md', 'slide.md']);
+});
+
+async function repoZip() {
+  const zip = new JSZip();
+  zip.file('imported/.git/HEAD', 'ref: refs/heads/main\n');
+  zip.file('imported/course/RC5.yaml', 'courseTitle: Course');
+  zip.file('imported/course/lesson/slide.md', 'slide');
+  return JSZip.loadAsync(await zip.generateAsync({ type: 'uint8array' }));
+}
+
+const changes: [string, () => Promise<unknown>][] = [
+  ['creating a course', () => createCourse('second')],
+  [
+    'renaming a course',
+    () =>
+      renameCourseInFs({
+        r: repo,
+        fsInstance: storage,
+        oldCoursePath: 'course',
+        newCourseTitle: 'renamed',
+      }),
+  ],
+  [
+    'copying a folder',
+    () => storage.copyToDir(repo, 'course/lesson', 'course/copy'),
+  ],
+  [
+    'renaming a folder',
+    () => storage.renameFileOrFolder(repo, 'course/lesson', 'unit'),
+  ],
+  [
+    'importing a project',
+    async () =>
+      storage.importGitRepoZip(await repoZip(), {
+        ...repo,
+        repoName: 'imported',
+      }),
+  ],
+  ['deleting a project', () => storage.deleteRepo(repo)],
+  [
+    'staging a change and a deletion',
+    async () =>
+      operations.gitAddAllModified(repo, await operations.gitRepoStatus(repo)),
+  ],
+  [
+    'committing',
+    () => operations.gitCommit(repo, 'Second', author.email, author.name),
+  ],
+  ['stashing', () => operations.gitStash(repo)],
+];
+
+describe.each(changes)('%s', (name, change) => {
+  beforeEach(async () => {
+    await createCourse('course');
+    await storage.createFile(repo, 'gone.md', 'gone');
+    await operations.gitAddAllModified(
+      repo,
+      await operations.gitRepoStatus(repo),
+    );
+    await operations.setGitConfig(repo, {
+      authorName: author.name,
+      authorEmail: author.email,
+      remoteRepoUrl: '',
+    });
+    await operations.gitCommit(repo, 'First', author.email, author.name);
+    await storage.deleteFile(repo, 'gone.md');
+    await storage.updateFile(
+      repo,
+      'course/RC5.yaml',
+      (await readText('course/RC5.yaml')) + '# changed\n',
+    );
+    if (name === 'committing') {
+      await operations.gitStageFile(repo, 'course/RC5.yaml');
+    }
+  });
+
+  it('is stored in one save', async () => {
+    const before = await allFiles();
+    const saves = countSaves();
+    await change();
+    expect(saves()).toBe(1);
+    const after = await allFiles();
+    expect(after).not.toEqual(before);
+    await reload();
+    expect(await allFiles()).toEqual(after);
+  });
+
+  it('changes no file when the storage refuses it', async () => {
+    const before = await allFiles();
+    const refused = refuseWrites();
+    await expect(change()).rejects.toBeTruthy();
+    refused.mockRestore();
+    expect(await allFiles()).toEqual(before);
+    await reload();
+    expect(await allFiles()).toEqual(before);
+  });
+});

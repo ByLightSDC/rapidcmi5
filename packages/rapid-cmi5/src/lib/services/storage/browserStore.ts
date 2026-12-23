@@ -1,7 +1,7 @@
 import {
   bindContext,
-  BoundContext,
   boundContexts,
+  fs as pageFs,
   mounts,
   Store,
   StoreFS,
@@ -381,7 +381,7 @@ class Draft implements RecordSource {
 }
 
 /** The file system calls of a save, which only that save can use. */
-export type DraftFs = BoundContext['fs'];
+export type DraftFs = typeof pageFs;
 
 /** Runs work on a draft, through a mount table that only the work can see. */
 async function onDraft<T>(
@@ -393,7 +393,8 @@ async function onDraft<T>(
     mounts: { ...Object.fromEntries(mounts), [PROJECTS_MOUNT]: mount },
   });
   try {
-    return await work(context.fs, mount);
+    // A bound context has every call except the ones that change the mounts.
+    return await work({ ...pageFs, ...context.fs }, mount);
   } finally {
     // This also writes what ZenFS still keeps for open files to the draft.
     umount.call(context, PROJECTS_MOUNT);
@@ -418,7 +419,8 @@ export class BrowserStore {
   private isStale = false;
   private nextId = 2;
 
-  private saves: Promise<unknown> = Promise.resolve();
+  /** Settles when every save that was started so far has ended. */
+  running: Promise<unknown> | undefined;
   private reads = 0;
   private onReadsDone: () => void = () => undefined;
   private publishing: Promise<void> | undefined;
@@ -496,8 +498,11 @@ export class BrowserStore {
    * system it is given and never start another save.
    */
   save<T>(work: (fs: DraftFs, mount: StoreFS) => Promise<T>): Promise<T> {
-    const save = this.saves.then(() => this.runSave(work));
-    this.saves = Promise.allSettled([save]);
+    const save = Promise.resolve(this.running).then(() => this.runSave(work));
+    const running = Promise.allSettled([save]).then(() => {
+      if (this.running === running) this.running = undefined;
+    });
+    this.running = running;
     return save;
   }
 

@@ -43,6 +43,7 @@ import {
 } from '@rapid-cmi5/ui';
 import { basename, dirname, join, normalize } from 'path-browserify';
 import JSZip from 'jszip';
+import { errorMessage } from '../git/gitErrors';
 import { getRepoPath, GitOperations } from '../git/gitOperations';
 import slug from 'slug';
 
@@ -92,9 +93,10 @@ export const getCourseDataInFs = async ({
 const courseNotCreatedMessage = 'Course Data Could Not Be Created';
 
 /**
- * Runs work that creates a folder in the project. If the work fails, a folder
- * that was not there before is removed, so that no half course is left and the
- * next try gets the same paths. Any other folder is never removed.
+ * Runs work that creates a folder in the project, with the files that it is
+ * given. If the work fails, a folder that was not there before is removed, so
+ * that no half course is left and the next try gets the same paths. Any other
+ * folder is never removed.
  *
  * Call this with the lock of a save, and only around the work that writes to
  * the folder. Otherwise a course that gets this name in the meantime is removed.
@@ -102,7 +104,7 @@ const courseNotCreatedMessage = 'Course Data Could Not Be Created';
 const removeNewFolderOnError = async <T>(
   { r, fsInstance }: FsContextOptions,
   folder: string,
-  create: () => Promise<T>,
+  create: (fsInstance: GitFS) => Promise<T>,
 ): Promise<T> => {
   const repoPath = getRepoPath(r);
   const fullPath = join(repoPath, folder);
@@ -112,7 +114,10 @@ const removeNewFolderOnError = async <T>(
   const isNew = isInside(repoPath, fullPath) && !(await exists());
 
   try {
-    return await create();
+    // The work also reads the branch and the remote of the project.
+    return await new GitOperations(fsInstance).inOneSave(r, (_git, files) =>
+      create(files),
+    );
   } catch (error) {
     if (isNew && (await exists())) await fsInstance.deleteDir(r, folder);
     throw error;
@@ -262,19 +267,23 @@ const writeCourse = async ({
   }
 
   if (!zipFile) {
-    return removeNewFolderOnError({ r, fsInstance }, coursePath, async () => {
-      const course = await createNewCourseInFs({
-        r,
-        fsInstance,
-        coursePath,
-        courseTitle,
-        courseAu,
-        courseDescription,
-        courseId,
-      });
-      if (!course.courseData) throw Error(courseNotCreatedMessage);
-      return course;
-    });
+    return removeNewFolderOnError(
+      { r, fsInstance },
+      coursePath,
+      async (files) => {
+        const course = await createNewCourseInFs({
+          r,
+          fsInstance: files,
+          coursePath,
+          courseTitle,
+          courseAu,
+          courseDescription,
+          courseId,
+        });
+        if (!course.courseData) throw Error(courseNotCreatedMessage);
+        return course;
+      },
+    );
   }
 
   const arrayBuffer = await zipFile.arrayBuffer();
@@ -285,8 +294,8 @@ const writeCourse = async ({
   const courseData = await removeNewFolderOnError(
     { r, fsInstance },
     courseTitle,
-    async () => {
-      await fsInstance.importCmi5CourseZip(
+    async (files) => {
+      await files.importCmi5CourseZip(
         zip,
         r,
         courseTitle,
@@ -294,9 +303,13 @@ const writeCourse = async ({
         courseId,
       );
 
-      const data = await getCourseDataInFs({ r, fsInstance, coursePath });
+      const data = await getCourseDataInFs({
+        r,
+        fsInstance: files,
+        coursePath,
+      });
       const metaPath = join(courseTitle, RC5_FILENAME);
-      if (!data && !(await readRC5Meta(r, fsInstance, metaPath))) {
+      if (!data && !(await readRC5Meta(r, files, metaPath))) {
         throw Error(courseNotCreatedMessage);
       }
       return data;
@@ -776,18 +789,74 @@ export interface ComputeCourseJsonOptions extends FsContextOptions {
  * @throws {PartialSaveError} When a step fails. The error holds the state on disk, from
  * which the next attempt has to continue.
  */
-export const computeCourseFromJsonFs = async ({
-  r,
-  fsInstance,
-  course,
-  courseOperationsSet,
-  earlierChangedFiles = [],
-  pendingMove,
-}: ComputeCourseJsonOptions): Promise<{
+export const computeCourseFromJsonFs = async (
+  options: ComputeCourseJsonOptions,
+): Promise<SavedCourse> => {
+  const { r, course, fsInstance, earlierChangedFiles, pendingMove } = options;
+  const repoPath = getRepoPath(r);
+  // Git can hold its files for as long as a pull takes, so the save itself must
+  // not read them.
+  const gitOps = new GitOperations(fsInstance);
+  const remotes = await gitOps.listRepoRemotes(r);
+  const origin = {
+    remoteGitUrl: remotes.find((rem) => rem.remote === 'origin')?.url,
+    gitBranch: (await gitOps.getCurrentGitBranch(r)) ?? undefined,
+  };
+  try {
+    return await fsInstance.inOneSave(repoPath, (files) =>
+      writeCourseFiles({ ...options, fsInstance: files }, origin),
+    );
+  } catch (error) {
+    if (!fsInstance.savesTogether(repoPath)) throw error;
+    // Browser storage kept every old file, so the steps of this attempt never
+    // happened. The next one only has to write the files that are missing.
+    throw new PartialSaveError(errorMessage(error, String(error)), {
+      steps: await missingSlides(course, repoPath, fsInstance),
+      changedFiles: earlierChangedFiles ?? [],
+      pendingMove,
+      isRefused: true,
+    });
+  }
+};
+
+/** Finds the slides that have no file, which a save must write in any case. */
+const missingSlides = async (
+  { courseData }: Course,
+  repoPath: string,
+  fsInstance: GitFS,
+): Promise<SaveStep[]> => {
+  const steps: SaveStep[] = [];
+  for (const { filepath } of courseData ? flattenSlides(courseData) : []) {
+    // A file that cannot be checked could hold the work of the author.
+    const isMissing = await statIfExists(
+      fsInstance.fs,
+      join('/', repoPath, filepath),
+    ).then(
+      (stat) => !stat,
+      () => false,
+    );
+    if (isMissing) steps.push({ type: 'write', path: filepath });
+  }
+  return steps;
+};
+
+interface SavedCourse {
   changedFiles: string[];
   courseData: CourseData;
   steps: SaveStep[];
-}> => {
+}
+
+const writeCourseFiles = async (
+  {
+    r,
+    fsInstance,
+    course,
+    courseOperationsSet,
+    earlierChangedFiles = [],
+    pendingMove,
+  }: ComputeCourseJsonOptions,
+  origin: Pick<CourseData, 'remoteGitUrl' | 'gitBranch'>,
+): Promise<SavedCourse> => {
   const editableCourseData = structuredClone(course.courseData);
 
   const repoPath = getRepoPath(r);
@@ -912,17 +981,7 @@ export const computeCourseFromJsonFs = async ({
 
     editableCourseData.rc5Version = RC5_VERSION;
 
-    const gitOps = new GitOperations(fsInstance);
-    const remotes = await gitOps.listRepoRemotes(r);
-
-    const branch = await gitOps.getCurrentGitBranch(r);
-
-    editableCourseData.remoteGitUrl = remotes.find(
-      (rem) => rem.remote === 'origin',
-    )?.url;
-
-    editableCourseData.gitBranch = branch ?? undefined;
-
+    Object.assign(editableCourseData, origin);
     editableCourseData.buildTime = new Date().toISOString();
 
     // update the file system
@@ -1007,7 +1066,7 @@ export const createNewCourseFS = async (options: CreateNewCourseFSOptions) =>
     removeNewFolderOnError(
       options,
       slugifyPath(options.course.courseTitle),
-      () => writeNewCourse(options),
+      (fsInstance) => writeNewCourse({ ...options, fsInstance }),
     ),
   );
 
@@ -1157,17 +1216,25 @@ export const renameCourseInFs = async ({
 
   const move = { from: oldCoursePath, to: cleanedCourseName };
   try {
-    // Rename the course directory in the filesystem
-    await fsInstance.mvFile(repoPath, oldCoursePath, cleanedCourseName);
+    await fsInstance.inOneSave(repoPath, async (files) => {
+      // Rename the course directory in the filesystem
+      await files.mvFile(repoPath, oldCoursePath, cleanedCourseName);
 
-    // Update the RC5.yaml with new paths and title
-    await fsInstance.updateFile(
-      r,
-      `${cleanedCourseName}/${RC5_FILENAME}`,
-      YAML.stringify(stripSlideContent(courseData)),
-    );
+      // Update the RC5.yaml with new paths and title
+      await files.updateFile(
+        r,
+        `${cleanedCourseName}/${RC5_FILENAME}`,
+        YAML.stringify(stripSlideContent(courseData)),
+      );
+    });
   } catch (error) {
     debugLogError(`Could not rename ${oldCoursePath}, ${error}`);
+    if (fsInstance.savesTogether(repoPath)) {
+      // Browser storage kept every old file, so there is nothing to put back.
+      throw new AuthorError(
+        `The course could not be renamed. ${errorMessage(error, '')}`.trim(),
+      );
+    }
     const progress: SaveProgress = {
       steps: [],
       changedFiles: [],

@@ -22,12 +22,14 @@ import {
   cacheWarning,
   saveCourseFileModalId,
 } from '../../../../state/dialogs/constants';
+import { getFsInstance } from '../../../../services/storage/gitFsInstance';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { GitContext } from '../../../../state/session/GitContext';
 import { useDispatch, useSelector } from 'react-redux';
 import { RC5Context } from '../../../../state/course/RC5Context';
 import {
   courseOperations,
+  hasRefusedSave,
   hasUnfinishedSave,
   updateDirtyDisplay,
 } from '../../../../state/store/courseBuilderReducer';
@@ -62,6 +64,7 @@ export function SaveCourseForm({
   const dispatch = useDispatch();
   const courseOperationsSet = useSelector(courseOperations);
   const isDiscardBlocked = useSelector(hasUnfinishedSave);
+  const isSaveRefused = useSelector(hasRefusedSave);
 
   const [superSaveData, setSuperData] =
     useState<SuperSaveFormType>(defaultData);
@@ -98,6 +101,13 @@ export function SaveCourseForm({
     });
   }, [courseOperationsSet]);
 
+  /** Tells the author when a save has to wait for other work on the project. */
+  const waitFor = async (otherWork: Promise<unknown> | undefined) => {
+    if (!otherWork) return;
+    setSaveProgressMessage('Waiting for Other Project Work...');
+    await otherWork;
+  };
+
   const handleSaveFileActions = async (whichButton: number) => {
     setIsSaving(false);
     if (whichButton === 0) {
@@ -133,6 +143,7 @@ export function SaveCourseForm({
         successMessage = 'Files Saved & Committed Locally';
       }
       try {
+        await waitFor(getFsInstance().runningSaves);
         setSaveProgressMessage('Saving Course Files...');
 
         const changedFiles = await saveCourseFile();
@@ -142,6 +153,7 @@ export function SaveCourseForm({
         // @Aaron My Attempt to fix a bug where all files do not get staged
 
         // Stage
+        await waitFor(getFsInstance().runningGitWork);
         setSaveProgressMessage('Staging Files...');
         filesToStage.current = [
           ...new Set([...filesToStage.current, ...changedFiles]),
@@ -309,6 +321,15 @@ export function SaveCourseForm({
               The last save stopped part way, so the files on disk do not match
               the course yet. Do not reload the page until a save succeeds.
               Discard is not available until then.
+            </Alert>
+          </Grid>
+        )}
+
+        {isSaveRefused && !isDiscardBlocked && (
+          <Grid size={12}>
+            <Alert severity="warning">
+              The last save failed, so your changes may only be in this tab. Do
+              not reload the page until a save succeeds.
             </Alert>
           </Grid>
         )}
