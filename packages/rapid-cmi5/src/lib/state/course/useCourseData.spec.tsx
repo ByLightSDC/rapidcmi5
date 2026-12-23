@@ -14,6 +14,8 @@ import {
 } from '../store/courseBuilderReducer';
 import { currentRepoAccessObjectSel } from '../store/repoManagerReducer';
 import { createLesson } from '../../services/course/useCourseOperationsUtils';
+import { acquireWriter } from '../../services/storage/writerLock';
+import { fsType } from '../../services/storage/repository';
 import { useCourseData } from './useCourseData';
 
 const mockDispatch = jest.fn();
@@ -102,5 +104,28 @@ describe('creating a lesson', () => {
     expect(mockDispatch).toHaveBeenCalledWith(updateCourseData(newCourse));
     expect(mockDispatch).toHaveBeenCalledWith(updateAuIndex(2));
     expect(mockDispatch).toHaveBeenCalledWith(updateBlockIndex(1));
+  });
+
+  it('gives the reason when the project was lost, before it reads anything', async () => {
+    mockSelected.set(currentRepoAccessObjectSel, {
+      repoName: 'repo',
+      fileSystemType: fsType.inBrowser,
+    });
+    const lease = await acquireWriter('browser-store');
+    lease.lose();
+
+    const { result } = renderHook(() => useCourseData());
+    await expect(
+      result.current.handleCreateLesson({
+        auName: 'New Lesson',
+        blockName: 'Block 2',
+        courseName: 'Course',
+        coursePath: 'b2',
+      }),
+    ).rejects.toThrow('nothing was saved');
+    expect(createLesson).not.toHaveBeenCalled();
+    expect(mockDispatch).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: addCourseOperation.type }),
+    );
   });
 });

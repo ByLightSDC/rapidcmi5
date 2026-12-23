@@ -1,5 +1,6 @@
 import { act, fireEvent, render, renderHook } from '@testing-library/react';
 import { InsertQuotes } from './InsertQuotes';
+import { StorageNotOwnedError } from '../../../../services/storage/writerLock';
 import { useAssetUploadHandlers } from '../../../../state/course/useUploadFile';
 
 const mockToast = jest.fn();
@@ -105,6 +106,19 @@ describe('a default avatar answered with status 200', () => {
         isOpen: false,
       });
     },
+  );
+});
+
+it('says that the storage was lost when an upload fails for that reason', async () => {
+  mockUpload.mockRejectedValueOnce(new StorageNotOwnedError());
+  const { result } = renderHook(useAssetUploadHandlers);
+  await expect(
+    result.current.image(new File(['a'], 'avatar.png')),
+  ).resolves.toBe('');
+  expect(mockToast).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      message: expect.stringMatching(/avatar\.png\..*nothing was saved/),
+    }),
   );
 });
 

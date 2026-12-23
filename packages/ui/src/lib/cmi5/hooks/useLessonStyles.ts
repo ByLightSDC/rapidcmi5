@@ -7,7 +7,7 @@ import {
 import {
   resolveBlockMaxWidth,
   resolveLessonThemeCSS,
-} from '../styles/lessonThemeStyles';
+} from '../../styles/lessonThemeStyles';
 
 import {
   CSSProperties,
@@ -18,12 +18,12 @@ import {
   useMemo,
   useState,
 } from 'react';
-import { DIRECTIVE_INNER_BOX_SHADOW } from '../cmi5/mdx/constants/directiveLayout';
+import { DIRECTIVE_INNER_BOX_SHADOW } from '../mdx/constants/directiveLayout';
 import { darken, lighten, SxProps, useTheme } from '@mui/material';
 
-import { useGutterRight } from '../cmi5/mdx/plugins/shared/useGutterRight';
+import { useGutterRight } from '../mdx/plugins/shared/useGutterRight';
 import { useSignalEffect } from '@preact/signals-react';
-import { maxSlideWidth$ } from '../cmi5/mdx';
+import { maxSlideWidth$ } from '../mdx';
 import { readOnly$, useCellValue } from '@mdxeditor/editor';
 
 type UseLessonStylesReturn = {

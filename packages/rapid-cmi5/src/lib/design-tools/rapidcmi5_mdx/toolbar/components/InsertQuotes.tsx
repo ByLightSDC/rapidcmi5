@@ -33,6 +33,7 @@ import { useState } from 'react';
 import quoteAuthorPlaceholder from './assets/quoteAuthorPlaceholder.png';
 import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
 import { useLessonAssets } from '../../../../state/course/LessonAssetsContext';
+import { AuthorError } from '../../../../services/course/authorError';
 
 const PLACEHOLDER_AVATAR_FILENAME = 'quoteAuthorPlaceholder.png';
 
@@ -132,7 +133,7 @@ export const InsertQuotes = ({ isDrawer }: { isDrawer?: boolean }) => {
     } catch (error) {
       console.error('Failed to insert quotes', error);
       displayToaster({
-        message: 'Failed to insert quotes. Please try again.',
+        message: `Failed to insert quotes. ${error instanceof AuthorError ? error.message : 'Please try again.'}`,
         severity: 'error',
       });
     }

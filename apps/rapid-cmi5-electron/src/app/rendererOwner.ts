@@ -1,0 +1,73 @@
+import {
+  ipcMain,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+  type WebContents,
+} from 'electron';
+import { ownerChannel } from './constants';
+
+// Only the page that the app's own window shows now may work on the project
+// files. Each page asks for a number before its own code runs, and sends it
+// with every call. Asking is what retires the page before it, because a new
+// page asks and a navigation that is cancelled leaves the old page in use.
+
+interface OwnWindow {
+  contents: WebContents;
+  /** Whether an address is the app's own page. */
+  isAppPage: (url: string) => boolean;
+}
+
+let ownWindow: OwnWindow | null = null;
+let lastNumber = 0;
+let owner: number | null = null;
+
+/** The page a message came from, or null when it is not the page of the app's own window. */
+function pageOf({ sender, senderFrame }: IpcMainEvent | IpcMainInvokeEvent) {
+  const isPage = sender === ownWindow?.contents && senderFrame?.parent === null;
+  return isPage ? senderFrame : null;
+}
+
+/** Makes a window the one whose page works on the project files, until its page crashes or it is closed. */
+export function setOwnWindow(
+  contents: WebContents,
+  isAppPage: OwnWindow['isAppPage'],
+) {
+  ownWindow = { contents, isAppPage };
+  owner = null;
+  contents.on('render-process-gone', () => {
+    if (ownWindow?.contents === contents) owner = null;
+  });
+  contents.on('destroyed', () => {
+    if (ownWindow?.contents !== contents) return;
+    ownWindow = null;
+    owner = null;
+  });
+}
+
+/** The number of a page that asks for one, or null when it may not work on the files. */
+function giveNumber(event: IpcMainEvent): number | null {
+  const page = pageOf(event);
+  if (!page) return null;
+  // The page before this one is gone, even when this one gets no number.
+  owner = ownWindow?.isAppPage(page.url) ? ++lastNumber : null;
+  return owner;
+}
+
+ipcMain.on(ownerChannel, (event) => {
+  // Electron answers the page as soon as the value is set.
+  event.returnValue = giveNumber(event);
+});
+
+/** Handles a call of the window that only the page in use may make. The page's number comes first. */
+export function handleOwned<Args extends unknown[]>(
+  channel: string,
+  run: (event: IpcMainInvokeEvent, ...args: Args) => unknown,
+) {
+  ipcMain.handle(channel, (event, number: unknown, ...args: Args) => {
+    if (!pageOf(event) || owner === null || number !== owner)
+      throw new Error(
+        'This page of the app is no longer in use, so it cannot work on the project files.',
+      );
+    return run(event, ...args);
+  });
+}

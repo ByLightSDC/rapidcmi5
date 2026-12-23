@@ -10,7 +10,6 @@ import {
   deleteRepoModalId,
   gitPullModalId,
   gitPushModalId,
-  publishPcteModalId,
   remindFileSystem,
   revertCommitModalId,
   saveCourseFileBeforeModalId,
@@ -311,16 +310,6 @@ export const useRC5Prompts = () => {
     );
   };
 
-  const promptPublishPcteModal = () => {
-    dispatch(
-      setModal({
-        type: publishPcteModalId,
-        id: null,
-        name: null,
-      }),
-    );
-  };
-
   const promptPush = () => {
     dispatch(
       setModal({
@@ -352,7 +341,6 @@ export const useRC5Prompts = () => {
     promptDownloadCourseCMI5Zip,
     promptTestInPlayer,
     promptNavAway,
-    promptPublishPcteModal,
     promptSaveCourseFile,
   };
 };
