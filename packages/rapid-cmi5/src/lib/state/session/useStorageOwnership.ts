@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from 'react-redux';
 
 import type { GitFS } from '../../services/storage/fileSystem';
+import type { FolderTrouble } from '../../services/storage/pickedFolders';
 import {
   isProjectLost,
   storeOfProject,
@@ -43,6 +44,19 @@ export function useStorageOwnership(gitFs: GitFS, closeProject: () => void) {
   const store = useStore<RootState>();
   const [heldStore, setHeldStore] = useState<StorageRoot | null>(null);
   const [storageEnd, setStorageEnd] = useState<StorageEnd | null>(null);
+
+  // What keeps the open project from reaching its folder.
+  const [folderTrouble, setFolderTrouble] = useState<FolderTrouble | null>(
+    null,
+  );
+  useEffect(() => gitFs.onFolderTrouble(setFolderTrouble), [gitFs]);
+
+  /** Asks for the permission again. The next save then writes as before. */
+  const restoreAccess = async () => {
+    const { repoAccessObject } = store.getState().repoManager;
+    if (repoAccessObject && (await gitFs.restoreAccess(repoAccessObject)))
+      setFolderTrouble(null);
+  };
 
   const closeProjectRef = useRef(closeProject);
   useEffect(() => {
@@ -91,6 +105,7 @@ export function useStorageOwnership(gitFs: GitFS, closeProject: () => void) {
       try {
         await open(...args);
         setHeldStore(null);
+        setFolderTrouble(null);
         // The store can be lost again before the opening has finished.
         const { repoAccessObject } = store.getState().repoManager;
         const isLost = repoAccessObject && isProjectLost(repoAccessObject);
@@ -120,5 +135,7 @@ export function useStorageOwnership(gitFs: GitFS, closeProject: () => void) {
     trackOpening,
     acquireStore: gitFs.acquireStore,
     takeOverStore,
+    folderTrouble,
+    restoreAccess,
   };
 }

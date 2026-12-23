@@ -1,7 +1,7 @@
 import { repoNameInUseMessage } from '../course/messages';
 import { GitOperations } from '../git/gitOperations';
 import { getRepoPath, GitFS } from './fileSystem';
-import { fsType } from './repository';
+import { fsType, RepoAccessObject } from './repository';
 import { TestFolder } from './test/folderHandle';
 import { createWebLocks, setWebLocks } from './test/webLocks';
 
@@ -17,6 +17,19 @@ jest.mock('@zenfs/core', () => {
   };
 });
 
+const mockSaved = new Map<string, unknown>();
+jest.mock('idb-keyval', () => ({
+  get: async (key: string) => mockSaved.get(key),
+  getMany: async (keys: string[]) => keys.map((key) => mockSaved.get(key)),
+  keys: async () => [...mockSaved.keys()],
+  set: async (key: string, value: unknown) => {
+    mockSaved.set(key, value);
+  },
+  del: async (key: string) => {
+    mockSaved.delete(key);
+  },
+}));
+
 const pageLocks = navigator.locks;
 const originalPicker = window.showDirectoryPicker;
 
@@ -28,8 +41,8 @@ const open = async (folder: TestFolder) => {
   pick(folder);
   return instance.openLocalRepo();
 };
-const project = async () => {
-  const folder = new TestFolder();
+const project = async (name = 'course') => {
+  const folder = new TestFolder(name);
   folder.put('.rapid-git/HEAD', 'ref: refs/heads/main\n');
   folder.put('.rapid-git/config', '[core]\n\trepositoryformatversion = 0\n');
   folder.put('a.md', 'text');
@@ -39,7 +52,7 @@ const project = async () => {
 beforeEach(() => {
   setWebLocks(createWebLocks());
   instance = new GitFS(false);
-  jest.spyOn(instance, 'setDirHandle').mockResolvedValue(undefined);
+  mockSaved.clear();
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 
@@ -143,4 +156,142 @@ it('writes nothing after the folders are given up', async () => {
   await instance.closeStore('picked-folders');
   await expect(instance.createFile(r, 'a.md', 'late')).rejects.toThrow();
   expect(folder.text('a.md')).toBe('text');
+});
+
+describe('a recent project', () => {
+  let folder: TestFolder;
+  let id: string;
+  const recents = async () =>
+    (await instance.getRecentProjects()).map((recent) => ({
+      id: recent.id,
+      name: recent.name,
+    }));
+
+  beforeEach(async () => {
+    ({ folder } = await project());
+    [{ id }] = await recents();
+    await instance.closeStore('picked-folders');
+    window.showDirectoryPicker = jest
+      .fn()
+      .mockRejectedValue(new Error('No folder may be asked for.'));
+  });
+
+  it('opens from its saved folder', async () => {
+    const r = await instance.openLocalRepo(id);
+    await instance.createFile(r, 'a.md', 'new');
+    expect(folder.text('a.md')).toBe('new');
+  });
+
+  it.each(['denied', 'prompt'] as const)(
+    'stays in the list when the permission is %s',
+    async (permission) => {
+      folder.permission = permission;
+      await expect(instance.openLocalRepo(id)).rejects.toMatchObject({
+        name: 'FolderPermissionError',
+        folderName: 'course',
+      });
+      expect(await recents()).toEqual([{ id, name: 'course' }]);
+    },
+  );
+
+  it('tells a missing folder from one that does not answer', async () => {
+    folder.isMissing = true;
+    await expect(instance.openLocalRepo(id)).rejects.toMatchObject({
+      name: 'FolderUnavailableError',
+      reason: 'missing',
+    });
+
+    jest.useFakeTimers();
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      folder.isSilent = true;
+      const opening = expect(instance.openLocalRepo(id)).rejects.toMatchObject({
+        reason: 'stalled',
+      });
+      await jest.advanceTimersByTimeAsync(2_000);
+      await opening;
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('is found again in the same folder without a question', async () => {
+    pick(folder);
+    const confirm = jest.fn();
+    await instance.locateLocalRepo(id, confirm);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(await recents()).toEqual([{ id, name: 'course' }]);
+  });
+
+  describe('in another folder', () => {
+    let other: TestFolder;
+    beforeEach(() => {
+      other = new TestFolder('moved');
+      other.put('.git/HEAD', 'ref: refs/heads/main\n');
+      other.put('.git/config', '[core]\n\trepositoryformatversion = 0\n');
+      other.put('a.md', 'moved text');
+      pick(other);
+    });
+
+    it('is not opened, and nothing is written, before the yes', async () => {
+      const files = other.files();
+      const confirm = jest.fn(async (r: RepoAccessObject) => {
+        const path = `${getRepoPath(r)}/a.md`;
+        expect(await instance.fs.promises.readFile(path, 'utf8')).toBe(
+          'moved text',
+        );
+        expect(other.files()).toEqual(files);
+        return false;
+      });
+
+      await expect(instance.locateLocalRepo(id, confirm)).rejects.toMatchObject(
+        { name: 'AbortError' },
+      );
+
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(other.files()).toEqual(files);
+      expect(await recents()).toEqual([{ id, name: 'course' }]);
+    });
+
+    it('takes the place of the old one after the yes', async () => {
+      const r = await instance.locateLocalRepo(id, async () => true);
+      await instance.createFile(r, 'a.md', 'new');
+      expect(other.text('a.md')).toBe('new');
+      expect(other.files()).toContain('.rapid-git/HEAD');
+      expect(folder.text('a.md')).toBe('text');
+      expect(await recents()).toEqual([{ id, name: 'moved' }]);
+    });
+
+    it('leaves one entry when that folder is in the list already', async () => {
+      await open(other);
+      expect(await recents()).toHaveLength(2);
+      await instance.locateLocalRepo(id, async () => true);
+      expect(await recents()).toEqual([
+        { id: expect.not.stringMatching(id), name: 'moved' },
+      ]);
+    });
+  });
+});
+
+it('reports a lost permission, and saves again after the author allows it', async () => {
+  const { folder, r } = await project();
+  const onTrouble = jest.fn();
+  const stop = instance.onFolderTrouble(onTrouble);
+  folder.permission = 'prompt';
+  folder.before = (call) => {
+    if (call === 'createWritable' && folder.permission !== 'granted')
+      throw new DOMException('Refused', 'NotAllowedError');
+  };
+
+  await expect(instance.createFile(r, 'a.md', 'new')).rejects.toThrow(
+    'needs permission to the folder "course" again',
+  );
+  expect(onTrouble).toHaveBeenCalledTimes(1);
+  expect(await instance.restoreAccess(r)).toBe(false);
+
+  folder.permission = 'granted';
+  expect(await instance.restoreAccess(r)).toBe(true);
+  await instance.createFile(r, 'a.md', 'new');
+  expect(folder.text('a.md')).toBe('new');
+  stop();
 });

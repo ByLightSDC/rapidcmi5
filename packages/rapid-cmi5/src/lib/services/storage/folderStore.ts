@@ -86,12 +86,28 @@ export class FolderFileError extends AuthorError {
 export class FolderPermissionError extends FolderFileError {
   constructor(
     readonly folderName: string,
-    path: string,
-    cause: unknown,
+    cause?: unknown,
   ) {
-    super('EACCES', path, cause);
+    super('EACCES', folderName, cause);
     this.message = `RapidCMI5 needs permission to the folder "${folderName}" again.`;
     this.name = 'FolderPermissionError';
+  }
+}
+
+const unavailable = {
+  missing:
+    'was not found. It may have been moved, or its drive may not be connected.',
+  stalled: 'does not answer. Choose the folder again.',
+};
+
+/** A recent project whose folder cannot be opened, although it may still exist. */
+export class FolderUnavailableError extends AuthorError {
+  constructor(
+    readonly folderName: string,
+    readonly reason: keyof typeof unavailable,
+  ) {
+    super(`The folder "${folderName}" ${unavailable[reason]}`);
+    this.name = 'FolderUnavailableError';
   }
 }
 
@@ -267,7 +283,7 @@ export class FolderStore {
     if (!(error instanceof DOMException)) return error;
     const code = codes[error.name];
     if (code === 'EACCES' && !(await this.isAllowed()))
-      return new FolderPermissionError(this.root.name, path, error);
+      return new FolderPermissionError(this.root.name, error);
     return code ? new FolderFileError(code, path, error) : error;
   }
 

@@ -23,6 +23,10 @@ export class TestFolder {
   /** The entries that are on the disk and that the browser does not list. */
   readonly hidden = new Set<string>();
   permission: PermissionState = 'granted';
+  /** Whether the folder was moved away, or its drive is not connected. */
+  isMissing = false;
+  /** Whether the browser never answers for the folder. */
+  isSilent = false;
   /** The options that the last writer was opened with. */
   writerOptions?: FileSystemCreateWritableOptions;
   private readonly writers = new Set<string>();
@@ -102,7 +106,10 @@ export class TestFolder {
     const handle = {
       kind: 'directory',
       name: path.split('/').pop() || this.name,
-      queryPermission: async () => this.permission,
+      queryPermission: async () =>
+        this.isSilent
+          ? new Promise<PermissionState>(() => undefined)
+          : this.permission,
       requestPermission: async () => this.permission,
       isSameEntry: async (other: unknown) =>
         Object.is(Reflect.get(Object(other), 'folder'), this) &&
@@ -149,10 +156,12 @@ export class TestFolder {
         for (const name of list()) yield name;
       },
     };
-    const list = () =>
-      [...this.folder(path).keys()].filter(
+    const list = () => {
+      if (this.isMissing) throw notFound();
+      return [...this.folder(path).keys()].filter(
         (name) => !this.hidden.has(child(name)),
       );
+    };
     return handle as unknown as FileSystemDirectoryHandle;
   }
 
@@ -173,7 +182,12 @@ export class TestFolder {
         this.writers.add(path);
         let written = new Uint8Array();
         return {
-          write: async (bytes: Uint8Array<ArrayBuffer>) => {
+          write: async (data: Uint8Array<ArrayBuffer> | Blob | string) => {
+            const isBlob = typeof data === 'object' && 'arrayBuffer' in data;
+            const content = isBlob
+              ? new Uint8Array(await data.arrayBuffer())
+              : data;
+            const bytes = new Uint8Array(Buffer.from(content));
             // A write that is refused can have stored a part.
             written = bytes.slice(0, 1);
             await this.before('write', path);

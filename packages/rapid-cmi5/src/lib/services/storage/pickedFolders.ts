@@ -1,9 +1,24 @@
 import { normalize } from 'path-browserify';
 import { randomUuid } from '../../shared/randomUuid';
 import type { FileSystemObject } from './fileSystem';
-import { FolderFileError, FolderStore } from './folderStore';
+import {
+  FolderFileError,
+  FolderPermissionError,
+  FolderStore,
+  StalledWriteError,
+} from './folderStore';
 import { fsType } from './repository';
 import { StepTimeoutError, withTimeout } from './withTimeout';
+
+/** A failure that ends only when the author does something. */
+export type FolderTrouble = FolderPermissionError | StalledWriteError;
+
+/** A folder that the author chose for a project it may not belong to. */
+export interface ChosenFolder {
+  name: string;
+  /** The paths of its courses. */
+  courses: string[];
+}
 
 /** Where the picked folders are, below a key of their own. */
 export const PICKED_FOLDERS_ROOT = `/${fsType.localFileSystem}`;
@@ -36,6 +51,7 @@ const isWithin = (path: string, folder: string) =>
  */
 export class PickedFolders {
   private readonly stores = new Map<string, FolderStore>();
+  private readonly listeners = new Set<(trouble: FolderTrouble) => void>();
 
   mount(path: string, store: FolderStore) {
     this.stores.set(path, store);
@@ -50,6 +66,23 @@ export class PickedFolders {
   }
 
   isMounted = (path: string) => this.stores.has(normalize(path));
+
+  /** Reports each failure that ends only when the author does something. */
+  onTrouble = (listener: (trouble: FolderTrouble) => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  /** Asks the author to allow the folder of a project again. */
+  async requestPermission(path: string): Promise<boolean> {
+    const { store } = this.find(path);
+    const permission = await store.root.requestPermission({
+      mode: 'readwrite',
+    });
+    return permission === 'granted';
+  }
 
   /** Stops every further write, also in the middle of a call that is running. */
   refuseWrites() {
@@ -104,7 +137,16 @@ export class PickedFolders {
         throw new Error('A file cannot be moved to another project.');
       relative[1] = target.file;
     }
-    return Reflect.apply(Reflect.get(store, method), store, relative);
+    try {
+      return await Reflect.apply(Reflect.get(store, method), store, relative);
+    } catch (error) {
+      if (
+        error instanceof FolderPermissionError ||
+        error instanceof StalledWriteError
+      )
+        this.listeners.forEach((listener) => listener(error));
+      throw error;
+    }
   }
 
   /** Sends the calls on picked folders to their stores, and all others on. */

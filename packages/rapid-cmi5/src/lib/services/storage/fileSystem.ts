@@ -1,4 +1,4 @@
-import { errorMessage, hasErrorCode } from '../git/gitErrors';
+import { errorMessage, hasErrorCode, hasErrorName } from '../git/gitErrors';
 import {
   FolderStruct,
   generateCourseJson,
@@ -23,7 +23,11 @@ import { WebAccess } from '@zenfs/dom';
 import { wrapBrowserGitFs } from './browserGitFs';
 import type { RepositoryCompatibilityWarning } from './repositoryCompatibility';
 import { fsType, getRepoPath, RepoAccessObject } from './repository';
-import { FolderStore } from './folderStore';
+import {
+  FolderPermissionError,
+  FolderStore,
+  FolderUnavailableError,
+} from './folderStore';
 import { PickedFolders } from './pickedFolders';
 import { set, get, keys, getMany, del } from 'idb-keyval';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
@@ -83,14 +87,6 @@ const FS_STEP_TIMEOUT_MS = 15_000;
 // restored from IndexedDB can hang forever on every call (queryPermission,
 // isSameEntry, getDirectoryHandle) instead of rejecting.
 const HANDLE_PROBE_MS = 2_000;
-
-/** A saved FileSystemDirectoryHandle that no longer responds. */
-export class StaleHandleError extends Error {
-  constructor(public readonly projectName: string) {
-    super(`Saved folder handle for "${projectName}" is not responding`);
-    this.name = 'StaleHandleError';
-  }
-}
 
 export { getRepoPath };
 
@@ -818,76 +814,96 @@ export class GitFS {
       if (id) await window.fsApi.addRecentProject(id);
       return { fileSystemType: fsType.localFileSystem, repoName: dirName };
     } else {
-      let dirHandle: FileSystemDirectoryHandle | undefined;
-
-      let staleName: string | undefined;
-      if (id) {
-        try {
-          dirHandle = await this.getDirHandle(id);
-          this.currentProjectRecentsId = id;
-        } catch (error) {
-          if (!(error instanceof StaleHandleError)) throw error;
-          // The saved handle no longer responds; have the user re-pick the
-          // folder (setDirHandle then repairs the recents entry in place).
-          staleName = error.projectName;
-        }
-      }
-      if (!dirHandle) {
-        try {
-          dirHandle = await window.showDirectoryPicker({
-            mode: 'readwrite',
-            startIn: 'documents',
-          });
-        } catch (error) {
-          // The click's user activation can lapse while probing a stale handle
-          if (
-            staleName &&
-            error instanceof DOMException &&
-            error.name === 'SecurityError'
-          ) {
-            throw new Error(
-              `Chrome lost access to the saved folder "${staleName}". Use Open Existing Project and select it again.`,
-            );
-          }
-          throw error;
-        }
-
-        if (!dirHandle)
-          throw Error(
-            'There was an error when selecting the project directory, please try again',
-          );
-      }
-
-      const metadata = await withTimeout(
-        'checking the project Git folder',
-        getLocalGitDirectory(dirHandle),
-        FS_STEP_TIMEOUT_MS,
-      );
-      if (metadata?.name === STANDARD_GIT_DIRECTORY && onCompatibilityWarning) {
-        if (!(await onCompatibilityWarning('browser'))) {
-          this.currentProjectRecentsId = undefined;
-          throw new DOMException('Repository migration canceled', 'AbortError');
-        }
-      }
-
-      // Migrate legacy .git metadata using read-only access to the source.
-      // Validate saved handles too when reopening a project.
-      try {
-        await prepareLocalGitDirectory(dirHandle);
-        await this.setDirHandle(dirHandle);
-      } catch (error) {
-        this.currentProjectRecentsId = undefined;
-        throw error;
-      }
-      const r: RepoAccessObject = {
-        fileSystemType: fsType.localFileSystem,
-        repoName: dirHandle.name,
-        folderKey: await this.folders.keyFor(dirHandle),
-      };
-      this.openLocalDirectory(dirHandle, getRepoPath(r));
-      return r;
+      const saved = id ? await this.reconnect(id) : undefined;
+      const folder = saved ?? (await pickFolder());
+      return this.openPickedFolder(folder, { onCompatibilityWarning });
     }
   }
+
+  /**
+   * Opens a folder that the author picks for a recent project whose own folder
+   * cannot be reached. It writes nothing to another folder before the yes.
+   * @param confirm Asks whether this other folder is the project. It can only
+   * read the folder.
+   */
+  async locateLocalRepo(
+    id: string,
+    confirm: (r: RepoAccessObject) => Promise<boolean>,
+    onCompatibilityWarning?: RepositoryCompatibilityWarning,
+  ): Promise<RepoAccessObject> {
+    return this.withPickedFolders(async () => {
+      const saved = await this.readRecentProject(id);
+      const folder = await pickFolder();
+      const isSame =
+        saved?.dirHandle &&
+        (await withTimeoutOr(
+          `comparing with recent project "${saved.name}"`,
+          saved.dirHandle.isSameEntry(folder),
+          HANDLE_PROBE_MS,
+          false,
+        ));
+      if (!isSame) {
+        const r = await this.placeOf(folder);
+        const path = getRepoPath(r);
+        const wasOpen = this.folders.isMounted(path);
+        if (!wasOpen) this.openLocalDirectory(folder, path);
+        try {
+          if (!(await confirm(r)))
+            throw new DOMException('Another folder was chosen', 'AbortError');
+        } finally {
+          if (!wasOpen) this.folders.unmount(path);
+        }
+      }
+      return this.openPickedFolder(folder, { id, onCompatibilityWarning });
+    });
+  }
+
+  /** The path of a picked folder, which stays the same while it is open. */
+  private placeOf = async (
+    folder: FileSystemDirectoryHandle,
+  ): Promise<RepoAccessObject> => ({
+    fileSystemType: fsType.localFileSystem,
+    repoName: folder.name,
+    folderKey: await this.folders.keyFor(folder),
+  });
+
+  /** @param options.id The recent project that gets this folder. */
+  private async openPickedFolder(
+    folder: FileSystemDirectoryHandle,
+    options: {
+      id?: string;
+      onCompatibilityWarning?: RepositoryCompatibilityWarning;
+    },
+  ): Promise<RepoAccessObject> {
+    const metadata = await withTimeout(
+      'checking the project Git folder',
+      getLocalGitDirectory(folder),
+      FS_STEP_TIMEOUT_MS,
+    );
+    const { id, onCompatibilityWarning } = options;
+    if (
+      metadata?.name === STANDARD_GIT_DIRECTORY &&
+      onCompatibilityWarning &&
+      !(await onCompatibilityWarning('browser'))
+    ) {
+      throw new DOMException('Repository migration canceled', 'AbortError');
+    }
+
+    // Migrate legacy .git metadata using read-only access to the source.
+    // Validate saved handles too when reopening a project.
+    await prepareLocalGitDirectory(folder);
+    await this.setDirHandle(folder, id);
+    const r = await this.placeOf(folder);
+    this.openLocalDirectory(folder, getRepoPath(r));
+    return r;
+  }
+
+  /** Reports when a project loses its folder, or a write to it never ends. */
+  onFolderTrouble = this.folders.onTrouble;
+
+  /** Asks the author for the permission again. Call it right after a click. */
+  restoreAccess = (r: RepoAccessObject) =>
+    this.folders.requestPermission(getRepoPath(r));
 
   // This will just remove a recent local project
   async removeRecentProject(id: string) {
@@ -922,12 +938,7 @@ export class GitFS {
       // We don't need to take care of recents here, thats an electron backend job
       return r;
     }
-    const dirHandle = await window.showDirectoryPicker({
-      mode: 'readwrite',
-      startIn: 'documents',
-    });
-
-    if (!dirHandle) throw Error('No directory selected for clone');
+    const dirHandle = await pickFolder();
 
     // The project is made through the chosen folder, because it has no folder
     // of its own yet. Afterwards only the project can be written.
@@ -985,7 +996,11 @@ export class GitFS {
   }
 
   // save the local file access directory handle so we dont have to ask for it each time
-  setDirHandle = async (dirHandle: FileSystemDirectoryHandle) => {
+  // replacedId names the recent project that gets the folder.
+  setDirHandle = async (
+    dirHandle: FileSystemDirectoryHandle,
+    replacedId?: string,
+  ) => {
     // Check if this directory is already in recents using isSameEntry.
     // Probed in parallel with a short bound: saved handles can go stale (they
     // hang rather than reject), and must not stall opening a freshly picked one.
@@ -1015,22 +1030,26 @@ export class GitFS {
     // in place, so re-picking a folder repairs its recents entry, not duplicates it.
     const existing =
       probes.find((p) => p.result === 'same')?.meta ??
+      dirMetas.find(({ id }) => id === replacedId) ??
       probes.find((p) => p.result === 'stale' && p.meta.name === dirHandle.name)
         ?.meta;
 
     if (existing) {
       const updatedMeta: DirMeta = {
         ...existing,
+        name: dirHandle.name,
         lastAccessed: new Date().toISOString(),
         isValid: true,
         dirHandle,
       };
-      this.currentProjectRecentsId = existing.id;
       await withTimeout(
         'saving recent project (IndexedDB)',
         set('courses/' + existing.id, updatedMeta),
         IDB_TIMEOUT_MS,
       );
+      this.currentProjectRecentsId = existing.id;
+      if (replacedId && replacedId !== existing.id)
+        await this.removeRecentProject(replacedId);
       return;
     }
 
@@ -1050,13 +1069,13 @@ export class GitFS {
         undefined,
       ),
     };
-    this.currentProjectRecentsId = id;
 
     await withTimeout(
       'saving recent project (IndexedDB)',
       set('courses/' + id, dirMeta),
       IDB_TIMEOUT_MS,
     );
+    this.currentProjectRecentsId = id;
 
     // Enforce 10-project limit: remove oldest entries beyond the cap
     const updatedKeys = await withTimeout(
@@ -1147,39 +1166,40 @@ export class GitFS {
     );
   };
 
-  getDirHandle = async (id: string) => {
-    const saved = await withTimeout(
+  private readRecentProject = (id: string) =>
+    withTimeout(
       'loading recent project (IndexedDB)',
       get<DirMeta>('courses/' + id),
       IDB_TIMEOUT_MS,
     );
 
-    if (saved?.dirHandle) {
-      let valid: boolean;
-      try {
-        // Short bound: the caller may still need this click's user activation
-        // to open the folder picker if the handle turns out to be stale
-        valid = await withTimeout(
-          `checking permission for "${saved.name}"`,
-          verifyHandlePermission(saved.dirHandle),
-          HANDLE_PROBE_MS,
-        );
-      } catch (error) {
-        if (error instanceof StepTimeoutError)
-          throw new StaleHandleError(saved.name);
-        throw error;
-      }
-      if (!valid) {
-        // Not bounded: this waits on the user answering Chrome's prompt
-        const permission = await saved.dirHandle.requestPermission({
-          mode: 'readwrite',
-        });
-        if (permission !== 'granted') return;
-      }
-      // lastAccessed is refreshed by setDirHandle once the open succeeds
-    }
+  /** The folder of a recent project, once the author can write it again. */
+  private reconnect = async (id: string) => {
+    const saved = await this.readRecentProject(id);
+    const folder = saved?.dirHandle;
+    if (!folder) return undefined;
 
-    return saved?.dirHandle;
+    // Some browser versions never answer for a saved folder. The bound also
+    // keeps the click valid, without which the browser shows no prompt.
+    const answer = <T>(step: string, call: Promise<T>) =>
+      withTimeout(`${step} "${saved.name}"`, call, HANDLE_PROBE_MS).catch(
+        (error) => {
+          if (error instanceof StepTimeoutError)
+            throw new FolderUnavailableError(saved.name, 'stalled');
+          if (hasErrorName(error, 'NotFoundError'))
+            throw new FolderUnavailableError(saved.name, 'missing');
+          throw error;
+        },
+      );
+    if (
+      !(await answer('checking permission for', verifyHandlePermission(folder)))
+    ) {
+      // Not bounded, because this waits for the author.
+      const permission = await folder.requestPermission({ mode: 'readwrite' });
+      if (permission !== 'granted') throw new FolderPermissionError(saved.name);
+    }
+    await answer('finding the folder', folder.keys().next());
+    return folder;
   };
 
   /**
@@ -2352,6 +2372,9 @@ export class GitFS {
     }
   };
 }
+const pickFolder = () =>
+  window.showDirectoryPicker({ mode: 'readwrite', startIn: 'documents' });
+
 export async function verifyHandlePermission(
   fileHandle: FileSystemDirectoryHandle,
 ) {

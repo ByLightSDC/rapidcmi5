@@ -10,12 +10,21 @@ import { RootState } from '../../state/store/store';
 import WebAppSelection from './components/WebAppSelection';
 import ElectronAppSelection from './components/ElectronSelection';
 import CloneLoadingOverlay from './components/LoadingOverlay';
+import ConfirmFolderDialog from './dialogs/ConfirmFolderDialog';
+import type { ChosenFolder } from '../../services/storage/pickedFolders';
+import FolderProblemPanel, {
+  FolderProblemPanelProps,
+} from './FolderProblemPanel';
 import StorageHeldPanel from './StorageHeldPanel';
 import StorageLostNotice from './StorageLostNotice';
 import { HiddenHeader, useToaster } from '@rapid-cmi5/ui';
 import { DirMeta } from '@rapid-cmi5/cmi5-build-common';
 import { CustomTheme } from '../../design-tools/rapidcmi5_mdx/styles/createPalette';
 import { errorMessage, hasErrorName } from '../../services/git/gitErrors';
+import {
+  FolderPermissionError,
+  FolderUnavailableError,
+} from '../../services/storage/folderStore';
 import { StepTimeoutError } from '../../services/storage/withTimeout';
 import {
   StorageAccessError,
@@ -55,6 +64,7 @@ export default function SelectProjectHomePage() {
     getLocalFolders,
     openSandbox,
     openLocalRepo,
+    locateLocalRepo,
     isElectron,
     deleteRecentProject,
     heldStore,
@@ -96,6 +106,27 @@ export default function SelectProjectHomePage() {
       compatibilityResponse.current = resolve;
       setCompatibilityWarning(environment);
     });
+
+  const [chosenFolder, setChosenFolder] = useState<ChosenFolder | null>(null);
+  const folderResponse = useRef<((proceed: boolean) => void) | null>(null);
+  const closeChosenFolder = (proceed = false) => {
+    folderResponse.current?.(proceed);
+    folderResponse.current = null;
+    setChosenFolder(null);
+  };
+  useEffect(() => () => folderResponse.current?.(false), []);
+
+  const confirmFolder = (folder: ChosenFolder) =>
+    new Promise<boolean>((resolve) => {
+      folderResponse.current = resolve;
+      setChosenFolder(folder);
+    });
+
+  // A recent project whose folder the browser did not open.
+  const [folderProblem, setFolderProblem] = useState<{
+    id: string;
+    problem: FolderProblemPanelProps['problem'];
+  } | null>(null);
 
   /** Handles an error that says nothing about the project itself. */
   const reportStorageAccess = (error: unknown, opening: Opening): boolean => {
@@ -172,9 +203,20 @@ export default function SelectProjectHomePage() {
     void populateRecentProjects();
   }, [populateRecentProjects]);
 
-  const handleOpenRecentProject = async (id: string) => {
+  const handleOpenRecentProject = (id: string) =>
+    openRecentProject(id, () =>
+      openLocalRepo(id, warnAboutRepositoryCompatibility),
+    );
+
+  const handleChooseFolder = (id: string) =>
+    openRecentProject(id, () =>
+      locateLocalRepo(id, confirmFolder, warnAboutRepositoryCompatibility),
+    );
+
+  const openRecentProject = async (id: string, open: () => Promise<void>) => {
     try {
-      await openLocalRepo(id, warnAboutRepositoryCompatibility);
+      await open();
+      setFolderProblem(null);
 
       displayToaster({
         message: 'Repository opened successfully.',
@@ -184,6 +226,13 @@ export default function SelectProjectHomePage() {
     } catch (e) {
       if (hasErrorName(e, 'AbortError')) return;
       if (reportStorageAccess(e, { type: 'recent', id })) return;
+      if (
+        e instanceof FolderPermissionError ||
+        e instanceof FolderUnavailableError
+      ) {
+        setFolderProblem({ id, problem: e });
+        return;
+      }
       // A stall says nothing about the folder itself — keep it in recents
       if (e instanceof StepTimeoutError) {
         console.error(e);
@@ -300,6 +349,7 @@ export default function SelectProjectHomePage() {
         environment={compatibilityWarning}
         onClose={closeCompatibilityWarning}
       />
+      <ConfirmFolderDialog folder={chosenFolder} onClose={closeChosenFolder} />
       <Box
         sx={{
           height: '100vh',
@@ -309,7 +359,7 @@ export default function SelectProjectHomePage() {
           overflow: 'auto',
         }}
       >
-        {(heldStore || storageEnd) && (
+        {(heldStore || storageEnd || folderProblem) && (
           <Container sx={{ pt: 3, position: 'relative', zIndex: 1 }}>
             <Stack sx={{ gap: 2 }}>
               {storageEnd && (
@@ -330,6 +380,14 @@ export default function SelectProjectHomePage() {
                   onTryAgain={handleTryAgain}
                   onTakeOver={handleTakeOver}
                   onClose={dismissHeldStore}
+                />
+              )}
+              {folderProblem && (
+                <FolderProblemPanel
+                  problem={folderProblem.problem}
+                  onTryAgain={() => handleOpenRecentProject(folderProblem.id)}
+                  onChooseFolder={() => handleChooseFolder(folderProblem.id)}
+                  onClose={() => setFolderProblem(null)}
                 />
               )}
             </Stack>

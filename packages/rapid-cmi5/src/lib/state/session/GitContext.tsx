@@ -74,6 +74,10 @@ import type { TakeOverResult } from '../../services/storage/writerHandover';
 import { runProjectWork } from '../../services/storage/projectWork';
 import { runStorageWork } from '../../services/storage/writerLock';
 import type { StorageRoot } from '../../services/storage/writerLock';
+import type {
+  ChosenFolder,
+  FolderTrouble,
+} from '../../services/storage/pickedFolders';
 import type { RepositoryCompatibilityWarning } from '../../services/storage/repositoryCompatibility';
 
 import {
@@ -104,6 +108,7 @@ import { getFsInstance } from '../../services/storage/gitFsInstance';
 import {
   createNewCourseInFs,
   createUniquePath,
+  findAllCourses,
   slugifyPath,
 } from '../../services/course/useCourseOperationsUtils';
 
@@ -215,6 +220,12 @@ interface IGitContext {
     id?: string,
     onCompatibilityWarning?: RepositoryCompatibilityWarning,
   ) => Promise<void>;
+  /** Opens another folder for a recent project, once the author confirms it. */
+  locateLocalRepo: (
+    id: string,
+    confirm: (folder: ChosenFolder) => Promise<boolean>,
+    onCompatibilityWarning?: RepositoryCompatibilityWarning,
+  ) => Promise<void>;
   deleteRecentProject: (id: string) => Promise<void>;
   getDirHandle: () => Promise<FileSystemDirectoryHandle | null>;
   gettingRepoStatus: boolean;
@@ -230,6 +241,10 @@ interface IGitContext {
   acquireStore: (store: StorageRoot) => Promise<void>;
   /** Asks the other tab for a store and waits for its answer. */
   takeOverStore: (store: StorageRoot) => Promise<TakeOverResult>;
+  /** What keeps the open project from reaching its folder, if anything. */
+  folderTrouble: FolderTrouble | null;
+  /** Asks the author to allow the folder again. Call it right after a click. */
+  restoreAccess: () => Promise<void>;
 }
 
 interface tProviderProps {
@@ -339,6 +354,7 @@ const defaultGitContext: IGitContext = {
   getLocalFolders: async (): Promise<DirMeta[]> => [],
   openSandbox: async (): Promise<void> => {},
   openLocalRepo: async (): Promise<void> => {},
+  locateLocalRepo: async (): Promise<void> => {},
   deleteRecentProject: async (): Promise<void> => {},
   getDirHandle: async (): Promise<FileSystemDirectoryHandle | null> => null,
   gettingRepoStatus: false,
@@ -349,6 +365,8 @@ const defaultGitContext: IGitContext = {
   storageEnd: null,
   acquireStore: async () => {},
   takeOverStore: async () => ({ requestId: '', status: 'done' }),
+  folderTrouble: null,
+  restoreAccess: async () => {},
 };
 
 export const GitContext = createContext<IGitContext>(defaultGitContext);
@@ -411,6 +429,8 @@ export const GitContextProvider = (props: tProviderProps) => {
     trackOpening,
     acquireStore,
     takeOverStore,
+    folderTrouble,
+    restoreAccess,
   } = useStorageOwnership(gitFs, () => {
     dispatch(setModal({ type: '', id: null, name: null }));
     dispatch(changeViewMode(ViewModeEnum.RepoSelector));
@@ -779,13 +799,34 @@ export const GitContextProvider = (props: tProviderProps) => {
     await resolveCurrentRepo(repo);
   };
 
-  const openLocalRepo = async (
+  const openLocalRepo = (
     id?: string,
     onCompatibilityWarning?: RepositoryCompatibilityWarning,
-  ) => {
+  ) => openFolder(() => gitFs.openLocalRepo(id, onCompatibilityWarning));
+
+  const locateLocalRepo = (
+    id: string,
+    confirm: (folder: ChosenFolder) => Promise<boolean>,
+    onCompatibilityWarning?: RepositoryCompatibilityWarning,
+  ) =>
+    openFolder(() =>
+      gitFs.locateLocalRepo(
+        id,
+        async (r) => {
+          const courses = await findAllCourses({ r, fsInstance: gitFs });
+          return confirm({
+            name: r.repoName,
+            courses: courses.map(({ basePath }) => basePath),
+          });
+        },
+        onCompatibilityWarning,
+      ),
+    );
+
+  const openFolder = async (open: () => Promise<RepoAccessObject>) => {
     dispatch(setLoadingState(LoadingState.openingRepo));
     try {
-      const r = await gitFs.openLocalRepo(id, onCompatibilityWarning);
+      const r = await open();
 
       dispatch(setCurrentFileSystemType(fsType.localFileSystem));
 
@@ -1396,6 +1437,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         getLocalFolders,
         openSandbox: asOneStep(trackOpening(openSandbox)),
         openLocalRepo: asOneStep(trackOpening(openLocalRepo)),
+        locateLocalRepo: asOneStep(trackOpening(locateLocalRepo)),
         deleteRecentProject,
         getDirHandle,
         downloadCmi5Player: rapidCmi5Opts.downloadCmi5Player,
@@ -1404,6 +1446,8 @@ export const GitContextProvider = (props: tProviderProps) => {
         storageEnd,
         acquireStore,
         takeOverStore,
+        folderTrouble,
+        restoreAccess,
       }}
     >
       {children}
