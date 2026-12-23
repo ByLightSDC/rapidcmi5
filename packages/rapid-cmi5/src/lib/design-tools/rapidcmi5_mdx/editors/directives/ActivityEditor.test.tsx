@@ -35,12 +35,17 @@ function mockStub(name: string) {
 }
 
 jest.mock('@mdxeditor/editor', () => ({
-  useCellValue: () => mockIsPlayback,
+  rootEditor$: 'rootEditor',
+  // The block is outside a slide editor, so its forms have no field.
+  useCellValue: (cell: unknown) =>
+    cell === 'rootEditor' ? null : mockIsPlayback,
   useLexicalNodeRemove: () => mockRemoveNode,
   // The real updater merges onto the node of the render that created it.
   useMdastNodeUpdater: () => mockUpdateMdastNode,
 }));
 jest.mock('@rapid-cmi5/ui', () => ({
+  // The real field capture, so that the real form below shares its context.
+  ...jest.requireActual('../../../../../../../ui/src/lib/forms/autoSave'),
   AuCTF: mockStub('AuCTF'),
   AuQuiz: mockStub('AuQuiz'),
   BlockAppearanceForm: mockStub('BlockAppearanceForm'),

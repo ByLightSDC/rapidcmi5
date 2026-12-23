@@ -1,3 +1,11 @@
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from 'react';
+
 type AutoSave = {
   flush: () => Promise<void> | void;
   cancel: () => void;
@@ -12,12 +20,368 @@ export function registerAutoSave(form: AutoSave) {
   };
 }
 
-/** The editor awaits this before reading the current slide's content. */
+/**
+ * Saves the pending edits of every autosaved form on the page.
+ * @deprecated A capture of the editor's fields replaces it, see captureFields.
+ */
 export async function flushPendingAutoSaves(): Promise<void> {
   await Promise.all(Array.from(forms, (form) => form.flush()));
 }
 
-/** The editor calls this before removing or replacing the content being edited. */
+/**
+ * Drops the pending edits of every autosaved form on the page.
+ * @deprecated Kept for callers outside this repository.
+ */
 export function cancelPendingAutoSaves(): void {
   forms.forEach((form) => form.cancel());
+}
+
+/** How long a capture waits for the fields of an editor. */
+const captureTimeout = 2000;
+
+/** The raw values of a field that its editor may not hold yet. */
+export type FieldDraft = {
+  /** The block instance and field, as given to useFieldAttachment. */
+  key: string;
+  /** The values as the author typed them, before any validation. */
+  values: unknown;
+  /** Why the block did not accept these values, once a save showed it. */
+  error?: string;
+};
+
+/** Says why a capture did not finish. The field keeps its draft. */
+export class FieldCaptureError extends Error {
+  constructor(
+    readonly key: string,
+    reason: string,
+  ) {
+    super(reason);
+    this.name = 'FieldCaptureError';
+  }
+}
+
+/**
+ * Starts the save of the pending values at once and settles when that save is
+ * done. It rejects with the reason the author sees. Once the signal aborts,
+ * the save must no longer change the form.
+ */
+type Settle = (signal: AbortSignal) => Promise<void>;
+
+/**
+ * Returns why the parent editor does not hold the field's values, or nothing
+ * when it does.
+ */
+export type FieldVerifier = (values: unknown) => string | undefined;
+
+/** A mounted form or nested editor of a field. */
+export type FieldConnection = {
+  /** Records the raw values of a change at once. */
+  change: (values: unknown) => void;
+  /** Records that the values this connection changed were saved. */
+  clean: () => void;
+  disconnect: () => void;
+};
+
+type FieldScope = Map<string, FieldAttachment>;
+
+const scopes = new WeakMap<object, FieldScope>();
+
+const closedReason = 'The field closed before its change was saved.';
+const removedReason = 'The block was removed before its change was saved.';
+
+/** One field of one block instance under an editor. */
+export class FieldAttachment {
+  private draft: FieldDraft | undefined;
+  private owner: FieldConnection | undefined;
+  /** Set when the owner saved the draft, which counts once a verifier agrees. */
+  private saved = false;
+  /** Counts the changes, so that a capture sees whether the author typed meanwhile. */
+  private revision = 0;
+  /** Set when a capture gave up on this field, until a new change or capture. */
+  private stalled = false;
+  private readonly connections = new Map<FieldConnection, Settle>();
+  private readonly verifiers = new Set<FieldVerifier>();
+
+  constructor(
+    readonly key: string,
+    private readonly scope: FieldScope,
+  ) {}
+
+  /** Returns the draft unless the parent editor already holds it. */
+  pendingDraft(): FieldDraft | undefined {
+    if (this.draft && this.saved) this.confirmSaved();
+    return this.draft;
+  }
+
+  /** Lets a mounted form or nested editor publish and settle this field. */
+  connect(settle: Settle): FieldConnection {
+    const connection: FieldConnection = {
+      change: (values) => {
+        this.revision += 1;
+        this.stalled = false;
+        this.saved = false;
+        this.draft = { key: this.key, values };
+        this.owner = connection;
+        this.scope.set(this.key, this);
+      },
+      clean: () => {
+        // A save that ends after a capture gave up must not count as
+        // captured, and a new form must not discard what an old one left.
+        if (!this.draft || this.owner !== connection || this.stalled) return;
+        this.saved = true;
+        this.confirmSaved();
+      },
+      disconnect: () => {
+        this.connections.delete(connection);
+        this.release();
+      },
+    };
+    this.connections.set(connection, settle);
+    this.scope.set(this.key, this);
+    return connection;
+  }
+
+  /** Lets a block or form confirm that the parent editor holds the values. */
+  verify(verifier: FieldVerifier): () => void {
+    this.verifiers.add(verifier);
+    this.scope.set(this.key, this);
+    return () => {
+      this.verifiers.delete(verifier);
+      this.release();
+    };
+  }
+
+  /** Removes and returns the draft once no open form or editor can save it. */
+  take(): FieldDraft | undefined {
+    const draft = this.pendingDraft();
+    if (!draft || (this.owner && this.connections.has(this.owner))) {
+      return undefined;
+    }
+    this.forget();
+    return draft;
+  }
+
+  /** Remembers that a capture gave up while this field was settling. */
+  stall(): void {
+    this.stalled = true;
+  }
+
+  /**
+   * Settles the pending values, then checks with the same connection and
+   * verifiers that the parent editor holds them. Nothing is applied once the
+   * signal says the capture has ended.
+   */
+  async capture(signal: AbortSignal): Promise<void> {
+    if (!this.pendingDraft()) return;
+    const revision = this.revision;
+    const owner = this.owner;
+    const settle = owner && this.connections.get(owner);
+    if (!owner || !settle) throw this.fail(closedReason);
+    const verifiers = [...this.verifiers];
+    try {
+      await settle(signal);
+    } catch (error) {
+      if (signal.aborted) return;
+      throw this.fail(reasonOf(error));
+    }
+    if (signal.aborted) return;
+    // A block or form that went away during the save confirms nothing.
+    if (
+      verifiers.length === 0 ||
+      verifiers.some((verifier) => !this.verifiers.has(verifier))
+    ) {
+      throw this.fail(removedReason);
+    }
+    if (!this.connections.has(owner)) throw this.fail(closedReason);
+    // The save itself may have confirmed the draft already.
+    if (!this.draft) return;
+    const reason = this.missing();
+    if (reason) throw this.fail(reason);
+    // A change typed during the save stays pending for the next round.
+    if (this.revision === revision) this.forget();
+  }
+
+  /** Returns why the parent editor does not hold the draft's values. */
+  private missing(): string | undefined {
+    if (this.verifiers.size === 0) return removedReason;
+    const values = this.draft?.values;
+    for (const verifier of this.verifiers) {
+      const reason = verifier(values);
+      if (reason) return reason;
+    }
+    return undefined;
+  }
+
+  /** Drops a saved draft that the parent editor holds, else keeps its reason. */
+  private confirmSaved(): void {
+    const reason = this.missing();
+    if (!reason) {
+      this.forget();
+    } else if (this.draft) {
+      this.draft = { ...this.draft, error: reason };
+    }
+  }
+
+  private fail(reason: string): FieldCaptureError {
+    if (this.draft) this.draft = { ...this.draft, error: reason };
+    return new FieldCaptureError(this.key, reason);
+  }
+
+  private forget(): void {
+    this.stalled = false;
+    this.saved = false;
+    this.draft = undefined;
+    this.owner = undefined;
+    this.release();
+  }
+
+  /** Drops the field once nothing refers to it and nothing is pending. */
+  private release(): void {
+    if (this.draft || this.connections.size > 0 || this.verifiers.size > 0) {
+      return;
+    }
+    if (this.scope.get(this.key) === this) this.scope.delete(this.key);
+  }
+}
+
+const reasonOf = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
+const scopeOf = (editor: object): FieldScope => {
+  let scope = scopes.get(editor);
+  if (!scope) {
+    scope = new Map();
+    scopes.set(editor, scope);
+  }
+  return scope;
+};
+
+/**
+ * The field of the block around a form. Forms outside a block, such as the
+ * Save dialog, have none and are never captured.
+ */
+export const FieldCaptureContext = createContext<FieldAttachment | undefined>(
+  undefined,
+);
+
+/** Keeps the latest verifier in a ref and registers it while mounted. */
+function useVerifier(
+  attachment: FieldAttachment | undefined,
+  verifier: FieldVerifier,
+) {
+  const latest = useRef(verifier);
+  useLayoutEffect(() => {
+    latest.current = verifier;
+  }, [verifier]);
+  useLayoutEffect(
+    () => attachment?.verify((values) => latest.current(values)),
+    [attachment],
+  );
+}
+
+/**
+ * Gives a field of a block instance its attachment under the editor that owns
+ * the document, so that a capture of that editor reaches it. A draft outlives
+ * the form that made it until the parent editor holds it.
+ * @param editor The root editor of the document, or nothing outside one
+ * @param key The block instance and field, unique under the editor
+ * @param verifier Returns why the parent editor does not hold the values
+ */
+export function useFieldAttachment(
+  editor: object | null | undefined,
+  key: string,
+  verifier: FieldVerifier,
+): FieldAttachment | undefined {
+  const attachment = useMemo(() => {
+    if (!editor) return undefined;
+    const scope = scopeOf(editor);
+    return scope.get(key) ?? new FieldAttachment(key, scope);
+  }, [editor, key]);
+  useVerifier(attachment, verifier);
+  return attachment;
+}
+
+/**
+ * Lets a form inside a block add its own check, for values that its save
+ * does not pass on to the block.
+ */
+export function useFieldVerifier(verifier: FieldVerifier): void {
+  useVerifier(useContext(FieldCaptureContext), verifier);
+}
+
+/** Returns the raw values of every field under the editor that it may not hold. */
+export function getFieldDrafts(editor: object): FieldDraft[] {
+  return [...(scopes.get(editor)?.values() ?? [])].flatMap(
+    (field) => field.pendingDraft() ?? [],
+  );
+}
+
+/**
+ * Removes and returns the drafts with the given keys whose form or nested
+ * editor has closed, which no capture can save, so that the caller can keep
+ * them elsewhere or drop them. A draft whose form is still open stays.
+ */
+export function takeFieldDrafts(editor: object, keys: string[]): FieldDraft[] {
+  const scope = scopes.get(editor);
+  return keys.flatMap((key) => scope?.get(key)?.take() ?? []);
+}
+
+/**
+ * Settles every pending field under the editor and resolves once the editor
+ * holds their values. It rejects with a FieldCaptureError when a save fails,
+ * a form or block went away, the block did not accept the values or the
+ * fields do not settle within 2 seconds. A save that ends later changes
+ * nothing, neither this capture nor the form.
+ */
+export function captureFields(editor: object): Promise<void> {
+  const scope = scopes.get(editor);
+  if (!scope) return Promise.resolve();
+  const controller = new AbortController();
+  let ended = false;
+  let current: FieldAttachment | undefined;
+  const pendingFields = () =>
+    [...scope.values()].filter((field) => field.pendingDraft());
+
+  const run = async () => {
+    // Saving a field inside a nested editor changes that editor, so the
+    // rounds repeat until nothing is pending.
+    const rounds = scope.size + 1;
+    for (let round = 0; round < rounds; round++) {
+      const fields = pendingFields();
+      if (fields.length === 0) return;
+      for (const field of fields) {
+        current = field;
+        await field.capture(controller.signal);
+        if (controller.signal.aborted) return;
+      }
+    }
+    const [field] = pendingFields();
+    if (field) {
+      throw new FieldCaptureError(field.key, 'The field keeps changing.');
+    }
+  };
+
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      ended = true;
+      current?.stall();
+      controller.abort();
+      reject(
+        new FieldCaptureError(
+          current?.key ?? '',
+          'The change is still being saved.',
+        ),
+      );
+    }, captureTimeout);
+    const finish = (settle: () => void) => {
+      clearTimeout(timer);
+      if (ended) return;
+      ended = true;
+      settle();
+    };
+    run().then(
+      () => finish(resolve),
+      (error: unknown) => finish(() => reject(error)),
+    );
+  });
 }
