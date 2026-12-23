@@ -424,12 +424,20 @@ export function MiniForm({
     }
   }, [methods, setFormMethods]);
 
+  // The effects below read this from a ref, because a save that clears the
+  // edits must not run them again and put the data from before it back.
+  const hasEdits = useRef(false);
+  useLayoutEffect(() => {
+    hasEdits.current = isDirty;
+  }, [isDirty]);
+
   /**
    * Use Effect
    * Resets form when data loads and triggers validation
+   * Edits that are not saved yet stay as the author typed them
    */
   useEffect(() => {
-    if (initialData) {
+    if (initialData && !hasEdits.current) {
       reset(initialData);
       setIsLoaded(true);
       // do an initial validation for edit mode only
@@ -446,7 +454,8 @@ export function MiniForm({
    */
   useEffect(() => {
     // Only load initial data if we haven't successfully submitted yet
-    if (dataCache && !hasSubmittedSuccessfully.current) {
+    // and the form has no edits that it would replace
+    if (dataCache && !hasSubmittedSuccessfully.current && !hasEdits.current) {
       handleInitialDataLoad(dataCache);
     }
   }, [dataCache]);
