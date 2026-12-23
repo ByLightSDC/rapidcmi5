@@ -111,7 +111,6 @@ describe('a block that the author painted in a quiz question', () => {
   it.each([
     ['background-color: #FFFFFF', ['#FFFFFF']],
     ['color: red; background: #000000', ['#000000']],
-    ['background: #000000; background: #FFFFFF !important', ['#FFFFFF']],
     ['background: rgba(255,255,255,0.1)', ['#2D292F']],
     ['background: rgb(255 255 255 / 10%)', ['#2D292F']],
     ['background: rgba(0,0,0,0.5)', ['#0B090C']],
@@ -160,6 +159,8 @@ describe('a block that the author painted in a quiz question', () => {
     'color: red',
     'background: none',
     'background: transparent',
+    'background: #FFFFFF !important',
+    'background: #000000; background: #FFFFFF !important',
     'background: url(a.png)',
     'background: var(--white)',
     'background: linear-gradient(var(--a), #FFF)',

@@ -74,10 +74,9 @@ function shownColours(style: string, behind: string[]): string[] {
   let layers = '';
   for (const rule of style.split(';')) {
     const [name, ...rest] = rule.split(':');
-    const value = rest
-      .join(':')
-      .replace(/!important/i, '')
-      .trim();
+    const text = rest.join(':').trim();
+    // The browser refuses a value with a priority from React, so it paints nothing.
+    const value = /!important/i.test(text) ? '' : text;
     const property = name.trim().toLowerCase();
     if (property === 'background' || property === 'background-color') {
       colour = value.replace(gradient, ' ').replace(image, ' ').trim();
