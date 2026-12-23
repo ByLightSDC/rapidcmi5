@@ -36,6 +36,12 @@ type Appearance = {
   preview: (next: ProductPreference | undefined) => void;
   /** Saves the author's choice, which also ends a preview and a launch override. */
   choose: (next: ProductPreference) => void;
+  /**
+   * Saves a choice as choose does and says whether the storage holds it now. If
+   * not, the preview ends and the app goes on with the preference that is stored,
+   * or with the launch override if there is one.
+   */
+  save: (next: ProductPreference) => Promise<boolean>;
 };
 
 const AppearanceContext = createContext<Appearance | undefined>(undefined);
@@ -55,7 +61,14 @@ export function useAppearance() {
  * It must sit inside the rehydrated store, so the saved state is read once
  * before anything below writes the resolved mode back.
  */
-export function ShellThemeProvider({ children }: { children: ReactNode }) {
+export function ShellThemeProvider({
+  readStored,
+  children,
+}: {
+  /** Writes the state now and reads back the preference that the storage holds. */
+  readStored: () => Promise<ProductPreference | undefined>;
+  children: ReactNode;
+}) {
   const dispatch = useDispatch();
   const saved = useSelector(themePreference);
   const savedMode = useSelector(themeColor);
@@ -82,9 +95,23 @@ export function ShellThemeProvider({ children }: { children: ReactNode }) {
     },
     [dispatch],
   );
+  const save = useCallback(
+    async (next: ProductPreference) => {
+      dispatch(setThemePreference(next));
+      const stored = await readStored();
+      if (stored === next) {
+        setOverride(undefined);
+      } else {
+        dispatch(setThemePreference(stored ?? earlier));
+      }
+      preview(undefined);
+      return stored === next;
+    },
+    [dispatch, earlier, readStored],
+  );
   const appearance = useMemo(
-    () => ({ preference, previewed, preview, choose }),
-    [preference, previewed, choose],
+    () => ({ preference, previewed, preview, choose, save }),
+    [preference, previewed, choose, save],
   );
 
   return (

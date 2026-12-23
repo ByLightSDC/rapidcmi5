@@ -7,6 +7,7 @@ import type { StoryContext } from '@storybook/react-webpack5';
 import {
   commonAppReducer,
   initialCommonAppState,
+  themePreference as selectThemePreference,
   type ProductPreference,
 } from '@rapid-cmi5/ui';
 import { ShellThemeProvider } from '../styles/ShellThemeProvider';
@@ -51,7 +52,9 @@ const withShellTheme = (props: StoryProps) => ({
     });
     return (
       <Provider store={store} key={themePreference}>
-        <ShellThemeProvider>
+        <ShellThemeProvider
+          readStored={async () => selectThemePreference(store.getState())}
+        >
           <Story {...props} />
         </ShellThemeProvider>
       </Provider>

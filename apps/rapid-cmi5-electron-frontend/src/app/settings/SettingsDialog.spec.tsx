@@ -125,12 +125,12 @@ async function launch(url = '/') {
     loaded = await import('../redux/store');
   });
   if (!loaded) throw new Error('The store module did not load.');
-  const { store, persistor } = loaded;
+  const { store, persistor, storedThemePreference } = loaded;
   const saves = jest.spyOn(store, 'dispatch');
   const app = (withEditor: boolean) => (
     <Provider store={store}>
       <PersistGate loading={null} persistor={persistor}>
-        <ShellThemeProvider>
+        <ShellThemeProvider readStored={storedThemePreference}>
           <AppUiProvider>{withEditor && <RapidCmi5Wrapper />}</AppUiProvider>
         </ShellThemeProvider>
       </PersistGate>
@@ -155,6 +155,7 @@ async function launch(url = '/') {
       expect(store.getState().commonApp.themeColor).toBe(mode);
       return mode;
     },
+    flush: () => act(() => persistor.flush()),
     reported: () => store.getState().commonApp.themeColor,
     timesSaved: () =>
       saves.mock.calls.filter(([action]) => setThemePreference.match(action))
@@ -337,6 +338,133 @@ describe('Appearance', () => {
 
     expect(shell.reported()).toBe('light');
     expect(shell.saved()).toBe('system');
+  });
+});
+
+describe('a theme that cannot be saved', () => {
+  /** Makes the browser storage refuse an entry of the app with more characters. */
+  function limitStorage(room: number) {
+    const setItem = Storage.prototype.setItem;
+    const limited = jest
+      .spyOn(Storage.prototype, 'setItem')
+      .mockImplementation(function (this: Storage, key, value) {
+        if (key === savedStateKey && value.length > room) {
+          throw new DOMException('The quota is used up.', 'QuotaExceededError');
+        }
+        setItem.call(this, key, value);
+      });
+    return () => limited.mockRestore();
+  }
+  const roomNow = () => localStorage.getItem(savedStateKey)?.length ?? 0;
+
+  /** Chooses Follow device over a saved Light on a dark device, with no room to save it. */
+  async function applyWithoutRoom(room: () => number) {
+    device.dark = true;
+    const shell = await launch();
+    act(() => mockHost.appearance?.setPreference('light'));
+    await openSettings();
+    await userEvent.click(radio('Follow device'));
+    expect(shell.shown()).toBe('dark');
+    await shell.flush();
+    const makeRoom = limitStorage(room());
+    // The write itself logs its failure outside production.
+    const log = jest.spyOn(console, 'error').mockReturnValue(undefined);
+    return {
+      shell,
+      makeRoom: () => {
+        makeRoom();
+        log.mockRestore();
+      },
+    };
+  }
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each([
+    ['has no room for a longer entry', roomNow],
+    ['takes nothing', () => 0],
+  ])(
+    'keeps Settings open and the saved theme when the storage %s',
+    async (_, room) => {
+      const { shell, makeRoom } = await applyWithoutRoom(room);
+
+      await userEvent.click(button('Apply settings'));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        /could not be saved/,
+      );
+      expect(shell.shown()).toBe('light');
+      expect(shell.saved()).toBe('light');
+      // The choice is kept, so the author can try again.
+      expect(radio('Follow device')).toBeChecked();
+      expect(button('Apply settings')).toBeEnabled();
+      expect(button('Apply settings')).toHaveFocus();
+      makeRoom();
+      await shell.close();
+      const next = await launch();
+      expect(next.saved()).toBe('light');
+      expect(next.shown()).toBe('light');
+    },
+  );
+
+  it('saves the same choice when Apply is pressed again with room', async () => {
+    const { shell, makeRoom } = await applyWithoutRoom(roomNow);
+    await userEvent.click(button('About'));
+    await userEvent.click(button('Apply settings'));
+    expect(await screen.findByRole('alert')).toBeVisible();
+
+    makeRoom();
+    await userEvent.click(button('Apply settings'));
+
+    await settingsGone();
+    expect(shell.shown()).toBe('dark');
+    await shell.close();
+    const next = await launch();
+    expect(next.saved()).toBe('system');
+    expect(next.shown()).toBe('dark');
+  });
+
+  it('goes back to the theme of the launch address', async () => {
+    const shell = await launch('/?theme=dark');
+    await openSettings();
+    await userEvent.click(radio('Light'));
+    await shell.flush();
+    limitStorage(0);
+    jest.spyOn(console, 'error').mockReturnValue(undefined);
+
+    await userEvent.click(button('Apply settings'));
+
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(shell.shown()).toBe('dark');
+    expect(shell.saved()).toBe('system');
+  });
+
+  it('drops the refused choice and its alert on Cancel', async () => {
+    const { shell } = await applyWithoutRoom(roomNow);
+    await userEvent.click(button('Apply settings'));
+    await screen.findByRole('alert');
+
+    await userEvent.click(button('Cancel'));
+
+    await settingsGone();
+    expect(shell.shown()).toBe('light');
+    await openSettings();
+    expect(radio('Light')).toBeChecked();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('previews the next choice after a refused one', async () => {
+    const { shell } = await applyWithoutRoom(roomNow);
+    await userEvent.click(button('Apply settings'));
+    await screen.findByRole('alert');
+
+    await userEvent.click(radio('Dark'));
+
+    expect(shell.shown()).toBe('dark');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await userEvent.click(radio('Light'));
+    expect(shell.shown()).toBe('light');
+    expect(button('Done')).toBeEnabled();
   });
 });
 

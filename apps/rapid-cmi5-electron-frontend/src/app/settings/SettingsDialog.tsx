@@ -8,6 +8,7 @@ import {
   type RefObject,
   type SyntheticEvent,
 } from 'react';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
@@ -100,9 +101,8 @@ function SettingsWindow({
   });
   const preferences = usePreferences(open);
 
-  const apply = () => {
-    preferences.apply();
-    onClose();
+  const apply = async () => {
+    if (await preferences.apply()) onClose();
   };
   const buttons = preferences.changed ? ['Cancel', 'Apply settings'] : ['Done'];
 
@@ -122,9 +122,10 @@ function SettingsWindow({
         onClose: (_event, reason) => {
           if (reason === 'escapeKeyDown') onClose();
         },
-        // The controls are still there while the dialog fades out. Input that
-        // reaches them then must change nothing and must not take the focus.
-        ...(!open && {
+        // The controls are still there while a choice is written and while the
+        // dialog fades out. Input that reaches them then must change nothing and
+        // must not take the focus.
+        ...((!open || preferences.saving) && {
           onMouseDownCapture: ignoreInput,
           onClickCapture: ignoreInput,
           onKeyDownCapture: ignoreInput,
@@ -174,6 +175,7 @@ function SettingsWindow({
         <Sections
           initialSection={initialSection}
           narrow={narrow}
+          failed={preferences.failed}
           panes={{
             appearance: (
               <AppearancePane
@@ -194,10 +196,12 @@ function SettingsWindow({
 function Sections({
   initialSection,
   narrow,
+  failed,
   panes,
 }: {
   initialSection: SettingsSection;
   narrow: boolean;
+  failed: boolean;
   panes: Partial<Record<SettingsSection, ReactNode>>;
 }) {
   const [section, setSection] = useState(initialSection);
@@ -232,7 +236,7 @@ function Sections({
           }}
         />
       )}
-      <SectionBody section={current} titleRef={titleRef}>
+      <SectionBody section={current} titleRef={titleRef} failed={failed}>
         {panes[current.id]}
       </SectionBody>
     </>
@@ -306,10 +310,12 @@ function SectionList({
 function SectionBody({
   section: { title, description },
   titleRef,
+  failed,
   children,
 }: {
   section: Section;
   titleRef: RefObject<HTMLHeadingElement>;
+  failed: boolean;
   children: ReactNode;
 }) {
   const titleId = useId();
@@ -359,6 +365,16 @@ function SectionBody({
         )}
         <Box sx={{ marginBlockStart: 'var(--rc-panel-pad)' }}>{children}</Box>
       </Box>
+      {/* It stands in every section, next to the button that was pressed. */}
+      {failed && (
+        <Alert
+          severity="error"
+          sx={{ flex: 'none', marginInline: 'var(--rc-panel-pad)' }}
+        >
+          Your theme could not be saved, so the app looks as it did before. Free
+          up some storage space, then apply it again.
+        </Alert>
+      )}
       <Typography
         variant="body2"
         sx={{

@@ -52,7 +52,7 @@ function setUp({ desktop = false } = {}) {
   });
   render(
     <Provider store={store}>
-      <ShellThemeProvider>
+      <ShellThemeProvider readStored={async () => undefined}>
         <AppUiProvider>
           <RapidCmi5Wrapper />
         </AppUiProvider>
