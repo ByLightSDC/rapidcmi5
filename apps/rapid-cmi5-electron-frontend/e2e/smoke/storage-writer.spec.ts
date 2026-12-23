@@ -81,6 +81,8 @@ test('a waiting tab opens what the other tab saved once that has closed', async 
   );
 
   await page.close();
+  // Chromium releases the lock of a closed tab a moment after it has closed.
+  await expect.poll(() => heldLocks(other)).not.toContain(lockName);
   await waitingPanel(other).getByRole('button', { name: 'Retry' }).click();
   await sandboxIsReady(other);
   await expect(editor(other)).toContainText('Saved by the first tab');
