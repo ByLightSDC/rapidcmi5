@@ -625,6 +625,8 @@ export class GitFS {
     createFunction: () => Promise<void>,
   ) {
     if (this.isElectron) {
+      // The folder that holds the projects can be missing before the first one.
+      await window.fsApi.makeProjectsFolder();
       // A folder of this name can be there and open elsewhere, so this is asked
       // before anything is written to it.
       await this.openOnDesktop(parentDir);

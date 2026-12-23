@@ -419,6 +419,8 @@ handleOwned('fs:addRecentProject', async (_e, id: string) => {
   }
 });
 
+handleOwned('fs:makeProjectsFolder', () => getFsHandler().makeProjectsFolder());
+
 // The window names a project by its folder and never by a path.
 handleOwned('fs:openProject', async (_e, id: string) => {
   try {

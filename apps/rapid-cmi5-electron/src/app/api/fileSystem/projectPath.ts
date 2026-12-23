@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { ifThere, lstatIfThere } from './onDisk';
+import { codeOf, ifThere, lstatIfThere } from './onDisk';
 import {
   createBusyTime,
   replaceFile,
@@ -179,6 +179,20 @@ export async function resolveChangeable(
   if (inside.length > 0)
     await assertOwnGitData(path.join(roots.projects, folder));
   return full;
+}
+
+/**
+ * Makes the folder that holds the projects when nothing has its name, as in a
+ * new installation. A link whose target is away has the name, so it stays as it
+ * is, and nothing is made while the RapidCMI5 folder is away. The check of a
+ * project then refuses it.
+ */
+export async function makeProjectsFolder({ base }: Roots): Promise<void> {
+  try {
+    await ifThere(fs.promises.mkdir(path.join(base, projectsFolder)));
+  } catch (error) {
+    if (codeOf(error) !== 'EEXIST') throw error;
+  }
 }
 
 /** Refuses to look for a project while the folder of all projects is away, as with a disk that is unplugged. */

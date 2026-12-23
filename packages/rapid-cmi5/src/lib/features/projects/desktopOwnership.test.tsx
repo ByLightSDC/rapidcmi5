@@ -51,7 +51,7 @@ const run = async (work: () => unknown) => {
 /** The calls that change or list a project, in their order. */
 const changes = () =>
   calls.filter((call) =>
-    /^(openProject|addRecentProject|gitInitRepo|cloneRepo|setGitConfig)/.test(
+    /^(makeProjectsFolder|openProject|addRecentProject|gitInitRepo|cloneRepo|setGitConfig)/.test(
       call,
     ),
   );
@@ -165,7 +165,8 @@ describe.each(making)('a project that is %s', (_how, method, make) => {
     await run(make);
 
     const made = changes();
-    expect(made.slice(0, 2)).toEqual([
+    expect(made.slice(0, 3)).toEqual([
+      'makeProjectsFolder',
       'openProject made',
       `${method} /localFileSystem/made`,
     ]);
@@ -184,6 +185,6 @@ describe.each(making)('a project that is %s', (_how, method, make) => {
       'The project is open in another RapidCMI5, so nothing was changed.',
     );
 
-    expect(changes()).toEqual(['openProject made']);
+    expect(changes()).toEqual(['makeProjectsFolder', 'openProject made']);
   });
 });

@@ -23,6 +23,7 @@ import {
   chosenProject,
   createGitFs,
   locate,
+  makeProjectsFolder,
   ProjectPathError,
   ProjectRefusedError,
   projectsFolder,
@@ -919,6 +920,22 @@ export class ElectronFsHandler {
     if (!(await this.stat(`/localFileSystem/${id}`))?.isDirectory)
       throw new ProjectRefusedError(`There is no project folder "${id}".`);
     return folder;
+  }
+
+  /**
+   * Makes the folder that holds the projects when nothing has its name. Only a
+   * new project asks for it, because an existing one is not in a folder that is
+   * not there. The setup of the coding agents makes it too, but it can fail or
+   * be late, so a new project does not count on it.
+   */
+  async makeProjectsFolder() {
+    try {
+      await makeProjectsFolder(await this.getRoots());
+    } catch (error) {
+      const message = 'Could not create the folder that holds the projects';
+      console.error(message, error);
+      throw safeError(message, error);
+    }
   }
 
   /**
