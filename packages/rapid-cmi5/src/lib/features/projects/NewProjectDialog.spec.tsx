@@ -59,6 +59,39 @@ async function failureAlert() {
   return alert;
 }
 
+let casesDone = 0;
+afterEach(() => {
+  casesDone += 1;
+});
+
+/**
+ * A user who stops when the case is over. A case that runs out of time is not
+ * stopped by Jest, and would go on typing into the dialog of the next case.
+ */
+function setupUser() {
+  const startedIn = casesDone;
+  return userEvent.setup({
+    applyAccept: false,
+    // The user calls this between two actions, and an error here ends them.
+    advanceTimers: async () => {
+      if (startedIn !== casesDone) throw new Error('This case is over.');
+    },
+  });
+}
+
+/**
+ * Fills a field in one step, for a case that is not about the typing. Every
+ * typed character renders the whole form again, which is slow in a test.
+ */
+async function fill(
+  user: ReturnType<typeof setupUser>,
+  element: HTMLElement,
+  text: string,
+) {
+  await user.click(element);
+  await user.paste(text);
+}
+
 function setup(changed: Partial<NewProjectDialogProps> = {}) {
   const props: NewProjectDialogProps = {
     open: true,
@@ -87,7 +120,7 @@ function setup(changed: Partial<NewProjectDialogProps> = {}) {
   const view = render(tree());
   return {
     props,
-    user: userEvent.setup({ applyAccept: false }),
+    user: setupUser(),
     update: (next: Partial<NewProjectDialogProps>) => view.rerender(tree(next)),
   };
 }
@@ -179,7 +212,7 @@ describe('New project dialog, errors', () => {
     expect(nameField()).toHaveFocus();
     expect(nameField()).toBeInvalid();
     expect(nameField()).toHaveAccessibleDescription('Enter a project name.');
-    await user.type(nameField(), 'old COURSE');
+    await fill(user, nameField(), 'old COURSE');
     expect(nameField()).toHaveAccessibleDescription(
       'A project already has this name. Choose a different name. Folder: old-course',
     );
@@ -190,7 +223,7 @@ describe('New project dialog, errors', () => {
 
   it('opens Advanced for an error inside it and focuses the field', async () => {
     const { props, user } = setup();
-    await user.type(nameField(), 'My Course');
+    await fill(user, nameField(), 'My Course');
     await user.click(advanced());
     await user.clear(field(/Branch/));
     await user.click(advanced());
@@ -210,7 +243,8 @@ describe('New project dialog, errors', () => {
         message: 'The folder my-course already exists.',
       }),
     });
-    await user.type(nameField(), 'My Course{Enter}');
+    await fill(user, nameField(), 'My Course');
+    await user.keyboard('{Enter}');
     await waitFor(() => expect(nameField()).toHaveFocus());
     expect(nameField()).toHaveAccessibleDescription(
       'The folder my-course already exists. Folder: my-course',
@@ -229,7 +263,8 @@ describe('New project dialog, errors', () => {
         leftAt: 'Documents/my-course',
       }),
     });
-    await user.type(nameField(), 'My Course{Enter}');
+    await fill(user, nameField(), 'My Course');
+    await user.keyboard('{Enter}');
     const alert = await failureAlert();
     expect(alert).toHaveTextContent('The projects folder cannot be written.');
     expect(alert).toHaveTextContent('left at Documents/my-course');
@@ -244,7 +279,8 @@ describe('New project dialog, errors', () => {
         leftAt: 'Documents/my-course',
       }),
     });
-    await user.type(nameField(), 'My Course{Enter}');
+    await fill(user, nameField(), 'My Course');
+    await user.keyboard('{Enter}');
     const place = await screen.findByRole('radiogroup', { name: /Where/ });
     await waitFor(() =>
       expect(place).toHaveAccessibleDescription(
@@ -276,7 +312,8 @@ describe('New project dialog, errors', () => {
         message: 'This browser refused to store files.',
       }),
     });
-    await user.type(nameField(), 'My Course{Enter}');
+    await fill(user, nameField(), 'My Course');
+    await user.keyboard('{Enter}');
     await waitFor(() =>
       expect(
         screen.getByRole('radio', { name: /In this browser only/ }),
@@ -295,13 +332,14 @@ describe('New project dialog, errors', () => {
     });
     const browser = screen.getByRole('radio', { name: /In this browser only/ });
     await user.click(browser);
-    await user.type(nameField(), 'My Course{Enter}');
+    await fill(user, nameField(), 'My Course');
+    await user.keyboard('{Enter}');
     await waitFor(() => expect(browser).toHaveFocus());
   });
 
   it('focuses a field of several lines', async () => {
     const { user } = setup();
-    await user.type(nameField(), 'My Course');
+    await fill(user, nameField(), 'My Course');
     await user.click(advanced());
     await user.click(field(/Description/));
     await user.paste('x'.repeat(2049));
@@ -321,7 +359,8 @@ describe('New project dialog, errors', () => {
       })
       .mockResolvedValueOnce({ kind: 'done' });
     const { props, user } = setup({ onCreate });
-    await user.type(nameField(), 'My Course{Enter}');
+    await fill(user, nameField(), 'My Course');
+    await user.keyboard('{Enter}');
     const alert = await failureAlert();
     expect(alert).toHaveTextContent('This browser is out of space.');
     expect(alert).toHaveTextContent('left at Documents/my-course');
@@ -338,7 +377,8 @@ describe('New project dialog, errors', () => {
         throw new Error('lost');
       },
     });
-    await user.type(nameField(), 'My Course{Enter}');
+    await fill(user, nameField(), 'My Course');
+    await user.keyboard('{Enter}');
     expect(await failureAlert()).toHaveTextContent(
       'it is not known what was written',
     );
@@ -349,7 +389,8 @@ describe('New project dialog, while it creates', () => {
   it('creates once, whatever mix of clicks and keys arrives', async () => {
     const held = heldCall();
     const { user } = setup({ onCreate: held.call });
-    await user.type(nameField(), 'My Course{Enter}{Enter}');
+    await fill(user, nameField(), 'My Course');
+    await user.keyboard('{Enter}{Enter}');
     await user.keyboard('{Enter}');
     act(() => button('Creating…').click());
     expect(held.call).toHaveBeenCalledTimes(1);
@@ -376,7 +417,8 @@ describe('New project dialog, while it creates', () => {
   it('names the step, ignores Escape and locks the fields', async () => {
     const held = heldCall();
     const { props, user } = setup({ onCreate: held.call });
-    await user.type(nameField(), 'My Course{Enter}');
+    await fill(user, nameField(), 'My Course');
+    await user.keyboard('{Enter}');
     const status = screen.getByText('Creating…', { selector: 'p' });
     expect(status).toHaveFocus();
     held.step('course');
@@ -389,7 +431,8 @@ describe('New project dialog, while it creates', () => {
   it('stops only after the running step and then returns to the form', async () => {
     const held = heldCall();
     const { props, user } = setup({ onCreate: held.call });
-    await user.type(nameField(), 'My Course{Enter}');
+    await fill(user, nameField(), 'My Course');
+    await user.keyboard('{Enter}');
     await user.click(button('Cancel'));
     expect(props.onStop).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/^Stopping/)).toBeVisible();
@@ -404,7 +447,8 @@ describe('New project dialog, while it creates', () => {
   it('stays open when the dialog before it is created late', async () => {
     const held = heldCall();
     const { props, user, update } = setup({ onCreate: held.call });
-    await user.type(nameField(), 'My Course{Enter}');
+    await fill(user, nameField(), 'My Course');
+    await user.keyboard('{Enter}');
     update({ open: false });
     update({ open: true });
     await held.answer({ kind: 'done' });
@@ -414,7 +458,8 @@ describe('New project dialog, while it creates', () => {
   it('ignores a failure that arrives after the dialog closed', async () => {
     const held = heldCall();
     const { props, user, update } = setup({ onCreate: held.call });
-    await user.type(nameField(), 'My Course{Enter}');
+    await fill(user, nameField(), 'My Course');
+    await user.keyboard('{Enter}');
     update({ open: false });
     update({ open: true });
     await held.answer({ kind: 'failed', message: 'Too late.' });
@@ -431,7 +476,8 @@ describe('New project dialog, a project created in part', () => {
       onCreate: async () => ({ kind: 'cancelled', created: partial }),
       onOpenAsItIs: jest.fn(async () => ({ kind: 'done' as const })),
     });
-    await user.type(nameField(), 'Course{Enter}');
+    await fill(user, nameField(), 'Course');
+    await user.keyboard('{Enter}');
     await failureAlert();
     const open = button('Open it as it is');
     await act(async () => {
@@ -463,7 +509,8 @@ describe('New project dialog, a project created in part', () => {
         created,
       })),
     });
-    await user.type(nameField(), 'Course{Enter}');
+    await fill(user, nameField(), 'Course');
+    await user.keyboard('{Enter}');
     const alert = await failureAlert();
     expect(alert).toHaveTextContent(text);
     expect(alert).toHaveTextContent('The disk is full.');
@@ -486,7 +533,8 @@ describe('New project dialog, a project created in part', () => {
         message: 'Second.',
       })),
     });
-    await user.type(nameField(), 'Course{Enter}');
+    await fill(user, nameField(), 'Course');
+    await user.keyboard('{Enter}');
     await failureAlert();
     await user.click(button('Try again'));
     expect(await screen.findByText('Second.')).toBeVisible();
@@ -503,7 +551,8 @@ describe('New project dialog, a project created in part', () => {
         message: 'It cannot be opened.',
       })),
     });
-    await user.type(nameField(), 'Course{Enter}');
+    await fill(user, nameField(), 'Course');
+    await user.keyboard('{Enter}');
     expect(await failureAlert()).toHaveTextContent(
       'Stopped. Course at Documents/course holds the project folder without a complete course.',
     );
@@ -525,7 +574,7 @@ describe('New project dialog, a course package', () => {
     file = zip,
   ) {
     const view = setup(changed);
-    await view.user.type(nameField(), 'My Course');
+    await fill(view.user, nameField(), 'My Course');
     await view.user.click(advanced());
     await view.user.click(screen.getByRole('radio', { name: /package/ }));
     await view.user.upload(fileInput(), file);
@@ -614,7 +663,7 @@ describe('New project dialog, a course package', () => {
 
   it('asks for a package on its group and focuses the button', async () => {
     const { user } = setup();
-    await user.type(nameField(), 'My Course');
+    await fill(user, nameField(), 'My Course');
     await user.click(advanced());
     await user.click(screen.getByRole('radio', { name: /package/ }));
     const group = screen.getByRole('group', { name: 'Course package' });
@@ -669,7 +718,7 @@ describe('New project dialog, author and remote', () => {
     const { props, user } = setup({
       gitAccount: { name: 'Ann', email: 'ann@example.com' },
     });
-    await user.type(nameField(), 'My Course');
+    await fill(user, nameField(), 'My Course');
     await user.click(advanced());
     expect(field(/Author name/)).toHaveValue('Ann');
     expect(
@@ -689,10 +738,9 @@ describe('New project dialog, author and remote', () => {
   it('suggests an empty name from the remote and keeps a typed one', async () => {
     const { user } = setup();
     await user.click(advanced());
-    await user.type(
-      field(/Remote URL/),
-      'https://example.com/team/networks.git',
-    );
+    // The last characters are typed, because a name must not come from half a URL.
+    await fill(user, field(/Remote URL/), 'https://example.com/team/net');
+    await user.keyboard('works.git');
     await user.tab();
     expect(nameField()).toHaveValue('networks');
     await user.type(field(/Remote URL/), '/other');
@@ -703,10 +751,8 @@ describe('New project dialog, author and remote', () => {
   it('uses the suggested name when Enter leaves the URL', async () => {
     const { props, user } = setup();
     await user.click(advanced());
-    await user.type(
-      field(/Remote URL/),
-      'https://example.com/team/Networks.git{Enter}',
-    );
+    await fill(user, field(/Remote URL/), 'https://example.com/team/Net');
+    await user.keyboard('works.git{Enter}');
     expect(props.onCreate).toHaveBeenCalledTimes(1);
     expect(jest.mocked(props.onCreate).mock.calls[0][0]).toMatchObject({
       name: 'networks',
@@ -718,24 +764,22 @@ describe('New project dialog, author and remote', () => {
     const { props, user } = setup();
     await user.type(nameField(), 'Mine');
     await user.click(advanced());
-    await user.type(
-      field(/Remote URL/),
-      'https://example.com/networks.git{Enter}',
-    );
+    await fill(user, field(/Remote URL/), 'https://example.com/networks.git');
+    await user.keyboard('{Enter}');
     expect(jest.mocked(props.onCreate).mock.calls[0][0].name).toBe('mine');
   });
 
   it('forgets the consent for a sign-in that became incomplete', async () => {
     const { props, user } = setup();
-    await user.type(nameField(), 'My Course');
+    await fill(user, nameField(), 'My Course');
     await user.click(advanced());
-    await user.type(field(/Remote URL/), 'https://one.example/a.git');
-    await user.type(field(/User name/), 'ann');
+    await fill(user, field(/Remote URL/), 'https://one.example/a.git');
+    await fill(user, field(/User name/), 'ann');
     await user.type(accessField(), 'x');
     await user.click(remember('Remember for this server'));
     await user.clear(accessField());
     await user.clear(field(/Remote URL/));
-    await user.type(field(/Remote URL/), 'https://two.example/a.git');
+    await fill(user, field(/Remote URL/), 'https://two.example/a.git');
     await user.type(accessField(), 'y');
     expect(remember('Remember for this server')).not.toBeChecked();
     await user.click(button('Create'));
@@ -753,11 +797,11 @@ describe('New project dialog, author and remote', () => {
     const { props, user } = setup({
       gitAccount: { name: 'Ann', email: 'ann@example.com' },
     });
-    await user.type(nameField(), 'My Course');
+    await fill(user, nameField(), 'My Course');
     await user.click(advanced());
     await user.click(remember('Remember as my Git account'));
     await user.clear(field(/Author email/));
-    await user.type(field(/Author email/), 'other@example.com');
+    await fill(user, field(/Author email/), 'other@example.com');
     expect(remember('Remember as my Git account')).not.toBeChecked();
     await user.clear(field(/Author email/));
     await user.click(button('Create'));
@@ -772,8 +816,8 @@ describe('New project dialog, author and remote', () => {
     const { user } = setup();
     await user.click(advanced());
     const access = accessField();
-    await user.type(field(/Remote URL/), 'https://one.example/a.git');
-    await user.type(field(/User name/), 'ann');
+    await fill(user, field(/Remote URL/), 'https://one.example/a.git');
+    await fill(user, field(/User name/), 'ann');
     await user.type(access, 'x');
     await user.click(
       screen.getByRole('checkbox', { name: 'Remember for this server' }),
@@ -781,7 +825,8 @@ describe('New project dialog, author and remote', () => {
     await user.type(field(/Remote URL/), '/b');
     expect(access).toHaveValue('x');
     await user.clear(field(/Remote URL/));
-    await user.type(field(/Remote URL/), 'https://two.example/a.git');
+    await fill(user, field(/Remote URL/), 'https://two.example/a');
+    await user.keyboard('.git');
     expect(access).toHaveValue('');
     expect(access).toHaveAccessibleDescription(
       'Cleared because the server changed. Enter the one for this server.',
@@ -817,7 +862,7 @@ describe('New project dialog, closing', () => {
   }
 
   it('closes on Escape, returns the focus and opens empty again', async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     render(<Opener />);
     await user.click(button('New project'));
     await user.type(nameField(), 'My Course{Escape}');
