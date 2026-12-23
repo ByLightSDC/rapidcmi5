@@ -8,6 +8,7 @@ import {
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useTheme } from '@mui/material/styles';
 import { Provider } from 'react-redux';
 import { PersistGate } from 'redux-persist/integration/react';
 import type { HostOptions, RapidCmi5Opts } from '@rapid-cmi5/react-editor';
@@ -45,19 +46,21 @@ jest.mock('mdast-util-gfm-table', () => ({
 
 // The editor is the other side of the boundary. It shows the control that opens
 // Settings, as its header does, and hands the spec what the host passed.
+// It also shows the mode of the theme it is drawn with, which does not depend on
+// the mode that the host reports.
 let mockHost: RapidCmi5Opts & Partial<HostOptions>;
+const mockUseTheme = useTheme;
 jest.mock('@rapid-cmi5/react-editor', () => ({
   ...jest.requireActual(
     '../../../../../packages/rapid-cmi5/src/lib/app/projectLocationText',
   ),
   RapidCmi5: (props: RapidCmi5Opts & Partial<HostOptions>) => {
     mockHost = props;
+    const mode = mockUseTheme().palette.mode;
     return (
       <>
         <button onClick={() => props.settings?.open()}>Open Settings</button>
-        <output aria-label="shell mode">
-          {props.appearance?.resolvedMode}
-        </output>
+        <output aria-label="rendered mode">{mode}</output>
       </>
     );
   },
@@ -134,7 +137,7 @@ async function launch(url = '/') {
     </Provider>
   );
   const view = render(app(true));
-  await screen.findByLabelText('shell mode');
+  await screen.findByLabelText('rendered mode');
   const close = async () => {
     openLaunches.delete(close);
     await act(() => persistor.flush());
@@ -145,7 +148,14 @@ async function launch(url = '/') {
   return {
     close,
     saved: () => store.getState().commonApp.themePreference,
-    shown: () => store.getState().commonApp.themeColor,
+    /** The mode on screen, which the host has to report as well. */
+    shown: () => {
+      const mode = screen.getByLabelText('rendered mode').textContent;
+      expect(mockHost.appearance?.resolvedMode).toBe(mode);
+      expect(store.getState().commonApp.themeColor).toBe(mode);
+      return mode;
+    },
+    reported: () => store.getState().commonApp.themeColor,
     timesSaved: () =>
       saves.mock.calls.filter(([action]) => setThemePreference.match(action))
         .length,
@@ -325,7 +335,7 @@ describe('Appearance', () => {
 
     shell.removeEditor();
 
-    expect(shell.shown()).toBe('light');
+    expect(shell.reported()).toBe('light');
     expect(shell.saved()).toBe('system');
   });
 });
@@ -423,16 +433,18 @@ describe('the sections', () => {
     await openSettings();
     expect(screen.queryByRole('navigation')).toBeNull();
 
-    const select = screen.getByRole('combobox');
+    const select = screen.getByRole('combobox', { name: /Settings section/ });
     expect(select).toHaveTextContent('Appearance');
     await userEvent.click(select);
     await userEvent.click(
       await screen.findByRole('option', { name: 'Editing & saving' }),
     );
 
+    // The title can be found by its role only after the menu has closed.
     expect(
-      screen.getByRole('heading', { name: 'Editing & saving', hidden: true }),
+      await screen.findByRole('heading', { name: 'Editing & saving' }),
     ).toBeInTheDocument();
+    expect(screen.queryByRole('listbox')).toBeNull();
     expect(select).toHaveTextContent('Editing & saving');
   });
 
