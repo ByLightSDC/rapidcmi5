@@ -118,7 +118,7 @@ export const InsertQuotes = ({ isDrawer }: { isDrawer?: boolean }) => {
         // The desktop app reads the picture from a file: address, which
         // Electron answers with the type image/png.
         const contentType = res.headers.get('content-type') ?? '';
-        if (!/^image\//i.test(contentType)) {
+        if (!/^image\/[\w.+-]+/i.test(contentType)) {
           throw new Error('The avatar download is not a picture');
         }
         finalAvatar = await uploadAsset(
