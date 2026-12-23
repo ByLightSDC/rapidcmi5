@@ -35,10 +35,7 @@ import {
   addCert,
   removeCert,
 } from './app/api/userSettings/certManager';
-import {
-  addRecentProject,
-  removeRecentProject,
-} from './app/api/userSettings/recentProjects';
+import { removeRecentProject } from './app/api/userSettings/recentProjects';
 import {
   inputToSession,
   resizeSession,
@@ -386,9 +383,9 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle('fs:addRecentProject', (_e, id: string) => {
+ipcMain.handle('fs:addRecentProject', async (_e, id: string) => {
   try {
-    return addRecentProject(id);
+    return await getFsHandler().addRecentProject(id);
   } catch (error) {
     console.error('Error adding recent project:', error);
     throw error;
