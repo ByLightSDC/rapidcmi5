@@ -477,19 +477,50 @@ describe('Clone dialog, sign-in', () => {
     });
   });
 
-  it('clears a typed token and its consent when the server changes', async () => {
+  it.each([
+    ['a complete URL', repo],
+    ['a URL without a path', 'https://git.example.com'],
+  ])(
+    'drops the sign-in and its consent when the server changes from %s',
+    async (_label, from) => {
+      const { props, user } = setup();
+      await enterUrl(user, from);
+      await user.click(advanced());
+      await user.type(userField(), 'ann');
+      await user.type(accessField(), 'x');
+      await user.click(remember());
+      await user.clear(urlField());
+      await enterUrl(user, 'https://other.example/a.git');
+      expect(userField()).toHaveValue('');
+      expect(userField()).toHaveAccessibleDescription(/^Cleared because/);
+      expect(accessField()).toHaveValue('');
+      expect(remember()).not.toBeChecked();
+      await user.click(button('Clone'));
+      expect(requestOf(props, 0).signIn).toBeUndefined();
+    },
+  );
+
+  it('takes a sign-in only once the server is known', async () => {
     const { user } = setup();
-    await enterUrl(user);
     await user.click(advanced());
-    await user.type(userField(), 'ann');
-    await user.type(accessField(), 'x');
-    await user.click(remember());
+    expect(accessField()).toBeDisabled();
+    expect(userField()).toHaveAccessibleDescription(
+      'Enter the repository URL first.',
+    );
+    await enterUrl(user);
+    expect(accessField()).toBeEnabled();
+  });
+
+  it('tries another repository of the same server without a sign-in', async () => {
+    const { props, user } = setup({
+      onClone: answers(signInAsked, { kind: 'done' }),
+    });
+    await clone(user);
+    await waitFor(() => expect(userField()).toHaveFocus());
     await user.clear(urlField());
-    await enterUrl(user, 'https://other.example/a.git');
-    expect(userField()).toHaveValue('ann');
-    expect(accessField()).toHaveValue('');
-    expect(accessField()).toHaveAccessibleDescription(/^Cleared because/);
-    expect(remember()).not.toBeChecked();
+    await clone(user, 'https://git.example.com/team/open.git');
+    expect(props.onClone).toHaveBeenCalledTimes(2);
+    expect(requestOf(props, 1).signIn).toBeUndefined();
   });
 });
 

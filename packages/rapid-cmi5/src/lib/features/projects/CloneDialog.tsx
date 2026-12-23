@@ -33,7 +33,7 @@ import {
   CloneSignIn,
   CloneValues,
   isAdvancedField,
-  originOf,
+  repositoryOf,
   requestSignIn,
   SavedSignIn,
   shownSignIn,
@@ -51,7 +51,11 @@ import { ProjectHelpDialog } from './ProjectHelpDialog';
 import { safeText } from './projectLocation';
 import { projectFolderName, projectNameFromUrl } from './projectName';
 import { ReducedMotionTheme } from './ReducedMotionTheme';
-import { browserUnreachableText, desktopUnreachableText } from './remoteUrl';
+import {
+  browserUnreachableText,
+  desktopUnreachableText,
+  serverOf,
+} from './remoteUrl';
 
 export interface CloneProgress {
   step: 'connecting' | 'receiving' | 'opening';
@@ -204,7 +208,7 @@ function OpenCloneDialog({
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [signInCleared, setSignInCleared] = useState(false);
-  const [signInAskedBy, setSignInAskedBy] = useState<string>();
+  const [signInAskedFor, setSignInAskedFor] = useState<string>();
   const [pickedFolder, setPickedFolder] = useState<string>();
   const [work, setWork] = useState<{
     progress?: CloneProgress;
@@ -239,20 +243,29 @@ function OpenCloneDialog({
   const moveFocus = (target: FocusTarget) => setFocusRequest({ target });
 
   const locked = Boolean(work || partial);
+  const server = serverOf(values.url);
   // The rest of the files comes from the server, which may ask for a sign-in.
   const signInLocked = Boolean(
-    work || (partial && partial.created.missing !== 'files'),
+    work || !server || (partial && partial.created.missing !== 'files'),
   );
   const folderName = projectFolderName(values.name);
   const checks: CloneChecks = {
     takenNames,
     savedSignIns,
     requireCommitAuthor,
-    signInAskedBy,
+    signInAskedFor,
   };
   const signIn = shownSignIn(values, savedSignIns);
   const isSavedSignIn = !values.typedSignIn && signIn.user !== '';
-  const serverName = originOf(values.url)?.replace(/^https?:\/\//, '') ?? '';
+  const serverName = server?.replace(/^https?:\/\//, '') ?? '';
+
+  const signInHint = !server
+    ? 'Enter the repository URL first.'
+    : isSavedSignIn
+      ? `Saved for ${serverName}.`
+      : signInCleared
+        ? 'Cleared because the server changed. Enter the sign-in for this server.'
+        : undefined;
 
   // Once a part of the project exists, only a sign-in for the rest can change.
   const problemsOf = (current: CloneValues): CloneProblems => {
@@ -285,14 +298,14 @@ function OpenCloneDialog({
 
   const changeUrl = (url: string) => {
     const next = withUrl(values, url);
-    if (values.typedSignIn?.password && !next.typedSignIn?.password) {
+    if (values.typedSignIn && !next.typedSignIn) {
       setSignInCleared(true);
     }
     change(next);
   };
 
   const changeSignIn = (changed: { user?: string; password?: string }) => {
-    if (changed.password !== undefined) setSignInCleared(false);
+    setSignInCleared(false);
     change(withSignIn(values, savedSignIns, changed));
   };
 
@@ -332,7 +345,7 @@ function OpenCloneDialog({
         return;
       case 'sign-in':
         setPickedFolder(outcome.pickedFolder);
-        setSignInAskedBy(originOf(values.url));
+        setSignInAskedFor(repositoryOf(values.url));
         showFailure(
           sentSignIn
             ? {
@@ -698,9 +711,7 @@ function OpenCloneDialog({
                   (user) => changeSignIn({ user }),
                   {
                     disabled: signInLocked,
-                    hint: isSavedSignIn
-                      ? `Saved for ${serverName}.`
-                      : undefined,
+                    hint: signInHint,
                   },
                 )}
                 {textField(
@@ -712,10 +723,6 @@ function OpenCloneDialog({
                     disabled: signInLocked,
                     type: 'password',
                     autoComplete: 'new-password',
-                    hint:
-                      signInCleared && !signIn.password
-                        ? 'Cleared because the server changed. Enter the one for this server.'
-                        : undefined,
                   },
                 )}
                 <FormControlLabel

@@ -3,6 +3,7 @@ import {
   cloneProblems,
   cloneRequest,
   CloneValues,
+  requestSignIn,
   shownSignIn,
   withoutStaleConsent,
   withSignIn,
@@ -61,15 +62,15 @@ describe('cloneProblems', () => {
     ).toEqual({ signInUser: 'Enter a user name.' });
   });
 
-  it('needs a sign-in only for the server that asked for one', () => {
-    const asked = { ...checks, signInAskedBy: 'https://one.example' };
+  it('needs a sign-in only for the repository that asked for one', () => {
+    const asked = { ...checks, signInAskedFor: empty.url };
     expect(Object.keys(cloneProblems(empty, asked))).toEqual([
       'signInUser',
       'signInPassword',
     ]);
-    expect(
-      cloneProblems({ ...empty, url: 'https://two.example/a' }, asked),
-    ).toEqual({});
+    for (const url of ['https://one.example/open', 'https://two.example/a']) {
+      expect(cloneProblems({ ...empty, url }, asked)).toEqual({});
+    }
   });
 
   it.each([
@@ -114,9 +115,14 @@ describe('the sign-in of a clone', () => {
   });
 
   it('never replaces what the author typed', () => {
-    const before = withSignIn({ ...empty, url: '' }, saved, { user: 'bo' });
-    const values = withUrl(before, empty.url);
+    const typed = withSignIn(empty, saved, { user: 'bo' });
+    const values = withUrl(typed, 'https://one.example/other');
     expect(shownSignIn(values, saved).user).toBe('bo');
+  });
+
+  it('is not taken from an account that names no server', () => {
+    const legacy = JSON.parse('[{"user":"ann","password":"x"}]');
+    expect(shownSignIn({ ...empty, url: '' }, legacy).user).toBe('');
   });
 
   it('can be emptied to clone without the saved one', () => {
@@ -124,24 +130,49 @@ describe('the sign-in of a clone', () => {
     expect(cloneRequest(values, saved, false)?.signIn).toBeUndefined();
   });
 
-  it('loses its token when the server changes', () => {
+  it.each([
+    ['a URL without a path', 'https://one.example', 'https://two.example/a'],
+    ['a complete URL', empty.url, 'https://two.example/a'],
+    ['another port', empty.url, 'https://one.example:8443/a'],
+    ['https to http', 'https://localhost/a', 'http://localhost/a'],
+  ])('is dropped when the server changes: %s', (_label, from, to) => {
+    const typed = withSignIn({ ...empty, url: from }, [], {
+      user: 'ann',
+      password: 'x',
+    });
+    expect(typed.typedSignIn).toBeDefined();
+    for (const between of [from, '', 'https://']) {
+      const moved = withUrl(withUrl(typed, between), to);
+      expect(shownSignIn(moved, [])).toEqual({ user: '', password: '' });
+      expect(requestSignIn(moved, [])).toBeUndefined();
+    }
+  });
+
+  it('stays while the URL is corrected on the same server', () => {
+    const typed = withSignIn({ ...empty, url: 'https://one.example' }, [], {
+      user: 'ann',
+      password: 'x',
+    });
+    const broken = withUrl(typed, 'https://one.example/a b');
+    const corrected = withUrl(broken, 'https://one.example/ab');
+    expect(requestSignIn(corrected, [])).toMatchObject({ user: 'ann' });
+  });
+
+  it('is not sent to a server it was not typed for', () => {
     const typed = withSignIn(empty, [], { user: 'ann', password: 'x' });
-    const samePlace = withUrl(typed, 'https://one.example/other');
-    expect(shownSignIn(samePlace, []).password).toBe('x');
-    const broken = withUrl(typed, 'https://one.exam');
-    const moved = withUrl(broken, 'https://two.example/a');
-    expect(shownSignIn(moved, [])).toMatchObject({ user: 'ann', password: '' });
+    const url = 'https://two.example/a';
+    expect(requestSignIn({ ...typed, url }, [])).toBeUndefined();
+  });
+
+  it('cannot be typed before the server is known', () => {
+    const values = { ...empty, url: '' };
+    expect(withSignIn(values, [], { password: 'x' })).toEqual(values);
   });
 
   it('does not carry an edited saved token to another server', () => {
     const edited = withSignIn(empty, saved, { user: 'bo' });
     const moved = withUrl(edited, 'https://two.example/a');
-    expect(shownSignIn(moved, saved)).toMatchObject({ password: '' });
-  });
-
-  it('keeps a token that was typed before the URL', () => {
-    const typed = withSignIn({ ...empty, url: '' }, [], { password: 'x' });
-    expect(shownSignIn(withUrl(typed, empty.url), []).password).toBe('x');
+    expect(shownSignIn(moved, saved)).toEqual({ user: '', password: '' });
   });
 
   it('forgets a consent once a part is missing', () => {

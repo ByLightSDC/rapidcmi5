@@ -1,7 +1,7 @@
 import { EMAIL_BASE } from '@rapid-cmi5/ui';
 import { NewProjectPlace, optionalNameProblem } from './newProjectForm';
 import { projectFolderName, projectNameProblem } from './projectName';
-import { branchProblem, checkRemoteUrl } from './remoteUrl';
+import { branchProblem, checkRemoteUrl, serverOf } from './remoteUrl';
 
 /** A sign-in that belongs to one server. */
 export interface SavedSignIn {
@@ -38,10 +38,10 @@ export interface CloneValues {
   place: NewProjectPlace;
   branch: string;
   /**
-   * What the author typed as a sign-in, and the server it was typed for once
-   * that is known. Without it the form shows the saved sign-in of the server.
+   * What the author typed as a sign-in, and the server it was typed for.
+   * Without it the form shows the saved sign-in of the server.
    */
-  typedSignIn?: { origin?: string; user: string; password: string };
+  typedSignIn?: SavedSignIn;
   rememberSignIn: boolean;
   authorName: string;
   authorEmail: string;
@@ -75,67 +75,62 @@ export interface CloneChecks {
   savedSignIns: readonly SavedSignIn[];
   /** Refuses an empty author while the first commit does not ask for one yet. */
   requireCommitAuthor: boolean;
-  /** The server that asked for a sign-in, once one did. */
-  signInAskedBy?: string;
+  /** The repository that asked for a sign-in, once one did. */
+  signInAskedFor?: string;
 }
 
-/** Returns the server of a usable URL, and undefined for any other text. */
-export function originOf(url: string): string | undefined {
+/** Returns a usable URL in the form that Git receives, and undefined for any other text. */
+export function repositoryOf(url: string): string | undefined {
   const check = checkRemoteUrl(url);
-  return 'origin' in check ? check.origin : undefined;
+  return 'url' in check ? check.url : undefined;
 }
 
-/** Returns the sign-in that the form shows, typed or saved for this server. */
+/**
+ * Returns the sign-in that the form shows. The typed one stays in view while
+ * the URL is corrected, and otherwise the saved one of the server shows.
+ */
 export function shownSignIn(
   { url, typedSignIn }: CloneValues,
   savedSignIns: readonly SavedSignIn[],
 ): { user: string; password: string } {
-  const origin = originOf(url);
-  return (
-    typedSignIn ??
-    savedSignIns.find((saved) => saved.origin === origin) ?? {
-      user: '',
-      password: '',
-    }
-  );
+  if (typedSignIn) return typedSignIn;
+  const server = serverOf(url);
+  const saved = server && savedSignIns.find(({ origin }) => origin === server);
+  return saved || { user: '', password: '' };
 }
 
-/** Returns the values after the author changed a part of the sign-in. */
+/**
+ * Returns the values after the author changed a part of the sign-in. Without a
+ * server in the URL there is nothing that the sign-in could belong to.
+ */
 export function withSignIn(
   values: CloneValues,
   savedSignIns: readonly SavedSignIn[],
   changed: { user?: string; password?: string },
 ): CloneValues {
+  const origin = serverOf(values.url);
+  if (!origin) return values;
   const { user, password } = shownSignIn(values, savedSignIns);
-  const origin = originOf(values.url) ?? values.typedSignIn?.origin;
   return { ...values, typedSignIn: { origin, user, password, ...changed } };
 }
 
 /**
- * Returns the values with another URL. A token typed for one server never moves
- * on to another one, and a URL that is being corrected does not lose it.
+ * Returns the values with another URL. A typed sign-in is dropped as soon as
+ * the URL names another server than the one it was typed for.
  */
 export function withUrl(values: CloneValues, url: string): CloneValues {
-  const origin = originOf(url);
+  const server = serverOf(url);
   const typed = values.typedSignIn;
-  if (!typed || !origin) return { ...values, url };
-  const hasMoved = typed.origin !== undefined && typed.origin !== origin;
-  const password = hasMoved ? '' : typed.password;
-  return {
-    ...values,
-    url,
-    // An empty sign-in was not typed for this server, so a saved one may show.
-    typedSignIn:
-      hasMoved && !typed.user
-        ? undefined
-        : { origin, user: typed.user, password },
-  };
+  const hasMoved = typed && server && typed.origin !== server;
+  return { ...values, url, typedSignIn: hasMoved ? undefined : typed };
 }
 
-/** Tells whether a typed sign-in is complete and belongs to a known server. */
+/** Tells whether a typed sign-in is complete and belongs to the server of the URL. */
 export function canRememberSignIn({ url, typedSignIn }: CloneValues): boolean {
   return Boolean(
-    originOf(url) && typedSignIn?.user.trim() && typedSignIn.password,
+    typedSignIn?.user.trim() &&
+      typedSignIn.password &&
+      typedSignIn.origin === serverOf(url),
   );
 }
 
@@ -172,8 +167,8 @@ export function cloneProblems(
   const shown = shownSignIn(values, checks.savedSignIns);
   const user = shown.user.trim();
   const isAsked =
-    checks.signInAskedBy !== undefined &&
-    checks.signInAskedBy === originOf(values.url);
+    checks.signInAskedFor !== undefined &&
+    checks.signInAskedFor === repositoryOf(values.url);
   const branch = values.branch.trim();
   const authorName = values.authorName.trim();
   const authorEmail = values.authorEmail.trim();
@@ -207,7 +202,11 @@ export function requestSignIn(
   values: CloneValues,
   savedSignIns: readonly SavedSignIn[],
 ): CloneSignIn | undefined {
-  const origin = originOf(values.url);
+  const origin = serverOf(values.url);
+  const { typedSignIn } = values;
+  // The form already drops a sign-in of another server. This is the last look
+  // before a request leaves with it.
+  if (typedSignIn && typedSignIn.origin !== origin) return undefined;
   const shown = shownSignIn(values, savedSignIns);
   const user = shown.user.trim();
   return origin && user && shown.password
