@@ -453,6 +453,49 @@ describe('the temporary copy of a rename that changes only the case', () => {
   );
 });
 
+it('keeps links and executables of a clone when they are edited', async () => {
+  const parent = new TestFolder('courses');
+  pick(parent);
+  const author = { name: 'Author', email: 'author@example.com' };
+  const repoAt = (dir: string) => ({
+    fs: instance.getFs(),
+    dir,
+    gitdir: `${dir}/.rapid-git`,
+  });
+  const r = await instance.createRepoInDir('course', async (place) => {
+    await new GitOperations(instance).initGitRepo(place);
+    const repo = repoAt(getRepoPath(place));
+    for (const [filepath, mode] of [
+      ['link', 0o120000],
+      ['run.sh', 0o100755],
+    ] as const) {
+      const blob = new TextEncoder().encode(filepath);
+      const oid = await git.writeBlob({ ...repo, blob });
+      await git.updateIndex({ ...repo, filepath, oid, mode, add: true });
+    }
+    await git.commit({ ...repo, message: 'First', author });
+    await git.checkout({ ...repo, force: true });
+  });
+
+  const operations = new GitOperations(instance);
+  await instance.updateFile(r, 'run.sh', 'changed');
+  await operations.gitAddAllModified(r, await operations.gitRepoStatus(r));
+  await operations.gitCommit(r, 'Second', author.email, author.name);
+
+  const modes = await git.walk({
+    ...repoAt(getRepoPath(r)),
+    trees: [git.TREE({ ref: 'HEAD' })],
+    map: async (path, [entry]) =>
+      entry && (await entry.type()) === 'blob'
+        ? [path, (await entry.mode()).toString(8)]
+        : undefined,
+  });
+  expect(modes).toEqual([
+    ['link', '120000'],
+    ['run.sh', '100755'],
+  ]);
+});
+
 describe('a clone that fails', () => {
   const failingHttp = {
     request: async () => {

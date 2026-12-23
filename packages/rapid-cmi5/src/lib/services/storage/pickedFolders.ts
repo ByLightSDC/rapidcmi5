@@ -74,6 +74,11 @@ export class PickedFolders {
   private readonly listeners = new Set<TroubleListener>();
 
   mount(path: string, store: FolderStore) {
+    // A new project was made through the folder that it is in.
+    const parent = this.mountOf(path);
+    const parentStore = parent && this.stores.get(parent);
+    if (parentStore)
+      store.takeModesFrom(parentStore, path.slice(parent.length));
     this.stores.set(path, store);
   }
 

@@ -274,6 +274,17 @@ export class FolderStore {
     this.folders.set('', root);
   }
 
+  /**
+   * Takes over which files in a folder of another store are executable or links,
+   * because the browser cannot tell.
+   */
+  takeModesFrom(parent: FolderStore, path: string) {
+    const folder = this.relative(path);
+    for (const [file, mode] of parent.modes)
+      if (isWithin(file, folder))
+        this.modes.set(file.slice(folder.length + 1), mode);
+  }
+
   /** Stops every further write, also in the middle of a change that is running. */
   refuseWrites() {
     this.isWritable = false;
