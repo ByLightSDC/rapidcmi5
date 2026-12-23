@@ -5,7 +5,7 @@ import { setTimeout as pause } from 'timers/promises';
 import { codeOf, lstatIfThere } from './onDisk';
 import { temporaryFilesInUse, temporaryPath } from './temporaryFiles';
 
-// Every project file is written to a temporary file beside it, which is
+// Every project file is written to a temporary file on the same disk, which is
 // flushed, read back and then moved over it. The file itself is never cut
 // short, so a crash or a full disk leaves its old bytes or its new ones. The
 // methods of Node are looked up at each call, so that a test that replaces one
@@ -262,6 +262,14 @@ const closeOther =
 const createdMeanwhile =
   'A file with this name was created at the same moment, so it was left as it is.';
 
+/** The refusal of a save by a folder that it has to create or place a file in. */
+const refusedByFolder = (target: string, folder: string, error: unknown) =>
+  new ReplaceError(
+    target,
+    error,
+    `The folder "${path.basename(folder)}" does not allow new files, and saving needs to create one there. Allow this for your account and save again.`,
+  );
+
 /** Moves a checked temporary file to its target, which is whole before and after. */
 async function publish(
   temporary: string,
@@ -305,7 +313,7 @@ async function removeTemporary(temporary: string) {
   }
 }
 
-/** Makes a temporary file beside a target and finishes a save with it. It is gone when the save fails. */
+/** Makes the temporary file of a target and finishes a save with it. It is gone when the save fails. */
 async function throughTemporary<T>(
   target: string,
   create: (temporary: string) => Promise<T>,
@@ -356,11 +364,7 @@ async function replaceNow(
         .open(temporary, 'wx+', permissions ?? options.mode)
         .catch((error: unknown) => {
           throw ['EACCES', 'EPERM'].includes(codeOf(error))
-            ? new ReplaceError(
-                target,
-                error,
-                `The folder "${path.basename(folder)}" does not allow new files, and saving needs to create one there. Allow this for your account and save again.`,
-              )
+            ? refusedByFolder(target, path.dirname(temporary), error)
             : error;
         }),
     async (temporary, file) => {
@@ -383,7 +387,17 @@ async function replaceNow(
         target,
         existing !== null || givesWay,
         options.busyTime,
-      );
+      ).catch((error: unknown) => {
+        // The temporary file of a branch is in another folder, which can allow
+        // new files where the one of the branch does not.
+        const isElsewhere =
+          path.relative(path.dirname(temporary), folder) !== '';
+        throw isElsewhere &&
+          !(error instanceof ReplaceError) &&
+          codeOf(error) === 'EACCES'
+          ? refusedByFolder(target, folder, error)
+          : error;
+      });
     },
   );
   if (!isRestorable) await flushFolder(folder, onDiskLimit);
