@@ -45,15 +45,15 @@ Certain env vars can be overridden by editing cfg.json
    npx nx serve cc-cmi5-player --port=4201
 ```
 
-- The server takes a lesson from an editor on `http://localhost`, `http://127.0.0.1` or `http://[::1]`, on any port. A request without an `Origin` header, as `curl` and `npm run launch:au` send it, is accepted too.
-- When the editor has another address, name its origin before you start the player. Separate several origins with a comma.
+- The server limits which browser pages can send a lesson: pages on `http://localhost`, `http://127.0.0.1` and `http://[::1]`, on any port. These defaults are http only. A request without an `Origin` header, as `curl` and `npm run launch:au` send it, is accepted.
+- When the editor has another address or uses https, name its origin before you start the player: the scheme, the host and the port, without a path. Separate several origins with a comma.
 
   ```bash
-     PLAYER_EDITOR_ORIGINS=http://devbox:4200 npx nx serve cc-cmi5-player --port=4201
+     PLAYER_EDITOR_ORIGINS=http://editor.example.com:4200 npx nx serve cc-cmi5-player --port=4201
   ```
 
-- An upload can have up to 1 GiB. It is loaded only when every file fits inside the test folder. When a file cannot be unpacked, the previous lesson stays.
-- `src/test/au` has to be a real folder. A link inside `src/test` is served only when it leads to a file in there.
+- An upload can have up to 1 GiB. It is loaded only when every file fits inside the test folder. When it cannot be loaded, the previous lesson stays. If its files cannot be put back in place, the message names the folder that holds them.
+- `src/test/au` has to be a real folder. A link inside `src/test` is served only when it leads to a file in there. A file whose own name starts with a dot is not served, and a file in a folder with such a name is.
 
 ---
 

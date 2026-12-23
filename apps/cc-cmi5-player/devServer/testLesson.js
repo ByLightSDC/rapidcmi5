@@ -13,13 +13,16 @@ const LESSON_URL = '/course/blocks/name';
 // upload in memory while it unpacks it, so the size needs an upper end.
 const MAX_BODY_BYTES = 1024 ** 3;
 
-const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+
+// An upload is unpacked in a folder of this name inside the root.
+const UPLOAD_FOLDER = '.incoming-';
 
 /** An error whose message is meant for the person who sent the request. */
 const refusal = (status, message) =>
   Object.assign(new Error(message), { status });
 
-/** Reads a comma separated list of origins, as in http://devbox:4200. */
+/** Reads a comma separated list of origins, as in http://editor.example.com:4200. */
 function parseOrigins(list) {
   return list
     .split(',')
@@ -27,31 +30,48 @@ function parseOrigins(list) {
     .filter(Boolean)
     .map((entry) => {
       const url = URL.canParse(entry) ? new URL(entry) : undefined;
-      if (url?.protocol !== 'http:' && url?.protocol !== 'https:') {
+      // The address of a bare origin is the origin and a slash. A user name, a
+      // path or a query makes it longer.
+      if (
+        !['http:', 'https:'].includes(url?.protocol) ||
+        url.href !== `${url.origin}/`
+      ) {
         throw new Error(
-          `"${entry}" is not an editor origin. Write it like http://devbox:4200.`,
+          `"${entry}" in PLAYER_EDITOR_ORIGINS is not an origin. Write only the scheme, the host and the port, like http://editor.example.com:4200.`,
         );
       }
       return url.origin;
     });
 }
 
+/** True for http on this computer, written the way a browser writes it. */
+function isLocalOrigin(origin) {
+  if (!URL.canParse(origin)) return false;
+  const url = new URL(origin);
+  return (
+    url.protocol === 'http:' &&
+    LOCAL_HOSTS.includes(url.hostname) &&
+    url.origin === origin
+  );
+}
+
 /**
- * Lets the local editor in and answers every other origin with 403.
+ * Lets pages on this computer and on the added origins in, and answers a page on
+ * any other origin with 403.
  *
  * A browser names the origin on every POST and on every read from another
  * origin. A request without one is the player reading its own files, a link that
- * was opened, or a command line tool on this computer, so it is let through.
+ * was opened, or a tool like curl, so it is let through.
  */
-function acceptEditorOnly(extraOrigins) {
+function limitOrigins(extraOrigins) {
   return (req, res, next) => {
     const { origin } = req.headers;
     res.vary('Origin');
     if (origin === undefined) return next();
-    if (!LOCAL_ORIGIN.test(origin) && !extraOrigins.includes(origin)) {
+    if (!isLocalOrigin(origin) && !extraOrigins.includes(origin)) {
       return res.status(403).json({
         success: false,
-        error: `The player takes test lessons from the local editor only, not from ${origin}. The player's README says how to add an origin.`,
+        error: `The player's development server does not answer pages on ${origin}. The player's README says how to add an origin.`,
       });
     }
     res.setHeader('Access-Control-Allow-Origin', origin);
@@ -59,21 +79,31 @@ function acceptEditorOnly(extraOrigins) {
   };
 }
 
-/** Passes over a file that a link in the root leads to outside of it. */
-function skipFilesOutside(root) {
+/**
+ * Passes over a file that a link in the root leads to outside of it, and over
+ * the folders of an upload.
+ */
+function skipOtherFiles(root) {
   return (req, _res, next) => {
-    let isInside;
+    let isServed;
     try {
       const file = fs.realpathSync(
         path.join(root, decodeURIComponent(req.path)),
       );
       const realRoot = fs.realpathSync(root);
-      isInside = file === realRoot || file.startsWith(realRoot + path.sep);
+      // Some file systems find a folder by its name in capital letters too.
+      isServed =
+        file === realRoot ||
+        (file.startsWith(realRoot + path.sep) &&
+          !file
+            .slice(realRoot.length + 1)
+            .toLowerCase()
+            .startsWith(UPLOAD_FOLDER));
     } catch {
       // There is no such file, so the next handler gives the usual answer.
       return next();
     }
-    return isInside ? next() : next('router');
+    return isServed ? next() : next('router');
   };
 }
 
@@ -145,13 +175,26 @@ function filesBelow(zip, zipFolder, target) {
     });
 }
 
+const exists = (file) =>
+  fs.lstatSync(file, { throwIfNoEntry: false }) !== undefined;
+
+/** Removes a folder of an upload. What stays behind does not affect a lesson. */
+function removeLeftovers(folder) {
+  try {
+    fs.rmSync(folder, { recursive: true, force: true });
+  } catch (error) {
+    console.warn(`${folder} can be deleted by hand. ${error.message}`);
+  }
+}
+
 /**
  * Replaces the named parts of the test folder with the given files. A part that
  * has no files is removed.
  *
- * All files are first written to a new folder beside the parts. When one of them
- * cannot be read or written, the previous lesson is still complete. Moving a
- * part also replaces a link of that name instead of writing through it.
+ * All files are first written to a new folder beside the parts. Then the old
+ * parts move into that folder and the new ones out of it. When a step fails, the
+ * moves are undone, so the previous lesson is complete again. Moving a part also
+ * replaces a link of that name instead of writing through it.
  */
 function replaceParts(root, parts, files) {
   const lessonFolder = path.join(root, 'au');
@@ -163,7 +206,17 @@ function replaceParts(root, parts, files) {
   }
   fs.mkdirSync(lessonFolder, { recursive: true });
 
-  const incoming = fs.mkdtempSync(path.join(root, '.incoming-'));
+  const upload = fs.mkdtempSync(path.join(root, UPLOAD_FOLDER));
+  const incoming = path.join(upload, 'new');
+  const previous = path.join(upload, 'previous');
+  const moves = [];
+  const move = (from, to) => {
+    if (!exists(from)) return;
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.renameSync(from, to);
+    moves.unshift({ from, to });
+  };
+
   try {
     for (const { name, read } of files) {
       const file = path.join(incoming, name);
@@ -171,14 +224,30 @@ function replaceParts(root, parts, files) {
       fs.writeFileSync(file, read());
     }
     for (const part of parts) {
-      const source = path.join(incoming, part);
-      const target = path.join(root, part);
-      fs.rmSync(target, { recursive: true, force: true });
-      if (fs.existsSync(source)) fs.renameSync(source, target);
+      move(path.join(root, part), path.join(previous, part));
     }
-  } finally {
-    fs.rmSync(incoming, { recursive: true, force: true });
+    for (const part of parts) {
+      move(path.join(incoming, part), path.join(root, part));
+    }
+  } catch (error) {
+    let isRestored = true;
+    for (const { from, to } of moves) {
+      try {
+        fs.renameSync(to, from);
+      } catch {
+        // The other parts are still put back, and the message below tells it.
+        isRestored = false;
+      }
+    }
+    if (!isRestored) {
+      throw new Error(
+        `The lesson was not loaded, and the previous one could not be put back completely. Its missing files are in ${previous}. ${error.message}`,
+      );
+    }
+    removeLeftovers(upload);
+    throw error;
   }
+  removeLeftovers(upload);
 }
 
 /** Takes the JSON of a lesson that has no files of its own. */
@@ -266,11 +335,13 @@ function createRouter({
   };
 
   const router = express.Router();
-  router.use(acceptEditorOnly(parseOrigins(editorOrigins)));
+  router.use(limitOrigins(parseOrigins(editorOrigins)));
   router.use(
     LESSON_URL,
-    skipFilesOutside(root),
-    express.static(root, { dotfiles: 'ignore', index: false }),
+    skipOtherFiles(root),
+    // Without the dotfiles option, a file in a folder like .images is served and
+    // a file like .DS_Store is not.
+    express.static(root, { index: false }),
   );
   router.options(['/test-config', '/upload-lesson-zip'], (_req, res) => {
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');

@@ -1,5 +1,6 @@
 import AdmZip from 'adm-zip';
-import {
+import fs, {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -50,6 +51,7 @@ async function start(editorOrigins?: string) {
       webSocketServer: false,
       setupExitSignals: false,
       static: false,
+      historyApiFallback: { index: `${PLAYER}/au/main.js` },
       devMiddleware: { publicPath: `${PLAYER}/au/`, stats: 'none' },
       setupMiddlewares: (middlewares) =>
         addTestLesson(middlewares, {
@@ -254,6 +256,9 @@ describe('the origin of a request', () => {
     'http://192.168.0.5:4200',
     'http://localhost:4200.example.com',
     'http://localhost:4200, http://example.com',
+    'http://localhost:65536',
+    'http://localhost:00080',
+    'http://localhost:4200/editor',
   ];
 
   it.each(accepted)('accepts %s', async (origin) => {
@@ -296,7 +301,7 @@ describe('the origin of a request', () => {
     for (const answer of answers) {
       expect(answer.status).toBe(403);
       expect(answer.headers['access-control-allow-origin']).toBeUndefined();
-      expect(answer.body).toContain('from the local editor only');
+      expect(answer.body).toContain('does not answer pages on');
     }
     expect(listing()).toEqual(before);
   });
@@ -311,11 +316,15 @@ describe('the origin of a request', () => {
           method: 'POST',
           path: '/test-config',
           headers: { Origin: 'http://example.com', 'Content-Length': '100' },
+          timeout: 2000,
         },
         (res) => {
           resolve(res.statusCode);
           sent.destroy();
         },
+      );
+      sent.on('timeout', () =>
+        sent.destroy(new Error('The server still waits for the body.')),
       );
       sent.on('error', reject);
       sent.write('{');
@@ -334,13 +343,15 @@ describe('the origin of a request', () => {
   it('accepts the origins a developer adds', async () => {
     const usual = server;
     const statuses: (number | undefined)[] = [];
-    server = await start('http://devbox:4200, https://editor.test/');
+    server = await start(
+      'http://editor.example.com:4200, https://editor.example.com/',
+    );
     try {
       for (const origin of [
         EDITOR,
-        'http://devbox:4200',
-        'https://editor.test',
-        'http://devbox:4201',
+        'http://editor.example.com:4200',
+        'https://editor.example.com',
+        'http://editor.example.com:4201',
       ]) {
         statuses.push((await upload(lessonZip(), origin)).status);
       }
@@ -351,15 +362,21 @@ describe('the origin of a request', () => {
     expect(statuses).toEqual([200, 200, 200, 403]);
   });
 
-  it.each(['*', 'devbox:4200', 'null', 'file:///tmp'])(
-    'does not start with %s as an added origin',
-    (origin) => {
-      const checks = [{ name: 'cross-origin-header-check' }];
-      expect(() =>
-        addTestLesson(checks, { root, editorOrigins: origin }),
-      ).toThrow('is not an editor origin');
-    },
-  );
+  it.each([
+    '*',
+    'editor.example.com:4200',
+    'null',
+    'file:///tmp',
+    'http://editor.example.com/editor',
+    'http://editor.example.com?a=b',
+    'http://name@editor.example.com',
+    'http://editor.example.com:65536',
+  ])('does not start with %s as an added origin', (origin) => {
+    const checks = [{ name: 'cross-origin-header-check' }];
+    expect(() =>
+      addTestLesson(checks, { root, editorOrigins: origin }),
+    ).toThrow(`"${origin}" in PLAYER_EDITOR_ORIGINS is not an origin`);
+  });
 
   it('leaves the host check of the server in front', async () => {
     const before = listing();
@@ -374,6 +391,157 @@ describe('the origin of a request', () => {
       expect(answer.body).toBe('Invalid Host header');
     }
     expect(listing()).toEqual(before);
+  });
+});
+
+describe('the place of the test lesson in the server', () => {
+  it('leaves the check of cross site requests in front', async () => {
+    const answer = await send('GET', `${PLAYER}/au/config.json`, {
+      'Sec-Fetch-Mode': 'no-cors',
+      'Sec-Fetch-Site': 'cross-site',
+    });
+
+    expect(answer.status).toBe(403);
+    expect(answer.body).toBe('Cross-Origin request blocked');
+  });
+
+  it('leaves an unknown page to the fallback of the player', async () => {
+    const page = `${PLAYER}/au/unknown-page`;
+    const answer = await send('GET', page, { Accept: 'text/html' });
+
+    expect(answer.status).toBe(200);
+    expect(answer.body).toBe((await send('GET', `${PLAYER}/au/main.js`)).body);
+  });
+});
+
+/**
+ * Closes the folder of a part when the new part is about to move into it, so
+ * that the file system refuses the move. The folder opens again right after it,
+ * unless it is to stay closed. Returns a function that ends all of this.
+ */
+function closeFolderBefore(part: string, staysClosed: boolean) {
+  const target = join(root, part);
+  const rename = fs.renameSync;
+  const open = () => chmodSync(dirname(target), 0o755);
+  let hasClosed = false;
+  fs.renameSync = (from, to) => {
+    const isStep = !hasClosed && to === target;
+    if (isStep) {
+      hasClosed = true;
+      chmodSync(dirname(target), 0o555);
+    }
+    try {
+      rename(from, to);
+    } finally {
+      if (isStep && !staysClosed) open();
+    }
+  };
+  return () => {
+    fs.renameSync = rename;
+    open();
+  };
+}
+
+describe('a failure while the new lesson moves into place', () => {
+  const LESSON_ONLY = `/upload-lesson-zip?lessonDirPath=${LESSON}`;
+  const zip = lessonZip({
+    [`${COURSE}/RC5.yaml`]: 'new: true',
+    [`${COURSE}/Assets/new.svg`]: 'new course picture',
+  });
+  const newLesson = {
+    'au/': '',
+    'au/Assets/': '',
+    'au/Assets/new.png': 'new picture',
+    'au/config.json': '{"auName":"new"}',
+  };
+  const newCourse = {
+    'Assets/': '',
+    'Assets/new.svg': 'new course picture',
+    'RC5.yaml': 'new: true',
+  };
+
+  it.each([
+    ['the lesson', LESSON_ONLY, 'au/config.json'],
+    ['the lesson and the course', UPLOAD, 'au/config.json'],
+    ['the course', UPLOAD, 'Assets'],
+  ])('puts back the old files of %s', async (_name, path, part) => {
+    const before = listing();
+    const end = closeFolderBefore(part, false);
+    try {
+      const answer = await upload(zip, EDITOR, path);
+      expect(answer.status).toBe(500);
+      expect(answer.body).toContain('EACCES');
+    } finally {
+      end();
+    }
+    expect(listing()).toEqual(before);
+
+    expect((await upload(zip, EDITOR, path)).status).toBe(200);
+    expect(listing(root)).toMatchObject(newLesson);
+    if (path === UPLOAD) {
+      expect(listing(root)).toEqual({ ...newLesson, ...newCourse });
+    }
+  });
+
+  it('puts back the old files when an old folder cannot be moved', async () => {
+    const before = listing();
+    const assets = join(root, 'au', 'Assets');
+    chmodSync(assets, 0o555);
+    try {
+      expect((await upload(zip)).status).toBe(500);
+    } finally {
+      chmodSync(assets, 0o755);
+    }
+    expect(listing()).toEqual(before);
+
+    expect((await upload(zip)).status).toBe(200);
+    expect(listing(root)).toEqual({ ...newLesson, ...newCourse });
+  });
+
+  it('keeps the old files and names their folder when they cannot go back', async () => {
+    const end = closeFolderBefore('au/config.json', true);
+    let body: string;
+    try {
+      const answer = await upload(zip);
+      expect(answer.status).toBe(500);
+      body = JSON.parse(answer.body).error;
+    } finally {
+      end();
+    }
+    const folder =
+      readdirSync(root).find((name) => name.startsWith('.incoming-')) ?? '';
+    const kept = join(root, folder, 'previous');
+    expect(body).toContain(`Its missing files are in ${kept}.`);
+    expect(listing(kept)).toMatchObject({
+      'au/Assets/old.png': 'old picture',
+      'au/config.json': '{"auName":"old"}',
+    });
+    expect(listing(root)).toMatchObject({
+      'Assets/course.png': 'old course picture',
+      'RC5.yaml': 'old: true',
+    });
+    const file = `${PLAYER}/${folder}/previous/au/config.json`;
+    expect((await send('GET', file)).status).toBe(404);
+
+    expect((await upload(zip)).status).toBe(200);
+    expect(listing(root)).toMatchObject({ ...newLesson, ...newCourse });
+  });
+
+  it('loads the lesson when an old file cannot be deleted', async () => {
+    const locked = join('au', 'Assets', 'locked');
+    put(join(root, locked, 'old.png'), 'old picture');
+    chmodSync(join(root, locked), 0o555);
+    const answer = await upload(zip);
+    // The folder is opened wherever it is now, so that it can be deleted.
+    for (const name of ['.', ...readdirSync(root)]) {
+      for (const place of [locked, join('previous', locked)]) {
+        const left = join(root, name, place);
+        if (existsSync(left)) chmodSync(left, 0o755);
+      }
+    }
+
+    expect(answer.status).toBe(200);
+    expect(listing(root)).toMatchObject({ ...newLesson, ...newCourse });
   });
 });
 
@@ -562,20 +730,44 @@ describe('the files that are served', () => {
     '..%2foutside%2fprivate.txt',
     '..%5coutside%5cprivate.txt',
     '.env',
-    '.git/config',
     'au/.hidden',
+    '.incoming-a/new/au/config.json',
+    '%2eincoming-a/new/au/config.json',
+    'au/../.incoming-a/new/au/config.json',
     'missing.txt',
     '%00',
     '%',
   ])('does not serve %s', async (path) => {
     put(join(root, '.env'), 'private');
-    put(join(root, '.git', 'config'), 'private');
+    put(join(root, '.incoming-a', 'new', 'au', 'config.json'), 'private');
     put(join(root, 'au', '.hidden'), 'private');
     const answer = await send('GET', `${PLAYER}/${path}`);
 
     expect(answer.status).toBeGreaterThanOrEqual(400);
     expect(answer.status).toBeLessThan(500);
     expect(answer.body).not.toBe('private');
+  });
+
+  it('loads a lesson with dot files, and shows a picture in a dot folder', async () => {
+    const assets = `${LESSON}/Assets`;
+    const answer = await upload(
+      lessonZip({
+        [`${assets}/.DS_Store`]: 'folder settings',
+        [`${assets}/.images/photo.png`]: 'photo',
+        [`${assets}/.images/.cover.png`]: 'cover',
+      }),
+    );
+    expect(answer.status).toBe(200);
+    expect(JSON.parse(answer.body)).toMatchObject({ assetsCount: 4 });
+
+    const served = `${PLAYER}/au/Assets`;
+    expect((await send('GET', `${served}/new.png`)).body).toBe('new picture');
+    expect((await send('GET', `${served}/.images/photo.png`)).body).toBe(
+      'photo',
+    );
+    for (const name of ['.DS_Store', '.images/.cover.png']) {
+      expect((await send('GET', `${served}/${name}`)).status).toBe(404);
+    }
   });
 
   it('leaves the files of the player to the player', async () => {
