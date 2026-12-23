@@ -51,11 +51,9 @@ export type CourseBuilderState = {
   gitViewCurrentTab: number;
   isLessonMounted: boolean;
   courseSandbox?: CourseSandbox;
-  sourceCourseData?: CourseData;
   scenario?: ScenarioContent;
   teamScenario?: ScenarioContent;
   displayData: string;
-  slideDeckText: string;
   slides: SlideType[];
   version?: number;
   viewMode: ViewModeEnum;
@@ -63,10 +61,7 @@ export type CourseBuilderState = {
   currentBlockIndex: number;
   currentAuPath?: string;
   expandedFileTreeNodes: { [key: string]: string[] };
-  isFileExplorerExpanded: boolean;
   isFileTreeOpen: boolean;
-  isRepoViewInit: boolean;
-  isVersionControlExpanded: boolean;
   repoFolderChange: boolean;
   repoViewScrollTop: number;
   // The repo cache allows us to store current AU and slide per repo and course pair
@@ -114,8 +109,6 @@ export const initialStateCourseBuilder: CourseBuilderState = {
   courseSandbox: undefined,
   scenario: undefined,
   teamScenario: undefined,
-  slideDeckText: '',
-  sourceCourseData: undefined,
   slides: [{ slideTitle: '', content: '', filepath: '' }],
   viewMode: ViewModeEnum.RepoSelector,
   currentAuIndex: 0,
@@ -123,10 +116,7 @@ export const initialStateCourseBuilder: CourseBuilderState = {
   currentAuPath: '',
   repoCache: {},
   expandedFileTreeNodes: {},
-  isFileExplorerExpanded: true,
   isFileTreeOpen: true,
-  isRepoViewInit: false,
-  isVersionControlExpanded: false,
   repoFolderChange: false,
   repoViewScrollTop: 0,
 };
@@ -144,10 +134,6 @@ export const courseBuilderSlice = createSlice({
       return { ...initialStateCourseBuilder };
     }),
   reducers: {
-    loadCourse: (state, action: PayloadAction<CourseData>) => {
-      state.sourceCourseData = action.payload;
-    },
-
     addCourseOperation: (
       state,
       action: PayloadAction<{ filepath: string; operation: Operation }>,
@@ -439,9 +425,6 @@ export const courseBuilderSlice = createSlice({
 
       state.expandedFileTreeNodes[action.payload.repoName] =
         action.payload.nodeList;
-    },
-    setIsFileTreeOpen: (state, action: PayloadAction<boolean>) => {
-      state.isFileTreeOpen = action.payload;
     },
     setRepoViewScrollTop: (state, action: PayloadAction<number>) => {
       state.repoViewScrollTop = action.payload;
@@ -737,7 +720,6 @@ export const {
   navigateSlide,
   saveSlideContent,
   setGitViewCurrentTab,
-  setIsFileTreeOpen,
   setIsLessonMounted,
   setRepoViewScrollTop,
   toggleRepoFolderChange,
@@ -752,7 +734,6 @@ export const {
   updateScenario,
   updateTeamScenario,
   updateDirtyDisplay,
-  loadCourse,
   updateAuIndex,
   updateAuPath,
   updateBlockIndex,
@@ -779,15 +760,12 @@ export const dirtyDisplay = (state: RootState) =>
   state.courseBuilder.dirtyDisplay;
 export const gitViewCurrentTab = (state: RootState) =>
   state.courseBuilder.gitViewCurrentTab;
-export const repoCache = (state: RootState) => state.courseBuilder.repoCache;
 export const isLessonMounted = (state: RootState) =>
   state.courseBuilder.isLessonMounted;
 export const scenario = (state: RootState) => state.courseBuilder.scenario;
 export const teamScenario = (state: RootState) =>
   state.courseBuilder.teamScenario;
 export const slideDeck = (state: RootState) => state.courseBuilder.slides;
-export const slideDeckText = (state: RootState) =>
-  state.courseBuilder.slideDeckText;
 export const displayData: (state: RootState) => string = (state) =>
   state.courseBuilder.displayData; //TO BE REMOVED
 export const courseDataCache = (state: RootState) =>
@@ -802,22 +780,12 @@ export const currentBlock = (state: RootState) =>
   state.courseBuilder.currentBlockIndex;
 export const currentCourse = (state: RootState) =>
   state.courseBuilder.currentCourse;
-export const courseSandboxSel = (state: RootState) =>
-  state.courseBuilder.courseSandbox;
 export const expandedFileTreeNodes = (state: RootState) =>
   state.courseBuilder.expandedFileTreeNodes;
-export const isFileExplorerExpanded = (state: RootState) =>
-  state.courseBuilder.isFileExplorerExpanded;
 export const isFileTreeOpen = (state: RootState) =>
   state.courseBuilder.isFileTreeOpen;
-export const isRepoViewInit = (state: RootState) =>
-  state.courseBuilder.isRepoViewInit;
 export const isDisplayDirty = (state: RootState) =>
   state.courseBuilder.dirtyDisplay > 0 ? true : false;
-export const isVersionControlExpanded = (state: RootState) =>
-  state.courseBuilder.isVersionControlExpanded;
 export const repoFolderChange = (state: RootState) =>
   state.courseBuilder.repoFolderChange;
-export const repoViewScrollTop = (state: RootState) =>
-  state.courseBuilder.repoViewScrollTop;
 export default courseBuilderSlice.reducer;

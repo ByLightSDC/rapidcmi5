@@ -160,37 +160,6 @@ function DirectoryTree({
 
   return (
     <>
-      {/* repo root folder */}
-      {/* <Box
-        sx={{
-          paddingX: '12px',
-          paddingY: '6px',
-          //this caused oddity height: '100%',
-          cursor: 'pointer',
-          '&:hover': {
-            backgroundColor: 'rgba(165, 165, 165, 0.2)',
-          },
-        }}
-        onClick={() => dispatch(setIsFileTreeOpen(!isTreeOpen))}
-      >
-        {currentRepo && (
-          <TreeFolderIcon
-            isOpen={isTreeOpen}
-            isReadOnly={true} // don't want to be able to change name / delete from here
-            element={{
-              name: currentRepo as string,
-              id: '/',
-              children: [],
-              parent: 'none',
-            }}
-            currentRepo={currentRepo}
-            currentCourse={fileState.selectedCourse?.docsDir}
-            currentLesson={currentAuPathSel}
-          />
-        )}
-        {!currentRepo && <div>No Repo Connected</div>}
-      </Box> */}
-
       {/* only show the tree when there is data to show to prevent errors while in process of switching repos - tree not yet filled in */}
       {directoryTree.length > 1 && (
         <div

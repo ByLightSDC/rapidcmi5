@@ -4,10 +4,13 @@ import { BrowserRouter as RouterWrapper } from 'react-router';
 import AppHeader from './shared/AppHeader';
 
 /* Branded */
-import { SizingContextProvider, TimePickerProvider } from '@rapid-cmi5/ui';
+import {
+  AppNotificationsProvider,
+  SizingContextProvider,
+  TimePickerProvider,
+} from '@rapid-cmi5/ui';
 
 /* Material */
-import { NotificationsProvider } from '@toolpad/core';
 import CssBaseline from '@mui/material/CssBaseline';
 import Paper from '@mui/material/Paper';
 import Box from '@mui/material/Box';
@@ -29,13 +32,7 @@ export default function App() {
     <ShellThemeProvider>
       <CssBaseline enableColorScheme>
         <LocalizationProvider dateAdapter={AdapterDateFns}>
-          <NotificationsProvider
-            slotProps={{
-              snackbar: {
-                anchorOrigin: { vertical: 'bottom', horizontal: 'right' },
-              },
-            }}
-          >
+          <AppNotificationsProvider>
             <RouterWrapper>
               <Paper
                 elevation={0}
@@ -60,7 +57,7 @@ export default function App() {
                 </SizingContextProvider>
               </Paper>
             </RouterWrapper>
-          </NotificationsProvider>
+          </AppNotificationsProvider>
         </LocalizationProvider>
       </CssBaseline>
     </ShellThemeProvider>

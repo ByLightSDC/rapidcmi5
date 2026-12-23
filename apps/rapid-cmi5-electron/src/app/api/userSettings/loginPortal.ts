@@ -1,13 +1,95 @@
-export function buildSplashHtml(message: string, detail: string): string {
+// The colours of the sign-in page in one appearance.
+export interface SignInPalette {
+  background: string;
+  heading: string;
+  text: string;
+  muted: string;
+  badge: string;
+  spinner: string;
+  spinnerTrack: string;
+  shadow: string;
+}
+
+export type SignInColours = Record<'light' | 'dark', SignInPalette>;
+
+type SignInMode = keyof SignInColours;
+
+// The token roles the sign-in page reads. The product tokens match this shape,
+// so the main process passes them in and this module stays free of the ui package.
+interface SignInTokenSource {
+  accent: Record<SignInMode, { fill: string; interactive: string }>;
+  surface: Record<
+    SignInMode,
+    {
+      canvas: string;
+      heading: string;
+      text: string;
+      muted: string;
+      divider: string;
+      shadow: string;
+    }
+  >;
+}
+
+function paletteFor(
+  tokens: SignInTokenSource,
+  mode: SignInMode,
+): SignInPalette {
+  const surface = tokens.surface[mode];
+  const accent = tokens.accent[mode];
+  return {
+    background: surface.canvas,
+    heading: surface.heading,
+    text: surface.text,
+    muted: surface.muted,
+    badge: accent.fill,
+    spinner: accent.interactive,
+    spinnerTrack: surface.divider,
+    shadow: surface.shadow,
+  };
+}
+
+export function signInColoursFrom(tokens: SignInTokenSource): SignInColours {
+  return {
+    light: paletteFor(tokens, 'light'),
+    dark: paletteFor(tokens, 'dark'),
+  };
+}
+
+function paletteVariables(palette: SignInPalette): string {
+  return `--background: ${palette.background};
+    --heading: ${palette.heading};
+    --text: ${palette.text};
+    --muted: ${palette.muted};
+    --badge: ${palette.badge};
+    --spinner: ${palette.spinner};
+    --spinner-track: ${palette.spinnerTrack};
+    --shadow: ${palette.shadow};`;
+}
+
+export function buildSplashHtml(
+  message: string,
+  detail: string,
+  colours: SignInColours,
+): string {
   const html = `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="UTF-8">
+<meta name="color-scheme" content="light dark">
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    ${paletteVariables(colours.light)}
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      ${paletteVariables(colours.dark)}
+    }
+  }
   body {
-    background: #0f172a;
-    color: #e2e8f0;
+    background: var(--background);
+    color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     display: flex;
     flex-direction: column;
@@ -21,23 +103,23 @@ export function buildSplashHtml(message: string, detail: string): string {
   .shield {
     width: 56px;
     height: 56px;
-    background: linear-gradient(135deg, #1e40af, #3b82f6);
+    background: var(--badge);
     border-radius: 12px;
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 28px;
-    box-shadow: 0 4px 24px rgba(59,130,246,0.35);
+    box-shadow: var(--shadow);
   }
   .message {
     font-size: 18px;
     font-weight: 600;
-    color: #f1f5f9;
+    color: var(--heading);
     letter-spacing: -0.01em;
   }
   .detail {
     font-size: 13px;
-    color: #94a3b8;
+    color: var(--text);
     max-width: 340px;
     text-align: center;
     line-height: 1.65;
@@ -46,12 +128,12 @@ export function buildSplashHtml(message: string, detail: string): string {
   .spinner {
     width: 18px;
     height: 18px;
-    border: 2px solid #1e293b;
-    border-top-color: #60a5fa;
+    border: 2px solid var(--spinner-track);
+    border-top-color: var(--spinner);
     border-radius: 50%;
     animation: spin 0.75s linear infinite;
   }
-  .spinner-label { font-size: 12px; color: #475569; }
+  .spinner-label { font-size: 12px; color: var(--muted); }
   @keyframes spin { to { transform: rotate(360deg); } }
 </style>
 </head>
@@ -68,7 +150,10 @@ export function buildSplashHtml(message: string, detail: string): string {
   return html;
 }
 
-export const STANDARD_SPLASH = buildSplashHtml(
-  'Signing In',
-  'Complete sign-in in this window. You will be redirected automatically once authenticated.',
-);
+export function standardSplash(colours: SignInColours): string {
+  return buildSplashHtml(
+    'Signing In',
+    'Complete sign-in in this window. You will be redirected automatically once authenticated.',
+    colours,
+  );
+}

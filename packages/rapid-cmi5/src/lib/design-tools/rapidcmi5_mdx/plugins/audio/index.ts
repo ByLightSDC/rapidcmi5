@@ -13,8 +13,6 @@ import {
   $getNodeByKey,
   $insertNodes,
   $isRootOrShadowRoot,
-  LexicalCommand,
-  createCommand,
 } from 'lexical';
 
 import {
@@ -28,12 +26,7 @@ import {
 
 import { EditAudioToolbar, EditAudioToolbarProps } from './EditAudioToolbar';
 import { AudioDialog } from './AudioDialog';
-import {
-  $createAudioNode,
-  $isAudioNode,
-  CreateAudioNodeParameters,
-  AudioNode,
-} from './AudioNode';
+import { $createAudioNode, $isAudioNode, AudioNode } from './AudioNode';
 import { LexicalAudioVisitor } from './LexicalAudioVisitor';
 import {
   MdastHtmlAudioVisitor,
@@ -65,13 +58,6 @@ interface BaseAudioParameters {
 /**
  * @group Audio
  */
-export interface FileAudioParameters extends BaseAudioParameters {
-  file: File;
-}
-
-/**
- * @group Audio
- */
 export interface SrcAudioParameters extends BaseAudioParameters {
   src: string;
   rest?: (MdxJsxAttribute | MdxJsxExpressionAttribute)[];
@@ -79,11 +65,6 @@ export interface SrcAudioParameters extends BaseAudioParameters {
   /** Caption file path (`.vtt` or `.txt`); content decides how it renders. */
   captionSrc?: string;
 }
-
-/**
- * @group Audio
- */
-export type InsertAudioParameters = FileAudioParameters | SrcAudioParameters;
 
 /**
  * @group Audio
@@ -142,30 +123,6 @@ const internalInsertAudio$ = Signal<SrcAudioParameters>((r) => {
           $wrapNodeInElement(audioNode, $createParagraphNode).selectEnd();
         }
       });
-    },
-  );
-});
-
-/**
- * A signal that inserts a new audio node with the published payload.
- * @group Audio
- */
-export const insertAudio$ = Signal<InsertAudioParameters>((r) => {
-  r.sub(
-    r.pipe(insertAudio$, withLatestFrom(audioUploadHandler$)),
-    ([values, audioUploadHandler]) => {
-      const handler = (src: string) => {
-        if (!src) return;
-        r.pub(internalInsertAudio$, { ...values, src });
-      };
-
-      if ('file' in values) {
-        audioUploadHandler?.(values.file)
-          .then(handler)
-          .catch(() => r.pub(audioUploadError$, values.file.name));
-      } else {
-        handler(values.src);
-      }
     },
   );
 });
@@ -360,12 +317,3 @@ export const audioPlugin = realmPlugin<{
     });
   },
 });
-
-/** @internal */
-export type InsertAudioPayload = Readonly<CreateAudioNodeParameters>;
-
-/**
- * @internal
- */
-export const INSERT_AUDIO_COMMAND: LexicalCommand<InsertAudioPayload> =
-  createCommand('INSERT_AUDIO_COMMAND');

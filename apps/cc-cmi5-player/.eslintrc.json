@@ -13,6 +13,103 @@
     {
       "files": ["*.js", "*.jsx"],
       "rules": {}
+    },
+    {
+      // The player still takes its audio and video plugins from the editor.
+      // Remove this override when the move that separates media playback from authoring lands.
+      // ESLint replaces rule options, so the constraints repeat those in the root configuration.
+      // Nx reads each allowed import as a regular expression, so both ends are anchored.
+      "files": ["src/app/components/player/RC5Player.tsx"],
+      "rules": {
+        "@nx/enforce-module-boundaries": [
+          "error",
+          {
+            "enforceBuildableLibDependency": true,
+            "allow": ["^@rapid-cmi5/react-editor$"],
+            "depConstraints": [
+              {
+                "sourceTag": "type:util",
+                "onlyDependOnLibsWithTags": ["type:util"]
+              },
+              {
+                "sourceTag": "type:ui",
+                "onlyDependOnLibsWithTags": ["type:ui", "type:util"]
+              },
+              {
+                "sourceTag": "type:data-access",
+                "onlyDependOnLibsWithTags": ["type:data-access", "type:util"]
+              },
+              {
+                "sourceTag": "type:feature",
+                "onlyDependOnLibsWithTags": [
+                  "type:feature",
+                  "type:ui",
+                  "type:data-access",
+                  "type:util"
+                ]
+              },
+              {
+                "sourceTag": "type:app",
+                "onlyDependOnLibsWithTags": [
+                  "type:feature",
+                  "type:ui",
+                  "type:data-access",
+                  "type:util"
+                ]
+              },
+              {
+                "sourceTag": "type:e2e",
+                "onlyDependOnLibsWithTags": ["*"]
+              },
+              {
+                "sourceTag": "publish:npm",
+                "onlyDependOnLibsWithTags": ["publish:npm"]
+              },
+              {
+                "sourceTag": "scope:shared",
+                "onlyDependOnLibsWithTags": ["scope:shared"]
+              },
+              {
+                "sourceTag": "scope:range",
+                "onlyDependOnLibsWithTags": ["scope:range", "scope:shared"]
+              },
+              {
+                "sourceTag": "scope:auth",
+                "onlyDependOnLibsWithTags": ["scope:auth", "scope:shared"]
+              },
+              {
+                "sourceTag": "scope:studio",
+                "onlyDependOnLibsWithTags": [
+                  "scope:studio",
+                  "scope:auth",
+                  "scope:shared"
+                ]
+              },
+              {
+                "sourceTag": "scope:player",
+                "onlyDependOnLibsWithTags": [
+                  "scope:player",
+                  "scope:range",
+                  "scope:auth",
+                  "scope:shared"
+                ]
+              },
+              {
+                "sourceTag": "scope:builder",
+                "onlyDependOnLibsWithTags": [
+                  "scope:builder",
+                  "scope:range",
+                  "scope:shared"
+                ]
+              },
+              {
+                "sourceTag": "scope:e2e",
+                "onlyDependOnLibsWithTags": ["*"]
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

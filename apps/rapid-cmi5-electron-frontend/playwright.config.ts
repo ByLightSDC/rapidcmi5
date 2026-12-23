@@ -6,25 +6,23 @@ const baseURL = process.env['BASE_URL'] || 'http://localhost:4200';
 
 export default defineConfig({
   ...nxE2EPreset(__filename, { testDir: './e2e' }),
+  // A retry would hide a flaky case, so every case must pass on its first run,
+  // as in the smoke config. The trace is kept for each failure instead.
+  retries: 0,
   use: {
     baseURL,
-    trace: 'on-first-retry',
+    trace: 'retain-on-failure',
     headless: !!process.env.CI, // Headed in dev, headless in CI
   },
-  webServer: [
-    {
-      command: 'npx nx serve rapid-cmi5-electron-frontend',
-      url: 'http://localhost:4200',
-      reuseExistingServer: !process.env.CI,
-      cwd: workspaceRoot,
-    },
-    {
-      command: 'npx nx build rapid-cmi5-electron',
-      timeout: 10000,
-      reuseExistingServer: !process.env.CI,
-      cwd: workspaceRoot,
-    },
-  ],
+  globalSetup: './e2e/build-electron-main.ts',
+  webServer: {
+    command: 'npx nx serve rapid-cmi5-electron-frontend',
+    url: 'http://localhost:4200',
+    reuseExistingServer: !process.env.CI,
+    // A first build of the frontend without a cache takes minutes on a CI runner.
+    timeout: 300_000,
+    cwd: workspaceRoot,
+  },
   // Electron instances share one userData dir and every test clears storage
   // on launch, so spec files must not run in parallel
   workers: 1,

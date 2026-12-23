@@ -24,6 +24,9 @@ import {
   createRepo,
   selectRecentRepo,
   PUBLIC_TEST_REPO,
+  electronTestArgs,
+  electronTestEnv,
+  CLONE_TIMEOUT_MS,
 } from '../e2e-utils.';
 
 // ============================================================================
@@ -31,6 +34,8 @@ import {
 // ============================================================================
 
 let electronApp: ElectronApplication;
+let electronWindow: Page | undefined;
+let appErrors: string[] = [];
 
 test.describe.configure({ mode: 'serial' });
 
@@ -40,10 +45,8 @@ test.describe.configure({ mode: 'serial' });
 
 async function getElectronWindow(): Promise<Page> {
   electronApp = await electron.launch({
-    args: ['./dist/apps/rapid-cmi5-electron/main.js'],
-    env: {
-      ELECTRON_IS_TEST: 'true',
-    },
+    args: electronTestArgs(),
+    env: electronTestEnv(),
   });
 
   await electronApp.evaluate(async ({ session }) => {
@@ -51,7 +54,59 @@ async function getElectronWindow(): Promise<Page> {
   });
 
   const window = await electronApp.firstWindow();
+  // The trace of an Electron launch records neither the page nor its console,
+  // so uncaught errors, rejections and console errors of the app are kept for
+  // the result. Every form is kept, because a thrown value that is not an
+  // Error arrives with an empty message and stack.
+  electronWindow = window;
+  appErrors = [];
+  window.on('pageerror', (error) => {
+    appErrors.push(
+      [
+        `pageerror name: ${error.name}`,
+        `message: ${error.message}`,
+        `string: ${String(error)}`,
+        `stack: ${error.stack ?? ''}`,
+      ].join('\n'),
+    );
+  });
+  window.on('console', (message) => {
+    if (message.type() === 'error') {
+      const { url, lineNumber } = message.location();
+      appErrors.push(
+        `console error at ${url}:${lineNumber}\n${message.text()}`,
+      );
+    }
+  });
   await window.waitForLoadState('domcontentloaded');
+
+  // Safe storage decides whether the app can keep Git credentials, so what it
+  // chose, and the switch and variables the app itself sees, are kept with the result.
+  // Electron offers the chosen backend only on Linux, so it is read only there.
+  const safeStorageState = await electronApp.evaluate(
+    ({ app, safeStorage }) => ({
+      encryptionAvailable: safeStorage.isEncryptionAvailable(),
+      backend:
+        process.platform === 'linux'
+          ? safeStorage.getSelectedStorageBackend()
+          : '(not Linux)',
+      passwordStore: app.commandLine.hasSwitch('password-store')
+        ? app.commandLine.getSwitchValue('password-store')
+        : '(not set)',
+      sessionBus: process.env['DBUS_SESSION_BUS_ADDRESS'] ?? '(not set)',
+      desktop: process.env['XDG_CURRENT_DESKTOP'] ?? '(not set)',
+    }),
+  );
+  await test.info().attach('safe storage', {
+    body: [
+      `isEncryptionAvailable: ${safeStorageState.encryptionAvailable}`,
+      `getSelectedStorageBackend: ${safeStorageState.backend}`,
+      `password-store switch: ${safeStorageState.passwordStore}`,
+      `DBUS_SESSION_BUS_ADDRESS: ${safeStorageState.sessionBus}`,
+      `XDG_CURRENT_DESKTOP: ${safeStorageState.desktop}`,
+    ].join('\n'),
+    contentType: 'text/plain',
+  });
 
   // Verify app loaded successfully
   const title = await window.title();
@@ -61,7 +116,48 @@ async function getElectronWindow(): Promise<Page> {
   return window;
 }
 
+// The slide menu's button has no test id, because its wrapper does not pass
+// one on, so it is found by its tooltip name. The lesson tree's own button is
+// named "add slide" in lower case, which the exact match leaves out.
+function addSlideButton(window: Page) {
+  return window.getByRole('button', { name: 'Add Slide', exact: true });
+}
+
+/**
+ * The dev server reports an uncaught error of the app in an overlay frame.
+ * Its text is read, never dismissed, so that the result names the error.
+ */
+async function readDevServerOverlay(window: Page): Promise<string | null> {
+  const overlayId = '#webpack-dev-server-client-overlay';
+  if ((await window.locator(overlayId).count()) === 0) {
+    return null;
+  }
+  try {
+    return await window
+      .frameLocator(overlayId)
+      .locator('body')
+      .innerText({ timeout: 5_000 });
+  } catch (error) {
+    return `The overlay is present but its text could not be read: ${String(error)}`;
+  }
+}
+
 async function closeElectronWindow(): Promise<void> {
+  if (electronWindow && !electronWindow.isClosed()) {
+    const overlayText = await readDevServerOverlay(electronWindow);
+    if (overlayText !== null) {
+      await test.info().attach('dev server error overlay', {
+        body: overlayText,
+        contentType: 'text/plain',
+      });
+    }
+  }
+  if (appErrors.length > 0) {
+    await test.info().attach('uncaught errors in the app', {
+      body: appErrors.join('\n\n'),
+      contentType: 'text/plain',
+    });
+  }
   if (electronApp) {
     await electronApp.close();
   }
@@ -121,7 +217,7 @@ test.describe('Electron App', () => {
       await createCourse(window, 'test-course', 'https://test-course', 'test');
 
       await selectFirstTreeNodeInDesigner(window);
-      await window.getByTestId('add-markdown-slide-button').click();
+      await addSlideButton(window).click();
 
       // Test cancel functionality
       await openSaveModal(window);
@@ -150,7 +246,7 @@ test.describe('Electron App', () => {
         'test@gmai.com',
       );
       await selectFirstTreeNodeInDesigner(window);
-      await window.getByTestId('add-markdown-slide-button').click();
+      await addSlideButton(window).click();
 
       // First attempt - cancel
       await navigateToCodeEditor(window);
@@ -209,6 +305,8 @@ test.describe('Electron App', () => {
   });
 
   test('Should be able to clone a new repo with a non filesystem compliant name', async () => {
+    // The clone alone may take up to CLONE_TIMEOUT_MS, so the case has room for it and its setup.
+    test.setTimeout(CLONE_TIMEOUT_MS + 30_000);
     const window = await getElectronWindow();
 
     try {

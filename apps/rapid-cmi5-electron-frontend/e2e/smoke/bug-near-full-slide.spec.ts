@@ -52,8 +52,14 @@ async function fillStorage(space: 'full' | 'near') {
       ) {
         throw new Error('Could not prepare the nearly full store.');
       }
-      const { usage: filled } = await navigator.storage.estimate();
-      const remaining = quota - (filled ?? 0);
+      // Chromium can report the usage from before a write for a moment after
+      // the write completes, so read again until the filler is counted.
+      const deadline = performance.now() + 15_000;
+      let remaining: number;
+      do {
+        const { usage: filled } = await navigator.storage.estimate();
+        remaining = quota - (filled ?? 0);
+      } while (remaining > 150_000 && performance.now() < deadline);
       if (remaining < 30_000 || remaining > 150_000) {
         throw new Error('Unexpected free space: ' + remaining);
       }
@@ -179,6 +185,9 @@ async function removeSpareFile(page: Page, space: 'near' | 'full') {
   const item = page.getByRole('menuitem').filter({ hasText: 'Delete' });
   await item.getByRole('button').click();
   await item.getByTestId('CheckIcon').click();
+  // The open menu hides the tree from role queries, so the file would count as
+  // gone before the delete has run.
+  await expect(item).toBeHidden();
   const failure = page.getByText(/Deleting "spare.txt"/);
   await expect
     .poll(async () => (await failure.isVisible()) || !(await spare.isVisible()))

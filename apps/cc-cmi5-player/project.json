@@ -3,7 +3,7 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "apps/cc-cmi5-player/src",
   "projectType": "application",
-  "tags": [],
+  "tags": ["scope:player", "type:app"],
   "targets": {
     "build": {
       "executor": "@nx/webpack:webpack",
