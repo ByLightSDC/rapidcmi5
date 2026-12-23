@@ -33,7 +33,8 @@ function loadEditor(): Bundle {
         import { Provider } from 'react-redux';
         import { ThemeProvider } from '@mui/material/styles';
         import * as ui from '@rapid-cmi5/ui';
-        import { store, videoPlugin } from '../../index';
+        import { videoPlugin } from '../../index';
+        import { store } from '../state/store/store';
         import { ErrorBoundary } from '../design-tools/rapidcmi5_mdx/editors/ErrorBoundary';
         import { ActivityDirectiveDescriptor } from '../design-tools/rapidcmi5_mdx/editors/directives/ActivityDirectiveDescriptor';
         import { LayoutBoxDirectiveDescriptor } from '../design-tools/rapidcmi5_mdx/editors/directives/layout-box/LayoutBoxDirectiveDescriptor';
