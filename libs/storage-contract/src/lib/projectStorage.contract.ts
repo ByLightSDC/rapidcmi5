@@ -1096,9 +1096,12 @@ export function gitProblems(
 
 /**
  * What the author was told when the save settled. `unstaged` means that the
- * files are saved and that only staging them failed, so the next Save has to
- * stage them. A cold reopen cannot show that next Save, so the editor's own
- * tests cover it.
+ * files are saved and that only staging them failed. A cold reopen cannot show
+ * the next Save, so the editor's own tests cover that it stages the files in
+ * browser storage. At 14 points of the picked folder and 5 of the desktop app,
+ * the failed staging leaves an empty Git object, and the next Save then reports
+ * success but stages a blob that cannot be read. This is a known bug, and the
+ * `git` check expects the empty object as a failure at those points.
  */
 export interface SaveReceipt {
   state: 'saved' | 'unstaged' | 'failed';
