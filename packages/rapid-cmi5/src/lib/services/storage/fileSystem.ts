@@ -1020,25 +1020,6 @@ export class GitFS {
   };
 
   /**
-   * Generates a zip file from the current repo.
-   *
-   * @param repoName - The name of the repository where the file exists. Must not be null or an empty string.
-   *
-   */
-  generateRepoZip = async (r: RepoAccessObject) => {
-    const repoPath = getRepoPath(r);
-
-    const zip = new JSZip();
-    await this.getFolderStructure(
-      repoPath,
-      repoPath,
-      true,
-      zip.folder(r.repoName),
-    );
-    return zip;
-  };
-
-  /**
    * Imports a deployed cmi5 course through a zip file
    */
   importCmi5CourseZip = async (
