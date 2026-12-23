@@ -8,6 +8,7 @@ import * as Mdast from 'mdast';
 import { fnRefOrder$, fnRefs$ } from './vars';
 import { useMemo } from 'react';
 import { FootnoteDefEditorProps } from './types';
+import { useNestedFieldCapture } from '../shared/useNestedFieldCapture';
 
 /**
  * MDX Editor for Footnote Definitions
@@ -44,6 +45,18 @@ export const FootnoteDefinitionEditor: React.FC<FootnoteDefEditorProps> = ({
     return -1;
   }, [fnRefOrder, label, fnRefs]);
 
+  // The definition is a field of its footnote, which a capture of the
+  // document passes to the parent editor even while it has focus.
+  const definitionCapture = useNestedFieldCapture<Mdast.FootnoteDefinition>({
+    lexicalNode,
+    parentEditor,
+    name: 'definition',
+    block: false,
+    getUpdatedMdastNode: (mdastNode, children) => {
+      return { ...mdastNode, children } as any;
+    },
+  });
+
   return (
     <>
       {/*REF debugging order <Typography
@@ -70,11 +83,10 @@ export const FootnoteDefinitionEditor: React.FC<FootnoteDefEditorProps> = ({
           <NestedLexicalEditor<Mdast.FootnoteDefinition>
             block={false}
             getContent={(node) => node.children}
-            getUpdatedMdastNode={(mdastNode, children) => {
-              return { ...mdastNode, children } as any;
-            }}
+            getUpdatedMdastNode={definitionCapture.track}
             contentEditableProps={{
               'aria-label': `Footnote ${label} definition`,
+              ref: definitionCapture.ref,
             }}
           />
         </NestedEditorsContext.Provider>

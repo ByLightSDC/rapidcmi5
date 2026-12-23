@@ -1,5 +1,5 @@
 import { combineReducers } from 'redux';
-import { configureStore, ThunkAction, Action } from '@reduxjs/toolkit';
+import { configureStore } from '@reduxjs/toolkit';
 
 //Internal
 import courseBuilderReducer from './courseBuilderReducer';
@@ -69,10 +69,3 @@ export const persistor = persistStore(store);
 
 export type RootState = ReturnType<typeof store.getState>;
 export type AppDispatch = typeof store.dispatch;
-
-export type AppThunk<ReturnType = void> = ThunkAction<
-  ReturnType,
-  RootState,
-  undefined,
-  Action<string>
->;

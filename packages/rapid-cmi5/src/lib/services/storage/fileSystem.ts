@@ -29,7 +29,6 @@ import {
   getLocalGitDirectory,
   getLocalGitConfig,
   isGitMetadataPath,
-  RAPID_GIT_CONFIG,
   STANDARD_GIT_DIRECTORY,
   BROWSER_GIT_DIRECTORY,
   BROWSER_GIT_IGNORE,
@@ -43,6 +42,12 @@ import {
   updateCourseData,
 } from '../course/courseImport';
 import { StepTimeoutError, withTimeout, withTimeoutOr } from './withTimeout';
+import {
+  BUILD_CACHE_DIRECTORY,
+  BUILD_CACHE_ROOT,
+  removeAbandonedBuildFolders,
+  withBuildLock,
+} from './buildCache';
 
 // Bounds for browser storage calls that have been seen to stall indefinitely.
 const IDB_TIMEOUT_MS = 10_000;
@@ -77,12 +82,6 @@ export const statIfExists = async (fs: FileSystemObject, path: string) => {
     throw error;
   }
 };
-
-export const cmi5BuildCache = `/gitfs/cmi5-player`;
-
-// The origin's private file system is shared with any host application, so the
-// editor keeps its build cache in this subdirectory and never touches the rest.
-const CACHE_DIRECTORY = 'rapid-cmi5-cache';
 
 // Update the FolderStruct type to include modification time
 // You'll need to add this to your @rapid-cmi5/cmi5-build-common package
@@ -162,7 +161,7 @@ export class GitFS {
           this.openBuildCache(),
           FS_STEP_TIMEOUT_MS,
         );
-        await configure({ mounts: { '/gitfs': cache } });
+        await configure({ mounts: { [BUILD_CACHE_ROOT]: cache } });
       } catch (error) {
         // Builds then use the in-memory root, which holds nothing of the author's.
         console.error('Failed to open the build cache:', error);
@@ -174,29 +173,46 @@ export class GitFS {
     }
   };
 
-  /** Opens the editor's own cache directory and clears what it still holds. */
+  /**
+   * Opens the editor's own cache directory and removes the build folders that
+   * no running export or launch holds any more.
+   */
   private async openBuildCache() {
     const root = await navigator.storage.getDirectory();
-    const handle = await root.getDirectoryHandle(CACHE_DIRECTORY, {
+    const handle = await root.getDirectoryHandle(BUILD_CACHE_DIRECTORY, {
       create: true,
     });
 
     try {
-      // @ts-expect-error The DOM typings do not declare entries on a directory handle.
-      for await (const [name] of handle.entries()) {
-        try {
-          // The second argument makes it recursive for directories
-          await handle.removeEntry(name, { recursive: true });
-        } catch (err) {
-          console.error(`Failed to remove ${name}:`, err);
-        }
-      }
-    } catch {
-      // Clearing old entries is best effort, so the mount still goes ahead.
+      await removeAbandonedBuildFolders(handle);
+    } catch (error) {
+      // Removing old folders is best effort, so the mount still goes ahead.
+      console.error('Failed to remove old build folders:', error);
     }
 
     return await WebAccess.create({ handle });
   }
+
+  /**
+   * Runs one export or player launch in a build folder of its own, which no
+   * other tab or build clears while it runs, and removes the folder after.
+   */
+  withBuildFolder = <T>(build: (folder: string) => Promise<T>): Promise<T> =>
+    withBuildLock(async (name) => {
+      const folder = join(BUILD_CACHE_ROOT, name);
+      await this.createDirRecursive(folder);
+      try {
+        return await build(folder);
+      } finally {
+        try {
+          await this.clearDirectory(folder);
+          await this.fs.promises.rmdir(folder);
+        } catch (error) {
+          // The lock is released next, so the next tab to start removes the rest.
+          console.error(`Failed to remove the build folder ${folder}:`, error);
+        }
+      }
+    });
 
   /** Internal browser storage has no native .git restrictions; rename in place. */
   async migrateBrowserStorage() {
@@ -227,31 +243,23 @@ export class GitFS {
     r: RepoAccessObject,
     coursePath: string,
     zipName: string,
+    buildFolder: string,
   ) => {
-    const zipBlob = await this.buildCmi5CourseBlob(r, coursePath);
+    const zipBlob = await this.buildCmi5CourseBlob(r, coursePath, buildFolder);
     saveAs(zipBlob, zipName);
   };
 
   /**
-   * Seeds the ZenFS cmi5 build cache with the three files that copyIndexFile
+   * Seeds a build folder with the three files that copyIndexFile
    * needs (index.html, cfg.json, favicon.ico) by fetching them directly from
    * the running player dev server.  This lets buildCmi5CourseBlob work without
    * a pre-built cc-cmi5-player.zip — useful after a fresh clone or when the zip
    * is stale.
    */
-  seedPlayerCacheFromDevServer = async (playerUrl: string): Promise<void> => {
-    try {
-      await this.clearDirectory(cmi5BuildCache);
-    } catch {
-      // The cache folder may not exist yet, so there is nothing to clear.
-    }
-    try {
-      await this.fs.promises.rmdir(cmi5BuildCache);
-    } catch {
-      // The cache folder may not exist yet, so there is nothing to remove.
-    }
-    await this.createDirRecursive(cmi5BuildCache);
-
+  seedPlayerCacheFromDevServer = async (
+    playerUrl: string,
+    buildFolder: string,
+  ): Promise<void> => {
     for (const filename of ['index.html', 'cfg.json', 'favicon.ico']) {
       const res = await fetch(new URL(filename, playerUrl).href);
       if (!res.ok)
@@ -260,7 +268,7 @@ export class GitFS {
         );
       const buf = await res.arrayBuffer();
       await this.fs.promises.writeFile(
-        join(cmi5BuildCache, filename),
+        join(buildFolder, filename),
         new Uint8Array(buf),
       );
     }
@@ -273,6 +281,7 @@ export class GitFS {
   buildCmi5CourseBlob = async (
     r: RepoAccessObject,
     coursePath: string,
+    buildFolder: string,
   ): Promise<Blob> => {
     const repoPath = getRepoPath(r);
 
@@ -328,7 +337,7 @@ export class GitFS {
       };
       await generateCourseDist(
         join(repoPath, coursePath),
-        cmi5BuildCache,
+        buildFolder,
         courseData,
         fsOps,
         join,
@@ -336,49 +345,38 @@ export class GitFS {
         coursePath,
       );
       const cmi5Xml = generateCmi5Xml(courseData);
-      const cmi5Path = path.join(cmi5BuildCache, 'cmi5.xml');
+      const cmi5Path = path.join(buildFolder, 'cmi5.xml');
 
       await this.fs.promises.writeFile(cmi5Path, cmi5Xml.trim());
 
-      const builtZip = await this.generateZip(cmi5BuildCache, '');
+      const builtZip = await this.generateZip(buildFolder, '');
 
       return await builtZip.generateAsync({ type: 'blob' });
     } finally {
       try {
-        await this.clearDirectory(join(cmi5BuildCache, 'compiled_course'));
+        await this.clearDirectory(join(buildFolder, 'compiled_course'));
       } catch {
         // Cleanup is best effort and must not hide the build result.
       }
 
       try {
-        await this.fs.promises.rmdir(join(cmi5BuildCache, 'compiled_course'));
+        await this.fs.promises.rmdir(join(buildFolder, 'compiled_course'));
       } catch {
         // Cleanup is best effort and must not hide the build result.
       }
     }
   };
   /**
-   * Downloads and extracts the cmi5-player zip file if it doesn't already exist.
+   * Downloads the cmi5-player zip file and extracts it into a build folder.
    *
-   * @param version - Version to download (e.g., 'v0.7.0')
-   * @param playerVersion - Player version string (e.g., '0.7.0')
+   * @param downloadPlayer - Fetches the player zip file
+   * @param buildFolder - The build folder of this export or launch
    * @returns Promise<void>
    */
   downloadCmi5PlayerIfNeeded = async (
     downloadPlayer: () => Promise<Pick<Response, 'blob'>>,
+    buildFolder: string,
   ): Promise<void> => {
-    try {
-      await this.clearDirectory(cmi5BuildCache);
-    } catch {
-      // The cache folder may not exist yet, so there is nothing to clear.
-    }
-
-    try {
-      await this.fs.promises.rmdir(cmi5BuildCache);
-    } catch {
-      // The cache folder may not exist yet, so there is nothing to remove.
-    }
-
     try {
       const response = await downloadPlayer();
       const zipBlob = await response.blob();
@@ -396,7 +394,7 @@ export class GitFS {
       const stripRoot =
         topLevels.size === 1 && fileNames.some((p) => p.includes('/'));
 
-      await this.createDirRecursive(cmi5BuildCache);
+      await this.createDirRecursive(buildFolder);
 
       // First pass: create all directories
       for (const relativePath of fileNames) {
@@ -412,7 +410,7 @@ export class GitFS {
 
         if (!cleanedPath) continue;
 
-        const fullPath = join(cmi5BuildCache, cleanedPath);
+        const fullPath = join(buildFolder, cleanedPath);
         await this.createDirRecursive(fullPath);
       }
 
@@ -432,7 +430,7 @@ export class GitFS {
 
         if (!cleanedPath) continue;
 
-        const fullPath = join(cmi5BuildCache, cleanedPath);
+        const fullPath = join(buildFolder, cleanedPath);
 
         try {
           // Ensure parent directory exists
@@ -465,7 +463,7 @@ export class GitFS {
         }
       }
 
-      await this.getFolderStructure(cmi5BuildCache, '', false);
+      await this.getFolderStructure(buildFolder, '', false);
 
       if (failCount > 0) {
         throw new Error(`Failed to extract ${failCount} files`);
@@ -1038,66 +1036,6 @@ export class GitFS {
       zip.folder(r.repoName),
     );
     return zip;
-  };
-
-  /**
-   * Imports a git repo through a zip file
-   */
-  importGitRepoZip = async (zip: JSZip, r: RepoAccessObject) => {
-    const repoPath = getRepoPath(r);
-    const gitDirectory = basename(getGitDirectory(repoPath, this.isElectron));
-    const paths = Object.keys(zip.files);
-    const sourceDirectory = paths.some(
-      (filepath) => filepath.split('/')[1] === gitDirectory,
-    )
-      ? gitDirectory
-      : gitDirectory === BROWSER_GIT_DIRECTORY
-        ? STANDARD_GIT_DIRECTORY
-        : BROWSER_GIT_DIRECTORY;
-    const hasRapidConfig = paths.some((filepath) => {
-      const parts = filepath.split('/');
-      return parts[1] === sourceDirectory && parts[2] === RAPID_GIT_CONFIG;
-    });
-
-    // Write sequentially: WebAccess can expose a directory inode before its
-    // native handle is ready, so parallel file writes may miss their parent.
-    for (const relativePath of paths) {
-      const index = relativePath.indexOf('/');
-      if (index === -1) continue;
-      const parts = relativePath.slice(index + 1).split('/');
-      if (
-        parts[0] === STANDARD_GIT_DIRECTORY ||
-        parts[0] === BROWSER_GIT_DIRECTORY
-      ) {
-        // Archives containing both layouts must not mix independent histories.
-        if (parts[0] !== sourceDirectory) continue;
-        parts[0] = gitDirectory;
-        if (
-          !this.isElectron &&
-          ['hooks', 'modules', 'worktrees'].includes(parts[1])
-        )
-          continue;
-        if (parts.length === 2) {
-          if (parts[1] === 'config' && hasRapidConfig) continue;
-          if (parts[1] === 'config' || parts[1] === RAPID_GIT_CONFIG) {
-            parts[1] = 'config';
-          }
-        }
-      }
-      const cleanedPath = parts.join('/');
-      const entry = zip.files[relativePath];
-      const fullPath = join(repoPath, cleanedPath);
-      if (entry.dir) {
-        await this.createDirRecursive(fullPath);
-      } else {
-        await this.createDirRecursive(dirname(fullPath));
-        await this.fs.promises.writeFile(
-          fullPath,
-          await entry.async('uint8array'),
-        );
-      }
-    }
-    await this.ignoreBrowserGitDirectory(repoPath);
   };
 
   /**

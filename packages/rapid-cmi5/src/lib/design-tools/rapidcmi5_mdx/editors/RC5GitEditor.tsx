@@ -60,6 +60,8 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
     isFsLoaded,
     isGitLoaded,
     gettingRepoStatus,
+    isStatusStale,
+    handleReadStatus,
   } = useContext(GitContext);
 
   const { promptCommit, promptPull, promptPush, promptRevertToCommit } =
@@ -192,7 +194,7 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
                 slotProps={{
                   badge: {
                     sx: {
-                      color: 'common.white',
+                      color: 'success.contrastText',
                       bgcolor: 'success.main',
                       borderRadius: 1,
                     },
@@ -218,7 +220,7 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
                 slotProps={{
                   badge: {
                     sx: {
-                      color: 'common.white',
+                      color: 'primary.contrastText',
                       bgcolor: 'primary.main',
                     },
                   },
@@ -250,6 +252,8 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
               handleGetDiff={handleGetDiff}
               handleNavToFile={handleNavToFile}
               gettingRepoStatus={gettingRepoStatus}
+              isStatusStale={isStatusStale}
+              handleReadStatus={handleReadStatus}
             />
           )}
           {currentTab === 1 && (

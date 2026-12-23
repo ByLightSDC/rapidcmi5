@@ -168,14 +168,14 @@ export function DynamicModal<T>({
   const colors = {
     background: theme.palette.background.default,
     surface: theme.palette.background.paper,
-    surfaceHover: alpha(theme.palette.action.hover, 0.01),
-    surfaceSelected: alpha(theme.palette.primary.main, 0.08),
+    surfaceHover: theme.palette.action.hover,
+    surfaceSelected: theme.palette.action.selected,
     border: theme.palette.divider,
-    borderHover: alpha(theme.palette.action.hover, 0.4),
+    borderHover: theme.palette.text.disabled,
     borderSelected: theme.palette.primary.main,
     textPrimary: theme.palette.text.primary,
     textSecondary: theme.palette.text.secondary,
-    textTertiary: alpha(theme.palette.text.secondary, 0.7),
+    textDisabled: theme.palette.text.disabled,
   };
 
   // Reset local UI state on close (query data stays cached for next open)
@@ -358,7 +358,7 @@ export function DynamicModal<T>({
                   height: 24,
                   fontSize: '0.75rem',
                   fontWeight: 500,
-                  bgcolor: alpha(theme.palette.primary.main, 0.1),
+                  bgcolor: colors.surfaceSelected,
                   color: theme.palette.primary.main,
                   border: 'none',
                   '& .MuiChip-icon': { color: 'inherit' },
@@ -433,7 +433,7 @@ export function DynamicModal<T>({
               }}
             >
               <FolderOpenIcon
-                sx={{ fontSize: 36, color: colors.textTertiary }}
+                sx={{ fontSize: 36, color: colors.textDisabled }}
               />
             </Box>
             <Typography
@@ -484,7 +484,7 @@ export function DynamicModal<T>({
                           transform: 'translateY(-1px)',
                           boxShadow: isSelected
                             ? `0 4px 12px ${alpha(theme.palette.primary.main, 0.15)}`
-                            : `0 2px 8px ${alpha('#000', 0.06)}`,
+                            : 1,
                         },
                         '&:active': { transform: 'translateY(0)' },
                       }}
@@ -540,7 +540,7 @@ export function DynamicModal<T>({
                                   transform: 'translateY(-1px)',
                                   boxShadow: isSelected
                                     ? `0 4px 12px ${alpha(theme.palette.primary.main, 0.15)}`
-                                    : `0 2px 8px ${alpha('#000', 0.06)}`,
+                                    : 1,
                                 },
                                 '&:active': { transform: 'translateY(0)' },
                               }}
@@ -607,7 +607,7 @@ export function DynamicModal<T>({
               sx={{
                 color: colors.textSecondary,
                 '&:hover': { bgcolor: colors.surfaceHover },
-                '&.Mui-disabled': { color: colors.textTertiary },
+                '&.Mui-disabled': { color: colors.textDisabled },
               }}
             >
               <FirstPageIcon fontSize="small" />
@@ -620,7 +620,7 @@ export function DynamicModal<T>({
               sx={{
                 color: colors.textSecondary,
                 '&:hover': { bgcolor: colors.surfaceHover },
-                '&.Mui-disabled': { color: colors.textTertiary },
+                '&.Mui-disabled': { color: colors.textDisabled },
               }}
             >
               <KeyboardArrowLeftIcon fontSize="small" />
@@ -651,7 +651,7 @@ export function DynamicModal<T>({
               sx={{
                 color: colors.textSecondary,
                 '&:hover': { bgcolor: colors.surfaceHover },
-                '&.Mui-disabled': { color: colors.textTertiary },
+                '&.Mui-disabled': { color: colors.textDisabled },
               }}
             >
               <KeyboardArrowRightIcon fontSize="small" />
@@ -664,7 +664,7 @@ export function DynamicModal<T>({
               sx={{
                 color: colors.textSecondary,
                 '&:hover': { bgcolor: colors.surfaceHover },
-                '&.Mui-disabled': { color: colors.textTertiary },
+                '&.Mui-disabled': { color: colors.textDisabled },
               }}
             >
               <LastPageIcon fontSize="small" />
@@ -705,8 +705,8 @@ export function DynamicModal<T>({
                   boxShadow: `0 4px 12px ${alpha(theme.palette.primary.main, 0.3)}`,
                 },
                 '&:disabled': {
-                  bgcolor: colors.surfaceHover,
-                  color: colors.textTertiary,
+                  bgcolor: 'action.disabledBackground',
+                  color: colors.textSecondary,
                 },
               }}
             >
@@ -728,8 +728,8 @@ export function DynamicModal<T>({
                   boxShadow: `0 4px 12px ${alpha(theme.palette.primary.main, 0.3)}`,
                 },
                 '&:disabled': {
-                  bgcolor: colors.surfaceHover,
-                  color: colors.textTertiary,
+                  bgcolor: 'action.disabledBackground',
+                  color: colors.textSecondary,
                 },
               }}
             >

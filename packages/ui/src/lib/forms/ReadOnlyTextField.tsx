@@ -68,8 +68,7 @@ export function ReadOnlyTextField({
             '& > fieldset': {
               borderStyle: 'solid',
               borderWidth: '1px',
-              borderColor: (theme: any) =>
-                `${theme.input.disabledOutlineColor}`,
+              borderColor: 'divider',
             },
           },
           '& .MuiOutlinedInput-root': {
@@ -94,14 +93,10 @@ export function ReadOnlyTextField({
         InputProps={{
           endAdornment: fieldValue ? clearButton : null,
           sx: {
-            backgroundColor: (theme: any) =>
-              props.disabled
-                ? `${theme.input.disabledFill}`
-                : `${theme.input.fill}`,
-            color: (theme: any) =>
-              props.disabled
-                ? `${theme.palette.text.disabled}`
-                : `${theme.palette.text.primary}`,
+            backgroundColor: props.disabled
+              ? 'background.default'
+              : 'background.paper',
+            color: props.disabled ? 'text.disabled' : 'text.primary',
             ...sxInputProps,
           },
           disabled: isDisabled,

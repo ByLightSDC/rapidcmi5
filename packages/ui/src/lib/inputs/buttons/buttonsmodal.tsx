@@ -11,13 +11,13 @@ import { styled } from '@mui/material';
 const minButtonWidth = '0px';
 const minButtonHeight = '32px';
 
-const StyledButton = styled(Button)(({ theme }: { theme: any }) => ({
+const StyledButton = styled(Button)({
   margin: 2,
   padding: 0,
   //paddingTop: 2, //text align fix
   minHeight: minButtonHeight,
   role: 'button',
-}));
+});
 
 export function ButtonModalMainUi(props: ButtonProps) {
   // optional "type" prop to override - when multiple "main" buttons in form - e.g. upload file
@@ -36,7 +36,7 @@ export function ButtonModalMainUi(props: ButtonProps) {
         border: '1px solid',
         borderColor: 'primary.light',
 
-        color: 'common.white',
+        color: 'primary.contrastText',
         minWidth: minButtonWidth,
         //maxHeight: maxButtonHeight,
         paddingLeft: props?.startIcon ? '0px' : '6px',
@@ -49,13 +49,12 @@ export function ButtonModalMainUi(props: ButtonProps) {
         '&:hover': {
           border: '2px solid',
           borderColor: 'primary.light',
-          backgroundColor: 'primary.light',
+          backgroundColor: 'primary.main',
           cursor: 'pointer',
         },
         '&:disabled': {
-          backgroundColor: (theme: any) =>
-            `${theme?.button?.disabledBackgroundColor ?? 'blue'}`,
-          color: (theme: any) => `${theme?.button?.disabledColor ?? 'white'}`,
+          backgroundColor: 'action.disabledBackground',
+          color: 'text.secondary',
         },
         ...sx,
       }}
@@ -78,7 +77,7 @@ export function ButtonModalMinorUi(props: ButtonProps) {
       sx={{
         boxShadow: 1,
         backgroundColor: 'primary.dark',
-        color: 'common.white',
+        color: 'primary.contrastText',
         minWidth: minButtonWidth,
         // minHeight: minButtonHeight,
         paddingLeft: props?.startIcon ? '4px' : '12px',
@@ -89,15 +88,14 @@ export function ButtonModalMinorUi(props: ButtonProps) {
           : '0px',
         '&:hover': {
           boxShadow: 2,
-          backgroundColor: 'primary.light',
+          backgroundColor: 'primary.main',
           //color: 'primary.light',
           borderColor: 'primary.light',
         },
         '&:disabled': {
           boxShadow: 2,
-          backgroundColor: (theme: any) =>
-            `${theme.button.disabledBackgroundColor}`,
-          color: (theme: any) => `${theme.button.disabledColor}`,
+          backgroundColor: 'action.disabledBackground',
+          color: 'text.secondary',
         },
       }}
       {...props}
@@ -117,7 +115,7 @@ export function ButtonModalCancelUi(props: ButtonProps) {
       variant="outlined"
       sx={{
         boxShadow: 1,
-        borderColor: (theme: any) => `primary.dark`,
+        borderColor: 'primary.dark',
         color: 'primary.main',
         minWidth: minButtonWidth,
         //minHeight: minButtonHeight,
@@ -133,14 +131,13 @@ export function ButtonModalCancelUi(props: ButtonProps) {
           : '0px',
         '&:hover': {
           boxShadow: 2,
-          backgroundColor: 'primary.light',
-          color: 'common.white',
+          backgroundColor: 'primary.main',
+          color: 'primary.contrastText',
           borderColor: 'primary.light',
         },
         '&:disabled': {
           boxShadow: 2,
-          //backgroundColor: (theme: any) => `${theme.button.disabledBackgroundColor}`,
-          color: (theme: any) => `${theme.button.disabledColor}`,
+          color: 'text.disabled',
         },
       }}
       {...props}

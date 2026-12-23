@@ -1,4 +1,3 @@
-import { Signal, insertDecoratorNode$, map } from '@mdxeditor/editor';
 import {
   $getSelection,
   $insertNodes,
@@ -49,24 +48,6 @@ export function $isFootnoteReferenceNode(
 //#endregion
 
 //#region Footnote Definition
-
-/**
- * A signal that inserts a new footnote reference and definition node with the published payload.
- * @group Footnote
- */
-export const insertFootnoteDefinition$ = Signal<{
-  label: string;
-}>((r) => {
-  r.link(
-    r.pipe(
-      insertFootnoteDefinition$,
-      map((payload) => {
-        return () => $createFootnoteDefinitionNode({ ...payload });
-      }),
-    ),
-    insertDecoratorNode$,
-  );
-});
 
 /**
  * Creates a FootnoteDefinitionNode

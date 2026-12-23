@@ -8,6 +8,7 @@ import PaletteIcon from '@mui/icons-material/Palette';
 import { Box, Divider, IconButton, Tooltip, useTheme } from '@mui/material';
 import { useGutterRight } from '../shared/useGutterRight';
 import { useFocusWithin } from '../shared/useFocusWithin';
+import { useNestedFieldCapture } from '../shared/useNestedFieldCapture';
 import {
   useScopedAlignmentStyles,
   TextAlign,
@@ -963,6 +964,33 @@ const CellEditor: React.FC<CellProps> = ({
     return editor;
   });
 
+  // The text of a cell is a field of its table, which a capture of the
+  // document passes to the table even while the cell has focus.
+  const { track: trackCell } = useNestedFieldCapture<Mdast.Table>({
+    lexicalNode: lexicalTable,
+    parentEditor,
+    name: `cell ${rowIndex} ${colIndex}`,
+    block: true,
+    editor,
+    blockContent: (content) =>
+      Array.isArray(content) ? cellContentsFromBlocks(content) : undefined,
+    getUpdatedMdastNode: (table, blocks) => ({
+      ...table,
+      children: table.children.map((row, index) =>
+        index === rowIndex
+          ? {
+              ...row,
+              children: row.children.map((cell, column) =>
+                column === colIndex
+                  ? { ...cell, children: cellContentsFromBlocks(blocks) }
+                  : cell,
+              ),
+            }
+          : row,
+      ),
+    }),
+  });
+
   const changeColor = React.useCallback(
     (cellBgColor: string | null) => {
       editor.getEditorState().read(() => {
@@ -992,6 +1020,7 @@ const CellEditor: React.FC<CellProps> = ({
         });
         parentEditor.update(
           () => {
+            trackCell(lexicalTable.getLatest().getMdastNode(), mdast.children);
             lexicalTable.updateCellContents(
               colIndex,
               rowIndex,
@@ -1015,6 +1044,7 @@ const CellEditor: React.FC<CellProps> = ({
       parentEditor,
       rowIndex,
       setActiveCell,
+      trackCell,
     ],
   );
 
