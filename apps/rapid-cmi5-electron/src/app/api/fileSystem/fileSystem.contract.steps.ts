@@ -25,6 +25,12 @@ export const gitDirectory = '.git';
 export const uniquePart =
   /(?<![0-9a-z])(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9a-f]{8,32})(?![0-9a-z])/gi;
 
+/**
+ * The record of the app that has the project open. It holds the time and an id
+ * that differs from run to run, and is no part of a save.
+ */
+export const ownerRecord = `${gitDirectory}/rapidcmi5-owner`;
+
 /** What a save did to the project's files, as the wrapper logged it. */
 export interface StepLog {
   steps: StorageStep[];
@@ -42,6 +48,8 @@ export interface StepOptions {
   time: string;
   /** The `uniquePart` above. */
   unique: RegExp;
+  /** The `ownerRecord` above. */
+  ignored: string;
 }
 
 /**
@@ -56,7 +64,7 @@ export interface StepOptions {
  */
 export function nameStorageSteps(
   _electron: unknown,
-  { root, injection, log, time, unique }: StepOptions,
+  { root, injection, log, time, unique, ignored }: StepOptions,
 ) {
   const fs = process.getBuiltinModule('fs');
   const path = process.getBuiltinModule('path');
@@ -84,7 +92,12 @@ export function nameStorageSteps(
       relative === '..' ||
       relative.startsWith(`..${path.sep}`) ||
       path.isAbsolute(relative);
-    return outside ? null : path.resolve(text);
+    const record = path.parse(path.normalize(ignored));
+    const { dir, base } = path.parse(relative);
+    const isIgnored =
+      dir === record.dir &&
+      (base === record.base || base.startsWith(`.rc5-tmp-${record.base}-`));
+    return outside || isIgnored ? null : path.resolve(text);
   };
   const relative = (file: string) =>
     (path.relative(root, file) || '.')
@@ -187,6 +200,7 @@ export function nameStorageSteps(
       truncate: 'truncate',
       sync: 'sync',
       datasync: 'sync',
+      chmod: 'metadata',
     };
     for (const [name, action] of Object.entries(actions)) {
       const call: (...args: unknown[]) => Promise<unknown> = Reflect.get(
@@ -399,6 +413,7 @@ export function readProject(root: string) {
       .split(path.sep)
       .join('/')
       .replace(uniquePart, '*');
+    if (name === ownerRecord) continue;
     if (name in files)
       throw new Error(`The project holds more than one file named ${name}.`);
     files[name] = entry.isDirectory()
