@@ -17,7 +17,13 @@ const appConfig = jest.requireActual<(config: Configuration) => Configuration>(
 );
 
 const source = join(__dirname, '../..');
-const brandFonts = join(__dirname, '../../../../../assets/brand/fonts');
+const workspace = join(__dirname, '../../../../..');
+const brandFonts = join(workspace, 'assets/brand/fonts');
+
+// Stands in for every other import of the app. Any name in it can be read and called.
+const anyModule =
+  'var new Proxy(() => ({ render: () => undefined }), { get: (_target, _name, self) => self })';
+const entry = join(source, 'main.tsx');
 
 describe('the font stylesheet in the build', () => {
   let output: string;
@@ -45,9 +51,28 @@ describe('the font stylesheet in the build', () => {
         {
           mode: 'production',
           context: source,
-          entry: { main: './assets/fonts/stylesheet.css' },
+          entry: { main: entry },
           output: { path: output, publicPath: '' },
-          module,
+          module: {
+            rules: [
+              ...(module?.rules ?? []),
+              {
+                test: /\.tsx$/,
+                loader: 'swc-loader',
+                options: {
+                  jsc: {
+                    parser: { syntax: 'typescript', tsx: true },
+                    transform: { react: { runtime: 'automatic' } },
+                  },
+                },
+              },
+            ],
+          },
+          // Only the import by the app decides whether the fonts load.
+          externals: ({ contextInfo, request }, done) =>
+            contextInfo?.issuer === entry && !request?.includes('/fonts/')
+              ? done(undefined, anyModule)
+              : done(),
         },
         (error, stats) => {
           if (error) fail(error);
@@ -82,7 +107,9 @@ describe('the font stylesheet in the build', () => {
     ]);
     for (const { name, address, addresses } of fonts) {
       expect(addresses).toBe(1);
-      const file = new URL(address, document.baseURI).pathname.slice(1);
+      const { origin, pathname } = new URL(address, document.baseURI);
+      expect(origin).toBe(window.location.origin);
+      const file = pathname.slice(1);
       expect(readdirSync(output)).toContain(file);
       expect(
         readFileSync(join(output, file)).equals(
@@ -91,4 +118,19 @@ describe('the font stylesheet in the build', () => {
       ).toBe(true);
     }
   });
+
+  // The copies carry the licences of the fonts.
+  it.each(['rapid-cmi5-electron-frontend', 'rapid-cmi5-electron'])(
+    'copies the font folder into the output of %s',
+    (app) => {
+      const project = JSON.parse(
+        readFileSync(join(workspace, 'apps', app, 'project.json'), 'utf8'),
+      );
+      expect(project.targets.build.options.assets).toContainEqual({
+        input: 'apps/rapid-cmi5-electron-frontend/src/assets/fonts',
+        glob: '**/*',
+        output: 'assets/fonts',
+      });
+    },
+  );
 });
