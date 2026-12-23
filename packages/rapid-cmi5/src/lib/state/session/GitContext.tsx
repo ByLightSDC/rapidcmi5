@@ -68,7 +68,7 @@ import {
 } from '../../services/storage/fileSystem';
 import { useGitOperator } from './useGitOperator';
 import { useStorageOwnership } from './useStorageOwnership';
-import type { StorageEnd } from './useStorageOwnership';
+import type { FolderAccess, StorageEnd } from './useStorageOwnership';
 import { withTimeout } from '../../services/storage/withTimeout';
 import type { TakeOverResult } from '../../services/storage/writerHandover';
 import { runProjectWork } from '../../services/storage/projectWork';
@@ -242,6 +242,7 @@ interface IGitContext {
   takeOverStore: (store: StorageRoot) => Promise<TakeOverResult>;
   /** What keeps the open project from reaching its folder, if anything. */
   folderTrouble: FolderTrouble | null;
+  folderAccess: FolderAccess;
   /** Asks the author to allow the folder again. Call it right after a click. */
   restoreAccess: () => Promise<void>;
 }
@@ -364,6 +365,7 @@ const defaultGitContext: IGitContext = {
   acquireStore: async () => {},
   takeOverStore: async () => ({ requestId: '', status: 'done' }),
   folderTrouble: null,
+  folderAccess: 'needed',
   restoreAccess: async () => {},
 };
 
@@ -428,6 +430,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     acquireStore,
     takeOverStore,
     folderTrouble,
+    folderAccess,
     restoreAccess,
   } = useStorageOwnership(gitFs, () => {
     dispatch(setModal({ type: '', id: null, name: null }));
@@ -1450,6 +1453,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         acquireStore,
         takeOverStore,
         folderTrouble,
+        folderAccess,
         restoreAccess,
       }}
     >

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useStore } from 'react-redux';
+import { useSelector, useStore } from 'react-redux';
 
 import type { GitFS } from '../../services/storage/fileSystem';
 import type { FolderTrouble } from '../../services/storage/pickedFolders';
@@ -7,6 +7,7 @@ import {
   isProjectLost,
   storeOfProject,
 } from '../../services/storage/projectWork';
+import { getRepoPath } from '../../services/storage/repository';
 import { hasUnsavedText } from '../../services/storage/unsavedText';
 import {
   answerStoreRequests,
@@ -22,6 +23,14 @@ import type { RootState } from '../store/store';
 
 /** Why this tab no longer writes the project that was open. */
 export type StorageEnd = 'handed-over' | 'lost';
+
+/** How far a request for the permission to the folder has come. */
+export type FolderAccess = 'needed' | 'asking' | 'refused' | 'granted';
+
+type ProjectTroubles = Record<
+  string,
+  { trouble: FolderTrouble; access: FolderAccess }
+>;
 
 const roots: StorageRoot[] = ['browser-store', 'picked-folders'];
 
@@ -45,17 +54,49 @@ export function useStorageOwnership(gitFs: GitFS, closeProject: () => void) {
   const [heldStore, setHeldStore] = useState<StorageRoot | null>(null);
   const [storageEnd, setStorageEnd] = useState<StorageEnd | null>(null);
 
-  // What keeps the open project from reaching its folder.
-  const [folderTrouble, setFolderTrouble] = useState<FolderTrouble | null>(
-    null,
+  // What keeps each project from reaching its folder. Work on a project can end
+  // after another one was opened, so only the open one shows its trouble.
+  const [troubles, setTroubles] = useState<ProjectTroubles>({});
+  const openProject = useSelector((state: RootState) => {
+    const { repoAccessObject } = state.repoManager;
+    return repoAccessObject && getRepoPath(repoAccessObject);
+  });
+  const folder = openProject ? troubles[openProject] : undefined;
+  useEffect(
+    () =>
+      gitFs.onFolderTrouble((trouble, project) =>
+        setTroubles((all) => ({
+          ...all,
+          [project]: { access: all[project]?.access ?? 'needed', trouble },
+        })),
+      ),
+    [gitFs],
   );
-  useEffect(() => gitFs.onFolderTrouble(setFolderTrouble), [gitFs]);
 
   /** Asks for the permission again. The next save then writes as before. */
+  const askingFor = useRef(new Set<string>());
   const restoreAccess = async () => {
     const { repoAccessObject } = store.getState().repoManager;
-    if (repoAccessObject && (await gitFs.restoreAccess(repoAccessObject)))
-      setFolderTrouble(null);
+    if (!repoAccessObject) return;
+    const project = getRepoPath(repoAccessObject);
+    if (askingFor.current.has(project)) return;
+    askingFor.current.add(project);
+    const setAccess = (access: FolderAccess) =>
+      setTroubles(({ [project]: known, ...others }) =>
+        known && access !== 'granted'
+          ? { ...others, [project]: { ...known, access } }
+          : others,
+      );
+    setAccess('asking');
+    try {
+      const isGranted = await gitFs.restoreAccess(repoAccessObject);
+      setAccess(isGranted ? 'granted' : 'refused');
+    } catch (error) {
+      console.error('Failed to ask for the project folder:', error);
+      setAccess('refused');
+    } finally {
+      askingFor.current.delete(project);
+    }
   };
 
   const closeProjectRef = useRef(closeProject);
@@ -105,7 +146,7 @@ export function useStorageOwnership(gitFs: GitFS, closeProject: () => void) {
       try {
         await open(...args);
         setHeldStore(null);
-        setFolderTrouble(null);
+        setTroubles({});
         // The store can be lost again before the opening has finished.
         const { repoAccessObject } = store.getState().repoManager;
         const isLost = repoAccessObject && isProjectLost(repoAccessObject);
@@ -135,7 +176,8 @@ export function useStorageOwnership(gitFs: GitFS, closeProject: () => void) {
     trackOpening,
     acquireStore: gitFs.acquireStore,
     takeOverStore,
-    folderTrouble,
+    folderTrouble: folder?.trouble ?? null,
+    folderAccess: folder?.access ?? 'needed',
     restoreAccess,
   };
 }

@@ -169,6 +169,7 @@ it('offers the text of a stalled save, for which no permission helps', () => {
   const { getByTestId } = render(
     <FolderTroubleNotice
       trouble={new StalledWriteError('/a.md', Promise.resolve())}
+      access="needed"
       onGrant={jest.fn()}
       onDownload={onDownload}
     />,

@@ -86,8 +86,13 @@ export function Landing() {
   useEffect(() => {
     dispatch(changeViewMode(ViewModeEnum.RepoSelector));
   }, [dispatch]);
-  const { currentRepo, storageEnd, folderTrouble, restoreAccess } =
-    useContext(GitContext);
+  const {
+    currentRepo,
+    storageEnd,
+    folderTrouble,
+    folderAccess,
+    restoreAccess,
+  } = useContext(GitContext);
   const { copyText, downloadText } = useKeepText();
   const { editorRevision } = useContext(RC5Context);
   const { promptDeleteRepo, promptGitConfig } = useRC5Prompts();
@@ -171,6 +176,7 @@ export function Landing() {
       {folderTrouble && !storageEnd && (
         <FolderTroubleNotice
           trouble={folderTrouble}
+          access={folderAccess}
           onGrant={restoreAccess}
           onDownload={downloadText}
         />
