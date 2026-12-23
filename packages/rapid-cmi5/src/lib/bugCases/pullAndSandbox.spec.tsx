@@ -1,0 +1,430 @@
+import { useContext } from 'react';
+import { act, render } from '@testing-library/react';
+import { configureStore } from '@reduxjs/toolkit';
+import { commonAppReducer } from '@rapid-cmi5/ui';
+import * as isomorphicGit from 'isomorphic-git';
+import { createFsFromVolume, Volume } from 'memfs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Provider } from 'react-redux';
+
+import {
+  getFailedMergePath,
+  getGitDirectory,
+} from '../services/git/gitMetadata';
+import { getRepoPath, GitOperations } from '../services/git/gitOperations';
+import { sandBoxName } from '../services/course/messages';
+import { GitFS } from '../services/storage/fileSystem';
+import { createNewFsInstance } from '../services/storage/gitFsInstance';
+import { GitContext, GitContextProvider } from '../state/session/GitContext';
+import courseBuilder from '../state/store/courseBuilderReducer';
+import repoManager, { fsType } from '../state/store/repoManagerReducer';
+
+jest.mock('../state/session/usePublishActions', () => ({
+  usePublishActions: () => ({}),
+}));
+
+// The author works in the real session on a folder in memory. The remote is a
+// real Git repository behind the editor's own network calls.
+
+const project = { repoName: 'course', fileSystemType: fsType.localFileSystem };
+const dir = getRepoPath(project);
+const gitdir = getGitDirectory(dir);
+const author = { name: 'Author', email: 'author@example.com' };
+const remoteUrl = 'https://fixture.test/course.git';
+const slide = 'slide.md';
+const ownText = 'The text of the author';
+
+let volume: InstanceType<typeof Volume>;
+let fs: GitFS;
+let operations: GitOperations;
+let git: React.ContextType<typeof GitContext>;
+let remote: string;
+/** Called with each request the editor sends to the remote. */
+let onRequest: (method: string) => void;
+
+const originalFetch = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
+
+const Probe = () => {
+  git = useContext(GitContext);
+  return null;
+};
+
+// The result of act is not a full promise, so it cannot be passed to expect.
+const run = async (work: () => unknown) => {
+  await act(async () => {
+    await work();
+  });
+};
+
+/** Runs what an author does and gives its error, or null when it succeeds. */
+const failureOf = async (work: () => Promise<unknown>) => {
+  let failure: unknown = null;
+  await run(() =>
+    work().catch((error: unknown) => {
+      failure = error;
+    }),
+  );
+  return failure;
+};
+
+const remoteGit = (...args: string[]) =>
+  execFileSync('git', ['-C', remote, ...args], {
+    encoding: 'utf8',
+    stdio: ['pipe', 'pipe', 'pipe'],
+  }).trim();
+
+const commitRemote = (file: string, text: string) => {
+  writeFileSync(join(remote, file), text);
+  remoteGit('add', '.');
+  remoteGit('commit', '-m', 'Remote change');
+  return remoteGit('rev-parse', 'HEAD');
+};
+
+/** Answers the editor's network calls from the remote, as a Git server does. */
+const serveRemote = async (
+  input: RequestInfo | URL,
+  { method = 'GET', body }: RequestInit = {},
+) => {
+  onRequest(method);
+  const url = new URL(String(input));
+  const service =
+    url.searchParams.get('service') ?? url.pathname.split('/').pop() ?? '';
+  const isListing = method === 'GET';
+  const output = execFileSync(
+    'git',
+    [
+      service.replace('git-', ''),
+      '--stateless-rpc',
+      ...(isListing ? ['--advertise-refs'] : []),
+      remote,
+    ],
+    { input: body instanceof Uint8Array ? body : '' },
+  );
+  const line = `# service=${service}\n`;
+  const prefix = isListing
+    ? `${(line.length + 4).toString(16).padStart(4, '0')}${line}0000`
+    : '';
+  const type = `application/x-${service}-${isListing ? 'advertisement' : 'result'}`;
+  return {
+    url: String(url),
+    status: 200,
+    statusText: 'OK',
+    headers: new Map([['content-type', type]]),
+    arrayBuffer: async () =>
+      Uint8Array.from(Buffer.concat([Buffer.from(prefix), output])).buffer,
+  };
+};
+
+const repo = () => ({ fs: fs.getFs(), dir, gitdir });
+const branchTip = () =>
+  isomorphicGit.resolveRef({ ...repo(), ref: 'refs/heads/main' });
+const readProjectFile = (file: string) =>
+  volume.readFileSync(`${dir}/${file}`, 'utf8');
+const commitOwn = async (file: string, text: string) => {
+  await fs.createFile(project, file, text);
+  await operations.gitStageFile(project, file);
+  await operations.gitCommit(project, 'Own', author.email, author.name);
+};
+const pull = (allowConflicts = false) =>
+  failureOf(() =>
+    git.handlePull({ repoUsername: '', repoPassword: '', allowConflicts }),
+  );
+
+const openEditor = () => {
+  const store = configureStore({
+    reducer: { commonApp: commonAppReducer, courseBuilder, repoManager },
+    middleware: (getDefault) => getDefault({ serializableCheck: false }),
+  });
+  render(
+    <Provider store={store}>
+      <GitContextProvider>
+        <Probe />
+      </GitContextProvider>
+    </Provider>,
+  );
+};
+
+const openProject = async () => {
+  jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(project.repoName);
+  openEditor();
+  await run(() => git.openLocalRepo());
+};
+
+beforeEach(() => {
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  onRequest = () => undefined;
+  Object.defineProperty(globalThis, 'fetch', {
+    value: serveRemote,
+    configurable: true,
+    writable: true,
+  });
+  volume = new Volume();
+  fs = createNewFsInstance(false);
+  fs.fs = createFsFromVolume(volume);
+  operations = new GitOperations(fs);
+  remote = mkdtempSync(join(tmpdir(), 'rc5-remote-'));
+  remoteGit('init', '-b', 'main');
+  remoteGit('config', 'user.name', author.name);
+  remoteGit('config', 'user.email', author.email);
+  commitRemote(slide, 'The first text');
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  if (originalFetch) Object.defineProperty(globalThis, 'fetch', originalFetch);
+  else Reflect.deleteProperty(globalThis, 'fetch');
+  rmSync(remote, { recursive: true, force: true });
+});
+
+describe('pulling into a cloned project', () => {
+  beforeEach(async () => {
+    await operations.cloneRepo(
+      project.repoName,
+      project.fileSystemType,
+      remoteUrl,
+      'main',
+      '',
+      '',
+      false,
+    );
+    await operations.setGitConfig(project, {
+      authorName: author.name,
+      authorEmail: author.email,
+      remoteRepoUrl: '',
+    });
+  });
+
+  it('moves a clean branch that is only behind to the remote commit', async () => {
+    const tip = commitRemote('remote.md', 'remote');
+    await openProject();
+
+    expect(await pull()).toBeNull();
+
+    expect(await branchTip()).toBe(tip);
+    expect(readProjectFile('remote.md')).toBe('remote');
+  });
+
+  describe('with a staged change', () => {
+    let before: string;
+    let refusal: unknown;
+
+    beforeEach(async () => {
+      commitRemote('remote.md', 'remote');
+      await fs.createFile(project, slide, ownText);
+      await operations.gitStageFile(project, slide);
+      before = await branchTip();
+      await openProject();
+      expect(git.canCommit).toBe(true);
+      refusal = await pull();
+    });
+
+    it('keeps the text of the author', () => {
+      expect(readProjectFile(slide)).toBe(ownText);
+    });
+
+    // The pull commits what the author had only staged.
+    it.failing('commits nothing', async () => {
+      expect(await branchTip()).toBe(before);
+    });
+
+    // The author is not asked to commit or put away the staged change first.
+    it.failing('is refused', () => {
+      expect(refusal).toBeInstanceOf(Error);
+    });
+  });
+
+  describe('with an unstaged change of a file the remote changed', () => {
+    let before: string;
+
+    beforeEach(async () => {
+      commitRemote(slide, 'The text of the remote');
+      await fs.createFile(project, slide, ownText);
+      before = await branchTip();
+      await openProject();
+      expect(await pull()).toBeInstanceOf(Error);
+    });
+
+    it('keeps the text of the author', () => {
+      expect(readProjectFile(slide)).toBe(ownText);
+    });
+
+    // The refused pull has already moved the branch, so the next commit takes
+    // back what the remote changed.
+    it.failing('leaves the branch as it was', async () => {
+      expect(await branchTip()).toBe(before);
+    });
+  });
+
+  describe('with commits on both sides', () => {
+    let before: string;
+    let refusal: unknown;
+
+    beforeEach(async () => {
+      commitRemote('remote.md', 'remote');
+      await commitOwn(slide, ownText);
+      before = await branchTip();
+      await openProject();
+      refusal = await pull();
+    });
+
+    // The two histories are merged without a question.
+    it.failing('is refused', () => {
+      expect(refusal).toBeInstanceOf(Error);
+    });
+
+    // The branch gets a merge commit that the author did not ask for.
+    it.failing('leaves the branch as it was', async () => {
+      expect(await branchTip()).toBe(before);
+    });
+  });
+
+  describe('when the merge of a conflict cannot read a Git object', () => {
+    let before: string;
+    let refusal: unknown;
+
+    beforeEach(async () => {
+      commitRemote(slide, 'The text of the remote');
+      await commitOwn(slide, ownText);
+      before = await branchTip();
+      await openProject();
+
+      // The first request looks for the conflict, and the second one starts
+      // the merge. Only the merge's first read is refused, so that the status
+      // can be read after it.
+      let listings = 0;
+      let isRefused = false;
+      const { readFile } = fs.fs.promises;
+      const read = jest
+        .spyOn(fs.fs.promises, 'readFile')
+        .mockImplementation(async (...args: unknown[]) => {
+          const isObject = String(args[0]).includes('/objects/');
+          if (listings > 1 && !isRefused && isObject) {
+            isRefused = true;
+            throw Object.assign(new Error('EIO: i/o error, read'), {
+              code: 'EIO',
+            });
+          }
+          return Reflect.apply(readFile, fs.fs.promises, args);
+        });
+      onRequest = (method) => {
+        if (method === 'GET') listings++;
+      };
+      refusal = await pull(true);
+      expect(isRefused).toBe(true);
+      read.mockRestore();
+      await run(() => git.handleReadStatus());
+    });
+
+    it('leaves the branch as it was', async () => {
+      expect(refusal).toBeInstanceOf(Error);
+      expect(await branchTip()).toBe(before);
+    });
+
+    // Merge Changes would then make a merge commit without the remote's work.
+    it.failing('does not offer to finish a merge', () => {
+      expect(git.isInMerge).toBe(false);
+    });
+
+    // The author is sent to look for conflicts that are not there.
+    it.failing('does not promise conflicts to fix', () => {
+      expect(refusal).not.toMatchObject({
+        message: expect.stringContaining('merge conflicts will be displayed'),
+      });
+    });
+  });
+});
+
+describe('pulling a remote that shares no commit with the project', () => {
+  let before: string;
+  let refusal: unknown;
+
+  beforeEach(async () => {
+    await operations.initGitRepo(project);
+    await operations.setGitConfig(project, {
+      authorName: author.name,
+      authorEmail: author.email,
+      remoteRepoUrl: remoteUrl,
+    });
+    await commitOwn('own.md', ownText);
+    before = await branchTip();
+    await openProject();
+    refusal = await pull(true);
+  });
+
+  it('leaves the branch as it was', async () => {
+    expect(refusal).toBeInstanceOf(Error);
+    expect(await branchTip()).toBe(before);
+  });
+
+  // Merge Changes would then make a merge commit without the remote's files.
+  it.failing('does not offer to finish a merge', () => {
+    expect(git.isInMerge).toBe(false);
+  });
+
+  // The author is sent to look for conflicts that are not there.
+  it.failing('does not promise conflicts to fix', () => {
+    expect(refusal).not.toMatchObject({
+      message: expect.stringContaining('merge conflicts will be displayed'),
+    });
+  });
+});
+
+describe('opening a project in which an older version left a failed merge', () => {
+  const openWithMarker = async (message: string) => {
+    await operations.initGitRepo(project);
+    await commitOwn(slide, ownText);
+    await fs.createFile(project, getFailedMergePath(), message);
+    await openProject();
+  };
+
+  it('offers to finish a merge that stopped at conflicts', async () => {
+    await openWithMarker(
+      'Automatic merge failed with one or more merge conflicts in the following files: slide.md. Fix conflicts then commit the result.',
+    );
+
+    expect(git.isInMerge).toBe(true);
+  });
+
+  describe('without a conflict', () => {
+    beforeEach(() =>
+      openWithMarker('Merges with conflicts are not supported yet.'),
+    );
+
+    // Merge Changes would then make a merge commit without the remote's files.
+    it.failing('does not offer to finish a merge', () => {
+      expect(git.isInMerge).toBe(false);
+    });
+  });
+});
+
+describe('a new sandbox', () => {
+  const sandbox = { repoName: sandBoxName, fileSystemType: fsType.inBrowser };
+  const sandboxDir = getRepoPath(sandbox);
+
+  beforeEach(async () => {
+    openEditor();
+    await run(() => git.openSandbox());
+  });
+
+  it('holds its course on the branch main', async () => {
+    expect(volume.existsSync(`${sandboxDir}/sandbox/RC5.yaml`)).toBe(true);
+    expect(await operations.getCurrentGitBranch(sandbox)).toBe('main');
+  });
+
+  // The sandbox starts with a commit that the author did not ask for.
+  it.failing('has no commit', async () => {
+    expect(await operations.gitCommits(sandbox)).toEqual([]);
+  });
+
+  // The author's first commit leaves out the files the sandbox came with.
+  it.failing('shows its files as waiting for the first commit', () => {
+    expect(git.modifiedFiles).toContainEqual({
+      name: 'sandbox/RC5.yaml',
+      status: 'added',
+    });
+  });
+});
