@@ -146,6 +146,10 @@ export function QuestionInput({
         onKeyDown={(event: React.KeyboardEvent<HTMLInputElement>) => {
           // The input method needs these keys to choose and confirm its text.
           if (isInputMethodKey(event.nativeEvent)) {
+            // An Enter after the composition could add a line break, and the answer would be marked wrong.
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+            }
             return;
           }
 

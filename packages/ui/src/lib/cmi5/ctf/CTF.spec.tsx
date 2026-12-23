@@ -89,23 +89,28 @@ describe('AuCTF', () => {
   });
 
   it.each([
-    ['during the composition', { isComposing: true, keyCode: 13 }],
-    ['that Safari sends after it', { isComposing: false, keyCode: 229 }],
-  ])('keeps composed text on the Enter %s', (_, inputMethodKey) => {
-    renderCTF();
-    const field = typeAnswer('flag');
+    ['during the composition', { isComposing: true, keyCode: 13 }, true],
+    ['that Safari sends after it', { isComposing: false, keyCode: 229 }, false],
+  ])(
+    'keeps composed text on the Enter %s',
+    (_, inputMethodKey, keepsDefault) => {
+      renderCTF();
+      const field = typeAnswer('flag');
 
-    fireEvent.keyDown(field, { key: 'Enter', ...inputMethodKey });
+      // The browser would add a line break for the late Enter, which jsdom does not do.
+      expect(
+        fireEvent.keyDown(field, { key: 'Enter', ...inputMethodKey }),
+      ).toBe(keepsDefault);
+      expect(field.value).toBe('flag');
+      expect(screen.queryByText('0/2')).not.toBeNull();
 
-    expect(field.value).toBe('flag');
-    expect(screen.queryByText('0/2')).not.toBeNull();
+      fireEvent.keyDown(field, { key: 'Enter', keyCode: 13 });
 
-    fireEvent.keyDown(field, { key: 'Enter', keyCode: 13 });
-
-    expect(field.value).toBe('');
-    expect(screen.queryByText('1/2')).not.toBeNull();
-    expect(screen.getAllByText('Right')).toHaveLength(1);
-  });
+      expect(field.value).toBe('');
+      expect(screen.queryByText('1/2')).not.toBeNull();
+      expect(screen.getAllByText('Right')).toHaveLength(1);
+    },
+  );
 
   it.each([
     ['ArrowDown', 'First flag?'],
@@ -117,8 +122,7 @@ describe('AuCTF', () => {
     fireEvent.click(screen.getByText(start));
     const field = typeAnswer('flag');
 
-    fireEvent.keyDown(field, { key, isComposing: true });
-
+    expect(fireEvent.keyDown(field, { key, isComposing: true })).toBe(true);
     expect(field.value).toBe('flag');
 
     fireEvent.keyDown(field, { key });
