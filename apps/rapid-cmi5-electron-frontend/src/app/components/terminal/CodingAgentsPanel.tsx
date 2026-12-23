@@ -2,7 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import { PanelRightCloseIcon, PackageXIcon } from 'lucide-react';
-import { SessionStatus, TabButton, TerminalView } from './TerminalView';
+import {
+  SessionStatus,
+  TabButton,
+  TerminalView,
+  hideButtonStyle,
+} from './TerminalView';
 
 interface NotInstalledOverlayProps {
   name: string;
@@ -188,14 +193,7 @@ function CodingAgentsPanelInner({
         </div>
         <div style={{ display: 'flex', alignItems: 'center', paddingRight: 6 }}>
           <Tooltip title="Hide" placement="top">
-            <IconButton
-              size="small"
-              onClick={onClose}
-              sx={{
-                color: '#cccccc',
-                '&:hover': { color: '#ffffff' },
-              }}
-            >
+            <IconButton size="small" onClick={onClose} sx={hideButtonStyle}>
               <PanelRightCloseIcon
                 size={20}
                 strokeWidth={1.75}

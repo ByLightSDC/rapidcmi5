@@ -7,7 +7,6 @@ import { useDispatch, useSelector } from 'react-redux';
 import { auJsonSel, courseAUProgressSel } from '../redux/auReducer';
 import { activeTabSel, setActiveTab } from '../redux/navigationReducer';
 import ProgressBar from './ProgressBar';
-import { CustomTheme } from '../styles/createPalette';
 import { Box, Stack, Tooltip, Typography, useTheme } from '@mui/material';
 import { useTabStyles } from './useTabStyles';
 import CloseIcon from '@mui/icons-material/Close';
@@ -119,7 +118,7 @@ export default function TabPanel() {
   const dispatch = useDispatch();
   const activeTab = useSelector(activeTabSel);
   const courseAUProgress = useSelector(courseAUProgressSel);
-  const currentTheme: CustomTheme = useTheme();
+  const currentTheme = useTheme();
 
   // Track whether the Exit tab in the list is currently visible in the scroll container.
   // Only show the pinned Exit button at the bottom when the real one has scrolled out of view.
@@ -372,8 +371,10 @@ export default function TabPanel() {
       {/* Pinned Exit — only appears when the real Exit tab has scrolled out of view */}
       {!isExitTabVisible && (
         <Box
+          // The class gives this copy the fill of a current tab, to go with its text.
+          className={isExitActive ? 'Mui-selected' : undefined}
           onClick={() => dispatch(setActiveTab(auJson?.slides?.length ?? 0))}
-          sx={{ ...baseTabStyle, cursor: 'pointer' }}
+          sx={{ ...baseTabStyle, borderRadius: '6px', cursor: 'pointer' }}
         >
           {/* Change typography to mimic tabs */}
           <Typography

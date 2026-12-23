@@ -157,7 +157,7 @@ export function FormControlSelectField({
                 InputLabelProps={{ shrink: true }} // always put label above box even if empty
                 InputProps={{
                   sx: {
-                    backgroundColor: (theme: any) => `${theme.input.fill}`,
+                    backgroundColor: 'background.paper',
                   },
                   inputProps: {
                     'data-testid': 'field-' + field.name,

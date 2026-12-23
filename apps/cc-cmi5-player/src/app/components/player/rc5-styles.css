@@ -10,7 +10,7 @@
 
 /* makes accordion nested content dark */
 .dark-editor {
-  --basePageBg: #0c111b;
+  --basePageBg: var(--rc-canvas);
 }
 
 /* Ensure nested editors (like :::anim directive content) don't render with their own grey panels in playback.
@@ -27,7 +27,7 @@
 
 /* makes accordion nested content dark TODO -- remove?*/
 .light-editor {
-  --basePageBg: #f5f7fa;
+  --basePageBg: var(--rc-canvas);
   --baseTextContrast: rgb(0, 0, 0);
   --baseText: #323232d9;
 }
@@ -206,6 +206,6 @@ button:focus-visible,
 a:focus-visible,
 [role='tab']:focus-visible,
 input:focus-visible {
-  outline: 3px solid #2563eb;
+  outline: 3px solid var(--rc-focus);
   outline-offset: 2px;
 }
