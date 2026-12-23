@@ -9,7 +9,7 @@ import FolderOpenIcon from '@mui/icons-material/FolderOpen';
 import StorageIcon from '@mui/icons-material/Storage';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import AccountTreeIcon from '@mui/icons-material/AccountTree';
-import { fsType } from '../../../../redux/repoManagerReducer';
+import { fsType } from '../../../../state/store/repoManagerReducer';
 
 interface FileSystemLoaderProps {
   isFileSystemLoaded: boolean;

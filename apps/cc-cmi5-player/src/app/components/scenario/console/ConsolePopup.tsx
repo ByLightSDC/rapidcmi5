@@ -1398,7 +1398,7 @@ export function ConsolePopup(props: tProps) {
                   variant="caption"
                   component="div"
                   //REF sx={{ flexGrow: 1 }}
-                  sx={{ padding: '8px' }}
+                  sx={{ padding: '8px', color: (theme) => theme.header.title }}
                   style={{ userSelect: 'none' }}
                 >
                   {title}
@@ -1421,7 +1421,7 @@ export function ConsolePopup(props: tProps) {
                         sx={{
                           position: 'absolute',
                           right: 6,
-                          color: 'white',
+                          color: (theme) => theme.header.buttonColor,
                           fontSize: ICON_FONTSIZE,
                         }}
                         onClick={handleClose}
@@ -1445,7 +1445,7 @@ export function ConsolePopup(props: tProps) {
                         sx={{
                           position: 'absolute',
                           right: 36,
-                          color: 'white',
+                          color: (theme) => theme.header.buttonColor,
                           fontSize: ICON_FONTSIZE,
                         }}
                         onClick={handleLaunch}
@@ -1469,7 +1469,7 @@ export function ConsolePopup(props: tProps) {
                         sx={{
                           position: 'absolute',
                           right: 66,
-                          color: 'white',
+                          color: (theme) => theme.header.buttonColor,
                           fontSize: ICON_FONTSIZE,
                         }}
                         onClick={handleMaximizeToggle}
@@ -1499,7 +1499,7 @@ export function ConsolePopup(props: tProps) {
                     sx={{
                       position: 'absolute',
                       right: isTab ? 36 : 96,
-                      color: 'white',
+                      color: (theme) => theme.header.buttonColor,
                       fontSize: ICON_FONTSIZE,
                     }}
                     onClick={handleVirtualKeyboardToggle}
@@ -1524,7 +1524,7 @@ export function ConsolePopup(props: tProps) {
                     sx={{
                       position: 'absolute',
                       right: isTab ? 6 : 126,
-                      color: 'white',
+                      color: (theme) => theme.header.buttonColor,
                       fontSize: ICON_FONTSIZE,
                     }}
                     onClick={handleCtrlAltDeleteClick}
@@ -1549,7 +1549,7 @@ export function ConsolePopup(props: tProps) {
                       sx={{
                         position: 'absolute',
                         right: isTab ? 66 : 156,
-                        color: 'white',
+                        color: (theme) => theme.header.buttonColor,
                         fontSize: ICON_FONTSIZE,
                       }}
                       onClick={handleLocalClipboardPaste}

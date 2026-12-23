@@ -58,7 +58,8 @@ import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import { ColorSelectionPopover } from '../../../../colors/ColorSelectionPopover';
 import { SHAPE_PRESET_COLORS } from '../../constants/colors';
 import { useGutterRight } from '../shared/useGutterRight';
-import { BackgroundColorTrigger, useBackgroundColors } from '@rapid-cmi5/ui';
+import { BackgroundColorTrigger } from '../../../../colors/BackgroundColorTrigger';
+import { useBackgroundColors } from '../../../../hooks/useBackgroundColors';
 
 /**
  * Accordion Editor for accordion directives
@@ -312,8 +313,7 @@ export const AccordionEditor: React.FC<
             ref={gutterRef as any}
             id="context-menu"
             sx={{
-              backgroundColor:
-                muiTheme.palette.mode === 'dark' ? '#282b30e6' : '#EEEEEEe6',
+              backgroundColor: muiTheme.palette.background.paper,
               display: 'flex',
               position: 'absolute',
               top: backgroundColor ? blockPadding : 0,

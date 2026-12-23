@@ -22,10 +22,6 @@ export enum DefaultAlignmentEnum {
   Right = 'right',
 }
 
-export const contentWidthOptions = Object.values(ContentWidthEnum);
-export const blockPaddingOptions = Object.values(BlockPaddingEnum);
-export const defaultAlignmentOptions = Object.values(DefaultAlignmentEnum);
-
 const logoSchema = z.object({
   relativePath: z.string().optional(),
 });

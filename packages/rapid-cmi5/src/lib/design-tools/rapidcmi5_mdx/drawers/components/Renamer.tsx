@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Menu, MenuItem, TextField, IconButton } from '@mui/material';
-import { ILessonNode } from './LessonTreeNode';
+import type { ILessonNode } from '../../../../state/course/lessonNode';
 
 import { Check } from '@mui/icons-material';
 

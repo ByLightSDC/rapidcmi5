@@ -39,7 +39,7 @@ jest.mock('@rapid-cmi5/ui', () => ({
 
 jest.mock('@rapid-cmi5/keycloak', () => ({ setAuthToken: jest.fn() }));
 
-jest.mock('@rangeos-nx/frontend/clients/hooks', () => ({
+jest.mock('@rapid-cmi5/range-data-access', () => ({
   queryHooksConfig: { headers: {} },
 }));
 

@@ -58,8 +58,9 @@ export function cssVariables(t: ProductTokens, mode: ProductMode) {
   };
 }
 
-// An options fragment that is merged into the raw theme options before createTheme.
-export function muiOptions(t: ProductTokens, mode: ProductMode) {
+// The colours and type of the product theme, with no control sizes, so screens built
+// for the older sizes can take the product colours without changing their layout.
+export function muiColourOptions(t: ProductTokens, mode: ProductMode) {
   const c = roles(t, mode);
   const heading = {
     fontFamily: t.font.heading,
@@ -69,10 +70,6 @@ export function muiOptions(t: ProductTokens, mode: ProductMode) {
   const focus = {
     outline: `${t.focusWidth}px solid ${c.interactive}`,
     outlineOffset: t.focusWidth,
-  };
-  const target = {
-    minHeight: t.minHeight.control,
-    '@media (pointer: coarse)': { minHeight: t.minHeight.touch },
   };
   return {
     palette: {
@@ -89,7 +86,6 @@ export function muiOptions(t: ProductTokens, mode: ProductMode) {
       divider: c.divider,
       action: { hover: c.tint, selected: c.selected },
     },
-    shape: { borderRadius: t.radius.control },
     typography: {
       fontFamily: t.font.ui,
       h1: heading,
@@ -107,24 +103,11 @@ export function muiOptions(t: ProductTokens, mode: ProductMode) {
       MuiButton: {
         styleOverrides: {
           root: {
-            ...target,
             '&.MuiButton-contained.MuiButton-colorPrimary:not(.Mui-disabled)': {
               color: c.onFill,
               backgroundColor: c.fill,
               '&:hover': { backgroundColor: c.hover },
               '&:active': { backgroundColor: c.pressed },
-            },
-          },
-        },
-      },
-      MuiIconButton: {
-        styleOverrides: {
-          root: {
-            ...target,
-            minWidth: t.minHeight.control,
-            '@media (pointer: coarse)': {
-              minWidth: t.minHeight.touch,
-              minHeight: t.minHeight.touch,
             },
           },
         },
@@ -144,6 +127,52 @@ export function muiOptions(t: ProductTokens, mode: ProductMode) {
           root: {
             '&:focus-visible': focus,
             '&.MuiLink-root': { textUnderlineOffset: '0.16em' },
+          },
+        },
+      },
+    },
+  } satisfies Pick<ThemeOptions, 'palette' | 'typography' | 'components'>;
+}
+
+// An options fragment that is merged into the raw theme options before createTheme.
+// It adds the product control sizes and corner radius to the colours and type.
+export function muiOptions(t: ProductTokens, mode: ProductMode) {
+  const colour = muiColourOptions(t, mode);
+  const target = {
+    minHeight: t.minHeight.control,
+    '@media (pointer: coarse)': { minHeight: t.minHeight.touch },
+  };
+  return {
+    ...colour,
+    shape: { borderRadius: t.radius.control },
+    components: {
+      ...colour.components,
+      MuiButton: {
+        styleOverrides: {
+          root: {
+            ...target,
+            ...colour.components.MuiButton.styleOverrides.root,
+          },
+        },
+      },
+      MuiIconButton: {
+        styleOverrides: {
+          root: {
+            ...target,
+            minWidth: t.minHeight.control,
+            '@media (pointer: coarse)': {
+              minWidth: t.minHeight.touch,
+              minHeight: t.minHeight.touch,
+            },
+          },
+        },
+      },
+      MuiTab: {
+        styleOverrides: {
+          root: {
+            height: t.minHeight.control,
+            minHeight: t.minHeight.control,
+            borderRadius: t.radius.control,
           },
         },
       },

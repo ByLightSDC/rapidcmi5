@@ -1,9 +1,8 @@
 import { ReactNode, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { createTheme, ThemeProvider } from '@mui/material';
 import { deepmerge } from '@mui/utils';
-import { lightThemeOptions } from '../muiTheme';
-import { darkThemeOptions } from '../muiThemeDark';
 import { cssVariables, muiOptions, resolveMode } from './adapters';
+import { legacyOptions } from './legacy';
 import {
   ProductMode,
   ProductPreference,
@@ -13,26 +12,16 @@ import {
 
 /**
  * Builds the MUI theme of the authoring product for one mode from the tokens.
- * The token values are merged into the shared raw options, so the custom
- * header, navigation and input sections keep working until each screen moves
- * to the token roles.
+ * The custom header, navigation and input sections that older screens read are
+ * derived from the same tokens, so the tokens are the only source of a value.
  */
 export function createProductTheme(
   mode: ProductMode,
   tokens: ProductTokens = productTokens,
 ) {
-  const product = muiOptions(tokens, mode);
-  const merged = deepmerge(
-    mode === 'dark' ? darkThemeOptions : lightThemeOptions,
-    product,
+  return createTheme(
+    deepmerge(legacyOptions(tokens, mode), muiOptions(tokens, mode)),
   );
-  // The shared primary shades belong to the old blue, so the primary colour is
-  // replaced instead of merged and MUI derives its light and dark shades from the token.
-  const options = {
-    ...merged,
-    palette: { ...merged.palette, primary: product.palette.primary },
-  };
-  return createTheme(options);
 }
 
 const deviceDarkQuery = '(prefers-color-scheme: dark)';

@@ -5,7 +5,7 @@ import { Provider } from 'react-redux';
 import courseBuilder, {
   openCourse,
   updateDirtyDisplay,
-} from '../../../redux/courseBuilderReducer';
+} from '../../../state/store/courseBuilderReducer';
 import { useDebouncedDirtyFlag } from './useDebouncedDirtyFlag';
 
 const setup = () => {
