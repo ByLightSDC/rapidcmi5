@@ -105,7 +105,7 @@ export function TextFieldMainUi(props: BrandedTextfieldProps) {
         InputProps={{
           endAdornment: textValue ? clearButton : null,
           sx: {
-            backgroundColor: (theme: any) => `${theme.input.fill}`,
+            backgroundColor: 'background.paper',
             minWidth: '180px',
             ...sxInputProps,
           },

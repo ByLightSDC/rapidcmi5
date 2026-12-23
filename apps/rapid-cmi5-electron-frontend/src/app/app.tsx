@@ -1,8 +1,4 @@
-import { useEffect } from 'react';
 import { BrowserRouter as RouterWrapper } from 'react-router';
-import { useDispatch, useSelector } from 'react-redux';
-
-import { setDividerColor, setIconColor, themeColor } from '@rapid-cmi5/ui';
 
 /* Shared */
 import AppHeader from './shared/AppHeader';
@@ -17,15 +13,13 @@ import {
 /* Material */
 import CssBaseline from '@mui/material/CssBaseline';
 import Paper from '@mui/material/Paper';
-import { ThemeProvider } from '@mui/material';
 import Box from '@mui/material/Box';
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 
 import { LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 
-import { darkTheme } from './styles/muiThemeDark';
-import { lightTheme } from './styles/muiTheme';
+import { ShellThemeProvider } from './styles/ShellThemeProvider';
 import UserConfig from './contexts/UserConfigContext';
 import Auth from './contexts/AuthContext';
 import { RapidCmi5Wrapper } from './RapidCmi5Wrapper';
@@ -34,26 +28,9 @@ import TerminalPanel from './components/terminal/TerminalPanel';
 import { AppUiProvider, useAppUi } from './contexts/AppUiContext';
 
 export default function App() {
-  const dispatch = useDispatch();
-  const theme = useSelector(themeColor);
-
-  useEffect(() => {
-    const iconColor =
-      theme === 'dark'
-        ? darkTheme.palette.primary.main
-        : lightTheme.palette.primary.main;
-    const dividerColor =
-      theme === 'dark'
-        ? darkTheme.palette.primary.main
-        : lightTheme.palette.primary.main;
-
-    dispatch(setIconColor(iconColor));
-    dispatch(setDividerColor(dividerColor || 'grey'));
-  }, [dispatch, theme]);
-
   return (
-    <ThemeProvider theme={theme === 'dark' ? darkTheme : lightTheme}>
-      <CssBaseline>
+    <ShellThemeProvider>
+      <CssBaseline enableColorScheme>
         <LocalizationProvider dateAdapter={AdapterDateFns}>
           <AppNotificationsProvider>
             <RouterWrapper>
@@ -83,7 +60,7 @@ export default function App() {
           </AppNotificationsProvider>
         </LocalizationProvider>
       </CssBaseline>
-    </ThemeProvider>
+    </ShellThemeProvider>
   );
 }
 

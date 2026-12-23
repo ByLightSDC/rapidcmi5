@@ -7,13 +7,15 @@ import { RC5ContextProvider } from '../state/course/RC5Context';
 import { ElectronEventsBridge } from './ElectronEventBridge';
 import RC5Modals from './RC5Modals';
 import Landing from './Landing';
+import { HostOptionsProvider } from './HostOptionsContext';
+import type { HostOptions } from './hostOptions';
 import { Provider } from 'react-redux';
 import { persistor, store } from '../state/store/store';
 import { PersistGate } from 'redux-persist/integration/react';
 import { ApiProviders } from '@rapid-cmi5/ui';
 import { detectIsElectron } from '../services/storage/gitFsInstance';
 
-export function RapidCmi5(rapidCmi5Opts: RapidCmi5Opts) {
+export function RapidCmi5(rapidCmi5Opts: RapidCmi5Opts & Partial<HostOptions>) {
   const isElectron = detectIsElectron();
   return (
     <Provider store={store}>
@@ -28,9 +30,11 @@ export function RapidCmi5(rapidCmi5Opts: RapidCmi5Opts) {
           >
             <GitContextProvider>
               <RC5ContextProvider>
-                <ElectronEventsBridge />
-                <RC5Modals />
-                <Landing />
+                <HostOptionsProvider value={rapidCmi5Opts}>
+                  <ElectronEventsBridge />
+                  <RC5Modals />
+                  <Landing />
+                </HostOptionsProvider>
               </RC5ContextProvider>
             </GitContextProvider>
           </ApiProviders>

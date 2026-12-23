@@ -118,18 +118,12 @@ export function FormControlPassword({
                   InputProps={{
                     endAdornment: togglePasswordButton,
                     sx: {
-                      backgroundColor: (theme: any) =>
+                      backgroundColor:
                         props.disabled || readOnly
-                          ? `${theme.input.disabledFill}`
-                          : `${theme.input.fill}`,
-                      color: (theme: any) =>
-                        props.disabled
-                          ? `${theme.palette.text.disabled}`
-                          : `${theme.palette.text.primary}`,
+                          ? 'background.default'
+                          : 'background.paper',
+                      color: props.disabled ? 'text.disabled' : 'text.primary',
                       borderRadius: '4px',
-                      '& .MuiOutlinedInput-root.Mui-disabled': {
-                        '& > fieldset': { border: '1px solid #88888860' },
-                      },
                     },
                     inputProps: {
                       'data-testid': 'field-' + field.name,
