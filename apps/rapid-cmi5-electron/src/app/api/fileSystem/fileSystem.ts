@@ -13,6 +13,13 @@ import {
   removeRecentProject,
 } from '../userSettings/recentProjects';
 
+import {
+  applyIncoming,
+  fetchIncoming,
+  finishMerge,
+  type MergeOutcome,
+  type PullOutcome,
+} from '@rapid-cmi5/react-editor/pull-rules';
 import path, { join } from 'path';
 import git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
@@ -136,14 +143,22 @@ function safeError(message: string, error: unknown) {
  * could not write as one error that says nothing about them, so the reason of
  * the first one is passed on.
  */
-async function withFirstReason(run: () => Promise<unknown>) {
+async function withFirstReason<T>(run: () => Promise<T>): Promise<T> {
   try {
-    await run();
+    return await run();
   } catch (error) {
     const reasons: unknown[] =
       error instanceof git.Errors.MultipleGitError ? error.errors : [];
     throw reasons.find((each) => each instanceof ReplaceError) ?? error;
   }
+}
+
+const notUnderstood = 'The window sent a request that cannot be understood.';
+
+/** Refuses a request whose values are not the texts that the call takes. */
+function assertTexts(...values: unknown[]) {
+  if (!values.every((value) => typeof value === 'string'))
+    throw new TypeError(notUnderstood);
 }
 
 async function clearDirectory(dir: string) {
@@ -289,6 +304,11 @@ export class ElectronFsHandler {
     const oid = await git.resolveRef({ fs, dir, ref: 'refs/stash' });
     const { commit } = await git.readCommit({ fs, dir, oid });
     return commit.parent.at(-1) ?? oid;
+  }
+
+  /** The project as the pull rules see it. */
+  private pullProject(dir: string) {
+    return { git, fs: this.gitFs, dir, gitdir: path.join(dir, '.git') };
   }
 
   private async withProjectPath<T>(
@@ -786,19 +806,42 @@ export class ElectronFsHandler {
     branch: string,
     username: string,
     password: string,
-  ) {
-    const fullPath = await this.getGitProjectPath(p);
-    await withFirstReason(() =>
-      git.pull({
-        fs: this.getWorkingFs(fullPath, async () => branch, true),
-        http,
-        dir: fullPath,
-        ref: branch,
-        singleBranch: true,
-        fastForward: false,
-        onAuth: () => ({ username, password }),
-      }),
+    attemptMerge: boolean,
+  ): Promise<PullOutcome> {
+    assertTexts(p, branch, username, password);
+    if (typeof attemptMerge !== 'boolean') throw new TypeError(notUnderstood);
+    const project = this.pullProject(await this.getGitProjectPath(p));
+    const incoming = await fetchIncoming(project, http, {
+      branch,
+      username,
+      password,
+    });
+    if ('status' in incoming) return incoming;
+    return withFirstReason(() =>
+      applyIncoming(
+        {
+          ...project,
+          filesOf: (commit) =>
+            this.getWorkingFs(project.dir, async () => commit, true),
+        },
+        incoming,
+        { branch, attemptMerge },
+      ),
     );
+  }
+
+  /** Commits the merge that a pull left open. */
+  async completeMerge(
+    p: string,
+    branch: string,
+    authorName: string,
+    authorEmail: string,
+  ): Promise<MergeOutcome> {
+    assertTexts(p, branch, authorName, authorEmail);
+    return finishMerge(this.pullProject(await this.getGitProjectPath(p)), {
+      branch,
+      author: { name: authorName, email: authorEmail },
+    });
   }
 
   async gitStash(p: string, op: 'list' | 'pop' | 'push') {

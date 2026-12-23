@@ -1,0 +1,57 @@
+import type { MergeOutcome, PullOutcome } from './pullRules';
+
+// The words for what the pull rules return. They are only shown in the window,
+// so both hosts say the same.
+
+export const signInRefusedMessages = {
+  401: 'The credentials provided are invalid; authentication has failed.',
+  403: 'The credentials provided do not have proper access; authorization has failed. Please give the personal access token proper repository access.',
+};
+
+export const openMergeMessage =
+  'A merge is waiting to be finished. Fix the files with conflicts, stage them, and click "Merge Changes".';
+
+const otherBranchMessage =
+  'The project is on another branch now, so nothing was changed. Open the project again, then try again.';
+
+/** Why a pull did not bring the project up to date, or null when it did. */
+export function pullFailure(outcome: PullOutcome): string | null {
+  switch (outcome.status) {
+    case 'pulled':
+    case 'upToDate':
+      return null;
+    case 'conflicts':
+      return [
+        `These files have changes on both sides: ${outcome.files.join(', ')}.`,
+        'The merge conflicts will be displayed in the file status tab.',
+        'Please manually fix the files by clicking the red merge conflict button.',
+        'Once complete, click the "Merge Changes" button to finalize the merge.',
+      ].join('\n');
+    case 'signInRefused':
+      return signInRefusedMessages[outcome.code];
+    case 'notFound':
+      return 'The repository could not be found or you do not have permission to view it';
+    case 'refused':
+      switch (outcome.reason) {
+        case 'diverged':
+          return 'The remote has commits that you do not have, and you have commits that it does not have, so nothing was pulled. To bring both together, pull again with "Attempt Merge with Conflicts" checked.';
+        case 'cannotMerge':
+          return 'The app cannot merge these two histories, so nothing was pulled. Merge them with another Git program.';
+        case 'otherBranch':
+          return otherBranchMessage;
+      }
+  }
+}
+
+/** Why a merge was not finished, or null when it was. */
+export function mergeRefusal(outcome: MergeOutcome): string | null {
+  if (outcome.status === 'merged') return null;
+  switch (outcome.reason) {
+    case 'noMerge':
+      return 'There is no merge to finish.';
+    case 'unresolved':
+      return `Fix and stage these files first: ${outcome.files.join(', ')}.`;
+    case 'otherBranch':
+      return otherBranchMessage;
+  }
+}

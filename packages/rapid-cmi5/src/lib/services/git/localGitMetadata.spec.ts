@@ -313,6 +313,24 @@ describe('Local Git metadata', () => {
     );
   });
 
+  it('goes on with a merge that the desktop app left open', async () => {
+    await git.init({ fs, dir, defaultBranch: 'main' });
+    await git.commit({ fs, dir, author, message: 'Desktop commit' });
+    const incoming = await git.commit({
+      fs,
+      dir,
+      author,
+      message: 'Commit of the remote',
+      ref: 'refs/remotes/origin/main',
+      parent: [],
+    });
+    await fs.promises.writeFile(`${dir}/.git/MERGE_HEAD`, `${incoming}\n`);
+
+    await prepareLocalGitDirectory(handle(dir));
+
+    expect(await ops.isInMerge(r)).toBe(true);
+  });
+
   it('keeps browser config on reopening and reads recent-project remotes from it', async () => {
     await git.init({ fs, dir });
     await git.addRemote({

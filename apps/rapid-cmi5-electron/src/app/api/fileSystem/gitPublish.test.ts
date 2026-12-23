@@ -416,8 +416,9 @@ interface PullCase {
   outcome: Record<string, unknown>;
   branch: 'remote' | 'same' | 'merged';
   files: Record<string, string>;
-  /** Why a host does not leave that behind yet. */
-  effectsFail: { browser?: string; desktop?: string };
+  /** Whether the pull does not check for this yet, before or after it changes something. */
+  outcomeFails: boolean;
+  effectsFail: boolean;
 }
 
 const pullCases: PullCase[] = JSON.parse(
@@ -479,11 +480,8 @@ describe('pulling on desktop', () => {
     };
   };
 
-  const pull = () => handler.pullRepo(project, 'main', '', '');
-  /** The main process takes no merge option yet, so it leaves the last one unread. */
-  type PullWithOption = (
-    ...args: [string, string, string, string, boolean]
-  ) => Promise<unknown>;
+  const pull = (attemptMerge = false) =>
+    handler.pullRepo(project, 'main', '', '', attemptMerge);
 
   beforeEach(async () => {
     mockRequest = serveRemote;
@@ -513,8 +511,7 @@ describe('pulling on desktop', () => {
       expect(fs.readFileSync(inProject('remote.md'), 'utf8')).toBe('remote');
     });
 
-    // The pull adds a merge commit that the author did not ask for.
-    it.failing('ends on the commit of the remote', async () => {
+    it('ends on the commit of the remote', async () => {
       expect(await branchTip()).toBe(remoteTip);
     });
   });
@@ -552,9 +549,7 @@ describe('pulling on desktop', () => {
       expect(fs.readFileSync(index).equals(indexBefore)).toBe(true);
     });
 
-    // The refused pull has already moved the branch, so the next commit takes
-    // the files of the remote out again.
-    it.failing('leaves the branch as it was', async () => {
+    it('leaves the branch as it was', async () => {
       expect(await branchTip()).toBe(before);
     });
 
@@ -623,6 +618,89 @@ describe('pulling on desktop', () => {
     });
   });
 
+  describe('that stops at a conflict', () => {
+    let own: string;
+    let merged: string;
+    const finish = () =>
+      handler.completeMerge(project, 'main', author.name, author.email);
+    const resolve = async () => {
+      await write(slide, 'Both texts');
+      await handler.gitAdd(project, slide);
+    };
+    const parentsOfTheBranch = async () =>
+      (await git.readCommit({ ...repo, oid: await branchTip() })).commit.parent;
+
+    beforeEach(async () => {
+      merged = commitRemote(slide, 'The text of the remote');
+      await write(slide, savedText);
+      await handler.gitAdd(project, slide);
+      await commit();
+      own = await branchTip();
+      expect(await pull(true)).toEqual({ status: 'conflicts', files: [slide] });
+    });
+
+    it('joins the two commits that were merged', async () => {
+      await resolve();
+
+      expect(await finish()).toEqual({ status: 'merged' });
+      expect(await parentsOfTheBranch()).toEqual([own, merged]);
+      expect(await readBlob(await branchTip(), slide)).toBe('Both texts');
+    });
+
+    it('still does after a fetch brought a later commit', async () => {
+      commitRemote('later.md', 'later');
+      await git.fetch({ ...repo, http: { request: serveRemote }, ref: 'main' });
+      await resolve();
+      await finish();
+
+      expect(await parentsOfTheBranch()).toEqual([own, merged]);
+    });
+
+    it('is not finished while a file has a conflict', async () => {
+      expect(await finish()).toEqual({
+        status: 'refused',
+        reason: 'unresolved',
+        files: [slide],
+      });
+      expect(await branchTip()).toBe(own);
+    });
+
+    it('is finished only once', async () => {
+      await resolve();
+      await finish();
+      const tip = await branchTip();
+
+      expect(await finish()).toEqual({ status: 'refused', reason: 'noMerge' });
+      expect(await branchTip()).toBe(tip);
+    });
+
+    it('is not finished on another branch', async () => {
+      await resolve();
+      execFileSync('git', ['-C', dir, 'symbolic-ref', 'HEAD', 'refs/heads/x']);
+
+      expect(await finish()).toEqual({
+        status: 'refused',
+        reason: 'otherBranch',
+      });
+    });
+  });
+
+  // The window is the only one that calls this, but its page shows content
+  // from other people.
+  it.each([
+    ['no branch', [project, undefined, '', '', true]],
+    ['a password that is no text', [project, 'main', '', {}, true]],
+    ['a merge option that is no choice', [project, 'main', '', '', 'yes']],
+  ])('refuses a request with %s', async (_name, args) => {
+    const request = jest.fn(serveRemote);
+    mockRequest = request;
+
+    await expect(
+      Reflect.apply(handler.pullRepo, handler, args),
+    ).rejects.toThrow('The window sent a request that cannot be understood.');
+    expect(request).not.toHaveBeenCalled();
+  });
+
   describe.each(pullCases)('with $name', (rules) => {
     let before: string;
     let remoteTip: string;
@@ -645,22 +723,16 @@ describe('pulling on desktop', () => {
       }
       before = await branchTip();
       httpStatus = rules.httpStatus;
-      const pullWithOption: PullWithOption = handler.pullRepo.bind(handler);
-      outcome = await pullWithOption(
-        project,
-        'main',
-        '',
-        '',
-        rules.attemptMerge,
-      ).catch((error: unknown) => error);
+      outcome = await pull(rules.attemptMerge).catch((error: unknown) => error);
     });
 
-    // The pull gives an error to search in, or nothing at all.
-    it.failing('returns what happened as data', () => {
+    // The pull does not look for this before it goes ahead.
+    const returns = rules.outcomeFails ? it.failing : it;
+    returns('returns what happened as data', () => {
       expect(outcome).toEqual(rules.outcome);
     });
 
-    const leaves = rules.effectsFail.desktop ? it.failing : it;
+    const leaves = rules.effectsFail ? it.failing : it;
     leaves('leaves the branch and the files as the rules say', async () => {
       const tip = await branchTip();
       const { commit } = await git.readCommit({ ...repo, oid: tip });

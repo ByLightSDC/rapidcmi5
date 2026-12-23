@@ -2,18 +2,25 @@ import {
   errorMessage,
   gitErrorData,
   hasErrorCode,
-  hasErrorName,
   stagingFailureMessage,
 } from './gitErrors';
 import { FileStatus, getFileStatus, mapGitStatus } from './StatusMatrix';
 import { GitFS } from '../storage/fileSystem';
-import {
-  getGitDirectory,
-  getFailedMergePath,
-  isGitMetadataPath,
-} from './gitMetadata';
+import { getGitDirectory, isGitMetadataPath } from './gitMetadata';
 import { withTimeout } from '../storage/withTimeout';
 import { AuthorError } from '../course/authorError';
+import {
+  mergeRefusal,
+  openMergeMessage,
+  signInRefusedMessages,
+} from './pullMessages';
+import {
+  applyIncoming,
+  fetchIncoming,
+  finishMerge,
+  type PullOutcome,
+  readOpenMerge,
+} from './pullRules';
 import type { ModifiedFile } from './types';
 import * as git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
@@ -23,11 +30,6 @@ import path, { join } from 'path-browserify';
 import { fsType, RepoAccessObject } from '../storage/repository';
 import { slugifyPath } from '../course/useCourseOperationsUtils';
 import { repoNameInUseMessage, sandBoxName } from '../course/messages';
-
-const AuthenticationErrorMessage =
-  'The credentials provided are invalid; authentication has failed.';
-const AuthorizationErrorMessage =
-  'The credentials provided do not have proper access; authorization has failed. Please give the personal access token proper repository access.';
 
 export const getRepoPath = (r: RepoAccessObject) =>
   path.posix.join('/', r.fileSystemType, r.repoName);
@@ -327,82 +329,20 @@ export class GitOperations {
     }
   };
 
-  /**
-   * Merges the fetched branch. A merge that stops with conflicts has written
-   * them to the files for the author, so its error is returned and not thrown.
-   */
-  private mergeWithConflicts = async (
-    dir: string,
-    branch: string,
-  ): Promise<unknown> => {
-    try {
-      await this.changeIndex(() =>
-        git.merge({
-          fs: this.gitFs.getFs(),
-          gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-          ours: branch,
-          dir,
-          cache: this.cache,
-          theirs: '/remotes/origin/' + branch,
-          abortOnConflict: false,
-        }),
-      );
-      return undefined;
-    } catch (error) {
-      if (hasErrorName(error, 'MergeConflictError')) return error;
-      throw error;
-    }
-  };
-
-  gitAttemptConflictedMerge = async (
-    r: RepoAccessObject,
-    branch: string,
-    username: string,
-    password: string,
-  ): Promise<void> => {
+  /** The project as the pull rules see it. */
+  private pullProject = (r: RepoAccessObject) => {
     const dir = getRepoPath(r);
-    try {
-      await this.gitFs.runGitWork(dir, () =>
-        git.fetch({
-          fs: this.gitFs.getFs(),
-          gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-          http,
-          dir,
-          ref: branch,
-          singleBranch: true,
-          cache: this.cache,
-          onAuth: () => ({ username, password }),
-        }),
-      );
-
-      const conflict = await this.inOneSave(r, (scoped) =>
-        scoped.mergeWithConflicts(dir, branch),
-      );
-      if (conflict) throw conflict;
-    } catch (error) {
-      const message = errorMessage(error, 'Merge has failed.');
-      try {
-        await this.gitFs.createFile(
-          r,
-          getFailedMergePath(this.gitFs.isElectron),
-          message,
-        );
-      } catch (markerError) {
-        // A failed marker write must not hide the merge error from the author.
-        debugLogError(`Could not write the merge marker file: ${markerError}`);
-      }
-
-      const mergeError = error instanceof Error ? error : new Error(message);
-      mergeError.message = [
-        message,
-        'The merge conflicts will be displayed in the file status tab.',
-        'Please manually fix the files by clicking the red merge conflict button.',
-        'Once complete, click the "Merge Changes" button to finalize the merge.',
-      ].join('\n');
-
-      throw mergeError;
-    }
+    return {
+      git,
+      fs: this.gitFs.getFs(),
+      dir,
+      gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+    };
   };
+
+  /** Whether a merge waits for the author to finish it. */
+  isInMerge = async (r: RepoAccessObject): Promise<boolean> =>
+    (await readOpenMerge(this.pullProject(r))).length > 0;
 
   completeMerge = async (
     r: RepoAccessObject,
@@ -415,82 +355,64 @@ export class GitOperations {
         scoped.completeMerge(r, authorName, authorEmail, branch),
       );
     }
-    const dir = getRepoPath(r);
 
     await this.removeDeletedNewFiles(r);
-    await this.changeIndex(() =>
-      git.commit({
-        fs: this.gitFs.getFs(),
-        gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-        dir,
-        author: { name: authorName, email: authorEmail },
-        message: `Merge '${branch}' into origin ${branch}`,
-        parent: [branch, '/remotes/origin/' + branch],
-        cache: this.cache,
-      }),
-    );
-
-    await this.gitFs.deleteFile(r, getFailedMergePath(this.gitFs.isElectron));
+    const outcome = this.gitFs.isElectron
+      ? await window.fsApi.completeMerge(
+          getRepoPath(r),
+          branch,
+          authorName,
+          authorEmail,
+        )
+      : await finishMerge(this.pullProject(r), {
+          branch,
+          author: { name: authorName, email: authorEmail },
+        });
+    const refusal = mergeRefusal(outcome);
+    if (refusal) throw new AuthorError(refusal);
   };
 
+  /** Pulls the branch and returns what happened, also when it did not go ahead. */
   gitPull = async (
     r: RepoAccessObject,
     branch: string,
     username: string,
     password: string,
     attemptMerge: boolean,
-  ): Promise<void> => {
+  ): Promise<PullOutcome> => {
     const dir = getRepoPath(r);
+    if (this.gitFs.isElectron) {
+      return window.fsApi.pullRepo(
+        dir,
+        branch,
+        username,
+        password,
+        attemptMerge,
+      );
+    }
 
+    const incoming = await this.gitFs.runGitWork(dir, () =>
+      fetchIncoming(this.pullProject(r), this.http, {
+        branch,
+        username,
+        password,
+      }),
+    );
+    if ('status' in incoming) return incoming;
     try {
-      if (this.gitFs.isElectron) {
-        await window.fsApi.pullRepo(dir, branch, username, password);
-      } else {
-        await this.gitFs.runGitWork(dir, () =>
-          git.pull({
-            fs: this.gitFs.getFs(),
-            gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-            http: this.http,
-            dir,
-
-            ref: branch,
-            singleBranch: true,
-            fastForward: true,
-            onAuth: () => ({ username, password }),
-          }),
-        );
-      }
-    } catch (error) {
-      if (
-        hasErrorName(error, 'MergeConflictError') ||
-        hasErrorName(error, 'MergeNotSupportedError')
-      ) {
-        if (attemptMerge) {
-          await this.gitAttemptConflictedMerge(r, branch, username, password);
-        } else {
-          throw Error(
-            'The repository could not be pulled due to merge conflicts. Please check the box to attempt to merge with conflicts.',
-          );
-        }
-      }
-      const { response, statusCode } = gitErrorData(error);
-      if (statusCode === 404) {
-        throw Error(
-          typeof response === 'string' && response
-            ? response
-            : 'The repository could not be found or you do not have permission to view it',
-        );
-      }
-      if (statusCode === 401) {
-        throw Error(AuthenticationErrorMessage);
-      }
-
-      if (statusCode === 403) {
-        throw Error(AuthorizationErrorMessage);
-      }
-      throw error;
+      return await this.inOneSave(r, (scoped) => {
+        const { fs, ...project } = scoped.pullProject(r);
+        return applyIncoming({ ...project, filesOf: () => fs }, incoming, {
+          branch,
+          attemptMerge,
+        });
+      });
+    } finally {
+      // The pull has written an index that the cache does not know.
+      this.clearCache();
     }
   };
+
   gitRepoStatus = async (
     r: RepoAccessObject,
     changedFiles?: string[],
@@ -981,6 +903,8 @@ export class GitOperations {
         scoped.gitCommit(r, message, committerEmail, committerName),
       );
     }
+    // This commit would claim only one side of the merge.
+    if (await this.isInMerge(r)) throw new AuthorError(openMergeMessage);
     const dir = getRepoPath(r);
     try {
       await this.prepareCommit(r);
@@ -1049,11 +973,11 @@ export class GitOperations {
       }
 
       if (statusCode === 401) {
-        throw Error(AuthenticationErrorMessage);
+        throw Error(signInRefusedMessages[401]);
       }
 
       if (statusCode === 403) {
-        throw Error(AuthorizationErrorMessage);
+        throw Error(signInRefusedMessages[403]);
       }
 
       throw error;

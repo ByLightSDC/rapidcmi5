@@ -171,8 +171,6 @@ test('A conflict is shown after a pull and finished with Merge Changes', async (
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(dialog).toBeHidden();
 
-  // The mark starts here, so that a failure of any step before it still fails.
-  test.fail(true, 'The desktop app never tries the merge.');
   expect(fs.readFileSync(path.join(dir, notes), 'utf8')).toContain('<<<<<<<');
   const row = window.getByRole('row').filter({ hasText: notes });
   await expect(row.getByText('Merge Conflict')).toBeVisible();

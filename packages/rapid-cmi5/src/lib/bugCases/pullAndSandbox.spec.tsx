@@ -52,8 +52,6 @@ let fs: GitFS;
 let operations: GitOperations;
 let git: React.ContextType<typeof GitContext>;
 let remote: string;
-/** Called with each request the editor sends to the remote. */
-let onRequest: (method: string) => void;
 /** What the remote answers with instead of its content. */
 let httpStatus: number;
 
@@ -101,7 +99,6 @@ const serveRemote = async (
   input: RequestInfo | URL,
   { method = 'GET', body }: RequestInit = {},
 ) => {
-  onRequest(method);
   const url = new URL(String(input));
   const service =
     url.searchParams.get('service') ?? url.pathname.split('/').pop() ?? '';
@@ -174,7 +171,6 @@ const openProject = async () => {
 beforeEach(() => {
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
-  onRequest = () => undefined;
   httpStatus = 200;
   Object.defineProperty(globalThis, 'fetch', {
     value: serveRemote,
@@ -213,8 +209,9 @@ interface PullCase {
   outcome: Record<string, unknown>;
   branch: 'remote' | 'same' | 'merged';
   files: Record<string, string>;
-  /** Why a host does not leave that behind yet. */
-  effectsFail: { browser?: string; desktop?: string };
+  /** Whether the pull does not check for this yet, before or after it changes something. */
+  outcomeFails: boolean;
+  effectsFail: boolean;
 }
 
 const pullCases: PullCase[] = JSON.parse(
@@ -306,9 +303,7 @@ describe('pulling into a cloned project', () => {
       expect(readProjectFile(slide)).toBe(ownText);
     });
 
-    // The refused pull has already moved the branch, so the next commit takes
-    // back what the remote changed.
-    it.failing('leaves the branch as it was', async () => {
+    it('leaves the branch as it was', async () => {
       expect(await branchTip()).toBe(before);
     });
   });
@@ -371,9 +366,7 @@ describe('pulling into a cloned project', () => {
         expect(readIndex()).toBe(index);
       });
 
-      // The refused pull has already moved the branch, so the next commit takes
-      // the files of the remote out again.
-      it.failing('leaves the branch as it was', async () => {
+      it('leaves the branch as it was', async () => {
         expect(await branchTip()).toBe(before);
       });
 
@@ -408,8 +401,7 @@ describe('pulling into a cloned project', () => {
       expect(readProjectFile('build.log')).toBe(ownText);
     });
 
-    // The refused pull has already moved the branch.
-    it.failing('leaves the branch as it was', async () => {
+    it('leaves the branch as it was', async () => {
       expect(await branchTip()).toBe(before);
     });
   });
@@ -472,8 +464,7 @@ describe('pulling into a cloned project', () => {
       expect(git.isInMerge).toBe(true);
     });
 
-    // The pull commits the half finished merge as a plain change.
-    it.failing('is refused while a merge waits to be finished', async () => {
+    it('is refused while a merge waits to be finished', async () => {
       commitRemote(slide, 'The text of the remote');
       await commitOwn(slide, ownText);
       const before = await branchTip();
@@ -485,6 +476,7 @@ describe('pulling into a cloned project', () => {
 
       expect(await pull(true)).toBeInstanceOf(Error);
       expect(await branchTip()).toBe(before);
+      expect(readProjectFile(slide)).toBe('Both texts');
     });
   });
 
@@ -498,17 +490,14 @@ describe('pulling into a cloned project', () => {
       before = await branchTip();
       await openProject();
 
-      // The first request looks for the conflict, and the second one starts
-      // the merge. Only the merge's first read is refused, so that the status
-      // can be read after it.
-      let listings = 0;
+      // The remote's commits arrive in one pack. Only its first read is refused,
+      // so that the status can be read after it.
       let isRefused = false;
       const { readFile } = fs.fs.promises;
       const read = jest
         .spyOn(fs.fs.promises, 'readFile')
         .mockImplementation(async (...args: unknown[]) => {
-          const isObject = String(args[0]).includes('/objects/');
-          if (listings > 1 && !isRefused && isObject) {
+          if (!isRefused && String(args[0]).endsWith('.pack')) {
             isRefused = true;
             throw Object.assign(new Error('EIO: i/o error, read'), {
               code: 'EIO',
@@ -516,9 +505,6 @@ describe('pulling into a cloned project', () => {
           }
           return Reflect.apply(readFile, fs.fs.promises, args);
         });
-      onRequest = (method) => {
-        if (method === 'GET') listings++;
-      };
       refusal = await pull(true);
       expect(isRefused).toBe(true);
       read.mockRestore();
@@ -530,13 +516,11 @@ describe('pulling into a cloned project', () => {
       expect(await branchTip()).toBe(before);
     });
 
-    // Merge Changes would then make a merge commit without the remote's work.
-    it.failing('does not offer to finish a merge', () => {
+    it('does not offer to finish a merge', () => {
       expect(git.isInMerge).toBe(false);
     });
 
-    // The author is sent to look for conflicts that are not there.
-    it.failing('does not promise conflicts to fix', () => {
+    it('does not promise conflicts to fix', () => {
       expect(refusal).not.toMatchObject({
         message: expect.stringContaining('merge conflicts will be displayed'),
       });
@@ -566,13 +550,11 @@ describe('pulling a remote that shares no commit with the project', () => {
     expect(await branchTip()).toBe(before);
   });
 
-  // Merge Changes would then make a merge commit without the remote's files.
-  it.failing('does not offer to finish a merge', () => {
+  it('does not offer to finish a merge', () => {
     expect(git.isInMerge).toBe(false);
   });
 
-  // The author is sent to look for conflicts that are not there.
-  it.failing('does not promise conflicts to fix', () => {
+  it('does not promise conflicts to fix', () => {
     expect(refusal).not.toMatchObject({
       message: expect.stringContaining('merge conflicts will be displayed'),
     });
@@ -621,12 +603,13 @@ describe('pulling in the browser', () => {
         .catch((error: unknown) => error);
     });
 
-    // The pull gives an error to search in, or nothing at all.
-    it.failing('returns what happened as data', () => {
+    // The pull does not look for this before it goes ahead.
+    const returns = rules.outcomeFails ? it.failing : it;
+    returns('returns what happened as data', () => {
       expect(outcome).toEqual(rules.outcome);
     });
 
-    const leaves = rules.effectsFail.browser ? it.failing : it;
+    const leaves = rules.effectsFail ? it.failing : it;
     leaves('leaves the branch and the files as the rules say', async () => {
       const tip = await branchTip();
       const { commit } = await isomorphicGit.readCommit({
@@ -642,81 +625,80 @@ describe('pulling in the browser', () => {
   });
 });
 
-// Desktop still tries and finishes a merge in the window, with the same code
-// as the browser and the folder that Git itself uses.
-describe.each([
-  { host: 'the browser', isElectron: false },
-  { host: 'the desktop window', isElectron: true },
-])('finishing a merge in $host', ({ isElectron }) => {
-  const at = { dir, gitdir: getGitDirectory(dir, isElectron) };
-  const window: { fsApi?: Partial<Window['fsApi']> } = globalThis.window;
-  const { fsApi } = window;
+describe('finishing a merge', () => {
   let own: string;
   let merged: string;
 
-  const commitHere = async (file: string, text: string) => {
-    volume.writeFileSync(`${dir}/${file}`, text);
-    await isomorphicGit.add({ fs: fs.fs, ...at, filepath: file });
-    return isomorphicGit.commit({ fs: fs.fs, ...at, message: 'Own', author });
-  };
-  /** Brings the remote's commits in as another Git program would. */
-  const fetchElsewhere = () =>
-    isomorphicGit.fetch({ fs: fs.fs, ...at, http, ref: 'main' });
-
   beforeEach(async () => {
-    fs.isElectron = isElectron;
-    window.fsApi = {
-      getStatus: () => isomorphicGit.statusMatrix({ fs: fs.fs, ...at }),
-    };
-    volume.mkdirSync(dir, { recursive: true });
-    await isomorphicGit.clone({ fs: fs.fs, ...at, http, url: remoteUrl });
-    await isomorphicGit.setConfig({
-      fs: fs.fs,
-      ...at,
-      path: 'user.name',
-      value: author.name,
+    await operations.cloneRepo(
+      project.repoName,
+      project.fileSystemType,
+      remoteUrl,
+      'main',
+      '',
+      '',
+      false,
+    );
+    await operations.setGitConfig(project, {
+      authorName: author.name,
+      authorEmail: author.email,
+      remoteRepoUrl: '',
     });
-    await isomorphicGit.setConfig({
-      fs: fs.fs,
-      ...at,
-      path: 'user.email',
-      value: author.email,
-    });
-    own = await commitHere(slide, ownText);
+    await commitOwn(slide, ownText);
+    own = await branchTip();
     merged = commitRemote(slide, 'The text of the remote');
-    await operations
-      .gitAttemptConflictedMerge(project, 'main', '', '')
-      .catch(() => undefined);
-    expect(readProjectFile(slide)).toContain('<<<<<<<');
-    volume.writeFileSync(`${dir}/${slide}`, 'Both texts');
-    await isomorphicGit.add({ fs: fs.fs, ...at, filepath: slide });
-  });
-
-  afterEach(() => {
-    window.fsApi = fsApi;
-  });
-
-  const parentsOfTheMerge = async () => {
-    await operations.completeMerge(project, author.name, author.email, 'main');
-    const [{ commit }] = await isomorphicGit.log({
-      fs: fs.fs,
-      ...at,
-      depth: 1,
+    expect(await operations.gitPull(project, 'main', '', '', true)).toEqual({
+      status: 'conflicts',
+      files: [slide],
     });
-    return commit.parent;
+  });
+
+  const finish = async () => {
+    await fs.createFile(project, slide, 'Both texts');
+    await operations.gitStageFile(project, slide);
+    await operations.completeMerge(project, author.name, author.email, 'main');
+    const oid = await branchTip();
+    return (await isomorphicGit.readCommit({ ...repo(), oid })).commit.parent;
   };
 
   it('joins the two commits that were merged', async () => {
-    expect(await parentsOfTheMerge()).toEqual([own, merged]);
+    expect(await finish()).toEqual([own, merged]);
+    expect(await operations.isInMerge(project)).toBe(false);
   });
 
-  // The merge commit claims a commit nobody merged, so the next push takes
-  // that work out of the remote.
-  it.failing('still does after a fetch brought a later commit', async () => {
+  it('still does after a fetch brought a later commit', async () => {
     commitRemote('later.md', 'later');
-    await fetchElsewhere();
+    await isomorphicGit.fetch({ ...repo(), http, ref: 'main' });
 
-    expect(await parentsOfTheMerge()).toEqual([own, merged]);
+    expect(await finish()).toEqual([own, merged]);
+  });
+
+  it('is refused while a file has a conflict', async () => {
+    await expect(
+      operations.completeMerge(project, author.name, author.email, 'main'),
+    ).rejects.toThrow(`Fix and stage these files first: ${slide}.`);
+
+    expect(await branchTip()).toBe(own);
+    expect(await operations.isInMerge(project)).toBe(true);
+  });
+
+  // Saving a course can commit too, and that commit would hold one side only.
+  it('cannot be left out by an ordinary commit', async () => {
+    await fs.createFile(project, slide, 'Both texts');
+    await operations.gitStageFile(project, slide);
+
+    await expect(
+      operations.gitCommit(project, 'Own', author.email, author.name),
+    ).rejects.toThrow(/click "Merge Changes"/);
+
+    expect(await branchTip()).toBe(own);
+  });
+
+  it('is over when only its note was left behind', async () => {
+    await finish();
+    volume.writeFileSync(`${gitdir}/MERGE_HEAD`, `${merged}\n`);
+
+    expect(await operations.isInMerge(project)).toBe(false);
   });
 });
 
@@ -733,8 +715,7 @@ describe('opening a project in which an older version left a failed merge', () =
       openWithMarker('Merges with conflicts are not supported yet.'),
     );
 
-    // Merge Changes would then make a merge commit without the remote's files.
-    it.failing('does not offer to finish a merge', () => {
+    it('does not offer to finish a merge', () => {
       expect(git.isInMerge).toBe(false);
     });
   });
@@ -884,18 +865,14 @@ describe('opening a merge that an older version left at conflicts', () => {
     await commitPullAndMerge();
   });
 
-  // The first step already makes the merge commit that should be refused.
-  it.failing(
-    'leads from the refusal to a merge that joins both sides',
-    async () => {
-      await resolveBoth();
-      expect(await failureOf(() => git.handleResolveMerge())).toBeInstanceOf(
-        Error,
-      );
+  it('leads from the refusal to a merge that joins both sides', async () => {
+    await resolveBoth();
+    expect(await failureOf(() => git.handleResolveMerge())).toBeInstanceOf(
+      Error,
+    );
 
-      await commitPullAndMerge();
-    },
-  );
+    await commitPullAndMerge();
+  });
 });
 
 describe('a new sandbox', () => {

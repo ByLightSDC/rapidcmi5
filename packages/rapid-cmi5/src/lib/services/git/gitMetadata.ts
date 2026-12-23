@@ -243,6 +243,7 @@ async function migrateLocalGitDirectory(
       'shallow',
       'ORIG_HEAD',
       'FETCH_HEAD',
+      'MERGE_HEAD',
       'failedMerge.txt',
     ]) {
       const file = await fileIfExists(source, name);

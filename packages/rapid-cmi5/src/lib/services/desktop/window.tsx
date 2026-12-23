@@ -7,6 +7,7 @@ import {
   CertInfo,
   DirMeta,
 } from '@rapid-cmi5/cmi5-build-common';
+import type { MergeOutcome, PullOutcome } from '../git/pullRules';
 import type { ModifiedFile } from '../git/types';
 import { DirEntry } from '../storage/ElectronFsApi';
 import { ReadCommitResult, StatusRow } from 'isomorphic-git';
@@ -180,7 +181,15 @@ export interface fsApi {
     branch: string,
     username: string,
     password: string,
-  ) => Promise<void>;
+    attemptMerge: boolean,
+  ) => Promise<PullOutcome>;
+  /** Commits the merge that a pull left open. */
+  completeMerge: (
+    dir: string,
+    branch: string,
+    authorName: string,
+    authorEmail: string,
+  ) => Promise<MergeOutcome>;
 
   pushRepo: (dir: string, username: string, password: string) => Promise<void>;
   chooseProject: () => Promise<string>;

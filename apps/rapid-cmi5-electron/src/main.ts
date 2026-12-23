@@ -338,6 +338,7 @@ handleOwned(
     branch: string,
     username: string,
     password: string,
+    attemptMerge: boolean,
   ) => {
     try {
       return await getFsHandler().pullRepo(
@@ -345,9 +346,33 @@ handleOwned(
         branch,
         username,
         password,
+        attemptMerge,
       );
     } catch (error) {
       console.error('Error pulling repository:', error);
+      throw error;
+    }
+  },
+);
+
+handleOwned(
+  'fs:completeMerge',
+  async (
+    _e,
+    repoPath: string,
+    branch: string,
+    authorName: string,
+    authorEmail: string,
+  ) => {
+    try {
+      return await getFsHandler().completeMerge(
+        repoPath,
+        branch,
+        authorName,
+        authorEmail,
+      );
+    } catch (error) {
+      console.error('Error finishing a merge:', error);
       throw error;
     }
   },

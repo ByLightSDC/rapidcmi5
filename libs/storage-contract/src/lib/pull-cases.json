@@ -16,9 +16,8 @@
     "files": {
       "remote.md": "remote"
     },
-    "effectsFail": {
-      "desktop": "A merge commit is made that the author did not ask for."
-    }
+    "outcomeFails": false,
+    "effectsFail": false
   },
   {
     "name": "a branch with nothing new to pull",
@@ -35,7 +34,8 @@
     "files": {
       "slide.md": "The first text"
     },
-    "effectsFail": {}
+    "outcomeFails": false,
+    "effectsFail": false
   },
   {
     "name": "a changed file",
@@ -58,10 +58,8 @@
     "files": {
       "slide.md": "The text of the author"
     },
-    "effectsFail": {
-      "browser": "The pull goes ahead although it can mix with the author's own change.",
-      "desktop": "The pull goes ahead although it can mix with the author's own change."
-    }
+    "outcomeFails": true,
+    "effectsFail": true
   },
   {
     "name": "a staged file",
@@ -84,10 +82,8 @@
     "files": {
       "slide.md": "The text of the author"
     },
-    "effectsFail": {
-      "browser": "The pull goes ahead although it can mix with the author's own change.",
-      "desktop": "The pull goes ahead although it can mix with the author's own change."
-    }
+    "outcomeFails": true,
+    "effectsFail": true
   },
   {
     "name": "a changed file and the merge option",
@@ -112,10 +108,8 @@
     "files": {
       "slide.md": "The text of the author"
     },
-    "effectsFail": {
-      "browser": "The pull goes ahead although it can mix with the author's own change.",
-      "desktop": "The pull goes ahead although it can mix with the author's own change."
-    }
+    "outcomeFails": true,
+    "effectsFail": true
   },
   {
     "name": "an untracked file beside the incoming ones",
@@ -137,9 +131,8 @@
       "remote.md": "remote",
       "notes.md": "The text of the author"
     },
-    "effectsFail": {
-      "desktop": "A merge commit is made that the author did not ask for."
-    }
+    "outcomeFails": false,
+    "effectsFail": false
   },
   {
     "name": "an untracked file in the way",
@@ -162,10 +155,8 @@
     "files": {
       "notes.md": "The text of the author"
     },
-    "effectsFail": {
-      "browser": "The branch has moved before the file in the way is noticed.",
-      "desktop": "The branch has moved before the file in the way is noticed."
-    }
+    "outcomeFails": true,
+    "effectsFail": false
   },
   {
     "name": "commits on both sides",
@@ -187,10 +178,8 @@
     "files": {
       "slide.md": "The text of the author"
     },
-    "effectsFail": {
-      "browser": "The two histories are merged without a question.",
-      "desktop": "The two histories are merged without a question."
-    }
+    "outcomeFails": true,
+    "effectsFail": true
   },
   {
     "name": "commits on both sides and the merge option",
@@ -212,7 +201,8 @@
       "remote.md": "remote",
       "slide.md": "The text of the author"
     },
-    "effectsFail": {}
+    "outcomeFails": false,
+    "effectsFail": false
   },
   {
     "name": "a conflict",
@@ -234,7 +224,8 @@
     "files": {
       "slide.md": "The text of the author"
     },
-    "effectsFail": {}
+    "outcomeFails": false,
+    "effectsFail": false
   },
   {
     "name": "a conflict and the merge option",
@@ -256,9 +247,8 @@
     "files": {
       "slide.md": "<<<<<<<"
     },
-    "effectsFail": {
-      "desktop": "The merge is never tried on desktop."
-    }
+    "outcomeFails": false,
+    "effectsFail": false
   },
   {
     "name": "a remote that answers 401",
@@ -278,7 +268,8 @@
     "files": {
       "slide.md": "The first text"
     },
-    "effectsFail": {}
+    "outcomeFails": false,
+    "effectsFail": false
   },
   {
     "name": "a remote that answers 403",
@@ -298,7 +289,8 @@
     "files": {
       "slide.md": "The first text"
     },
-    "effectsFail": {}
+    "outcomeFails": false,
+    "effectsFail": false
   },
   {
     "name": "a remote that answers 404",
@@ -317,6 +309,7 @@
     "files": {
       "slide.md": "The first text"
     },
-    "effectsFail": {}
+    "outcomeFails": false,
+    "effectsFail": false
   }
 ]

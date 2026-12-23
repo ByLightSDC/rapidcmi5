@@ -53,7 +53,7 @@ jest.mock('@zenfs/dom', () =>
 );
 jest.mock('isomorphic-git', () => {
   const original = jest.requireActual('isomorphic-git');
-  return { ...original, pull: jest.fn() };
+  return { ...original, fetch: jest.fn(original.fetch) };
 });
 jest.mock('../state/session/GitContext', () => ({
   getRepoAccess: (repo: unknown) => repo,
@@ -161,6 +161,20 @@ function createRemote() {
   );
 }
 
+/** Commits a text to the project that the clones are read from. */
+function commitRemote(text: string) {
+  writeFileSync(`${remote}/lesson.md`, text);
+  const identity = [
+    `user.name=${author.name}`,
+    `user.email=${author.email}`,
+  ].flatMap((setting) => ['-c', setting]);
+  execFileSync(
+    'git',
+    ['-C', remote, ...identity, 'commit', '-a', '-m', 'Change'],
+    { stdio: 'pipe' },
+  );
+}
+
 const cloneProject = (request = serveRepository(remote)) =>
   new GitOperations(storage, { request }).cloneRepo(
     'cloned',
@@ -184,8 +198,8 @@ const createCourse = (courseTitle: string, zipFile?: File) =>
     courseDescription: 'A course',
   });
 
-beforeAll(createRemote);
-afterAll(() => rmSync(remote, { recursive: true, force: true }));
+beforeEach(createRemote);
+afterEach(() => rmSync(remote, { recursive: true, force: true }));
 
 beforeEach(async () => {
   nodeGlobal.indexedDB = new fakeIndexedDb.IDBFactory();
@@ -295,15 +309,21 @@ it('keeps the saved slide when staging is refused, and stages the retry', async 
   expect(Buffer.from(blob).toString()).toBe(await readText(slide));
 });
 
+/** The answer of a remote that has no commit. */
+const nothingFetched: git.FetchResult = {
+  defaultBranch: null,
+  fetchHead: null,
+  fetchHeadDescription: null,
+};
+
 it('stages a file while a pull is changing the same index', async () => {
   await storage.createFile(repo, 'pulled.md', 'pulled');
   await storage.createFile(repo, 'slide.md', 'slide');
   // A pull keeps the index locked in the Git library while it writes.
-  jest
-    .mocked(git.pull)
-    .mockImplementationOnce(({ fs, dir, gitdir }) =>
-      git.add({ fs, dir: String(dir), gitdir, filepath: 'pulled.md' }),
-    );
+  jest.mocked(git.fetch).mockImplementationOnce(async ({ fs, dir, gitdir }) => {
+    await git.add({ fs, dir: String(dir), gitdir, filepath: 'pulled.md' });
+    return nothingFetched;
+  });
 
   await Promise.all([
     operations.gitPull(repo, 'main', '', '', false),
@@ -473,12 +493,69 @@ it('lets the page answer while it deletes a large project', async () => {
   expect(await allFiles()).toEqual({});
 });
 
+describe('a pull that stops at a conflict', () => {
+  const cloned = { repoName: 'cloned', fileSystemType: fsType.inBrowser };
+  const lesson = async () =>
+    (await storage.getFileContent(cloned, 'lesson.md'))?.content;
+  const pull = () =>
+    new GitOperations(storage, { request: serveRepository(remote) }).gitPull(
+      cloned,
+      'main',
+      '',
+      '',
+      true,
+    );
+
+  beforeEach(async () => {
+    await cloneProject();
+    commitRemote('The text of the remote');
+    await operations.setGitConfig(cloned, {
+      authorName: author.name,
+      authorEmail: author.email,
+      remoteRepoUrl: '',
+    });
+    await storage.createFile(cloned, 'lesson.md', 'The own text');
+    await operations.gitStageFile(cloned, 'lesson.md');
+    await operations.gitCommit(cloned, 'Own', author.email, author.name);
+  });
+
+  it('stores the conflict and the open merge', async () => {
+    expect(await pull()).toEqual({
+      status: 'conflicts',
+      files: ['lesson.md'],
+    });
+
+    await reload();
+    expect(await lesson()).toContain('<<<<<<<');
+    expect(await operations.isInMerge(cloned)).toBe(true);
+  });
+
+  it('stores neither when the storage refuses them', async () => {
+    let refused: jest.SpyInstance | undefined;
+    // The history of the remote is stored before the merge starts.
+    jest.mocked(git.fetch).mockImplementationOnce(async (options) => {
+      const fetched = await jest
+        .requireActual<typeof git>('isomorphic-git')
+        .fetch(options);
+      refused = refuseWrites();
+      return fetched;
+    });
+
+    await expect(pull()).rejects.toThrow(/^There is no space left/);
+
+    refused?.mockRestore();
+    await reload();
+    expect(await lesson()).toBe('The own text');
+    expect(await operations.isInMerge(cloned)).toBe(false);
+  });
+});
+
 it('creates courses while a pull does not answer', async () => {
   let answer: () => void = () => undefined;
-  jest.mocked(git.pull).mockImplementationOnce(
+  jest.mocked(git.fetch).mockImplementationOnce(
     () =>
-      new Promise<void>((resolve) => {
-        answer = resolve;
+      new Promise((resolve) => {
+        answer = () => resolve(nothingFetched);
       }),
   );
   const pull = operations.gitPull(repo, 'main', '', '', false);

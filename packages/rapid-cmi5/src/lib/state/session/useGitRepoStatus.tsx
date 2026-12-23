@@ -232,13 +232,15 @@ export function useGitRepoStatus(
         await resolveStashStatus(r, status);
 
         try {
-          const res = await fsInstance.getFileContent(
-            r,
-            getFailedMergePath(fsInstance.isElectron),
-          );
-          const mergeFileExists = res != null;
-          setIsInMerge(mergeFileExists);
-          if (mergeFileExists) {
+          const isMerging = await gitOperator.isInMerge(r);
+          setIsInMerge(isMerging);
+          // An older version noted only that the merge had failed.
+          const isOlderMerge =
+            (await fsInstance.getFileContent(
+              r,
+              getFailedMergePath(fsInstance.isElectron),
+            )) != null;
+          if (isMerging || isOlderMerge) {
             for (const file of status) {
               // this could be a file with merge conflicts
               if (

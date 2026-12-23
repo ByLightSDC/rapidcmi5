@@ -1,6 +1,7 @@
 // hooks/useGitOperations.ts
 import { useCallback, useState } from 'react';
 import { gitErrorMessage } from '../../services/git/gitErrors';
+import { pullFailure } from '../../services/git/pullMessages';
 import type { ModifiedFile } from '../../services/git/types';
 import {
   CreateCloneType,
@@ -221,13 +222,15 @@ export const useGitOperations = (
     debugLog('pulling repo', r.repoName);
 
     try {
-      await gitOperator.gitPull(
+      const outcome = await gitOperator.gitPull(
         r,
         currentBranch,
         req.repoUsername,
         req.repoPassword,
         req.allowConflicts,
       );
+      const failure = pullFailure(outcome);
+      if (failure) throw new Error(failure);
       // Need to show the new files created or deleted from the pull
     } catch (error) {
       debugLog('Failed to pull repo', r.repoName);
