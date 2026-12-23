@@ -1,0 +1,97 @@
+import { CourseAU, CourseData } from '@rapid-cmi5/cmi5-build-common';
+import { act, renderHook } from '@testing-library/react';
+import { createFsFromVolume, Volume } from 'memfs';
+import YAML from 'yaml';
+
+import { GitFS } from '../../../../../services/storage/fileSystem';
+import { fsType } from '../../../../../services/storage/repository';
+import { useLaunchInPlayer } from './useLaunchInPlayer';
+
+const mockFs = new GitFS();
+jest.mock('../../../../../services/storage/gitFsInstance', () => ({
+  getFsInstance: () => mockFs,
+}));
+jest.mock('@rapid-cmi5/ui', () => ({
+  debugLog: jest.fn(),
+  debugLogError: jest.fn(),
+  useRangeApi: () => ({ isRangeEnabled: false }),
+}));
+
+const lesson: CourseAU = {
+  auName: 'Unit',
+  dirPath: 'recorded/unit',
+  slides: [{ slideTitle: 'Start', filepath: 'recorded/unit/start.md' }],
+};
+const course: CourseData = {
+  courseTitle: 'Course',
+  courseId: 'https://example.com/course',
+  blocks: [{ blockName: 'Block', aus: [lesson] }],
+};
+
+it.each(['recorded', 'renamed'])(
+  'tells the player where the package of a course in the folder %s has its files',
+  async (folder) => {
+    const project = `/inBrowser/atlas/${folder}`;
+    mockFs.fs = createFsFromVolume(
+      Volume.fromJSON({
+        [`${project}/RC5.yaml`]: YAML.stringify(course),
+        [`${project}/unit/start.md`]: '# Start',
+      }),
+    );
+    const uploads: URL[] = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = jest.fn(async (address) => {
+      const url = new URL(String(address));
+      if (url.pathname === '/upload-lesson-zip') uploads.push(url);
+      return {
+        ok: true,
+        arrayBuffer: async () => new ArrayBuffer(0),
+        json: async () => ({ success: true }),
+      } as Response;
+    });
+    const open = jest.spyOn(window, 'open').mockReturnValue(null);
+    const onSuccess = jest.fn();
+
+    try {
+      const { result } = renderHook(() => useLaunchInPlayer());
+      await act(() =>
+        result.current.launch({
+          currentLesson: lesson,
+          hasIpc: false,
+          playerUrl: 'http://player.example.com/',
+          configPath: '',
+          rebuildPlayerZip: false,
+          repoAccessObject: {
+            repoName: 'atlas',
+            fileSystemType: fsType.inBrowser,
+          },
+          currentCourse: { basePath: folder, courseData: course },
+          useRealLaunchLink: false,
+          lmsApiBase: '',
+          lmsCourseId: '',
+          lmsToken: '',
+          resolvedActorName: '',
+          actorHomePage: '',
+          returnUrl: '',
+          currentAuIndex: 0,
+          selectedScenario: null,
+          onSuccess,
+        }),
+      );
+
+      expect(result.current.error).toBeNull();
+      expect(onSuccess).toHaveBeenCalledTimes(1);
+      expect(
+        uploads.map((url) => Object.fromEntries(url.searchParams)),
+      ).toEqual([
+        {
+          lessonDirPath: 'compiled_course/blocks/recorded/unit',
+          courseDirPath: 'compiled_course/blocks/recorded',
+        },
+      ]);
+    } finally {
+      globalThis.fetch = originalFetch;
+      open.mockRestore();
+    }
+  },
+);

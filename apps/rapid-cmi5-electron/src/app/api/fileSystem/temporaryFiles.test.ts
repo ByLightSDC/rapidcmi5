@@ -15,7 +15,7 @@ jest.mock('electron', () => ({
 // The export copies the course folder and packs it. What it adds to the copy is
 // of no interest here.
 jest.mock('@rapid-cmi5/cmi5-build-common', () => ({
-  generateCourseJson: () => ({}),
+  readCourseForExport: () => ({ courseData: {}, folder: 'course' }),
   generateCmi5Xml: () => '',
   generateCourseDist: (
     course: string,

@@ -18,6 +18,9 @@ import { useContext } from 'react';
 import { GitContext } from '../../../../state/session/GitContext';
 import { downloadCmi5ZipModalId } from '../../../../state/dialogs/constants';
 
+/** A longer list would not fit in the notification. */
+const MAX_LISTED_SLIDES = 5;
+
 export function DownloadCmi5ZipForm({
   defaultData,
   modalObj,
@@ -49,10 +52,30 @@ export function DownloadCmi5ZipForm({
   };
 
   const exportCourse = async (data: DownloadCmi5Type) => {
-    const outcome = await handleDownloadCmi5Zip(data);
+    const missingSlides: string[] = [];
+    const outcome = await handleDownloadCmi5Zip(data, (message) =>
+      missingSlides.push(message),
+    );
     // The form treats every resolved action as a success, so a completed export is announced here.
     if (outcome === 'canceled') return;
-    displayToaster({ message: 'Download Succeeded', severity: 'success' });
+    if (missingSlides.length === 0) {
+      displayToaster({ message: 'Download Succeeded', severity: 'success' });
+    } else {
+      const listed = missingSlides.slice(0, MAX_LISTED_SLIDES);
+      const others = missingSlides.length - listed.length;
+      displayToaster({
+        message: [
+          'The package was downloaded, but slides are missing.',
+          ...listed,
+          ...(others > 0
+            ? [`Slides with the same problem: ${others} more.`]
+            : []),
+        ].join('\n'),
+        severity: 'warning',
+        // The author needs time to note the files, and can close the message.
+        autoHideDuration: 60_000,
+      });
+    }
     handleModalAction(modalObj.type, 1, data);
   };
 

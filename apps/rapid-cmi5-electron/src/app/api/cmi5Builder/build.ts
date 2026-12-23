@@ -7,7 +7,7 @@ import {
   FsOperations,
   generateCmi5Xml,
   generateCourseDist,
-  generateCourseJson,
+  readCourseForExport,
 } from '@rapid-cmi5/cmi5-build-common';
 import { join as joinPosix, relative as relativePosix } from 'path/posix';
 import path from 'path';
@@ -64,6 +64,12 @@ export class cmi5Builder {
     projectName: string,
     courseFolder: string,
   ): Promise<string | null> {
+    // A course that cannot be exported stops here, before anything is written.
+    const { courseData, folder } = readCourseForExport(
+      folderStructure,
+      courseFolder,
+    );
+
     const safeProjectName = path.basename(projectName);
     const buildRoot = path.join(app.getPath('temp'), 'rapid-cmi5-builds');
     const buildPath = path.join(
@@ -85,12 +91,6 @@ export class cmi5Builder {
 
       await fs.promises.cp(distPath, buildPath, { recursive: true });
 
-      const courseData = generateCourseJson(folderStructure);
-
-      if (!courseData) {
-        throw new Error('Course data was null');
-      }
-
       await generateCourseDist(
         coursePath,
         buildPath,
@@ -98,7 +98,7 @@ export class cmi5Builder {
         fsOps,
         joinPosix,
         relativePosix,
-        courseFolder,
+        folder,
       );
 
       const cmi5Xml = generateCmi5Xml(courseData);

@@ -133,14 +133,21 @@ describe('renaming a course folder', () => {
   });
 
   describe('exporting the renamed course', () => {
-    let slides: (string | undefined)[];
+    let result: PromiseSettledResult<(string | undefined)[]>;
     beforeEach(async () => {
-      slides = await saved.exportSlides();
+      [result] = await Promise.allSettled([saved.exportSlides()]);
+      if (result.status === 'rejected') {
+        expect(result.reason).toHaveProperty(
+          'message',
+          'No slide file was found in the course folder "journey", so the course cannot be exported. ' +
+            'Check the slide paths in RC5.yaml.',
+        );
+      }
     });
 
-    // The author exports lessons that open with blank slides.
+    // The author cannot export the course, because its saved paths lead to no slide.
     it.failing('exports the original slide text at each launch URL', () => {
-      expect(slides).toEqual(texts);
+      expect(result).toEqual({ status: 'fulfilled', value: texts });
     });
   });
 });

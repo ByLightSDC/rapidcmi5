@@ -9,13 +9,9 @@ import {
 import { RepoAccessObject, RepoState } from '../store/repoManagerReducer';
 import { RootState } from '../store/store';
 import { getRepoAccess } from './GitContext';
-import { getRepoPath, GitFS } from '../../services/storage/fileSystem';
+import { GitFS } from '../../services/storage/fileSystem';
 import { join } from 'path-browserify';
-import {
-  CourseAU,
-  generateBlockId,
-  generateCourseJson,
-} from '@rapid-cmi5/cmi5-build-common';
+import { CourseAU, generateBlockId } from '@rapid-cmi5/cmi5-build-common';
 
 export const usePublishActions = (
   fsInstance: GitFS,
@@ -30,6 +26,7 @@ export const usePublishActions = (
 
   const handleDownloadCmi5Zip = async (
     req: DownloadCmi5Type,
+    reportMissingSlide?: (message: string) => void,
   ): Promise<DownloadCmi5Outcome> => {
     const r = getRepoAccess(repoAccessObject);
     if (!currentBranch || !currentCourse) {
@@ -39,17 +36,11 @@ export const usePublishActions = (
     }
 
     try {
-      const repoPath = getRepoPath(r);
-
-      const folderStructure = await fsInstance.getFolderStructure(
-        join(repoPath, currentCourse.basePath),
+      const { courseData } = await fsInstance.readCourseForPackage(
+        r,
         currentCourse.basePath,
-        true,
+        reportMissingSlide,
       );
-
-      if (!folderStructure) throw new Error('Course folder was empty');
-
-      const courseData = generateCourseJson(folderStructure);
 
       if (fsInstance.isElectron) {
         const buildResult = await window.ipc.cmi5Build(
@@ -79,9 +70,6 @@ export const usePublishActions = (
       }
 
       if (isRangeEnabled) {
-        if (!courseData) {
-          throw new Error('Course data was null');
-        }
         const failedAus: Array<{
           au: CourseAU;
           blockId: string;
