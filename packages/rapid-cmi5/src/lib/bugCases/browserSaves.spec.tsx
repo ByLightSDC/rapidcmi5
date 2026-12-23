@@ -447,6 +447,20 @@ it('clones a project that has nothing to commit', async () => {
   expect(await operations.gitRepoStatus(cloned)).toEqual([]);
 });
 
+it('clones a project that has no commit yet', async () => {
+  const empty = mkdtempSync(`${tmpdir()}/rapidcmi5-empty-`);
+  try {
+    execFileSync('git', ['-C', empty, 'init', '-b', 'main'], { stdio: 'pipe' });
+    const cloned = await cloneProject(serveRepository(empty));
+    await reload();
+
+    expect(await operations.listRepoRemotes(cloned)).toHaveLength(1);
+    expect(await operations.gitRepoStatus(cloned)).toEqual([]);
+  } finally {
+    rmSync(empty, { recursive: true, force: true });
+  }
+});
+
 it('stores a file while the server of a clone does not answer', async () => {
   let fail: (reason: Error) => void = () => undefined;
   const asked = jest.fn();
