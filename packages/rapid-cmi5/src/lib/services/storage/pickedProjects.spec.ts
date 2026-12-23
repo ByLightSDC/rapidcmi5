@@ -1,5 +1,8 @@
 import type { FolderStruct } from '@rapid-cmi5/cmi5-build-common';
+import * as git from 'isomorphic-git';
 import JSZip from 'jszip';
+import YAML from 'yaml';
+import { defaultCourseData } from '@rapid-cmi5/ui';
 import { repoNameInUseMessage } from '../course/messages';
 import {
   findAllCourses,
@@ -397,7 +400,19 @@ describe('a clone that fails', () => {
 describe('files that a save is still writing', () => {
   let folder: TestFolder;
   let r: RepoAccessObject;
-  let git: GitOperations;
+  let operations: GitOperations;
+  const repo = () => {
+    const dir = getRepoPath(r);
+    return { fs: instance.getFs(), dir, gitdir: `${dir}/.rapid-git` };
+  };
+  /** Adds a file to Git as another Git client does. */
+  const track = (filepath: string) => git.add({ ...repo(), filepath });
+  const commitAll = async () => {
+    const changes = await operations.gitRepoStatus(r);
+    await operations.gitAddAllModified(r, changes);
+    await operations.gitCommit(r, 'Change', 'author@example.com', 'Author');
+  };
+  const committed = () => git.listFiles({ ...repo(), ref: 'HEAD' });
   const names = async (path = getRepoPath(r)) => {
     const list = (nodes: FolderStruct[]): string[] =>
       nodes.flatMap(({ id, children }) => [id, ...list(children ?? [])]);
@@ -407,9 +422,9 @@ describe('files that a save is still writing', () => {
   beforeEach(async () => {
     const parent = new TestFolder('courses');
     pick(parent);
-    git = new GitOperations(instance);
+    operations = new GitOperations(instance);
     r = await instance.createRepoInDir('course', async (place) =>
-      git.initGitRepo(place),
+      operations.initGitRepo(place),
     );
     folder = parent;
     folder.put('course/lesson/a.md', 'text');
@@ -419,7 +434,7 @@ describe('files that a save is still writing', () => {
 
   it('are in no tree, archive, copy or Git status', async () => {
     expect(await names()).toEqual(['lesson', 'lesson/a.md']);
-    expect(await git.gitRepoStatus(r)).toEqual([
+    expect(await operations.gitRepoStatus(r)).toEqual([
       { name: 'lesson/a.md', status: 'untracked' },
     ]);
 
@@ -437,16 +452,49 @@ describe('files that a save is still writing', () => {
   });
 
   it('are shown once they were committed', async () => {
-    await git.gitStageFile(r, 'lesson/a.md.crswap');
+    await track('lesson/a.md.crswap');
     expect(await names()).toEqual([
       'lesson',
       'lesson/a.md',
       'lesson/a.md.crswap',
     ]);
-    expect(await git.gitRepoStatus(r)).toContainEqual({
+    expect(await operations.gitRepoStatus(r)).toContainEqual({
       name: 'lesson/a.md.crswap',
       status: expect.stringContaining('added'),
     });
+  });
+
+  describe('when the Git index cannot be read', () => {
+    beforeEach(() => folder.put('course/.rapid-git/index', 'damaged'));
+
+    it('do not hide the other files', async () => {
+      expect(await names()).toContain('lesson/a.md');
+    });
+
+    it('do not hide the courses of a folder that is picked again', async () => {
+      folder.put('course/safety/RC5.yaml', YAML.stringify(defaultCourseData));
+      folder.put('course/safety/RC5.yaml.crswap', 'part');
+      expect(await findAllCourses({ r, fsInstance: instance })).toEqual([
+        { basePath: 'safety' },
+      ]);
+    });
+
+    it('stop an archive that could miss a file of the author', async () => {
+      await expect(instance.generateRepoZip(r)).rejects.toThrow('archive');
+      folder.root.delete('course');
+      folder.put('course/lesson/a.md', 'text');
+      folder.put('course/.rapid-git/index', 'damaged');
+      const zip = await instance.generateRepoZip(r);
+      expect(Object.keys(zip.files)).toContain('course/lesson/a.md');
+    });
+  });
+
+  it('leave no file out of an archive without saying so', async () => {
+    folder.beforeRead = (call, path) => {
+      if (call === 'getFile' && path === 'course/lesson/a.md')
+        throw new DOMException('Refused', 'NotReadableError');
+    };
+    await expect(instance.generateRepoZip(r)).rejects.toThrow('"lesson/a.md"');
   });
 
   it('go along with a folder that is moved', async () => {

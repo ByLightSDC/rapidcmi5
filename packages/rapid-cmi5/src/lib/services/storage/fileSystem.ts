@@ -1570,59 +1570,49 @@ export class GitFS {
   ): Promise<FolderStructWithMtime[]> => {
     const childItems: FolderStructWithMtime[] = [];
 
-    try {
-      const items = (await this.listWithoutUnfinished(dir)).sort();
+    const entries = await this.readEntries(dir, {
+      mustBeComplete: getContents || zip !== null,
+      isArchive: zip !== null,
+    });
+    for (const { name, path: itemPath, stat } of entries) {
+      const id = join(basePath, name);
 
-      for (const item of items) {
-        if (isGitMetadataPath(item)) continue;
-        const itemPath = `${dir}/${item}`;
-        const stat = await this.fs.promises.stat(itemPath);
+      // Capture modification time
+      const mtime = stat.mtimeMs as number;
+      const mtimeDate = new Date(mtime).toISOString();
 
-        const name = item;
-        const id = join(basePath, name);
+      const node: FolderStructWithMtime = {
+        id,
+        name,
+        isBranch: true,
+        mtime,
+        mtimeDate,
+      };
 
-        // Capture modification time
-        const mtime = stat.mtimeMs as number;
-        const mtimeDate = new Date(mtime).toISOString();
+      if (stat.isFile()) {
+        node.isBranch = false;
 
-        const node: FolderStructWithMtime = {
-          id,
-          name,
-          isBranch: true,
-          mtime,
-          mtimeDate,
-        };
+        if (getContents || zip) {
+          const raw = await this.fs.promises.readFile(itemPath);
+          const text =
+            typeof raw === 'string' ? raw : new TextDecoder().decode(raw);
 
-        if (stat.isFile()) {
-          node.isBranch = false;
-
-          if (getContents || zip) {
-            const raw = await this.fs.promises.readFile(itemPath);
-            const text =
-              typeof raw === 'string' ? raw : new TextDecoder().decode(raw);
-
-            node.content = text;
-            if (zip) {
-              zip.file(name, text);
-            }
+          node.content = text;
+          if (zip) {
+            zip.file(name, text);
           }
-        } else if (stat.isDirectory()) {
-          node.isBranch = true;
-          node.children = await this.getFolderStructureRecWithMtime(
-            itemPath,
-            getContents,
-            zip?.folder(name),
-            join(basePath, node.name),
-          );
         }
+      } else if (stat.isDirectory()) {
+        node.isBranch = true;
+        node.children = await this.getFolderStructureRecWithMtime(
+          itemPath,
+          getContents,
+          zip?.folder(name),
+          join(basePath, node.name),
+        );
+      }
 
-        childItems.push(node);
-      }
-    } catch (error) {
-      rethrowStall(error);
-      if (!hasErrorCode(error, 'ENOENT')) {
-        console.error(`Error reading directory: ${dir}`, error);
-      }
+      childItems.push(node);
     }
 
     return childItems;
@@ -1686,50 +1676,39 @@ export class GitFS {
     baseBath: string,
   ): Promise<FolderStruct[]> => {
     const childItems: FolderStruct[] = [];
-    try {
-      const items = (await this.listWithoutUnfinished(dir)).sort();
+    const entries = await this.readEntries(dir, {
+      mustBeComplete: getContents || zip !== null,
+      isArchive: zip !== null,
+    });
+    for (const { name, path: itemPath, stat } of entries) {
+      const id = join(baseBath, name);
 
-      for (const item of items) {
-        if (isGitMetadataPath(item)) continue;
-        const itemPath = `${dir}/${item}`;
-        const stat = await this.fs.promises.stat(itemPath);
+      const node: FolderStruct = { id, name, isBranch: true };
 
-        const name = item;
-        const id = join(baseBath, name);
+      if (stat.isFile()) {
+        node.isBranch = false;
+        if (getContents || zip) {
+          const raw = await this.fs.promises.readFile(itemPath);
+          const text =
+            typeof raw === 'string' ? raw : new TextDecoder().decode(raw);
 
-        const node: FolderStruct = { id, name, isBranch: true };
-
-        if (stat.isFile()) {
-          node.isBranch = false;
-          if (getContents || zip) {
-            const raw = await this.fs.promises.readFile(itemPath);
-            const text =
-              typeof raw === 'string' ? raw : new TextDecoder().decode(raw);
-
-            node.content = text;
-            if (zip) {
-              zip.file(name, raw);
-            }
+          node.content = text;
+          if (zip) {
+            zip.file(name, raw);
           }
-        } else if (stat.isDirectory()) {
-          node.isBranch = true;
-
-          node.children = await this.getFolderStructureRec(
-            itemPath,
-            getContents,
-            zip?.folder(name),
-            join(baseBath, node.name),
-          );
         }
+      } else if (stat.isDirectory()) {
+        node.isBranch = true;
 
-        childItems.push(node);
+        node.children = await this.getFolderStructureRec(
+          itemPath,
+          getContents,
+          zip?.folder(name),
+          join(baseBath, node.name),
+        );
       }
-    } catch (error) {
-      rethrowStall(error);
-      // Only log unexpected errors (ENOENT is expected when checking if directories exist)
-      if (!hasErrorCode(error, 'ENOENT')) {
-        console.error(`Error reading directory: ${dir}`, error);
-      }
+
+      childItems.push(node);
     }
 
     return childItems;
@@ -1860,26 +1839,74 @@ export class GitFS {
   }
 
   /**
-   * The names in a folder, without the files that a save is still writing. One
-   * that was committed belongs to the project and stays.
+   * The entries of a folder in the order of their names, without Git data and
+   * without the files that a save is still writing.
+   * @param options.mustBeComplete Fails when an entry cannot be read. A list
+   * leaves that entry out, but content that misses a file looks like lost work.
    */
-  private async listWithoutUnfinished(dir: string): Promise<string[]> {
+  private async readEntries(
+    dir: string,
+    options: { mustBeComplete: boolean; isArchive: boolean },
+  ) {
+    const orSkip = (path: string) => (error: unknown) => {
+      if (options.mustBeComplete) throw error;
+      rethrowStall(error);
+      console.error(`Could not read ${path}:`, error);
+      return null;
+    };
+    const names = await this.listWithoutUnfinished(dir, options.isArchive)
+      // A folder that is not there has no entries.
+      .catch((error) =>
+        hasErrorCode(error, 'ENOENT') ? [] : orSkip(dir)(error),
+      );
+    const entries = [];
+    for (const name of (names ?? []).sort()) {
+      if (isGitMetadataPath(name)) continue;
+      const path = `${dir}/${name}`;
+      // An entry can go between the two calls, as the file of a save does.
+      const stat = await statIfExists(this.fs, path).catch(orSkip(path));
+      if (stat) entries.push({ name, path, stat });
+    }
+    return entries;
+  }
+
+  /**
+   * The names in a folder, without the files that a save is still writing. One
+   * that was committed belongs to the project and stays. All names stay when Git
+   * cannot tell, because hiding a file of the author is worse than showing one
+   * of a save.
+   * @param isArchive Fails instead when Git cannot tell which files belong in.
+   */
+  private async listWithoutUnfinished(
+    dir: string,
+    isArchive = false,
+  ): Promise<string[]> {
     const names = (await this.fs.promises.readdir(dir)).map(String);
-    if (!this.isPickedPath(dir) || !names.some(isUnfinishedSave)) return names;
+    const unfinished = names.filter(isUnfinishedSave);
+    if (!this.isPickedPath(dir) || unfinished.length === 0) return names;
 
     const root = this.folders.rootOf(dir);
-    const tracked = await git.listFiles({
-      fs: this.getFs(),
-      dir: root,
-      gitdir: getGitDirectory(root),
-    });
-    return names.filter((name) => {
-      const path = join(dir, name).slice(root.length + 1);
-      return (
-        !isUnfinishedSave(name) ||
-        tracked.some((file) => file === path || file.startsWith(`${path}/`))
+    try {
+      const tracked = await git.listFiles({
+        fs: this.getFs(),
+        dir: root,
+        gitdir: getGitDirectory(root),
+      });
+      return names.filter((name) => {
+        const path = join(dir, name).slice(root.length + 1);
+        return (
+          !isUnfinishedSave(name) ||
+          tracked.some((file) => file === path || file.startsWith(`${path}/`))
+        );
+      });
+    } catch (error) {
+      rethrowStall(error);
+      console.error('Could not read which files are in Git:', error);
+      if (!isArchive) return names;
+      throw new AuthorError(
+        `No archive was made, because the Git data of the project cannot be read. It would tell whether "${unfinished[0]}" is your file. If you do not need that file, remove it and try again.`,
       );
-    });
+    }
   }
 
   /** Lists a folder. A link is neither a file nor a directory here. */
