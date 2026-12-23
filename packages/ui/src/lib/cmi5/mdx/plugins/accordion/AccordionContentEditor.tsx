@@ -53,16 +53,6 @@ export const AccordionContentEditor: React.FC<
   );
 
   /**
-   * accordion content background color to contrast with title background
-   */
-  const basePageBg = useMemo(() => {
-    if (muiTheme.palette.mode === 'dark') {
-      return '#212125';
-    }
-    return '#f8f8f8';
-  }, [muiTheme.palette.mode]);
-
-  /**
    * determine accordion index for aria labels
    */
   useMemo(() => {
@@ -115,7 +105,10 @@ export const AccordionContentEditor: React.FC<
         id={`panel${accordionIndex}-content`}
         role="region"
         aria-labelledby={`panel${accordionIndex}-header`}
-        sx={{ backgroundColor: basePageBg, position: 'relative' }}
+        sx={{
+          backgroundColor: muiTheme.palette.background.paper,
+          position: 'relative',
+        }}
         ref={contentRef}
       >
         {alignmentStyles}
@@ -128,8 +121,7 @@ export const AccordionContentEditor: React.FC<
               right: 4,
               zIndex: 10,
               display: 'flex',
-              backgroundColor:
-                muiTheme.palette.mode === 'dark' ? '#282b30e6' : '#EEEEEEe6',
+              backgroundColor: muiTheme.palette.background.paper,
               borderRadius: 1,
             }}
           >

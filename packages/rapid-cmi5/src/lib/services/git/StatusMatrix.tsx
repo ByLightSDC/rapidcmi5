@@ -41,6 +41,9 @@ export const getFileStatus = (
   if (HEAD === 1 && WORKDIR === 2 && STAGE === 1) return 'modified'; // Modified, unstaged
   if (HEAD === 1 && WORKDIR === 2 && STAGE === 2) return 'staged'; // Modified, staged
   if (HEAD === 1 && WORKDIR === 2 && STAGE === 3) return 'staged_with_changes'; // Modified, staged, with unstaged changes
+  // The staged edit is listed even when the file on disk is back to its last
+  // commit, so the author can stage or revert it before a commit.
+  if (HEAD === 1 && WORKDIR === 1 && STAGE === 3) return 'staged_with_changes';
   if (HEAD === 1 && WORKDIR === 0 && (STAGE === 1 || STAGE === 3))
     return 'deleted_unstaged';
   if (HEAD === 1 && WORKDIR === 0 && STAGE === 0) return 'deleted_staged'; // Deleted, staged
@@ -87,7 +90,8 @@ export function mapGitStatus(status: GitStatus): FileStatus {
     case 'deleted':
       return 'deleted_staged'; // removed, staged
     case '*unmodified':
-      return 'unmodified'; // index differs, WD==HEAD
+      // The index holds an edit that the file on disk no longer has.
+      return 'staged_with_changes';
     case '*undeleted':
       return 'deleted_staged_with_rename'; // index deleted, WD still has file
     case '*undeletemodified':
