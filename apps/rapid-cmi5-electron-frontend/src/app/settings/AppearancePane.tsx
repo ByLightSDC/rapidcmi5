@@ -146,8 +146,20 @@ export function AppearancePane({
                   <ModePicture key={mode} mode={mode} />
                 ))}
               </Box>
-              <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                <Radio value={choice.preference} disableRipple />
+              <Box
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 'var(--rc-gap)',
+                  // Leaves room for the focus ring of the radio inside the card.
+                  padding: 'calc(2 * var(--rc-focus-width))',
+                }}
+              >
+                <Radio
+                  value={choice.preference}
+                  disableRipple
+                  disableFocusRipple
+                />
                 <Typography component="span" variant="body2">
                   {choice.label}
                 </Typography>
