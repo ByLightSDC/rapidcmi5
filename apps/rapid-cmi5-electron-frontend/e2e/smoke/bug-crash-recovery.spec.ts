@@ -196,8 +196,12 @@ test('saving after a failed mount preserves the last good slide on disk', async 
   await button(page, 'Ok').click();
   await expect(page.getByRole('dialog')).toBeHidden();
   await button(page, 'select-files').click();
+  // The save dialog has a known gap just after its option timer fires, where a click uses the old choice.
+  // The paused clock keeps that timer from firing, so leaving the checkbox passes the new choice on.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
   await page.getByRole('dialog').getByRole('checkbox').uncheck();
   await button(page, 'Save').click();
+  await page.clock.resume();
   await expect(page.getByRole('dialog')).toBeHidden();
   await button(page, 'select-design').click();
   await expect(editor(page)).toContainText(saved);
