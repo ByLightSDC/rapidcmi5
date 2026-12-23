@@ -38,7 +38,7 @@ export function GlassCard({
         minHeight: 0,
         background: theme.gradients.backgroundPanel,
         backdropFilter: 'blur(10px)',
-        border: `1px solid ${alpha(theme.palette.divider, 0.08)}`,
+        border: `1px solid ${theme.palette.divider}`,
         borderRadius: 2,
         p: 3,
         animation: 'fadeInUp 0.6s ease-out 0.2s both',

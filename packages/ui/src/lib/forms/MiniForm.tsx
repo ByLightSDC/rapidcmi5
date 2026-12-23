@@ -17,6 +17,7 @@ import { useForm, UseFormReturn, useWatch } from 'react-hook-form';
 /* Icons */
 import Check from '@mui/icons-material/Check';
 import { AxiosError } from 'axios';
+import { isEqual } from 'lodash';
 import { LoadingUi } from '../indicators/Loading';
 import {
   ButtonModalCancelUi,
@@ -184,6 +185,13 @@ export function MiniForm({
     latestAction.current = doAction;
   }, [doAction]);
 
+  const latestData = useRef(dataCache);
+  useLayoutEffect(() => {
+    latestData.current = dataCache;
+  }, [dataCache]);
+  // The data from before the last auto save, until the form is clean again.
+  const dataBeforeSave = useRef<{ data: unknown }>();
+
   /** Returns the reason the author sees for a failed save. */
   const describeSubmitError = useCallback(
     (error: unknown) => {
@@ -226,7 +234,10 @@ export function MiniForm({
     const action = latestAction.current;
     if (!action) return;
 
+    const before = { data: latestData.current };
+    dataBeforeSave.current = undefined;
     const markSaved = () => {
+      dataBeforeSave.current = before;
       // Callers may mutate the snapshot, so reset from the current inputs.
       reset(getValues(), { keepValues: true, keepErrors: true });
     };
@@ -424,12 +435,20 @@ export function MiniForm({
     }
   }, [methods, setFormMethods]);
 
+  // The effects below read this from a ref, because a save that clears the
+  // edits must not run them again and put the data from before it back.
+  const hasEdits = useRef(false);
+  useLayoutEffect(() => {
+    hasEdits.current = isDirty;
+  }, [isDirty]);
+
   /**
    * Use Effect
    * Resets form when data loads and triggers validation
+   * Edits that are not saved yet stay as the author typed them
    */
   useEffect(() => {
-    if (initialData) {
+    if (initialData && !hasEdits.current) {
       reset(initialData);
       setIsLoaded(true);
       // do an initial validation for edit mode only
@@ -446,10 +465,30 @@ export function MiniForm({
    */
   useEffect(() => {
     // Only load initial data if we haven't successfully submitted yet
-    if (dataCache && !hasSubmittedSuccessfully.current) {
+    // and the form has no edits that it would replace
+    if (dataCache && !hasSubmittedSuccessfully.current && !hasEdits.current) {
       handleInitialDataLoad(dataCache);
     }
   }, [dataCache]);
+
+  /**
+   * Use Effect
+   * Takes the data that arrived while an auto save ran, once its edits are saved
+   * The effect above skips that data when it arrives before the form is clean
+   */
+  useEffect(() => {
+    if (isDirty || !dataBeforeSave.current) return;
+    const { data } = dataBeforeSave.current;
+    dataBeforeSave.current = undefined;
+    // A copy of the data from before the save would undo what was just saved.
+    if (
+      dataCache &&
+      !hasSubmittedSuccessfully.current &&
+      !isEqual(dataCache, data)
+    ) {
+      handleInitialDataLoad(dataCache);
+    }
+  }, [dataCache, isDirty]);
 
   // REMOVED: The problematic useEffect that was resetting on isSubmitSuccessful
 
