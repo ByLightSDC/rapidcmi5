@@ -94,12 +94,13 @@ export function applyOverrides(course: CourseData, o: CourseMeta): CourseData {
 // These are the formats that the color helpers of the player can read. Any other
 // text makes them throw, and the learner sees an empty page.
 const NUMBER = String.raw`\s*[-+]?\d*\.?\d+\s*`;
+const HUE = String.raw`\s*[-+]?\d*\.?\d+(?:deg)?\s*`;
 const PERCENT = String.raw`\s*\d*\.?\d+%\s*`;
 const COLOR_PATTERN = new RegExp(
   [
     '^#(?:[\\da-fA-F]{3,4}|[\\da-fA-F]{6}|[\\da-fA-F]{8})$',
     `^rgba?\\(${NUMBER},${NUMBER},${NUMBER}(?:,${NUMBER})?\\)$`,
-    `^hsla?\\(${NUMBER},${PERCENT},${PERCENT}(?:,${NUMBER})?\\)$`,
+    `^hsla?\\(${HUE},${PERCENT},${PERCENT}(?:,${NUMBER})?\\)$`,
     '^color\\((?:srgb|display-p3|a98-rgb|prophoto-rgb|rec-2020)(?: [-+]?\\d*\\.?\\d+){3}(?: /\\d*\\.?\\d+)?\\)$',
   ].join('|'),
 );

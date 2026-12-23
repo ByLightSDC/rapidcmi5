@@ -106,6 +106,8 @@ describe('overrideCourseFile', () => {
     'rgba(0, 0, 0, .6)',
     'hsl(216, 51%, 39%)',
     'hsla(216, 51%, 39%, 0.5)',
+    'hsl(330deg, 77.8%, 35.3%)',
+    'hsla(330deg, 77.8%, 35.3%, 0.5)',
     'color(display-p3 0.2 0.35 0.6)',
     'color(srgb 0.2 0.35 0.6 /0.5)',
   ])('accepts %s, which the player can read', (color) => {
@@ -121,6 +123,7 @@ describe('overrideCourseFile', () => {
     '#GGGGGG',
     'rgb(11 23 40)',
     'hsl(216, 51, 39)',
+    'hsl(216, 51deg, 39%)',
   ])('refuses %s, which the player cannot read', (color) => {
     expect(() => overrideColor(color)).toThrow(
       'courseTheme.light.palette.primary.main: Invalid color',
