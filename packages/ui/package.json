@@ -19,6 +19,12 @@
   },
   "main": "./src/index.js",
   "types": "./src/index.d.ts",
+  "files": [
+    "src",
+    "!src/**/*.spec.*",
+    "!src/setupTests.*",
+    "!src/test"
+  ],
   "peerDependencies": {
     "react": "^18.0.0",
     "react-dom": "^18.0.0",
@@ -27,6 +33,10 @@
     "react-router": "^7.4.0"
   },
   "dependencies": {
-    "@rapid-cmi5/cmi5-build-common": "0.28.0"
+    "@hookform/resolvers": "5.2.2",
+    "@lexical/history": "0.35.0",
+    "@preact/signals-core": "1.12.2",
+    "@rapid-cmi5/cmi5-build-common": "0.28.0",
+    "redux": "5.0.1"
   }
 }

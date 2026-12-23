@@ -154,6 +154,7 @@ export const QuizForm = ({
                     text: REQUIRED_ENTRY,
                   }),
                 )
+                .typeError(SPECIFY_AT_LEAST_ONE_ERROR)
                 .min(1, SPECIFY_AT_LEAST_ONE_ERROR),
             }),
           })
@@ -170,6 +171,7 @@ export const QuizForm = ({
               : true;
           }),
       )
+      .typeError(SPECIFY_AT_LEAST_ONE_ERROR)
       .min(1, SPECIFY_AT_LEAST_ONE_ERROR),
   });
 
@@ -219,6 +221,12 @@ export const QuizForm = ({
     const passingScoreError =
       errors?.passingScore?.message ??
       getPassingScoreRangeError(getValues('passingScore'));
+    // The list disables Add while it gets errors of its rows only, so those are
+    // left out here and an author can add questions while another is unfinished.
+    const questionListErrors =
+      Array.isArray(errors?.questions) && !errors.questions.root
+        ? undefined
+        : errors;
 
     /**
      * Renumbers the question ids based on reordering
@@ -332,7 +340,7 @@ export const QuizForm = ({
         )}
         <Grid size={12}>
           <FormFieldArray
-            errors={errors?.questions}
+            errors={questionListErrors}
             allowReOrder={true}
             allowSingleItemView={true}
             arrayFieldName={`questions`}
@@ -357,8 +365,8 @@ export const QuizForm = ({
                   crudType={crudType}
                   formProps={{
                     ...props,
-                    // The list looks for its errors under the array name, so
-                    // the errors of each question are passed on here.
+                    // The list gets no errors of single questions, so the
+                    // errors of each question are passed on here.
                     indexedErrors: errors?.questions?.[props.rowIndex ?? 0],
                   }}
                   activityType={activityType}

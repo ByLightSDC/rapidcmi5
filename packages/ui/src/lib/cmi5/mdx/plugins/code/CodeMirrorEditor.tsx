@@ -2,7 +2,7 @@ import { useCellValues } from '@mdxeditor/gurx';
 import React, { useEffect, useMemo } from 'react';
 import { Compartment } from '@codemirror/state';
 import { languages } from '@codemirror/language-data';
-import { EditorState, Extension } from '@codemirror/state';
+import { EditorState } from '@codemirror/state';
 import { EditorView, lineNumbers, keymap } from '@codemirror/view';
 import { indentWithTab } from '@codemirror/commands';
 import { githubLight, githubDark } from '@uiw/codemirror-theme-github';
@@ -23,7 +23,6 @@ import { Box, useTheme } from '@mui/material';
 import { codeMirrorExtensions$ } from '.';
 const themeCompartment = new Compartment();
 
-export const COMMON_STATE_CONFIG_EXTENSIONS: Extension[] = [];
 const EMPTY_VALUE = '__EMPTY_VALUE__';
 
 export const CodeMirrorEditor = ({
