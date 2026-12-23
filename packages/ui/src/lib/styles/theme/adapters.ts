@@ -45,6 +45,7 @@ export function cssVariables(t: ProductTokens, mode: ProductMode) {
     '--rc-warning': c.warning,
     '--rc-ui': t.font.ui,
     '--rc-heading-font': t.font.heading,
+    '--rc-mono': t.font.mono,
     '--rc-heading-weight': String(t.font.headingWeight),
     '--rc-control-radius': `${t.radius.control}px`,
     '--rc-panel-radius': `${t.radius.panel}px`,

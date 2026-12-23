@@ -46,6 +46,11 @@ describe.each(modes)('product roles in %s mode', (mode) => {
     );
   });
 
+  it('give code its own font, which always ends in a fixed width one', () => {
+    expect(variables['--rc-mono']).toBe(productTokens.font.mono);
+    expect(variables['--rc-mono']).toMatch(/, monospace$/);
+  });
+
   it('keep text, states and focus readable on every surface', () => {
     const surfaces = ['panel', 'canvas', 'subtle', 'outline', 'field'] as const;
     const inks = [
