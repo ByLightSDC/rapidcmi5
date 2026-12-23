@@ -26,10 +26,39 @@ export async function launchProject(page: Page) {
 
 export async function openProject(page: Page) {
   await page.goto('/');
+  await chooseProject(page);
+}
+
+/** Opens the project from the recent ones on the page that is showing. */
+export async function chooseProject(page: Page) {
   await page
     .getByTestId('recent-projects-card')
     .getByRole('button', { name: new RegExp('^' + project) })
     .click();
+}
+
+/** The message of a tab that waits because another one writes the storage. */
+export function waitingPanel(page: Page) {
+  return page.getByTestId('storage-held-panel');
+}
+
+/** The message of a tab that no longer writes the project it had open. */
+export function endNotice(page: Page) {
+  return page.getByTestId('storage-lost-notice');
+}
+
+export async function askOtherTab(page: Page) {
+  await waitingPanel(page)
+    .getByRole('button', { name: 'Ask the other tab to hand over' })
+    .click();
+}
+
+export async function saveFiles(page: Page) {
+  await page.getByRole('button', { name: 'Save Files', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('checkbox').uncheck();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  return dialog;
 }
 
 export function courseDirectory(page: Page) {
