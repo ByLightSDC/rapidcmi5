@@ -17,6 +17,8 @@ beforeEach(() => {
   fs = folders.route(createFsFromVolume(volume)).promises;
 });
 
+afterEach(() => jest.useRealTimers());
+
 it('keeps two folders of the same name apart', async () => {
   const [first, second] = [new TestFolder(), new TestFolder()];
   folders.mount('/localFileSystem/1/course', storeOf(first));
@@ -51,6 +53,9 @@ it('uses the project in place of the folder it was made in', async () => {
   await expect(fs.readdir('/localFileSystem/1')).rejects.toMatchObject({
     code: 'ENOENT',
   });
+  await expect(fs.mkdir('/localFileSystem/1')).rejects.toMatchObject({
+    code: 'EEXIST',
+  });
 });
 
 it('moves a file only within its project', async () => {
@@ -81,6 +86,24 @@ it('gives a folder that is open already the same key', async () => {
 
   expect(await folders.keyFor(folder.handle())).toBe(key);
   expect(await folders.keyFor(new TestFolder().handle())).not.toBe(key);
+});
+
+it('opens another folder although one that is open does not answer', async () => {
+  jest.useFakeTimers();
+  const silent = new TestFolder();
+  silent.isSilent = true;
+  folders.mount('/localFileSystem/1/course', storeOf(silent));
+
+  const key = folders.keyFor(new TestFolder().handle());
+  await jest.advanceTimersByTimeAsync(2_000);
+
+  expect(await key).not.toBe('1');
+});
+
+it('asks for the permission to write', async () => {
+  folders.mount('/localFileSystem/1/course', storeOf(new TestFolder()));
+  const path = '/localFileSystem/1/course';
+  expect(await folders.requestPermission(path)).toBe(true);
 });
 
 it('stops writes for good when the folders are given up', async () => {

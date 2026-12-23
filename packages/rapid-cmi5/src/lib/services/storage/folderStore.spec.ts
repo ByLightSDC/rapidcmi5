@@ -80,6 +80,14 @@ describe('reading', () => {
 describe('writing', () => {
   const image = new Uint8Array([137, 80, 78, 71, 0, 255]);
 
+  it('writes the bytes of the call although the caller changes them', async () => {
+    const bytes = image.slice();
+    const saved = store.writeFile('/photo.png', bytes);
+    bytes.fill(0);
+    await saved;
+    expect(await store.readFile('/photo.png')).toEqual(image);
+  });
+
   it.each(['createWritable', 'write', 'close'])(
     'keeps the old bytes when %s is refused',
     async (call) => {

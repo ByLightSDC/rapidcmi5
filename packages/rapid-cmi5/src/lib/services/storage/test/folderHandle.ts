@@ -110,10 +110,14 @@ export class TestFolder {
         this.isSilent
           ? new Promise<PermissionState>(() => undefined)
           : this.permission,
-      requestPermission: async () => this.permission,
+      // A permission to read does not let the editor save.
+      requestPermission: async ({ mode }: { mode: string }) =>
+        mode === 'readwrite' ? this.permission : 'prompt',
       isSameEntry: async (other: unknown) =>
-        Object.is(Reflect.get(Object(other), 'folder'), this) &&
-        Reflect.get(Object(other), 'path') === path,
+        this.isSilent
+          ? new Promise<boolean>(() => undefined)
+          : Object.is(Reflect.get(Object(other), 'folder'), this) &&
+            Reflect.get(Object(other), 'path') === path,
       folder: this,
       path,
       getDirectoryHandle: async (
