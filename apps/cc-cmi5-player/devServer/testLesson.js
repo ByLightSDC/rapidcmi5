@@ -31,10 +31,12 @@ function parseOrigins(list) {
     .map((entry) => {
       const url = URL.canParse(entry) ? new URL(entry) : undefined;
       // The address of a bare origin is the origin and a slash. A user name, a
-      // path or a query makes it longer.
+      // path or a query makes it longer. The host of a page never holds a star
+      // or a semicolon, although URL reads them.
       if (
         !['http:', 'https:'].includes(url?.protocol) ||
-        url.href !== `${url.origin}/`
+        url.href !== `${url.origin}/` ||
+        /[*;]/.test(url.hostname)
       ) {
         throw new Error(
           `"${entry}" in PLAYER_EDITOR_ORIGINS is not an origin. Write only the scheme, the host and the port, like http://editor.example.com:4200.`,
@@ -178,6 +180,18 @@ function filesBelow(zip, zipFolder, target) {
 const exists = (file) =>
   fs.lstatSync(file, { throwIfNoEntry: false }) !== undefined;
 
+/** True when a folder holds a file, or when it cannot be read to find out. */
+function mayHoldFiles(folder) {
+  if (!exists(folder)) return false;
+  try {
+    return fs
+      .readdirSync(folder, { recursive: true, withFileTypes: true })
+      .some((item) => !item.isDirectory());
+  } catch {
+    return true;
+  }
+}
+
 /** Removes a folder of an upload. What stays behind does not affect a lesson. */
 function removeLeftovers(folder) {
   try {
@@ -240,8 +254,11 @@ function replaceParts(root, parts, files) {
       }
     }
     if (!isRestored) {
+      const place = mayHoldFiles(previous)
+        ? ` Its missing files are in ${previous}.`
+        : '';
       throw new Error(
-        `The lesson was not loaded, and the previous one could not be put back completely. Its missing files are in ${previous}. ${error.message}`,
+        `The lesson was not loaded, and the previous one could not be put back completely.${place} ${error.message}`,
       );
     }
     removeLeftovers(upload);

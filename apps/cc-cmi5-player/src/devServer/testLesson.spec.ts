@@ -371,6 +371,8 @@ describe('the origin of a request', () => {
     'http://editor.example.com?a=b',
     'http://name@editor.example.com',
     'http://editor.example.com:65536',
+    'http://*.example.com',
+    'http://editor.example.com;',
   ])('does not start with %s as an added origin', (origin) => {
     const checks = [{ name: 'cross-origin-header-check' }];
     expect(() =>
@@ -527,6 +529,25 @@ describe('a failure while the new lesson moves into place', () => {
     expect(listing(root)).toMatchObject({ ...newLesson, ...newCourse });
   });
 
+  it('names no folder when no old file is missing', async () => {
+    for (const hasEmptyFolder of [false, true]) {
+      rmSync(join(root, 'au'), { recursive: true });
+      if (hasEmptyFolder) {
+        mkdirSync(join(root, 'au', 'Assets'), { recursive: true });
+      }
+      const end = closeFolderBefore('au/config.json', true);
+      try {
+        const answer = await upload(zip, EDITOR, LESSON_ONLY);
+        expect(answer.status).toBe(500);
+        expect(JSON.parse(answer.body).error).toContain(
+          'could not be put back completely. EACCES',
+        );
+      } finally {
+        end();
+      }
+    }
+  });
+
   it('loads the lesson when an old file cannot be deleted', async () => {
     const locked = join('au', 'Assets', 'locked');
     put(join(root, locked, 'old.png'), 'old picture');
@@ -547,23 +568,23 @@ describe('a failure while the new lesson moves into place', () => {
 
 describe('a lesson that cannot be loaded', () => {
   it.each([
-    '../../../evil.txt',
-    'a/../../../../evil.txt',
-    './evil.txt',
-    '/evil.txt',
-    '..\\..\\..\\evil.txt',
-    '\\evil.txt',
-    'C:\\evil.txt',
-    'C:evil.txt',
-    'C:/evil.txt',
-    'a//evil.txt',
-    'evil\0.txt',
+    '../../../outside.txt',
+    'a/../../../../outside.txt',
+    './outside.txt',
+    '/outside.txt',
+    '..\\..\\..\\outside.txt',
+    '\\outside.txt',
+    'C:\\outside.txt',
+    'C:outside.txt',
+    'C:/outside.txt',
+    'a//outside.txt',
+    'outside\0.txt',
   ])('changes nothing when an entry is named %j', async (name) => {
     const before = listing();
 
     for (const folder of [LESSON, COURSE]) {
       const answer = await upload(
-        lessonZip({ [`${folder}/Assets/${name}`]: 'evil' }),
+        lessonZip({ [`${folder}/Assets/${name}`]: 'text' }),
       );
       expect(answer.status).toBe(400);
       expect(answer.body).toContain('does not fit inside the test folder');
