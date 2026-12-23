@@ -216,14 +216,15 @@ export const LessonDrawer = () => {
       >
         VISUAL DESIGNER
       </Typography>
-      <Grid container wrap="wrap">
+      {/* Each group is as wide as its controls, so the second one moves to its
+          own line before the two can touch. */}
+      <Grid container wrap="wrap" columnSpacing={0.25}>
         <Grid
-          size={{ xs: 12, sm: 8, md: 8 }}
+          size="auto"
           sx={{
             display: 'flex',
             justifyContent: 'flex-start',
 
-            minWidth: '100px',
             marginTop: '4px',
             marginBottom: 1,
             gap: 0.5,
@@ -275,12 +276,12 @@ export const LessonDrawer = () => {
         </Grid>
         {currentCourse?.basePath && (
           <Grid
-            size={{ xs: 12, sm: 4, md: 4 }}
+            size="auto"
             sx={{
               display: 'flex',
+              flexGrow: 1,
               gap: 0.5,
               justifyContent: 'flex-end',
-              minWidth: '112px',
               marginTop: '6px',
             }}
           >
