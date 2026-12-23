@@ -104,6 +104,8 @@ function ShellProbe() {
   return <output aria-label="shell mode">{theme.palette.mode}</output>;
 }
 
+const openLaunches = new Set<() => Promise<void>>();
+
 /**
  * Starts the shell as the app does: a new store that rehydrates from the
  * browser storage, the URL reader, and the theme around the workspace.
@@ -131,16 +133,19 @@ async function launch(url = '/', withMenu = false) {
       </PersistGate>
     </Provider>,
   );
+  const close = async () => {
+    openLaunches.delete(close);
+    await act(() => persistor.flush());
+    persistor.pause();
+    view.unmount();
+  };
+  openLaunches.add(close);
   await screen.findByLabelText('shell mode');
   return {
     store,
     mode: () => screen.getByLabelText('shell mode').textContent,
     commonApp: () => store.getState().commonApp,
-    async close() {
-      await act(() => persistor.flush());
-      persistor.pause();
-      view.unmount();
-    },
+    close,
   };
 }
 
@@ -152,6 +157,12 @@ describe('shell appearance', () => {
   beforeEach(() => {
     window.localStorage.clear();
     document.documentElement.removeAttribute('style');
+  });
+
+  // A store left open would still save its state after the next case has
+  // cleared the storage.
+  afterEach(async () => {
+    for (const close of openLaunches) await close();
   });
 
   it('starts a new profile dark on a dark device and saves System', async () => {
@@ -334,6 +345,20 @@ describe('shell appearance', () => {
       expect(shell.commonApp().themePreference).toBe('light'),
     );
   });
+
+  it.each(['light', 'dark'] as const)(
+    'writes the menu labels in the text colour of the %s mode',
+    async (mode) => {
+      saveReleaseProfile(mode, mode);
+      installDevice(false);
+      await launch('/', true);
+      const label = await screen.findByText('Clear Data');
+      const sample = document.createElement('i');
+      sample.style.color = productTokens.surface[mode].text;
+
+      expect(getComputedStyle(label).color).toBe(sample.style.color);
+    },
+  );
 
   it('offers System, Light and Dark in the menu and marks the current one', async () => {
     saveReleaseProfile('dark', 'dark');
