@@ -437,16 +437,14 @@ describe.each([
       result = await addImages(['second.png']);
     }, 30_000);
 
-    // One refused image keeps the uploaded images out of the slide as well.
-    it.failing('keep the two that were uploaded', () => {
+    it('keep the two that were uploaded', () => {
       expect(result.sources).toEqual([
         source('first.png'),
         source('third.png'),
       ]);
     });
 
-    // The message about one refused image also names the images that were uploaded.
-    it.failing('name only the refused one in the message', () => {
+    it('name only the refused one in the message', () => {
       const { namesInWarnings, messageBadge } = result;
       expect({ namesInWarnings, messageBadge }).toEqual({
         namesInWarnings: [['second.png']],
