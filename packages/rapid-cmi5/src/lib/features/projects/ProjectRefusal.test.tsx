@@ -63,6 +63,7 @@ beforeEach(() => {
     stat,
     projectLocation,
     openProject,
+    closeProject: async () => undefined,
     addRecentProject,
     removeRecentProject,
     chooseProject,

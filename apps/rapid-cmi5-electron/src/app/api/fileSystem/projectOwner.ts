@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import { lstatIfThere } from './onDisk';
+import { codeOf, lstatIfThere } from './onDisk';
 import { replaceFile, type ReplaceOptions } from './replace';
 
 // While a project is open, a record in its Git folder says which RapidCMI5 has
@@ -51,10 +51,79 @@ function parseRecord(text: string): OwnerRecord | null {
   return isRecord ? (record as OwnerRecord) : null;
 }
 
-async function readRecord(file: string): Promise<OwnerRecord | null> {
-  const stats = await lstatIfThere(file);
-  if (!stats?.isFile() || stats.size > largestRecord) return null;
-  return parseRecord(await fs.promises.readFile(file, 'utf8'));
+// The folder of a project can be moved away and a link put in its place while
+// the project is open. Neither the record nor the folders that lead to it are
+// followed as links, whether the record is read, refreshed or removed.
+
+const { O_RDONLY, O_RDWR, O_NOFOLLOW = 0 } = fs.constants;
+
+type Stats = fs.BigIntStats | null | undefined;
+
+/** Whether what was found at the project folder, its Git folder and the record can be a record. */
+const isPlainRecord = ([folder, gitFolder, record]: Stats[]) =>
+  folder?.isDirectory() === true &&
+  gitFolder?.isDirectory() === true &&
+  record?.isFile() === true &&
+  record.size <= largestRecord;
+
+/** Whether the file that was opened is the one that was looked at just before. */
+const isSameFile = (opened: fs.BigIntStats, seen: Stats) =>
+  opened.isFile() && opened.dev === seen?.dev && opened.ino === seen.ino;
+
+const pathsOf = (folder: string, gitFolder: string) => [
+  folder,
+  path.join(folder, gitFolder),
+  path.join(folder, gitFolder, recordName),
+];
+
+/** Opens the record of a project, or returns null when there is none that can be used. */
+async function openRecord(folder: string, gitFolder: string, access: number) {
+  const paths = pathsOf(folder, gitFolder);
+  const found = await Promise.all(paths.map(lstatIfThere));
+  if (!isPlainRecord(found)) return null;
+  const opened = await fs.promises.open(paths[2], access | O_NOFOLLOW);
+  if (isSameFile(await opened.stat({ bigint: true }), found[2])) return opened;
+  await opened.close();
+  return null;
+}
+
+/** Reads an open record. One that has grown since is cut, and so is no record. */
+async function readOpened(opened: fs.promises.FileHandle) {
+  const buffer = Buffer.alloc(largestRecord);
+  const { bytesRead } = await opened.read(buffer, 0, buffer.length, 0);
+  return parseRecord(buffer.toString('utf8', 0, bytesRead));
+}
+
+async function readRecord(
+  folder: string,
+  gitFolder: string,
+): Promise<OwnerRecord | null> {
+  const opened = await openRecord(folder, gitFolder, O_RDONLY);
+  if (!opened) return null;
+  try {
+    return await readOpened(opened);
+  } finally {
+    await opened.close();
+  }
+}
+
+/** Reads a record as above at once, for an app that is quitting. */
+function readRecordNow(folder: string, gitFolder: string): OwnerRecord | null {
+  const paths = pathsOf(folder, gitFolder);
+  const found = paths.map((each) =>
+    fs.lstatSync(each, { bigint: true, throwIfNoEntry: false }),
+  );
+  if (!isPlainRecord(found)) return null;
+  const opened = fs.openSync(paths[2], O_RDONLY | O_NOFOLLOW);
+  try {
+    if (!isSameFile(fs.fstatSync(opened, { bigint: true }), found[2]))
+      return null;
+    const buffer = Buffer.alloc(largestRecord);
+    const bytesRead = fs.readSync(opened, buffer, 0, buffer.length, 0);
+    return parseRecord(buffer.toString('utf8', 0, bytesRead));
+  } finally {
+    fs.closeSync(opened);
+  }
 }
 
 /** The id of this installation, which it makes once and keeps with its settings. */
@@ -77,12 +146,24 @@ async function readInstallation(
   }
 }
 
+interface Held {
+  folder: string;
+  timer: NodeJS.Timeout;
+}
+
 export class ProjectOwner {
   private readonly instance = randomUUID();
   private installation: Promise<string> | null = null;
-  private held: { file: string; timer: NodeJS.Timeout } | null = null;
-  /** The other programs that the author has already opened a project beside. */
-  private readonly accepted = new Set<string>();
+  private held: Held | null = null;
+  /** Counts the changes of the open project, so that a record that is written late is noticed. */
+  private changes = 0;
+  /** The last record that is being written, because two at once could remove each other. */
+  private writing: Promise<void> = Promise.resolve();
+  /**
+   * The other program that the author last opened each project beside. Only the
+   * last one counts, so one that comes back is asked about again.
+   */
+  private readonly accepted = new Map<string, string>();
 
   constructor(
     private readonly settings: string,
@@ -98,11 +179,12 @@ export class ProjectOwner {
   private async findOther(folder: string): Promise<OwnerRecord | null> {
     const installation = await this.getInstallation();
     for (const gitFolder of gitFolders) {
-      const file = path.join(folder, gitFolder, recordName);
-      const record = await readRecord(file).catch((error: unknown) => {
-        console.warn(`Could not read who has ${folder} open`, error);
-        return null;
-      });
+      const record = await readRecord(folder, gitFolder).catch(
+        (error: unknown) => {
+          console.warn(`Could not read who has ${folder} open`, error);
+          return null;
+        },
+      );
       if (!record || record.installation === installation) continue;
       // The clock of another computer can be ahead of this one.
       const age = Math.abs(Date.now() - Date.parse(record.lastSeen));
@@ -113,20 +195,21 @@ export class ProjectOwner {
 
   /**
    * Whether a project can be opened, and whether it is open nowhere else. The
-   * author is asked once about each other program that has it.
+   * author is asked each time that another program has taken the project.
    */
   async ask(
     folder: string,
     goOn: (holder: ProjectHolder) => Promise<boolean>,
   ): Promise<{ opens: boolean; isShared: boolean }> {
     const other = await this.findOther(folder);
+    if (other && this.accepted.get(folder) === other.instance)
+      return { opens: true, isShared: true };
+    this.accepted.delete(folder);
     if (!other) return { opens: true, isShared: false };
-    if (!this.accepted.has(other.instance)) {
-      const { host, lastSeen } = other;
-      if (!(await goOn({ host, lastSeen })))
-        return { opens: false, isShared: true };
-      this.accepted.add(other.instance);
-    }
+    const { host, lastSeen } = other;
+    if (!(await goOn({ host, lastSeen })))
+      return { opens: false, isShared: true };
+    this.accepted.set(folder, other.instance);
     return { opens: true, isShared: true };
   }
 
@@ -145,72 +228,95 @@ export class ProjectOwner {
   /** Records that this program has a project open, and no longer the one before it. */
   async hold(folder: string): Promise<void> {
     this.release();
-    const gitFolder = path.join(folder, desktopGitFolder);
-    const file = path.join(gitFolder, recordName);
-    try {
-      if (!(await lstatIfThere(gitFolder))?.isDirectory()) return;
-      // The record is of no use after a power cut, so it is not flushed.
-      await replaceFile(file, await this.createRecord(), {
-        onDiskLimit: this.onDiskLimit,
-        forGit: true,
-        isRestorable: true,
-      });
-    } catch (error) {
-      console.warn(`Could not record that ${folder} is open`, error);
-      return;
-    }
-    // Another project can have been opened meanwhile.
-    this.release();
-    const timer = setInterval(() => this.refresh(file), refreshEvery);
-    timer.unref();
-    this.held = { file, timer };
+    const change = this.changes;
+    this.writing = this.writing.then(async () => {
+      if (change !== this.changes) return;
+      try {
+        if (!(await this.write(folder))) return;
+      } catch (error) {
+        console.warn(`Could not record that ${folder} is open`, error);
+        return;
+      }
+      const timer = setInterval(() => this.refresh(held), refreshEvery);
+      timer.unref();
+      const held: Held = { folder, timer };
+      this.held = held;
+      // The project was closed, or another one opened, while this was written.
+      if (change !== this.changes) this.drop();
+    });
+    await this.writing;
+  }
+
+  /** Writes the record, unless the project keeps no Git data. */
+  private async write(folder: string): Promise<boolean> {
+    const [, gitFolder, file] = pathsOf(folder, desktopGitFolder);
+    if (!(await lstatIfThere(gitFolder))?.isDirectory()) return false;
+    // The record is of no use after a power cut, so it is not flushed.
+    await replaceFile(file, await this.createRecord(), {
+      onDiskLimit: this.onDiskLimit,
+      isRestorable: true,
+    });
+    return true;
+  }
+
+  /** Keeps the record of the open project when its folder gets another name. */
+  async follow(from: string, to: string): Promise<void> {
+    const accepted = this.accepted.get(from);
+    this.accepted.delete(from);
+    if (accepted) this.accepted.set(to, accepted);
+    if (this.held?.folder === from) await this.hold(to);
   }
 
   /** Says that the project is still open, unless its record is gone or is another program's by now. */
-  private async refresh(file: string): Promise<void> {
+  private async refresh(held: Held): Promise<void> {
     try {
       // Opening it this way never creates it in a project that was deleted.
-      const opened = await fs.promises.open(file, 'r+');
+      const opened = await openRecord(held.folder, desktopGitFolder, O_RDWR);
+      if (!opened) {
+        this.forget(held);
+        return;
+      }
       try {
-        const record = parseRecord(await opened.readFile('utf8'));
-        if (record?.instance === this.instance)
-          await opened.write(await this.createRecord(), 0);
-        else this.forget(file);
+        const next = await this.createRecord();
+        const { size } = await opened.stat();
+        const isOurs =
+          size === Buffer.byteLength(next) &&
+          (await readOpened(opened))?.instance === this.instance;
+        if (isOurs) await opened.write(next, 0);
+        else this.forget(held);
       } finally {
         await opened.close();
       }
     } catch (error) {
-      if (await this.isGone(file)) this.forget(file);
-      else console.warn(`Could not refresh ${file}`, error);
+      // The record was removed, or became a link, just before it was opened.
+      if (['ENOENT', 'ENOTDIR', 'ELOOP'].includes(codeOf(error)))
+        this.forget(held);
+      else
+        console.warn(`Could not refresh the record of ${held.folder}`, error);
     }
   }
 
-  private isGone(file: string) {
-    return lstatIfThere(file).then(
-      (stats) => !stats,
-      () => false,
-    );
+  private forget(held: Held) {
+    clearInterval(held.timer);
+    if (this.held === held) this.held = null;
   }
 
-  private forget(file: string) {
-    if (this.held?.file !== file) return;
-    clearInterval(this.held.timer);
-    this.held = null;
-  }
-
-  /** Removes the record of the open project. It is done at once, because the app can be quitting. */
+  /** Notes that no project is open, and removes the record. It is done at once, because the app can be quitting. */
   release(): void {
+    this.changes++;
+    this.drop();
+  }
+
+  private drop() {
     if (!this.held) return;
-    const { file } = this.held;
-    this.forget(file);
+    const { folder } = this.held;
+    this.forget(this.held);
     try {
-      if (
-        parseRecord(fs.readFileSync(file, 'utf8'))?.instance === this.instance
-      )
-        fs.unlinkSync(file);
+      if (readRecordNow(folder, desktopGitFolder)?.instance === this.instance)
+        fs.unlinkSync(path.join(folder, desktopGitFolder, recordName));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
-        console.warn(`Could not remove ${file}`, error);
+      if (codeOf(error) !== 'ENOENT')
+        console.warn(`Could not remove the record of ${folder}`, error);
     }
   }
 }

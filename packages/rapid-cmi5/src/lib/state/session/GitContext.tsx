@@ -75,6 +75,7 @@ import {
   setIsLessonMounted,
   setRepoViewScrollTop,
   changeViewMode,
+  currentViewMode,
 } from '../store/courseBuilderReducer';
 import {
   RepoAccessObject,
@@ -354,6 +355,7 @@ export const GitContextProvider = (props: tProviderProps) => {
 
   const dispatch = useDispatch<AppDispatch>();
   const displayToaster = useToaster();
+  const viewMode = useSelector(currentViewMode);
 
   const {
     availableRepos,
@@ -455,6 +457,20 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleNavToDesigner = async () => {
     dispatch(changeViewMode(ViewModeEnum.Designer));
   };
+
+  // No project is open while the list of projects is shown. A record that stays
+  // is overwritten or goes stale, so a failure is only logged.
+  const isInProjectList = viewMode === ViewModeEnum.RepoSelector;
+  const closeListedProject = useCallback(() => {
+    if (!isInProjectList) return;
+    gitFs
+      .closeProject()
+      .catch((error: unknown) =>
+        debugLogError(`Could not note that the project is closed: ${error}`),
+      );
+  }, [gitFs, isInProjectList]);
+
+  useEffect(closeListedProject, [closeListedProject]);
 
   const coursePath = currentCourse?.basePath;
 
@@ -668,6 +684,9 @@ export const GitContextProvider = (props: tProviderProps) => {
         req.repoUsername,
         req.repoPassword,
       );
+    } catch (error) {
+      closeListedProject();
+      throw error;
     } finally {
       dispatch(setLoadingState(LoadingState.loaded));
     }
@@ -757,6 +776,9 @@ export const GitContextProvider = (props: tProviderProps) => {
         fileSystemType: fsType.localFileSystem,
         repoName: dirName,
       });
+    } catch (error) {
+      closeListedProject();
+      throw error;
     } finally {
       dispatch(setLoadingState(LoadingState.loaded));
     }
@@ -1234,6 +1256,9 @@ export const GitContextProvider = (props: tProviderProps) => {
         req.repoUsername,
         req.repoPassword,
       );
+    } catch (error) {
+      closeListedProject();
+      throw error;
     } finally {
       dispatch(setLoadingState(LoadingState.loaded));
     }

@@ -13,7 +13,7 @@ import {
   removeRecentProject,
 } from '../userSettings/recentProjects';
 
-import path, { basename, join } from 'path';
+import path, { join } from 'path';
 import git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
 import { getAssetPath } from '../cmi5Builder/build';
@@ -389,6 +389,7 @@ export class ElectronFsHandler {
         await assertNotProjectsFolder(roots, fullNew);
         await fsp.mkdir(path.dirname(fullNew), { recursive: true });
         await fsp.rename(fullOld, fullNew);
+        await this.owner.follow(fullOld, fullNew);
         return true;
       },
       () => this.getChangeablePath(oldPath),
@@ -679,7 +680,6 @@ export class ElectronFsHandler {
     const fullPath = await this.getGitProjectPath(p);
 
     await git.init({ fs: this.gitFs, dir: fullPath, defaultBranch });
-    addRecentProject(basename(p));
   }
 
   async gitResolveRef(p: string, branch: string) {
@@ -722,7 +722,6 @@ export class ElectronFsHandler {
         onAuth: () => ({ username, password }),
       }),
     );
-    addRecentProject(basename(p));
   }
 
   async gitCommit(
@@ -1021,7 +1020,6 @@ export class ElectronFsHandler {
 
     const id = await chosenProject(await this.getRoots(), filePaths[0]);
     await this.getProjectFolder(id);
-    addRecentProject(id);
 
     return id;
   }

@@ -522,10 +522,9 @@ export class GitFS {
           'This browser project uses .rapid-git. Back up the project, rename .rapid-git to .git using your file manager, and open it again in the desktop app.',
         );
       }
-      if (!(await window.fsApi.openProject(dirName)))
-        throw new DOMException('Project left to the other app', 'AbortError');
-      // Re-add only after compatibility checks succeed.
-      if (id) await window.fsApi.addRecentProject(id);
+      await this.openOnDesktop(dirName);
+      // It is listed only now that the checks and the author have let it open.
+      await window.fsApi.addRecentProject(dirName);
       return dirName;
     } else {
       let dirHandle: FileSystemDirectoryHandle | undefined;
@@ -608,13 +607,32 @@ export class GitFS {
     }
   }
 
+  /** Gets a project of the desktop app ready, unless the author leaves it to another RapidCMI5. */
+  private async openOnDesktop(name: string) {
+    if (!(await window.fsApi.openProject(name)))
+      throw new DOMException(
+        'The project is open in another RapidCMI5, so nothing was changed.',
+        'AbortError',
+      );
+  }
+
+  /** Notes that the author has left the open project. Only the desktop app keeps a record of it. */
+  async closeProject() {
+    if (this.isElectron) await window.fsApi.closeProject();
+  }
+
   async createRepoInDir(
     parentDir: string,
     createFunction: () => Promise<void>,
   ) {
     if (this.isElectron) {
+      // A folder of this name can be there and open elsewhere, so this is asked
+      // before anything is written to it.
+      await this.openOnDesktop(parentDir);
       await createFunction();
-      // We don't need to take care of recents here, thats an electron backend job
+      // Only now is there Git data that can record who has the project open.
+      await this.openOnDesktop(parentDir);
+      await window.fsApi.addRecentProject(parentDir);
     } else {
       // @ts-expect-error The DOM typings do not declare showDirectoryPicker.
       const dirHandle = (await window.showDirectoryPicker({

@@ -427,6 +427,10 @@ handleOwned('fs:openProject', async (_e, id: string) => {
   }
 });
 
+handleOwned('fs:closeProject', async () => {
+  getFsHandler().closeProject();
+});
+
 handleOwned('fs:projectLocation', async (_e, id: string) => {
   try {
     return await getFsHandler().getProjectLocation(id);

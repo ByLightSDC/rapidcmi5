@@ -1,0 +1,189 @@
+import { useContext } from 'react';
+import { act, render } from '@testing-library/react';
+import { Provider } from 'react-redux';
+import { GitContext, GitContextProvider } from '../../state/session/GitContext';
+import { createNewFsInstance } from '../../services/storage/gitFsInstance';
+import { ViewModeEnum } from '../../state/dialogs/CourseBuilderTypes';
+import { changeViewMode } from '../../state/store/courseBuilderReducer';
+import { setCurrentRepo } from '../../state/store/repoManagerReducer';
+import { store } from '../../state/store/store';
+
+jest.mock('@rapid-cmi5/ui', () => ({
+  ...jest.requireActual('@rapid-cmi5/ui'),
+  useToaster: () => jest.fn(),
+}));
+
+// The desktop app records who has a project open, but only the window knows
+// when the author opens, makes or leaves one. The app is replaced where the
+// window calls it, and keeps the project that it was last told about.
+
+const author = { authorName: 'Author', authorEmail: 'author@example.com' };
+const local = {
+  ...author,
+  repoDirName: 'made',
+  repoBranch: 'main',
+  repoRemoteUrl: '',
+};
+const clone = {
+  ...local,
+  repoRemoteUrl: 'https://example.com/made.git',
+  repoUsername: '',
+  repoPassword: '',
+  shallowClone: true,
+};
+
+let git: React.ContextType<typeof GitContext>;
+let calls: string[];
+let held: string | null;
+let opens: jest.Mock;
+let answers: Record<string, (...args: string[]) => unknown>;
+
+const Probe = () => {
+  git = useContext(GitContext);
+  return null;
+};
+// The result of act is not a full promise, so it cannot be passed to expect.
+const run = async (work: () => unknown) => {
+  await act(async () => {
+    await work();
+  });
+};
+/** The calls that change or list a project, in their order. */
+const changes = () =>
+  calls.filter((call) =>
+    /^(openProject|addRecentProject|gitInitRepo|cloneRepo|setGitConfig)/.test(
+      call,
+    ),
+  );
+
+beforeEach(() => {
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  calls = [];
+  held = null;
+  opens = jest.fn().mockReturnValue(true);
+  const folders = new Set(['course']);
+  answers = {
+    chooseProject: () => 'course',
+    openProject: (name) => {
+      if (!opens(name)) return false;
+      if (folders.has(name)) held = name;
+      return true;
+    },
+    closeProject: () => (held = null),
+    gitInitRepo: () => folders.add('made'),
+    cloneRepo: () => folders.add('made'),
+    stat: (path) =>
+      folders.has(path.split('/')[2]) ? { isDirectory: true } : null,
+    readdir: () => [],
+    getFolderStructure: () => [],
+    getStatus: () => [],
+    gitLog: () => [],
+    listRepoRemotes: () => [],
+    getAllGitBranches: () => ['main'],
+    getCurrentBranch: () => 'main',
+    getRecentProjects: () => [],
+  };
+  const desktop = new Proxy(
+    {},
+    {
+      get:
+        (_target, name: string) =>
+        async (...args: string[]) => {
+          calls.push(`${name} ${args[0] ?? ''}`.trim());
+          return answers[name]?.(...args);
+        },
+    },
+  );
+  Reflect.set(window, 'fsApi', desktop);
+  store.dispatch(setCurrentRepo(null));
+  store.dispatch(changeViewMode(ViewModeEnum.RepoSelector));
+  createNewFsInstance(true);
+  render(
+    <Provider store={store}>
+      <GitContextProvider>
+        <Probe />
+      </GitContextProvider>
+    </Provider>,
+  );
+  calls = [];
+});
+
+afterEach(() => {
+  Reflect.deleteProperty(window, 'fsApi');
+  jest.restoreAllMocks();
+});
+
+const viewMode = () => store.getState().courseBuilder.viewMode;
+
+it('lists a chosen project once the author has let it open', async () => {
+  await run(() => git.openLocalRepo());
+
+  expect(changes()).toEqual(['openProject course', 'addRecentProject course']);
+  expect(viewMode()).toBe(ViewModeEnum.Designer);
+  expect(held).toBe('course');
+});
+
+it('does not list a chosen project that the author leaves to another app', async () => {
+  opens.mockReturnValue(false);
+
+  await expect(run(() => git.openLocalRepo())).rejects.toMatchObject({
+    name: 'AbortError',
+  });
+
+  expect(changes()).toEqual(['openProject course']);
+  expect(held).toBeNull();
+});
+
+it('closes the project when the author goes back to the list', async () => {
+  await run(() => git.openLocalRepo());
+  await run(() => store.dispatch(changeViewMode(ViewModeEnum.GitEditor)));
+  expect(held).toBe('course');
+
+  await run(() => store.dispatch(changeViewMode(ViewModeEnum.RepoSelector)));
+
+  expect(held).toBeNull();
+});
+
+it('closes a project that could not be read once it was open', async () => {
+  answers.getAllGitBranches = () => {
+    throw new Error('The disk is gone');
+  };
+
+  await expect(run(() => git.openLocalRepo())).rejects.toThrow();
+
+  expect(calls).toContain('openProject course');
+  expect(viewMode()).toBe(ViewModeEnum.RepoSelector);
+  expect(held).toBeNull();
+});
+
+const making: [string, string, () => unknown][] = [
+  ['made', 'gitInitRepo', () => git.handleCreateLocalRepo(local)],
+  ['cloned', 'cloneRepo', () => git.handleCloneRepo(clone)],
+];
+for (const [how, method, make] of making) {
+  it(`opens a project that was just ${how}`, async () => {
+    await run(make);
+
+    const made = changes();
+    expect(made.slice(0, 2)).toEqual([
+      'openProject made',
+      `${method} /localFileSystem/made`,
+    ]);
+    expect(made.filter((call) => /^(open|add)/.test(call)).slice(1)).toEqual([
+      'openProject made',
+      'addRecentProject made',
+    ]);
+    expect(viewMode()).toBe(ViewModeEnum.Designer);
+    expect(held).toBe('made');
+  });
+
+  it(`changes nothing when a project of the name to be ${how} is open elsewhere`, async () => {
+    opens.mockReturnValue(false);
+
+    await expect(run(make)).rejects.toThrow(
+      'The project is open in another RapidCMI5, so nothing was changed.',
+    );
+
+    expect(changes()).toEqual(['openProject made']);
+  });
+}

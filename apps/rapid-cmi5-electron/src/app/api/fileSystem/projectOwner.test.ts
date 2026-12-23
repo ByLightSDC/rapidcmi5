@@ -3,6 +3,8 @@ import git from 'isomorphic-git';
 import os from 'os';
 import path from 'path';
 import { ElectronFsHandler } from './fileSystem';
+import { ProjectOwner } from './projectOwner';
+import { temporaryPath } from './temporaryFiles';
 
 const mockUserData = fs.mkdtempSync(path.join(os.tmpdir(), 'rc5-owner-'));
 
@@ -25,7 +27,8 @@ const project = `/localFileSystem/${id}`;
 const dir = path.join(mockUserData, 'RapidCMI5', project);
 const gitFolder = path.join(dir, '.git');
 const file = path.join(gitFolder, 'rapidcmi5-owner');
-const leftover = path.join(dir, '.rc5-tmp-a.md-0123456789abcdef');
+const browserFile = path.join(dir, '.rapid-git', 'rapidcmi5-owner');
+let leftover: string;
 const goOn = jest.fn<Promise<boolean>, [unknown]>();
 let handler: ElectronFsHandler;
 
@@ -91,7 +94,10 @@ test('opening another project closes the one before it', async () => {
 });
 
 describe('a project that another RapidCMI5 has open', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    const now = jest.spyOn(performance, 'now').mockReturnValue(-60_000);
+    leftover = await temporaryPath(path.join(dir, 'a.md'));
+    now.mockRestore();
     fs.writeFileSync(leftover, 'half');
     fs.utimesSync(leftover, 1, 1);
   });
@@ -120,19 +126,124 @@ describe('a project that another RapidCMI5 has open', () => {
     expect(fs.existsSync(leftover)).toBe(true);
   });
 
-  test('is asked about once for each one that takes it', async () => {
-    const browser = path.join(dir, '.rapid-git', 'rapidcmi5-owner');
-    fs.mkdirSync(path.dirname(browser));
-    fs.writeFileSync(browser, recordOf('first', { host: 'browser' }));
+  /** Has a browser take the project, whose record the desktop app leaves alone. */
+  const takeFrom = (instance: string, at = browserFile) => {
+    fs.mkdirSync(path.dirname(at), { recursive: true });
+    fs.writeFileSync(at, recordOf(instance, { host: 'browser' }));
+  };
 
+  test('is asked about once while the same one has it', async () => {
+    takeFrom('first');
+    await open();
+    takeFrom('first');
     await open();
     await open();
+
     expect(goOn).toHaveBeenCalledTimes(1);
+  });
 
-    fs.writeFileSync(browser, recordOf('second', { host: 'browser' }));
+  test('is asked about each time that it changes hands', async () => {
+    for (const instance of ['first', 'second', 'first']) {
+      takeFrom(instance);
+      expect(await open()).toBe(true);
+    }
+    expect(goOn).toHaveBeenCalledTimes(3);
+  });
+
+  test('is asked about again when the one that had it comes back', async () => {
+    takeFrom('first');
     await open();
+    fs.rmSync(browserFile);
+    await open();
+    takeFrom('first');
+    await open();
+
     expect(goOn).toHaveBeenCalledTimes(2);
   });
+
+  test('is asked about again after the author has left it to another one', async () => {
+    takeFrom('first');
+    await open();
+    takeFrom('second');
+    goOn.mockResolvedValueOnce(false);
+    expect(await open()).toBe(false);
+    takeFrom('first');
+    await open();
+
+    expect(goOn).toHaveBeenCalledTimes(3);
+  });
+
+  test('is asked about in each project', async () => {
+    const other = path.join(path.dirname(dir), 'other');
+    await git.init({ fs, dir: other, defaultBranch: 'main' });
+    takeFrom('first');
+    takeFrom('first', path.join(other, '.rapid-git', 'rapidcmi5-owner'));
+    await open();
+    goOn.mockResolvedValue(false);
+
+    expect(await handler.openProject('other', goOn)).toBe(false);
+
+    expect(goOn).toHaveBeenCalledTimes(2);
+  });
+});
+
+/** The same calls from another RapidCMI5, which has settings of its own. */
+async function openElsewhere(name: string) {
+  const settings = fs.mkdtempSync(path.join(os.tmpdir(), 'rc5-owner-other-'));
+  try {
+    const other = new ProjectOwner(settings, () => undefined);
+    const asked = jest.fn().mockResolvedValue(false);
+    await other.ask(path.join(path.dirname(dir), name), asked);
+    return asked.mock.calls.length;
+  } finally {
+    fs.rmSync(settings, { recursive: true });
+  }
+}
+
+test('a project that was just made is known to another RapidCMI5 once it is open', async () => {
+  const made = '/localFileSystem/made';
+  // The window opens it before it is made, when it can be there already.
+  expect(await handler.openProject('made', goOn)).toBe(true);
+  expect(await openElsewhere('made')).toBe(0);
+  await handler.gitInitRepo(made, 'main');
+  await handler.openProject('made', goOn);
+
+  expect(await openElsewhere('made')).toBe(1);
+
+  handler.closeProject();
+  expect(await openElsewhere('made')).toBe(0);
+});
+
+test('a project that is renamed keeps its record and its answer', async () => {
+  fs.mkdirSync(path.dirname(browserFile));
+  fs.writeFileSync(browserFile, recordOf('first', { host: 'browser' }));
+  await open();
+
+  await handler.rename(project, '/localFileSystem/renamed');
+
+  const moved = path.join(path.dirname(dir), 'renamed', '.git');
+  jest.advanceTimersByTime(30_000);
+  await settle();
+  const record = JSON.parse(
+    fs.readFileSync(path.join(moved, 'rapidcmi5-owner'), 'utf8'),
+  );
+  expect(record.lastSeen).toBe(new Date().toISOString());
+  await handler.openProject('renamed', goOn);
+  expect(goOn).toHaveBeenCalledTimes(1);
+  handler.closeProject();
+  expect(fs.existsSync(path.join(moved, 'rapidcmi5-owner'))).toBe(false);
+});
+
+test('closing a project while it is being opened leaves no record', async () => {
+  const opening = open();
+  await handler.getStatus(project);
+  handler.closeProject();
+  await opening;
+  handler.closeProject();
+  await settle();
+
+  expect(fs.existsSync(file)).toBe(false);
+  expect(jest.getTimerCount()).toBe(0);
 });
 
 const silent: [string, () => void][] = [
@@ -206,12 +317,88 @@ test('closing leaves the record of another RapidCMI5 that has taken the project'
   expect(fs.readFileSync(file, 'utf8')).toBe(record);
 });
 
-describe('after half a minute the record', () => {
-  const wait = async () => {
-    jest.advanceTimersByTime(30_000);
-    await settle();
-  };
+const wait = async () => {
+  jest.advanceTimersByTime(30_000);
+  await settle();
+};
 
+describe('a record that another program has changed', () => {
+  const outside = path.join(mockUserData, 'moved');
+  const changes: [string, () => string][] = [
+    [
+      'is a link to where it was moved',
+      () => {
+        fs.renameSync(file, outside);
+        fs.symlinkSync(outside, file);
+        return outside;
+      },
+    ],
+    [
+      'is in a Git folder that was moved and linked',
+      () => {
+        fs.renameSync(gitFolder, outside);
+        fs.symlinkSync(outside, gitFolder);
+        return path.join(outside, path.basename(file));
+      },
+    ],
+    [
+      'is in a project that was moved and linked',
+      () => {
+        fs.renameSync(dir, outside);
+        fs.symlinkSync(outside, dir);
+        return path.join(outside, '.git', path.basename(file));
+      },
+    ],
+    [
+      'is too large',
+      () => {
+        fs.appendFileSync(file, ' '.repeat(5000));
+        return file;
+      },
+    ],
+  ];
+  for (const [what, change] of changes)
+    test(`and that ${what} is neither refreshed nor removed`, async () => {
+      await open();
+      const place = change();
+      const before = fs.readFileSync(place, 'utf8');
+      try {
+        await wait();
+        expect(fs.readFileSync(place, 'utf8')).toBe(before);
+        expect(jest.getTimerCount()).toBe(0);
+      } finally {
+        fs.rmSync(outside, { recursive: true, force: true });
+      }
+    });
+
+  for (const [what, change] of changes)
+    test(`and that ${what} stays when the project is closed`, async () => {
+      await open();
+      const place = change();
+      const before = fs.readFileSync(place, 'utf8');
+      try {
+        handler.closeProject();
+        expect(fs.readFileSync(place, 'utf8')).toBe(before);
+        expect(fs.lstatSync(file, { throwIfNoEntry: false })).toBeDefined();
+      } finally {
+        fs.rmSync(outside, { recursive: true, force: true });
+      }
+    });
+
+  test('and that is a folder is neither refreshed nor removed', async () => {
+    await open();
+    fs.rmSync(file);
+    fs.mkdirSync(file);
+
+    await wait();
+    handler.closeProject();
+
+    expect(fs.statSync(file).isDirectory()).toBe(true);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+});
+
+describe('after half a minute the record', () => {
   test('says that the project is still open', async () => {
     await open();
     const before = held();

@@ -192,6 +192,8 @@ export interface fsApi {
    * false when the author leaves it to another RapidCMI5 that has it open.
    */
   openProject: (id: string) => Promise<boolean>;
+  /** Notes that the author has left the open project, so that another RapidCMI5 can open it. */
+  closeProject: () => Promise<void>;
   /**
    * The folder name and full path of a project, named by its folder. It fails
    * when the app does not open the project, and changes nothing.

@@ -3,6 +3,7 @@ import git from 'isomorphic-git';
 import fs from 'node:fs';
 import path from 'node:path';
 import { projectId, save, test, type Profile } from './app-profile';
+import { createRepo } from './e2e-utils.';
 
 // The record that says which RapidCMI5 has a project open, in the real app.
 
@@ -88,7 +89,8 @@ test('a project that was open when the app was killed opens without a question',
 }) => {
   const killed = await profile.launch();
   await (await recent(killed)).click();
-  await expect.poll(() => fs.existsSync(recordFile(profile))).toBe(true);
+  const { dir, base } = path.parse(recordFile(profile));
+  await expect.poll(() => fs.readdirSync(dir)).toContain(base);
   const exited = new Promise((resolve) =>
     killed.process().once('exit', resolve),
   );
@@ -108,4 +110,61 @@ test('a project that was open when the app was killed opens without a question',
   expect(after.instance).not.toBe(before.instance);
   expect(await save(app, 'after a crash')).toBeNull();
   expect(fs.readdirSync(folder(profile)).sort()).toEqual(['.git', 'a.md']);
+});
+
+test('a chosen project that the author leaves to another RapidCMI5 is not listed', async ({
+  profile,
+}) => {
+  const settings = path.join(profile.folder, 'config.json');
+  const listed = [{ id: 'other', lastAccessed: '2026-01-01T00:00:00.000Z' }];
+  fs.writeFileSync(settings, JSON.stringify({ recentProjects: listed }));
+  fs.writeFileSync(
+    recordFile(profile),
+    JSON.stringify({
+      version: 1,
+      host: 'desktop',
+      installation: 'another',
+      instance: 'another',
+      lastSeen: new Date().toISOString(),
+    }),
+  );
+  const app = await profile.launch();
+  await answer(app, 0);
+  await app.evaluate(({ dialog }, chosen) => {
+    dialog.showOpenDialog = async () => ({
+      canceled: false,
+      filePaths: [chosen],
+    });
+  }, folder(profile));
+  const readListed = () =>
+    JSON.parse(fs.readFileSync(settings, 'utf8')).recentProjects;
+  const open = (await app.firstWindow()).getByTestId('open-repo-button');
+
+  await open.click();
+  await expect.poll(() => asked(app)).toHaveLength(1);
+  await expect(open).toBeEnabled();
+  expect(readListed()).toEqual(listed);
+
+  await answer(app, 1);
+  await open.click();
+  await expect
+    .poll(() => readListed().map(({ id }: { id: string }) => id))
+    .toEqual([projectId, 'other']);
+});
+
+test('a project made in the app has a record until the author goes back to the list', async ({
+  profile,
+}) => {
+  const app = await profile.launch();
+  const window = await app.firstWindow();
+  const record = path.join(profile.projects, 'made', '.git', 'rapidcmi5-owner');
+
+  await createRepo(window, 'made', 'main', 'Author', 'author@example.com');
+  await expect.poll(() => fs.existsSync(record)).toBe(true);
+
+  await window.getByTestId('repo-selection-button').click();
+  await expect.poll(() => fs.existsSync(record)).toBe(false);
+  await expect(
+    window.getByTestId('recent-projects-card').getByText('made'),
+  ).toBeVisible();
 });

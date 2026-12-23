@@ -555,12 +555,25 @@ describe('opening a project', () => {
     ],
   ] as const;
 
-  for (const [from, open] of opened)
-    test(`from ${from} notes it as recent`, async () => {
-      await open();
+  test('notes it as recent when the window says that it is open', async () => {
+    await handler.addRecentProject(id);
 
-      expect(mockAddRecentProject).toHaveBeenCalledWith(id);
-    });
+    expect(mockAddRecentProject).toHaveBeenCalledWith(id);
+  });
+
+  test('from the folder picker leaves Recent as it is, because the author can still cancel', async () => {
+    choose(dir);
+
+    await expect(handler.chooseProject()).resolves.toBe(id);
+
+    expect(mockAddRecentProject).not.toHaveBeenCalled();
+  });
+
+  test('that was just made leaves Recent as it is, until the window opens it', async () => {
+    await handler.gitInitRepo(project, 'main');
+
+    expect(mockAddRecentProject).not.toHaveBeenCalled();
+  });
 
   /** Refuses to open the project from every place, without a trace. */
   async function refusedFrom(open: () => Promise<unknown>) {
@@ -715,7 +728,6 @@ describe.each([
     });
 
     await expect(handler.chooseProject()).resolves.toBe(id);
-    expect(mockAddRecentProject.mock.calls).toEqual([[id]]);
   });
 
   for (const [choice, folder] of wrongChoices)
