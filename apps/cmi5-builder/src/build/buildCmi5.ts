@@ -8,6 +8,7 @@ import {
   generateCourseJson,
 } from '@rapid-cmi5/cmi5-build-common';
 import { getFolderStructureBackend } from '../fileSystem/fileSystem';
+import { refuseLinks } from '../fileSystem/refuseLinks';
 import { applyOverrides, CourseMeta } from './courseOverrides';
 import { convertFromMkdocs } from './convertFromMkdocs';
 import { getRecordedFolder, moveToFolder } from './recordedFolder';
@@ -33,6 +34,9 @@ export async function buildCmi5(
   if (!inputStats.isDirectory()) {
     throw new Error(`Course path is not a directory: ${inputPath}`);
   }
+
+  // A converted course is written to a new folder, which has no links.
+  if (!convert) await refuseLinks(inputPath);
 
   const folderStructure = await getFolderStructureBackend(inputPath);
   let courseData;

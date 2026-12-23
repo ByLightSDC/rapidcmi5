@@ -50,3 +50,4 @@ The course directory can have any name. The output uses the course folder that t
 - None of the slide files is found.
 - The slide paths start with different course folders.
 - A slide or lesson path is absolute, starts with a drive letter or contains `..`.
+- The course directory contains a link to a file or folder.

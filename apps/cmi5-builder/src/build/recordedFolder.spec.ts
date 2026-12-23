@@ -167,6 +167,34 @@ describe('buildCmi5 and the course folder recorded in RC5.yaml', () => {
     ).toEqual(['media']);
   });
 
+  describe.each(['media', 'odd'])(
+    'with a link in a folder named %s',
+    (name) => {
+      const messageFor = (link: string) =>
+        `The course contains a link, "${link}", and the build could write through it. ` +
+        'Replace the link with the file or folder that it points to.';
+
+      it('refuses a linked config.json and leaves its target alone', async () => {
+        const coursePath = await copyCourse(name);
+        const target = path.join(temporaryDirectory, 'outside.json');
+        await fs.writeFile(target, 'outside');
+        await fs.symlink(target, path.join(coursePath, 'media', 'config.json'));
+
+        await expectRefusal(coursePath, messageFor('media/config.json'));
+      });
+
+      it('refuses a linked lesson folder and leaves its target alone', async () => {
+        const coursePath = await copyCourse(name);
+        const lesson = path.join(coursePath, 'media');
+        const target = path.join(temporaryDirectory, 'outside');
+        await fs.rename(lesson, target);
+        await fs.symlink(target, lesson, 'junction');
+
+        await expectRefusal(coursePath, messageFor('media'));
+      });
+    },
+  );
+
   it('gives each slide its own text when one path ends with another', async () => {
     const coursePath = path.join(temporaryDirectory, 'courses', 'lab');
     const lessons = ['a-lab/intro', 'intro'];
