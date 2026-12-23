@@ -107,6 +107,12 @@ it('passes on which parts of the page the address switched off', () => {
   });
   act(() => {
     store.dispatch(setAppHeaderVisible(false));
+  });
+  expect(mockPassed.chrome).toEqual({
+    headerVisible: false,
+    breadcrumbsVisible: true,
+  });
+  act(() => {
     store.dispatch(setBreadCrumbVisible(false));
   });
   expect(mockPassed.chrome).toEqual({
