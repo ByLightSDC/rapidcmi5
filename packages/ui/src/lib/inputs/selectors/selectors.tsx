@@ -189,10 +189,9 @@ export function SelectorMainUi(props: BrandedSelectorProps) {
           InputProps={{ ...sxInputProps }}
           sx={{
             margin: '4px',
-            backgroundColor: (theme: any) =>
-              props.disabled
-                ? `${theme.input.disabledFill}`
-                : `${theme.input.fill}`,
+            backgroundColor: props.disabled
+              ? 'background.default'
+              : 'background.paper',
             ...sxProps,
             '& .MuiOutlinedInput-root': {
               width: 'inherit',
@@ -478,7 +477,7 @@ export function ComboBoxSelectorUi(props: BrandedComboSelectorProps) {
               sx={{
                 fontSize: '14px',
                 borderRadius: '4px',
-                backgroundColor: (theme: any) => `${theme.input.fill}`, //combo box interior color
+                backgroundColor: 'background.paper', //combo box interior color
               }}
               InputLabelProps={{ shrink: true }} // always put label above box even if empty
               label={label}

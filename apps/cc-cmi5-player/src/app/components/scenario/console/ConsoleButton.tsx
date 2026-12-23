@@ -13,6 +13,7 @@ import {
 } from '@rapid-cmi5/range-api-client';
 import { SxProps } from '@mui/system';
 import { ButtonMinorUi } from '@rapid-cmi5/ui';
+import { activityActionColour } from '../../../styles/activityAction';
 
 /**
  * @typedef {Object} tProps
@@ -135,7 +136,7 @@ export function ConsoleButton(props: tProps) {
           }}
         />
       }
-      sxProps={sxProps}
+      sxProps={{ color: activityActionColour, ...sxProps }}
       disabled={isDisabled}
       onClick={onTerminalIconClicked}
       tooltip={buttonTooltip}
