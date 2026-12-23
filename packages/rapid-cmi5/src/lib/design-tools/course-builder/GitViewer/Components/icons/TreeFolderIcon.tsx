@@ -137,6 +137,8 @@ export const TreeFolderIcon: React.FC<FolderIconProps> = ({
           <IconButton
             sx={{
               '&:focus': { outline: 'none' },
+              minWidth: 32,
+              minHeight: 24,
             }}
             size="small"
             onKeyDown={(e) => e.stopPropagation()}
@@ -153,6 +155,8 @@ export const TreeFolderIcon: React.FC<FolderIconProps> = ({
           <IconButton
             sx={{
               '&:focus': { outline: 'none' },
+              minWidth: 32,
+              minHeight: 24,
             }}
             size="small"
             onKeyDown={(e) => e.stopPropagation()}

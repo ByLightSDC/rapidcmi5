@@ -254,7 +254,7 @@ export const LessonDrawer = () => {
                 size="small"
                 sx={(theme) => ({
                   backgroundColor: 'primary.main',
-                  color: 'common.white',
+                  color: 'primary.contrastText',
                   borderRadius: 6,
                   border: `1px solid ${theme.palette.primary.light}`,
                   marginTop: '6px',
@@ -329,6 +329,7 @@ export const LessonDrawer = () => {
                   sx={(theme) => ({
                     borderRadius: 1,
                     border: `1px solid ${theme.palette.primary.light}`,
+                    minWidth: 30,
                     transition:
                       'transform 120ms ease, background-color 120ms ease',
                     '&:hover': {
@@ -358,6 +359,7 @@ export const LessonDrawer = () => {
                       sx={(theme) => ({
                         borderRadius: 1,
                         border: `1px solid ${theme.palette.primary.light}`,
+                        minWidth: 30,
                         '&:hover': {
                           bgcolor: alpha(theme.palette.primary.main, 0.15),
                         },

@@ -194,7 +194,7 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
                 slotProps={{
                   badge: {
                     sx: {
-                      color: 'common.white',
+                      color: 'success.contrastText',
                       bgcolor: 'success.main',
                       borderRadius: 1,
                     },
@@ -220,7 +220,7 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
                 slotProps={{
                   badge: {
                     sx: {
-                      color: 'common.white',
+                      color: 'primary.contrastText',
                       bgcolor: 'primary.main',
                     },
                   },
