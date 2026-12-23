@@ -187,6 +187,8 @@ export interface fsApi {
   getRecentProjects: () => Promise<DirMeta[]>;
   removeRecentProject: (id: string) => Promise<void>;
   addRecentProject: (id: string) => Promise<void>;
+  /** Gets a project, named by its folder, ready to be read and worked on. */
+  openProject: (id: string) => Promise<void>;
   /** The folder name and full path of a project, named by its folder. */
   projectLocation: (id: string) => Promise<{ name: string; path: string }>;
   /** Shows a project's folder in the computer's file manager. */

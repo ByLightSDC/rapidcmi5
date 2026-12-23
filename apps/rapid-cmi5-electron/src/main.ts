@@ -399,6 +399,15 @@ handleOwned('fs:addRecentProject', async (_e, id: string) => {
 });
 
 // The window names a project by its folder and never by a path.
+handleOwned('fs:openProject', async (_e, id: string) => {
+  try {
+    return await getFsHandler().openProject(id);
+  } catch (error) {
+    console.error('Error opening project:', error);
+    throw error;
+  }
+});
+
 handleOwned('fs:projectLocation', async (_e, id: string) => {
   try {
     return await getFsHandler().getProjectLocation(id);

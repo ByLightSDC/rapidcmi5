@@ -519,6 +519,7 @@ export class GitFS {
           'This browser project uses .rapid-git. Back up the project, rename .rapid-git to .git using your file manager, and open it again in the desktop app.',
         );
       }
+      await window.fsApi.openProject(dirName);
       // Re-add only after compatibility checks succeed.
       if (id) await window.fsApi.addRecentProject(id);
       return dirName;

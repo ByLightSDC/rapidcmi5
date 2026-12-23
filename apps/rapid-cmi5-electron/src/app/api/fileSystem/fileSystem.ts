@@ -29,6 +29,8 @@ import {
   resolveProject,
 } from './projectPath';
 import {
+  isTemporaryName,
+  removeLeftovers,
   ReplaceError,
   replaceFile,
   replaceWithCopy,
@@ -340,13 +342,13 @@ export class ElectronFsHandler {
   async readdir(p: string): Promise<DirEntry[]> {
     const full = await this.getFullPath(p);
     const entries = await fsp.readdir(full, { withFileTypes: true });
-    return entries.map(
-      (e: { name: any; isFile: () => any; isDirectory: () => any }) => ({
+    return entries
+      .filter((entry) => !isTemporaryName(entry.name))
+      .map((e) => ({
         name: e.name,
         isFile: e.isFile(),
         isDirectory: e.isDirectory(),
-      }),
-    );
+      }));
   }
 
   async readlink(vpath: string): Promise<string> {
@@ -431,7 +433,7 @@ export class ElectronFsHandler {
           const name = entry.name;
 
           // Fast skip of .git folder (and files named .git)
-          if (name === '.git') {
+          if (name === '.git' || isTemporaryName(name)) {
             return null;
           }
 
@@ -544,7 +546,7 @@ export class ElectronFsHandler {
 
   async getAllGitBranches(p: string): Promise<string[]> {
     const fullPath = await this.getFullPath(p);
-    return await git.listBranches({ fs: fsp, dir: fullPath });
+    return await git.listBranches({ fs: this.gitFs, dir: fullPath });
   }
   async getGitConfig(p: string, configPath: string): Promise<any> {
     const fullPath = await this.getFullPath(p);
@@ -596,7 +598,7 @@ export class ElectronFsHandler {
     // Reading the status must not write the index, so its stat cache is left
     // as it is.
     return this.withProjectPath(p, 'read status for', (dir) =>
-      git.statusMatrix({ fs, dir, refresh: false }),
+      git.statusMatrix({ fs: this.gitFs, dir, refresh: false }),
     );
   }
 
@@ -821,6 +823,12 @@ export class ElectronFsHandler {
     if (!(await this.stat(`/localFileSystem/${id}`))?.isDirectory)
       throw new ProjectPathError(`There is no project folder "${id}".`);
     return folder;
+  }
+
+  /** Gets a project ready to be worked on, before the window reads it. */
+  async openProject(id: string): Promise<void> {
+    const { path: folder } = await this.getProjectLocation(id);
+    await removeLeftovers(folder);
   }
 
   /** Notes that a project was opened, unless it is one the app cannot save. */

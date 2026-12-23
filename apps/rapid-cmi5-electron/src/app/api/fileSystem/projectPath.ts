@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import {
   createBusyTime,
+  isTemporaryName,
   lstatIfThere,
   replaceFile,
   type ReplaceOptions,
@@ -188,7 +189,11 @@ export function createGitFs(
     promises: {
       readFile: (...args: Parameters<Fs['readFile']>) =>
         promises.readFile(...args),
-      readdir: (target: string) => promises.readdir(target),
+      // Git would list a temporary file as a new file, or as a branch.
+      readdir: async (target: string) =>
+        (await promises.readdir(target)).filter(
+          (name) => !isTemporaryName(name),
+        ),
       stat: (target: string) => promises.stat(target),
       lstat: (target: string) => promises.lstat(target),
       readlink: (...args: Parameters<Fs['readlink']>) =>

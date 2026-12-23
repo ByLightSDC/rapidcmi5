@@ -25,6 +25,7 @@ const refused = (channel: string, name = 'LinkedProjectError', text = reason) =>
 
 const theme = createTheme({ gradients: {} } as ThemeOptions);
 const stat = jest.fn();
+const openProject = jest.fn();
 const addRecentProject = jest.fn();
 const removeRecentProject = jest.fn();
 const chooseProject = jest.fn();
@@ -47,6 +48,7 @@ beforeEach(() => {
   // Any other call, such as a write, is missing here and fails the case.
   Reflect.set(window, 'fsApi', {
     stat,
+    openProject,
     addRecentProject,
     removeRecentProject,
     chooseProject,
@@ -76,7 +78,7 @@ const toast = () =>
   });
 
 it('keeps a recent project that is a link, and says why it does not open', async () => {
-  addRecentProject.mockRejectedValue(refused('fs:addRecentProject'));
+  openProject.mockRejectedValue(refused('fs:openProject'));
 
   fireEvent.click(await screen.findByText('linked'));
 
@@ -102,9 +104,7 @@ it('says why a chosen project that is a link does not open', async () => {
 });
 
 it('still drops a recent project that fails to open for another reason', async () => {
-  addRecentProject.mockRejectedValue(
-    refused('fs:addRecentProject', 'Error', 'gone'),
-  );
+  openProject.mockRejectedValue(refused('fs:openProject', 'Error', 'gone'));
 
   fireEvent.click(await screen.findByText('linked'));
 

@@ -803,9 +803,11 @@ describe('Local Git metadata', () => {
       await ops.initGitRepo(r);
       instance.isElectron = true;
       const previous = window.fsApi;
+      const openProject = jest.fn();
       const addRecentProject = jest.fn();
       testWindow.fsApi = {
         chooseProject: jest.fn().mockResolvedValue('course'),
+        openProject,
         addRecentProject,
       };
       const warning = jest.fn().mockResolvedValue(false);
@@ -814,6 +816,7 @@ describe('Local Git metadata', () => {
           { name: 'AbortError' },
         );
         expect(warning).toHaveBeenCalledWith('desktop');
+        expect(openProject).not.toHaveBeenCalled();
         expect(addRecentProject).not.toHaveBeenCalled();
         expect(fs.existsSync(`${dir}/.git`)).toBe(false);
         expect(fs.existsSync(`${dir}/.rapid-git/HEAD`)).toBe(true);
@@ -829,13 +832,15 @@ describe('Local Git metadata', () => {
     instance.isElectron = true;
     const previous = window.fsApi;
     const addRecentProject = jest.fn();
-    testWindow.fsApi = { addRecentProject };
+    const openProject = jest.fn();
+    testWindow.fsApi = { openProject, addRecentProject };
     const warning = jest.fn();
     try {
       await expect(instance.openLocalRepo('course', warning)).resolves.toBe(
         'course',
       );
       expect(warning).not.toHaveBeenCalled();
+      expect(openProject).toHaveBeenCalledWith('course');
       expect(addRecentProject).toHaveBeenCalledWith('course');
     } finally {
       testWindow.fsApi = previous;
