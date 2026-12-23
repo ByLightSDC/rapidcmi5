@@ -910,6 +910,7 @@ ipcMain.handle(
       folderStruct,
       projectName,
       courseFolder,
+      resolveSafe(projectPath, false),
     );
     if (tempPath === null) return { success: false, canceled: false };
 

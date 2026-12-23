@@ -115,6 +115,7 @@ test('a temporary file is not packed into an exported course', async () => {
     [],
     'course',
     'course',
+    dir,
   );
 
   const packed = fs.readFileSync(zip ?? '');

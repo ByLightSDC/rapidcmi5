@@ -12,6 +12,7 @@ import {
 import { join as joinPosix, relative as relativePosix } from 'path/posix';
 import path from 'path';
 import { isTemporaryFile } from '../fileSystem/temporaryFiles';
+import { assertLinksCanBeCopied } from './courseLinks';
 
 export function getAssetPath(...segments: string[]) {
   if (!app.isPackaged) {
@@ -49,6 +50,8 @@ const fsOps: FsOperations = {
     // A save that is under way has a temporary file beside its target.
     await fs.promises.cp(src, dest, {
       recursive: true,
+      // A link in the copy would let the export write to the file it leads to.
+      dereference: true,
       filter: async (file) => !(await isTemporaryFile(file)),
     });
   },
@@ -63,6 +66,7 @@ export class cmi5Builder {
     folderStructure: FolderStruct[],
     projectName: string,
     courseFolder: string,
+    projectPath: string,
   ): Promise<string | null> {
     // A course that cannot be exported stops here, before anything is written.
     const { courseData, folder } = readCourseForExport(
@@ -70,8 +74,14 @@ export class cmi5Builder {
       courseFolder,
     );
 
-    const safeProjectName = path.basename(projectName);
     const buildRoot = path.join(app.getPath('temp'), 'rapid-cmi5-builds');
+    await assertLinksCanBeCopied({
+      project: projectPath,
+      course: coursePath,
+      output: buildRoot,
+    });
+
+    const safeProjectName = path.basename(projectName);
     const buildPath = path.join(
       buildRoot,
       'cmi5',

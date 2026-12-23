@@ -109,6 +109,7 @@ async function exportCourse(folder: string) {
     files,
     'atlas',
     folder,
+    project,
   );
   if (zip === null) throw new Error('The export returned no package');
   return zip;
@@ -277,5 +278,156 @@ describe('the desktop export and the course folder recorded in RC5.yaml', () => 
         'compiled_course/blocks/media/media/slide-1.md',
       ]);
       expect(slides.every((slide: SlideType) => slide.content)).toBe(true);
+    });
+});
+
+// Making a link needs a right on Windows that the account of a test can lack.
+const describeWithLinks =
+  process.platform === 'win32' ? describe.skip : describe;
+
+describeWithLinks('the desktop export of a course with links', () => {
+  const outside = path.join(root, 'outside');
+  const lastPackage = path.join(root, 'downloads', 'atlas.zip');
+  const course = path.join(project, 'odd');
+
+  /** Returns the bytes of the files that no export may change. */
+  const untouched = () =>
+    [
+      path.join(outside, 'config.json'),
+      path.join(outside, 'Assets', 'note.txt'),
+      lastPackage,
+    ].map((file) => fs.readFileSync(file, 'utf8'));
+
+  beforeEach(() => {
+    copyCourse('odd');
+    for (const [folder, file] of [
+      [outside, 'config.json'],
+      [path.join(outside, 'Assets'), 'note.txt'],
+      [path.dirname(lastPackage), path.basename(lastPackage)],
+    ]) {
+      fs.mkdirSync(folder, { recursive: true });
+      fs.writeFileSync(path.join(folder, file), `kept ${file}`);
+    }
+  });
+
+  afterEach(() => {
+    for (const folder of [outside, path.dirname(lastPackage)])
+      fs.rmSync(folder, { recursive: true, force: true });
+  });
+
+  test('copies files and folders of the project behind links', async () => {
+    const shared = path.join(project, 'shared');
+    fs.mkdirSync(path.join(shared, 'more'), { recursive: true });
+    fs.writeFileSync(path.join(shared, 'config.json'), 'shared file');
+    fs.writeFileSync(path.join(shared, 'more', 'note.txt'), 'shared note');
+    fs.symlinkSync(
+      path.join(shared, 'config.json'),
+      path.join(course, 'media', 'config.json'),
+    );
+    fs.symlinkSync(shared, path.join(course, 'media', 'Shared'));
+    copyCourse('media');
+
+    const files = await exportFiles('odd');
+
+    const lesson = 'compiled_course/blocks/media/media';
+    const hex = (value: string) => Buffer.from(value).toString('hex');
+    expect(files).toEqual({
+      ...(await exportFiles('media')),
+      [`${lesson}/Shared/config.json`]: hex('shared file'),
+      [`${lesson}/Shared/more/note.txt`]: hex('shared note'),
+    });
+    expect(fs.readFileSync(path.join(shared, 'config.json'), 'utf8')).toBe(
+      'shared file',
+    );
+  });
+
+  const link = (target: string, name: string) =>
+    fs.symlinkSync(target, path.join(course, name));
+  const sibling = path.join(root, 'RapidCMI5', 'localFileSystem', 'atlas-two');
+  const leavesProject = 'leads out of the project';
+  const isMissing = 'leads to a missing file';
+  const stops: [string, () => void, string, string][] = [
+    [
+      'a file outside the project',
+      () => link(path.join(outside, 'config.json'), 'media/config.json'),
+      'odd/media/config.json',
+      leavesProject,
+    ],
+    [
+      'a folder outside the project',
+      () => link(outside, 'more'),
+      'odd/more',
+      leavesProject,
+    ],
+    [
+      'a project whose name starts with the name of this one',
+      () => {
+        fs.mkdirSync(sibling);
+        link(sibling, 'more');
+      },
+      'odd/more',
+      leavesProject,
+    ],
+    [
+      'a link that ends outside the project',
+      () => {
+        fs.symlinkSync(outside, path.join(project, 'step'));
+        link(path.join(project, 'step'), 'more');
+      },
+      'odd/more',
+      leavesProject,
+    ],
+    [
+      'a folder of the project with a link that leaves it',
+      () => {
+        fs.mkdirSync(path.join(project, 'shared'));
+        fs.symlinkSync(outside, path.join(project, 'shared', 'out'));
+        link(path.join(project, 'shared'), 'more');
+      },
+      'odd/more/out',
+      leavesProject,
+    ],
+    [
+      'a missing file',
+      () => link(path.join(project, 'none.txt'), 'media/none.txt'),
+      'odd/media/none.txt',
+      isMissing,
+    ],
+    ['itself', () => link('self', 'self'), 'odd/self', isMissing],
+    [
+      'the folder of earlier exports',
+      () => {
+        const builds = path.join(root, 'rapid-cmi5-builds', 'build-output');
+        fs.mkdirSync(builds, { recursive: true });
+        link(builds, 'latest');
+      },
+      'odd/latest',
+      'leads to the folder that exports are written to',
+    ],
+    [
+      'the project that holds the course',
+      () => link(project, 'media/all'),
+      'odd/media/all',
+      'leads back to a folder that it is in',
+    ],
+  ];
+  for (const [target, prepare, name, reason] of stops)
+    test(`stops before it writes for a link to ${target}`, async () => {
+      prepare();
+      const builds = path.join(root, 'rapid-cmi5-builds');
+      const list = () =>
+        fs.existsSync(builds)
+          ? fs.readdirSync(builds, { recursive: true })
+          : [];
+      const before = { files: untouched(), builds: list() };
+
+      await expect(exportCourse('odd')).rejects.toHaveProperty(
+        'message',
+        `The link "${name}" ${reason}, so the course cannot be exported. ` +
+          'Replace the link with the files themselves, or remove it.',
+      );
+
+      expect({ files: untouched(), builds: list() }).toEqual(before);
+      fs.rmSync(sibling, { recursive: true, force: true });
     });
 });
