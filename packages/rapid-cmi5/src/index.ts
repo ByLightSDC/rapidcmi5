@@ -1,4 +1,4 @@
-export * from './lib/design-tools/rapidcmi5_mdx/main';
+export * from './lib/app/main';
 export * from './lib/state/store/store';
 export * from './lib/state/store/repoManagerReducer';
 export * from './lib/state/store/courseBuilderReducer';

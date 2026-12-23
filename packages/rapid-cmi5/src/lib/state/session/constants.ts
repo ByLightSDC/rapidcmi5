@@ -1,17 +1,11 @@
-export const sandBoxName = 'sandbox';
-
 export const cloneFailMessage = 'Clone failed! Please try again.';
 export const importFailMessage = 'Import failed! Please try again.';
 export const pullFailMessage = 'Pull failed! Please try again.';
-export const courseNameInUseMessage =
-  'This course name is already in use for this repository';
 export const lastCourseMessage =
   'You MUST have at least one course in your repo.';
 export const deleteCourseFailMessage = 'Could not delete this course';
 export const addSlideFailMessage =
   'The slide could not be added, because the lesson folder could not be read.';
-export const repoNameInUseMessage =
-  'The directory name chosen is already in use.';
 export const otherCourseOpenMessage =
   'The editor does not hold the course that is selected in this project. Open the course again before you save.';
 export const noCourseToSaveMessage =
@@ -27,7 +21,3 @@ export const courseCreatedNotStagedMessage =
   'The course was created, but its files could not be staged. Stage them in the Git view.';
 export const courseRenamedNotStagedMessage =
   'The course was renamed, but its files could not be staged. Stage them in the Git view.';
-export const courseDeletionRunningMessage =
-  'A course is being deleted. Try again when this has finished.';
-export const saveRunningMessage =
-  'The course is already being saved. Try again when the save has finished.';

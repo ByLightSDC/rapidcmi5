@@ -25,11 +25,11 @@ import {
   CreateLocalRepoType,
   DownloadCmi5Outcome,
   DownloadCmi5Type,
-  GitConfigType,
   ImportRepoZipType,
   PullType,
   PushType,
 } from '../dialogs/CourseBuilderApiTypes';
+import type { GitConfigType } from '../../services/git/types';
 
 import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
 import {
@@ -40,9 +40,9 @@ import {
   useToaster,
 } from '@rapid-cmi5/ui';
 import { warningModalId } from '../dialogs/constants';
-import { ModifiedFile } from '../../design-tools/course-builder/GitViewer/Components/GitActions/GitFileStatus';
+import type { ModifiedFile } from '../../services/git/types';
 import { ReadCommitResult } from 'isomorphic-git';
-import { sandboxIntro } from '../../design-tools/rapidcmi5_mdx/constants/sandboxIntro';
+import { sandboxIntro } from '../../services/course/sandboxIntro';
 import { useGitRepoStatus } from './useGitRepoStatus';
 import { useGitOperations } from './useGitOperations';
 import {
@@ -51,8 +51,8 @@ import {
   courseRenamedNotStagedMessage,
   gitStatusNotReadMessage,
   gitStatusNotReadTitle,
-  sandBoxName,
 } from './constants';
+import { sandBoxName } from '../../services/course/messages';
 import { AuthorError } from '../../services/course/authorError';
 import { FileRenameError } from '../../services/course/partialSaveError';
 import { useCourseOperations } from './useCourseOperations';

@@ -2,7 +2,7 @@ import { GitFS } from './fileSystem';
 
 import { MAX_FS_SLUG_LENGTH } from './fileSystem';
 
-import { fsType, RepoAccessObject } from '../../state/store/repoManagerReducer';
+import { fsType, RepoAccessObject } from './repository';
 import { createNewFsInstance } from './gitFsInstance';
 import {
   createUniquePath,

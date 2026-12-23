@@ -1,6 +1,6 @@
 import { Box, Typography } from '@mui/material';
 import { ModalDialog } from '@rapid-cmi5/ui';
-import type { RepositoryEnvironment } from '../../../../services/storage/repositoryCompatibility';
+import type { RepositoryEnvironment } from '../../../services/storage/repositoryCompatibility';
 
 interface RepositoryCompatibilityDialogProps {
   environment: RepositoryEnvironment | null;

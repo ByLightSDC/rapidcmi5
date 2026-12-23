@@ -7,7 +7,7 @@ import { Volume, createFsFromVolume } from 'memfs';
 import JSZip from 'jszip';
 import * as git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
-import { fsType, RepoAccessObject } from '../../state/store/repoManagerReducer';
+import { fsType, RepoAccessObject } from '../storage/repository';
 import { GitFS } from '../storage/fileSystem';
 import { getRepoPath, GitOperations } from './gitOperations';
 import { StepTimeoutError } from '../storage/withTimeout';
