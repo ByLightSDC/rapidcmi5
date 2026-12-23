@@ -243,7 +243,7 @@ describe('saving after a save that could not stage its files', () => {
     await saveWithRefusedWrite(
       dialog,
       `${gitdir}/objects/`,
-      /^Could not stage all files$/,
+      /^Your files are saved, but not staged in Git\. Could not stage all files/,
     );
     expect(written(firstSlide)).toBe(draft);
     expect(await head()).toBe(before);
