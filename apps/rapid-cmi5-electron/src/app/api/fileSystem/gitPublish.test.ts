@@ -1,0 +1,513 @@
+import { ChildProcess, execFileSync, spawn } from 'child_process';
+import fs from 'fs';
+import git from 'isomorphic-git';
+import type http from 'isomorphic-git/http/web';
+import os from 'os';
+import path from 'path';
+import zlib from 'zlib';
+import { ElectronFsHandler } from './fileSystem';
+
+type Request = typeof http.request;
+
+const mockUserData = fs.realpathSync(
+  fs.mkdtempSync(path.join(os.tmpdir(), 'rc5-publish-')),
+);
+let mockRequest: Request;
+
+jest.mock('electron', () => ({
+  app: { getPath: () => mockUserData },
+  dialog: {},
+}));
+jest.mock('@rapid-cmi5/cmi5-build-common', () => ({
+  sortProjectMetas: (metas: unknown[]) => metas,
+}));
+jest.mock('isomorphic-git/http/web', () => ({
+  __esModule: true,
+  default: { request: (...args: Parameters<Request>) => mockRequest(...args) },
+}));
+jest.mock('../cmi5Builder/build', () => ({ getAssetPath: jest.fn() }));
+jest.mock('../userSettings/recentProjects', () => ({
+  recentProjectsStore: { get: () => [] },
+  addRecentProject: jest.fn(),
+  removeRecentProject: jest.fn(),
+}));
+
+// Every case starts from a new installation, on a real disk, and the app makes
+// every folder itself. A failed write is refused at Node's file
+// system after the file was opened, as a full disk refuses it, and another Git
+// program is a real one.
+
+const author = { name: 'Author', email: 'author@example.com' };
+const id = 'course-project';
+const project = `/localFileSystem/${id}`;
+const base = path.join(mockUserData, 'RapidCMI5');
+const dir = path.join(base, 'localFileSystem', id);
+const gitdir = path.join(dir, '.git');
+const repo = { fs, dir };
+const slide = 'slide.md';
+const savedText = 'The text the author saved';
+const index = path.join(gitdir, 'index');
+let handler: ElectronFsHandler;
+
+const inProject = (file: string) => path.join(dir, file);
+const write = (file: string, text: string) =>
+  handler.writeFile(`${project}/${file}`, text);
+const branchTip = () => git.resolveRef({ ...repo, ref: 'refs/heads/main' });
+const commit = () =>
+  handler.gitCommit(project, 'Save', author.name, author.email);
+
+/** Runs a call and gives its error, or null when it succeeds. */
+const failureOf = (run: () => Promise<unknown>) =>
+  run().then(
+    () => null,
+    (error: unknown) => error,
+  );
+
+/** Reads a stored file, or gives the reason it cannot be read. */
+const readBlob = (oid: string, filepath?: string) =>
+  git.readBlob({ ...repo, oid, filepath }).then(
+    ({ blob }) => Buffer.from(blob).toString('utf8'),
+    (error: unknown) => error,
+  );
+
+/**
+ * Refuses the bytes of every file under a place in the project until it is
+ * lifted. The file is opened first, so what opening it does stays done.
+ */
+function refuseWrites(isRefused: (file: string) => boolean) {
+  const { open, writeFile } = fs.promises;
+  const refusal = (file: string) =>
+    Object.assign(new Error(`ENOSPC: no space left on device, '${file}'`), {
+      code: 'ENOSPC',
+    });
+  const write = jest
+    .spyOn(fs.promises, 'writeFile')
+    .mockImplementation(async (...args) => {
+      const [target, , options] = args;
+      if (typeof target !== 'string' || !isRefused(target))
+        return writeFile(...args);
+      const flag =
+        typeof options === 'object' && options ? options.flag : undefined;
+      const handle = await open(target, flag ?? 'w');
+      await handle.close();
+      throw refusal(target);
+    });
+  const opened = jest
+    .spyOn(fs.promises, 'open')
+    .mockImplementation(async (...args) => {
+      const handle = await open(...args);
+      const target = String(args[0]);
+      if (isRefused(target)) {
+        jest.spyOn(handle, 'write').mockRejectedValue(refusal(target));
+        jest.spyOn(handle, 'writeFile').mockRejectedValue(refusal(target));
+      }
+      return handle;
+    });
+  return () => {
+    write.mockRestore();
+    opened.mockRestore();
+  };
+}
+
+const isObject = (file: string) =>
+  file.startsWith(path.join(gitdir, 'objects') + path.sep);
+/** The index, and any file that is written beside it to take its place. */
+const isIndex = (file: string) =>
+  path.dirname(file) === gitdir && !/^(HEAD|config)/.test(path.basename(file));
+
+beforeEach(async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  fs.rmSync(base, { recursive: true, force: true });
+  handler = new ElectronFsHandler(false);
+  await handler.gitInitRepo(project, 'main');
+  await handler.setGitConfig(project, 'user.name', author.name);
+  await handler.setGitConfig(project, 'user.email', author.email);
+  await write(slide, 'The first text');
+  await handler.gitAdd(project, slide);
+  await commit();
+});
+
+afterEach(() => jest.restoreAllMocks());
+
+afterAll(() => fs.rmSync(mockUserData, { recursive: true, force: true }));
+
+it('saves and commits the first project of a new installation', async () => {
+  await write(slide, savedText);
+  await handler.gitAdd(project, slide);
+  await commit();
+
+  expect(await handler.getProjectLocation(id)).toEqual({ name: id, path: dir });
+  expect(await readBlob(await branchTip(), slide)).toBe(savedText);
+  expect(await handler.gitLog(project)).toHaveLength(2);
+});
+
+describe('staging a file whose Git object is damaged', () => {
+  const damage: [string, (whole: Buffer) => Buffer][] = [
+    ['is empty', () => Buffer.alloc(0)],
+    ['was cut short', (whole) => whole.subarray(0, whole.length - 8)],
+    ['holds other bytes', () => zlib.deflateSync('blob 5\0other')],
+  ];
+  let object: string;
+  let oid: string;
+  let whole: Buffer;
+
+  beforeEach(async () => {
+    // The file is staged and taken back, which leaves its object behind.
+    await write(slide, savedText);
+    await handler.gitAdd(project, slide);
+    await handler.gitResetIndex(project, slide);
+    ({ oid } = await git.hashBlob({ object: savedText }));
+    object = path.join(gitdir, 'objects', oid.slice(0, 2), oid.slice(2));
+    whole = fs.readFileSync(object);
+  });
+
+  it('keeps an object that is whole', async () => {
+    await handler.gitAdd(project, slide);
+
+    expect(fs.readFileSync(object)).toEqual(whole);
+    expect(await readBlob(oid)).toBe(savedText);
+  });
+
+  // The commit holds a file nobody can read, although the author was told that
+  // the file was saved.
+  it.failing.each(damage)(
+    'stores the file again when the object %s',
+    async (_name, damaged) => {
+      // Git can keep its objects read-only, so the damaged one is a new file.
+      fs.rmSync(object);
+      fs.writeFileSync(object, damaged(whole));
+
+      await handler.gitAdd(project, slide);
+
+      expect(await readBlob(oid)).toBe(savedText);
+    },
+  );
+});
+
+describe('a commit after the disk refused a Git object', () => {
+  let refusal: unknown;
+  let stored: unknown;
+
+  beforeEach(async () => {
+    await write(slide, savedText);
+    const allow = refuseWrites(isObject);
+    refusal = await failureOf(() => handler.gitAdd(project, slide));
+    allow();
+    await handler.gitAdd(project, slide);
+    await commit();
+    stored = await readBlob(await branchTip(), slide);
+  });
+
+  it('reported the refused object', () => {
+    expect(refusal).toMatchObject({ message: expect.stringMatching(/ENOSPC/) });
+  });
+
+  // The refused write leaves an empty object, which the next save takes for the
+  // file it already stored.
+  it.failing('holds the saved file', () => {
+    expect(stored).toBe(savedText);
+  });
+});
+
+describe('a disk that keeps refusing the index', () => {
+  let before: Buffer;
+  let refusal: unknown;
+  let after: Buffer;
+  let retry: unknown;
+
+  beforeEach(async () => {
+    before = fs.readFileSync(index);
+    await write(slide, savedText);
+    const allow = refuseWrites(isIndex);
+    refusal = await failureOf(() => handler.gitAdd(project, slide));
+    allow();
+    after = fs.readFileSync(index);
+    retry = await failureOf(() => handler.gitAdd(project, slide));
+  });
+
+  it('reports the refused index', () => {
+    expect(refusal).toMatchObject({ message: expect.stringMatching(/ENOSPC/) });
+  });
+
+  // The index is left empty, so Git no longer knows any file of the project.
+  it.failing('leaves the index as it was', () => {
+    expect(after.equals(before)).toBe(true);
+  });
+
+  // An empty index cannot be read, so no file can be staged any more.
+  it.failing('stages the file once the disk has room', () => {
+    expect(retry).toBeNull();
+  });
+});
+
+describe('an index that cannot be read', () => {
+  let refusal: unknown;
+
+  beforeEach(async () => {
+    fs.writeFileSync(index, 'damaged');
+    await write(slide, savedText);
+    refusal = await failureOf(() => handler.gitAdd(project, slide));
+  });
+
+  it('leaves the file and the index as they were', () => {
+    expect(fs.readFileSync(inProject(slide), 'utf8')).toBe(savedText);
+    expect(fs.readFileSync(index, 'utf8')).toBe('damaged');
+  });
+
+  // The author is not told which file is damaged.
+  it.failing('is named in the error', () => {
+    expect(refusal).toMatchObject({
+      message: expect.stringContaining('.git/index'),
+    });
+  });
+});
+
+/** The refusal of a change while another program holds the project's Git data. */
+const heldMessage = expect.objectContaining({
+  message: expect.stringContaining(
+    'Another Git program is working on this project',
+  ),
+});
+
+/**
+ * Starts a real Git command that takes a lock and then waits for its input,
+ * and gives a way to end it once the lock is there.
+ */
+async function holdLock(lock: string, args: string[], input = '') {
+  const child: ChildProcess = spawn('git', ['-C', dir, ...args], {
+    stdio: ['pipe', 'ignore', 'ignore'],
+  });
+  const ended = new Promise<void>((resolve) => {
+    child.once('close', () => resolve());
+  });
+  child.stdin?.write(input);
+  const deadline = Date.now() + 5_000;
+  while (!fs.existsSync(lock)) {
+    if (Date.now() > deadline || child.exitCode !== null) {
+      child.kill('SIGKILL');
+      throw new Error(`Git did not take ${path.basename(lock)}.`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  return async () => {
+    child.stdin?.end();
+    await ended;
+  };
+}
+
+describe('staging while another Git program holds the index', () => {
+  const lock = `${index}.lock`;
+  let before: Buffer;
+  let after: Buffer;
+  let refusal: unknown;
+  let isStillHeld: boolean;
+
+  beforeEach(async () => {
+    before = fs.readFileSync(index);
+    await write(slide, savedText);
+    const release = await holdLock(lock, ['update-index', '--stdin']);
+    try {
+      refusal = await failureOf(() => handler.gitAdd(project, slide));
+      after = fs.readFileSync(index);
+      isStillHeld = fs.existsSync(lock);
+    } finally {
+      await release();
+    }
+  });
+
+  it('leaves the lock to the program that made it', () => {
+    expect(isStillHeld).toBe(true);
+  });
+
+  // The file is staged although the other program writes the index next, which
+  // loses one of the two changes.
+  it.failing('is refused with the reason', () => {
+    expect(refusal).toEqual(heldMessage);
+  });
+
+  // The index is written under the lock of the other program.
+  it.failing('leaves the index as it was', () => {
+    expect(after.equals(before)).toBe(true);
+  });
+});
+
+describe('committing while another Git program holds the branch', () => {
+  let before: string;
+  let after: string;
+  let refusal: unknown;
+
+  beforeEach(async () => {
+    await write(slide, savedText);
+    await handler.gitAdd(project, slide);
+    before = await branchTip();
+    const release = await holdLock(
+      path.join(gitdir, 'refs', 'heads', 'main.lock'),
+      ['update-ref', '--stdin'],
+      `start\nupdate refs/heads/main ${before} ${before}\nprepare\n`,
+    );
+    try {
+      refusal = await failureOf(commit);
+      after = await branchTip();
+    } finally {
+      await release();
+    }
+  });
+
+  // The commit goes ahead although the other program is changing the branch.
+  it.failing('is refused with the reason', () => {
+    expect(refusal).toEqual(heldMessage);
+  });
+
+  // The branch is written under the lock of the other program.
+  it.failing('leaves the branch as it was', () => {
+    expect(after).toBe(before);
+  });
+});
+
+describe('opening a project with a link deeper in its Git data', () => {
+  const outside = path.join(mockUserData, 'outside');
+
+  beforeEach(async () => {
+    fs.rmSync(outside, { recursive: true, force: true });
+    // Git makes the logs with the first stash.
+    await write(slide, savedText);
+    await handler.gitAdd(project, slide);
+    await handler.gitStash(project, 'push');
+  });
+
+  it('opens a project that holds all its Git data', async () => {
+    await expect(handler.getProjectLocation(id)).resolves.toEqual({
+      name: id,
+      path: dir,
+    });
+  });
+
+  // The project opens, and the first save that reaches the link writes its
+  // files and then fails.
+  it.failing.each([
+    'refs/heads',
+    'refs/heads/main',
+    'refs/tags',
+    'objects/pack',
+    'logs',
+    'config',
+  ])('is refused when %s is a link', async (part) => {
+    const target = path.join(outside, 'moved');
+    fs.mkdirSync(outside, { recursive: true });
+    fs.renameSync(path.join(gitdir, part), target);
+    fs.symlinkSync(target, path.join(gitdir, part));
+
+    expect(await failureOf(() => handler.getProjectLocation(id))).toMatchObject(
+      {
+        name: 'ProjectRefusedError',
+        message: expect.stringContaining('keeps its Git data in another place'),
+      },
+    );
+  });
+});
+
+describe('pulling on desktop', () => {
+  const remote = path.join(mockUserData, 'remote');
+  const remoteGit = (...args: string[]) =>
+    execFileSync('git', ['-C', remote, ...args], { encoding: 'utf8' }).trim();
+  const commitRemote = (file: string, text: string) => {
+    fs.writeFileSync(path.join(remote, file), text);
+    remoteGit('add', '.');
+    remoteGit('commit', '-m', 'Remote change');
+    return remoteGit('rev-parse', 'HEAD');
+  };
+
+  /** Answers Git requests from the remote repository, as a Git server does. */
+  const serveRemote: Request = async ({ url, method = 'GET', body }) => {
+    const { searchParams, pathname } = new URL(url);
+    const service = searchParams.get('service') ?? path.basename(pathname);
+    const isListing = method === 'GET';
+    const chunks: Uint8Array[] = [];
+    if (body) for await (const chunk of body) chunks.push(chunk);
+    const output = execFileSync(
+      'git',
+      [
+        service.replace('git-', ''),
+        '--stateless-rpc',
+        ...(isListing ? ['--advertise-refs'] : []),
+        remote,
+      ],
+      { input: Buffer.concat(chunks) },
+    );
+    const line = `# service=${service}\n`;
+    const prefix = isListing
+      ? `${(line.length + 4).toString(16).padStart(4, '0')}${line}0000`
+      : '';
+    return {
+      url,
+      method,
+      statusCode: 200,
+      statusMessage: 'OK',
+      headers: {
+        'content-type': `application/x-${service}-${isListing ? 'advertisement' : 'result'}`,
+      },
+      body: (async function* () {
+        yield new Uint8Array(Buffer.concat([Buffer.from(prefix), output]));
+      })(),
+    };
+  };
+
+  const pull = () => handler.pullRepo(project, 'main', '', '');
+
+  beforeEach(async () => {
+    mockRequest = serveRemote;
+    fs.rmSync(remote, { recursive: true, force: true });
+    // The remote starts with the project's first commit and has no remote itself.
+    fs.cpSync(gitdir, path.join(remote, '.git'), { recursive: true });
+    remoteGit('reset', '--hard', 'HEAD');
+    remoteGit('config', 'user.name', author.name);
+    remoteGit('config', 'user.email', author.email);
+    await git.addRemote({
+      ...repo,
+      remote: 'origin',
+      url: 'https://fixture.test/course.git',
+    });
+  });
+
+  describe('a branch that is only behind', () => {
+    let remoteTip: string;
+
+    beforeEach(async () => {
+      remoteTip = commitRemote('remote.md', 'remote');
+      await pull();
+    });
+
+    it('brings the remote file in', () => {
+      expect(fs.readFileSync(inProject('remote.md'), 'utf8')).toBe('remote');
+    });
+
+    // The pull adds a merge commit that the author did not ask for.
+    it.failing('ends on the commit of the remote', async () => {
+      expect(await branchTip()).toBe(remoteTip);
+    });
+  });
+
+  describe('a branch with commits of its own', () => {
+    let before: string;
+    let refusal: unknown;
+
+    beforeEach(async () => {
+      commitRemote('remote.md', 'remote');
+      await write(slide, savedText);
+      await handler.gitAdd(project, slide);
+      await commit();
+      before = await branchTip();
+      refusal = await failureOf(pull);
+    });
+
+    // The two histories are merged without a question.
+    it.failing('is refused', () => {
+      expect(refusal).toBeInstanceOf(Error);
+    });
+
+    // The branch gets a merge commit that the author did not ask for.
+    it.failing('leaves the branch as it was', async () => {
+      expect(await branchTip()).toBe(before);
+    });
+  });
+});
