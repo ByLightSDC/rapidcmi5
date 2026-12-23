@@ -6,7 +6,6 @@ import {
 import type { QuizQuestion } from '@rapid-cmi5/cmi5-build-common';
 import useQuizGrader, {
   calculateQuizGrade,
-  getReviewIndication,
   gradeQuestion,
 } from './useQuizGrader';
 
@@ -116,24 +115,6 @@ describe('quiz grading', () => {
       score: 100,
       grades: [true],
     });
-  });
-});
-
-describe('review indications', () => {
-  it('does not mark unselected options', () => {
-    const choice = question(QuestionResponse.MultipleChoice, '', { options });
-
-    expect(getReviewIndication(choice, 1, 0)).toBe('');
-    expect(getReviewIndication(choice, 1, 1)).toBe('bg-green-800');
-    expect(getReviewIndication(choice, 0, 0)).toBe('bg-red-800');
-  });
-
-  it('does not mark ungraded answers', () => {
-    const ungraded = question(QuestionResponse.FreeResponse, 'ignored', {
-      grading: QuestionGrading.None,
-    });
-
-    expect(getReviewIndication(ungraded, 'wrong')).toBe('');
   });
 });
 

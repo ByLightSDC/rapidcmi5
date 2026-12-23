@@ -212,7 +212,9 @@ export function ModalDialog(props: ModalDialogProps) {
           sx={{
             display: 'flex',
             flexDirection: 'column',
-            overflow: 'hidden',
+            // A form taller than the window scrolls between the title and the buttons.
+            overflowX: 'hidden',
+            overflowY: 'auto',
             padding: '0px',
             margin: '0px',
             ...sxProps,
@@ -285,10 +287,7 @@ export function ModalDialog(props: ModalDialogProps) {
                   {specialCancelLayout && index === 0 && (
                     <div
                       key={'button-div-_' + index}
-                      style={{
-                        backgroundColor: 'yellow',
-                        width: specialCancelLayout,
-                      }}
+                      style={{ width: specialCancelLayout }}
                     ></div>
                   )}
                 </Fragment>

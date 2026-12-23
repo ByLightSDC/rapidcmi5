@@ -7,10 +7,8 @@ import {
 } from '@mdxeditor/editor';
 import { ElementNode, LexicalNode } from 'lexical';
 import * as Mdast from 'mdast';
-import { fromMarkdown, type Options } from 'mdast-util-from-markdown';
 import { MdxjsEsm } from 'mdast-util-mdx';
 import { toMarkdown } from 'mdast-util-to-markdown';
-import { ParseOptions } from 'micromark-util-types';
 
 /** Utility to importMdastTreeToLexical
  * see importMdastTreeToLexical fxn below
@@ -36,9 +34,6 @@ export interface Descriptors {
   directiveDescriptors: DirectiveDescriptor[];
   codeBlockEditorDescriptors: CodeBlockEditorDescriptor[];
 }
-
-/** @internal */
-export type MdastExtensions = Options['mdastExtensions'];
 
 /**
  * Implement this interface to convert certian mdast nodes into lexical nodes.
@@ -144,38 +139,6 @@ export interface MdastTreeImportOptions extends Descriptors {
   mdastRoot: Mdast.Root;
 }
 
-/** @internal */
-export interface MarkdownParseOptions
-  extends Omit<MdastTreeImportOptions, 'mdastRoot'> {
-  markdown: string;
-  syntaxExtensions: NonNullable<ParseOptions['extensions']>;
-  mdastExtensions: MdastExtensions;
-}
-
-/**
- * An extension for the `fromMarkdown` utility tree construction.
- * @internal
- */
-export type MdastExtension = NonNullable<MdastExtensions>[number];
-
-/**
- * An extension for the `fromMarkdown` utility markdown parse.
- * @internal
- */
-export type SyntaxExtension = MarkdownParseOptions['syntaxExtensions'][number];
-
-/**
- * An error that gets thrown when the Markdown parsing fails due to a syntax error.
- * @group Markdown Processing
- */
-export class MarkdownParseError extends Error {
-  constructor(message: string, cause: unknown) {
-    super(message);
-    this.name = 'MarkdownParseError';
-    //this.cause = cause
-  }
-}
-
 /**
  * An error that gets thrown when the Markdown parsing encounters a node that has no corresponding {@link MdastImportVisitor}.
  * @group Markdown Processing
@@ -213,41 +176,6 @@ function gatherMetadata(mdastNode: Mdast.RootContent | Mdast.Root): MetaData {
   return {
     importDeclarations: Object.fromEntries(importsMap.entries()),
   };
-}
-
-/** @internal */
-export function importMarkdownToLexical({
-  root,
-  markdown,
-  visitors,
-  syntaxExtensions,
-  mdastExtensions,
-  ...descriptors
-}: MarkdownParseOptions): void {
-  let mdastRoot: Mdast.Root;
-  try {
-    mdastRoot = fromMarkdown(markdown, {
-      extensions: syntaxExtensions,
-      mdastExtensions,
-    });
-  } catch (e: unknown) {
-    if (e instanceof Error) {
-      throw new MarkdownParseError(`Error parsing markdown: ${e.message}`, e);
-    } else {
-      throw new MarkdownParseError(`Error parsing markdown: ${e}`, e);
-    }
-  }
-
-  if (mdastRoot.children.length === 0) {
-    mdastRoot.children.push({ type: 'paragraph', children: [] });
-  }
-
-  // leave empty paragraph, so that the user can start typing
-  if (mdastRoot.children.at(-1)?.type !== 'paragraph') {
-    mdastRoot.children.push({ type: 'paragraph', children: [] });
-  }
-
-  importMdastTreeToLexical({ root, mdastRoot, visitors, ...descriptors });
 }
 
 /** @internal */

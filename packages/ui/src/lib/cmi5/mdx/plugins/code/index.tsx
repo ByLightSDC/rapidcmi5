@@ -1,10 +1,9 @@
-import { Cell, Signal, map } from '@mdxeditor/gurx';
+import { Cell } from '@mdxeditor/gurx';
 import { Extension } from '@codemirror/state';
 import {
   realmPlugin,
   CodeBlockEditorDescriptor,
   appendCodeBlockEditorDescriptor$,
-  insertCodeBlock$,
 } from '@mdxeditor/editor';
 import { CodeMirrorEditor } from './CodeMirrorEditor';
 import './code-mirror.css';
@@ -19,28 +18,6 @@ export const codeBlockLanguages$ = Cell({
   jsx: 'JavaScript (React)',
   css: 'CSS',
 });
-
-/**
- * Inserts a new code mirror code block with the specified parameters.
- * @group CodeMirror
- */
-export const insertCodeMirror$ = Signal<{ language: string; code: string }>(
-  (r) => {
-    r.link(
-      r.pipe(
-        insertCodeMirror$,
-        map(({ language, code }) => {
-          return {
-            code: code,
-            language,
-            meta: '',
-          };
-        }),
-      ),
-      insertCodeBlock$,
-    );
-  },
-);
 
 /**
  * The code mirror extensions for the coemirror code block editor.

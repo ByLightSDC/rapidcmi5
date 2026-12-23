@@ -30,13 +30,6 @@ export type CreateLocalRepoType = {
   repoPassword?: string;
 };
 
-export type ImportRepoZipType = {
-  repoDirName: string;
-  authorName: string;
-  authorEmail: string;
-  zipFile?: File;
-};
-
 /**
  * UI type only
  * for saving changes

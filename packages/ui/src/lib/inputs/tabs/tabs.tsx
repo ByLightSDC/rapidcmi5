@@ -13,17 +13,6 @@ export interface BrandedTabProps extends TabProps {
   sxProps?: SxProps;
 }
 
-export function LinkTab(props: BrandedTabProps) {
-  return (
-    <TabMainUi
-      onClick={(event) => {
-        event.preventDefault();
-      }}
-      {...props}
-    />
-  );
-}
-
 export function TabMainUi(props: BrandedTabProps) {
   const { sxProps, ...subset } = props;
 

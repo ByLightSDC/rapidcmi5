@@ -1,7 +1,5 @@
 import { DirectiveDescriptor } from '@mdxeditor/editor';
 
-import { ContainerDirective } from 'mdast-util-directive';
-
 import { AdmonitionEditor } from './AdmonitionEditor';
 import { AdmonitionTypes } from '@rapid-cmi5/cmi5-build-common';
 
@@ -25,19 +23,6 @@ Hello2
  */
 
 // export type AdmonitionKind = (typeof ADMONITION_TYPES)[number];
-
-/**
- * MDX Admonition Node
- */
-export interface AdmonitionDirectiveNode extends ContainerDirective {
-  name: 'admonition';
-  attributes: {
-    collapsed?: string;
-    title?: string;
-    backgroundColor?: string;
-    contentWidth?: string;
-  };
-}
 
 /**
  * MDX Admonition Config

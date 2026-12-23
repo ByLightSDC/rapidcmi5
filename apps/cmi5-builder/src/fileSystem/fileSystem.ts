@@ -1,8 +1,13 @@
 import fs from 'fs';
 import { FolderStruct } from '@rapid-cmi5/cmi5-build-common';
 
+/**
+ * Reads a folder with everything below it. A file that cannot be read ends the
+ * list of its folder with a message, or the whole read when `failOnError` is set.
+ */
 export const getFolderStructureBackend = async (
   dir: string,
+  failOnError = false,
 ): Promise<FolderStruct[]> => {
   const childItems: FolderStruct[] = [];
   try {
@@ -22,12 +27,13 @@ export const getFolderStructureBackend = async (
       } else if (stat.isDirectory()) {
         node.isBranch = true;
 
-        node.children = await getFolderStructureBackend(itemPath);
+        node.children = await getFolderStructureBackend(itemPath, failOnError);
       }
 
       childItems.push(node);
     }
   } catch (error) {
+    if (failOnError) throw error;
     console.error(`Error reading directory: ${dir}`, error);
   }
 

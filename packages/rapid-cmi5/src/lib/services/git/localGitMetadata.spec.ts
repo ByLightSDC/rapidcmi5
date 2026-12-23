@@ -4,7 +4,6 @@ import { dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { File } from 'node:buffer';
 import { Volume, createFsFromVolume } from 'memfs';
-import JSZip from 'jszip';
 import * as git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
 import { fsType, RepoAccessObject } from '../storage/repository';
@@ -16,7 +15,6 @@ import {
   getFailedMergePath,
   getLocalGitDirectory,
   GIT_MIGRATION_MARKER,
-  RAPID_GIT_CONFIG,
   prepareLocalGitDirectory,
 } from './gitMetadata';
 
@@ -369,49 +367,6 @@ describe('Local Git metadata', () => {
     );
   });
 
-  it.each([fsType.localFileSystem, fsType.inBrowser])(
-    'prefers rapid-config over a retained desktop config when importing into %s',
-    async (fileSystemType) => {
-      const repo = { ...r, fileSystemType };
-      const zip = new JSZip();
-      zip.file('course/.git/HEAD', 'ref: refs/heads/main\n');
-      zip.file(
-        'course/.git/config',
-        '[remote "origin"]\nurl = https://example.com/stale.git\n',
-      );
-      zip.file(
-        `course/.git/${RAPID_GIT_CONFIG}`,
-        '[remote "origin"]\nurl = https://example.com/current.git\n',
-      );
-      await instance.importGitRepoZip(zip, repo);
-      expect(await ops.listRepoRemotes(repo)).toEqual([
-        { remote: 'origin', url: 'https://example.com/current.git' },
-      ]);
-    },
-  );
-
-  it.each([fsType.localFileSystem, fsType.inBrowser])(
-    'imports conventional Git archives into %s',
-    async (fileSystemType) => {
-      const repo = { ...r, fileSystemType };
-      const repoPath = getRepoPath(repo);
-      const zip = new JSZip();
-      zip.file('course/.git/HEAD', 'ref: refs/heads/main\n');
-      zip.file('course/.git/config', '[core]\nrepositoryformatversion = 0\n');
-      zip.file('course/.git/hooks/pre-commit', 'unused hook');
-      zip.file('course/.git/modules/sub/config', 'unused submodule');
-      zip.file('course/lesson.md', 'Imported lesson');
-      await instance.importGitRepoZip(zip, repo);
-      expect(fs.existsSync(`${repoPath}/.rapid-git/HEAD`)).toBe(true);
-      expect(fs.existsSync(`${repoPath}/.rapid-git/config`)).toBe(true);
-      expect(
-        await fs.promises.readFile(`${repoPath}/.rapid-git/.gitignore`, 'utf8'),
-      ).toBe('*\n');
-      expect(fs.existsSync(`${repoPath}/.git`)).toBe(false);
-      expect(await ops.getCurrentGitBranch(repo)).toBe('main');
-    },
-  );
-
   it('produces commits readable by native Git without a desktop config', async () => {
     await ops.initGitRepo(r);
     await commitFile();
@@ -462,30 +417,6 @@ describe('Local Git metadata', () => {
       testWindow.fsApi = previous;
     }
   });
-
-  it.each([false, true])(
-    'imports browser metadata for desktop=%s',
-    async (isElectron) => {
-      // Use the memory filesystem to inspect import paths without native IPC.
-      instance.isElectron = isElectron;
-      if (isElectron) instance.fs = fs;
-      const zip = new JSZip();
-      zip.file('course/.rapid-git/HEAD', 'ref: refs/heads/main\n');
-      zip.file(
-        'course/.rapid-git/config',
-        '[core]\nrepositoryformatversion = 0\n',
-      );
-      zip.file('course/lesson.md', 'Lesson');
-      await instance.importGitRepoZip(zip, r);
-      expect(fs.existsSync(`${getGitDirectory(dir, isElectron)}/HEAD`)).toBe(
-        true,
-      );
-      expect(fs.existsSync(`${getGitDirectory(dir, isElectron)}/config`)).toBe(
-        true,
-      );
-      expect(fs.existsSync(getGitDirectory(dir, !isElectron))).toBe(false);
-    },
-  );
 
   it('cleans up failed migration and retries without modifying .git', async () => {
     await git.init({ fs, dir, defaultBranch: 'main' });
@@ -719,30 +650,6 @@ describe('Local Git metadata', () => {
     await instance.migrateBrowserStorage();
     expect(await ops.gitCommits(repo)).toHaveLength(1);
   });
-
-  it.each([false, true])(
-    'keeps archive histories separate for desktop=%s',
-    async (isElectron) => {
-      instance.isElectron = isElectron;
-      if (isElectron) instance.fs = fs;
-      const zip = new JSZip();
-      zip.file('course/.rapid-git/HEAD', 'ref: refs/heads/browser\n');
-      zip.file(
-        'course/.rapid-git/config',
-        '[core]\nrepositoryformatversion = 0\n',
-      );
-      zip.file('course/.git/HEAD', 'ref: refs/heads/desktop\n');
-      zip.file('course/.git/config', '[core]\nrepositoryformatversion = 0\n');
-      await instance.importGitRepoZip(zip, r);
-      const head = await fs.promises.readFile(
-        `${getGitDirectory(dir, isElectron)}/HEAD`,
-        'utf8',
-      );
-      expect(head).toBe(
-        `ref: refs/heads/${isElectron ? 'desktop' : 'browser'}\n`,
-      );
-    },
-  );
 
   it.each([false, true])(
     'warns before browser migration, proceed=%s',

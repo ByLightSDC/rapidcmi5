@@ -18,8 +18,6 @@ import { mergeStyleAttributes } from './mergeStyleAttributes';
  * see exportMarkdownFromLexical fxn below
  */
 
-export type { Options as ToMarkdownOptions } from 'mdast-util-to-markdown';
-
 /**
  * Implement this interface in order to process mdast node(s) into a lexical tree.
  * This is part of the process that converts the editor contents to markdown.

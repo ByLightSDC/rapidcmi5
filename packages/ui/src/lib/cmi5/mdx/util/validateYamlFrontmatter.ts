@@ -48,21 +48,3 @@ export function validateYamlFrontmatter(
     };
   }
 }
-
-/**
- * Validates YAML frontmatter and throws an error if invalid
- * Use this in save handlers to prevent saving invalid YAML
- * @param markdown - The full markdown content including frontmatter
- * @throws Error with validation details if YAML is invalid
- */
-export function assertValidYamlFrontmatter(markdown: string): void {
-  const result = validateYamlFrontmatter(markdown);
-
-  if (!result.isValid) {
-    const errorMsg = result.lineNumber
-      ? `${result.error} at line ${result.lineNumber}: ${result.details}`
-      : `${result.error}: ${result.details}`;
-
-    throw new Error(errorMsg);
-  }
-}

@@ -168,8 +168,7 @@ export function ButtonInfoField({
         <ClickAwayListener onClickAway={handleCloseAlert}>
           <Box
             sx={{
-              backgroundColor:
-                theme.palette.mode === 'dark' ? 'black' : 'white',
+              backgroundColor: 'background.paper',
               borderRadius: '6px',
               margin: '4px',
             }}
@@ -212,25 +211,25 @@ export function ButtonInfoField({
   );
 }
 
-const StyledButton = styled(Button)(({ theme }: { theme: any }) => ({
+const StyledButton = styled(Button)({
   margin: 2, //REF
   padding: 0,
   //REF paddingTop: 1, //text align fix
   minHeight: minButtonHeight,
-}));
+});
 
 const StyledChip = styled(Chip)(({ theme }: { theme: any }) => ({
   margin: 4,
 }));
 
-const StyledIconButton = styled(IconButton)(({ theme }: { theme: any }) => ({
+const StyledIconButton = styled(IconButton)({
   size: 'small',
-}));
+});
 
-const StyledLoadingButton = styled(Button)(({ theme }: { theme: any }) => ({
+const StyledLoadingButton = styled(Button)({
   margin: 2,
   padding: 0,
-}));
+});
 
 interface BrandedButtonProps extends ButtonProps {
   loadingText?: string;
@@ -262,8 +261,8 @@ export function ButtonMainUi(props: BrandedButtonProps) {
         borderStyle: 'solid',
         borderWidth: '1px',
         borderColor: 'primary.light',
-        background: (theme) => `${(theme as any).button.gradient}`,
-        color: 'common.white',
+        backgroundColor: 'primary.dark',
+        color: 'primary.contrastText',
         //Recent fix to make button fit child text
         minWidth: 'auto',
         //this effects select & create button
@@ -282,17 +281,13 @@ export function ButtonMainUi(props: BrandedButtonProps) {
 
         whiteSpace: 'nowrap',
         '&:hover': {
-          background: 'transparent',
-          backgroundColor: 'primary.light',
+          backgroundColor: 'primary.main',
           cursor: 'pointer',
         },
         '&:disabled': {
-          background: 'none',
-          borderColor: (theme: any) => `${theme.button.disabledColor}`,
           borderStyle: 'none',
           boxShadow: 2,
-          backgroundColor: (theme: any) =>
-            `${theme.button.disabledBackgroundColor}`,
+          backgroundColor: 'action.disabledBackground',
           color: 'text.secondary',
         },
         ...props?.sxProps,
@@ -321,7 +316,7 @@ export function ButtonMinorUi(props: BrandedButtonProps) {
               type="button"
               variant={variant}
               sx={{
-                color: (theme: any) => `${theme.breadcrumbs.underline}`,
+                color: 'primary.main',
                 //Recent fix to make button fit child text
                 minWidth: 'auto',
                 whiteSpace: 'nowrap',
@@ -334,13 +329,7 @@ export function ButtonMinorUi(props: BrandedButtonProps) {
                 height: 'auto',
                 minHeight: '32px',
                 //margin: '8px',
-                backgroundColor: (theme: any) => `${theme.nav.fill}`,
-                '&:hover': {
-                  boxShadow: 3,
-                  color: 'primary.light',
-                  borderColor: 'primary.light',
-                  backgroundColor: (theme: any) => `${theme.nav.fill}`,
-                },
+                '&:hover': { boxShadow: 3 },
                 '& .MuiButton-startIcon': {
                   marginRight: props?.children ? '6px' : '0px',
                   marginLeft: '-2px',
@@ -361,7 +350,7 @@ export function ButtonMinorUi(props: BrandedButtonProps) {
           type="button"
           variant="outlined"
           sx={{
-            color: (theme: any) => `${theme.breadcrumbs.underline}`,
+            color: 'primary.main',
             //Recent fix to make button fit child text
             minWidth: 'auto',
             whiteSpace: 'nowrap',
@@ -371,13 +360,7 @@ export function ButtonMinorUi(props: BrandedButtonProps) {
                 ? '8px'
                 : '8px'
               : '4px',
-            backgroundColor: (theme: any) => `${theme.nav.fill}`,
-            '&:hover': {
-              boxShadow: 3,
-              color: 'primary.light',
-              borderColor: 'primary.light',
-              backgroundColor: (theme: any) => `${theme.nav.fill}`,
-            },
+            '&:hover': { boxShadow: 3 },
             ...props?.sxProps,
           }}
           {...buttonProps}
@@ -481,8 +464,6 @@ export function ButtonLoadingUi(props: BrandedButtonProps) {
             display: 'flex',
             flexDirection: 'row',
             alignItems: 'center',
-            backgroundColor: (theme: any) =>
-              `${theme.button.disabledBackgroundColor}`,
           }}
         >
           <CircularProgress sx={{ color: 'text.primary' }} size={14} />
@@ -517,10 +498,11 @@ export function ButtonLoadingUi(props: BrandedButtonProps) {
         },
         '&:disabled': {
           boxShadow: 2,
-          backgroundColor: (theme: any) =>
-            `${theme.button.disabledBackgroundColor}`,
-          color: (theme: any) => `${theme.button.disabledColor}`,
+          backgroundColor: 'action.disabledBackground',
+          color: 'text.secondary',
         },
+        // The loading text covers the label, so the label is hidden while loading.
+        '&.MuiButton-loading': { color: 'transparent' },
         ...props.sxProps,
       }}
       startIcon={<CheckCircleIcon />}
@@ -545,8 +527,8 @@ export function ButtonSelectUi(props: BrandedButtonProps) {
         borderStyle: 'solid',
         borderWidth: '1px',
         borderColor: 'primary.light',
-        background: (theme) => `${(theme as any).button.gradient}`,
-        color: 'common.white',
+        backgroundColor: 'primary.dark',
+        color: 'primary.contrastText',
         minWidth: 'auto',
         height: '36px',
         paddingLeft: '6px',
@@ -554,15 +536,13 @@ export function ButtonSelectUi(props: BrandedButtonProps) {
         marginTop: '8px',
         whiteSpace: 'nowrap',
         '&:hover': {
-          background: 'transparent',
-          backgroundColor: 'primary.light',
+          backgroundColor: 'primary.main',
           cursor: 'pointer',
         },
         '&:disabled': {
           boxShadow: 2,
-          backgroundColor: (theme: any) =>
-            `${theme.button.disabledBackgroundColor}`,
-          color: (theme: any) => `${theme.button.disabledColor}`,
+          backgroundColor: 'action.disabledBackground',
+          color: 'text.secondary',
         },
         ...props?.sxProps,
       }}
@@ -581,8 +561,17 @@ export function ButtonSelectUi(props: BrandedButtonProps) {
   );
 }
 
+// The copy icon takes the colour of the text around it, because it also sits in
+// tooltips, where the usual icon button colour is the colour of the surface. The
+// hover sets both colours, because a theme may leave the hovered button clear.
+const copyButtonColours = {
+  color: 'inherit',
+  '&:hover': { color: 'text.primary', backgroundColor: 'background.paper' },
+};
+
 /**
  * Icon button to copy given text to the clipboard
+ * @param {string} [iconColor] Colour of the icon, by default that of the text around it
  * @param {string} [id] Optional id for button
  * @param {string} [name='button-copy'] name for button
  * @param {string} text Actual text to be copied to clipboard
@@ -591,7 +580,7 @@ export function ButtonSelectUi(props: BrandedButtonProps) {
  * @return {JSX.Element} Rendered button
  */
 export function ButtonCopyText({
-  iconColor = 'white',
+  iconColor,
   iconSize = 'small',
   id = '',
   label,
@@ -615,7 +604,7 @@ export function ButtonCopyText({
       id={id}
       name={name}
       tooltip={tooltip}
-      sxProps={sxProps}
+      sxProps={iconColor ? sxProps : { ...copyButtonColours, ...sxProps }}
       props={{
         onClick: (event) => {
           event.stopPropagation();
@@ -625,7 +614,9 @@ export function ButtonCopyText({
     >
       <>
         {label}
-        <ContentCopyIcon sx={{ color: iconColor, size: iconSize }} />
+        <ContentCopyIcon
+          sx={{ color: iconColor ?? 'inherit', size: iconSize }}
+        />
       </>
     </ButtonIcon>
   );

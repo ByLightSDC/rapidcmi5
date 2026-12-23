@@ -1,11 +1,15 @@
+import YAML, { ScalarTag, Tags } from 'yaml';
+import { z } from 'zod/v4';
 import {
   CourseData,
+  formatZodError,
   QuestionGrading,
   QuestionResponse,
   QuizCompletionEnum,
   QuizContent,
   Rc5Theme,
   SlideType,
+  ThemeSchema,
 } from '@rapid-cmi5/cmi5-build-common';
 
 export interface CourseMeta {
@@ -85,6 +89,157 @@ export function applyOverrides(course: CourseData, o: CourseMeta): CourseData {
   }
 
   return nextCourse;
+}
+
+// These are the formats that the color helpers of the player can read. Any other
+// text makes them throw, and the learner sees an empty page.
+const NUMBER = String.raw`\s*[-+]?\d*\.?\d+\s*`;
+const HUE = String.raw`\s*[-+]?\d*\.?\d+(?:deg)?\s*`;
+const PERCENT = String.raw`\s*\d*\.?\d+%\s*`;
+const COLOR_PATTERN = new RegExp(
+  [
+    '^#(?:[\\da-fA-F]{3,4}|[\\da-fA-F]{6}|[\\da-fA-F]{8})$',
+    `^rgba?\\(${NUMBER},${NUMBER},${NUMBER}(?:,${NUMBER})?\\)$`,
+    `^hsla?\\(${HUE},${PERCENT},${PERCENT}(?:,${NUMBER})?\\)$`,
+    '^color\\((?:srgb|display-p3|a98-rgb|prophoto-rgb|rec-2020)(?: [-+]?\\d*\\.?\\d+){3}(?: /\\d*\\.?\\d+)?\\)$',
+  ].join('|'),
+);
+
+const ColorSchema = z
+  .string()
+  .regex(
+    COLOR_PATTERN,
+    'Invalid color: use #rgb, #rrggbb, rgb(), rgba(), hsl(), hsla() or color()',
+  );
+const ColorGroupSchema = z.record(z.string(), ColorSchema).optional();
+const OpacitySchema = z.number().optional();
+
+// Only the palette entries that the player's own themes have are checked.
+const ThemeModeSchema = z
+  .looseObject({
+    palette: z
+      .looseObject({
+        primary: ColorGroupSchema,
+        secondary: ColorGroupSchema,
+        info: ColorGroupSchema,
+        success: ColorGroupSchema,
+        warning: ColorGroupSchema,
+        error: ColorGroupSchema,
+        text: ColorGroupSchema,
+        background: ColorGroupSchema,
+        common: ColorGroupSchema,
+        grey: ColorGroupSchema,
+        action: z
+          .object({
+            hoverOpacity: OpacitySchema,
+            selectedOpacity: OpacitySchema,
+            disabledOpacity: OpacitySchema,
+            focusOpacity: OpacitySchema,
+            activatedOpacity: OpacitySchema,
+          })
+          .catchall(ColorSchema)
+          .optional(),
+        divider: ColorSchema.optional(),
+      })
+      .optional(),
+  })
+  .nullish();
+
+// YAML reads an unquoted id such as 1234 as a number, so any single value is
+// accepted as text.
+const TextSchema = z
+  .union([z.string(), z.number(), z.boolean()], {
+    error: ({ input }) =>
+      `Invalid input: expected text, received ${Array.isArray(input) ? 'array' : typeof input}`,
+  })
+  .nullish();
+
+const CourseMetaSchema = z.object({
+  courseName: TextSchema,
+  courseBaseId: TextSchema,
+  courseDescription: TextSchema,
+  courseTheme: ThemeSchema.extend({
+    light: ThemeModeSchema,
+    dark: ThemeModeSchema,
+  }).nullish(),
+});
+
+const NUMBER_TAGS = ['tag:yaml.org,2002:int', 'tag:yaml.org,2002:float'];
+
+// A number that was read from a file is written with the text it had there. The
+// library would write 0012 as 12 and drop the last digits of a long number.
+function keepNumberText(tags: Tags): Tags {
+  return tags.map((tag) => {
+    if (typeof tag === 'string' || tag.collection) return tag;
+    const { stringify } = tag;
+    if (!stringify || !NUMBER_TAGS.includes(tag.tag)) return tag;
+    const numberTag: ScalarTag = {
+      ...tag,
+      stringify: (item, ...rest) => item.source ?? stringify(item, ...rest),
+    };
+    return numberTag;
+  });
+}
+
+/**
+ * Puts the course level overrides into the text of an RC5.yaml file. Every other
+ * value, unknown key and comment is kept, but the YAML can be laid out anew.
+ */
+export function overrideCourseFile(courseFile: string, o: CourseMeta): string {
+  const metadata = CourseMetaSchema.safeParse(o);
+  if (!metadata.success) {
+    throw new Error(
+      `The course metadata is not valid:\n${formatZodError(metadata.error).summary}`,
+    );
+  }
+
+  const overrides = Object.entries({
+    courseTitle: o.courseName,
+    courseId: o.courseBaseId,
+    courseDescription: o.courseDescription,
+    courseTheme: o.courseTheme,
+  }).filter(([, value]) => value !== undefined && value !== null);
+  if (overrides.length === 0) return courseFile;
+
+  const document = YAML.parseDocument(courseFile, {
+    customTags: keepNumberText,
+  });
+
+  // An alias elsewhere in the file keeps the value it had before the override.
+  YAML.visit(document, {
+    Alias: (_key, alias) => {
+      const copy = alias.resolve(document)?.clone();
+      if (!YAML.isNode(copy)) return undefined;
+      copy.comment = alias.comment;
+      copy.commentBefore = alias.commentBefore;
+      return copy;
+    },
+  });
+
+  for (const [key, value] of overrides) {
+    // The player accepts only text for the values that are not a theme.
+    const node = document.createNode(
+      typeof value === 'object' ? value : String(value),
+      { aliasDuplicateObjects: false },
+    );
+    // The player reads this file with another YAML library, which takes a plain
+    // 2026_12 or 0o1_0 for a number, so all text is put in quotes.
+    YAML.visit(node, {
+      Scalar: (position, scalar) => {
+        if (position !== 'key' && typeof scalar.value === 'string') {
+          scalar.type = 'QUOTE_DOUBLE';
+        }
+      },
+    });
+
+    const previous = document.get(key, true);
+    if (YAML.isNode(previous)) {
+      node.comment = previous.comment;
+      node.commentBefore = previous.commentBefore;
+    }
+    document.set(key, node);
+  }
+  return document.toString({ lineWidth: 0 });
 }
 
 function makeScenarioSlide(args: {
