@@ -1,0 +1,761 @@
+import '@testing-library/jest-dom';
+import { useState } from 'react';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createProductTheme } from '@rapid-cmi5/ui';
+import { ThemeProvider } from '@mui/material/styles';
+import {
+  CloneDialog,
+  CloneDialogProps,
+  ClonedProject,
+  CloneOutcome,
+  CloneProgress,
+} from './CloneDialog';
+
+// Specs cannot load the Markdown of the real help window.
+jest.mock('./ProjectHelpDialog', () => ({
+  ProjectHelpDialog: ({
+    topic,
+    onClose,
+  }: {
+    topic: string;
+    onClose: () => void;
+  }) => <button onClick={onClose}>Close the help for {topic}</button>,
+}));
+
+const repo = 'https://git.example.com/team/networks.git';
+const complete: ClonedProject = {
+  name: 'networks',
+  place: 'Documents/networks',
+  missing: 'settings',
+};
+const incomplete: ClonedProject = {
+  ...complete,
+  missing: 'files',
+  received: { done: 120, total: 480 },
+};
+const saved = [
+  { origin: 'https://git.example.com', user: 'ann', password: 'x' },
+];
+const signInAsked: CloneOutcome = {
+  kind: 'sign-in',
+  pickedFolder: 'Documents',
+};
+
+/** A clone that the test answers when it wants to. */
+function heldCall() {
+  let answer: (outcome: CloneOutcome) => void = () => undefined;
+  let report: (progress: CloneProgress) => void = () => undefined;
+  const call = jest.fn(
+    (_what: unknown, onProgress: (progress: CloneProgress) => void) => {
+      report = onProgress;
+      return new Promise<CloneOutcome>((resolve) => {
+        answer = resolve;
+      });
+    },
+  );
+  return {
+    call,
+    report: (progress: CloneProgress) => act(() => report(progress)),
+    answer: (outcome: CloneOutcome) => act(async () => answer(outcome)),
+  };
+}
+
+/** A clone that gives these answers in turn. */
+function answers(...outcomes: CloneOutcome[]) {
+  const call = jest.fn<
+    Promise<CloneOutcome>,
+    Parameters<CloneDialogProps['onClone']>
+  >();
+  outcomes.forEach((outcome) => call.mockResolvedValueOnce(outcome));
+  return call;
+}
+
+function setup(changed: Partial<CloneDialogProps> = {}) {
+  const props = {
+    open: true,
+    host: {
+      kind: 'web' as const,
+      canPickFolder: true,
+      browserSentence: 'Kept only in this browser.',
+    },
+    takenNames: ['Old course'],
+    onClone: answers({ kind: 'done' }),
+    onRetry: jest.fn(async () => ({ kind: 'done' as const })),
+    onStop: jest.fn(),
+    onOpenGitAccount: jest.fn(),
+    onClose: jest.fn(),
+    ...changed,
+  };
+  const theme = createProductTheme('light');
+  const tree = (next: Partial<CloneDialogProps> = {}) => (
+    <ThemeProvider theme={theme}>
+      <CloneDialog {...props} {...next} />
+    </ThemeProvider>
+  );
+  const view = render(tree());
+  return {
+    props,
+    user: userEvent.setup(),
+    update: (next: Partial<CloneDialogProps>) => view.rerender(tree(next)),
+  };
+}
+
+type User = ReturnType<typeof userEvent.setup>;
+const field = (name: RegExp) => screen.getByRole('textbox', { name });
+const urlField = () => field(/Repository URL/);
+const nameField = () => field(/Project name/);
+const userField = () => field(/User name/);
+const accessField = () =>
+  screen.getByLabelText(/Personal access token/, { selector: 'input' });
+const button = (name: string) => screen.getByRole('button', { name });
+const advanced = () => button('Advanced');
+const remember = () =>
+  screen.getByRole('checkbox', { name: 'Remember for this server' });
+const place = (name: RegExp) => screen.getByRole('radio', { name });
+
+/** Returns what the dialog handed to its host for this try. */
+const requestOf = (
+  { onClone }: Pick<CloneDialogProps, 'onClone'>,
+  call: number,
+) => jest.mocked(onClone).mock.calls[call][0];
+
+async function enterUrl(user: User, url = repo) {
+  await user.click(urlField());
+  await user.paste(url);
+}
+
+/** Enters a URL and presses Enter, which also gives the name. */
+async function clone(user: User, url = repo) {
+  await enterUrl(user, url);
+  await user.keyboard('{Enter}');
+}
+
+async function focusedAlert() {
+  const alert = await screen.findByRole('alert');
+  await waitFor(() => expect(alert).toHaveFocus());
+  return alert;
+}
+
+describe('Clone dialog, what it asks', () => {
+  it('asks only for the URL, the name and the place on the web', () => {
+    setup();
+    expect(screen.getAllByRole('textbox')).toEqual([urlField(), nameField()]);
+    expect(urlField()).toHaveFocus();
+    expect(urlField()).toBeRequired();
+    expect(nameField()).toBeRequired();
+    expect(place(/In a folder on this computer/)).toBeChecked();
+    expect(advanced()).toHaveAttribute('aria-expanded', 'false');
+    expect(button('Clone')).toBeEnabled();
+  });
+
+  it('clones with Enter in the URL, without branch, sign-in or author', async () => {
+    const { props, user } = setup();
+    await clone(user);
+    expect(props.onClone).toHaveBeenCalledTimes(1);
+    expect(requestOf(props, 0)).toEqual({
+      url: repo,
+      name: 'networks',
+      place: 'folder',
+      usePickedFolder: false,
+      branch: undefined,
+      signIn: undefined,
+      author: undefined,
+      shallow: false,
+    });
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it('suggests a name for a URL without .git and keeps a typed one', async () => {
+    const { user } = setup();
+    await enterUrl(user, 'https://git.example.com/team/Networks');
+    await user.tab();
+    expect(nameField()).toHaveValue('Networks');
+    expect(nameField()).toHaveAccessibleDescription('Folder: networks');
+    await user.clear(nameField());
+    await user.type(nameField(), 'Mine');
+    await user.type(urlField(), '2');
+    await user.tab();
+    expect(nameField()).toHaveValue('Mine');
+  });
+
+  it('names the place on desktop instead of asking for it', async () => {
+    const { props, user } = setup({ host: { kind: 'desktop' } });
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    await enterUrl(user);
+    await user.tab();
+    expect(
+      screen.getByText('Saved in your RapidCMI5 folder as networks.'),
+    ).toBeVisible();
+    await user.click(button('Clone'));
+    expect(requestOf(props, 0).place).toBe('desktop');
+  });
+
+  it('clones into the browser without a folder picker', async () => {
+    const { props, user } = setup({
+      host: {
+        kind: 'web',
+        canPickFolder: false,
+        browserSentence: 'Kept only in this browser.',
+      },
+    });
+    expect(place(/In a folder on this computer/)).toBeDisabled();
+    await clone(user);
+    expect(requestOf(props, 0).place).toBe('browser');
+  });
+
+  it('hands on what was entered under Advanced', async () => {
+    const { props, user } = setup();
+    await enterUrl(user);
+    await user.click(advanced());
+    await user.type(field(/Branch/), 'draft');
+    await user.click(screen.getByRole('checkbox', { name: 'Shallow clone' }));
+    await user.click(button('Clone'));
+    expect(requestOf(props, 0)).toMatchObject({
+      branch: 'draft',
+      shallow: true,
+    });
+  });
+
+  it('opens the help about access tokens and keeps the form', async () => {
+    const { user } = setup();
+    await enterUrl(user);
+    await user.click(advanced());
+    await user.click(button('How to get an access token'));
+    // The help is outside the dialog here, which hides it from the page.
+    act(() => screen.getByText('Close the help for clone').click());
+    expect(screen.queryByText('Close the help for clone')).toBeNull();
+    expect(urlField()).toHaveValue(repo);
+  });
+});
+
+describe('Clone dialog, errors', () => {
+  it('names the problem of each field and focuses the first', async () => {
+    const { props, user } = setup();
+    await user.click(button('Clone'));
+    expect(urlField()).toHaveFocus();
+    expect(urlField()).toHaveAccessibleDescription(
+      'Enter the URL of the repository.',
+    );
+    expect(nameField()).toBeInvalid();
+    expect(props.onClone).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['http://git.example.com/a', 'Must start with https://'],
+    [
+      'https://ann:hidden@git.example.com/a',
+      'Remove the user name and password from the URL. Sign-in has its own fields under Advanced.',
+    ],
+  ])('refuses %s on its field', async (url, message) => {
+    const { props, user } = setup();
+    await clone(user, url);
+    expect(urlField()).toHaveFocus();
+    expect(urlField()).toHaveAccessibleDescription(message);
+    expect(props.onClone).not.toHaveBeenCalled();
+  });
+
+  it('refuses a name that a project already has', async () => {
+    const { props, user } = setup();
+    await clone(user, 'https://git.example.com/old-course.git');
+    expect(nameField()).toHaveFocus();
+    expect(nameField()).toHaveAccessibleDescription(
+      'A project already has this name. Choose a different name. Folder: old-course',
+    );
+    expect(props.onClone).not.toHaveBeenCalled();
+  });
+
+  it('opens Advanced for an error inside it', async () => {
+    const { user } = setup();
+    await enterUrl(user);
+    await user.click(advanced());
+    await user.type(field(/Branch/), 'two words');
+    await user.click(advanced());
+    await user.click(button('Clone'));
+    expect(advanced()).toHaveAttribute('aria-expanded', 'true');
+    expect(field(/Branch/)).toHaveFocus();
+    expect(field(/Branch/)).toBeInvalid();
+  });
+
+  it('shows a repository that was not found on the URL', async () => {
+    const { user } = setup({
+      onClone: answers({ kind: 'failed', reason: 'not-found' }),
+    });
+    await clone(user);
+    await waitFor(() => expect(urlField()).toHaveFocus());
+    expect(urlField()).toHaveAccessibleDescription(/^No repository was found/);
+    await user.type(urlField(), '2');
+    expect(urlField()).toBeValid();
+  });
+
+  it('says in plain words that a browser may not reach the server', async () => {
+    const { props, user } = setup({
+      onClone: answers(
+        { kind: 'failed', reason: 'unreachable', pickedFolder: 'Documents' },
+        { kind: 'done' },
+      ),
+    });
+    await clone(user);
+    expect(await focusedAlert()).toHaveTextContent(
+      "Couldn't reach git.example.com. This server may not allow cloning from a browser. Check your connection, or use the desktop app.",
+    );
+    expect(urlField()).toHaveValue(repo);
+    expect(urlField()).toBeValid();
+    await user.click(button('Try again'));
+    expect(requestOf(props, 1).usePickedFolder).toBe(true);
+    await waitFor(() => expect(props.onClose).toHaveBeenCalled());
+  });
+
+  it('does not mention a browser on desktop', async () => {
+    const { user } = setup({
+      host: { kind: 'desktop' },
+      onClone: answers({ kind: 'failed', reason: 'unreachable' }),
+    });
+    await clone(user);
+    const alert = await focusedAlert();
+    expect(alert).toHaveTextContent(
+      "Couldn't reach git.example.com. Check your connection and the repository URL.",
+    );
+    expect(alert).not.toHaveTextContent('browser');
+  });
+
+  it('removes credentials from the words of the host', async () => {
+    const { user } = setup({
+      onClone: answers({
+        kind: 'failed',
+        reason: 'other',
+        message: 'https://ann:hidden@git.example.com/a broke off.',
+        leftAt: 'Documents/networks',
+      }),
+    });
+    await clone(user);
+    const alert = await focusedAlert();
+    expect(alert).toHaveTextContent('https://git.example.com/a broke off.');
+    expect(alert).toHaveTextContent('left at Documents/networks');
+    expect(alert).not.toHaveTextContent('hidden');
+  });
+
+  it('shows a failure of the place on its group', async () => {
+    const { user } = setup({
+      onClone: answers({
+        kind: 'failed',
+        reason: 'other',
+        field: 'place',
+        message: 'The folder cannot be written.',
+      }),
+    });
+    await clone(user);
+    await waitFor(() =>
+      expect(place(/In a folder on this computer/)).toHaveFocus(),
+    );
+    expect(
+      screen.getByRole('radiogroup', { name: /Where/ }),
+    ).toHaveAccessibleDescription('The folder cannot be written.');
+  });
+
+  it('shows a failure of the place on desktop, which has no such field', async () => {
+    const { user } = setup({
+      host: { kind: 'desktop' },
+      onClone: answers({
+        kind: 'failed',
+        reason: 'other',
+        field: 'place',
+        message: 'The projects folder cannot be written.',
+      }),
+    });
+    await clone(user);
+    expect(await focusedAlert()).toHaveTextContent(
+      'The projects folder cannot be written.',
+    );
+  });
+
+  it('reports a clone that broke without an answer', async () => {
+    const { user } = setup({
+      onClone: jest.fn(async () => {
+        throw new Error('lost');
+      }),
+    });
+    await clone(user);
+    expect(await focusedAlert()).toHaveTextContent(
+      'it is not known what was received',
+    );
+  });
+});
+
+describe('Clone dialog, sign-in', () => {
+  it('opens the fields after the server asked and keeps everything else', async () => {
+    const { props, user } = setup({
+      onClone: answers(signInAsked, signInAsked, { kind: 'done' }),
+    });
+    await enterUrl(user);
+    await user.click(advanced());
+    await user.type(field(/Branch/), 'draft');
+    await user.click(advanced());
+    await user.click(button('Clone'));
+    await waitFor(() => expect(userField()).toHaveFocus());
+    expect(advanced()).toHaveAttribute('aria-expanded', 'true');
+    expect(userField()).toHaveAccessibleDescription(
+      'This server asks you to sign in.',
+    );
+    expect(urlField()).toHaveValue(repo);
+    expect(nameField()).toHaveValue('networks');
+    expect(field(/Branch/)).toHaveValue('draft');
+    expect(screen.getByText('You chose Documents.')).toBeVisible();
+
+    await user.type(userField(), 'ann');
+    await user.type(accessField(), 'x');
+    expect(remember()).not.toBeChecked();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(accessField()).toHaveFocus());
+    expect(accessField()).toHaveAccessibleDescription(
+      'This server refused the sign-in. Check the user name and the token.',
+    );
+    expect(requestOf(props, 1)).toMatchObject({
+      branch: 'draft',
+      usePickedFolder: true,
+      signIn: {
+        origin: 'https://git.example.com',
+        user: 'ann',
+        password: 'x',
+        remember: false,
+      },
+    });
+    await user.type(accessField(), 'y');
+    await user.click(remember());
+    await user.click(button('Clone'));
+    expect(requestOf(props, 2).signIn).toMatchObject({
+      password: 'xy',
+      remember: true,
+    });
+  });
+
+  it('does not ask the same server again without a sign-in', async () => {
+    const { props, user } = setup({ onClone: answers(signInAsked) });
+    await clone(user);
+    await waitFor(() => expect(userField()).toHaveFocus());
+    await user.keyboard('{Enter}');
+    expect(userField()).toHaveFocus();
+    expect(userField()).toBeInvalid();
+    expect(accessField()).toHaveAccessibleDescription(
+      'Enter a personal access token.',
+    );
+    expect(props.onClone).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for a folder again after another one is wanted', async () => {
+    const { props, user } = setup({
+      onClone: answers(signInAsked, { kind: 'done' }),
+    });
+    await clone(user);
+    await waitFor(() => expect(userField()).toHaveFocus());
+    await user.type(userField(), 'ann');
+    await user.type(accessField(), 'x');
+    await user.click(button('Choose another folder'));
+    expect(place(/In a folder on this computer/)).toHaveFocus();
+    await user.click(button('Clone'));
+    expect(requestOf(props, 1).usePickedFolder).toBe(false);
+  });
+
+  it('fills in the saved account only for its own server', async () => {
+    const { props, user } = setup({ savedSignIns: saved });
+    await enterUrl(user, 'https://other.example/a.git');
+    await user.click(advanced());
+    expect(userField()).toHaveValue('');
+    expect(accessField()).toHaveValue('');
+    await user.clear(urlField());
+    await enterUrl(user);
+    expect(userField()).toHaveValue('ann');
+    expect(userField()).toHaveAccessibleDescription(
+      'Saved for git.example.com.',
+    );
+    expect(accessField()).toHaveValue('x');
+    expect(remember()).toBeDisabled();
+    await user.click(button('Clone'));
+    expect(requestOf(props, 0).signIn).toEqual({
+      ...saved[0],
+      remember: false,
+    });
+  });
+
+  it('clears a typed token and its consent when the server changes', async () => {
+    const { user } = setup();
+    await enterUrl(user);
+    await user.click(advanced());
+    await user.type(userField(), 'ann');
+    await user.type(accessField(), 'x');
+    await user.click(remember());
+    await user.clear(urlField());
+    await enterUrl(user, 'https://other.example/a.git');
+    expect(userField()).toHaveValue('ann');
+    expect(accessField()).toHaveValue('');
+    expect(accessField()).toHaveAccessibleDescription(/^Cleared because/);
+    expect(remember()).not.toBeChecked();
+  });
+});
+
+describe('Clone dialog, commit author', () => {
+  const author = { name: 'Ann', email: 'ann@example.com' };
+
+  it('is optional, comes from the Git account and is kept only when asked', async () => {
+    const { props, user } = setup({ gitAccount: author });
+    await user.click(advanced());
+    expect(field(/Author name/)).toHaveValue('Ann');
+    expect(field(/Author name/)).not.toBeRequired();
+    await clone(user);
+    expect(requestOf(props, 0).author).toEqual({
+      ...author,
+      remember: false,
+    });
+  });
+
+  it('checks the form of a stated email', async () => {
+    const { props, user } = setup();
+    await user.click(advanced());
+    await user.type(field(/Author email/), 'ann');
+    await user.click(advanced());
+    await clone(user);
+    expect(field(/Author email/)).toHaveFocus();
+    expect(field(/Author email/)).toBeInvalid();
+    expect(props.onClone).not.toHaveBeenCalled();
+  });
+
+  it('is asked at its field while the host requires it', async () => {
+    const { props, user } = setup({ requireCommitAuthor: true });
+    await clone(user);
+    expect(props.onClone).not.toHaveBeenCalled();
+    expect(advanced()).toHaveAttribute('aria-expanded', 'true');
+    expect(field(/Author name/)).toHaveFocus();
+    expect(field(/Author name/)).toBeRequired();
+    expect(field(/Author name/)).toHaveAccessibleDescription(
+      'Enter your name.',
+    );
+    await user.type(field(/Author name/), author.name);
+    await user.type(field(/Author email/), `${author.email}{Enter}`);
+    expect(requestOf(props, 0).author).toEqual({
+      ...author,
+      remember: false,
+    });
+  });
+
+  it('opens the settings and keeps the fields', async () => {
+    const { props, user } = setup();
+    await enterUrl(user);
+    await user.click(advanced());
+    await user.click(button('Open Git account settings'));
+    expect(props.onOpenGitAccount).toHaveBeenCalledTimes(1);
+    expect(urlField()).toHaveValue(repo);
+  });
+});
+
+describe('Clone dialog, while it clones', () => {
+  it('clones once, whatever mix of clicks and keys arrives', async () => {
+    const held = heldCall();
+    const { user } = setup({ onClone: held.call });
+    await clone(user);
+    await user.keyboard('{Enter}');
+    act(() => button('Cloning…').click());
+    expect(held.call).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts inside the event, as a folder picker needs', async () => {
+    const held = heldCall();
+    const { user } = setup({ onClone: held.call });
+    await enterUrl(user);
+    const form = urlField().closest('form');
+    act(() => {
+      form?.requestSubmit();
+      expect(held.call).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('names each step, counts files and ignores Escape', async () => {
+    const held = heldCall();
+    const { props, user } = setup({ onClone: held.call });
+    await clone(user);
+    const status = screen.getByText('Cloning…', { selector: 'p' });
+    expect(status).toHaveFocus();
+    held.report({ step: 'connecting' });
+    expect(status).toHaveTextContent('Connecting to git.example.com.');
+    held.report({ step: 'receiving', done: 120 });
+    expect(status).toHaveTextContent('Receiving files.');
+    expect(screen.getByText('120')).toBeVisible();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    held.report({ step: 'receiving', done: 120, total: 480 });
+    expect(screen.getByText('120 of 480')).toBeVisible();
+    expect(status).not.toHaveTextContent('480');
+    expect(screen.getByRole('progressbar')).toHaveAttribute(
+      'aria-valuenow',
+      '25',
+    );
+    held.report({ step: 'opening' });
+    expect(status).toHaveTextContent('Opening the project.');
+    expect(urlField()).toBeDisabled();
+    await user.keyboard('{Escape}');
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  it('returns to the form after a dismissed picker', async () => {
+    const { props, user } = setup({ onClone: answers({ kind: 'cancelled' }) });
+    await clone(user);
+    await waitFor(() => expect(button('Clone')).toHaveFocus());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(urlField()).toHaveValue(repo);
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  it('reports what was received after Cancel and can finish it', async () => {
+    const held = heldCall();
+    const { props, user, update } = setup({ onClone: held.call });
+    await clone(user);
+    await user.click(button('Cancel'));
+    expect(props.onStop).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/^Stopping/)).toHaveFocus();
+    expect(button('Cancel')).toBeDisabled();
+    await held.answer({ kind: 'cancelled', created: incomplete });
+    const alert = await focusedAlert();
+    expect(alert).toHaveTextContent(
+      'Stopped. Documents/networks holds only part of the repository (120 of 480 received).',
+    );
+    // The part that exists takes its name, which is no problem of this form.
+    update({ takenNames: ['networks'] });
+    expect(nameField()).toBeValid();
+    await user.click(button('Finish clone'));
+    expect(props.onRetry).toHaveBeenCalledWith(
+      incomplete,
+      undefined,
+      expect.any(Function),
+    );
+    expect(props.onClone).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it('can close and leave the part that was received', async () => {
+    const { props, user } = setup({
+      onClone: answers({ kind: 'cancelled', created: incomplete }),
+    });
+    await clone(user);
+    await focusedAlert();
+    await user.click(button('Close'));
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+    expect(props.onRetry).not.toHaveBeenCalled();
+  });
+
+  it('takes a sign-in for the rest of the files', async () => {
+    const onRetry = jest
+      .fn<Promise<CloneOutcome>, Parameters<CloneDialogProps['onRetry']>>()
+      .mockResolvedValueOnce({ kind: 'sign-in' })
+      .mockResolvedValueOnce({ kind: 'done' });
+    const { user } = setup({
+      onClone: answers({ kind: 'cancelled', created: incomplete }),
+      onRetry,
+    });
+    await clone(user);
+    await focusedAlert();
+    await user.click(button('Finish clone'));
+    await waitFor(() => expect(userField()).toHaveFocus());
+    expect(urlField()).toBeDisabled();
+    await user.type(userField(), 'ann');
+    await user.type(accessField(), 'x{Enter}');
+    expect(onRetry.mock.calls[1][1]).toMatchObject({
+      origin: 'https://git.example.com',
+      user: 'ann',
+      password: 'x',
+    });
+  });
+
+  it('ignores an answer that arrives after the dialog closed', async () => {
+    const held = heldCall();
+    const { props, user, update } = setup({ onClone: held.call });
+    await clone(user);
+    update({ open: false });
+    update({ open: true });
+    await held.answer({ kind: 'failed', reason: 'unreachable' });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(urlField()).toHaveValue('');
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('Clone dialog, a step that failed after the clone', () => {
+  it.each([
+    ['settings' as const, 'writing the Git settings'],
+    ['shortcut' as const, 'adding it to Recent projects'],
+    ['opening' as const, 'opening it'],
+  ])('names the step %s and retries only it', async (missing, step) => {
+    const created = { ...complete, missing };
+    const failed = (message: string): CloneOutcome => ({
+      kind: 'failed',
+      reason: 'other',
+      message,
+      created,
+    });
+    const onRetry = jest
+      .fn<Promise<CloneOutcome>, Parameters<CloneDialogProps['onRetry']>>()
+      // The second failure does not say again what exists.
+      .mockResolvedValueOnce({
+        kind: 'failed',
+        reason: 'other',
+        message: 'Still full.',
+      })
+      .mockResolvedValueOnce({ kind: 'done' });
+    const { props, user } = setup({
+      onClone: answers(failed('The disk is full.')),
+      onRetry,
+    });
+    await clone(user);
+    const cloned = `Cloned to Documents/networks, but ${step} failed`;
+    const alert = await focusedAlert();
+    expect(alert).toHaveTextContent(`${cloned}: The disk is full.`);
+    expect(screen.getAllByText(/The disk is full/)).toHaveLength(1);
+    expect(urlField()).toBeDisabled();
+    await user.click(button(`Retry ${step}`));
+    expect(await focusedAlert()).toHaveTextContent(`${cloned}: Still full.`);
+    await user.click(button(`Retry ${step}`));
+    expect(onRetry).toHaveBeenCalledTimes(2);
+    expect(onRetry.mock.calls[1][0]).toEqual(created);
+    expect(props.onClone).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('Clone dialog, closing', () => {
+  function Opener() {
+    const [open, setOpen] = useState(false);
+    const never = () => new Promise<CloneOutcome>(() => undefined);
+    return (
+      <ThemeProvider theme={createProductTheme('light')}>
+        <button onClick={() => setOpen(true)}>Clone a repository</button>
+        <CloneDialog
+          open={open}
+          host={{ kind: 'desktop' }}
+          takenNames={[]}
+          onClone={never}
+          onRetry={never}
+          onStop={() => undefined}
+          onOpenGitAccount={() => undefined}
+          onClose={() => setOpen(false)}
+        />
+      </ThemeProvider>
+    );
+  }
+
+  it('closes on Escape, returns the focus and opens empty again', async () => {
+    const user = userEvent.setup();
+    render(<Opener />);
+    await user.click(button('Clone a repository'));
+    await enterUrl(user);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(button('Clone a repository')).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(urlField()).toHaveValue('');
+  });
+
+  it('stays open after a click beside it', async () => {
+    const { props, user } = setup();
+    const container = document.querySelector('.MuiDialog-container');
+    if (container) await user.click(container);
+    expect(container).toBeInTheDocument();
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+});
