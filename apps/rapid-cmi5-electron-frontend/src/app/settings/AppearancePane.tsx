@@ -109,7 +109,7 @@ export function AppearancePane({
     <FormControl fullWidth>
       <FormLabel
         id={labelId}
-        component="p"
+        component="div"
         sx={{
           marginBlockEnd: 1,
           color: 'var(--rc-heading)',
