@@ -14,6 +14,7 @@ import { getCleanAttributes } from './ImagePlugin';
 import CollapsibleThing from './CollapsibleThing';
 import CollapsibleTOC, { TOC_LINK_CLICK } from './CollapsibleTOC';
 import MDMuiAlert from './components/MDMuiAlert';
+import { linkVariable } from './rehypeLinkColours';
 
 import EmbeddedQuiz from './EmbeddedQuiz';
 import MarkdownImage from './MarkdownImage';
@@ -58,10 +59,11 @@ export const parseStyleString = (style: string): React.CSSProperties => {
       .map((rule) => {
         const [key, value] = rule.split(':');
         const name = key.trim();
-        // A CSS variable keeps its name. Other names take the form that React expects.
-        const reactName = name.startsWith('--')
-          ? name
-          : name.replace(/-([a-z])/g, (_, char) => char.toUpperCase());
+        // React sets a CSS variable only under its own name.
+        const reactName =
+          name === linkVariable
+            ? name
+            : name.replace(/-([a-z])/g, (_, char) => char.toUpperCase());
 
         return [reactName, value ? value.trim() : ''];
       }),

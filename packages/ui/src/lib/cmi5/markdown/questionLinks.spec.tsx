@@ -3,11 +3,24 @@ import { Box } from '@mui/material';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { getContrastRatio } from '@mui/system/colorManipulator';
 import { render, screen } from '@testing-library/react';
+import Markdown from 'react-markdown';
+import { lightTheme } from '../../styles/muiTheme';
 import { linkOnFill } from '../../styles/theme/adapters';
 import CollapsibleThing from './CollapsibleThing';
-import { customMarkdownParser } from './MarkDownParser';
+import { customMarkdownParser, parseStyleString } from './MarkDownParser';
+import { MarkdownConvertorQuiz } from './MarkdownConvertor';
 import MDMuiAlert from './components/MDMuiAlert';
-import { rehypeLinkColours } from './rehypeLinkColours';
+import { linkVariable, rehypeLinkColours } from './rehypeLinkColours';
+
+// Jest cannot load the Markdown packages, and the shared preset gives all of them and
+// the store of the editor one mock. This one also shows what the converter hands on.
+jest.mock('react-markdown', () => ({
+  __esModule: true,
+  Cell: jest.fn(),
+  Action: jest.fn(),
+  Signal: jest.fn(),
+  default: jest.fn(() => null),
+}));
 
 const card = '#161118';
 
@@ -72,29 +85,101 @@ describe.each([
 );
 
 describe('a block that the author painted in a quiz question', () => {
-  /** The style of an HTML element after the links in it got their colour. */
-  const getStyle = (style?: string) => {
-    const element = { type: 'element', properties: { style } };
-    rehypeLinkColours()({ type: 'root', children: [element] });
-    return element.properties.style;
-  };
+  const colourLinks = rehypeLinkColours({ card, callout: '#FFFFFF' });
 
+  /** The link colour that a tree of styled elements gives to its innermost element. */
+  const getColour = (...elements: Record<string, unknown>[]) => {
+    const nodes = elements.map((properties) => ({
+      type: 'element',
+      properties: { ...properties },
+    }));
+    colourLinks({
+      type: 'root',
+      children: [
+        nodes.reduceRight((inner, node) => ({ ...node, children: [inner] })),
+      ],
+    });
+    return nodes.map(({ properties }) => {
+      const style = String('style' in properties ? properties['style'] : '');
+      return style.split(`${linkVariable}:`)[1];
+    });
+  };
+  const lowest = (colour: string, shown: string[]) =>
+    Math.min(...shown.map((fill) => getContrastRatio(colour, fill)));
+
+  // Each row names the colours that the browser shows on the dark card.
   it.each([
-    ['background-color: #FFFFFF', '#165F6C'],
-    ['color: red; background: #000000', '#BDE6EB'],
-    ['background: #000000; background: #FFFFFF !important', '#165F6C'],
-    ['background: linear-gradient(#FFFFFF, #D6E4F7)', 'initial'],
-    ['background-color: white', 'initial'],
-  ])('gives its links a colour for the fill in "%s"', (style, colour) => {
-    expect(getStyle(style)).toBe(`${style};--rc-link-on-fill:${colour}`);
+    ['background-color: #FFFFFF', ['#FFFFFF']],
+    ['color: red; background: #000000', ['#000000']],
+    ['background: #000000; background: #FFFFFF !important', ['#FFFFFF']],
+    ['background: rgba(255,255,255,0.1)', ['#2D292F']],
+    ['background: rgb(255 255 255 / 10%)', ['#2D292F']],
+    ['background: rgba(0,0,0,0.5)', ['#0B090C']],
+    ['background: #FFFFFFE6', ['#E8E7E8']],
+    ['background: hsla(0, 0%, 100%, 0.9)', ['#E8E7E8']],
+    ['background: black', ['#000000']],
+    ['background: navy', ['#000080']],
+    ['background: White', ['#FFFFFF']],
+    ['background: lightyellow', ['#FFFFE0']],
+    [
+      'background: linear-gradient(#000,#222)',
+      ['#000000', '#111111', '#222222'],
+    ],
+    [
+      'background: linear-gradient(to right, white, #D6E4F7 80%)',
+      ['#FFFFFF', '#D6E4F7'],
+    ],
+    ['background-image: linear-gradient(white, ivory)', ['#FFFFFF', '#FFFFF0']],
+    ['background: linear-gradient(transparent, black)', [card, '#000000']],
+    ['background: #000 url(a.png)', ['#000000']],
+    ['background: url(white.png) #FFF', ['#FFFFFF']],
+  ])('gives its links a readable colour on "%s"', (style, shown) => {
+    const [colour] = getColour({ style });
+    expect(lowest(colour, shown)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it.each([undefined, 'color: red', 'background: transparent'])(
-    'keeps the link colour around it with the style "%s"',
-    (style) => {
-      expect(getStyle(style)).toBe(style);
-    },
-  );
+  it('takes the best link colour on a gradient that no colour can cover', () => {
+    const shown = ['#000000', '#404040', '#808080', '#BFBFBF', '#FFFFFF'];
+    const [colour] = getColour({
+      style: 'background: linear-gradient(#000, #FFF)',
+    });
+    for (const other of [
+      '#165F6C',
+      '#BDE6EB',
+      '#FFFFFF',
+      '#000000',
+      '#6F96FF',
+    ]) {
+      expect(lowest(colour, shown)).toBeGreaterThanOrEqual(
+        lowest(other, shown),
+      );
+    }
+  });
+
+  it.each([
+    'color: red',
+    'background: none',
+    'background: transparent',
+    'background: url(a.png)',
+    'background: var(--white)',
+    'background: linear-gradient(var(--a), #FFF)',
+    'background: constructor',
+    'background: #FFFFF',
+  ])('keeps the link colour around it with "%s"', (style) => {
+    expect(getColour({ style })).toEqual([undefined]);
+  });
+
+  it('reads a translucent fill over the block or the callout around it', () => {
+    const glass = { style: 'background: rgba(255,255,255,0.1)' };
+    expect(getColour(glass)).toEqual(['#BDE6EB']);
+    expect(getColour({ style: 'background: white' }, glass)).toEqual([
+      '#165F6C',
+      '#165F6C',
+    ]);
+    expect(getColour({ className: ['admonition', 'note'] }, glass)[1]).toBe(
+      '#165F6C',
+    );
+  });
 
   it('reaches the links of a painted division', () => {
     const { div: Division } = customMarkdownParser();
@@ -102,10 +187,32 @@ describe('a block that the author painted in a quiz question', () => {
       type: 'element',
       properties: { style: 'background-color: #FFFFFF' },
     };
-    rehypeLinkColours()(node);
+    colourLinks(node);
 
     expect(
       getLink('light', '#FFFFFF', <Division node={node}>{link}</Division>),
     ).toEqual({ fill: 'rgb(255, 255, 255)', colour: '#165F6C' });
+  });
+
+  it('leaves out the other CSS variables of an author, which never had an effect', () => {
+    expect(
+      Object.keys(parseStyleString(`--own: 1px; ${linkVariable}: #FFF`)),
+    ).not.toContain('--own');
+  });
+
+  it('is coloured in the last step, after the raw HTML has been read', () => {
+    render(
+      <ThemeProvider theme={lightTheme}>
+        <MarkdownConvertorQuiz markdown="Lake" />
+      </ThemeProvider>,
+    );
+    const { rehypePlugins } = jest.mocked(Markdown).mock.lastCall?.[0] ?? {};
+    expect(rehypePlugins?.at(-1)).toEqual([
+      rehypeLinkColours,
+      {
+        card: lightTheme.activity.backgroundColor,
+        callout: lightTheme.palette.background.paper,
+      },
+    ]);
   });
 });

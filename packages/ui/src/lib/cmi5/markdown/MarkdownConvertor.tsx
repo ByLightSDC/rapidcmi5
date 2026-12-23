@@ -1,3 +1,4 @@
+import { useTheme } from '@mui/material/styles';
 import Markdown from 'react-markdown';
 import rehypeKatex from 'rehype-katex';
 import rehypeRaw from 'rehype-raw';
@@ -25,6 +26,8 @@ export function MarkdownConvertorQuiz({
   lookupState?: any;
   className?: string;
 }) {
+  const { activity, palette } = useTheme();
+
   return (
     <div className={`w-full max-w-none text-left ${className}`}>
       {markDownSlideStyle}
@@ -40,7 +43,17 @@ export function MarkdownConvertorQuiz({
           customRemarkPlugin,
           remarkKeyboardPlugin,
         ]}
-        rehypePlugins={[rehypeRaw, rehypeKatex, rehypeLinkColours]}
+        rehypePlugins={[
+          rehypeRaw,
+          rehypeKatex,
+          [
+            rehypeLinkColours,
+            {
+              card: activity?.backgroundColor,
+              callout: palette.background.paper,
+            },
+          ],
+        ]}
         components={customMarkdownParser(auProps, lookupState)}
       >
         {markdown}
