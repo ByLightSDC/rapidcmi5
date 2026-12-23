@@ -21,30 +21,26 @@ import JSZip from 'jszip';
 import { createFsFromVolume, Volume } from 'memfs';
 import { Provider } from 'react-redux';
 
-import courseBuilder, { changeViewMode } from '../redux/courseBuilderReducer';
+import courseBuilder, {
+  changeViewMode,
+} from '../state/store/courseBuilderReducer';
 import repoManager, {
-  fsType,
   selectCourse,
   setCurrentBranch,
   setCurrentRepo,
-} from '../redux/repoManagerReducer';
-import { ViewModeEnum } from '../design-tools/course-builder/CourseBuilderTypes';
-import { saveRunningMessage } from '../design-tools/course-builder/GitViewer/session/constants';
-import {
-  GitContext,
-  GitContextProvider,
-} from '../design-tools/course-builder/GitViewer/session/GitContext';
-import { RapidCmi5OptsProvider } from '../design-tools/course-builder/GitViewer/session/RapidCmi5OptsContext';
-import { createNewFsInstance } from '../design-tools/course-builder/GitViewer/utils/gitFsInstance';
-import { GitOperations } from '../design-tools/course-builder/GitViewer/utils/gitOperations';
-import { createNewCourseInFs } from '../design-tools/course-builder/GitViewer/utils/useCourseOperationsUtils';
-import {
-  RC5Context,
-  RC5ContextProvider,
-} from '../design-tools/rapidcmi5_mdx/contexts/RC5Context';
+} from '../state/store/repoManagerReducer';
+import { fsType } from '../services/storage/repository';
+import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
+import { saveRunningMessage } from '../services/course/messages';
+import { GitContext, GitContextProvider } from '../state/session/GitContext';
+import { RapidCmi5OptsProvider } from '../state/session/RapidCmi5OptsContext';
+import { createNewFsInstance } from '../services/storage/gitFsInstance';
+import { GitOperations } from '../services/git/gitOperations';
+import { createNewCourseInFs } from '../services/course/useCourseOperationsUtils';
+import { RC5Context, RC5ContextProvider } from '../state/course/RC5Context';
 import { LessonDrawer } from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
 import RC5VisualEditor from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
-import RC5Modals from '../design-tools/rapidcmi5_mdx/modals/RC5Modals';
+import RC5Modals from '../app/RC5Modals';
 
 // The real text editor does not run in Jest. A text field takes its place with
 // the same ref, and the slide editor around it is real.
