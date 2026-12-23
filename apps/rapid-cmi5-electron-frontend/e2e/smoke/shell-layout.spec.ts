@@ -227,6 +227,21 @@ for (const mode of ['light', 'dark'] as const) {
       await expect(file).not.toHaveCSS('outline', outline);
     });
 
+    test('the cards of the Projects page have an edge', async ({ page }) => {
+      await page.goto('/');
+      const edge = `1px solid ${await themeColour(page, '--rc-divider')}`;
+      for (const name of [
+        'Production Mode',
+        'Sandbox Mode',
+        'Recent Projects',
+      ]) {
+        const card = page
+          .getByRole('heading', { name, exact: true })
+          .locator('xpath=ancestor::*[contains(@class, "MuiPaper-root")][1]');
+        await expect(card).toHaveCSS('border', edge);
+      }
+    });
+
     test('the rows of the Git table have the line of its frame', async ({
       page,
     }) => {
