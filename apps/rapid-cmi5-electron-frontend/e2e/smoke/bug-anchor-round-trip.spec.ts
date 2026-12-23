@@ -116,6 +116,34 @@ async function roundTrip(page: Page, body: string, markers: string[] = []) {
   return { first, second, shown: [firstShown, secondShown] };
 }
 
+// Clicks the slide's icon and follows the link that the editor offers for it.
+// Returns the path that the link opens, or null when the editor offers none.
+async function followIcon(page: Page) {
+  await page.route('**/*.html', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<h1>Linked page</h1>' }),
+  );
+  const icon = editor(page).locator('i.icon');
+  await expect(icon).toHaveCSS('width', '24px');
+  await expect(icon).toHaveCSS('height', '24px');
+  // The editor closes any link preview shortly after a slide opens.
+  await page.clock.runFor(1_500);
+  await icon.click();
+  // The caret moves into the icon, so a missed click fails here.
+  await expect
+    .poll(() =>
+      icon.evaluate((node) =>
+        node.contains(getSelection()?.anchorNode ?? null),
+      ),
+    )
+    .toBe(true);
+  await page.clock.runFor(1_500);
+  const link = page.getByRole('tooltip').getByRole('link');
+  if ((await link.count()) === 0) return null;
+  await link.click();
+  await expect(page.getByRole('heading')).toHaveText('Linked page');
+  return new URL(page.url()).pathname;
+}
+
 // Lists the links in saved Markdown in order: each Markdown link with its
 // target and title, and each HTML anchor with all of its attributes.
 function savedLinks(markdown: string) {
@@ -146,25 +174,30 @@ function visibleText(markdown: string) {
 
 const nestedList =
   '- <a href="./guide.html">\n  - one\n  - two\n  </a>\n- outer';
+// The icon needs a size of its own, because an empty one cannot be clicked.
+const iconStyle =
+  'display:inline-block;width:24px;height:24px;background:#336699';
+const savedIcon = `<i class="icon" style="${iconStyle}" />`;
 const savedList = '* * [one](./guide.html)\n  * [two](./guide.html)\n* outer';
 
-test('links whose content the editor reads stay the same across saves', async ({
+test('links whose content the editor reads stay the same across saves and an icon opens its link', async ({
   page,
 }) => {
   const body = [
     nestedList,
     'See <a href="./guide.html"><svg/>Guide</a> here.',
     'See <a href="./notes.pdf" title="Notes">the notes</a> here.',
-    'See <a href="./next.html"><i class="icon"></i></a> here.',
+    `See <a href="./next.html"><i class="icon" style="${iconStyle}"></i></a> here.`,
     'See <a href="./outer.html">the inner guide</a> here.',
   ].join('\n\n');
   const { first, second, shown } = await roundTrip(page, body);
+  const opened = await followIcon(page);
   const expected = [
     'Intro one two',
     savedList,
     'See [Guide](./guide.html) here.',
     'See [the notes](./notes.pdf "Notes") here.',
-    'See [<i class="icon" />](./next.html) here.',
+    `See [${savedIcon}](./next.html) here.`,
     'See [the inner guide](./outer.html) here.',
     'Outro',
   ].join('\n\n');
@@ -179,6 +212,7 @@ test('links whose content the editor reads stay the same across saves', async ({
   expect(links.filter((link) => link.icon).map((link) => link.href)).toEqual([
     './next.html',
   ]);
+  expect(opened).toBe('/next.html');
 });
 
 // Each source goes under its own marker paragraph, so that one slide holds
@@ -188,7 +222,7 @@ const changedLinks = {
   Picture: 'See <a href="./guide.html"><svg/><img alt="Guide"/></a> here.',
   Notes:
     'See <a href="./notes.pdf" download="notes.pdf" id="notes-link" target="_blank" rel="noopener">the notes</a> here.',
-  Icon: '<a href="./next.html"><i class="icon"></i></a>',
+  Icon: `<a href="./next.html"><i class="icon" style="${iconStyle}"></i></a>`,
   Nested:
     'See <a href="./outer.html">the [inner](./inner.html) guide</a> here.',
 };
@@ -214,6 +248,7 @@ test.describe('links that the editor changes across saves', () => {
   let second: Record<Part, string>;
   let listItems: { text: string; href: string | null }[];
   let iconLinks: (string | null)[];
+  let iconOpened: string | null;
   let nestedDestinations: (string | null)[][];
   let notesLink: Record<string, string>;
 
@@ -242,7 +277,7 @@ test.describe('links that the editor changes across saves', () => {
     expect(notesLinks.map((link) => link.href)).toEqual(['./notes.pdf']);
     notesLink = notesLinks[0];
 
-    expect(second.Icon).toContain('<i class="icon" />');
+    expect(second.Icon).toContain(savedIcon);
     iconLinks = saves.shown[1].Icon.filter((link) => link.icon).map(
       (link) => link.href,
     );
@@ -255,6 +290,9 @@ test.describe('links that the editor changes across saves', () => {
       './outer.html',
     ]);
     nestedDestinations = saves.shown.map((shown) => destinations(shown.Nested));
+
+    // This comes last, because an icon that opens its link leaves the editor.
+    iconOpened = await followIcon(page);
   });
 
   test.afterAll(async () => {
@@ -307,6 +345,12 @@ test.describe('links that the editor changes across saves', () => {
     // The icon stays on the slide but no longer leads anywhere.
     test.fail(true, 'The icon loses its link.');
     expect(iconLinks).toEqual(['./next.html']);
+  });
+
+  test('an icon link on its own line opens its destination', () => {
+    // The author clicks the icon and is offered no link to open or edit.
+    test.fail(true, 'The icon does not open its link.');
+    expect(iconOpened).toBe('/next.html');
   });
 
   test('a link inside a link is saved the same way after a reopen', () => {
