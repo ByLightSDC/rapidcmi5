@@ -39,6 +39,32 @@ describe('reading', () => {
     expect(await store.readFile('/a.md', 'utf8')).toBe('\uFEFFtext');
   });
 
+  it('sees that another program put a folder in the place of a file', async () => {
+    folder.put('a', 'text');
+    await store.readFile('/a');
+    folder.root.delete('a');
+    await expect(store.stat('/a')).rejects.toMatchObject({ code: 'ENOENT' });
+    folder.put('a', 'text');
+    await store.readFile('/a');
+    folder.root.delete('a');
+    folder.put('a/b.md', 'text');
+    expect((await store.stat('/a')).isDirectory()).toBe(true);
+    await expect(store.readFile('/a')).rejects.toMatchObject({
+      code: 'EISDIR',
+    });
+  });
+
+  it('looks up the name of a file only once', async () => {
+    folder.put('lesson/a.md', 'text');
+    const lookups: string[] = [];
+    folder.before = (_, path) => lookups.push(path);
+    for (let read = 0; read < 3; read++) {
+      await store.lstat('/lesson/a.md');
+      await store.readFile('/lesson/a.md');
+    }
+    expect(lookups).toEqual(['lesson', 'lesson/a.md']);
+  });
+
   it('finds a folder that another program replaced', async () => {
     folder.put('lesson/a.md', 'old');
     await store.readFile('/lesson/a.md');

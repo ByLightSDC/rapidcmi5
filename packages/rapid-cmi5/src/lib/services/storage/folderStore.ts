@@ -209,6 +209,9 @@ export class FolderStore {
   // A handle finds its folder by path each time it is used, so a kept handle
   // is right even after another program replaced the folder.
   private readonly folders = new Map<string, FileSystemDirectoryHandle>();
+  // Git asks for every file several times, and finding one by its name takes
+  // as long as reading it.
+  private readonly files = new Map<string, FileSystemFileHandle>();
   /** The last change of each path that has not ended. */
   private readonly changes = new Map<string, Promise<unknown>>();
   private readonly stalled = new Set<string>();
@@ -353,10 +356,24 @@ export class FolderStore {
     return file;
   }
 
+  /** What a file holds now. A kept handle that fails is looked up again. */
+  private async openFile(path: string): Promise<File> {
+    try {
+      const known = await this.files.get(path)?.getFile();
+      if (known) return known;
+    } catch {
+      // The name may be free or belong to a folder now, which the lookup tells.
+      this.files.delete(path);
+    }
+    const handle = await this.getFile(path);
+    const file = await handle.getFile();
+    this.files.set(path, handle);
+    return file;
+  }
+
   private readBytes(path: string) {
     return this.run(path, async () => {
-      const handle = await this.getFile(path);
-      const read = async () => (await handle.getFile()).arrayBuffer();
+      const read = async () => (await this.openFile(path)).arrayBuffer();
       try {
         return new Uint8Array(await read());
       } catch (error) {
@@ -470,6 +487,7 @@ export class FolderStore {
       const { parent, name } = await this.locate(target);
       this.assertWritable();
       await parent.removeEntry(name);
+      this.files.delete(target);
       this.modes.delete(target);
     });
   };
@@ -535,10 +553,9 @@ export class FolderStore {
     await parent.removeEntry(name, { recursive: isRecursive });
     const isInside = (known: string) =>
       known === path || known.startsWith(`${path}/`);
-    for (const known of [...this.folders.keys()])
-      if (isInside(known)) this.folders.delete(known);
-    for (const known of [...this.modes.keys()])
-      if (isInside(known)) this.modes.delete(known);
+    for (const kept of [this.folders, this.files, this.modes])
+      for (const known of [...kept.keys()])
+        if (isInside(known)) kept.delete(known);
   }
 
   rm = async (
@@ -575,13 +592,13 @@ export class FolderStore {
     const target = this.relative(path);
     return this.run(target, async () => {
       if (!target) return new FolderStats(FOLDER_MODE, 0, 0);
-      const { parent, name } = await this.locate(target);
       try {
-        const file = await (await parent.getFileHandle(name)).getFile();
+        const file = await this.openFile(target);
         const mode = this.modes.get(target) ?? FILE_MODE;
         return new FolderStats(mode, file.size, file.lastModified);
       } catch (error) {
-        if (!isOtherKind(error)) throw error;
+        if (!(error instanceof FolderFileError && error.code === 'EISDIR'))
+          throw error;
         // The browser does not tell when a folder was changed.
         return new FolderStats(FOLDER_MODE, 0, 0);
       }
