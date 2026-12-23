@@ -94,22 +94,15 @@ export function backupText(backup: LastBackup | undefined): TimeText {
 }
 
 /**
- * Removes everything between "//" and the last "@". A password that was not
- * encoded may hold spaces, slashes or line breaks, so no character ends it early.
- * An "@" later in the text removes more than the user, which is the safe side.
- */
-function withoutUser(text: string): string {
-  return text.replace(/\/\/[\s\S]*@/, '//');
-}
-
-/**
  * Shows a remote without anything that could sign in to it. The host already
  * removes credentials. This second check keeps one that slipped through off the
  * screen and out of the search.
  */
 export function remoteText(remoteUrl: string | undefined): string | undefined {
   if (!remoteUrl) return undefined;
-  const address = withoutUser(remoteUrl);
+  // The whole text is one address. A password that was not encoded may hold
+  // any character, so everything up to the last "@" goes.
+  const address = remoteUrl.replace(/\/\/[\s\S]*@/, '//');
   try {
     const url = new URL(address);
     if (url.host) return `${url.protocol}//${url.host}${url.pathname}`;
@@ -121,14 +114,30 @@ export function remoteText(remoteUrl: string | undefined): string | undefined {
   return address.replace(/^.*@/, '').replace(/[?#].*$/, '');
 }
 
-/** Takes what could sign in to a remote out of the words of a host. */
+/**
+ * Finds a user and password that were not encoded, so that URL cannot read them:
+ * 1. With a slash, when the text up to the "@" has a colon and no space.
+ * 2. With a space, when what follows the first colon is not a port.
+ * Any other "@", such as the one of an email address, belongs to the sentence.
+ */
+const userInUrl =
+  /([a-z][a-z\d+.-]*:\/\/)(?:[^\s@:]*:[^\s@]*[^\s@/]@|[^\s@:/?#[]+:(?!\d+[/?#]|\d*[^\w\s@]*(?:\s|$))[^@]*@)/gi;
+
+/** Shows a URL without its user, query and hash. A broken URL is not shown. */
+function urlText(address: string): string {
+  try {
+    const { protocol, host, pathname } = new URL(address);
+    return `${protocol}//${host}${pathname}`;
+  } catch {
+    return 'an address';
+  }
+}
+
+/** Takes what could sign in to a remote out of the URLs in the words of a host. */
 export function safeText(text: string): string {
-  return withoutUser(text)
-    .replace(
-      /[a-z][a-z\d+.-]*:\/\/\S*[^\s"'),.;:]/gi,
-      (url) => remoteText(url) ?? 'an address',
-    )
-    .replace(/[^\s/@]+:[^\s@]+@/g, '');
+  return text
+    .replace(userInUrl, '$1')
+    .replace(/[a-z][a-z\d+.-]*:\/\/\S*[^\s"'),.;:]/gi, urlText);
 }
 
 export function folderOf(destination: Destination): string | undefined {

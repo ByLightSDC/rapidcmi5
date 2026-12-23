@@ -214,8 +214,30 @@ describe('problems', () => {
       'https://git.example.com/a refused',
     ],
     ['https://ann:hidden refused', 'an address refused'],
-    ['ann:hidden@git.example.com refused', 'git.example.com refused'],
-    ['RC5.yaml: line 4 is wrong', 'RC5.yaml: line 4 is wrong'],
+    [
+      'https://ann:hid d@en@git.example.com/a refused',
+      'https://git.example.com/a refused',
+    ],
+    [
+      'https://ann:hidden@git.example.com/a refused, write to help@example.com',
+      'https://git.example.com/a refused, write to help@example.com',
+    ],
+    [
+      'https://ann:hid den@git.example.com/a refused, write to help@example.com',
+      'https://git.example.com/a refused, write to help@example.com',
+    ],
+    [
+      'https://ann:hidden@git.example.com/a moved to https://bo:hidden@git.example.org/b',
+      'https://git.example.com/a moved to https://git.example.org/b',
+    ],
+    [
+      'cannot reach "https://git.example.com:8443": write to help@example.com',
+      'cannot reach "https://git.example.com:8443/": write to help@example.com',
+    ],
+    [
+      'https://git.example.com: no answer, write to help@example.com',
+      'https://git.example.com/: no answer, write to help@example.com',
+    ],
   ])('shows "%s" without what could sign in', (detail, shown) => {
     expect(
       actionErrorText("Couldn't open Networks", { reason: 'other', detail }),
@@ -224,6 +246,21 @@ describe('problems', () => {
       `This folder is unavailable: ${shown}`,
     );
     expect(text('unreadable', detail)).toBe(`Can't open Networks: ${shown}`);
+  });
+
+  it.each([
+    'https://git.example.com/a refused, write to help@example.com',
+    'https://git.example.com:8443/a refused, write to help@example.com',
+    'http://[::1]:8443/a refused, write to help@example.com',
+    'https://git.example.com:8443/@team/a refused',
+    'https://git.example.com/a@2 refused',
+    'the lock belongs to ann: write to ann@example.com',
+    'the lock belongs to user:ann@example.com',
+    'RC5.yaml: line 4 is wrong',
+  ])('keeps "%s" as it is, since no URL in it names a user', (detail) => {
+    expect(
+      actionErrorText("Couldn't open Networks", { reason: 'other', detail }),
+    ).toBe(`Couldn't open Networks: ${detail}`);
   });
 
   it('names the program that holds a folder and what was left behind', () => {
