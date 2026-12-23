@@ -160,8 +160,8 @@ const making: [string, string, () => unknown][] = [
   ['made', 'gitInitRepo', () => git.handleCreateLocalRepo(local)],
   ['cloned', 'cloneRepo', () => git.handleCloneRepo(clone)],
 ];
-for (const [how, method, make] of making) {
-  it(`opens a project that was just ${how}`, async () => {
+describe.each(making)('a project that is %s', (_how, method, make) => {
+  it('opens once it is there', async () => {
     await run(make);
 
     const made = changes();
@@ -177,7 +177,7 @@ for (const [how, method, make] of making) {
     expect(held).toBe('made');
   });
 
-  it(`changes nothing when a project of the name to be ${how} is open elsewhere`, async () => {
+  it('changes nothing when one of its name is open elsewhere', async () => {
     opens.mockReturnValue(false);
 
     await expect(run(make)).rejects.toThrow(
@@ -186,4 +186,4 @@ for (const [how, method, make] of making) {
 
     expect(changes()).toEqual(['openProject made']);
   });
-}
+});
