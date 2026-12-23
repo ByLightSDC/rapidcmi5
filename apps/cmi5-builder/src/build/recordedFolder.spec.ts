@@ -151,21 +151,54 @@ describe('buildCmi5 and the course folder recorded in RC5.yaml', () => {
     },
   );
 
-  it('keeps the right name when a file elsewhere is named like a missing slide', async () => {
-    vi.spyOn(console, 'warn').mockReturnValue(undefined);
-    const coursePath = await copyCourse('media');
-    await fs.rename(
-      path.join(coursePath, 'media', 'slide-3.md'),
-      path.join(coursePath, 'slide-3.md'),
-    );
-    const playerPath = await createPlayer('player');
+  it.each(['media', 'odd'])(
+    'takes a slide moved out of its lesson as missing in a folder named %s',
+    async (name) => {
+      const warn = vi.spyOn(console, 'warn').mockReturnValue(undefined);
+      const coursePath = await copyCourse(name);
+      await fs.rename(
+        path.join(coursePath, 'media', 'slide-3.md'),
+        path.join(coursePath, 'slide-3.md'),
+      );
+      const playerPath = await createPlayer('player');
 
-    await buildCmi5(coursePath, playerPath);
+      const course = await buildCmi5(coursePath, playerPath);
 
-    expect(
-      await fs.readdir(path.join(playerPath, 'compiled_course', 'blocks')),
-    ).toEqual(['media']);
-  });
+      const slides = course?.blocks[0].aus[0].slides ?? [];
+      expect(slides).toHaveLength(12);
+      expect(
+        slides.filter(({ content }) => !content).map((slide) => slide.filepath),
+      ).toEqual(['media/media/slide-3.md']);
+      expect(warn.mock.calls).toEqual([
+        [
+          'The slide file "media/media/slide-3.md" was not found in the course folder. ' +
+            `The slide "${slides[2].slideTitle}" is empty.`,
+        ],
+      ]);
+      const blocks = path.join(playerPath, 'compiled_course', 'blocks');
+      expect(await fs.readdir(blocks)).toEqual(['media']);
+      expect(await readTree(path.join(blocks, 'media'))).toMatchObject(
+        await readTree(coursePath),
+      );
+    },
+  );
+
+  it.each(['media', 'odd'])(
+    'stops when every slide is moved out of its lesson in a folder named %s',
+    async (name) => {
+      const coursePath = await copyCourse(name);
+      const lesson = path.join(coursePath, 'media');
+      for (const file of await fs.readdir(lesson)) {
+        await fs.rename(path.join(lesson, file), path.join(coursePath, file));
+      }
+
+      await expectRefusal(
+        coursePath,
+        `None of the slides named in RC5.yaml is in the course folder "${name}". ` +
+          'The first one is "media/media/slide-1.md".',
+      );
+    },
+  );
 
   describe.each(['media', 'odd'])(
     'with a link in a folder named %s',

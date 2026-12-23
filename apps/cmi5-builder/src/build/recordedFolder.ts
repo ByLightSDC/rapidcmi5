@@ -31,9 +31,63 @@ function refuseOutsidePath(recordedPath: string) {
   }
 }
 
+interface RecordedSlide {
+  path: string;
+  lessonFolder: string;
+}
+
+function isPath(value: unknown): value is string {
+  return typeof value === 'string' && value !== '';
+}
+
+/** Lists the slides that have a path, with the paths written with slashes. */
+function listSlides(course: CourseData): RecordedSlide[] {
+  const withSlashes = (value: string) => value.replace(/\\/g, '/');
+  return course.blocks
+    .flatMap((block) => block.aus)
+    .flatMap(({ dirPath, slides }) =>
+      slides
+        .map((slide) => slide.filepath)
+        .filter(isPath)
+        .map((slidePath) => ({
+          path: withSlashes(slidePath),
+          lessonFolder: isPath(dirPath) ? withSlashes(dirPath) : '',
+        })),
+    );
+}
+
+/** Tells whether a folder is the folder of the lesson or lies inside it. */
+function reachesIntoLesson(folder: string, { lessonFolder }: RecordedSlide) {
+  return lessonFolder !== '' && `${folder}/`.startsWith(`${lessonFolder}/`);
+}
+
+/**
+ * Returns the shortest folder that all slide paths start with and that leaves
+ * the path of a file in the course for at least one of them.
+ */
+function findSharedFolder(
+  slides: RecordedSlide[],
+  files: string[],
+): string | undefined {
+  const parts = slides[0].path.split('/');
+  return parts
+    .slice(1)
+    .map((_, index) => parts.slice(0, index + 1).join('/'))
+    .find(
+      (folder) =>
+        slides.every((slide) => slide.path.startsWith(`${folder}/`)) &&
+        slides.some(
+          (slide) =>
+            !reachesIntoLesson(folder, slide) &&
+            files.includes(slide.path.slice(folder.length + 1)),
+        ),
+    );
+}
+
 /**
  * Returns the course folder that the paths of RC5.yaml start with, which the
  * output has to use. Throws when a path is not safe or the folder is not clear.
+ * The name on disk is only used in messages, so it cannot change the result.
  */
 export function getRecordedFolder(
   folderStructure: FolderStruct[],
@@ -45,39 +99,33 @@ export function getRecordedFolder(
 
   const course = YAML.parse(courseFile.content.toString()) as CourseData;
   const aus = course.blocks.flatMap((block) => block.aus);
-  const isPath = (value: unknown) => typeof value === 'string' && value !== '';
-  const slidePaths = aus
-    .flatMap((au) => au.slides.map((slide) => slide.filepath))
-    .filter(isPath);
-  [...aus.map((au) => au.dirPath).filter(isPath), ...slidePaths].forEach(
-    refuseOutsidePath,
-  );
-  // Without a slide path there is nothing to compare the name on disk with.
-  if (slidePaths.length === 0) return nameOnDisk;
+  aus
+    .flatMap((au) => [au.dirPath, ...au.slides.map((slide) => slide.filepath)])
+    .filter(isPath)
+    .forEach(refuseOutsidePath);
+
+  const slides = listSlides(course);
+  // Without a slide path there is nothing to look for.
+  if (slides.length === 0) return nameOnDisk;
 
   const files = listFiles(folderStructure);
-  // In a course with the right name, a file elsewhere that is named like a
-  // missing slide must not count as another course folder.
-  const prefix = `${nameOnDisk}/`;
-  if (
-    slidePaths.every((slidePath) => slidePath.startsWith(prefix)) &&
-    slidePaths.some((slidePath) =>
-      files.includes(slidePath.slice(prefix.length)),
-    )
-  ) {
-    return nameOnDisk;
-  }
+  // A slide that is missing here can have a file of the same name elsewhere in
+  // the course. That file must not count as another course folder.
+  const sharedFolder = findSharedFolder(slides, files);
+  if (sharedFolder !== undefined) return sharedFolder;
 
-  const folders = new Set(
-    slidePaths
-      .map((slidePath) => findRecordedFolder(slidePath, files))
-      .filter((folder) => folder !== undefined),
-  );
+  const folders = new Set<string>();
+  for (const slide of slides) {
+    const folder = findRecordedFolder(slide.path, files);
+    if (folder !== undefined && !reachesIntoLesson(folder, slide)) {
+      folders.add(folder);
+    }
+  }
   const [folder] = folders;
   if (folder === undefined) {
     throw new Error(
       `None of the slides named in ${RC5_FILENAME} is in the course folder "${nameOnDisk}". ` +
-        `The first one is "${slidePaths[0]}".`,
+        `The first one is "${slides[0].path}".`,
     );
   }
   if (folders.size > 1) {
