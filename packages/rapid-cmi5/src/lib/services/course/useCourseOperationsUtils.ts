@@ -21,6 +21,7 @@ import {
   rethrowStall,
   statIfExists,
 } from '../storage/fileSystem';
+import { StalledMoveError } from '../storage/folderStore';
 import { AuthorError } from './authorError';
 import { runExclusiveSave } from './exclusiveSave';
 import { CourseRenameError, PartialSaveError } from './partialSaveError';
@@ -501,7 +502,23 @@ interface SaveRun {
   repo: string;
   fsInstance: GitFS;
   progress: SaveProgress;
+  /** A move that is made, and of which the old files are still being removed. */
+  stall?: StalledMoveError;
 }
+
+/**
+ * Moves files, and tells when the browser has not finished removing the old
+ * ones. The author is then asked to close the tab, so the course must name the
+ * new files first. Whoever calls this goes on, and reports the stall at the end.
+ */
+const moveFiles = (fsInstance: GitFS, repo: string, { from, to }: Move) =>
+  fsInstance.mvFile(repo, from, to).then(
+    () => undefined,
+    (error: unknown) => {
+      if (error instanceof StalledMoveError && error.isMoved) return error;
+      throw error;
+    },
+  );
 
 /** Lists the paths that belong to a lesson or a slide of the course. */
 const pathsInUse = (courseData: CourseData) =>
@@ -583,7 +600,8 @@ async function settlePendingMove(run: SaveRun) {
     );
   }
   if (isCourseFolder) {
-    if (isAtTarget) await fsInstance.mvFile(repo, to, from);
+    if (isAtTarget)
+      run.stall = await moveFiles(fsInstance, repo, { from: to, to: from });
   } else if (!isAtSource) {
     recordMove(run, { from, to });
   }
@@ -616,7 +634,7 @@ async function moveAndRecord(run: SaveRun, move: Move) {
   }
 
   try {
-    await fsInstance.mvFile(repo, from, to);
+    run.stall = (await moveFiles(fsInstance, repo, move)) ?? run.stall;
   } catch (error) {
     // Some file systems move by removing every file and writing it again, so an
     // interrupted move can lose files.
@@ -1029,6 +1047,7 @@ const writeCourseFiles = async (
       metaPath,
       YAML.stringify(stripSlideContent(editableCourseData)),
     );
+    if (run.stall) throw run.stall;
 
     return {
       changedFiles: [...new Set(changedFiles)],
@@ -1171,6 +1190,8 @@ export interface RenameCourseInFsOptions extends FsContextOptions {
  * @param newCourseTitle - New title for the course (will be slugified)
  * @returns Updated Course object with new paths
  * @throws {CourseRenameError} When the rename stops after the folder may have moved.
+ * @throws {StalledMoveError} When the course is renamed, and the browser has not
+ * finished removing the old folder.
  */
 export const renameCourseInFs = async ({
   r,
@@ -1243,10 +1264,11 @@ export const renameCourseInFs = async ({
   if (isInUse) throw new AuthorError(courseNameInUseMessage);
 
   const move = { from: oldCoursePath, to: cleanedCourseName };
+  let stall: StalledMoveError | undefined;
   try {
-    await fsInstance.inOneSave(repoPath, async (files) => {
+    stall = await fsInstance.inOneSave(repoPath, async (files) => {
       // Rename the course directory in the filesystem
-      await files.mvFile(repoPath, oldCoursePath, cleanedCourseName);
+      const late = await moveFiles(files, repoPath, move);
 
       // Update the RC5.yaml with new paths and title
       await files.updateFile(
@@ -1254,6 +1276,7 @@ export const renameCourseInFs = async ({
         `${cleanedCourseName}/${RC5_FILENAME}`,
         YAML.stringify(stripSlideContent(courseData)),
       );
+      return late;
     });
   } catch (error) {
     debugLogError(`Could not rename ${oldCoursePath}, ${error}`);
@@ -1276,6 +1299,7 @@ export const renameCourseInFs = async ({
     }).catch((err) => debugLogError(`${err}`));
     throw new CourseRenameError(move, !progress.pendingMove);
   }
+  if (stall) throw stall;
 
   return {
     basePath: cleanedCourseName,

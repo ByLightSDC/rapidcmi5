@@ -26,7 +26,7 @@ export default function FolderTroubleNotice({
     <Alert severity="error" data-testid="folder-trouble-notice">
       <AlertTitle>
         {trouble instanceof KeptFileError
-          ? 'Some files were not moved with their folder'
+          ? 'Some files were kept'
           : 'Your changes are not in the project folder yet'}
       </AlertTitle>
       {trouble.message}

@@ -316,9 +316,9 @@ describe('a removal that does not end', () => {
       throw new DOMException('Refused', 'NoModificationAllowedError');
     };
     const removal = folder.pause('removeEntry', '.a.md.renaming');
-    const renaming = expect(store.rename('/a.md', '/A.md')).rejects.toThrow(
-      '"A.md" is complete',
-    );
+    const renaming = expect(
+      store.moveThrough('/a.md', '/.a.md.renaming', '/A.md'),
+    ).rejects.toThrow('"A.md" is complete');
     await removal.started;
     await jest.advanceTimersByTimeAsync(61_000);
     await renaming;
@@ -326,6 +326,23 @@ describe('a removal that does not end', () => {
     removal.resume();
     await jest.runAllTimersAsync();
     expect(isRefused).toBe(true);
+    expect(folder.files()).toEqual(['A.md']);
+  });
+
+  it('needs no temporary name where the case tells two files apart', async () => {
+    jest.useFakeTimers();
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    folder.put('a.md', 'text');
+    const removal = folder.pause('removeEntry', 'a.md');
+    const renaming = expect(store.rename('/a.md', '/A.md')).rejects.toThrow(
+      '"A.md" is complete',
+    );
+    await removal.started;
+    await jest.advanceTimersByTimeAsync(61_000);
+    await renaming;
+    expect(folder.files()).toEqual(['a.md', 'A.md']);
+    removal.resume();
+    await jest.runAllTimersAsync();
     expect(folder.files()).toEqual(['A.md']);
   });
 
@@ -395,6 +412,14 @@ describe('a large file on a slow drive', () => {
     expect(await work).toBe('done');
     expect(folder.files().sort()).toEqual(['copy.mp4', 'moved.mp4']);
     expect(folder.text('copy.mp4')).toBe('text');
+  });
+
+  it('counts the end of a write as progress', async () => {
+    folder.before = (call) => (call === 'close' ? slowly() : undefined);
+    folder.beforeRead = (call) => (call === 'part' ? slowly() : undefined);
+    const writing = store.writeFile('/a.md', 'text').then(() => 'done');
+    await jest.advanceTimersByTimeAsync(3 * PART_MS);
+    expect(await writing).toBe('done');
   });
 
   it('ends a read once no further part comes', async () => {

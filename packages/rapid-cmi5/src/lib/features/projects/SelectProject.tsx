@@ -147,16 +147,25 @@ export default function SelectProjectHomePage() {
   };
 
   // A second click would open a folder again while it is being opened.
-  const isOpening = useRef(false);
+  const openingProject = useRef<{ id?: string } | null>(null);
   const oneAtATime =
-    <A extends unknown[]>(open: (...args: A) => Promise<void>) =>
+    <A extends [id?: string]>(open: (...args: A) => Promise<void>) =>
     async (...args: A) => {
-      if (isOpening.current) return;
-      isOpening.current = true;
+      const [id] = args;
+      if (openingProject.current) {
+        if (openingProject.current.id !== id)
+          displayToaster({
+            message:
+              'Another project is still being opened. Try again when that has ended.',
+            severity: 'info',
+          });
+        return;
+      }
+      openingProject.current = { id };
       try {
         await open(...args);
       } finally {
-        isOpening.current = false;
+        openingProject.current = null;
       }
     };
 

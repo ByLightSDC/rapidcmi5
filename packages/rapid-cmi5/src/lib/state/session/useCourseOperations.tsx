@@ -66,6 +66,7 @@ import {
   CourseRenameError,
   PartialSaveError,
 } from '../../services/course/partialSaveError';
+import { StalledMoveError } from '../../services/storage/folderStore';
 
 export const useCourseOperations = (
   fsInstance: GitFS,
@@ -198,7 +199,10 @@ export const useCourseOperations = (
         });
       } catch (err) {
         const editor = store.getState().courseBuilder;
-        if (
+        if (err instanceof StalledMoveError) {
+          // Only the removal of the old folder is late.
+          dispatch(renameCurrentCourse(newCourseName));
+        } else if (
           err instanceof CourseRenameError &&
           editor.courseSource === courseSource
         ) {

@@ -59,7 +59,12 @@ beforeEach(() => {
         YAML.stringify(defaultCourseData),
     }),
   );
-  jest.spyOn(gitFs, 'getRecentProjects').mockResolvedValue([recentProject]);
+  jest
+    .spyOn(gitFs, 'getRecentProjects')
+    .mockResolvedValue([
+      recentProject,
+      { ...recentProject, id: 'recent-2', name: 'safety-course' },
+    ]);
   jest.spyOn(gitFs, 'removeRecentProject').mockResolvedValue(undefined);
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -109,6 +114,13 @@ it('opens one project at a time, also when it is clicked twice', async () => {
   await click(/field-course/);
   await waitFor(() => expect(opening).toHaveBeenCalledTimes(1));
   await click(/field-course/);
+  expect(mockToaster).not.toHaveBeenCalled();
+  await click(/safety-course/);
+  expect(mockToaster).toHaveBeenCalledWith(
+    expect.objectContaining({
+      message: expect.stringContaining('still being opened'),
+    }),
+  );
   fail(new FolderUnavailableError('field-course', 'missing'));
   await problem();
   expect(opening).toHaveBeenCalledTimes(1);
@@ -213,6 +225,6 @@ it('names a file that stayed when its folder was moved', () => {
     />,
   );
   const notice = screen.getByTestId('folder-trouble-notice');
-  expect(notice).toHaveTextContent('not moved with their folder');
+  expect(notice).toHaveTextContent('Some files were kept');
   expect(notice).toHaveTextContent('"lesson/a.md"');
 });

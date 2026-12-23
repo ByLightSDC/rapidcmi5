@@ -1997,7 +1997,8 @@ export class GitFS {
       await this.fs.promises.rename(source, target);
     } catch (error) {
       // The copy of a stalled move is complete, so Git keeps knowing it.
-      if (!(error instanceof StalledMoveError)) await inGit.undo();
+      if (!(error instanceof StalledMoveError && error.isMoved))
+        await inGit.undo();
       throw error;
     }
     await inGit.finish();
@@ -2095,18 +2096,6 @@ export class GitFS {
   }
 
   /**
-   * Removes files and folders that the editor made, the deepest first. An entry
-   * of another program keeps its folder, and then this fails.
-   */
-  private async removeMade(files: string[], folders: string[]) {
-    const fs = this.fs.promises;
-    for (const file of files)
-      if (await statIfExists(this.fs, file)) await fs.unlink(file);
-    for (const folder of [...folders].reverse())
-      if (await statIfExists(this.fs, folder)) await fs.rmdir(folder);
-  }
-
-  /**
    * Removes a file that was copied. It stays when it is not the same as its
    * copy, or when there is no copy any more.
    * @returns Whether the file is gone.
@@ -2133,16 +2122,50 @@ export class GitFS {
         kept.push(join(basename(source), file));
     if (kept.length > 0) throw new KeptFileError(kept, basename(copy));
     // A new entry stops the removal of its folder.
-    const paths = folders.map((folder) => join(source, folder));
-    await this.removeMade([], paths);
+    for (const folder of [...folders].reverse()) {
+      const dir = join(source, folder);
+      if (await statIfExists(this.fs, dir)) await this.fs.promises.rmdir(dir);
+    }
   }
 
   private async moveLocalFolder(source: string, target: string) {
     const fs = this.fs.promises;
     const folders = [''];
     const files: string[] = [];
-    const inside = (root: string, paths: string[]) =>
-      paths.map((path) => join(root, path));
+    /**
+     * Removes the folder that is not kept. When the browser does not answer, the
+     * removal ends after the answer, and this fails.
+     * @param finish What follows on a removal that ends late.
+     * @param stall A change that is still in the way of the removal.
+     */
+    const keepOnly = async (
+      kept: string,
+      other: string,
+      finish?: () => Promise<void>,
+      stall?: StalledWriteError,
+    ) => {
+      const remove = () => this.removeCopiedFolder(other, kept, files, folders);
+      try {
+        if (stall) throw stall;
+        await remove();
+      } catch (error) {
+        if (!(error instanceof StalledWriteError)) throw error;
+        const repair = this.folders.repairAfter(
+          error.settled,
+          other,
+          async () => {
+            await remove();
+            await finish?.();
+          },
+        );
+        throw new StalledMoveError(
+          basename(other),
+          basename(kept),
+          repair,
+          kept === target,
+        );
+      }
+    };
 
     // While an earlier move is still removing files, a copy would lack some.
     this.folders.assertSettled(source);
@@ -2163,7 +2186,9 @@ export class GitFS {
             folders.push(entry);
             await fs.mkdir(to);
           } else if (stat.isFile()) {
-            files.push(entry);
+            // What is left of a course must not open as one, so this goes first.
+            if (entry === RC5_FILENAME) files.unshift(entry);
+            else files.push(entry);
             await this.copyVerified(from, to);
           } else {
             throw new Error(`Cannot move ${entry}`);
@@ -2172,45 +2197,25 @@ export class GitFS {
       }
       inGit = await this.trackMove(source, target, files);
     } catch (error) {
-      const undo = () =>
-        this.removeMade(inside(target, files), inside(target, folders));
-      if (error instanceof StalledWriteError) {
-        // The store reports a repair that fails, and nobody waits for it here.
-        this.folders
-          .repairAfter(error.settled, target, undo)
-          .catch(() => undefined);
-        throw error;
-      }
-      await undo();
+      const stall = error instanceof StalledWriteError ? error : undefined;
+      await keepOnly(source, target, undefined, stall);
       throw error;
     }
 
-    const remove = () =>
-      this.removeCopiedFolder(source, target, files, folders);
     try {
-      await remove();
+      await keepOnly(target, source, inGit.finish);
     } catch (error) {
-      if (error instanceof StalledWriteError) {
-        // The author is told to keep the copy, so the move ends there.
-        const repair = this.folders.repairAfter(
-          error.settled,
-          source,
-          async () => {
-            await remove();
-            await inGit.finish();
-          },
-        );
-        throw new StalledMoveError(basename(source), basename(target), repair);
-      }
-      if (error instanceof KeptFileError) throw error;
+      if (error instanceof StalledWriteError || error instanceof KeptFileError)
+        throw error;
       await this.restoreFolder(source, target, files, folders);
+      await keepOnly(source, target, inGit.undo);
       await inGit.undo();
       throw error;
     }
     await inGit.finish();
   }
 
-  /** Puts a folder back whose removal stopped, and then removes its copy. */
+  /** Puts back what a folder lacks after its removal stopped. */
   private async restoreFolder(
     source: string,
     copy: string,
@@ -2234,7 +2239,6 @@ export class GitFS {
         `Could not restore ${source}. The complete copy is at ${copy}.`,
       );
     }
-    await this.removeCopiedFolder(copy, source, files, folders);
   }
 
   /**
@@ -2416,12 +2420,23 @@ export class GitFS {
         await this.moveByCopy(copy, target);
       }
     } catch (error) {
-      // The folder finishes this move itself, and the error says what is whole.
-      if (error instanceof StalledWriteError) throw error;
       debugLogError(`Could not finish the rename to ${target}: ${error}`);
-      if (!(await this.removeSpareCopy(copy, [source, target])))
-        throw new FileRenameError(basename(target), otherName, basename(copy));
-      await forget();
+      const undo = async () => {
+        if (!(await this.putBack(copy, source, target)))
+          throw new FileRenameError(
+            basename(target),
+            otherName,
+            basename(copy),
+          );
+        await forget();
+      };
+      if (error instanceof StalledWriteError) {
+        // The folder reports an undo that fails, and nobody waits for it here.
+        // The next opening of the project then tries again.
+        this.folders
+          .repairAfter(error.settled, copy, undo)
+          .catch(() => undefined);
+      } else await undo();
       throw error;
     }
     await forget();
@@ -2449,8 +2464,8 @@ export class GitFS {
   }
 
   /**
-   * Removes the temporary copies that an ended page left in a project. One that
-   * is not the same as the file it was made of stays, and is shown as any other.
+   * Undoes the renames that an ended page left under a temporary name. What is
+   * not the same as the file it was made of stays, and is shown as any other.
    */
   private async removeLeftCopies(root: string) {
     const id = this.currentProjectRecentsId;
@@ -2458,11 +2473,10 @@ export class GitFS {
     try {
       const names = await readTemporaryNames(id);
       if (names.length === 0) return;
-      for (const { copy, originals } of names)
-        await this.removeSpareCopy(
-          join(root, copy),
-          originals.map((path) => join(root, path)),
-        );
+      for (const { copy, originals } of names) {
+        const [source, target] = originals.map((path) => join(root, path));
+        await this.putBack(join(root, copy), source, target);
+      }
       await saveTemporaryNames(id, []);
     } catch (error) {
       // The project opens anyway, and the next opening tries again.
@@ -2471,45 +2485,43 @@ export class GitFS {
   }
 
   /**
-   * Removes a temporary copy when one of its originals has everything in it.
+   * Gives a file or folder what only its temporary copy has, and removes the
+   * copy. It gets its old name, which the course knows, unless it has the new one.
    * @returns Whether the copy is gone.
    */
-  private async removeSpareCopy(copy: string, originals: string[]) {
+  private async putBack(copy: string, source: string, target: string) {
+    const fs = this.fs.promises;
     try {
       const root = await statIfExists(this.fs, copy);
       if (!root) return true;
       const files = root.isDirectory() ? [] : [''];
       const folders = root.isDirectory() ? [''] : [];
-      for (const folder of folders)
-        for (const name of await this.fs.promises.readdir(join(copy, folder))) {
+      const original = (await statIfExists(this.fs, target)) ? target : source;
+      for (const folder of folders) {
+        const dir = join(original, folder);
+        if (!(await statIfExists(this.fs, dir))) await fs.mkdir(dir);
+        for (const name of await fs.readdir(join(copy, folder))) {
           const entry = join(folder, name.toString());
-          const stat = await this.fs.promises.stat(join(copy, entry));
+          const stat = await fs.stat(join(copy, entry));
           (stat.isDirectory() ? folders : files).push(entry);
         }
-      for (const original of originals) {
-        if (!(await this.hasAllOf(copy, original, files))) continue;
-        await this.removeMade(
-          files.map((file) => join(copy, file)),
-          folders.map((folder) => join(copy, folder)),
-        );
-        return true;
       }
+      for (const file of files) {
+        const [from, to] = [join(copy, file), join(original, file)];
+        const { size } = await fs.stat(from);
+        const there = await statIfExists(this.fs, to);
+        // A page that ends while it makes a file leaves an empty one.
+        if (!there || (there.size === 0 && size > 0))
+          await this.copyVerified(from, to);
+        else if (size === 0) await fs.unlink(from);
+      }
+      await this.removeCopiedFolder(copy, original, files, folders);
+      return true;
     } catch (error) {
       rethrowStall(error);
       console.error(`Could not remove the temporary copy ${copy}:`, error);
+      return false;
     }
-    return false;
-  }
-
-  private async hasAllOf(copy: string, original: string, files: string[]) {
-    if (!(await statIfExists(this.fs, original))) return false;
-    for (const file of files) {
-      const from = join(copy, file);
-      // A page that ends while it makes a file leaves an empty one.
-      if ((await this.fs.promises.stat(from)).size === 0) continue;
-      if (!(await this.isSameFile(from, join(original, file)))) return false;
-    }
-    return true;
   }
 
   renameFileOrFolder = async (

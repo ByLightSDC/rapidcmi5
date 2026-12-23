@@ -427,11 +427,20 @@ describe('the temporary copy of a rename that changes only the case', () => {
     expect(tree.map(({ name }) => name)).toContain('.a.md.renaming');
   });
 
-  it('stays when it is the only complete one', async () => {
+  it('is put back when it is the only complete one', async () => {
     await stopHalfway('media', 'Media');
     folder.root.delete('media');
     await reopen();
-    expect(folder.text('.media.renaming/a.svg')).toBe('image');
+    expect(files()).toEqual(['a.md', 'media/a.svg']);
+    expect(folder.text('media/a.svg')).toBe('image');
+  });
+
+  it('gives its text to a file that a page left empty', async () => {
+    await stopHalfway('a.md', 'A.md');
+    folder.put('a.md', '');
+    await reopen();
+    expect(files()).toEqual(['a.md', 'media/a.svg']);
+    expect(folder.text('a.md')).toBe('text');
   });
 
   it('is told from a file of the author by its record alone', async () => {
@@ -464,6 +473,50 @@ describe('the temporary copy of a rename that changes only the case', () => {
       } finally {
         jest.useRealTimers();
       }
+    },
+  );
+
+  describe.each([
+    ['a.md', 'A.md', 'a.md'],
+    ['media', 'Media', 'media/a.svg'],
+    ['media', 'Media', 'media'],
+  ])(
+    'when the rename of %s to %s stops at the removal of %s',
+    (path, newName, at) => {
+      let answer: () => void;
+      beforeEach(async () => {
+        jest.useFakeTimers();
+        jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const waiting = new Promise<void>((resolve) => (answer = resolve));
+        folder.afterRemove = (removed) =>
+          removed === at ? waiting : undefined;
+        const renaming = ending(instance.renameFileOrFolder(r, path, newName));
+        await jest.advanceTimersByTimeAsync(61_000);
+        expect(await renaming).toMatchObject({
+          name: 'StalledMoveError',
+          message: expect.stringContaining('.renaming" is complete'),
+        });
+      });
+      afterEach(() => jest.useRealTimers());
+
+      it('is put back once the browser answers', async () => {
+        answer();
+        await jest.runAllTimersAsync();
+        expect(files().sort()).toEqual(['a.md', 'media/a.svg']);
+        expect(folder.text('a.md')).toBe('text');
+        expect(folder.text('media/a.svg')).toBe('image');
+      });
+
+      it('is put back when the project is opened again without an answer', async () => {
+        instance = new GitFS(false);
+        r = await open(folder);
+        expect(files().sort()).toEqual(['a.md', 'media/a.svg']);
+        expect(folder.text('a.md')).toBe('text');
+        expect(folder.text('media/a.svg')).toBe('image');
+        answer();
+        await jest.runAllTimersAsync();
+        expect(files().sort()).toEqual(['a.md', 'media/a.svg']);
+      });
     },
   );
 });
@@ -807,6 +860,20 @@ describe('a file that is saved while it is moved', () => {
     expect(folder.text('lesson/a.md')).toBe('newer');
   });
 
+  it('stays in the new folder when the copying is refused', async () => {
+    folder.before = async (call, path) => {
+      if (call !== 'close' || path !== 'other/z.svg') return;
+      await instance.createFile(r, 'other/a.md', 'newer');
+      throw new DOMException('Refused', 'QuotaExceededError');
+    };
+    await expect(
+      instance.renameFileOrFolder(r, 'lesson', 'other'),
+    ).rejects.toThrow('"other/a.md"');
+    expect(folder.text('other/a.md')).toBe('newer');
+    expect(folder.text('lesson/a.md')).toBe('text');
+    expect(folder.files()).not.toContain('other/z.svg');
+  });
+
   it('stays in the new folder when the move is undone', async () => {
     let isRefused = false;
     folder.before = (call, path) => {
@@ -953,6 +1020,81 @@ describe('a folder that stops answering', () => {
       expect(own()).toEqual(moved);
     });
 
+    it('keeps what is saved in the new folder while the copying stalls', async () => {
+      const onTrouble = jest.fn();
+      const stop = instance.onFolderTrouble(onTrouble);
+      const copying = folder.pause('close', 'other/images/b.svg');
+      const moving = move();
+      await copying.started;
+      await instance.createFile(r, 'other/a.md', 'newer');
+      await jest.advanceTimersByTimeAsync(61_000);
+      expect(await moving).toMatchObject({
+        name: 'StalledMoveError',
+        message: expect.stringContaining('"lesson" is complete'),
+      });
+
+      copying.resume();
+      await jest.runAllTimersAsync();
+      expect(own()).toEqual({
+        'lesson/a.md': 'text',
+        'lesson/images/b.svg': 'image',
+        'other/a.md': 'newer',
+      });
+      expect(onTrouble).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          message: expect.stringContaining('"other/a.md"'),
+        }),
+        getRepoPath(r),
+      );
+      stop();
+    });
+
+    it('ends in the old folder when the way back is slow', async () => {
+      const removal = folder.pause('removeEntry', 'other/a.md');
+      const { before } = folder;
+      folder.before = (call, path) => {
+        if (call === 'removeEntry' && path === 'lesson')
+          throw new DOMException('Refused', 'NoModificationAllowedError');
+        return before(call, path);
+      };
+      const moving = move();
+      await jest.advanceTimersByTimeAsync(61_000);
+      expect(await moving).toMatchObject({
+        message: expect.stringContaining('"lesson" is complete'),
+      });
+      removal.resume();
+      await jest.runAllTimersAsync();
+      expect(own()).toEqual({
+        'lesson/a.md': 'text',
+        'lesson/images/b.svg': 'image',
+      });
+    });
+
+    it.each([
+      ['was moved on', () => instance.mvFile(root, 'other', 'third')],
+      ['was deleted', () => instance.deleteDir(r, 'other')],
+    ])('says nothing untrue about a new folder that %s', async (_, change) => {
+      const onTrouble = jest.fn();
+      const stop = instance.onFolderTrouble(onTrouble);
+      const removal = folder.pause('removeEntry', 'lesson/a.md');
+      const moving = move();
+      await removal.started;
+      await jest.advanceTimersByTimeAsync(61_000);
+      await moving;
+      await change();
+      removal.resume();
+      await jest.runAllTimersAsync();
+      expect(own()['lesson/images/b.svg']).toBe('image');
+      expect(onTrouble).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          message:
+            '"lesson/images/b.svg": kept, because "other" does not hold the same any more. Look for a newer version before you remove one.',
+        }),
+        getRepoPath(r),
+      );
+      stop();
+    });
+
     it('is not moved again before the first move has ended', async () => {
       const removal = folder.pause('removeEntry', 'lesson/images/b.svg');
       const moving = move();
@@ -996,7 +1138,7 @@ describe('a folder that stops answering', () => {
         slides: [slide],
       };
       const block = { ...defaultCourseData.blocks[0], aus: [au] };
-      const run = {
+      const run: Parameters<typeof updatePaths>[0] = {
         editor: {
           courseData: { ...defaultCourseData, blocks: [block] },
           courseOperations: {},
@@ -1007,7 +1149,9 @@ describe('a folder that stops answering', () => {
       };
       const saving = ending(updatePaths(run));
       await jest.advanceTimersByTimeAsync(61_000);
-      expect(String(await saving)).toContain('"other" is complete');
+      expect(await saving).toBeUndefined();
+      // The save goes on, and reports this once the course names the new folder.
+      expect(String(run.stall)).toContain('"other" is complete');
       expect([au.dirPath, slide.filepath]).toEqual([
         'course/other',
         'course/other/a.md',

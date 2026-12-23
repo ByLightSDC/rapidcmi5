@@ -138,23 +138,32 @@ export class StalledWriteError extends FolderFileError {
   }
 }
 
-/** A move whose old file or folder the browser has not finished removing. */
+/**
+ * A move of which the browser has not finished one side. The other side is
+ * complete, and is the only one once the browser answers.
+ */
 export class StalledMoveError extends StalledWriteError {
-  constructor(path: string, copy: string, settled: Promise<unknown>) {
+  /** @param isMoved Whether the new file or folder is the complete one. */
+  constructor(
+    path: string,
+    complete: string,
+    settled: Promise<unknown>,
+    readonly isMoved = true,
+  ) {
     super(
       path,
       settled,
-      `the browser has not finished removing it after a copy was made. "${copy}" is complete. Keep it, download your latest edits, close the tab and open the project again`,
+      `the browser has not finished changing it. "${complete}" is complete. Keep that one, download your latest edits, close the tab and open the project again`,
     );
     this.name = 'StalledMoveError';
   }
 }
 
-/** Files that were left where they are when the rest of their folder moved. */
+/** Files of a moved folder that were kept, as nothing else holds the same. */
 export class KeptFileError extends AuthorError {
   constructor(files: string[], folder: string) {
     super(
-      `${files.map((file) => `"${file}"`).join(', ')}: not the same as the copy in "${folder}", so both were kept. Compare the two, then remove the one that you do not need.`,
+      `${files.map((file) => `"${file}"`).join(', ')}: kept, because "${folder}" does not hold the same any more. Look for a newer version before you remove one.`,
     );
     this.name = 'KeptFileError';
   }
@@ -666,6 +675,7 @@ export class FolderStore {
       } while (start < bytes.length);
       assertWanted();
       await writable.close();
+      onProgress();
     } catch (error) {
       // The stream may have ended already, and then there is nothing to drop.
       await writable.abort().catch(() => undefined);
@@ -954,7 +964,11 @@ export class FolderStore {
     if ((await this.stat(source)).isDirectory())
       throw new FolderFileError('EISDIR', source);
     if (source === target) return;
-    if (source.toLowerCase() !== target.toLowerCase()) {
+    // Only a disk that ignores case has a file under the other name already.
+    if (
+      source.toLowerCase() !== target.toLowerCase() ||
+      !(await this.isThere(target))
+    ) {
       await this.moveFile(source, target);
       return;
     }
@@ -973,12 +987,18 @@ export class FolderStore {
     try {
       await this.moveFile(halfway, target);
     } catch (error) {
-      // The new name is complete, and only its copy is still being removed.
-      if (error instanceof StalledMoveError) throw error;
+      // The file is not touched again before the browser has answered.
+      if (error instanceof StalledWriteError) throw error;
       await this.moveFile(halfway, source);
       throw error;
     }
   };
+
+  private isThere(path: string) {
+    return this.read(path, async () =>
+      Boolean(await this.findFile(await this.locate(path), path)),
+    );
+  }
 
   /** A free name beside a file, as the editor's own rename uses. */
   private freeName(path: string) {
@@ -996,7 +1016,18 @@ export class FolderStore {
     this.assertSettled(source);
     const bytes = await this.readBytes(source);
     const mode = this.modes.get(source);
-    await this.createFile(target, bytes);
+    // A name that something else still writes to is not one to clean up.
+    this.assertSettled(target);
+    try {
+      await this.createFile(target, bytes);
+    } catch (error) {
+      if (!(error instanceof StalledWriteError)) throw error;
+      // The new file can still appear, and two would stop the next save.
+      const repair = this.repairAfter(error.settled, target, () =>
+        this.removeCopied(target, source),
+      );
+      throw new StalledMoveError(target, source, repair, false);
+    }
     if (mode !== undefined) this.modes.set(target, mode);
     let refusal: unknown;
     try {
@@ -1009,10 +1040,7 @@ export class FolderStore {
         throw new StalledMoveError(source, target, repair);
       }
       // The browser can refuse a removal that it made.
-      const isThere = await this.read(source, async () =>
-        this.findFile(await this.locate(source), source),
-      );
-      if (!isThere) return;
+      if (!(await this.isThere(source))) return;
       // Two copies would stop the next save, so the new one goes again.
       if (await this.removeCopied(target, source).catch(() => false))
         throw error;

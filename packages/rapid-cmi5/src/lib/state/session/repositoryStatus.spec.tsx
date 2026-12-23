@@ -353,13 +353,32 @@ describe('renaming to another case only', () => {
     },
   );
 
-  it('says where the files are when the second step fails', async () => {
+  it('gives the old name back when only the second step fails', async () => {
     await run(() => git.openLocalRepo());
     const write = fs.fs.promises.writeFile;
     jest
       .spyOn(fs.fs.promises, 'writeFile')
       .mockImplementation(async (...args: unknown[]) => {
         if (args[0] === `${disk}Notes.txt`) throw new Error('Disk full');
+        return Reflect.apply(write, fs.fs.promises, args);
+      });
+
+    await expect(
+      run(() => git.handleRenameFile('notes.txt', 'Notes.txt', false)),
+    ).rejects.toThrow('Disk full');
+    expect(String(volume.readFileSync(`${disk}notes.txt`))).toBe('notes');
+    expect(entries()).not.toContain('.notes.txt.renaming');
+  });
+
+  it('says where the files are when the second step fails', async () => {
+    await run(() => git.openLocalRepo());
+    const write = fs.fs.promises.writeFile;
+    jest
+      .spyOn(fs.fs.promises, 'writeFile')
+      .mockImplementation(async (...args: unknown[]) => {
+        // The old name cannot be given back either.
+        if (/^notes.txt$/i.test(String(args[0]).slice(disk.length)))
+          throw new Error('Disk full');
         return Reflect.apply(write, fs.fs.promises, args);
       });
 
@@ -467,7 +486,9 @@ describe('renaming to another case only', () => {
       jest
         .spyOn(fs.fs.promises, 'writeFile')
         .mockImplementation(async (...args: unknown[]) => {
-          if (args[0] === `${disk}Notes.txt`) throw new Error('Disk full');
+          // The old name cannot be given back either.
+          if (/^notes.txt$/i.test(String(args[0]).slice(disk.length)))
+            throw new Error('Disk full');
           return Reflect.apply(write, fs.fs.promises, args);
         });
 
