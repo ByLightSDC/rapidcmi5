@@ -385,7 +385,7 @@ function MenuItemText({ label }: { label: string }) {
     <ListItemText
       primary={label}
       primaryTypographyProps={{
-        color: 'secondary.contrastText',
+        color: 'text.primary',
         variant: 'body2',
       }}
     />

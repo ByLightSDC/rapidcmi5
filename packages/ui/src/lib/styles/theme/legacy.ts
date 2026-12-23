@@ -12,8 +12,8 @@ import type { ProductMode, ProductTokens } from './tokens';
 /**
  * The custom sections of the shared theme. Most keys are read by older screens.
  * The keys under accordion, and those marked below, are read by nothing: the
- * theme types of the editor, the player and the frontend require them, so they
- * stay until those type copies are removed.
+ * theme types of the editor and the player require them, so they stay until
+ * those type copies are removed.
  */
 export interface LegacySections {
   accordion: {
