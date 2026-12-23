@@ -77,6 +77,10 @@ function isSolidColour(colour: string) {
   }
 }
 
+/** A theme value, or nothing when the theme holds something other than text there. */
+const asText = (value: unknown) =>
+  typeof value === 'string' ? value : undefined;
+
 /** Every colour of a solid fill or gradient, or none when one of them cannot be read. */
 function fillColours(fill: string): string[] {
   const colours = fill.match(colourPattern) ?? [];
@@ -104,8 +108,9 @@ function filledButton(
 ) {
   const c = roles(t, mode);
   const { primary } = theme.palette;
-  const gradient = theme.button?.gradient;
-  const ownPrimary = primary.main === c.interactive ? undefined : primary.main;
+  const gradient = asText(theme.button?.gradient);
+  const main = asText(primary.main);
+  const ownPrimary = main === c.interactive ? undefined : main;
   const fill =
     gradient && !['transparent', 'none', c.fill].includes(gradient)
       ? gradient

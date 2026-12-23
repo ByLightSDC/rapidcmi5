@@ -1,4 +1,5 @@
 import { createTheme } from '@mui/material/styles';
+import { deepmerge } from '@mui/utils';
 import { cssVariables, muiOptions, resolveMode } from './adapters';
 import { ProductMode, productTokens } from './tokens';
 
@@ -103,6 +104,20 @@ describe.each(modes)('product roles in %s mode', (mode) => {
     expect(cssVariables(tokens, mode)['--rc-control-radius']).toBe('15px');
     expect(cssVariables(tokens, mode)['--rc-panel']).toBe(
       variables['--rc-panel'],
+    );
+  });
+
+  it.each<[string, object]>([
+    ['a number as the gradient', { button: { gradient: 5 } }],
+    ['an object as the gradient', { button: { gradient: { from: 'red' } } }],
+    ['a list as the gradient', { button: { gradient: ['#e4002b'] } }],
+    ['a number as the primary colour', { palette: { primary: { main: 5 } } }],
+  ])('keep the product button when a theme sets %s', (_case, overrides) => {
+    const { containedPrimary } = options.components.MuiButton.styleOverrides;
+    const theme = createTheme(options);
+
+    expect(containedPrimary({ theme: deepmerge(theme, overrides) })).toEqual(
+      containedPrimary({ theme }),
     );
   });
 });
