@@ -5,7 +5,9 @@ import {
   courseDirectory,
   createFirstCourse,
   endNotice,
+  imageFolder,
   openProject,
+  pasteImage,
   readProjectFile,
   renameCourse,
   saveFiles,
@@ -89,30 +91,6 @@ for (const action of ['create', 'rename'] as const) {
   });
 }
 
-async function pasteImage(page: Page, name: string, color: string) {
-  await page.bringToFront();
-  await editor(page).click();
-  const content =
-    '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="' +
-    color +
-    '"/></svg>';
-  await editor(page).evaluate(
-    (element, { name, content }) => {
-      const clipboardData = new DataTransfer();
-      clipboardData.items.add(
-        new File([content], name, { type: 'image/svg+xml' }),
-      );
-      element.dispatchEvent(
-        new ClipboardEvent('paste', { bubbles: true, clipboardData }),
-      );
-    },
-    { name, content },
-  );
-  return content;
-}
-
-const imageFolder = 'first/introduction/Assets/Images/';
-
 /** Pastes a red image in the first tab and a blue one in the second. */
 async function pasteImages(page: Page, name: string) {
   await createFirstCourse(page);
@@ -124,7 +102,7 @@ async function pasteImages(page: Page, name: string) {
   await other.bringToFront();
   await askOtherTab(other);
   await expect(waitingPanel(other).getByRole('alert')).toContainText(
-    'Save in the other tab, then ask again.',
+    'save in the other tab, then ask again.',
   );
   await expect(editor(page)).toBeVisible();
   await page.bringToFront();
