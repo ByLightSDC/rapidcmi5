@@ -397,9 +397,13 @@ const chosenScenario = scenario('Lab one', 'uuid-lab-one');
 const inTabs = (block: string) =>
   `:::::tabs\n::::tabContent{title="Tab 1"}\nInside\n\n${block}::::\n:::::\n`;
 
-/** Lets queued work run, as a browser would, until the state is reached. */
+/**
+ * Lets queued work run, as a browser would, until the state is reached. It
+ * gives up after five seconds on a clock that the held timers do not stop.
+ */
 const settleUntil = async (isDone: () => boolean) => {
-  for (let turn = 0; turn < 2000 && !isDone(); turn += 1) await settle();
+  const end = performance.now() + 5000;
+  while (!isDone() && performance.now() < end) await settle();
   expect(isDone()).toBe(true);
 };
 
