@@ -1,4 +1,5 @@
 import { CourseData } from '../types';
+import { getLessonFolder } from './lessonFolder';
 
 function sanitizeName(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, '_');
@@ -166,6 +167,18 @@ function toXmlAttribute(value: unknown): string {
   return escapeXml(value).replace(/"/g, '&quot;');
 }
 
+/**
+ * Writes the folder of a lesson for a link. A character that XML cannot hold is
+ * percent encoded instead of left out, so that the link still finds the folder.
+ */
+function toXmlLink(folder: string): string {
+  return toXmlText(
+    String(folder)
+      .replace(/\p{Surrogate}/gu, '\uFFFD')
+      .replace(NOT_ALLOWED_IN_XML, encodeURIComponent),
+  );
+}
+
 export function generateCmi5Xml(courseData: CourseData) {
   checkCmi5Ids(courseData);
 
@@ -224,7 +237,7 @@ export function generateCmi5Xml(courseData: CourseData) {
                     <description>
                         <langstring lang="en-US">${toXmlText(au.auName)}</langstring>
                     </description>
-                    <url>compiled_course/blocks/${toXmlText(au.dirPath)}/index.html</url>
+                    <url>compiled_course/blocks/${toXmlLink(getLessonFolder(block.blockName, au))}/index.html</url>
                 </au>`;
     }
 
