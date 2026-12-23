@@ -1,3 +1,6 @@
+// Loads the theme types for every project that compiles the editor from source.
+import type {} from './theme';
+
 export * from './lib/app/main';
 export * from './lib/app/hostOptions';
 export * from './lib/state/store/store';

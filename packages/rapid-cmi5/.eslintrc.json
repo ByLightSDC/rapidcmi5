@@ -99,6 +99,17 @@
       "rules": {}
     },
     {
+      // Listing the sections of the theme here would hide a wrong name, because the
+      // compiler skips declaration files. Extending the shared type does not.
+      "files": ["src/theme.d.ts"],
+      "rules": {
+        "@typescript-eslint/no-empty-interface": [
+          "error",
+          { "allowSingleExtends": true }
+        ]
+      }
+    },
+    {
       "files": ["src/**"],
       "rules": {
         "no-restricted-imports": [
