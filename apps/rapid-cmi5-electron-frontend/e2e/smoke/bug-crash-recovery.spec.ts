@@ -232,9 +232,19 @@ test('the crash warning lets the author recover the latest source', async ({
     });
   }
 
+  // The source may open or fill in late, so the last text within five seconds counts.
+  const end = Date.now() + 5_000;
+  let recovered = await readRecovered();
+  while (recovered !== draft && Date.now() < end) {
+    await page.waitForTimeout(100);
+    recovered = await readRecovered();
+  }
+  // A blank page has no source either, so the warning must still be open.
+  if (recovered === null) await expect(dialog).toBeVisible();
+
   // The author cannot recover the latest draft after the editor crashes.
   test.fail(true, 'The crash warning offers no draft in source.');
-  await expect.poll(readRecovered, { timeout: 5_000 }).toBe(draft);
+  expect(recovered).toBe(draft);
 });
 
 test('a saved slide can be left after a failed mount without a warning', async ({
