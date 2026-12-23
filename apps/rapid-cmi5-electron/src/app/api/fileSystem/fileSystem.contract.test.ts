@@ -694,7 +694,8 @@ describe('the checks of the contract', () => {
         ],
       ];
       for (const [what, how, run] of cases)
-        test(what, () => expect(removals(how, ...run)).toHaveLength(1));
+        test(`an object ${what}`, () =>
+          expect(removals(how, ...run)).toHaveLength(1));
 
       test('that the control does not make', () => {
         const other = temporaryPath('c');
