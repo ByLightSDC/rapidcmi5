@@ -208,8 +208,19 @@ export const expanded = (state: State) => state.commonApp.expanded;
 export const iconColor = (state: State) => state.commonApp.iconColor;
 export const dividerColor = (state: State) => state.commonApp.dividerColor;
 export const themeColor = (state: State) => state.commonApp.themeColor;
-export const themePreference = (state: State) =>
-  state.commonApp.themePreference;
+/**
+ * The saved preference. The state comes back from the browser storage without
+ * a check of its values, so a word that names no preference counts as absent
+ * and the app replaces it as it does for a profile without one.
+ */
+export const themePreference = (
+  state: State,
+): ProductPreference | undefined => {
+  const saved = state.commonApp.themePreference;
+  return saved === 'system' || saved === 'light' || saved === 'dark'
+    ? saved
+    : undefined;
+};
 export const isLoading = (state: State) => state.commonApp.isLoading;
 export const isNavOpen = (state: State) => state.commonApp.isNavOpen;
 export const navBarIndex = (state: State) => state.commonApp.navBarIndex;

@@ -78,11 +78,13 @@ function installDevice(dark: boolean) {
 /**
  * Writes the state that the release before the appearance preference saved:
  * the shared slice without a preference, and the toggle's own record when the
- * author clicked it.
+ * author clicked it. A saved word stands for a preference that was written
+ * later, which can be any text because the browser storage has no types.
  */
 function saveReleaseProfile(
   savedMode: ProductMode,
   toggleRecord?: ProductMode,
+  savedWord?: string,
 ) {
   window.localStorage.setItem(
     savedStateKey,
@@ -90,6 +92,7 @@ function saveReleaseProfile(
       commonApp: JSON.stringify({
         ...initialCommonAppState,
         themeColor: savedMode,
+        themePreference: savedWord,
       }),
       _persist: JSON.stringify({ version: 0, rehydrated: true }),
     }),
@@ -97,6 +100,12 @@ function saveReleaseProfile(
   if (toggleRecord) {
     window.localStorage.setItem('themeColor', toggleRecord);
   }
+}
+
+/** Reads the preference from the browser storage, as the next launch will. */
+function storedPreference(): unknown {
+  const saved = JSON.parse(window.localStorage.getItem(savedStateKey) ?? '{}');
+  return JSON.parse(saved.commonApp ?? '{}').themePreference;
 }
 
 function ShellProbe() {
@@ -223,6 +232,35 @@ describe('shell appearance', () => {
     await waitFor(() =>
       expect(shell.commonApp().themePreference).toBe('light'),
     );
+  });
+
+  it.each([
+    { record: undefined, repaired: 'system', mode: 'dark' },
+    { record: 'light', repaired: 'light', mode: 'light' },
+  ] as const)(
+    'replaces a saved preference it does not know with $repaired',
+    async ({ record, repaired, mode }) => {
+      saveReleaseProfile('light', record, 'blue');
+      installDevice(true);
+      const first = await launch();
+      expect(first.mode()).toBe(mode);
+      await first.close();
+      expect(storedPreference()).toBe(repaired);
+
+      const second = await launch();
+
+      expect(second.mode()).toBe(mode);
+      expect(second.commonApp().themePreference).toBe(repaired);
+    },
+  );
+
+  it('keeps a saved System over the record of the old toggle', async () => {
+    saveReleaseProfile('light', 'light', 'system');
+    installDevice(true);
+    const shell = await launch();
+
+    expect(shell.mode()).toBe('dark');
+    expect(shell.commonApp().themePreference).toBe('system');
   });
 
   it('keeps the chosen mode when the author clears the app data', async () => {
