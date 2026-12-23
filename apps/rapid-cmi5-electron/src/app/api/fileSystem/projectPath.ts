@@ -126,11 +126,38 @@ export async function assertChangeable(
   }
 }
 
+// The app does not open a project whose folder is itself a link, or whose Git
+// data is kept elsewhere. Both rules are in this file and nowhere else.
+
 /** The refusal of a project whose own folder is a link. */
 const linkedProject = (folder: string) =>
   new ProjectRefusedError(
     `The project folder "${folder}" is a link to another place. Nothing was changed. Move the project into the RapidCMI5 folder, or link the whole RapidCMI5 folder instead.`,
   );
+
+/** The parts of the Git data that a save writes. */
+const savedGitParts = ['HEAD', 'index', 'objects', 'refs'];
+
+/**
+ * Refuses a project whose Git data is kept in another place: a .git file, as a
+ * linked worktree and a submodule have, or a .git folder that is a link or holds
+ * links for what a save writes. Git would follow them out of the project, and a
+ * save that is refused there has written its files already.
+ */
+async function assertOwnGitData(dir: string): Promise<void> {
+  const gitFolder = path.join(dir, '.git');
+  const git = await lstatIfThere(gitFolder);
+  if (!git) return;
+  if (git.isDirectory()) {
+    const parts = await Promise.all(
+      savedGitParts.map((part) => lstatIfThere(path.join(gitFolder, part))),
+    );
+    if (!parts.some((part) => part?.isSymbolicLink())) return;
+  }
+  throw new ProjectRefusedError(
+    `The project folder "${path.basename(dir)}" keeps its Git data in another place, as a linked worktree or a submodule does. Nothing was changed. Open a normal clone of the repository instead.`,
+  );
+}
 
 /** The full path of a file or folder the window asks to change, once it is safe to change. */
 export async function resolveChangeable(
@@ -152,6 +179,12 @@ export async function resolveChangeable(
 
   const full = locate(roots, userPath);
   await assertChangeable(roots, full, options);
+  // Nothing in a project that cannot be saved is changed, whoever asks. The
+  // project folder itself can still be made, moved or deleted.
+  const [folder, ...inside] =
+    relativeInside(roots.projects, full)?.split(path.sep) ?? [];
+  if (inside.length > 0)
+    await assertOwnGitData(path.join(roots.projects, folder));
   return full;
 }
 
@@ -174,7 +207,9 @@ export async function resolveProject(
   if (!id || id === '.' || id === '..' || /[\\/]/.test(id))
     throw new ProjectPathError('This is not the name of a project folder.');
   await assertProjectsReachable(roots);
-  return resolveChangeable(roots, `/${projectsFolder}/${id}`);
+  const full = await resolveChangeable(roots, `/${projectsFolder}/${id}`);
+  await assertOwnGitData(full);
+  return full;
 }
 
 /**
@@ -205,21 +240,13 @@ export async function assertNotProjectsFolder(
     );
 }
 
-/**
- * The full path of a project whose Git data can be changed. Git follows a .git
- * file to the folder it names, wherever that is, so only a folder is accepted.
- */
+/** The full path of a project whose Git data can be changed. */
 export async function resolveGitProject(
   roots: Roots,
   userPath: string,
 ): Promise<string> {
   const dir = await resolveChangeable(roots, userPath);
-  const gitFolder = path.join(dir, '.git');
-  await assertChangeable(roots, gitFolder);
-  if ((await lstatIfThere(gitFolder))?.isFile())
-    throw new ProjectPathError(
-      'The Git data of this project is kept in another place, so it cannot be changed here.',
-    );
+  await assertOwnGitData(dir);
   return dir;
 }
 

@@ -143,6 +143,7 @@ function makeRepository(folder: string) {
 
 const name = 'other-project';
 const isLink = `Open repository failed: The project folder "${name}" is a link to another place. Nothing was changed.`;
+const hasOtherGitData = `Open repository failed: The project folder "${name}" keeps its Git data in another place, as a linked worktree or a submodule does. Nothing was changed. Open a normal clone of the repository instead.`;
 
 interface Refused {
   title: string;
@@ -171,6 +172,23 @@ const refused: Refused[] = [
       fs.symlinkSync(elsewhere, project);
     },
     change: (elsewhere) => fs.rmSync(elsewhere, { recursive: true }),
+  },
+  {
+    title: 'a linked worktree',
+    message: hasOtherGitData,
+    arrange: (project, elsewhere) => {
+      makeRepository(elsewhere);
+      git(elsewhere, 'worktree', 'add', project);
+    },
+  },
+  {
+    title: 'a folder with a linked .git',
+    message: hasOtherGitData,
+    arrange: (project, elsewhere) => {
+      makeRepository(elsewhere);
+      fs.mkdirSync(project);
+      fs.symlinkSync(path.join(elsewhere, '.git'), path.join(project, '.git'));
+    },
   },
 ];
 

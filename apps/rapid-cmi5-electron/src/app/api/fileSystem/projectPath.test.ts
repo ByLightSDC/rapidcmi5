@@ -76,6 +76,7 @@ async function refusal(run: () => Promise<unknown>, unchanged = outside) {
 const isLink = 'is a link to another place';
 const isElsewhere = 'outside the RapidCMI5 folder';
 const isLinkedProject = `The project folder "${id}" ${isLink}. Nothing was changed. Move the project into the RapidCMI5 folder, or link the whole RapidCMI5 folder instead.`;
+const hasOtherGitData = `The project folder "${id}" keeps its Git data in another place, as a linked worktree or a submodule does. Nothing was changed. Open a normal clone of the repository instead.`;
 
 async function commitProject(at = dir) {
   await git.init({ fs, dir: at, defaultBranch: 'main' });
@@ -289,7 +290,7 @@ describe('the Git data of a project', () => {
       await commitProject(outside);
       fs.symlinkSync(path.join(outside, '.git'), path.join(dir, '.git'));
 
-      expect(await refusal(run)).toContain(`".git" ${isLink}`);
+      expect(await refusal(run)).toContain(hasOtherGitData);
     });
 
   for (const [action, run] of changes)
@@ -297,7 +298,7 @@ describe('the Git data of a project', () => {
       await commitProject(outside);
       write(path.join(dir, '.git'), `gitdir: ${path.join(outside, '.git')}\n`);
 
-      expect(await refusal(run)).toContain('kept in another place');
+      expect(await refusal(run)).toContain(hasOtherGitData);
     });
 
   for (const [action, run] of changes)
@@ -310,6 +311,86 @@ describe('the Git data of a project', () => {
         `The project folder "${id}" ${isLink}`,
       );
     });
+});
+
+describe('a project whose Git data is kept elsewhere', () => {
+  /** Moves a part of the project outside it and leaves a link in its place. */
+  const moveOut = (part: string) => {
+    const target = path.join(outside, path.basename(part));
+    fs.renameSync(path.join(dir, part), target);
+    fs.symlinkSync(target, path.join(dir, part));
+  };
+  const layouts: [string, () => void][] = [
+    [
+      'a .git file that leads outside',
+      () => {
+        fs.renameSync(path.join(dir, '.git'), path.join(outside, 'data'));
+        write(path.join(dir, '.git'), `gitdir: ${path.join(outside, 'data')}`);
+      },
+    ],
+    [
+      'a .git file that leads into the project',
+      () => {
+        fs.renameSync(path.join(dir, '.git'), path.join(dir, 'data'));
+        write(path.join(dir, '.git'), 'gitdir: data');
+      },
+    ],
+    ...['.git', '.git/HEAD', '.git/index', '.git/objects', '.git/refs'].map(
+      (part): [string, () => void] => [`a linked ${part}`, () => moveOut(part)],
+    ),
+  ];
+
+  /** What the editor does to save a slide, in its order. */
+  const save = async () => {
+    await handler.writeFile(`${project}/a.md`, 'new');
+    await handler.gitAdd(project, 'a.md');
+    await handler.gitCommit(project, 'New', author.name, author.email);
+  };
+
+  beforeEach(() => commitProject());
+
+  test('is not what an ordinary repository is, which opens and saves', async () => {
+    // Many authors share their hooks this way, and the app never writes one.
+    fs.rmSync(path.join(dir, '.git', 'hooks'), { recursive: true });
+    fs.symlinkSync(outside, path.join(dir, '.git', 'hooks'));
+
+    await handler.addRecentProject(id);
+    await save();
+
+    const [{ oid }] = await git.log({ fs, dir });
+    expect(await git.listFiles({ fs, dir, ref: oid })).toContain('a.md');
+    expect(mockAddRecentProject).toHaveBeenCalledWith(id);
+  });
+
+  for (const [layout, arrange] of layouts)
+    test(`does not open with ${layout}, and no part of a save reaches it`, async () => {
+      arrange();
+
+      expect(
+        await refusal(() => handler.addRecentProject(id), mockUserData),
+      ).toBe(hasOtherGitData);
+      expect(mockAddRecentProject).not.toHaveBeenCalled();
+      expect(await refusal(save, mockUserData)).toContain(hasOtherGitData);
+      const changes: (() => Promise<unknown>)[] = [
+        () => handler.writeFile(`${project}/course/new/b.md`, 'new'),
+        () => handler.mkdir(`${project}/new`),
+        () => handler.copyFile(`${project}/a.md`, `${project}/b.md`),
+        () => handler.rename(`${project}/a.md`, `${project}/b.md`),
+        () => handler.rm(`${project}/a.md`),
+      ];
+      for (const change of changes)
+        expect(await refusal(change, mockUserData)).toContain(hasOtherGitData);
+    });
+
+  test('can still be deleted, and its Git data stays', async () => {
+    moveOut('.git');
+    const before = contents(outside);
+
+    await handler.rm(project, true);
+
+    expect(fs.existsSync(dir)).toBe(false);
+    expect(contents(outside)).toEqual(before);
+  });
 });
 
 describe('Git choosing the files it changes', () => {
@@ -362,19 +443,18 @@ describe('Git choosing the files it changes', () => {
     );
   });
 
-  for (const folder of ['objects', 'refs'])
-    test(`does not commit through a linked .git/${folder}`, async () => {
-      await commitProject();
-      write(path.join(dir, 'course', 'RC5.yaml'), 'title: new');
-      await git.add({ fs, dir, filepath: 'course/RC5.yaml' });
-      linkOutside(`.git/${folder}`);
+  test('does not commit through a link deeper in the Git data', async () => {
+    await commitProject();
+    write(path.join(dir, 'course', 'RC5.yaml'), 'title: new');
+    await git.add({ fs, dir, filepath: 'course/RC5.yaml' });
+    linkOutside('.git/refs/heads');
 
-      expect(
-        await refusal(() =>
-          handler.gitCommit(project, 'New', author.name, author.email),
-        ),
-      ).toContain(`".git/${folder}" ${isLink}`);
-    });
+    expect(
+      await refusal(() =>
+        handler.gitCommit(project, 'New', author.name, author.email),
+      ),
+    ).toContain(`".git/refs/heads" ${isLink}`);
+  });
 
   test('writes and removes the links and files a repository holds', async () => {
     await commitProject();
