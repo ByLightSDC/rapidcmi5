@@ -109,7 +109,6 @@ const consoleAction = (
 /** Draws the console action of a scenario and both of its Try Again actions. */
 function showActions(
   mode: 'light' | 'dark',
-  base: Theme,
   overrides: object,
   painted: string,
 ) {
@@ -141,6 +140,9 @@ function showActions(
 }
 
 const primary = (main: string) => ({ palette: { primary: { main } } });
+const card = (backgroundColor: string) => ({ activity: { backgroundColor } });
+// A course can still ask for the dark card that the shared themes have in both modes.
+const sharedCard = lightTheme.activity.backgroundColor;
 
 // A theme can hold any text as a colour, because nothing checks its values.
 describe.each(bases)('a card colour set over the %s theme', (_, mode, base) => {
@@ -155,9 +157,9 @@ describe.each(bases)('a card colour set over the %s theme', (_, mode, base) => {
     ['#777777', '#777777'],
     ['#808080', '#808080'],
     ['#949494', '#949494'],
+    [sharedCard, sharedCard],
   ])('keeps the actions readable on "%s"', (backgroundColor, painted) => {
-    const overrides = { activity: { backgroundColor } };
-    showActions(mode, base, overrides, painted).forEach((action) => {
+    showActions(mode, card(backgroundColor), painted).forEach((action) => {
       const page = base.palette.background.default;
       expect(textContrast(action, page)).toBeGreaterThanOrEqual(4.5);
       hoverOver(action);
@@ -165,7 +167,6 @@ describe.each(bases)('a card colour set over the %s theme', (_, mode, base) => {
     });
   });
 
-  const card = (backgroundColor: string) => ({ activity: { backgroundColor } });
   it.each<[string, object]>([
     ['a named card', card('black')],
     ['a card from a variable', card('var(--card)')],
@@ -178,13 +179,15 @@ describe.each(bases)('a card colour set over the %s theme', (_, mode, base) => {
       { ...card(''), palette: { background: { default: 'white' } } },
     ],
   ])('draws the actions in their usual colour with %s', (_case, overrides) => {
-    showActions(mode, base, overrides, '#808080').forEach((action) =>
+    showActions(mode, overrides, '#808080').forEach((action) =>
       expect(textColour(action)).toEqual(
         parseColour(base.breadcrumbs.underline ?? ''),
       ),
     );
   });
+});
 
+describe.each(allBases)('a named shade over the %s theme', (_, _mode, base) => {
   it('draws a console action with a named primary shade', () => {
     // The alert around Try Again cannot take such a shade, so it is left out.
     const theme = deepmerge(base, {
