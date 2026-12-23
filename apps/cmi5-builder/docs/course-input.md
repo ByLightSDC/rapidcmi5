@@ -44,3 +44,9 @@ Omit `--convert` when the course directory already contains `RC5.yaml` and its r
 ```bash
 npm run cmi5-builder:run -- --args="build ./my-rc5-course ./dist/apps/cc-cmi5-player --zip ./cmi5.zip"
 ```
+
+The course directory can have any name. The output uses the course folder that the paths in `RC5.yaml` start with. The build stops before it changes the output when:
+
+- None of the slide files is found.
+- The slide paths start with different course folders.
+- A slide or lesson path is absolute, starts with a drive letter or contains `..`.

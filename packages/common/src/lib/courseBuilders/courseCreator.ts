@@ -14,9 +14,10 @@ export interface FolderStruct {
   isBranch: boolean;
 }
 
-export const generateCourseJson = (folderStructure: FolderStruct[]) => {
-  // We are just doing one block for now
-
+/** Reads RC5.yaml as it is saved, without the text of the slide files. */
+export const readCourseFile = (
+  folderStructure: FolderStruct[],
+): CourseData | null => {
   const metaFile = folderStructure.find((node) => node.name === RC5_FILENAME);
 
   if (!metaFile) {
@@ -46,7 +47,14 @@ export const generateCourseJson = (folderStructure: FolderStruct[]) => {
   const courseData = YAML.parse(content) as CourseData;
 
   if (courseData.rc5Version === undefined) courseData.rc5Version = RC5_VERSION;
-  return generateCourseFromNav(folderStructure, courseData);
+  return courseData;
+};
+
+export const generateCourseJson = (folderStructure: FolderStruct[]) => {
+  // We are just doing one block for now
+
+  const courseData = readCourseFile(folderStructure);
+  return courseData && generateCourseFromNav(folderStructure, courseData);
 };
 
 function contentToString(content: unknown): string {

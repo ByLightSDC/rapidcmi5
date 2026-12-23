@@ -5,11 +5,13 @@ import {
   FsOperations,
   generateCmi5Xml,
   generateCourseDist,
-  generateCourseJson,
+  generateCourseFromNav,
+  readCourseFile,
 } from '@rapid-cmi5/cmi5-build-common';
 import { getFolderStructureBackend } from '../fileSystem/fileSystem';
 import { applyOverrides, CourseMeta } from './courseOverrides';
 import { convertFromMkdocs } from './convertFromMkdocs';
+import { getRecordedFolder, moveToFolder } from './recordedFolder';
 
 export async function buildCmi5(
   inputPath: string,
@@ -49,9 +51,19 @@ export async function buildCmi5(
       );
       distFolderPath = stagingPath;
     } else {
-      distFolderName = basename(inputPath);
       distFolderPath = inputPath;
-      courseData = generateCourseJson(folderStructure);
+      courseData = readCourseFile(folderStructure);
+      if (courseData) {
+        distFolderName = getRecordedFolder(
+          folderStructure,
+          courseData,
+          basename(inputPath),
+        );
+        courseData = generateCourseFromNav(
+          moveToFolder(folderStructure, distFolderName),
+          courseData,
+        );
+      }
     }
 
     if (!courseData) {
