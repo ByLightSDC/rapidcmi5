@@ -3,9 +3,16 @@ import { act, render } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import { commonAppReducer } from '@rapid-cmi5/ui';
 import * as isomorphicGit from 'isomorphic-git';
+import http from 'isomorphic-git/http/web';
 import { createFsFromVolume, Volume } from 'memfs';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Provider } from 'react-redux';
@@ -44,6 +51,8 @@ let git: React.ContextType<typeof GitContext>;
 let remote: string;
 /** Called with each request the editor sends to the remote. */
 let onRequest: (method: string) => void;
+/** What the remote answers with instead of its content. */
+let httpStatus: number;
 
 const originalFetch = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
 
@@ -111,8 +120,8 @@ const serveRemote = async (
   const type = `application/x-${service}-${isListing ? 'advertisement' : 'result'}`;
   return {
     url: String(url),
-    status: 200,
-    statusText: 'OK',
+    status: httpStatus,
+    statusText: 'Answer',
     headers: new Map([['content-type', type]]),
     arrayBuffer: async () =>
       Uint8Array.from(Buffer.concat([Buffer.from(prefix), output])).buffer,
@@ -160,6 +169,7 @@ beforeEach(() => {
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
   onRequest = () => undefined;
+  httpStatus = 200;
   Object.defineProperty(globalThis, 'fetch', {
     value: serveRemote,
     configurable: true,
@@ -182,6 +192,34 @@ afterEach(() => {
   else Reflect.deleteProperty(globalThis, 'fetch');
   rmSync(remote, { recursive: true, force: true });
 });
+
+/** A case of the pull rules that both hosts follow. */
+interface PullCase {
+  name: string;
+  /** What the remote has gained, and what the author has committed, changed or staged. */
+  remote: Record<string, string>;
+  committed: Record<string, string>;
+  changed: Record<string, string>;
+  staged: Record<string, string>;
+  attemptMerge: boolean;
+  httpStatus: number;
+  /** What the pull returns, and what it leaves behind. */
+  outcome: Record<string, unknown>;
+  branch: 'remote' | 'same' | 'merged';
+  files: Record<string, string>;
+  /** Why a host does not leave that behind yet. */
+  effectsFail: { browser?: string; desktop?: string };
+}
+
+const pullCases: PullCase[] = JSON.parse(
+  readFileSync(
+    join(
+      __dirname,
+      '../../../../../libs/storage-contract/src/lib/pull-cases.json',
+    ),
+    'utf8',
+  ),
+);
 
 /** Where an untracked file of the author stands in the way of an incoming one. */
 const inTheWay = [
@@ -427,6 +465,21 @@ describe('pulling into a cloned project', () => {
       expect(readProjectFile(slide)).toContain('<<<<<<<');
       expect(git.isInMerge).toBe(true);
     });
+
+    // The pull commits the half finished merge as a plain change.
+    it.failing('is refused while a merge waits to be finished', async () => {
+      commitRemote(slide, 'The text of the remote');
+      await commitOwn(slide, ownText);
+      const before = await branchTip();
+      await openProject();
+      await pull(true);
+      await fs.createFile(project, slide, 'Both texts');
+      await run(() => git.handleStageFile(slide));
+      commitRemote('later.md', 'later');
+
+      expect(await pull(true)).toBeInstanceOf(Error);
+      expect(await branchTip()).toBe(before);
+    });
   });
 
   describe('when the merge of a conflict cannot read a Git object', () => {
@@ -517,6 +570,147 @@ describe('pulling a remote that shares no commit with the project', () => {
     expect(refusal).not.toMatchObject({
       message: expect.stringContaining('merge conflicts will be displayed'),
     });
+  });
+});
+
+describe('pulling in the browser', () => {
+  beforeEach(() =>
+    operations.cloneRepo(
+      project.repoName,
+      project.fileSystemType,
+      remoteUrl,
+      'main',
+      '',
+      '',
+      false,
+    ),
+  );
+
+  describe.each(pullCases)('with $name', (rules) => {
+    let before: string;
+    let remoteTip: string;
+    let outcome: unknown;
+
+    beforeEach(async () => {
+      await operations.setGitConfig(project, {
+        authorName: author.name,
+        authorEmail: author.email,
+        remoteRepoUrl: '',
+      });
+      remoteTip = remoteGit('rev-parse', 'HEAD');
+      for (const [file, text] of Object.entries(rules.remote))
+        remoteTip = commitRemote(file, text);
+      for (const [file, text] of Object.entries(rules.committed))
+        await commitOwn(file, text);
+      for (const [file, text] of Object.entries(rules.changed))
+        await fs.createFile(project, file, text);
+      for (const [file, text] of Object.entries(rules.staged)) {
+        await fs.createFile(project, file, text);
+        await operations.gitStageFile(project, file);
+      }
+      before = await branchTip();
+      httpStatus = rules.httpStatus;
+      outcome = await operations
+        .gitPull(project, 'main', '', '', rules.attemptMerge)
+        .catch((error: unknown) => error);
+    });
+
+    // The pull gives an error to search in, or nothing at all.
+    it.failing('returns what happened as data', () => {
+      expect(outcome).toEqual(rules.outcome);
+    });
+
+    const leaves = rules.effectsFail.browser ? it.failing : it;
+    leaves('leaves the branch and the files as the rules say', async () => {
+      const tip = await branchTip();
+      const { commit } = await isomorphicGit.readCommit({
+        ...repo(),
+        oid: tip,
+      });
+      if (rules.branch === 'merged')
+        expect(commit.parent).toEqual([before, remoteTip]);
+      else expect(tip).toBe(rules.branch === 'same' ? before : remoteTip);
+      for (const [file, text] of Object.entries(rules.files))
+        expect(readProjectFile(file)).toContain(text);
+    });
+  });
+});
+
+// Desktop still tries and finishes a merge in the window, with the same code
+// as the browser and the folder that Git itself uses.
+describe.each([
+  { host: 'the browser', isElectron: false },
+  { host: 'the desktop window', isElectron: true },
+])('finishing a merge in $host', ({ isElectron }) => {
+  const at = { dir, gitdir: getGitDirectory(dir, isElectron) };
+  const window: { fsApi?: Partial<Window['fsApi']> } = globalThis.window;
+  const { fsApi } = window;
+  let own: string;
+  let merged: string;
+
+  const commitHere = async (file: string, text: string) => {
+    volume.writeFileSync(`${dir}/${file}`, text);
+    await isomorphicGit.add({ fs: fs.fs, ...at, filepath: file });
+    return isomorphicGit.commit({ fs: fs.fs, ...at, message: 'Own', author });
+  };
+  /** Brings the remote's commits in as another Git program would. */
+  const fetchElsewhere = () =>
+    isomorphicGit.fetch({ fs: fs.fs, ...at, http, ref: 'main' });
+
+  beforeEach(async () => {
+    fs.isElectron = isElectron;
+    window.fsApi = {
+      getStatus: () => isomorphicGit.statusMatrix({ fs: fs.fs, ...at }),
+    };
+    volume.mkdirSync(dir, { recursive: true });
+    await isomorphicGit.clone({ fs: fs.fs, ...at, http, url: remoteUrl });
+    await isomorphicGit.setConfig({
+      fs: fs.fs,
+      ...at,
+      path: 'user.name',
+      value: author.name,
+    });
+    await isomorphicGit.setConfig({
+      fs: fs.fs,
+      ...at,
+      path: 'user.email',
+      value: author.email,
+    });
+    own = await commitHere(slide, ownText);
+    merged = commitRemote(slide, 'The text of the remote');
+    await operations
+      .gitAttemptConflictedMerge(project, 'main', '', '')
+      .catch(() => undefined);
+    expect(readProjectFile(slide)).toContain('<<<<<<<');
+    volume.writeFileSync(`${dir}/${slide}`, 'Both texts');
+    await isomorphicGit.add({ fs: fs.fs, ...at, filepath: slide });
+  });
+
+  afterEach(() => {
+    window.fsApi = fsApi;
+  });
+
+  const parentsOfTheMerge = async () => {
+    await operations.completeMerge(project, author.name, author.email, 'main');
+    const [{ commit }] = await isomorphicGit.log({
+      fs: fs.fs,
+      ...at,
+      depth: 1,
+    });
+    return commit.parent;
+  };
+
+  it('joins the two commits that were merged', async () => {
+    expect(await parentsOfTheMerge()).toEqual([own, merged]);
+  });
+
+  // The merge commit claims a commit nobody merged, so the next push takes
+  // that work out of the remote.
+  it.failing('still does after a fetch brought a later commit', async () => {
+    commitRemote('later.md', 'later');
+    await fetchElsewhere();
+
+    expect(await parentsOfTheMerge()).toEqual([own, merged]);
   });
 });
 

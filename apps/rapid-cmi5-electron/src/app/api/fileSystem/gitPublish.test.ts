@@ -406,8 +406,38 @@ describe('opening a project with a link deeper in its Git data', () => {
   });
 });
 
+/** A case of the pull rules that both hosts follow. */
+interface PullCase {
+  name: string;
+  /** What the remote has gained, and what the author has committed, changed or staged. */
+  remote: Record<string, string>;
+  committed: Record<string, string>;
+  changed: Record<string, string>;
+  staged: Record<string, string>;
+  attemptMerge: boolean;
+  httpStatus: number;
+  /** What the pull returns, and what it leaves behind. */
+  outcome: Record<string, unknown>;
+  branch: 'remote' | 'same' | 'merged';
+  files: Record<string, string>;
+  /** Why a host does not leave that behind yet. */
+  effectsFail: { browser?: string; desktop?: string };
+}
+
+const pullCases: PullCase[] = JSON.parse(
+  fs.readFileSync(
+    path.join(
+      __dirname,
+      '../../../../../../libs/storage-contract/src/lib/pull-cases.json',
+    ),
+    'utf8',
+  ),
+);
+
 describe('pulling on desktop', () => {
   const remote = path.join(mockUserData, 'remote');
+  /** What the remote answers with instead of its content. */
+  let httpStatus: number;
   const remoteGit = (...args: string[]) =>
     execFileSync('git', ['-C', remote, ...args], { encoding: 'utf8' }).trim();
   const commitRemote = (file: string, text: string) => {
@@ -442,8 +472,8 @@ describe('pulling on desktop', () => {
     return {
       url,
       method,
-      statusCode: 200,
-      statusMessage: 'OK',
+      statusCode: httpStatus,
+      statusMessage: 'Answer',
       headers: {
         'content-type': `application/x-${service}-${isListing ? 'advertisement' : 'result'}`,
       },
@@ -454,9 +484,14 @@ describe('pulling on desktop', () => {
   };
 
   const pull = () => handler.pullRepo(project, 'main', '', '');
+  /** The main process takes no merge option yet, so it leaves the last one unread. */
+  type PullWithOption = (
+    ...args: [string, string, string, string, boolean]
+  ) => Promise<unknown>;
 
   beforeEach(async () => {
     mockRequest = serveRemote;
+    httpStatus = 200;
     fs.rmSync(remote, { recursive: true, force: true });
     // The remote starts with the project's first commit and has no remote itself.
     fs.cpSync(gitdir, path.join(remote, '.git'), { recursive: true });
@@ -589,6 +624,55 @@ describe('pulling on desktop', () => {
     // The branch gets a merge commit that the author did not ask for.
     it.failing('leaves the branch as it was', async () => {
       expect(await branchTip()).toBe(before);
+    });
+  });
+
+  describe.each(pullCases)('with $name', (rules) => {
+    let before: string;
+    let remoteTip: string;
+    let outcome: unknown;
+
+    beforeEach(async () => {
+      remoteTip = remoteGit('rev-parse', 'HEAD');
+      for (const [file, text] of Object.entries(rules.remote))
+        remoteTip = commitRemote(file, text);
+      for (const [file, text] of Object.entries(rules.committed)) {
+        await write(file, text);
+        await handler.gitAdd(project, file);
+        await commit();
+      }
+      for (const [file, text] of Object.entries(rules.changed))
+        await write(file, text);
+      for (const [file, text] of Object.entries(rules.staged)) {
+        await write(file, text);
+        await handler.gitAdd(project, file);
+      }
+      before = await branchTip();
+      httpStatus = rules.httpStatus;
+      const pullWithOption: PullWithOption = handler.pullRepo.bind(handler);
+      outcome = await pullWithOption(
+        project,
+        'main',
+        '',
+        '',
+        rules.attemptMerge,
+      ).catch((error: unknown) => error);
+    });
+
+    // The pull gives an error to search in, or nothing at all.
+    it.failing('returns what happened as data', () => {
+      expect(outcome).toEqual(rules.outcome);
+    });
+
+    const leaves = rules.effectsFail.desktop ? it.failing : it;
+    leaves('leaves the branch and the files as the rules say', async () => {
+      const tip = await branchTip();
+      const { commit } = await git.readCommit({ ...repo, oid: tip });
+      if (rules.branch === 'merged')
+        expect(commit.parent).toEqual([before, remoteTip]);
+      else expect(tip).toBe(rules.branch === 'same' ? before : remoteTip);
+      for (const [file, text] of Object.entries(rules.files))
+        expect(fs.readFileSync(inProject(file), 'utf8')).toContain(text);
     });
   });
 });

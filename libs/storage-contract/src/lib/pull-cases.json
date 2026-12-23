@@ -1,0 +1,322 @@
+[
+  {
+    "name": "a branch that is only behind",
+    "remote": {
+      "remote.md": "remote"
+    },
+    "committed": {},
+    "changed": {},
+    "staged": {},
+    "attemptMerge": false,
+    "httpStatus": 200,
+    "outcome": {
+      "status": "pulled"
+    },
+    "branch": "remote",
+    "files": {
+      "remote.md": "remote"
+    },
+    "effectsFail": {
+      "desktop": "A merge commit is made that the author did not ask for."
+    }
+  },
+  {
+    "name": "a branch with nothing new to pull",
+    "remote": {},
+    "committed": {},
+    "changed": {},
+    "staged": {},
+    "attemptMerge": false,
+    "httpStatus": 200,
+    "outcome": {
+      "status": "upToDate"
+    },
+    "branch": "same",
+    "files": {
+      "slide.md": "The first text"
+    },
+    "effectsFail": {}
+  },
+  {
+    "name": "a changed file",
+    "remote": {
+      "remote.md": "remote"
+    },
+    "committed": {},
+    "changed": {
+      "slide.md": "The text of the author"
+    },
+    "staged": {},
+    "attemptMerge": false,
+    "httpStatus": 200,
+    "outcome": {
+      "status": "refused",
+      "reason": "changedFiles",
+      "files": ["slide.md"]
+    },
+    "branch": "same",
+    "files": {
+      "slide.md": "The text of the author"
+    },
+    "effectsFail": {
+      "browser": "The pull goes ahead although it can mix with the author's own change.",
+      "desktop": "The pull goes ahead although it can mix with the author's own change."
+    }
+  },
+  {
+    "name": "a staged file",
+    "remote": {
+      "remote.md": "remote"
+    },
+    "committed": {},
+    "changed": {},
+    "staged": {
+      "slide.md": "The text of the author"
+    },
+    "attemptMerge": false,
+    "httpStatus": 200,
+    "outcome": {
+      "status": "refused",
+      "reason": "changedFiles",
+      "files": ["slide.md"]
+    },
+    "branch": "same",
+    "files": {
+      "slide.md": "The text of the author"
+    },
+    "effectsFail": {
+      "browser": "The pull goes ahead although it can mix with the author's own change.",
+      "desktop": "The pull goes ahead although it can mix with the author's own change."
+    }
+  },
+  {
+    "name": "a changed file and the merge option",
+    "remote": {
+      "remote.md": "remote"
+    },
+    "committed": {
+      "own.md": "The text of the author"
+    },
+    "changed": {
+      "slide.md": "The text of the author"
+    },
+    "staged": {},
+    "attemptMerge": true,
+    "httpStatus": 200,
+    "outcome": {
+      "status": "refused",
+      "reason": "changedFiles",
+      "files": ["slide.md"]
+    },
+    "branch": "same",
+    "files": {
+      "slide.md": "The text of the author"
+    },
+    "effectsFail": {
+      "browser": "The pull goes ahead although it can mix with the author's own change.",
+      "desktop": "The pull goes ahead although it can mix with the author's own change."
+    }
+  },
+  {
+    "name": "an untracked file beside the incoming ones",
+    "remote": {
+      "remote.md": "remote"
+    },
+    "committed": {},
+    "changed": {
+      "notes.md": "The text of the author"
+    },
+    "staged": {},
+    "attemptMerge": false,
+    "httpStatus": 200,
+    "outcome": {
+      "status": "pulled"
+    },
+    "branch": "remote",
+    "files": {
+      "remote.md": "remote",
+      "notes.md": "The text of the author"
+    },
+    "effectsFail": {
+      "desktop": "A merge commit is made that the author did not ask for."
+    }
+  },
+  {
+    "name": "an untracked file in the way",
+    "remote": {
+      "notes.md": "remote"
+    },
+    "committed": {},
+    "changed": {
+      "notes.md": "The text of the author"
+    },
+    "staged": {},
+    "attemptMerge": false,
+    "httpStatus": 200,
+    "outcome": {
+      "status": "refused",
+      "reason": "filesInTheWay",
+      "files": ["notes.md"]
+    },
+    "branch": "same",
+    "files": {
+      "notes.md": "The text of the author"
+    },
+    "effectsFail": {
+      "browser": "The branch has moved before the file in the way is noticed.",
+      "desktop": "The branch has moved before the file in the way is noticed."
+    }
+  },
+  {
+    "name": "commits on both sides",
+    "remote": {
+      "remote.md": "remote"
+    },
+    "committed": {
+      "slide.md": "The text of the author"
+    },
+    "changed": {},
+    "staged": {},
+    "attemptMerge": false,
+    "httpStatus": 200,
+    "outcome": {
+      "status": "refused",
+      "reason": "diverged"
+    },
+    "branch": "same",
+    "files": {
+      "slide.md": "The text of the author"
+    },
+    "effectsFail": {
+      "browser": "The two histories are merged without a question.",
+      "desktop": "The two histories are merged without a question."
+    }
+  },
+  {
+    "name": "commits on both sides and the merge option",
+    "remote": {
+      "remote.md": "remote"
+    },
+    "committed": {
+      "slide.md": "The text of the author"
+    },
+    "changed": {},
+    "staged": {},
+    "attemptMerge": true,
+    "httpStatus": 200,
+    "outcome": {
+      "status": "pulled"
+    },
+    "branch": "merged",
+    "files": {
+      "remote.md": "remote",
+      "slide.md": "The text of the author"
+    },
+    "effectsFail": {}
+  },
+  {
+    "name": "a conflict",
+    "remote": {
+      "slide.md": "The text of the remote"
+    },
+    "committed": {
+      "slide.md": "The text of the author"
+    },
+    "changed": {},
+    "staged": {},
+    "attemptMerge": false,
+    "httpStatus": 200,
+    "outcome": {
+      "status": "refused",
+      "reason": "diverged"
+    },
+    "branch": "same",
+    "files": {
+      "slide.md": "The text of the author"
+    },
+    "effectsFail": {}
+  },
+  {
+    "name": "a conflict and the merge option",
+    "remote": {
+      "slide.md": "The text of the remote"
+    },
+    "committed": {
+      "slide.md": "The text of the author"
+    },
+    "changed": {},
+    "staged": {},
+    "attemptMerge": true,
+    "httpStatus": 200,
+    "outcome": {
+      "status": "conflicts",
+      "files": ["slide.md"]
+    },
+    "branch": "same",
+    "files": {
+      "slide.md": "<<<<<<<"
+    },
+    "effectsFail": {
+      "desktop": "The merge is never tried on desktop."
+    }
+  },
+  {
+    "name": "a remote that answers 401",
+    "remote": {
+      "remote.md": "remote"
+    },
+    "committed": {},
+    "changed": {},
+    "staged": {},
+    "attemptMerge": false,
+    "httpStatus": 401,
+    "outcome": {
+      "status": "signInRefused",
+      "code": 401
+    },
+    "branch": "same",
+    "files": {
+      "slide.md": "The first text"
+    },
+    "effectsFail": {}
+  },
+  {
+    "name": "a remote that answers 403",
+    "remote": {
+      "remote.md": "remote"
+    },
+    "committed": {},
+    "changed": {},
+    "staged": {},
+    "attemptMerge": false,
+    "httpStatus": 403,
+    "outcome": {
+      "status": "signInRefused",
+      "code": 403
+    },
+    "branch": "same",
+    "files": {
+      "slide.md": "The first text"
+    },
+    "effectsFail": {}
+  },
+  {
+    "name": "a remote that answers 404",
+    "remote": {
+      "remote.md": "remote"
+    },
+    "committed": {},
+    "changed": {},
+    "staged": {},
+    "attemptMerge": false,
+    "httpStatus": 404,
+    "outcome": {
+      "status": "notFound"
+    },
+    "branch": "same",
+    "files": {
+      "slide.md": "The first text"
+    },
+    "effectsFail": {}
+  }
+]
