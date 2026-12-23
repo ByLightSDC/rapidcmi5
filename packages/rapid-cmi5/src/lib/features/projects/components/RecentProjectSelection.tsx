@@ -53,7 +53,7 @@ export default function RecentProjectSelection({
       ariaLabelId={ariaLabelId}
       sx={{ height: 'clamp(650px, 80vh, 700px)' }}
       title="Recent Projects"
-      icon={<History sx={{ color: 'white' }} />}
+      icon={<History sx={{ color: 'primary.contrastText' }} />}
     >
       <Box
         data-testid="recent-projects-card"
@@ -131,7 +131,7 @@ export default function RecentProjectSelection({
                           sx={{
                             fontFamily: '"IBM Plex Sans", sans-serif',
                             fontSize: '0.75rem',
-                            color: alpha(palette.text.primary, 0.7),
+                            color: 'text.secondary',
                           }}
                         >
                           Last Accessed:{' '}
@@ -143,7 +143,7 @@ export default function RecentProjectSelection({
                             sx={{
                               fontFamily: '"IBM Plex Sans", sans-serif',
                               fontSize: '0.75rem',
-                              color: alpha(palette.text.primary, 0.7),
+                              color: 'text.secondary',
                             }}
                           >
                             Created: {formatRelativeTime(project.createdAt)}
@@ -155,7 +155,7 @@ export default function RecentProjectSelection({
                             sx={{
                               fontFamily: '"Space Mono", monospace',
                               fontSize: '0.7rem',
-                              color: alpha(palette.text.primary, 0.5),
+                              color: 'text.secondary',
                             }}
                           >
                             {project.remoteUrl}
