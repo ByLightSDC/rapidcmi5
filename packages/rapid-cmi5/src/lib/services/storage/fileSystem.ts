@@ -28,6 +28,8 @@ import {
   FolderPermissionError,
   FolderStore,
   FolderUnavailableError,
+  StalledMoveError,
+  StalledWriteError,
 } from './folderStore';
 import { PickedFolders } from './pickedFolders';
 import { set, get, keys, getMany, del } from 'idb-keyval';
@@ -774,6 +776,9 @@ export class GitFS {
     // A change that nobody waits for any more must not outlive the lock.
     const track = (change: Promise<unknown>) =>
       writerLease('picked-folders')?.track(change);
+    // A folder that is open already keeps its store, because that one knows the
+    // changes that have not ended.
+    if (this.folders.isMounted(mountPoint)) return;
     this.folders.mount(mountPoint, new FolderStore(dirHandle, track));
   };
 
@@ -892,9 +897,9 @@ export class GitFS {
 
     // Migrate legacy .git metadata using read-only access to the source.
     // Validate saved handles too when reopening a project.
+    const r = await this.placeOf(folder);
     await prepareLocalGitDirectory(folder);
     await this.setDirHandle(folder, id);
-    const r = await this.placeOf(folder);
     this.openLocalDirectory(folder, getRepoPath(r));
     return r;
   }
@@ -1894,31 +1899,48 @@ export class GitFS {
     await this.fs.promises.writeFile(destPath, content);
   };
 
+  private readFileBytes = async (path: string): Promise<Uint8Array> => {
+    const bytes = await this.fs.promises.readFile(path);
+    return typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes;
+  };
+
+  /** Copies a file, and fails when the copy does not hold the same bytes. */
+  private async copyVerified(from: string, to: string) {
+    const size = (await this.fs.promises.stat(from)).size;
+    const bytes = await this.readFileBytes(from);
+    await this.fs.promises.writeFile(to, bytes);
+    if (bytes.length !== size || !(await this.isSameFile(from, to)))
+      throw new Error(`Could not verify the copy of ${from}`);
+  }
+
+  private async isSameFile(first: string, second: string) {
+    const stat = await statIfExists(this.fs, second);
+    if (!stat?.isFile()) return false;
+    const [a, b] = [
+      await this.readFileBytes(first),
+      await this.readFileBytes(second),
+    ];
+    return a.length === b.length && a.every((byte, at) => byte === b[at]);
+  }
+
+  /**
+   * Removes files and folders that the editor made, the deepest first. An entry
+   * of another program keeps its folder, and then this fails.
+   */
+  private async removeMade(files: string[], folders: string[]) {
+    const fs = this.fs.promises;
+    for (const file of files)
+      if (await statIfExists(this.fs, file)) await fs.unlink(file);
+    for (const folder of [...folders].reverse())
+      if (await statIfExists(this.fs, folder)) await fs.rmdir(folder);
+  }
+
   private async moveLocalFolder(source: string, target: string) {
     const fs = this.fs.promises;
     const folders = [''];
     const files: string[] = [];
-
-    const copyFile = async (from: string, to: string, restore = false) => {
-      const size = (await fs.stat(from)).size;
-      const bytes = await fs.readFile(from);
-      if (!restore || !(await statIfExists(this.fs, to))) {
-        await fs.writeFile(to, bytes);
-      }
-      const copy = await fs.stat(to);
-      const saved = await fs.readFile(to);
-      if (
-        !copy.isFile() ||
-        copy.size !== size ||
-        typeof bytes === 'string' ||
-        typeof saved === 'string' ||
-        bytes.length !== size ||
-        saved.length !== size ||
-        bytes.some((byte: number, index: number) => saved[index] !== byte)
-      ) {
-        throw new Error(`Could not verify the copy of ${from}`);
-      }
-    };
+    const inside = (root: string, paths: string[]) =>
+      paths.map((path) => join(root, path));
 
     // Only a newly created folder belongs to this move.
     if (await statIfExists(this.fs, target)) {
@@ -1933,18 +1955,27 @@ export class GitFS {
           const to = join(target, entry);
           const stat = await fs.stat(from);
           if (stat.isDirectory()) {
-            await fs.mkdir(to);
             folders.push(entry);
+            await fs.mkdir(to);
           } else if (stat.isFile()) {
-            await copyFile(from, to);
             files.push(entry);
+            await this.copyVerified(from, to);
           } else {
             throw new Error(`Cannot move ${entry}`);
           }
         }
       }
     } catch (error) {
-      await fs.rm(target, { recursive: true });
+      const undo = () =>
+        this.removeMade(inside(target, files), inside(target, folders));
+      if (error instanceof StalledWriteError) {
+        // The store reports a repair that fails, and nobody waits for it here.
+        this.folders
+          .repairAfter(error.settled, [target], undo)
+          .catch(() => undefined);
+        throw error;
+      }
+      await undo();
       throw error;
     }
 
@@ -1955,23 +1986,51 @@ export class GitFS {
         await fs.rmdir(join(source, folder));
       }
     } catch (error) {
-      // If access is lost during removal, keep the verified copy until restoration succeeds.
-      try {
-        for (const folder of folders) {
-          const dir = join(source, folder);
-          if (!(await statIfExists(this.fs, dir))) await fs.mkdir(dir);
-        }
-        for (const file of files) {
-          await copyFile(join(target, file), join(source, file), true);
-        }
-      } catch {
-        throw new Error(
-          `Could not restore ${source}. The complete copy is at ${target}.`,
+      const undo = () => this.restoreFolder(source, target, files, folders);
+      if (error instanceof StalledWriteError) {
+        // A file can go at any moment, so the complete copy has to stay.
+        const repair = this.folders.repairAfter(
+          error.settled,
+          [source, target],
+          undo,
         );
+        throw new StalledMoveError(basename(source), basename(target), repair);
       }
-      await fs.rm(target, { recursive: true });
+      await undo();
       throw error;
     }
+  }
+
+  /** Puts a folder back whose removal stopped, and then removes its copy. */
+  private async restoreFolder(
+    source: string,
+    copy: string,
+    files: string[],
+    folders: string[],
+  ) {
+    try {
+      for (const folder of folders) {
+        const dir = join(source, folder);
+        if (!(await statIfExists(this.fs, dir)))
+          await this.fs.promises.mkdir(dir);
+      }
+      for (const file of files) {
+        const [from, to] = [join(copy, file), join(source, file)];
+        if (!(await statIfExists(this.fs, to)))
+          await this.copyVerified(from, to);
+        else if (!(await this.isSameFile(from, to)))
+          throw new Error(`${to} is not the same as its copy`);
+      }
+    } catch {
+      // The copy stays until everything is back.
+      throw new Error(
+        `Could not restore ${source}. The complete copy is at ${copy}.`,
+      );
+    }
+    await this.removeMade(
+      files.map((file) => join(copy, file)),
+      folders.map((folder) => join(copy, folder)),
+    );
   }
 
   /**

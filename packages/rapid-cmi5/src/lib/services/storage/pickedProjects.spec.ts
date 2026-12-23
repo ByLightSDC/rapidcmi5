@@ -359,3 +359,116 @@ describe('files that a save is still writing', () => {
     expect(folder.files()).not.toContain('course/lesson/a.md.crswap');
   });
 });
+
+/** What a call ended with, so that a test can wait for it later. */
+const ending = (call: Promise<unknown>) =>
+  call.then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+
+describe('a folder that stops answering', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => jest.useRealTimers());
+
+  it('keeps a whole copy of a lesson whose removal has not ended', async () => {
+    const { folder, r } = await project();
+    folder.put('lesson/a.md', 'text');
+    folder.put('lesson/images/photo.png', 'image');
+    const removal = folder.pause('removeEntry', 'lesson/images/photo.png');
+    const moving = ending(instance.renameFileOrFolder(r, 'lesson', 'other'));
+    await removal.started;
+    await jest.advanceTimersByTimeAsync(61_000);
+
+    expect(await moving).toMatchObject({
+      name: 'StalledMoveError',
+      message: expect.stringContaining('"other"'),
+    });
+    expect(folder.text('other/a.md')).toBe('text');
+    expect(folder.text('other/images/photo.png')).toBe('image');
+
+    removal.resume();
+    await jest.runAllTimersAsync();
+    expect(folder.files().filter((path) => !path.startsWith('.'))).toEqual([
+      'a.md',
+      'lesson/images/photo.png',
+      'lesson/a.md',
+    ]);
+    expect(folder.text('lesson/images/photo.png')).toBe('image');
+  });
+
+  it('refuses the newer text of a file until its older write has ended', async () => {
+    const { folder, r } = await project();
+    const lookup = folder.pause('getFileHandle', 'a.md');
+    const saving = ending(instance.createFile(r, 'a.md', 'older'));
+    await lookup.started;
+    await jest.advanceTimersByTimeAsync(61_000);
+    expect(await saving).toMatchObject({ name: 'StalledWriteError' });
+
+    const reopened = await open(folder);
+    expect(reopened).toEqual(r);
+    await expect(
+      instance.createFile(reopened, 'a.md', 'newer'),
+    ).rejects.toMatchObject({ name: 'StalledWriteError' });
+
+    lookup.resume();
+    await jest.runAllTimersAsync();
+    await instance.createFile(reopened, 'a.md', 'newer');
+    await jest.runAllTimersAsync();
+    expect(folder.text('a.md')).toBe('newer');
+  });
+
+  it('opens nothing that may be the folder of a write that has not ended', async () => {
+    const { folder, r } = await project();
+    const closing = folder.pause('close', 'a.md');
+    const saving = ending(instance.createFile(r, 'a.md', 'older'));
+    await closing.started;
+    await jest.advanceTimersByTimeAsync(61_000);
+    await saving;
+
+    const other = new TestFolder('course');
+    other.put('.rapid-git/HEAD', 'ref: refs/heads/main\n');
+    other.put('.rapid-git/config', '[core]\n');
+    folder.isSilent = true;
+    const opening = ending(open(other));
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(await opening).toMatchObject({
+      name: 'FolderUnavailableError',
+      reason: 'busy',
+    });
+
+    folder.isSilent = false;
+    closing.resume();
+    await jest.runAllTimersAsync();
+    await open(other);
+  });
+
+  it('opens no project in a folder that a stopped clone still writes', async () => {
+    // Without another open project, the lock alone would make it wait.
+    await project('other');
+    const parent = new TestFolder('courses');
+    pick(parent);
+    const writing = parent.pause('close', 'course/a.md');
+    parent.put('course/.rapid-git/HEAD', 'ref: refs/heads/main\n');
+    parent.put('course/.rapid-git/config', '[core]\n');
+    const cloning = ending(
+      instance.createRepoInDir('course', async (place) => {
+        await instance.createFile(place, 'a.md', 'older');
+      }),
+    );
+    await writing.started;
+    await jest.advanceTimersByTimeAsync(61_000);
+    expect(await cloning).toMatchObject({ name: 'StalledWriteError' });
+
+    window.showDirectoryPicker = async () => parent.handle('course');
+    await expect(instance.openLocalRepo()).rejects.toMatchObject({
+      reason: 'busy',
+    });
+    writing.resume();
+    await jest.runAllTimersAsync();
+    await instance.openLocalRepo();
+  });
+});

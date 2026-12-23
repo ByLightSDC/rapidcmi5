@@ -181,9 +181,11 @@ describe('renaming in the file tree', () => {
   });
 
   it('undoes a folder rename that cannot remove the old folder', async () => {
-    jest
-      .spyOn(fs.fs.promises, 'rmdir')
-      .mockRejectedValue(new Error('Disk busy'));
+    const removeFolder = fs.fs.promises.rmdir.bind(fs.fs.promises);
+    jest.spyOn(fs.fs.promises, 'rmdir').mockImplementation(async (path) => {
+      if (String(path).includes('/media')) throw new Error('Disk busy');
+      await removeFolder(String(path));
+    });
 
     await expect(
       run(() => git.handleRenameFile('media', 'assets', true)),

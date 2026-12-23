@@ -31,8 +31,8 @@ declare global {
   }
 }
 
-/** How long a change may take. A large file on a slow drive needs a while. */
-const CHANGE_TIMEOUT_MS = 60_000;
+/** How long a call may take. A large file on a slow drive needs a while. */
+const ANSWER_TIMEOUT_MS = 60_000;
 
 /** The largest part of a file that is read at once to check it. */
 const CHECKED_BYTES = 4 * 1024 * 1024;
@@ -98,6 +98,7 @@ const unavailable = {
   missing:
     'was not found. It may have been moved, or its drive may not be connected.',
   stalled: 'does not answer. Choose the folder again.',
+  busy: 'may still be changed by an earlier write that the browser has not finished. Close this tab and open the project again.',
 };
 
 /** A recent project whose folder cannot be opened, although it may still exist. */
@@ -111,16 +112,41 @@ export class FolderUnavailableError extends AuthorError {
   }
 }
 
+/** A read that the browser never answered. It changed nothing. */
+export class StalledReadError extends FolderFileError {
+  constructor(path: string, cause?: unknown) {
+    super(
+      'EIO',
+      path,
+      cause,
+      'the project folder does not answer. Check that its drive is connected, then try again',
+    );
+    this.name = 'StalledReadError';
+  }
+}
+
 /** A write that the browser never finished. It can still end later. */
 export class StalledWriteError extends FolderFileError {
-  constructor(path: string) {
-    super(
-      'EBUSY',
-      path,
-      undefined,
-      'the browser has not finished an earlier write, and holds the file until this tab is closed. Download your latest edits, close the tab and open the project again',
-    );
+  /** @param settled Ends when the browser no longer holds the path. */
+  constructor(
+    path: string,
+    readonly settled: Promise<unknown>,
+    reason = 'the browser has not finished an earlier write, and holds the file until this tab is closed. Download your latest edits, close the tab and open the project again',
+  ) {
+    super('EBUSY', path, undefined, reason);
     this.name = 'StalledWriteError';
+  }
+}
+
+/** A move whose old file or folder the browser has not finished removing. */
+export class StalledMoveError extends StalledWriteError {
+  constructor(path: string, copy: string, settled: Promise<unknown>) {
+    super(
+      path,
+      settled,
+      `the browser has not finished removing it after a copy was made. "${copy}" is complete. Keep it, download your latest edits, close the tab and open the project again`,
+    );
+    this.name = 'StalledMoveError';
   }
 }
 
@@ -195,6 +221,9 @@ type EncodingOption = Encoding | { encoding?: Encoding };
 const encodingOf = (options: EncodingOption) =>
   typeof options === 'object' ? options?.encoding : options;
 
+export const isWithin = (path: string, folder: string) =>
+  path === folder || path.startsWith(`${folder}/`);
+
 /** The part of a path that a handle is asked for: its folder and its name. */
 interface Place {
   parent: FileSystemDirectoryHandle;
@@ -214,7 +243,10 @@ export class FolderStore {
   private readonly files = new Map<string, FileSystemFileHandle>();
   /** The last change of each path that has not ended. */
   private readonly changes = new Map<string, Promise<unknown>>();
-  private readonly stalled = new Set<string>();
+  /** The paths that nothing may change until a change that stalled has ended. */
+  private readonly held = new Map<string, Promise<unknown>>();
+  /** Work that follows a stalled change, and has not ended either. */
+  private readonly repairs = new Set<Promise<unknown>>();
   private isWritable = true;
   /** Whether the browser may know the option that keeps other writers out. */
   private knowsWriterMode = true;
@@ -238,6 +270,51 @@ export class FolderStore {
   /** Stops every further write, also in the middle of a change that is running. */
   refuseWrites() {
     this.isWritable = false;
+  }
+
+  /** Whether a change is running that could still reach the disk. */
+  get isBusy() {
+    return this.changes.size > 0 || this.repairs.size > 0;
+  }
+
+  /** Resolves when no change is running any more. */
+  async settle() {
+    while (this.isBusy)
+      await Promise.allSettled([...this.changes.values(), ...this.repairs]);
+  }
+
+  /**
+   * Holds paths until a stalled change has ended, and then runs the work that
+   * the change was in the way of.
+   */
+  repairAfter(
+    settled: Promise<unknown>,
+    paths: string[],
+    work: () => Promise<unknown>,
+  ): Promise<unknown> {
+    const targets = paths.map((path) => this.relative(path));
+    const release = () => {
+      targets.forEach((path) => this.held.delete(path));
+      return work();
+    };
+    const repair = settled.then(release, release);
+    targets.forEach((path) => this.held.set(path, repair));
+    this.repairs.add(repair);
+    this.track(repair);
+    const ended = () => this.repairs.delete(repair);
+    repair.then(ended, (error) => {
+      ended();
+      // The author was already told where the complete copy is, and it stays.
+      console.error('Failed to tidy up after a stalled change:', error);
+    });
+    return repair;
+  }
+
+  /** The change that a path has to wait for, also when its folder is held. */
+  private holderOf(path: string) {
+    for (const [held, settled] of this.held)
+      if (isWithin(path, held)) return settled;
+    return undefined;
   }
 
   private assertWritable() {
@@ -277,6 +354,21 @@ export class FolderStore {
     }
   }
 
+  /** Runs a call that only reads. The author can try again when it ends late. */
+  private async read<T>(path: string, call: () => Promise<T>): Promise<T> {
+    try {
+      return await withTimeout(
+        `reading ${path || this.root.name}`,
+        this.run(path, call),
+        ANSWER_TIMEOUT_MS,
+      );
+    } catch (error) {
+      if (error instanceof StepTimeoutError)
+        throw new StalledReadError(path || this.root.name, error);
+      throw error;
+    }
+  }
+
   private async explain(path: string, error: unknown): Promise<unknown> {
     if (error instanceof FolderFileError) return error;
     if (error instanceof TypeError)
@@ -296,7 +388,7 @@ export class FolderStore {
       const state = await withTimeout(
         `checking permission for "${this.root.name}"`,
         this.root.queryPermission({ mode: 'readwrite' }),
-        CHANGE_TIMEOUT_MS,
+        ANSWER_TIMEOUT_MS,
       );
       return state === 'granted';
     } catch {
@@ -308,33 +400,44 @@ export class FolderStore {
   /**
    * Runs the changes of one path one after another. A change that does not end
    * holds its path, because a second writer could be overtaken by the first.
+   * @param call Gets a check that it has to make right before each step that
+   * changes the disk. It fails once the author was told that nothing was saved,
+   * or once this tab may no longer write.
    */
-  private async change<T>(path: string, call: () => Promise<T>): Promise<T> {
-    if (this.stalled.has(path)) throw new StalledWriteError(path);
+  private async change<T>(
+    path: string,
+    call: (assertWanted: () => void) => Promise<T>,
+  ): Promise<T> {
+    const holder = this.holderOf(path);
+    if (holder) throw new StalledWriteError(path, holder);
     const before = this.changes.get(path);
     let isGivenUp = false;
-    const change = this.run(path, async () => {
+    const change: Promise<T> = this.run(path, async () => {
       await before?.catch(() => undefined);
-      // The author was told that this change was not saved.
-      if (isGivenUp) throw new StalledWriteError(path);
-      this.assertWritable();
-      return call();
+      const assertWanted = () => {
+        if (isGivenUp) throw new StalledWriteError(path, change);
+        this.assertWritable();
+      };
+      assertWanted();
+      return call(assertWanted);
     });
     this.changes.set(path, change);
     this.track(change);
     const ended = () => {
       if (this.changes.get(path) !== change) return;
       this.changes.delete(path);
-      this.stalled.delete(path);
+      this.held.delete(path);
     };
     change.then(ended, ended);
     try {
-      return await withTimeout(`changing ${path}`, change, CHANGE_TIMEOUT_MS);
+      return await withTimeout(`changing ${path}`, change, ANSWER_TIMEOUT_MS);
     } catch (error) {
       if (!(error instanceof StepTimeoutError)) throw error;
       isGivenUp = true;
-      this.stalled.add(path);
-      throw new StalledWriteError(path);
+      // A change that waited for this one also has to end first.
+      const last = this.changes.get(path) ?? change;
+      this.held.set(path, last);
+      throw new StalledWriteError(path, change);
     }
   }
 
@@ -372,7 +475,7 @@ export class FolderStore {
   }
 
   private readBytes(path: string) {
-    return this.run(path, async () => {
+    return this.read(path, async () => {
       const read = async () => (await this.openFile(path)).arrayBuffer();
       try {
         return new Uint8Array(await read());
@@ -402,29 +505,40 @@ export class FolderStore {
       typeof options === 'object' && options && 'mode' in options
         ? options.mode
         : undefined;
-    await this.change(target, () => this.write(target, bytes));
+    await this.change(target, (assertWanted) =>
+      this.write(target, bytes, assertWanted),
+    );
     if (mode !== undefined)
       this.modes.set(target, mode & 0o100 ? EXECUTABLE_MODE : FILE_MODE);
     else if (this.modes.get(target) === LINK_MODE) this.modes.delete(target);
   };
 
-  private async write(path: string, bytes: Uint8Array<ArrayBuffer>) {
+  private async write(
+    path: string,
+    bytes: Uint8Array<ArrayBuffer>,
+    assertWanted: () => void,
+  ) {
     if (!path) throw new FolderFileError('EISDIR', this.root.name);
     const place = await this.locate(path);
     const existing = await this.findFile(place, path);
+    assertWanted();
     const handle =
       existing ??
       (await place.parent.getFileHandle(place.name, { create: true }));
     try {
-      await this.replaceBytes(path, handle, bytes);
+      await this.replaceBytes(path, handle, bytes, assertWanted);
     } catch (error) {
       if (!existing) await this.removeEmptyFile(place, handle);
       throw error;
     }
   }
 
-  private async openWritable(handle: FileSystemFileHandle) {
+  private async openWritable(
+    handle: FileSystemFileHandle,
+    assertWanted: () => void,
+  ) {
     const options = { keepExistingData: false };
+    assertWanted();
     if (!this.knowsWriterMode) return handle.createWritable(options);
     try {
       return await handle.createWritable({ ...options, mode: 'exclusive' });
@@ -434,6 +548,7 @@ export class FolderStore {
       // other tabs of the editor out.
       if (!(error instanceof TypeError)) throw error;
       this.knowsWriterMode = false;
+      assertWanted();
       return handle.createWritable(options);
     }
   }
@@ -443,11 +558,12 @@ export class FolderStore {
     path: string,
     handle: FileSystemFileHandle,
     bytes: Uint8Array<ArrayBuffer>,
+    assertWanted: () => void,
   ) {
-    const writable = await this.openWritable(handle);
+    const writable = await this.openWritable(handle, assertWanted);
     try {
       await writable.write(bytes);
-      this.assertWritable();
+      assertWanted();
       await writable.close();
     } catch (error) {
       // The stream may have ended already, and then there is nothing to drop.
@@ -466,35 +582,48 @@ export class FolderStore {
     }
   }
 
-  /** Removes the file that a failed write created, unless it has content by now. */
+  /**
+   * Removes the file that a failed write created, unless it has content by now.
+   * Without the lock it may belong to the next writer, so it stays.
+   */
   private async removeEmptyFile(
     { parent, name }: Place,
     handle: FileSystemFileHandle,
   ) {
     try {
-      if ((await handle.getFile()).size === 0) await parent.removeEntry(name);
+      if (!this.isWritable || (await handle.getFile()).size > 0) return;
+      if (this.isWritable) await parent.removeEntry(name);
     } catch (error) {
       // The failed write is what the author hears about.
       console.error(`Failed to remove the empty file ${name}:`, error);
     }
   }
 
-  unlink = async (path: string) => {
-    const target = this.relative(path);
-    await this.change(target, async () => {
+  unlink = (path: string) => this.removeFile(this.relative(path));
+
+  /** @param bytes What the file has to hold, or it stays. */
+  private removeFile(path: string, bytes?: Uint8Array) {
+    return this.change(path, async (assertWanted) => {
       // Without this check, an empty folder of this name would be removed.
-      await this.getFile(target);
-      const { parent, name } = await this.locate(target);
-      this.assertWritable();
+      const file = await this.getFile(path);
+      if (bytes && !(await holds(file, bytes)))
+        throw new FolderFileError(
+          'EIO',
+          path,
+          undefined,
+          'another program changed it while it was moved',
+        );
+      const { parent, name } = await this.locate(path);
+      assertWanted();
       await parent.removeEntry(name);
-      this.files.delete(target);
-      this.modes.delete(target);
+      this.files.delete(path);
+      this.modes.delete(path);
     });
-  };
+  }
 
   readdir = (path: string) => {
     const target = this.relative(path);
-    return this.run(target, async () => {
+    return this.read(target, async () => {
       const names: string[] = [];
       const folder = await this.openFolder(target);
       for await (const name of folder.keys()) names.push(name);
@@ -514,7 +643,7 @@ export class FolderStore {
     }
     const parentPath = this.parentOf(target);
     if (isRecursive && parentPath) await this.mkdir(parentPath, options);
-    await this.change(target, async () => {
+    await this.change(target, async (assertWanted) => {
       const { parent, name } = await this.locate(target);
       const isThere = await parent.getDirectoryHandle(name).then(
         () => true,
@@ -529,7 +658,7 @@ export class FolderStore {
         if (isRecursive) return;
         throw new FolderFileError('EEXIST', target);
       }
-      this.assertWritable();
+      assertWanted();
       this.folders.set(
         target,
         await parent.getDirectoryHandle(name, { create: true }),
@@ -540,22 +669,30 @@ export class FolderStore {
   /** Removes an empty folder. An entry that the browser hides also counts. */
   rmdir = async (path: string) => {
     const target = this.relative(path);
-    await this.change(target, () => this.removeFolder(target, false));
+    await this.change(target, (assertWanted) =>
+      this.removeFolder(target, false, assertWanted),
+    );
   };
 
-  private async removeFolder(path: string, isRecursive: boolean) {
+  private async removeFolder(
+    path: string,
+    isRecursive: boolean,
+    assertWanted: () => void,
+  ) {
     // The author picked this folder, so it is theirs to remove.
     if (!path) throw new FolderFileError('EBUSY', this.root.name);
+    // What a stalled move left inside can be the only complete copy.
+    for (const [held, settled] of this.held)
+      if (held !== path && isWithin(held, path))
+        throw new StalledWriteError(held, settled);
     const { parent, name } = await this.locate(path);
     // Without this check, a file of this name would be removed.
     await parent.getDirectoryHandle(name);
-    this.assertWritable();
+    assertWanted();
     await parent.removeEntry(name, { recursive: isRecursive });
-    const isInside = (known: string) =>
-      known === path || known.startsWith(`${path}/`);
     for (const kept of [this.folders, this.files, this.modes])
       for (const known of [...kept.keys()])
-        if (isInside(known)) kept.delete(known);
+        if (isWithin(known, path)) kept.delete(known);
   }
 
   rm = async (
@@ -567,7 +704,9 @@ export class FolderStore {
       if (!(await this.stat(target)).isDirectory()) {
         await this.unlink(target);
       } else if (options.recursive) {
-        await this.change(target, () => this.removeFolder(target, true));
+        await this.change(target, (assertWanted) =>
+          this.removeFolder(target, true, assertWanted),
+        );
       } else {
         throw new FolderFileError('EISDIR', target);
       }
@@ -590,7 +729,7 @@ export class FolderStore {
 
   lstat = (path: string) => {
     const target = this.relative(path);
-    return this.run(target, async () => {
+    return this.read(target, async () => {
       if (!target) return new FolderStats(FOLDER_MODE, 0, 0);
       try {
         const file = await this.openFile(target);
@@ -605,15 +744,20 @@ export class FolderStore {
     });
   };
 
+  /** Writes a file under a name that has to be free. */
+  private createFile(path: string, bytes: Uint8Array<ArrayBuffer>) {
+    return this.change(path, async (assertWanted) => {
+      if (await this.findFile(await this.locate(path), path))
+        throw new FolderFileError('EEXIST', path);
+      await this.write(path, bytes, assertWanted);
+    });
+  }
+
   /** The browser cannot make a link, so a file holds the target, as Git does on such a disk. */
   symlink = async (linkTarget: string, path: string) => {
     const target = this.relative(path);
     const bytes = toBytes(linkTarget);
-    await this.change(target, async () => {
-      if (await this.findFile(await this.locate(target), target))
-        throw new FolderFileError('EEXIST', target);
-      await this.write(target, bytes);
-    });
+    await this.createFile(target, bytes);
     this.modes.set(target, LINK_MODE);
   };
 
@@ -632,7 +776,8 @@ export class FolderStore {
 
   /**
    * Moves a file by writing its copy first. It never replaces another file, so
-   * the copy can be removed again when the source cannot.
+   * the copy can be removed again when the source cannot. While it is not known
+   * whether the source is gone, both stay.
    */
   rename = async (from: string, to: string) => {
     const source = this.relative(from);
@@ -649,37 +794,77 @@ export class FolderStore {
     const halfway = await this.freeName(source);
     await this.moveFile(source, halfway);
     try {
-      await this.moveFile(halfway, target);
+      await this.moveFile(halfway, target, true);
     } catch (error) {
+      // The new name is complete, and only its copy is still being removed.
+      if (error instanceof StalledMoveError) throw error;
       await this.moveFile(halfway, source);
       throw error;
     }
   };
 
   /** A free name beside a file, as the editor's own rename uses. */
-  private async freeName(path: string) {
-    const name = `.${basename(path)}.renaming`;
-    for (let copy = 0; ; copy++) {
-      const free = join(dirname(path), copy ? `${name}-${copy}` : name);
-      if (!(await this.findFile(await this.locate(free), free))) return free;
+  private freeName(path: string) {
+    return this.read(path, async () => {
+      const name = `.${basename(path)}.renaming`;
+      for (let copy = 0; ; copy++) {
+        const free = join(dirname(path), copy ? `${name}-${copy}` : name);
+        if (!(await this.findFile(await this.locate(free), free))) return free;
+      }
+    });
+  }
+
+  /**
+   * @param isLastStep Whether the source is a name that the file only went
+   * through. Once the target is complete, that name is the one to remove.
+   */
+  private async moveFile(source: string, target: string, isLastStep = false) {
+    const bytes = await this.readBytes(source);
+    const mode = this.modes.get(source);
+    await this.createFile(target, bytes);
+    if (mode !== undefined) this.modes.set(target, mode);
+    try {
+      await this.removeFile(source, bytes);
+    } catch (error) {
+      if (error instanceof StalledWriteError) {
+        const [kept, extra] = isLastStep ? [target, source] : [source, target];
+        const repair = this.repairAfter(error.settled, [source, target], () =>
+          this.removeCopy(kept, extra, bytes),
+        );
+        throw new StalledMoveError(source, target, repair);
+      }
+      // Two copies would stop the next save, so the new one goes again.
+      if (await this.removeCopy(source, target, bytes)) throw error;
     }
   }
 
-  private async moveFile(source: string, target: string) {
-    const bytes = await this.readBytes(source);
-    const mode = this.modes.get(source);
-    await this.change(target, async () => {
-      if (await this.findFile(await this.locate(target), target))
-        throw new FolderFileError('EEXIST', target);
-      await this.write(target, bytes);
-    });
+  /**
+   * Removes the second copy of a file. It stays when it is the only one, or
+   * when another program changed one of the two.
+   * @returns Whether the original is there.
+   */
+  private async removeCopy(source: string, copy: string, bytes: Uint8Array) {
+    const original = await this.read(source, async () =>
+      this.findFile(await this.locate(source), source),
+    );
+    if (!original) return false;
     try {
-      await this.unlink(source);
+      if (!(await this.read(source, () => holds(original, bytes))))
+        throw new FolderFileError(
+          'EIO',
+          source,
+          undefined,
+          'another program changed it while it was moved',
+        );
+      await this.removeFile(copy, bytes);
+      return true;
     } catch (error) {
-      // Two copies would stop the next save, so the new one goes again.
-      await this.unlink(target);
-      throw error;
+      throw new FolderFileError(
+        'EIO',
+        source,
+        error,
+        `it could not be moved. A copy of it is "${copy}", so check both`,
+      );
     }
-    if (mode !== undefined) this.modes.set(target, mode);
   }
 }

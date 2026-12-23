@@ -5,10 +5,12 @@ import {
   FolderFileError,
   FolderPermissionError,
   FolderStore,
+  FolderUnavailableError,
+  isWithin,
   StalledWriteError,
 } from './folderStore';
 import { fsType } from './repository';
-import { StepTimeoutError, withTimeout } from './withTimeout';
+import { withTimeout } from './withTimeout';
 
 /** A failure that ends only when the author does something. */
 export type FolderTrouble = FolderPermissionError | StalledWriteError;
@@ -24,6 +26,12 @@ export interface ChosenFolder {
 export const PICKED_FOLDERS_ROOT = `/${fsType.localFileSystem}`;
 
 const COMPARE_TIMEOUT_MS = 2_000;
+
+/** Compares two folders. A browser that cannot tell gives the safe answer. */
+const answerOr = (safe: boolean, compare: () => Promise<boolean>) =>
+  withTimeout('comparing two folders', compare(), COMPARE_TIMEOUT_MS).catch(
+    () => safe,
+  );
 
 /** The calls that a folder store answers. */
 const folderCalls = new Set<PropertyKey>([
@@ -51,8 +59,8 @@ const pathPositions = new Map<PropertyKey, number[]>([
   ['symlink', [1]],
 ]);
 
-const isWithin = (path: string, folder: string) =>
-  path === folder || path.startsWith(`${folder}/`);
+/** Hears of a failure, with the path of the project that it happened in. */
+type TroubleListener = (trouble: FolderTrouble, project: string) => void;
 
 /**
  * The folders that this tab has open. The path of each one starts with a random
@@ -61,14 +69,21 @@ const isWithin = (path: string, folder: string) =>
  */
 export class PickedFolders {
   private readonly stores = new Map<string, FolderStore>();
-  private readonly listeners = new Set<(trouble: FolderTrouble) => void>();
+  /** Folders that are closed, and that a change has not let go of yet. */
+  private readonly leaving = new Set<FolderStore>();
+  private readonly listeners = new Set<TroubleListener>();
 
   mount(path: string, store: FolderStore) {
     this.stores.set(path, store);
   }
 
   unmount(path: string) {
+    const store = this.stores.get(path);
     this.stores.delete(path);
+    if (!store?.isBusy) return;
+    this.leaving.add(store);
+    const settled = () => this.leaving.delete(store);
+    store.settle().then(settled, settled);
   }
 
   clear() {
@@ -77,8 +92,11 @@ export class PickedFolders {
 
   isMounted = (path: string) => this.stores.has(normalize(path));
 
+  /** Whether a path is in a folder that is open, or is that folder. */
+  isOpen = (path: string) => this.mountOf(normalize(path)) !== undefined;
+
   /** Reports each failure that ends only when the author does something. */
-  onTrouble = (listener: (trouble: FolderTrouble) => void) => {
+  onTrouble = (listener: TroubleListener) => {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
@@ -99,34 +117,63 @@ export class PickedFolders {
     this.stores.forEach((store) => store.refuseWrites());
   }
 
-  /** The key under which a folder is open already, or a new one. */
+  /**
+   * The key under which a folder is open already, or a new one. It fails for a
+   * folder that a change of another one can still reach, because that change
+   * would replace what is written meanwhile.
+   */
   async keyFor(folder: FileSystemDirectoryHandle): Promise<string> {
-    for (const [path, { root }] of this.stores) {
-      const isSame = await withTimeout(
-        `comparing with the open folder "${root.name}"`,
-        root.isSameEntry(folder),
-        COMPARE_TIMEOUT_MS,
-      ).catch((error) => {
-        // Another key only means that the project is opened anew.
-        if (error instanceof StepTimeoutError) return false;
-        throw error;
-      });
-      if (isSame) return path.split('/')[2];
+    let open: [string, FolderStore] | undefined;
+    for (const mount of this.stores) {
+      const isSame = () => mount[1].root.isSameEntry(folder);
+      if (await answerOr(false, isSame)) open = mount;
+      if (open) break;
     }
-    return randomUuid();
+    for (const store of [...this.stores.values(), ...this.leaving]) {
+      // The folder keeps its own store, which holds what may still change.
+      if (!store.isBusy || store === open?.[1]) continue;
+      const isApart = await answerOr(
+        false,
+        async () =>
+          !(await store.root.resolve(folder)) &&
+          !(await folder.resolve(store.root)),
+      );
+      if (!isApart) throw new FolderUnavailableError(folder.name, 'busy');
+    }
+    return open ? open[0].split('/')[2] : randomUuid();
   }
 
   /** The path of the project that holds a file. */
   rootOf = (path: string) =>
     path.slice(0, path.length - this.find(normalize(path)).file.length);
 
-  private find(path: string) {
-    const [mount] = [...this.stores.keys()]
+  /** The innermost open folder that a path is in. */
+  private mountOf(path: string): string | undefined {
+    return [...this.stores.keys()]
       .filter((point) => isWithin(path, point))
-      .sort((a, b) => b.length - a.length);
-    const store = this.stores.get(mount);
-    if (!store) throw new FolderFileError('ENOENT', path);
-    return { store, file: path.slice(mount.length) };
+      .sort((a, b) => b.length - a.length)[0];
+  }
+
+  private find(path: string) {
+    const mount = this.mountOf(path);
+    const store = mount === undefined ? undefined : this.stores.get(mount);
+    if (!store || mount === undefined)
+      throw new FolderFileError('ENOENT', path);
+    return { store, mount, file: path.slice(mount.length) };
+  }
+
+  /** Runs work on a folder once a change that stalled in it has ended. */
+  repairAfter(
+    settled: Promise<unknown>,
+    paths: string[],
+    work: () => Promise<unknown>,
+  ): Promise<unknown> {
+    const places = paths.map((path) => this.find(normalize(path)));
+    return places[0].store.repairAfter(
+      settled,
+      places.map(({ file }) => file),
+      work,
+    );
   }
 
   private async call(method: PropertyKey, args: unknown[]) {
@@ -139,7 +186,7 @@ export class PickedFolders {
       [...this.stores.keys()].some((mount) => mount.startsWith(`${path}/`))
     )
       throw new FolderFileError('EEXIST', path);
-    const { store, file } = this.find(path);
+    const { store, mount, file } = this.find(path);
     if (!folderCalls.has(method))
       throw new Error(`${String(method)} does not work in a picked folder.`);
     const relative = [...args];
@@ -157,7 +204,7 @@ export class PickedFolders {
         error instanceof FolderPermissionError ||
         error instanceof StalledWriteError
       )
-        this.listeners.forEach((listener) => listener(error));
+        this.listeners.forEach((listener) => listener(error, mount));
       throw error;
     }
   }

@@ -61,13 +61,12 @@ describe('reading', () => {
   it.each(['readFile', 'lstat'] as const)(
     'looks up the name of a file only once: %s',
     async (call) => {
-      folder.put('lesson/a.md', 'text');
-      const lookups: string[] = [];
-      folder.before = (_, path) => lookups.push(path);
-      for (let read = 0; read < 3; read++) await store[call]('/lesson/a.md');
-      expect(lookups).toEqual(['lesson', 'lesson/a.md']);
-    },
-  );
+    folder.put('lesson/a.md', 'text');
+    const lookups: string[] = [];
+    folder.before = (_, path) => lookups.push(path);
+    for (let read = 0; read < 3; read++) await store[call]('/lesson/a.md');
+    expect(lookups).toEqual(['lesson', 'lesson/a.md']);
+  });
 
   it('finds a folder that another program replaced', async () => {
     folder.put('lesson/a.md', 'old');
@@ -259,6 +258,122 @@ describe('a write that never ends', () => {
   });
 });
 
+describe('a removal that does not end', () => {
+  const stall = async (path = 'a.md') => {
+    jest.useFakeTimers();
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    folder.put('a.md', 'text');
+    const removal = folder.pause('removeEntry', path);
+    const renaming = store.rename('/a.md', '/b.md').then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    await removal.started;
+    await jest.advanceTimersByTimeAsync(61_000);
+    return { removal, error: await renaming };
+  };
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('leaves the copy, and names it to the author', async () => {
+    const { removal, error } = await stall();
+    expect(error).toMatchObject({
+      name: 'StalledMoveError',
+      message: expect.stringContaining('"b.md"'),
+    });
+    expect(folder.text('b.md')).toBe('text');
+
+    removal.resume();
+    await Promise.allSettled(tracked);
+    expect(folder.files()).toEqual(['b.md']);
+    expect(folder.text('b.md')).toBe('text');
+  });
+
+  it('gives the file its old name alone once the removal is refused', async () => {
+    let isRefused = false;
+    folder.before = (call) => {
+      if (call !== 'removeEntry' || isRefused) return;
+      isRefused = true;
+      throw new DOMException('Refused', 'NoModificationAllowedError');
+    };
+    const { removal } = await stall();
+    removal.resume();
+    await jest.runAllTimersAsync();
+    expect(folder.files()).toEqual(['a.md']);
+    await store.rename('/a.md', '/b.md');
+    expect(folder.files()).toEqual(['b.md']);
+  });
+
+  it('ends a change of case under the new name', async () => {
+    jest.useFakeTimers();
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    folder.put('a.md', 'text');
+    let isRefused = false;
+    folder.before = (call, path) => {
+      if (call !== 'removeEntry' || path === 'a.md' || isRefused) return;
+      isRefused = true;
+      throw new DOMException('Refused', 'NoModificationAllowedError');
+    };
+    const removal = folder.pause('removeEntry', '.a.md.renaming');
+    const renaming = expect(store.rename('/a.md', '/A.md')).rejects.toThrow(
+      '"A.md" is complete',
+    );
+    await removal.started;
+    await jest.advanceTimersByTimeAsync(61_000);
+    await renaming;
+    expect(folder.files()).toEqual(['.a.md.renaming', 'A.md']);
+    removal.resume();
+    await jest.runAllTimersAsync();
+    expect(isRefused).toBe(true);
+    expect(folder.files()).toEqual(['A.md']);
+  });
+
+  it('is a finished move when the file is gone although it was refused', async () => {
+    folder.put('a.md', 'text');
+    folder.before = (call) => {
+      if (call !== 'removeEntry') return;
+      folder.root.delete('a.md');
+      throw new DOMException('Unknown', 'UnknownError');
+    };
+    await store.rename('/a.md', '/b.md');
+    expect(folder.files()).toEqual(['b.md']);
+  });
+
+  it('holds both names until then', async () => {
+    const { removal } = await stall();
+    for (const path of ['/a.md', '/b.md'])
+      await expect(store.writeFile(path, 'new')).rejects.toMatchObject({
+        name: 'StalledWriteError',
+      });
+    removal.resume();
+    await Promise.allSettled(tracked);
+    await store.writeFile('/b.md', 'new');
+    expect(folder.text('b.md')).toBe('new');
+  });
+});
+
+describe('a call that does not answer', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    folder.put('lesson/a.md', 'text');
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('stops a write that was given up before it changed anything', async () => {
+    const lookup = folder.pause('getFileHandle', 'lesson/b.md');
+    const saving = expect(
+      store.writeFile('/lesson/b.md', 'late'),
+    ).rejects.toMatchObject({ name: 'StalledWriteError' });
+    await lookup.started;
+    await jest.advanceTimersByTimeAsync(61_000);
+    await saving;
+    lookup.resume();
+    await Promise.allSettled(tracked);
+    expect(folder.files()).toEqual(['lesson/a.md']);
+  });
+});
+
 describe('permission', () => {
   beforeEach(() => {
     folder.before = refuse('getFileHandle', 'NotAllowedError');
@@ -300,6 +415,20 @@ describe('removing', () => {
 });
 
 describe('renaming', () => {
+  it('keeps both files when another program changes one of them', async () => {
+    folder.put('a.md', 'text');
+    let isRefused = false;
+    folder.before = (call) => {
+      if (call !== 'removeEntry' || isRefused) return;
+      isRefused = true;
+      folder.put('b.md', 'of another program');
+      throw new DOMException('Refused', 'NoModificationAllowedError');
+    };
+    await expect(store.rename('/a.md', '/b.md')).rejects.toThrow('"b.md"');
+    expect(folder.text('a.md')).toBe('text');
+    expect(folder.text('b.md')).toBe('of another program');
+  });
+
   it('moves a file', async () => {
     folder.put('a.md', 'text');
     await store.mkdir('/lesson');
@@ -440,6 +569,28 @@ describe('Git', () => {
 });
 
 describe('after the project was given up', () => {
+  it('creates no file when that happens while it looks for the name', async () => {
+    const made: string[] = [];
+    folder.before = (call, path) => {
+      if (call !== 'getDirectoryHandle') made.push(`${call} ${path}`);
+      store.refuseWrites();
+    };
+    await expect(store.writeFile('/a.md', 'text')).rejects.toMatchObject({
+      name: 'StorageNotOwnedError',
+    });
+    expect(made).toEqual(['getFileHandle a.md']);
+  });
+
+  it('does not clean up what may belong to the next writer', async () => {
+    folder.before = (call) => {
+      if (call !== 'write') return;
+      store.refuseWrites();
+      throw new DOMException('Refused', 'QuotaExceededError');
+    };
+    await expect(store.writeFile('/a.md', 'text')).rejects.toThrow();
+    expect(folder.files()).toEqual(['a.md']);
+  });
+
   it('creates nothing, not even for a moment', async () => {
     const made: string[] = [];
     folder.before = (_, path) => made.push(path);
