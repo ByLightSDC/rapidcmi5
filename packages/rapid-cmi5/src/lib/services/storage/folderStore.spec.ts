@@ -24,14 +24,18 @@ afterEach(() => jest.useRealTimers());
 
 describe('reading', () => {
   it('sees what another program wrote', async () => {
-    folder.put('a.md', 'short');
-    expect(await store.readFile('/a.md', 'utf8')).toBe('short');
-    folder.put('a.md', 'a much longer text');
-    expect(await store.readFile('/a.md', 'utf8')).toBe('a much longer text');
-    expect(await store.stat('/a.md')).toMatchObject({ size: 18 });
-    folder.put('a.md', 'x');
-    expect(await store.readFile('/a.md', { encoding: 'utf8' })).toBe('x');
-    expect(await store.stat('/a.md')).toMatchObject({ size: 1 });
+    for (const text of ['short', 'a much longer text', 'x']) {
+      folder.put('a.md', text);
+      expect(await store.readFile('/a.md', 'utf8')).toBe(text);
+      expect(await store.readFile('/a.md', { encoding: 'utf8' })).toBe(text);
+    }
+  });
+
+  it('sees the size that another program gave a file', async () => {
+    for (const text of ['short', 'a much longer text', 'x']) {
+      folder.put('a.md', text);
+      expect(await store.stat('/a.md')).toMatchObject({ size: text.length });
+    }
   });
 
   it('keeps a byte order mark', async () => {
@@ -54,16 +58,16 @@ describe('reading', () => {
     });
   });
 
-  it('looks up the name of a file only once', async () => {
-    folder.put('lesson/a.md', 'text');
-    const lookups: string[] = [];
-    folder.before = (_, path) => lookups.push(path);
-    for (let read = 0; read < 3; read++) {
-      await store.lstat('/lesson/a.md');
-      await store.readFile('/lesson/a.md');
-    }
-    expect(lookups).toEqual(['lesson', 'lesson/a.md']);
-  });
+  it.each(['readFile', 'lstat'] as const)(
+    'looks up the name of a file only once: %s',
+    async (call) => {
+      folder.put('lesson/a.md', 'text');
+      const lookups: string[] = [];
+      folder.before = (_, path) => lookups.push(path);
+      for (let read = 0; read < 3; read++) await store[call]('/lesson/a.md');
+      expect(lookups).toEqual(['lesson', 'lesson/a.md']);
+    },
+  );
 
   it('finds a folder that another program replaced', async () => {
     folder.put('lesson/a.md', 'old');
