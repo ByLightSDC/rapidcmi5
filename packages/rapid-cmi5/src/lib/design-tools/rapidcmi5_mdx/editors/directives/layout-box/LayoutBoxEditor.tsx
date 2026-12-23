@@ -27,7 +27,11 @@ import Grid from '@mui/material/Grid2';
 import VerticalAlignCenterIcon from '@mui/icons-material/VerticalAlignCenter';
 import VerticalAlignBottomIcon from '@mui/icons-material/VerticalAlignBottom';
 import VerticalAlignTopIcon from '@mui/icons-material/VerticalAlignTop';
-import { convertMdastToMarkdown, ModalDialog } from '@rapid-cmi5/ui';
+import {
+  convertMdastToMarkdown,
+  ModalDialog,
+  useNestedFieldCapture,
+} from '@rapid-cmi5/ui';
 
 /**
  * Custom editor component for the Layout Box directive
@@ -57,6 +61,18 @@ export const LayoutBoxEditor: React.FC<
   const attrs = mdastNode.attributes ?? {};
 
   const [isFocused, setIsFocused] = useState(false);
+  // The content is a field of this box, which a capture of the document
+  // passes to the parent editor even while it has focus.
+  const contentCapture = useNestedFieldCapture<ContainerDirective>({
+    lexicalNode,
+    parentEditor,
+    name: 'content',
+    block: true,
+    getUpdatedMdastNode: (node, children) => ({
+      ...node,
+      children: children as ContainerDirective['children'],
+    }),
+  });
   const [styleDialogOpen, setStyleDialogOpen] = useState(false);
 
   const contentRef = useRef<HTMLDivElement>(null);
@@ -265,13 +281,11 @@ export const LayoutBoxEditor: React.FC<
       <NestedLexicalEditor<ContainerDirective>
         block={true}
         getContent={(node) => node.children}
-        getUpdatedMdastNode={(node, children) => ({
-          ...node,
-          children: children as ContainerDirective['children'],
-        })}
+        getUpdatedMdastNode={contentCapture.track}
         contentEditableProps={{
           className: ceClass,
           style: editorStyles,
+          ref: contentCapture.ref,
         }}
       />
 
