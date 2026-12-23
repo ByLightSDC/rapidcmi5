@@ -1,6 +1,7 @@
 // Pure mappings from the product tokens. They accept resolved modes only and hold
 // no React state, storage, course data or DOM writes.
-import type { ThemeOptions } from '@mui/material';
+import type { Theme, ThemeOptions } from '@mui/material';
+import { decomposeColor, getContrastRatio } from '@mui/system/colorManipulator';
 import type { ProductMode, ProductPreference, ProductTokens } from './tokens';
 
 export function resolveMode(
@@ -58,6 +59,91 @@ export function cssVariables(t: ProductTokens, mode: ProductMode) {
   };
 }
 
+const colourPattern = /#[\da-f]+\b|(?:rgb|hsl)a?\([^()]*\)/gi;
+const gradientWord =
+  /^(?:(?:repeating-)?(?:linear|radial|conic)-gradient|to|from|at|top|right|bottom|left|center|circle|ellipse|(?:closest|farthest)-(?:side|corner)|-?[\d.]+(?:%|deg|turn|g?rad|px|r?em)?)$/i;
+
+function isSolidColour(colour: string) {
+  try {
+    const { type, values } = decomposeColor(colour);
+    return (
+      values.length >= 3 &&
+      values.every(Number.isFinite) &&
+      (values[3] ?? 1) === 1 &&
+      !(type.startsWith('rgb') && colour.includes('%'))
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Every colour of a solid fill or gradient, or none when one of them cannot be read. */
+function fillColours(fill: string): string[] {
+  const colours = fill.match(colourPattern) ?? [];
+  const isRead =
+    colours.every(isSolidColour) &&
+    fill
+      .replace(colourPattern, ' ')
+      .split(/[\s,()]+/)
+      .every((word) => !word || gradientWord.test(word));
+  return isRead ? colours : [];
+}
+
+/**
+ * The colours of a filled primary button. An organisation or course theme is
+ * merged on top of the product theme, so this reads the merged theme when a
+ * button is drawn. Such a theme can set a button gradient or a primary colour,
+ * and its values are not checked. The label is the first one that reads at least
+ * 4.5:1 on the whole fill. On a fill whose colours cannot be read it stays the
+ * product label.
+ */
+function filledButton(theme: Theme, t: ProductTokens, mode: ProductMode) {
+  const c = roles(t, mode);
+  const { primary } = theme.palette;
+  const gradient = theme.button?.gradient;
+  const ownPrimary = primary.main === c.interactive ? undefined : primary.main;
+  const fill =
+    gradient && !['transparent', 'none', c.fill].includes(gradient)
+      ? gradient
+      : ownPrimary;
+  if (!fill) {
+    return {
+      color: c.onFill,
+      backgroundColor: c.fill,
+      '&:hover': { backgroundColor: c.hover },
+      '&:active': { backgroundColor: c.pressed },
+    };
+  }
+
+  const lowestContrast = (label: string, colours: string[]) =>
+    isSolidColour(label)
+      ? Math.min(...colours.map((colour) => getContrastRatio(label, colour)))
+      : 0;
+  const colours = fillColours(fill);
+  const labels = [primary.contrastText, '#FFFFFF', '#000000'];
+  const label = colours.length
+    ? (labels.find((text) => lowestContrast(text, colours) >= 4.5) ??
+      labels.reduce((best, text) =>
+        lowestContrast(text, colours) > lowestContrast(best, colours)
+          ? text
+          : best,
+      ))
+    : c.onFill;
+  const hover =
+    ownPrimary &&
+    isSolidColour(ownPrimary) &&
+    lowestContrast(label, [ownPrimary]) >= 4.5
+      ? ownPrimary
+      : fill;
+  return {
+    color: label,
+    // The product fill shows when the browser cannot use the fill of the theme.
+    backgroundColor: c.fill,
+    background: fill,
+    '&:hover': { background: hover },
+  };
+}
+
 // The colours and type of the product theme, with no control sizes, so screens built
 // for the older sizes can take the product colours without changing their layout.
 export function muiColourOptions(t: ProductTokens, mode: ProductMode) {
@@ -106,14 +192,12 @@ export function muiColourOptions(t: ProductTokens, mode: ProductMode) {
       },
       MuiButton: {
         styleOverrides: {
-          root: {
-            '&.MuiButton-contained.MuiButton-colorPrimary:not(.Mui-disabled)': {
-              color: c.onFill,
-              backgroundColor: c.fill,
-              '&:hover': { backgroundColor: c.hover },
-              '&:active': { backgroundColor: c.pressed },
-            },
-          },
+          // A theme that sets the root styles is merged over them, which would
+          // replace a function there, so this one has a key of its own.
+          containedPrimary: ({ theme }: { theme: Theme }) => ({
+            '&.MuiButton-contained.MuiButton-colorPrimary:not(.Mui-disabled)':
+              filledButton(theme, t, mode),
+          }),
         },
       },
       MuiOutlinedInput: {
@@ -153,10 +237,8 @@ export function muiOptions(t: ProductTokens, mode: ProductMode) {
       ...colour.components,
       MuiButton: {
         styleOverrides: {
-          root: {
-            ...target,
-            ...colour.components.MuiButton.styleOverrides.root,
-          },
+          ...colour.components.MuiButton.styleOverrides,
+          root: target,
         },
       },
       MuiIconButton: {

@@ -10,7 +10,7 @@ import {
   ProductMode,
   productTokens,
 } from '../../../packages/ui/src/lib/styles/theme/tokens';
-// The adapters import only types, so they also load without React or MUI.
+// The adapters load only the colour helpers of MUI, so they also load without React.
 import { cssVariables } from '../../../packages/ui/src/lib/styles/theme/adapters';
 
 const storybookDir = path.resolve(

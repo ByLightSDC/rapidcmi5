@@ -3,16 +3,20 @@ import path from 'node:path';
 import { ReactElement } from 'react';
 import { Provider } from 'react-redux';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import { Theme, ThemeProvider } from '@mui/material/styles';
 import { deepmerge } from '@mui/utils';
 import { configureStore } from '@reduxjs/toolkit';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Rc5Theme } from '@rapid-cmi5/cmi5-build-common';
 import {
+  ButtonMainUi,
+  ButtonSelectUi,
   CoursePresentationProvider,
   darkTheme,
   lightTheme,
   OverflowTypography,
+  productTokens,
 } from '@rapid-cmi5/ui';
 import auReducer, { initialState } from '../../redux/auReducer';
 import { playerDarkTheme, playerLightTheme } from '../../styles/playerTheme';
@@ -24,7 +28,7 @@ import ScenarioConsoles from './ScenarioConsoles';
 // controls, the themes and the way they are merged are the real ones.
 jest.mock('@rapid-cmi5/ui', () => {
   const lib = '../../../../../../packages/ui/src/lib';
-  const { ButtonMainUi, ButtonMinorUi } = jest.requireActual(
+  const { ButtonMainUi, ButtonMinorUi, ButtonSelectUi } = jest.requireActual(
     `${lib}/utility/buttons`,
   );
   return {
@@ -35,6 +39,7 @@ jest.mock('@rapid-cmi5/ui', () => {
     darkTheme: jest.requireActual(`${lib}/styles/muiThemeDark`).darkTheme,
     ButtonMainUi,
     ButtonMinorUi,
+    ButtonSelectUi,
     config: {},
     maxFormWidths: {},
     useLessonThemeStyles: () => ({}),
@@ -66,10 +71,11 @@ jest.mock('./hooks/useAutoGraderProgress', () => ({
   useScenarioScore: jest.fn(),
 }));
 
-const { hoverOver, parseColour, textColour, textContrast } =
+const { hoverOver, parseColour, surfacesBehind, textColour, textContrast } =
   jest.requireActual<{
     hoverOver: (element: Element) => void;
     parseColour: (value: string) => number[];
+    surfacesBehind: (element: Element, page: string) => number[][];
     textColour: (element: Element) => number[];
     textContrast: (element: Element, page: string) => number;
   }>('../../../../../../packages/ui/src/test/paintedColours');
@@ -130,6 +136,8 @@ function showActions(
   expect(actions).toHaveLength(3);
   return actions;
 }
+
+const primary = (main: string) => ({ palette: { primary: { main } } });
 
 // A theme can hold any text as a colour, because nothing checks its values.
 describe.each(bases)('a card colour set over the %s theme', (_, mode, base) => {
@@ -277,6 +285,114 @@ describe.each([
         textContrast(screen.getByText('4f1c'), page),
       ).toBeGreaterThanOrEqual(4.5);
       expectReadable(icon);
+    });
+  });
+});
+
+const filled: [string, (disabled: boolean) => ReactElement][] = [
+  ['main', (disabled) => <ButtonMainUi disabled={disabled}>Go</ButtonMainUi>],
+  [
+    'select',
+    (disabled) => <ButtonSelectUi disabled={disabled}>Go</ButtonSelectUi>,
+  ],
+  [
+    'plain',
+    (disabled) => (
+      <Button variant="contained" disabled={disabled}>
+        Go
+      </Button>
+    ),
+  ],
+];
+
+describe.each(bases)('filled buttons on the %s theme', (_, mode, base) => {
+  const page = base.palette.background.default;
+  const drawn = (ui: ReactElement, overrides: object) => {
+    render(
+      <ThemeProvider theme={deepmerge(base, overrides)}>
+        <Box sx={{ backgroundColor: 'background.default' }}>{ui}</Box>
+      </ThemeProvider>,
+    );
+    return screen.getByText('Go');
+  };
+  const expectReadable = (button: Element) =>
+    expect(textContrast(button, page)).toBeGreaterThanOrEqual(4.5);
+
+  describe.each(filled)('the %s button', (kind, ui) => {
+    it('keeps the colour of the bundled organisation, readable at rest and on hover', () => {
+      const theme: Theme = deepmerge(base, organisation?.[mode]);
+      const button = drawn(ui(false), organisation?.[mode]);
+      const stops = theme.button.gradient?.match(/#[0-9a-f]{6}/gi) ?? [];
+      expect(stops).toHaveLength(2);
+      expect(surfacesBehind(button, page)).toEqual(stops.map(parseColour));
+      expectReadable(button);
+
+      hoverOver(button);
+      expect(surfacesBehind(button, page)).toEqual([
+        parseColour(theme.palette.primary.main),
+      ]);
+      expectReadable(button);
+    });
+
+    it('is readable and not in the organisation colour while disabled', () => {
+      const theme: Theme = deepmerge(base, organisation?.[mode]);
+      const button = drawn(ui(true), organisation?.[mode]);
+      expect(button).toHaveProperty('disabled', true);
+      expect(surfacesBehind(button, page)).not.toContainEqual(
+        parseColour(theme.palette.primary.main),
+      );
+      // MUI draws the label of its own disabled button, which this theme leaves alone.
+      if (kind !== 'plain') expectReadable(button);
+    });
+
+    it.each<[string, object, string[]]>([
+      [
+        'a light gradient',
+        { button: { gradient: 'linear-gradient(90deg, #ffe082, #ffca28)' } },
+        ['#ffe082', '#ffca28'],
+      ],
+      [
+        'a gradient in other notations',
+        {
+          button: {
+            gradient:
+              'radial-gradient(circle at 20% 30%, rgb(20, 60, 20) 0%, rgb(10, 40, 10) 70%)',
+          },
+        },
+        ['rgb(20, 60, 20)', 'rgb(10, 40, 10)'],
+      ],
+      ['a solid colour', { button: { gradient: '#7a1fa2' } }, ['#7a1fa2']],
+      ['a primary colour alone', primary('#7a1fa2'), ['#7a1fa2']],
+      [
+        'an empty gradient',
+        { ...primary('#7a1fa2'), button: { gradient: '' } },
+        ['#7a1fa2'],
+      ],
+      [
+        'a transparent gradient',
+        { ...primary('#7a1fa2'), button: { gradient: 'transparent' } },
+        ['#7a1fa2'],
+      ],
+    ])('takes %s from a theme and stays readable', (_case, theme, fill) => {
+      const button = drawn(ui(false), theme);
+      expect(surfacesBehind(button, page)).toEqual(fill.map(parseColour));
+      expectReadable(button);
+      hoverOver(button);
+      expectReadable(button);
+    });
+
+    it.each([
+      'linear-gradient(red, #94041f)',
+      'linear-gradient(rgba(228, 0, 43, 0.5), #94041f)',
+      'var(--fill)',
+      'url(fill.png)',
+      'no colour',
+      'a'.repeat(5000),
+    ])('draws with the usual label on "%.40s"', (gradient) => {
+      const button = drawn(ui(false), { button: { gradient } });
+      expect(textColour(button)).toEqual(
+        parseColour(productTokens.accent[mode].onFill),
+      );
     });
   });
 });

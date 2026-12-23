@@ -90,6 +90,43 @@ function specificity(selector: string) {
   );
 }
 
+type Selector = {
+  selector: string;
+  strength: number;
+  /** The class of a selector that starts with one and names no other element. */
+  ownClass?: string;
+  style: CSSStyleDeclaration;
+};
+
+let known: { size: number; selectors: Selector[] } = {
+  size: -1,
+  selectors: [],
+};
+
+/** Every selector on the page. Styles are only ever added, so their number shows a change. */
+function selectors(): Selector[] {
+  const sheets = Array.from(document.styleSheets);
+  const size = sheets.reduce((sum, sheet) => sum + sheet.cssRules.length, 0);
+  if (size === known.size) return known.selectors;
+  const found = sheets
+    .flatMap((sheet) => styleRules(sheet.cssRules))
+    .flatMap(({ selectorText, style }) =>
+      selectorText
+        .split(/,(?![^(]*\))/)
+        .map((selector) => selector.trim())
+        // A pseudo element paints its own box and not the element.
+        .filter((selector) => !/::|:(before|after)\b/.test(selector))
+        .map((selector) => ({
+          selector: selector.replace(/:hover\b/g, `[${hovered}]`),
+          strength: specificity(selector),
+          ownClass: /^\.([\w-]+)[^\s>+~]*$/.exec(selector)?.[1],
+          style,
+        })),
+    );
+  known = { size, selectors: found };
+  return found;
+}
+
 /** The one of the properties that a rule sets last, so a shorthand also resets what comes before it. */
 function lastSet(style: CSSStyleDeclaration, properties: string[]) {
   const order = Array.from(style);
@@ -113,18 +150,10 @@ function declared(element: Element, properties: string[]) {
       };
     }
   };
-  Array.from(document.styleSheets)
-    .flatMap((sheet) => styleRules(sheet.cssRules))
-    .forEach((rule) =>
-      rule.selectorText
-        .split(/,(?![^(]*\))/)
-        .map((selector) => selector.trim())
-        // A pseudo element paints its own box and not the element.
-        .filter((selector) => !/::|:(before|after)\b/.test(selector))
-        .map((selector) => selector.replace(/:hover\b/g, `[${hovered}]`))
-        .filter((selector) => element.matches(selector))
-        .forEach((selector) => offer(rule.style, specificity(selector))),
-    );
+  selectors().forEach(({ selector, strength, ownClass, style }) => {
+    if (ownClass && !element.classList.contains(ownClass)) return;
+    if (element.matches(selector)) offer(style, strength);
+  });
   if (element instanceof HTMLElement || element instanceof SVGElement) {
     offer(element.style, 1e8);
   }

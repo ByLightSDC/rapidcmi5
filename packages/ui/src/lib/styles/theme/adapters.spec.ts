@@ -1,3 +1,4 @@
+import { createTheme } from '@mui/material/styles';
 import { cssVariables, muiOptions, resolveMode } from './adapters';
 import { ProductMode, productTokens } from './tokens';
 
@@ -90,10 +91,11 @@ describe.each(modes)('product roles in %s mode', (mode) => {
     tokens.radius.control = 15;
     tokens.accent[mode].fill = '#4534A1';
     const next = muiOptions(tokens, mode);
-    const contained =
-      next.components.MuiButton.styleOverrides.root[
-        '&.MuiButton-contained.MuiButton-colorPrimary:not(.Mui-disabled)'
-      ];
+    const contained = next.components.MuiButton.styleOverrides.containedPrimary(
+      {
+        theme: createTheme(next),
+      },
+    )['&.MuiButton-contained.MuiButton-colorPrimary:not(.Mui-disabled)'];
 
     expect(contained.backgroundColor).toBe('#4534A1');
     expect(cssVariables(tokens, mode)['--rc-action']).toBe('#4534A1');
