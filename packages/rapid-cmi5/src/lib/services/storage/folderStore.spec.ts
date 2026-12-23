@@ -61,12 +61,13 @@ describe('reading', () => {
   it.each(['readFile', 'lstat'] as const)(
     'looks up the name of a file only once: %s',
     async (call) => {
-    folder.put('lesson/a.md', 'text');
-    const lookups: string[] = [];
-    folder.before = (_, path) => lookups.push(path);
-    for (let read = 0; read < 3; read++) await store[call]('/lesson/a.md');
-    expect(lookups).toEqual(['lesson', 'lesson/a.md']);
-  });
+      folder.put('lesson/a.md', 'text');
+      const lookups: string[] = [];
+      folder.before = (_, path) => lookups.push(path);
+      for (let read = 0; read < 3; read++) await store[call]('/lesson/a.md');
+      expect(lookups).toEqual(['lesson', 'lesson/a.md']);
+    },
+  );
 
   it('finds a folder that another program replaced', async () => {
     folder.put('lesson/a.md', 'old');
@@ -359,6 +360,23 @@ describe('a call that does not answer', () => {
     folder.put('lesson/a.md', 'text');
   });
   afterEach(() => jest.restoreAllMocks());
+
+  it.each([
+    ['readFile', '/lesson/a.md', 'getFile'],
+    ['stat', '/lesson/a.md', 'getFile'],
+    ['readdir', '/lesson', 'keys'],
+    ['lstat', '/lesson/a.md', 'getDirectoryHandle'],
+  ] as const)('ends %s of %s when %s hangs', async (call, path, hanging) => {
+    const never = (made: string) =>
+      made === hanging ? new Promise(() => undefined) : undefined;
+    folder.before = never;
+    folder.beforeRead = never;
+    const reading = expect(store[call](path)).rejects.toMatchObject({
+      name: 'StalledReadError',
+    });
+    await jest.advanceTimersByTimeAsync(61_000);
+    await reading;
+  });
 
   it('stops a write that was given up before it changed anything', async () => {
     const lookup = folder.pause('getFileHandle', 'lesson/b.md');

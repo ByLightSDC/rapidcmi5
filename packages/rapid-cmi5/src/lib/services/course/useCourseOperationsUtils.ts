@@ -15,7 +15,12 @@ import {
   parseCourseDataYaml,
 } from '@rapid-cmi5/cmi5-build-common';
 import { courseNameInUseMessage } from './messages';
-import { GitFS, MAX_FS_SLUG_LENGTH, statIfExists } from '../storage/fileSystem';
+import {
+  GitFS,
+  MAX_FS_SLUG_LENGTH,
+  rethrowStall,
+  statIfExists,
+} from '../storage/fileSystem';
 import { AuthorError } from './authorError';
 import { runExclusiveSave } from './exclusiveSave';
 import { CourseRenameError, PartialSaveError } from './partialSaveError';
@@ -85,6 +90,7 @@ export const getCourseDataInFs = async ({
     const courseData = generateCourseJson(folderStructure);
     return courseData || null;
   } catch (error) {
+    rethrowStall(error);
     debugLogError(`Error getting course data: ${error}`);
     return null;
   }
@@ -410,6 +416,7 @@ export const readRC5Meta = async (
     const courseData = parseCourseDataYaml(navContent.content);
     return courseData;
   } catch (err) {
+    rethrowStall(err);
     debugLogError(`Failed to parse YAML: ${err}`);
     return null;
   }

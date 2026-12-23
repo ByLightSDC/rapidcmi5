@@ -29,6 +29,7 @@ import {
   FolderStore,
   FolderUnavailableError,
   StalledMoveError,
+  StalledReadError,
   StalledWriteError,
 } from './folderStore';
 import { PickedFolders } from './pickedFolders';
@@ -106,6 +107,14 @@ export const statIfExists = async (fs: FileSystemObject, path: string) => {
     if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return null;
     throw error;
   }
+};
+
+/**
+ * Passes on that a folder did not answer. That says nothing about a file, so it
+ * must not read as a missing or an empty one.
+ */
+export const rethrowStall = (error: unknown) => {
+  if (error instanceof StalledReadError) throw error;
 };
 
 // Update the FolderStruct type to include modification time
@@ -1588,6 +1597,7 @@ export class GitFS {
         childItems.push(node);
       }
     } catch (error) {
+      rethrowStall(error);
       if (!hasErrorCode(error, 'ENOENT')) {
         console.error(`Error reading directory: ${dir}`, error);
       }
@@ -1693,6 +1703,7 @@ export class GitFS {
         childItems.push(node);
       }
     } catch (error) {
+      rethrowStall(error);
       // Only log unexpected errors (ENOENT is expected when checking if directories exist)
       if (!hasErrorCode(error, 'ENOENT')) {
         console.error(`Error reading directory: ${dir}`, error);
@@ -1733,6 +1744,7 @@ export class GitFS {
       const stat = await this.fs.promises.stat(path);
       return stat.isDirectory();
     } catch (error) {
+      rethrowStall(error);
       return false;
     }
   };
@@ -2273,6 +2285,7 @@ export class GitFS {
       const fileType = filePath.split('.').pop() || 'plaintext';
       return { content, type: fileType };
     } catch (error) {
+      rethrowStall(error);
       // Only log unexpected errors (ENOENT is expected when checking if files exist)
       if (!hasErrorCode(error, 'ENOENT')) {
         console.error('Error reading file:', error);
@@ -2312,7 +2325,8 @@ export class GitFS {
       const fullPath = join(getRepoPath(r), filePath);
       const stat = await this.fs.promises.stat(fullPath);
       return stat.isFile();
-    } catch {
+    } catch (error) {
+      rethrowStall(error);
       return false;
     }
   };
@@ -2397,6 +2411,7 @@ export class GitFS {
 
       return file;
     } catch (error) {
+      rethrowStall(error);
       debugLog('Error reading file:', error);
       return { content: '', type: 'plaintext' };
     }

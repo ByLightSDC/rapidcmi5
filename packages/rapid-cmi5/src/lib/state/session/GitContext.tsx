@@ -28,6 +28,7 @@ import {
   PullType,
   PushType,
 } from '../dialogs/CourseBuilderApiTypes';
+import { errorMessage } from '../../services/git/gitErrors';
 import type { GitConfigType } from '../../services/git/types';
 
 import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
@@ -950,7 +951,14 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleNavToFile = async (filePath: string) => {
     const r = getRepoAccess(repoAccessObject);
     dispatch(changeViewMode(ViewModeEnum.CodeEditor));
-    const fileContent = await gitFs.getFileContent(r, filePath);
+    const fileContent = await gitFs
+      .getFileContent(r, filePath)
+      .catch((error: unknown) => {
+        displayToaster({
+          message: errorMessage(error, 'Could not open the file.'),
+          severity: 'error',
+        });
+      });
     if (fileContent) {
       dispatch(setFileContent(fileContent));
       dispatch(setSelectedFile(filePath));

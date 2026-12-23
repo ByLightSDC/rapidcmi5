@@ -1,6 +1,10 @@
 import type { FolderStruct } from '@rapid-cmi5/cmi5-build-common';
 import JSZip from 'jszip';
 import { repoNameInUseMessage } from '../course/messages';
+import {
+  findAllCourses,
+  getCourseDataInFs,
+} from '../course/useCourseOperationsUtils';
 import { GitOperations } from '../git/gitOperations';
 import { getRepoPath, GitFS } from './fileSystem';
 import { fsType, RepoAccessObject } from './repository';
@@ -526,4 +530,38 @@ describe('a folder that stops answering', () => {
     await jest.runAllTimersAsync();
     await instance.openLocalRepo();
   });
+
+  it.each([
+    ['getDirectoryHandle', 'lesson'],
+    ['getFileHandle', 'lesson/a.md'],
+  ] as const)(
+    'does not wait for ever when %s of %s hangs',
+    async (call, path) => {
+      const { folder, r } = await project();
+      folder.put('lesson/a.md', 'text');
+      let answer = () => undefined as void;
+      const waiting = new Promise<void>((resolve) => (answer = resolve));
+      folder.before = (made, at) =>
+        made === call && at === path ? waiting : undefined;
+      const results = [
+        instance.createFile(r, 'lesson/a.md', 'new'),
+        instance.readFileContent(r, 'lesson/a.md'),
+        instance.getFileContent(r, 'lesson/a.md'),
+        instance.fileExists(r, 'lesson/a.md'),
+        instance.getFolderStructure(getRepoPath(r), ''),
+        instance.generateRepoZip(r),
+        getCourseDataInFs({ r, fsInstance: instance, coursePath: 'lesson' }),
+        findAllCourses({ r, fsInstance: instance }),
+      ].map(ending);
+      await jest.advanceTimersByTimeAsync(200_000);
+      for (const error of await Promise.all(results))
+        expect(error).toMatchObject({
+          name: expect.stringMatching(/^Stalled(Read|Write)Error$/),
+        });
+      // The save was given up, so it writes nothing after the answer either.
+      answer();
+      await jest.runAllTimersAsync();
+      expect(folder.text('lesson/a.md')).toBe('text');
+    },
+  );
 });
