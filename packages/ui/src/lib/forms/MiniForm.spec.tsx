@@ -607,8 +607,11 @@ describe('MiniForm autosave', () => {
 
   it.each([
     ['success', (resolve: () => void) => resolve()],
-    ['failure', (_: () => void, reject: (error: Error) => void) =>
-      reject(new Error('Disk full'))],
+    [
+      'failure',
+      (_: () => void, reject: (error: Error) => void) =>
+        reject(new Error('Disk full')),
+    ],
   ])('gives up after two seconds and ignores a later %s', async (_, end) => {
     doAction.mockImplementation(
       () =>

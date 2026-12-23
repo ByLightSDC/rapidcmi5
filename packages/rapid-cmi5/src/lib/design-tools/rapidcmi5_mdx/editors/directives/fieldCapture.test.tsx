@@ -153,8 +153,7 @@ const download =
 const tabs = (body: string) =>
   `::::tabs\n:::tabContent{title="Visit"}\n${body}\n:::\n::::`;
 const tip = ':::tip{title="Note"}\nLake\n:::';
-const quote =
-  '::::quotes\n:::quoteContent{author="Alex"}\nLake\n:::\n::::';
+const quote = '::::quotes\n:::quoteContent{author="Alex"}\nLake\n:::\n::::';
 
 let ref: React.RefObject<Editor.MDXEditorMethods>;
 let container: HTMLElement;
@@ -512,7 +511,8 @@ describe('the other blocks that use the upstream nested editor', () => {
       box.update(
         () => {
           const last = editor.$getRoot().getLastChild();
-          if (!editor.$isElementNode(last)) throw new Error('Missing paragraph');
+          if (!editor.$isElementNode(last))
+            throw new Error('Missing paragraph');
           last.append(editor.$createTextNode(' shore'));
         },
         { discrete: true },
@@ -625,7 +625,9 @@ describe('a draft whose form closed when the slide changed', () => {
 
   it('blocks every capture of the root until it is taken', async () => {
     const draft = await leaveQuiz();
-    expect(draft.values).toEqual(expect.objectContaining({ title: 'Mountain' }));
+    expect(draft.values).toEqual(
+      expect.objectContaining({ title: 'Mountain' }),
+    );
 
     await expect(capture()).rejects.toThrow('The field closed');
     await expect(capture()).rejects.toThrow('The field closed');

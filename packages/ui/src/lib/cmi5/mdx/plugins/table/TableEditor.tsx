@@ -1020,10 +1020,7 @@ const CellEditor: React.FC<CellProps> = ({
         });
         parentEditor.update(
           () => {
-            trackCell(
-              lexicalTable.getLatest().getMdastNode(),
-              mdast.children,
-            );
+            trackCell(lexicalTable.getLatest().getMdastNode(), mdast.children);
             lexicalTable.updateCellContents(
               colIndex,
               rowIndex,

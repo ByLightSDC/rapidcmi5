@@ -44,10 +44,7 @@ export function useInlineMarkdown(
    * Returns the Markdown of the draft, or nothing when it has none, and then
    * passes the reason that the field shows to onError.
    */
-  function serialize(
-    draft: RootContent[],
-    onError?: (reason: string) => void,
-  ) {
+  function serialize(draft: RootContent[], onError?: (reason: string) => void) {
     try {
       // Both nested editors export the first paragraph's children in inline mode.
       const next = inlineToMarkdown(draft as Paragraph['children']);
