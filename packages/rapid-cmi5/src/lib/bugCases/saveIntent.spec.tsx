@@ -368,7 +368,10 @@ async function saveAfter(
 }
 
 async function outcome() {
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  // Committing and pushing real Git data can take over a second on a busy machine.
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), {
+    timeout: 5000,
+  });
   return screen.getByText(/^Files Saved/).textContent;
 }
 

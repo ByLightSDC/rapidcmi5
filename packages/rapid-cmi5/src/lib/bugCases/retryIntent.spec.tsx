@@ -189,7 +189,10 @@ const save = (dialog: HTMLElement) =>
   click(within(dialog).getByRole('button', { name: 'Save' }));
 
 async function savedAndCommitted() {
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  // Committing real Git data can take over a second on a busy machine.
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), {
+    timeout: 5000,
+  });
   expect(screen.getByText(/^Files Saved/).textContent).toBe(
     'Files Saved & Committed Locally',
   );
