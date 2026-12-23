@@ -71,6 +71,9 @@ describe.each(modes)('the %s player theme', (mode) => {
     expect(nav.tabPanel).toBe(surface.outline);
     expect(nav.selectedTab).toBe(accent.fill);
     expect(theme.typography.h1.fontFamily).toBe(productTokens.font.heading);
+    expect(theme.typography.h1.letterSpacing).toBe('-0.048em');
+    expect(theme.typography.h2.letterSpacing).toBe('-0.035em');
+    expect(theme.typography.h3.letterSpacing).toBe('-0.035em');
     expect(theme.typography.body1.fontFamily).toBe(productTokens.font.ui);
     expect(theme.typography.button.fontWeight).toBe(
       productTokens.font.buttonWeight,
