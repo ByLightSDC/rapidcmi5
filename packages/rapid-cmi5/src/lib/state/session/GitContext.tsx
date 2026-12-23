@@ -54,7 +54,7 @@ import {
   statusNotReadAfterCommitMessage,
   statusNotReadAgainMessage,
 } from './constants';
-import { sandBoxName } from '../../services/course/messages';
+import { sandBoxName, sandBoxSetupName } from '../../services/course/messages';
 import { AuthorError } from '../../services/course/authorError';
 import { FileRenameError } from '../../services/course/partialSaveError';
 import { useCourseOperations } from './useCourseOperations';
@@ -1174,7 +1174,7 @@ export const GitContextProvider = (props: tProviderProps) => {
   // instead this function expliciltly calls filesystem functions itself to get around having to wait for redux state
   const handleCreateSandBox = async (repo: RepoAccessObject) => {
     // Only the finished repository should be visible to checkSandBox.
-    const r = { ...repo, repoName: '.sandbox-setup' };
+    const r = { ...repo, repoName: sandBoxSetupName };
     await gitOperator.inOneSave(r, async (git, files) => {
       await git.initGitRepo(r);
 

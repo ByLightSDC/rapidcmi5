@@ -2,6 +2,7 @@ import {
   bindContext,
   boundContexts,
   fs as pageFs,
+  isDirectory,
   mounts,
   Store,
   StoreFS,
@@ -11,6 +12,7 @@ import {
   WrappedTransaction,
 } from '@zenfs/core';
 import { AuthorError } from '../course/authorError';
+import { sandBoxSetupName } from '../course/messages';
 import { hasErrorCode, hasErrorName } from '../git/gitErrors';
 import { StorageAccessError } from './writerLock';
 
@@ -634,5 +636,77 @@ export class BrowserStore {
 
   close() {
     this.database.close();
+  }
+}
+
+/** Opens the database only if there is one, because opening creates it. */
+function openExisting(): Promise<IDBDatabase | undefined> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(PROJECT_DATABASE);
+    let isMissing = false;
+    request.onupgradeneeded = () => {
+      isMissing = true;
+      // The browser then removes the empty database again.
+      request.transaction?.abort();
+    };
+    request.onerror = () => {
+      if (isMissing) resolve(undefined);
+      else reject(request.error);
+    };
+    request.onsuccess = () => resolve(request.result);
+  });
+}
+
+/** The names of the folders at the top of the projects. */
+function topFolders(projects: RecordFS): string[] {
+  const read = <T>(call: () => T): T | undefined => {
+    try {
+      return call();
+    } catch (error) {
+      // The record of an entry can be missing from a damaged store.
+      if (hasErrorCode(error, 'ENOENT')) return undefined;
+      throw error;
+    }
+  };
+  const names = read(() => projects.readdirSync('/')) ?? [];
+  return names.filter((name) => {
+    const entry = read(() => projects.statSync(`/${name}`));
+    return entry && isDirectory(entry);
+  });
+}
+
+/**
+ * Lists the projects of this browser, also while another tab writes them. It
+ * needs no lock, changes nothing and reads only the records of the list.
+ */
+export async function browserProjects(): Promise<string[]> {
+  const database = await openExisting();
+  if (!database) return [];
+  try {
+    if (!database.objectStoreNames.contains(PROJECT_RECORDS)) return [];
+    return await inTransaction(database, 'readonly', async (stored) => {
+      const records = new Map<number, Uint8Array>();
+      const asked = new Set<number>();
+      for (;;) {
+        const draft = new Draft(records, () => {
+          throw new Error('Listing the projects must not create a file.');
+        });
+        const folders = topFolders(new RecordFS(draft));
+        // Each round finds the records that the next round needs.
+        const missing = [...draft.used].filter((id) => !asked.has(id));
+        if (!missing.length) {
+          return folders.filter((name) => name !== sandBoxSetupName);
+        }
+        await Promise.all(
+          missing.map(async (id) => {
+            asked.add(id);
+            const data = asBytes(await resultOf(stored.get(id)));
+            if (data) records.set(id, data);
+          }),
+        );
+      }
+    });
+  } finally {
+    database.close();
   }
 }

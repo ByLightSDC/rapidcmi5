@@ -1,6 +1,9 @@
 import { bindContext } from '@zenfs/core';
 import { IndexedDB } from '@zenfs/dom';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import {
+  browserProjects,
   BrowserStore,
   DraftFs,
   OpenedInAnotherTabError,
@@ -44,6 +47,17 @@ const manifest = `${course}/RC5.yaml`;
 const media = `${course}/lesson/Assets/clip.mp4`;
 const oldMedia = new Uint8Array(100_003).fill(1);
 const newMedia = new Uint8Array(200_005).fill(2);
+
+// The editor recorded this project with an older version of its storage library.
+const olderProject: Record<string, string> = JSON.parse(
+  readFileSync(
+    join(
+      __dirname,
+      '../../../../../../apps/rapid-cmi5-electron-frontend/e2e/smoke/fixtures/project-from-zenfs-2.8.3.json',
+    ),
+    'utf8',
+  ),
+);
 
 const stores: BrowserStore[] = [];
 
@@ -517,5 +531,120 @@ describe('reading while a save is stored', () => {
     expect(await first).toEqual(['old slide', 'old slide']);
     expect(await late).toBe('new slide');
     await save;
+  });
+});
+
+/** Every file below a folder, with its bytes. */
+async function filesIn(files: DraftFs['promises'], folder = '/inBrowser') {
+  const found: Record<string, string> = {};
+  for (const name of await files.readdir(folder)) {
+    const path = `${folder}/${name}`;
+    if ((await files.stat(path)).isDirectory()) {
+      Object.assign(found, await filesIn(files, path));
+    } else {
+      found[path] = text(await files.readFile(path));
+    }
+  }
+  return found;
+}
+
+/** Fills the database with the records of the older project. */
+async function restoreOlderProject() {
+  (await open()).close();
+  await fromOutside((store) => {
+    store.clear();
+    for (const [key, record] of Object.entries(olderProject)) {
+      const [length, content] = record.split(':');
+      const data = new Uint8Array(Number(length));
+      data.set(Buffer.from(content, 'base64'));
+      store.put(data, Number(key));
+    }
+  });
+}
+
+describe('the format of the stored files', () => {
+  it('is the one of stock ZenFS, in both directions', async () => {
+    const store = await openCourse();
+    await store.save(changeCourse);
+    const stock = await openStock();
+    const stored = await filesIn(reader(store));
+    expect(await filesIn(stock)).toEqual(stored);
+
+    await stock.writeFile(`${course}/stock.md`, 'written by stock');
+    await stock.rm(media);
+    store.close();
+    const reopened = await open();
+
+    const { [media]: _removed, ...rest } = stored;
+    expect(await filesIn(reader(reopened))).toEqual({
+      ...rest,
+      [`${course}/stock.md`]: 'written by stock',
+    });
+  });
+
+  it('has the same records as stock ZenFS writes', async () => {
+    const sizes = async () =>
+      [...(await rawRecords())]
+        .filter(([key]) => key !== WRITER_RECORD)
+        .map(([, data]) => data.length)
+        .sort((left, right) => left - right);
+    await openCourse();
+    const ours = await sizes();
+
+    nodeGlobal.indexedDB = new fakeIndexedDb.IDBFactory();
+    window.indexedDB = nodeGlobal.indexedDB;
+    const stock = await openStock();
+    await stock.mkdir(`${course}/lesson/Assets`, { recursive: true });
+    await stock.writeFile(slide, 'old slide');
+    await stock.writeFile(manifest, 'old manifest');
+    await stock.writeFile(media, oldMedia);
+
+    expect(ours).toEqual(await sizes());
+  });
+
+  it('is updated for a project of an older version', async () => {
+    await restoreOlderProject();
+    expect(await browserProjects()).toEqual(['sandbox']);
+
+    const files = await filesIn(reader(await open()));
+
+    expect(Object.keys(files)).toEqual(
+      expect.arrayContaining(['/inBrowser/sandbox/older-course/RC5.yaml']),
+    );
+    expect(await filesIn(await openStock())).toEqual(files);
+  });
+});
+
+describe('the list of projects', () => {
+  it('is read while another tab writes, and changes nothing', async () => {
+    const store = await openCourse();
+    await store.save(async ({ promises }) => {
+      await promises.mkdir('/inBrowser/sandbox');
+      await promises.mkdir('/inBrowser/.sandbox-setup');
+      await promises.writeFile('/inBrowser/notes.md', 'not a project');
+      for (let i = 0; i < 50; i++) {
+        await promises.writeFile(`${course}/file-${i}.md`, 'text');
+      }
+    });
+    const before = await rawRecords();
+    const start = jest.spyOn(
+      fakeIndexedDb.IDBDatabase.prototype,
+      'transaction',
+    );
+    const get = jest.spyOn(records, 'get');
+
+    expect((await browserProjects()).sort()).toEqual(['course', 'sandbox']);
+
+    expect(start.mock.calls.map(([, mode]) => mode)).toEqual(['readonly']);
+    expect(get.mock.calls.length).toBeLessThan(10);
+    expect(await rawRecords()).toEqual(before);
+    // The other tab is still the writer.
+    await store.save(changeCourse);
+    expect(await readCourse()).toEqual(newFiles);
+  });
+
+  it('is empty without a database, and creates none', async () => {
+    expect(await browserProjects()).toEqual([]);
+    expect(await indexedDB.databases()).toEqual([]);
   });
 });
