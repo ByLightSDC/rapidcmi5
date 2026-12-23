@@ -230,13 +230,35 @@ describe('problems', () => {
       'https://ann:hidden@git.example.com/a moved to https://bo:hidden@git.example.org/b',
       'https://git.example.com/a moved to https://git.example.org/b',
     ],
+    ['ann:hidden@host refused', 'host refused'],
+    ['cannot reach "ann:hid@d/en@host".', 'cannot reach "host".'],
+    ['https://an n:hidden@host/a refused', 'https://host/a refused'],
+    ['https://ann:12 den@host/a refused', 'https://host/a refused'],
+    ['https://ann:12/hid den@host/a refused', 'https://host/a refused'],
+    ['https://ann: hid den@host/a refused', 'https://host/a refused'],
+    ['https://ann://hid den@host/a refused', 'https://host/a refused'],
     [
-      'cannot reach "https://git.example.com:8443": write to help@example.com',
-      'cannot reach "https://git.example.com:8443/": write to help@example.com',
+      'https://ann:hidden@classroom:8443/a refused, write to help@example.com',
+      'https://classroom:8443/a refused, write to help@example.com',
     ],
     [
-      'https://git.example.com: no answer, write to help@example.com',
-      'https://git.example.com/: no answer, write to help@example.com',
+      'https://ann:hidden@localhost/a refused, write to help@example.com',
+      'https://localhost/a refused, write to help@example.com',
+    ],
+    [
+      'https://ann:hidden@[::1]/a refused, write to help@example.com',
+      'https://[::1]/a refused, write to help@example.com',
+    ],
+    ['https://ann:p@ss/w@host/a refused', 'https://host/a refused'],
+    ['https://ann:p@ss w@host/a refused', 'https://host/a refused'],
+    ['https://hid/den@host/a refused', 'https://host/a refused'],
+    [
+      'https://git.example.com/a moved to https://bo:hid den@git.example.org/b',
+      'https://git.example.com/a moved to https://git.example.org/b',
+    ],
+    [
+      'https://git.example.com:8443/a refused, write to help@example.com',
+      'https://example.com/',
     ],
   ])('shows "%s" without what could sign in', (detail, shown) => {
     expect(
@@ -250,14 +272,13 @@ describe('problems', () => {
 
   it.each([
     'https://git.example.com/a refused, write to help@example.com',
-    'https://git.example.com:8443/a refused, write to help@example.com',
-    'http://[::1]:8443/a refused, write to help@example.com',
-    'https://git.example.com:8443/@team/a refused',
-    'https://git.example.com/a@2 refused',
+    "cannot reach 'https://git.example.com/a': write to help@example.com",
+    'https://git.example.com/a refused: write to help@example.com',
+    'https://git.example.com:8443/a refused',
+    'http://[::1]:8443/a refused',
     'the lock belongs to ann: write to ann@example.com',
-    'the lock belongs to user:ann@example.com',
     'RC5.yaml: line 4 is wrong',
-  ])('keeps "%s" as it is, since no URL in it names a user', (detail) => {
+  ])('keeps "%s" as it is, since nothing in it could sign in', (detail) => {
     expect(
       actionErrorText("Couldn't open Networks", { reason: 'other', detail }),
     ).toBe(`Couldn't open Networks: ${detail}`);

@@ -114,14 +114,49 @@ export function remoteText(remoteUrl: string | undefined): string | undefined {
   return address.replace(/^.*@/, '').replace(/[?#].*$/, '');
 }
 
+const urlStart = /[a-z][a-z\d+.-]*:\/\//i;
+
+/** Another URL in the sentence. Without the space it could be part of a password. */
+const nextUrl = /\s["'(<]*[a-z][a-z\d+.-]*:\/\//i;
+
+/** A colon right after the first name, or one that no space follows, may start a password. */
+const passwordStart = /^[^\s/"']*:|:\S/;
+
+/** A name with a dot or a port, "localhost" or an IPv6 address. */
+const hostStart = /^(?:[^\s/?#@:]*(?:\.\w|:\d)|localhost\b|\[)/i;
+
 /**
- * Finds a user and password that were not encoded, so that URL cannot read them:
- * 1. With a slash, when the text up to the "@" has a colon and no space.
- * 2. With a space, when what follows the first colon is not a port.
- * Any other "@", such as the one of an email address, belongs to the sentence.
+ * Measures the user and password at the start of the text that follows "//".
+ * They may hold any character, also a space or an "@". When an "@" could end
+ * a password or belong to an email address, it counts as the end of a password.
  */
-const userInUrl =
-  /([a-z][a-z\d+.-]*:\/\/)(?:[^\s@:]*:[^\s@]*[^\s@/]@|[^\s@:/?#[]+:(?!\d+[/?#]|\d*[^\w\s@]*(?:\s|$))[^@]*@)/gi;
+function userLength(text: string): number {
+  let length = 0;
+  for (const { index } of text.matchAll(/@/g)) {
+    const part = text.slice(length, index);
+    const isSentence =
+      /\s/.test(part) &&
+      (length === 0
+        ? !passwordStart.test(part.split(nextUrl)[0])
+        : hostStart.test(part));
+    if (isSentence) break;
+    length = index + 1;
+  }
+  return length;
+}
+
+/** Removes the user and password of every URL in a sentence. */
+function withoutUsers(text: string): string {
+  let shown = '';
+  let rest = text;
+  for (let url = urlStart.exec(rest); url; url = urlStart.exec(rest)) {
+    const start = url.index + url[0].length;
+    shown += rest.slice(0, start);
+    rest = rest.slice(start);
+    rest = rest.slice(userLength(rest));
+  }
+  return shown + rest;
+}
 
 /** Shows a URL without its user, query and hash. A broken URL is not shown. */
 function urlText(address: string): string {
@@ -133,10 +168,13 @@ function urlText(address: string): string {
   }
 }
 
-/** Takes what could sign in to a remote out of the URLs in the words of a host. */
+/**
+ * Takes what could sign in to a remote out of the words of a host, also when it
+ * stands before an "@" without a URL. An email address has no colon and stays.
+ */
 export function safeText(text: string): string {
-  return text
-    .replace(userInUrl, '$1')
+  return withoutUsers(text)
+    .replace(/[^\s:"'(<]*:\S*@/g, '')
     .replace(/[a-z][a-z\d+.-]*:\/\/\S*[^\s"'),.;:]/gi, urlText);
 }
 
