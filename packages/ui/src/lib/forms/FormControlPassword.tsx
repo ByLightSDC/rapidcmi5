@@ -125,7 +125,6 @@ export function FormControlPassword({
                           ? 'background.default'
                           : 'background.paper',
                       color: props.disabled ? 'text.disabled' : 'text.primary',
-                      borderRadius: '4px',
                     },
                     inputProps: {
                       'data-testid': 'field-' + field.name,

@@ -147,6 +147,15 @@ for (const touch of [false, true]) {
       expect(await roomBesideHint(password)).toBeGreaterThanOrEqual(0);
       await loadBrandFont(page);
       expect(await roomBesideHint(password)).toBeGreaterThanOrEqual(0);
+
+      const corners = (field: Locator) =>
+        field.evaluate((element) => {
+          const box = element.closest('.MuiOutlinedInput-root');
+          return box && getComputedStyle(box).borderRadius;
+        });
+      expect(await corners(password)).toBe(
+        await corners(dialog.getByTestId('field-repoUsername')),
+      );
     });
 
     test('the folder buttons stay inside their own rows', async ({ page }) => {
