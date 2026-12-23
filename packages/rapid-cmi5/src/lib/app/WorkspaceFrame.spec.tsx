@@ -3,7 +3,12 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import type { ActionFailure } from './FailureNotice';
-import type { OpenProject } from './hostOptions';
+import type {
+  CloseProjectResult,
+  CloseRisk,
+  EditorActions,
+  OpenProject,
+} from './hostOptions';
 import { FixtureFrame, projects, useFixtureHost } from './test/hostFixture';
 import { mockMedia, narrowWindow, wideWindow } from './test/media';
 
@@ -504,32 +509,118 @@ describe('the project menu', () => {
   });
 });
 
-it('works for a host that does not take the editor actions', async () => {
-  const run = jest.fn();
-  let given: object = {};
-  function Host() {
-    const host = useFixtureHost({ desktop: true });
-    given = host;
-    return (
-      <FixtureFrame
-        host={host}
-        actions={actions}
-        backupAction={{ projectId: 'project-1', available: true, run }}
+describe('the actions that the host gets from the editor', () => {
+  const closed: CloseProjectResult = { closed: true };
+  const risky: CloseRisk = { safe: false, what: 'Slide 2 is not saved.' };
+
+  function setUp(first: Partial<FrameProps> = {}) {
+    const given: (EditorActions | null)[] = [];
+    function Session(props: Partial<FrameProps>) {
+      const host = useFixtureHost({ desktop: true });
+      return (
+        <FixtureFrame
+          {...props}
+          host={{
+            ...host,
+            // A new callback on every render must not start a loop.
+            onEditorActionsChange: (next) => given.push(next),
+          }}
+        />
+      );
+    }
+    const view = render(<Session {...first} />);
+    return {
+      given,
+      latest: () => given[given.length - 1],
+      update: (props: Partial<FrameProps>) =>
+        view.rerender(<Session {...props} />),
+      unmount: view.unmount,
+    };
+  }
+
+  it('come once per project, call the newest handlers, and end with null', async () => {
+    const before = jest.fn(async () => closed);
+    const after = jest.fn(async () => closed);
+    const { given, latest, update, unmount } = setUp({ closeProject: before });
+    expect(given).toHaveLength(1);
+    const held = latest();
+    expect(held?.backupAction).toBeNull();
+    expect(held?.closeRisk()).toEqual({ safe: true });
+
+    update({ closeProject: after, closeRisk: () => risky });
+    expect(given).toHaveLength(1);
+    await expect(held?.closeProject()).resolves.toEqual(closed);
+    expect(before).not.toHaveBeenCalled();
+    expect(after).toHaveBeenCalledTimes(1);
+    expect(held?.closeRisk()).toEqual(risky);
+
+    unmount();
+    expect(given).toHaveLength(2);
+    expect(latest()).toBeNull();
+  });
+
+  it('hold a backup of the open project only', () => {
+    const run = jest.fn();
+    const { latest, update } = setUp({
+      backupAction: { projectId: 'another', available: true, run },
+    });
+    expect(latest()?.backupAction).toBeNull();
+
+    update({ backupAction: { projectId: 'project-1', available: false, run } });
+    expect(latest()?.backupAction).toMatchObject({
+      projectId: 'project-1',
+      available: false,
+    });
+    update({ backupAction: { projectId: 'project-1', available: true, run } });
+    expect(latest()?.backupAction?.available).toBe(true);
+    latest()?.backupAction?.run();
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('never reach the project that was opened after them', async () => {
+    const run = jest.fn();
+    const closeProject = jest.fn(async () => closed);
+    const { latest, update } = setUp({
+      closeProject,
+      backupAction: { projectId: 'project-1', available: true, run },
+    });
+    const held = latest();
+    update({
+      projectId: 'project-2',
+      closeProject,
+      closeRisk: () => risky,
+      backupAction: { projectId: 'project-2', available: true, run },
+    });
+    expect(latest()).not.toBe(held);
+
+    held?.backupAction?.run();
+    expect(run).not.toHaveBeenCalled();
+    await expect(held?.closeProject()).resolves.toMatchObject({
+      closed: false,
+    });
+    expect(closeProject).not.toHaveBeenCalled();
+    // The risk is that of the page, so an old answer would lose work.
+    expect(held?.closeRisk()).toEqual(risky);
+  });
+
+  it('are not needed by the frame', async () => {
+    const run = jest.fn();
+    const frame = (projectId: string) => (
+      <Subject
+        projectId={projectId}
+        backupAction={{ projectId, available: true, run }}
       />
     );
-  }
-  const { unmount } = render(<Host />);
-  expect(given).not.toHaveProperty('onEditorActionsChange');
-  for (const name of ['Download backup', 'Close project']) {
-    await press(within(await openMenu()).getByRole('menuitem', { name }));
-    await waitFor(() =>
-      expect(screen.queryByRole('menu')).not.toBeInTheDocument(),
+    const { rerender, unmount } = render(frame('project-1'));
+    rerender(frame('project-2'));
+    await press(
+      within(await openMenu()).getByRole('menuitem', {
+        name: 'Download backup',
+      }),
     );
-  }
-  expect(run).toHaveBeenCalledTimes(1);
-  expect(actions.onCloseProject).toHaveBeenCalledTimes(1);
-  expect(screen.getByRole('region', { name: 'Editor' })).toBeInTheDocument();
-  expect(() => unmount()).not.toThrow();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(() => unmount()).not.toThrow();
+  });
 });
 
 describe('a move that was refused', () => {

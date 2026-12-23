@@ -20,7 +20,12 @@ import {
 } from 'react-resizable-panels';
 import { CompactBar } from './CompactBar';
 import { FailureNotice, type ActionFailure } from './FailureNotice';
-import type { BackupAction, HostOptions, OpenProject } from './hostOptions';
+import type {
+  BackupAction,
+  EditorActions,
+  HostOptions,
+  OpenProject,
+} from './hostOptions';
 import type { ProjectActions } from './ProjectMenu';
 import { Rail, type GitIndicator } from './Rail';
 import type { SaveView } from './SaveState';
@@ -56,10 +61,14 @@ export interface WorkspaceFrameProps {
     | 'terminal'
     | 'ai'
     | 'onProjectChange'
+    | 'onEditorActionsChange'
   >;
   projectId: string;
   project: OpenProject;
   backupAction: BackupAction | null;
+  /** Leaves the project after saving it. The session decides whether that worked. */
+  closeProject: EditorActions['closeProject'];
+  closeRisk: EditorActions['closeRisk'];
   actions: ProjectActions;
   git: GitIndicator;
   /** The tool whose view is on screen. It changes only after the move succeeded. */
@@ -95,6 +104,8 @@ export function WorkspaceFrame({
   projectId,
   project,
   backupAction,
+  closeProject,
+  closeRisk,
   actions,
   git,
   activeTool,
@@ -108,7 +119,7 @@ export function WorkspaceFrame({
   pending,
   failure,
 }: WorkspaceFrameProps) {
-  const { terminal, ai, onProjectChange } = host;
+  const { terminal, ai, onProjectChange, onEditorActionsChange } = host;
   const developerTools = hasDeveloperTools(host);
   const railHidden = useRailHidden();
   const opening = openingStep !== undefined;
@@ -202,9 +213,20 @@ export function WorkspaceFrame({
 
   // Effects that answer one event read the newest values through this, so that
   // a value or callback that is new on every render does not start them again.
-  const latest = useRef({ terminal, activeTool, showTool, onProjectChange });
+  const newest = {
+    terminal,
+    activeTool,
+    showTool,
+    onProjectChange,
+    onEditorActionsChange,
+    projectId,
+    backupAction,
+    closeProject,
+    closeRisk,
+  };
+  const latest = useRef(newest);
   useEffect(() => {
-    latest.current = { terminal, activeTool, showTool, onProjectChange };
+    latest.current = newest;
   });
 
   // Switching Developer tools off takes its tools away, so the author moves to the outline.
@@ -244,6 +266,32 @@ export function WorkspaceFrame({
     },
     [],
   );
+
+  // The host keeps the actions it gets, so they call the newest handlers. Those
+  // of an earlier project must not back up or close the one that is open now.
+  const canBackUp =
+    backupAction?.projectId === projectId ? backupAction.available : null;
+  useEffect(() => {
+    latest.current.onEditorActionsChange?.({
+      backupAction:
+        canBackUp === null
+          ? null
+          : {
+              projectId,
+              available: canBackUp,
+              run: () => {
+                const backup = latest.current.backupAction;
+                if (backup?.projectId === projectId) backup.run();
+              },
+            },
+      closeProject: async () =>
+        latest.current.projectId === projectId
+          ? latest.current.closeProject()
+          : { closed: false, reason: 'Another project is open now.' },
+      closeRisk: () => latest.current.closeRisk(),
+    });
+  }, [projectId, canBackUp]);
+  useEffect(() => () => latest.current.onEditorActionsChange?.(null), []);
 
   const sidePanelRef = useRef<ImperativePanelHandle>(null);
   // The panel starts at its default size, so only a later change moves it.

@@ -106,6 +106,8 @@ export function FixtureFrame({
       projectId="project-1"
       project={projects.folder}
       backupAction={null}
+      closeProject={async () => ({ closed: true })}
+      closeRisk={() => ({ safe: true })}
       actions={{
         onRecentProjects: noop,
         onProjectSettings: noop,
