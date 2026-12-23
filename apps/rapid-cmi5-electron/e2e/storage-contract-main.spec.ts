@@ -51,8 +51,9 @@ import { desktopMatrix } from '../src/app/api/fileSystem/fileSystem.contract.mar
 // the Node test marks for it, and no others, so that the Node test speaks
 // for the app. What the window shows on opening and after the save is
 // checked here alone. The window is served by the editor's dev server, and
-// each run keeps its settings and projects in a folder of its own, set by
-// XDG_CONFIG_HOME, so the app never touches the user's own projects. It
+// each run keeps its settings and projects in a new temporary profile that
+// the app is started on, so the app never touches the user's own projects,
+// and nothing is written to a path that leads outside that profile. It
 // runs with this app's Playwright config, on the built main process and the
 // editor that RENDERER_URL names, by default the dev server on port 4200.
 
@@ -216,14 +217,43 @@ async function instrumentMain(
   );
 }
 
-/** The fixture course committed once by Git in the project folder. */
-async function seedFixture(root: string) {
+/**
+ * Where a path leads once its relative parts and links are resolved. Its last
+ * parts may not exist yet. A link that leads nowhere fails, because a write
+ * would follow it.
+ */
+function resolvePlace(target: string): string {
+  const full = path.resolve(target);
+  return fs.lstatSync(full, { throwIfNoEntry: false })
+    ? fs.realpathSync(full)
+    : path.join(resolvePlace(path.dirname(full)), path.basename(full));
+}
+
+/** Where a path leads, which has to be inside the profile, or this refuses it. */
+function placeInProfile(profile: string, target: string) {
+  const place = resolvePlace(target);
+  const inside = path.relative(resolvePlace(profile), place);
+  if (
+    !inside ||
+    inside === '..' ||
+    inside.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(inside)
+  )
+    throw new Error(`${target} leads to ${place}, outside the test profile.`);
+  return place;
+}
+
+/** The fixture course committed once by Git in the project folder, all of it inside the profile. */
+async function seedFixture(profile: string, project: string) {
+  const root = placeInProfile(profile, project);
   const repo = { fs, dir: root };
   fs.mkdirSync(root, { recursive: true });
+  placeInProfile(profile, path.join(root, gitDirectory));
   await git.init({ ...repo, defaultBranch: fixtureBranch });
   for (const [file, bytes] of Object.entries(fixtureFiles)) {
-    fs.mkdirSync(path.join(root, file, '..'), { recursive: true });
-    fs.writeFileSync(path.join(root, file), bytes);
+    const place = placeInProfile(profile, path.join(root, file));
+    fs.mkdirSync(path.dirname(place), { recursive: true });
+    fs.writeFileSync(place, bytes);
     await git.add({ ...repo, filepath: file });
   }
   await git.setConfig({
@@ -259,17 +289,36 @@ function readProject(root: string) {
   return snapshotProject(files, gitDirectory, inflate);
 }
 
+/** A new empty folder for the app's settings and projects, made before the app starts. */
+function createProfile() {
+  return fs.realpathSync(
+    fs.mkdtempSync(path.join(os.tmpdir(), 'rc5-contract-app-')),
+  );
+}
+
+/** Where the app keeps the project in a profile. */
+const projectRoot = (profile: string) =>
+  path.join(profile, 'RapidCMI5', 'localFileSystem', project);
+
 /**
- * Starts the app with its settings in `home` and its window on the editor.
- * The app runs as an author runs it, because in its test mode it empties its
- * project folder whenever it starts, which would leave nothing to reopen.
+ * Starts the app on the profile, with its window on the editor. The profile
+ * is named by a switch, which holds on every system, and the app has to
+ * report it as its own before anything else is asked of it. The app runs as
+ * an author runs it, because in its test mode it empties its project folder
+ * whenever it starts, which would leave nothing to reopen.
  */
-async function launch(home: string) {
+async function launch(profile: string) {
   const app = await electron.launch({
-    args: [mainScript],
+    args: [mainScript, `--user-data-dir=${profile}`],
     cwd: workspaceRoot,
-    env: { ...process.env, XDG_CONFIG_HOME: home },
   });
+  const userData = await app.evaluate(({ app }) => app.getPath('userData'));
+  if (resolvePlace(userData) !== resolvePlace(profile)) {
+    await app.close();
+    throw new Error(
+      `The app keeps its data in ${userData}, not in ${profile}.`,
+    );
+  }
   const window = await app.firstWindow();
   window.setDefaultTimeout(30_000);
   // The manifest records the time of the save, and the contract compares it
@@ -280,35 +329,6 @@ async function launch(home: string) {
     rendererURL,
   );
   return { app, window };
-}
-
-let userDataFolder: Promise<string> | undefined;
-
-/**
- * Where the app keeps the project for a settings folder. The app is started
- * once to learn where it keeps its data under that folder, because a project
- * written while the app starts does not open: each run writes its project
- * before it starts the app, as an author's project is on the disk before.
- */
-async function projectRoot(home: string) {
-  userDataFolder ??= (async () => {
-    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'rc5-contract-app-'));
-    try {
-      const { app } = await launch(scratch);
-      const userData = await app.evaluate(({ app }) => app.getPath('userData'));
-      await app.close();
-      return path.relative(scratch, userData);
-    } finally {
-      fs.rmSync(scratch, { recursive: true, force: true });
-    }
-  })();
-  return path.join(
-    home,
-    await userDataFolder,
-    'RapidCMI5',
-    'localFileSystem',
-    project,
-  );
 }
 
 /**
@@ -416,12 +436,15 @@ async function runScenario(
   scenario: Scenario,
   injection: Injection | null,
 ): Promise<AppRun> {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rc5-contract-app-'));
-  const report = path.join(home, 'steps.json');
+  const profile = createProfile();
+  const report = path.join(profile, 'steps.json');
   try {
-    const root = await projectRoot(home);
-    await seedFixture(root);
-    const { app, window } = await launch(home);
+    const root = projectRoot(profile);
+    // The project is written before the app starts, as an author's project is
+    // on the disk before, because one written while the app starts does not
+    // open.
+    await seedFixture(profile, root);
+    const { app, window } = await launch(profile);
     const exited = new Promise<string | null>((resolve) =>
       app.process().once('exit', (_code, signal) => resolve(signal)),
     );
@@ -451,7 +474,7 @@ async function runScenario(
     const openings: (string | null)[] = [];
     const reopened = [];
     for (let i = 0; i < 2; i++) {
-      const again = await launch(home);
+      const again = await launch(profile);
       openings.push(await openProject(again.app, again.window, root));
       await again.app.close();
       reopened.push(readProject(root));
@@ -461,9 +484,42 @@ async function runScenario(
     const point = injection ? pointName(injection) : 'the control';
     throw new Error(`The run ${point} failed in the harness: ${error}`);
   } finally {
-    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(profile, { recursive: true, force: true });
   }
 }
+
+test('the fixture is refused at any place outside the profile', async () => {
+  const profile = createProfile();
+  const outside = createProfile();
+  try {
+    fs.symlinkSync(outside, path.join(profile, 'linked'), 'junction');
+    fs.symlinkSync(
+      path.join(outside, 'missing'),
+      path.join(profile, 'dangling'),
+      'junction',
+    );
+    for (const place of [
+      path.join(profile, '..', path.basename(outside), project),
+      path.join(profile, 'linked', project),
+      path.join(profile, 'dangling', project),
+      `${profile}-beside`,
+      profile,
+    ])
+      await expect(seedFixture(profile, place), place).rejects.toThrow();
+    // A folder already in the project can lead outside as well.
+    const root = projectRoot(profile);
+    fs.mkdirSync(root, { recursive: true });
+    fs.symlinkSync(outside, path.join(root, 'contract'), 'junction');
+    await expect(seedFixture(profile, root)).rejects.toThrow(/outside/);
+    expect(fs.readdirSync(outside)).toEqual([]);
+    fs.rmSync(path.join(root, 'contract'));
+    await seedFixture(profile, root);
+    expect(fs.existsSync(path.join(root, fixturePaths.manifest))).toBe(true);
+  } finally {
+    fs.rmSync(profile, { recursive: true, force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
 
 for (const scenario of Object.values(scenarios)) {
   const appPoints = points[scenario.id];
