@@ -382,7 +382,7 @@ describe('renaming to another case only', () => {
     });
   });
 
-  it('says where the files are when the old file cannot be removed', async () => {
+  it('leaves only the old file when that one cannot be removed', async () => {
     await run(() => git.openLocalRepo());
     jest.spyOn(fs.fs.promises, 'rm').mockRejectedValue(new Error('Disk busy'));
     mockToast.mockClear();
@@ -393,15 +393,13 @@ describe('renaming to another case only', () => {
     expect(mockToast).toHaveBeenCalledWith(
       expect.objectContaining({
         severity: 'error',
-        message:
-          'Renaming to "Notes.txt" stopped halfway. Check "notes.txt" and ".notes.txt.renaming" for the files.',
+        message: expect.not.stringContaining('.renaming'),
       }),
     );
-    expect(treePaths()).toContain('.notes.txt.renaming');
-    expect(git.modifiedFiles).toContainEqual({
-      name: '.notes.txt.renaming',
-      status: 'untracked',
-    });
+    expect(String(volume.readFileSync(`${disk}notes.txt`))).toBe('notes');
+    expect(treePaths()).toContain('notes.txt');
+    expect(treePaths()).not.toContain('.notes.txt.renaming');
+    expect(git.modifiedFiles).toEqual([]);
   });
 
   it.each([
@@ -465,9 +463,13 @@ describe('renaming to another case only', () => {
     });
 
     it('still says where the files are after a failed rename', async () => {
+      const write = fs.fs.promises.writeFile;
       jest
-        .spyOn(fs.fs.promises, 'rm')
-        .mockRejectedValue(new Error('Disk busy'));
+        .spyOn(fs.fs.promises, 'writeFile')
+        .mockImplementation(async (...args: unknown[]) => {
+          if (args[0] === `${disk}Notes.txt`) throw new Error('Disk full');
+          return Reflect.apply(write, fs.fs.promises, args);
+        });
 
       await run(() => menu.onRename('Notes.txt', treeNode('notes.txt')));
 
@@ -476,7 +478,7 @@ describe('renaming to another case only', () => {
         expect.objectContaining({
           severity: 'error',
           message:
-            'Renaming to "Notes.txt" stopped halfway. Check "notes.txt" and ".notes.txt.renaming" for the files.',
+            'Renaming to "Notes.txt" stopped halfway. Check "Notes.txt" and ".notes.txt.renaming" for the files.',
         }),
       );
       expect(treePaths()).toContain('.notes.txt.renaming');

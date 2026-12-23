@@ -844,9 +844,17 @@ export class FolderStore {
       await this.moveFile(source, target);
       return;
     }
-    // A disk that ignores case has one file under both names, so the file goes
-    // through a name of its own.
-    const halfway = await this.freeName(source);
+    await this.moveThrough(source, await this.freeName(source), target);
+  };
+
+  /**
+   * Moves a file through a name of its own, because a disk that ignores case has
+   * one file under both of the other names.
+   */
+  moveThrough = async (from: string, through: string, to: string) => {
+    const [source, halfway, target] = [from, through, to].map((path) =>
+      this.relative(path),
+    );
     await this.moveFile(source, halfway);
     try {
       await this.moveFile(halfway, target, true);

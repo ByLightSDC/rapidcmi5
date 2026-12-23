@@ -203,8 +203,25 @@ export class PickedFolders {
         throw new Error('A file cannot be moved to another project.');
       relative[1] = target.file;
     }
+    return this.reportTrouble(mount, async () =>
+      Reflect.apply(Reflect.get(store, method), store, relative),
+    );
+  }
+
+  /** Moves a file of a project through another name that is free. */
+  moveThrough(source: string, through: string, target: string): Promise<void> {
+    const { store, mount, file } = this.find(normalize(source));
+    const [halfway, end] = [through, target].map(
+      (path) => this.find(normalize(path)).file,
+    );
+    return this.reportTrouble(mount, () =>
+      store.moveThrough(file, halfway, end),
+    );
+  }
+
+  private async reportTrouble<T>(mount: string, work: () => Promise<T>) {
     try {
-      return await Reflect.apply(Reflect.get(store, method), store, relative);
+      return await work();
     } catch (error) {
       if (
         error instanceof FolderPermissionError ||

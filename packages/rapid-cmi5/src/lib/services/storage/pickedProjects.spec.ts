@@ -343,6 +343,116 @@ it('reports a lost permission, and saves again after the author allows it', asyn
   stop();
 });
 
+/** What a call ended with, so that a test can wait for it later. */
+const ending = (call: Promise<unknown>) =>
+  call.then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+
+describe('the temporary copy of a rename that changes only the case', () => {
+  let folder: TestFolder;
+  let r: RepoAccessObject;
+  let isRefusing: boolean;
+  beforeEach(async () => {
+    ({ folder, r } = await project());
+    isRefusing = false;
+    folder.before = (call) => {
+      if (call === 'removeEntry' && isRefusing)
+        throw new DOMException('Refused', 'NoModificationAllowedError');
+    };
+    folder.put('media/a.svg', 'image');
+  });
+  const files = () =>
+    folder.files().filter((path) => !path.startsWith('.rapid'));
+  /** Renames in a folder that refuses every removal, as after a crash. */
+  const stopHalfway = async (path: string, newName: string) => {
+    isRefusing = true;
+    await expect(instance.renameFileOrFolder(r, path, newName)).rejects.toThrow(
+      '.renaming',
+    );
+    isRefusing = false;
+  };
+  const reopen = async () => {
+    await instance.closeStore('picked-folders');
+    instance = new GitFS(false);
+    r = await open(folder);
+  };
+
+  it('is gone when the old file cannot be removed', async () => {
+    folder.before = (call, path) => {
+      if (call === 'removeEntry' && path === 'a.md')
+        throw new DOMException('Refused', 'NoModificationAllowedError');
+    };
+    await expect(
+      instance.renameFileOrFolder(r, 'a.md', 'A.md'),
+    ).rejects.toThrow('"a.md"');
+    expect(files()).toEqual(['a.md', 'media/a.svg']);
+  });
+
+  it.each([
+    ['a.md', 'A.md', '.a.md.renaming'],
+    ['media', 'Media', '.media.renaming/a.svg'],
+  ])(
+    'of %s is removed when the project is opened again',
+    async (path, newName, copy) => {
+      await stopHalfway(path, newName);
+      expect(files()).toEqual(['a.md', 'media/a.svg', copy]);
+      await reopen();
+      expect(files()).toEqual(['a.md', 'media/a.svg']);
+    },
+  );
+
+  it('stays and is shown when it is not the same as the file', async () => {
+    await stopHalfway('a.md', 'A.md');
+    folder.put('.a.md.renaming', 'newer text');
+    await reopen();
+    expect(folder.text('.a.md.renaming')).toBe('newer text');
+    const tree = await instance.getFolderStructure(getRepoPath(r), '');
+    expect(tree.map(({ name }) => name)).toContain('.a.md.renaming');
+  });
+
+  it('stays when it is the only complete one', async () => {
+    await stopHalfway('media', 'Media');
+    folder.root.delete('media');
+    await reopen();
+    expect(folder.text('.media.renaming/a.svg')).toBe('image');
+  });
+
+  it('is told from a file of the author by its record alone', async () => {
+    folder.put('.a.md.renaming', 'text');
+    await reopen();
+    expect(folder.text('.a.md.renaming')).toBe('text');
+  });
+
+  it.each([
+    ['a.md', 'A.md', '.a.md.renaming', 'A.md'],
+    ['media', 'Media', '.media.renaming/a.svg', 'Media/a.svg'],
+  ])(
+    'of %s goes, and not the new name, once its slow removal ends',
+    async (path, newName, copy, renamed) => {
+      jest.useFakeTimers();
+      jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        const removal = folder.pause('removeEntry', copy);
+        const renaming = ending(instance.renameFileOrFolder(r, path, newName));
+        await removal.started;
+        await jest.advanceTimersByTimeAsync(61_000);
+        expect(await renaming).toMatchObject({
+          name: 'StalledMoveError',
+          message: expect.stringContaining(`"${newName}" is complete`),
+        });
+        removal.resume();
+        await jest.runAllTimersAsync();
+        expect(files()).toContain(renamed);
+        expect(files()).not.toContain(copy);
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
+});
+
 describe('a clone that fails', () => {
   const failingHttp = {
     request: async () => {
@@ -578,13 +688,6 @@ describe('files that a save is still writing', () => {
     expect(folder.files()).not.toContain('course/lesson/a.md.crswap');
   });
 });
-
-/** What a call ended with, so that a test can wait for it later. */
-const ending = (call: Promise<unknown>) =>
-  call.then(
-    () => undefined,
-    (error: unknown) => error,
-  );
 
 describe('a folder that stops answering', () => {
   beforeEach(() => {

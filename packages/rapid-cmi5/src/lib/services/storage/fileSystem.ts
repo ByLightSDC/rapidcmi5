@@ -58,6 +58,7 @@ import {
   resolveCourseZipPaths,
   updateCourseData,
 } from '../course/courseImport';
+import { readTemporaryNames, saveTemporaryNames } from './temporaryNames';
 import { StepTimeoutError, withTimeout, withTimeoutOr } from './withTimeout';
 import {
   BUILD_CACHE_DIRECTORY,
@@ -930,6 +931,7 @@ export class GitFS {
     await prepareLocalGitDirectory(folder);
     await this.setDirHandle(folder, id);
     this.openLocalDirectory(folder, getRepoPath(r));
+    await this.removeLeftCopies(getRepoPath(r));
     return r;
   }
 
@@ -946,6 +948,7 @@ export class GitFS {
       await window.fsApi.removeRecentProject(id);
     } else {
       await del('courses/' + id);
+      await saveTemporaryNames(id, []);
     }
   }
 
@@ -1133,7 +1136,7 @@ export class GitFS {
         );
       const toRemove = sorted.slice(0, sorted.length - 10);
       for (const old of toRemove) {
-        await del('courses/' + old.id);
+        await this.removeRecentProject(old.id);
       }
     }
   };
@@ -2093,7 +2096,15 @@ export class GitFS {
       if (await statIfExists(this.fs, folder)) await fs.rmdir(folder);
   }
 
-  private async moveLocalFolder(source: string, target: string) {
+  /**
+   * @param isLastStep Whether the source is a temporary name. Once the target is
+   * complete, a slow removal ends with the target alone.
+   */
+  private async moveLocalFolder(
+    source: string,
+    target: string,
+    isLastStep = false,
+  ) {
     const fs = this.fs.promises;
     const folders = [''];
     const files: string[] = [];
@@ -2152,10 +2163,14 @@ export class GitFS {
       };
       if (error instanceof StalledWriteError) {
         // A file can go at any moment, so the complete copy has to stay.
+        const complete = async () => {
+          await this.restoreFolder(target, source, files, folders);
+          await inGit.finish();
+        };
         const repair = this.folders.repairAfter(
           error.settled,
           [source, target],
-          undo,
+          isLastStep ? complete : undo,
         );
         throw new StalledMoveError(basename(source), basename(target), repair);
       }
@@ -2182,7 +2197,10 @@ export class GitFS {
         const [from, to] = [join(copy, file), join(source, file)];
         if (!(await statIfExists(this.fs, to)))
           await this.copyVerified(from, to);
-        else if (!(await this.isSameFile(from, to)))
+        else if (
+          (await statIfExists(this.fs, from)) &&
+          !(await this.isSameFile(from, to))
+        )
           throw new Error(`${to} is not the same as its copy`);
       }
     } catch {
@@ -2336,18 +2354,137 @@ export class GitFS {
   }
 
   /** Moves a file or folder by copying it and then removing the source. */
-  private async moveByCopy(source: string, target: string) {
+  private async moveByCopy(source: string, target: string, isLastStep = false) {
     if ((await this.fs.promises.stat(source)).isFile()) {
       const content = await this.fs.promises.readFile(source);
       await this.fs.promises.writeFile(target, content);
       await this.fs.promises.rm(source);
     } else if (this.isPickedPath(source)) {
-      await this.moveLocalFolder(source, target);
+      await this.moveLocalFolder(source, target, isLastStep);
     } else {
       await this.copyRecursive(source, target);
       await this.clearDirectory(source);
       await this.fs.promises.rmdir(source);
     }
+  }
+
+  /**
+   * Changes only the case of a name. A case-insensitive disk sees both names as
+   * one entry, so the entry goes through a free temporary name, which works on
+   * every disk.
+   */
+  private async renameCase(source: string, target: string) {
+    const name = join(dirname(source), `.${basename(source)}.renaming`);
+    let copy = name;
+    for (let count = 1; await statIfExists(this.fs, copy); count++)
+      copy = `${name}-${count}`;
+
+    const forget = await this.recordTemporaryName(copy, [source, target]);
+    let otherName = basename(source);
+    try {
+      const isFile = (await this.fs.promises.stat(source)).isFile();
+      if (isFile && this.folders.isOpen(source)) {
+        await this.folders.moveThrough(source, copy, target);
+      } else {
+        await this.moveByCopy(source, copy);
+        otherName = basename(target);
+        await this.moveByCopy(copy, target, true);
+      }
+    } catch (error) {
+      // The folder finishes this move itself, and the error says what is whole.
+      if (error instanceof StalledWriteError) throw error;
+      debugLogError(`Could not finish the rename to ${target}: ${error}`);
+      if (!(await this.removeSpareCopy(copy, [source, target])))
+        throw new FileRenameError(basename(target), otherName, basename(copy));
+      await forget();
+      throw error;
+    }
+    await forget();
+  }
+
+  /**
+   * Remembers a temporary name until it is gone, also when the page ends first.
+   * @returns Forgets the name again.
+   */
+  private async recordTemporaryName(copy: string, originals: string[]) {
+    const id = this.currentProjectRecentsId;
+    if (!id || !this.folders.isOpen(copy)) return async () => undefined;
+    const inProject = (path: string) =>
+      path.slice(this.folders.rootOf(path).length + 1);
+    const names = await readTemporaryNames(id);
+    await saveTemporaryNames(id, [
+      ...names,
+      { copy: inProject(copy), originals: originals.map(inProject) },
+    ]);
+    // A name that stays behind is only checked again at the next opening.
+    return () =>
+      saveTemporaryNames(id, names).catch((error) =>
+        console.error('Failed to forget a temporary name:', error),
+      );
+  }
+
+  /**
+   * Removes the temporary copies that an ended page left in a project. One that
+   * is not the same as the file it was made of stays, and is shown as any other.
+   */
+  private async removeLeftCopies(root: string) {
+    const id = this.currentProjectRecentsId;
+    if (!id) return;
+    try {
+      const names = await readTemporaryNames(id);
+      if (names.length === 0) return;
+      for (const { copy, originals } of names)
+        await this.removeSpareCopy(
+          join(root, copy),
+          originals.map((path) => join(root, path)),
+        );
+      await saveTemporaryNames(id, []);
+    } catch (error) {
+      // The project opens anyway, and the next opening tries again.
+      console.error('Failed to remove a temporary copy:', error);
+    }
+  }
+
+  /**
+   * Removes a temporary copy when one of its originals has everything in it.
+   * @returns Whether the copy is gone.
+   */
+  private async removeSpareCopy(copy: string, originals: string[]) {
+    try {
+      const root = await statIfExists(this.fs, copy);
+      if (!root) return true;
+      const files = root.isDirectory() ? [] : [''];
+      const folders = root.isDirectory() ? [''] : [];
+      for (const folder of folders)
+        for (const name of await this.fs.promises.readdir(join(copy, folder))) {
+          const entry = join(folder, name.toString());
+          const stat = await this.fs.promises.stat(join(copy, entry));
+          (stat.isDirectory() ? folders : files).push(entry);
+        }
+      for (const original of originals) {
+        if (!(await this.hasAllOf(copy, original, files))) continue;
+        await this.removeMade(
+          files.map((file) => join(copy, file)),
+          folders.map((folder) => join(copy, folder)),
+        );
+        return true;
+      }
+    } catch (error) {
+      rethrowStall(error);
+      console.error(`Could not remove the temporary copy ${copy}:`, error);
+    }
+    return false;
+  }
+
+  private async hasAllOf(copy: string, original: string, files: string[]) {
+    if (!(await statIfExists(this.fs, original))) return false;
+    for (const file of files) {
+      const from = join(copy, file);
+      // A page that ends while it makes a file leaves an empty one.
+      if ((await this.fs.promises.stat(from)).size === 0) continue;
+      if (!(await this.isSameFile(from, join(original, file)))) return false;
+    }
+    return true;
   }
 
   renameFileOrFolder = async (
@@ -2384,26 +2521,7 @@ export class GitFS {
         return;
       }
 
-      // A case-insensitive disk sees both names as one entry, so the entry
-      // goes through a free temporary name, which works on every disk.
-      let temporaryPath = join(parentDir, `.${basename(fullOldPath)}.renaming`);
-      for (let copy = 1; await statIfExists(this.fs, temporaryPath); copy++) {
-        temporaryPath = join(
-          parentDir,
-          `.${basename(fullOldPath)}.renaming-${copy}`,
-        );
-      }
-      let otherName = basename(fullOldPath);
-      try {
-        await this.moveByCopy(fullOldPath, temporaryPath);
-        otherName = newName;
-        await this.moveByCopy(temporaryPath, fullNewPath);
-      } catch (error) {
-        debugLogError(`Could not finish the rename to ${newName}: ${error}`);
-        // A folder on the author's disk is back in its old place by now.
-        if (!(await statIfExists(this.fs, temporaryPath))) throw error;
-        throw new FileRenameError(newName, otherName, basename(temporaryPath));
-      }
+      await this.renameCase(fullOldPath, fullNewPath);
     } catch (error) {
       console.error('Error renaming file or folder:', error);
       throw error;
