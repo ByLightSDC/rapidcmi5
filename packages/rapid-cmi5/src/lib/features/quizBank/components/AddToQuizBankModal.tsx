@@ -125,6 +125,14 @@ export function AddToQuizBankForm({
   ): JSX.Element => {
     const { control, setValue } = formMethods;
     const { errors } = formState;
+    // An error on a single tag is stored under its position in the list, so the
+    // first one is shown when the list itself has no error.
+    const tagErrors = errors?.tags;
+    const tagsErrorMessage =
+      tagErrors?.message ??
+      (Array.isArray(tagErrors)
+        ? tagErrors.find((tagError) => tagError?.message)?.message
+        : undefined);
 
     return (
       <>
@@ -152,7 +160,7 @@ export function AddToQuizBankForm({
         <Grid size={12} sx={{ paddingTop: 1 }}>
           <TagInput
             control={control}
-            errorMessage={errors?.tags?.message}
+            errorMessage={tagsErrorMessage}
             setValue={setValue}
           />
         </Grid>

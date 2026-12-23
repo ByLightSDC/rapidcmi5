@@ -1,8 +1,8 @@
 import { SxProps } from '@mui/system';
 import { DefaultAlignmentEnum, Rc5Theme } from '@rapid-cmi5/cmi5-build-common';
-import { resolveLessonThemeCSS } from '../styles/lessonThemeStyles';
+import { resolveLessonThemeCSS } from '../../styles/lessonThemeStyles';
 import { useSignalEffect } from '@preact/signals-react';
-import { maxSlideWidth$ } from '../cmi5/mdx';
+import { maxSlideWidth$ } from '../mdx';
 import { useMemo, useState } from 'react';
 
 export const useLessonThemeStyles = (
