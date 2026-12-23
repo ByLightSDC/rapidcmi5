@@ -22,6 +22,7 @@ jest.mock('electron', () => {
   return {
     app: Object.assign(new EventEmitter(), { setName: jest.fn() }),
     screen: { getPrimaryDisplay: () => ({ workAreaSize: {} }) },
+    ipcMain: { on: jest.fn() },
     BrowserWindow: class extends EventEmitter {
       webContents = new MockWebContents();
       setMenu = jest.fn();
