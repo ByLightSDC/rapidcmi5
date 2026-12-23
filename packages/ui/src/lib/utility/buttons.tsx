@@ -293,7 +293,7 @@ export function ButtonMainUi(props: BrandedButtonProps) {
           boxShadow: 2,
           backgroundColor: (theme: any) =>
             `${theme.button.disabledBackgroundColor}`,
-          color: '#FFFFFFB3',
+          color: 'text.secondary',
         },
         ...props?.sxProps,
       }}
@@ -485,10 +485,10 @@ export function ButtonLoadingUi(props: BrandedButtonProps) {
               `${theme.button.disabledBackgroundColor}`,
           }}
         >
-          <CircularProgress sx={{ color: 'common.white' }} size={14} />
+          <CircularProgress sx={{ color: 'text.primary' }} size={14} />
           <Typography
             sx={{
-              color: 'common.white',
+              color: 'text.primary',
               marginLeft: '4px',
               fontSize: '12px',
               minWidth: '52px',
@@ -505,14 +505,14 @@ export function ButtonLoadingUi(props: BrandedButtonProps) {
         border: '1px solid',
         borderColor: 'primary.main',
         backgroundColor: 'primary.dark',
-        color: 'common.white',
+        color: 'primary.contrastText',
         minHeight: minButtonHeight,
         paddingLeft: props?.startIcon ? '8px' : '12px',
         paddingRight: '12px',
         '&:hover': {
           border: '1px solid',
           borderColor: 'primary.light',
-          backgroundColor: 'primary.light',
+          backgroundColor: 'primary.main',
           cursor: 'pointer',
         },
         '&:disabled': {
