@@ -72,8 +72,11 @@ function setupUser() {
   const startedIn = casesDone;
   return userEvent.setup({
     applyAccept: false,
-    // The user calls this between two actions, and an error here ends them.
+    // The user waits for this before the next action, and an error here ends
+    // them. The check comes after its own timer, so that no case can end
+    // between the check and the action.
     advanceTimers: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
       if (startedIn !== casesDone) throw new Error('This case is over.');
     },
   });
@@ -828,7 +831,10 @@ describe('New project dialog, author and remote', () => {
     const url = field(/Remote URL/);
     const access = accessField();
     await fill(user, url, 'https://one.example/a.git');
-    await fill(user, field(/User name/), 'ann');
+    const userName = field(/User name/);
+    // Two typed characters show that the field keeps the focus while typing.
+    await user.type(userName, 'an');
+    expect(userName).toHaveValue('an');
     await user.type(access, 'x');
     await user.click(
       screen.getByRole('checkbox', { name: 'Remember for this server' }),
