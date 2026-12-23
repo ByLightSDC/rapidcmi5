@@ -45,7 +45,7 @@ Omit `--convert` when the course directory already contains `RC5.yaml` and its r
 npm run cmi5-builder:run -- --args="build ./my-rc5-course ./dist/apps/cc-cmi5-player --zip ./cmi5.zip"
 ```
 
-The course directory can have any name. The output uses the course folder that the paths in `RC5.yaml` start with. A slide file that is missing causes a warning and an empty slide. The build stops before it changes the output when:
+The course directory can have any name. The output uses the course folder that the paths in `RC5.yaml` start with. A slide file that is missing causes a warning: a slide with text saved in `RC5.yaml` keeps that text, and a slide without it is empty. The build stops before it changes the output when:
 
 - `RC5.yaml` names no slide file, or none of the slide files is found in its lesson folder.
 - The slide paths start with different course folders.
