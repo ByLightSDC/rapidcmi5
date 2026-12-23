@@ -3,7 +3,6 @@ import git from 'isomorphic-git';
 import fs from 'node:fs';
 import path from 'node:path';
 import { projectId, save, test, type Profile } from './app-profile';
-import { createRepo } from './e2e-utils.';
 
 // The record that says which RapidCMI5 has a project open, in the real app.
 
@@ -159,7 +158,16 @@ test('a project made in the app has a record until the author goes back to the l
   const window = await app.firstWindow();
   const record = path.join(profile.projects, 'made', '.git', 'rapidcmi5-owner');
 
-  await createRepo(window, 'made', 'main', 'Author', 'author@example.com');
+  await window.getByTestId('create-repo-button').click();
+  await window.getByText('Git Credentials').click();
+  for (const [field, text] of [
+    ['repoDirName', 'made'],
+    ['repoBranch', 'main'],
+    ['authorName', 'Author'],
+    ['authorEmail', 'author@example.com'],
+  ])
+    await window.getByTestId(`field-${field}`).fill(text);
+  await window.getByTestId('submit-button').click();
   await expect.poll(() => fs.existsSync(record)).toBe(true);
 
   await window.getByTestId('repo-selection-button').click();
