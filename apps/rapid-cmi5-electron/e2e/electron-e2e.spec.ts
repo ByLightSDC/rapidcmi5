@@ -7,6 +7,9 @@ import {
   Page,
   ElectronApplication,
 } from '@playwright/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   navigateToGitEditor,
   typeInConfirmationField,
@@ -32,6 +35,8 @@ const PUBLIC_TEST_REPO =
 // ============================================================================
 
 let electronApp: ElectronApplication;
+// The app runs once for each profile, so these cases do not use the author's own.
+let profile: string;
 
 test.describe.configure({ mode: 'serial' });
 
@@ -40,8 +45,12 @@ test.describe.configure({ mode: 'serial' });
 // ============================================================================
 
 async function getElectronWindow(): Promise<Page> {
+  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'rc5-app-'));
   electronApp = await electron.launch({
-    args: ['./dist/apps/rapid-cmi5-electron/main.js'],
+    args: [
+      './dist/apps/rapid-cmi5-electron/main.js',
+      `--user-data-dir=${profile}`,
+    ],
     env: {
       ELECTRON_IS_TEST: 'true',
     },
@@ -65,6 +74,7 @@ async function getElectronWindow(): Promise<Page> {
 async function closeElectronWindow(): Promise<void> {
   if (electronApp) {
     await electronApp.close();
+    fs.rmSync(profile, { recursive: true, force: true });
   }
 }
 

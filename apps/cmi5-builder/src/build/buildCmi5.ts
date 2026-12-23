@@ -9,12 +9,14 @@ import {
   RC5_FILENAME,
 } from '@rapid-cmi5/cmi5-build-common';
 import { getFolderStructureBackend } from '../fileSystem/fileSystem';
+import { createOutputLinkCheck } from '../fileSystem/outputLinks';
 import {
   applyOverrides,
   CourseMeta,
   overrideCourseFile,
 } from './courseOverrides';
 import { convertFromMkdocs } from './convertFromMkdocs';
+import { getRecordedFolder, moveToFolder } from './recordedFolder';
 
 interface CourseFile {
   text: string;
@@ -82,15 +84,16 @@ export async function buildCmi5(
     throw new Error(`Course path is not a directory: ${inputPath}`);
   }
 
-  // Only a build that overrides an existing course copies the files behind links,
-  // so a link to a missing file has to stop it before the last build is removed.
-  const followLinks = !convert && Boolean(overrideData);
+  // A build of an existing course copies the files behind links, so a link to a
+  // missing file or to the output has to stop it before the last build is removed.
+  const followLinks = !convert;
   const folderStructure = await getFolderStructureBackend(
     inputPath,
     followLinks,
+    followLinks ? await createOutputLinkCheck(outputPath) : undefined,
   );
   let courseData;
-  let distFolderName;
+  let distFolderName = '';
   let distFolderPath;
   let stagingPath: string | undefined;
   let overriddenCourseFile: CourseFile | undefined;
@@ -105,9 +108,11 @@ export async function buildCmi5(
       );
       distFolderPath = stagingPath;
     } else {
-      distFolderName = basename(inputPath);
+      distFolderName = getRecordedFolder(folderStructure, basename(inputPath));
       distFolderPath = inputPath;
-      courseData = generateCourseJson(folderStructure);
+      courseData = generateCourseJson(
+        moveToFolder(folderStructure, distFolderName),
+      );
 
       if (courseData && overrideData) {
         const courseFile = await readCourseFile(inputPath);
@@ -164,8 +169,8 @@ export async function buildCmi5(
         dest: string,
         options: { recursive: boolean },
       ) => {
-        // A link would be copied as a link, and the changed course would then be
-        // written into the author's own files.
+        // A link would be copied as a link, and the files of the build would then
+        // be written into the author's own files.
         await fs.cp(src, dest, {
           recursive: true,
           dereference: followLinks,
@@ -187,7 +192,7 @@ export async function buildCmi5(
 
     if (overriddenCourseFile) {
       await replaceCourseFile(
-        join(outputPath, 'compiled_course', 'blocks', basename(inputPath)),
+        join(outputPath, 'compiled_course', 'blocks', distFolderName),
         inputStats.mode & 0o7777,
         overriddenCourseFile,
       );
