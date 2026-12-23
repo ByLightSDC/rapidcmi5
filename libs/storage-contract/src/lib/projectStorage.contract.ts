@@ -1062,6 +1062,7 @@ export function receiptProblems(
  * One step a backend takes to store a save: a database transaction, a file
  * call or a handle call. `open` and `commit` are the start and end of a
  * writable stream, whose bytes replace the file only when it is committed.
+ * `sync` asks the disk to keep what was written to a file or a folder.
  */
 export interface StorageStep {
   action:
@@ -1071,11 +1072,13 @@ export interface StorageStep {
     | 'metadata'
     | 'delete'
     | 'rename'
+    | 'link'
+    | 'sync'
     | 'open'
     | 'commit';
-  /** What the step changes, and for a rename the path it moves to. */
+  /** What the step changes, and for a rename or a link the path it makes. */
   path: string;
-  /** For a rename, the path it moves from. */
+  /** For a rename or a link, the path it moves or links from. */
   from?: string;
   /**
    * A write or a cut held in an open stream, which reaches storage only when
@@ -1094,9 +1097,9 @@ export interface StorageStep {
 
 /** Names a step by its action and path. */
 export function describeStep({ action, path, from }: StorageStep) {
-  return action === 'rename'
-    ? `rename ${from} to ${path}`
-    : `${action} ${path}`;
+  return from === undefined
+    ? `${action} ${path}`
+    : `${action} ${from} to ${path}`;
 }
 
 /**

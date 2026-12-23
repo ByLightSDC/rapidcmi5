@@ -15,7 +15,6 @@ import {
   outcomes,
   parsePoint,
   pointName,
-  ProjectFiles,
   ProjectSnapshot,
   reachProblems,
   receiptProblems,
@@ -25,7 +24,6 @@ import {
   SaveReceipt,
   Scenario,
   scenarios,
-  snapshotProject,
   stableReopenProblems,
   StorageStep,
   unmarkedProblems,
@@ -36,8 +34,16 @@ import fs from 'fs';
 import git from 'isomorphic-git';
 import os from 'os';
 import path from 'path';
-import zlib from 'zlib';
 import { desktopMatrix } from './fileSystem.contract.marks';
+import {
+  gitDirectory,
+  readProject,
+  readStepLog,
+  StepLog,
+  StepOptions,
+  uniquePart,
+  unnamedChanges,
+} from './fileSystem.contract.steps';
 
 // The desktop editor saves through the main process: the window asks
 // ElectronFsHandler to write, move, remove and stage each file, and the
@@ -50,12 +56,12 @@ import { desktopMatrix } from './fileSystem.contract.marks';
 // not run here, so the calls follow the window's order as the browser
 // storage run of the same contract records it.
 
-const gitDirectory = '.git';
 const repository = '/localFileSystem/contract-project';
 
 /** A call the window makes to the handler, by method name and arguments. */
 interface HandlerCall {
   method:
+    | 'readFile'
     | 'writeFile'
     | 'rename'
     | 'rm'
@@ -67,200 +73,63 @@ interface HandlerCall {
   args: (string | Uint8Array)[];
 }
 
-/** What the parent asks of one handler process. */
+/** What the parent asks of one process. */
 interface Request {
-  root: string;
-  calls: HandlerCall[];
-  injection: Injection | null;
-  /** Open the project instead of saving: read the manifest and the Git status. */
-  open: boolean;
-  /** The file the process writes its report to before it exits or is killed. */
-  reportFile: string;
+  steps: StepOptions;
+  calls: { method: string; args: (string | Uint8Array)[] }[];
+  /** The file the process writes its result to before it exits, which a killed one never does. */
+  resultFile: string;
 }
 
-/** What a handler process reports before it exits or is killed. */
-interface Report {
-  steps: StorageStep[];
+/** How the calls of a process ended. */
+interface Result {
   /** The first call that failed, as the window would show it, or null. */
   failure: string | null;
 }
 
 /**
- * The body of a handler process, sent to it as source. It takes everything
- * it uses as arguments, because it runs apart from this module.
+ * The source of a process that names its storage steps and then makes the
+ * calls it is sent, one after another. `target` is the expression whose
+ * methods they are, evaluated once the steps are named.
  */
-function handlerProcess({
-  ElectronFsHandler,
-  fs,
-  path,
-  describeStep,
-  saveTime,
-  repository,
-}: {
-  ElectronFsHandler: new (
-    isTestMode: boolean,
-  ) => Record<string, (...args: unknown[]) => Promise<unknown>>;
-  fs: typeof import('fs');
-  path: typeof import('path');
-  describeStep: (step: StorageStep) => string;
-  saveTime: string;
-  repository: string;
-}) {
-  process.once(
-    'message',
-    async ({ root, calls, injection, open, reportFile }: Request) => {
-      // Commits record the time, and the contract compares them across runs.
-      Date.now = () => Date.parse(saveTime);
-      const report: Report = { steps: [], failure: null };
-      const inside = (target: unknown): target is string =>
-        typeof target === 'string' &&
-        !path.relative(root, path.resolve(target)).startsWith('..');
-      const relative = (target: string) =>
-        path.relative(root, path.resolve(target)).split(path.sep).join('/');
-      // Each Node call that changes the project is one storage step, named by
-      // its action and path and counted by how often a step of that name came
-      // before. A call that fails on its own changes nothing and is no step.
-      const step = async <T>(
-        action: StorageStep['action'],
-        target: string,
-        run: () => Promise<T>,
-        from?: string,
-      ) => {
-        const taken: StorageStep = { action, path: relative(target) };
-        if (from) taken.from = relative(from);
-        const name = describeStep(taken);
-        const occurrence =
-          report.steps.filter((earlier) => describeStep(earlier) === name)
-            .length + 1;
-        const hit = (how: Injection['how']) =>
-          injection?.how === how &&
-          injection.step === name &&
-          injection.occurrence === occurrence;
-        if (hit('refuse')) {
-          report.steps.push({ ...taken, refused: true });
-          throw Object.assign(
-            new Error(`EIO: i/o error, ${action} '${target}'`),
-            { code: 'EIO' },
-          );
-        }
-        const result = await run();
-        report.steps.push(taken);
-        // The report is written at once and the process killed in the same
-        // turn, so no other call of the save runs after the step.
-        if (hit('kill')) {
-          fs.writeFileSync(reportFile, JSON.stringify(report));
-          process.kill(process.pid, 'SIGKILL');
-        }
-        return result;
-      };
-      const promises = fs.promises;
-      const original = { ...promises };
-      // Each wrapper replaces the method on the module that the handler and
-      // isomorphic-git call through, so the replacement is set as a property.
-      const replace = (name: keyof typeof promises, value: unknown) =>
-        Object.defineProperty(promises, name, { value, configurable: true });
-      // A write is two steps, so that a refusal or a kill can fall between
-      // cutting the file short and writing its bytes, as a full disk or a crash
-      // does. A write into a missing folder fails on its own.
-      replace(
-        'writeFile',
-        async (
-          file: Parameters<typeof promises.writeFile>[0],
-          data: Parameters<typeof promises.writeFile>[1],
-          options?: Parameters<typeof promises.writeFile>[2],
-        ) => {
-          if (!inside(file) || !fs.existsSync(path.dirname(file)))
-            return original.writeFile(file, data, options);
-          await step('truncate', file, async () =>
-            (await original.open(file, 'w')).close(),
-          );
-          return step('write', file, () =>
-            original.writeFile(file, data, options),
-          );
-        },
-      );
-      // Creating a folder lists it in its parent, so the first folder that is
-      // missing names the step.
-      replace(
-        'mkdir',
-        async (folder: string, options?: import('fs').MakeDirectoryOptions) => {
-          let missing = folder;
-          while (!fs.existsSync(path.dirname(missing)))
-            missing = path.dirname(missing);
-          if (
-            !inside(folder) ||
-            fs.existsSync(folder) ||
-            (missing !== folder && !options?.recursive)
-          )
-            return original.mkdir(folder, options);
-          return step('listing', missing, () =>
-            original.mkdir(folder, options),
-          );
-        },
-      );
-      replace('rename', async (from: string, to: string) =>
-        inside(to) && fs.existsSync(from)
-          ? step('rename', to, () => original.rename(from, to), from)
-          : original.rename(from, to),
-      );
-      replace('rm', async (target: string, options?: import('fs').RmOptions) =>
-        inside(target) && fs.existsSync(target)
-          ? step('delete', target, () => original.rm(target, options))
-          : original.rm(target, options),
-      );
-      replace('unlink', async (target: string) =>
-        inside(target) && fs.existsSync(target)
-          ? step('delete', target, () => original.unlink(target))
-          : original.unlink(target),
-      );
-      replace(
-        'rmdir',
-        async (target: string, options?: import('fs').RmDirOptions) =>
-          inside(target) && fs.existsSync(target)
-            ? step('delete', target, () => original.rmdir(target, options))
-            : original.rmdir(target, options),
-      );
-      const handler = new ElectronFsHandler(false);
-      try {
-        if (open) {
-          await handler.readFile(`${repository}/contract/RC5.yaml`);
-          await handler.getStatus(repository);
-        } else {
-          for (const { method, args } of calls) await handler[method](...args);
-        }
-      } catch (error) {
-        report.failure = error instanceof Error ? error.message : String(error);
-      }
-      fs.writeFileSync(reportFile, JSON.stringify(report));
-      process.exit(0);
-    },
-  );
-}
+const processSource = (imports: string, target: string) => `
+  import fs from 'fs';
+  import { nameStorageSteps } from './fileSystem.contract.steps';
+  ${imports}
 
-let handlerFolder: string | undefined;
-let handlerScript: Promise<string> | undefined;
+  process.once('message', async ({ steps, calls, resultFile }) => {
+    nameStorageSteps(undefined, steps);
+    const target = ${target};
+    let failure = null;
+    try {
+      for (const { method, args } of calls) await target[method](...args);
+    } catch (error) {
+      failure = error instanceof Error ? error.message : String(error);
+    }
+    fs.writeFileSync(resultFile, JSON.stringify({ failure }));
+    process.exit(0);
+  });
+`;
+
+const handlerSource = processSource(
+  `import { ElectronFsHandler } from './fileSystem';`,
+  'new ElectronFsHandler(false)',
+);
+
+let scriptFolder: string | undefined;
+const scripts = new Map<string, Promise<string>>();
 
 /**
- * Builds the handler process from this folder's fileSystem.ts. The Electron
- * app and the modules the save does not use are replaced as in the unit
- * tests beside it, and isomorphic-git and Node's file system are real.
+ * Builds a process from this folder's sources. The Electron app and the
+ * modules the save does not use are replaced as in the unit tests beside it,
+ * and isomorphic-git and Node's file system are real.
  */
-function buildHandlerProcess() {
-  handlerScript ??= build({
+function buildProcess(source: string) {
+  const known = scripts.get(source);
+  if (known) return known;
+  const built = build({
     stdin: {
-      contents: `
-        import fs from 'fs';
-        import path from 'path';
-        import { ElectronFsHandler } from './fileSystem';
-        (${handlerProcess.toString()})({
-          ElectronFsHandler,
-          fs,
-          path,
-          describeStep: ${describeStep.toString()},
-          saveTime: ${JSON.stringify(saveTime)},
-          repository: ${JSON.stringify(repository)},
-        });
-      `,
+      contents: source,
       resolveDir: __dirname,
       loader: 'ts',
     },
@@ -297,41 +166,55 @@ function buildHandlerProcess() {
       },
     ],
   }).then(({ outputFiles }) => {
-    handlerFolder = fs.mkdtempSync(
+    scriptFolder ??= fs.mkdtempSync(
       path.join(os.tmpdir(), 'rc5-contract-handler-'),
     );
-    const file = path.join(handlerFolder, 'handler.js');
+    const file = path.join(scriptFolder, `process-${scripts.size}.js`);
     fs.writeFileSync(file, outputFiles[0].text);
     return file;
   });
-  return handlerScript;
+  scripts.set(source, built);
+  return built;
 }
 
 afterAll(() => {
-  if (handlerFolder) fs.rmSync(handlerFolder, { recursive: true, force: true });
+  if (scriptFolder) fs.rmSync(scriptFolder, { recursive: true, force: true });
 });
 
-/** Runs one handler process and returns its report and how it ended. */
-async function runHandler(
+/** Runs one process and returns its steps, its result and how it ended. */
+async function runProcess(
+  source: string,
   userData: string,
-  request: Omit<Request, 'reportFile'>,
+  {
+    root,
+    injection,
+    calls,
+  }: Pick<StepOptions, 'root' | 'injection'> & Pick<Request, 'calls'>,
 ) {
-  const child: ChildProcess = fork(await buildHandlerProcess(), [], {
+  const child: ChildProcess = fork(await buildProcess(source), [], {
     env: { ...process.env, RC5_USER_DATA: userData },
     serialization: 'advanced',
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
   });
-  const reportFile = path.join(userData, 'report.json');
-  fs.rmSync(reportFile, { force: true });
+  const log = path.join(userData, 'steps.json');
+  const resultFile = path.join(userData, 'result.json');
+  for (const file of [log, resultFile]) fs.rmSync(file, { force: true });
+  const request: Request = {
+    steps: { root, injection, log, time: saveTime, unique: uniquePart },
+    calls,
+    resultFile,
+  };
   const signal = await new Promise<NodeJS.Signals | null>((resolve, reject) => {
     child.once('error', reject);
     child.once('close', (_code, signal) => resolve(signal));
-    child.send({ ...request, reportFile });
+    child.send(request);
   });
-  if (!fs.existsSync(reportFile))
-    throw new Error('The handler process wrote no report.');
-  const report: Report = JSON.parse(fs.readFileSync(reportFile, 'utf8'));
-  return { report, signal };
+  const { steps, faults } = readStepLog(log);
+  if (signal) return { steps, faults, failure: null, signal };
+  if (!fs.existsSync(resultFile))
+    throw new Error('The process wrote no result.');
+  const { failure }: Result = JSON.parse(fs.readFileSync(resultFile, 'utf8'));
+  return { steps, faults, failure, signal };
 }
 
 /** The fixture course committed once by Git in the project folder. */
@@ -358,24 +241,6 @@ async function seedFixture(root: string) {
     message: 'Fixture course',
     author: fixtureAuthor,
   });
-}
-
-const inflate = (bytes: Uint8Array) => new Uint8Array(zlib.inflateSync(bytes));
-
-/** Reads every folder and file under the project root. */
-function readProject(root: string) {
-  const files: ProjectFiles = {};
-  for (const entry of fs.readdirSync(root, {
-    recursive: true,
-    withFileTypes: true,
-  })) {
-    const full = path.join(entry.parentPath, entry.name);
-    const relative = path.relative(root, full).split(path.sep).join('/');
-    files[relative] = entry.isDirectory()
-      ? null
-      : new Uint8Array(fs.readFileSync(full));
-  }
-  return snapshotProject(files, gitDirectory, inflate);
 }
 
 const at = (file: string) => `${repository}/${file}`;
@@ -464,8 +329,14 @@ function windowCalls(scenario: Scenario): HandlerCall[] {
   return calls;
 }
 
+/** What opening the project asks first: its manifest and its Git status. */
+const openingCalls: HandlerCall[] = [
+  { method: 'readFile', args: [at(fixturePaths.manifest)] },
+  { method: 'getStatus', args: [repository] },
+];
+
 interface DesktopRun extends ContractRun {
-  report: Report;
+  faults: StepLog['faults'];
   signal: NodeJS.Signals | null;
 }
 
@@ -479,28 +350,27 @@ async function runScenario(
     fs.mkdirSync(root, { recursive: true });
     await seedFixture(root);
     const before = readProject(root);
-    const { report, signal } = await runHandler(userData, {
-      root,
-      calls: windowCalls(scenario),
-      injection,
-      open: false,
-    });
+    const { steps, faults, failure, signal } = await runProcess(
+      handlerSource,
+      userData,
+      { root, calls: windowCalls(scenario), injection },
+    );
     const receipt: SaveReceipt | null =
       signal === 'SIGKILL'
         ? null
-        : report.failure
-          ? { state: 'failed', message: report.failure }
+        : failure
+          ? { state: 'failed', message: failure }
           : { state: 'saved', message: 'every handler call resolved' };
+    faults.push(...unnamedChanges(before, readProject(root), steps));
     const openings: (string | null)[] = [];
     const reopened = [];
     for (let i = 0; i < 2; i++) {
-      const opened = await runHandler(userData, {
+      const opened = await runProcess(handlerSource, userData, {
         root,
-        calls: [],
+        calls: openingCalls,
         injection: null,
-        open: true,
       });
-      openings.push(opened.report.failure);
+      openings.push(opened.failure);
       reopened.push(readProject(root));
     }
     return {
@@ -508,8 +378,8 @@ async function runScenario(
       receipt,
       openings,
       reopened,
-      steps: report.steps,
-      report,
+      steps,
+      faults,
       signal,
     };
   } finally {
@@ -568,6 +438,7 @@ function describeMatrix(scenario: Scenario, points: Record<string, Marks>) {
     };
 
     it('a completed save reopens the saved revision twice and says saved', () => {
+      expect(control.faults).toEqual([]);
       expect(control.receipt?.state).toBe('saved');
       expect(control.openings).toEqual([null, null]);
       expect(completedSaveProblems(scenario, revisions, gitDirectory)).toEqual(
@@ -590,6 +461,7 @@ function describeMatrix(scenario: Scenario, points: Record<string, Marks>) {
       const injection = parsePoint(name);
       it(`${name}: the injection hits that step`, () => {
         const run = runOf(name);
+        expect(run.faults).toEqual([]);
         expect(
           reachProblems(control.steps, run.steps, injection, gitDirectory),
         ).toEqual([]);
@@ -823,4 +695,171 @@ describe('the checks of the contract', () => {
     // A browser that closes removes the swap files of its open streams.
     expect(cut('refuse')).toEqual(begunObjects);
   });
+});
+
+// Later saves replace a file through a temporary one, which the handler does
+// not do yet, so these cases make such calls themselves. They also change the
+// project in ways the wrapper has no step for.
+describe('the storage steps of a process', () => {
+  const file = fixturePaths.firstSlide;
+  const folder = path.posix.dirname(file);
+  const temporary = `${folder}/.opening.md.*.tmp`;
+  const source = processSource(
+    `
+      import { randomUUID } from 'crypto';
+      import path from 'path';
+      const { writeFile: writeUnseen } = fs.promises;
+      const { promises } = fs;
+
+      async function writeTemporary(file) {
+        const temporary = path.join(
+          path.dirname(file),
+          '.' + path.basename(file) + '.' + randomUUID() + '.tmp',
+        );
+        const handle = await promises.open(temporary, 'wx');
+        await handle.write(Buffer.from('new'));
+        await handle.sync();
+        await handle.close();
+        return temporary;
+      }
+
+      async function syncFolder(file) {
+        const folder = await promises.open(path.dirname(file), 'r');
+        await folder.sync();
+        await folder.close();
+      }
+    `,
+    `{
+      async replace(file) {
+        await promises.rename(await writeTemporary(file), file);
+        await syncFolder(file);
+      },
+      async linkNew(file) {
+        const temporary = await writeTemporary(file);
+        await promises.link(temporary, file + '.new');
+        await promises.unlink(temporary);
+      },
+      append: (file) => promises.appendFile(file, 'more'),
+      failToCreate: (file) => promises.writeFile(file, 'new', { flag: 'wx' }),
+      copy: (file) => promises.copyFile(file, file + '.copy'),
+      writeAtOnce: (file) => fs.writeFileSync(file, 'new'),
+      async writeByNumber(file) {
+        const handle = await promises.open(file, 'r+');
+        fs.writeSync(handle.fd, 'new');
+        await handle.close();
+      },
+      async changeTimes(file) {
+        const handle = await promises.open(file, 'r');
+        await handle.utimes(1, 1);
+        await handle.close();
+      },
+      writeUnseen: (file) => writeUnseen(file, 'new'),
+    }`,
+  );
+
+  /** Makes one of the calls above on the first slide of a new project. */
+  async function run(method: string, point?: string) {
+    const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'rc5-contract-'));
+    try {
+      const root = path.join(userData, 'project');
+      fs.mkdirSync(root);
+      await seedFixture(root);
+      const before = readProject(root);
+      const ended = await runProcess(source, userData, {
+        root,
+        injection: point ? parsePoint(point) : null,
+        calls: [{ method, args: [path.join(root, file)] }],
+      });
+      const left = readProject(root);
+      return {
+        ...ended,
+        names: ended.steps.map(describeStep),
+        faults: [...ended.faults, ...unnamedChanges(before, left, ended.steps)],
+        left: left.entries,
+      };
+    } finally {
+      fs.rmSync(userData, { recursive: true, force: true });
+    }
+  }
+
+  const written = [
+    `truncate ${temporary}`,
+    `write ${temporary}`,
+    `sync ${temporary}`,
+  ];
+
+  test('name a file replaced through a temporary one, the same in every run', async () => {
+    const runs = await Promise.all([run('replace'), run('replace')]);
+    for (const { names, faults, failure } of runs)
+      expect({ names, faults, failure }).toEqual({
+        names: [...written, `rename ${temporary} to ${file}`, `sync ${folder}`],
+        faults: [],
+        failure: null,
+      });
+  });
+
+  test('name a new file linked from a temporary one', async () => {
+    const { names, faults, failure } = await run('linkNew');
+    expect({ names, faults, failure }).toEqual({
+      names: [
+        ...written,
+        `link ${temporary} to ${file}.new`,
+        `delete ${temporary}`,
+      ],
+      faults: [],
+      failure: null,
+    });
+  });
+
+  for (const [step, content] of [
+    [`truncate ${temporary}`, ''],
+    [`write ${temporary}`, btoa('new')],
+    [`sync ${temporary}`, btoa('new')],
+  ]) {
+    test(`a kill after ${step} leaves the temporary file`, async () => {
+      const { names, signal, left, faults } = await run(
+        'replace',
+        `killing after ${step} #1`,
+      );
+      expect(names.at(-1)).toBe(step);
+      expect(signal).toBe('SIGKILL');
+      expect(left[temporary]).toBe(content);
+      expect(faults).toEqual([]);
+    });
+  }
+
+  test('a refused sync fails the write', async () => {
+    const { failure, left } = await run(
+      'replace',
+      `refusing sync ${temporary} #1`,
+    );
+    expect(failure).toContain('EIO');
+    expect(left[file]).toBe(Buffer.from(fixtureFiles[file]).toString('base64'));
+  });
+
+  test('an addition to a file only writes, and a call that fails is no step', async () => {
+    const [added, failed] = await Promise.all([
+      run('append'),
+      run('failToCreate'),
+    ]);
+    expect(added.names).toEqual([`write ${file}`]);
+    expect(added.faults).toEqual([]);
+    expect(failed.names).toEqual([]);
+    expect(failed.failure).toContain('EEXIST');
+  });
+
+  for (const [method, fault] of [
+    ['copy', 'fs.promises.copyFile'],
+    ['writeAtOnce', 'fs.writeFileSync'],
+    ['writeByNumber', 'fs.writeSync'],
+    ['changeTimes', 'the handle method utimes'],
+    ['writeUnseen', `${file} changed without a step`],
+  ]) {
+    test(`a change without a step is a fault: ${method}`, async () => {
+      const { names, faults, failure } = await run(method);
+      expect(names).toEqual([]);
+      expect(failure).toBeNull();
+      expect(faults).toContainEqual(expect.stringContaining(fault));
+    });
+  }
 });

@@ -20,7 +20,6 @@ import {
   outcomeNames,
   outcomes,
   parsePoint,
-  ProjectFiles,
   reachProblems,
   requiredInjections,
   pointName,
@@ -31,22 +30,28 @@ import {
   ScenarioId,
   scenarios,
   settleOpening,
-  snapshotProject,
   stableReopenProblems,
-  StorageStep,
   unmarkedProblems,
 } from '@rapid-cmi5/storage-contract';
 import git from 'isomorphic-git';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { desktopMatrix } from '../src/app/api/fileSystem/fileSystem.contract.marks';
+import {
+  gitDirectory,
+  nameStorageSteps,
+  readProject,
+  readStepLog,
+  StepLog,
+  uniquePart,
+  unnamedChanges,
+} from '../src/app/api/fileSystem/fileSystem.contract.steps';
 
 // The desktop app's save at a few of the points that the handler's own
 // contract test interrupts in a Node process, here in the real Electron
 // main process with the real window. The main process's file calls are
-// named as that test names them, one is refused, or the main process is
+// named by the wrapper that test uses, one is refused, or the main process is
 // killed with SIGKILL right after one. The app is then started twice more
 // on the same folder, the project is opened in the window, and the folder
 // is read cold from the disk each time. Each point has to show the losses
@@ -61,7 +66,6 @@ import { desktopMatrix } from '../src/app/api/fileSystem/fileSystem.contract.mar
 
 const expect = playwrightExpect.configure({ timeout: hungAfter });
 
-const gitDirectory = '.git';
 const project = 'contract-project';
 const mainScript = path.join(
   workspaceRoot,
@@ -100,126 +104,6 @@ const points: Partial<Record<ScenarioId, Record<string, Marks>>> = {
 
 /** The outcomes only the app can show. */
 const windowOutcomes: Outcome[] = ['opens', 'receipt'];
-
-/**
- * Names each change the main process makes to the project's folder as the
- * handler's contract test does, and refuses one or kills the process right
- * after one. Every step taken is written to the report file at once, so the
- * report survives the kill. It runs in the main process.
- */
-async function instrumentMain(
-  _electron: unknown,
-  {
-    root,
-    injection,
-    report,
-    time,
-  }: {
-    root: string;
-    injection: Injection | null;
-    report: string;
-    time: string;
-  },
-) {
-  const fs = process.getBuiltinModule('fs');
-  const path = process.getBuiltinModule('path');
-  // Commits record the time, and the contract compares them across runs.
-  Date.now = () => Date.parse(time);
-  const steps: StorageStep[] = [];
-  const save = () => fs.writeFileSync(report, JSON.stringify(steps));
-  save();
-  const inside = (target: unknown): target is string =>
-    typeof target === 'string' &&
-    !path.relative(root, path.resolve(target)).startsWith('..');
-  const relative = (target: string) =>
-    path.relative(root, path.resolve(target)).split(path.sep).join('/');
-  const named = ({ action, path, from }: StorageStep) =>
-    action === 'rename' ? `rename ${from} to ${path}` : `${action} ${path}`;
-  const step = async <T>(
-    action: StorageStep['action'],
-    target: string,
-    run: () => Promise<T>,
-    from?: string,
-  ) => {
-    const taken: StorageStep = { action, path: relative(target) };
-    if (from) taken.from = relative(from);
-    const name = named(taken);
-    const occurrence =
-      steps.filter((earlier) => named(earlier) === name).length + 1;
-    const hit = (how: Injection['how']) =>
-      injection?.how === how &&
-      injection.step === name &&
-      injection.occurrence === occurrence;
-    if (hit('refuse')) {
-      steps.push({ ...taken, refused: true });
-      save();
-      throw Object.assign(new Error(`EIO: i/o error, ${action} '${target}'`), {
-        code: 'EIO',
-      });
-    }
-    const result = await run();
-    steps.push(taken);
-    save();
-    if (hit('kill')) process.kill(process.pid, 'SIGKILL');
-    return result;
-  };
-  const promises = fs.promises;
-  const original = { ...promises };
-  const replace = (name: keyof typeof promises, value: unknown) =>
-    Object.defineProperty(promises, name, { value, configurable: true });
-  replace(
-    'writeFile',
-    async (
-      file: Parameters<typeof promises.writeFile>[0],
-      data: Parameters<typeof promises.writeFile>[1],
-      options?: Parameters<typeof promises.writeFile>[2],
-    ) => {
-      if (!inside(file) || !fs.existsSync(path.dirname(file)))
-        return original.writeFile(file, data, options);
-      await step('truncate', file, async () =>
-        (await original.open(file, 'w')).close(),
-      );
-      return step('write', file, () => original.writeFile(file, data, options));
-    },
-  );
-  replace(
-    'mkdir',
-    async (folder: string, options?: import('fs').MakeDirectoryOptions) => {
-      let missing = folder;
-      while (!fs.existsSync(path.dirname(missing)))
-        missing = path.dirname(missing);
-      if (
-        !inside(folder) ||
-        fs.existsSync(folder) ||
-        (missing !== folder && !options?.recursive)
-      )
-        return original.mkdir(folder, options);
-      return step('listing', missing, () => original.mkdir(folder, options));
-    },
-  );
-  replace('rename', async (from: string, to: string) =>
-    inside(to) && fs.existsSync(from)
-      ? step('rename', to, () => original.rename(from, to), from)
-      : original.rename(from, to),
-  );
-  replace('rm', async (target: string, options?: import('fs').RmOptions) =>
-    inside(target) && fs.existsSync(target)
-      ? step('delete', target, () => original.rm(target, options))
-      : original.rm(target, options),
-  );
-  replace('unlink', async (target: string) =>
-    inside(target) && fs.existsSync(target)
-      ? step('delete', target, () => original.unlink(target))
-      : original.unlink(target),
-  );
-  replace(
-    'rmdir',
-    async (target: string, options?: import('fs').RmDirOptions) =>
-      inside(target) && fs.existsSync(target)
-        ? step('delete', target, () => original.rmdir(target, options))
-        : original.rmdir(target, options),
-  );
-}
 
 /**
  * Where a path leads once its relative parts and links are resolved. Its last
@@ -275,22 +159,6 @@ async function seedFixture(profile: string, project: string) {
     message: 'Fixture course',
     author: fixtureAuthor,
   });
-}
-
-const inflate = (bytes: Uint8Array) => new Uint8Array(zlib.inflateSync(bytes));
-
-/** Reads every folder and file under the project root from the disk. */
-function readProject(root: string) {
-  const files: ProjectFiles = {};
-  for (const entry of fs.readdirSync(root, {
-    recursive: true,
-    withFileTypes: true,
-  })) {
-    const full = path.join(entry.parentPath, entry.name);
-    files[path.relative(root, full).split(path.sep).join('/')] =
-      entry.isDirectory() ? null : new Uint8Array(fs.readFileSync(full));
-  }
-  return snapshotProject(files, gitDirectory, inflate);
 }
 
 /** A new empty folder for the app's settings and projects, made before the app starts. */
@@ -398,6 +266,7 @@ async function receipt(window: Page): Promise<SaveReceipt> {
 }
 
 interface AppRun extends ContractRun {
+  faults: StepLog['faults'];
   signal: string | null;
 }
 
@@ -406,7 +275,7 @@ async function runScenario(
   injection: Injection | null,
 ): Promise<AppRun> {
   const profile = createProfile();
-  const report = path.join(profile, 'steps.json');
+  const log = path.join(profile, 'steps.json');
   try {
     const root = projectRoot(profile);
     // The project is written before the app starts, as an author's project is
@@ -424,11 +293,12 @@ async function runScenario(
     // Opening the project adds folders of its own, so the project is read
     // once it is open, as the author's save finds it.
     const before = readProject(root);
-    await app.evaluate(instrumentMain, {
+    await app.evaluate(nameStorageSteps, {
       root,
       injection,
-      report,
+      log,
       time: saveTime,
+      unique: uniquePart,
     });
     await save(window, scenario);
     let saved: SaveReceipt | null = null;
@@ -439,7 +309,8 @@ async function runScenario(
       await app.close();
     }
     const signal = await exited;
-    const steps: StorageStep[] = JSON.parse(fs.readFileSync(report, 'utf8'));
+    const { steps, faults } = readStepLog(log);
+    faults.push(...unnamedChanges(before, readProject(root), steps));
     const openings: (string | null)[] = [];
     const reopened = [];
     for (let i = 0; i < 2; i++) {
@@ -448,7 +319,15 @@ async function runScenario(
       await again.app.close();
       reopened.push(readProject(root));
     }
-    return { before, receipt: saved, openings, reopened, steps, signal };
+    return {
+      before,
+      receipt: saved,
+      openings,
+      reopened,
+      steps,
+      faults,
+      signal,
+    };
   } catch (error) {
     const point = injection ? pointName(injection) : 'the control';
     throw new Error(`The run ${point} failed in the harness: ${error}`);
@@ -530,6 +409,7 @@ for (const scenario of Object.values(scenarios)) {
       );
 
     test('a completed save reopens the saved revision twice and says saved', () => {
+      expect(control.faults).toEqual([]);
       expect(control.receipt?.state).toBe('saved');
       expect(control.openings).toEqual([null, null]);
       expect(completedSaveProblems(scenario, revisions, gitDirectory)).toEqual(
@@ -551,6 +431,7 @@ for (const scenario of Object.values(scenarios)) {
       Object.assign(marks, windowMarks);
       test(`${name}: the injection hits that step`, () => {
         const run = runOf(name);
+        expect(run.faults).toEqual([]);
         expect(
           reachProblems(control.steps, run.steps, injection, gitDirectory),
         ).toEqual([]);
