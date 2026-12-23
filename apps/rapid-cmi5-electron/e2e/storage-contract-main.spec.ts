@@ -196,10 +196,17 @@ async function launch(profile: string) {
   // The manifest records the time of the save, and the contract compares it
   // across runs.
   await window.clock.setFixedTime(saveTime);
-  await app.evaluate(
-    ({ BrowserWindow }, url) => BrowserWindow.getAllWindows()[0].loadURL(url),
-    rendererURL,
-  );
+  // The app starts to load its window itself. The call to load it again settles
+  // on the window's next load event, which could still be the app's, so it is
+  // made once the app's load has finished or failed.
+  await app.evaluate(async ({ BrowserWindow }, url) => {
+    const { webContents } = BrowserWindow.getAllWindows()[0];
+    if (webContents.isLoading())
+      await new Promise<void>((resolve) =>
+        webContents.once('did-stop-loading', () => resolve()),
+      );
+    await webContents.loadURL(url);
+  }, rendererURL);
   return { app, window };
 }
 
