@@ -79,22 +79,6 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
-    'refusing truncate .git/index #1': {},
-    'killing after truncate .git/index #1': {
-      opens: {
-        'Could not read status for project.': indexBlocksOpening,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
-      },
-    },
-    'refusing write .git/index #1': {},
-    'killing after write .git/index #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
     'refusing listing .git/objects/1d #1': {
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
@@ -143,8 +127,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
       },
-    'refusing truncate .git/index #2': {},
-    'killing after truncate .git/index #2': {
+    'refusing truncate .git/index #1': {},
+    'killing after truncate .git/index #1': {
       opens: {
         'Could not read status for project.': indexBlocksOpening,
       },
@@ -152,8 +136,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the index: the index has 0 bytes': emptyIndex,
       },
     },
-    'refusing write .git/index #2': {},
-    'killing after write .git/index #2': {},
+    'refusing write .git/index #1': {},
+    'killing after write .git/index #1': {},
   },
   'slide-rename': {
     'refusing truncate contract/intro/opening.md #1': {},
@@ -435,22 +419,6 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
-    'refusing truncate .git/index #1': {},
-    'killing after truncate .git/index #1': {
-      opens: {
-        'Could not read status for project.': indexBlocksOpening,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
-      },
-    },
-    'refusing write .git/index #1': {},
-    'killing after write .git/index #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
     'refusing listing .git/objects/c1 #1': {
       'one revision': {
         'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
@@ -499,8 +467,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
       },
-    'refusing truncate .git/index #2': {},
-    'killing after truncate .git/index #2': {
+    'refusing truncate .git/index #1': {},
+    'killing after truncate .git/index #1': {
       opens: {
         'Could not read status for project.': indexBlocksOpening,
       },
@@ -508,8 +476,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the index: the index has 0 bytes': emptyIndex,
       },
     },
-    'refusing write .git/index #2': {},
-    'killing after write .git/index #2': {
+    'refusing write .git/index #1': {},
+    'killing after write .git/index #1': {
       index: {
         'an index from neither revision: contract/second/slide-1.md staged at c120718':
           partlyStaged,
@@ -563,8 +531,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
             partlyStaged,
         },
       },
-    'refusing truncate .git/index #3': {},
-    'killing after truncate .git/index #3': {
+    'refusing truncate .git/index #2': {},
+    'killing after truncate .git/index #2': {
       opens: {
         'Could not read status for project.': indexBlocksOpening,
       },
@@ -572,8 +540,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the index: the index has 0 bytes': emptyIndex,
       },
     },
-    'refusing write .git/index #3': {},
-    'killing after write .git/index #3': {},
+    'refusing write .git/index #2': {},
+    'killing after write .git/index #2': {},
   },
   'image-paste': {
     'refusing truncate contract/intro/Assets/Images/photo.png #1': {},
@@ -785,22 +753,6 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
-    'refusing truncate .git/index #1': {},
-    'killing after truncate .git/index #1': {
-      opens: {
-        'Could not read status for project.': indexBlocksOpening,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
-      },
-    },
-    'refusing write .git/index #1': {},
-    'killing after write .git/index #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
     'refusing listing .git/objects/24 #1': {
       'one revision': {
         'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
@@ -849,6 +801,22 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
       },
+    'refusing truncate .git/index #1': {},
+    'killing after truncate .git/index #1': {
+      opens: {
+        'Could not read status for project.': indexBlocksOpening,
+      },
+      index: {
+        'the index: the index has 0 bytes': emptyIndex,
+      },
+    },
+    'refusing write .git/index #1': {},
+    'killing after write .git/index #1': {
+      index: {
+        'an index from neither revision: contract/RC5.yaml staged at 2479cf5':
+          partlyStaged,
+      },
+    },
     'refusing truncate .git/index #2': {},
     'killing after truncate .git/index #2': {
       opens: {
@@ -859,23 +827,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     },
     'refusing write .git/index #2': {},
-    'killing after write .git/index #2': {
-      index: {
-        'an index from neither revision: contract/RC5.yaml staged at 2479cf5':
-          partlyStaged,
-      },
-    },
-    'refusing truncate .git/index #3': {},
-    'killing after truncate .git/index #3': {
-      opens: {
-        'Could not read status for project.': indexBlocksOpening,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
-      },
-    },
-    'refusing write .git/index #3': {},
-    'killing after write .git/index #3': {},
+    'killing after write .git/index #2': {},
   },
   commit: {
     'refusing truncate contract/intro/opening.md #1': {},
@@ -920,22 +872,6 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     },
     'killing after write contract/RC5.yaml #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing truncate .git/index #1': {},
-    'killing after truncate .git/index #1': {
-      opens: {
-        'Could not read status for project.': indexBlocksOpening,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
-      },
-    },
-    'refusing write .git/index #1': {},
-    'killing after write .git/index #1': {
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
           mixedRevisions,
@@ -989,8 +925,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
       },
-    'refusing truncate .git/index #2': {},
-    'killing after truncate .git/index #2': {
+    'refusing truncate .git/index #1': {},
+    'killing after truncate .git/index #1': {
       opens: {
         'Could not read status for project.': indexBlocksOpening,
       },
@@ -998,8 +934,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the index: the index has 0 bytes': emptyIndex,
       },
     },
-    'refusing write .git/index #2': {},
-    'killing after write .git/index #2': {},
+    'refusing write .git/index #1': {},
+    'killing after write .git/index #1': {},
     'refusing truncate .git/config #1': {},
     'killing after truncate .git/config #1': {
       untouched: {

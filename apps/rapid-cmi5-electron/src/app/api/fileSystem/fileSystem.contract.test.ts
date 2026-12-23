@@ -294,8 +294,7 @@ function windowCalls(scenario: Scenario): HandlerCall[] {
   calls.push(...written.filter(isManifest).map(write));
   if (scenario.stages) {
     // The editor reads the status of the project to choose what it stages.
-    // Reading it stores the new file times of files that were rewritten
-    // unchanged, which writes the index before anything is staged.
+    // Reading it leaves the index alone, so it adds no step to the save.
     calls.push({ method: 'getStatus', args: [repository] });
     for (const [file, bytes] of written) {
       if (changed(file, bytes))

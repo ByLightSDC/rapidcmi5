@@ -726,19 +726,6 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'killing after write .rapid-git/index #1': {},
     'refusing metadata .rapid-git/index #1': {},
     'killing after metadata .rapid-git/index #1': {},
-    'refusing truncate .rapid-git/index #2': {},
-    'killing after truncate .rapid-git/index #2': {
-      opens: {
-        'the editor showed the dialog "Git Status Not Available"': statusUnread,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
-      },
-    },
-    'refusing write .rapid-git/index #2': {},
-    'killing after write .rapid-git/index #2': {},
-    'refusing metadata .rapid-git/index #2': {},
-    'killing after metadata .rapid-git/index #2': {},
   },
   'case-rename': {
     'refusing truncate contract/intro/Assets/Images/.diagram.png.renaming #1':
