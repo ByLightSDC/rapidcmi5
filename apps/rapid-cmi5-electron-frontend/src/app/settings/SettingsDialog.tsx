@@ -1,0 +1,339 @@
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import IconButton from '@mui/material/IconButton';
+import Typography from '@mui/material/Typography';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import { useTheme } from '@mui/material/styles';
+import { Info, Laptop, Palette, Pencil, X } from 'lucide-react';
+import type { SettingsSection } from '@rapid-cmi5/react-editor';
+import { ModalDialog, SelectorMainUi } from '@rapid-cmi5/ui';
+import { AboutPane } from './AboutPane';
+import { AppearancePane } from './AppearancePane';
+import {
+  EditingSavingPane,
+  type EditingSavingPaneProps,
+} from './EditingSavingPane';
+import { usePreferences } from './usePreferences';
+
+interface Section {
+  id: SettingsSection;
+  title: string;
+  description?: string;
+  Icon: ComponentType<{ size?: number | string }>;
+}
+
+const appearanceSection: Section = {
+  id: 'appearance',
+  title: 'Appearance',
+  description: 'Choose how RapidCMI5 looks on this device.',
+  Icon: Palette,
+};
+
+const groups: { caption?: string; sections: Section[] }[] = [
+  {
+    caption: 'Personal',
+    sections: [
+      appearanceSection,
+      {
+        id: 'editing-saving',
+        title: 'Editing & saving',
+        description: 'See where your work goes.',
+        Icon: Pencil,
+      },
+    ],
+  },
+  { sections: [{ id: 'about', title: 'About', Icon: Info }] },
+];
+const sections = groups.flatMap((group) => group.sections);
+
+export interface SettingsDialogProps extends EditingSavingPaneProps {
+  open: boolean;
+  /** The section that shows first each time the dialog opens. */
+  initialSection: SettingsSection;
+  onClose: () => void;
+  isDesktop: boolean;
+}
+
+/**
+ * Settings of this device. A choice shows at once and is saved by Apply, while
+ * Cancel, Close and Escape put back what was there before.
+ */
+export function SettingsDialog({
+  open,
+  initialSection,
+  onClose,
+  isDesktop,
+  ...editingSaving
+}: SettingsDialogProps) {
+  const theme = useTheme();
+  const narrow = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)', {
+    noSsr: true,
+  });
+  const preferences = usePreferences();
+
+  const cancel = () => {
+    preferences.revert();
+    onClose();
+  };
+  const apply = () => {
+    preferences.apply();
+    onClose();
+  };
+  const buttons = preferences.changed ? ['Cancel', 'Apply settings'] : ['Done'];
+
+  return (
+    <ModalDialog
+      testId="settings-dialog"
+      title="Settings"
+      maxWidth="md"
+      buttons={buttons}
+      handleAction={(index) =>
+        index === buttons.length - 1 ? apply() : cancel()
+      }
+      dialogProps={{
+        open,
+        fullWidth: true,
+        // A press beside the dialog is too easily an accident to drop a choice.
+        onClose: (_event, reason) => {
+          if (reason === 'escapeKeyDown') cancel();
+        },
+        ...(reducedMotion && { transitionDuration: 0 }),
+        ...(narrow && {
+          sx: {
+            '& .MuiDialog-paper': {
+              width: '100%',
+              margin: 'var(--rc-gap)',
+              maxHeight: 'calc(100% - 2 * var(--rc-gap))',
+            },
+          },
+        }),
+      }}
+      sxProps={{
+        flexDirection: narrow ? 'column' : 'row',
+        height: '28rem',
+        overflowY: 'hidden',
+      }}
+    >
+      <>
+        <IconButton
+          aria-label="Close settings"
+          onClick={cancel}
+          sx={{
+            position: 'absolute',
+            insetBlockStart: 'var(--rc-row)',
+            insetInlineEnd: 'var(--rc-row)',
+            color: 'text.primary',
+          }}
+        >
+          <X size={20} />
+        </IconButton>
+        <Sections
+          initialSection={initialSection}
+          narrow={narrow}
+          panes={{
+            appearance: (
+              <AppearancePane
+                preference={preferences.appearance}
+                onPreview={preferences.previewAppearance}
+              />
+            ),
+            'editing-saving': <EditingSavingPane {...editingSaving} />,
+            about: <AboutPane isDesktop={isDesktop} />,
+          }}
+        />
+      </>
+    </ModalDialog>
+  );
+}
+
+/** The list of sections beside the current one, or a select above it in a narrow window. */
+function Sections({
+  initialSection,
+  narrow,
+  panes,
+}: {
+  initialSection: SettingsSection;
+  narrow: boolean;
+  panes: Partial<Record<SettingsSection, ReactNode>>;
+}) {
+  const [section, setSection] = useState(initialSection);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  // The host can ask for a section that this version does not have.
+  const current =
+    sections.find(({ id }) => id === section) ?? appearanceSection;
+
+  return (
+    <>
+      {narrow ? (
+        <Box sx={{ flex: 'none', padding: 'var(--rc-gap) var(--rc-row)' }}>
+          <SelectorMainUi
+            id="settings-section"
+            label="Settings section"
+            defaultValue={current.id}
+            optionsAlt={sections.map(({ id, title }) => ({
+              value: id,
+              label: title,
+            }))}
+            onSelect={setSection}
+          />
+        </Box>
+      ) : (
+        <SectionList
+          current={current.id}
+          onSelect={(next) => {
+            setSection(next);
+            titleRef.current?.focus();
+          }}
+        />
+      )}
+      <SectionBody section={current} titleRef={titleRef}>
+        {panes[current.id]}
+      </SectionBody>
+    </>
+  );
+}
+
+function SectionList({
+  current,
+  onSelect,
+}: {
+  current: SettingsSection;
+  onSelect: (section: SettingsSection) => void;
+}) {
+  return (
+    <Box
+      component="nav"
+      aria-label="Settings sections"
+      sx={{
+        flex: 'none',
+        width: '14rem',
+        overflowY: 'auto',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 'var(--rc-row)',
+        padding: 'var(--rc-row)',
+        borderInlineEnd: '1px solid var(--rc-seam)',
+      }}
+    >
+      {groups.map(({ caption, sections: listed }) => (
+        <Box key={caption ?? 'end'}>
+          {caption && (
+            <Typography
+              variant="caption"
+              component="p"
+              sx={{ color: 'text.secondary', paddingInline: 'var(--rc-gap)' }}
+            >
+              {caption}
+            </Typography>
+          )}
+          {listed.map(({ id, title, Icon }) => (
+            <Button
+              key={id}
+              fullWidth
+              disableRipple
+              aria-current={id === current ? 'page' : undefined}
+              startIcon={<Icon size={20} />}
+              onClick={() => onSelect(id)}
+              sx={{
+                justifyContent: 'flex-start',
+                textAlign: 'start',
+                paddingInline: 'var(--rc-gap)',
+                color: 'text.primary',
+                '&:hover': { backgroundColor: 'action.hover' },
+                '&[aria-current]': {
+                  color: 'primary.main',
+                  backgroundColor: 'action.selected',
+                },
+              }}
+            >
+              {title}
+            </Button>
+          ))}
+        </Box>
+      ))}
+    </Box>
+  );
+}
+
+/** One section under its title. Focus starts on the title, so it is read first. */
+function SectionBody({
+  section: { title, description },
+  titleRef,
+  children,
+}: {
+  section: Section;
+  titleRef: RefObject<HTMLHeadingElement>;
+  children: ReactNode;
+}) {
+  const titleId = useId();
+  useEffect(() => titleRef.current?.focus(), [titleRef]);
+
+  return (
+    <Box
+      component="section"
+      aria-labelledby={titleId}
+      sx={{
+        flex: 1,
+        minWidth: 0,
+        minHeight: 0,
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      <Box
+        sx={{
+          flex: 1,
+          minHeight: 0,
+          overflowY: 'auto',
+          padding: 'var(--rc-row) var(--rc-panel-pad)',
+        }}
+      >
+        <Typography
+          id={titleId}
+          ref={titleRef}
+          tabIndex={-1}
+          component="h3"
+          variant="h5"
+          sx={{
+            outlineOffset: 'var(--rc-focus-width)',
+            '&:focus-visible': {
+              outline: 'var(--rc-focus-width) solid var(--rc-focus)',
+            },
+          }}
+        >
+          {title}
+        </Typography>
+        {description && (
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+            {description}
+          </Typography>
+        )}
+        <Box sx={{ marginBlockStart: 'var(--rc-panel-pad)' }}>{children}</Box>
+      </Box>
+      <Typography
+        variant="body2"
+        sx={{
+          flex: 'none',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 'var(--rc-gap)',
+          padding: 'var(--rc-gap) var(--rc-panel-pad)',
+          color: 'text.secondary',
+        }}
+      >
+        <Laptop size={16} aria-hidden="true" />
+        This device
+      </Typography>
+    </Box>
+  );
+}

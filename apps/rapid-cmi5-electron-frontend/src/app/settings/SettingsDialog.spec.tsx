@@ -1,0 +1,475 @@
+import '@testing-library/jest-dom';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Provider } from 'react-redux';
+import { PersistGate } from 'redux-persist/integration/react';
+import type { HostOptions, RapidCmi5Opts } from '@rapid-cmi5/react-editor';
+import { RC5_VERSION } from '@rapid-cmi5/cmi5-build-common';
+import {
+  initialCommonAppState,
+  setThemePreference,
+  type ProductMode,
+  type ProductPreference,
+} from '@rapid-cmi5/ui';
+import { AppUiProvider } from '../contexts/AppUiContext';
+import { RapidCmi5Wrapper } from '../RapidCmi5Wrapper';
+import { ShellThemeProvider } from '../styles/ShellThemeProvider';
+import { projects } from './test/projects';
+
+// The shared UI barrel loads renderers that ship only as ES modules, which this
+// project's Jest setup does not transform. None of them takes part here.
+jest.mock('react-syntax-highlighter', () => ({ __esModule: true, Prism: {} }));
+jest.mock('hastscript', () => ({ __esModule: true }));
+jest.mock('micromark-extension-gfm-strikethrough', () => ({
+  __esModule: true,
+  gfmStrikethrough: jest.fn(),
+}));
+jest.mock('mdast-util-to-hast', () => ({
+  __esModule: true,
+  toHast: jest.fn(),
+}));
+jest.mock('hast-util-to-html', () => ({ __esModule: true, toHtml: jest.fn() }));
+jest.mock('mdast-util-highlight-mark', () => ({ __esModule: true }));
+jest.mock('mdast-util-gfm-table', () => ({
+  __esModule: true,
+  gfmTable: jest.fn(),
+  gfmTableToMarkdown: jest.fn(),
+}));
+
+// The editor is the other side of the boundary. It shows the control that opens
+// Settings, as its header does, and hands the spec what the host passed.
+let mockHost: RapidCmi5Opts & Partial<HostOptions>;
+jest.mock('@rapid-cmi5/react-editor', () => ({
+  ...jest.requireActual(
+    '../../../../../packages/rapid-cmi5/src/lib/app/projectLocationText',
+  ),
+  RapidCmi5: (props: RapidCmi5Opts & Partial<HostOptions>) => {
+    mockHost = props;
+    return (
+      <>
+        <button onClick={() => props.settings?.open()}>Open Settings</button>
+        <output aria-label="shell mode">
+          {props.appearance?.resolvedMode}
+        </output>
+      </>
+    );
+  },
+}));
+
+const savedStateKey = 'persist:rapidCmi5FrontendRedux';
+const openLaunches = new Set<() => Promise<void>>();
+let device: { dark: boolean; narrow: boolean };
+let deviceListeners: Set<() => void>;
+
+beforeEach(() => {
+  localStorage.clear();
+  device = { dark: false, narrow: false };
+  deviceListeners = new Set();
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: (query: string) => ({
+      get matches() {
+        return (
+          (device.dark && query === '(prefers-color-scheme: dark)') ||
+          (device.narrow && query.includes('max-width'))
+        );
+      },
+      media: query,
+      addEventListener: (_type: string, run: () => void) =>
+        deviceListeners.add(run),
+      removeEventListener: (_type: string, run: () => void) =>
+        deviceListeners.delete(run),
+      addListener: (run: () => void) => deviceListeners.add(run),
+      removeListener: (run: () => void) => deviceListeners.delete(run),
+    }),
+  });
+});
+
+// A store left open would still save its state after the next case has cleared
+// the storage.
+afterEach(async () => {
+  for (const close of openLaunches) await close();
+  Reflect.deleteProperty(window, 'fsApi');
+});
+
+/** Writes what an earlier release saved, with the record its toggle left on a click. */
+function saveOldProfile(savedMode: ProductMode, toggleRecord?: ProductMode) {
+  localStorage.setItem(
+    savedStateKey,
+    JSON.stringify({
+      commonApp: JSON.stringify({
+        ...initialCommonAppState,
+        themeColor: savedMode,
+      }),
+      _persist: JSON.stringify({ version: 0, rehydrated: true }),
+    }),
+  );
+  if (toggleRecord) localStorage.setItem('themeColor', toggleRecord);
+}
+
+/** Starts the app around the editor on the real store, which reads the browser storage. */
+async function launch(url = '/') {
+  window.history.replaceState(null, '', url);
+  let loaded: typeof import('../redux/store') | undefined;
+  await jest.isolateModulesAsync(async () => {
+    loaded = await import('../redux/store');
+  });
+  if (!loaded) throw new Error('The store module did not load.');
+  const { store, persistor } = loaded;
+  const saves = jest.spyOn(store, 'dispatch');
+  const app = (withEditor: boolean) => (
+    <Provider store={store}>
+      <PersistGate loading={null} persistor={persistor}>
+        <ShellThemeProvider>
+          <AppUiProvider>{withEditor && <RapidCmi5Wrapper />}</AppUiProvider>
+        </ShellThemeProvider>
+      </PersistGate>
+    </Provider>
+  );
+  const view = render(app(true));
+  await screen.findByLabelText('shell mode');
+  const close = async () => {
+    openLaunches.delete(close);
+    await act(() => persistor.flush());
+    persistor.pause();
+    view.unmount();
+  };
+  openLaunches.add(close);
+  return {
+    close,
+    saved: () => store.getState().commonApp.themePreference,
+    shown: () => store.getState().commonApp.themeColor,
+    timesSaved: () =>
+      saves.mock.calls.filter(([action]) => setThemePreference.match(action))
+        .length,
+    removeEditor: () => view.rerender(app(false)),
+  };
+}
+
+const button = (name: string) => screen.getByRole('button', { name });
+const radio = (name: string) => screen.getByRole('radio', { name });
+
+async function openSettings() {
+  await userEvent.click(button('Open Settings'));
+  return screen.findByRole('dialog', { name: 'Settings' });
+}
+
+const settingsGone = () =>
+  waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+describe('the theme option of the host', () => {
+  it.each<{
+    choice: ProductPreference;
+    before: ProductPreference;
+    mode: ProductMode;
+  }>([
+    { choice: 'system', before: 'light', mode: 'dark' },
+    { choice: 'light', before: 'system', mode: 'light' },
+    { choice: 'dark', before: 'light', mode: 'dark' },
+  ])(
+    'shows $choice at once and after a restart',
+    async ({ choice, before, mode }) => {
+      // Dark is told from System on a light device, the others on a dark one.
+      device.dark = choice !== 'dark';
+      const first = await launch();
+      act(() => mockHost.appearance?.setPreference(before));
+      act(() => mockHost.appearance?.setPreference(choice));
+      expect(first.shown()).toBe(mode);
+      expect(mockHost.appearance).toMatchObject({
+        preference: choice,
+        resolvedMode: mode,
+      });
+      await first.close();
+
+      const second = await launch();
+
+      expect(second.saved()).toBe(choice);
+      expect(second.shown()).toBe(mode);
+      expect(mockHost.appearance?.preference).toBe(choice);
+    },
+  );
+});
+
+describe('Appearance', () => {
+  it('opens with focus on the title and returns it to the control that opened it', async () => {
+    await launch();
+    await openSettings();
+    expect(screen.getByRole('heading', { name: 'Appearance' })).toHaveFocus();
+
+    await userEvent.click(button('Done'));
+
+    await settingsGone();
+    expect(button('Open Settings')).toHaveFocus();
+  });
+
+  it.each([
+    ['Cancel', () => userEvent.click(button('Cancel'))],
+    ['Close', () => userEvent.click(button('Close settings'))],
+    ['Escape', () => userEvent.keyboard('{Escape}')],
+  ])(
+    'shows a choice before it is saved, and %s reverts it',
+    async (_, leave) => {
+      const shell = await launch();
+      act(() => mockHost.appearance?.setPreference('light'));
+      await openSettings();
+      await userEvent.click(radio('Dark'));
+      expect(shell.shown()).toBe('dark');
+      expect(shell.saved()).toBe('light');
+
+      await leave();
+
+      await settingsGone();
+      expect(shell.shown()).toBe('light');
+      expect(shell.saved()).toBe('light');
+    },
+  );
+
+  it('brings back the theme of the launch address on Cancel, without saving it', async () => {
+    const first = await launch('/?theme=dark');
+    expect(first.saved()).toBe('system');
+    await openSettings();
+    await userEvent.click(radio('Light'));
+    expect(first.shown()).toBe('light');
+
+    await userEvent.click(button('Cancel'));
+
+    expect(first.shown()).toBe('dark');
+    expect(first.saved()).toBe('system');
+    await first.close();
+    const second = await launch('/');
+    expect(second.shown()).toBe('light');
+    expect(second.saved()).toBe('system');
+  });
+
+  it('saves a choice once when Apply is pressed twice', async () => {
+    const first = await launch();
+    await openSettings();
+    await userEvent.click(radio('Dark'));
+    const before = first.timesSaved();
+
+    await userEvent.dblClick(button('Apply settings'));
+
+    await settingsGone();
+    expect(first.timesSaved()).toBe(before + 1);
+    expect(first.shown()).toBe('dark');
+    await first.close();
+    const second = await launch();
+    expect(second.shown()).toBe('dark');
+    expect(second.saved()).toBe('dark');
+  });
+
+  it('offers Cancel and Apply only while something changed', async () => {
+    await launch();
+    await openSettings();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+
+    await userEvent.click(radio('Dark'));
+    expect(button('Cancel')).toBeEnabled();
+    expect(button('Apply settings')).toBeEnabled();
+
+    await userEvent.click(radio('Follow device'));
+    expect(button('Done')).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  });
+
+  it.each([
+    { profile: 'an old Light the author chose', record: 'light' as const },
+    { profile: 'the old default', record: undefined },
+  ])('shows $profile after the upgrade', async ({ record }) => {
+    saveOldProfile('light', record);
+    device.dark = true;
+    const shell = await launch();
+    await openSettings();
+
+    expect(radio(record ? 'Light' : 'Follow device')).toBeChecked();
+    expect(shell.shown()).toBe(record ? 'light' : 'dark');
+  });
+
+  it('follows the device while Settings is open', async () => {
+    const shell = await launch();
+    await openSettings();
+    expect(shell.shown()).toBe('light');
+
+    device.dark = true;
+    act(() => deviceListeners.forEach((run) => run()));
+
+    expect(shell.shown()).toBe('dark');
+    expect(radio('Follow device')).toBeChecked();
+  });
+
+  it('ends the preview when the editor goes away without an answer', async () => {
+    const shell = await launch();
+    await openSettings();
+    await userEvent.click(radio('Dark'));
+    expect(shell.shown()).toBe('dark');
+
+    shell.removeEditor();
+
+    expect(shell.shown()).toBe('light');
+    expect(shell.saved()).toBe('system');
+  });
+});
+
+describe('the sections', () => {
+  it('moves to a section and puts focus on its title', async () => {
+    await launch();
+    await openSettings();
+    const list = screen.getByRole('navigation', { name: 'Settings sections' });
+    const about = within(list).getByRole('button', { name: 'About' });
+
+    await userEvent.click(about);
+
+    expect(screen.getByRole('heading', { name: 'About' })).toHaveFocus();
+    expect(about).toHaveAttribute('aria-current', 'page');
+    expect(
+      within(list).getByRole('button', { name: 'Appearance' }),
+    ).not.toHaveAttribute('aria-current');
+  });
+
+  it('keeps a choice that is not applied yet while the section changes', async () => {
+    const shell = await launch();
+    await openSettings();
+    await userEvent.click(radio('Dark'));
+    await userEvent.click(button('About'));
+    await userEvent.click(button('Apply settings'));
+    expect(shell.saved()).toBe('dark');
+  });
+
+  it('offers the sections in a select in a narrow window', async () => {
+    device.narrow = true;
+    await launch();
+    await openSettings();
+    expect(screen.queryByRole('navigation')).toBeNull();
+
+    await userEvent.click(screen.getByRole('combobox'));
+    await userEvent.click(
+      await screen.findByRole('option', { name: 'Editing & saving' }),
+    );
+
+    expect(
+      screen.getByRole('heading', { name: 'Editing & saving', hidden: true }),
+    ).toBeInTheDocument();
+  });
+
+  it('opens at the section the editor asks for, and at Appearance for one it does not have', async () => {
+    await launch();
+    act(() => mockHost.settings?.open('about'));
+    expect(
+      await screen.findByRole('heading', { name: 'About' }),
+    ).toBeInTheDocument();
+    await userEvent.click(button('Done'));
+    await settingsGone();
+
+    act(() => mockHost.settings?.open('integrations'));
+    expect(
+      await screen.findByRole('heading', { name: 'Appearance' }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('Editing & saving', () => {
+  const openSaving = async () => {
+    act(() => mockHost.settings?.open('editing-saving'));
+    return screen.findByRole('region', { name: 'Editing & saving' });
+  };
+
+  it('asks for a project while none is open, and again after it is closed', async () => {
+    await launch();
+    const pane = await openSaving();
+    expect(pane).toHaveTextContent('Open a project to see where it saves.');
+
+    act(() => mockHost.onProjectChange?.(projects.folder));
+    expect(pane).toHaveTextContent('Folder · network');
+
+    act(() => mockHost.onProjectChange?.(null));
+    expect(pane).toHaveTextContent('Open a project to see where it saves.');
+  });
+
+  it.each(Object.entries(projects))(
+    'says where a project saves: %s',
+    async (kind, project) => {
+      await launch();
+      act(() => mockHost.onProjectChange?.(project));
+      const pane = await openSaving();
+
+      expect(pane).toHaveTextContent(project.chipText);
+      expect(pane).toHaveTextContent(project.sentence);
+      expect(pane).toHaveTextContent('Changes are saved when you press Save.');
+      expect(pane).not.toHaveTextContent('Saving never commits');
+      const lastCopy = 'Backup requested 3 days ago';
+      const note = 'This browser may clear the project when space runs low.';
+      if (kind === 'browser') {
+        expect(pane).toHaveTextContent(lastCopy);
+        expect(pane).toHaveTextContent(note);
+      } else {
+        expect(pane).not.toHaveTextContent('Backup requested');
+      }
+    },
+  );
+
+  it('says how automatic saving works', async () => {
+    await launch();
+    act(() =>
+      mockHost.onProjectChange?.({ ...projects.folder, saving: 'automatic' }),
+    );
+    expect(await openSaving()).toHaveTextContent(
+      'Changes are saved a moment after you stop typing. Saving never commits your work to Git.',
+    );
+  });
+
+  it('offers a backup only while the project can be backed up', async () => {
+    const run = jest.fn();
+    const offer = (backup: { available: boolean } | null) =>
+      act(() =>
+        mockHost.onEditorActionsChange?.({
+          backupAction: backup && { projectId: 'project-1', run, ...backup },
+          closeProject: async () => ({ closed: true }),
+          closeRisk: () => ({ safe: true }),
+        }),
+      );
+    const download = () =>
+      screen.queryByRole('button', { name: 'Download backup' });
+    await launch();
+    act(() => mockHost.onProjectChange?.(projects.folder));
+    offer(null);
+    const pane = await openSaving();
+    expect(download()).toBeNull();
+    expect(pane).not.toHaveTextContent('Download a backup');
+
+    offer({ available: false });
+    expect(download()).toBeNull();
+
+    offer({ available: true });
+    await userEvent.click(button('Download backup'));
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('About', () => {
+  it('shows the version and where to get the desktop app on the web', async () => {
+    await launch();
+    act(() => mockHost.settings?.open('about'));
+    const pane = await screen.findByRole('region', { name: 'About' });
+
+    expect(within(pane).getByRole('img', { name: 'RapidCMI5' })).toBeVisible();
+    expect(pane).toHaveTextContent(`Version ${RC5_VERSION}`);
+    const link = within(pane).getByRole('link', {
+      name: 'Get the desktop app',
+    });
+    expect(link).toHaveAttribute(
+      'href',
+      'https://github.com/ByLightSDC/rapidcmi5/releases',
+    );
+    expect(link).toHaveAttribute('target', '_blank');
+  });
+
+  it('shows the version and no link in the desktop app', async () => {
+    Object.defineProperty(window, 'fsApi', { configurable: true, value: {} });
+    await launch();
+    act(() => mockHost.settings?.open('about'));
+    const pane = await screen.findByRole('region', { name: 'About' });
+
+    expect(pane).toHaveTextContent(`Version ${RC5_VERSION}`);
+    expect(within(pane).queryByRole('link')).toBeNull();
+  });
+});
