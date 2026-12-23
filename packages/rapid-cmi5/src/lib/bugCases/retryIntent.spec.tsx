@@ -20,23 +20,18 @@ import courseBuilder, {
   addASlide,
   changeViewMode,
   updateDirtyDisplay,
-} from '../redux/courseBuilderReducer';
-import repoManager, { fsType } from '../redux/repoManagerReducer';
-import { ViewModeEnum } from '../design-tools/course-builder/CourseBuilderTypes';
-import {
-  GitContext,
-  GitContextProvider,
-} from '../design-tools/course-builder/GitViewer/session/GitContext';
-import { createNewFsInstance } from '../design-tools/course-builder/GitViewer/utils/gitFsInstance';
-import { getGitDirectory } from '../design-tools/course-builder/GitViewer/utils/gitMetadata';
-import { GitOperations } from '../design-tools/course-builder/GitViewer/utils/gitOperations';
-import { createNewCourseInFs } from '../design-tools/course-builder/GitViewer/utils/useCourseOperationsUtils';
-import {
-  RC5Context,
-  RC5ContextProvider,
-} from '../design-tools/rapidcmi5_mdx/contexts/RC5Context';
-import { useCourseData } from '../design-tools/rapidcmi5_mdx/data-hooks/useCourseData';
-import RC5Modals from '../design-tools/rapidcmi5_mdx/modals/RC5Modals';
+} from '../state/store/courseBuilderReducer';
+import repoManager from '../state/store/repoManagerReducer';
+import { fsType } from '../services/storage/repository';
+import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
+import { GitContext, GitContextProvider } from '../state/session/GitContext';
+import { createNewFsInstance } from '../services/storage/gitFsInstance';
+import { getGitDirectory } from '../services/git/gitMetadata';
+import { GitOperations } from '../services/git/gitOperations';
+import { createNewCourseInFs } from '../services/course/useCourseOperationsUtils';
+import { RC5Context, RC5ContextProvider } from '../state/course/RC5Context';
+import { useCourseData } from '../state/course/useCourseData';
+import RC5Modals from '../app/RC5Modals';
 import { SaveSlideButton } from '../design-tools/rapidcmi5_mdx/toolbar/components/SaveSlideButton';
 
 const repo = { repoName: 'sandbox', fileSystemType: fsType.inBrowser };
