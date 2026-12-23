@@ -3,7 +3,7 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "packages/rapid-cmi5/src",
   "projectType": "library",
-  "tags": [],
+  "tags": ["scope:studio", "type:feature", "publish:npm"],
   "targets": {
     "build": {
       "executor": "@nx/js:tsc",

@@ -44,3 +44,13 @@ Omit `--convert` when the course directory already contains `RC5.yaml` and its r
 ```bash
 npm run cmi5-builder:run -- --args="build ./my-rc5-course ./dist/apps/cc-cmi5-player --zip ./cmi5.zip"
 ```
+
+The course directory can have any name. The output uses the course folder that the paths in `RC5.yaml` start with. A slide file that is missing causes a warning: a slide with text saved in `RC5.yaml` keeps that text, and a slide without it is empty. The build stops before it changes the output when:
+
+- The course has slides, but none of them has a file path, or none of the files is found in its lesson folder.
+- The slide paths start with different course folders.
+- A slide or lesson path is absolute, starts with a drive letter or contains `..`.
+- A lesson path has only spaces.
+- The course folder holds a link to a missing file, a link that leads back into the course itself, or a link to the output of the build or a folder around it.
+
+Links in a course are followed, also when they lead outside the course folder, so build only courses that you trust. The output holds a copy of what each link points to.

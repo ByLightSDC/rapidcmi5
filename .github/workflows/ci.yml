@@ -212,6 +212,112 @@ jobs:
         if: github.event_name != 'pull_request'
         run: npx nx run-many --target=build --all --parallel=3
 
+  e2e-desktop:
+    name: Desktop app end-to-end
+    # The same trigger as the editor smoke test below, for the same reasons.
+    if: startsWith(github.base_ref || github.ref_name, 'release/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Set up Python 3.11 for node-gyp
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      # The same packages as the editor smoke test, which includes the Electron binary
+      # that the install downloads.
+      - name: Restore installed packages
+        id: node-modules
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: node-modules-ubuntu-24.04-node22-${{ hashFiles('package-lock.json') }}
+
+      - name: Install dependencies
+        if: steps.node-modules.outputs.cache-hit != 'true'
+        run: npm ci
+
+      # Ubuntu 24.04 lets a program create a user namespace only when an AppArmor
+      # profile allows it, and Electron's Chromium sandbox needs one. This profile
+      # attaches to the Electron executable path in this job's checkout, in the same
+      # form Ubuntu ships for Chrome and Electron apps, so the sandbox defaults stay.
+      - name: Allow the Electron sandbox to start
+        run: |
+          electron="$GITHUB_WORKSPACE/node_modules/electron/dist/electron"
+          printf 'abi <abi/4.0>,\ninclude <tunables/global>\n\nprofile rapidcmi5-e2e-electron %s flags=(unconfined) {\n  userns,\n}\n' "$electron" \
+            | sudo tee /etc/apparmor.d/rapidcmi5-e2e-electron
+          sudo apparmor_parser --replace /etc/apparmor.d/rapidcmi5-e2e-electron
+
+      # The app keeps Git credentials in Electron's safe storage, which on Linux
+      # needs a Secret Service, as a desktop session has. The runner has none.
+      # Electron reaches the keyring through libsecret, which it loads at run time,
+      # and the suite checks the keyring with the libsecret command line tool.
+      - name: Install GNOME Keyring for Electron safe storage
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends gnome-keyring libsecret-1-0 libsecret-tools
+
+      # Electron always opens a window, so the suite runs on a virtual screen. It
+      # also runs in its own D-Bus session with an unlocked keyring, and names a
+      # GNOME desktop, so Electron picks that keyring. The unlock call starts the
+      # keyring daemon and creates its login keyring from the password on its
+      # input. An empty input counts as no password, which leaves no keyring and
+      # asks for one through a prompt that cannot open here, so the password is
+      # a random value made for this run and kept nowhere. The keyring guards
+      # only the dummy credentials of this test run. The start call that follows
+      # attaches to that daemon and returns its variables, since start and unlock
+      # cannot be combined in one call. The suite waits until the Secret Service
+      # is on the bus. A value is then stored and read back in the default
+      # keyring, as safe storage does, so a keyring that is missing or locked
+      # fails here and not in the clone case.
+      - name: Run the desktop app end-to-end suite
+        env:
+          XDG_CURRENT_DESKTOP: GNOME
+        run: |
+          dbus-run-session -- bash -c '
+            set -eu
+            head -c 32 /dev/urandom | base64 --wrap=0 | gnome-keyring-daemon --unlock --components=secrets > /dev/null
+            keyring_env=$(gnome-keyring-daemon --start --components=secrets)
+            if [ -n "$keyring_env" ]; then
+              export $keyring_env
+            fi
+            for attempt in $(seq 1 20); do
+              if dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListNames | grep -qF org.freedesktop.secrets; then
+                break
+              fi
+              if [ "$attempt" -eq 20 ]; then
+                echo "::error::The Secret Service did not appear on the session bus within 10 seconds"
+                exit 1
+              fi
+              sleep 0.5
+            done
+            printf "keyring check" | timeout 10 secret-tool store --label="CI keyring check" rapidcmi5-ci keyring-check \
+              || { echo "::error::The default keyring did not store a value"; exit 1; }
+            if [ "$(timeout 10 secret-tool lookup rapidcmi5-ci keyring-check)" != "keyring check" ]; then
+              echo "::error::The default keyring did not return the stored value"
+              exit 1
+            fi
+            xvfb-run --auto-servernum npx playwright test --config apps/rapid-cmi5-electron-frontend/playwright.config.ts --project electron
+          '
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-e2e-report
+          path: |
+            dist/.playwright/apps/rapid-cmi5-electron-frontend/playwright-report
+            dist/.playwright/apps/rapid-cmi5-electron-frontend/test-output
+          retention-days: 7
+
   e2e-smoke:
     name: Editor smoke test
     # A push to a release branch tests the merged result. It also saves the installed
@@ -320,4 +426,33 @@ jobs:
           path: |
             ${{ env.SHARD_OUTPUT }}/report
             ${{ env.SHARD_OUTPUT }}/results
+          retention-days: 7
+
+  # Opens, saves and exports every course of test/old-courses, which old releases
+  # wrote, in the current editor. It runs beside the known-bug tests, because it
+  # takes minutes and would fill one of their shards.
+  e2e-old-courses:
+    name: Old courses round trip
+    if: startsWith(github.base_ref || github.ref_name, 'release/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - *smoke-checkout
+      - *smoke-node
+      - *smoke-python
+      - *smoke-cache
+      - *smoke-install
+      - *smoke-chromium
+
+      - name: Run the old courses
+        run: npm run test:e2e:old-courses
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: old-courses-report
+          path: |
+            dist/.playwright/old-courses/report
+            dist/.playwright/old-courses/results
           retention-days: 7

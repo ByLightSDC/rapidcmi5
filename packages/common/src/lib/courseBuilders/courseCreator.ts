@@ -77,14 +77,36 @@ export function generateCourseFromNav(
   try {
     // make a flat tree to easily search files
     const flatTree = flattenFolders(folderStructure);
+    const slidePaths = new Set(
+      courseData.blocks.flatMap((block) =>
+        block.aus.flatMap((au) => au.slides.map((slide) => slide.filepath)),
+      ),
+    );
     for (const block of courseData.blocks) {
       for (const au of block.aus) {
         for (const slide of au.slides) {
-          const file = flatTree.find((node) =>
-            node.id.endsWith(slide.filepath),
-          );
+          // The path of another slide can end with the whole path of this one, so
+          // a file that belongs to another slide is never used.
+          // Every path ends with an empty path, so a slide without one is skipped.
+          // The file can hold any YAML, so the path can also be a number or a list.
+          const hasPath =
+            typeof slide.filepath === 'string' && slide.filepath.trim() !== '';
+          const file = hasPath
+            ? (flatTree.find((node) => node.id === slide.filepath) ??
+              flatTree.find(
+                (node) =>
+                  !slidePaths.has(node.id) && node.id.endsWith(slide.filepath),
+              ))
+            : undefined;
           if (file) {
             slide.content = contentToString(file.content);
+          } else {
+            console.warn(
+              (hasPath
+                ? `The slide file "${slide.filepath}" was not found in the course folder. `
+                : 'A slide in RC5.yaml has no file path. ') +
+                `The slide "${slide.slideTitle}" ${slide.content ? 'keeps the text saved in RC5.yaml' : 'is empty'}.`,
+            );
           }
         }
 
