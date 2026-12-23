@@ -46,9 +46,14 @@ const recordOf = (instance: string, changes: object = {}) =>
 const held = () => JSON.parse(fs.readFileSync(file, 'utf8'));
 const open = () => handler.openProject(id, goOn);
 
-/** Lets the calls to the disk that a timer has started come to an end. */
+/** Waits until the calls to the disk that a timer has started, and those that follow them, have ended. */
 async function settle() {
-  for (let turn = 0; turn < 50; turn++) await fs.promises.stat(mockUserData);
+  const isBusy = () =>
+    process
+      .getActiveResourcesInfo()
+      .some((name) => ['FSReqPromise', 'CloseReq'].includes(name));
+  do await new Promise((resolve) => setImmediate(resolve));
+  while (isBusy());
 }
 
 beforeEach(async () => {
