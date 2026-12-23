@@ -9,6 +9,15 @@ async function launchSandbox(page: Page) {
   ).toBeVisible({ timeout: 30_000 });
 }
 
+/** Opens Project Files with the folders of the sandbox showing. */
+async function openFiles(page: Page) {
+  await page.getByRole('button', { name: 'select-files' }).click();
+  const tree = page.getByRole('tree');
+  await tree.getByText('sandbox', { exact: true }).click();
+  await expect(tree.getByText('intro', { exact: true })).toBeVisible();
+  return tree;
+}
+
 async function bounds(button: Locator) {
   const box = await button.boundingBox();
   if (!box) throw new Error('The button has no box.');
@@ -79,6 +88,31 @@ for (const touch of [false, true]) {
         actions.slice(0, 2).map(bounds),
       );
       if (!touch) expect(second.y).toBeLessThan(first.y + first.height);
+    });
+
+    test('the folder buttons stay inside their own rows', async ({ page }) => {
+      await launchSandbox(page);
+      const tree = await openFiles(page);
+      const rows = tree.locator('.tree-node__branch');
+      await expect(rows).toHaveCount(2);
+      // The two folders are not neighbours here, so each row is checked for
+      // itself: a button inside its row cannot reach a button of the next.
+      for (const row of await rows.all()) {
+        const outer = await bounds(row);
+        const buttons = await row.getByRole('button').all();
+        expect(buttons).toHaveLength(2);
+        expect(await overlaps(buttons)).toEqual([]);
+        for (const button of buttons) {
+          const inner = await bounds(button);
+          expect(inner.y).toBeGreaterThanOrEqual(outer.y);
+          expect(inner.y + inner.height).toBeLessThanOrEqual(
+            outer.y + outer.height,
+          );
+          expect(inner.width).toBeGreaterThanOrEqual(touch ? 44 : 24);
+          expect(inner.height).toBeGreaterThanOrEqual(touch ? 44 : 24);
+        }
+        if (!touch) expect(outer.height).toBe(24);
+      }
     });
   });
 }
