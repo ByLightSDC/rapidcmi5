@@ -42,6 +42,7 @@ it('keeps quote settings open when the default avatar cannot be written', async 
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
   global.fetch = jest.fn().mockResolvedValue({
     ok: true,
+    headers: new Map([['content-type', 'image/png']]),
     arrayBuffer: async () => new ArrayBuffer(1),
   });
   const { getByText } = render(<InsertQuotes />);

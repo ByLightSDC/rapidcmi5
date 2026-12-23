@@ -784,7 +784,9 @@ describe('in a slide of a saved course', () => {
     }
 
     it('gets the downloaded picture', async () => {
-      const result = await insertQuote(new Response(picture));
+      const result = await insertQuote(
+        new Response(picture, { headers: { 'content-type': 'image/png' } }),
+      );
       expect(result.warnings).toEqual([]);
       expect(result.messageBadge).toBe('');
       expect(result.uploads).toEqual([avatar]);
@@ -795,12 +797,15 @@ describe('in a slide of a saved course', () => {
       expect(result.text).toContain(`avatar="./Assets/Images/${avatar}"`);
     }, 30_000);
 
-    describe('when the picture is not found', () => {
+    describe.each([
+      ['when the picture is not found', 404],
+      ['when a page is answered in place of the picture', 200],
+    ])('%s', (_when, status) => {
       let result: Awaited<ReturnType<typeof insertQuote>>;
       beforeAll(async () => {
         result = await insertQuote(
           new Response('<!doctype html><h1>Not Found</h1>', {
-            status: 404,
+            status,
             headers: { 'content-type': 'text/html' },
           }),
         );

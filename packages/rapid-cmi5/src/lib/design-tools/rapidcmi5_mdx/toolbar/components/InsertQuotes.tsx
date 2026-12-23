@@ -114,6 +114,13 @@ export const InsertQuotes = ({ isDrawer }: { isDrawer?: boolean }) => {
         if (!res.ok) {
           throw new Error(`The avatar download failed with ${res.status}`);
         }
+        // A server can also answer a missing file with a page and status 200.
+        // The desktop app reads the picture from a file: address, which
+        // Electron answers with the type image/png.
+        const contentType = res.headers.get('content-type') ?? '';
+        if (!/^image\//i.test(contentType)) {
+          throw new Error('The avatar download is not a picture');
+        }
         finalAvatar = await uploadAsset(
           'image',
           PLACEHOLDER_AVATAR_FILENAME,
