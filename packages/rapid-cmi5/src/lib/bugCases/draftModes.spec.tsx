@@ -14,16 +14,17 @@ import type * as React from 'react';
 import type * as ReactDom from 'react-dom/client';
 import type * as ReactRedux from 'react-redux';
 import type * as Toolkit from '@reduxjs/toolkit';
-import type * as CourseBuilder from '../redux/courseBuilderReducer';
-import type * as RepoManager from '../redux/repoManagerReducer';
-import type * as Types from '../design-tools/course-builder/CourseBuilderTypes';
-import type * as Git from '../design-tools/course-builder/GitViewer/session/GitContext';
-import type * as FsInstance from '../design-tools/course-builder/GitViewer/utils/gitFsInstance';
-import type * as GitOps from '../design-tools/course-builder/GitViewer/utils/gitOperations';
-import type * as CourseOps from '../design-tools/course-builder/GitViewer/utils/useCourseOperationsUtils';
-import type * as Lessons from '../design-tools/rapidcmi5_mdx/contexts/RC5Context';
+import type * as CourseBuilder from '../state/store/courseBuilderReducer';
+import type * as RepoManager from '../state/store/repoManagerReducer';
+import type * as Repository from '../services/storage/repository';
+import type * as Types from '../state/dialogs/CourseBuilderTypes';
+import type * as Git from '../state/session/GitContext';
+import type * as FsInstance from '../services/storage/gitFsInstance';
+import type * as GitOps from '../services/git/gitOperations';
+import type * as CourseOps from '../services/course/useCourseOperationsUtils';
+import type * as Lessons from '../state/course/RC5Context';
 import type * as Drawer from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
-import type * as Assets from '../contexts/LessonAssetsContext';
+import type * as Assets from '../state/course/LessonAssetsContext';
 
 type Bundle = Pick<typeof React, 'act' | 'createElement' | 'useContext'> &
   Pick<typeof ReactDom, 'createRoot'> &
@@ -35,7 +36,8 @@ type Bundle = Pick<typeof React, 'act' | 'createElement' | 'useContext'> &
     'ApiProviders' | 'commonAppReducer' | 'commonAppTransReducer'
   > &
   Pick<typeof CourseBuilder, 'changeViewMode'> &
-  Pick<typeof RepoManager, 'fsType' | 'selectCourse' | 'setCurrentRepo'> &
+  Pick<typeof RepoManager, 'selectCourse' | 'setCurrentRepo'> &
+  Pick<typeof Repository, 'fsType'> &
   Pick<typeof Types, 'ViewModeEnum'> &
   Pick<typeof Git, 'GitContext' | 'GitContextProvider'> &
   Pick<typeof FsInstance, 'createNewFsInstance'> &
@@ -58,19 +60,20 @@ const entry = `
   export { configureStore } from '@reduxjs/toolkit';
   export { createTheme, ThemeProvider } from '@mui/material';
   export { ApiProviders, commonAppReducer, commonAppTransReducer } from '@rapid-cmi5/ui';
-  export { default as courseBuilder, changeViewMode } from '../redux/courseBuilderReducer';
-  export { default as repoManager, fsType, selectCourse, setCurrentRepo } from '../redux/repoManagerReducer';
-  export { ViewModeEnum } from '../design-tools/course-builder/CourseBuilderTypes';
-  export { GitContext, GitContextProvider } from '../design-tools/course-builder/GitViewer/session/GitContext';
-  export { createNewFsInstance } from '../design-tools/course-builder/GitViewer/utils/gitFsInstance';
-  export { GitOperations } from '../design-tools/course-builder/GitViewer/utils/gitOperations';
-  export { createNewCourseInFs } from '../design-tools/course-builder/GitViewer/utils/useCourseOperationsUtils';
-  export { RC5ContextProvider } from '../design-tools/rapidcmi5_mdx/contexts/RC5Context';
+  export { default as courseBuilder, changeViewMode } from '../state/store/courseBuilderReducer';
+  export { default as repoManager, selectCourse, setCurrentRepo } from '../state/store/repoManagerReducer';
+  export { fsType } from '../services/storage/repository';
+  export { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
+  export { GitContext, GitContextProvider } from '../state/session/GitContext';
+  export { createNewFsInstance } from '../services/storage/gitFsInstance';
+  export { GitOperations } from '../services/git/gitOperations';
+  export { createNewCourseInFs } from '../services/course/useCourseOperationsUtils';
+  export { RC5ContextProvider } from '../state/course/RC5Context';
   export { EditorView } from '@codemirror/view';
   export { default as RC5VisualEditor } from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
   export { LessonDrawer } from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
-  export { default as RC5Modals } from '../design-tools/rapidcmi5_mdx/modals/RC5Modals';
-  export { CurrentLessonAssetsContextProvider } from '../contexts/LessonAssetsContext';
+  export { default as RC5Modals } from '../app/RC5Modals';
+  export { CurrentLessonAssetsContextProvider } from '../state/course/LessonAssetsContext';
 `;
 
 let app: Bundle;
