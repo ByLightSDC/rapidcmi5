@@ -77,15 +77,24 @@ export function generateCourseFromNav(
   try {
     // make a flat tree to easily search files
     const flatTree = flattenFolders(folderStructure);
+    const slidePaths = new Set(
+      courseData.blocks.flatMap((block) =>
+        block.aus.flatMap((au) => au.slides.map((slide) => slide.filepath)),
+      ),
+    );
     for (const block of courseData.blocks) {
       for (const au of block.aus) {
         for (const slide of au.slides) {
-          // The path of another lesson can end with the whole path of this slide.
+          // The path of another slide can end with the whole path of this one, so
+          // a file that belongs to another slide is never used.
           // Every path ends with an empty path, so a slide without one is skipped.
           const hasPath = Boolean(slide.filepath?.trim());
           const file = hasPath
             ? (flatTree.find((node) => node.id === slide.filepath) ??
-              flatTree.find((node) => node.id.endsWith(slide.filepath)))
+              flatTree.find(
+                (node) =>
+                  !slidePaths.has(node.id) && node.id.endsWith(slide.filepath),
+              ))
             : undefined;
           if (file) {
             slide.content = contentToString(file.content);

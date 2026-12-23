@@ -42,6 +42,21 @@ describe('generateCourseFromNav', () => {
     ]);
   });
 
+  it('leaves a missing slide empty when another slide has a path with that ending', () => {
+    const warn = vi.spyOn(console, 'warn').mockReturnValue(undefined);
+    const other = 'lab/a-lab/intro/slide-1.md';
+    const missing = 'lab/intro/slide-1.md';
+
+    const texts = textsOf([other, missing], [other]);
+    const messages = warn.mock.calls.flat();
+    warn.mockRestore();
+
+    expect(texts).toEqual([`# Text of ${other}`, undefined]);
+    expect(messages).toEqual([
+      `The slide file "${missing}" was not found in the course folder. The slide "${missing}" is empty.`,
+    ]);
+  });
+
   it('finds a slide by its ending in a folder such as my-media', () => {
     expect(
       textsOf(['media/intro/slide-1.md'], ['my-media/intro/slide-1.md']),
