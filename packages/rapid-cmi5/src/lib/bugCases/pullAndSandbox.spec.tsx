@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import { act, render } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import { commonAppReducer } from '@rapid-cmi5/ui';
 import * as isomorphicGit from 'isomorphic-git';
@@ -22,6 +22,7 @@ import {
   getGitDirectory,
 } from '../services/git/gitMetadata';
 import { getRepoPath, GitOperations } from '../services/git/gitOperations';
+import RC5GitEditor from '../design-tools/rapidcmi5_mdx/editors/RC5GitEditor';
 import { sandBoxName } from '../services/course/messages';
 import { GitFS } from '../services/storage/fileSystem';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
@@ -154,6 +155,7 @@ const openEditor = () => {
     <Provider store={store}>
       <GitContextProvider>
         <Probe />
+        <RC5GitEditor />
       </GitContextProvider>
     </Provider>,
   );
@@ -722,14 +724,6 @@ describe('opening a project in which an older version left a failed merge', () =
     await openProject();
   };
 
-  it('offers to finish a merge that stopped at conflicts', async () => {
-    await openWithMarker(
-      'Automatic merge failed with one or more merge conflicts in the following files: slide.md. Fix conflicts then commit the result.',
-    );
-
-    expect(git.isInMerge).toBe(true);
-  });
-
   describe('without a conflict', () => {
     beforeEach(() =>
       openWithMarker('Merges with conflicts are not supported yet.'),
@@ -740,6 +734,164 @@ describe('opening a project in which an older version left a failed merge', () =
       expect(git.isInMerge).toBe(false);
     });
   });
+});
+
+// A merge of an older version stopped at conflicts. Nothing says which commit
+// was merged, so it is an ordinary change to commit before the next pull.
+describe('opening a merge that an older version left at conflicts', () => {
+  const closing = 'closing.md';
+  const marker = getFailedMergePath();
+  const firstAttempt = [ownText, 'The text of the remote', 'Written to join'];
+  let before: string;
+  let remoteTip: string;
+
+  const parentsOf = async (oid: string) =>
+    (await isomorphicGit.readCommit({ ...repo(), oid })).commit.parent;
+  const conflicts = () =>
+    git.modifiedFiles
+      .filter(({ hasMergeConflict }) => hasMergeConflict)
+      .map(({ name }) => name);
+  const resolve = async (file: string, lines: string[]) => {
+    await fs.createFile(project, file, `${lines.join('\n')}\n`);
+    await run(() => git.handleStageFile(file));
+  };
+  const resolveBoth = async () => {
+    await resolve(slide, firstAttempt);
+    await resolve(closing, firstAttempt);
+  };
+  const commitChanges = () =>
+    failureOf(() =>
+      git.handleCommit({
+        authorName: author.name,
+        authorEmail: author.email,
+        commitMessage: 'My files',
+      }),
+    );
+  /** Commits the files, and pulls and merges the remote again. */
+  const commitPullAndMerge = async () => {
+    await resolveBoth();
+    expect(await commitChanges()).toBeNull();
+    const committed = await branchTip();
+    expect(await parentsOf(committed)).toEqual([before]);
+
+    expect(await pull(true)).toBeInstanceOf(Error);
+    for (const file of [slide, closing])
+      for (const line of firstAttempt)
+        expect(readProjectFile(file)).toContain(line);
+
+    await resolveBoth();
+    expect(await failureOf(() => git.handleResolveMerge())).toBeNull();
+    const oid = await branchTip();
+    expect(await parentsOf(oid)).toEqual([committed, remoteTip]);
+    for (const filepath of [slide, closing]) {
+      const { blob } = await isomorphicGit.readBlob({
+        ...repo(),
+        oid,
+        filepath,
+      });
+      expect(new TextDecoder().decode(blob).trim().split('\n')).toEqual(
+        firstAttempt,
+      );
+    }
+  };
+
+  beforeEach(async () => {
+    commitRemote(closing, 'The first text');
+    await operations.cloneRepo(
+      project.repoName,
+      project.fileSystemType,
+      remoteUrl,
+      'main',
+      '',
+      '',
+      false,
+    );
+    await operations.setGitConfig(project, {
+      authorName: author.name,
+      authorEmail: author.email,
+      remoteRepoUrl: '',
+    });
+    await commitOwn(slide, `${ownText}\n`);
+    await commitOwn(closing, `${ownText}\n`);
+    before = await branchTip();
+    commitRemote(slide, 'The text of the remote\n');
+    remoteTip = commitRemote(closing, 'The text of the remote\n');
+    await operations
+      .gitPull(project, 'main', '', '', true)
+      .catch(() => undefined);
+    // An older version left only this file, with the message of the merge.
+    volume.rmSync(`${gitdir}/MERGE_HEAD`, { force: true });
+    await fs.createFile(
+      project,
+      marker,
+      'Automatic merge failed with one or more merge conflicts in the following files: closing.md, slide.md. Fix conflicts then commit the result.',
+    );
+    await openProject();
+  });
+
+  it('still points to the files with conflicts', () => {
+    expect(conflicts()).toEqual([closing, slide]);
+  });
+
+  // The author is only offered to finish the merge.
+  it.failing('offers Commit Changes and says what to do', () => {
+    expect(screen.queryByText('Merge Changes')).toBeNull();
+    expect(screen.queryByText('Commit Changes')).not.toBeNull();
+    expect(
+      screen.queryByText(
+        /older version.*commit your files.*pull again.*Attempt Merge with Conflicts/i,
+      ),
+    ).not.toBeNull();
+  });
+
+  // Merge Changes joins whatever the remote branch holds by now.
+  it.failing(
+    'refuses Merge Changes and leaves the branch as it was',
+    async () => {
+      await resolveBoth();
+
+      expect(await failureOf(() => git.handleResolveMerge())).toMatchObject({
+        message: expect.stringMatching(/older version/i),
+      });
+      expect(await branchTip()).toBe(before);
+    },
+  );
+
+  it('keeps the old marker and the hint when the commit is refused', async () => {
+    await resolve(slide, firstAttempt);
+
+    expect(await commitChanges()).toBeInstanceOf(Error);
+
+    expect(await branchTip()).toBe(before);
+    expect(volume.existsSync(`${dir}/${marker}`)).toBe(true);
+    expect(conflicts()).toEqual([closing]);
+  });
+
+  // The project would go on asking to finish a merge that is committed.
+  it.failing('drops the old marker once the files are committed', async () => {
+    await resolveBoth();
+
+    expect(await commitChanges()).toBeNull();
+
+    expect(volume.existsSync(`${dir}/${marker}`)).toBe(false);
+  });
+
+  it('keeps every line of the first attempt through a second merge', async () => {
+    await commitPullAndMerge();
+  });
+
+  // The first step already makes the merge commit that should be refused.
+  it.failing(
+    'leads from the refusal to a merge that joins both sides',
+    async () => {
+      await resolveBoth();
+      expect(await failureOf(() => git.handleResolveMerge())).toBeInstanceOf(
+        Error,
+      );
+
+      await commitPullAndMerge();
+    },
+  );
 });
 
 describe('a new sandbox', () => {
