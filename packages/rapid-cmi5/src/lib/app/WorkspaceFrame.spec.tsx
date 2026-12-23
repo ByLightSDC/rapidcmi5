@@ -528,7 +528,9 @@ describe('the actions that the host gets from the editor', () => {
     const given: (EditorActions | null)[] = [];
     function Session({ onLayout, ...props }: SessionProps) {
       const host = useFixtureHost({ desktop: true });
-      useLayoutEffect(() => onLayout?.());
+      useLayoutEffect(() => {
+        onLayout?.();
+      });
       return (
         <FixtureFrame
           {...props}
