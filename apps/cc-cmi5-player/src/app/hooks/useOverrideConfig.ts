@@ -2,7 +2,7 @@ import { config } from '@rapid-cmi5/ui';
 import { deepmerge } from '@mui/utils';
 import { logger } from '../debug';
 import { useState } from 'react';
-import { overrideDevOpsApiClient } from '@rangeos-nx/frontend/clients/devops-api';
+import { overrideDevOpsApiClient } from '@rapid-cmi5/range-api-client';
 import { cmi5Instance } from '../session/cmi5';
 import { Rc5Theme } from '@rapid-cmi5/cmi5-build-common';
 import { setOrgTheme } from '../redux/auReducer';

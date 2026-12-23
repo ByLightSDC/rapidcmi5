@@ -13,7 +13,7 @@ import { useInlineMarkdown } from '../shared/inlineToMarkdown';
 import { imgCache } from '../image/constants';
 import { useCoursePresentation } from '../../contexts/PresentationContext';
 import { fontPresets } from './constants';
-import { useLessonThemeStyles } from '@rapid-cmi5/ui';
+import { useLessonThemeStyles } from '../../../../hooks/useLessonThemeStyles';
 
 /**
  * Quote Content Editor for the Quotes plugin.

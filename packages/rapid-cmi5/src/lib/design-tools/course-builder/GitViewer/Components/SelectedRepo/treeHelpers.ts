@@ -1,6 +1,6 @@
 import { INode } from 'react-accessible-treeview';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
-import { isGitMetadataPath } from '../../utils/gitMetadata';
+import { isGitMetadataPath } from '../../../../../services/git/gitMetadata';
 
 /**
  * Use this to return only nodes within a particular dir path

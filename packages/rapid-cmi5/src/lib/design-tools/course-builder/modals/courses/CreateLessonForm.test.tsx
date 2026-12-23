@@ -4,7 +4,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { commonAppReducer } from '@rapid-cmi5/ui';
 import { Provider } from 'react-redux';
 
-import { createNewLessonModalId } from '../../../rapidcmi5_mdx/modals/constants';
+import { createNewLessonModalId } from '../../../../state/dialogs/constants';
 import { CreateLessonForm } from './CreateLessonForm';
 
 const similarName =

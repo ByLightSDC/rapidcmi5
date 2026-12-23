@@ -21,7 +21,9 @@ jest.mock('../plugins/shared/RC5NestedLexicalEditor', () => ({
   RC5NestedLexicalEditor:
     jest.requireMock('@mdxeditor/editor').NestedLexicalEditor,
 }));
-jest.mock('@rapid-cmi5/ui', () => ({ useLessonThemeStyles: () => ({}) }));
+jest.mock('../../../hooks/useLessonThemeStyles', () => ({
+  useLessonThemeStyles: () => ({}),
+}));
 jest.mock('@lexical/react/LexicalComposerContext', () => ({
   useLexicalComposerContext: () => [{}],
 }));

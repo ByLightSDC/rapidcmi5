@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { useContextMenu } from './useContextMenu';
-import { GitContext } from '../session/GitContext';
+import { GitContext } from '../../../../state/session/GitContext';
 
 const mockToast = jest.fn();
 jest.mock('@rapid-cmi5/ui', () => ({

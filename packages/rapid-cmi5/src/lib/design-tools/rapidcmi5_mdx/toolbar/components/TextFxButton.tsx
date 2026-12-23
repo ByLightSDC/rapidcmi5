@@ -48,7 +48,7 @@ import {
   refreshTextFx$,
   defaultFxColor,
 } from '@rapid-cmi5/ui';
-import { dirtyDisplay } from '../../../../redux/courseBuilderReducer';
+import { dirtyDisplay } from '../../../../state/store/courseBuilderReducer';
 import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 
 const DEFAULT_MARKDOWN_OPTIONS: ToMarkdownOptions = {
