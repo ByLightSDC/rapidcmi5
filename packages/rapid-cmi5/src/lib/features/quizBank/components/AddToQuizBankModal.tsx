@@ -2,6 +2,7 @@ import {
   FormControlCheckboxField,
   FormControlUIProvider,
   FormStateType,
+  isInputMethodKey,
   MiniForm,
   ModalDialog,
   useQuizBankApi,
@@ -45,8 +46,8 @@ function TagInput({
     if (e.key === 'Enter') {
       e.preventDefault();
     }
-    // A key pressed while an input method composes text belongs to that text.
-    if (e.nativeEvent.isComposing) {
+    // A key that an input method uses belongs to the text it composes.
+    if (isInputMethodKey(e.nativeEvent)) {
       return;
     }
     if ((e.key === 'Enter' || e.key === ',') && tagInput.trim()) {

@@ -246,6 +246,32 @@ describe('AddToQuizBankForm keyboard', () => {
     );
   });
 
+  it('adds no tag on the Enter that Safari sends after the text is composed', async () => {
+    const user = userEvent.setup();
+    await openForm();
+    await user.click(tagInput());
+
+    await act(async () => {
+      fireEvent.compositionStart(tagInput());
+      fireEvent.change(tagInput(), { target: { value: '日本' } });
+      fireEvent.compositionEnd(tagInput());
+    });
+    await act(async () => {
+      fireEvent.keyDown(tagInput(), {
+        key: 'Enter',
+        isComposing: false,
+        keyCode: 229,
+      });
+    });
+    expect(screen.queryAllByTestId('CancelIcon')).toHaveLength(0);
+    expect(tagInput()).toHaveProperty('value', '日本');
+
+    await user.keyboard('{Enter}');
+    expect(screen.getAllByTestId('CancelIcon')).toHaveLength(1);
+    expect(screen.getByText('日本')).toBeTruthy();
+    expect(bank).not.toHaveBeenCalled();
+  });
+
   it('still sends on Enter in the Public field', async () => {
     const user = userEvent.setup();
     await openForm();
