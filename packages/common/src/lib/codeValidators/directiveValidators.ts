@@ -1,16 +1,11 @@
 import type { ZodType, core } from 'zod/v4';
 import {
-  CodeRunnerContent,
   CodeRunnerContentSchema,
-  CTFContent,
   CTFContentSchema,
   DirectiveName,
   DirectiveToActivityMapping,
-  DownloadFilesContent,
   DownloadFilesContentSchema,
-  QuizContent,
   QuizContentSchemaZod,
-  ScenarioContent,
   ScenarioContentSchema,
 } from '../types/activities';
 
@@ -36,21 +31,6 @@ const validateContent = <T>(
   if (result.success) return { valid: true, data: result.data };
   return { valid: false, errors: result.error.issues.map(formatZodIssue) };
 };
-
-export const validateDownloadFilesContent = (data: unknown) =>
-  validateContent<DownloadFilesContent>(data, DownloadFilesContentSchema);
-
-export const validateQuizContent = (data: unknown) =>
-  validateContent<QuizContent>(data, QuizContentSchemaZod);
-
-export const validateScenarioContent = (data: unknown) =>
-  validateContent<ScenarioContent>(data, ScenarioContentSchema);
-
-export const validateCTFContent = (data: unknown) =>
-  validateContent<CTFContent>(data, CTFContentSchema);
-
-export const validateCodeRunnerContent = (data: unknown) =>
-  validateContent<CodeRunnerContent>(data, CodeRunnerContentSchema);
 
 /**
  * The schema backing each directive body. The annotation keeps this exhaustive

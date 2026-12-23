@@ -10,7 +10,6 @@ import { CTFContent } from './ctf';
 import { DownloadFilesContent } from './download';
 import { QuizContent } from './quiz';
 import { ScenarioContent } from './scenario';
-import { ActivityScore } from './score';
 
 export type ActivityContent =
   | ScenarioContent
@@ -33,9 +32,6 @@ export enum SlideActivityType {
 
 // Legacy type alias for backward compatibility
 export type ActivityType = SlideActivityType;
-
-// Legacy constant for backward compatibility (deprecated - use SlideActivityType enum instead)
-export const SLIDE_ACTIVITY_TYPES = Object.values(SlideActivityType);
 
 export type DirectiveToActivityMapping =
   | { name: 'scenario'; content: ScenarioContent }
@@ -85,11 +81,6 @@ export interface SlideActivityScore {
   scaled?: number;
 }
 
-export interface ActivityScoringParams {
-  activityData: ActivityScore;
-  slideGuid: string | null; // Can be null - function will determine it
-  slideIndex: number;
-}
 export interface SlideActivityStatus {
   type: ActivityType;
   slideIndex: number;
@@ -103,13 +94,6 @@ export interface SlideActivityStatus {
   meetsCriteria?: boolean;
 }
 
-export interface SlideActivityStatusState {
-  [activityId: string]: SlideActivityStatus;
-}
-
-// Store ID for Activity Status State
-export const ACTIVITY_STATUS_STORE_ID = '/states/activityStatus';
-
 // Helper type for activity completion payload
 export interface ActivityCompletionPayload {
   activityId: string;
@@ -119,11 +103,4 @@ export interface ActivityCompletionPayload {
   score?: SlideActivityScore;
   metadata?: Record<string, unknown>;
   meetsCriteria?: boolean;
-}
-
-// Helper type for activity passing payload
-export interface ActivityPassingPayload {
-  activityId: string;
-  score?: SlideActivityScore;
-  metadata?: Record<string, unknown>;
 }

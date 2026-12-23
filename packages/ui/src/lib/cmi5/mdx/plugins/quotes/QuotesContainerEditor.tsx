@@ -37,7 +37,8 @@ import { findMatchingQuotePreset } from './methods';
 import { QuotesContextProvider } from './QuotesContext';
 import { useFocusWithin } from '../shared/useFocusWithin';
 import QuotesSettings from './QuotesSettings';
-import { BackgroundColorTrigger, useBackgroundColors } from '@rapid-cmi5/ui';
+import { BackgroundColorTrigger } from '../../../../colors/BackgroundColorTrigger';
+import { useBackgroundColors } from '../../../../hooks/useBackgroundColors';
 
 /**
  * Quotes Container Editor for grid layout directive.

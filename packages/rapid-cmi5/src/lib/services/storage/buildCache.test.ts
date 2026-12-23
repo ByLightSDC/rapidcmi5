@@ -5,12 +5,9 @@ import { basename, join } from 'path-browserify';
 import { CourseData } from '@rapid-cmi5/cmi5-build-common';
 import YAML from 'yaml';
 
-import { fsType } from '../../redux/repoManagerReducer';
-import {
-  getRepoPath,
-  GitFS,
-} from '../../design-tools/course-builder/GitViewer/utils/fileSystem';
 import { BUILD_CACHE_ROOT } from './buildCache';
+import { getRepoPath, GitFS } from './fileSystem';
+import { fsType } from './repository';
 
 const repo = { repoName: 'atlas', fileSystemType: fsType.inBrowser };
 const player = {

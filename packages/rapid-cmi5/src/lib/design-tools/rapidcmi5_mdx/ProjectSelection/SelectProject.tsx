@@ -1,27 +1,24 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Box, Container, useTheme } from '@mui/material';
 import { useSelector } from 'react-redux';
-import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
+import { GitContext } from '../../../state/session/GitContext';
 import DocumentationDialog from './Dialogs/DocumentationDialog';
 import RepositoryCompatibilityDialog from './Dialogs/RepositoryCompatibilityDialog';
-import { useRC5Prompts } from '../modals/useRC5Prompts';
-import { RepoState } from '../../../redux/repoManagerReducer';
-import { RootState } from '../../../redux/store';
+import { useRC5Prompts } from '../../../state/dialogs/useRC5Prompts';
+import { RepoState } from '../../../state/store/repoManagerReducer';
+import { RootState } from '../../../state/store/store';
 import WebAppSelection from './Components/WebAppSelection';
 import ElectronAppSelection from './Components/ElectronSelection';
 import CloneLoadingOverlay from './Components/LoadingOverlay';
 import { HiddenHeader, useToaster } from '@rapid-cmi5/ui';
 import { DirMeta } from '@rapid-cmi5/cmi5-build-common';
 import { CustomTheme } from '../styles/createPalette';
-import {
-  errorMessage,
-  hasErrorName,
-} from '../../course-builder/GitViewer/utils/gitErrors';
-import { StepTimeoutError } from '../../course-builder/GitViewer/utils/withTimeout';
+import { errorMessage, hasErrorName } from '../../../services/git/gitErrors';
+import { StepTimeoutError } from '../../../services/storage/withTimeout';
 import type {
   RepositoryCompatibilityWarning,
   RepositoryEnvironment,
-} from '../../course-builder/GitViewer/utils/repositoryCompatibility';
+} from '../../../services/storage/repositoryCompatibility';
 
 interface OptionDocumentation {
   title: string;

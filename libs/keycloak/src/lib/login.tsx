@@ -1,7 +1,6 @@
 import React, { ReactNode } from 'react';
 import { useKeycloak } from '@react-keycloak/web';
 import { useDispatch, useSelector } from 'react-redux';
-import { ModalDialog } from '@rapid-cmi5/ui';
 
 import Box from '@mui/material/Box';
 import {
@@ -19,6 +18,8 @@ export interface LoginProps {
   scope: string;
   clientId: string;
   children: ReactNode;
+  /** Shows a sign-in error. The app draws it, so this library needs no component library. */
+  renderError: (message: string) => ReactNode;
 }
 
 export function Login(props: LoginProps) {
@@ -89,13 +90,7 @@ export function Login(props: LoginProps) {
           }}
         />
       )}
-      {keyCloakErr?.error && (
-        <ModalDialog
-          dialogProps={{ open: true }}
-          message={keyCloakErr.error || ''}
-          title="Login Error"
-        />
-      )}
+      {keyCloakErr?.error && props.renderError(keyCloakErr.error || '')}
       {props.children}
     </>
   );

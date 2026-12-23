@@ -4,13 +4,11 @@ import Grid from '@mui/material/Grid2';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import { useImageDialog } from '../image/useImageDialog';
 import { useCellValue } from '@mdxeditor/editor';
-import {
-  ButtonModalMainUi,
-  ModalDialog,
-  QUOTE_PRESETS,
-  QuotePreset,
-  useToaster,
-} from '@rapid-cmi5/ui';
+import { ButtonModalMainUi } from '../../../../inputs/buttons/buttonsmodal';
+import { ModalDialog } from '../../../../modals/ModalDialog';
+import { QUOTE_PRESETS } from './constants';
+import { QuotePreset } from './types';
+import { useToaster } from '../../../../utility/useToaster';
 import { imageUploadHandler$ } from '../image/methods';
 
 /**
