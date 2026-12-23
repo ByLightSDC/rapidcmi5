@@ -7,6 +7,7 @@ import {
   fixtureBranch,
   fixtureFiles,
   fixturePaths,
+  gitBlobId,
   Injection,
   Marks,
   objectSubjects,
@@ -665,8 +666,73 @@ describe('the checks of the contract', () => {
         outcomes.untouched
           .problems(scenario, run, revisions, gitDirectory)
           .map(({ subject }) => subject),
-      ).toEqual([unrelated, unrelated]);
+      ).toEqual(Array(2).fill(expect.stringContaining(`${unrelated} is at `)));
     });
+  });
+
+  test('notice a commit whose files and index are still the old ones', async () => {
+    const scenario = scenarios.commit;
+    const control = await runScenario(scenario, null);
+    const revisions = { before: control.before, after: control.reopened[0] };
+    const { before, after } = revisions;
+    const isGit = ([file]: [string, unknown]) =>
+      file.startsWith(`${gitDirectory}/`);
+    const ahead: ProjectSnapshot = {
+      ...before,
+      entries: {
+        ...before.entries,
+        ...Object.fromEntries(Object.entries(after.entries).filter(isGit)),
+      },
+      git: after.git,
+    };
+    const run = { ...control, receipt: null, reopened: [ahead, ahead] };
+    const subject = `${fixturePaths.firstSlide} from before the save, the index from before the save, HEAD from the save`;
+    expect(
+      outcomes['one revision']
+        .problems(scenario, run, revisions, gitDirectory)
+        .map((problem) => problem.subject),
+    ).toEqual([subject, subject]);
+    // The files and the index of the save may still wait for its commit.
+    const waiting = { ...after, git: before.git };
+    expect(
+      outcomes['one revision'].problems(
+        scenario,
+        { ...run, reopened: [waiting] },
+        revisions,
+        gitDirectory,
+      ),
+    ).toEqual([]);
+  });
+
+  test('tell a missing, an empty and a damaged file apart at one path', () => {
+    const slide = fixturePaths.firstSlide;
+    const holding = (entries: ProjectSnapshot['entries']): ProjectSnapshot => ({
+      entries,
+      index: {},
+      indexDamage: null,
+      git: { head: null, headDamage: null, objects: {}, commit: null },
+    });
+    const revisions = {
+      before: holding({ [slide]: btoa('old') }),
+      after: holding({ [slide]: btoa('new') }),
+    };
+    const damaged = [{}, { [slide]: '' }, { [slide]: btoa('garbage') }];
+    const run = {
+      before: revisions.before,
+      receipt: null,
+      openings: [],
+      reopened: damaged.map(holding),
+      steps: [],
+    };
+    expect(
+      outcomes.whole
+        .problems(scenarios['slide-edit'], run, revisions, gitDirectory)
+        .map(({ subject }) => subject),
+    ).toEqual([
+      `${slide} is missing`,
+      `${slide} is empty`,
+      `${slide} is at ${gitBlobId(new TextEncoder().encode('garbage')).slice(0, 7)}`,
+    ]);
   });
 
   describe('notice a run that is not the one its point names', () => {
@@ -729,15 +795,32 @@ describe('the checks of the contract', () => {
       { action: 'commit', path: published },
       { action: 'commit', path: streaming, refused: true },
     ];
-    const cut = (how: Injection['how']) =>
-      [...cutShortObjects(steps, how, gitDirectory)].sort();
+    const bytes = new TextEncoder().encode('object');
+    const after: ProjectSnapshot = {
+      entries: { [streaming]: btoa('object') },
+      index: {},
+      indexDamage: null,
+      git: { head: null, headDamage: null, objects: {}, commit: null },
+    };
+    const cut = (how: Injection['how'], taken = steps) =>
+      Object.fromEntries(cutShortObjects(taken, how, after, gitDirectory));
     const [first, second] = ['a', 'b'].map((digit) =>
       objectSubjects(file(digit)),
     );
-    expect(cut('kill')).toEqual(
-      [first.object, second.swap, second.object].sort(),
-    );
+    const begunObjects = {
+      [first.object]: `${first.object} is empty`,
+      [second.object]: `${second.object} is empty`,
+    };
+    expect(cut('kill')).toEqual({
+      ...begunObjects,
+      [second.swap]: `${second.swap} is at ${gitBlobId(bytes).slice(0, 7)}`,
+    });
+    // A stream that was opened and not written to has an empty swap file.
+    expect(cut('kill', steps.slice(0, 3))).toEqual({
+      ...begunObjects,
+      [second.swap]: `${second.swap} is empty`,
+    });
     // A browser that closes removes the swap files of its open streams.
-    expect(cut('refuse')).toEqual([first.object, second.object].sort());
+    expect(cut('refuse')).toEqual(begunObjects);
   });
 });

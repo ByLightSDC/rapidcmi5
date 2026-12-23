@@ -1,7 +1,8 @@
 import { Marks, ScenarioId } from '@rapid-cmi5/storage-contract';
 
 // The losses today's handler shows, by point and by the subject each outcome
-// finds wrong, so that every other subject of that outcome still has to pass.
+// finds wrong with the state it is in, so that every other subject of that
+// outcome, and any other state of this one, still has to pass.
 // Each loss is named once and used by every point that shows it.
 
 const emptyFile =
@@ -24,6 +25,8 @@ const emptyBranch =
   'The branch reopens empty, so HEAD resolves to no commit, because Git writes over the ref in place.';
 const temporaryLeft =
   'The temporary copy of the image is left beside it, because the rename stopped before removing it.';
+const emptyTemporaryLeft =
+  'An empty temporary copy of the image is left beside it, because the rename stopped after creating it.';
 const emptyConfig =
   'The Git settings reopen empty, because Git writes over them in place when it stores the author.';
 
@@ -32,12 +35,12 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing truncate contract/intro/opening.md #1': {},
     'killing after truncate contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'refusing write contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'killing after write contract/intro/opening.md #1': {
@@ -54,7 +57,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     },
     'killing after truncate contract/RC5.yaml #1': {
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
@@ -63,7 +66,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     },
     'refusing write contract/RC5.yaml #1': {
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
@@ -118,7 +121,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
         git: {
-          'object 1d86fba4bcc292f60de21df4bd90148fa137def5': emptyObject,
+          'object 1d86fba4bcc292f60de21df4bd90148fa137def5 is empty':
+            emptyObject,
         },
       },
     'refusing write .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
@@ -128,7 +132,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
         git: {
-          'object 1d86fba4bcc292f60de21df4bd90148fa137def5': emptyObject,
+          'object 1d86fba4bcc292f60de21df4bd90148fa137def5 is empty':
+            emptyObject,
         },
       },
     'killing after write .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
@@ -154,23 +159,23 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing truncate contract/intro/opening.md #1': {},
     'killing after truncate contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'refusing write contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'killing after write contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': editedUnderOldName,
+        'contract/intro/opening.md is at 1d86fba': editedUnderOldName,
       },
     },
     'refusing rename contract/intro/opening.md to contract/intro/revised.md #1':
       {
         whole: {
-          'contract/intro/opening.md': editedUnderOldName,
+          'contract/intro/opening.md is at 1d86fba': editedUnderOldName,
         },
       },
     'killing after rename contract/intro/opening.md to contract/intro/revised.md #1':
@@ -188,7 +193,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     },
     'killing after truncate contract/RC5.yaml #1': {
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
@@ -197,7 +202,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     },
     'refusing write contract/RC5.yaml #1': {
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
@@ -236,7 +241,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
         git: {
-          'object 1d86fba4bcc292f60de21df4bd90148fa137def5': emptyObject,
+          'object 1d86fba4bcc292f60de21df4bd90148fa137def5 is empty':
+            emptyObject,
         },
       },
     'refusing write .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
@@ -246,7 +252,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
         git: {
-          'object 1d86fba4bcc292f60de21df4bd90148fa137def5': emptyObject,
+          'object 1d86fba4bcc292f60de21df4bd90148fa137def5 is empty':
+            emptyObject,
         },
       },
     'killing after write .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
@@ -298,7 +305,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
             partlyStaged,
         },
         git: {
-          'object 374fe9c53f880c75b7ca03cec3c4727ee9c6efca': emptyObject,
+          'object 374fe9c53f880c75b7ca03cec3c4727ee9c6efca is empty':
+            emptyObject,
         },
       },
     'refusing write .git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca #1':
@@ -308,7 +316,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
             partlyStaged,
         },
         git: {
-          'object 374fe9c53f880c75b7ca03cec3c4727ee9c6efca': emptyObject,
+          'object 374fe9c53f880c75b7ca03cec3c4727ee9c6efca is empty':
+            emptyObject,
         },
       },
     'killing after write .git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca #1':
@@ -350,12 +359,12 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing truncate contract/intro/opening.md #1': {},
     'killing after truncate contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'refusing write contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'killing after write contract/intro/opening.md #1': {},
@@ -374,7 +383,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     },
     'killing after truncate contract/second/slide-1.md #1': {
       whole: {
-        'contract/second/slide-1.md': emptyFile,
+        'contract/second/slide-1.md is empty': emptyFile,
       },
       'one revision': {
         'contract/RC5.yaml from before the save, contract/second from the save, the index from before the save':
@@ -383,7 +392,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     },
     'refusing write contract/second/slide-1.md #1': {
       whole: {
-        'contract/second/slide-1.md': emptyFile,
+        'contract/second/slide-1.md is empty': emptyFile,
       },
       'one revision': {
         'contract/RC5.yaml from before the save, contract/second from the save, the index from before the save':
@@ -404,7 +413,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     },
     'killing after truncate contract/RC5.yaml #1': {
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
@@ -413,7 +422,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     },
     'refusing write contract/RC5.yaml #1': {
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
@@ -468,7 +477,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
         git: {
-          'object c12071833910e3c7535ad380e5e7141d7f4aeef8': emptyObject,
+          'object c12071833910e3c7535ad380e5e7141d7f4aeef8 is empty':
+            emptyObject,
         },
       },
     'refusing write .git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8 #1':
@@ -478,7 +488,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
         git: {
-          'object c12071833910e3c7535ad380e5e7141d7f4aeef8': emptyObject,
+          'object c12071833910e3c7535ad380e5e7141d7f4aeef8 is empty':
+            emptyObject,
         },
       },
     'killing after write .git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8 #1':
@@ -530,7 +541,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
             partlyStaged,
         },
         git: {
-          'object bd838ad4cac23a1232ff9f75b3f161ea3c40e533': emptyObject,
+          'object bd838ad4cac23a1232ff9f75b3f161ea3c40e533 is empty':
+            emptyObject,
         },
       },
     'refusing write .git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533 #1':
@@ -540,7 +552,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
             partlyStaged,
         },
         git: {
-          'object bd838ad4cac23a1232ff9f75b3f161ea3c40e533': emptyObject,
+          'object bd838ad4cac23a1232ff9f75b3f161ea3c40e533 is empty':
+            emptyObject,
         },
       },
     'killing after write .git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533 #1':
@@ -566,12 +579,12 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing truncate contract/intro/Assets/Images/photo.png #1': {},
     'killing after truncate contract/intro/Assets/Images/photo.png #1': {
       whole: {
-        'contract/intro/Assets/Images/photo.png': emptyFile,
+        'contract/intro/Assets/Images/photo.png is empty': emptyFile,
       },
     },
     'refusing write contract/intro/Assets/Images/photo.png #1': {
       whole: {
-        'contract/intro/Assets/Images/photo.png': emptyFile,
+        'contract/intro/Assets/Images/photo.png is empty': emptyFile,
       },
     },
     'killing after write contract/intro/Assets/Images/photo.png #1': {
@@ -606,7 +619,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
         git: {
-          'object 5683d6e129f74d8317f2bee302bbdb9ee69940f9': emptyObject,
+          'object 5683d6e129f74d8317f2bee302bbdb9ee69940f9 is empty':
+            emptyObject,
         },
       },
     'refusing write .git/objects/56/83d6e129f74d8317f2bee302bbdb9ee69940f9 #1':
@@ -616,7 +630,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
         git: {
-          'object 5683d6e129f74d8317f2bee302bbdb9ee69940f9': emptyObject,
+          'object 5683d6e129f74d8317f2bee302bbdb9ee69940f9 is empty':
+            emptyObject,
         },
       },
     'killing after write .git/objects/56/83d6e129f74d8317f2bee302bbdb9ee69940f9 #1':
@@ -644,23 +659,27 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'killing after truncate contract/intro/Assets/Images/.diagram.png.renaming #1':
       {
         untouched: {
-          'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+          'contract/intro/Assets/Images/.diagram.png.renaming is empty':
+            emptyTemporaryLeft,
         },
       },
     'refusing write contract/intro/Assets/Images/.diagram.png.renaming #1': {
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is empty':
+          emptyTemporaryLeft,
       },
     },
     'killing after write contract/intro/Assets/Images/.diagram.png.renaming #1':
       {
         untouched: {
-          'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+          'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+            temporaryLeft,
         },
       },
     'refusing delete contract/intro/Assets/Images/diagram.png #1': {
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'killing after delete contract/intro/Assets/Images/diagram.png #1': {
@@ -669,7 +688,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           temporaryOnly,
       },
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'refusing truncate contract/intro/Assets/Images/Diagram.png #1': {
@@ -678,33 +698,38 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           temporaryOnly,
       },
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'killing after truncate contract/intro/Assets/Images/Diagram.png #1': {
       whole: {
-        'contract/intro/Assets/Images/Diagram.png': emptyFile,
+        'contract/intro/Assets/Images/Diagram.png is empty': emptyFile,
       },
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'refusing write contract/intro/Assets/Images/Diagram.png #1': {
       whole: {
-        'contract/intro/Assets/Images/Diagram.png': emptyFile,
+        'contract/intro/Assets/Images/Diagram.png is empty': emptyFile,
       },
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'killing after write contract/intro/Assets/Images/Diagram.png #1': {
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'refusing delete contract/intro/Assets/Images/.diagram.png.renaming #1': {
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'killing after delete contract/intro/Assets/Images/.diagram.png.renaming #1':
@@ -714,12 +739,12 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing truncate contract/intro/opening.md #1': {},
     'killing after truncate contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'refusing write contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'killing after write contract/intro/opening.md #1': {},
@@ -738,7 +763,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     },
     'killing after truncate contract/RC5.yaml #1': {
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/closing.md from the save, the index from before the save':
@@ -747,7 +772,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     },
     'refusing write contract/RC5.yaml #1': {
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/closing.md from the save, the index from before the save':
@@ -802,7 +827,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
         git: {
-          'object 2479cf59d8f28bdaaa66b416735dc02d30cbe0b2': emptyObject,
+          'object 2479cf59d8f28bdaaa66b416735dc02d30cbe0b2 is empty':
+            emptyObject,
         },
       },
     'refusing write .git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2 #1':
@@ -812,7 +838,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
         git: {
-          'object 2479cf59d8f28bdaaa66b416735dc02d30cbe0b2': emptyObject,
+          'object 2479cf59d8f28bdaaa66b416735dc02d30cbe0b2 is empty':
+            emptyObject,
         },
       },
     'killing after write .git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2 #1':
@@ -854,12 +881,12 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing truncate contract/intro/opening.md #1': {},
     'killing after truncate contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'refusing write contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'killing after write contract/intro/opening.md #1': {
@@ -876,7 +903,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     },
     'killing after truncate contract/RC5.yaml #1': {
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
@@ -885,7 +912,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     },
     'refusing write contract/RC5.yaml #1': {
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
@@ -940,7 +967,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
         git: {
-          'object 1d86fba4bcc292f60de21df4bd90148fa137def5': emptyObject,
+          'object 1d86fba4bcc292f60de21df4bd90148fa137def5 is empty':
+            emptyObject,
         },
       },
     'refusing write .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
@@ -950,7 +978,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
         git: {
-          'object 1d86fba4bcc292f60de21df4bd90148fa137def5': emptyObject,
+          'object 1d86fba4bcc292f60de21df4bd90148fa137def5 is empty':
+            emptyObject,
         },
       },
     'killing after write .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
@@ -974,7 +1003,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing truncate .git/config #1': {},
     'killing after truncate .git/config #1': {
       untouched: {
-        '.git/config': emptyConfig,
+        '.git/config is empty': emptyConfig,
       },
     },
     'refusing write .git/config #1': {},
@@ -982,7 +1011,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing truncate .git/config #2': {},
     'killing after truncate .git/config #2': {
       untouched: {
-        '.git/config': emptyConfig,
+        '.git/config is empty': emptyConfig,
       },
     },
     'refusing write .git/config #2': {},
@@ -994,13 +1023,15 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'killing after truncate .git/objects/28/ac244026a7b56d1b4a4d3b2d465b0fb74720e3 #1':
       {
         git: {
-          'object 28ac244026a7b56d1b4a4d3b2d465b0fb74720e3': emptyObject,
+          'object 28ac244026a7b56d1b4a4d3b2d465b0fb74720e3 is empty':
+            emptyObject,
         },
       },
     'refusing write .git/objects/28/ac244026a7b56d1b4a4d3b2d465b0fb74720e3 #1':
       {
         git: {
-          'object 28ac244026a7b56d1b4a4d3b2d465b0fb74720e3': emptyObject,
+          'object 28ac244026a7b56d1b4a4d3b2d465b0fb74720e3 is empty':
+            emptyObject,
         },
       },
     'killing after write .git/objects/28/ac244026a7b56d1b4a4d3b2d465b0fb74720e3 #1':
@@ -1012,13 +1043,15 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'killing after truncate .git/objects/12/1ef7d664a865adb3527999a4e03b12d1790597 #1':
       {
         git: {
-          'object 121ef7d664a865adb3527999a4e03b12d1790597': emptyObject,
+          'object 121ef7d664a865adb3527999a4e03b12d1790597 is empty':
+            emptyObject,
         },
       },
     'refusing write .git/objects/12/1ef7d664a865adb3527999a4e03b12d1790597 #1':
       {
         git: {
-          'object 121ef7d664a865adb3527999a4e03b12d1790597': emptyObject,
+          'object 121ef7d664a865adb3527999a4e03b12d1790597 is empty':
+            emptyObject,
         },
       },
     'killing after write .git/objects/12/1ef7d664a865adb3527999a4e03b12d1790597 #1':
@@ -1030,13 +1063,15 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'killing after truncate .git/objects/36/ebd48f06d163408ae745dc0b0cdf521fbd71c8 #1':
       {
         git: {
-          'object 36ebd48f06d163408ae745dc0b0cdf521fbd71c8': emptyObject,
+          'object 36ebd48f06d163408ae745dc0b0cdf521fbd71c8 is empty':
+            emptyObject,
         },
       },
     'refusing write .git/objects/36/ebd48f06d163408ae745dc0b0cdf521fbd71c8 #1':
       {
         git: {
-          'object 36ebd48f06d163408ae745dc0b0cdf521fbd71c8': emptyObject,
+          'object 36ebd48f06d163408ae745dc0b0cdf521fbd71c8 is empty':
+            emptyObject,
         },
       },
     'killing after write .git/objects/36/ebd48f06d163408ae745dc0b0cdf521fbd71c8 #1':
@@ -1048,13 +1083,15 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'killing after truncate .git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
       {
         git: {
-          'object d1aa5e3f7210aeb0207102f97ea7a68f737ec3e7': emptyObject,
+          'object d1aa5e3f7210aeb0207102f97ea7a68f737ec3e7 is empty':
+            emptyObject,
         },
       },
     'refusing write .git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
       {
         git: {
-          'object d1aa5e3f7210aeb0207102f97ea7a68f737ec3e7': emptyObject,
+          'object d1aa5e3f7210aeb0207102f97ea7a68f737ec3e7 is empty':
+            emptyObject,
         },
       },
     'killing after write .git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
@@ -1062,7 +1099,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing truncate .git/refs/heads/main #1': {},
     'killing after truncate .git/refs/heads/main #1': {
       git: {
-        HEAD: emptyBranch,
+        'HEAD: refs/heads/main holds "" instead of a commit id': emptyBranch,
       },
     },
     'refusing write .git/refs/heads/main #1': {},

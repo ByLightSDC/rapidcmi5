@@ -35,6 +35,7 @@ import {
   parsePoint,
   pastedImage,
   pointName,
+  Problem,
   ProjectFiles,
   ProjectSnapshot,
   reachProblems,
@@ -1337,11 +1338,19 @@ function describeMatrix(
         revisions,
         backend.gitDirectory,
       );
+    const cutShort = (name: string) =>
+      cutShortObjects(
+        runOf(name).steps,
+        parsePoint(name).how,
+        revisions.after,
+        backend.gitDirectory,
+      );
     // Which objects a run cuts short is up to the run, because Git writes
     // them at once, so the run's own steps tell and no point lists them. Every
     // object the save writes has a case of its own at every point, and so has
     // the swap file that an open stream keeps beside it, each expected to fail
-    // exactly when the run cut that object short or left that stream open.
+    // exactly when the run cut that object short or left that stream open, and
+    // only in the state that the run's steps left it in.
     const objectLosses = Object.fromEntries(
       savedObjects(Object.keys(points), backend.gitDirectory).flatMap(
         (file) => {
@@ -1356,6 +1365,9 @@ function describeMatrix(
       ),
     );
 
+    const isAbout = (object: string, { subject }: Problem) =>
+      subject.startsWith(`${object} `);
+
     for (const [name, marks] of Object.entries(points)) {
       const injection = parsePoint(name);
       test(`${name}: the injection hits that step`, () => {
@@ -1365,10 +1377,12 @@ function describeMatrix(
         if (outcome === 'receipt' && injection.how === 'kill') continue;
         const { title } = outcomes[outcome];
         const marked = marks[outcome] ?? {};
-        const ownCases = outcome === 'git' ? objectLosses : {};
+        const ownCases = outcome === 'git' ? Object.keys(objectLosses) : [];
         test(`${name}: ${title}`, () => {
           expect(
-            unmarkedProblems(found(name, outcome), { ...marked, ...ownCases }),
+            unmarkedProblems(found(name, outcome), marked).filter(
+              (problem) => !ownCases.some((object) => isAbout(object, problem)),
+            ),
           ).toEqual([]);
         });
         for (const [subject, loss] of Object.entries(marked)) {
@@ -1382,18 +1396,16 @@ function describeMatrix(
           });
         }
       }
-      for (const [subject, loss] of Object.entries(objectLosses)) {
-        test(`${name}: ${outcomes.git.title}, ${subject}`, () => {
-          const cut = cutShortObjects(
-            runOf(name).steps,
-            injection.how,
-            backend.gitDirectory,
+      for (const [object, loss] of Object.entries(objectLosses)) {
+        test(`${name}: ${outcomes.git.title}, ${object}`, () => {
+          const cut = cutShort(name).get(object);
+          const problems = found(name, 'git').filter((problem) =>
+            isAbout(object, problem),
           );
-          const problems = found(name, 'git');
-          test.fail(cut.has(subject), loss);
-          expect(
-            problems.filter((problem) => problem.subject === subject),
-          ).toEqual([]);
+          // Any other damage to the object fails here, before the mark.
+          expect(problems.filter(({ subject }) => subject !== cut)).toEqual([]);
+          test.fail(cut !== undefined, loss);
+          expect(problems).toEqual([]);
         });
       }
     }

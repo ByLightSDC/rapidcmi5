@@ -337,7 +337,13 @@ export function readGitIndex(bytes: Uint8Array): {
   entries: Record<string, string>;
   damage: string | null;
 } {
-  const damaged = (damage: string) => ({ entries: {}, damage });
+  // An empty index says so, and any other is named by the id of its bytes.
+  const damaged = (damage: string) => ({
+    entries: {},
+    damage: bytes.length
+      ? `${damage}, at ${gitBlobId(bytes).slice(0, 7)}`
+      : damage,
+  });
   if (bytes.length < 32) return damaged(`the index has ${bytes.length} bytes`);
   const checksum = hex(bytes.subarray(bytes.length - 20));
   if (sha1(bytes.subarray(0, bytes.length - 20)) !== checksum) {
@@ -585,14 +591,27 @@ function describeEntry(entry: string | null | undefined) {
   return `${binary.length} bytes ${JSON.stringify(text)}`;
 }
 
+/**
+ * What is at a path, for a problem's subject: nothing, a folder, an empty
+ * file, or a file by the short id Git gives its bytes. An expected failure
+ * names it, so that a worse loss at the same path is not the expected one.
+ */
+export function stateOf(entry: string | null | undefined) {
+  if (entry === undefined) return 'is missing';
+  if (entry === null) return 'is a folder';
+  if (entry === '') return 'is empty';
+  const bytes = Uint8Array.from(atob(entry), (char) => char.charCodeAt(0));
+  return `is at ${gitBlobId(bytes).slice(0, 7)}`;
+}
+
 function describeIndex(snapshot: ProjectSnapshot, path: string) {
   return snapshot.indexDamage ?? snapshot.index[path] ?? 'nothing';
 }
 
 /**
- * One thing a check finds wrong. The subject names what is wrong, a path or
- * an exact state, so that an expected failure covers that subject alone and
- * any other subject still fails the check.
+ * One thing a check finds wrong. The subject names what is wrong and the state
+ * it was found in, so that an expected failure covers that state alone and any
+ * other subject, or the same one in another state, still fails the check.
  */
 export interface Problem {
   subject: string;
@@ -612,14 +631,14 @@ export function snapshotDifferences(
   for (const path of [...paths].sort()) {
     if (actual.entries[path] !== expected.entries[path]) {
       differences.push({
-        subject: path,
+        subject: `${path} ${stateOf(actual.entries[path])}`,
         text: `${path} is ${describeEntry(actual.entries[path])} instead of ${describeEntry(expected.entries[path])}`,
       });
     }
   }
   if (actual.indexDamage !== expected.indexDamage) {
     differences.push({
-      subject: 'the index',
+      subject: `the index: ${actual.indexDamage ?? 'whole'}`,
       text: `the index reads as ${actual.indexDamage ?? 'whole'} instead of ${expected.indexDamage ?? 'whole'}`,
     });
   }
@@ -630,7 +649,7 @@ export function snapshotDifferences(
   for (const path of [...staged].sort()) {
     if (actual.index[path] !== expected.index[path]) {
       differences.push({
-        subject: 'the index',
+        subject: `the index: ${path} at ${describeIndex(actual, path)}`,
         text: `the index holds ${describeIndex(actual, path)} for ${path} instead of ${describeIndex(expected, path)}`,
       });
     }
@@ -828,7 +847,7 @@ export function wholeProblems(
           snapshot.entries[path] !== after.entries[path],
       )
       .map((path) => ({
-        subject: path,
+        subject: `${path} ${stateOf(snapshot.entries[path])}`,
         text: `reopen ${i + 1} finds ${path} as ${describeEntry(snapshot.entries[path])}, which is neither ${describeEntry(before.entries[path])} from before the save nor ${describeEntry(after.entries[path])} from the save`,
       })),
   );
@@ -837,7 +856,10 @@ export function wholeProblems(
 /**
  * The changed paths that reopen whole, and the index where it matches a
  * revision and the save changes it, all belong to one revision: none is from
- * before the save while another is from the save. The subject is the exact
+ * before the save while another is from the save. HEAD at the save's commit
+ * counts as from the save, because it promises the files and the index of that
+ * commit. HEAD at the old commit counts for neither, because a save that is
+ * stored and not yet committed is one revision too. The subject is the exact
  * mixture. Paths that do not reopen whole, and an index that matches neither
  * revision, are left to their own checks.
  */
@@ -865,6 +887,11 @@ export function oneRevisionProblems(
       else if (sameIndex(snapshot, after))
         sides.push('the index from the save');
     }
+    if (
+      before.git.head !== after.git.head &&
+      snapshot.git.head === after.git.head
+    )
+      sides.push('HEAD from the save');
     const fromBefore = sides.filter((side) => side.endsWith('before the save'));
     if (!fromBefore.length || fromBefore.length === sides.length) return [];
     const subject = sides.join(', ');
@@ -934,7 +961,7 @@ export function untouchedProblems(
           snapshot.entries[path] !== before.entries[path],
       )
       .map((path) => ({
-        subject: path,
+        subject: `${path} ${stateOf(snapshot.entries[path])}`,
         text: `reopen ${i + 1} finds ${path} as ${describeEntry(snapshot.entries[path])} instead of ${describeEntry(before.entries[path])}`,
       })),
   );
@@ -944,7 +971,8 @@ export function untouchedProblems(
  * Git reopens consistent: HEAD resolves to the old commit or to the commit
  * the completed save makes, the old objects are unchanged, every new object
  * is whole and one the completed save writes, and every staged blob is a
- * whole object. The subject is HEAD, an object or a staged path.
+ * whole object. The subject is HEAD, an object or a staged path, each with the
+ * state it was found in.
  */
 export function gitProblems(
   reopened: ProjectSnapshot[],
@@ -957,10 +985,13 @@ export function gitProblems(
     const reopen = `reopen ${i + 1}`;
     const { git } = snapshot;
     if (git.headDamage) {
-      problems.push({ subject: 'HEAD', text: `${reopen}: ${git.headDamage}` });
+      problems.push({
+        subject: `HEAD: ${git.headDamage}`,
+        text: `${reopen}: ${git.headDamage}`,
+      });
     } else if (git.head !== before.git.head && git.head !== after.git.head) {
       problems.push({
-        subject: 'HEAD',
+        subject: `HEAD at ${git.head}`,
         text: `${reopen} finds HEAD at ${git.head}, which is neither ${before.git.head} nor ${after.git.head}`,
       });
     }
@@ -971,21 +1002,25 @@ export function gitProblems(
         snapshot.entries[path] !== before.entries[path]
       ) {
         problems.push({
-          subject: `object ${path.slice(prefix.length).replace('/', '')}`,
+          subject: `object ${path.slice(prefix.length).replace('/', '')} ${stateOf(snapshot.entries[path])}`,
           text: `${reopen} finds the old object ${path} as ${describeEntry(snapshot.entries[path])}`,
         });
       }
     }
     for (const [id, damage] of Object.entries(git.objects)) {
       if (id in before.git.objects) continue;
+      const file = /^[0-9a-f]{40}$/.test(id)
+        ? `${id.slice(0, 2)}/${id.slice(2)}`
+        : id;
+      const subject = `object ${id} ${stateOf(snapshot.entries[prefix + file])}`;
       if (damage) {
         problems.push({
-          subject: `object ${id}`,
+          subject,
           text: `${reopen} finds Git object ${id}, which ${damage}`,
         });
       } else if (!(id in after.git.objects)) {
         problems.push({
-          subject: `object ${id}`,
+          subject,
           text: `${reopen} finds Git object ${id}, which the completed save does not write`,
         });
       }
@@ -993,8 +1028,8 @@ export function gitProblems(
     for (const [path, oid] of Object.entries(snapshot.index)) {
       if (git.objects[oid] !== null) {
         problems.push({
-          subject: `staged ${path}`,
-          text: `${reopen} finds ${path} staged at ${oid}, which is ${git.objects[oid] ?? 'missing'}`,
+          subject: `staged ${path} at ${oid.slice(0, 7)}, which ${git.objects[oid] ?? 'is missing'}`,
+          text: `${reopen} finds ${path} staged at ${oid}, which ${git.objects[oid] ?? 'is missing'}`,
         });
       }
     }
@@ -1136,7 +1171,7 @@ export function requiredInjections(steps: StorageStep[]): Injection[] {
   });
 }
 
-/** The subjects under which the Git check reports one loose object and the swap file beside it. */
+/** The names that begin the Git check's subjects for one loose object and for the swap file beside it. */
 export function objectSubjects(file: string) {
   return {
     object: `object ${file.replace('/', '')}`,
@@ -1162,32 +1197,39 @@ export function savedObjects(points: string[], gitDirectory: string) {
 }
 
 /**
- * The subjects that a run's own steps left damaged: each Git object it
- * started and stopped before its bytes were published and, apart from it,
- * each swap file a kill left. Git writes objects at once, so which of them an
- * interruption cuts short is up to the run, and only its steps tell. A write
- * that is buffered publishes nothing, and a refused step changed nothing.
- * Chromium keeps the bytes of an open stream in a swap file beside the object
- * and removes it when the stream ends, which a kill never lets happen.
+ * The damage that a run's own steps left, by the name of what they damaged:
+ * each Git object the run started and stopped before its bytes were published
+ * and, apart from it, each swap file a kill left. Each maps to the subject the
+ * Git check gives it, with the state those steps leave, so that any other
+ * state is not the expected loss. Git writes objects at once, so which of them
+ * an interruption cuts short is up to the run, and only its steps tell. A
+ * started object is empty. A write that is buffered publishes nothing, and a
+ * refused step changed nothing. Chromium keeps the bytes of an open stream in
+ * a swap file beside the object, which is empty until they are written, and
+ * removes it when the stream ends, which a kill never lets happen.
  */
 export function cutShortObjects(
   steps: StorageStep[],
   how: Injection['how'],
+  after: ProjectSnapshot,
   gitDirectory: string,
-): Set<string> {
-  const started = new Set<string>();
-  const open = new Set<string>();
+): Map<string, string> {
+  const started = new Map<string, string>();
+  const open = new Map<string, string>();
   for (const { action, path, buffered, refused } of steps) {
     const file = objectFile(path, gitDirectory);
     if (refused || !file) continue;
     const { object, swap } = objectSubjects(file);
-    if (action === 'open') open.add(swap);
+    if (action === 'open') open.set(swap, `${swap} ${stateOf('')}`);
+    if (action === 'write' && open.has(swap))
+      open.set(swap, `${swap} ${stateOf(after.entries[path])}`);
     if (action === 'commit') open.delete(swap);
     if (buffered) continue;
-    if (action === 'listing' || action === 'truncate') started.add(object);
+    if (action === 'listing' || action === 'truncate')
+      started.set(object, `${object} ${stateOf('')}`);
     if (action === 'write' || action === 'commit') started.delete(object);
   }
-  return new Set(how === 'kill' ? [...started, ...open] : started);
+  return new Map(how === 'kill' ? [...started, ...open] : started);
 }
 
 /**

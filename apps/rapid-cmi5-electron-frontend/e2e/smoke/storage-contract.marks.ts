@@ -1,9 +1,9 @@
 import { Marks, ScenarioId } from '@rapid-cmi5/storage-contract';
 
 // The losses today's browser storage and picked folder show, by point and by
-// the subject each outcome finds wrong, so that every other subject of that
-// outcome still has to pass. Each loss is named once and used by every point
-// that shows it. A Git object that a save cut short is not listed, because
+// the subject each outcome finds wrong with the state it is in, so that every
+// other subject of that outcome, and any other state of this one, still has to
+// pass. Each loss is named once and used by every point that shows it. A Git object that a save cut short is not listed, because
 // which ones are is up to the run.
 
 const emptyFile =
@@ -42,12 +42,12 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing truncate contract/intro/opening.md #1': {},
     'killing after truncate contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'refusing write contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'killing after write contract/intro/opening.md #1': {
@@ -79,7 +79,7 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
@@ -91,7 +91,7 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
@@ -188,32 +188,32 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing truncate contract/intro/opening.md #1': {},
     'killing after truncate contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'refusing write contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'killing after write contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': editedUnderOldName,
+        'contract/intro/opening.md is at 1d86fba': editedUnderOldName,
       },
     },
     'refusing metadata contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': editedUnderOldName,
+        'contract/intro/opening.md is at 1d86fba': editedUnderOldName,
       },
     },
     'killing after metadata contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': editedUnderOldName,
+        'contract/intro/opening.md is at 1d86fba': editedUnderOldName,
       },
     },
     'refusing listing contract/intro #1': {
       whole: {
-        'contract/intro/opening.md': editedUnderOldName,
+        'contract/intro/opening.md is at 1d86fba': editedUnderOldName,
       },
     },
     'killing after listing contract/intro #1': {
@@ -233,7 +233,7 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
@@ -245,7 +245,7 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
@@ -419,12 +419,12 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing truncate contract/intro/opening.md #1': {},
     'killing after truncate contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'refusing write contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'killing after write contract/intro/opening.md #1': {},
@@ -445,7 +445,7 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
     },
     'killing after truncate contract/second/slide-1.md #1': {
       whole: {
-        'contract/second/slide-1.md': emptyFile,
+        'contract/second/slide-1.md is empty': emptyFile,
       },
       'one revision': {
         'contract/RC5.yaml from before the save, contract/second from the save, the index from before the save':
@@ -454,7 +454,7 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
     },
     'refusing write contract/second/slide-1.md #1': {
       whole: {
-        'contract/second/slide-1.md': emptyFile,
+        'contract/second/slide-1.md is empty': emptyFile,
       },
       'one revision': {
         'contract/RC5.yaml from before the save, contract/second from the save, the index from before the save':
@@ -490,7 +490,7 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
@@ -502,7 +502,7 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
@@ -653,12 +653,12 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing truncate contract/intro/Assets/Images/photo.png #1': {},
     'killing after truncate contract/intro/Assets/Images/photo.png #1': {
       whole: {
-        'contract/intro/Assets/Images/photo.png': emptyFile,
+        'contract/intro/Assets/Images/photo.png is empty': emptyFile,
       },
     },
     'refusing write contract/intro/Assets/Images/photo.png #1': {
       whole: {
-        'contract/intro/Assets/Images/photo.png': emptyFile,
+        'contract/intro/Assets/Images/photo.png is empty': emptyFile,
       },
     },
     'killing after write contract/intro/Assets/Images/photo.png #1': {
@@ -746,36 +746,40 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'killing after truncate contract/intro/Assets/Images/.diagram.png.renaming #1':
       {
         untouched: {
-          'contract/intro/Assets/Images/.diagram.png.renaming':
+          'contract/intro/Assets/Images/.diagram.png.renaming is empty':
             emptyTemporaryLeft,
         },
       },
     'refusing write contract/intro/Assets/Images/.diagram.png.renaming #1': {
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming':
+        'contract/intro/Assets/Images/.diagram.png.renaming is empty':
           emptyTemporaryLeft,
       },
     },
     'killing after write contract/intro/Assets/Images/.diagram.png.renaming #1':
       {
         untouched: {
-          'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+          'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+            temporaryLeft,
         },
       },
     'refusing metadata contract/intro/Assets/Images/.diagram.png.renaming #1': {
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'killing after metadata contract/intro/Assets/Images/.diagram.png.renaming #1':
       {
         untouched: {
-          'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+          'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+            temporaryLeft,
         },
       },
     'refusing listing contract/intro/Assets/Images #1': {
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'killing after listing contract/intro/Assets/Images #1': {
@@ -784,7 +788,8 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
           temporaryOnly,
       },
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'refusing truncate contract/intro/Assets/Images/Diagram.png #1': {
@@ -793,43 +798,50 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
           temporaryOnly,
       },
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'killing after truncate contract/intro/Assets/Images/Diagram.png #1': {
       whole: {
-        'contract/intro/Assets/Images/Diagram.png': emptyFile,
+        'contract/intro/Assets/Images/Diagram.png is empty': emptyFile,
       },
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'refusing write contract/intro/Assets/Images/Diagram.png #1': {
       whole: {
-        'contract/intro/Assets/Images/Diagram.png': emptyFile,
+        'contract/intro/Assets/Images/Diagram.png is empty': emptyFile,
       },
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'killing after write contract/intro/Assets/Images/Diagram.png #1': {
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'refusing metadata contract/intro/Assets/Images/Diagram.png #1': {
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'killing after metadata contract/intro/Assets/Images/Diagram.png #1': {
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'refusing listing contract/intro/Assets/Images #2': {
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'killing after listing contract/intro/Assets/Images #2': {},
@@ -838,12 +850,12 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing truncate contract/intro/opening.md #1': {},
     'killing after truncate contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'refusing write contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'killing after write contract/intro/opening.md #1': {},
@@ -855,7 +867,7 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
       receipt: {
-        'contract/intro/closing.md': removalReportedSaved,
+        'contract/intro/closing.md is at 0f906ee': removalReportedSaved,
       },
     },
     'killing after listing contract/intro #1': {
@@ -875,7 +887,7 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/closing.md from the save, the index from before the save':
@@ -887,7 +899,7 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/closing.md from the save, the index from before the save':
@@ -1007,12 +1019,12 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing truncate contract/intro/opening.md #1': {},
     'killing after truncate contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'refusing write contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'killing after write contract/intro/opening.md #1': {
@@ -1044,7 +1056,7 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
@@ -1056,7 +1068,7 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
@@ -1151,7 +1163,7 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing truncate .rapid-git/config #1': {},
     'killing after truncate .rapid-git/config #1': {
       untouched: {
-        '.rapid-git/config': emptyConfig,
+        '.rapid-git/config is empty': emptyConfig,
       },
     },
     'refusing write .rapid-git/config #1': {},
@@ -1161,7 +1173,7 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing truncate .rapid-git/config #2': {},
     'killing after truncate .rapid-git/config #2': {
       untouched: {
-        '.rapid-git/config': emptyConfig,
+        '.rapid-git/config is empty': emptyConfig,
       },
     },
     'refusing write .rapid-git/config #2': {},
@@ -1227,7 +1239,7 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing truncate .rapid-git/refs/heads/main #1': {},
     'killing after truncate .rapid-git/refs/heads/main #1': {
       git: {
-        HEAD: emptyBranch,
+        'HEAD: refs/heads/main holds "" instead of a commit id': emptyBranch,
       },
     },
     'refusing write .rapid-git/refs/heads/main #1': {},
@@ -1244,17 +1256,17 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing commit contract/intro/opening.md #1': {},
     'killing after commit contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'refusing write contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'refusing commit contract/intro/opening.md #2': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'killing after commit contract/intro/opening.md #2': {
@@ -1281,7 +1293,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
@@ -1293,7 +1305,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
@@ -1305,7 +1317,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
@@ -1386,27 +1398,27 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing commit contract/intro/opening.md #1': {},
     'killing after commit contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'refusing write contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'refusing commit contract/intro/opening.md #2': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'killing after commit contract/intro/opening.md #2': {
       whole: {
-        'contract/intro/opening.md': editedUnderOldName,
+        'contract/intro/opening.md is at 1d86fba': editedUnderOldName,
       },
     },
     'refusing delete contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': editedUnderOldName,
+        'contract/intro/opening.md is at 1d86fba': editedUnderOldName,
       },
     },
     'killing after delete contract/intro/opening.md #1': {
@@ -1423,7 +1435,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     },
     'killing after listing contract/intro/revised.md #1': {
       whole: {
-        'contract/intro/revised.md': emptyFile,
+        'contract/intro/revised.md is empty': emptyFile,
       },
       'one revision': {
         'contract/RC5.yaml from before the save, contract/intro/opening.md from the save, the index from before the save':
@@ -1432,7 +1444,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     },
     'refusing write contract/intro/revised.md #1': {
       whole: {
-        'contract/intro/revised.md': emptyFile,
+        'contract/intro/revised.md is empty': emptyFile,
       },
       'one revision': {
         'contract/RC5.yaml from before the save, contract/intro/opening.md from the save, the index from before the save':
@@ -1441,7 +1453,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     },
     'refusing commit contract/intro/revised.md #1': {
       whole: {
-        'contract/intro/revised.md': emptyFile,
+        'contract/intro/revised.md is empty': emptyFile,
       },
       'one revision': {
         'contract/RC5.yaml from before the save, contract/intro/opening.md from the save, the index from before the save':
@@ -1472,7 +1484,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
@@ -1484,7 +1496,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
@@ -1496,7 +1508,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
@@ -1642,17 +1654,17 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing commit contract/intro/opening.md #1': {},
     'killing after commit contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'refusing write contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'refusing commit contract/intro/opening.md #2': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'killing after commit contract/intro/opening.md #2': {},
@@ -1671,7 +1683,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     },
     'killing after listing contract/second/slide-1.md #1': {
       whole: {
-        'contract/second/slide-1.md': emptyFile,
+        'contract/second/slide-1.md is empty': emptyFile,
       },
       'one revision': {
         'contract/RC5.yaml from before the save, contract/second from the save, the index from before the save':
@@ -1680,7 +1692,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     },
     'refusing write contract/second/slide-1.md #1': {
       whole: {
-        'contract/second/slide-1.md': emptyFile,
+        'contract/second/slide-1.md is empty': emptyFile,
       },
       'one revision': {
         'contract/RC5.yaml from before the save, contract/second from the save, the index from before the save':
@@ -1689,7 +1701,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     },
     'refusing commit contract/second/slide-1.md #1': {
       whole: {
-        'contract/second/slide-1.md': emptyFile,
+        'contract/second/slide-1.md is empty': emptyFile,
       },
       'one revision': {
         'contract/RC5.yaml from before the save, contract/second from the save, the index from before the save':
@@ -1720,7 +1732,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
@@ -1732,7 +1744,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
@@ -1744,7 +1756,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
@@ -1870,17 +1882,17 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing listing contract/intro/Assets/Images/photo.png #1': {},
     'killing after listing contract/intro/Assets/Images/photo.png #1': {
       whole: {
-        'contract/intro/Assets/Images/photo.png': emptyFile,
+        'contract/intro/Assets/Images/photo.png is empty': emptyFile,
       },
     },
     'refusing write contract/intro/Assets/Images/photo.png #1': {
       whole: {
-        'contract/intro/Assets/Images/photo.png': emptyFile,
+        'contract/intro/Assets/Images/photo.png is empty': emptyFile,
       },
     },
     'refusing commit contract/intro/Assets/Images/photo.png #1': {
       whole: {
-        'contract/intro/Assets/Images/photo.png': emptyFile,
+        'contract/intro/Assets/Images/photo.png is empty': emptyFile,
       },
     },
     'killing after commit contract/intro/Assets/Images/photo.png #1': {
@@ -1937,31 +1949,33 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'killing after listing contract/intro/Assets/Images/.diagram.png.renaming #1':
       {
         untouched: {
-          'contract/intro/Assets/Images/.diagram.png.renaming':
+          'contract/intro/Assets/Images/.diagram.png.renaming is empty':
             emptyTemporaryLeft,
         },
       },
     'refusing write contract/intro/Assets/Images/.diagram.png.renaming #1': {
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming':
+        'contract/intro/Assets/Images/.diagram.png.renaming is empty':
           emptyTemporaryLeft,
       },
     },
     'refusing commit contract/intro/Assets/Images/.diagram.png.renaming #1': {
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming':
+        'contract/intro/Assets/Images/.diagram.png.renaming is empty':
           emptyTemporaryLeft,
       },
     },
     'killing after commit contract/intro/Assets/Images/.diagram.png.renaming #1':
       {
         untouched: {
-          'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+          'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+            temporaryLeft,
         },
       },
     'refusing delete contract/intro/Assets/Images/diagram.png #1': {
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'killing after delete contract/intro/Assets/Images/diagram.png #1': {
@@ -1970,7 +1984,8 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           temporaryOnly,
       },
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'refusing listing contract/intro/Assets/Images/Diagram.png #1': {
@@ -1979,41 +1994,47 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           temporaryOnly,
       },
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'killing after listing contract/intro/Assets/Images/Diagram.png #1': {
       whole: {
-        'contract/intro/Assets/Images/Diagram.png': emptyFile,
+        'contract/intro/Assets/Images/Diagram.png is empty': emptyFile,
       },
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'refusing write contract/intro/Assets/Images/Diagram.png #1': {
       whole: {
-        'contract/intro/Assets/Images/Diagram.png': emptyFile,
+        'contract/intro/Assets/Images/Diagram.png is empty': emptyFile,
       },
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'refusing commit contract/intro/Assets/Images/Diagram.png #1': {
       whole: {
-        'contract/intro/Assets/Images/Diagram.png': emptyFile,
+        'contract/intro/Assets/Images/Diagram.png is empty': emptyFile,
       },
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'killing after commit contract/intro/Assets/Images/Diagram.png #1': {
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'refusing delete contract/intro/Assets/Images/.diagram.png.renaming #1': {
       untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming': temporaryLeft,
+        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
+          temporaryLeft,
       },
     },
     'killing after delete contract/intro/Assets/Images/.diagram.png.renaming #1':
@@ -2025,17 +2046,17 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing commit contract/intro/opening.md #1': {},
     'killing after commit contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'refusing write contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'refusing commit contract/intro/opening.md #2': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'killing after commit contract/intro/opening.md #2': {},
@@ -2064,7 +2085,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/closing.md from the save, the index from before the save':
@@ -2076,7 +2097,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/closing.md from the save, the index from before the save':
@@ -2088,7 +2109,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/closing.md from the save, the index from before the save':
@@ -2187,17 +2208,17 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing commit contract/intro/opening.md #1': {},
     'killing after commit contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'refusing write contract/intro/opening.md #1': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'refusing commit contract/intro/opening.md #2': {
       whole: {
-        'contract/intro/opening.md': emptyFile,
+        'contract/intro/opening.md is empty': emptyFile,
       },
     },
     'killing after commit contract/intro/opening.md #2': {
@@ -2224,7 +2245,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
@@ -2236,7 +2257,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
@@ -2248,7 +2269,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'the editor showed no course': manifestEmptied,
       },
       whole: {
-        'contract/RC5.yaml': emptyFile,
+        'contract/RC5.yaml is empty': emptyFile,
       },
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
@@ -2327,7 +2348,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing commit .rapid-git/config #1': {},
     'killing after commit .rapid-git/config #1': {
       untouched: {
-        '.rapid-git/config': emptyConfig,
+        '.rapid-git/config is empty': emptyConfig,
       },
     },
     'refusing write .rapid-git/config #1': {},
@@ -2337,7 +2358,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing commit .rapid-git/config #3': {},
     'killing after commit .rapid-git/config #3': {
       untouched: {
-        '.rapid-git/config': emptyConfig,
+        '.rapid-git/config is empty': emptyConfig,
       },
     },
     'refusing write .rapid-git/config #2': {},
@@ -2396,7 +2417,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing commit .rapid-git/refs/heads/main #1': {},
     'killing after commit .rapid-git/refs/heads/main #1': {
       git: {
-        HEAD: emptyBranch,
+        'HEAD: refs/heads/main holds "" instead of a commit id': emptyBranch,
       },
     },
     'refusing write .rapid-git/refs/heads/main #1': {},
