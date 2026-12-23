@@ -113,3 +113,59 @@ test('a lesson name can be edited after a file import', async ({ page }) => {
 test('a lesson name can be edited through a file import', async ({ page }) => {
   expect(await typeDuringImport(page, 'during')).toBe('New Hill');
 });
+
+/** Opens a slide with a class scenario and pauses the page's timers. */
+async function openClassScenario(page: Page) {
+  await page.clock.install();
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Save Files', exact: true }),
+  ).toBeVisible({ timeout: 30_000 });
+  await page
+    .getByRole('button', { name: 'Edit Markdown', exact: true })
+    .click();
+  await page
+    .locator('.cm-content')
+    .first()
+    .fill(
+      'Intro\n\n:::scenario\n```json\n{"uuid":"123e4567-e89b-42d3-a456-426614174000","name":"Range","moveOnCriteria":"completed","promptClass":true,"defaultClassId":"class-a","rc5id":"lab"}\n```\n:::\n',
+    );
+  await page
+    .getByRole('button', { name: 'Edit Rich Text', exact: true })
+    .click();
+  await expect(page.getByTestId('field-defaultClassId')).toHaveValue('class-a');
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5_000);
+}
+
+test('a class that a team exercise removed stays removed', async ({ page }) => {
+  await openClassScenario(page);
+  await page.getByRole('button', { name: 'Select Team Exercise' }).click();
+  await expect(page.getByTestId('field-defaultClassId')).toBeHidden();
+  // The timers are paused, so only leaving the form can save the change.
+  await page.getByTestId('field-name').click();
+  await page
+    .getByRole('textbox', { name: 'editable markdown' })
+    .getByText('Intro', { exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Select Class Deployment' }).click();
+  await expect(page.getByTestId('field-defaultClassId')).toHaveValue('');
+
+  await page.clock.runFor(1_500);
+  await page.clock.resume();
+  await page
+    .getByRole('button', { name: 'Edit Markdown', exact: true })
+    .click();
+  const source = page.locator('.cm-content').first().locator('.cm-line');
+  await expect(source.first()).toHaveText('Intro');
+  const lines = await source.allTextContents();
+  const block = lines.slice(lines.indexOf('```json') + 1, lines.indexOf('```'));
+  expect(lines).toContain(':::scenario');
+  expect(JSON.parse(block.join('\n'))).toEqual({
+    uuid: '123e4567-e89b-42d3-a456-426614174000',
+    name: 'Range',
+    moveOnCriteria: 'completed',
+    promptClass: true,
+    rc5id: 'lab',
+  });
+});

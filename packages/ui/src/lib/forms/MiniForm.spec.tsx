@@ -1,4 +1,5 @@
-import { ComponentProps, ReactNode, useEffect } from 'react';
+import { ComponentProps, ReactNode, useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material';
 import { NotificationsProvider } from '@toolpad/core';
@@ -995,6 +996,136 @@ describe('MiniForm when its data refreshes', () => {
 
     await advance(500);
     expect(doAction).toHaveBeenCalledTimes(1);
+  });
+
+  describe('while an autosave runs', () => {
+    const saved = { ...first, title: 'Tidied' };
+
+    /** Types a title and starts a save that ends when the test says so. */
+    const startSave = async () => {
+      let end: (error?: Error) => void;
+      const doAction = jest.fn(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            end = (error) => (error ? reject(error) : resolve());
+          }),
+      );
+      const update = await show({ doAction, shouldAutoSave: true });
+      const endSave = (error?: Error) => act(async () => end(error));
+      await change('title', 'Typed');
+      return { doAction, endSave, update };
+    };
+
+    it('takes data that arrives before the save ends', async () => {
+      const { doAction, endSave, update } = await startSave();
+      await advance(500);
+
+      await update({ dataCache: saved });
+      expect(input('title').value).toBe('Typed');
+      await endSave();
+
+      expect(input('title').value).toBe('Tidied');
+      expect(screen.getByText('Saved')).toBeTruthy();
+      await advance(500);
+      expect(doAction).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes data that arrives after the save ended', async () => {
+      const { doAction, endSave, update } = await startSave();
+      await advance(500);
+
+      await endSave();
+      expect(input('title').value).toBe('Typed');
+      await update({ dataCache: saved });
+
+      expect(input('title').value).toBe('Tidied');
+      await advance(500);
+      expect(doAction).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes data that is rendered inside the save itself', async () => {
+      const doAction = jest.fn();
+      /** Renders its new content before the save returns, as a block does. */
+      function Caller() {
+        const [data, setData] = useState(first);
+        return (
+          <MiniForm
+            dataCache={data}
+            doAction={(values) => {
+              doAction(values);
+              flushSync(() => setData(saved));
+            }}
+            getFormFields={(formMethods) => (
+              <LessonFields formMethods={formMethods} />
+            )}
+            shouldAutoSave
+            validationSchema={lessonSchema}
+          />
+        );
+      }
+      render(
+        <ThemeProvider theme={lightTheme}>
+          <FormControlUIProvider>
+            <Caller />
+          </FormControlUIProvider>
+        </ThemeProvider>,
+        { wrapper: NotificationsProvider },
+      );
+      await settle();
+      await change('title', 'Typed');
+      await advance(500);
+
+      expect(input('title').value).toBe('Tidied');
+      await advance(500);
+      expect(doAction.mock.calls).toEqual([[{ ...first, title: 'Typed' }]]);
+    });
+
+    it('never takes data from before the save', async () => {
+      const { endSave, update } = await startSave();
+      await update({ dataCache: later });
+      await advance(500);
+
+      // A caller that renders during the save hands the same data over again.
+      await update({ dataCache: { ...later } });
+      await endSave();
+
+      expect(input('title').value).toBe('Typed');
+      expect(screen.getByText('Saved')).toBeTruthy();
+    });
+
+    it('keeps text that is typed before the save ends', async () => {
+      const { endSave, update } = await startSave();
+      await advance(500);
+
+      await update({ dataCache: saved });
+      await change('title', 'Typed again');
+      await endSave();
+
+      expect(input('title').value).toBe('Typed again');
+      expect(screen.getByText('Unsaved')).toBeTruthy();
+    });
+
+    it('keeps text that is put back before the save ends', async () => {
+      const { endSave, update } = await startSave();
+      await advance(500);
+
+      await update({ dataCache: saved });
+      await change('title', 'First');
+      await endSave();
+
+      expect(input('title').value).toBe('First');
+    });
+
+    it('keeps the typed text when the save fails', async () => {
+      const { endSave, update } = await startSave();
+      await advance(500);
+
+      await update({ dataCache: saved });
+      await endSave(new Error('Save failed'));
+
+      expect(input('title').value).toBe('Typed');
+      expect(screen.getByText('Unsaved')).toBeTruthy();
+    });
   });
 
   it('keeps the draft that a block published for its slide', async () => {
