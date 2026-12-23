@@ -25,12 +25,6 @@ export enum LoadingState {
   creatingRepo = 'Creating Repo',
 }
 
-// the human readable version of the file system presented to the user
-export const fsTypeLabels: Record<fsType, string> = {
-  [fsType.inBrowser]: 'In-Browser Storage',
-  [fsType.localFileSystem]: 'Local File System',
-};
-
 export interface RepoState {
   repoAccessObject: RepoAccessObject | null;
   fileSystemType: fsType;
@@ -38,7 +32,6 @@ export interface RepoState {
   allBranches: string[];
   availableRepos: string[];
   fileState: FileState;
-  showSelectProjects: boolean;
   loadingState: LoadingState;
 }
 
@@ -49,7 +42,6 @@ export const initialState: RepoState = {
   availableRepos: [],
   fileState: initFileState,
   fileSystemType: fsType.inBrowser,
-  showSelectProjects: true,
   loadingState: LoadingState.loaded,
 };
 
@@ -57,9 +49,6 @@ export const repoManagerSlice = createSlice({
   name: 'repoManager',
   initialState,
   reducers: {
-    setAvailableRepos: (state, action: PayloadAction<string[]>) => {
-      state.availableRepos = action.payload;
-    },
     addRepo: (state, action: PayloadAction<string>) => {
       state.availableRepos.push(action.payload);
     },
@@ -114,9 +103,6 @@ export const repoManagerSlice = createSlice({
       if (courseIndex !== -1) {
         state.fileState.availableCourses[courseIndex] = { ...selected };
       }
-    },
-    toggleShowProject: (state, action: PayloadAction<boolean>) => {
-      state.showSelectProjects = action.payload;
     },
     pushCourseList: (state, action: PayloadAction<Course>) => {
       state.fileState.availableCourses.push(action.payload);
@@ -229,7 +215,6 @@ const renderTree = async (r: RepoAccessObject) => {
 };
 
 export const {
-  setAvailableRepos,
   setCurrentBranch,
   setAllBranches,
   addRepo,
@@ -246,15 +231,12 @@ export const {
   unselectCourse,
   renameCurrentCourse,
   setCurrentFileSystemType,
-  toggleShowProject,
   setLoadingState,
 } = repoManagerSlice.actions;
 
 export default repoManagerSlice.reducer;
 export const currentFsTypeSel = (state: RootState) =>
   state.repoManager.fileSystemType;
-export const showSelectProjects = (state: RootState) =>
-  state.repoManager.showSelectProjects;
 
 export const currentRepoAccessObjectSel = (state: RootState) =>
   state.repoManager.repoAccessObject;
