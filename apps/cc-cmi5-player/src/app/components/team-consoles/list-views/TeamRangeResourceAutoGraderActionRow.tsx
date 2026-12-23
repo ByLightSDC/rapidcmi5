@@ -14,7 +14,7 @@ import { Box } from '@mui/system';
 import {
   DeployedAutoGrader,
   AutoGraderMetadata,
-} from '@rangeos-nx/frontend/clients/hooks';
+} from '@rapid-cmi5/range-data-access';
 import {
   listStyles,
   OverflowTypography,

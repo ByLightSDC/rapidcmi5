@@ -3,8 +3,8 @@ import { useStore } from 'react-redux';
 import {
   CourseBuilderState,
   updateDirtyDisplay,
-} from '../../../redux/courseBuilderReducer';
-import { RootState } from '../../../redux/store';
+} from '../../../state/store/courseBuilderReducer';
+import { RootState } from '../../../state/store/store';
 
 const dirtyDelay = 1000;
 

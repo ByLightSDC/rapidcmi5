@@ -52,5 +52,7 @@ export const store = configureStore({
     }),
 });
 
-export const persistor = persistStore(store);
+// Nothing reads the persistor, but this call is what saves the whitelisted
+// state to local storage and restores it on load.
+persistStore(store);
 export type RootState = ReturnType<typeof store.getState>;

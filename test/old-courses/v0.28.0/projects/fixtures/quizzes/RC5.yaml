@@ -1,0 +1,64 @@
+blocks:
+  - blockName: quizzes
+    aus:
+      - auName: Quizzes
+        dirPath: quizzes/quizzes
+        slides:
+          - slideTitle: Slide 1
+            filepath: quizzes/quizzes/slide-1.md
+            content: ""
+          - slideTitle: Slide 2
+            filepath: quizzes/quizzes/slide-2.md
+            content: ""
+          - slideTitle: Slide 3
+            filepath: quizzes/quizzes/slide-3.md
+            content: ""
+          - slideTitle: Slide 4
+            filepath: quizzes/quizzes/slide-4.md
+            content: ""
+          - slideTitle: Slide 5
+            filepath: quizzes/quizzes/slide-5.md
+            content: ""
+          - slideTitle: Slide 6
+            filepath: quizzes/quizzes/slide-6.md
+            content: ""
+          - slideTitle: Slide 7
+            filepath: quizzes/quizzes/slide-7.md
+            content: ""
+          - slideTitle: Slide 8
+            filepath: quizzes/quizzes/slide-8.md
+            content: ""
+          - slideTitle: Slide 9
+            filepath: quizzes/quizzes/slide-9.md
+            content: ""
+          - slideTitle: Slide 10
+            filepath: quizzes/quizzes/slide-10.md
+            content: ""
+          - slideTitle: Slide 11
+            filepath: quizzes/quizzes/slide-11.md
+            content: ""
+          - slideTitle: Slide 12
+            filepath: quizzes/quizzes/slide-12.md
+            content: ""
+          - slideTitle: Slide 13
+            filepath: quizzes/quizzes/slide-13.md
+            content: ""
+          - slideTitle: Slide 14
+            filepath: quizzes/quizzes/slide-14.md
+            content: ""
+        teamSSOEnabled: false
+        moveOnCriteria: passed
+        slideDwellSeconds: 60
+        ksats: []
+    blockDescription: ""
+courseTheme:
+  blockPadding: none
+  contentWidth: none
+  defaultAlignment: left
+  defaultActivityAlignment: center
+gitBranch: main
+buildTime: 2026-12-21T23:24:16.815Z
+courseId: https://example.com/courses/quizzes/b1d5fc83-baa6-4862-b08b-d4a4a68eea5e
+courseTitle: quizzes
+courseDescription: Invented course quizzes.
+rc5Version: 0.28.0

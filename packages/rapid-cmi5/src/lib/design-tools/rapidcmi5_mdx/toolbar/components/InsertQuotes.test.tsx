@@ -1,6 +1,6 @@
 import { fireEvent, render, renderHook } from '@testing-library/react';
 import { InsertQuotes } from './InsertQuotes';
-import { useAssetUploadHandlers } from '../../data-hooks/useUploadFile';
+import { useAssetUploadHandlers } from '../../../../state/course/useUploadFile';
 
 const mockToast = jest.fn();
 const mockSettings = jest.fn();
@@ -27,7 +27,7 @@ jest.mock('./MUIButtonWithTooltip', () => ({
 jest.mock('../../../../hooks/useSelectionHelper', () => ({
   useSelectionHelper: jest.fn(),
 }));
-jest.mock('../../../../contexts/LessonAssetsContext', () => ({
+jest.mock('../../../../state/course/LessonAssetsContext', () => ({
   useLessonAssets: () => ({ getAsset: jest.fn(), uploadAsset: mockUpload }),
 }));
 

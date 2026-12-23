@@ -12,7 +12,7 @@ jest.mock('./ImageNode', () => ({}));
 jest.mock('./ImageResizer', () => ({}));
 jest.mock('../link/RC5LinkEditor', () => ({}));
 jest.mock('./styles/image-plugin.module.css', () => ({}));
-jest.mock('../../../../contexts/LessonAssetsContext', () => ({
+jest.mock('../../../../state/course/LessonAssetsContext', () => ({
   useLessonAssets: () => ({}),
 }));
 jest.mock('@rapid-cmi5/ui', () => ({
