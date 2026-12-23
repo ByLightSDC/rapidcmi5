@@ -116,7 +116,6 @@ export function FormControlSelectField({
                   },
                 }}
                 data-testid={field.name}
-                id={field.name}
                 aria-label={label}
                 label={label}
                 name={field.name}

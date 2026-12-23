@@ -70,8 +70,8 @@ async function filesBelow(directory: string): Promise<string[]> {
 async function saveAndCommit(page: Page, message: string) {
   await page.getByRole('button', { name: /^Save Files$/i }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.locator('#shouldAutoCommit').check();
-  const push = dialog.locator('#shouldAutoPush');
+  await dialog.getByRole('checkbox', { name: 'Commit Changes' }).check();
+  const push = dialog.getByRole('checkbox', { name: 'Push to Remote' });
   if (await push.count()) await push.uncheck();
   await dialog.getByTestId('field-commit.commitMessage').fill(message);
   // MiniForm persists its save options through a 100ms autosave debounce.
@@ -357,7 +357,7 @@ test(`authenticated clone: commit a slide, delete it in the main editor, commit 
       )!.set!.call(element, secret);
       element.dispatchEvent(new Event('input', { bubbles: true }));
     }, token!);
-  await pushDialog.locator('#force').uncheck();
+  await pushDialog.getByRole('checkbox', { name: 'Force push' }).uncheck();
   await pushDialog.getByTestId('submit-button').click();
   try {
     await expect(pushDialog).toBeHidden({ timeout: 60_000 });
