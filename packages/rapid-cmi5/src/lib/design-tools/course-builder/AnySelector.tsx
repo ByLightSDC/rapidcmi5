@@ -47,13 +47,14 @@ export default function AnySelector({
       }))
     : [];
 
-  const selectedOption =
-    options.find((opt) => opt.value === theValue) ?? undefined;
+  // Null keeps the field controlled and empty. With undefined on the first
+  // render, the field would keep its own value and ignore later ones.
+  const selectedOption = options.find((opt) => opt.value === theValue) ?? null;
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', ...styleProps }}>
       {children && (
-        <Autocomplete
+        <Autocomplete<{ value: string; label: string }, false, boolean>
           id={id}
           options={options}
           value={selectedOption}

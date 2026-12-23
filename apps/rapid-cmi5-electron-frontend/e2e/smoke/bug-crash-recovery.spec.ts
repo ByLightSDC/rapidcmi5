@@ -128,9 +128,21 @@ async function dismissOverlay(page: Page) {
   });
 }
 
+// Each closing notice opens the next one, whose close button is outside the editor.
+// Opening it while buttons cannot be created would unmount the whole page.
+async function closeNotices(page: Page) {
+  await expect
+    .poll(async () => {
+      await page.clock.fastForward(5_000);
+      return page.locator('.MuiSnackbar-root').count();
+    })
+    .toBe(0);
+}
+
 async function failMount(page: Page) {
   const rich = button(page, 'Edit Rich Text');
   await expect(rich).toBeVisible();
+  await closeNotices(page);
   // Fail toolbar construction through React's render retries, then restore the DOM immediately.
   await page.evaluate(() => {
     const create = document.createElement;
@@ -184,8 +196,12 @@ test('saving after a failed mount preserves the last good slide on disk', async 
   await button(page, 'Ok').click();
   await expect(page.getByRole('dialog')).toBeHidden();
   await button(page, 'select-files').click();
+  // The save dialog has a known gap just after its option timer fires, where a click uses the old choice.
+  // The paused clock keeps that timer from firing, so leaving the checkbox passes the new choice on.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
   await page.getByRole('dialog').getByRole('checkbox').uncheck();
   await button(page, 'Save').click();
+  await page.clock.resume();
   await expect(page.getByRole('dialog')).toBeHidden();
   await button(page, 'select-design').click();
   await expect(editor(page)).toContainText(saved);
