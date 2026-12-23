@@ -159,6 +159,19 @@ async function launch(url = '/') {
       return mode;
     },
     flush: () => act(() => persistor.flush()),
+    /** Keeps the next write waiting until the function that it returns is called. */
+    holdWrite: () => {
+      const flush = persistor.flush;
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      jest.spyOn(persistor, 'flush').mockImplementationOnce(async () => {
+        await held;
+        return flush();
+      });
+      return () => act(async () => release());
+    },
     reported: () => store.getState().commonApp.themeColor,
     timesSaved: () =>
       saves.mock.calls.filter(([action]) => setThemePreference.match(action))
@@ -278,6 +291,37 @@ describe('Appearance', () => {
     const second = await launch();
     expect(second.shown()).toBe('dark');
     expect(second.saved()).toBe('dark');
+  });
+
+  it('ignores input while a choice is being written', async () => {
+    const first = await launch();
+    await openSettings();
+    await userEvent.click(radio('Dark'));
+    const before = first.timesSaved();
+    const finishWrite = first.holdWrite();
+    await userEvent.click(button('Apply settings'));
+
+    await userEvent.click(button('Apply settings'));
+    // The press is on the label, because jsdom does not give the mark back to the
+    // other radio after a press on the radio itself was refused, as browsers do.
+    await userEvent.click(screen.getByText('Light'));
+    await userEvent.click(button('Cancel'));
+    await userEvent.click(button('Close settings'));
+    await userEvent.keyboard('{Escape}');
+
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+    expect(radio('Dark')).toBeChecked();
+    expect(first.shown()).toBe('dark');
+    expect(button('Apply settings')).toHaveFocus();
+
+    await finishWrite();
+
+    await settingsGone();
+    expect(first.timesSaved()).toBe(before + 1);
+    await first.close();
+    const second = await launch();
+    expect(second.saved()).toBe('dark');
+    expect(second.shown()).toBe('dark');
   });
 
   it('leaves the theme button of the header working after Apply', async () => {
