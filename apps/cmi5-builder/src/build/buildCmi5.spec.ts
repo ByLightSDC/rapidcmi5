@@ -107,6 +107,12 @@ describe('buildCmi5 with an existing RC5 course', () => {
 
   afterEach(async () => {
     vi.restoreAllMocks();
+    // Files cannot be removed from a folder that a test made read only.
+    for (const folder of [coursePath, outputCourse()]) {
+      await fs.chmod(folder, 0o755).catch((error) => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+    }
     await fs.rm(temporaryDirectory, { recursive: true, force: true });
   });
 
@@ -262,6 +268,7 @@ describe('buildCmi5 with an existing RC5 course', () => {
     ['private', 0o600, COURSE_META],
     ['private and has no override', 0o600, { completionExam: true }],
     ['read only', 0o444, COURSE_META],
+    ['writable by everyone', 0o666, COURSE_META],
   ])(
     'keeps the permissions of an RC5.yaml that is %s',
     async (_name, mode, metadata) => {
@@ -276,6 +283,17 @@ describe('buildCmi5 with an existing RC5 course', () => {
       );
     },
   );
+
+  it('overrides a course whose folder is read only', async () => {
+    await fs.chmod(coursePath, 0o555);
+
+    await buildCmi5(coursePath, playerPath, COURSE_META);
+
+    expect((await fs.stat(outputCourse())).mode & 0o777).toBe(0o555);
+    expect(parseCourseDataYaml(await readCourseFile()).courseTitle).toBe(
+      COURSE_META.courseName,
+    );
+  });
 
   it.each([
     [

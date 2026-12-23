@@ -16,6 +16,50 @@ import {
 } from './courseOverrides';
 import { convertFromMkdocs } from './convertFromMkdocs';
 
+interface CourseFile {
+  text: string;
+  mode: number;
+}
+
+/**
+ * Reads the author's RC5.yaml with its permissions. Both come from one open file,
+ * so they belong together even when the file is replaced meanwhile.
+ */
+async function readCourseFile(folder: string): Promise<CourseFile> {
+  const file = await fs.open(join(folder, RC5_FILENAME), 'r');
+  try {
+    const { mode } = await file.stat();
+    return { text: await file.readFile('utf8'), mode: mode & 0o777 };
+  } finally {
+    await file.close();
+  }
+}
+
+/** Replaces the copy of RC5.yaml in a folder of the output. */
+async function replaceCourseFile(
+  folder: string,
+  folderMode: number,
+  { text, mode }: CourseFile,
+) {
+  // The copy of a read only course folder is read only too, and a file can only
+  // be replaced in a folder that is writable.
+  await fs.chmod(folder, folderMode | 0o300);
+  const filePath = join(folder, RC5_FILENAME);
+  await fs.rm(filePath);
+
+  // The wx flag refuses a file or link that appeared here after the removal. The
+  // file is private until it has the permissions of the author's file, and it gets
+  // them before the text.
+  const file = await fs.open(filePath, 'wx', 0o600);
+  try {
+    await file.chmod(mode);
+    await file.writeFile(text);
+  } finally {
+    await file.close();
+  }
+  await fs.chmod(folder, folderMode);
+}
+
 export async function buildCmi5(
   inputPath: string,
   outputPath: string,
@@ -49,7 +93,7 @@ export async function buildCmi5(
   let distFolderName;
   let distFolderPath;
   let stagingPath: string | undefined;
-  let overriddenCourseFile: { path: string; content: string } | undefined;
+  let overriddenCourseFile: CourseFile | undefined;
 
   try {
     if (convert) {
@@ -66,22 +110,10 @@ export async function buildCmi5(
       courseData = generateCourseJson(folderStructure);
 
       if (courseData && overrideData) {
-        const courseFile = await fs.readFile(
-          join(inputPath, RC5_FILENAME),
-          'utf8',
-        );
-        const content = overrideCourseFile(courseFile, overrideData);
-        if (content !== courseFile) {
-          overriddenCourseFile = {
-            path: join(
-              outputPath,
-              'compiled_course',
-              'blocks',
-              distFolderName,
-              RC5_FILENAME,
-            ),
-            content,
-          };
+        const courseFile = await readCourseFile(inputPath);
+        const text = overrideCourseFile(courseFile.text, overrideData);
+        if (text !== courseFile.text) {
+          overriddenCourseFile = { ...courseFile, text };
         }
       }
     }
@@ -154,13 +186,11 @@ export async function buildCmi5(
     );
 
     if (overriddenCourseFile) {
-      // The copy has the permissions of the author's file, which can be private or
-      // read only. They are the same again after the write.
-      const { path: copyPath, content } = overriddenCourseFile;
-      const permissions = (await fs.stat(copyPath)).mode & 0o777;
-      await fs.chmod(copyPath, permissions | 0o200);
-      await fs.writeFile(copyPath, content);
-      await fs.chmod(copyPath, permissions);
+      await replaceCourseFile(
+        join(outputPath, 'compiled_course', 'blocks', basename(inputPath)),
+        inputStats.mode & 0o7777,
+        overriddenCourseFile,
+      );
     }
 
     const cmi5Xml = generateCmi5Xml(courseData);
