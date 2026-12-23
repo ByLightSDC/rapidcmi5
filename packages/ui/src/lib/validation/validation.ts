@@ -50,7 +50,12 @@ import {
   minPort,
 } from './validationTypes';
 
-export const REQUIRED_ENTRY = yup.string().required(REQUIRED_ERROR);
+// A value that is not text, such as null from a hand edited file, is reported
+// as missing rather than with the schema library's type message.
+export const REQUIRED_ENTRY = yup
+  .string()
+  .typeError(REQUIRED_ERROR)
+  .required(REQUIRED_ERROR);
 
 /** @constant
  * Required field of specified type
