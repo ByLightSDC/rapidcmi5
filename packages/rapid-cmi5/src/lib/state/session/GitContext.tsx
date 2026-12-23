@@ -81,7 +81,6 @@ import {
   setIsLessonMounted,
   setRepoViewScrollTop,
   changeViewMode,
-  updateDirtyDisplay,
 } from '../store/courseBuilderReducer';
 import {
   RepoAccessObject,
@@ -541,8 +540,6 @@ export const GitContextProvider = (props: tProviderProps) => {
               : null,
         }),
       );
-      // Text that was left in a lost project does not belong to this course.
-      dispatch(updateDirtyDisplay({ counter: 0 }));
       dispatch(setIsLessonMounted(false));
     }
 

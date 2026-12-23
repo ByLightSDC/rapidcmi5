@@ -16,6 +16,7 @@ import {
   StorageHeldError,
   StorageRoot,
 } from '../../services/storage/writerLock';
+import { updateDirtyDisplay } from '../store/courseBuilderReducer';
 import type { RootState } from '../store/store';
 
 /** Why this tab no longer writes the project that was open. */
@@ -93,6 +94,10 @@ export function useStorageOwnership(gitFs: GitFS, closeProject: () => void) {
         // The store can be lost again before the opening has finished.
         const { repoAccessObject } = store.getState().repoManager;
         const isLost = repoAccessObject && isProjectLost(repoAccessObject);
+        // The opening replaced the text that was left in a lost project.
+        if (storageEnd === 'lost' && !isLost) {
+          store.dispatch(updateDirtyDisplay({ counter: 0 }));
+        }
         setStorageEnd(isLost ? 'lost' : null);
       } catch (error) {
         if (error instanceof StorageHeldError) setHeldStore(error.store);
