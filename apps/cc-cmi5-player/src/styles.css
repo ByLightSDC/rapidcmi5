@@ -173,18 +173,6 @@ audio::-moz-media-controls {
   @apply bg-blue-700 scale-95;
 }
 
-.option-rangeos {
-  @apply rounded-xl px-6 my-4 prose-p:my-0 prose-li:my-0 prose-h1:my-1 prose-h2:my-1 py-2 w-full;
-}
-
-.option-rangeos:disabled {
-  @apply bg-gray-500 pointer-events-none;
-}
-
-.option-rangeos:hover {
-  @apply bg-blue-600 shadow-lg;
-}
-
 .slide-rangeos {
   @apply prose prose-invert prose-xl w-full mx-auto px-4;
 }
