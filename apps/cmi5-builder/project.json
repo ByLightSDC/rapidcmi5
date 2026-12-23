@@ -3,7 +3,7 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "apps/cmi5-builder/src",
   "projectType": "application",
-  "tags": [],
+  "tags": ["scope:builder", "type:app"],
   "targets": {
     "build": {
       "executor": "@nx/esbuild:esbuild",
