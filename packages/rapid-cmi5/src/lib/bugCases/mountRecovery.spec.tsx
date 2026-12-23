@@ -279,8 +279,9 @@ async function projectFiles(folder = '/inBrowser') {
 }
 
 /**
- * Makes the browser abort the next write transaction on the project database,
- * as it does when the tab is closing or the disk fails, and counts the aborts.
+ * Makes the browser abort the next transaction that writes a project, as it
+ * does when the tab is closing or the disk fails, and counts the aborts. The
+ * record that counts the writers has a text key and is no part of a project.
  */
 function abortNextProjectWrite() {
   const { IDBObjectStore } = fakeIndexedDb;
@@ -294,6 +295,7 @@ function abortNextProjectWrite() {
     const request = put.call(this, value, key);
     if (
       aborted.length === 0 &&
+      typeof key === 'number' &&
       this.name === 'rc5DB' &&
       this.transaction.mode === 'readwrite'
     ) {
@@ -378,7 +380,7 @@ describe('converting a project from the older storage library', () => {
 
   beforeEach(async () => {
     // The interrupted conversion fails the first launch.
-    expectedErrors.push(launchFailure('SuppressedError'));
+    expectedErrors.push(launchFailure('StorageStoppedError'));
     converted = await convertedOlderProject();
     await restoreOlderProject();
     aborted = abortNextProjectWrite();

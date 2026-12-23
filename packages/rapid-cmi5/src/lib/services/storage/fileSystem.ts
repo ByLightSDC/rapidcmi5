@@ -13,7 +13,7 @@ import JSZip from 'jszip';
 import path, { basename, dirname, join, relative } from 'path-browserify';
 import { configure, fs as zenFs } from '@zenfs/core';
 import type { FileSystem } from '@zenfs/core';
-import { IndexedDB, WebAccess } from '@zenfs/dom';
+import { WebAccess } from '@zenfs/dom';
 import { serializeDirectoryCreation } from './serializeDirectoryCreation';
 import { wrapBrowserGitFs } from './browserGitFs';
 import type { RepositoryCompatibilityWarning } from './repositoryCompatibility';
@@ -50,6 +50,7 @@ import {
   removeAbandonedBuildFolders,
   withBuildLock,
 } from './buildCache';
+import { BrowserStore, PROJECT_DATABASE, PROJECTS_MOUNT } from './browserStore';
 import { watchDatabase } from './databaseWatch';
 import {
   discardMountWrites,
@@ -65,9 +66,6 @@ import {
   WriterLease,
   writerLease,
 } from './writerLock';
-
-/** The IndexedDB database, and its one store, that hold the browser projects. */
-const PROJECT_DATABASE = 'rc5DB';
 
 // Bounds for browser storage calls that have been seen to stall indefinitely.
 const IDB_TIMEOUT_MS = 10_000;
@@ -137,7 +135,9 @@ export class GitFS {
     'picked-folders': new Map(),
   };
   /** The project database, from the request to open it until it is mounted. */
-  private openingProjects?: ReturnType<typeof IndexedDB.create>;
+  private openingProjects?: Promise<BrowserStore>;
+  /** The browser projects, while they are mounted. */
+  private projects?: BrowserStore;
   private projectWatch?: IDBDatabase;
   private isBuildCacheMounted = false;
   private lossListeners = new Set<(store: StorageRoot) => void>();
@@ -147,7 +147,7 @@ export class GitFS {
       this.fs = electronFs;
       this.isElectron = true;
     } else {
-      this.fs = fenceWrites(zenFs);
+      this.fs = fenceWrites(zenFs, () => this.projects);
       this.isElectron = false;
     }
   }
@@ -166,20 +166,19 @@ export class GitFS {
     try {
       const lease = await this.own('browser-store');
       const projects = await this.openProjects(lease);
-      // Recording when a file was last read is a write, which the browser refuses
-      // when its storage is full. The projects could then not even be opened.
-      projects.attributes.set('no_atime', undefined);
 
       // The author's projects come first and alone, so that no problem with the
       // build cache can keep them from being mounted.
       try {
-        await configure({ mounts: { '/inBrowser': projects } });
+        await configure({ mounts: { [PROJECTS_MOUNT]: projects.mount } });
       } catch (error) {
+        projects.close();
         this.giveUp('browser-store');
         throw error;
       }
       this.openingProjects = undefined;
-      this.mounts['browser-store'].set('/inBrowser', projects);
+      this.projects = projects;
+      this.mounts['browser-store'].set(PROJECTS_MOUNT, projects.mount);
       this.watchProjects(lease);
 
       try {
@@ -241,7 +240,7 @@ export class GitFS {
    */
   private async openProjects(lease: WriterLease) {
     if (!this.openingProjects) {
-      const opening = IndexedDB.create({ storeName: PROJECT_DATABASE });
+      const opening = BrowserStore.open();
       this.openingProjects = opening;
       lease.track(opening);
       opening.catch(() => {
@@ -289,6 +288,8 @@ export class GitFS {
     if (store === 'browser-store') {
       this.openingProjects = undefined;
       this.isBrowserFsLoaded = false;
+      this.projects?.close();
+      this.projects = undefined;
       this.closeProjectWatch();
     }
   }

@@ -214,6 +214,28 @@ describe('a save that is refused', () => {
     expect(await reader(store).readFile(slide, 'utf8')).toBe('old slide');
   });
 
+  it('names the reason when the browser aborts between two writes', async () => {
+    const store = await openCourse();
+    const before = await rawRecords();
+    jest.spyOn(records, 'put').mockImplementationOnce(function (
+      this: IDBObjectStore,
+      value,
+      key,
+    ) {
+      const request = originalPut.call(this, value, key);
+      this.transaction.abort();
+      return request;
+    });
+
+    await expect(store.save(changeCourse)).rejects.toThrow(
+      'so nothing was saved',
+    );
+
+    expect(await rawRecords()).toEqual(before);
+    await store.save(changeCourse);
+    expect(await readCourse()).toEqual(newFiles);
+  });
+
   it('stores nothing when the work fails after some of its writes', async () => {
     const store = await openCourse();
     const before = await rawRecords();
@@ -432,6 +454,16 @@ describe('opening', () => {
     );
     expect(await outcome(reader(await open()))).toEqual(expected);
   });
+});
+
+it('changes no record when a file is read', async () => {
+  const store = await openCourse();
+  const before = await rawRecords();
+
+  await reader(store).readFile(slide);
+  await store.save((fs) => fs.promises.readFile(slide));
+
+  expect(await rawRecords()).toEqual(before);
 });
 
 describe('reading while a save is stored', () => {

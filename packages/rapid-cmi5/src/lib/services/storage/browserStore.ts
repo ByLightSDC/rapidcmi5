@@ -67,6 +67,16 @@ export class StorageChangedError extends AuthorError {
   }
 }
 
+/** The browser gave a transaction up without telling a reason. */
+export class StorageStoppedError extends AuthorError {
+  constructor() {
+    super(
+      'The browser stopped writing the project storage, so nothing was saved. Try again.',
+    );
+    this.name = 'StorageStoppedError';
+  }
+}
+
 /** The browser reported a save as stored, but it does not read back. */
 export class SaveNotConfirmedError extends AuthorError {
   constructor() {
@@ -123,6 +133,15 @@ function resultOf<T>(request: IDBRequest<T>): Promise<T> {
   });
 }
 
+/** Aborts a transaction, unless the browser has already ended it. */
+function abort(transaction: IDBTransaction) {
+  try {
+    transaction.abort();
+  } catch (error) {
+    if (!hasErrorName(error, 'InvalidStateError')) throw error;
+  }
+}
+
 /**
  * Runs work in one transaction and resolves once the browser has completed it.
  * Any failure aborts the transaction, so that none of its writes stay. The work
@@ -137,19 +156,10 @@ async function inTransaction<T>(
     // The browser must have written the files before the author hears of it.
     durability: 'strict',
   });
-  let isFinished = false;
   const finished = new Promise<void>((resolve, reject) => {
-    transaction.oncomplete = () => {
-      isFinished = true;
-      resolve();
-    };
-    transaction.onabort = () => {
-      isFinished = true;
-      reject(
-        transaction.error ??
-          new DOMException('The browser stopped the storage transaction.'),
-      );
-    };
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () =>
+      reject(transaction.error ?? new StorageStoppedError());
   });
   const run = async () => {
     const result = await work(transaction.objectStore(PROJECT_RECORDS));
@@ -160,10 +170,14 @@ async function inTransaction<T>(
     const [result] = await Promise.all([run(), finished]);
     return result;
   } catch (error) {
-    if (!isFinished) transaction.abort();
+    abort(transaction);
     await Promise.allSettled([finished]);
-    // A failed request ends the others with an error that says nothing.
-    const cause = transaction.error ?? error;
+    // Requests of an aborted transaction fail with errors that say nothing.
+    const isAfterAbort =
+      hasErrorName(error, 'AbortError') ||
+      hasErrorName(error, 'TransactionInactiveError');
+    const cause =
+      transaction.error ?? (isAfterAbort ? new StorageStoppedError() : error);
     throw hasErrorName(cause, 'QuotaExceededError')
       ? new StorageFullError()
       : cause;
@@ -311,6 +325,9 @@ class RecordFS extends Sync(StoreFS)<RecordStore> {
     // also compares those folders, and notices one that was renamed meanwhile.
     this.attributes.set('no_id_tables', true);
   }
+
+  /** Mounting needs no preparation, because a store is ready once it is open. */
+  override ready = async () => undefined;
 
   /** Reports an entry without its record as missing, as with the tables. */
   protected override findInodeSync(tx: WrappedTransaction, path: string) {
