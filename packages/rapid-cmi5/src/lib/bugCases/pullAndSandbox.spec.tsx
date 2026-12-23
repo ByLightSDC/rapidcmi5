@@ -24,8 +24,10 @@ import {
 import { getRepoPath, GitOperations } from '../services/git/gitOperations';
 import RC5GitEditor from '../design-tools/rapidcmi5_mdx/editors/RC5GitEditor';
 import { sandBoxName } from '../services/course/messages';
+import { BrowserStore } from '../services/storage/browserStore';
 import { GitFS } from '../services/storage/fileSystem';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
+import { projectsOn } from '../services/storage/test/browserProjects';
 import { GitContext, GitContextProvider } from '../state/session/GitContext';
 import courseBuilder from '../state/store/courseBuilderReducer';
 import repoManager, { fsType } from '../state/store/repoManagerReducer';
@@ -901,6 +903,8 @@ describe('a new sandbox', () => {
   const sandboxDir = getRepoPath(sandbox);
 
   beforeEach(async () => {
+    // This stands in for the browser storage, so opening it mounts nothing.
+    jest.spyOn(BrowserStore, 'open').mockResolvedValue(projectsOn(() => fs.fs));
     openEditor();
     await run(() => git.openSandbox());
   });
