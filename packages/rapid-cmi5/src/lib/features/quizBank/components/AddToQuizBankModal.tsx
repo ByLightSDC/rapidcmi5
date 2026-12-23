@@ -41,6 +41,10 @@ function TagInput({
   const [tagInput, setTagInput] = useState('');
 
   const handleTagKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    // Enter only adds a tag here, so it never sends the form, even with no tag.
+    if (e.key === 'Enter') {
+      e.preventDefault();
+    }
     if ((e.key === 'Enter' || e.key === ',') && tagInput.trim()) {
       e.preventDefault();
       const newTag = tagInput.trim().replace(/,$/, '');
