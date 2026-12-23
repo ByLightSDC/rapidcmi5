@@ -9,14 +9,14 @@ import {
   within,
 } from '@testing-library/react';
 import { defaultCloneRepoData, lightTheme } from '@rapid-cmi5/ui';
-import { CreateLocalRepoType } from '../../../../state/dialogs/CourseBuilderApiTypes';
-import { createLocalRepoModalId } from '../../../../state/dialogs/constants';
+import { CreateLocalRepoType } from '../../../state/dialogs/CourseBuilderApiTypes';
+import { createLocalRepoModalId } from '../../../state/dialogs/constants';
 import { CreateLocalRepoForm } from './CreateLocalRepoForm';
 
 const mockCreate = jest.fn<Promise<void>, [CreateLocalRepoType]>();
 
 // The real context module loads the whole editor, and the form only needs the create action.
-jest.mock('../../../../state/session/GitContext', () => ({
+jest.mock('../../../state/session/GitContext', () => ({
   GitContext: jest.requireActual('react').createContext({
     handleCreateLocalRepo: (req: CreateLocalRepoType) => mockCreate(req),
   }),

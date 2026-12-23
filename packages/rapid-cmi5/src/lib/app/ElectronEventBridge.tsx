@@ -6,7 +6,7 @@ import { GitContext } from '../state/session/GitContext';
 import { RC5Context } from '../state/course/RC5Context';
 import { currentCourse } from '../state/store/courseBuilderReducer';
 import { AuthorError } from '../services/course/authorError';
-import { useElectronEvent } from '../hooks/useElectronEvents';
+import { useElectronEvent } from './useElectronEvents';
 import {
   createNewCourseFS,
   slugifyPath,
