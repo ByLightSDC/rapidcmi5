@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import { commonAppReducer } from '@rapid-cmi5/ui';
 import { createFsFromVolume, Volume } from 'memfs';
@@ -9,7 +9,6 @@ import { Provider } from 'react-redux';
 import courseBuilder from '../store/courseBuilderReducer';
 import repoManager, { fsType } from '../store/repoManagerReducer';
 import { warningModalId } from '../dialogs/constants';
-import GitFileStatus from '../../design-tools/course-builder/GitViewer/Components/GitActions/GitFileStatus';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';
 import { GitFS } from '../../services/storage/fileSystem';
 import { GitOperations } from '../../services/git/gitOperations';
@@ -523,6 +522,7 @@ describe('the message of a commit that stops', () => {
         await stageEdit();
         await fs.deleteFile(repo, 'notes.txt');
       },
+      status: 'deleted_unstaged',
       committed: null,
     },
     {
@@ -532,6 +532,7 @@ describe('the message of a commit that stops', () => {
         await stageEdit();
         await fs.createFile(repo, 'notes.txt', 'later edit');
       },
+      status: 'staged_with_changes',
       committed: 'later edit',
     },
     {
@@ -541,6 +542,7 @@ describe('the message of a commit that stops', () => {
         await stageEdit();
         await fs.createFile(repo, 'notes.txt', 'notes');
       },
+      status: 'staged_with_changes',
       committed: 'notes',
     },
     {
@@ -553,11 +555,12 @@ describe('the message of a commit that stops', () => {
         await run(() => git.handleRemoveFile('temp.txt'));
         await run(() => git.handleCreateFile('temp.txt', false, 'kept'));
       },
+      status: 'added_with_changes',
       committed: 'kept',
     },
   ])(
     'names an action that the row offers, for $state',
-    async ({ name, change, committed }) => {
+    async ({ name, change, status, committed }) => {
       await change();
       await fs.createFile(repo, 'other.txt', 'other');
       await run(() => git.handleStageFile('other.txt'));
@@ -567,23 +570,9 @@ describe('the message of a commit that stops', () => {
         `The staged content of ${name} differs from the file on disk. Tick its row to stage it before committing.`,
       );
 
-      // The row is unticked, so its checkbox stages the file.
-      const row = git.modifiedFiles.find((file) => file.name === name);
-      expect(row).toBeDefined();
-      const stage = jest.fn().mockResolvedValue(undefined);
-      const unstage = jest.fn().mockResolvedValue(undefined);
-      const view = render(
-        <GitFileStatus
-          modifiedFiles={row ? [row] : []}
-          gettingRepoStatus={false}
-          handeleStageFile={stage}
-          handeleUnStageFile={unstage}
-        />,
-      );
-      fireEvent.click(screen.getByRole('checkbox'));
-      expect(stage).toHaveBeenCalledWith(name);
-      expect(unstage).not.toHaveBeenCalled();
-      view.unmount();
+      // GitFileStatus.test.tsx checks that a row with this status stages the
+      // file when it is ticked.
+      expect(git.modifiedFiles).toContainEqual({ name, status });
 
       await run(() => git.handleStageFile(name));
       await run(commit);
