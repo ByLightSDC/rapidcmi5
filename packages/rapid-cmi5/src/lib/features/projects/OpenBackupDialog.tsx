@@ -18,24 +18,20 @@ import {
   CheckedBackup,
 } from './archiveChecks';
 import { BackupDialogFrame } from './BackupDialogFrame';
+import {
+  freeProjectName,
+  projectFolderName,
+  projectNameProblem,
+} from './projectName';
 import { useSingleRun } from './useSingleRun';
 
 export type RestorePlace = 'folder' | 'browser' | 'desktop';
 
 export type RestoreStep = 'extracting' | 'opening';
 
-/** The rules for a project name, for one list of existing projects. */
-export interface ProjectNameRules {
-  /** The name itself when it is free, or else the first free one made from it. */
-  freeName: (name: string) => string;
-  /** What is wrong with a name, or undefined when it can be used. */
-  problem: (name: string) => string | undefined;
-  /** The folder a project of this name gets. */
-  folderName: (name: string) => string;
-}
-
 export interface RestoreRequest {
   file: File;
+  /** The folder of the new project, which is also its name. */
   name: string;
   place: RestorePlace;
   /** Only asked for a backup without history. */
@@ -73,8 +69,8 @@ type ReportStep = (step: RestoreStep) => void;
 
 export interface OpenBackupDialogProps {
   host: { kind: 'web'; canPickFolder: boolean } | { kind: 'desktop' };
-  /** Lists the projects of a place. A list that is not complete has to reject. */
-  loadNameRules: (place: RestorePlace) => Promise<ProjectNameRules>;
+  /** Lists the names of the projects of a place. A list that is not complete has to reject. */
+  loadTakenNames: (place: RestorePlace) => Promise<readonly string[]>;
   /** The free bytes of browser storage, or undefined when the browser does not say. */
   freeBrowserSpace: () => Promise<number | undefined>;
   /** Always makes a new project. A folder starts at once, inside the click its picker needs. */
@@ -165,14 +161,14 @@ type Phase =
 type Names =
   | { kind: 'loading' }
   | { kind: 'failed' }
-  | { kind: 'ready'; rules: ProjectNameRules };
+  | { kind: 'ready'; taken: readonly string[] };
 
 type FocusTarget = 'file' | 'name' | 'place' | 'status';
 
 /** Checks a project backup and restores it as a new project. */
 export function OpenBackupDialog({
   host,
-  loadNameRules,
+  loadTakenNames,
   freeBrowserSpace,
   onRestore,
   onFinish,
@@ -244,11 +240,13 @@ export function OpenBackupDialog({
     namesRequest.current += 1;
     const request = namesRequest.current;
     setNames({ kind: 'loading' });
-    loadNameRules(newPlace).then(
-      (rules) => {
+    loadTakenNames(newPlace).then(
+      (taken) => {
         if (request !== namesRequest.current) return;
-        setNames({ kind: 'ready', rules });
-        if (wantedName !== undefined) setName(rules.freeName(wantedName));
+        setNames({ kind: 'ready', taken });
+        if (wantedName !== undefined) {
+          setName(freeProjectName(wantedName, taken, 'imported'));
+        }
       },
       () => {
         if (request === namesRequest.current) setNames({ kind: 'failed' });
@@ -367,7 +365,7 @@ export function OpenBackupDialog({
   };
 
   const nameProblem =
-    names.kind === 'ready' ? names.rules.problem(name) : undefined;
+    names.kind === 'ready' ? projectNameProblem(name, names.taken) : undefined;
 
   const restore = () => {
     if (phase.kind !== 'ready' || names.kind !== 'ready') return;
@@ -378,7 +376,7 @@ export function OpenBackupDialog({
     const { file, backup } = phase;
     const request: RestoreRequest = {
       file,
-      name,
+      name: projectFolderName(name),
       place,
       firstCommit: firstCommit && !backup.manifest.history,
     };
@@ -620,9 +618,7 @@ export function OpenBackupDialog({
                   isClearable={false}
                   disabled={Boolean(work)}
                   error={nameError !== undefined}
-                  helperText={
-                    nameError ?? `Folder: ${names.rules.folderName(name)}`
-                  }
+                  helperText={nameError ?? `Folder: ${projectFolderName(name)}`}
                   onChange={(value: string) => {
                     setName(value);
                     setIsNameTyped(true);

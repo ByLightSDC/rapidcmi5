@@ -15,7 +15,6 @@ import {
   OpenBackupDialogProps,
   RestoreOutcome,
 } from './OpenBackupDialog';
-import { nameRulesFor } from './test/nameRules';
 import { installNodeFiles } from './test/nodeFiles';
 import {
   courseFiles,
@@ -55,7 +54,7 @@ function Opener(props: OpenBackupDialogProps) {
 function open(changes: Partial<OpenBackupDialogProps> = {}) {
   const props: jest.Mocked<OpenBackupDialogProps> = {
     host: { kind: 'web', canPickFolder: true },
-    loadNameRules: jest.fn(async () => nameRulesFor()),
+    loadTakenNames: jest.fn(async () => []),
     freeBrowserSpace: jest.fn(async () => 1_000_000_000),
     onRestore: jest.fn(async () => done),
     onFinish: jest.fn(async () => done),
@@ -146,7 +145,7 @@ describe('a file that is refused', () => {
       expect(button('Choose another file')).toHaveFocus();
       expect(button('Restore')).toBeDisabled();
       expect(props.onRestore).not.toHaveBeenCalled();
-      expect(props.loadNameRules).not.toHaveBeenCalled();
+      expect(props.loadTakenNames).not.toHaveBeenCalled();
     },
   );
 
@@ -196,20 +195,53 @@ describe('the new project', () => {
 
     await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
     expect(props.onRestore).toHaveBeenCalledWith(
-      { file, name: 'Network essentials', place: 'folder', firstCommit: false },
+      { file, name: 'network-essentials', place: 'folder', firstCommit: false },
       expect.any(Function),
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Open backup…' })).toHaveFocus();
   });
 
-  it('gets the free name when the name is taken, and refuses a taken one', async () => {
-    const taken = ['network-essentials', 'network-essentials-imported'];
-    const props = open({ loadNameRules: async () => nameRulesFor(taken) });
+  it.each([
+    ['is taken', ['network-essentials'], 'network-essentials-imported'],
+    [
+      'is taken in another spelling',
+      ['NETWORK essentials!'],
+      'network-essentials-imported',
+    ],
+    [
+      'and its first copy are taken',
+      ['network-essentials', 'Network essentials (imported)'],
+      'network-essentials-imported-2',
+    ],
+    [
+      'and two copies are taken',
+      [
+        'network-essentials',
+        'network-essentials-imported',
+        'network-essentials-imported-2',
+      ],
+      'network-essentials-imported-3',
+    ],
+  ])('gets a free name when the name %s', async (_, taken, free) => {
+    const props = open({ loadTakenNames: async () => taken });
+    await chooseAndRestore(await craftBackup());
+    expect(props.onRestore).toHaveBeenCalledWith(
+      expect.objectContaining({ name: free }),
+      expect.any(Function),
+    );
+  });
+
+  it('refuses a taken name and accepts another one', async () => {
+    const taken = ['network-essentials'];
+    const props = open({ loadTakenNames: async () => taken });
     choose(await craftBackup());
 
     const field = await nameField();
-    expect(field).toHaveValue('network-essentials-imported-2');
+    expect(field).toHaveValue('network-essentials-imported');
+    expect(field).toHaveAccessibleDescription(
+      'Folder: network-essentials-imported',
+    );
 
     fireEvent.change(field, { target: { value: 'NETWORK Essentials' } });
     expect(field).toHaveAccessibleDescription(
@@ -222,11 +254,12 @@ describe('the new project', () => {
     expect(field).toHaveFocus();
     expect(props.onRestore).not.toHaveBeenCalled();
 
-    fireEvent.change(field, { target: { value: 'Second copy' } });
+    fireEvent.change(field, { target: { value: ' Second copy! ' } });
+    expect(field).toHaveAccessibleDescription('Folder: second-copy');
     fireEvent.keyDown(field, { key: 'Enter' });
     await waitFor(() =>
       expect(props.onRestore).toHaveBeenCalledWith(
-        expect.objectContaining({ name: 'Second copy' }),
+        expect.objectContaining({ name: 'second-copy' }),
         expect.any(Function),
       ),
     );
@@ -234,17 +267,26 @@ describe('the new project', () => {
 
   it('keeps room for the suffix after a long name', async () => {
     const projectName = 'n'.repeat(100);
-    open({ loadNameRules: async () => nameRulesFor([projectName]) });
+    open({ loadTakenNames: async () => [projectName] });
     choose(await craftBackup(courseFiles, { manifest: { projectName } }));
     expect(await nameField()).toHaveValue(`${'n'.repeat(91)}-imported`);
   });
 
+  it('cuts a name that is longer than a project name can be', async () => {
+    const manifest = { projectName: 'n'.repeat(255) };
+    open();
+    choose(await craftBackup(courseFiles, { manifest }));
+    const field = await nameField();
+    expect(field).toHaveValue('n'.repeat(100));
+    expect(field).toBeValid();
+  });
+
   it('never takes a failed list of projects for an empty one', async () => {
-    const loadNameRules = jest
-      .fn<Promise<ReturnType<typeof nameRulesFor>>, []>()
+    const loadTakenNames = jest
+      .fn<Promise<string[]>, []>()
       .mockRejectedValueOnce(new Error('denied'))
-      .mockResolvedValue(nameRulesFor(['network-essentials']));
-    open({ loadNameRules });
+      .mockResolvedValue(['network-essentials']);
+    open({ loadTakenNames });
     choose(await craftBackup());
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -258,17 +300,17 @@ describe('the new project', () => {
   });
 
   it('ignores the names of a place that was left', async () => {
-    const folder = deferred<ReturnType<typeof nameRulesFor>>();
+    const folder = deferred<string[]>();
     open({
-      loadNameRules: (place) =>
+      loadTakenNames: (place) =>
         place === 'folder'
           ? folder.promise
-          : Promise.resolve(nameRulesFor(['network-essentials'])),
+          : Promise.resolve(['network-essentials']),
     });
     choose(await craftBackup());
     fireEvent.click(await screen.findByLabelText('In this browser only'));
     expect(await nameField()).toHaveValue('network-essentials-imported');
-    await act(async () => folder.settle(nameRulesFor()));
+    await act(async () => folder.settle([]));
     expect(await nameField()).toHaveValue('network-essentials-imported');
   });
 
@@ -331,7 +373,7 @@ describe('the new project', () => {
     expect(dialog()).toHaveAccessibleName('Open backup');
     await press('Restore');
     expect(props.onRestore).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'My copy', place: 'folder' }),
+      expect.objectContaining({ name: 'my-copy', place: 'folder' }),
       expect.any(Function),
     );
   });
@@ -486,6 +528,6 @@ describe('a running restore', () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
-    expect(props.loadNameRules).not.toHaveBeenCalled();
+    expect(props.loadTakenNames).not.toHaveBeenCalled();
   });
 });

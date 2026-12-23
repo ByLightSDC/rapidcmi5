@@ -8,7 +8,7 @@ import {
   OpenBackupDialogProps,
   RestoreOutcome,
 } from './OpenBackupDialog';
-import { nameRulesFor } from './test/nameRules';
+import { projectFolderName } from './projectName';
 import {
   courseFiles,
   courseYaml,
@@ -47,7 +47,7 @@ const meta: Meta<OpenBackupDialogProps> = {
   render: (args) => <OpenedDialog {...args} />,
   args: {
     host: { kind: 'web', canPickFolder: true },
-    loadNameRules: async () => nameRulesFor(),
+    loadTakenNames: async () => [],
     freeBrowserSpace: async () => 2_000_000_000,
     onRestore: async () => ({
       kind: 'done',
@@ -191,12 +191,12 @@ export const CourseThatCannotBeRead: Story = {
 
 /** The name of the backup is taken, so the field starts with the free one. */
 export const FreeName: Story = {
-  args: { loadNameRules: async () => nameRulesFor(['network-essentials']) },
+  args: { loadTakenNames: async () => ['network-essentials'] },
   play: chosen(),
 };
 
 export const TakenName: Story = {
-  args: { loadNameRules: async () => nameRulesFor(['network-essentials']) },
+  args: { loadTakenNames: async () => ['network-essentials'] },
   play: async (context) => {
     await chosen()?.(context);
     const field = screen.getByRole('textbox', { name: /Project name/ });
@@ -211,8 +211,7 @@ const longName =
 
 export const LongNameWithRoomForTheSuffix: Story = {
   args: {
-    loadNameRules: async () =>
-      nameRulesFor([nameRulesFor().folderName(longName)]),
+    loadTakenNames: async () => [projectFolderName(longName)],
   },
   play: chosen(() =>
     craftBackup(courseFiles, { manifest: { projectName: longName } }),
@@ -220,7 +219,7 @@ export const LongNameWithRoomForTheSuffix: Story = {
 };
 
 export const NamesCannotBeListed: Story = {
-  args: { loadNameRules: () => Promise.reject(new Error('Not readable')) },
+  args: { loadTakenNames: () => Promise.reject(new Error('Not readable')) },
   play: async () => {
     await choose(await withHistory());
     await screen.findByText(/Can't check the project names/);
