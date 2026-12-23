@@ -11,7 +11,8 @@ import type { ProductMode, ProductTokens } from './tokens';
 
 /**
  * The custom sections of the shared theme, which older screens read. The theme
- * type takes them from here through palette.ts, so a key is typed in one place.
+ * types of this package and of the editor both take them from here, so a key is
+ * typed in one place.
  */
 export interface LegacySections {
   activity: { backgroundColor: string };
