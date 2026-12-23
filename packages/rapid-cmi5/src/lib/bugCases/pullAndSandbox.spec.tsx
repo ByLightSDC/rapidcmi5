@@ -154,8 +154,10 @@ const openEditor = () => {
   render(
     <Provider store={store}>
       <GitContextProvider>
-        <Probe />
-        <RC5GitEditor />
+        <>
+          <Probe />
+          <RC5GitEditor />
+        </>
       </GitContextProvider>
     </Provider>,
   );
