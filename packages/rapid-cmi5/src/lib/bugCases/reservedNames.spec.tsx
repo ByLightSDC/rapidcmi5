@@ -28,6 +28,7 @@ const nodeGlobal: typeof globalThis = process
   .runInThisContext('globalThis');
 
 const nodeIndexedDb = Object.getOwnPropertyDescriptor(nodeGlobal, 'indexedDB');
+const pageIndexedDb = window.indexedDB;
 
 const project = { fileSystemType: fsType.inBrowser, repoName: 'course' };
 
@@ -47,6 +48,7 @@ function unmountStorage() {
 beforeEach(() => {
   // Each case gets its own browser storage.
   nodeGlobal.indexedDB = new fakeIndexedDb.IDBFactory();
+  window.indexedDB = nodeGlobal.indexedDB;
   navigator.storage.getDirectory = jest.fn().mockRejectedValue(cacheRefusal);
   consoleErrors = [];
   jest.spyOn(console, 'error').mockImplementation((...args) => {
@@ -58,6 +60,7 @@ afterEach(() => {
   jest.restoreAllMocks();
   navigator.storage.getDirectory = originalGetDirectory;
   unmountStorage();
+  window.indexedDB = pageIndexedDb;
   if (nodeIndexedDb) {
     Object.defineProperty(nodeGlobal, 'indexedDB', nodeIndexedDb);
   } else {

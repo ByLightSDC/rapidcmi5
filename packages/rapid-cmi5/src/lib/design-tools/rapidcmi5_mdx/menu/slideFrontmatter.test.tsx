@@ -39,6 +39,10 @@ import {
 } from '../../../state/session/GitContext';
 import { GitFS } from '../../../services/storage/fileSystem';
 import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
+import {
+  acquireWriter,
+  writerLease,
+} from '../../../services/storage/writerLock';
 import { GitOperations } from '../../../services/git/gitOperations';
 import { createNewCourseInFs } from '../../../services/course/useCourseOperationsUtils';
 import {
@@ -507,6 +511,28 @@ describe('a slide whose file already has invalid frontmatter', () => {
     expect(markdown).toBe(`${stored} and more`);
     expectWarning();
   });
+});
+
+describe('a project whose storage was lost', () => {
+  afterEach(async () => {
+    // The next test starts in a tab that did not lose its storage.
+    await (await acquireWriter('browser-store')).release();
+  });
+
+  it.each(['typed text', invalid])(
+    'can be left with the text %j, which stays in memory',
+    async (text) => {
+      await run(() => fs.acquireStore('browser-store'));
+      type(text);
+      await run(() => writerLease('browser-store')?.lose());
+      await click('repo-selection-button');
+
+      expect(modal().type).toBe('');
+      expect(editor().viewMode).toBe(ViewModeEnum.RepoSelector);
+      expect(slides()[0].content).toBe(text);
+      expect(editor().dirtyDisplay).toBeGreaterThan(0);
+    },
+  );
 });
 
 describe('a slide whose editor has crashed', () => {
