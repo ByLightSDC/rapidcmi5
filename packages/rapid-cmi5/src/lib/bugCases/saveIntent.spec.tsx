@@ -24,7 +24,9 @@ import repoManager from '../state/store/repoManagerReducer';
 import { fsType } from '../services/storage/repository';
 import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
 import { GitContext, GitContextProvider } from '../state/session/GitContext';
+import { BrowserStore } from '../services/storage/browserStore';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
+import { projectsOn } from '../services/storage/test/browserProjects';
 import { getGitDirectory } from '../services/git/gitMetadata';
 import { GitOperations } from '../services/git/gitOperations';
 import { createNewCourseInFs } from '../services/course/useCourseOperationsUtils';
@@ -217,7 +219,8 @@ async function createProject(withRemote: boolean) {
   disk = createFsFromVolume(new Volume());
   const fsInstance = createNewFsInstance(false);
   fsInstance.fs = disk;
-  // The setup file stands in for the browser storage, so this mounts nothing.
+  // This stands in for the browser storage, so opening it mounts nothing.
+  jest.spyOn(BrowserStore, 'open').mockResolvedValue(projectsOn(() => disk));
   fsInstance.isBrowserFsLoaded = false;
   const operations = new GitOperations(fsInstance);
   await operations.initGitRepo(repo);

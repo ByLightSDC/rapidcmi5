@@ -54,6 +54,7 @@ import {
   MdastJsxVideoVisitor,
 } from './MdastVideoVisitor';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
+import { insertUploads, MediaUpload } from '../insertUploads';
 
 export const videoUploadError$ = Signal<string>();
 export const pendingVideoDialog$ = Cell<
@@ -365,22 +366,12 @@ export const videoDialogState$ = Cell<
             .filter((file): file is File => file !== null);
           if (!files.length) return false;
 
-          Promise.all(files.map((file) => upload(file)))
-            .then((urls) => {
-              urls.forEach((url) => {
-                if (!url) return;
-                editor.dispatchCommand(INSERT_VIDEO_COMMAND, {
-                  src: url,
-                  title: '',
-                });
-              });
-            })
-            .catch(() =>
-              r.pub(
-                videoUploadError$,
-                files.map((file) => file.name).join(', '),
-              ),
-            );
+          insertUploads(
+            files.map((file) => ({ name: file.name, src: upload(file) })),
+            (src) =>
+              editor.dispatchCommand(INSERT_VIDEO_COMMAND, { src, title: '' }),
+            (name) => r.pub(videoUploadError$, name),
+          );
           return true;
         },
         COMMAND_PRIORITY_CRITICAL,
@@ -578,30 +569,22 @@ function onDrop(
   if (cbPayload.length > 0) {
     if (videoUploadHandler !== null) {
       event.preventDefault();
-      const names: string[] = [];
-      Promise.all(
-        cbPayload.map((video) => {
-          if (video.kind === 'string') {
-            return new Promise<string>((rs) => {
-              video.getAsString(rs);
-            });
-          }
-          const file = video.getAsFile();
-          if (!file) return null;
-          names.push(file.name);
-          return videoUploadHandler(file);
-        }),
-      )
-        .then((urls) => {
-          urls.forEach((url) => {
-            if (!url) return;
-            editor.dispatchCommand(INSERT_VIDEO_COMMAND, {
-              src: url,
-              title: '',
-            });
+      const uploads = cbPayload.flatMap((video): MediaUpload[] => {
+        if (video.kind === 'string') {
+          const src = new Promise<string>((rs) => {
+            video.getAsString(rs);
           });
-        })
-        .catch(() => onError(names.join(', ')));
+          return [{ name: 'video', src }];
+        }
+        const file = video.getAsFile();
+        return file ? [{ name: file.name, src: videoUploadHandler(file) }] : [];
+      });
+      insertUploads(
+        uploads,
+        (src) =>
+          editor.dispatchCommand(INSERT_VIDEO_COMMAND, { src, title: '' }),
+        onError,
+      );
 
       return true;
     }

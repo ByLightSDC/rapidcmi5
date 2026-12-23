@@ -1,4 +1,6 @@
 export const sandBoxName = 'sandbox';
+/** The folder that holds the sandbox until all of it is there. */
+export const sandBoxSetupName = '.sandbox-setup';
 export const courseNameInUseMessage =
   'This course name is already in use for this repository';
 export const repoNameInUseMessage =

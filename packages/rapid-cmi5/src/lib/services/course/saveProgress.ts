@@ -30,6 +30,8 @@ export interface SaveProgress {
   changedFiles: string[];
   /** A move that failed, and of which the result could not be established. */
   pendingMove?: PendingMove;
+  /** Whether the storage kept every old file, so that nothing was saved. */
+  isRefused?: boolean;
 }
 
 /** The course in the editor, and the operations that are not on disk yet. */

@@ -40,7 +40,7 @@ function loadEditor(): Bundle {
         import { Provider } from 'react-redux';
         import { ThemeProvider } from '@mui/material/styles';
         import * as ui from '@rapid-cmi5/ui';
-        import { store } from '../../../../../index';
+        import { store } from '../../../../state/store/store';
         import { ActivityDirectiveDescriptor } from './ActivityDirectiveDescriptor';
         import { LayoutBoxDirectiveDescriptor } from './layout-box/LayoutBoxDirectiveDescriptor';
         export { FootnoteReferenceNode } from '../../../../../../../ui/src/lib/cmi5/mdx/plugins/footnote/FootnoteReferenceNode';

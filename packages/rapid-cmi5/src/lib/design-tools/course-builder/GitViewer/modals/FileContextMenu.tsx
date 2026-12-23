@@ -53,6 +53,12 @@ const FileContextMenu: React.FC<FileContextMenuProps> = ({
     onClose();
   };
 
+  const handleDelete = (element: INode<IFlatMetadata>) => {
+    onDelete(element);
+    setIsDeleting(false);
+    onClose();
+  };
+
   return (
     <Menu
       open={Boolean(anchorEl)}
@@ -134,7 +140,7 @@ const FileContextMenu: React.FC<FileContextMenuProps> = ({
               size="small"
               onClick={(e) => {
                 e.stopPropagation();
-                onDelete(element);
+                handleDelete(element);
               }}
               color="error"
             >
