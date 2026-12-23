@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/extend-expect';
 import { act, render, screen } from '@testing-library/react';
 import Button from '@mui/material/Button';
-import { useTheme } from '@mui/material';
+import { createTheme, useTheme } from '@mui/material';
 import { CoursePresentationProvider } from '../../cmi5/mdx/contexts/PresentationContext';
 import { generateLessonThemeStyleTag } from '../lessonThemeStyles';
 import { lightTheme } from '../muiTheme';
@@ -87,12 +87,14 @@ describe('createProductTheme', () => {
   it.each<ProductMode>(['light', 'dark'])(
     'derives every primary shade from the token in %s mode',
     (mode) => {
-      const legacy = mode === 'dark' ? darkTheme : lightTheme;
+      const main = productTokens.accent[mode].interactive;
       const { primary } = createProductTheme(mode).palette;
+      const fromToken = createTheme({ palette: { mode, primary: { main } } })
+        .palette.primary;
 
-      expect(primary.main).toBe(productTokens.accent[mode].interactive);
-      expect(primary.dark).not.toBe(legacy.palette.primary.dark);
-      expect(primary.light).not.toBe(legacy.palette.primary.light);
+      expect(primary.main).toBe(main);
+      expect(primary.dark).toBe(fromToken.dark);
+      expect(primary.light).toBe(fromToken.light);
     },
   );
 });
