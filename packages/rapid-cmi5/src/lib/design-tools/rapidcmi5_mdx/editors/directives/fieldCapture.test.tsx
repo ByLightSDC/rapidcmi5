@@ -713,9 +713,9 @@ describe('a scenario form when its type changes', () => {
     expectField('defaultClassId', '');
   });
 
-  it('does not get the class back when a letter lands before the save is rendered', async () => {
-    await select('Team Exercise');
-    await editor.act(async () => {
+  /** Types a letter between the timer's save and the render that follows it. */
+  const typeDuringSave = () =>
+    editor.act(async () => {
       // React holds its render until this callback ends, but the timer runs.
       while (!ref.current?.getMarkdown().includes(':::consoles')) {
         await new Promise((resolve) => setTimeout(resolve, 10));
@@ -724,6 +724,10 @@ describe('a scenario form when its type changes', () => {
         target: { value: 'Range 2' },
       });
     });
+
+  it('loses the class although a letter lands before the save is rendered', async () => {
+    await select('Team Exercise');
+    await typeDuringSave();
     expectField('name', 'Range 2');
     await wait(600);
     expect(ref.current?.getMarkdown()).toContain('"name": "Range 2"');
@@ -731,6 +735,18 @@ describe('a scenario form when its type changes', () => {
     await select('Class Deployment');
     expectField('defaultClassId', '');
     expectField('name', 'Range 2');
+  });
+
+  it('loses the class although the next type is chosen before the letter is saved', async () => {
+    await select('Team Exercise');
+    await typeDuringSave();
+
+    await select('Class Deployment');
+    expectField('defaultClassId', '');
+    expectField('name', 'Range 2');
+    await wait(600);
+    expect(ref.current?.getMarkdown()).toContain('"name": "Range 2"');
+    expect(ref.current?.getMarkdown()).not.toContain('class-a');
   });
 
   it('keeps the class while it is an individual training', async () => {

@@ -134,8 +134,7 @@ export const ActivityEditor: React.FC<
   const unreadable = savedText !== undefined && savedJson === undefined;
 
   // The form resets when its default data changes, so fromJson stays the same
-  // while the author edits. It is replaced when the preview closes and when the
-  // save of a scenario changes its kind or is one of a team exercise.
+  // while the author edits and is replaced once when the preview closes.
   const [wasPlayback, setWasPlayback] = useState(isPlayback);
   if (wasPlayback !== isPlayback) {
     setWasPlayback(isPlayback);
@@ -281,11 +280,6 @@ export const ActivityEditor: React.FC<
     if (directiveName && directiveName !== previousName) {
       directiveNameRef.current = directiveName;
       // The form reloads when the name changes, so it needs the content just saved.
-      setFromJson(data);
-    } else if (directiveName === teamDirectiveName) {
-      // A team exercise is saved without the class that the form still holds. A
-      // form that was edited during the first save skipped that content, so
-      // each later save gives it the content again.
       setFromJson(data);
     }
     saveFormDataToLexical(data, directiveName);
