@@ -44,6 +44,14 @@ const nodeGlobal: typeof globalThis = process
   .getBuiltinModule('node:vm')
   .runInThisContext('globalThis');
 const nodeIndexedDb = Object.getOwnPropertyDescriptor(nodeGlobal, 'indexedDB');
+const pageIndexedDb = window.indexedDB;
+
+/** Gives the page and the storage libraries the same browser storage. */
+function shareBrowserStorage(storage: IDBFactory) {
+  browserStorage = storage;
+  nodeGlobal.indexedDB = storage;
+  window.indexedDB = storage;
+}
 
 const theme = {
   ...createTheme(),
@@ -106,8 +114,7 @@ let expectedErrors: ((args: unknown[]) => boolean)[];
 
 beforeEach(() => {
   // Each case gets its own browser storage, editor state and storage object.
-  browserStorage = new fakeIndexedDb.IDBFactory();
-  nodeGlobal.indexedDB = browserStorage;
+  shareBrowserStorage(new fakeIndexedDb.IDBFactory());
   store.dispatch(resetPersistance());
   gitFs = createNewFsInstance(false);
   navigator.storage.getDirectory = jest.fn().mockRejectedValue(cacheRefusal);
@@ -123,6 +130,7 @@ afterEach(() => {
   navigator.storage.getDirectory = originalGetDirectory;
   jest.useRealTimers();
   unmountStorage();
+  window.indexedDB = pageIndexedDb;
   if (nodeIndexedDb) {
     Object.defineProperty(nodeGlobal, 'indexedDB', nodeIndexedDb);
   } else {
@@ -244,8 +252,7 @@ async function restoreOlderProject() {
 /** The files of the older project after a conversion in a storage of its own. */
 async function convertedOlderProject() {
   const caseStorage = browserStorage;
-  browserStorage = new fakeIndexedDb.IDBFactory();
-  nodeGlobal.indexedDB = browserStorage;
+  shareBrowserStorage(new fakeIndexedDb.IDBFactory());
   await restoreOlderProject();
   await new GitFS(false).init();
   const files = await projectFiles();
@@ -253,8 +260,7 @@ async function convertedOlderProject() {
     'Written by the older version',
   );
   unmountStorage();
-  browserStorage = caseStorage;
-  nodeGlobal.indexedDB = caseStorage;
+  shareBrowserStorage(caseStorage);
   return files;
 }
 
@@ -358,9 +364,7 @@ describe('opening the browser storage', () => {
       expect(store.getState().repoManager.repoAccessObject).toBeNull();
     });
 
-    // A launch whose storage never answers keeps the author behind the loading
-    // overlay with no way to try again.
-    it.failing('lets the author launch again', () => {
+    it('lets the author launch again', () => {
       expect(usableLaunchButton()).toEqual(
         expect.objectContaining({ disabled: false }),
       );

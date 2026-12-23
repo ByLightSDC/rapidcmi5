@@ -11,6 +11,7 @@ import {
   resolveSafe,
 } from './app/api/fileSystem/fileSystem';
 
+import type { ProjectHolder } from './app/api/fileSystem/projectOwner';
 import { app } from 'electron';
 import { cmi5Builder } from './app/api/cmi5Builder/build';
 import fs from 'fs';
@@ -37,10 +38,7 @@ import {
   addCert,
   removeCert,
 } from './app/api/userSettings/certManager';
-import {
-  addRecentProject,
-  removeRecentProject,
-} from './app/api/userSettings/recentProjects';
+import { removeRecentProject } from './app/api/userSettings/recentProjects';
 import {
   inputToSession,
   resizeSession,
@@ -52,6 +50,8 @@ import {
 } from './app/api/claude/cli';
 import { startCodexSession } from './app/api/codex/cli';
 import { startMcp } from './app/api/mcp/main';
+import { takeInstanceLock } from './app/instanceLock';
+import { handleOwned } from './app/rendererOwner';
 
 function defaultShell(): string {
   if (process.platform === 'win32') {
@@ -226,25 +226,47 @@ function ensureMcpServer(): Promise<void> {
   return mcpServerReady;
 }
 
-app.whenReady().then(() => {
-  ensureMcpServer().catch((e) =>
-    console.error('Failed to start MCP server:', e),
-  );
-});
-
 const builder = new cmi5Builder();
 let fsHandler: ElectronFsHandler | null = null;
+
+/** Tells the author about the disk of the projects, while the app goes on. */
+function showDiskWarning(message: string) {
+  dialog
+    .showMessageBox(App.mainWindow, {
+      type: 'warning',
+      title: 'The disk of your projects',
+      message,
+    })
+    .catch((error) => console.error(`Could not show: ${message}`, error));
+}
+
+/** Asks the author whether to open a project that another RapidCMI5 has open. */
+async function askToOpenAnyway({ host, lastSeen }: ProjectHolder) {
+  const place = host === 'browser' ? 'a browser' : 'the desktop app';
+  const time = new Date(lastSeen).toLocaleTimeString();
+  const { response } = await dialog.showMessageBox(App.mainWindow, {
+    type: 'warning',
+    title: 'Open project',
+    message: 'This folder is open in another RapidCMI5',
+    detail: `It was last in use at ${time} in ${place}. When both save, one can overwrite the work of the other. Close it there first, or open it anyway.`,
+    buttons: ['Cancel', 'Open anyway'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  });
+  return response === 1;
+}
 
 function getFsHandler() {
   if (!fsHandler) {
     const isTestMode = App.isTestMode();
-    fsHandler = new ElectronFsHandler(isTestMode);
+    fsHandler = new ElectronFsHandler(isTestMode, showDiskWarning);
   }
   return fsHandler;
 }
 
 // File System Operations
-ipcMain.handle('fs:writeFile', async (_e, filePath: string, data: any) => {
+handleOwned('fs:writeFile', async (_e, filePath: string, data: any) => {
   try {
     return await getFsHandler().writeFile(filePath, data);
   } catch (error) {
@@ -253,7 +275,7 @@ ipcMain.handle('fs:writeFile', async (_e, filePath: string, data: any) => {
   }
 });
 
-ipcMain.handle('fs:readFile', async (_e, filePath: string) => {
+handleOwned('fs:readFile', async (_e, filePath: string) => {
   try {
     return await getFsHandler().readFile(filePath);
   } catch (error) {
@@ -262,7 +284,7 @@ ipcMain.handle('fs:readFile', async (_e, filePath: string) => {
   }
 });
 
-ipcMain.handle('fs:stat', async (_e, filePath: string) => {
+handleOwned('fs:stat', async (_e, filePath: string) => {
   try {
     return await getFsHandler().stat(filePath);
   } catch (error) {
@@ -271,7 +293,7 @@ ipcMain.handle('fs:stat', async (_e, filePath: string) => {
   }
 });
 
-ipcMain.handle('fs:exists', async (_e, filePath: string) => {
+handleOwned('fs:exists', async (_e, filePath: string) => {
   try {
     return await getFsHandler().exists(filePath);
   } catch (error) {
@@ -281,7 +303,7 @@ ipcMain.handle('fs:exists', async (_e, filePath: string) => {
 });
 
 // Git Operations
-ipcMain.handle(
+handleOwned(
   'fs:cloneRepo',
   async (
     _e,
@@ -308,7 +330,7 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle(
+handleOwned(
   'fs:pullRepo',
   async (
     _e,
@@ -331,7 +353,7 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle(
+handleOwned(
   'fs:pushRepo',
   async (_e, repoPath: string, username: string, password: string) => {
     try {
@@ -343,7 +365,7 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle('fs:chooseProject', async (_e) => {
+handleOwned('fs:chooseProject', async (_e) => {
   try {
     return await getFsHandler().chooseProject();
   } catch (error) {
@@ -352,7 +374,7 @@ ipcMain.handle('fs:chooseProject', async (_e) => {
   }
 });
 
-ipcMain.handle('fs:getRecentProjects', () => {
+handleOwned('fs:getRecentProjects', () => {
   try {
     return getFsHandler().getRecentProjects();
   } catch (error) {
@@ -361,7 +383,7 @@ ipcMain.handle('fs:getRecentProjects', () => {
   }
 });
 
-ipcMain.handle('fs:removeRecentProject', (_e, id: string) => {
+handleOwned('fs:removeRecentProject', (_e, id: string) => {
   try {
     return removeRecentProject(id);
   } catch (error) {
@@ -370,7 +392,7 @@ ipcMain.handle('fs:removeRecentProject', (_e, id: string) => {
   }
 });
 
-ipcMain.handle(
+handleOwned(
   'fs:gitCommit',
   async (
     _e,
@@ -388,16 +410,50 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle('fs:addRecentProject', (_e, id: string) => {
+handleOwned('fs:addRecentProject', async (_e, id: string) => {
   try {
-    return addRecentProject(id);
+    return await getFsHandler().addRecentProject(id);
   } catch (error) {
     console.error('Error adding recent project:', error);
     throw error;
   }
 });
 
-ipcMain.handle('fs:getStashStatus', async (_e, repoPath: string) => {
+handleOwned('fs:makeProjectsFolder', () => getFsHandler().makeProjectsFolder());
+
+// The window names a project by its folder and never by a path.
+handleOwned('fs:openProject', async (_e, id: string) => {
+  try {
+    return await getFsHandler().openProject(id, askToOpenAnyway);
+  } catch (error) {
+    console.error('Error opening project:', error);
+    throw error;
+  }
+});
+
+handleOwned('fs:closeProject', async () => {
+  getFsHandler().closeProject();
+});
+
+handleOwned('fs:projectLocation', async (_e, id: string) => {
+  try {
+    return await getFsHandler().getProjectLocation(id);
+  } catch (error) {
+    console.error('Error locating project:', error);
+    throw error;
+  }
+});
+
+handleOwned('fs:showProjectInFolder', async (_e, id: string) => {
+  try {
+    shell.showItemInFolder(await getFsHandler().getProjectFolder(id));
+  } catch (error) {
+    console.error('Error showing project folder:', error);
+    throw error;
+  }
+});
+
+handleOwned('fs:getStashStatus', async (_e, repoPath: string) => {
   try {
     return await getFsHandler().getStashStatus(repoPath);
   } catch (error) {
@@ -406,7 +462,7 @@ ipcMain.handle('fs:getStashStatus', async (_e, repoPath: string) => {
   }
 });
 
-ipcMain.handle('fs:getStatus', async (_e, repoPath: string) => {
+handleOwned('fs:getStatus', async (_e, repoPath: string) => {
   try {
     return await getFsHandler().getStatus(repoPath);
   } catch (error) {
@@ -415,7 +471,7 @@ ipcMain.handle('fs:getStatus', async (_e, repoPath: string) => {
   }
 });
 
-ipcMain.handle(
+handleOwned(
   'fs:gitInitRepo',
   async (_e, repoPath: string, defaultBranch: string) => {
     try {
@@ -427,7 +483,7 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle('fs:listRepoRemotes', async (_e, repoPath: string) => {
+handleOwned('fs:listRepoRemotes', async (_e, repoPath: string) => {
   try {
     return await getFsHandler().listRepoRemotes(repoPath);
   } catch (error) {
@@ -436,7 +492,7 @@ ipcMain.handle('fs:listRepoRemotes', async (_e, repoPath: string) => {
   }
 });
 
-ipcMain.handle('fs:getCurrentBranch', async (_e, repoPath: string) => {
+handleOwned('fs:getCurrentBranch', async (_e, repoPath: string) => {
   try {
     return await getFsHandler().getCurrentBranch(repoPath);
   } catch (error) {
@@ -445,7 +501,7 @@ ipcMain.handle('fs:getCurrentBranch', async (_e, repoPath: string) => {
   }
 });
 
-ipcMain.handle('fs:getAllGitBranches', async (_e, repoPath: string) => {
+handleOwned('fs:getAllGitBranches', async (_e, repoPath: string) => {
   try {
     return await getFsHandler().getAllGitBranches(repoPath);
   } catch (error) {
@@ -454,7 +510,7 @@ ipcMain.handle('fs:getAllGitBranches', async (_e, repoPath: string) => {
   }
 });
 
-ipcMain.handle(
+handleOwned(
   'fs:getGitConfig',
   async (_e, repoPath: string, configPath: string) => {
     try {
@@ -466,7 +522,7 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle(
+handleOwned(
   'fs:setGitConfig',
   async (_e, repoPath: string, configPath: string, value: string) => {
     try {
@@ -478,19 +534,16 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle(
-  'fs:gitCheckout',
-  async (_e, repoPath: string, branch: string) => {
-    try {
-      return await getFsHandler().gitCheckout(repoPath, branch);
-    } catch (error) {
-      console.error('Error checking out branch:', error);
-      throw error;
-    }
-  },
-);
+handleOwned('fs:gitCheckout', async (_e, repoPath: string, branch: string) => {
+  try {
+    return await getFsHandler().gitCheckout(repoPath, branch);
+  } catch (error) {
+    console.error('Error checking out branch:', error);
+    throw error;
+  }
+});
 
-ipcMain.handle(
+handleOwned(
   'fs:gitAddRemote',
   async (_e, repoPath: string, remoteUrl: string) => {
     try {
@@ -502,7 +555,7 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle('fs:gitAdd', async (_e, repoPath: string, filePath: string) => {
+handleOwned('fs:gitAdd', async (_e, repoPath: string, filePath: string) => {
   try {
     return await getFsHandler().gitAdd(repoPath, filePath);
   } catch (error) {
@@ -511,19 +564,16 @@ ipcMain.handle('fs:gitAdd', async (_e, repoPath: string, filePath: string) => {
   }
 });
 
-ipcMain.handle(
-  'fs:gitRemove',
-  async (_e, repoPath: string, filePath: string) => {
-    try {
-      return await getFsHandler().gitRemove(repoPath, filePath);
-    } catch (error) {
-      console.error('Error removing file from git:', error);
-      throw error;
-    }
-  },
-);
+handleOwned('fs:gitRemove', async (_e, repoPath: string, filePath: string) => {
+  try {
+    return await getFsHandler().gitRemove(repoPath, filePath);
+  } catch (error) {
+    console.error('Error removing file from git:', error);
+    throw error;
+  }
+});
 
-ipcMain.handle(
+handleOwned(
   'fs:gitWriteRef',
   async (_e, repoPath: string, branch: string, commitHash: string) => {
     try {
@@ -535,7 +585,7 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle(
+handleOwned(
   'fs:revertFileToHEAD',
   async (_e, repoPath: string, filePath: string) => {
     try {
@@ -547,7 +597,7 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle(
+handleOwned(
   'fs:getFolderStructure',
   async (
     _e,
@@ -570,7 +620,7 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle('fs:gitLog', async (_e, repoPath: string) => {
+handleOwned('fs:gitLog', async (_e, repoPath: string) => {
   try {
     return await getFsHandler().gitLog(repoPath);
   } catch (error) {
@@ -579,7 +629,7 @@ ipcMain.handle('fs:gitLog', async (_e, repoPath: string) => {
   }
 });
 
-ipcMain.handle(
+handleOwned(
   'fs:gitResetIndex',
   async (_e, repoPath: string, relFilePath: string) => {
     try {
@@ -591,7 +641,7 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle(
+handleOwned(
   'fs:gitResolveFile',
   async (_e, repoPath: string, relFilePath: string) => {
     try {
@@ -603,7 +653,7 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle(
+handleOwned(
   'fs:gitStash',
   async (_e, repoPath: string, op: 'list' | 'pop' | 'push') => {
     try {
@@ -615,7 +665,7 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle(
+handleOwned(
   'fs:gitResolveRef',
   async (_e, repoPath: string, branch: string) => {
     try {
@@ -628,7 +678,7 @@ ipcMain.handle(
 );
 
 // File System Operations (continued)
-ipcMain.handle('fs:copyFile', async (_e, src: string, dest: string) => {
+handleOwned('fs:copyFile', async (_e, src: string, dest: string) => {
   try {
     return await getFsHandler().copyFile(src, dest);
   } catch (error) {
@@ -637,7 +687,7 @@ ipcMain.handle('fs:copyFile', async (_e, src: string, dest: string) => {
   }
 });
 
-ipcMain.handle('fs:rm', async (_e, filePath: string, recursive: boolean) => {
+handleOwned('fs:rm', async (_e, filePath: string, recursive: boolean) => {
   try {
     return await getFsHandler().rm(filePath, recursive);
   } catch (error) {
@@ -646,7 +696,7 @@ ipcMain.handle('fs:rm', async (_e, filePath: string, recursive: boolean) => {
   }
 });
 
-ipcMain.handle('fs:mkdir', async (_e, dirPath: string, recursive: boolean) => {
+handleOwned('fs:mkdir', async (_e, dirPath: string, recursive: boolean) => {
   try {
     return await getFsHandler().mkdir(dirPath, recursive);
   } catch (error) {
@@ -655,7 +705,7 @@ ipcMain.handle('fs:mkdir', async (_e, dirPath: string, recursive: boolean) => {
   }
 });
 
-ipcMain.handle('fs:rename', async (_e, oldPath: string, newPath: string) => {
+handleOwned('fs:rename', async (_e, oldPath: string, newPath: string) => {
   try {
     return await getFsHandler().rename(oldPath, newPath);
   } catch (error) {
@@ -664,7 +714,7 @@ ipcMain.handle('fs:rename', async (_e, oldPath: string, newPath: string) => {
   }
 });
 
-ipcMain.handle('fs:readdir', async (_e, dirPath: string) => {
+handleOwned('fs:readdir', async (_e, dirPath: string) => {
   try {
     return await getFsHandler().readdir(dirPath);
   } catch (error) {
@@ -673,7 +723,7 @@ ipcMain.handle('fs:readdir', async (_e, dirPath: string) => {
   }
 });
 
-ipcMain.handle('fs:readPlayerConfig', async (_e) => {
+handleOwned('fs:readPlayerConfig', async (_e) => {
   try {
     return await getFsHandler().readPlayerConfig();
   } catch (error) {
@@ -681,14 +731,17 @@ ipcMain.handle('fs:readPlayerConfig', async (_e) => {
     throw error;
   }
 });
-ipcMain.handle('fs:writePlayerConfig', async (_e, content) => {
-  try {
-    return await getFsHandler().writePlayerConfig(content);
-  } catch (error) {
-    console.error('Error reading directory:', error);
-    throw error;
-  }
-});
+handleOwned(
+  'fs:writePlayerConfig',
+  async (_e, content: Record<string, unknown>) => {
+    try {
+      return await getFsHandler().writePlayerConfig(content);
+    } catch (error) {
+      console.error('Error reading directory:', error);
+      throw error;
+    }
+  },
+);
 
 ipcMain.handle('userSettingsApi:getSSOConfig', () => {
   return store.get('ssoConfig');
@@ -775,8 +828,6 @@ ipcMain.handle('userSettingsApi:clearGitCredentials', () => {
 });
 
 // Cert Manager
-applyCustomCerts();
-
 ipcMain.handle('userSettingsApi:listCerts', () => {
   return listCerts();
 });
@@ -960,15 +1011,33 @@ ipcMain.handle('terminal:stop', (_e, sessionId: string) => {
   stopSession(sessionId);
 });
 
+// Quitting closes the window without the first of these events, and on macOS
+// the app goes on after it.
+const closeProject = () => fsHandler?.closeProject();
+app.on('window-all-closed', closeProject);
+app.on('will-quit', closeProject);
+
 app.on('web-contents-created', (_e, wc) => {
   wc.on('destroyed', () => stopAllSessionsForWebContents(wc));
 });
 
 export default class Main {
-  static initialize() {
-    if (SquirrelEvents.handleEvents()) {
-      app.quit();
-    }
+  /**
+   * Whether this process is the one to start the app. An installer runs the
+   * app for steps of its own, which have to finish while the app is open, so
+   * they come before the lock. Without the lock the app is open already.
+   */
+  static initialize(): boolean {
+    return !SquirrelEvents.handleEvents() && takeInstanceLock(app);
+  }
+
+  static bootstrapServices() {
+    applyCustomCerts();
+    app.whenReady().then(() => {
+      ensureMcpServer().catch((e) =>
+        console.error('Failed to start MCP server:', e),
+      );
+    });
   }
 
   static bootstrapApp() {
@@ -984,6 +1053,12 @@ export default class Main {
   }
 }
 
-Main.initialize();
-Main.bootstrapApp();
-Main.bootstrapAppEvents();
+// Quitting does not stop this file, so everything that writes a file, starts a
+// server or opens a window is started here and nowhere above.
+if (Main.initialize()) {
+  Main.bootstrapServices();
+  Main.bootstrapApp();
+  Main.bootstrapAppEvents();
+} else {
+  app.quit();
+}

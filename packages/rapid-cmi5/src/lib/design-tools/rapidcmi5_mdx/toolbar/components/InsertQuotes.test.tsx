@@ -1,5 +1,6 @@
 import { fireEvent, render, renderHook } from '@testing-library/react';
 import { InsertQuotes } from './InsertQuotes';
+import { StorageNotOwnedError } from '../../../../services/storage/writerLock';
 import { useAssetUploadHandlers } from '../../../../state/course/useUploadFile';
 
 const mockToast = jest.fn();
@@ -41,6 +42,7 @@ afterEach(() => {
 it('keeps quote settings open when the default avatar cannot be written', async () => {
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
   global.fetch = jest.fn().mockResolvedValue({
+    ok: true,
     arrayBuffer: async () => new ArrayBuffer(1),
   });
   const { getByText } = render(<InsertQuotes />);
@@ -51,6 +53,19 @@ it('keeps quote settings open when the default avatar cannot be written', async 
   expect(mockFocus).not.toHaveBeenCalled();
   expect(mockToast).toHaveBeenCalledWith(
     expect.objectContaining({ severity: 'error' }),
+  );
+});
+
+it('says that the storage was lost when an upload fails for that reason', async () => {
+  mockUpload.mockRejectedValueOnce(new StorageNotOwnedError());
+  const { result } = renderHook(useAssetUploadHandlers);
+  await expect(
+    result.current.image(new File(['a'], 'avatar.png')),
+  ).resolves.toBe('');
+  expect(mockToast).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      message: expect.stringMatching(/avatar\.png\..*nothing was saved/),
+    }),
   );
 });
 

@@ -12,6 +12,7 @@ import {
 import JSZip from 'jszip';
 import path, { basename, dirname, join, relative } from 'path-browserify';
 import { configure, fs as zenFs } from '@zenfs/core';
+import type { FileSystem } from '@zenfs/core';
 import { IndexedDB, WebAccess } from '@zenfs/dom';
 import { serializeDirectoryCreation } from './serializeDirectoryCreation';
 import { wrapBrowserGitFs } from './browserGitFs';
@@ -48,6 +49,24 @@ import {
   removeAbandonedBuildFolders,
   withBuildLock,
 } from './buildCache';
+import { watchDatabase } from './databaseWatch';
+import {
+  discardMountWrites,
+  fenceWrites,
+  refuseMountWrites,
+} from './writeFence';
+import { askForStore, TakeOverRequest, TakeOverResult } from './writerHandover';
+import {
+  acquireWriter,
+  runStorageWork,
+  StorageNotOwnedError,
+  StorageRoot,
+  WriterLease,
+  writerLease,
+} from './writerLock';
+
+/** The IndexedDB database, and its one store, that hold the browser projects. */
+const PROJECT_DATABASE = 'rc5DB';
 
 // Bounds for browser storage calls that have been seen to stall indefinitely.
 const IDB_TIMEOUT_MS = 10_000;
@@ -109,12 +128,25 @@ export class GitFS {
   // If we delete it in the UI
   public currentProjectRecentsId?: string = undefined;
 
+  /** The lease under which each store was opened. */
+  private leases = new Map<StorageRoot, WriterLease>();
+  /** The mounted file systems of each store, by mount point. */
+  private mounts: Record<StorageRoot, Map<string, FileSystem>> = {
+    'browser-store': new Map(),
+    'picked-folders': new Map(),
+  };
+  /** The project database, from the request to open it until it is mounted. */
+  private openingProjects?: ReturnType<typeof IndexedDB.create>;
+  private projectWatch?: IDBDatabase;
+  private isBuildCacheMounted = false;
+  private lossListeners = new Set<(store: StorageRoot) => void>();
+
   constructor(isElectron = false) {
     if (isElectron) {
       this.fs = electronFs;
       this.isElectron = true;
     } else {
-      this.fs = zenFs;
+      this.fs = fenceWrites(zenFs);
       this.isElectron = false;
     }
   }
@@ -131,14 +163,23 @@ export class GitFS {
     this.isMountStarted = true;
 
     try {
-      const projects = await IndexedDB.create({ storeName: 'rc5DB' });
+      const lease = await this.own('browser-store');
+      const projects = await this.openProjects(lease);
       // Recording when a file was last read is a write, which the browser refuses
       // when its storage is full. The projects could then not even be opened.
       projects.attributes.set('no_atime', undefined);
 
       // The author's projects come first and alone, so that no problem with the
       // build cache can keep them from being mounted.
-      await configure({ mounts: { '/inBrowser': projects } });
+      try {
+        await configure({ mounts: { '/inBrowser': projects } });
+      } catch (error) {
+        this.giveUp('browser-store');
+        throw error;
+      }
+      this.openingProjects = undefined;
+      this.mounts['browser-store'].set('/inBrowser', projects);
+      this.watchProjects(lease);
 
       try {
         await this.fs.promises.mkdir('/inBrowser', { recursive: true });
@@ -156,22 +197,156 @@ export class GitFS {
       try {
         // this exists for the git cache, it is needed to speed up operations for the
         // file system access api
-        const cache = await withTimeout(
-          'opening the build cache',
-          this.openBuildCache(),
-          FS_STEP_TIMEOUT_MS,
-        );
-        await configure({ mounts: { [BUILD_CACHE_ROOT]: cache } });
+        if (!this.isBuildCacheMounted) {
+          const cache = await withTimeout(
+            'opening the build cache',
+            this.openBuildCache(),
+            FS_STEP_TIMEOUT_MS,
+          );
+          await configure({ mounts: { [BUILD_CACHE_ROOT]: cache } });
+          this.isBuildCacheMounted = true;
+        }
       } catch (error) {
         // Builds then use the in-memory root, which holds nothing of the author's.
         console.error('Failed to open the build cache:', error);
       }
 
-      this.isBrowserFsLoaded = true;
+      // Another page can have changed the database while it was being opened.
+      this.isBrowserFsLoaded = lease.isHeld;
+      if (!lease.isHeld) throw new StorageNotOwnedError();
     } finally {
       this.isMountStarted = false;
     }
   };
+
+  /** Makes this tab the only writer of a store before it is opened. */
+  private async own(
+    store: StorageRoot,
+    signal?: AbortSignal,
+  ): Promise<WriterLease> {
+    const lease = await acquireWriter(store, signal);
+    if (this.leases.get(store) !== lease) {
+      // What was mounted under a lease that was lost may be out of date.
+      this.unmountStore(store);
+      this.leases.set(store, lease);
+      lease.onLost(() => this.stopStore(store));
+    }
+    return lease;
+  }
+
+  /**
+   * Opens the project database. The request cannot be cancelled, so after a
+   * timeout the lock is kept and the next attempt waits for the same request.
+   */
+  private async openProjects(lease: WriterLease) {
+    if (!this.openingProjects) {
+      const opening = IndexedDB.create({ storeName: PROJECT_DATABASE });
+      this.openingProjects = opening;
+      lease.track(opening);
+      opening.catch(() => {
+        this.openingProjects = undefined;
+        this.giveUp('browser-store');
+      });
+    }
+    return withTimeout(
+      'opening the browser storage',
+      this.openingProjects,
+      FS_STEP_TIMEOUT_MS,
+    );
+  }
+
+  /** Gives the lock up when another page takes the project database away. */
+  private watchProjects(lease: WriterLease) {
+    watchDatabase(PROJECT_DATABASE, () => lease.lose()).then(
+      (database) => {
+        if (lease.isHeld) this.projectWatch = database;
+        else database.close();
+      },
+      (error) =>
+        // A database that was taken away then still refuses each write itself.
+        console.error('Failed to watch the project storage:', error),
+    );
+  }
+
+  /** Stops a store whose lock was lost. What is open can still be read. */
+  private stopStore(store: StorageRoot) {
+    this.mounts[store].forEach(refuseMountWrites);
+    if (store === 'browser-store') {
+      this.openingProjects = undefined;
+      this.isBrowserFsLoaded = false;
+      this.closeProjectWatch();
+    }
+    this.lossListeners.forEach((listener) => listener(store));
+  }
+
+  private unmountStore(store: StorageRoot) {
+    this.mounts[store].forEach((mount, mountPoint) => {
+      discardMountWrites(mount);
+      zenFs.umount(mountPoint);
+    });
+    this.mounts[store].clear();
+    if (store === 'browser-store') {
+      this.openingProjects = undefined;
+      this.isBrowserFsLoaded = false;
+      this.closeProjectWatch();
+    }
+  }
+
+  private closeProjectWatch() {
+    this.projectWatch?.close();
+    this.projectWatch = undefined;
+  }
+
+  /** Listens for a store that this tab may no longer write. */
+  onStoreLost(listener: (store: StorageRoot) => void): () => void {
+    this.lossListeners.add(listener);
+    return () => {
+      this.lossListeners.delete(listener);
+    };
+  }
+
+  /** Makes this tab the writer of a store that no other tab writes. */
+  acquireStore = async (store: StorageRoot): Promise<void> => {
+    await this.own(store);
+  };
+
+  /** Asks the tab that writes a store to hand it over to this one. */
+  takeOver = (
+    store: StorageRoot,
+    request: TakeOverRequest,
+  ): Promise<TakeOverResult> =>
+    askForStore(store, request, (signal) => this.own(store, signal));
+
+  /** Lets another tab write a store, once the work that is running has ended. */
+  closeStore = async (store: StorageRoot) => {
+    await writerLease(store)?.release(() => this.unmountStore(store));
+  };
+
+  /**
+   * Closes a store that could not be opened. The caller does not wait, because
+   * it is often itself the work that has to end first.
+   */
+  private giveUp(store: StorageRoot) {
+    this.closeStore(store).catch((error) =>
+      console.error('Failed to close the project storage:', error),
+    );
+  }
+
+  /**
+   * Runs work that opens a picked folder. The lock comes first, so an author who
+   * has to wait for another tab is not asked for a folder.
+   */
+  private async withPickedFolders<T>(work: () => Promise<T>): Promise<T> {
+    if (this.isElectron) return work();
+    const wasOwner = writerLease('picked-folders')?.isHeld;
+    await this.own('picked-folders');
+    try {
+      return await work();
+    } catch (error) {
+      if (!wasOwner) this.giveUp('picked-folders');
+      throw error;
+    }
+  }
 
   /**
    * Opens the editor's own cache directory and removes the build folders that
@@ -198,21 +373,27 @@ export class GitFS {
    * other tab or build clears while it runs, and removes the folder after.
    */
   withBuildFolder = <T>(build: (folder: string) => Promise<T>): Promise<T> =>
-    withBuildLock(async (name) => {
-      const folder = join(BUILD_CACHE_ROOT, name);
-      await this.createDirRecursive(folder);
-      try {
-        return await build(folder);
-      } finally {
+    // A build reads the project, so the project stays open until it is done.
+    runStorageWork(() =>
+      withBuildLock(async (name) => {
+        const folder = join(BUILD_CACHE_ROOT, name);
+        await this.createDirRecursive(folder);
         try {
-          await this.clearDirectory(folder);
-          await this.fs.promises.rmdir(folder);
-        } catch (error) {
-          // The lock is released next, so the next tab to start removes the rest.
-          console.error(`Failed to remove the build folder ${folder}:`, error);
+          return await build(folder);
+        } finally {
+          try {
+            await this.clearDirectory(folder);
+            await this.fs.promises.rmdir(folder);
+          } catch (error) {
+            // The lock is released next, so the next tab to start removes the rest.
+            console.error(
+              `Failed to remove the build folder ${folder}:`,
+              error,
+            );
+          }
         }
-      }
-    });
+      }),
+    );
 
   /** Internal browser storage has no native .git restrictions; rename in place. */
   async migrateBrowserStorage() {
@@ -231,12 +412,17 @@ export class GitFS {
   async ignoreBrowserGitDirectory(repoPath: string) {
     if (this.isElectron) return;
     const gitDirectory = getGitDirectory(repoPath);
-    if (await this.dirExists(gitDirectory)) {
-      await this.fs.promises.writeFile(
-        join(gitDirectory, '.gitignore'),
-        BROWSER_GIT_IGNORE,
-      );
+    if (!(await this.dirExists(gitDirectory))) return;
+    const ignoreFile = join(gitDirectory, '.gitignore');
+    // This runs at every start, which must not write when nothing changes.
+    if (
+      (await statIfExists(this.fs, ignoreFile)) &&
+      (await this.fs.promises.readFile(ignoreFile, 'utf8')) ===
+        BROWSER_GIT_IGNORE
+    ) {
+      return;
     }
+    await this.fs.promises.writeFile(ignoreFile, BROWSER_GIT_IGNORE);
   }
 
   buildCmi5Course = async (
@@ -476,30 +662,46 @@ export class GitFS {
   };
 
   // this is browser specific
-  openLocalDirectory = async (
+  openLocalDirectory = (
     dirHandle: FileSystemDirectoryHandle,
     forClone = false,
-  ) => {
-    const webacess = serializeDirectoryCreation(
-      await WebAccess.create({ handle: dirHandle }),
-    );
-
-    if (forClone) {
-      zenFs.umount('/localFileSystem');
-      zenFs.mount('/localFileSystem', webacess);
-    } else {
-      zenFs.umount('/localFileSystem/' + dirHandle.name);
-      zenFs.mount('/localFileSystem/' + dirHandle.name, webacess);
-    }
+  ): Promise<void> => {
+    const mount = async () => {
+      const webacess = serializeDirectoryCreation(
+        await WebAccess.create({ handle: dirHandle }),
+      );
+      const mountPoint = forClone
+        ? '/localFileSystem'
+        : '/localFileSystem/' + dirHandle.name;
+      zenFs.umount(mountPoint);
+      zenFs.mount(mountPoint, webacess);
+      this.mounts['picked-folders'].set(mountPoint, webacess);
+    };
+    // A caller that stops waiting must not leave a mount without its lock.
+    const mounting = mount();
+    writerLease('picked-folders')?.track(mounting);
+    return mounting;
   };
 
   async openLocalRepo(
     id?: string,
     onCompatibilityWarning?: RepositoryCompatibilityWarning,
   ) {
+    return this.withPickedFolders(() =>
+      this.openRepoFolder(id, onCompatibilityWarning),
+    );
+  }
+
+  private async openRepoFolder(
+    id?: string,
+    onCompatibilityWarning?: RepositoryCompatibilityWarning,
+  ) {
     if (this.isElectron) {
-      const dirName = id ? basename(id) : await window.fsApi.chooseProject();
+      const dirName = id || (await window.fsApi.chooseProject());
       if (!dirName) throw new DOMException('No project selected', 'AbortError');
+      // The desktop app says first whether it opens this project. Everything
+      // below follows links, and could offer to convert a folder elsewhere.
+      await window.fsApi.projectLocation(dirName);
       const repoPath = join('/', fsType.localFileSystem, dirName);
       if (id && !(await this.dirExists(repoPath)))
         throw Error('Could not find dir');
@@ -518,8 +720,9 @@ export class GitFS {
           'This browser project uses .rapid-git. Back up the project, rename .rapid-git to .git using your file manager, and open it again in the desktop app.',
         );
       }
-      // Re-add only after compatibility checks succeed.
-      if (id) await window.fsApi.addRecentProject(id);
+      await this.openOnDesktop(dirName);
+      // It is listed only now that the checks and the author have let it open.
+      await window.fsApi.addRecentProject(dirName);
       return dirName;
     } else {
       let dirHandle: FileSystemDirectoryHandle | undefined;
@@ -602,13 +805,43 @@ export class GitFS {
     }
   }
 
+  /** Gets a project of the desktop app ready, unless the author leaves it to another RapidCMI5. */
+  private async openOnDesktop(name: string) {
+    if (!(await window.fsApi.openProject(name)))
+      throw new DOMException(
+        'The project is open in another RapidCMI5, so nothing was changed.',
+        'AbortError',
+      );
+  }
+
+  /** Notes that the author has left the open project. Only the desktop app keeps a record of it. */
+  async closeProject() {
+    if (this.isElectron) await window.fsApi.closeProject();
+  }
+
   async createRepoInDir(
     parentDir: string,
     createFunction: () => Promise<void>,
   ) {
+    return this.withPickedFolders(() =>
+      this.createRepoFolder(parentDir, createFunction),
+    );
+  }
+
+  private async createRepoFolder(
+    parentDir: string,
+    createFunction: () => Promise<void>,
+  ) {
     if (this.isElectron) {
+      // The folder that holds the projects can be missing before the first one.
+      await window.fsApi.makeProjectsFolder();
+      // A folder of this name can be there and open elsewhere, so this is asked
+      // before anything is written to it.
+      await this.openOnDesktop(parentDir);
       await createFunction();
-      // We don't need to take care of recents here, thats an electron backend job
+      // Only now is there Git data that can record who has the project open.
+      await this.openOnDesktop(parentDir);
+      await window.fsApi.addRecentProject(parentDir);
     } else {
       // @ts-expect-error The DOM typings do not declare showDirectoryPicker.
       const dirHandle = (await window.showDirectoryPicker({
@@ -628,6 +861,7 @@ export class GitFS {
       // to the new parent directory, not a leftover WebAccess handle.
       try {
         zenFs.umount('/localFileSystem/' + parentDir);
+        this.mounts['picked-folders'].delete('/localFileSystem/' + parentDir);
       } catch {
         // Nothing was mounted at this path, so there is nothing to unmount.
       }
@@ -921,6 +1155,7 @@ export class GitFS {
     if (!this.isElectron && r.fileSystemType === fsType.localFileSystem) {
       try {
         zenFs.umount(repoPath);
+        this.mounts['picked-folders'].delete(repoPath);
       } catch (error) {
         console.error('Could not unmount path for zenfFS', error);
       }
@@ -1017,25 +1252,6 @@ export class GitFS {
     } catch (error) {
       console.error(`Error clearing files of directory ${dirPath}:`, error);
     }
-  };
-
-  /**
-   * Generates a zip file from the current repo.
-   *
-   * @param repoName - The name of the repository where the file exists. Must not be null or an empty string.
-   *
-   */
-  generateRepoZip = async (r: RepoAccessObject) => {
-    const repoPath = getRepoPath(r);
-
-    const zip = new JSZip();
-    await this.getFolderStructure(
-      repoPath,
-      repoPath,
-      true,
-      zip.folder(r.repoName),
-    );
-    return zip;
   };
 
   /**

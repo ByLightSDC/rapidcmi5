@@ -57,7 +57,7 @@ import { sandBoxName } from '../../services/course/messages';
 import { AuthorError } from '../../services/course/authorError';
 import { FileRenameError } from '../../services/course/partialSaveError';
 import { useCourseOperations } from './useCourseOperations';
-import { type PcteProject, usePublishActions } from './usePublishActions';
+import { usePublishActions } from './usePublishActions';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 import { INode } from 'react-accessible-treeview';
 import {
@@ -66,7 +66,13 @@ import {
   statIfExists,
 } from '../../services/storage/fileSystem';
 import { useGitOperator } from './useGitOperator';
+import { useStorageOwnership } from './useStorageOwnership';
+import type { StorageEnd } from './useStorageOwnership';
 import { withTimeout } from '../../services/storage/withTimeout';
+import type { TakeOverResult } from '../../services/storage/writerHandover';
+import { runProjectWork } from '../../services/storage/projectWork';
+import { runStorageWork } from '../../services/storage/writerLock';
+import type { StorageRoot } from '../../services/storage/writerLock';
 import type { RepositoryCompatibilityWarning } from '../../services/storage/repositoryCompatibility';
 
 import {
@@ -74,6 +80,7 @@ import {
   setIsLessonMounted,
   setRepoViewScrollTop,
   changeViewMode,
+  currentViewMode,
 } from '../store/courseBuilderReducer';
 import {
   RepoAccessObject,
@@ -195,8 +202,6 @@ interface IGitContext {
   stashFiles: ModifiedFile[];
   isInMerge: boolean;
   numStaged: number;
-  resolvePCTEProjects: () => Promise<PcteProject[]>;
-  publishToPCTE: (repoSrc: string, repoDest: string) => void;
   handleGetCourseData: (coursePath: string) => Promise<CourseData>;
   directoryTree: INode<IFlatMetadata>[];
   handleRenameCourse: (newCourseName: string) => Promise<void>;
@@ -213,6 +218,15 @@ interface IGitContext {
   isStatusStale: boolean;
   handleReadStatus: () => Promise<void>;
   downloadCmi5Player?: () => Promise<Pick<Response, 'blob'>>;
+  /** The store that could not be opened because another tab writes it. */
+  heldStore: StorageRoot | null;
+  dismissHeldStore: () => void;
+  /** Why this tab no longer writes the project that was open, if so. */
+  storageEnd: StorageEnd | null;
+  /** Gets a store for this tab, or fails while another tab writes it. */
+  acquireStore: (store: StorageRoot) => Promise<void>;
+  /** Asks the other tab for a store and waits for its answer. */
+  takeOverStore: (store: StorageRoot) => Promise<TakeOverResult>;
 }
 
 interface tProviderProps {
@@ -310,8 +324,6 @@ const defaultGitContext: IGitContext = {
   syncCurrentCourseWithGit: async () => [],
   handleCreateCourse: async () => {},
   handlePushRepo: async () => {},
-  resolvePCTEProjects: async () => [],
-  publishToPCTE: () => {},
   handleGetCourseData: async (_coursePath: string): Promise<CourseData> =>
     defaultCourseData,
   directoryTree: [],
@@ -326,6 +338,11 @@ const defaultGitContext: IGitContext = {
   gettingRepoStatus: false,
   isStatusStale: false,
   handleReadStatus: async () => {},
+  heldStore: null,
+  dismissHeldStore: () => {},
+  storageEnd: null,
+  acquireStore: async () => {},
+  takeOverStore: async () => ({ requestId: '', status: 'done' }),
 };
 
 export const GitContext = createContext<IGitContext>(defaultGitContext);
@@ -340,6 +357,15 @@ export const getRepoAccess = (repoAccessObject: RepoAccessObject | null) => {
   return repoAccessObject;
 };
 
+/**
+ * Makes an action count as one piece of storage work, so that another tab gets
+ * the project before the action or after it, and never halfway.
+ */
+const asOneStep =
+  <A extends unknown[], T>(action: (...args: A) => Promise<T>) =>
+  (...args: A) =>
+    runStorageWork(() => action(...args));
+
 // Project Context Provider
 // Simple functions should stay in their own hooks, functions which need data from other hooks should be created
 // in this context
@@ -351,6 +377,7 @@ export const GitContextProvider = (props: tProviderProps) => {
 
   const dispatch = useDispatch<AppDispatch>();
   const displayToaster = useToaster();
+  const viewMode = useSelector(currentViewMode);
 
   const {
     availableRepos,
@@ -372,19 +399,37 @@ export const GitContextProvider = (props: tProviderProps) => {
 
   const [isGitLoaded, setIsGitLoaded] = useState(false);
 
+  const {
+    heldStore,
+    dismissHeldStore,
+    storageEnd,
+    trackOpening,
+    acquireStore,
+    takeOverStore,
+  } = useStorageOwnership(gitFs, () => {
+    dispatch(setModal({ type: '', id: null, name: null }));
+    dispatch(changeViewMode(ViewModeEnum.RepoSelector));
+    dispatch(setCurrentRepo(null));
+    dispatch(openCourse({ courseData: defaultCourseData, source: null }));
+    setIsGitLoaded(false);
+  });
+
+  const onOpenProject =
+    <A extends unknown[], T>(action: (...args: A) => Promise<T>) =>
+    (...args: A) =>
+      runProjectWork(repoAccessObject, () => action(...args));
+
   const isFsLoaded = useMemo(() => {
     if (fileSystemType === fsType.inBrowser) return browserFileSystemLoaded;
     if (fileSystemType === fsType.localFileSystem) return localFileSystemLoaded;
     return false;
   }, [fileSystemType, browserFileSystemLoaded, localFileSystemLoaded]);
 
-  const { resolvePCTEProjects, publishToPCTE, handleDownloadCmi5Zip } =
-    usePublishActions(
-      gitFs,
-      repoAccessObject,
-      rapidCmi5Opts.userAuth?.token,
-      rapidCmi5Opts.downloadCmi5Player,
-    );
+  const { handleDownloadCmi5Zip } = usePublishActions(
+    gitFs,
+    repoAccessObject,
+    rapidCmi5Opts.downloadCmi5Player,
+  );
 
   const {
     modifiedFiles,
@@ -451,6 +496,20 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleNavToDesigner = async () => {
     dispatch(changeViewMode(ViewModeEnum.Designer));
   };
+
+  // No project is open while the list of projects is shown. A record that stays
+  // is overwritten or goes stale, so a failure is only logged.
+  const isInProjectList = viewMode === ViewModeEnum.RepoSelector;
+  const closeListedProject = useCallback(() => {
+    if (!isInProjectList) return;
+    gitFs
+      .closeProject()
+      .catch((error: unknown) =>
+        debugLogError(`Could not note that the project is closed: ${error}`),
+      );
+  }, [gitFs, isInProjectList]);
+
+  useEffect(closeListedProject, [closeListedProject]);
 
   const coursePath = currentCourse?.basePath;
 
@@ -546,7 +605,8 @@ export const GitContextProvider = (props: tProviderProps) => {
       );
     } catch (error) {
       debugLogError('Failed to stage all files' + error);
-      throw Error('Could not stage all files');
+      if (error instanceof AuthorError) throw error;
+      throw Error('Could not stage all files.');
     }
   };
 
@@ -663,6 +723,9 @@ export const GitContextProvider = (props: tProviderProps) => {
         req.repoUsername,
         req.repoPassword,
       );
+    } catch (error) {
+      closeListedProject();
+      throw error;
     } finally {
       dispatch(setLoadingState(LoadingState.loaded));
     }
@@ -752,6 +815,9 @@ export const GitContextProvider = (props: tProviderProps) => {
         fileSystemType: fsType.localFileSystem,
         repoName: dirName,
       });
+    } catch (error) {
+      closeListedProject();
+      throw error;
     } finally {
       dispatch(setLoadingState(LoadingState.loaded));
     }
@@ -775,31 +841,11 @@ export const GitContextProvider = (props: tProviderProps) => {
   };
 
   /*
-    This function allows you to swap between the available file systems such as in browser (IndexedDB)
-    or by exposiong your local file system.
+    This function switches to the projects that are stored in the browser (IndexedDB). A picked folder
+    is only ever opened by openLocalRepo, which first makes this tab the one that writes it.
   */
   const handleChangeFileSystem = async (newFsType: fsType) => {
     try {
-      if (newFsType === fsType.localFileSystem) {
-        // @ts-expect-error The DOM typings do not declare showDirectoryPicker.
-        const dirHandle = await window.showDirectoryPicker({
-          mode: 'readwrite',
-        });
-        if (!dirHandle) return; // user canceled
-
-        await gitFs.setDirHandle(dirHandle);
-        await gitFs.openLocalDirectory(dirHandle);
-
-        dispatch(setCurrentFileSystemType(newFsType));
-
-        await resetRepoStatus();
-        dispatch(setCurrentRepo(null));
-        setIsGitLoaded(false);
-
-        setLocalFileSystemLoaded(true);
-        return;
-      }
-
       if (newFsType === fsType.inBrowser) {
         dispatch(setCurrentFileSystemType(newFsType));
 
@@ -1048,8 +1094,10 @@ export const GitContextProvider = (props: tProviderProps) => {
     async (filepath: string) => {
       const r = getRepoAccess(repoAccessObject);
 
-      await stageFile(filepath);
-      await resolveFile(r, filepath);
+      await runProjectWork(r, async () => {
+        await stageFile(filepath);
+        await resolveFile(r, filepath);
+      });
     },
     [repoAccessObject, resolveFile, stageFile],
   );
@@ -1229,6 +1277,9 @@ export const GitContextProvider = (props: tProviderProps) => {
         req.repoUsername,
         req.repoPassword,
       );
+    } catch (error) {
+      closeListedProject();
+      throw error;
     } finally {
       dispatch(setLoadingState(LoadingState.loaded));
     }
@@ -1328,61 +1379,64 @@ export const GitContextProvider = (props: tProviderProps) => {
         handleGetUniqueDirPath,
         handlePathExists,
         handleBlobImageFile,
-        handleGitSetConfig,
-        handleGitStashChanges,
-        handleGitStashPopChanges,
+        handleGitSetConfig: onOpenProject(handleGitSetConfig),
+        handleGitStashChanges: onOpenProject(handleGitStashChanges),
+        handleGitStashPopChanges: onOpenProject(handleGitStashPopChanges),
         handleStageFile,
-        handleCheckoutBranch,
-        handleUnStageFile,
-        handleRevertFile,
-        handleCreateFile,
-        handleUpdateFile,
-        handleDeleteFile,
+        handleCheckoutBranch: onOpenProject(handleCheckoutBranch),
+        handleUnStageFile: onOpenProject(handleUnStageFile),
+        handleRevertFile: onOpenProject(handleRevertFile),
+        handleCreateFile: onOpenProject(handleCreateFile),
+        handleUpdateFile: onOpenProject(handleUpdateFile),
+        handleDeleteFile: onOpenProject(handleDeleteFile),
         handleGetFileContents,
-        handleCopyFile,
-        handleRenameFile,
-        handleGitCommitReset,
-        handlePushRepo,
-        syncCurrentCourseWithGit,
-        handleLoadCourse,
+        handleCopyFile: onOpenProject(handleCopyFile),
+        handleRenameFile: onOpenProject(handleRenameFile),
+        handleGitCommitReset: onOpenProject(handleGitCommitReset),
+        handlePushRepo: onOpenProject(handlePushRepo),
+        syncCurrentCourseWithGit: onOpenProject(syncCurrentCourseWithGit),
+        handleLoadCourse: onOpenProject(handleLoadCourse),
         currentRepo,
         availableRepos,
         handleChangeFileSystem,
-        handleChangeRepo,
-        handleChangeRepoName,
-        handleDeleteCurrentRepo,
-        handleDeleteCourse,
+        handleChangeRepo: onOpenProject(handleChangeRepo),
+        handleChangeRepoName: onOpenProject(handleChangeRepoName),
+        handleDeleteCurrentRepo: onOpenProject(handleDeleteCurrentRepo),
+        handleDeleteCourse: onOpenProject(handleDeleteCourse),
         deletingCourse,
-        handleCloneRepo,
-        handlePull,
+        handleCloneRepo: asOneStep(trackOpening(handleCloneRepo)),
+        handlePull: onOpenProject(handlePull),
         handleDownloadCmi5Zip,
-        handleCommit,
-        handleResolveMerge,
-        handleStageAll,
-        handleUnstageAll,
+        handleCommit: onOpenProject(handleCommit),
+        handleResolveMerge: onOpenProject(handleResolveMerge),
+        handleStageAll: onOpenProject(handleStageAll),
+        handleUnstageAll: onOpenProject(handleUnstageAll),
         availableCourses,
         currentCourse,
-        handleCreateCourse,
+        handleCreateCourse: onOpenProject(handleCreateCourse),
         handleNavToDesigner,
         handleNavToGitView,
         modifiedFiles,
         stashFiles,
-        resolvePCTEProjects,
-        publishToPCTE,
         handleGetCourseData,
         directoryTree,
-        handleRenameCourse,
-        handleCreateLocalRepo,
-        handleRemoveFile,
+        handleRenameCourse: onOpenProject(handleRenameCourse),
+        handleCreateLocalRepo: asOneStep(trackOpening(handleCreateLocalRepo)),
+        handleRemoveFile: onOpenProject(handleRemoveFile),
         handleGetDiff,
         numStaged,
         handleNavToFile,
         getLocalFolders,
-        openSandbox,
-        openLocalRepo,
+        openSandbox: asOneStep(trackOpening(openSandbox)),
+        openLocalRepo: asOneStep(trackOpening(openLocalRepo)),
         deleteRecentProject,
         getDirHandle,
         downloadCmi5Player: rapidCmi5Opts.downloadCmi5Player,
+        heldStore,
+        dismissHeldStore,
+        storageEnd,
+        acquireStore,
+        takeOverStore,
       }}
     >
       {children}
