@@ -27,6 +27,7 @@ import {
   snapshotProject,
   stableReopenProblems,
   StorageStep,
+  unmarkedProblems,
 } from '@rapid-cmi5/storage-contract';
 import { ChildProcess, fork } from 'child_process';
 import { build } from 'esbuild';
@@ -600,7 +601,7 @@ function describeMatrix(scenario: Scenario, points: Record<string, Marks>) {
         const found = () =>
           problems(scenario, runOf(name), revisions, gitDirectory);
         it(`${name}: ${title}`, () => {
-          expect(found().filter(({ subject }) => !marked[subject])).toEqual([]);
+          expect(unmarkedProblems(found(), marked)).toEqual([]);
         });
         for (const [subject, loss] of Object.entries(marked)) {
           // Jest's failing test is the expected failure: it fails the run

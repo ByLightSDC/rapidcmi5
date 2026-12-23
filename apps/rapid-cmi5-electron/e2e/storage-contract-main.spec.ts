@@ -34,6 +34,7 @@ import {
   snapshotProject,
   stableReopenProblems,
   StorageStep,
+  unmarkedProblems,
 } from '@rapid-cmi5/storage-contract';
 import git from 'isomorphic-git';
 import fs from 'node:fs';
@@ -560,9 +561,7 @@ for (const scenario of Object.values(scenarios)) {
         const { title } = outcomes[outcome];
         const marked = marks[outcome] ?? {};
         test(`${name}: ${title}`, () => {
-          expect(
-            found(name, outcome).filter(({ subject }) => !marked[subject]),
-          ).toEqual([]);
+          expect(unmarkedProblems(found(name, outcome), marked)).toEqual([]);
         });
         for (const [subject, loss] of Object.entries(marked)) {
           test(`${name}: ${title}, ${subject}`, () => {

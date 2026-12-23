@@ -1364,9 +1364,8 @@ export const outcomes: Record<
 };
 
 /**
- * Splits the problems of one outcome by its marks: those on a marked subject,
- * which a marked case expects, and the rest, which fail the outcome's own
- * case.
+ * The problems of one outcome that are not on a marked subject. A marked case
+ * expects those that are, and the rest fail the outcome's own case.
  */
 export function unmarkedProblems(
   problems: Problem[],
