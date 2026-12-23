@@ -1,0 +1,158 @@
+import { Fragment, useRef, useState, type KeyboardEvent } from 'react';
+import Box from '@mui/material/Box';
+import Divider from '@mui/material/Divider';
+import { Settings } from 'lucide-react';
+import { ToolButton } from './ToolButton';
+import type { ControlId, RegisterControl } from './shellLayout';
+import type { WorkspaceTool, WorkspaceToolId } from './workspaceTools';
+
+/** What Source Control knows about the open project. */
+export type GitIndicator =
+  | { kind: 'connected'; unpushed: number }
+  | { kind: 'no-remote' }
+  | { kind: 'unavailable' };
+
+interface RailProps {
+  tools: WorkspaceTool[];
+  isPressed: (id: WorkspaceToolId) => boolean;
+  onTool: (id: WorkspaceToolId) => void;
+  onSettings: () => void;
+  git: GitIndicator;
+  aiThinking: boolean;
+  /** The project is still opening, so no tool can be chosen. */
+  disabled?: boolean;
+  /** The control whose action is running. */
+  pending?: ControlId;
+  registerControl?: RegisterControl;
+}
+
+type RailItem = WorkspaceToolId | 'settings';
+
+const mostShown = 99;
+
+function sourceControl(git: GitIndicator) {
+  switch (git.kind) {
+    case 'no-remote':
+      return {
+        label: 'Source Control, no remote',
+        hint: 'Source Control. This project has no remote. Add one in Project settings.',
+        badge: '!',
+      };
+    case 'unavailable':
+      return {
+        label: 'Source Control, status unavailable',
+        hint: 'Source Control. Status unavailable.',
+        badge: '!',
+      };
+    case 'connected':
+      if (git.unpushed <= 0) return { label: 'Source Control' };
+      return {
+        label: `Source Control, ${git.unpushed} ${git.unpushed === 1 ? 'commit' : 'commits'} not pushed`,
+        badge: git.unpushed > mostShown ? `${mostShown}+` : git.unpushed,
+      };
+  }
+}
+
+/**
+ * The icon rail of the workspace. It is one tab stop: the arrow keys, Home and
+ * End move inside it, and Enter or Space uses the focused button.
+ */
+export function Rail({
+  tools,
+  isPressed,
+  onTool,
+  onSettings,
+  git,
+  aiThinking,
+  disabled = false,
+  pending,
+  registerControl,
+}: RailProps) {
+  const buttons = useRef(new Map<RailItem, HTMLButtonElement>());
+  const [lastFocused, setLastFocused] = useState<RailItem>('outline');
+  const items: RailItem[] = [...tools.map((tool) => tool.id), 'settings'];
+  // A tool that has gone, such as one of the developer tools, leaves the tab stop to the first.
+  const tabStop = items.includes(lastFocused) ? lastFocused : items[0];
+  const firstDeveloperTool = tools.find((tool) => tool.developer)?.id;
+
+  const moveFocus = (event: KeyboardEvent, from: RailItem) => {
+    const index = items.indexOf(from);
+    const last = items.length - 1;
+    const target = {
+      ArrowDown: index === last ? 0 : index + 1,
+      ArrowUp: index === 0 ? last : index - 1,
+      Home: 0,
+      End: last,
+    }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    buttons.current.get(items[target])?.focus();
+  };
+
+  const itemProps = (id: RailItem) => ({
+    ref: (element: HTMLButtonElement | null) => {
+      if (element) buttons.current.set(id, element);
+      else buttons.current.delete(id);
+      registerControl?.(id, element);
+    },
+    tabIndex: id === tabStop ? 0 : -1,
+    onFocus: () => setLastFocused(id),
+    onKeyDown: (event: KeyboardEvent) => moveFocus(event, id),
+    tooltipPlacement: 'right' as const,
+  });
+
+  const details = (tool: WorkspaceTool) => {
+    if (tool.id === 'source-control') return sourceControl(git);
+    if (tool.id === 'ai' && aiThinking) {
+      return { label: `${tool.label}, working`, badge: '…' };
+    }
+    return { label: tool.label };
+  };
+
+  return (
+    <Box
+      role="toolbar"
+      aria-label="Workspace tools"
+      aria-orientation="vertical"
+      sx={{
+        flex: 'none',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        gap: 'var(--rc-gap)',
+        paddingBlock: 'var(--rc-row)',
+        paddingInline: 'var(--rc-gap)',
+        overflowY: 'auto',
+        backgroundColor: 'var(--rc-panel)',
+        borderInlineEnd: '1px solid var(--rc-seam)',
+      }}
+    >
+      {tools.map((tool) => (
+        <Fragment key={tool.id}>
+          {tool.id === firstDeveloperTool && (
+            <Divider
+              flexItem
+              sx={{ borderColor: 'var(--rc-divider)', flex: 'none' }}
+            />
+          )}
+          <ToolButton
+            {...itemProps(tool.id)}
+            {...details(tool)}
+            Icon={tool.Icon}
+            pressed={isPressed(tool.id)}
+            disabled={disabled}
+            busy={pending === tool.id}
+            onClick={() => onTool(tool.id)}
+          />
+        </Fragment>
+      ))}
+      <Box sx={{ flex: 1 }} />
+      <ToolButton
+        {...itemProps('settings')}
+        label="Settings"
+        Icon={Settings}
+        onClick={onSettings}
+      />
+    </Box>
+  );
+}

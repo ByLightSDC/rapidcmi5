@@ -25,6 +25,7 @@
       "@rapid-cmi5/range-api-client": ["libs/range/api-client/src/index.ts"],
       "@rapid-cmi5/range-data-access": ["libs/range/data-access/src/index.ts"],
       "@rapid-cmi5/react-editor": ["packages/rapid-cmi5/src/index.ts"],
+      "@rapid-cmi5/storage-contract": ["libs/storage-contract/src/index.ts"],
       "@rapid-cmi5/ui": ["packages/ui/src/index.ts"]
     }
   },
