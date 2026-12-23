@@ -19,6 +19,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { CHANGE_TEXT_FX, selFxNode$, showTextFx$ } from '../plugins/fx/vars';
 import { FxDirectiveAttributes, FxDirectiveNode } from '../plugins/fx/types';
 import { convertMdastToMarkdown } from '../util/conversion';
+import { useNestedFieldCapture } from '../plugins/shared/useNestedFieldCapture';
 
 /**
  * MDX Fx plugin using the Rough Notation library which allows you to animate circling, underlining, etc text
@@ -53,6 +54,19 @@ export const FxDirectiveDescriptor: DirectiveDescriptor<FxDirectiveNode> = {
       editorInFocus$,
       showTextFx$,
     );
+
+    // The text is a field of this effect, which a capture of the document
+    // passes to the parent editor even while it has focus.
+    const textCapture = useNestedFieldCapture<MdxJsxTextElement>({
+      lexicalNode,
+      parentEditor,
+      name: 'text',
+      block: false,
+      getUpdatedMdastNode: (mdastNode, children: any) => ({
+        ...mdastNode,
+        children,
+      }),
+    });
 
     /**
      * removes text fx from phrasingContent, but keeps phrasingContent
@@ -207,12 +221,12 @@ export const FxDirectiveDescriptor: DirectiveDescriptor<FxDirectiveNode> = {
         <div style={{ display: 'inline-block', position: 'relative' }}>
           <NestedLexicalEditor<MdxJsxTextElement | MdxJsxTextElement>
             getContent={(node) => node.children}
-            getUpdatedMdastNode={(mdastNode, children: any) => ({
-              ...mdastNode,
-              children,
-            })}
+            getUpdatedMdastNode={textCapture.track}
             block={false} // explicit, but same as default here
-            contentEditableProps={{ 'aria-label': 'Text effect content' }}
+            contentEditableProps={{
+              'aria-label': 'Text effect content',
+              ref: textCapture.ref,
+            }}
           />
         </div>
       </RoughNotation>

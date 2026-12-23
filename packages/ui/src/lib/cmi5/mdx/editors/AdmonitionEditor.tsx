@@ -39,6 +39,7 @@ import React, {
   useState,
 } from 'react';
 import { useInlineMarkdown } from '../plugins/shared/inlineToMarkdown';
+import { useNestedFieldCapture } from '../plugins/shared/useNestedFieldCapture';
 
 import {
   getAdmonitionColor,
@@ -230,6 +231,39 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
   const savedTitle = getTitle(mdastNode.attributes);
   const [title, setTitle] = useState<string>(savedTitle);
   const titleField = useInlineMarkdown(savedTitle, syntaxExtensions);
+  // The title and the content are fields of this block, which a capture of
+  // the document passes to the parent editor even while they have focus.
+  const titleCapture = useNestedFieldCapture<ContainerDirective>({
+    lexicalNode,
+    parentEditor,
+    name: 'title',
+    block: false,
+    getUpdatedMdastNode: (node, paragraphChildren, refuse) => {
+      const titleStr = titleField.serialize(paragraphChildren, refuse);
+      if (titleStr === undefined || titleStr === title) {
+        return node;
+      }
+
+      setTitle(titleStr);
+
+      return {
+        ...node,
+        attributes: {
+          ...node.attributes,
+          title: titleStr,
+        },
+      };
+    },
+  });
+  const contentCapture = useNestedFieldCapture<ContainerDirective>({
+    lexicalNode,
+    parentEditor,
+    name: 'content',
+    block: true,
+    getUpdatedMdastNode: (mdastNode, containerChildren: any) => {
+      return { ...mdastNode, children: containerChildren };
+    },
+  });
 
   /**
    * update mdast node attributes when local state changes
@@ -442,23 +476,11 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
             >
               <NestedLexicalEditor<ContainerDirective>
                 getContent={titleField.getContent}
-                getUpdatedMdastNode={(node, paragraphChildren) => {
-                  const titleStr = titleField.serialize(paragraphChildren);
-                  if (titleStr === undefined || titleStr === title) {
-                    return node;
-                  }
-
-                  setTitle(titleStr);
-
-                  return {
-                    ...node,
-                    attributes: {
-                      ...node.attributes,
-                      title: titleStr,
-                    },
-                  };
+                getUpdatedMdastNode={titleCapture.track}
+                contentEditableProps={{
+                  'aria-label': 'Admonition Title',
+                  ref: titleCapture.ref,
                 }}
-                contentEditableProps={{ 'aria-label': 'Admonition Title' }}
               />
               {titleField.error && (
                 <Alert severity="error">{titleField.error}</Alert>
@@ -478,10 +500,11 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
               getContent={(node) => {
                 return node.children;
               }}
-              getUpdatedMdastNode={(mdastNode, containerChildren: any) => {
-                return { ...mdastNode, children: containerChildren };
+              getUpdatedMdastNode={contentCapture.track}
+              contentEditableProps={{
+                'aria-label': 'Admonition Content',
+                ref: contentCapture.ref,
               }}
-              contentEditableProps={{ 'aria-label': 'Admonition Content' }}
             />
           </AccordionDetails>
         </Accordion>
