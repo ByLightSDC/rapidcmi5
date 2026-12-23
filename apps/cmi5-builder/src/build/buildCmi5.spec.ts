@@ -16,11 +16,13 @@ courseTitle: Old title # Shown in the catalog.
 courseId: &courseId https://example.test/old
 courseDescription: Old description
 sourceCourse: *courseId # Where the lessons come from.
-courseTheme: &theme
+courseTheme: &theme # Agreed with the design team.
   contentWidth: small
   blockPadding: small
+# Used until last year.
 previousTheme: *theme
 catalogNote: A key that the builder does not know, with a sentence long enough to be folded over two lines.
+catalogId: 1234567890123456789
 blocks:
   - blockName: Old block
     aus:
@@ -129,6 +131,17 @@ describe('buildCmi5 with an existing RC5 course', () => {
     expect(parseCourseDataYaml(await readCourseFile()).courseId).toBe('1234');
   });
 
+  it('gives the player text that looks like a number as text', async () => {
+    await buildCmi5(coursePath, playerPath, {
+      courseName: '0o1_0',
+      courseTheme: { playerTitle: '0o1_0' },
+    });
+
+    const course = parseCourseDataYaml(await readCourseFile());
+    expect(course.courseTitle).toBe('0o1_0');
+    expect(course.courseTheme?.playerTitle).toBe('0o1_0');
+  });
+
   it('gives the player the overridden lesson from config.json', async () => {
     await buildCmi5(coursePath, playerPath, COURSE_META);
 
@@ -147,8 +160,10 @@ describe('buildCmi5 with an existing RC5 course', () => {
     await buildCmi5(coursePath, playerPath, COURSE_META);
 
     const text = await readCourseFile();
-    expect(YAML.parse(text)).toEqual({
-      ...YAML.parse(COURSE_FILE),
+    const parseExactly = (file: string) =>
+      YAML.parse(file, { intAsBigInt: true });
+    expect(parseExactly(text)).toEqual({
+      ...parseExactly(COURSE_FILE),
       courseTitle: COURSE_META.courseName,
       courseId: COURSE_META.courseBaseId,
       courseDescription: COURSE_META.courseDescription,
@@ -158,6 +173,8 @@ describe('buildCmi5 with an existing RC5 course', () => {
       '# Kept by the training team.',
       '# Shown in the catalog.',
       '# Where the lessons come from.',
+      '# Agreed with the design team.',
+      '# Used until last year.',
       '# The only lesson.',
     ]);
   });
@@ -228,14 +245,47 @@ describe('buildCmi5 with an existing RC5 course', () => {
     );
   });
 
-  it('refuses a theme that the player cannot read and leaves the last build', async () => {
+  it.each([
+    [
+      'courseName: [Draft]',
+      'courseName: Invalid input: expected text, received array',
+    ],
+    [
+      'courseBaseId: { id: test }',
+      'courseBaseId: Invalid input: expected text, received object',
+    ],
+    [
+      'courseDescription: [Draft]',
+      'courseDescription: Invalid input: expected text, received array',
+    ],
+    [
+      'courseTheme: { playerTitle: 5 }',
+      'courseTheme.playerTitle: Invalid input: expected string, received number',
+    ],
+    [
+      "courseTheme: { light: { palette: { primary: { main: '315A96' } } } }",
+      'courseTheme.light.palette.primary.main: Invalid color: use #rgb, #rrggbb, rgb(), rgba(), hsl(), hsla() or color()',
+    ],
+    [
+      "courseTheme: { dark: { palette: { divider: 'white' } } }",
+      'courseTheme.dark.palette.divider: Invalid color: use #rgb, #rrggbb, rgb(), rgba(), hsl(), hsla() or color()',
+    ],
+    [
+      // Without quotes the color is a YAML comment, which leaves no value.
+      'courseTheme:\n  light:\n    palette:\n      primary:\n        main: #315A96',
+      'courseTheme.light.palette.primary.main: Invalid input: expected string, received null',
+    ],
+    [
+      "courseTheme: { light: { palette: { primary: '#315A96' } } }",
+      'courseTheme.light.palette.primary: Invalid input: expected record, received string',
+    ],
+  ])('refuses %j and leaves the last build', async (metadata, problem) => {
     await buildCmi5(coursePath, playerPath);
     const before = await readTree(playerPath);
-    const metadata = YAML.parse('courseTheme:\n  playerTitle: 5\n');
 
-    await expect(buildCmi5(coursePath, playerPath, metadata)).rejects.toThrow(
-      'The courseTheme of the course metadata is not valid:\n  • playerTitle: Invalid input: expected string, received number',
-    );
+    await expect(
+      buildCmi5(coursePath, playerPath, YAML.parse(metadata)),
+    ).rejects.toThrow(`The course metadata is not valid:\n  • ${problem}`);
     expect(await readTree(playerPath)).toEqual(before);
   });
 });
