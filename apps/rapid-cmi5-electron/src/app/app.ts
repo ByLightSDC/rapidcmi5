@@ -1,6 +1,7 @@
 import { BrowserWindow, shell, screen, nativeImage } from 'electron';
 import { rendererAppName } from './constants';
 import { editorAddress, isEditorPage } from './editorPage';
+import { isWaitingForUpdate } from './instanceLock';
 import { setOwnWindow } from './rendererOwner';
 import { environment } from '../environments/environment';
 import { join } from 'path';
@@ -78,7 +79,14 @@ export default class App {
   }
 
   /** Brings the open app forward when an author starts it again. */
-  private static onSecondInstance() {
+  private static onSecondInstance(
+    _event: Electron.Event,
+    _argv: string[],
+    _cwd: string,
+    data: unknown,
+  ) {
+    // An updated app that waits for this one to end does not ask to see it.
+    if (isWaitingForUpdate(data)) return;
     // On macOS the app stays open without a window.
     if (!App.mainWindow) {
       App.onReady();

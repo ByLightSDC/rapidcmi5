@@ -15,7 +15,7 @@ export interface Profile {
   folder: string;
   projects: string;
   /** Starts the app and waits until its page can call the main process. */
-  launch: () => Promise<ElectronApplication>;
+  launch: (env?: Record<string, string>) => Promise<ElectronApplication>;
 }
 
 export const test = base.extend<{ profile: Profile }>({
@@ -29,10 +29,15 @@ export const test = base.extend<{ profile: Profile }>({
     await use({
       folder,
       projects,
-      launch: async () => {
+      launch: async (env) => {
         const app = await playwright._electron.launch({
           args: [mainScript, `--user-data-dir=${folder}`],
           cwd: workspaceRoot,
+          env: Object.fromEntries(
+            Object.entries({ ...process.env, ...env }).flatMap(
+              ([key, value]) => (value === undefined ? [] : [[key, value]]),
+            ),
+          ),
         });
         started.push(app);
         await (await app.firstWindow()).waitForLoadState('domcontentloaded');

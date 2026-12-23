@@ -64,3 +64,35 @@ test('the app starts again after it was killed', async ({ profile }) => {
 
   expect(saved(profile)).toBe('after a kill');
 });
+
+test('an updated app starts once the app it replaces has ended', async ({
+  profile,
+}) => {
+  const app = await profile.launch();
+  await expect(() => readAgentFiles(profile)).toPass();
+  const before = readAgentFiles(profile);
+  const asked = app.evaluate(
+    ({ app }) =>
+      new Promise<void>((resolve) =>
+        app.once('second-instance', () => resolve()),
+      ),
+  );
+  const atExit = new Promise((resolve) =>
+    app.process().once('exit', () => resolve(readAgentFiles(profile))),
+  );
+
+  // The updater of the Linux app starts the new version with this mark, and
+  // only then asks the old one to quit.
+  const updated = profile.launch({ APPIMAGE_SILENT_INSTALL: 'true' });
+  await asked;
+  expect(await save(app, 'before the update')).toBeNull();
+  await app.close();
+
+  expect(await atExit).toEqual(before);
+  expect(saved(profile)).toBe('before the update');
+  expect(await save(await updated, 'after the update')).toBeNull();
+  expect(saved(profile)).toBe('after the update');
+  await expect
+    .poll(() => readAgentFiles(profile), { message: 'the new app has started' })
+    .not.toEqual(before);
+});

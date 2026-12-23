@@ -47,6 +47,7 @@ import {
 } from './app/api/claude/cli';
 import { startCodexSession } from './app/api/codex/cli';
 import { startMcp } from './app/api/mcp/main';
+import { takeInstanceLock } from './app/instanceLock';
 import { handleOwned } from './app/rendererOwner';
 
 function defaultShell(): string {
@@ -969,7 +970,7 @@ export default class Main {
    * they come before the lock. Without the lock the app is open already.
    */
   static initialize(): boolean {
-    return !SquirrelEvents.handleEvents() && app.requestSingleInstanceLock();
+    return !SquirrelEvents.handleEvents() && takeInstanceLock(app);
   }
 
   static bootstrapServices() {
