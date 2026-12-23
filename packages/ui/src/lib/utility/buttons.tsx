@@ -562,10 +562,11 @@ export function ButtonSelectUi(props: BrandedButtonProps) {
 }
 
 // The copy icon takes the colour of the text around it, because it also sits in
-// tooltips, where the usual icon button colour is the colour of the surface.
+// tooltips, where the usual icon button colour is the colour of the surface. The
+// hover sets both colours, because a theme may leave the hovered button clear.
 const copyButtonColours = {
   color: 'inherit',
-  '&:hover': { color: 'text.primary' },
+  '&:hover': { color: 'text.primary', backgroundColor: 'background.paper' },
 };
 
 /**

@@ -74,7 +74,8 @@ const isMediaRule = (rule: CSSRule): rule is CSSMediaRule => 'media' in rule;
 function styleRules(rules: CSSRuleList): CSSStyleRule[] {
   return Array.from(rules).flatMap((rule) => {
     if (isStyleRule(rule)) return [rule];
-    return isMediaRule(rule) && /^\(hover:\s*hover\)$/.test(rule.media.mediaText)
+    return isMediaRule(rule) &&
+      /^\(hover:\s*hover\)$/.test(rule.media.mediaText)
       ? styleRules(rule.cssRules)
       : [];
   });
@@ -85,9 +86,7 @@ function specificity(selector: string) {
   const flat = selector.replace(/:not\(([^)]*)\)/g, '$1');
   const count = (pattern: RegExp) => flat.match(pattern)?.length ?? 0;
   return (
-    count(/#/g) * 10_000 +
-    count(/[.[:]/g) * 100 +
-    count(/(^|[\s>+~])[a-z]/gi)
+    count(/#/g) * 10_000 + count(/[.[:]/g) * 100 + count(/(^|[\s>+~])[a-z]/gi)
   );
 }
 

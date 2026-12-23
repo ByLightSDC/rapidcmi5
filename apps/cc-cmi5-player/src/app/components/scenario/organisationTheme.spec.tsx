@@ -5,12 +5,13 @@ import { Provider } from 'react-redux';
 import Box from '@mui/material/Box';
 import { Theme } from '@mui/material/styles';
 import { configureStore } from '@reduxjs/toolkit';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { Rc5Theme } from '@rapid-cmi5/cmi5-build-common';
 import {
   CoursePresentationProvider,
   darkTheme,
   lightTheme,
+  OverflowTypography,
 } from '@rapid-cmi5/ui';
 import auReducer, { initialState } from '../../redux/auReducer';
 import { playerDarkTheme, playerLightTheme } from '../../styles/playerTheme';
@@ -27,7 +28,7 @@ jest.mock('@rapid-cmi5/ui', () => {
   );
   return {
     ...jest.requireActual(`${lib}/cmi5/mdx/contexts/PresentationContext`),
-    OverflowTypography: () => null,
+    ...jest.requireActual(`${lib}/data-display/OverflowTypography`),
     ...jest.requireActual(`${lib}/styles/theme`),
     lightTheme: jest.requireActual(`${lib}/styles/muiTheme`).lightTheme,
     darkTheme: jest.requireActual(`${lib}/styles/muiThemeDark`).darkTheme,
@@ -163,6 +164,16 @@ describe.each([
         />,
       );
       expectReadable(screen.getByRole('button', { name }));
+    });
+
+    it('keeps the scenario id and its copy icon readable in the tooltip', async () => {
+      show(<OverflowTypography title="Lab" uuid="4f1c" />);
+      fireEvent.mouseOver(screen.getByText('Lab'));
+      const icon = await screen.findByTestId('ContentCopyIcon');
+      expect(
+        textContrast(screen.getByText('4f1c'), page),
+      ).toBeGreaterThanOrEqual(4.5);
+      expectReadable(icon);
     });
   });
 });
