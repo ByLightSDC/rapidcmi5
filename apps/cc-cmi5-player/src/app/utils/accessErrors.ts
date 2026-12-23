@@ -18,12 +18,18 @@
  *   returns when the learner is not in any of the scenario's teams.
  * - notAvailable: team mode found no deployed scenario by that name that this
  *   user can see (missing and hidden look the same from here).
+ * - noTeamSignOn: the lesson has a team exercise but is not set up for team sign-on.
+ * - teamWithIndividual: the lesson is set up for an individual lab, so the team
+ *   exercise does not open. The lesson can keep that setup after the block of the
+ *   lab was removed.
  */
 export type ScenarioAccessIssueKind =
   | 'forbidden'
   | 'unauthenticated'
   | 'notAssigned'
-  | 'notAvailable';
+  | 'notAvailable'
+  | 'noTeamSignOn'
+  | 'teamWithIndividual';
 
 /** Serializable (kept in Redux), so messages are built at display time. */
 export interface ScenarioAccessIssue {
@@ -106,8 +112,13 @@ export function isScenarioAccessIssue(
     typeof value === 'object' &&
     value !== null &&
     typeof (value as ScenarioAccessIssue).kind === 'string' &&
-    ['forbidden', 'unauthenticated', 'notAssigned', 'notAvailable'].includes(
-      (value as ScenarioAccessIssue).kind,
-    )
+    [
+      'forbidden',
+      'unauthenticated',
+      'notAssigned',
+      'notAvailable',
+      'noTeamSignOn',
+      'teamWithIndividual',
+    ].includes((value as ScenarioAccessIssue).kind)
   );
 }

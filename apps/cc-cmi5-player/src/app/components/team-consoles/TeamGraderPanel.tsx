@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Button, Typography } from '@mui/material';
 import { ScenarioContent } from '@rapid-cmi5/cmi5-build-common';
 import {
@@ -13,7 +13,7 @@ import {
 import ScenarioAccessAlert from '../scenario/ScenarioAccessAlert';
 import ScenarioProgress from '../scenario/ScenarioProgress';
 import { compareAutoGraders } from '../scenario/compareAutoGraders';
-import { TeamScenarioContext } from './TeamScenarioContext';
+import { useTeamScenario } from './TeamScenarioContext';
 import TeamAutoGraderUpdates from './queries/TeamAutoGraderUpdates';
 
 export default function TeamGraderPanel({
@@ -28,7 +28,7 @@ export default function TeamGraderPanel({
     getInitialized,
     setUpdate,
     setUpdates,
-  } = useContext(TeamScenarioContext);
+  } = useTeamScenario();
   const [attempt, setAttempt] = useState(0);
   const [issue, setIssue] = useState<ScenarioAccessIssue | null>(null);
   const [failed, setFailed] = useState(false);
