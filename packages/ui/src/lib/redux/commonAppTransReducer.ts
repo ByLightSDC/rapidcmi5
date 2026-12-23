@@ -38,5 +38,7 @@ export const { setAppHeaderVisible, setBreadCrumbVisible } =
 // in the slice file. For example: `useSelector((state: RootState) => state.counter.value)`
 export const appHeaderVisible = (state: State) =>
   state.commonAppTrans.appHeaderVisible;
+export const breadCrumbVisible = (state: State) =>
+  state.commonAppTrans.breadCrumbVisible;
 
 export const commonAppTransReducer = commonAppTransSlice.reducer;
