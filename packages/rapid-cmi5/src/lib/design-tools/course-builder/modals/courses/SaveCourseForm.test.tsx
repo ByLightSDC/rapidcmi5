@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
@@ -35,7 +35,7 @@ const renderForm = (
   store: ComponentProps<typeof Provider>['store'],
   discardLessonChanges: () => Promise<void>,
   actions: { handleStageAll?: jest.Mock; saveCourseFile?: jest.Mock } = {},
-  GitProvider = ({ children }: { children?: ReactNode }) => (
+  GitProvider = ({ children }: ComponentProps<typeof GitContextProvider>) => (
     <GitContext.Provider
       value={{ isRepoConnectedToRemote: false, ...actions } as never}
     >
