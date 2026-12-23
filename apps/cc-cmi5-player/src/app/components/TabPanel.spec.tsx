@@ -31,8 +31,12 @@ const auJson = { ...defaultCourseAuData, slides };
 /** Reports the Exit tab at the end of the list as in or out of view. */
 let reportExitTab: (isIntersecting: boolean) => void;
 
-function renderPanel(theme: typeof playerLightTheme, activeTab: number) {
+function renderPanel(
+  theme: typeof playerLightTheme,
+  { activeTab = 0, auProgress = 0 },
+) {
   const courseAUProgress = initializeCourseAUProgress({ auJson });
+  courseAUProgress.progress.auProgress = auProgress;
   const store = configureStore({
     reducer: { au: auReducer, navigation: navigationReducer },
     preloadedState: {
@@ -58,6 +62,25 @@ function fillBehind(element: Element | null): string {
     !['transparent', 'rgba(0, 0, 0, 0)'].includes(backgroundColor)
     ? backgroundColor
     : fillBehind(element.parentElement);
+}
+
+/**
+ * The fill a browser paints on an element. JSDOM applies the rules in order and
+ * ignores how specific they are, so the rule with the most classes is found here.
+ */
+function paintedFill(element: Element) {
+  const fillOf = (rule: CSSStyleRule) =>
+    rule.style.getPropertyValue('background-color');
+  const classes = (rule: CSSStyleRule) => rule.selectorText.split('.').length;
+  const isStyleRule = (rule: CSSRule): rule is CSSStyleRule =>
+    'selectorText' in rule;
+  const [winner] = Array.from(document.styleSheets)
+    .flatMap((sheet) => Array.from(sheet.cssRules))
+    .filter(isStyleRule)
+    .filter((rule) => fillOf(rule) && element.matches(rule.selectorText))
+    .reverse()
+    .sort((a, b) => classes(b) - classes(a));
+  return fillOf(winner);
 }
 
 describe.each([
@@ -86,7 +109,7 @@ describe.each([
     ['the current page', slides.length],
     ['another page', 0],
   ])('keeps the pinned Exit readable on %s', (_, activeTab) => {
-    renderPanel(theme, activeTab);
+    renderPanel(theme, { activeTab });
     act(() => reportExitTab(false));
 
     const [tab, pinned] = screen.getAllByText('Exit');
@@ -96,5 +119,17 @@ describe.each([
       getContrastRatio(getComputedStyle(pinned).color, fillBehind(pinned)),
     ).toBeGreaterThanOrEqual(4.5);
     expect(fillBehind(pinned)).toBe(fillBehind(tab));
+  });
+
+  it.each([42, 100])('paints the bar at %i%% with its own fill', (progress) => {
+    renderPanel(theme, { auProgress: progress });
+
+    const track = screen.getByRole('progressbar');
+    const bar = track.firstElementChild;
+    if (!bar) throw new Error('The progress bar is missing.');
+    const fill = paintedFill(bar);
+
+    expect(getContrastRatio(fill, theme.nav.progressBarFill)).toBe(1);
+    expect(getContrastRatio(fill, fillBehind(track))).toBeGreaterThanOrEqual(3);
   });
 });

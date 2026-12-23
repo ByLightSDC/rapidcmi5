@@ -151,7 +151,6 @@ describe.each(modes)('the %s player theme', (mode) => {
       activity: activity.backgroundColor,
     };
     const pairs: Record<string, [string, string]> = {
-      'the progress fill': [nav.progressBarFill, nav.progressBar],
       'the current slide fill': [nav.selectedTab, nav.tabPanel],
     };
     for (const [name, surface] of Object.entries(surfaces)) {
