@@ -26,7 +26,8 @@
       "@rapid-cmi5/range-data-access": ["libs/range/data-access/src/index.ts"],
       "@rapid-cmi5/react-editor": ["packages/rapid-cmi5/src/index.ts"],
       "@rapid-cmi5/storage-contract": ["libs/storage-contract/src/index.ts"],
-      "@rapid-cmi5/ui": ["packages/ui/src/index.ts"]
+      "@rapid-cmi5/ui": ["packages/ui/src/index.ts"],
+      "@rapid-cmi5/ui/tokens": ["packages/ui/src/lib/styles/theme/tokens.ts"]
     }
   },
   "exclude": ["**/node_modules", "**/.*/", "tmp"]

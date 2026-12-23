@@ -1,7 +1,42 @@
-import { expect, Page } from '@playwright/test';
+import { expect, Locator, Page } from '@playwright/test';
 import { join } from 'path-browserify';
 export const PUBLIC_TEST_REPO =
   'https://github.com/aaiirr123/rapid-cmi5-test-course.git';
+
+// Electron receives only the environment given to its launch, so the X11
+// display and its authority file are passed on when set. Without them the
+// window cannot open on a virtual screen such as xvfb-run in CI. The session
+// bus and the desktop name are passed on too, because safe storage finds the
+// keyring through them.
+export function electronTestEnv(): Record<string, string> {
+  const env: Record<string, string> = { ELECTRON_IS_TEST: 'true' };
+  for (const name of [
+    'DISPLAY',
+    'XAUTHORITY',
+    'DBUS_SESSION_BUS_ADDRESS',
+    'XDG_CURRENT_DESKTOP',
+  ]) {
+    const value = process.env[name];
+    if (value) {
+      env[name] = value;
+    }
+  }
+  return env;
+}
+
+// Playwright loads a script into every Electron app it launches that adds the
+// Chromium switch keeping passwords in plain text, so safe storage would never
+// try the keyring. A second script, loaded after it, removes that switch again.
+// Local runs on Linux therefore use the real Secret Service, so on a machine
+// without an unlocked keyring the clone case fails, as the shipped app would.
+export function electronTestArgs(): string[] {
+  return [
+    '-r',
+    './apps/rapid-cmi5-electron-frontend/e2e/electron/restore-password-store.js',
+    './dist/apps/rapid-cmi5-electron/main.js',
+  ];
+}
+
 // ============================================================================
 // Helper Functions - Navigation
 // ============================================================================
@@ -53,7 +88,11 @@ export async function selectFirstTreeNodeInDesigner(
 // ============================================================================
 
 export async function openSaveModal(window: Page): Promise<void> {
-  const saveFilesButton = window.getByTestId('save-files-button');
+  // The button has no test id, so it is found by its tooltip name.
+  const saveFilesButton = window.getByRole('button', {
+    name: 'Save Files',
+    exact: true,
+  });
   await expect(saveFilesButton).toBeEnabled({ timeout: 5000 });
   await saveFilesButton.click();
 
@@ -73,7 +112,10 @@ export async function clickModalButton(
   window: Page,
   buttonName: 'Save' | 'Cancel' | 'Delete',
 ): Promise<void> {
-  const button = window.getByTestId(`modal_button_${buttonName}`);
+  // Dialog buttons have no test ids, so they are found by their names.
+  const button = window
+    .getByRole('dialog')
+    .getByRole('button', { name: buttonName, exact: true });
   await expect(button).toBeVisible();
   await expect(button).toBeEnabled();
   await button.click();
@@ -198,13 +240,27 @@ export const createCourse = async (
   await submitButton.click();
   await waitForModalToClose(window);
 
-  // Verify course was created
-  const courseSelector = window.getByTestId('courses-selector');
-  await expect(courseSelector).toHaveText(courseName);
+  // The Course Directory lists the new course. Its selected value is not read
+  // here, because it stays blank after a course is made in a new project. The
+  // browser smoke suite marks that defect in bug-course-choice.spec.ts, and the
+  // desktop app shows the same selector, so it is not marked again here.
+  const courseDirectory = courseDirectorySelector(window);
+  await courseDirectory.click();
+  await expect(
+    window.getByRole('option', { name: courseName, exact: true }),
+  ).toBeVisible();
+  await courseDirectory.press('Escape');
+  await expect(window.getByRole('listbox')).toBeHidden();
 };
 
+function courseDirectorySelector(window: Page): Locator {
+  return window.getByRole('combobox', { name: 'Course Directory' });
+}
+
 export const createLesson = async (window: Page, lessonName: string) => {
-  await window.getByTestId('create-lesson-button').click();
+  await window
+    .getByRole('button', { name: 'create new lesson', exact: true })
+    .click();
 
   // Fill out course form
   const modal = window.getByRole('dialog');
@@ -222,9 +278,17 @@ export const createLesson = async (window: Page, lessonName: string) => {
   await expect(treeNode).toBeVisible();
 };
 export const verifyRepoName = async (window: Page, expectedName: string) => {
-  const repoDisplay = window.getByTestId('current-repo-name');
-  await expect(repoDisplay).toHaveText(expectedName);
+  // The open project is named in the page's only top level heading.
+  await expect(
+    window.getByRole('heading', { level: 1, name: expectedName, exact: true }),
+  ).toBeVisible();
 };
+
+/**
+ * The test repository is about 5 MB. Git clones it in under a second from a
+ * well connected host, and this bound leaves room for a slow network.
+ */
+export const CLONE_TIMEOUT_MS = 45_000;
 
 export const cloneRepo = async (
   window: Page,
@@ -255,7 +319,14 @@ export const cloneRepo = async (
   await repoNameField.fill(repoUrl);
   await window.getByTestId('field-repoDirName').fill(repoName);
   await window.getByTestId('field-repoBranch').fill(branch);
-  await window.getByTestId('field-repoUsername').fill(username);
+
+  // The credential and author fields live in the collapsed "Git Credentials" section.
+  const usernameField = window.getByTestId('field-repoUsername');
+  if (!(await usernameField.isVisible())) {
+    await modal.getByTestId('view-expand').click();
+  }
+  await expect(usernameField).toBeVisible();
+  await usernameField.fill(username);
   await window.getByTestId('field-repoPassword').fill(password);
   await window.getByTestId('field-authorName').fill(authorName);
   await window.getByTestId('field-authorEmail').fill(email);
@@ -266,7 +337,9 @@ export const cloneRepo = async (
   const submitButton = window.getByTestId('submit-button');
   await expect(submitButton).toBeEnabled();
   await submitButton.click();
-  const repoSelectButton = window.getByTestId('modal_button_Done');
-  repoSelectButton.click();
-  await waitForModalToClose(window);
+
+  // The dialog closes only after a successful clone and stays open with an
+  // error otherwise. A clone goes over the network, so it gets more time than
+  // the default five seconds of an assertion.
+  await expect(modal).toBeHidden({ timeout: CLONE_TIMEOUT_MS });
 };

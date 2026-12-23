@@ -25,6 +25,11 @@
             "input": "apps/rapid-cmi5-electron-frontend/src/assets/fonts",
             "glob": "**/*",
             "output": "assets/fonts"
+          },
+          {
+            "input": "assets/brand/web",
+            "glob": "{site.webmanifest,icon-192.png,icon-512.png,favicon.svg}",
+            "output": "."
           }
         ],
         "styles": ["apps/rapid-cmi5-electron-frontend/src/styles.css"],

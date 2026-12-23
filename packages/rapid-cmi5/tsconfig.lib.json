@@ -12,6 +12,7 @@
 
   "files": [],
   "exclude": [
+    "**/fixtureHost.*",
     "**/*.spec.*",
     "**/*.test.*",
     "**/*.stories.*",
