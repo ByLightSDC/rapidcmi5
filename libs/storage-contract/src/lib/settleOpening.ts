@@ -28,14 +28,16 @@ export async function settleOpening(page: Page, expect: Pick<Expect, 'poll'>) {
   const designer = page.getByTestId('create-course-button');
   const selected = page.getByTestId('create-lesson');
   const noCourse = page.getByText('Please create a course to get started.');
+  // A dialog about the project hides the page behind it from assistive tools.
+  const behindDialog = { includeHidden: true };
   const lessons = page
-    .getByRole('navigation', { name: 'Lesson Navigation' })
-    .getByRole('treeitem');
+    .getByRole('navigation', { name: 'Lesson Navigation', ...behindDialog })
+    .getByRole('treeitem', behindDialog);
   const lessonsFailed = page.getByTestId('lesson-tree-error');
   const ready = page.getByRole('button', {
     name: 'Save Files',
     exact: true,
-    includeHidden: true,
+    ...behindDialog,
   });
   const dialog = page.getByRole('dialog').getByRole('heading');
   const failed = page
