@@ -1,7 +1,8 @@
 import { randomUUID } from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import { lstatIfThere, replaceFile, type ReplaceOptions } from './replace';
+import { lstatIfThere } from './onDisk';
+import { replaceFile, type ReplaceOptions } from './replace';
 
 // While a project is open, a record in its Git folder says which RapidCMI5 has
 // it, so that a second one on a shared folder can warn its author. Git ignores

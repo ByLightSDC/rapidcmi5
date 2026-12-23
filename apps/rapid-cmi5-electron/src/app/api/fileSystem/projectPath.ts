@@ -1,13 +1,13 @@
 import fs from 'fs';
 import path from 'path';
+import { ifThere, lstatIfThere } from './onDisk';
 import {
   createBusyTime,
-  ifThere,
-  isTemporaryName,
-  lstatIfThere,
   replaceFile,
+  replaceWithLink,
   type ReplaceOptions,
 } from './replace';
+import { withoutTemporaryFiles } from './temporaryFiles';
 
 /** The folder inside the RapidCMI5 folder that holds the projects. */
 export const projectsFolder = 'localFileSystem';
@@ -271,22 +271,50 @@ export async function chosenProject(
   );
 }
 
+export interface GitFsOptions {
+  /**
+   * The call writes files of the project that are in its history, as a
+   * checkout, a clone and a pull do. They do not wait for the disk to store
+   * them, because Git can restore them and there can be thousands.
+   */
+  writesHistory?: boolean;
+  /**
+   * Whether the project holds a file once the call has ended. Git removes a
+   * file before it writes it with other permissions or takes it from a stash,
+   * so such a file stays until the new one takes its place.
+   */
+  holdsInTheEnd?: (target: string) => Promise<boolean>;
+}
+
+/** Whether a path is in a project's Git data, and whether it is an object there. */
+function placeInGit(target: string) {
+  const parts = target.split(/[\\/]/);
+  const at = parts.lastIndexOf('.git');
+  return {
+    isGitData: at >= 0,
+    isObject: at >= 0 && parts[at + 1] === 'objects',
+  };
+}
+
 /**
  * The file system isomorphic-git works on. A checkout, a pull or a stash picks
  * the files it changes itself, so every call that changes the disk is checked
  * here. The methods of Node are looked up at each call, so that a test that
  * replaces one is seen. Git tries a failed write once more, so all writes of
- * one file system share the time they wait for other programs. A checkout, a
- * clone and a pull write files of the project that are in its history, and do
- * not wait for the disk to store those, because there can be thousands.
+ * one file system share the time they wait for other programs, and a file that
+ * another program created before the first try still stays at the second.
  */
 export function createGitFs(
   getRoots: () => Promise<Roots>,
   onDiskLimit: ReplaceOptions['onDiskLimit'],
-  writesHistory = false,
+  { writesHistory = false, holdsInTheEnd }: GitFsOptions = {},
 ) {
   const { promises } = fs;
   const busyTime = createBusyTime();
+  /** The files that Git has removed, which stay until it writes them again. */
+  const giveWay = new Set<string>();
+  /** Whether each file Git writes was there before this call wrote it. */
+  const wasThere = new Map<string, boolean>();
   type Fs = typeof fs.promises;
   const check = async (target: string, options?: ChangeOptions) =>
     assertChangeable(await getRoots(), target, options);
@@ -296,8 +324,10 @@ export function createGitFs(
         promises.readFile(...args),
       // Git would list a temporary file as a new file, or as a branch.
       readdir: async (target: string) =>
-        (await promises.readdir(target)).filter(
-          (name) => !isTemporaryName(name),
+        withoutTemporaryFiles(
+          target,
+          await promises.readdir(target),
+          (name) => name,
         ),
       stat: (target: string) => promises.stat(target),
       lstat: (target: string) => promises.lstat(target),
@@ -310,15 +340,22 @@ export function createGitFs(
         options?: string | { mode?: number },
       ) => {
         await check(target);
-        const mode = typeof options === 'object' ? options.mode : undefined;
+        const { isGitData, isObject } = placeInGit(target);
+        const isOld =
+          wasThere.get(target) ?? (await lstatIfThere(target)) !== null;
+        wasThere.set(target, isOld);
+        // Git marks its objects as read-only and names them by their bytes, so
+        // a damaged one can be written again and two equal ones do no harm.
+        const givesWay = isObject || giveWay.has(target);
         await replaceFile(target, data, {
           onDiskLimit,
           busyTime,
-          mode,
-          forGit: true,
-          isRestorable:
-            writesHistory && !target.split(/[\\/]/).includes('.git'),
+          mode: typeof options === 'object' ? options.mode : undefined,
+          givesWay,
+          isNew: !isOld && !givesWay,
+          isRestorable: writesHistory && !isGitData,
         });
+        wasThere.set(target, true);
       },
       mkdir: async (target: string) => {
         await check(target);
@@ -326,7 +363,13 @@ export function createGitFs(
       },
       unlink: async (target: string) => {
         await check(target, { atLink: true });
-        return promises.unlink(target);
+        const stays =
+          holdsInTheEnd !== undefined &&
+          !placeInGit(target).isGitData &&
+          (await lstatIfThere(target))?.isFile() &&
+          (await holdsInTheEnd(target));
+        if (stays) giveWay.add(target);
+        else await promises.unlink(target);
       },
       rmdir: async (target: string) => {
         await check(target, { atLink: true });
@@ -340,7 +383,8 @@ export function createGitFs(
       // the place it leads to, and later changes through it are refused.
       symlink: async (link: string, target: string) => {
         await check(target, { atLink: true });
-        return promises.symlink(link, target);
+        if (giveWay.has(target)) await replaceWithLink(link, target, busyTime);
+        else await promises.symlink(link, target);
       },
     },
   };

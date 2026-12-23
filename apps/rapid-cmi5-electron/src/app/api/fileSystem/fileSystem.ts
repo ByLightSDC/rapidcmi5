@@ -33,13 +33,16 @@ import {
 } from './projectPath';
 import { ProjectOwner, type ProjectHolder } from './projectOwner';
 import {
-  isTemporaryName,
-  removeLeftovers,
   ReplaceError,
   replaceFile,
   replaceWithCopy,
   type DiskLimit,
 } from './replace';
+import {
+  isTemporaryFile,
+  removeLeftovers,
+  withoutTemporaryFiles,
+} from './temporaryFiles';
 
 const AuthenticationErrorMessage =
   'The credentials provided are invalid; authentication has failed.';
@@ -125,6 +128,21 @@ function safeError(message: string, error: unknown) {
   const advice =
     error instanceof ReplaceError && error.advice ? ` ${error.advice}` : '';
   return new Error(`${message}${reason}.${advice}`);
+}
+
+/**
+ * Runs a Git call that writes files of the project. Git reports the files it
+ * could not write as one error that says nothing about them, so the reason of
+ * the first one is passed on.
+ */
+async function withFirstReason(run: () => Promise<unknown>) {
+  try {
+    await run();
+  } catch (error) {
+    const reasons: unknown[] =
+      error instanceof git.Errors.MultipleGitError ? error.errors : [];
+    throw reasons.find((each) => each instanceof ReplaceError) ?? error;
+  }
 }
 
 async function clearDirectory(dir: string) {
@@ -235,9 +253,41 @@ export class ElectronFsHandler {
     return createGitFs(this.getRoots, this.onDiskLimit);
   }
 
-  /** The file system for a Git call that writes project files from the history. */
-  private get historyFs() {
-    return createGitFs(this.getRoots, this.onDiskLimit, true);
+  /**
+   * The file system for a Git call that writes project files, and ends with the
+   * files of a commit. The commit is looked up when Git first removes a file,
+   * because a pull makes it.
+   */
+  private getWorkingFs(
+    dir: string,
+    findRef: () => Promise<string>,
+    writesHistory: boolean,
+  ) {
+    let files: Promise<Set<string>> | undefined;
+    const readFiles = async () => {
+      const found: string[] = await git.walk({
+        fs,
+        dir,
+        trees: [git.TREE({ ref: await findRef() })],
+        map: async (filepath, [entry]) =>
+          (await entry?.type()) === 'blob'
+            ? path.join(dir, filepath)
+            : undefined,
+      });
+      return new Set(found);
+    };
+    return createGitFs(this.getRoots, this.onDiskLimit, {
+      writesHistory,
+      holdsInTheEnd: async (target) =>
+        (await (files ??= readFiles())).has(path.normalize(target)),
+    });
+  }
+
+  /** The commit whose files a stash that is taken back leaves in the project. */
+  private async findStashedCommit(dir: string) {
+    const oid = await git.resolveRef({ fs, dir, ref: 'refs/stash' });
+    const { commit } = await git.readCommit({ fs, dir, oid });
+    return commit.parent.at(-1) ?? oid;
   }
 
   private async withProjectPath<T>(
@@ -360,13 +410,12 @@ export class ElectronFsHandler {
   async readdir(p: string): Promise<DirEntry[]> {
     const full = await this.getFullPath(p);
     const entries = await fsp.readdir(full, { withFileTypes: true });
-    return entries
-      .filter((entry) => !isTemporaryName(entry.name))
-      .map((e) => ({
-        name: e.name,
-        isFile: e.isFile(),
-        isDirectory: e.isDirectory(),
-      }));
+    const kept = await withoutTemporaryFiles(full, entries, (e) => e.name);
+    return kept.map((e) => ({
+      name: e.name,
+      isFile: e.isFile(),
+      isDirectory: e.isDirectory(),
+    }));
   }
 
   async readlink(vpath: string): Promise<string> {
@@ -442,16 +491,20 @@ export class ElectronFsHandler {
     const childItems: FolderStruct[] = [];
 
     try {
-      const dirents = (await fsp.readdir(dir, { withFileTypes: true })).sort(
-        (a, b) => a.name.localeCompare(b.name),
-      );
+      const dirents = (
+        await withoutTemporaryFiles(
+          dir,
+          await fsp.readdir(dir, { withFileTypes: true }),
+          (entry) => entry.name,
+        )
+      ).sort((a, b) => a.name.localeCompare(b.name));
 
       const nodes = await Promise.all(
         dirents.map(async (entry) => {
           const name = entry.name;
 
           // Fast skip of .git folder (and files named .git)
-          if (name === '.git' || isTemporaryName(name)) {
+          if (name === '.git') {
             return null;
           }
 
@@ -555,11 +608,13 @@ export class ElectronFsHandler {
   async gitCheckout(p: string, branch: string) {
     const fullPath = await this.getGitProjectPath(p);
 
-    await git.checkout({
-      fs: this.historyFs,
-      dir: fullPath,
-      ref: branch,
-    });
+    await withFirstReason(() =>
+      git.checkout({
+        fs: this.getWorkingFs(fullPath, async () => branch, true),
+        dir: fullPath,
+        ref: branch,
+      }),
+    );
   }
 
   async getAllGitBranches(p: string): Promise<string[]> {
@@ -655,16 +710,18 @@ export class ElectronFsHandler {
     password: string,
   ) {
     const fullPath = await this.getGitProjectPath(p);
-    await git.clone({
-      fs: this.historyFs,
-      http,
-      dir: fullPath,
-      url,
-      ref: branch,
-      depth: shallowClone ? 1 : undefined,
-      singleBranch: true,
-      onAuth: () => ({ username, password }),
-    });
+    await withFirstReason(() =>
+      git.clone({
+        fs: this.getWorkingFs(fullPath, async () => branch, true),
+        http,
+        dir: fullPath,
+        url,
+        ref: branch,
+        depth: shallowClone ? 1 : undefined,
+        singleBranch: true,
+        onAuth: () => ({ username, password }),
+      }),
+    );
     addRecentProject(basename(p));
   }
 
@@ -731,15 +788,17 @@ export class ElectronFsHandler {
     password: string,
   ) {
     const fullPath = await this.getGitProjectPath(p);
-    await git.pull({
-      fs: this.historyFs,
-      http,
-      dir: fullPath,
-      ref: branch,
-      singleBranch: true,
-      fastForward: false,
-      onAuth: () => ({ username, password }),
-    });
+    await withFirstReason(() =>
+      git.pull({
+        fs: this.getWorkingFs(fullPath, async () => branch, true),
+        http,
+        dir: fullPath,
+        ref: branch,
+        singleBranch: true,
+        fastForward: false,
+        onAuth: () => ({ username, password }),
+      }),
+    );
   }
 
   async gitStash(p: string, op: 'list' | 'pop' | 'push') {
@@ -748,8 +807,11 @@ export class ElectronFsHandler {
         ? await this.getFullPath(p)
         : await this.getGitProjectPath(p);
 
+    // Taking back a stash leaves its files, and making one those of the commit.
+    const findRef = async () =>
+      op === 'pop' ? this.findStashedCommit(fullPath) : 'HEAD';
     return await git.stash({
-      fs: this.gitFs,
+      fs: this.getWorkingFs(fullPath, findRef, false),
       dir: fullPath,
       op,
     });
@@ -780,7 +842,13 @@ export class ElectronFsHandler {
     return this.withProjectPath(
       p,
       'stage file in',
-      (dir) => git.add({ fs: this.gitFs, dir, filepath }),
+      async (dir) => {
+        if (await isTemporaryFile(path.join(dir, filepath)))
+          throw new ProjectPathError(
+            'This is a temporary file of a save that was interrupted. It is not staged, and is removed when the project is next opened.',
+          );
+        await git.add({ fs: this.gitFs, dir, filepath });
+      },
       () => this.getStagePath(p, filepath),
     );
   }

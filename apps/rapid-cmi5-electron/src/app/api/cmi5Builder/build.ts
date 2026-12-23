@@ -11,7 +11,7 @@ import {
 } from '@rapid-cmi5/cmi5-build-common';
 import { join as joinPosix, relative as relativePosix } from 'path/posix';
 import path from 'path';
-import { isTemporaryName } from '../fileSystem/replace';
+import { isTemporaryFile } from '../fileSystem/temporaryFiles';
 
 export function getAssetPath(...segments: string[]) {
   if (!app.isPackaged) {
@@ -49,7 +49,7 @@ const fsOps: FsOperations = {
     // A save that is under way has a temporary file beside its target.
     await fs.promises.cp(src, dest, {
       recursive: true,
-      filter: (file) => !isTemporaryName(path.basename(file)),
+      filter: async (file) => !(await isTemporaryFile(file)),
     });
   },
   mkdir: async (path: string, options: { recursive: boolean }) => {

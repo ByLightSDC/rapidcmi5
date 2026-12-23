@@ -22,6 +22,7 @@ type Step =
   | 'permissions'
   | 'sync'
   | 'read back'
+  | 'read source'
   | 'rename'
   | 'link'
   | 'unlink'
@@ -39,6 +40,10 @@ interface Fault {
   creates?: string;
   /** Changes what the disk holds before the step. */
   damages?: boolean;
+  /** Another program gives the file this length once the step is done. */
+  cutsTo?: number;
+  /** The disk answers that the step is done, and does nothing. */
+  isIgnored?: boolean;
 }
 
 interface Plan {
@@ -76,26 +81,26 @@ const hook = `
           { code: fault.code },
         );
     }
+    if (faults.some((fault) => fault.isIgnored)) return;
     const result = await run();
     if (faults.some((fault) => fault.kill === 'after')) die();
+    for (const { cutsTo } of faults)
+      if (cutsTo !== undefined) fs.truncateSync(file, cutsTo);
     return result;
   }
 
   promises.open = async (file, flags, mode) => {
     const run = () => original.open(file, flags, mode);
-    const isNew = flags === 'wx';
-    const handle = isNew
-      ? await step('open', file, run)
-      : isOurs(file)
-        ? await step('read back', file, run)
-        : await run();
+    const isNew = String(flags).startsWith('wx');
+    const handle = isNew ? await step('open', file, run) : await run();
     const isFolder = (await handle.stat()).isDirectory();
-    if (!isNew && !isFolder) return handle;
     const wrap = (method, name, half) => {
       const call = handle[method].bind(handle);
       handle[method] = (...args) =>
         step(name, file, () => call(...args), () => half(call, ...args));
     };
+    if (!isFolder) wrap('read', isNew ? 'read back' : 'read source');
+    if (!isNew && !isFolder) return handle;
     wrap('sync', isFolder ? 'sync folder' : 'sync');
     wrap('chmod', 'permissions');
     wrap('writeFile', 'write', (call, bytes) =>
@@ -124,7 +129,8 @@ const replaced: Record<string, string> = {
 
 const source = `
   import { ElectronFsHandler } from './fileSystem';
-  import { removeLeftovers, replaceFile, replaceWithCopy } from './replace';
+  import { replaceFile, replaceWithCopy } from './replace';
+  import { removeLeftovers } from './temporaryFiles';
 
   const limits = [];
   const handler = new ElectronFsHandler(false, (text) => limits.push(text));
@@ -199,8 +205,16 @@ const save = (faults: Fault[] = [], target = slide) =>
   run([['write', target, next]], { faults });
 
 const read = (file: string) => fs.readFileSync(file, 'utf8');
-const readIfThere = (file: string) => (fs.existsSync(file) ? read(file) : null);
+const readIfThere = (file: string) => {
+  try {
+    return read(file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
+};
 const temporaries = () => fs.readdirSync(folder).filter(isTemporary);
+const permissionsOf = (file: string) => fs.statSync(file).mode & 0o777;
 
 /** Fills a small disk for real, and has any other one answer that it is full. */
 function fillDisk(): Fault[] {
@@ -486,27 +500,57 @@ describe('a disk that lacks something', () => {
       expect(read(slide)).toBe(next);
     });
 
-  test('saves without permissions and says so', async () => {
-    fs.chmodSync(slide, 0o755);
+  for (const [how, fault] of [
+    ['refuses', { code: 'EPERM' }],
+    ['ignores', { isIgnored: true }],
+  ] as const)
+    test(`saves on a disk that ${how} permissions, and says so`, async () => {
+      // The system takes some of these away from a file that is created.
+      fs.chmodSync(slide, 0o777);
 
-    const { errors, limits } = await save([
-      { step: 'permissions', code: 'EPERM' },
-    ]);
+      const { errors, limits } = await save([
+        { step: 'permissions', ...fault },
+      ]);
 
-    expect({ errors, limits }).toEqual({
-      errors: [null],
-      limits: ['permissions'],
+      expect({ errors, limits }).toEqual({
+        errors: [null],
+        limits: ['permissions'],
+      });
+      expect(read(slide)).toBe(next);
     });
+});
+
+describe('a file that only its owner can read', () => {
+  for (const at of ['write', 'sync'] as const)
+    test(`is private in its temporary file too, right after ${at}`, async () => {
+      fs.chmodSync(slide, 0o600);
+
+      const { signal } = await save([{ step: at, kill: 'after' }]);
+
+      expect(signal).toBe('SIGKILL');
+      const [temporary] = temporaries();
+      expect(read(path.join(folder, temporary))).toBe(next);
+      expect(permissionsOf(path.join(folder, temporary))).toBe(0o600);
+    });
+
+  test('is saved when it can be written but not read', async () => {
+    fs.chmodSync(slide, 0o200);
+
+    expect(await save()).toMatchObject({ errors: [null], limits: [] });
+
+    expect(permissionsOf(slide)).toBe(0o200);
+    fs.chmodSync(slide, 0o600);
     expect(read(slide)).toBe(next);
   });
 });
 
-test('a saved file keeps its permissions', async () => {
-  fs.chmodSync(slide, 0o755);
+for (const permissions of [0o600, 0o755, 0o777])
+  test(`a saved file keeps its permissions, ${permissions.toString(8)}`, async () => {
+    fs.chmodSync(slide, permissions);
 
-  expect(await save()).toMatchObject({ errors: [null], limits: [] });
-  expect(fs.statSync(slide).mode & 0o777).toBe(0o755);
-});
+    expect(await save()).toMatchObject({ errors: [null], limits: [] });
+    expect(permissionsOf(slide)).toBe(permissions);
+  });
 
 describe('a copy', () => {
   const media = Buffer.alloc(300_000, 'media');
@@ -531,6 +575,23 @@ describe('a copy', () => {
     expect(temporaries()).toEqual([]);
   });
 
+  for (const [change, cutsTo] of [
+    ['shorter', 65_536],
+    ['longer', 400_000],
+  ] as const)
+    test(`of a file that gets ${change} meanwhile leaves the old file`, async () => {
+      const { errors } = await run([['copy', from, slide]], {
+        faults: [{ step: 'read source', of: 'from.mp4', times: 1, cutsTo }],
+      });
+
+      expect(fs.statSync(from).size).toBe(cutsTo);
+      expect(errors[0]?.message).toBe(
+        'Could not write "slide.md". The file to copy was changed at the same moment, so nothing was copied. Copy it again.',
+      );
+      expect(read(slide)).toBe(old);
+      expect(temporaries()).toEqual([]);
+    });
+
   test('that is killed half way leaves the old file', async () => {
     const { signal } = await run([['copy', from, slide]], {
       faults: [{ step: 'write', kill: 'half way' }],
@@ -541,37 +602,79 @@ describe('a copy', () => {
   });
 });
 
-test('cleaning up removes only files that an earlier process of the app left', async () => {
-  const name = '.rc5-tmp-slide.md-0123456789abcdef';
-  const nested = path.join(folder, 'lesson');
-  const outside = path.join(folder, 'outside');
-  const later = new Date(Date.now() + 60_000);
-  const files = {
-    left: path.join(nested, name),
-    newer: path.join(folder, '.rc5-tmp-slide.md-fedcba9876543210'),
-    notes: path.join(folder, '.rc5-tmp-notes.md'),
-    behindLink: path.join(outside, name),
-  };
-  for (const file of Object.values(files)) {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, 'text');
-  }
-  fs.utimesSync(files.newer, later, later);
-  const link = path.join(nested, '.rc5-tmp-link.md-0123456789abcdef');
-  fs.symlinkSync(files.notes, link);
-  fs.symlinkSync(outside, path.join(nested, 'folder-link'));
+describe('cleaning up', () => {
+  let left: string;
+  beforeEach(async () => {
+    await save([{ step: 'sync', kill: 'after' }]);
+    left = path.join(folder, temporaries()[0]);
+  });
 
-  await run([['clean', nested]]);
+  test('removes what a killed save left, in the folders of the project too', async () => {
+    const lesson = path.join(folder, 'lesson');
+    fs.mkdirSync(lesson);
+    await save([{ step: 'sync', kill: 'after' }], path.join(lesson, 'a.md'));
+    expect(fs.readdirSync(lesson)).toHaveLength(1);
 
-  expect(fs.existsSync(files.left)).toBe(false);
-  expect(fs.existsSync(files.behindLink)).toBe(true);
-  expect(fs.readlinkSync(link)).toBe(files.notes);
+    await run([['clean', folder]]);
 
-  fs.rmSync(outside, { recursive: true });
-  await run([['clean', folder]]);
+    expect(temporaries()).toEqual([]);
+    expect(fs.readdirSync(lesson)).toEqual([]);
+  });
 
-  expect(fs.existsSync(files.newer)).toBe(true);
-  expect(fs.existsSync(files.notes)).toBe(true);
+  const others: [string, () => string][] = [
+    [
+      'a draft of the author with a similar name',
+      () => path.join(folder, '.rc5-tmp-notes-0123456789abcdef'),
+    ],
+    [
+      'a file with a name of the same form',
+      () => path.join(folder, `.rc5-tmp-notes-${'0123456789abcdef'.repeat(2)}`),
+    ],
+    [
+      'a copy of one in another folder',
+      () => {
+        fs.mkdirSync(path.join(folder, 'copy'));
+        return path.join(folder, 'copy', path.basename(left));
+      },
+    ],
+  ];
+  for (const [what, place] of others)
+    test(`keeps ${what}`, async () => {
+      const file = place();
+      fs.writeFileSync(file, 'text');
+      fs.utimesSync(file, 1, 1);
+
+      await run([['clean', folder]]);
+
+      expect(read(file)).toBe('text');
+    });
+
+  test('keeps one that the author has changed since', async () => {
+    const later = new Date(Date.now() + 11 * 60_000);
+    fs.utimesSync(left, later, later);
+
+    await run([['clean', folder]]);
+
+    expect(read(left)).toBe(next);
+  });
+
+  test('keeps a folder with the name of one, and does not follow a link', async () => {
+    fs.rmSync(left);
+    fs.mkdirSync(left);
+    const outside = fs.mkdtempSync(path.join(place, 'rc5-outside-'));
+    try {
+      const target = path.join(outside, 'a.md');
+      await save([{ step: 'sync', kill: 'after' }], target);
+      fs.symlinkSync(outside, path.join(folder, 'folder-link'));
+
+      await run([['clean', folder]]);
+
+      expect(fs.statSync(left).isDirectory()).toBe(true);
+      expect(fs.readdirSync(outside)).toHaveLength(1);
+    } finally {
+      fs.rmSync(outside, { recursive: true });
+    }
+  });
 });
 
 describe('the project files of the app', () => {
@@ -598,6 +701,14 @@ describe('the project files of the app', () => {
       .readdirSync(path.join(dir, '.git'), { recursive: true })
       .map((name) => path.basename(String(name)))
       .filter(isTemporary);
+
+  const stash = (op: string) => call('gitStash', project, op);
+  const checkout = call('gitCheckout', project, 'other');
+  /** Git records who makes a stash. */
+  async function nameAuthor() {
+    for (const [key, value] of Object.entries(author))
+      await git.setConfig({ fs, dir, path: `user.${key}`, value });
+  }
 
   /** What Git itself finds wrong with the project, or nothing. */
   const damage = () =>
@@ -714,26 +825,198 @@ describe('the project files of the app', () => {
       expect((await run([stage])).errors).toEqual([null]);
       expect((await run([commit])).errors).toEqual([null]);
 
-      const checkout = call('gitCheckout', project, 'other');
       expect((await run([checkout], { faults })).errors).toEqual([null]);
 
       expect(read(file)).toBe(old);
     });
 
     test('fails taking back a stash, which can be the only copy', async () => {
-      for (const [key, value] of Object.entries(author))
-        await git.setConfig({ fs, dir, path: `user.${key}`, value });
-      const stash = (op: string) => call('gitStash', project, op);
+      await nameAuthor();
       expect((await run([stash('push')])).errors).toEqual([null]);
       expect(read(file)).toBe(old);
 
       const { errors } = await run([stash('pop')], { faults });
 
       expect(errors[0]?.message).toContain('"slide.md" (EIO)');
-      // Git removes the file before it writes it, and keeps the stash until then.
+      expect(read(file)).toBe(old);
+      // Git keeps the stash until its files are written.
       expect((await run([stash('pop')])).errors).toEqual([null]);
       expect(read(file)).toBe(next);
     });
+  });
+
+  describe('a file that Git removes to write it again', () => {
+    /** Commits a change on a second branch, and goes back to the first. */
+    async function branchWith(change: () => void) {
+      fs.writeFileSync(file, old);
+      await git.branch({ fs, dir, ref: 'other', checkout: true });
+      change();
+      await git.add({ fs, dir, filepath: ['course/slide.md'] });
+      await git.commit({ fs, dir, message: 'Other', author });
+      fs.rmSync(file);
+      await git.checkout({ fs, dir, ref: 'main', force: true });
+      expect(read(file)).toBe(old);
+    }
+
+    const cases: [string, Call, () => Promise<void>, () => void][] = [
+      [
+        'a checkout that makes it executable',
+        checkout,
+        () =>
+          branchWith(() => {
+            fs.writeFileSync(file, next);
+            fs.chmodSync(file, 0o755);
+          }),
+        () => {
+          expect(read(file)).toBe(next);
+          expect(permissionsOf(file) & 0o100).toBe(0o100);
+        },
+      ],
+      [
+        'a checkout that makes it a link',
+        checkout,
+        () =>
+          branchWith(() => {
+            fs.rmSync(file);
+            fs.symlinkSync('other.md', file);
+          }),
+        () => expect(fs.readlinkSync(file)).toBe('other.md'),
+      ],
+      [
+        'a stash that is taken back',
+        stash('pop'),
+        async () => {
+          await nameAuthor();
+          expect((await run([stash('push')])).errors).toEqual([null]);
+          expect(read(file)).toBe(old);
+        },
+        () => expect(read(file)).toBe(next),
+      ],
+    ];
+    for (const [name, change, prepare, isDone] of cases) {
+      test(`is there when ${name} is killed before the new one is`, async () => {
+        await prepare();
+
+        const { signal } = await run([change], {
+          faults: [{ step: 'rename', kill: 'before', of: 'slide.md' }],
+        });
+
+        expect(signal).toBe('SIGKILL');
+        expect(read(file)).toBe(old);
+      });
+
+      test(`is there when the disk refuses ${name}, which works the next time`, async () => {
+        await prepare();
+
+        const { errors } = await run([change], {
+          faults: [{ step: 'rename', code: 'EXDEV', of: 'slide.md' }],
+        });
+
+        expect(errors[0]).not.toBeNull();
+        expect(read(file)).toBe(old);
+        expect(fs.readdirSync(path.dirname(file))).toEqual(['slide.md']);
+        expect((await run([change])).errors).toEqual([null]);
+        isDone();
+      });
+    }
+
+    test('is removed when the commit does not hold it', async () => {
+      await branchWith(() => undefined);
+      const extra = path.join(dir, 'course', 'extra.md');
+      fs.writeFileSync(extra, 'extra');
+      await git.add({ fs, dir, filepath: 'course/extra.md' });
+      await git.commit({ fs, dir, message: 'Extra', author });
+
+      expect((await run([checkout])).errors).toEqual([null]);
+
+      expect(fs.existsSync(extra)).toBe(false);
+      expect(read(file)).toBe(old);
+    });
+
+    test('is removed when the stash has deleted it', async () => {
+      await nameAuthor();
+      fs.rmSync(file);
+      expect((await run([stash('push')])).errors).toEqual([null]);
+      expect(read(file)).toBe(old);
+
+      expect((await run([stash('pop')])).errors).toEqual([null]);
+
+      expect(fs.existsSync(file)).toBe(false);
+    });
+  });
+
+  describe('a file of the author that Git would write over', () => {
+    beforeEach(async () => {
+      await git.branch({ fs, dir, ref: 'other', checkout: true });
+      await git.add({ fs, dir, filepath: 'course/slide.md' });
+      fs.writeFileSync(path.join(dir, 'course', 'added.md'), 'added');
+      await git.add({ fs, dir, filepath: 'course/added.md' });
+      await git.commit({ fs, dir, message: 'Other', author });
+      await git.checkout({ fs, dir, ref: 'main' });
+      expect(read(file)).toBe(old);
+    });
+
+    test('stays when it is marked as read-only', async () => {
+      fs.chmodSync(file, 0o444);
+
+      const [error] = (await run([checkout])).errors;
+
+      expect(error?.message).toContain('"slide.md" (EACCES)');
+      expect(read(file)).toBe(old);
+    });
+
+    for (const [disk, code] of [
+      ['with hard links', undefined],
+      ['without hard links', 'EPERM'],
+    ])
+      test(`stays when it was created meanwhile, on a disk ${disk}`, async () => {
+        const added = path.join(dir, 'course', 'added.md');
+
+        // Git tries a second time, and finds the file there from the start.
+        const [error] = (
+          await run([checkout], {
+            faults: [
+              {
+                step: 'link',
+                of: 'added.md',
+                times: 1,
+                creates: added,
+                code,
+              },
+            ],
+          })
+        ).errors;
+
+        expect(error?.message).toContain('created at the same moment');
+        expect(read(added)).toBe('of another program');
+      });
+  });
+
+  test('a branch that another program created meanwhile stays', async () => {
+    const branch = path.join(dir, '.git', 'refs', 'heads', 'made');
+    const oid = await git.resolveRef({ fs, dir, ref: 'HEAD' });
+
+    const [error] = (
+      await run([call('gitWriteRef', project, 'made', oid)], {
+        faults: [{ step: 'link', of: '-made-', times: 1, creates: branch }],
+      })
+    ).errors;
+
+    expect(error?.code).toBe('EEXIST');
+    expect(read(branch)).toBe('of another program');
+  });
+
+  test('an object that is marked as read-only does not stop two equal files from being staged', async () => {
+    const twin = path.join(dir, 'course', 'twin.md');
+    fs.writeFileSync(twin, next);
+
+    const { errors } = await run([
+      stage,
+      call('gitAdd', project, 'course/twin.md'),
+    ]);
+
+    expect(errors).toEqual([null, null]);
+    expect(await damage()).toBe('');
   });
 
   test('a disk that cannot flush is reported once', async () => {

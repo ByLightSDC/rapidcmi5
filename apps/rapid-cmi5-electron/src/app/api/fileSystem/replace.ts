@@ -1,7 +1,9 @@
-import { createHash, randomBytes } from 'crypto';
+import { createHash } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { setTimeout as pause } from 'timers/promises';
+import { codeOf, lstatIfThere } from './onDisk';
+import { temporaryFilesInUse, temporaryPath } from './temporaryFiles';
 
 // Every project file is written to a temporary file beside it, which is
 // flushed, read back and then moved over it. The file itself is never cut
@@ -10,16 +12,6 @@ import { setTimeout as pause } from 'timers/promises';
 // is seen.
 
 type FileHandle = fs.promises.FileHandle;
-
-/** The end of a temporary file's name keeps two saves of one file apart. */
-const temporaryName = /^\.rc5-tmp-.+-[0-9a-f]{16}$/s;
-
-/**
- * The most of a file's own name that its temporary name repeats, in bytes. It
- * holds the name of a Git object, and leaves room for the rest of the name on
- * disks that allow 255 bytes.
- */
-const repeatedBytes = 64;
 
 /** How long the replaces of one call wait, in all, for a file that another program holds. */
 const busyLimit = 5000;
@@ -51,10 +43,15 @@ export interface ReplaceOptions {
   /** The permissions of a new file, from which the system takes the ones it masks. */
   mode?: number;
   /**
-   * Git writes a file it has made itself whatever is there by then, and
-   * whether or not the file is marked as read-only.
+   * Whatever file is at the target gives way, as if it had been removed first.
+   * It can be marked as read-only, and its permissions are not kept.
    */
-  forGit?: boolean;
+  givesWay?: boolean;
+  /**
+   * Nothing was at the target when the caller first looked, so a file that is
+   * there now is of another program and stays.
+   */
+  isNew?: boolean;
   /**
    * Whether the file can be had again after a power cut, so that nothing waits
    * for the disk to store it.
@@ -70,9 +67,6 @@ export interface BusyTime {
 }
 
 export const createBusyTime = (): BusyTime => ({ left: busyLimit });
-
-const codeOf = (error: unknown) =>
-  (error as NodeJS.ErrnoException | null)?.code ?? '';
 
 /**
  * A file that was not written. Its message and its advice are shown to the
@@ -101,72 +95,19 @@ export class ReplaceError extends Error {
   }
 }
 
-/** What a look at the disk finds, or null when nothing is there. */
-export async function ifThere<T>(look: Promise<T>): Promise<T | null> {
-  try {
-    return await look;
-  } catch (error) {
-    if (['ENOENT', 'ENOTDIR'].includes(codeOf(error))) return null;
-    throw error;
-  }
-}
-
-/** What is at a path, a link itself included, or null when nothing is. */
-export const lstatIfThere = (target: string) =>
-  ifThere(fs.promises.lstat(target, { bigint: true }));
-
-/** Whether a name is one that this file gives to temporary files. */
-export const isTemporaryName = (name: string) => temporaryName.test(name);
-
-function temporaryPath(target: string) {
-  let repeated = '';
-  for (const character of path.basename(target)) {
-    if (Buffer.byteLength(repeated + character) > repeatedBytes) break;
-    repeated += character;
-  }
-  return path.join(
-    path.dirname(target),
-    `.rc5-tmp-${repeated}-${randomBytes(8).toString('hex')}`,
-  );
-}
-
-/** The temporary files that this process is writing now. */
-const inUse = new Set<string>();
-
-/**
- * Removes the temporary files that a process before this one left in a folder
- * and the folders in it. A file is removed only when its name is one of ours,
- * it is a file and not a link, and it is older than this process. What cannot
- * be read or removed stays, because it only takes up space.
- */
-export async function removeLeftovers(folder: string): Promise<void> {
-  try {
-    const entries = await fs.promises.readdir(folder, { withFileTypes: true });
-    for (const entry of entries) {
-      const full = path.join(folder, entry.name);
-      if (entry.isDirectory()) await removeLeftovers(full);
-      if (!entry.isFile() || !isTemporaryName(entry.name) || inUse.has(full))
-        continue;
-      const { mtimeMs } = await fs.promises.lstat(full);
-      if (mtimeMs < performance.timeOrigin) await fs.promises.unlink(full);
-    }
-  } catch (error) {
-    console.warn(`Could not clean up temporary files in ${folder}`, error);
-  }
-}
-
 /** The bytes of a new file, and the check that the disk holds them. */
 interface Content {
   write: (file: FileHandle) => Promise<void>;
   isIn: (file: FileHandle) => Promise<boolean>;
 }
 
-/** Reads an open file to its end in pieces, each of which is gone when the next one is asked for. */
+/** Reads an open file from its start to its end in pieces, each of which is gone when the next one is asked for. */
 async function* piecesOf(file: FileHandle) {
   const buffer = Buffer.allocUnsafe(64 * 1024);
-  for (;;) {
-    const { bytesRead } = await file.read(buffer);
+  for (let position = 0; ; ) {
+    const { bytesRead } = await file.read(buffer, 0, buffer.length, position);
     if (bytesRead === 0) return;
+    position += bytesRead;
     yield buffer.subarray(0, bytesRead);
   }
 }
@@ -192,27 +133,51 @@ function contentOfBytes(data: string | Uint8Array): Content {
   };
 }
 
-/** The bytes of another file, which can be too large to hold in memory and is compared by its digest. */
-function contentOfFile(source: string): Content {
-  let copied = '';
+/**
+ * The bytes of another file, which can be too large to hold in memory and is
+ * compared by its length and its digest. A copy of a file that changes
+ * meanwhile holds parts of two versions, so it is refused.
+ */
+function contentOfFile(source: string, target: string): Content {
+  let length = 0;
+  let digest = '';
   return {
     write: async (file) => {
       const hash = createHash('sha256');
       const from = await fs.promises.open(source, 'r');
       try {
+        const before = await from.stat({ bigint: true });
         for await (const piece of piecesOf(from)) {
+          length += piece.length;
+          if (length > before.size) break;
           hash.update(piece);
           await file.writeFile(piece);
         }
+        const after = await from.stat({ bigint: true });
+        if (
+          BigInt(length) !== before.size ||
+          after.size !== before.size ||
+          after.mtimeNs !== before.mtimeNs
+        )
+          throw new ReplaceError(
+            target,
+            null,
+            'The file to copy was changed at the same moment, so nothing was copied. Copy it again.',
+          );
       } finally {
         await from.close();
       }
-      copied = hash.digest('hex');
+      digest = hash.digest('hex');
     },
     isIn: async (file) => {
       const hash = createHash('sha256');
-      for await (const piece of piecesOf(file)) hash.update(piece);
-      return hash.digest('hex') === copied;
+      let stored = 0;
+      for await (const piece of piecesOf(file)) {
+        stored += piece.length;
+        if (stored > length) return false;
+        hash.update(piece);
+      }
+      return stored === length && hash.digest('hex') === digest;
     },
   };
 }
@@ -270,20 +235,26 @@ async function flushFolder(
   }
 }
 
-/** Gives an open file the permissions of the one it replaces, where the disk keeps any. */
-async function keepPermissions(
+/**
+ * Gives an open file the permissions it needs, where the disk keeps any. It was
+ * created with them, less the ones that the system masks, so it was never open
+ * to more accounts than the finished file. Some disks accept a change that they
+ * do not make, so what the file has then is looked up.
+ */
+async function givePermissions(
   file: FileHandle,
   permissions: number,
   onDiskLimit: ReplaceOptions['onDiskLimit'],
 ) {
-  if (((await file.stat()).mode & 0o777) === permissions) return;
+  const has = async () => (await file.stat()).mode & 0o777;
+  if ((await has()) === permissions) return;
   try {
     await file.chmod(permissions);
   } catch (error) {
     if (![...unsupportedCodes, 'EPERM', 'EACCES'].includes(codeOf(error)))
       throw error;
-    onDiskLimit('permissions');
   }
+  if ((await has()) !== permissions) onDiskLimit('permissions');
 }
 
 const closeOther =
@@ -295,8 +266,8 @@ const createdMeanwhile =
 async function publish(
   temporary: string,
   target: string,
-  isNew: boolean,
-  { forGit = false, busyTime = createBusyTime() }: ReplaceOptions,
+  mayReplace: boolean,
+  busyTime = createBusyTime(),
 ) {
   const move = () =>
     retryWhileBusy(busyCodes, busyTime, () =>
@@ -306,7 +277,7 @@ async function publish(
         ? new ReplaceError(target, error, closeOther)
         : error;
     });
-  if (!isNew || forGit) return move();
+  if (mayReplace) return move();
 
   // A link fails when the name is taken, where a move would replace the file
   // that another program has just created there.
@@ -334,69 +305,87 @@ async function removeTemporary(temporary: string) {
   }
 }
 
+/** Makes a temporary file beside a target and finishes a save with it. It is gone when the save fails. */
+async function throughTemporary<T>(
+  target: string,
+  create: (temporary: string) => Promise<T>,
+  finish: (temporary: string, created: T) => Promise<void>,
+) {
+  const temporary = await temporaryPath(target);
+  temporaryFilesInUse.add(temporary);
+  try {
+    const created = await create(temporary);
+    try {
+      await finish(temporary, created);
+    } catch (error) {
+      await removeTemporary(temporary);
+      throw error;
+    }
+  } finally {
+    temporaryFilesInUse.delete(temporary);
+  }
+}
+
 async function replaceNow(
   target: string,
   content: Content,
   existing: fs.BigIntStats | null,
   options: ReplaceOptions,
 ) {
-  const { onDiskLimit, forGit = false, isRestorable = false, mode } = options;
+  const { onDiskLimit, givesWay = false, isRestorable = false } = options;
+  if (existing && options.isNew)
+    throw new ReplaceError(target, { code: 'EEXIST' }, createdMeanwhile);
   if (existing && !existing.isFile())
     throw new ReplaceError(
       target,
       null,
       'Something other than a file has this name.',
     );
+  const permissions =
+    existing && !givesWay ? Number(existing.mode) & 0o777 : null;
   // A move replaces a file that is marked as read-only, so this is asked first.
-  if (existing && !forGit) await fs.promises.access(target, fs.constants.W_OK);
+  if (permissions !== null) await fs.promises.access(target, fs.constants.W_OK);
 
   const folder = path.dirname(target);
-  const temporary = temporaryPath(target);
-  inUse.add(temporary);
-  try {
-    const file = await fs.promises
-      .open(temporary, 'wx', mode)
-      .catch((error: unknown) => {
-        throw ['EACCES', 'EPERM'].includes(codeOf(error))
-          ? new ReplaceError(
-              target,
-              error,
-              `The folder "${path.basename(folder)}" does not allow new files, and saving needs to create one there. Allow this for your account and save again.`,
-            )
-          : error;
-      });
-    try {
+  await throughTemporary(
+    target,
+    // The file is read back through the same handle, because its permissions
+    // can keep even its owner from opening it again.
+    (temporary) =>
+      fs.promises
+        .open(temporary, 'wx+', permissions ?? options.mode)
+        .catch((error: unknown) => {
+          throw ['EACCES', 'EPERM'].includes(codeOf(error))
+            ? new ReplaceError(
+                target,
+                error,
+                `The folder "${path.basename(folder)}" does not allow new files, and saving needs to create one there. Allow this for your account and save again.`,
+              )
+            : error;
+        }),
+    async (temporary, file) => {
       try {
         await content.write(file);
-        if (existing)
-          await keepPermissions(
-            file,
-            Number(existing.mode) & 0o777,
-            onDiskLimit,
-          );
+        if (permissions !== null)
+          await givePermissions(file, permissions, onDiskLimit);
         if (!isRestorable) await flush(file, onDiskLimit);
-      } finally {
-        await file.close();
-      }
-      const stored = await fs.promises.open(temporary, 'r');
-      try {
-        if (!(await content.isIn(stored)))
+        if (!(await content.isIn(file)))
           throw new ReplaceError(
             target,
             null,
             'The disk did not return what was written to it, so the file was left as it was.',
           );
       } finally {
-        await stored.close();
+        await file.close();
       }
-      await publish(temporary, target, !existing, options);
-    } catch (error) {
-      await removeTemporary(temporary);
-      throw error;
-    }
-  } finally {
-    inUse.delete(temporary);
-  }
+      await publish(
+        temporary,
+        target,
+        existing !== null || givesWay,
+        options.busyTime,
+      );
+    },
+  );
   if (!isRestorable) await flushFolder(folder, onDiskLimit);
 }
 
@@ -449,6 +438,25 @@ async function replaceInTurn(
   }
 }
 
+/** Makes a link in the place of a file, which is there until then. */
+export async function replaceWithLink(
+  leadsTo: string,
+  target: string,
+  busyTime: BusyTime,
+): Promise<void> {
+  try {
+    await throughTemporary(
+      target,
+      (temporary) => fs.promises.symlink(leadsTo, temporary),
+      (temporary) => publish(temporary, target, true, busyTime),
+    );
+  } catch (error) {
+    throw error instanceof ReplaceError
+      ? error
+      : new ReplaceError(target, error);
+  }
+}
+
 /** Writes text or bytes as the whole of a file, which holds its old bytes until then. */
 export async function replaceFile(
   target: string,
@@ -465,5 +473,8 @@ export async function replaceWithCopy(
   options: ReplaceOptions,
 ): Promise<void> {
   const { mode } = await fs.promises.stat(source);
-  await replaceInTurn(target, contentOfFile(source), { ...options, mode });
+  await replaceInTurn(target, contentOfFile(source, target), {
+    ...options,
+    mode,
+  });
 }
