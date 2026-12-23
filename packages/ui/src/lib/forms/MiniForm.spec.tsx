@@ -1,6 +1,18 @@
-import { ComponentProps, ReactNode, useEffect, useState } from 'react';
+import {
+  ComponentProps,
+  ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useState,
+} from 'react';
 import { flushSync } from 'react-dom';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { ThemeProvider } from '@mui/material';
 import { NotificationsProvider } from '@toolpad/core';
 import { useFieldArray, UseFormReturn } from 'react-hook-form';
@@ -1079,6 +1091,87 @@ describe('MiniForm when its data refreshes', () => {
       await advance(500);
       expect(doAction.mock.calls).toEqual([[{ ...first, title: 'Typed' }]]);
     });
+
+    it.each([
+      // The save itself draws the form once before it hands its data over.
+      ['drawn with the data of a save', 'drawn', 2],
+      ['given the data of a save', 'given', 1],
+    ])(
+      'keeps a letter that is typed once the form was %s',
+      async (_, step, count) => {
+        // React lets a key in between two pieces of work, as in a browser,
+        // only on its own clock and outside act, which waitFor turns off.
+        jest.useRealTimers();
+        const doAction = jest.fn();
+        let steps = 0;
+
+        /** Types the letter as soon as React has ended the chosen step. */
+        const reach = (reached: string) => {
+          // React stops for the browser only after 5 ms of work.
+          const end = performance.now() + 6;
+          while (performance.now() < end);
+          if (doAction.mock.calls.length !== 1 || reached !== step) return;
+          steps += 1;
+          if (steps !== count) return;
+          queueMicrotask(() => {
+            const setValue = Object.getOwnPropertyDescriptor(
+              HTMLInputElement.prototype,
+              'value',
+            )?.set;
+            setValue?.call(input('title'), 'Typed 2');
+            input('title').dispatchEvent(new Event('input', { bubbles: true }));
+          });
+        };
+        function SlowFields({ formMethods }: { formMethods: UseFormReturn }) {
+          const { watch } = formMethods;
+          useLayoutEffect(() => reach('drawn'));
+          useEffect(() => {
+            const { unsubscribe } = watch((_values, { name }) => {
+              // Only a reset gives the form values without naming a field.
+              if (!name) reach('given');
+            });
+            return unsubscribe;
+          }, [watch]);
+          return <LessonFields formMethods={formMethods} />;
+        }
+        function Caller() {
+          const [data, setData] = useState(first);
+          return (
+            <MiniForm
+              autoSaveDebounceTime={50}
+              dataCache={data}
+              doAction={(values) => {
+                doAction({ ...values });
+                setData({ ...values, link: 'saved' });
+              }}
+              getFormFields={(formMethods) => (
+                <SlowFields formMethods={formMethods} />
+              )}
+              shouldAutoSave
+              validationSchema={lessonSchema}
+            />
+          );
+        }
+        render(
+          <ThemeProvider theme={lightTheme}>
+            <FormControlUIProvider>
+              <Caller />
+            </FormControlUIProvider>
+          </ThemeProvider>,
+          { wrapper: NotificationsProvider },
+        );
+        await settle();
+        await change('title', 'Typed');
+
+        await waitFor(() => expect(steps).toBeGreaterThanOrEqual(count));
+        await waitFor(() =>
+          expect(doAction).toHaveBeenLastCalledWith(
+            expect.objectContaining({ title: 'Typed 2' }),
+          ),
+        );
+        expect(input('title').value).toBe('Typed 2');
+      },
+    );
 
     it('never takes data from before the save', async () => {
       const { endSave, update } = await startSave();

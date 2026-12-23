@@ -114,9 +114,8 @@ test('a lesson name can be edited through a file import', async ({ page }) => {
   expect(await typeDuringImport(page, 'during')).toBe('New Hill');
 });
 
-/** Opens a slide with a class scenario and pauses the page's timers. */
-async function openClassScenario(page: Page) {
-  await page.clock.install();
+/** Opens a slide with a class scenario. */
+async function openScenario(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Launch Sandbox' }).click();
   await expect(
@@ -135,16 +134,17 @@ async function openClassScenario(page: Page) {
     .getByRole('button', { name: 'Edit Rich Text', exact: true })
     .click();
   await expect(page.getByTestId('field-defaultClassId')).toHaveValue('class-a');
+}
+
+/** Opens a slide with a class scenario and pauses the page's timers. */
+async function openClassScenario(page: Page) {
+  await page.clock.install();
+  await openScenario(page);
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5_000);
 }
 
-/** Goes back to a class deployment and reads what the slide then holds. */
-async function readAsClass(page: Page) {
-  await page.getByRole('button', { name: 'Select Class Deployment' }).click();
-  await expect(page.getByTestId('field-defaultClassId')).toHaveValue('');
-
-  await page.clock.runFor(1_500);
-  await page.clock.resume();
+/** Reads the scenario from the Markdown of the slide. */
+async function readScenario(page: Page) {
   await page
     .getByRole('button', { name: 'Edit Markdown', exact: true })
     .click();
@@ -154,6 +154,16 @@ async function readAsClass(page: Page) {
   const block = lines.slice(lines.indexOf('```json') + 1, lines.indexOf('```'));
   expect(lines).toContain(':::scenario');
   return JSON.parse(block.join('\n'));
+}
+
+/** Goes back to a class deployment and reads what the slide then holds. */
+async function readAsClass(page: Page) {
+  await page.getByRole('button', { name: 'Select Class Deployment' }).click();
+  await expect(page.getByTestId('field-defaultClassId')).toHaveValue('');
+
+  await page.clock.runFor(1_500);
+  await page.clock.resume();
+  return readScenario(page);
 }
 
 const withoutClass = {
@@ -202,4 +212,46 @@ test('a class stays removed when a letter is typed during the save', async ({
   await page.clock.runFor(1_500);
   await expect(name).toHaveValue('Range2');
   expect(await readAsClass(page)).toEqual({ ...withoutClass, name: 'Range2' });
+});
+
+test('every letter typed right after a save is kept', async ({ page }) => {
+  await openScenario(page);
+  const name = page.getByTestId('field-name');
+  // The browser may handle a key between any two tasks of the page, so each
+  // save gets its letter one task later than the save before it.
+  const letters = 'abcdefgh';
+  for (const [tasks, letter] of [...letters].entries()) {
+    await page.evaluate(
+      ([letter, tasks]) => {
+        const wait = window.setTimeout;
+        const autoSaveDelay = 500;
+        const { port1, port2 } = new MessageChannel();
+        let left = tasks;
+        port1.onmessage = () => {
+          if (left-- > 0) return port2.postMessage(null);
+          document.execCommand('insertText', false, letter);
+          document.documentElement.dataset.typed = letter;
+        };
+        const waitAndType = (run: () => void, delay?: number) =>
+          wait(() => {
+            run();
+            if (delay !== autoSaveDelay) return;
+            Object.assign(window, { setTimeout: wait });
+            port2.postMessage(null);
+          }, delay);
+        Object.assign(window, { setTimeout: waitAndType });
+      },
+      [letter, tasks] as const,
+    );
+    // Each change of the type gives the form the data that was just saved.
+    const type = tasks % 2 ? 'Class Deployment' : 'Team Exercise';
+    await page.getByRole('button', { name: `Select ${type}` }).click();
+    await name.click();
+    await name.press('End');
+    await expect(page.locator('html')).toHaveAttribute('data-typed', letter);
+  }
+  // The save of the last letter ends before the slide is read.
+  await page.waitForTimeout(1_500);
+  await expect(name).toHaveValue(`Range${letters}`);
+  expect((await readScenario(page)).name).toBe(`Range${letters}`);
 });
