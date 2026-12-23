@@ -91,6 +91,20 @@ it('keeps the place of a project that is opened again', async () => {
   expect(await open(folder)).toEqual(r);
 });
 
+it('opens a folder once when it is opened twice at the same time', async () => {
+  const other = await project('other');
+  const { folder } = await project();
+  await instance.closeStore('picked-folders');
+  await open(other.folder);
+  pick(folder);
+  const [first, second] = await Promise.all([
+    instance.openLocalRepo(),
+    instance.openLocalRepo(),
+  ]);
+  expect(second).toEqual(first);
+  expect(await instance.getRecentProjects()).toHaveLength(2);
+});
+
 it('makes a project in the chosen folder and then only writes the project', async () => {
   const parent = new TestFolder('courses');
   pick(parent);

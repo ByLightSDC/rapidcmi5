@@ -100,6 +100,25 @@ it('keeps a project without permission, and asks again after a click', async () 
   expect(mockToaster).not.toHaveBeenCalled();
 });
 
+it('opens one project at a time, also when it is clicked twice', async () => {
+  let fail = (_: Error) => undefined as void;
+  const opening = jest
+    .spyOn(gitFs, 'openLocalRepo')
+    .mockImplementation(() => new Promise((_, reject) => (fail = reject)));
+  await click(/field-course/);
+  await waitFor(() => expect(opening).toHaveBeenCalledTimes(1));
+  await click(/field-course/);
+  fail(new FolderUnavailableError('field-course', 'missing'));
+  await problem();
+  expect(opening).toHaveBeenCalledTimes(1);
+
+  // The author can try again once it has ended.
+  await click(/field-course/);
+  await waitFor(() => expect(opening).toHaveBeenCalledTimes(2));
+  fail(new FolderUnavailableError('field-course', 'missing'));
+  await problem();
+});
+
 it.each([
   ['Cancel', false],
   ['Use this folder', true],

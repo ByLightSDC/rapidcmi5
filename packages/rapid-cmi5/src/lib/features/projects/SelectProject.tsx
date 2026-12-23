@@ -146,7 +146,21 @@ export default function SelectProjectHomePage() {
     return true;
   };
 
-  const handleOpenLocalFolder = async (id?: string) => {
+  // A second click would open a folder again while it is being opened.
+  const isOpening = useRef(false);
+  const oneAtATime =
+    <A extends unknown[]>(open: (...args: A) => Promise<void>) =>
+    async (...args: A) => {
+      if (isOpening.current) return;
+      isOpening.current = true;
+      try {
+        await open(...args);
+      } finally {
+        isOpening.current = false;
+      }
+    };
+
+  const handleOpenLocalFolder = oneAtATime(async (id?: string) => {
     try {
       await openLocalRepo(id, warnAboutRepositoryCompatibility);
 
@@ -171,7 +185,7 @@ export default function SelectProjectHomePage() {
         autoHideDuration: 8000,
       });
     }
-  };
+  });
 
   const handleShowDocumentation = (doc: OptionDocumentation) => {
     setCurrentDoc(doc);
@@ -207,7 +221,7 @@ export default function SelectProjectHomePage() {
    * Opens another folder for a recent project. When that fails, it says nothing
    * about the project, so the project stays as it was.
    */
-  const handleChooseFolder = async (id: string) => {
+  const handleChooseFolder = oneAtATime(async (id: string) => {
     try {
       await locateLocalRepo(
         id,
@@ -220,7 +234,7 @@ export default function SelectProjectHomePage() {
       if (reportStorageAccess(e, { type: 'recent', id })) return;
       reportNotOpened(e);
     }
-  };
+  });
 
   const reportOpened = () => {
     setFolderProblem(null);
@@ -240,7 +254,7 @@ export default function SelectProjectHomePage() {
     });
   };
 
-  const handleOpenRecentProject = async (id: string) => {
+  const handleOpenRecentProject = oneAtATime(async (id: string) => {
     try {
       await openLocalRepo(id, warnAboutRepositoryCompatibility);
       reportOpened();
@@ -275,7 +289,7 @@ export default function SelectProjectHomePage() {
         autoHideDuration: 8000,
       });
     }
-  };
+  });
 
   const handleOpenSandbox = async () => {
     if (isSandboxLaunching) return;

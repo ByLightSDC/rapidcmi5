@@ -877,11 +877,17 @@ export class GitFS {
   /** The path of a picked folder, which stays the same while it is open. */
   private placeOf = async (
     folder: FileSystemDirectoryHandle,
-  ): Promise<RepoAccessObject> => ({
-    fileSystemType: fsType.localFileSystem,
-    repoName: folder.name,
-    folderKey: await this.folders.keyFor(folder),
-  });
+    open?: (r: RepoAccessObject) => void,
+  ): Promise<RepoAccessObject> => {
+    const placeFor = (folderKey: string) => ({
+      fileSystemType: fsType.localFileSystem,
+      repoName: folder.name,
+      folderKey,
+    });
+    return placeFor(
+      await this.folders.keyFor(folder, (key) => open?.(placeFor(key))),
+    );
+  };
 
   /**
    * @param options.id The recent project that gets this folder. It keeps its old
@@ -925,12 +931,15 @@ export class GitFS {
       throw new DOMException('Repository migration canceled', 'AbortError');
     }
 
+    // A folder that may not be opened now is refused before it is changed.
+    await this.placeOf(folder);
     // Migrate legacy .git metadata using read-only access to the source.
     // Validate saved handles too when reopening a project.
-    const r = await this.placeOf(folder);
     await prepareLocalGitDirectory(folder);
     await this.setDirHandle(folder, id);
-    this.openLocalDirectory(folder, getRepoPath(r));
+    const r = await this.placeOf(folder, (place) =>
+      this.openLocalDirectory(folder, getRepoPath(place)),
+    );
     await this.removeLeftCopies(getRepoPath(r));
     return r;
   }

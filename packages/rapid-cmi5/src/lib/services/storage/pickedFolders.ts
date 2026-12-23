@@ -126,17 +126,20 @@ export class PickedFolders {
    * The key under which a folder is open already, or a new one. It fails for a
    * folder that a change of another one can still reach, because that change
    * would replace what is written meanwhile.
+   * @param mount Opens the folder under a new key. It runs before any other
+   * opening can go on, so two of them at once cannot give one folder two keys.
    */
-  async keyFor(folder: FileSystemDirectoryHandle): Promise<string> {
-    let open: [string, FolderStore] | undefined;
-    for (const mount of this.stores) {
-      const isSame = () => mount[1].root.isSameEntry(folder);
-      if (await answerOr(false, isSame)) open = mount;
-      if (open) break;
-    }
-    for (const store of [...this.stores.values(), ...this.leaving]) {
+  async keyFor(
+    folder: FileSystemDirectoryHandle,
+    mount?: (key: string) => void,
+  ): Promise<string> {
+    const isOpenAs = (store: FolderStore) =>
+      answerOr(false, () => store.root.isSameEntry(folder));
+    const open = [...this.stores.values()];
+    for (const store of [...open, ...this.leaving]) {
+      if (!store.isBusy) continue;
       // The folder keeps its own store, which holds what may still change.
-      if (!store.isBusy || store === open?.[1]) continue;
+      if (open.includes(store) && (await isOpenAs(store))) continue;
       const isApart = await answerOr(
         false,
         async () =>
@@ -145,7 +148,12 @@ export class PickedFolders {
       );
       if (!isApart) throw new FolderUnavailableError(folder.name, 'busy');
     }
-    return open ? open[0].split('/')[2] : randomUuid();
+    // A folder that another opening mounts meanwhile is compared as well.
+    for (const [path, store] of this.stores)
+      if (await isOpenAs(store)) return path.split('/')[2];
+    const key = randomUuid();
+    mount?.(key);
+    return key;
   }
 
   /** The path of the project that holds a file. */
