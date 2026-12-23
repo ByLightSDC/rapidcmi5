@@ -6,6 +6,7 @@ import {
   pauseCreation,
   readProjectFile,
   renameCourse,
+  saveFiles,
   submitCourse,
 } from './support/project';
 
@@ -105,6 +106,11 @@ async function createAfterRename(page: Page, stall: boolean) {
     await expect(courseDirectory(page)).toHaveValue('renamed');
   }
   await page.clock.fastForward('02:00');
+  if (stall) {
+    // The rename was given up, so the course is saved under its old name first.
+    await expect(page.getByTestId('folder-trouble-notice')).toBeVisible();
+    await expect(await saveFiles(page)).toBeHidden();
+  }
   await submitCourse(page, 'Second', 'second');
   const dialog = page.getByRole('dialog');
   const refusal = dialog
@@ -125,10 +131,9 @@ test('a new course opens after a delayed rename finishes', async ({ page }) => {
 });
 
 test('a new course can be created after a stalled rename', async ({ page }) => {
-  const selected = await createAfterRename(page, true);
-  // The author cannot create another course while the folder request goes unanswered.
-  test.fail(true, 'A stalled rename keeps later course creation locked.');
-  expect(selected).toBe('second');
+  expect(await createAfterRename(page, true)).toBe('second');
+  expect(await readProjectFile(page, 'first/RC5.yaml')).not.toBeNull();
+  expect(await readProjectFile(page, 'renamed/RC5.yaml')).toBeNull();
 });
 
 async function switchProject(page: Page, late: boolean) {
