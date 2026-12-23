@@ -82,13 +82,6 @@ interface BaseImageParameters {
 /**
  * @group Image
  */
-export interface FileImageParameters extends BaseImageParameters {
-  file: File;
-}
-
-/**
- * @group Image
- */
 export interface SrcImageParameters extends BaseImageParameters {
   src: string;
   rest?: (MdxJsxAttribute | MdxJsxExpressionAttribute)[];
@@ -96,11 +89,6 @@ export interface SrcImageParameters extends BaseImageParameters {
   height?: number;
   href?: string;
 }
-/**
- * @group Image
- */
-export type InsertImageParameters = FileImageParameters | SrcImageParameters;
-
 /**
  * @group Image
  */
@@ -162,30 +150,6 @@ const internalInsertImage$ = Signal<SrcImageParameters>((r) => {
           $wrapNodeInElement(imageNode, $createParagraphNode).selectEnd();
         }
       });
-    },
-  );
-});
-
-/**
- * A signal that inserts a new image node with the published payload.
- * @group Image
- */
-export const insertImage$ = Signal<InsertImageParameters>((r) => {
-  r.sub(
-    r.pipe(insertImage$, withLatestFrom(imageUploadHandler$)),
-    ([values, imageUploadHandler]) => {
-      const handler = (src: string) => {
-        if (!src) return;
-        r.pub(internalInsertImage$, { ...values, src });
-      };
-
-      if ('file' in values) {
-        imageUploadHandler?.(values.file)
-          .then(handler)
-          .catch(() => r.pub(imageUploadError$, values.file.name));
-      } else {
-        handler(values.src);
-      }
     },
   );
 });
