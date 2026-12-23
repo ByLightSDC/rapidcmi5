@@ -2,7 +2,32 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import * as yup from 'yup';
 
-import { ENUM_GROUP, UNIQUE_NAME_GROUP } from './validation';
+import {
+  ENUM_GROUP,
+  NAME_GROUP,
+  UNIQUE_NAME_GROUP,
+  UUID_GROUP,
+} from './validation';
+import { NAME_BASE, REQUIRED_ERROR, UUID_BASE } from './validationTypes';
+
+describe('NAME_GROUP validates', () => {
+  const schema = yup.object().shape({ field: NAME_GROUP });
+
+  it('should pass for a name of 100 characters', async () => {
+    const result = await schema.isValid({ field: 'a'.repeat(100) });
+    expect(result).toEqual(true);
+  });
+  it('should fail for a name of 101 characters', async () => {
+    await expect(
+      schema.validate({ field: 'a'.repeat(101) }),
+    ).rejects.toMatchObject({ errors: [NAME_BASE.maxCountError] });
+  });
+  it('should fail for a name with a newline inside', async () => {
+    await expect(
+      schema.validate({ field: 'invalid\nname' }),
+    ).rejects.toMatchObject({ errors: [NAME_BASE.regexError] });
+  });
+});
 
 describe('UNIQUE_NAME_GROUP validates', () => {
   const schema = yup.object().shape({
@@ -47,6 +72,40 @@ describe('UNIQUE_NAME_GROUP validates', () => {
       existingNames: ['Lesson1'],
     });
     expect(result).toEqual(false);
+  });
+});
+
+describe('UUID_GROUP validates', () => {
+  const schema = yup.object().shape({ data: UUID_GROUP });
+
+  it('should pass for valid uuid', async () => {
+    const result = await schema.isValid({
+      data: '5af22713-6fb7-4997-8f3c-70f0a335d5a3',
+    });
+    expect(result).toEqual(true);
+  });
+  it('should fail for invalid uuid', async () => {
+    await expect(schema.validate({ data: 'abc' })).rejects.toMatchObject({
+      errors: [UUID_BASE.regexError],
+    });
+  });
+  // An empty string is not a valid UUID either, so the message shows that the
+  // required rule is the one that rejects it.
+  it.each([
+    ['an empty string', { data: '' }],
+    ['a missing value', {}],
+  ])('should fail as required for %s', async (_label, value) => {
+    await expect(schema.validate(value)).rejects.toMatchObject({
+      errors: [REQUIRED_ERROR],
+    });
+  });
+  it.each([
+    ['null', { data: null }],
+    ['a number', { data: 123 }],
+  ])('should fail for %s because it is not text', async (_label, value) => {
+    await expect(schema.validate(value)).rejects.toMatchObject({
+      type: 'typeError',
+    });
   });
 });
 
