@@ -37,6 +37,24 @@
   background: rgba(255, 255, 255, 0.15);
 }
 
+/* Project Files takes the roles of the theme. A place without the theme's
+   variables keeps the plain highlights above. */
+.directory.project-files .tree-node:hover,
+.directory.project-files .tree .tree-node--focused {
+  background: var(--rc-tint, rgba(255, 255, 255, 0.2));
+}
+
+.directory.project-files .tree .tree-node--selected {
+  background: var(--rc-selected, rgba(255, 255, 255, 0.15));
+}
+
+/* The focus sits on the list item of a folder and on the row of a file. */
+.directory.project-files .tree-branch-wrapper:focus-visible > .tree-node,
+.directory.project-files .tree-node__leaf:focus-visible {
+  outline: 2px solid var(--rc-focus, currentColor);
+  outline-offset: -2px;
+}
+
 .directory .tree-node__branch {
   display: block;
 }

@@ -194,7 +194,7 @@ function DirectoryTree({
       {/* only show the tree when there is data to show to prevent errors while in process of switching repos - tree not yet filled in */}
       {directoryTree.length > 1 && (
         <div
-          className="directory"
+          className="directory project-files"
           style={{
             color: textColor,
             paddingLeft: `${paddingBase}px`,

@@ -40,6 +40,18 @@ async function overlaps(buttons: Locator[]) {
   );
 }
 
+/** Reads a colour of the current theme in the form that computed styles use. */
+function themeColour(page: Page, name: string) {
+  return page.evaluate((name) => {
+    const sample = document.createElement('i');
+    sample.style.color = `var(${name})`;
+    document.body.append(sample);
+    const colour = getComputedStyle(sample).color;
+    sample.remove();
+    return colour;
+  }, name);
+}
+
 for (const touch of [false, true]) {
   test.describe(touch ? 'with touch' : 'with a mouse', () => {
     test.use({ hasTouch: touch, isMobile: touch });
@@ -113,6 +125,60 @@ for (const touch of [false, true]) {
         }
         if (!touch) expect(outer.height).toBe(24);
       }
+    });
+  });
+}
+
+for (const mode of ['light', 'dark'] as const) {
+  test.describe(`on a ${mode} device`, () => {
+    test.use({ colorScheme: mode });
+
+    test('Project Files shows the row under the pointer, the selected row and the focused row', async ({
+      page,
+    }) => {
+      await launchSandbox(page);
+      const tree = await openFiles(page);
+      const project = tree.locator('.tree-node__branch').first();
+      const file = tree.locator('.tree-node__leaf').first();
+      const lesson = tree.locator('.tree-node__branch').last();
+
+      await lesson.hover();
+      await expect(lesson).toHaveCSS(
+        'background-color',
+        await themeColour(page, '--rc-tint'),
+      );
+      await expect(project).toHaveCSS(
+        'background-color',
+        await themeColour(page, '--rc-selected'),
+      );
+
+      const outline = `${await themeColour(page, '--rc-focus')} solid 2px`;
+      for (const row of [file, lesson]) {
+        await page.keyboard.press('ArrowDown');
+        await expect(row).toHaveCSS('outline', outline);
+      }
+      await expect(file).not.toHaveCSS('outline', outline);
+    });
+
+    test('a menu and a dialog take the colours of the mode', async ({
+      page,
+    }) => {
+      await page.goto('/');
+      const action = (part: Locator) =>
+        part.evaluate((element) =>
+          getComputedStyle(element).getPropertyValue('--rc-action'),
+        );
+      const expected = { light: '#240E29', dark: '#BDE6EB' }[mode];
+
+      await page.getByRole('button', { name: 'User Settings' }).click();
+      const menu = page.getByRole('menu');
+      await expect(menu).toBeVisible();
+      expect(await action(menu)).toBe(expected);
+
+      await menu.getByRole('menuitem', { name: 'About RapidCMI5' }).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toBeVisible();
+      expect(await action(dialog)).toBe(expected);
     });
   });
 }
