@@ -25,11 +25,11 @@ function themeColors(file: string): Record<string, string | null> {
 }
 
 describe.each(Object.entries(pages))(
-  'the %s page colours the browser bar from the tokens',
+  'the %s page gives the browser bar the surface of the top bar',
   (_name, file) => {
     it('in light and dark, as the device asks', () => {
       expect(themeColors(file)).toEqual({
-        '(prefers-color-scheme: light)': productTokens.accent.light.fill,
+        '(prefers-color-scheme: light)': productTokens.surface.light.panel,
         '(prefers-color-scheme: dark)': productTokens.surface.dark.panel,
       });
     });
