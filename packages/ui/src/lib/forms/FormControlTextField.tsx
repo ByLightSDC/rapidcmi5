@@ -104,7 +104,7 @@ export function FormControlTextField({
                     InputProps={{
                       endAdornment: field.value ? clearButton : null,
                       sx: {
-                        backgroundColor: (theme: any) => `${theme.input.fill}`,
+                        backgroundColor: 'background.paper',
                       },
                       inputProps: {
                         'data-testid': 'field-' + field.name,
