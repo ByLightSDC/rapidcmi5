@@ -13,7 +13,7 @@ import { useInlineMarkdown } from '../shared/inlineToMarkdown';
 import { imgCache } from '../image/constants';
 import { useCoursePresentation } from '../../contexts/PresentationContext';
 import { fontPresets } from './constants';
-import { useLessonThemeStyles } from '@rapid-cmi5/ui';
+import { useLessonThemeStyles } from '../../../../hooks/useLessonThemeStyles';
 
 /**
  * Quote Content Editor for the Quotes plugin.
@@ -111,9 +111,9 @@ export const QuoteContentEditor: React.FC<
   const authorEl = (
     <RC5NestedLexicalEditor<QuoteContentDirectiveNode>
       getContent={authorField.getContent}
-      getUpdatedMdastNode={(node, paragraphChildren) => {
+      getUpdatedMdastNode={(node, paragraphChildren, refuse) => {
         const { author, avatar: savedAvatar } = node.attributes;
-        const nextAuthor = authorField.serialize(paragraphChildren);
+        const nextAuthor = authorField.serialize(paragraphChildren, refuse);
         if (nextAuthor === undefined) return node;
         const nextAvatar =
           cellIndex === carouselIndex ? (avatar ?? savedAvatar) : savedAvatar;

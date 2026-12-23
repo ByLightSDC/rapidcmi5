@@ -11,10 +11,10 @@ import {
 } from '@mui/material';
 
 import DirectoryTree from '../../course-builder/GitViewer/Components/SelectedRepo/DirectoryTree';
-import { GitContext } from '../../course-builder/GitViewer/session/GitContext';
+import { GitContext } from '../../../state/session/GitContext';
 
 import { filterTreePath } from '../../course-builder/GitViewer/Components/SelectedRepo/treeHelpers';
-import { useCourseData } from '../data-hooks/useCourseData';
+import { useCourseData } from '../../../state/course/useCourseData';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import SectionLabel from '../../../shared/SectionLabel';
 import { ButtonTooltip } from '@rapid-cmi5/ui';

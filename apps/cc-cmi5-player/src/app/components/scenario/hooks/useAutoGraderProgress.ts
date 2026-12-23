@@ -27,7 +27,7 @@ import {
   DevopsApiClient,
   InvalidAutoGraderPageError,
   loadAutoGraderPages,
-} from '@rangeos-nx/frontend/clients/devops-api';
+} from '@rapid-cmi5/range-api-client';
 
 type GraderDetails = Pick<AutoGrader, 'uuid' | 'name' | 'metadata'>;
 

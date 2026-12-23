@@ -7,8 +7,8 @@ import {
   graphqlContainerFields,
   useSubscription,
   Topic,
-} from '@rangeos-nx/frontend/clients/hooks';
-import { RangeContainer } from '@rangeos-nx/frontend/clients/devops-api';
+} from '@rapid-cmi5/range-data-access';
+import { RangeContainer } from '@rapid-cmi5/range-api-client';
 
 /**
  * Queries graph for vm updates

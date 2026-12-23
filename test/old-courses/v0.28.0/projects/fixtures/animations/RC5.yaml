@@ -1,0 +1,38 @@
+blocks:
+  - blockName: animations
+    aus:
+      - auName: Animations
+        dirPath: animations/animations
+        slides:
+          - slideTitle: Slide 1
+            filepath: animations/animations/slide-1.md
+            content: ""
+          - slideTitle: Slide 2
+            filepath: animations/animations/slide-2.md
+            content: ""
+          - slideTitle: Slide 3
+            filepath: animations/animations/slide-3.md
+            content: ""
+          - slideTitle: Slide 4
+            filepath: animations/animations/slide-4.md
+            content: ""
+          - slideTitle: Slide 5
+            filepath: animations/animations/slide-5.md
+            content: ""
+          - slideTitle: Slide 6
+            filepath: animations/animations/slide-6.md
+            content: ""
+        teamSSOEnabled: false
+        ksats: []
+    blockDescription: ""
+courseTheme:
+  blockPadding: none
+  contentWidth: none
+  defaultAlignment: left
+  defaultActivityAlignment: center
+gitBranch: main
+buildTime: 2026-12-21T23:25:25.286Z
+courseId: https://example.com/courses/animations/f1777607-2b25-4324-b0ed-e8f672526366
+courseTitle: animations
+courseDescription: Invented course animations.
+rc5Version: 0.28.0

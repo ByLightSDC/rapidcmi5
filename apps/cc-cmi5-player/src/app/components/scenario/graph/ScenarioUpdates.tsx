@@ -7,7 +7,7 @@ import ScenarioSubscription from './ScenarioSubscription';
 import {
   Topic,
   useGetRangeResourceScenarioGraph,
-} from '@rangeos-nx/frontend/clients/hooks';
+} from '@rapid-cmi5/range-data-access';
 import { useQueryDetails, formatQueryError } from '@rapid-cmi5/ui';
 
 /**

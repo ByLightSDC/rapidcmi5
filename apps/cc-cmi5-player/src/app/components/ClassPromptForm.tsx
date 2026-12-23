@@ -25,7 +25,7 @@ import {
 import {
   Topic,
   usePostInitializeCMI5Scenarios,
-} from '@rangeos-nx/frontend/clients/hooks';
+} from '@rapid-cmi5/range-data-access';
 
 /**
  * @typedef {Object} tFormProps

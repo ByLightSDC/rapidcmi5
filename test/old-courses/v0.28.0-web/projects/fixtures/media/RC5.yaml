@@ -1,0 +1,56 @@
+blocks:
+  - blockName: media
+    aus:
+      - auName: Media
+        dirPath: media/media
+        slides:
+          - slideTitle: Slide 1
+            filepath: media/media/slide-1.md
+            content: ""
+          - slideTitle: Slide 2
+            filepath: media/media/slide-2.md
+            content: ""
+          - slideTitle: Slide 3
+            filepath: media/media/slide-3.md
+            content: ""
+          - slideTitle: Slide 4
+            filepath: media/media/slide-4.md
+            content: ""
+          - slideTitle: Slide 5
+            filepath: media/media/slide-5.md
+            content: ""
+          - slideTitle: Slide 6
+            filepath: media/media/slide-6.md
+            content: ""
+          - slideTitle: Slide 7
+            filepath: media/media/slide-7.md
+            content: ""
+          - slideTitle: Slide 8
+            filepath: media/media/slide-8.md
+            content: ""
+          - slideTitle: Slide 9
+            filepath: media/media/slide-9.md
+            content: ""
+          - slideTitle: Slide 10
+            filepath: media/media/slide-10.md
+            content: ""
+          - slideTitle: Slide 11
+            filepath: media/media/slide-11.md
+            content: ""
+          - slideTitle: Slide 12
+            filepath: media/media/slide-12.md
+            content: ""
+        teamSSOEnabled: false
+        ksats: []
+    blockDescription: ""
+courseTheme:
+  blockPadding: none
+  contentWidth: none
+  defaultAlignment: left
+  defaultActivityAlignment: center
+gitBranch: main
+buildTime: 2026-12-21T22:57:37.453Z
+courseId: https://example.com/courses/media/4d8a8efd-092e-402a-87b5-95dfcd12a08c
+courseTitle: media
+courseDescription: Invented course media.
+rc5Version: 0.28.0

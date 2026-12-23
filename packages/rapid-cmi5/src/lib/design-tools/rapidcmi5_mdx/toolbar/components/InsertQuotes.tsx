@@ -32,7 +32,7 @@ import { useState } from 'react';
 
 import quoteAuthorPlaceholder from './assets/quoteAuthorPlaceholder.png';
 import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
-import { useLessonAssets } from '../../../../contexts/LessonAssetsContext';
+import { useLessonAssets } from '../../../../state/course/LessonAssetsContext';
 
 const PLACEHOLDER_AVATAR_FILENAME = 'quoteAuthorPlaceholder.png';
 

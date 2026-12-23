@@ -32,7 +32,7 @@ import { alpha, Box, Divider, Stack, useTheme } from '@mui/material';
 import { useSelector } from 'react-redux';
 
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
-import { RC5Context } from '../contexts/RC5Context';
+import { RC5Context } from '../../../state/course/RC5Context';
 
 import {
   editorInPlayback$,
@@ -44,7 +44,7 @@ import {
   useCoursePresentation,
 } from '@rapid-cmi5/ui';
 
-import { displayData } from '../../../redux/courseBuilderReducer';
+import { displayData } from '../../../state/store/courseBuilderReducer';
 import { SlideMenu } from '../menu/SlideMenu';
 import { SaveSlideButton } from './components/SaveSlideButton';
 import { LessonStyleButton } from './components/LessonStyleButton';
@@ -76,7 +76,7 @@ import { ListsToggle } from './components/ListsToggle';
 import { UndoRedo } from './components/UndoRedo';
 import { InsertQuotes } from './components/InsertQuotes';
 import { InsertStatements } from './components/InsertStatements';
-import { useRC5Prompts } from '../modals/useRC5Prompts';
+import { useRC5Prompts } from '../../../state/dialogs/useRC5Prompts';
 
 /**
  * A toolbar component that includes all toolbar components.

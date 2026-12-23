@@ -6,11 +6,11 @@ import { useSelector } from 'react-redux';
 import SaveIcon from '@mui/icons-material/Save';
 
 import { useContext } from 'react';
-import { GitContext } from '../../../course-builder/GitViewer/session/GitContext';
-import { isDisplayDirty } from '../../../../redux/courseBuilderReducer';
-import { useRC5Prompts } from '../../modals/useRC5Prompts';
-import { RC5Context } from '../../contexts/RC5Context';
-import { MessageType } from '../../../course-builder/CourseBuilderTypes';
+import { GitContext } from '../../../../state/session/GitContext';
+import { isDisplayDirty } from '../../../../state/store/courseBuilderReducer';
+import { useRC5Prompts } from '../../../../state/dialogs/useRC5Prompts';
+import { RC5Context } from '../../../../state/course/RC5Context';
+import { MessageType } from '../../../../state/dialogs/CourseBuilderTypes';
 import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 
 /**

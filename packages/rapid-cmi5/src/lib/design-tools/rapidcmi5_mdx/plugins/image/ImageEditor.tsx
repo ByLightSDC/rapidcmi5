@@ -38,7 +38,7 @@ import {
 } from '@mdxeditor/editor';
 import { $isImageNode, ImageNode } from './ImageNode';
 import ImageResizer from './ImageResizer';
-import { useLessonAssets } from '../../../../contexts/LessonAssetsContext';
+import { useLessonAssets } from '../../../../state/course/LessonAssetsContext';
 
 import RC5LinkEditor from '../link/RC5LinkEditor';
 import {
