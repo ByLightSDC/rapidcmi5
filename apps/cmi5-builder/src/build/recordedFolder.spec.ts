@@ -151,6 +151,22 @@ describe('buildCmi5 and the course folder recorded in RC5.yaml', () => {
     },
   );
 
+  it('keeps the right name when a file elsewhere is named like a missing slide', async () => {
+    vi.spyOn(console, 'warn').mockReturnValue(undefined);
+    const coursePath = await copyCourse('media');
+    await fs.rename(
+      path.join(coursePath, 'media', 'slide-3.md'),
+      path.join(coursePath, 'slide-3.md'),
+    );
+    const playerPath = await createPlayer('player');
+
+    await buildCmi5(coursePath, playerPath);
+
+    expect(
+      await fs.readdir(path.join(playerPath, 'compiled_course', 'blocks')),
+    ).toEqual(['media']);
+  });
+
   it('stops before the output changes when no slide is found', async () => {
     const coursePath = await copyCourse('odd');
     await fs.rename(

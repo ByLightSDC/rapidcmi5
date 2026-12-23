@@ -5,8 +5,7 @@ import {
   FsOperations,
   generateCmi5Xml,
   generateCourseDist,
-  generateCourseFromNav,
-  readCourseFile,
+  generateCourseJson,
 } from '@rapid-cmi5/cmi5-build-common';
 import { getFolderStructureBackend } from '../fileSystem/fileSystem';
 import { applyOverrides, CourseMeta } from './courseOverrides';
@@ -51,19 +50,11 @@ export async function buildCmi5(
       );
       distFolderPath = stagingPath;
     } else {
+      distFolderName = getRecordedFolder(folderStructure, basename(inputPath));
       distFolderPath = inputPath;
-      courseData = readCourseFile(folderStructure);
-      if (courseData) {
-        distFolderName = getRecordedFolder(
-          folderStructure,
-          courseData,
-          basename(inputPath),
-        );
-        courseData = generateCourseFromNav(
-          moveToFolder(folderStructure, distFolderName),
-          courseData,
-        );
-      }
+      courseData = generateCourseJson(
+        moveToFolder(folderStructure, distFolderName),
+      );
     }
 
     if (!courseData) {
