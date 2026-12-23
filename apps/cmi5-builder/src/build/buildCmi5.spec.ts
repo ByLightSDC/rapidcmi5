@@ -179,6 +179,29 @@ describe('buildCmi5 with an existing RC5 course', () => {
     ]);
   });
 
+  it('keeps the numbers of RC5.yaml as they are written', async () => {
+    const numbers = [
+      'edition: 0012',
+      'ratio: 0.12345678901234567890',
+      'catalogId: 1234567890123456789',
+      'mask: 0xFF',
+      'limit: 1E3',
+    ];
+    await fs.writeFile(
+      path.join(coursePath, 'RC5.yaml'),
+      `${numbers.join('\n')}\ncourseTitle: Old title\nblocks: []\n`,
+    );
+
+    await buildCmi5(coursePath, playerPath, { courseName: 'New title' });
+
+    expect((await readCourseFile()).split('\n')).toEqual([
+      ...numbers,
+      'courseTitle: "New title"',
+      'blocks: []',
+      '',
+    ]);
+  });
+
   it.each([
     ['no course metadata', undefined],
     ['metadata for the lessons only', { completionExam: true }],

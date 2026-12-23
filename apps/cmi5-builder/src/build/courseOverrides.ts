@@ -1,4 +1,4 @@
-import YAML from 'yaml';
+import YAML, { ScalarTag, Tags } from 'yaml';
 import { z } from 'zod/v4';
 import {
   CourseData,
@@ -164,6 +164,23 @@ const CourseMetaSchema = z.object({
   }).nullish(),
 });
 
+const NUMBER_TAGS = ['tag:yaml.org,2002:int', 'tag:yaml.org,2002:float'];
+
+// A number that was read from a file is written with the text it had there. The
+// library would write 0012 as 12 and drop the last digits of a long number.
+function keepNumberText(tags: Tags): Tags {
+  return tags.map((tag) => {
+    if (typeof tag === 'string' || tag.collection) return tag;
+    const { stringify } = tag;
+    if (!stringify || !NUMBER_TAGS.includes(tag.tag)) return tag;
+    const numberTag: ScalarTag = {
+      ...tag,
+      stringify: (item, ...rest) => item.source ?? stringify(item, ...rest),
+    };
+    return numberTag;
+  });
+}
+
 /**
  * Puts the course level overrides into the text of an RC5.yaml file. Every other
  * value, unknown key and comment is kept, but the YAML can be laid out anew.
@@ -184,8 +201,9 @@ export function overrideCourseFile(courseFile: string, o: CourseMeta): string {
   }).filter(([, value]) => value !== undefined && value !== null);
   if (overrides.length === 0) return courseFile;
 
-  // A long id loses its last digits when it is read as an ordinary number.
-  const document = YAML.parseDocument(courseFile, { intAsBigInt: true });
+  const document = YAML.parseDocument(courseFile, {
+    customTags: keepNumberText,
+  });
 
   // An alias elsewhere in the file keeps the value it had before the override.
   YAML.visit(document, {
