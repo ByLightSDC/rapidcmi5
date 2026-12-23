@@ -1,0 +1,62 @@
+name: Try file replacement on Windows
+
+# This branch is a trial that is never merged. It checks on a real Windows disk how
+# the desktop app saves a file that another program holds open.
+on:
+  push:
+    branches: [v1/try-windows-replace]
+
+# The job only reads the repository.
+permissions:
+  contents: read
+
+jobs:
+  replace:
+    name: Replace files on Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        # Bash fails a step when Jest fails, even though its output goes through tee.
+        shell: bash
+    env:
+      OUTPUT: dist/try-windows-replace
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      # These tests need no native module, so the install scripts, which would
+      # compile one, are left out.
+      - name: Install dependencies
+        id: install
+        run: npm ci --ignore-scripts
+
+      - name: Test a slide that another program holds open
+        run: |
+          mkdir -p "$OUTPUT"
+          npx jest -c apps/rapid-cmi5-electron/jest.config.ts --verbose \
+            --testPathPatterns 'replaceHeld\.test\.ts$' 2>&1 | tee "$OUTPUT/held.txt"
+
+      # Some of these cases rely on signals and folder permissions that Windows does
+      # not have, so they run apart from the ones above and after them.
+      - name: Test the other file replacements
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          mkdir -p "$OUTPUT"
+          npx jest -c apps/rapid-cmi5-electron/jest.config.ts --verbose \
+            --testPathPatterns 'replace\.test\.ts$' 2>&1 | tee "$OUTPUT/replace.txt"
+
+      - name: Upload the Jest output
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: jest-output-windows
+          path: dist/try-windows-replace
+          retention-days: 3
