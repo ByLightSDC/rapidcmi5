@@ -16,18 +16,20 @@ import type { ElectronFsHandler } from './fileSystem';
 const place = process.env.RC5_REPLACE_FOLDER ?? os.tmpdir();
 const isWindows = process.platform === 'win32';
 
-/** A test that is skipped on Windows, where its title says why. */
-const exceptOnWindows = (reason: string) =>
-  isWindows
-    ? (name: string, run: () => Promise<void>) =>
-        test.skip(`${name} (not on Windows: ${reason})`, run)
-    : test;
-const testPermissions = exceptOnWindows('it keeps no permission bits');
-const testReadOnly = exceptOnWindows('it answers EPERM for a read-only file');
-const testFolderFlush = exceptOnWindows('it has no call to flush a folder');
-const testNoRetry = exceptOnWindows('it tries again after these answers');
-const testStep = (step: Step) =>
-  step === 'sync folder' ? testFolderFlush : test;
+/** What Windows lacks or does in another way, as the reason to skip a case there. */
+const noPermissions = 'it keeps no permission bits';
+const readOnlyIsEperm = 'it answers EPERM for a read-only file';
+const noFolderFlush = 'it has no call to flush a folder';
+const triesAgain = 'it tries again after these answers';
+
+/** Declares a case, which is skipped on Windows when there is a reason. */
+function exceptOnWindows(reason: string | false, declare: () => void) {
+  if (isWindows && reason)
+    describe.skip(`not on Windows, because ${reason}`, () => {
+      declare();
+    });
+  else declare();
+}
 
 /** A step of a save, as the script below names it. */
 type Step =
@@ -338,9 +340,8 @@ describe('a process killed while it saves', () => {
   ];
   for (const [left, target, text, at] of cases)
     for (const [step, kill] of at)
-      testStep(step)(
-        `${kill} ${step} leaves the ${left}, and the next start cleans up`,
-        async () => {
+      exceptOnWindows(step === 'sync folder' && noFolderFlush, () =>
+        test(`${kill} ${step} leaves the ${left}, and the next start cleans up`, async () => {
           const { signal } = await save([{ step, kill }], target());
           expect(signal).toBe('SIGKILL');
           expect(readIfThere(target())).toBe(text);
@@ -349,7 +350,7 @@ describe('a process killed while it saves', () => {
 
           expect(readIfThere(target())).toBe(text);
           expect(temporaries()).toEqual([]);
-        },
+        }),
       );
 });
 
@@ -359,9 +360,8 @@ describe('a save that is refused keeps the old file', () => {
     expect(temporaries()).toEqual([]);
   });
 
-  testPermissions(
-    'in a folder that takes no new files, and names the folder',
-    async () => {
+  exceptOnWindows(noPermissions, () =>
+    test('in a folder that takes no new files, and names the folder', async () => {
       fs.chmodSync(folder, 0o555);
 
       const [error] = (await save()).errors;
@@ -371,14 +371,16 @@ describe('a save that is refused keeps the old file', () => {
         `The folder "${path.basename(folder)}" does not allow new files`,
       );
       expect(error?.message).not.toContain(place);
-    },
+    }),
   );
 
-  testReadOnly('when the file is marked as read-only', async () => {
-    fs.chmodSync(slide, 0o444);
+  exceptOnWindows(readOnlyIsEperm, () =>
+    test('when the file is marked as read-only', async () => {
+      fs.chmodSync(slide, 0o444);
 
-    expect((await save()).errors[0]?.code).toBe('EACCES');
-  });
+      expect((await save()).errors[0]?.code).toBe('EACCES');
+    }),
+  );
 
   test('on a full disk', async () => {
     const { errors } = await save(fillDisk());
@@ -439,9 +441,8 @@ describe('a file that another program holds for a moment is saved', () => {
   });
 
   for (const code of ['EPERM', 'EACCES'])
-    testNoRetry(
-      `when Windows answers ${code} twice, and only there`,
-      async () => {
+    exceptOnWindows(triesAgain, () =>
+      test(`when Windows answers ${code} twice, and only there`, async () => {
         const faults: Fault[] = [{ step: 'rename', code, times: 2 }];
 
         expect((await save(faults)).errors[0]?.code).toBe(code);
@@ -453,7 +454,7 @@ describe('a file that another program holds for a moment is saved', () => {
         });
         expect(errors).toEqual([null]);
         expect(read(slide)).toBe(next);
-      },
+      }),
     );
 
   test('and an older save that waits never lands on a newer one', async () => {
@@ -531,23 +532,24 @@ describe('a new file', () => {
 
 describe('a disk that lacks something', () => {
   for (const step of ['sync', 'sync folder'] as const)
-    testStep(step)(`saves without ${step} and says so`, async () => {
-      const { errors, limits } = await save([{ step, code: 'EINVAL' }]);
+    exceptOnWindows(step === 'sync folder' && noFolderFlush, () =>
+      test(`saves without ${step} and says so`, async () => {
+        const { errors, limits } = await save([{ step, code: 'EINVAL' }]);
 
-      expect({ errors, limits }).toEqual({
-        errors: [null],
-        limits: ['flush'],
-      });
-      expect(read(slide)).toBe(next);
-    });
+        expect({ errors, limits }).toEqual({
+          errors: [null],
+          limits: ['flush'],
+        });
+        expect(read(slide)).toBe(next);
+      }),
+    );
 
   for (const [how, fault] of [
     ['refuses', { code: 'EPERM' }],
     ['ignores', { isIgnored: true }],
   ] as const)
-    testPermissions(
-      `saves on a disk that ${how} permissions, and says so`,
-      async () => {
+    exceptOnWindows(noPermissions, () =>
+      test(`saves on a disk that ${how} permissions, and says so`, async () => {
         // The system takes some of these away from a file that is created.
         fs.chmodSync(slide, 0o777);
 
@@ -560,15 +562,14 @@ describe('a disk that lacks something', () => {
           limits: ['permissions'],
         });
         expect(read(slide)).toBe(next);
-      },
+      }),
     );
 });
 
 describe('a file that only its owner can read', () => {
   for (const at of ['write', 'sync'] as const)
-    testPermissions(
-      `is private in its temporary file too, right after ${at}`,
-      async () => {
+    exceptOnWindows(noPermissions, () =>
+      test(`is private in its temporary file too, right after ${at}`, async () => {
         fs.chmodSync(slide, 0o600);
 
         const { signal } = await save([{ step: at, kill: 'after' }]);
@@ -577,29 +578,30 @@ describe('a file that only its owner can read', () => {
         const [temporary] = temporaries();
         expect(read(path.join(folder, temporary))).toBe(next);
         expect(permissionsOf(path.join(folder, temporary))).toBe(0o600);
-      },
+      }),
     );
 
-  testPermissions('is saved when it can be written but not read', async () => {
-    fs.chmodSync(slide, 0o200);
+  exceptOnWindows(noPermissions, () =>
+    test('is saved when it can be written but not read', async () => {
+      fs.chmodSync(slide, 0o200);
 
-    expect(await save()).toMatchObject({ errors: [null], limits: [] });
+      expect(await save()).toMatchObject({ errors: [null], limits: [] });
 
-    expect(permissionsOf(slide)).toBe(0o200);
-    fs.chmodSync(slide, 0o600);
-    expect(read(slide)).toBe(next);
-  });
+      expect(permissionsOf(slide)).toBe(0o200);
+      fs.chmodSync(slide, 0o600);
+      expect(read(slide)).toBe(next);
+    }),
+  );
 });
 
 for (const permissions of [0o600, 0o755, 0o777])
-  testPermissions(
-    `a saved file keeps its permissions, ${permissions.toString(8)}`,
-    async () => {
+  exceptOnWindows(noPermissions, () =>
+    test(`a saved file keeps its permissions, ${permissions.toString(8)}`, async () => {
       fs.chmodSync(slide, permissions);
 
       expect(await save()).toMatchObject({ errors: [null], limits: [] });
       expect(permissionsOf(slide)).toBe(permissions);
-    },
+    }),
   );
 
 describe('a copy', () => {
@@ -847,9 +849,8 @@ describe('the project files of the app', () => {
     expect(fs.readFileSync(index).equals(before)).toBe(true);
   }, 15_000);
 
-  testPermissions(
-    'a folder that takes no new files is named, without a path of the computer',
-    async () => {
+  exceptOnWindows(noPermissions, () =>
+    test('a folder that takes no new files is named, without a path of the computer', async () => {
       const heads = path.join(dir, '.git', 'refs', 'heads');
       fs.chmodSync(path.dirname(file), 0o555);
       fs.chmodSync(heads, 0o555);
@@ -867,7 +868,7 @@ describe('the project files of the app', () => {
         `Could not write course/slide.md (EACCES). ${advice('course')}`,
         `Could not write "main" (EACCES). ${advice('heads')}`,
       ]);
-    },
+    }),
   );
 
   describe('a flush of the slide that fails', () => {
@@ -947,10 +948,8 @@ describe('the project files of the app', () => {
       ],
     ];
     for (const [name, change, prepare, isDone] of cases) {
-      const testCase = name.includes('executable') ? testPermissions : test;
-      testCase(
-        `is there when ${name} is killed before the new one is`,
-        async () => {
+      exceptOnWindows(name.includes('executable') && noPermissions, () =>
+        test(`is there when ${name} is killed before the new one is`, async () => {
           await prepare();
 
           const { signal } = await run([change], {
@@ -959,12 +958,11 @@ describe('the project files of the app', () => {
 
           expect(signal).toBe('SIGKILL');
           expect(read(file)).toBe(old);
-        },
+        }),
       );
 
-      testCase(
-        `is there when the disk refuses ${name}, which works the next time`,
-        async () => {
+      exceptOnWindows(name.includes('executable') && noPermissions, () =>
+        test(`is there when the disk refuses ${name}, which works the next time`, async () => {
           await prepare();
 
           const { errors } = await run([change], {
@@ -976,7 +974,7 @@ describe('the project files of the app', () => {
           expect(fs.readdirSync(path.dirname(file))).toEqual(['slide.md']);
           expect((await run([change])).errors).toEqual([null]);
           isDone();
-        },
+        }),
       );
     }
 
@@ -1016,14 +1014,16 @@ describe('the project files of the app', () => {
       expect(read(file)).toBe(old);
     });
 
-    testReadOnly('stays when it is marked as read-only', async () => {
-      fs.chmodSync(file, 0o444);
+    exceptOnWindows(readOnlyIsEperm, () =>
+      test('stays when it is marked as read-only', async () => {
+        fs.chmodSync(file, 0o444);
 
-      const [error] = (await run([checkout])).errors;
+        const [error] = (await run([checkout])).errors;
 
-      expect(error?.message).toContain('"slide.md" (EACCES)');
-      expect(read(file)).toBe(old);
-    });
+        expect(error?.message).toContain('"slide.md" (EACCES)');
+        expect(read(file)).toBe(old);
+      }),
+    );
 
     for (const [disk, code] of [
       ['with hard links', undefined],
