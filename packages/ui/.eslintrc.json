@@ -36,6 +36,18 @@
     {
       "files": ["*.js", "*.jsx"],
       "rules": {}
+    },
+    {
+      "files": ["src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "name": "@rapid-cmi5/ui/tokens",
+            "message": "This name exists only inside this repository, so npm users of the package could not load it."
+          }
+        ]
+      }
     }
   ]
 }
