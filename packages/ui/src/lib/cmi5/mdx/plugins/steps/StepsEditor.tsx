@@ -66,7 +66,8 @@ import { SHAPE_PRESET_COLORS } from '../../constants/colors';
 import { BlockAppearanceForm } from '../shared/BlockAppearanceForm';
 import { useGutterRight } from '../shared/useGutterRight';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
-import { BackgroundColorTrigger, useBackgroundColors } from '@rapid-cmi5/ui';
+import { BackgroundColorTrigger } from '../../../../colors/BackgroundColorTrigger';
+import { useBackgroundColors } from '../../../../hooks/useBackgroundColors';
 
 /**
  * Steps Editor for steps directive

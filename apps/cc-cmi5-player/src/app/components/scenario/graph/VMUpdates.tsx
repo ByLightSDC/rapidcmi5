@@ -7,7 +7,7 @@ import VMSubscription from './VMSubscription';
 import {
   useGetRangeResourceVmsGraph,
   Topic,
-} from '@rangeos-nx/frontend/clients/hooks';
+} from '@rapid-cmi5/range-data-access';
 import { useQueryDetails } from '@rapid-cmi5/ui';
 
 /**

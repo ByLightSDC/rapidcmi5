@@ -2,22 +2,22 @@ import { useContext } from 'react';
 import { useSelector } from 'react-redux';
 import type { CourseData } from '@rapid-cmi5/cmi5-build-common';
 
-import { GitContext } from '../design-tools/course-builder/GitViewer/session/GitContext';
-import { RC5Context } from '../design-tools/rapidcmi5_mdx/contexts/RC5Context';
-import { currentCourse } from '../redux/courseBuilderReducer';
-import { AuthorError } from '../design-tools/course-builder/GitViewer/utils/authorError';
+import { GitContext } from '../state/session/GitContext';
+import { RC5Context } from '../state/course/RC5Context';
+import { currentCourse } from '../state/store/courseBuilderReducer';
+import { AuthorError } from '../services/course/authorError';
 import { useElectronEvent } from '../hooks/useElectronEvents';
 import {
   createNewCourseFS,
   slugifyPath,
-} from '../design-tools/course-builder/GitViewer/utils/useCourseOperationsUtils';
-import { getFsInstance } from '../design-tools/course-builder/GitViewer/utils/gitFsInstance';
+} from '../services/course/useCourseOperationsUtils';
+import { getFsInstance } from '../services/storage/gitFsInstance';
 import {
   currentRepoAccessObjectSel,
   fsType,
   RepoAccessObject,
-} from '../redux/repoManagerReducer';
-import { useCourseOperations } from '../design-tools/course-builder/GitViewer/session/useCourseOperations';
+} from '../state/store/repoManagerReducer';
+import { useCourseOperations } from '../state/session/useCourseOperations';
 
 /**
  * Bridges Electron events into the frontend.

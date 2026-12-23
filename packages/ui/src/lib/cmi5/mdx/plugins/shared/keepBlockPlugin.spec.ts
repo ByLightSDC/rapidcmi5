@@ -39,8 +39,6 @@ function loadEditor(): Bundle {
     format: 'cjs',
     platform: 'browser',
     define: { 'process.env.NODE_ENV': '"test"' },
-    // Only the dialogs of the table need these, and no dialog is opened here.
-    external: ['@rapid-cmi5/ui', 'os'],
     outfile: 'editor.js',
     write: false,
   };
@@ -55,12 +53,7 @@ function loadEditor(): Bundle {
     maxBuffer: 2 ** 28,
   });
   const bundle = { exports: {} as Bundle };
-  const requireStub = () => ({ modal: () => ({}) });
-  new Function('module', 'exports', 'require', code)(
-    bundle,
-    bundle.exports,
-    requireStub,
-  );
+  new Function('module', 'exports', code)(bundle, bundle.exports);
   return bundle.exports;
 }
 

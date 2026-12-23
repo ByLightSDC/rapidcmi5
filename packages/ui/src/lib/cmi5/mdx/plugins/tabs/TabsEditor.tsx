@@ -56,7 +56,8 @@ import { getDirectiveBlockShadow } from '../../../../styles/directiveStyles';
 import { ColorSelectionPopover } from '../../../../colors/ColorSelectionPopover';
 import { SHAPE_PRESET_COLORS } from '../../constants/colors';
 import { DIRECTIVE_INNER_BOX_SHADOW } from '../../constants/directiveLayout';
-import { BackgroundColorTrigger, useBackgroundColors } from '@rapid-cmi5/ui';
+import { BackgroundColorTrigger } from '../../../../colors/BackgroundColorTrigger';
+import { useBackgroundColors } from '../../../../hooks/useBackgroundColors';
 
 /**
  * Tabs Editor for tabs directive

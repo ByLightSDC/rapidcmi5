@@ -8,12 +8,12 @@ import {
   DeployedPackageDetail,
   DeployedRangeConsole,
   DeployedScenario,
-} from '@rangeos-nx/frontend/clients/devops-api';
+} from '@rapid-cmi5/range-api-client';
 import ContainerUpdates from './graph/ContainerUpdates';
 import ConsoleUpdates from './graph/ConsoleUpdates';
 import ScenarioUpdates from './graph/ScenarioUpdates';
 import VMUpdates from './graph/VMUpdates';
-import { Topic } from '@rangeos-nx/frontend/clients/hooks';
+import { Topic } from '@rapid-cmi5/range-data-access';
 
 // the graphql data returned (based on DeployedScenario with additional package details)
 

@@ -38,7 +38,7 @@ import {
 // MUI components for Accordion-style icons
 import { Box, IconButton, Stack, Tooltip } from '@mui/material';
 import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
-import { debugLog } from '@rapid-cmi5/ui';
+import { debugLog } from '../../../utility/logger';
 
 /**
  * Animation Directive Descriptor

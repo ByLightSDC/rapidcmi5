@@ -20,7 +20,7 @@ import {
 import { CodeRunnerForm } from '../../../../features/codeRunner/components/CodeRunnerForm';
 
 import { QuizForm } from '../../../../features/quiz/components/QuizForm';
-import { useAuContext } from '../../data-hooks/useAuContext';
+import { useAuContext } from '../../../../state/course/useAuContext';
 import DeleteIconButton from '../components/DeleteIconButton';
 import { useDispatch } from 'react-redux';
 import { $getNodeByKey } from 'lexical';
@@ -57,7 +57,7 @@ import ScenarioMock from './ScenarioMock';
 import {
   updateScenario,
   updateTeamScenario,
-} from '../../../../redux/courseBuilderReducer';
+} from '../../../../state/store/courseBuilderReducer';
 import { ScenarioActivityForm } from '../../../../features/scenarios/components/forms/ScenarioActivityForm';
 import {
   scenarioDirectiveName,
