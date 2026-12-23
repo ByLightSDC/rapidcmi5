@@ -1,11 +1,14 @@
+import YAML from 'yaml';
 import {
   CourseData,
+  formatZodError,
   QuestionGrading,
   QuestionResponse,
   QuizCompletionEnum,
   QuizContent,
   Rc5Theme,
   SlideType,
+  ThemeSchema,
 } from '@rapid-cmi5/cmi5-build-common';
 
 export interface CourseMeta {
@@ -85,6 +88,49 @@ export function applyOverrides(course: CourseData, o: CourseMeta): CourseData {
   }
 
   return nextCourse;
+}
+
+/**
+ * Puts the course level overrides into the text of an RC5.yaml file. Every other
+ * value, unknown key and comment is kept, but the YAML can be laid out anew.
+ */
+export function overrideCourseFile(courseFile: string, o: CourseMeta): string {
+  const theme = ThemeSchema.optional().safeParse(o.courseTheme ?? undefined);
+  if (!theme.success) {
+    throw new Error(
+      `The courseTheme of the course metadata is not valid:\n${formatZodError(theme.error).summary}`,
+    );
+  }
+
+  const overrides = Object.entries({
+    courseTitle: o.courseName,
+    courseId: o.courseBaseId,
+    courseDescription: o.courseDescription,
+    courseTheme: o.courseTheme,
+  }).filter(([, value]) => value !== undefined && value !== null);
+  if (overrides.length === 0) return courseFile;
+
+  // The player reads this file with another YAML library, which takes a plain
+  // 2026_12 for a number. This option puts such text in quotes.
+  const document = YAML.parseDocument(courseFile, { compat: 'yaml-1.1' });
+
+  // An alias elsewhere in the file keeps the value it had before the override.
+  YAML.visit(document, {
+    Alias: (_key, alias) => {
+      const copy = alias.resolve(document)?.clone();
+      if (!YAML.isNode(copy)) return undefined;
+      copy.comment = alias.comment;
+      copy.commentBefore = alias.commentBefore;
+      return copy;
+    },
+  });
+
+  for (const [key, value] of overrides) {
+    // The player accepts only text here, and YAML reads an unquoted id such as
+    // 1234 as a number.
+    document.set(key, typeof value === 'object' ? value : String(value));
+  }
+  return document.toString({ lineWidth: 0 });
 }
 
 function makeScenarioSlide(args: {

@@ -6,9 +6,14 @@ import {
   generateCmi5Xml,
   generateCourseDist,
   generateCourseJson,
+  RC5_FILENAME,
 } from '@rapid-cmi5/cmi5-build-common';
 import { getFolderStructureBackend } from '../fileSystem/fileSystem';
-import { applyOverrides, CourseMeta } from './courseOverrides';
+import {
+  applyOverrides,
+  CourseMeta,
+  overrideCourseFile,
+} from './courseOverrides';
 import { convertFromMkdocs } from './convertFromMkdocs';
 
 export async function buildCmi5(
@@ -38,6 +43,7 @@ export async function buildCmi5(
   let distFolderName;
   let distFolderPath;
   let stagingPath: string | undefined;
+  let overriddenCourseFile: { path: string; content: string } | undefined;
 
   try {
     if (convert) {
@@ -52,6 +58,25 @@ export async function buildCmi5(
       distFolderName = basename(inputPath);
       distFolderPath = inputPath;
       courseData = generateCourseJson(folderStructure);
+
+      if (courseData && overrideData) {
+        // A linked course folder would be copied as a link, and the output would
+        // then be written into the author's own folder.
+        distFolderPath = await fs.realpath(inputPath);
+        overriddenCourseFile = {
+          path: join(
+            outputPath,
+            'compiled_course',
+            'blocks',
+            distFolderName,
+            RC5_FILENAME,
+          ),
+          content: overrideCourseFile(
+            await fs.readFile(join(inputPath, RC5_FILENAME), 'utf8'),
+            overrideData,
+          ),
+        };
+      }
     }
 
     if (!courseData) {
@@ -115,6 +140,16 @@ export async function buildCmi5(
       relative,
       distFolderName,
     );
+
+    if (overriddenCourseFile) {
+      // The copy can be a link to the author's file, so it is replaced instead of
+      // written to.
+      await fs.rm(overriddenCourseFile.path);
+      await fs.writeFile(
+        overriddenCourseFile.path,
+        overriddenCourseFile.content,
+      );
+    }
 
     const cmi5Xml = generateCmi5Xml(courseData);
     const cmi5Path = path.join(outputPath, 'cmi5.xml');

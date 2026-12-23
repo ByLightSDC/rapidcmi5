@@ -1,0 +1,219 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import fs from 'fs/promises';
+import path from 'path';
+import { tmpdir } from 'os';
+import YAML from 'yaml';
+import {
+  ContentWidthEnum,
+  parseAuConfigJson,
+  parseCourseDataYaml,
+} from '@rapid-cmi5/cmi5-build-common';
+import { buildCmi5 } from './buildCmi5';
+import { CourseMeta } from './courseOverrides';
+
+const COURSE_FILE = `# Kept by the training team.
+courseTitle: Old title # Shown in the catalog.
+courseId: &courseId https://example.test/old
+courseDescription: Old description
+sourceCourse: *courseId # Where the lessons come from.
+courseTheme: &theme
+  contentWidth: small
+  blockPadding: small
+previousTheme: *theme
+catalogNote: A key that the builder does not know, with a sentence long enough to be folded over two lines.
+blocks:
+  - blockName: Old block
+    aus:
+      # The only lesson.
+      - auName: Lesson
+        dirPath: course/lesson
+        slides:
+          - slideTitle: Welcome
+            filepath: course/lesson/welcome.md
+`;
+
+const COURSE_META: CourseMeta = {
+  // A YAML 1.1 reader takes this title for a number when it has no quotes.
+  courseName: '2026_12',
+  courseBaseId: 'https://example.test/new',
+  courseDescription: 'New description',
+  courseTheme: {
+    contentWidth: ContentWidthEnum.Large,
+    light: { palette: { primary: { main: '#315A96' } } },
+  },
+  completionExam: true,
+  scenarioOverride: { uuid: 'lab-one', name: 'Lab one', promptClassId: true },
+};
+
+/** Returns the content of every file below a folder by its relative path. */
+async function readTree(folder: string): Promise<Record<string, string>> {
+  const entries = await fs.readdir(folder, {
+    recursive: true,
+    withFileTypes: true,
+  });
+  const files = entries
+    .filter((entry) => !entry.isDirectory())
+    .map((entry) => path.join(entry.parentPath, entry.name))
+    .sort();
+  return Object.fromEntries(
+    await Promise.all(
+      files.map(async (file) => [
+        path.relative(folder, file),
+        await fs.readFile(file, 'utf8'),
+      ]),
+    ),
+  );
+}
+
+describe('buildCmi5 with an existing RC5 course', () => {
+  let temporaryDirectory: string;
+  let coursePath: string;
+  let playerPath: string;
+
+  const outputCourse = () =>
+    path.join(playerPath, 'compiled_course', 'blocks', 'course');
+  const readCourseFile = () =>
+    fs.readFile(path.join(outputCourse(), 'RC5.yaml'), 'utf8');
+  const readLesson = async () =>
+    parseAuConfigJson(
+      JSON.parse(
+        await fs.readFile(
+          path.join(outputCourse(), 'lesson', 'config.json'),
+          'utf8',
+        ),
+      ),
+    );
+
+  beforeEach(async () => {
+    vi.spyOn(console, 'log').mockReturnValue(undefined);
+    temporaryDirectory = await fs.mkdtemp(
+      path.join(tmpdir(), 'cmi5-build-test-'),
+    );
+    coursePath = path.join(temporaryDirectory, 'course');
+    playerPath = path.join(temporaryDirectory, 'player');
+    await fs.mkdir(path.join(coursePath, 'lesson'), { recursive: true });
+    await fs.writeFile(path.join(coursePath, 'RC5.yaml'), COURSE_FILE);
+    await fs.writeFile(
+      path.join(coursePath, 'lesson', 'welcome.md'),
+      '# Welcome',
+    );
+    await fs.mkdir(playerPath);
+    await fs.writeFile(path.join(playerPath, 'index.html'), '<base href="/">');
+    await fs.writeFile(path.join(playerPath, 'cfg.json'), '{}');
+    await fs.writeFile(path.join(playerPath, 'favicon.ico'), 'icon');
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await fs.rm(temporaryDirectory, { recursive: true, force: true });
+  });
+
+  it.each([
+    ['courseTitle', COURSE_META.courseName],
+    ['courseId', COURSE_META.courseBaseId],
+    ['courseDescription', COURSE_META.courseDescription],
+    ['courseTheme', COURSE_META.courseTheme],
+  ] as const)(
+    'gives the player the overridden %s from RC5.yaml',
+    async (key, expected) => {
+      await buildCmi5(coursePath, playerPath, COURSE_META);
+
+      const course = parseCourseDataYaml(await readCourseFile());
+      expect(course[key]).toEqual(expected);
+    },
+  );
+
+  it('gives the player an unquoted number as the text of the course id', async () => {
+    await buildCmi5(coursePath, playerPath, YAML.parse('courseBaseId: 1234\n'));
+
+    expect(parseCourseDataYaml(await readCourseFile()).courseId).toBe('1234');
+  });
+
+  it('gives the player the overridden lesson from config.json', async () => {
+    await buildCmi5(coursePath, playerPath, COURSE_META);
+
+    const lesson = await readLesson();
+    expect(lesson.rangeosScenarioUUID).toBe('lab-one');
+    expect(lesson.rangeosScenarioName).toBe('Lab one');
+    expect(lesson.promptClassId).toBe(true);
+    expect(lesson.slides.map((slide) => slide.slideTitle)).toEqual([
+      'Lab',
+      'Welcome',
+      'Course Completion Acknowledgement',
+    ]);
+  });
+
+  it('keeps every other value, unknown key and comment of RC5.yaml', async () => {
+    await buildCmi5(coursePath, playerPath, COURSE_META);
+
+    const text = await readCourseFile();
+    expect(YAML.parse(text)).toEqual({
+      ...YAML.parse(COURSE_FILE),
+      courseTitle: COURSE_META.courseName,
+      courseId: COURSE_META.courseBaseId,
+      courseDescription: COURSE_META.courseDescription,
+      courseTheme: COURSE_META.courseTheme,
+    });
+    expect(text.match(/# .*/g)).toEqual([
+      '# Kept by the training team.',
+      '# Shown in the catalog.',
+      '# Where the lessons come from.',
+      '# The only lesson.',
+    ]);
+  });
+
+  it.each([
+    ['no course metadata', undefined],
+    ['metadata for the lessons only', { completionExam: true }],
+  ])('copies RC5.yaml unchanged with %s', async (_name, metadata) => {
+    await buildCmi5(coursePath, playerPath, metadata);
+
+    expect(await readCourseFile()).toBe(COURSE_FILE);
+  });
+
+  it('leaves the course folder as it was', async () => {
+    const before = await readTree(coursePath);
+
+    await buildCmi5(coursePath, playerPath, COURSE_META);
+
+    expect(await readTree(coursePath)).toEqual(before);
+  });
+
+  it('leaves a course folder that is reached through a link as it was', async () => {
+    const realPath = path.join(temporaryDirectory, 'real');
+    await fs.rename(coursePath, realPath);
+    await fs.symlink(realPath, coursePath, 'junction');
+    const before = await readTree(realPath);
+
+    await buildCmi5(coursePath, playerPath, COURSE_META);
+
+    expect(await readTree(realPath)).toEqual(before);
+    expect(parseCourseDataYaml(await readCourseFile()).courseTitle).toBe(
+      COURSE_META.courseName,
+    );
+  });
+
+  it('leaves an RC5.yaml that is a link as it was', async () => {
+    const sharedFile = path.join(temporaryDirectory, 'shared.yaml');
+    await fs.rename(path.join(coursePath, 'RC5.yaml'), sharedFile);
+    await fs.symlink(sharedFile, path.join(coursePath, 'RC5.yaml'));
+
+    await buildCmi5(coursePath, playerPath, COURSE_META);
+
+    expect(await fs.readFile(sharedFile, 'utf8')).toBe(COURSE_FILE);
+    expect(parseCourseDataYaml(await readCourseFile()).courseTitle).toBe(
+      COURSE_META.courseName,
+    );
+  });
+
+  it('refuses a theme that the player cannot read and leaves the last build', async () => {
+    await buildCmi5(coursePath, playerPath);
+    const before = await readTree(playerPath);
+    const metadata = YAML.parse('courseTheme:\n  playerTitle: 5\n');
+
+    await expect(buildCmi5(coursePath, playerPath, metadata)).rejects.toThrow(
+      'The courseTheme of the course metadata is not valid:\n  • playerTitle: Invalid input: expected string, received number',
+    );
+    expect(await readTree(playerPath)).toEqual(before);
+  });
+});
