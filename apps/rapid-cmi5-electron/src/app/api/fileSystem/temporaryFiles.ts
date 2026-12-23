@@ -4,11 +4,12 @@ import fs from 'fs';
 import path from 'path';
 import { codeOf, ifThere, lstatIfThere } from './onDisk';
 
-// A save writes a temporary file beside its target. The app hides such a file
-// and removes one that a killed process left, so it has to know its own from a
-// file of the author with a similar name. Each name therefore ends with the
-// moment it was made and a mark, which only this installation can make because
-// it depends on a key that is kept with its settings.
+// A save writes a temporary file, beside its target or, for a branch, in the
+// .git folder. The app hides such a file and removes one that a killed process
+// left, so it has to know its own from a file of the author with a similar
+// name. Each name therefore ends with the moment it was made and a mark, which
+// only this installation can make because it depends on a key that is kept with
+// its settings.
 
 /** The name of a temporary file: what it repeats of its target, its moment and its mark. */
 const temporaryName = /^\.rc5-tmp-(.+)-([0-9a-f]{16})([0-9a-f]{16})$/s;
@@ -63,9 +64,25 @@ const markOf = (folder: string, repeated: string, moment: string) =>
     .digest('hex')
     .slice(0, 16);
 
-/** A new name beside a target, which has to be in a folder that is there. */
+/**
+ * The folder for the temporary file of a target, which has to be on the same
+ * disk. It is the target's own, except for a branch or a tag: Git takes every
+ * file in refs for one and reports another name there as damage, so that file
+ * is made in the .git folder instead.
+ */
+function temporaryFolder(target: string): string {
+  // On Windows, Git names its files with both kinds of slashes.
+  const folder = path.dirname(path.normalize(target));
+  const parts = folder.split(path.sep);
+  const git = parts.lastIndexOf('.git');
+  return git >= 0 && parts[git + 1] === 'refs'
+    ? parts.slice(0, git + 1).join(path.sep)
+    : folder;
+}
+
+/** A new name for the temporary file of a target, in a folder that has to be there. */
 export async function temporaryPath(target: string): Promise<string> {
-  const folder = path.dirname(target);
+  const folder = temporaryFolder(target);
   let repeated = '';
   for (const character of path.basename(target)) {
     if (Buffer.byteLength(repeated + character) > repeatedBytes) break;

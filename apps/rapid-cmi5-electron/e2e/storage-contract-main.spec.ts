@@ -89,7 +89,7 @@ const points: Partial<Record<ScenarioId, Record<string, Marks>>> = {
     'killing after write .git/.rc5-tmp-index-* #1': {},
   },
   commit: {
-    'killing after write .git/refs/heads/.rc5-tmp-main-* #1': {},
+    'killing after write .git/.rc5-tmp-main-* #1': {},
   },
 };
 

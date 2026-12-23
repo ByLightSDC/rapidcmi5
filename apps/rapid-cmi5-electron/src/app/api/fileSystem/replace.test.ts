@@ -748,9 +748,9 @@ describe('the project files of the app', () => {
     author.email,
   );
   const stage = call('gitAdd', project, 'course/slide.md');
-  const gitFiles = () =>
+  const gitFiles = (of = '') =>
     fs
-      .readdirSync(path.join(dir, '.git'), { recursive: true })
+      .readdirSync(path.join(dir, '.git', of), { recursive: true })
       .map((name) => path.basename(String(name)))
       .filter(isTemporary);
 
@@ -802,7 +802,7 @@ describe('the project files of the app', () => {
     ['an object', stage, 'objects'],
     ['the index', stage, '.rc5-tmp-index-'],
     ['the tree and the commit', commit, 'objects'],
-    ['the branch', commit, 'heads'],
+    ['the branch', commit, '-main-'],
   ];
   for (const [written, change, of] of gitPoints)
     for (const [step, kill] of [
@@ -818,6 +818,9 @@ describe('the project files of the app', () => {
         });
         expect(signal).toBe('SIGKILL');
 
+        // Git takes every file in this folder for a branch or a tag, and only
+        // newer versions of Git report one with another name as damage.
+        expect(gitFiles('refs')).toEqual([]);
         expect(await damage()).toBe('');
         const again = await run([
           ['clean', dir],
@@ -1050,6 +1053,18 @@ describe('the project files of the app', () => {
         expect(error?.message).toContain('created at the same moment');
         expect(read(added)).toBe('of another program');
       });
+  });
+
+  test('a branch is made in a folder that is not there yet', async () => {
+    const oid = await git.resolveRef({ fs, dir, ref: 'HEAD' });
+
+    const { errors } = await run([
+      call('gitWriteRef', project, 'lessons/made', oid),
+    ]);
+
+    expect(errors).toEqual([null]);
+    expect(await git.resolveRef({ fs, dir, ref: 'lessons/made' })).toBe(oid);
+    expect(gitFiles()).toEqual([]);
   });
 
   test('a branch that another program created meanwhile stays', async () => {
