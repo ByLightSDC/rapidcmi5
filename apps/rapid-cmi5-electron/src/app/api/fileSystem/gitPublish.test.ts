@@ -202,9 +202,7 @@ describe('a commit after the disk refused a Git object', () => {
     expect(refusal).toMatchObject({ message: expect.stringMatching(/ENOSPC/) });
   });
 
-  // The refused write leaves an empty object, which the next save takes for the
-  // file it already stored.
-  it.failing('holds the saved file', () => {
+  it('holds the saved file', () => {
     expect(stored).toBe(savedText);
   });
 });
@@ -229,13 +227,11 @@ describe('a disk that keeps refusing the index', () => {
     expect(refusal).toMatchObject({ message: expect.stringMatching(/ENOSPC/) });
   });
 
-  // The index is left empty, so Git no longer knows any file of the project.
-  it.failing('leaves the index as it was', () => {
+  it('leaves the index as it was', () => {
     expect(after.equals(before)).toBe(true);
   });
 
-  // An empty index cannot be read, so no file can be staged any more.
-  it.failing('stages the file once the disk has room', () => {
+  it('stages the file once the disk has room', () => {
     expect(retry).toBeNull();
   });
 });
