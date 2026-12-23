@@ -355,7 +355,6 @@ function SlideEditor() {
   const thePlugins = useMemo(() => {
     const initialList: RealmPlugin[] = [
       //DEBUG
-      //catchAllPlugin(),
       frontmatterPlugin(), // ✅ Parse and hide YAML frontmatter
       frontmatterCheckPlugin(),
       mathPlugin({ mathEditorDescriptors: [MathDescriptor] }),
