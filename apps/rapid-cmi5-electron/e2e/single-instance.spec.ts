@@ -1,0 +1,66 @@
+import { expect } from '@playwright/test';
+import { workspaceRoot } from '@nx/devkit';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { mainScript, projectId, save, test, type Profile } from './app-profile';
+
+const saved = ({ projects }: Profile) =>
+  fs.readFileSync(path.join(projects, projectId, 'a.md'), 'utf8');
+
+/** What starting the app writes for the coding agents, which names this app's own port. */
+const agentFiles = ['.mcp.json', '.codex/config.toml', 'AGENTS.md'];
+const readAgentFiles = ({ projects }: Profile) =>
+  agentFiles.map((file) => {
+    const full = path.join(projects, file);
+    return `${fs.statSync(full).mtimeMs} ${fs.readFileSync(full, 'utf8')}`;
+  });
+
+test('starting the app again shows the open one and changes nothing', async ({
+  profile,
+}) => {
+  const app = await profile.launch();
+  await expect(() => readAgentFiles(profile)).toPass();
+  const before = readAgentFiles(profile);
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].hide(),
+  );
+
+  // Playwright cannot launch an app that exits at once, so it is started here.
+  const second = spawn(
+    app.process().spawnfile,
+    [mainScript, `--user-data-dir=${profile.folder}`],
+    { cwd: workspaceRoot, stdio: 'ignore' },
+  );
+  const exit = new Promise((resolve) => second.once('exit', resolve));
+  try {
+    await expect
+      .poll(() => second.exitCode, { message: 'the second start ends' })
+      .toBe(0);
+  } finally {
+    second.kill('SIGKILL');
+    await exit;
+  }
+
+  await expect
+    .poll(() =>
+      app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().map((window) => window.isVisible()),
+      ),
+    )
+    .toEqual([true]);
+  expect(readAgentFiles(profile)).toEqual(before);
+  expect(await save(app, 'still saves')).toBeNull();
+  expect(saved(profile)).toBe('still saves');
+});
+
+test('the app starts again after it was killed', async ({ profile }) => {
+  const app = await profile.launch();
+  const exit = new Promise((resolve) => app.process().once('exit', resolve));
+  app.process().kill('SIGKILL');
+  await exit;
+
+  expect(await save(await profile.launch(), 'after a kill')).toBeNull();
+
+  expect(saved(profile)).toBe('after a kill');
+});
