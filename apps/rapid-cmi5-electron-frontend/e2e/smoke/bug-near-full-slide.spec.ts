@@ -185,6 +185,9 @@ async function removeSpareFile(page: Page, space: 'near' | 'full') {
   const item = page.getByRole('menuitem').filter({ hasText: 'Delete' });
   await item.getByRole('button').click();
   await item.getByTestId('CheckIcon').click();
+  // The open menu hides the tree from role queries, so the file would count as
+  // gone before the delete has run.
+  await expect(item).toBeHidden();
   const failure = page.getByText(/Deleting "spare.txt"/);
   await expect
     .poll(async () => (await failure.isVisible()) || !(await spare.isVisible()))
