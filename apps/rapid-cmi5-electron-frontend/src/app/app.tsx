@@ -19,6 +19,7 @@ import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import { LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 
+import { storedThemePreference } from './redux/store';
 import { ShellThemeProvider } from './styles/ShellThemeProvider';
 import UserConfig from './contexts/UserConfigContext';
 import Auth from './contexts/AuthContext';
@@ -29,7 +30,7 @@ import { AppUiProvider, useAppUi } from './contexts/AppUiContext';
 
 export default function App() {
   return (
-    <ShellThemeProvider>
+    <ShellThemeProvider readStored={storedThemePreference}>
       <CssBaseline enableColorScheme>
         <LocalizationProvider dateAdapter={AdapterDateFns}>
           <AppNotificationsProvider>

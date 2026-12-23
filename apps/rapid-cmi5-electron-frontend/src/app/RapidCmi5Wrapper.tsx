@@ -1,18 +1,24 @@
 import { Credentials, GitUserConfig } from '@rapid-cmi5/cmi5-build-common';
-import { RapidCmi5 } from '@rapid-cmi5/react-editor';
+import {
+  backupText,
+  RapidCmi5,
+  type EditorActions,
+  type OpenProject,
+  type SettingsSection,
+} from '@rapid-cmi5/react-editor';
 import {
   appHeaderVisible,
   breadCrumbVisible,
-  setTheme,
   themeColor,
-  type ProductPreference,
 } from '@rapid-cmi5/ui';
-import { useContext } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useContext, useMemo, useState } from 'react';
+import { useSelector } from 'react-redux';
 import { UserConfigContext } from './contexts/UserConfigContext';
 import { AuthContext } from './contexts/AuthContext';
 import { detectIsElectron } from './utils/appType';
 import { useAppUi } from './contexts/AppUiContext';
+import { SettingsDialog } from './settings/SettingsDialog';
+import { useAppearance } from './styles/ShellThemeProvider';
 
 export function RapidCmi5Wrapper() {
   const isElectron = detectIsElectron();
@@ -30,10 +36,26 @@ export function RapidCmi5Wrapper() {
     toggleTerminalPanel,
     setTerminalOpen,
   } = useAppUi();
-  const dispatch = useDispatch();
-  const theme = useSelector(themeColor);
+  const { preference, choose } = useAppearance();
+  const resolvedMode = useSelector(themeColor);
   const headerVisible = useSelector(appHeaderVisible);
   const breadcrumbsVisible = useSelector(breadCrumbVisible);
+
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [section, setSection] = useState<SettingsSection>('appearance');
+  const settings = useMemo(
+    () => ({
+      open: (next: SettingsSection = 'appearance') => {
+        setSection(next);
+        setSettingsOpen(true);
+      },
+    }),
+    [],
+  );
+  const [project, setProject] = useState<OpenProject | null>(null);
+  const [editorActions, setEditorActions] = useState<EditorActions | null>(
+    null,
+  );
 
   const quizBankURL = ssoConfig?.quizBankApiUrl;
   const rangeURL = ssoConfig?.rangeRestApiUrl;
@@ -50,19 +72,6 @@ export function RapidCmi5Wrapper() {
     }
   };
 
-  // The app stores a light or dark mode only, so following the device means
-  // taking its mode now and forgetting the earlier choice.
-  const setPreference = (preference: ProductPreference) => {
-    if (preference === 'system') {
-      const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      localStorage.removeItem('themeColor');
-      dispatch(setTheme(dark ? 'dark' : 'light'));
-    } else {
-      localStorage.setItem('themeColor', preference);
-      dispatch(setTheme(preference));
-    }
-  };
-
   // Git global config overrides the keycloak name and email
   const userFullName =
     gitUser?.authorName || parsedUserToken?.name?.toLowerCase() || '';
@@ -70,43 +79,57 @@ export function RapidCmi5Wrapper() {
     gitUser?.authorEmail || parsedUserToken?.email?.toLowerCase() || '';
 
   return (
-    <RapidCmi5
-      handleOverrideGlobalGitConfig={handleOverrideGlobalGitConfig}
-      userAuth={{
-        token,
-        userEmail: userEmail,
-        userName: userFullName,
-        gitCredentials,
-        apiUser: parsedUserToken?.email?.toLowerCase(),
-      }}
-      downloadCmi5Player={async () => {
-        const response = await fetch('/assets/cc-cmi5-player.zip');
-        return response;
-      }}
-      apiUrls={{
-        rangeUrl: rangeURL,
-        codeRunnerUrl: rangeURL,
-        quizBankUrl: quizBankURL,
-      }}
-      onAiClick={isElectron ? openAiPanel : undefined}
-      aiThinking={isElectron ? aiThinking : false}
-      developerTools
-      chrome={{ headerVisible, breadcrumbsVisible }}
-      appearance={{ preference: theme, resolvedMode: theme, setPreference }}
-      terminal={{
-        available: isElectron,
-        open: terminalOpen,
-        toggle: toggleTerminalPanel,
-        hide: () => setTerminalOpen(false),
-      }}
-      ai={{
-        available: isElectron,
-        enabled: true,
-        open: aiOpen,
-        thinking: aiThinking,
-        toggle: toggleAiPanel,
-        hide: closeAiPanel,
-      }}
-    />
+    <>
+      <RapidCmi5
+        handleOverrideGlobalGitConfig={handleOverrideGlobalGitConfig}
+        userAuth={{
+          token,
+          userEmail: userEmail,
+          userName: userFullName,
+          gitCredentials,
+          apiUser: parsedUserToken?.email?.toLowerCase(),
+        }}
+        downloadCmi5Player={async () => {
+          const response = await fetch('/assets/cc-cmi5-player.zip');
+          return response;
+        }}
+        apiUrls={{
+          rangeUrl: rangeURL,
+          codeRunnerUrl: rangeURL,
+          quizBankUrl: quizBankURL,
+        }}
+        onAiClick={isElectron ? openAiPanel : undefined}
+        aiThinking={isElectron ? aiThinking : false}
+        developerTools
+        chrome={{ headerVisible, breadcrumbsVisible }}
+        appearance={{ preference, resolvedMode, setPreference: choose }}
+        settings={settings}
+        onProjectChange={setProject}
+        onEditorActionsChange={setEditorActions}
+        terminal={{
+          available: isElectron,
+          open: terminalOpen,
+          toggle: toggleTerminalPanel,
+          hide: () => setTerminalOpen(false),
+        }}
+        ai={{
+          available: isElectron,
+          enabled: true,
+          open: aiOpen,
+          thinking: aiThinking,
+          toggle: toggleAiPanel,
+          hide: closeAiPanel,
+        }}
+      />
+      <SettingsDialog
+        open={settingsOpen}
+        initialSection={section}
+        onClose={() => setSettingsOpen(false)}
+        isDesktop={isElectron}
+        project={project}
+        lastCopy={project ? backupText(project) : undefined}
+        backupAction={editorActions?.backupAction ?? null}
+      />
+    </>
   );
 }
