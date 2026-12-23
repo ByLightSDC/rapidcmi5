@@ -4,11 +4,11 @@ import { IndexedDB } from '@zenfs/dom';
 import { createFsFromVolume, Volume } from 'memfs';
 import { Provider } from 'react-redux';
 
-import { GitContextProvider } from '../../../state/session/GitContext';
-import { GitFS } from '../../../services/storage/fileSystem';
-import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
-import { setCurrentRepo } from '../../../state/store/repoManagerReducer';
-import { store } from '../../../state/store/store';
+import { GitContextProvider } from '../../state/session/GitContext';
+import { GitFS } from '../../services/storage/fileSystem';
+import { createNewFsInstance } from '../../services/storage/gitFsInstance';
+import { setCurrentRepo } from '../../state/store/repoManagerReducer';
+import { store } from '../../state/store/store';
 import SelectProjectHomePage from './SelectProject';
 
 const mockToaster = jest.fn();
@@ -17,7 +17,7 @@ jest.mock('@rapid-cmi5/ui', () => ({
   ...jest.requireActual('@rapid-cmi5/ui'),
   useToaster: () => mockToaster,
 }));
-jest.mock('../../../state/dialogs/useRC5Prompts', () => ({
+jest.mock('../../state/dialogs/useRC5Prompts', () => ({
   useRC5Prompts: () => ({}),
 }));
 

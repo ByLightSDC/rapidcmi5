@@ -1,5 +1,5 @@
+/* eslint-disable react/jsx-no-useless-fragment */
 import {
-  FormControlCheckboxField,
   FormControlPassword,
   FormControlTextField,
   FormControlUIProvider,
@@ -12,35 +12,35 @@ import * as yup from 'yup';
 
 import { CommonAppModalState } from '@rapid-cmi5/ui';
 
-import { Box } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 
 import { UseFormReturn } from 'react-hook-form';
 
 import { GIT_URL_GROUP, NAME_GROUP } from '@rapid-cmi5/ui';
 import { useContext, useEffect } from 'react';
+import { Alert, Typography } from '@mui/material';
 
 import CheckIcon from '@mui/icons-material/Check';
 import ReportProblemIcon from '@mui/icons-material/ReportProblem';
-import { cloneRepoModalId } from '../../../../state/dialogs/constants';
-import { CreateCloneType } from '../../../../state/dialogs/CourseBuilderApiTypes';
-import { GitContext } from '../../../../state/session/GitContext';
+import { createLocalRepoModalId } from '../../../state/dialogs/constants';
+import { CreateLocalRepoType } from '../../../state/dialogs/CourseBuilderApiTypes';
+import { GitContext } from '../../../state/session/GitContext';
 
 const validationSchema = yup.object().shape({
   repoDirName: NAME_GROUP,
-  repoRemoteUrl: GIT_URL_GROUP(),
+  repoRemoteUrl: GIT_URL_GROUP(false),
   repoBranch: NAME_GROUP,
-  repoUsername: NAME_GROUP,
-  repoPassword: NAME_GROUP,
   authorName: NAME_GROUP,
   authorEmail: NAME_GROUP,
 });
 
 function getFormFields(formMethods: UseFormReturn, formState: FormStateType) {
-  return <CloneRepoFields formMethods={formMethods} formState={formState} />;
+  return (
+    <CreateLocalRepoFields formMethods={formMethods} formState={formState} />
+  );
 }
 
-function CloneRepoFields({
+function CreateLocalRepoFields({
   formMethods,
   formState,
 }: {
@@ -82,31 +82,7 @@ function CloneRepoFields({
 
   return (
     <>
-      <Grid size={8}>
-        <FormControlTextField
-          control={control}
-          error={Boolean(errors?.repoRemoteUrl)}
-          helperText={errors?.repoRemoteUrl?.message}
-          name="repoRemoteUrl"
-          required
-          label="Remote Repository URL"
-          multiline={false}
-          readOnly={false}
-        />
-      </Grid>
-      <Grid size={4}>
-        <FormControlTextField
-          control={control}
-          error={Boolean(errors?.repoBranch)}
-          helperText={errors?.repoBranch?.message}
-          name="repoBranch"
-          required
-          label="Remote Branch"
-          readOnly={false}
-        />
-      </Grid>
-
-      <Grid size={12}>
+      <Grid size={6}>
         <FormControlTextField
           control={control}
           error={Boolean(errors?.repoDirName)}
@@ -117,7 +93,17 @@ function CloneRepoFields({
           readOnly={false}
         />
       </Grid>
-
+      <Grid size={6}>
+        <FormControlTextField
+          control={control}
+          error={Boolean(errors?.repoBranch)}
+          helperText={errors?.repoBranch?.message}
+          name="repoBranch"
+          required
+          label="Remote Branch"
+          readOnly={false}
+        />
+      </Grid>
       <ViewExpander
         rightMenuChildren={
           hasRequiredErrors ? (
@@ -130,32 +116,13 @@ function CloneRepoFields({
         defaultIsExpanded={false}
       >
         <>
-          <Grid size={{ xs: 12, sm: 6 }}>
-            <FormControlTextField
-              control={control}
-              error={Boolean(errors?.repoUsername)}
-              helperText={errors?.repoUsername?.message}
-              name="repoUsername"
-              autoComplete="username"
-              required
-              label="User Name"
-              placeholder="user.name"
-              readOnly={false}
-            />
+          <Grid size={12}>
+            <Typography variant="caption">
+              Git Configuration for Tracking Changes
+            </Typography>
           </Grid>
-          <Grid size={{ xs: 12, sm: 6 }}>
-            <FormControlPassword
-              control={control}
-              error={Boolean(errors?.repoPassword)}
-              helperText={errors?.repoPassword?.message}
-              name="repoPassword"
-              required
-              label="Password"
-              placeholder="personal access token"
-              readOnly={false}
-            />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6 }}>
+
+          <Grid size={6}>
             <FormControlTextField
               control={control}
               error={Boolean(errors?.authorName)}
@@ -167,7 +134,7 @@ function CloneRepoFields({
               readOnly={false}
             />
           </Grid>
-          <Grid size={{ xs: 12, sm: 6 }}>
+          <Grid size={6}>
             <FormControlTextField
               control={control}
               error={Boolean(errors?.authorEmail)}
@@ -179,39 +146,74 @@ function CloneRepoFields({
               readOnly={false}
             />
           </Grid>
-          <Grid size={12}>
-            <Box sx={{ display: 'flex', flexDirection: 'column' }}>
-              <FormControlCheckboxField
-                control={control}
-                name="shallowClone"
-                label="Shallow Clone"
-                infoText="This improves performance for large repos by cloning only
-                the most recent history"
-              />
-            </Box>
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <FormControlTextField
+              control={control}
+              error={Boolean(errors?.repoUsername)}
+              helperText={errors?.repoUsername?.message}
+              name="repoUsername"
+              autoComplete="username"
+              label="User Name"
+              placeholder="user.name"
+              readOnly={false}
+            />
           </Grid>
+
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <FormControlPassword
+              control={control}
+              error={Boolean(errors?.repoPassword)}
+              helperText={errors?.repoPassword?.message}
+              name="repoPassword"
+              label="Password"
+              placeholder="Personal Access Token"
+              readOnly={false}
+            />
+          </Grid>
+          <Grid size={12}>
+            <FormControlTextField
+              control={control}
+              error={Boolean(errors?.repoRemoteUrl)}
+              helperText={errors?.repoRemoteUrl?.message}
+              name="repoRemoteUrl"
+              label="Remote Repository URL"
+              multiline={true}
+              placeholder="https://mycourserepo.git"
+              readOnly={false}
+              data-testid=""
+            />
+          </Grid>
+          <Alert severity="info">
+            Author name and email are required to commit changes locally.
+            <br />
+            User Name, Password, and Remote Repository URL are required in order
+            to push changes remotely. You can change these later.
+          </Alert>
         </>
       </ViewExpander>
     </>
   );
 }
 
-export function CloneRepoForm({
+export function CreateLocalRepoForm({
   defaultData,
   modalObj,
+  shouldOpenRepoSelectAfterClone,
   handleCloseModal,
   handleModalAction,
 }: {
-  defaultData: CreateCloneType;
+  defaultData: CreateLocalRepoType;
   modalObj: CommonAppModalState;
+  shouldOpenRepoSelectAfterClone?: boolean;
   handleCloseModal: () => void;
   handleModalAction: (
     modalId: string,
     buttonAction: number,
-    data?: CreateCloneType,
+    data?: CreateLocalRepoType,
   ) => void;
 }) {
-  const { handleCloneRepo } = useContext(GitContext);
+  const { handleCreateLocalRepo } = useContext(GitContext);
+
   const onCancel = () => {
     handleCloseModal();
   };
@@ -220,7 +222,7 @@ export function CloneRepoForm({
     handleCloseModal();
   };
 
-  const onResponse = (isSuccess: boolean, data: CreateCloneType) => {
+  const onResponse = (isSuccess: boolean, data: CreateLocalRepoType) => {
     if (isSuccess) {
       handleModalAction(modalObj.type, 1, data);
     }
@@ -228,22 +230,23 @@ export function CloneRepoForm({
 
   return (
     <ModalDialog
-      testId={cloneRepoModalId}
+      testId={createLocalRepoModalId}
       buttons={[]}
       dialogProps={{
-        open: modalObj.type === cloneRepoModalId,
+        open: modalObj.type === createLocalRepoModalId,
       }}
       maxWidth="sm"
     >
       <FormControlUIProvider>
         <MiniForm
           dataCache={defaultData}
-          doAction={handleCloneRepo}
-          formTitle="Clone Repository"
+          doAction={handleCreateLocalRepo}
+          formTitle="Create Project"
           getFormFields={getFormFields}
           instructions=""
-          submitButtonText="Clone"
-          successToasterMessage="Repository Cloned Successfully"
+          submitButtonText="Create"
+          failToasterMessage="Project Creation Failed"
+          successToasterMessage="Project Created Successfully"
           onClose={onClose}
           onCancel={onCancel}
           onResponse={onResponse}
@@ -254,4 +257,4 @@ export function CloneRepoForm({
   );
 }
 
-export default CloneRepoForm;
+export default CreateLocalRepoForm;
