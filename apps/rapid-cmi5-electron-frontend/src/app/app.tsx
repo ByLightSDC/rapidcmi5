@@ -27,7 +27,7 @@ import { AppUiProvider, useAppUi } from './contexts/AppUiContext';
 export default function App() {
   return (
     <ShellThemeProvider>
-      <CssBaseline>
+      <CssBaseline enableColorScheme>
         <LocalizationProvider dateAdapter={AdapterDateFns}>
           <NotificationsProvider
             slotProps={{
