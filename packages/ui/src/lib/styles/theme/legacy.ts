@@ -305,6 +305,11 @@ export function legacyOptions(t: ProductTokens, mode: ProductMode) {
           },
         },
       },
+      // MUI derives a line from the divider colour that is almost the colour of
+      // the surface, so the lines of a table take the divider itself.
+      MuiTableCell: {
+        styleOverrides: { root: { borderBottomColor: c.divider } },
+      },
       MuiTooltip: {
         styleOverrides: {
           arrow: { color: c.fill },

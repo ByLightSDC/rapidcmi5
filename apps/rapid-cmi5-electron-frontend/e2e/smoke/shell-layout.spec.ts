@@ -216,6 +216,42 @@ for (const mode of ['light', 'dark'] as const) {
       await expect(file).not.toHaveCSS('outline', outline);
     });
 
+    test('the rows of the Git table have the line of its frame', async ({
+      page,
+    }) => {
+      await launchSandbox(page);
+      // An edit that is saved and not committed gives the table its rows.
+      await page
+        .getByRole('button', { name: 'Edit Markdown', exact: true })
+        .click();
+      await page.locator('.cm-content').first().fill('# Changed slide');
+      await page
+        .getByRole('button', { name: 'Edit Rich Text', exact: true })
+        .click();
+      await page
+        .getByRole('button', { name: 'Save Files', exact: true })
+        .click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('checkbox').uncheck();
+      await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await page.getByRole('button', { name: 'select-git' }).click();
+      const table = page.getByRole('table');
+      await expect(table.getByRole('button').first()).toBeVisible();
+      const line = `1px solid ${await themeColour(page, '--rc-divider')}`;
+
+      await expect(table.getByRole('columnheader').first()).toHaveCSS(
+        'border-bottom',
+        line,
+      );
+      const rows = table.locator('tbody tr');
+      expect(await rows.count()).toBeGreaterThan(1);
+      await expect(rows.first().getByRole('cell').first()).toHaveCSS(
+        'border-bottom',
+        line,
+      );
+    });
+
     test('a menu and a dialog take the colours of the mode', async ({
       page,
     }) => {
