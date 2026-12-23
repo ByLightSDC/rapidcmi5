@@ -1,17 +1,16 @@
 /**
  * Starts the player's development server for a spec, in a process of its own.
  *
- * Usage: node playerServer.cjs <checkout>
- *
- * It takes the routes from the player's own webpack.config.js, and serves an
- * empty page in place of the player. It sends its port to the parent process,
- * and ends when the parent disconnects.
+ * It runs in the checkout that is its working folder. It takes the routes from
+ * the player's own webpack.config.js, and serves an empty page in place of the
+ * player. It sends the parent process its port, or the error that stopped it, and
+ * ends when the parent disconnects.
  */
 const path = require('path');
 const webpack = require('webpack');
 const WebpackDevServer = require('webpack-dev-server');
 
-const checkout = process.argv[2];
+const root = process.cwd();
 
 // Nx sets this when it only reads a configuration. The steps that need a running
 // Nx task are then left out.
@@ -19,15 +18,10 @@ globalThis.NX_GRAPH_CREATION = true;
 
 async function start() {
   const projectRoot = 'apps/cc-cmi5-player';
-  const configure = require(
-    path.join(checkout, projectRoot, 'webpack.config.js'),
-  );
+  const configure = require(path.join(root, projectRoot, 'webpack.config.js'));
   const { devServer } = await configure(
     { module: { rules: [] } },
-    {
-      options: { root: checkout, projectRoot },
-      context: { root: checkout },
-    },
+    { options: { root, projectRoot }, context: { root } },
   );
 
   const server = new WebpackDevServer(
@@ -41,9 +35,7 @@ async function start() {
     },
     webpack({
       mode: 'none',
-      context: checkout,
       entry: 'data:text/javascript,',
-      output: { path: path.join(checkout, 'dist') },
       infrastructureLogging: { level: 'none' },
       stats: 'none',
     }),
@@ -54,6 +46,5 @@ async function start() {
 
 process.on('disconnect', () => process.exit());
 start().catch((error) => {
-  console.error(error);
-  process.exit(1);
+  process.send(String(error?.stack ?? error), () => process.exit(1));
 });
