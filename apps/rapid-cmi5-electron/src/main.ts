@@ -222,12 +222,6 @@ function ensureMcpServer(): Promise<void> {
   return mcpServerReady;
 }
 
-app.whenReady().then(() => {
-  ensureMcpServer().catch((e) =>
-    console.error('Failed to start MCP server:', e),
-  );
-});
-
 const builder = new cmi5Builder();
 let fsHandler: ElectronFsHandler | null = null;
 
@@ -762,8 +756,6 @@ ipcMain.handle('userSettingsApi:clearGitCredentials', () => {
 });
 
 // Cert Manager
-applyCustomCerts();
-
 ipcMain.handle('userSettingsApi:listCerts', () => {
   return listCerts();
 });
@@ -952,10 +944,22 @@ app.on('web-contents-created', (_e, wc) => {
 });
 
 export default class Main {
-  static initialize() {
-    if (SquirrelEvents.handleEvents()) {
-      app.quit();
-    }
+  /**
+   * Whether this process is the one to start the app. An installer runs the
+   * app for steps of its own, which have to finish while the app is open, so
+   * they come before the lock. Without the lock the app is open already.
+   */
+  static initialize(): boolean {
+    return !SquirrelEvents.handleEvents() && app.requestSingleInstanceLock();
+  }
+
+  static bootstrapServices() {
+    applyCustomCerts();
+    app.whenReady().then(() => {
+      ensureMcpServer().catch((e) =>
+        console.error('Failed to start MCP server:', e),
+      );
+    });
   }
 
   static bootstrapApp() {
@@ -971,6 +975,12 @@ export default class Main {
   }
 }
 
-Main.initialize();
-Main.bootstrapApp();
-Main.bootstrapAppEvents();
+// Quitting does not stop this file, so everything that writes a file, starts a
+// server or opens a window is started here and nowhere above.
+if (Main.initialize()) {
+  Main.bootstrapServices();
+  Main.bootstrapApp();
+  Main.bootstrapAppEvents();
+} else {
+  app.quit();
+}

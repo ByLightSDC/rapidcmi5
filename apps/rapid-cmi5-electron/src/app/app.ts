@@ -77,6 +77,18 @@ export default class App {
     }
   }
 
+  /** Brings the open app forward when an author starts it again. */
+  private static onSecondInstance() {
+    // On macOS the app stays open without a window.
+    if (!App.mainWindow) {
+      App.onReady();
+      return;
+    }
+    if (App.mainWindow.isMinimized()) App.mainWindow.restore();
+    App.mainWindow.show();
+    App.mainWindow.focus();
+  }
+
   private static initMainWindow() {
     const workAreaSize = screen.getPrimaryDisplay().workAreaSize;
     const width = Math.min(1280, workAreaSize.width || 1280);
@@ -169,5 +181,6 @@ export default class App {
     App.application.on('window-all-closed', App.onWindowAllClosed); // Quit when all windows are closed.
     App.application.on('ready', App.onReady); // App is ready to load data
     App.application.on('activate', App.onActivate); // App is activated
+    App.application.on('second-instance', App.onSecondInstance); // App is started again
   }
 }
