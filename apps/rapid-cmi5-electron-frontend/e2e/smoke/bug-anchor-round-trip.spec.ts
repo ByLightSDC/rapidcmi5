@@ -209,8 +209,6 @@ function savedParts(saved: string) {
 }
 
 test.describe('links that the editor changes across saves', () => {
-  test.describe.configure({ mode: 'serial' });
-
   let page: Page;
   let first: Record<Part, string>;
   let second: Record<Part, string>;
@@ -382,8 +380,6 @@ test('the image dialog changes the link around an image', async ({ page }) => {
 });
 
 test.describe('a titled link around an image', () => {
-  test.describe.configure({ mode: 'serial' });
-
   let page: Page;
   let shown: string;
   let links: { href: string; title: string }[];
