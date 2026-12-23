@@ -686,3 +686,29 @@ describe('an image label', () => {
     expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
   });
 });
+
+it('gives a scenario form its own data back when its type changes', async () => {
+  await open(
+    ':::scenario\n```json\n{"uuid":"","name":"","moveOnCriteria":"completed","promptClass":true,"defaultClassId":"class-a"}\n```\n:::',
+  );
+  const select = (name: string) =>
+    editor.act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: `Select ${name}` }));
+    });
+  expect(screen.getByTestId('field-defaultClassId')).toHaveProperty(
+    'value',
+    'class-a',
+  );
+
+  await select('Team Exercise');
+  await wait(600);
+  expect(ref.current?.getMarkdown()).toContain(':::consoles');
+  expect(ref.current?.getMarkdown()).not.toContain('class-a');
+
+  // The saved team exercise has no class, so the form no longer has one.
+  await select('Class Deployment');
+  expect(screen.getByTestId('field-defaultClassId')).toHaveProperty(
+    'value',
+    '',
+  );
+});
