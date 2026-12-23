@@ -45,6 +45,10 @@ function TagInput({
     if (e.key === 'Enter') {
       e.preventDefault();
     }
+    // A key pressed while an input method composes text belongs to that text.
+    if (e.nativeEvent.isComposing) {
+      return;
+    }
     if ((e.key === 'Enter' || e.key === ',') && tagInput.trim()) {
       e.preventDefault();
       const newTag = tagInput.trim().replace(/,$/, '');
