@@ -1,4 +1,4 @@
-import { commitChangesModalId } from '../../modals/constants';
+import { commitChangesModalId } from '../../../../state/dialogs/constants';
 
 /* MUI */
 import Grid from '@mui/material/Grid2';

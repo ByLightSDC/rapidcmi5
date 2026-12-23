@@ -4,9 +4,9 @@ import { dismissUnitResultDialog } from '../support/unitResultDialog';
 /**
  * Quiz activity tests — the Quiz:Basic lesson (one :::quiz slide = tab-0).
  *
- * **KEY DIFFERENCE from the synthetic suite:** the player-e2e version relied
- * on `?fetch=test` → isTestMode, which let the quiz render/score WITHOUT a
- * real LRS. Under a real Moodle launch there is NO `fetch=test` — the quiz
+ * **KEY DIFFERENCE from a local test launch:** a launch with `?fetch=test`
+ * turns on isTestMode, which lets the quiz render/score WITHOUT a real LRS.
+ * Under a real Moodle launch there is NO `fetch=test` — the quiz
  * hydrates and reports against the LIVE LRS. So:
  *   - hydration may be slower → generous timeouts.
  *   - submitting posts real xAPI statements; re-running against a persistent

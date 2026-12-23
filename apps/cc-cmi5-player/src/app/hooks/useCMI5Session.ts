@@ -38,7 +38,7 @@ import { setModal } from '@rapid-cmi5/ui';
 import { classPromptModalId } from '../components/CourseModals';
 import { checkForDevMode } from '../utils/DevMode';
 import { setAuthToken } from '@rapid-cmi5/keycloak';
-import { queryHooksConfig } from '@rangeos-nx/frontend/clients/hooks';
+import { queryHooksConfig } from '@rapid-cmi5/range-data-access';
 
 type sessionState = {
   authToken: string;

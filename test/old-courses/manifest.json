@@ -1,0 +1,1194 @@
+{
+  "sets": {
+    "v0.28.0": {
+      "tag": "v0.28.0",
+      "host": "desktop, Linux",
+      "courses": {
+        "blocks": {
+          "project": "fixtures",
+          "purpose": "Every kind of block and text, with its options, on a slide of its own."
+        },
+        "quizzes": {
+          "project": "fixtures",
+          "purpose": "The question types, grading, shuffled and fixed answers, move on rules, capture the flag and the code activity of the release."
+        },
+        "media": {
+          "project": "fixtures",
+          "purpose": "Uploaded images, labels, video, audio, captions and downloads, with a file name that has spaces."
+        },
+        "animations": {
+          "project": "fixtures",
+          "purpose": "Each entrance, exit, trigger and direction, and front matter with other keys."
+        },
+        "nested": {
+          "project": "fixtures",
+          "purpose": "Blocks inside tabs, accordions, grids and steps, tables with code in the cells and one long slide."
+        },
+        "lab": {
+          "project": "fixtures",
+          "purpose": "Scenarios and a team exercise that were filled in by hand, without a connection."
+        },
+        "odd-text": {
+          "project": "fixtures",
+          "purpose": "Quotes, escapes, unknown directives, reference links, text saved as it was typed and an activity that is stored as a paragraph."
+        },
+        "twin-one": {
+          "project": "twins",
+          "purpose": "One of two courses in the same project whose lesson and slides have the same names."
+        },
+        "twin-two": {
+          "project": "twins",
+          "purpose": "One of two courses in the same project whose lesson and slides have the same names."
+        },
+        "windows-lines": {
+          "project": "windows",
+          "purpose": "Slides with Windows line endings, as Git writes them there. Saving the second slide again also gave the third slide and RC5.yaml plain line endings.",
+          "package": "exported after the last save, which left the project unchanged"
+        }
+      }
+    },
+    "v0.28.0-web": {
+      "tag": "v0.28.0",
+      "host": "browser, folder in its private storage",
+      "courses": {
+        "blocks": {
+          "project": "fixtures",
+          "purpose": "Every kind of block and text, with its options, on a slide of its own."
+        },
+        "media": {
+          "project": "fixtures",
+          "purpose": "Uploaded images, labels, video, audio, captions and downloads, with a file name that has spaces."
+        },
+        "nested": {
+          "project": "fixtures",
+          "purpose": "Blocks inside tabs, accordions, grids and steps, tables with code in the cells and one long slide."
+        },
+        "twin-one": {
+          "project": "twins",
+          "purpose": "One of two courses in the same project whose lesson and slides have the same names."
+        },
+        "twin-two": {
+          "project": "twins",
+          "purpose": "One of two courses in the same project whose lesson and slides have the same names."
+        }
+      }
+    }
+  },
+  "forms": {
+    "toolbar": "bold, italic, underline, inline code, strikethrough, superscript, subscript",
+    "language": "one span in French",
+    "blockTypes": "heading 2 and 4, quote, paragraph, three list kinds, thematic break",
+    "colours": "one text colour and one background colour",
+    "textEffects": "two of the effects (underline, bracket) with one border colour",
+    "link": "address with a query, display text and a tip",
+    "code": "one block in the default language",
+    "mermaid": "the default diagram",
+    "table": "four cells; table styles: stripes, two spacing values and width M",
+    "accordion": "one added section, renamed, width M",
+    "tabs": "one added tab, renamed, width L",
+    "steps": "one added step, renamed, width S",
+    "grid": "three columns only",
+    "layoutBox": "centre alignment only",
+    "admonitions": "all twelve types with default settings",
+    "admonitionOptions": "a typed title, start open and width S on one note",
+    "quotes": "layout Horizontal (preset 3) with an avatar, one author and one quote",
+    "statements": "layout Left Aligned & Emphasis (preset 4) with one statement",
+    "image": "title, link address and width",
+    "imageLabels": "one label and one text, where the release also adds a second label",
+    "video": "autoplay, width and captions",
+    "audio": "one file and captions",
+    "youtube": "one address",
+    "download": "two files",
+    "scenario": "class deployment, a name and an id",
+    "teamExercise": "a name and an id",
+    "quiz": "id, pass mark, title, move on passed, width L, one question of each of six types",
+    "captureTheFlag": "one question with its flag",
+    "codeRunner": "title and description",
+    "animation": "one animation: exit flyOut, trigger afterDelay, delay 1.5"
+  },
+  "files": {
+    "v0.28.0-web/packages/blocks/UCC_Schema.json": {
+      "sha256": "acdde622b68a224e692e64389346ec4bc6e2150402ccd58c6930b8c2bf9c6332"
+    },
+    "v0.28.0-web/packages/blocks/cmi5.xml": {
+      "sha256": "b000190ff37dbd06d4ac4814d2f0417332689afd74d1bed1b96621a2647df043"
+    },
+    "v0.28.0-web/packages/blocks/compiled_course/blocks/blocks/containers/config.json": {
+      "sha256": "89857b18bd0724092544e4ca168f9cab4d1339fb661a268a1bc81de973aa4a6c"
+    },
+    "v0.28.0-web/packages/blocks/compiled_course/blocks/blocks/text/config.json": {
+      "sha256": "d685d05228eea965bb5f6e8978445e5314b4aec6cae6d24a2b84b7ac893d5071"
+    },
+    "v0.28.0-web/packages/blocks/files.json": {
+      "sha256": "454723676c382156895c366b7d3c40e97553564477aeeb8c0b8c7089340975d0"
+    },
+    "v0.28.0-web/packages/media/UCC_Schema.json": {
+      "sha256": "b7b2d3438ebf126acda9a3fae1c1098469fc97d50f7f697df359a8ac86362caa"
+    },
+    "v0.28.0-web/packages/media/cmi5.xml": {
+      "sha256": "6511f0faf688d28994e844e554237b6a9a0ca7610aec1b7d3773616bb996fd88"
+    },
+    "v0.28.0-web/packages/media/compiled_course/blocks/media/media/config.json": {
+      "sha256": "f1593f199729e8f934c60e7d032a24455539a5779a5d05fa629d2a16cd8071eb"
+    },
+    "v0.28.0-web/packages/media/files.json": {
+      "sha256": "5f5b19fe21bc2ba10ad28453bf5e68deec05072d4dae0aebe061e4cb780929ef"
+    },
+    "v0.28.0-web/packages/nested/UCC_Schema.json": {
+      "sha256": "48fa37cf2bb155b2c9cbc071b26a6b37d0559462ccbc0244b2ab7bc8a14ee672"
+    },
+    "v0.28.0-web/packages/nested/cmi5.xml": {
+      "sha256": "85bf45078634ab4ef11d6af3af063f8ca0736ea0a195feb3e721df27d43c7a7d"
+    },
+    "v0.28.0-web/packages/nested/compiled_course/blocks/nested/nested/config.json": {
+      "sha256": "cd2c780565c093a064c70dec95f00031d6e367e4666794f86798fc23aea52973"
+    },
+    "v0.28.0-web/packages/nested/files.json": {
+      "sha256": "74251f955c94e7dc2d24e2335ff4d0cdceb5105f14e2fee7b883baa8389c7f78"
+    },
+    "v0.28.0-web/packages/twin-one/UCC_Schema.json": {
+      "sha256": "814b5fb72e16a6ce53b7cf77005faf8a1c5712b20ad1a256db65a25afdab6da4"
+    },
+    "v0.28.0-web/packages/twin-one/cmi5.xml": {
+      "sha256": "699c5f20ab4359b51d2f9052dadef102d82f218317a1f0ad382743c670b23528"
+    },
+    "v0.28.0-web/packages/twin-one/compiled_course/blocks/twin-one/start/config.json": {
+      "sha256": "a15bc75b0b50a5689fd29816d74a4cbe7d35c8083361f5b83b186de9d030e919"
+    },
+    "v0.28.0-web/packages/twin-one/files.json": {
+      "sha256": "10b52ff5acaaca2f78072fb672426e46f133eaa9a69c936a8c3bd19aec1c35d7"
+    },
+    "v0.28.0-web/packages/twin-two/UCC_Schema.json": {
+      "sha256": "14997a712ff54dab4ae66a797c8a90a7f27ba620a3980db7c6f4415351660d19"
+    },
+    "v0.28.0-web/packages/twin-two/cmi5.xml": {
+      "sha256": "95e5c8b95db5bce547fef242967deb510fd0a459f360d54ec311994cf4edc1f7"
+    },
+    "v0.28.0-web/packages/twin-two/compiled_course/blocks/twin-two/start/config.json": {
+      "sha256": "8003f93bf55536ccc91b21b1e067fe13247f74048f30bf31d5dc4a6dc51816ae"
+    },
+    "v0.28.0-web/packages/twin-two/files.json": {
+      "sha256": "f501d6719f9b7be6f7f6bd3b998da0b56fe7f7e327e17d5d51b069258f0a13fb"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/RC5.yaml": {
+      "sha256": "3b1dd495b498fc8a2bce4335bca82859ca41fab7aaa795cfc34413e75c47417e"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/Assets/Images/portrait.png": {
+      "sha256": "f24fc7815ddfca5313a46608f05009cb49a41eada15e92ca6fccedc62556f1ea"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-1.md": {
+      "sha256": "a425233812ff36a253e2a1094a5000ad73bad30df30c7484f678c4f0d6b3040e",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-10.md": {
+      "sha256": "d397e5ac8e46469f8227c2ccef3b8c1c073251e123f9f2a790b7c065a407021d",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-11.md": {
+      "sha256": "bc3ec6230e7c620b057e2b0ccec2ed7ce1eb2f753b7b2bc2c14954c850ddfea8",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-12.md": {
+      "sha256": "e05c379aac09740bac76f6182c0ab76ac90ce4cb0058e96a75ef91ed8eb77be6",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-13.md": {
+      "sha256": "6eb739ed7b8eef24bb9f4a419d048b57dc2fd4fd181e6d5b0593fc9457d236cb",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-14.md": {
+      "sha256": "bf14a829aa174cb3e5469b71efd2b2d895ed950329023ddfe947b4f0a8f9d639",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-15.md": {
+      "sha256": "7a46b5cae4be219fc071405d59fb6f666d6b8dbecae3ca0320d4eb5765b98f99",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-16.md": {
+      "sha256": "a562978891c955ab0e1efcb2dd7fb81d3186d67d5a2f27017419d67ec05c3c70",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-17.md": {
+      "sha256": "433c0d97a677a26bc7691ada20e2ddfb566eab8458ee7befcd48cd31c05e7f16",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-18.md": {
+      "sha256": "d55752e5d11d9a3aabde5696a9e332bde3d4dcf8671c56e361840f4ae386b61e",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-19.md": {
+      "sha256": "d947ac45f331a634919768fbcf3dcff22abfaac429916326cafada8ffd3f60e1",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-2.md": {
+      "sha256": "a996423540ac2c8e8051e08e101975277f3a9c70d873d92cd16fd882e81697e7",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-20.md": {
+      "sha256": "f346344ae5a00bbd2c2642233eda5ee19475ce7a2ec32d0e0f4265bf94ccb138",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-21.md": {
+      "sha256": "1b0321151de743b986faeb4fd68ae1414eacf36f68aa6b6007c7c717720245c0",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-22.md": {
+      "sha256": "ce111103b2bb05dc6e0ff92825c779f1e9f08bd50719c9594271c04408e47b59",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-23.md": {
+      "sha256": "31a160a911a2b3146967d04da0db67ce8d02a986bbed2a9c7f31a32bc84520a4",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-24.md": {
+      "sha256": "1feebed74df338ae28dbf7ed6c83f1c5473d22627383d3b5651f1c08f2ee7ab5",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-25.md": {
+      "sha256": "4545823fc589729d72b05a87c5ad74a918802110f895c525a4caa40cc1eb4031",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-26.md": {
+      "sha256": "5c9c9a3fd4b8b9b9e5612acfc4fc03acfde7dd5aa36cdbeaaf3cc928155d79d1",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-27.md": {
+      "sha256": "54600684336369e7de660b00d5d8e59c8b48dd8125910fd74282eb8becb12fcb",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-28.md": {
+      "sha256": "02764478832c7d3add07a357c7ec71de8714e6c0d66c7bf896d68300fa368b48",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-3.md": {
+      "sha256": "6e7b997bdc01bdbbf25ec715a8c17e5ccae1c0d00362494a50da0934c8026040",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-4.md": {
+      "sha256": "76dd437221b5a53271753d7a1719cb00f21320b89bcfe2c8f195a2393dbd835b",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-5.md": {
+      "sha256": "f4dd5ce9ddfecbc655b9907c5914176ac4b7873fc0459469038065cd99af2327",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-6.md": {
+      "sha256": "e1f0937b8d832d08c8c28dce5ef0db5dec5b7c8e9c362943d76bac5ec6e045c2",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-7.md": {
+      "sha256": "38bfd7ba6ad709aaf94ad7c4bd985fbdc90c5b5d71ef30ca2a68d616b646f232",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-8.md": {
+      "sha256": "1d94fa163830567d1202a66874683835dea560dff8b46995a59832e1621fb080",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/containers/slide-9.md": {
+      "sha256": "efebc16585045bfa147d507e0955cc1bc147ddba123cad41eccd76c7a633db8d",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/text/slide-1.md": {
+      "sha256": "a682e7a28df815d5179b34cc2358071288ad03ff2cb865df8e160ca7356fc225",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/text/slide-10.md": {
+      "sha256": "c85f2bf7202ab35e68b81220603678730ab843fa1635552f0ce37d1ca5d18125",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/text/slide-11.md": {
+      "sha256": "33ed7404de4cae41124589375c42bf6b2b6036cee6cd064427419d54d1896455",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/text/slide-12.md": {
+      "sha256": "a72cadd27e8cc139d87902d41d50ca8ee9367b9beb492d7ee180a87dc80e2d2f",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/text/slide-13.md": {
+      "sha256": "d0dce8418d6061165630cd9938018f2fb591067926d8af4928b0f5e3ae44a1f7",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/text/slide-14.md": {
+      "sha256": "732b249dd47880639105bd50c8efdad0b32a86541b05208db587e98984099f8c",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/text/slide-15.md": {
+      "sha256": "71e8e15c3acb9ab5b6beff4a419e23b471ba2f751363052f3f7fc97f4faf04b6",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/text/slide-16.md": {
+      "sha256": "f4f719cbbb1c90055f122479aaca28c59aa4144305db2b18ad2b0f4a46d23375",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/text/slide-17.md": {
+      "sha256": "02216a5a4551950885d526e5bab83b37e5dfd1b933cfde1b4d21bc141a642767",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/text/slide-18.md": {
+      "sha256": "2db642bffd45be357263a36f960023b217ecc0b943a95c548256493d7c2e47cb",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/text/slide-19.md": {
+      "sha256": "b17fa005433d51255899994a8edf7c02fda87c0546de6a50a1964bbdcbbb599e",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/text/slide-2.md": {
+      "sha256": "b8653ffc35766542b7f639bbc33ba820ab202d386353ebf6be9db2e70a2b4636",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/text/slide-20.md": {
+      "sha256": "b2cc214ed815a3c44f0f16436a88429f179e0ff7e47c58a2d18e34ee931e0fe3",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/text/slide-21.md": {
+      "sha256": "c58fd76fe020c7247d3c4b89ede0f21a84bf29d011d6a0e3262fcbd30a61f13e",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/text/slide-22.md": {
+      "sha256": "eacb98a5668d6581388b14961a2af05326bbac26362e95f9cb1422f5c02799de",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/text/slide-23.md": {
+      "sha256": "4bd262a11f19836a0d8eda9bb46f75f4b40c54a37f3f253ef428ccfbb4980903",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/text/slide-3.md": {
+      "sha256": "a6d4fd4636bf700ca3aabffdf23c6ac3884cab8fb6c4595b08193f027d3b658a",
+      "route": "source"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/text/slide-4.md": {
+      "sha256": "0787212ed271cf25677a9009bdd9c04f3712a3023eae79766cdc6d0d2bde3579",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/text/slide-5.md": {
+      "sha256": "65a2334dc75e026548c63db20815ba05a2c23b965423013ae236059207468017",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/text/slide-6.md": {
+      "sha256": "934d978685855ab8a4adaeab728bca1300c1e5f239d8d44b4d51cc567f101d3b",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/text/slide-7.md": {
+      "sha256": "2c5917fc3099dc4e999e0483ce7884a41c4c85b22d7efc9a367b9bb866e9a656",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/text/slide-8.md": {
+      "sha256": "d899b3d4867c33c1c973cf175632325217d66f8b9efe84f3102e957bff181822",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/blocks/text/slide-9.md": {
+      "sha256": "574b7867b89d34f3c7c8b58b605fc26049d9b9e30b0ae4d3da4fa6486c6e8438",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/media/RC5.yaml": {
+      "sha256": "3f7a5d7caab1d521edb3497c93333256cdc14210ca51e03ddd72a58a547c342c"
+    },
+    "v0.28.0-web/projects/fixtures/media/media/Assets/Audio/captions.vtt": {
+      "sha256": "aa6f0fd7fe4a31b325d91e074448a8725055b9f9e26f19c5f14a8b4dc1fa7a32"
+    },
+    "v0.28.0-web/projects/fixtures/media/media/Assets/Audio/tone.wav": {
+      "sha256": "fae5a47ee060379658e6bd8f2f63699c4dbb4346adacddfc2b72b94bf6093459"
+    },
+    "v0.28.0-web/projects/fixtures/media/media/Assets/Downloads/handout.pdf": {
+      "sha256": "2254042b6129c56b21e6eb6f3c53add7b025d2e8d450d05f792525c5f5c2a145"
+    },
+    "v0.28.0-web/projects/fixtures/media/media/Assets/Downloads/worksheet.txt": {
+      "sha256": "7bd370857e936df2fb3ea164ff71d8a3e20f5f419b33afd570e7a8e70aa9879f"
+    },
+    "v0.28.0-web/projects/fixtures/media/media/Assets/Images/name with spaces.png": {
+      "sha256": "70930cf0b78ea5dd54644dbc8238683ae8552befefaa1ac24f01c5cfbba2a772"
+    },
+    "v0.28.0-web/projects/fixtures/media/media/Assets/Images/pattern.png": {
+      "sha256": "57e067eb186349e0611584beb9d44fb736e2754cf1d5e556d624a54ce180025f"
+    },
+    "v0.28.0-web/projects/fixtures/media/media/Assets/Videos/captions.vtt": {
+      "sha256": "aa6f0fd7fe4a31b325d91e074448a8725055b9f9e26f19c5f14a8b4dc1fa7a32"
+    },
+    "v0.28.0-web/projects/fixtures/media/media/Assets/Videos/clip.webm": {
+      "sha256": "2cad0cff8bc3a68d1626341467e54c382cb9ced69bbfd2ab20da8302c7aeaa2f"
+    },
+    "v0.28.0-web/projects/fixtures/media/media/slide-1.md": {
+      "sha256": "11de15d3243fdfbbedf0245001a3302d43a574807d0ef13c82419f1e014f8f3d",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/media/media/slide-10.md": {
+      "sha256": "51262b5fdd73e62d6906c2b9e593b74a1ed1c9f20691a90566293d5a9d41196f",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/media/media/slide-11.md": {
+      "sha256": "9385efeb6217d9e6285afadcac2822fde0e4cfccfa81480e78fa6aa17387b6a7",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/media/media/slide-12.md": {
+      "sha256": "e143ce43e1c7dee68258d8e8c24c85499158523246169191dfa37663b35dacd8",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/media/media/slide-2.md": {
+      "sha256": "01bba36b39984c4e8ca72cf9b002bc9352dd3c264016624638dc614f5a45a833",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/media/media/slide-3.md": {
+      "sha256": "2417b2ad39da28f768e0ed9dcb90de4686446947177d324a613ac35e493829bf",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/media/media/slide-4.md": {
+      "sha256": "afce03848a82f72acc4d9353cd0aaa8a574a6fd9a2bd26d0b53c0ee6707f62c5",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/media/media/slide-5.md": {
+      "sha256": "bb54586369d3104164773495e4ee7977e9ca677e923999427910288cec6766ab",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/media/media/slide-6.md": {
+      "sha256": "c621b462423c7bb3d1e602208bf53dd23ea04f032401c7fc8c641fc4aa6a5dbb",
+      "route": "form"
+    },
+    "v0.28.0-web/projects/fixtures/media/media/slide-7.md": {
+      "sha256": "d59a1ab50e12038d179ac77c267185eca8b8c947a4072424234cd20fc018b61f",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/media/media/slide-8.md": {
+      "sha256": "da695c790a71c15a3188d3b69fc86c24f0082bc25eecaf16c8a7c6407fa3a8cc",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/media/media/slide-9.md": {
+      "sha256": "fdc21c7aaa6ede6cc3a9e80fcbe961ec775e18e28048ebfe59b5f7d640ff0c86",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/nested/RC5.yaml": {
+      "sha256": "708d698501e5793289c641748d9f58c0b0be0040396216272e6a6bd38f93a672"
+    },
+    "v0.28.0-web/projects/fixtures/nested/nested/Assets/Images/pattern.png": {
+      "sha256": "57e067eb186349e0611584beb9d44fb736e2754cf1d5e556d624a54ce180025f"
+    },
+    "v0.28.0-web/projects/fixtures/nested/nested/slide-1.md": {
+      "sha256": "0844b9b1f67d809e5a492d8f5502cc2560dc7322c13aa055a490f0ebedfb9c1c",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/nested/nested/slide-10.md": {
+      "sha256": "f0381264a1d3e966929dfefa4cc840c6246ac55bd95a257a1931f11e86f3c16c",
+      "route": "source"
+    },
+    "v0.28.0-web/projects/fixtures/nested/nested/slide-11.md": {
+      "sha256": "e1513f456accf702574f20cf6685a38081a336fd6b7eb92284b8c4d0e2c34923",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/nested/nested/slide-2.md": {
+      "sha256": "37a4e9e98818ece903dcf07d4b635e3517a455908d803f605d2d0505e5398561",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/nested/nested/slide-3.md": {
+      "sha256": "41e7639b57b1b9ac4b03685ec9001d5e6a17f962c4e20e5517ae7d4e0a9682c0",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/nested/nested/slide-4.md": {
+      "sha256": "2ccb74b6a8c6d6991fa6909009a3e28ffd872cf504af494c9bf78b3f3c5cfe6a",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/nested/nested/slide-5.md": {
+      "sha256": "08bc8b797eeaf9a7be34c755bc5371e89bb4f6907e3ea9b8f8445440c3750ef1",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/nested/nested/slide-6.md": {
+      "sha256": "7ce578fb3a1dbdc666fc292ffa6059aaf626cba9da812ac9f8a7b376e0a21459",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/fixtures/nested/nested/slide-7.md": {
+      "sha256": "87d676a52b25f9f3e1a9308c1833ecdc41dfc15171fbe550655f12b50e8ac7d7",
+      "route": "source"
+    },
+    "v0.28.0-web/projects/fixtures/nested/nested/slide-8.md": {
+      "sha256": "41e74b50da8f2dda8b34b8107eaad0b2dae8555aad43214cea58c2702d311c54",
+      "route": "source",
+      "expected": "import failure: The table writer of every old release puts out <br> and <img> without a closing slash, which the current editor cannot parse."
+    },
+    "v0.28.0-web/projects/fixtures/nested/nested/slide-9.md": {
+      "sha256": "ed43038a85c564cb970b67cdb27a2f8d3dd5d641af5352926d8335062dde67d3",
+      "route": "source"
+    },
+    "v0.28.0-web/projects/twins/twin-one/RC5.yaml": {
+      "sha256": "aa7405d6be3200dde58c213ca23836be4604c36ccd640d4a4798d97c2b5441ef"
+    },
+    "v0.28.0-web/projects/twins/twin-one/start/Assets/Images/pattern.png": {
+      "sha256": "57e067eb186349e0611584beb9d44fb736e2754cf1d5e556d624a54ce180025f"
+    },
+    "v0.28.0-web/projects/twins/twin-one/start/slide-1.md": {
+      "sha256": "ab14263f73b3d624f2e86f99cd209ec2046c7cac2f88a64ba3d510259a767693",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/twins/twin-one/start/slide-2.md": {
+      "sha256": "4ad3ef7cda45a62f242cd3a24a9d4453e3e5358565910e4eb683138b949bf3c4",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/twins/twin-two/RC5.yaml": {
+      "sha256": "33ee697cf59c3fbb7f560b7b5832f6d953dd330ebe75a8a3e01401653d277264"
+    },
+    "v0.28.0-web/projects/twins/twin-two/start/Assets/Images/pattern.png": {
+      "sha256": "57e067eb186349e0611584beb9d44fb736e2754cf1d5e556d624a54ce180025f"
+    },
+    "v0.28.0-web/projects/twins/twin-two/start/slide-1.md": {
+      "sha256": "48112beecf469a6983f558da93ae93caec71448890f2e5496e643c7e0df3c687",
+      "route": "saved"
+    },
+    "v0.28.0-web/projects/twins/twin-two/start/slide-2.md": {
+      "sha256": "8f85d57b51a7c12107fb58fb756dbaa47ed108ae21fc293bde59e8373dfc1fdf",
+      "route": "saved"
+    },
+    "v0.28.0/packages/animations/UCC_Schema.json": {
+      "sha256": "975da629d63b7cd63b08ff21598b4ca6719157eb33b13629cfe427e9178f71be"
+    },
+    "v0.28.0/packages/animations/cmi5.xml": {
+      "sha256": "e929f7da986e291281249eeba6f97f37e563ec3756e0070e5d5875be350ed03b"
+    },
+    "v0.28.0/packages/animations/compiled_course/blocks/animations/animations/config.json": {
+      "sha256": "c72ef2fba86af1175118ab2f30c8319a35bff57e9411d1dddf718eeb04b98602"
+    },
+    "v0.28.0/packages/animations/files.json": {
+      "sha256": "5ae242e283cc371bfef0c8f6eab5070fa264a39d38a9fecbafa712880141e5ab"
+    },
+    "v0.28.0/packages/blocks/UCC_Schema.json": {
+      "sha256": "c6f6e9c39082e19c3519ffb04c364c63ab500b77042cdd47e55e26ccf3e1feac"
+    },
+    "v0.28.0/packages/blocks/cmi5.xml": {
+      "sha256": "7e3245a0c9e3d2e8e1e9cd867b43de18b3598255b1e3862e42d26177600fd454"
+    },
+    "v0.28.0/packages/blocks/compiled_course/blocks/blocks/containers/config.json": {
+      "sha256": "89857b18bd0724092544e4ca168f9cab4d1339fb661a268a1bc81de973aa4a6c"
+    },
+    "v0.28.0/packages/blocks/compiled_course/blocks/blocks/text/config.json": {
+      "sha256": "d685d05228eea965bb5f6e8978445e5314b4aec6cae6d24a2b84b7ac893d5071"
+    },
+    "v0.28.0/packages/blocks/files.json": {
+      "sha256": "a6ba191a3c7c37861fae0c04ece501f51d0a691bcda2135092686885cbaf2b86"
+    },
+    "v0.28.0/packages/lab/UCC_Schema.json": {
+      "sha256": "b4404f6f470ad3ebf42c27bf3588a5fa8bc75cb9e37b1e6fccebd3fa9490c886"
+    },
+    "v0.28.0/packages/lab/cmi5.xml": {
+      "sha256": "bf75d74238560f88a62245b5e26dfff652bb73b55c125392dddcd29575844523"
+    },
+    "v0.28.0/packages/lab/compiled_course/blocks/lab/lab/config.json": {
+      "sha256": "c4e2c7377ecb7389eebc8743f7462d30b1ff5f39538fe70afa4f42038854ec02"
+    },
+    "v0.28.0/packages/lab/compiled_course/blocks/lab/team/config.json": {
+      "sha256": "0788b6e95d1580576db4ace77b074416a2e33dae098bc2c4d832fd04c78db599"
+    },
+    "v0.28.0/packages/lab/files.json": {
+      "sha256": "7f946beeb5da099a65bdafcd834221a6223c1427fbd57ec688af367a86738880"
+    },
+    "v0.28.0/packages/media/UCC_Schema.json": {
+      "sha256": "5108bf3ba5d6a617e3eebb3fe319fc76e18233bcc979eda4bbad20d92a5faa76"
+    },
+    "v0.28.0/packages/media/cmi5.xml": {
+      "sha256": "cbe83ba39b39ce154cf7ccc504b223aab9b685604c1fd1e6f404b6b82e576241"
+    },
+    "v0.28.0/packages/media/compiled_course/blocks/media/media/config.json": {
+      "sha256": "c7edf80cc7a6af77d016e9b424dfde6329e3ea0fc1a12588a9bf6d8c6e374dfb"
+    },
+    "v0.28.0/packages/media/files.json": {
+      "sha256": "f4c11dc6ec5a94867bd72ab70bd4a1c4cc3a3e8b201c87ccfa30a7c9ae6ccc77"
+    },
+    "v0.28.0/packages/nested/UCC_Schema.json": {
+      "sha256": "544101a6598376bd07b89dd63dc548ae0a3e9507da431459018829c9377f8831"
+    },
+    "v0.28.0/packages/nested/cmi5.xml": {
+      "sha256": "294f532820ae677a1fe41940c5af10272285bf098eb89a02901d013e1bedc9b9"
+    },
+    "v0.28.0/packages/nested/compiled_course/blocks/nested/nested/config.json": {
+      "sha256": "cd2c780565c093a064c70dec95f00031d6e367e4666794f86798fc23aea52973"
+    },
+    "v0.28.0/packages/nested/files.json": {
+      "sha256": "57407883d995058903738017b7a6c6157c177db8e1d74ae353f55eb1df9028ae"
+    },
+    "v0.28.0/packages/odd-text/UCC_Schema.json": {
+      "sha256": "079c8114c6a3da830c425ed74222578d32e8e34e252fc95ab4cc37c96135a81a"
+    },
+    "v0.28.0/packages/odd-text/cmi5.xml": {
+      "sha256": "e46e4c24ff3956040185c5806dd79f41cfac5049735d2339b14f0abcb053f1e6"
+    },
+    "v0.28.0/packages/odd-text/compiled_course/blocks/odd-text/odd-text/config.json": {
+      "sha256": "72bb510bb250e42dc1e4a3b939c38bfed11da655558ff03604fa1f6da34a3a7c"
+    },
+    "v0.28.0/packages/odd-text/files.json": {
+      "sha256": "f92a4cdbf8f09aae802e1127b3529b1e38c9f18e969610db916a0fe014bf90ff"
+    },
+    "v0.28.0/packages/quizzes/UCC_Schema.json": {
+      "sha256": "8c4be40e7b63df4691e6805513d3c7d42e4023b61d4f5aa082ef938a5377776b"
+    },
+    "v0.28.0/packages/quizzes/cmi5.xml": {
+      "sha256": "8af2bc2456c81ecd30db81e15e9122fc1ed54fa137aa23e606af18caa4178426"
+    },
+    "v0.28.0/packages/quizzes/compiled_course/blocks/quizzes/quizzes/config.json": {
+      "sha256": "5dc03cf5e9ca0c729a8e7aba752510de4b68d28aa80ad505ac49125d6efddf5a"
+    },
+    "v0.28.0/packages/quizzes/files.json": {
+      "sha256": "8d89cf157a1299dc402963f311fa3ef367c703fbed60460a1388b00e80a94eb8"
+    },
+    "v0.28.0/packages/twin-one/UCC_Schema.json": {
+      "sha256": "4264ad2e45bdafd5f105fa55f6c40f97c760e80352f63208f5b2851caee237f4"
+    },
+    "v0.28.0/packages/twin-one/cmi5.xml": {
+      "sha256": "277246f70f3811ed84190441e6e3362708cceb6bdabb3ac42e5c00da377a9b98"
+    },
+    "v0.28.0/packages/twin-one/compiled_course/blocks/twin-one/start/config.json": {
+      "sha256": "a15bc75b0b50a5689fd29816d74a4cbe7d35c8083361f5b83b186de9d030e919"
+    },
+    "v0.28.0/packages/twin-one/files.json": {
+      "sha256": "578bab52f9aef2815f71c704e278cb72f056196ed380a489f322477e00d2885d"
+    },
+    "v0.28.0/packages/twin-two/UCC_Schema.json": {
+      "sha256": "3c483cdb72da1b689d6a70846292aa033068a81250efc88de281ed3be1322f76"
+    },
+    "v0.28.0/packages/twin-two/cmi5.xml": {
+      "sha256": "a7e482241cc2e44a7b2546c069ec3cde9e8f4cebde8352a360c95c8bf3b328cd"
+    },
+    "v0.28.0/packages/twin-two/compiled_course/blocks/twin-two/start/config.json": {
+      "sha256": "8003f93bf55536ccc91b21b1e067fe13247f74048f30bf31d5dc4a6dc51816ae"
+    },
+    "v0.28.0/packages/twin-two/files.json": {
+      "sha256": "cb889c5c3aa3311f697e1d1602b305088ff4b0388b32270fefd0c509b7ce4a41"
+    },
+    "v0.28.0/packages/windows-lines/UCC_Schema.json": {
+      "sha256": "971b4bbb71865345a428229b2822d0a92bc5d4a504e9e33c2c1fa3c8fc6c34af"
+    },
+    "v0.28.0/packages/windows-lines/cmi5.xml": {
+      "sha256": "097d5d0e94ee4f75c953dc162a4e530eb057883bcb2a0f5a39266ec3c271f739"
+    },
+    "v0.28.0/packages/windows-lines/compiled_course/blocks/windows-lines/lines/config.json": {
+      "sha256": "3518771271ba26fa52c7d8aed73fbb63cc18439be01d058acbd1877eb93d4de3"
+    },
+    "v0.28.0/packages/windows-lines/files.json": {
+      "sha256": "3faee4586d95fbac3b4816e7ccae2fc2764f56053109a53b3dfab85a2bc0925c"
+    },
+    "v0.28.0/projects/fixtures/animations/RC5.yaml": {
+      "sha256": "a4f888e4367a0235a262b9b7b29e70ca283526adf9d32860e84861b0f095ec69"
+    },
+    "v0.28.0/projects/fixtures/animations/animations/slide-1.md": {
+      "sha256": "c89dca6b810469829920a32eab20ad69f54ba05a6de284be7b31b32120ca0c40",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/animations/animations/slide-2.md": {
+      "sha256": "43be093b2a49935b79f55c954fb198b6445a5fb386a533ba1c228800e0917609",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/animations/animations/slide-3.md": {
+      "sha256": "f168d145e03914a8d313c09e40a526fb5beba89539a995556e31801bfc85d4f3",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/animations/animations/slide-4.md": {
+      "sha256": "eb18fef7ccc266f6fc0aa7640a3ef623c077f771cf5987cc51e2aeac4d03330f",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/animations/animations/slide-5.md": {
+      "sha256": "00a544b46b07598fa3a20ec834f204bc49f3197c04acad4ace3f0c2047697332",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/animations/animations/slide-6.md": {
+      "sha256": "248c811d940d04b11b9dcea6e85f289fc9beef7681d847e8dcbbc853c0d013a0",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/blocks/RC5.yaml": {
+      "sha256": "b26e94de56d7e41d7fd02ccf0687404198eb78ecc41a01a2e1d16ddc2b9a33db"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/Assets/Images/portrait.png": {
+      "sha256": "f24fc7815ddfca5313a46608f05009cb49a41eada15e92ca6fccedc62556f1ea"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-1.md": {
+      "sha256": "a425233812ff36a253e2a1094a5000ad73bad30df30c7484f678c4f0d6b3040e",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-10.md": {
+      "sha256": "d397e5ac8e46469f8227c2ccef3b8c1c073251e123f9f2a790b7c065a407021d",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-11.md": {
+      "sha256": "bc3ec6230e7c620b057e2b0ccec2ed7ce1eb2f753b7b2bc2c14954c850ddfea8",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-12.md": {
+      "sha256": "e05c379aac09740bac76f6182c0ab76ac90ce4cb0058e96a75ef91ed8eb77be6",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-13.md": {
+      "sha256": "6eb739ed7b8eef24bb9f4a419d048b57dc2fd4fd181e6d5b0593fc9457d236cb",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-14.md": {
+      "sha256": "bf14a829aa174cb3e5469b71efd2b2d895ed950329023ddfe947b4f0a8f9d639",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-15.md": {
+      "sha256": "7a46b5cae4be219fc071405d59fb6f666d6b8dbecae3ca0320d4eb5765b98f99",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-16.md": {
+      "sha256": "a562978891c955ab0e1efcb2dd7fb81d3186d67d5a2f27017419d67ec05c3c70",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-17.md": {
+      "sha256": "433c0d97a677a26bc7691ada20e2ddfb566eab8458ee7befcd48cd31c05e7f16",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-18.md": {
+      "sha256": "d55752e5d11d9a3aabde5696a9e332bde3d4dcf8671c56e361840f4ae386b61e",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-19.md": {
+      "sha256": "d947ac45f331a634919768fbcf3dcff22abfaac429916326cafada8ffd3f60e1",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-2.md": {
+      "sha256": "a996423540ac2c8e8051e08e101975277f3a9c70d873d92cd16fd882e81697e7",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-20.md": {
+      "sha256": "f346344ae5a00bbd2c2642233eda5ee19475ce7a2ec32d0e0f4265bf94ccb138",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-21.md": {
+      "sha256": "1b0321151de743b986faeb4fd68ae1414eacf36f68aa6b6007c7c717720245c0",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-22.md": {
+      "sha256": "ce111103b2bb05dc6e0ff92825c779f1e9f08bd50719c9594271c04408e47b59",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-23.md": {
+      "sha256": "31a160a911a2b3146967d04da0db67ce8d02a986bbed2a9c7f31a32bc84520a4",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-24.md": {
+      "sha256": "1feebed74df338ae28dbf7ed6c83f1c5473d22627383d3b5651f1c08f2ee7ab5",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-25.md": {
+      "sha256": "4545823fc589729d72b05a87c5ad74a918802110f895c525a4caa40cc1eb4031",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-26.md": {
+      "sha256": "5c9c9a3fd4b8b9b9e5612acfc4fc03acfde7dd5aa36cdbeaaf3cc928155d79d1",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-27.md": {
+      "sha256": "54600684336369e7de660b00d5d8e59c8b48dd8125910fd74282eb8becb12fcb",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-28.md": {
+      "sha256": "02764478832c7d3add07a357c7ec71de8714e6c0d66c7bf896d68300fa368b48",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-3.md": {
+      "sha256": "6e7b997bdc01bdbbf25ec715a8c17e5ccae1c0d00362494a50da0934c8026040",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-4.md": {
+      "sha256": "76dd437221b5a53271753d7a1719cb00f21320b89bcfe2c8f195a2393dbd835b",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-5.md": {
+      "sha256": "f4dd5ce9ddfecbc655b9907c5914176ac4b7873fc0459469038065cd99af2327",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-6.md": {
+      "sha256": "e1f0937b8d832d08c8c28dce5ef0db5dec5b7c8e9c362943d76bac5ec6e045c2",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-7.md": {
+      "sha256": "38bfd7ba6ad709aaf94ad7c4bd985fbdc90c5b5d71ef30ca2a68d616b646f232",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-8.md": {
+      "sha256": "1d94fa163830567d1202a66874683835dea560dff8b46995a59832e1621fb080",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/containers/slide-9.md": {
+      "sha256": "efebc16585045bfa147d507e0955cc1bc147ddba123cad41eccd76c7a633db8d",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/text/slide-1.md": {
+      "sha256": "a682e7a28df815d5179b34cc2358071288ad03ff2cb865df8e160ca7356fc225",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/text/slide-10.md": {
+      "sha256": "c85f2bf7202ab35e68b81220603678730ab843fa1635552f0ce37d1ca5d18125",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/text/slide-11.md": {
+      "sha256": "33ed7404de4cae41124589375c42bf6b2b6036cee6cd064427419d54d1896455",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/text/slide-12.md": {
+      "sha256": "a72cadd27e8cc139d87902d41d50ca8ee9367b9beb492d7ee180a87dc80e2d2f",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/text/slide-13.md": {
+      "sha256": "d0dce8418d6061165630cd9938018f2fb591067926d8af4928b0f5e3ae44a1f7",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/text/slide-14.md": {
+      "sha256": "732b249dd47880639105bd50c8efdad0b32a86541b05208db587e98984099f8c",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/text/slide-15.md": {
+      "sha256": "71e8e15c3acb9ab5b6beff4a419e23b471ba2f751363052f3f7fc97f4faf04b6",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/blocks/text/slide-16.md": {
+      "sha256": "f4f719cbbb1c90055f122479aaca28c59aa4144305db2b18ad2b0f4a46d23375",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/blocks/text/slide-17.md": {
+      "sha256": "02216a5a4551950885d526e5bab83b37e5dfd1b933cfde1b4d21bc141a642767",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/blocks/text/slide-18.md": {
+      "sha256": "2db642bffd45be357263a36f960023b217ecc0b943a95c548256493d7c2e47cb",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/blocks/text/slide-19.md": {
+      "sha256": "b17fa005433d51255899994a8edf7c02fda87c0546de6a50a1964bbdcbbb599e",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/blocks/text/slide-2.md": {
+      "sha256": "b8653ffc35766542b7f639bbc33ba820ab202d386353ebf6be9db2e70a2b4636",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/text/slide-20.md": {
+      "sha256": "b2cc214ed815a3c44f0f16436a88429f179e0ff7e47c58a2d18e34ee931e0fe3",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/blocks/text/slide-21.md": {
+      "sha256": "c58fd76fe020c7247d3c4b89ede0f21a84bf29d011d6a0e3262fcbd30a61f13e",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/blocks/text/slide-22.md": {
+      "sha256": "eacb98a5668d6581388b14961a2af05326bbac26362e95f9cb1422f5c02799de",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/blocks/text/slide-23.md": {
+      "sha256": "4bd262a11f19836a0d8eda9bb46f75f4b40c54a37f3f253ef428ccfbb4980903",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/blocks/text/slide-3.md": {
+      "sha256": "a6d4fd4636bf700ca3aabffdf23c6ac3884cab8fb6c4595b08193f027d3b658a",
+      "route": "source"
+    },
+    "v0.28.0/projects/fixtures/blocks/text/slide-4.md": {
+      "sha256": "0787212ed271cf25677a9009bdd9c04f3712a3023eae79766cdc6d0d2bde3579",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/text/slide-5.md": {
+      "sha256": "65a2334dc75e026548c63db20815ba05a2c23b965423013ae236059207468017",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/text/slide-6.md": {
+      "sha256": "934d978685855ab8a4adaeab728bca1300c1e5f239d8d44b4d51cc567f101d3b",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/text/slide-7.md": {
+      "sha256": "2c5917fc3099dc4e999e0483ce7884a41c4c85b22d7efc9a367b9bb866e9a656",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/text/slide-8.md": {
+      "sha256": "d899b3d4867c33c1c973cf175632325217d66f8b9efe84f3102e957bff181822",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/blocks/text/slide-9.md": {
+      "sha256": "574b7867b89d34f3c7c8b58b605fc26049d9b9e30b0ae4d3da4fa6486c6e8438",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/lab/RC5.yaml": {
+      "sha256": "bb5acd6a3b13a3aa8c62677a250a8ea40a158700bc4945af6c40a789ac20a78f"
+    },
+    "v0.28.0/projects/fixtures/lab/lab/slide-1.md": {
+      "sha256": "e225ecc354948d77b78ae05ff17b513b5d8230460e484c82e89cd7bd465f8395",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/lab/lab/slide-2.md": {
+      "sha256": "bec42e11d108ee84e99c7f91f324ea33e221aa2a5c1138c6cd110a97672d67b9",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/lab/lab/slide-3.md": {
+      "sha256": "41b2b46d3e3c1332cc86cfa9ac960e73a43be03f8e3ddb6da31cd6801d0fef7e",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/lab/lab/slide-4.md": {
+      "sha256": "02580341aa98206ec80ca510dfe26d7871d23f92fadfa210bb0aedca7fa5a74c",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/lab/team/slide-1.md": {
+      "sha256": "0ec494386da20fa375b0a43cb8eb4ec6550ca48831ca267739d2e22108c83f23",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/media/RC5.yaml": {
+      "sha256": "0977ddcc59d5c0a1c8532f7877d3fec30cc30d593ec21f84d31099d939874ff0"
+    },
+    "v0.28.0/projects/fixtures/media/media/Assets/Audio/captions.vtt": {
+      "sha256": "aa6f0fd7fe4a31b325d91e074448a8725055b9f9e26f19c5f14a8b4dc1fa7a32"
+    },
+    "v0.28.0/projects/fixtures/media/media/Assets/Audio/tone.wav": {
+      "sha256": "fae5a47ee060379658e6bd8f2f63699c4dbb4346adacddfc2b72b94bf6093459"
+    },
+    "v0.28.0/projects/fixtures/media/media/Assets/Downloads/handout.pdf": {
+      "sha256": "2254042b6129c56b21e6eb6f3c53add7b025d2e8d450d05f792525c5f5c2a145"
+    },
+    "v0.28.0/projects/fixtures/media/media/Assets/Downloads/worksheet.txt": {
+      "sha256": "7bd370857e936df2fb3ea164ff71d8a3e20f5f419b33afd570e7a8e70aa9879f"
+    },
+    "v0.28.0/projects/fixtures/media/media/Assets/Images/name with spaces.png": {
+      "sha256": "70930cf0b78ea5dd54644dbc8238683ae8552befefaa1ac24f01c5cfbba2a772"
+    },
+    "v0.28.0/projects/fixtures/media/media/Assets/Images/pattern.png": {
+      "sha256": "57e067eb186349e0611584beb9d44fb736e2754cf1d5e556d624a54ce180025f"
+    },
+    "v0.28.0/projects/fixtures/media/media/Assets/Videos/captions.vtt": {
+      "sha256": "aa6f0fd7fe4a31b325d91e074448a8725055b9f9e26f19c5f14a8b4dc1fa7a32"
+    },
+    "v0.28.0/projects/fixtures/media/media/Assets/Videos/clip.webm": {
+      "sha256": "67fc32b6e5d0e33814384e02846f1c51ddd6970e9426ecacf628d27dbe33c9b8"
+    },
+    "v0.28.0/projects/fixtures/media/media/slide-1.md": {
+      "sha256": "ad0d21d5edccc7da7b43efb4e58a1acd8106a57b4a18f095a16c218d6b31e05a",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/media/media/slide-10.md": {
+      "sha256": "51262b5fdd73e62d6906c2b9e593b74a1ed1c9f20691a90566293d5a9d41196f",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/media/media/slide-11.md": {
+      "sha256": "9385efeb6217d9e6285afadcac2822fde0e4cfccfa81480e78fa6aa17387b6a7",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/media/media/slide-12.md": {
+      "sha256": "e143ce43e1c7dee68258d8e8c24c85499158523246169191dfa37663b35dacd8",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/media/media/slide-2.md": {
+      "sha256": "8294025f2b06422cab7554d953edcdd9737582c6674ded905a2b7783c224f644",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/media/media/slide-3.md": {
+      "sha256": "e7e7392ba88b4bbd12e9e976ad87aeffc7bde15327701486a071ee2b5d904a1b",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/media/media/slide-4.md": {
+      "sha256": "0a45db23660a24b21283b09c2c60fbbdd5e308105a723c738805aa67bd5d233f",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/media/media/slide-5.md": {
+      "sha256": "bb54586369d3104164773495e4ee7977e9ca677e923999427910288cec6766ab",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/media/media/slide-6.md": {
+      "sha256": "7c21338320237356ba4f8964c2d18203e9a2038e2fcf967558f8fca00270c4d4",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/media/media/slide-7.md": {
+      "sha256": "fbc5a97d178e0f7ff03c0113101252a570a83c277479a8f6364c298540a952fd",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/media/media/slide-8.md": {
+      "sha256": "da695c790a71c15a3188d3b69fc86c24f0082bc25eecaf16c8a7c6407fa3a8cc",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/media/media/slide-9.md": {
+      "sha256": "fdc21c7aaa6ede6cc3a9e80fcbe961ec775e18e28048ebfe59b5f7d640ff0c86",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/nested/RC5.yaml": {
+      "sha256": "1fd95988faaf34f8fbc0f9dd93affab8d3ce7bed7680ccb9adcc8912560aa0ab"
+    },
+    "v0.28.0/projects/fixtures/nested/nested/Assets/Images/pattern.png": {
+      "sha256": "57e067eb186349e0611584beb9d44fb736e2754cf1d5e556d624a54ce180025f"
+    },
+    "v0.28.0/projects/fixtures/nested/nested/slide-1.md": {
+      "sha256": "0844b9b1f67d809e5a492d8f5502cc2560dc7322c13aa055a490f0ebedfb9c1c",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/nested/nested/slide-10.md": {
+      "sha256": "f0381264a1d3e966929dfefa4cc840c6246ac55bd95a257a1931f11e86f3c16c",
+      "route": "source"
+    },
+    "v0.28.0/projects/fixtures/nested/nested/slide-11.md": {
+      "sha256": "e1513f456accf702574f20cf6685a38081a336fd6b7eb92284b8c4d0e2c34923",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/nested/nested/slide-2.md": {
+      "sha256": "37a4e9e98818ece903dcf07d4b635e3517a455908d803f605d2d0505e5398561",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/nested/nested/slide-3.md": {
+      "sha256": "41e7639b57b1b9ac4b03685ec9001d5e6a17f962c4e20e5517ae7d4e0a9682c0",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/nested/nested/slide-4.md": {
+      "sha256": "2ccb74b6a8c6d6991fa6909009a3e28ffd872cf504af494c9bf78b3f3c5cfe6a",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/nested/nested/slide-5.md": {
+      "sha256": "08bc8b797eeaf9a7be34c755bc5371e89bb4f6907e3ea9b8f8445440c3750ef1",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/nested/nested/slide-6.md": {
+      "sha256": "7ce578fb3a1dbdc666fc292ffa6059aaf626cba9da812ac9f8a7b376e0a21459",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/nested/nested/slide-7.md": {
+      "sha256": "87d676a52b25f9f3e1a9308c1833ecdc41dfc15171fbe550655f12b50e8ac7d7",
+      "route": "source"
+    },
+    "v0.28.0/projects/fixtures/nested/nested/slide-8.md": {
+      "sha256": "41e74b50da8f2dda8b34b8107eaad0b2dae8555aad43214cea58c2702d311c54",
+      "route": "source",
+      "expected": "import failure: The table writer of every old release puts out <br> and <img> without a closing slash, which the current editor cannot parse."
+    },
+    "v0.28.0/projects/fixtures/nested/nested/slide-9.md": {
+      "sha256": "ed43038a85c564cb970b67cdb27a2f8d3dd5d641af5352926d8335062dde67d3",
+      "route": "source"
+    },
+    "v0.28.0/projects/fixtures/odd-text/RC5.yaml": {
+      "sha256": "a66271809dc67cd121988e0f6685b4ccb25a77eca8656122fcd5ebbea50469be"
+    },
+    "v0.28.0/projects/fixtures/odd-text/odd-text/slide-1.md": {
+      "sha256": "50cb54183115b9e3ba5d8bf7a4307365a37ca887826828f701d245fe5abca2df",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/odd-text/odd-text/slide-2.md": {
+      "sha256": "e1c1b508b1e9020bcc03a4fedb1917af1bd906e45fcc6cae8ad586505324fb72",
+      "route": "source"
+    },
+    "v0.28.0/projects/fixtures/odd-text/odd-text/slide-3.md": {
+      "sha256": "5aa1412978d0e302d43464af372c5dad484c73d57d15fb9facaf8aa96a5f0ee2",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/odd-text/odd-text/slide-4.md": {
+      "sha256": "7bc782b8bea81dd2127a0661888c9a940ee98d3272ef35d0fc76f2167397f951",
+      "route": "source"
+    },
+    "v0.28.0/projects/fixtures/odd-text/odd-text/slide-5.md": {
+      "sha256": "315390bbc75d3fc803a6eef6b76c0ba1a158bb1736da940c2d4f00f4a4e3dddb",
+      "route": "source"
+    },
+    "v0.28.0/projects/fixtures/odd-text/odd-text/slide-6.md": {
+      "sha256": "23a4da247132506cf9ab88bbb1c923071fe4db96dd2a39d16f1d527af8af8c08",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/odd-text/odd-text/slide-7.md": {
+      "sha256": "4b64f4c9a703f9d7c3e081ac34237eba2990b6435d16870e36c631b5001ac214",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/odd-text/odd-text/slide-8.md": {
+      "sha256": "f44b9f3b7481b5dc0392afc00b7b07f71b7c44256d196d0528ab4b6f27eac0ef",
+      "route": "source"
+    },
+    "v0.28.0/projects/fixtures/odd-text/odd-text/slide-9.md": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "route": "source"
+    },
+    "v0.28.0/projects/fixtures/quizzes/RC5.yaml": {
+      "sha256": "94f1acaacf588238d8f660ceb8efe684554d5d2b9d939adb79e2266c7e311b2d"
+    },
+    "v0.28.0/projects/fixtures/quizzes/quizzes/slide-1.md": {
+      "sha256": "872bbb609ced954cd831e0165199dee3e42553d32bca4e4e64a44d88fd99b478",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/quizzes/quizzes/slide-10.md": {
+      "sha256": "3491724c3a7c54ffa2a2e7a73621ed09de6a96a72f9c7bac2e476effa21a4200",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/quizzes/quizzes/slide-11.md": {
+      "sha256": "efd4f54c5c1a041a08d75199a805ce8512aadcf25f0477b9561ce5668dfd39f4",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/quizzes/quizzes/slide-12.md": {
+      "sha256": "4b3cbf15f7e6cee375aa861210f823b00a9a1f874e9b9d590b1d9cf460e4eccf",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/quizzes/quizzes/slide-13.md": {
+      "sha256": "0b9706a84de794127c7da3c5e817dd1a487accc7af523116487ab57f61627329",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/quizzes/quizzes/slide-14.md": {
+      "sha256": "1f4200f8c087c279f13ac2b6cba01487f7585bca0516139566dc45ce8c1bc501",
+      "route": "form"
+    },
+    "v0.28.0/projects/fixtures/quizzes/quizzes/slide-2.md": {
+      "sha256": "58c808fb148c0462381ad0e52e14d1fe135bfb564164aea60a71674b6990041c",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/quizzes/quizzes/slide-3.md": {
+      "sha256": "ba364989361c4b76d8199792d6e1c7dc6f16b9b8fee00c8de75e39f864351c1a",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/quizzes/quizzes/slide-4.md": {
+      "sha256": "9817ce4b8cac5a7fac64232cf4d007baa68bffa3fdd0f1da0f20914edd04ff79",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/quizzes/quizzes/slide-5.md": {
+      "sha256": "cad668c9710e5895a3ef15a795cabae76e9677483380125842d60fa86af4cf00",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/quizzes/quizzes/slide-6.md": {
+      "sha256": "8869fb565c86b221169a5e09a6d5a8dbdcd4108db759ca75c2876df65b89ce7e",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/quizzes/quizzes/slide-7.md": {
+      "sha256": "8845c47cefbe00f333c65c3f6b13ac880e6552c6c73d9f8234e2eac37f00d217",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/quizzes/quizzes/slide-8.md": {
+      "sha256": "ffbac22e9b78732c6d12c8782edc84ef9e89decbc5bc28007e69098d52eacc57",
+      "route": "saved"
+    },
+    "v0.28.0/projects/fixtures/quizzes/quizzes/slide-9.md": {
+      "sha256": "e277e08d244fab16b4a5f7a7430d89175d6cf32ca8acdb1cb61ff14619ecda02",
+      "route": "saved"
+    },
+    "v0.28.0/projects/twins/twin-one/RC5.yaml": {
+      "sha256": "84ab3967516ea77a506c7acfca48d8ed3ef2b8ae148d6d08c3b03b18a4b4cdf9"
+    },
+    "v0.28.0/projects/twins/twin-one/start/Assets/Images/pattern.png": {
+      "sha256": "57e067eb186349e0611584beb9d44fb736e2754cf1d5e556d624a54ce180025f"
+    },
+    "v0.28.0/projects/twins/twin-one/start/slide-1.md": {
+      "sha256": "ab14263f73b3d624f2e86f99cd209ec2046c7cac2f88a64ba3d510259a767693",
+      "route": "saved"
+    },
+    "v0.28.0/projects/twins/twin-one/start/slide-2.md": {
+      "sha256": "4ad3ef7cda45a62f242cd3a24a9d4453e3e5358565910e4eb683138b949bf3c4",
+      "route": "saved"
+    },
+    "v0.28.0/projects/twins/twin-two/RC5.yaml": {
+      "sha256": "789843e1f908c1976100e38dfb9b7609610f360b5fa2258e41578a4957106ef8"
+    },
+    "v0.28.0/projects/twins/twin-two/start/Assets/Images/pattern.png": {
+      "sha256": "57e067eb186349e0611584beb9d44fb736e2754cf1d5e556d624a54ce180025f"
+    },
+    "v0.28.0/projects/twins/twin-two/start/slide-1.md": {
+      "sha256": "48112beecf469a6983f558da93ae93caec71448890f2e5496e643c7e0df3c687",
+      "route": "saved"
+    },
+    "v0.28.0/projects/twins/twin-two/start/slide-2.md": {
+      "sha256": "8f85d57b51a7c12107fb58fb756dbaa47ed108ae21fc293bde59e8373dfc1fdf",
+      "route": "saved"
+    },
+    "v0.28.0/projects/windows/windows-lines/RC5.yaml": {
+      "sha256": "4eec9051709456ffef5e6e71506b6b8079152d34d2b70e086e023b351dd48ca9"
+    },
+    "v0.28.0/projects/windows/windows-lines/lines/slide-1.md": {
+      "sha256": "8e639bf345ad2afa764b130348bb12447afb2d89ea087f6419fb841bab927e0c",
+      "route": "saved",
+      "lineEndings": "CRLF, written by the generator after the save"
+    },
+    "v0.28.0/projects/windows/windows-lines/lines/slide-2.md": {
+      "sha256": "b8653ffc35766542b7f639bbc33ba820ab202d386353ebf6be9db2e70a2b4636",
+      "route": "saved",
+      "lineEndings": "LF, written again by the editor after the change to CRLF"
+    },
+    "v0.28.0/projects/windows/windows-lines/lines/slide-3.md": {
+      "sha256": "6e7b997bdc01bdbbf25ec715a8c17e5ccae1c0d00362494a50da0934c8026040",
+      "route": "saved",
+      "lineEndings": "LF, written again by the editor after the change to CRLF"
+    }
+  }
+}

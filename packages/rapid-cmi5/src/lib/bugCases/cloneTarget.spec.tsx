@@ -4,10 +4,10 @@ import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
 import { configure, fs, InMemory } from '@zenfs/core';
 
-import courseBuilder from '../redux/courseBuilderReducer';
-import repoManager from '../redux/repoManagerReducer';
-import { useGitOperations } from '../design-tools/course-builder/GitViewer/session/useGitOperations';
-import { GitFS } from '../design-tools/course-builder/GitViewer/utils/fileSystem';
+import courseBuilder from '../state/store/courseBuilderReducer';
+import repoManager from '../state/store/repoManagerReducer';
+import { useGitOperations } from '../state/session/useGitOperations';
+import { GitFS } from '../services/storage/fileSystem';
 
 // The editor and this spec share the real storage package, so that the clean up
 // after a failed clone runs on the same mounts the test reads.

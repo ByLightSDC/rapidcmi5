@@ -14,10 +14,10 @@ import { CommonAppModalState } from '@rapid-cmi5/ui';
 import Grid from '@mui/material/Grid2';
 import { UseFormReturn } from 'react-hook-form';
 
-import { CreateLessonType } from '../../CourseBuilderApiTypes';
-import { slugifyPath } from '../../GitViewer/utils/useCourseOperationsUtils';
+import { CreateLessonType } from '../../../../state/dialogs/CourseBuilderApiTypes';
+import { slugifyPath } from '../../../../services/course/useCourseOperationsUtils';
 import { UNIQUE_NAME_GROUP } from '@rapid-cmi5/ui';
-import { createNewLessonModalId } from '../../../rapidcmi5_mdx/modals/constants';
+import { createNewLessonModalId } from '../../../../state/dialogs/constants';
 
 export function CreateLessonForm({
   defaultData,

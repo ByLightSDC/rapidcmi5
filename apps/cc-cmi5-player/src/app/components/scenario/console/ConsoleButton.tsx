@@ -10,7 +10,7 @@ import { ScenarioActivityIdContext } from './ConsoleContext';
 import {
   DeployedRangeConsole,
   DeployedRangeConsoleStatusEnum,
-} from '@rangeos-nx/frontend/clients/devops-api';
+} from '@rapid-cmi5/range-api-client';
 import { SxProps } from '@mui/system';
 import { ButtonMinorUi } from '@rapid-cmi5/ui';
 

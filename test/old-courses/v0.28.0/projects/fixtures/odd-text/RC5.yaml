@@ -1,0 +1,47 @@
+blocks:
+  - blockName: odd-text
+    aus:
+      - auName: Odd text
+        dirPath: odd-text/odd-text
+        slides:
+          - slideTitle: Slide 1
+            filepath: odd-text/odd-text/slide-1.md
+            content: ""
+          - slideTitle: Slide 2
+            filepath: odd-text/odd-text/slide-2.md
+            content: ""
+          - slideTitle: Slide 3
+            filepath: odd-text/odd-text/slide-3.md
+            content: ""
+          - slideTitle: Slide 4
+            filepath: odd-text/odd-text/slide-4.md
+            content: ""
+          - slideTitle: Slide 5
+            filepath: odd-text/odd-text/slide-5.md
+            content: ""
+          - slideTitle: Slide 6
+            filepath: odd-text/odd-text/slide-6.md
+            content: ""
+          - slideTitle: Slide 7
+            filepath: odd-text/odd-text/slide-7.md
+            content: ""
+          - slideTitle: Slide 8
+            filepath: odd-text/odd-text/slide-8.md
+            content: ""
+          - slideTitle: Slide 9
+            filepath: odd-text/odd-text/slide-9.md
+            content: ""
+        teamSSOEnabled: false
+        ksats: []
+    blockDescription: ""
+courseTheme:
+  blockPadding: none
+  contentWidth: none
+  defaultAlignment: left
+  defaultActivityAlignment: center
+gitBranch: main
+buildTime: 2026-12-21T23:26:31.955Z
+courseId: https://example.com/courses/odd-text/f4c78e2a-87de-4ddd-9611-8e9dfbb855bd
+courseTitle: odd-text
+courseDescription: Invented course odd-text.
+rc5Version: 0.28.0

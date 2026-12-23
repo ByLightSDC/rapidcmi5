@@ -20,6 +20,8 @@ export interface KeycloakUiProps {
   clientId: string;
   scope: string;
   children?: ReactNode;
+  /** Shows a sign-in error. The app draws it, so this library needs no component library. */
+  renderError: (message: string) => ReactNode;
 }
 
 export function KeycloakUi(props: KeycloakUiProps) {
@@ -99,7 +101,11 @@ export function KeycloakUi(props: KeycloakUiProps) {
         pkceMethod: 'S256',
       }}
     >
-      <Login scope={props.scope} clientId={props.clientId}>
+      <Login
+        scope={props.scope}
+        clientId={props.clientId}
+        renderError={props.renderError}
+      >
         {children}
       </Login>
     </ReactKeycloakProvider>

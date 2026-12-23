@@ -3,16 +3,13 @@ import JSZip from 'jszip';
 import { createFsFromVolume, Volume } from 'memfs';
 import YAML from 'yaml';
 
-import { fsType } from '../redux/repoManagerReducer';
-import {
-  cmi5BuildCache,
-  GitFS,
-} from '../design-tools/course-builder/GitViewer/utils/fileSystem';
-import { GitOperations } from '../design-tools/course-builder/GitViewer/utils/gitOperations';
+import { fsType } from '../state/store/repoManagerReducer';
+import { cmi5BuildCache, GitFS } from '../services/storage/fileSystem';
+import { GitOperations } from '../services/git/gitOperations';
 import {
   getCourseDataInFs,
   renameCourseInFs,
-} from '../design-tools/course-builder/GitViewer/utils/useCourseOperationsUtils';
+} from '../services/course/useCourseOperationsUtils';
 
 const repo = { repoName: 'atlas', fileSystemType: fsType.inBrowser };
 const names = ['North', 'South'];

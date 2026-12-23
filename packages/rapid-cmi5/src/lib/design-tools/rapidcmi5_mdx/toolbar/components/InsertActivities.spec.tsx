@@ -24,7 +24,7 @@ jest.mock('react-redux', () => ({
   ...jest.requireActual('react-redux'),
   useSelector: () => undefined,
 }));
-jest.mock('../../../../redux/courseBuilderReducer', () => ({}));
+jest.mock('../../../../state/store/courseBuilderReducer', () => ({}));
 
 const insertActivity = jest.fn();
 
