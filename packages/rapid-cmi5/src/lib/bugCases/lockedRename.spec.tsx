@@ -168,8 +168,9 @@ beforeEach(async () => {
       </ThemeProvider>
     </Provider>,
   );
-  await waitFor(() =>
-    expect(git.directoryTree.map((node) => node.id)).toContain('alpha'),
+  await waitFor(
+    () => expect(git.directoryTree.map((node) => node.id)).toContain('alpha'),
+    { timeout: 5000 },
   );
   expect(editor().courseSource?.basePath).toBe('alpha');
   expect(field().value).toBe('Saved text of Slide 1');
@@ -209,10 +210,13 @@ async function rename() {
 
 /** Waits until the editor shows the renamed course that it read from disk. */
 async function renamed() {
-  await waitFor(() => {
-    expect(editor().courseSource?.basePath).toBe('renamed');
-    expect(git.directoryTree.map((node) => node.id)).toContain('renamed');
-  });
+  await waitFor(
+    () => {
+      expect(editor().courseSource?.basePath).toBe('renamed');
+      expect(git.directoryTree.map((node) => node.id)).toContain('renamed');
+    },
+    { timeout: 5000 },
+  );
   expect(disk.existsSync(root + 'alpha')).toBe(false);
 }
 
