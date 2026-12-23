@@ -8,10 +8,13 @@ import { setDividerColor, setIconColor, themeColor } from '@rapid-cmi5/ui';
 import AppHeader from './shared/AppHeader';
 
 /* Branded */
-import { SizingContextProvider, TimePickerProvider } from '@rapid-cmi5/ui';
+import {
+  AppNotificationsProvider,
+  SizingContextProvider,
+  TimePickerProvider,
+} from '@rapid-cmi5/ui';
 
 /* Material */
-import { NotificationsProvider } from '@toolpad/core';
 import CssBaseline from '@mui/material/CssBaseline';
 import Paper from '@mui/material/Paper';
 import { ThemeProvider } from '@mui/material';
@@ -52,13 +55,7 @@ export default function App() {
     <ThemeProvider theme={theme === 'dark' ? darkTheme : lightTheme}>
       <CssBaseline>
         <LocalizationProvider dateAdapter={AdapterDateFns}>
-          <NotificationsProvider
-            slotProps={{
-              snackbar: {
-                anchorOrigin: { vertical: 'bottom', horizontal: 'right' },
-              },
-            }}
-          >
+          <AppNotificationsProvider>
             <RouterWrapper>
               <Paper
                 elevation={0}
@@ -83,7 +80,7 @@ export default function App() {
                 </SizingContextProvider>
               </Paper>
             </RouterWrapper>
-          </NotificationsProvider>
+          </AppNotificationsProvider>
         </LocalizationProvider>
       </CssBaseline>
     </ThemeProvider>

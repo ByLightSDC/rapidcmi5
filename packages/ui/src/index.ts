@@ -115,6 +115,7 @@ export * from './lib/validation/validation';
 export * from './lib/validation/validationTypes';
 export * from './lib/utility/buttons';
 export * from './lib/utility/useToaster';
+export * from './lib/utility/AppNotificationsProvider';
 export * from './lib/utility/logger';
 export * from './lib/styles/typography';
 // The raw theme options stay internal to the package, so only the built themes are public.
