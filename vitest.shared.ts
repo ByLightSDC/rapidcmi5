@@ -3,10 +3,23 @@ import { builtinModules } from 'module';
 import { resolve } from 'path';
 import { defineConfig } from 'vitest/config';
 
-// Any import whose name matches one of these gets an empty component, as in the
-// Jest preset this replaces.
-const markdownModules =
-  /mui-color-input|@mdx-edito|@mdxeditor\/gurx|@mdx-j|gfmFootnote|unist-util-visit|mdast-util-from-markdown|mdast-util-to-string|micromark-extension-gfm-footnote|rehype-katex|remark|react-directive|react-markdown|rehype-raw/;
+// Each of these packages is replaced by one component that shows its children in
+// a paragraph. Only the whole package name counts, so a source file with a
+// similar name stays real. mdast-util-gfm-footnote is not here, because the
+// specs of ui and the editor need the real one.
+const markdownModules = new Set([
+  '@mdxeditor/gurx',
+  'mdast-util-from-markdown',
+  'micromark-extension-gfm-footnote',
+  'mui-color-input',
+  'react-markdown',
+  'rehype-katex',
+  'rehype-raw',
+  'remark-directive',
+  'remark-gfm',
+  'remark-math',
+  'unist-util-visit',
+]);
 const markdownMock = resolve(__dirname, 'test/mock/ReactMarkdownMock.tsx');
 
 export default defineConfig({
@@ -24,11 +37,7 @@ export default defineConfig({
     {
       name: 'markdown-mock',
       enforce: 'pre',
-      // An absolute path is a file that is already found.
-      resolveId: (id) =>
-        !id.startsWith('/') && markdownModules.test(id)
-          ? markdownMock
-          : undefined,
+      resolveId: (id) => (markdownModules.has(id) ? markdownMock : undefined),
     },
     nxViteTsPaths(),
   ],
