@@ -29,6 +29,7 @@ import {
   FormControlPassword,
   FormControlSelectField,
   FormControlTextField,
+  FormControlUIProvider,
   FormCrudType,
   FormFieldArray,
   LoadingUi,
@@ -257,17 +258,23 @@ const courseSchema = yup.object({ title: yup.string().required() });
 export const FormOnPaper = {
   render: () => (
     <Page>
-      <MiniForm
-        dataCache={{ title: 'Network basics' }}
-        formTitle="Course details"
-        instructions="Name the course before you publish it."
-        showPaper
-        validationSchema={courseSchema}
-        doAction={noAction}
-        getFormFields={({ control }) => (
-          <FormControlTextField control={control} name="title" label="Title" />
-        )}
-      />
+      <FormControlUIProvider>
+        <MiniForm
+          dataCache={{ title: 'Network basics' }}
+          formTitle="Course details"
+          instructions="Name the course before you publish it."
+          showPaper
+          validationSchema={courseSchema}
+          doAction={noAction}
+          getFormFields={({ control }) => (
+            <FormControlTextField
+              control={control}
+              name="title"
+              label="Title"
+            />
+          )}
+        />
+      </FormControlUIProvider>
     </Page>
   ),
 };
