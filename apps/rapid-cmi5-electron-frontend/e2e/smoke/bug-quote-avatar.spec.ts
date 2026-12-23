@@ -1,4 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
+import type { LexicalEditor } from 'lexical';
 import { createFirstCourse, readProjectFile } from './support/project';
 
 const slidePath = 'first/introduction/slide-1.md';
@@ -52,6 +53,22 @@ function editor(page: Page) {
 
 function outro(page: Page) {
   return editor(page).getByText('Outro paragraph', { exact: true });
+}
+
+// The browser reports a new selection to the editor after the key or click that made it.
+// Until then the editor cuts its old selection, although the page already shows the new one.
+async function expectSelectedInQuotes(page: Page, text: string) {
+  const quotes = page.getByRole('textbox', { name: 'Quote layout sections' });
+  await expect
+    .poll(() =>
+      quotes.evaluate(
+        (element: HTMLElement & { __lexicalEditor?: LexicalEditor }) => {
+          const state = element.__lexicalEditor?.getEditorState();
+          return state?.read(() => state._selection?.getTextContent());
+        },
+      ),
+    )
+    .toBe(text);
 }
 
 async function save(page: Page) {
@@ -180,6 +197,7 @@ test('a new photo is saved for the quote left after cutting the first of two', a
   await editor(page).getByText('Between quotes', { exact: true }).click();
   await page.keyboard.press('End');
   await page.keyboard.up('Shift');
+  await expectSelectedInQuotes(page, 'Before first\n\nBetween quotes');
   await page.keyboard.press('ControlOrMeta+X');
   await expect(editor(page)).not.toContainText('Between quotes');
   await page.keyboard.press('Delete');
