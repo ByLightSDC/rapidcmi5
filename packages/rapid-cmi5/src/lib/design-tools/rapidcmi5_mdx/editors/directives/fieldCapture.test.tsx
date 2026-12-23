@@ -687,28 +687,59 @@ describe('an image label', () => {
   });
 });
 
-it('gives a scenario form its own data back when its type changes', async () => {
-  await open(
-    ':::scenario\n```json\n{"uuid":"","name":"","moveOnCriteria":"completed","promptClass":true,"defaultClassId":"class-a"}\n```\n:::',
-  );
+describe('a scenario form when its type changes', () => {
   const select = (name: string) =>
     editor.act(async () => {
       fireEvent.click(screen.getByRole('button', { name: `Select ${name}` }));
     });
-  expect(screen.getByTestId('field-defaultClassId')).toHaveProperty(
-    'value',
-    'class-a',
-  );
+  const expectField = (name: string, value: string) =>
+    expect(screen.getByTestId(`field-${name}`)).toHaveProperty('value', value);
 
-  await select('Team Exercise');
-  await wait(600);
-  expect(ref.current?.getMarkdown()).toContain(':::consoles');
-  expect(ref.current?.getMarkdown()).not.toContain('class-a');
+  beforeEach(async () => {
+    await open(
+      ':::scenario\n```json\n{"uuid":"","name":"Range","moveOnCriteria":"completed","promptClass":true,"defaultClassId":"class-a"}\n```\n:::',
+    );
+    expectField('defaultClassId', 'class-a');
+  });
 
-  // The saved team exercise has no class, so the form no longer has one.
-  await select('Class Deployment');
-  expect(screen.getByTestId('field-defaultClassId')).toHaveProperty(
-    'value',
-    '',
-  );
+  it('gets its own data back from a team exercise', async () => {
+    await select('Team Exercise');
+    await wait(600);
+    expect(ref.current?.getMarkdown()).toContain(':::consoles');
+    expect(ref.current?.getMarkdown()).not.toContain('class-a');
+
+    // The saved team exercise has no class, so the form no longer has one.
+    await select('Class Deployment');
+    expectField('defaultClassId', '');
+  });
+
+  it('does not get the class back when a letter lands before the save is rendered', async () => {
+    await select('Team Exercise');
+    await editor.act(async () => {
+      // React holds its render until this callback ends, but the timer runs.
+      while (!ref.current?.getMarkdown().includes(':::consoles')) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      fireEvent.change(screen.getByTestId('field-name'), {
+        target: { value: 'Range 2' },
+      });
+    });
+    expectField('name', 'Range 2');
+    await wait(600);
+    expect(ref.current?.getMarkdown()).toContain('"name": "Range 2"');
+
+    await select('Class Deployment');
+    expectField('defaultClassId', '');
+    expectField('name', 'Range 2');
+  });
+
+  it('keeps the class while it is an individual training', async () => {
+    await select('Individual Training');
+    await wait(600);
+    expect(ref.current?.getMarkdown()).not.toContain('class-a');
+
+    // Both types are the same kind of block, so nothing reloads the form.
+    await select('Class Deployment');
+    expectField('defaultClassId', 'class-a');
+  });
 });

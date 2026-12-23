@@ -154,8 +154,15 @@ export function MiniForm({
     resolver: yupResolver(validationSchema),
   });
 
-  const { control, handleSubmit, reset, getValues, trigger, formState } =
-    methods;
+  const {
+    control,
+    handleSubmit,
+    reset,
+    getValues,
+    subscribe,
+    trigger,
+    formState,
+  } = methods;
   const { isValid, isDirty } = formState;
 
   //#region handlers
@@ -441,6 +448,20 @@ export function MiniForm({
   useLayoutEffect(() => {
     hasEdits.current = isDirty;
   }, [isDirty]);
+  // A letter typed since the last render is not in the state above yet. This
+  // is no layout effect, because a subscription before the form has mounted
+  // makes it count as edited before its first data arrives.
+  const hasNewEdits = useRef(false);
+  useEffect(
+    () =>
+      subscribe({
+        formState: { isDirty: true, values: true },
+        callback: (state) => {
+          hasNewEdits.current = Boolean(state.isDirty);
+        },
+      }),
+    [subscribe],
+  );
 
   /**
    * Use Effect
@@ -448,7 +469,7 @@ export function MiniForm({
    * Edits that are not saved yet stay as the author typed them
    */
   useEffect(() => {
-    if (initialData && !hasEdits.current) {
+    if (initialData && !hasEdits.current && !hasNewEdits.current) {
       reset(initialData);
       setIsLoaded(true);
       // do an initial validation for edit mode only

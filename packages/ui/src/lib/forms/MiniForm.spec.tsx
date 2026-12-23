@@ -1,4 +1,10 @@
-import { ComponentProps, ReactNode, useEffect, useState } from 'react';
+import {
+  ComponentProps,
+  ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useState,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material';
@@ -812,10 +818,17 @@ describe('MiniForm autosave', () => {
 });
 
 /** Fields that the author fills by typing, by adding a row and through a link. */
-function LessonFields({ formMethods }: { formMethods: UseFormReturn }) {
+function LessonFields({
+  formMethods,
+  onRender,
+}: {
+  formMethods: UseFormReturn;
+  onRender?: (isDirty: boolean) => void;
+}) {
   const { control, formState, setValue, watch } = formMethods;
   const { append, fields } = useFieldArray({ control, name: 'rows' });
   const link = watch('link');
+  useLayoutEffect(() => onRender?.(formState.isDirty));
   // The dialogs that clone a project name it after its address in this way.
   useEffect(() => {
     if (link) setValue('name', link.split('/').pop());
@@ -1001,6 +1014,17 @@ describe('MiniForm when its data refreshes', () => {
   describe('while an autosave runs', () => {
     const saved = { ...first, title: 'Tidied' };
 
+    /** Shows a form whose caller keeps the data. */
+    const showCaller = async (caller: ReactNode) => {
+      render(
+        <ThemeProvider theme={lightTheme}>
+          <FormControlUIProvider>{caller}</FormControlUIProvider>
+        </ThemeProvider>,
+        { wrapper: NotificationsProvider },
+      );
+      await settle();
+    };
+
     /** Types a title and starts a save that ends when the test says so. */
     const startSave = async () => {
       let end: (error?: Error) => void;
@@ -1063,15 +1087,7 @@ describe('MiniForm when its data refreshes', () => {
           />
         );
       }
-      render(
-        <ThemeProvider theme={lightTheme}>
-          <FormControlUIProvider>
-            <Caller />
-          </FormControlUIProvider>
-        </ThemeProvider>,
-        { wrapper: NotificationsProvider },
-      );
-      await settle();
+      await showCaller(<Caller />);
       await change('title', 'Typed');
       await advance(500);
 
@@ -1079,6 +1095,55 @@ describe('MiniForm when its data refreshes', () => {
       await advance(500);
       expect(doAction.mock.calls).toEqual([[{ ...first, title: 'Typed' }]]);
     });
+
+    it.each(['first', 'second'])(
+      'keeps a letter typed right after the %s render of the saved data',
+      async (nth) => {
+        const doAction = jest.fn();
+        let renders = 0;
+        /** Types once React has drawn the form, before its effects run. */
+        const typeAfterRender = (isDirty: boolean) => {
+          if (!doAction.mock.calls.length || isDirty) return;
+          renders += 1;
+          if (renders !== (nth === 'first' ? 1 : 2)) return;
+          fireEvent.change(input('title'), {
+            target: { value: 'Typed again' },
+          });
+        };
+        /** Hands the saved content back after every save, as a block does. */
+        function Caller() {
+          const [data, setData] = useState(first);
+          return (
+            <MiniForm
+              dataCache={data}
+              doAction={(values) => {
+                doAction(values);
+                setData({ ...values });
+              }}
+              getFormFields={(formMethods) => (
+                <LessonFields
+                  formMethods={formMethods}
+                  onRender={typeAfterRender}
+                />
+              )}
+              shouldAutoSave
+              validationSchema={lessonSchema}
+            />
+          );
+        }
+        await showCaller(<Caller />);
+        await change('title', 'Typed');
+        await advance(500);
+        expect(input('title').value).toBe('Typed again');
+
+        await advance(500);
+        expect(doAction.mock.calls).toEqual([
+          [{ ...first, title: 'Typed' }],
+          [{ ...first, title: 'Typed again' }],
+        ]);
+        expect(input('title').value).toBe('Typed again');
+      },
+    );
 
     it('never takes data from before the save', async () => {
       const { endSave, update } = await startSave();
