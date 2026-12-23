@@ -5,7 +5,7 @@ import {
   hasErrorName,
 } from './gitErrors';
 import { FileStatus, getFileStatus, mapGitStatus } from './StatusMatrix';
-import { GitFS } from '../storage/fileSystem';
+import { GitFS, statIfExists } from '../storage/fileSystem';
 import {
   getGitDirectory,
   getFailedMergePath,
@@ -136,8 +136,9 @@ export class GitOperations {
     };
     const dir = getRepoPath(r);
 
-    // Should use several layers of protection to not overwrite a repo
-    if (await this.gitFs.dirExists(dir)) {
+    // Only a name that is known to be free is used. A folder that cannot be read
+    // may hold the work of the author.
+    if (await statIfExists(this.gitFs.fs, dir)) {
       throw Error(repoNameInUseMessage);
     }
 
@@ -154,6 +155,7 @@ export class GitOperations {
       return r;
     }
 
+    const isPicked = await this.gitFs.makePickedProject(r);
     try {
       if (this.gitFs.isElectron) {
         await window.fsApi.cloneRepo(
@@ -182,7 +184,7 @@ export class GitOperations {
         // Bounded so a stalled cleanup can't swallow the original clone error
         await withTimeout(
           'cleaning up the failed clone',
-          this.gitFs.deleteRepo(r),
+          isPicked ? this.gitFs.removeMadeProject(r) : this.gitFs.deleteRepo(r),
           30_000,
         );
       } catch (cleanupError) {

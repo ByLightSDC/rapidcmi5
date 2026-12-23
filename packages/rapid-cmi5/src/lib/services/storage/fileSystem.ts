@@ -1209,6 +1209,22 @@ export class GitFS {
   };
 
   /**
+   * Makes the folder of a new project in a folder that the author picked. It
+   * fails when the name is in use, also when that happened a moment ago.
+   * @returns Whether there is a picked folder that the project belongs in.
+   */
+  makePickedProject = async (r: RepoAccessObject): Promise<boolean> => {
+    const path = getRepoPath(r);
+    if (this.isElectron || !this.folders.isOpen(path)) return false;
+    await this.fs.promises.mkdir(path);
+    return true;
+  };
+
+  /** Takes back the files of a project that could not be made. */
+  removeMadeProject = (r: RepoAccessObject) =>
+    this.folders.removeMade(getRepoPath(r));
+
+  /**
    * Deletes a local repository directory by name.
    *
    * @param repoName - The name of the repository to delete. Must not be null or an empty string.

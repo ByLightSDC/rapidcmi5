@@ -298,6 +298,61 @@ it('reports a lost permission, and saves again after the author allows it', asyn
   stop();
 });
 
+describe('a clone that fails', () => {
+  const failingHttp = {
+    request: async () => {
+      throw new Error('The server is down.');
+    },
+  };
+  const clone = (parent: TestFolder, http = failingHttp) => {
+    pick(parent);
+    return instance.createRepoInDir('course', async ({ folderKey }) => {
+      await new GitOperations(instance, http).cloneRepo(
+        'course',
+        fsType.localFileSystem,
+        'https://example.com/course.git',
+        'main',
+        '',
+        '',
+        false,
+        folderKey,
+      );
+    });
+  };
+
+  it.each(['NotReadableError', 'NotAllowedError'])(
+    'removes nothing when the browser cannot tell what is there: %s',
+    async (name) => {
+      const parent = new TestFolder('courses');
+      parent.put('course/my-work.md', 'text');
+      let isRefused = false;
+      parent.before = (call, path) => {
+        if (isRefused || call !== 'getFileHandle' || path !== 'course') return;
+        isRefused = true;
+        throw new DOMException('Refused', name);
+      };
+      await expect(clone(parent)).rejects.toThrow();
+      expect(parent.files()).toEqual(['course/my-work.md']);
+    },
+  );
+
+  it('removes what it made', async () => {
+    const parent = new TestFolder('courses');
+    await expect(clone(parent)).rejects.toThrow('The server is down.');
+    expect([...parent.root.keys()]).toEqual([]);
+  });
+
+  it('keeps what another program put in its folder', async () => {
+    const parent = new TestFolder('courses');
+    const request = async () => {
+      parent.put('course/notes.md', 'text');
+      throw new Error('The server is down.');
+    };
+    await expect(clone(parent, { request })).rejects.toThrow('server');
+    expect(parent.files()).toEqual(['course/notes.md']);
+  });
+});
+
 describe('files that a save is still writing', () => {
   let folder: TestFolder;
   let r: RepoAccessObject;

@@ -181,8 +181,10 @@ const isSame = (a: Uint8Array, b: Uint8Array) =>
   a.length === b.length && a.every((byte, index) => byte === b[index]);
 
 /** Compares a file on disk with its bytes, one part at a time. */
-async function holds(handle: FileSystemFileHandle, bytes: Uint8Array) {
-  const file = await handle.getFile();
+const holds = async (handle: FileSystemFileHandle, bytes: Uint8Array) =>
+  isFileOf(await handle.getFile(), bytes);
+
+async function isFileOf(file: File, bytes: Uint8Array) {
   if (file.size !== bytes.length) return false;
   for (let start = 0; start < bytes.length; start += CHECKED_BYTES) {
     const end = start + CHECKED_BYTES;
@@ -245,7 +247,12 @@ export class FolderStore {
   private readonly changes = new Map<string, Promise<unknown>>();
   /** The paths that nothing may change until a change that stalled has ended. */
   private readonly held = new Map<string, Promise<unknown>>();
-  /** Work that follows a stalled change, and has not ended either. */
+  /**
+   * What this store made: a folder, or the time of its last write to a file.
+   * Only an entry in here may go when making a project fails.
+   */
+  private readonly made = new Map<string, number | 'folder'>();
+  /** Work of several changes that has not ended. */
   private readonly repairs = new Set<Promise<unknown>>();
   private isWritable = true;
   /** Whether the browser may know the option that keeps other writers out. */
@@ -299,15 +306,20 @@ export class FolderStore {
     };
     const repair = settled.then(release, release);
     targets.forEach((path) => this.held.set(path, repair));
-    this.repairs.add(repair);
-    this.track(repair);
-    const ended = () => this.repairs.delete(repair);
-    repair.then(ended, (error) => {
-      ended();
-      // The author was already told where the complete copy is, and it stays.
-      console.error('Failed to tidy up after a stalled change:', error);
-    });
+    this.keepBusyWith(repair);
+    // The author was already told where the complete copy is, and it stays.
+    repair.catch((error) =>
+      console.error('Failed to tidy up after a stalled change:', error),
+    );
     return repair;
+  }
+
+  /** Counts work of several changes as one, so that nothing comes between. */
+  private keepBusyWith(work: Promise<unknown>) {
+    this.repairs.add(work);
+    this.track(work);
+    const ended = () => this.repairs.delete(work);
+    work.then(ended, ended);
   }
 
   /** The change that a path has to wait for, also when its folder is held. */
@@ -526,7 +538,9 @@ export class FolderStore {
       existing ??
       (await place.parent.getFileHandle(place.name, { create: true }));
     try {
-      await this.replaceBytes(path, handle, bytes, assertWanted);
+      const saved = await this.replaceBytes(path, handle, bytes, assertWanted);
+      if (!existing || this.made.has(path))
+        this.made.set(path, saved.lastModified);
     } catch (error) {
       if (!existing) await this.removeEmptyFile(place, handle);
       throw error;
@@ -553,7 +567,10 @@ export class FolderStore {
     }
   }
 
-  /** Replaces the bytes of a file, or leaves the old ones and fails. */
+  /**
+   * Replaces the bytes of a file, or leaves the old ones and fails.
+   * @returns The file as it was read back.
+   */
   private async replaceBytes(
     path: string,
     handle: FileSystemFileHandle,
@@ -569,10 +586,13 @@ export class FolderStore {
       // The stream may have ended already, and then there is nothing to drop.
       await writable.abort().catch(() => undefined);
       // A refused close does not say which bytes are there.
-      if (await holds(handle, bytes).catch(() => false)) return;
+      const saved = await handle.getFile().catch(() => undefined);
+      if (saved && (await isFileOf(saved, bytes).catch(() => false)))
+        return saved;
       throw error;
     }
-    if (!(await holds(handle, bytes))) {
+    const saved = await handle.getFile();
+    if (!(await isFileOf(saved, bytes))) {
       throw new FolderFileError(
         'EIO',
         path,
@@ -580,6 +600,7 @@ export class FolderStore {
         'another program changed it while it was saved',
       );
     }
+    return saved;
   }
 
   /**
@@ -601,23 +622,27 @@ export class FolderStore {
 
   unlink = (path: string) => this.removeFile(this.relative(path));
 
-  /** @param bytes What the file has to hold, or it stays. */
-  private removeFile(path: string, bytes?: Uint8Array) {
+  /** @param isExpected Whether this is still the file to remove, or it stays. */
+  private removeFile(
+    path: string,
+    isExpected?: (file: FileSystemFileHandle) => Promise<boolean>,
+  ) {
     return this.change(path, async (assertWanted) => {
       // Without this check, an empty folder of this name would be removed.
       const file = await this.getFile(path);
-      if (bytes && !(await holds(file, bytes)))
+      if (isExpected && !(await isExpected(file)))
         throw new FolderFileError(
           'EIO',
           path,
           undefined,
-          'another program changed it while it was moved',
+          'another program changed it before it was removed',
         );
       const { parent, name } = await this.locate(path);
       assertWanted();
       await parent.removeEntry(name);
       this.files.delete(path);
       this.modes.delete(path);
+      this.made.delete(path);
     });
   }
 
@@ -663,8 +688,38 @@ export class FolderStore {
         target,
         await parent.getDirectoryHandle(name, { create: true }),
       );
+      this.made.set(target, 'folder');
     });
   };
+
+  /**
+   * Takes back a folder that this store made. A file that another program wrote
+   * or changed stays, and so do the folders that lead to it.
+   */
+  removeMade = (path: string): Promise<void> => {
+    const target = this.relative(path);
+    const inside = [...this.made].filter(([made]) => isWithin(made, target));
+    // A folder was made before what is in it, so the last one goes first.
+    const removal = this.removeUnchanged(inside.reverse());
+    this.keepBusyWith(removal);
+    return removal;
+  };
+
+  private async removeUnchanged(entries: [string, number | 'folder'][]) {
+    for (const [path, written] of entries) {
+      const removal =
+        written === 'folder'
+          ? this.rmdir(path)
+          : this.removeFile(
+              path,
+              async (file) => (await file.getFile()).lastModified === written,
+            );
+      await removal.catch((error) => {
+        // An entry that others changed, filled or removed is not ours any more.
+        if (error instanceof StalledWriteError) throw error;
+      });
+    }
+  }
 
   /** Removes an empty folder. An entry that the browser hides also counts. */
   rmdir = async (path: string) => {
@@ -690,7 +745,7 @@ export class FolderStore {
     await parent.getDirectoryHandle(name);
     assertWanted();
     await parent.removeEntry(name, { recursive: isRecursive });
-    for (const kept of [this.folders, this.files, this.modes])
+    for (const kept of [this.folders, this.files, this.modes, this.made])
       for (const known of [...kept.keys()])
         if (isWithin(known, path)) kept.delete(known);
   }
@@ -824,7 +879,7 @@ export class FolderStore {
     await this.createFile(target, bytes);
     if (mode !== undefined) this.modes.set(target, mode);
     try {
-      await this.removeFile(source, bytes);
+      await this.removeFile(source, (file) => holds(file, bytes));
     } catch (error) {
       if (error instanceof StalledWriteError) {
         const [kept, extra] = isLastStep ? [target, source] : [source, target];
@@ -856,7 +911,7 @@ export class FolderStore {
           undefined,
           'another program changed it while it was moved',
         );
-      await this.removeFile(copy, bytes);
+      await this.removeFile(copy, (file) => holds(file, bytes));
       return true;
     } catch (error) {
       throw new FolderFileError(
