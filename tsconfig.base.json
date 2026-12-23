@@ -20,16 +20,12 @@
     "skipDefaultLibCheck": true,
     "baseUrl": ".",
     "paths": {
-      "@rangeos-nx/frontend/clients/devops-api": [
-        "libs/frontend/clients/devops-api/src/index.ts"
-      ],
-      "@rangeos-nx/frontend/clients/hooks": [
-        "libs/frontend/clients/hooks/src/index.ts"
-      ],
       "@rapid-cmi5/cmi5-build-common": ["packages/common/src/index.ts"],
       "@rapid-cmi5/keycloak": ["libs/keycloak/src/index.ts"],
-      "@rapid-cmi5/storage-contract": ["libs/storage-contract/src/index.ts"],
+      "@rapid-cmi5/range-api-client": ["libs/range/api-client/src/index.ts"],
+      "@rapid-cmi5/range-data-access": ["libs/range/data-access/src/index.ts"],
       "@rapid-cmi5/react-editor": ["packages/rapid-cmi5/src/index.ts"],
+      "@rapid-cmi5/storage-contract": ["libs/storage-contract/src/index.ts"],
       "@rapid-cmi5/ui": ["packages/ui/src/index.ts"]
     }
   },

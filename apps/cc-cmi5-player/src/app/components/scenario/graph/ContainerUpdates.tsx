@@ -9,7 +9,7 @@ import ContainerSubscription from './ContainerSubscription';
 import {
   Topic,
   useGetRangeResourceContainersGraph,
-} from '@rangeos-nx/frontend/clients/hooks';
+} from '@rapid-cmi5/range-data-access';
 import { useQueryDetails } from '@rapid-cmi5/ui';
 
 /**

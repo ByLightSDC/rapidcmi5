@@ -12,11 +12,11 @@ import {
   expandedFileTreeNodes,
   isFileTreeOpen,
   updateExpandedFileTreeNodes,
-} from '../../../../../redux/courseBuilderReducer';
+} from '../../../../../state/store/courseBuilderReducer';
 
 import { TreeFolderIcon } from '../icons/TreeFolderIcon';
 import { TreeFileIcon } from '../icons/TreeFileIcon';
-import { AppDispatch } from '../../../../../redux/store';
+import { AppDispatch } from '../../../../../state/store/store';
 
 import './tree-view.css';
 import {
@@ -24,9 +24,9 @@ import {
   setCurrentWorkingDir,
   setSelectedFile,
   setFileContent,
-} from '../../../../../redux/repoManagerReducer';
+} from '../../../../../state/store/repoManagerReducer';
 import { useToaster } from '@rapid-cmi5/ui';
-import { GitContext } from '../../session/GitContext';
+import { GitContext } from '../../../../../state/session/GitContext';
 
 const textColor = 'text.hint';
 

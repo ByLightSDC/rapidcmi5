@@ -5,8 +5,8 @@ import { FormatListBulleted, Javascript, Css } from '@mui/icons-material';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 import { INode } from 'react-accessible-treeview';
 import SyncIcon from '@mui/icons-material/Sync';
-import { RepoState } from '../../../../../redux/repoManagerReducer';
-import { RootState } from '../../../../../redux/store';
+import { RepoState } from '../../../../../state/store/repoManagerReducer';
+import { RootState } from '../../../../../state/store/store';
 import { useSelector } from 'react-redux';
 
 interface FileIconProps {

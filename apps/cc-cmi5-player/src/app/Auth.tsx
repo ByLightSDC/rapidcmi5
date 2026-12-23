@@ -5,9 +5,9 @@ import {
   auJsonSel,
   setIsDisplayInitialized,
 } from './redux/auReducer';
-import { config, debugLog } from '@rapid-cmi5/ui';
+import { config, debugLog, ModalDialog } from '@rapid-cmi5/ui';
 import { authToken, KeycloakUi } from '@rapid-cmi5/keycloak';
-import { queryHooksConfig } from '@rangeos-nx/frontend/clients/hooks';
+import { queryHooksConfig } from '@rapid-cmi5/range-data-access';
 import { logger } from './debug';
 
 /* eslint-disable-next-line */
@@ -50,6 +50,13 @@ export default function Auth(props: AuthProps) {
           realm={config.KEYCLOAK_REALM}
           clientId={config.KEYCLOAK_CLIENT_ID}
           scope={config.KEYCLOAK_SCOPE}
+          renderError={(message) => (
+            <ModalDialog
+              dialogProps={{ open: true }}
+              message={message}
+              title="Login Error"
+            />
+          )}
         >
           {props.children}
         </KeycloakUi>
