@@ -20,10 +20,11 @@ import {
 } from '@zenfs/core';
 import type { FileSystem } from '@zenfs/core';
 import { WebAccess } from '@zenfs/dom';
-import { serializeDirectoryCreation } from './serializeDirectoryCreation';
 import { wrapBrowserGitFs } from './browserGitFs';
 import type { RepositoryCompatibilityWarning } from './repositoryCompatibility';
-import { fsType, RepoAccessObject } from './repository';
+import { fsType, getRepoPath, RepoAccessObject } from './repository';
+import { FolderStore } from './folderStore';
+import { PickedFolders } from './pickedFolders';
 import { set, get, keys, getMany, del } from 'idb-keyval';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import { DirEntry, electronFs } from './ElectronFsApi';
@@ -56,6 +57,7 @@ import {
   removeAbandonedBuildFolders,
   withBuildLock,
 } from './buildCache';
+import { randomUuid } from '../../shared/randomUuid';
 import { BrowserStore, PROJECT_DATABASE, PROJECTS_MOUNT } from './browserStore';
 import { watchDatabase } from './databaseWatch';
 import {
@@ -90,8 +92,7 @@ export class StaleHandleError extends Error {
   }
 }
 
-export const getRepoPath = (r: RepoAccessObject) =>
-  `/${r.fileSystemType}/${r.repoName}`;
+export { getRepoPath };
 
 export type FileSystemObject = typeof zenFs | typeof electronFs | IFs;
 
@@ -136,11 +137,10 @@ export class GitFS {
 
   /** The lease under which each store was opened. */
   private leases = new Map<StorageRoot, WriterLease>();
-  /** The mounted file systems of each store, by mount point. */
-  private mounts: Record<StorageRoot, Map<string, FileSystem>> = {
-    'browser-store': new Map(),
-    'picked-folders': new Map(),
-  };
+  /** The mounted file systems of the browser storage, by mount point. */
+  private mounts = new Map<string, FileSystem>();
+  /** The folders on the author's disk that this tab has open. */
+  private folders = new PickedFolders();
   /** The project database, from the request to open it until it is mounted. */
   private openingProjects?: Promise<BrowserStore>;
   /** The browser projects, while they are mounted. */
@@ -158,7 +158,7 @@ export class GitFS {
       this.fs = electronFs;
       this.isElectron = true;
     } else {
-      this.fs = fenceWrites(zenFs, () => this.projects);
+      this.fs = fenceWrites(this.folders.route(zenFs), () => this.projects);
       this.isElectron = false;
     }
   }
@@ -274,7 +274,7 @@ export class GitFS {
       }
       this.openingProjects = undefined;
       this.projects = projects;
-      this.mounts['browser-store'].set(PROJECTS_MOUNT, projects.mount);
+      this.mounts.set(PROJECTS_MOUNT, projects.mount);
       this.watchProjects(lease);
 
       try {
@@ -366,8 +366,10 @@ export class GitFS {
 
   /** Stops a store whose lock was lost. What is open can still be read. */
   private stopStore(store: StorageRoot) {
-    this.mounts[store].forEach(refuseMountWrites);
-    if (store === 'browser-store') {
+    if (store === 'picked-folders') {
+      this.folders.refuseWrites();
+    } else {
+      this.mounts.forEach(refuseMountWrites);
       this.openingProjects = undefined;
       this.isBrowserFsLoaded = false;
       this.closeProjectWatch();
@@ -376,12 +378,15 @@ export class GitFS {
   }
 
   private unmountStore(store: StorageRoot) {
-    this.mounts[store].forEach((mount, mountPoint) => {
-      discardMountWrites(mount);
-      zenFs.umount(mountPoint);
-    });
-    this.mounts[store].clear();
-    if (store === 'browser-store') {
+    if (store === 'picked-folders') {
+      this.folders.refuseWrites();
+      this.folders.clear();
+    } else {
+      this.mounts.forEach((mount, mountPoint) => {
+        discardMountWrites(mount);
+        zenFs.umount(mountPoint);
+      });
+      this.mounts.clear();
       this.openingProjects = undefined;
       this.isBrowserFsLoaded = false;
       this.projects?.close();
@@ -764,32 +769,21 @@ export class GitFS {
     }
   };
 
-  // this is browser specific
+  /** Makes the files of a picked folder readable and writable at a path. */
   openLocalDirectory = (
     dirHandle: FileSystemDirectoryHandle,
-    forClone = false,
-  ): Promise<void> => {
-    const mount = async () => {
-      const webacess = serializeDirectoryCreation(
-        await WebAccess.create({ handle: dirHandle }),
-      );
-      const mountPoint = forClone
-        ? '/localFileSystem'
-        : '/localFileSystem/' + dirHandle.name;
-      zenFs.umount(mountPoint);
-      zenFs.mount(mountPoint, webacess);
-      this.mounts['picked-folders'].set(mountPoint, webacess);
-    };
-    // A caller that stops waiting must not leave a mount without its lock.
-    const mounting = mount();
-    writerLease('picked-folders')?.track(mounting);
-    return mounting;
+    mountPoint: string,
+  ) => {
+    // A change that nobody waits for any more must not outlive the lock.
+    const track = (change: Promise<unknown>) =>
+      writerLease('picked-folders')?.track(change);
+    this.folders.mount(mountPoint, new FolderStore(dirHandle, track));
   };
 
   async openLocalRepo(
     id?: string,
     onCompatibilityWarning?: RepositoryCompatibilityWarning,
-  ) {
+  ): Promise<RepoAccessObject> {
     return this.withPickedFolders(() =>
       this.openRepoFolder(id, onCompatibilityWarning),
     );
@@ -798,7 +792,7 @@ export class GitFS {
   private async openRepoFolder(
     id?: string,
     onCompatibilityWarning?: RepositoryCompatibilityWarning,
-  ) {
+  ): Promise<RepoAccessObject> {
     if (this.isElectron) {
       const dirName = id ? basename(id) : await window.fsApi.chooseProject();
       if (!dirName) throw new DOMException('No project selected', 'AbortError');
@@ -822,7 +816,7 @@ export class GitFS {
       }
       // Re-add only after compatibility checks succeed.
       if (id) await window.fsApi.addRecentProject(id);
-      return dirName;
+      return { fileSystemType: fsType.localFileSystem, repoName: dirName };
     } else {
       let dirHandle: FileSystemDirectoryHandle | undefined;
 
@@ -885,12 +879,13 @@ export class GitFS {
         this.currentProjectRecentsId = undefined;
         throw error;
       }
-      await withTimeout(
-        'mounting the project folder',
-        this.openLocalDirectory(dirHandle),
-        FS_STEP_TIMEOUT_MS,
-      );
-      return dirHandle.name;
+      const r: RepoAccessObject = {
+        fileSystemType: fsType.localFileSystem,
+        repoName: dirHandle.name,
+        folderKey: await this.folders.keyFor(dirHandle),
+      };
+      this.openLocalDirectory(dirHandle, getRepoPath(r));
+      return r;
     }
   }
 
@@ -903,64 +898,57 @@ export class GitFS {
     }
   }
 
+  /**
+   * Creates a project in a folder that the author picks.
+   * @param create Makes the files of the project, and gets its place.
+   */
   async createRepoInDir(
-    parentDir: string,
-    createFunction: () => Promise<void>,
-  ) {
+    repoName: string,
+    create: (r: RepoAccessObject) => Promise<void>,
+  ): Promise<RepoAccessObject> {
     return this.withPickedFolders(() =>
-      this.createRepoFolder(parentDir, createFunction),
+      this.createRepoFolder(repoName, create),
     );
   }
 
   private async createRepoFolder(
-    parentDir: string,
-    createFunction: () => Promise<void>,
-  ) {
+    repoName: string,
+    create: (r: RepoAccessObject) => Promise<void>,
+  ): Promise<RepoAccessObject> {
+    const fileSystemType = fsType.localFileSystem;
     if (this.isElectron) {
-      await createFunction();
+      const r = { fileSystemType, repoName };
+      await create(r);
       // We don't need to take care of recents here, thats an electron backend job
-    } else {
-      const dirHandle = await window.showDirectoryPicker({
-        mode: 'readwrite',
-        startIn: 'documents',
-      });
+      return r;
+    }
+    const dirHandle = await window.showDirectoryPicker({
+      mode: 'readwrite',
+      startIn: 'documents',
+    });
 
-      if (!dirHandle) throw Error('No directory selected for clone');
+    if (!dirHandle) throw Error('No directory selected for clone');
 
-      await withTimeout(
-        'mounting the selected parent folder',
-        this.openLocalDirectory(dirHandle, true),
-        FS_STEP_TIMEOUT_MS,
-      );
-
-      // Unmount any stale sub-mount for this repo name so initGitRepo writes
-      // to the new parent directory, not a leftover WebAccess handle.
-      try {
-        zenFs.umount('/localFileSystem/' + parentDir);
-        this.mounts['picked-folders'].delete('/localFileSystem/' + parentDir);
-      } catch {
-        // Nothing was mounted at this path, so there is nothing to unmount.
-      }
-
+    // The project is made through the chosen folder, because it has no folder
+    // of its own yet. Afterwards only the project can be written.
+    const r = { fileSystemType, repoName, folderKey: randomUuid() };
+    const parentPath = dirname(getRepoPath(r));
+    this.openLocalDirectory(dirHandle, parentPath);
+    try {
       // Not bounded here: clone time depends on repo size and network. Its
       // individual file operations are bounded in wrapBrowserGitFs.
-      await createFunction();
+      await create(r);
 
       // verify repo dir actually exits
       try {
         const repoDir = await withTimeout(
-          `finding the new "${parentDir}" folder`,
-          dirHandle.getDirectoryHandle(parentDir),
+          `finding the new "${repoName}" folder`,
+          dirHandle.getDirectoryHandle(repoName),
           FS_STEP_TIMEOUT_MS,
         );
 
         await this.setDirHandle(repoDir);
-
-        await withTimeout(
-          'mounting the new project folder',
-          this.openLocalDirectory(repoDir),
-          FS_STEP_TIMEOUT_MS,
-        );
+        this.openLocalDirectory(repoDir, getRepoPath(r));
       } catch (error) {
         console.error(error);
         this.currentProjectRecentsId = undefined;
@@ -968,7 +956,10 @@ export class GitFS {
           'The create project operation failed to save files to your local computer.',
         );
       }
+    } finally {
+      this.folders.unmount(parentPath);
     }
+    return r;
   }
 
   async getGitRemoteUrl(
@@ -1216,6 +1207,19 @@ export class GitFS {
       return;
     }
 
+    if (this.isPickedPath(repoPath)) {
+      for (const name of await this.fs.promises.readdir(repoPath)) {
+        await this.fs.promises.rm(join(repoPath, name.toString()), {
+          recursive: true,
+        });
+      }
+      // The folder that the author picked stays, because only a file manager
+      // can remove it. Every other one is a part of a clone that failed.
+      if (this.folders.isMounted(repoPath)) this.folders.unmount(repoPath);
+      else await this.fs.promises.rmdir(repoPath);
+      return;
+    }
+
     await this.inOneSave(repoPath, async (files) => {
       await files.clearDirectory(repoPath);
       // .git is blocked from enumeration by the browser's File System Access API,
@@ -1228,16 +1232,11 @@ export class GitFS {
 
       await files.fs.promises.rmdir(repoPath);
     });
-
-    if (!this.isElectron && r.fileSystemType === fsType.localFileSystem) {
-      try {
-        zenFs.umount(repoPath);
-        this.mounts['picked-folders'].delete(repoPath);
-      } catch (error) {
-        console.error('Could not unmount path for zenfFS', error);
-      }
-    }
   };
+
+  /** Whether the browser reads and writes a path on the author's disk. */
+  private isPickedPath = (path: string) =>
+    !this.isElectron && isBrowserLocalPath(path);
 
   /**
    * Deletes a directory.
@@ -1251,6 +1250,11 @@ export class GitFS {
     const fullPath = join(repoPath, dirPath);
     try {
       await this.inOneSave(fullPath, async (files) => {
+        if (this.isPickedPath(fullPath)) {
+          // A folder can hold entries that the browser does not list.
+          await files.fs.promises.rm(fullPath, { recursive: true });
+          return;
+        }
         await files.clearDirectory(fullPath);
         await files.fs.promises.rmdir(fullPath);
       });
@@ -2017,9 +2021,7 @@ export class GitFS {
       const fullDestPath = join('/', repoName, destPath);
       const srcStat = await this.fs.promises.stat(fullSrcPath);
       const localFolder =
-        !this.isElectron &&
-        isBrowserLocalPath(fullSrcPath) &&
-        srcStat.isDirectory();
+        this.isPickedPath(fullSrcPath) && srcStat.isDirectory();
       if (localFolder && fullDestPath.startsWith(fullSrcPath + '/')) {
         throw new Error('Cannot move a folder inside itself.');
       }
@@ -2140,6 +2142,8 @@ export class GitFS {
       const content = await this.fs.promises.readFile(source);
       await this.fs.promises.writeFile(target, content);
       await this.fs.promises.rm(source);
+    } else if (this.isPickedPath(source)) {
+      await this.moveLocalFolder(source, target);
     } else {
       await this.copyRecursive(source, target);
       await this.clearDirectory(source);
@@ -2196,6 +2200,8 @@ export class GitFS {
         await this.moveByCopy(temporaryPath, fullNewPath);
       } catch (error) {
         debugLogError(`Could not finish the rename to ${newName}: ${error}`);
+        // A folder on the author's disk is back in its old place by now.
+        if (!(await statIfExists(this.fs, temporaryPath))) throw error;
         throw new FileRenameError(newName, otherName, basename(temporaryPath));
       }
     } catch (error) {

@@ -128,7 +128,7 @@ interface IGitContext {
   isRepoConnectedToRemote: boolean;
   currentGitConfig: GitConfigType;
   isElectron: boolean;
-  handleChangeRepo: (name: string) => void;
+  handleChangeRepo: (repo: RepoAccessObject | string) => void;
   handleChangeFileSystem: (fsType: fsType) => void;
   handleChangeRepoName: (name: string) => void;
   handleLoadCourse: (coursePath: string) => Promise<void>;
@@ -681,20 +681,14 @@ export const GitContextProvider = (props: tProviderProps) => {
     const cleanedName = slugifyPath(req.repoDirName);
     dispatch(setLoadingState(LoadingState.cloningRepo));
 
-    const r = {
-      fileSystemType: fsType.localFileSystem,
-      repoName: cleanedName,
-    };
-
     try {
-      await gitFs.createRepoInDir(
-        cleanedName,
-        async () => await cloneRemoteRepo(req),
+      const r = await gitFs.createRepoInDir(cleanedName, ({ folderKey }) =>
+        cloneRemoteRepo(req, folderKey),
       );
 
       await resetRepoStatus();
 
-      await handleChangeRepo(cleanedName);
+      await handleChangeRepo(r);
 
       await configureNewCourse(r, {
         authorEmail: req.authorEmail,
@@ -704,7 +698,7 @@ export const GitContextProvider = (props: tProviderProps) => {
       dispatch(setCurrentFileSystemType(fsType.localFileSystem));
 
       await resetRepoStatus();
-      dispatch(setCurrentRepo(cleanedName));
+      dispatch(setCurrentRepo(r));
       setIsGitLoaded(false);
 
       setLocalFileSystemLoaded(true);
@@ -759,11 +753,11 @@ export const GitContextProvider = (props: tProviderProps) => {
     return res;
   };
 
-  const handleChangeRepo = async (name: string) => {
-    debugLog('change repo', name);
+  const handleChangeRepo = async (repo: RepoAccessObject | string) => {
+    debugLog('change repo', repo);
     // need to reset scroll immediately before async part...
     dispatch(setRepoViewScrollTop(0));
-    await changeRepo(name);
+    await changeRepo(repo);
     await resetRepoStatus();
     setIsGitLoaded(false);
   };
@@ -791,20 +785,17 @@ export const GitContextProvider = (props: tProviderProps) => {
   ) => {
     dispatch(setLoadingState(LoadingState.openingRepo));
     try {
-      const dirName = await gitFs.openLocalRepo(id, onCompatibilityWarning);
+      const r = await gitFs.openLocalRepo(id, onCompatibilityWarning);
 
       dispatch(setCurrentFileSystemType(fsType.localFileSystem));
 
       await resetRepoStatus();
-      dispatch(setCurrentRepo(dirName));
+      dispatch(setCurrentRepo(r));
       setIsGitLoaded(false);
 
       setLocalFileSystemLoaded(true);
       setBrowserFileSystemLoaded(true);
-      await resolveCurrentRepo({
-        fileSystemType: fsType.localFileSystem,
-        repoName: dirName,
-      });
+      await resolveCurrentRepo(r);
     } finally {
       dispatch(setLoadingState(LoadingState.loaded));
     }
@@ -890,8 +881,8 @@ export const GitContextProvider = (props: tProviderProps) => {
 
   const handleChangeRepoName = async (name: string) => {
     const cleanedName = slugifyPath(name);
-    const r: RepoAccessObject = { fileSystemType, repoName: cleanedName };
-    await handleRenameCurrentRepo(r);
+    const r = getRepoAccess(repoAccessObject);
+    await handleRenameCurrentRepo({ ...r, repoName: cleanedName });
   };
   const handlePull = async (req: PullType) => {
     const r = getRepoAccess(repoAccessObject);
@@ -1208,7 +1199,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     // }
 
     dispatch(addRepo(r.repoName));
-    dispatch(setCurrentRepo(r.repoName));
+    dispatch(setCurrentRepo(r));
   };
 
   // This function creates an environment where the user can test changes without being connected to a remote git repo
@@ -1219,15 +1210,11 @@ export const GitContextProvider = (props: tProviderProps) => {
     dispatch(setLoadingState(LoadingState.creatingRepo));
 
     try {
-      const r: RepoAccessObject = {
-        repoName: cleanedName,
-        fileSystemType: fsType.localFileSystem,
-      };
+      let r: RepoAccessObject;
 
       try {
-        await gitFs.createRepoInDir(
-          cleanedName,
-          async () => await gitOperator.initGitRepo(r, req.repoBranch),
+        r = await gitFs.createRepoInDir(cleanedName, (place) =>
+          gitOperator.initGitRepo(place, req.repoBranch),
         );
 
         await configureNewCourse(r, {
@@ -1245,15 +1232,12 @@ export const GitContextProvider = (props: tProviderProps) => {
       dispatch(setCurrentFileSystemType(fsType.localFileSystem));
 
       await resetRepoStatus();
-      dispatch(setCurrentRepo(cleanedName));
+      dispatch(setCurrentRepo(r));
       setIsGitLoaded(false);
 
       setLocalFileSystemLoaded(true);
       setBrowserFileSystemLoaded(true);
-      await resolveCurrentRepo({
-        fileSystemType: fsType.localFileSystem,
-        repoName: cleanedName,
-      });
+      await resolveCurrentRepo(r);
       attemptGlobalGitConfigOverride(
         req.authorEmail,
         req.authorName,

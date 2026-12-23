@@ -19,7 +19,7 @@ import http from 'isomorphic-git/http/web';
 import type { GitConfigType } from './types';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import path, { join } from 'path-browserify';
-import { fsType, RepoAccessObject } from '../storage/repository';
+import { fsType, getRepoPath, RepoAccessObject } from '../storage/repository';
 import { slugifyPath } from '../course/useCourseOperationsUtils';
 import { repoNameInUseMessage, sandBoxName } from '../course/messages';
 
@@ -28,8 +28,7 @@ const AuthenticationErrorMessage =
 const AuthorizationErrorMessage =
   'The credentials provided do not have proper access; authorization has failed. Please give the personal access token proper repository access.';
 
-export const getRepoPath = (r: RepoAccessObject) =>
-  path.posix.join('/', r.fileSystemType, r.repoName);
+export { getRepoPath };
 
 export class GitOperations {
   private gitFs: GitFS;
@@ -126,9 +125,14 @@ export class GitOperations {
     username: string,
     password: string,
     shallowClone: boolean,
+    folderKey?: string,
   ): Promise<RepoAccessObject> => {
     const cleanedName = slugifyPath(repoDirName);
-    const r: RepoAccessObject = { repoName: cleanedName, fileSystemType };
+    const r: RepoAccessObject = {
+      repoName: cleanedName,
+      fileSystemType,
+      folderKey,
+    };
     const dir = getRepoPath(r);
 
     // Should use several layers of protection to not overwrite a repo

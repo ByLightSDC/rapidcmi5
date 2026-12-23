@@ -3,6 +3,7 @@ import { basename, dirname, join, normalize } from 'path-browserify';
 import { AuthorError } from '../course/authorError';
 import { hasErrorName } from '../git/gitErrors';
 import { StepTimeoutError, withTimeout } from './withTimeout';
+import { StorageNotOwnedError } from './writerLock';
 
 // Reads and writes a folder that the author picked. Every read asks the disk
 // again, because other programs change the same files. A file is written whole
@@ -195,6 +196,7 @@ export class FolderStore {
   /** The last change of each path that has not ended. */
   private readonly changes = new Map<string, Promise<unknown>>();
   private readonly stalled = new Set<string>();
+  private isWritable = true;
   /** Whether the browser may know the option that keeps other writers out. */
   private knowsWriterMode = true;
   /**
@@ -212,6 +214,15 @@ export class FolderStore {
     private readonly track: (change: Promise<unknown>) => void,
   ) {
     this.folders.set('', root);
+  }
+
+  /** Stops every further write, also in the middle of a change that is running. */
+  refuseWrites() {
+    this.isWritable = false;
+  }
+
+  private assertWritable() {
+    if (!this.isWritable) throw new StorageNotOwnedError();
   }
 
   /** The path below the root, without a slash at either end. */
@@ -287,6 +298,7 @@ export class FolderStore {
       await before?.catch(() => undefined);
       // The author was told that this change was not saved.
       if (isGivenUp) throw new StalledWriteError(path);
+      this.assertWritable();
       return call();
     });
     this.changes.set(path, change);
@@ -402,6 +414,7 @@ export class FolderStore {
     const writable = await this.openWritable(handle);
     try {
       await writable.write(bytes);
+      this.assertWritable();
       await writable.close();
     } catch (error) {
       // The stream may have ended already, and then there is nothing to drop.
@@ -439,6 +452,7 @@ export class FolderStore {
       // Without this check, an empty folder of this name would be removed.
       await this.getFile(target);
       const { parent, name } = await this.locate(target);
+      this.assertWritable();
       await parent.removeEntry(name);
       this.modes.delete(target);
     });
@@ -481,6 +495,7 @@ export class FolderStore {
         if (isRecursive) return;
         throw new FolderFileError('EEXIST', target);
       }
+      this.assertWritable();
       this.folders.set(
         target,
         await parent.getDirectoryHandle(name, { create: true }),
@@ -500,6 +515,7 @@ export class FolderStore {
     const { parent, name } = await this.locate(path);
     // Without this check, a file of this name would be removed.
     await parent.getDirectoryHandle(name);
+    this.assertWritable();
     await parent.removeEntry(name, { recursive: isRecursive });
     const isInside = (known: string) =>
       known === path || known.startsWith(`${path}/`);
