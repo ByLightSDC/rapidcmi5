@@ -216,7 +216,6 @@ test('a class stays removed when a letter is typed during the save', async ({
 
 test('every letter typed right after a save is kept', async ({ page }) => {
   await openScenario(page);
-  const name = page.getByTestId('field-name');
   // The browser may handle a key between any two tasks of the page, so each
   // save gets its letter one task later than the save before it.
   const letters = 'abcdefgh';
@@ -234,9 +233,15 @@ test('every letter typed right after a save is kept', async ({ page }) => {
         };
         const waitAndType = (run: () => void, delay?: number) =>
           wait(() => {
-            run();
-            if (delay !== autoSaveDelay) return;
+            if (delay !== autoSaveDelay) return run();
             Object.assign(window, { setTimeout: wait });
+            // The field has the focus before the save, however slow the page is.
+            const field = document.querySelector<HTMLInputElement>(
+              '[data-testid="field-name"]',
+            );
+            field?.focus();
+            field?.setSelectionRange(field.value.length, field.value.length);
+            run();
             port2.postMessage(null);
           }, delay);
         Object.assign(window, { setTimeout: waitAndType });
@@ -246,12 +251,9 @@ test('every letter typed right after a save is kept', async ({ page }) => {
     // Each change of the type gives the form the data that was just saved.
     const type = tasks % 2 ? 'Class Deployment' : 'Team Exercise';
     await page.getByRole('button', { name: `Select ${type}` }).click();
-    await name.click();
-    await name.press('End');
     await expect(page.locator('html')).toHaveAttribute('data-typed', letter);
   }
-  // The save of the last letter ends before the slide is read.
-  await page.waitForTimeout(1_500);
-  await expect(name).toHaveValue(`Range${letters}`);
+  // Leaving the form for the Markdown saves the last letter.
+  await expect(page.getByTestId('field-name')).toHaveValue(`Range${letters}`);
   expect((await readScenario(page)).name).toBe(`Range${letters}`);
 });
