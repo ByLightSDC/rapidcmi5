@@ -196,17 +196,10 @@ async function launch(profile: string) {
   // The manifest records the time of the save, and the contract compares it
   // across runs.
   await window.clock.setFixedTime(saveTime);
-  // The app starts to load its window itself. The call to load it again settles
-  // on the window's next load event, which could still be the app's, so it is
-  // made once the app's load has finished or failed.
-  await app.evaluate(async ({ BrowserWindow }, url) => {
-    const { webContents } = BrowserWindow.getAllWindows()[0];
-    if (webContents.isLoading())
-      await new Promise<void>((resolve) =>
-        webContents.once('did-stop-loading', () => resolve()),
-      );
-    await webContents.loadURL(url);
-  }, rendererURL);
+  // The app loads its window itself when it starts, and that page can still move
+  // to another route while this one loads. Playwright follows the page it asks
+  // for, where Electron's loadURL settles on whichever load ends next.
+  await window.goto(rendererURL);
   return { app, window };
 }
 
