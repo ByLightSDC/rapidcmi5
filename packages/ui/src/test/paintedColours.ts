@@ -90,11 +90,19 @@ function specificity(selector: string) {
   );
 }
 
-/** The value of the first of the properties that the strongest rule sets. */
+/** The one of the properties that a rule sets last, so a shorthand also resets what comes before it. */
+function lastSet(style: CSSStyleDeclaration, properties: string[]) {
+  const order = Array.from(style);
+  return properties
+    .filter((name) => style.getPropertyValue(name))
+    .sort((a, b) => order.indexOf(b) - order.indexOf(a))[0];
+}
+
+/** The value that the strongest rule gives to any of the properties. */
 function declared(element: Element, properties: string[]) {
   let winner = { value: '', strength: -1 };
   const offer = (style: CSSStyleDeclaration, strength: number) => {
-    const property = properties.find((name) => style.getPropertyValue(name));
+    const property = lastSet(style, properties);
     if (!property) return;
     const important =
       style.getPropertyPriority(property) === 'important' ? 1e9 : 0;
@@ -154,36 +162,80 @@ export function textColour(element: Element): Colour {
   return textColour(element.parentElement);
 }
 
-/** The colour behind an element: every background from the page to the element, one over the other. */
-export function surfaceBehind(element: Element | null, page: string): Colour {
-  if (!element) return parseColour(page);
-  const value = resolveVariable(
-    element,
-    declared(element, ['background-color', 'background']),
+/** The colours of a gradient. It throws on any other image, whose colours nothing here can tell. */
+function gradientStops(image: string): Colour[] {
+  const parts =
+    /^(?:repeating-)?(?:linear|radial|conic)-gradient\((.+)\)$/
+      .exec(image)?.[1]
+      .split(/,(?![^(]*\))/)
+      .map((part) => part.trim()) ?? [];
+  const isDirection = /^(to |from |at |circle|ellipse|-?[\d.]+(deg|turn|rad))/;
+  const stops = isDirection.test(parts[0] ?? '') ? parts.slice(1) : parts;
+  if (stops.length < 2) throw new Error(`Not a gradient: "${image}"`);
+  return stops.map((stop) =>
+    parseColour(stop.replace(/(\s+-?[\d.]+(%|px))+$/, '')),
   );
-  const behind = surfaceBehind(element.parentElement, page);
-  return value && !/^(none|inherit|initial)$/.test(value)
-    ? blendColours(parseColour(value), behind)
-    : behind;
 }
 
-/** Contrast of the text, or of an icon, against what is painted behind it. */
+/** What an element paints behind its content: one colour, or every stop of its gradient. */
+function ownBackground(element: Element): Colour[] {
+  const read = (longhand: string) => {
+    const value = resolveVariable(
+      element,
+      declared(element, [longhand, 'background']),
+    );
+    return /^(|none|inherit|initial)$/.test(value) ? 'transparent' : value;
+  };
+  const isImage = (value: string) => /gradient\(|url\(/.test(value);
+  const image = read('background-image');
+  const colour = read('background-color');
+  const fill: Colour = isImage(colour) ? [0, 0, 0, 0] : parseColour(colour);
+  if (!isImage(image)) return [fill];
+  return gradientStops(image).map((stop) =>
+    fill[3] === 0 ? stop : blendColours(stop, fill),
+  );
+}
+
+/**
+ * The colours behind an element: every background from the page to the element,
+ * one over the other. A gradient gives one colour for each of its stops.
+ */
+export function surfacesBehind(
+  element: Element | null,
+  page: string,
+): Colour[] {
+  if (!element) return [parseColour(page)];
+  const own = ownBackground(element);
+  return surfacesBehind(element.parentElement, page).flatMap((behind) =>
+    own.map((colour) => blendColours(colour, behind)),
+  );
+}
+
+const lowestContrast = (colour: Colour, surfaces: Colour[]) =>
+  Math.min(
+    ...surfaces.map((surface) =>
+      colourContrast(blendColours(colour, surface), surface),
+    ),
+  );
+
+/** Lowest contrast of the text, or of an icon, against what is painted behind it. */
 export function textContrast(element: Element, page: string) {
-  const surface = surfaceBehind(element, page);
-  return colourContrast(blendColours(textColour(element), surface), surface);
+  return lowestContrast(textColour(element), surfacesBehind(element, page));
 }
 
-/** Contrast of the border, or of the focus outline, against the surface the element sits on. */
+/** Lowest contrast of the border, or of the focus outline, against the surface the element sits on. */
 export function outlineContrast(
   element: Element,
   page: string,
   line: 'border' | 'outline' = 'border',
 ) {
-  const surface = surfaceBehind(element.parentElement, page);
   const value = resolveVariable(
     element,
     declared(element, [`${line}-color`, line]),
   );
   const colour = /#[0-9a-f]+$|rgba?\([^)]*\)$/i.exec(value)?.[0] ?? value;
-  return colourContrast(blendColours(parseColour(colour), surface), surface);
+  return lowestContrast(
+    parseColour(colour),
+    surfacesBehind(element.parentElement, page),
+  );
 }

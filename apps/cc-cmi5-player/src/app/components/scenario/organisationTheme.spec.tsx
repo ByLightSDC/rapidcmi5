@@ -72,7 +72,7 @@ const { hoverOver, parseColour, textColour, textContrast } =
     parseColour: (value: string) => number[];
     textColour: (element: Element) => number[];
     textContrast: (element: Element, page: string) => number;
-  }>('../../../../../../packages/ui/src/lib/accessibility/paintedColours');
+  }>('../../../../../../packages/ui/src/test/paintedColours');
 
 const { locations }: { locations: { config: { THEME?: Rc5Theme } }[] } =
   JSON.parse(readFileSync(path.join(__dirname, '../../../cfg.json'), 'utf8'));

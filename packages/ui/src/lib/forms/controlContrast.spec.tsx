@@ -13,7 +13,7 @@ import {
   parseColour,
   textColour,
   textContrast,
-} from '../accessibility/paintedColours';
+} from '../../test/paintedColours';
 import { OverflowTypography } from '../data-display/OverflowTypography';
 import { LoadingUi } from '../indicators/Loading';
 import {
