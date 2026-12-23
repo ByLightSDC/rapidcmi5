@@ -295,6 +295,22 @@ describe('buildCmi5 with an existing RC5 course', () => {
     );
   });
 
+  it('refuses a link that replaces the copied RC5.yaml', async () => {
+    const target = path.join(temporaryDirectory, 'target.yaml');
+    await fs.writeFile(target, 'Not part of the course');
+    const copy = path.join(outputCourse(), 'RC5.yaml');
+    const remove = fs.rm;
+    vi.spyOn(fs, 'rm').mockImplementation(async (removed, options) => {
+      await remove(removed, options);
+      if (removed === copy) await fs.symlink(target, copy);
+    });
+
+    await expect(
+      buildCmi5(coursePath, playerPath, COURSE_META),
+    ).rejects.toMatchObject({ code: 'EEXIST', path: copy });
+    expect(await fs.readFile(target, 'utf8')).toBe('Not part of the course');
+  });
+
   it.each([
     [
       'courseName: [Draft]',
