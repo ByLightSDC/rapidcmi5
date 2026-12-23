@@ -1,9 +1,11 @@
 import { BrowserWindow, shell, screen, nativeImage } from 'electron';
-import { rendererAppName, rendererAppPort } from './constants';
+import { rendererAppName } from './constants';
+import { editorAddress, isEditorPage } from './editorPage';
+import { isWaitingForUpdate } from './instanceLock';
+import { setOwnWindow } from './rendererOwner';
 import { environment } from '../environments/environment';
 import { addZoomKeys } from './zoomKeys';
 import { join } from 'path';
-import { format } from 'url';
 
 export default class App {
   // Keep a global reference of the window object, if you don't, the window will
@@ -77,6 +79,25 @@ export default class App {
     }
   }
 
+  /** Brings the open app forward when an author starts it again. */
+  private static onSecondInstance(
+    _event: Electron.Event,
+    _argv: string[],
+    _cwd: string,
+    data: unknown,
+  ) {
+    // An updated app that waits for this one to end does not ask to see it.
+    if (isWaitingForUpdate(data)) return;
+    // On macOS the app stays open without a window.
+    if (!App.mainWindow) {
+      App.onReady();
+      return;
+    }
+    if (App.mainWindow.isMinimized()) App.mainWindow.restore();
+    App.mainWindow.show();
+    App.mainWindow.focus();
+  }
+
   private static initMainWindow() {
     const workAreaSize = screen.getPrimaryDisplay().workAreaSize;
     const width = Math.min(1280, workAreaSize.width || 1280);
@@ -97,6 +118,9 @@ export default class App {
         preload: join(__dirname, 'main.preload.js'),
       },
     });
+    setOwnWindow(App.mainWindow.webContents, (address) =>
+      isEditorPage(address, App.application.isPackaged),
+    );
     App.mainWindow.setMenu(null);
     addZoomKeys(App.mainWindow.webContents);
     App.mainWindow.center();
@@ -127,18 +151,7 @@ export default class App {
   }
 
   private static loadMainWindow() {
-    // load the index.html of the app.
-    if (!App.application.isPackaged) {
-      App.mainWindow.loadURL(`http://localhost:${rendererAppPort}`);
-    } else {
-      App.mainWindow.loadURL(
-        format({
-          pathname: join(__dirname, '..', rendererAppName, 'index.html'),
-          protocol: 'file:',
-          slashes: true,
-        }),
-      );
-    }
+    App.mainWindow.loadURL(editorAddress(App.application.isPackaged));
   }
 
   static main(app: Electron.App, browserWindow: typeof BrowserWindow) {
@@ -153,5 +166,6 @@ export default class App {
     App.application.on('window-all-closed', App.onWindowAllClosed); // Quit when all windows are closed.
     App.application.on('ready', App.onReady); // App is ready to load data
     App.application.on('activate', App.onActivate); // App is activated
+    App.application.on('second-instance', App.onSecondInstance); // App is started again
   }
 }

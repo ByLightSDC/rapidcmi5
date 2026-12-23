@@ -16,5 +16,10 @@ export default {
   },
   moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx'],
   coverageDirectory: '../../../coverage/packages/ui/',
+  coveragePathIgnorePatterns: [
+    '/node_modules/',
+    // Only specs use this helper, so it says nothing about the product code.
+    '/bugCases/editorHarness[.]spec[.]helper[.]ts$',
+  ],
   setupFiles: ['./src/setupTests.js'],
 };
