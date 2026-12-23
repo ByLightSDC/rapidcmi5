@@ -1,0 +1,489 @@
+import { bindContext } from '@zenfs/core';
+import { IndexedDB } from '@zenfs/dom';
+import {
+  BrowserStore,
+  DraftFs,
+  OpenedInAnotherTabError,
+  PROJECT_DATABASE,
+  StorageChangedError,
+  StorageFullError,
+  WRITER_RECORD,
+} from './browserStore';
+
+// The package's test setup replaces the storage libraries with stand-ins, so
+// this spec loads the real ones through Node, outside Jest's module registry.
+jest.mock('@zenfs/core', () =>
+  process.getBuiltinModule('node:module').createRequire(__filename)(
+    '@zenfs/core',
+  ),
+);
+jest.mock('@zenfs/dom', () =>
+  process.getBuiltinModule('node:module').createRequire(__filename)(
+    '@zenfs/dom',
+  ),
+);
+
+const nodeRequire = process
+  .getBuiltinModule('node:module')
+  .createRequire(__filename);
+const fakeIndexedDb: typeof import('fake-indexeddb') =
+  nodeRequire('fake-indexeddb');
+// The real storage libraries run in Node's own realm and use its IndexedDB.
+const nodeGlobal: typeof globalThis = process
+  .getBuiltinModule('node:vm')
+  .runInThisContext('globalThis');
+const nodeIndexedDb = Object.getOwnPropertyDescriptor(nodeGlobal, 'indexedDB');
+const pageIndexedDb = window.indexedDB;
+const { prototype: records } = fakeIndexedDb.IDBObjectStore;
+const { prototype: transactions } = fakeIndexedDb.IDBTransaction;
+const originalPut = records.put;
+
+const course = '/inBrowser/course';
+const slide = `${course}/lesson/slide.md`;
+const manifest = `${course}/RC5.yaml`;
+const media = `${course}/lesson/Assets/clip.mp4`;
+const oldMedia = new Uint8Array(100_003).fill(1);
+const newMedia = new Uint8Array(200_005).fill(2);
+
+const stores: BrowserStore[] = [];
+
+async function open() {
+  const store = await BrowserStore.open();
+  stores.push(store);
+  return store;
+}
+
+/** Reads the mounted projects of a store, as the editor does. */
+function reader(store: BrowserStore) {
+  const { fs } = bindContext({ mounts: { '/inBrowser': store.mount } });
+  return fs.promises;
+}
+
+/** Opens the projects as a page does that was just loaded, with stock ZenFS. */
+async function openStock() {
+  const mount = await IndexedDB.create({ storeName: PROJECT_DATABASE });
+  // Reading would otherwise write the time of the read.
+  mount.attributes.set('no_atime');
+  await mount.ready();
+  return bindContext({ mounts: { '/inBrowser': mount } }).fs.promises;
+}
+
+async function coldRead(paths: string[]) {
+  const files = await openStock();
+  return Promise.all(
+    paths.map(async (path) => {
+      const content = await files.readFile(path).catch(() => null);
+      return content && Buffer.from(content).toString('latin1');
+    }),
+  );
+}
+
+const text = (data: string | Uint8Array) =>
+  Buffer.from(data).toString('latin1');
+const oldFiles = ['old slide', 'old manifest', oldMedia].map(text);
+const newFiles = ['new slide', 'new manifest', newMedia].map(text);
+
+async function writeCourse(fs: DraftFs) {
+  await fs.promises.mkdir(`${course}/lesson/Assets`, { recursive: true });
+  await fs.promises.writeFile(slide, 'old slide');
+  await fs.promises.writeFile(manifest, 'old manifest');
+  await fs.promises.writeFile(media, oldMedia);
+}
+
+async function changeCourse(fs: DraftFs) {
+  await Promise.all([
+    fs.promises.writeFile(slide, 'new slide'),
+    fs.promises.writeFile(manifest, 'new manifest'),
+    fs.promises.writeFile(media, newMedia),
+  ]);
+}
+
+const readCourse = () => coldRead([slide, manifest, media]);
+
+/** Opens a store that has one course in it. */
+async function openCourse() {
+  const store = await open();
+  await store.save(writeCourse);
+  return store;
+}
+
+/** Changes the database through a connection of its own. */
+async function fromOutside(change: (store: IDBObjectStore) => void) {
+  const database = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open(PROJECT_DATABASE);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve(request.result);
+  });
+  await new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction(PROJECT_DATABASE, 'readwrite');
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error);
+    change(transaction.objectStore(PROJECT_DATABASE));
+  });
+  database.close();
+}
+
+/** Every stored key with its bytes. */
+async function rawRecords() {
+  const found = new Map<IDBValidKey, string>();
+  await fromOutside((store) => {
+    const request = store.openCursor();
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return;
+      found.set(cursor.key, text(cursor.value));
+      cursor.continue();
+    };
+  });
+  return found;
+}
+
+const quotaError = () =>
+  Object.assign(new Error('The quota has been exceeded.'), {
+    name: 'QuotaExceededError',
+  });
+
+/** Refuses the writes that match, as a browser without free space does. */
+function refusePuts(matches: (key: IDBValidKey | undefined) => boolean) {
+  return jest.spyOn(records, 'put').mockImplementation(function (
+    this: IDBObjectStore,
+    value,
+    key,
+  ) {
+    if (matches(key)) throw quotaError();
+    return originalPut.call(this, value, key);
+  });
+}
+
+beforeEach(() => {
+  nodeGlobal.indexedDB = new fakeIndexedDb.IDBFactory();
+  window.indexedDB = nodeGlobal.indexedDB;
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  stores.splice(0).forEach((store) => store.close());
+  window.indexedDB = pageIndexedDb;
+  if (nodeIndexedDb) {
+    Object.defineProperty(nodeGlobal, 'indexedDB', nodeIndexedDb);
+  } else {
+    Reflect.deleteProperty(nodeGlobal, 'indexedDB');
+  }
+});
+
+describe('a save that is refused', () => {
+  it('leaves every old byte, whichever write fails', async () => {
+    const store = await openCourse();
+    const before = await rawRecords();
+    let puts = 0;
+    const count = refusePuts(() => {
+      puts++;
+      return false;
+    });
+    // The first run tells how many writes the save has.
+    await store.save(changeCourse);
+    const writes = puts;
+    count.mockRestore();
+    expect(writes).toBeGreaterThanOrEqual(6);
+    await store.save(writeCourse);
+
+    for (let failing = 1; failing <= writes; failing++) {
+      let seen = 0;
+      const refused = refusePuts(() => ++seen === failing);
+      await expect(store.save(changeCourse)).rejects.toThrow(StorageFullError);
+      refused.mockRestore();
+      expect(await readCourse()).toEqual(oldFiles);
+    }
+    expect((await rawRecords()).size).toBe(before.size);
+  });
+
+  it('leaves every old byte when the browser aborts the commit', async () => {
+    const store = await openCourse();
+    const before = await rawRecords();
+    const commit = jest
+      .spyOn(transactions, 'commit')
+      .mockImplementationOnce(function (this: IDBTransaction) {
+        this.abort();
+      });
+
+    await expect(store.save(changeCourse)).rejects.toThrow();
+
+    expect(commit).toHaveBeenCalled();
+    expect(await rawRecords()).toEqual(before);
+    expect(await readCourse()).toEqual(oldFiles);
+    expect(await reader(store).readFile(slide, 'utf8')).toBe('old slide');
+  });
+
+  it('stores nothing when the work fails after some of its writes', async () => {
+    const store = await openCourse();
+    const before = await rawRecords();
+
+    await expect(
+      store.save(async (fs) => {
+        await fs.promises.writeFile(slide, 'new slide');
+        throw new Error('The second file is missing.');
+      }),
+    ).rejects.toThrow('The second file is missing.');
+
+    expect(await rawRecords()).toEqual(before);
+    expect(await reader(store).readFile(slide, 'utf8')).toBe('old slide');
+  });
+
+  it('can be repeated without a reload', async () => {
+    const store = await openCourse();
+    const refused = refusePuts((key) => key !== WRITER_RECORD);
+    await expect(store.save(changeCourse)).rejects.toThrow(/no space left/i);
+    refused.mockRestore();
+
+    await store.save(changeCourse);
+
+    expect(await readCourse()).toEqual(newFiles);
+    expect(await reader(store).readFile(slide, 'utf8')).toBe('new slide');
+  });
+});
+
+describe('a save that is stored', () => {
+  it('is readable by stock ZenFS, together with the writer number', async () => {
+    const store = await openCourse();
+    await store.save(changeCourse);
+
+    expect(await readCourse()).toEqual(newFiles);
+    const keys = [...(await rawRecords()).keys()];
+    expect(keys.filter((key) => typeof key !== 'number')).toEqual([
+      WRITER_RECORD,
+    ]);
+  });
+
+  it('keeps every file that is created at the same time', async () => {
+    const store = await openCourse();
+    const names = Array.from({ length: 300 }, (_, i) => `file-${i}.md`);
+    await store.save((fs) =>
+      Promise.all(
+        names.map((name) => fs.promises.writeFile(`${course}/${name}`, name)),
+      ),
+    );
+
+    expect(await coldRead(names.map((name) => `${course}/${name}`))).toEqual(
+      names,
+    );
+  });
+
+  it('removes and renames files together', async () => {
+    const store = await openCourse();
+    await store.save(async (fs) => {
+      await fs.promises.rm(media);
+      await fs.promises.rename(`${course}/lesson`, `${course}/unit`);
+    });
+
+    expect(await coldRead([slide, media, `${course}/unit/slide.md`])).toEqual([
+      null,
+      null,
+      'old slide',
+    ]);
+  });
+
+  it('refuses a write that comes after the save has ended', async () => {
+    const store = await openCourse();
+    const fs = await store.save(async (draft) => draft);
+
+    await expect(fs.promises.writeFile(slide, 'late')).rejects.toThrow();
+    expect(await reader(store).readFile(slide, 'utf8')).toBe('old slide');
+  });
+
+  it('is only reported once it can be read back', async () => {
+    const store = await openCourse();
+    const originalGet = records.get;
+    const get = jest.spyOn(records, 'get').mockImplementation(function (
+      this: IDBObjectStore,
+      key,
+    ) {
+      if (this.transaction.mode === 'readonly') throw new Error('Read error');
+      return originalGet.call(this, key);
+    });
+
+    await expect(store.save(changeCourse)).rejects.toThrow('could not confirm');
+    get.mockRestore();
+
+    // The files were stored, so the store shows them after it was read again.
+    expect(await reader(store).readFile(slide, 'utf8')).toBe('new slide');
+  });
+});
+
+describe('a store that changed outside the tab', () => {
+  it('is not overwritten when a file was changed', async () => {
+    const store = await openCourse();
+    await (await openStock()).writeFile(slide, 'other slide');
+
+    await expect(store.save(changeCourse)).rejects.toThrow(StorageChangedError);
+
+    expect(await readCourse()).toEqual(['other slide', ...oldFiles.slice(1)]);
+    // The next save starts from the files that are stored now.
+    expect(await reader(store).readFile(slide, 'utf8')).toBe('other slide');
+    await store.save(changeCourse);
+    expect(await readCourse()).toEqual(newFiles);
+  });
+
+  it('is not overwritten when a folder above the file was renamed', async () => {
+    const store = await openCourse();
+    await (await openStock()).rename(course, '/inBrowser/renamed');
+
+    await expect(
+      store.save((fs) => fs.promises.writeFile(slide, 'new slide')),
+    ).rejects.toThrow(StorageChangedError);
+
+    expect(await coldRead(['/inBrowser/renamed/lesson/slide.md'])).toEqual([
+      'old slide',
+    ]);
+  });
+
+  it('does not reuse the record of a file that was added', async () => {
+    const store = await openCourse();
+    const stock = await openStock();
+    await stock.mkdir('/inBrowser/other');
+    await stock.writeFile('/inBrowser/other/a.md', 'added');
+
+    await expect(
+      store.save((fs) => fs.promises.writeFile(`${course}/b.md`, 'new')),
+    ).rejects.toThrow(StorageChangedError);
+
+    expect(await coldRead(['/inBrowser/other/a.md'])).toEqual(['added']);
+  });
+
+  it('is never written again once another tab has opened it', async () => {
+    const store = await openCourse();
+    const second = await open();
+    const before = await rawRecords();
+
+    await expect(store.save(changeCourse)).rejects.toThrow(
+      OpenedInAnotherTabError,
+    );
+    await expect(store.save(changeCourse)).rejects.toThrow(
+      'Opened in another tab',
+    );
+
+    expect(await rawRecords()).toEqual(before);
+    await second.save(changeCourse);
+    expect(await readCourse()).toEqual(newFiles);
+  });
+});
+
+describe('opening', () => {
+  it('works on a full store, and the first save raises the number', async () => {
+    (await openCourse()).close();
+    const before = await rawRecords();
+    const refused = refusePuts(() => true);
+    const store = await open();
+
+    expect(await reader(store).readFile(slide, 'utf8')).toBe('old slide');
+    expect(await rawRecords()).toEqual(before);
+    refused.mockRestore();
+    await store.save(changeCourse);
+
+    expect(await readCourse()).toEqual(newFiles);
+    expect((await rawRecords()).get(WRITER_RECORD)).not.toBe(
+      before.get(WRITER_RECORD),
+    );
+  });
+
+  it('creates an object store that is missing', async () => {
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open(PROJECT_DATABASE);
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        request.result.close();
+        resolve();
+      };
+    });
+
+    const store = await openCourse();
+
+    expect(await reader(store).readFile(slide, 'utf8')).toBe('old slide');
+  });
+
+  it('shows a damaged project in the same way as stock ZenFS', async () => {
+    (await openCourse()).close();
+    const mount = await IndexedDB.create({ storeName: PROJECT_DATABASE });
+    await mount.ready();
+    const slideInode = await mount.stat('/course/lesson/slide.md');
+    const assets = await mount.stat('/course/lesson/Assets');
+    await fromOutside((store) => {
+      store.delete(slideInode.ino);
+      store.delete(assets.data);
+    });
+    const outcome = async (files: DraftFs['promises']) => {
+      const calls = [
+        files.readFile(slide, 'utf8'),
+        files.stat(slide).then((stats) => stats.size),
+        files.readFile(media, 'utf8'),
+        files.stat(media).then((stats) => stats.size),
+        files.readFile(manifest, 'utf8'),
+        files.readdir(`${course}/lesson`),
+        files.readdir(`${course}/lesson/Assets`),
+      ];
+      const settled = await Promise.allSettled<unknown>(calls);
+      return settled.map((result) =>
+        result.status === 'fulfilled' ? result.value : result.reason.code,
+      );
+    };
+
+    const expected = await outcome(await openStock());
+    expect(expected).toEqual(
+      expect.arrayContaining(['ENOENT', 'old manifest']),
+    );
+    expect(await outcome(reader(await open()))).toEqual(expected);
+  });
+});
+
+describe('reading while a save is stored', () => {
+  it('never mixes the bytes of two saves', async () => {
+    const store = await openCourse();
+    const files = reader(store);
+    const wrong: number[] = [];
+    let isSaving = true;
+    const readAll = async () => {
+      while (isSaving) {
+        const data = await store.read(() => files.readFile(media));
+        const expected = data.byteLength === oldMedia.length ? 1 : 2;
+        if (data.some((byte: number) => byte !== expected))
+          wrong.push(data.byteLength);
+        // Reading never leaves the current task, and the database needs one.
+        await new Promise((resolve) => setTimeout(resolve));
+      }
+    };
+    const readers = [readAll(), readAll(), readAll()];
+
+    for (let i = 0; i < 10; i++) {
+      await store.save((fs) =>
+        fs.promises.writeFile(media, i % 2 ? oldMedia : newMedia),
+      );
+    }
+    isSaving = false;
+    await Promise.all(readers);
+
+    expect(wrong).toEqual([]);
+  });
+
+  it('waits for the running reads, and holds the new ones', async () => {
+    const store = await openCourse();
+    const files = reader(store);
+    let finishFirst: () => void = () => undefined;
+    const pause = new Promise<void>((resolve) => {
+      finishFirst = resolve;
+    });
+    const first = store.read(async () => {
+      const start = await files.readFile(slide, 'utf8');
+      await pause;
+      return [start, await files.readFile(slide, 'utf8')];
+    });
+    const save = store.save(changeCourse);
+    // By then the save is stored, and only waits for the first read.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(await readCourse()).toEqual(newFiles);
+    const late = store.read(() => files.readFile(slide, 'utf8'));
+    finishFirst();
+
+    expect(await first).toEqual(['old slide', 'old slide']);
+    expect(await late).toBe('new slide');
+    await save;
+  });
+});
