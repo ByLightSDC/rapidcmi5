@@ -94,7 +94,7 @@ const entry = `
   export { DownloadFilesForm } from '../design-tools/rapidcmi5_mdx/editors/directives/DownloadFilesForm';
   export { imagePlugin } from '../design-tools/rapidcmi5_mdx/plugins/image';
   export { default as RC5VisualEditor } from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
-  export { default as RC5Modals } from '../design-tools/rapidcmi5_mdx/modals/RC5Modals';
+  export { default as RC5Modals } from '../app/RC5Modals';
 `;
 
 let app: Bundle;
