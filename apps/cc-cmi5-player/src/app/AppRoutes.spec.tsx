@@ -1,8 +1,12 @@
 import { ThemeProvider } from '@mui/material';
-import { ProductMode, productTokens } from '@rapid-cmi5/ui';
+import {
+  courseDarkTheme,
+  courseLightTheme,
+  ProductMode,
+  productTokens,
+} from '@rapid-cmi5/ui';
 import { render, screen } from '@testing-library/react';
 import AppRoutes from './AppRoutes';
-import { playerDarkTheme, playerLightTheme } from './styles/playerTheme';
 
 // The package entry loads every editor plugin, which Jest cannot parse. The theme
 // files behind it are the real ones.
@@ -10,8 +14,6 @@ jest.mock('@rapid-cmi5/ui', () => {
   const styles = '../../../../packages/ui/src/lib/styles';
   return {
     ...jest.requireActual(`${styles}/theme`),
-    lightTheme: jest.requireActual(`${styles}/muiTheme`).lightTheme,
-    darkTheme: jest.requireActual(`${styles}/muiThemeDark`).darkTheme,
     config: { PLAYER_PUBLIC_PATH: '/course/' },
   };
 });
@@ -33,7 +35,7 @@ const rootVariable = (name: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 const frame = (mode: ProductMode) => (
-  <ThemeProvider theme={mode === 'dark' ? playerDarkTheme : playerLightTheme}>
+  <ThemeProvider theme={mode === 'dark' ? courseDarkTheme : courseLightTheme}>
     <AppRoutes />
   </ThemeProvider>
 );

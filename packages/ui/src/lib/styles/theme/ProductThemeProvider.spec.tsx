@@ -4,8 +4,6 @@ import Button from '@mui/material/Button';
 import { createTheme, useTheme } from '@mui/material';
 import { CoursePresentationProvider } from '../../cmi5/mdx/contexts/PresentationContext';
 import { generateLessonThemeStyleTag } from '../lessonThemeStyles';
-import { lightTheme } from '../muiTheme';
-import { darkTheme } from '../muiThemeDark';
 import {
   createProductTheme,
   ProductThemeProvider,
@@ -231,8 +229,6 @@ describe('ProductThemeProvider', () => {
           </style>
           <CoursePresentationProvider
             themeMode="light"
-            baseLightTheme={lightTheme}
-            baseDarkTheme={darkTheme}
             courseTheme={courseTheme}
           >
             <PrimaryProbe label="course" />

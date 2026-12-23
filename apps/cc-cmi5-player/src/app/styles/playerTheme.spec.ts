@@ -1,21 +1,21 @@
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
-import { cssVariables, ProductMode, productTokens } from '@rapid-cmi5/ui';
-import { playerDarkTheme, playerLightTheme } from './playerTheme';
+import {
+  courseDarkTheme,
+  courseLightTheme,
+  cssVariables,
+  ProductMode,
+  productTokens,
+} from '@rapid-cmi5/ui';
 
 // The package entry loads every editor plugin, which Jest cannot parse. The theme
 // files behind it are the real ones.
-jest.mock('@rapid-cmi5/ui', () => {
-  const styles = '../../../../../packages/ui/src/lib/styles';
-  return {
-    ...jest.requireActual(`${styles}/theme`),
-    lightTheme: jest.requireActual(`${styles}/muiTheme`).lightTheme,
-    darkTheme: jest.requireActual(`${styles}/muiThemeDark`).darkTheme,
-  };
-});
+jest.mock('@rapid-cmi5/ui', () =>
+  jest.requireActual('../../../../../packages/ui/src/lib/styles/theme'),
+);
 
 const modes: ProductMode[] = ['light', 'dark'];
-const themes = { light: playerLightTheme, dark: playerDarkTheme };
+const themes = { light: courseLightTheme, dark: courseDarkTheme };
 const source = join(__dirname, '../..');
 const read = (file: string) => readFileSync(join(source, file), 'utf8');
 

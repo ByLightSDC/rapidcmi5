@@ -1,18 +1,16 @@
 import { createTheme } from '@mui/material/styles';
-import {
-  darkTheme,
-  lightTheme,
-  ProductMode,
-  productTokens,
-} from '@rapid-cmi5/ui';
+import { lightTheme } from '../muiTheme';
+import { darkTheme } from '../muiThemeDark';
+import { ProductMode, productTokens } from './tokens';
 
 /*
- * The look of the learner player, layered over the shared themes.
+ * The look that every course starts from, in the learner player and on the
+ * course editor's canvas, layered over the shared themes.
  *
  * The shared light and dark themes already take their colours and fonts from the
- * product tokens. The player adds only the choices that differ from the course
- * editor, which uses the shared themes too, and takes each value from a token
- * role. An organisation or course theme is still merged on top of these.
+ * product tokens and keep the older control sizes. This adds only the choices
+ * that differ from them, and takes each value from a token role. An organisation
+ * or course theme is merged on top of these by CoursePresentationProvider.
  */
 
 // Quiz, code and lab cards keep their own dark surface until those screens are
@@ -22,7 +20,7 @@ const darkActivitySurface = '#131B29';
 // The tokens hold no letter spacing, so the heading spacing stays here.
 const heading = { letterSpacing: '-0.02em' };
 
-function createPlayerTheme(mode: ProductMode) {
+function createCourseBase(mode: ProductMode) {
   const base = mode === 'dark' ? darkTheme : lightTheme;
   const surface = productTokens.surface[mode];
   const accent = productTokens.accent[mode];
@@ -78,5 +76,5 @@ function createPlayerTheme(mode: ProductMode) {
   });
 }
 
-export const playerLightTheme = createPlayerTheme('light');
-export const playerDarkTheme = createPlayerTheme('dark');
+export const courseLightTheme = createCourseBase('light');
+export const courseDarkTheme = createCourseBase('dark');

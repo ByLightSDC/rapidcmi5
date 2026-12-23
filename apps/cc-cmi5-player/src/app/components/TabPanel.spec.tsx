@@ -1,11 +1,11 @@
 import { getContrastRatio, ThemeProvider } from '@mui/material/styles';
+import { courseDarkTheme, courseLightTheme } from '@rapid-cmi5/ui';
 import { configureStore } from '@reduxjs/toolkit';
 import { act, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { defaultCourseAuData } from '../session/constants';
 import auReducer, { initialState } from '../redux/auReducer';
 import navigationReducer from '../redux/navigationReducer';
-import { playerDarkTheme, playerLightTheme } from '../styles/playerTheme';
 import { initializeCourseAUProgress } from '../utils/CourseAUProgressHelpers';
 import TabPanel from './TabPanel';
 
@@ -15,8 +15,6 @@ jest.mock('@rapid-cmi5/ui', () => {
   const styles = '../../../../../packages/ui/src/lib/styles';
   return {
     ...jest.requireActual(`${styles}/theme`),
-    lightTheme: jest.requireActual(`${styles}/muiTheme`).lightTheme,
-    darkTheme: jest.requireActual(`${styles}/muiThemeDark`).darkTheme,
     config: {},
     useCoursePresentation: () => ({ logoPath: undefined }),
   };
@@ -32,7 +30,7 @@ const auJson = { ...defaultCourseAuData, slides };
 let reportExitTab: (isIntersecting: boolean) => void;
 
 function renderPanel(
-  theme: typeof playerLightTheme,
+  theme: typeof courseLightTheme,
   { activeTab = 0, auProgress = 0 },
 ) {
   const courseAUProgress = initializeCourseAUProgress({ auJson });
@@ -84,8 +82,8 @@ function paintedFill(element: Element) {
 }
 
 describe.each([
-  ['light', playerLightTheme],
-  ['dark', playerDarkTheme],
+  ['light', courseLightTheme],
+  ['dark', courseDarkTheme],
 ])('the slide list in %s mode', (_, theme) => {
   const RealObserver = window.IntersectionObserver;
 
