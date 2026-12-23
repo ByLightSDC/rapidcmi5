@@ -1,6 +1,6 @@
 import { Gauge } from '@mui/x-charts/Gauge';
-import { useContext, useMemo } from 'react';
-import { TeamScenarioContext } from '../TeamScenarioContext';
+import { useMemo } from 'react';
+import { useTeamScenario } from '../TeamScenarioContext';
 import { Alert } from '@mui/material';
 import { Topic } from '@rapid-cmi5/range-data-access';
 import { LoadingUi } from '@rapid-cmi5/ui';
@@ -20,7 +20,7 @@ export default function AutoGraderProgressDisplay({
     autoGraderStatusChangeCounter,
     getAutogradersPercentComplete,
     getInitialized,
-  } = useContext(TeamScenarioContext);
+  } = useTeamScenario();
 
   /**
    * Percent Complete
