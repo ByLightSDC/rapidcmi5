@@ -16,7 +16,8 @@ type DialogProps = ComponentProps<typeof CloneDialog>;
 interface HostStory {
   host?: DialogProps['host'];
   gitAccount?: DialogProps['gitAccount'];
-  savedSignIns?: DialogProps['savedSignIns'];
+  /** Whether git.example.com has a saved account. */
+  hasSavedSignIn?: boolean;
   requireCommitAuthor?: boolean;
   /** The answers to Clone in turn. After the last one a clone never ends. */
   outcomes?: CloneOutcome[];
@@ -33,6 +34,11 @@ const web: DialogProps['host'] = {
   browserSentence:
     'Kept only in this browser. Clearing site data deletes it. Download a backup to keep a copy.',
 };
+
+/** Not an argument of the story, so the controls of Storybook do not show it. */
+const savedSignIns = [
+  { origin: 'https://git.example.com', user: 'ann', password: 'zz-saved' },
+];
 
 const complete: ClonedProject = {
   name: 'networks',
@@ -68,7 +74,7 @@ function requestSummary(request: CloneRequest) {
 function CloneStory({
   host = web,
   gitAccount,
-  savedSignIns,
+  hasSavedSignIn = false,
   requireCommitAuthor,
   outcomes = [],
   retryOutcome = { kind: 'done' },
@@ -85,7 +91,14 @@ function CloneStory({
       sx={{ p: 3, minHeight: '100vh', bgcolor: 'background.default' }}
       component="main"
     >
-      <Button variant="contained" onClick={() => setOpen(true)}>
+      <Button
+        variant="contained"
+        onClick={() => {
+          // Each opening gets the same answers from the start.
+          callsRef.current = 0;
+          setOpen(true);
+        }}
+      >
         Clone
       </Button>
       <Box
@@ -100,7 +113,7 @@ function CloneStory({
         host={host}
         takenNames={['my-course']}
         gitAccount={gitAccount}
-        savedSignIns={savedSignIns}
+        savedSignIns={hasSavedSignIn ? savedSignIns : undefined}
         requireCommitAuthor={requireCommitAuthor}
         onClone={(next, onProgress) => {
           setRequest(JSON.stringify(requestSummary(next), null, 2));
@@ -156,9 +169,7 @@ export const AuthorRequired: Story = {
 /** Type a URL of git.example.com to see the saved account. */
 export const SavedSignIn: Story = {
   args: {
-    savedSignIns: [
-      { origin: 'https://git.example.com', user: 'ann', password: 'example' },
-    ],
+    hasSavedSignIn: true,
     outcomes: done,
   },
 };
