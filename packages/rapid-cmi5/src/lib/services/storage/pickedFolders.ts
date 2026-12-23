@@ -41,6 +41,16 @@ const folderCalls = new Set<PropertyKey>([
   'writeFile',
 ]);
 
+/** The positions of the paths that a call gets, when it is not only the first. */
+const pathPositions = new Map<PropertyKey, number[]>([
+  ['copyFile', [0, 1]],
+  ['cp', [0, 1]],
+  ['link', [0, 1]],
+  ['rename', [0, 1]],
+  // A link names its target before its own path.
+  ['symlink', [1]],
+]);
+
 const isWithin = (path: string, folder: string) =>
   path === folder || path.startsWith(`${folder}/`);
 
@@ -120,8 +130,7 @@ export class PickedFolders {
   }
 
   private async call(method: PropertyKey, args: unknown[]) {
-    // Only a link names its target before its own path.
-    const position = method === 'symlink' ? 1 : 0;
+    const [position] = pathPositions.get(method) ?? [0];
     const path = normalize(String(args[position]));
     // A new folder is made one part of its path at a time, and the parts above
     // the project are there already.
@@ -165,7 +174,8 @@ export class PickedFolders {
         const original = Reflect.get(fs.promises, method);
         if (typeof original !== 'function') return original;
         return (...args: unknown[]) =>
-          args.slice(0, 2).some(isPicked)
+          // Only paths decide this, because the text of a file can look like one.
+          (pathPositions.get(method) ?? [0]).some((at) => isPicked(args[at]))
             ? this.call(method, args)
             : Reflect.apply(original, fs.promises, args);
       },

@@ -39,6 +39,14 @@ it('writes nothing to memory when no folder is open', async () => {
   expect(volume.toJSON()).toEqual({ '/elsewhere': 'text' });
 });
 
+it('goes by the path of a file, and not by its text', async () => {
+  const text = '/localFileSystem/1/course/a.md';
+  await fs.writeFile('/elsewhere', text);
+  await fs.symlink(text, '/link');
+  expect(volume.readFileSync('/elsewhere', 'utf8')).toBe(text);
+  expect(volume.readlinkSync('/link')).toBe(text);
+});
+
 it('uses the project in place of the folder it was made in', async () => {
   const parent = new TestFolder('courses');
   parent.put('course/a.md', 'text');
