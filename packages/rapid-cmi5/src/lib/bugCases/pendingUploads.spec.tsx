@@ -20,6 +20,7 @@ import type * as ReactDom from 'react-dom/client';
 import type { Provider } from 'react-redux';
 import type { DownloadFilesForm } from '../design-tools/rapidcmi5_mdx/editors/directives/DownloadFilesForm';
 import type { imagePlugin } from '../design-tools/rapidcmi5_mdx/plugins/image';
+import type { videoPlugin } from '../design-tools/rapidcmi5_mdx/plugins/video';
 import type * as CourseOps from '../services/course/useCourseOperationsUtils';
 import type * as GitOps from '../services/git/gitOperations';
 import type * as FsInstance from '../services/storage/gitFsInstance';
@@ -69,6 +70,7 @@ type Bundle = Pick<
     RC5VisualEditor: () => React.JSX.Element;
     repoManager: typeof RepoManager.default;
     ThemeProvider: typeof ThemeProvider;
+    videoPlugin: typeof videoPlugin;
   };
 
 const entry = `
@@ -93,6 +95,7 @@ const entry = `
   export { CurrentLessonAssetsContext, CurrentLessonAssetsContextProvider } from '../state/course/LessonAssetsContext';
   export { DownloadFilesForm } from '../design-tools/rapidcmi5_mdx/editors/directives/DownloadFilesForm';
   export { imagePlugin } from '../design-tools/rapidcmi5_mdx/plugins/image';
+  export { videoPlugin } from '../design-tools/rapidcmi5_mdx/plugins/video';
   export { default as RC5VisualEditor } from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
   export { default as RC5Modals } from '../app/RC5Modals';
 `;
@@ -452,6 +455,85 @@ describe.each([
       });
     });
   });
+});
+
+describe.each([
+  ['pasted', 'paste', 'clipboardData'],
+  ['dropped', 'drop', 'dataTransfer'],
+])('three videos %s together', (_how, action, property) => {
+  const names = ['first.mp4', 'second.mp4', 'third.mp4'];
+  const source = (name: string) => `./Assets/Videos/${name}`;
+
+  /** Adds the videos to a slide whose upload handler refuses some of them. */
+  async function addVideos(refused: string[]) {
+    const ref = app.createRef<MDXEditorMethods>();
+    const uploads: string[] = [];
+    const videoUploadHandler = async ({ name }: File) => {
+      uploads.push(name);
+      if (refused.includes(name)) throw new Error('Refused');
+      return source(name);
+    };
+    const close = await openPage(
+      app.createElement(app.MDXEditor, {
+        ref,
+        markdown: 'Opening',
+        plugins: [app.videoPlugin({ videoUploadHandler })],
+      }),
+    );
+    try {
+      const items = names.map((name) => {
+        const file = new File(['video'], name, { type: 'video/mp4' });
+        return { kind: 'file', type: file.type, getAsFile: () => file };
+      });
+      // jsdom has no clipboard or drag data, so the event carries the files.
+      const event = new Event(action, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, property, {
+        value: { items, files: [], types: ['Files'], getData: () => '' },
+      });
+      await run(() =>
+        fireEvent(find('[contenteditable="true"]', HTMLElement), event),
+      );
+      await waitUntil(() => {
+        expect(uploads).toEqual(names);
+        expect(warnings()).toHaveLength(refused.length > 0 ? 1 : 0);
+      });
+      await run(() => new Promise<void>((resolve) => nextTurn(resolve)));
+      const text = ref.current?.getMarkdown() ?? '';
+      expect(text).toMatch(/^Opening/);
+      return {
+        sources: Array.from(text.matchAll(/ src="([^"]*)"/g), ([, src]) => src),
+        warnings: warnings(),
+        messageBadge: messageBadge(),
+      };
+    } finally {
+      await close();
+    }
+  }
+
+  it.each([
+    ['none is refused', [], names, []],
+    [
+      'the second is refused',
+      ['second.mp4'],
+      ['first.mp4', 'third.mp4'],
+      ['Failed to upload second.mp4. Please try again.'],
+    ],
+    [
+      'all are refused',
+      names,
+      [],
+      ['Failed to upload first.mp4, second.mp4, third.mp4. Please try again.'],
+    ],
+  ])(
+    'keep the uploaded ones and name the others when %s',
+    async (_when, refused, kept, messages) => {
+      expect(await addVideos(refused)).toEqual({
+        sources: kept.map(source),
+        warnings: messages,
+        messageBadge: '',
+      });
+    },
+  );
 });
 
 describe('in a slide of a saved course', () => {
