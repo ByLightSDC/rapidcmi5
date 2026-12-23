@@ -108,15 +108,25 @@ export function SettingsDialog({
           if (reason === 'escapeKeyDown') cancel();
         },
         ...(reducedMotion && { transitionDuration: 0 }),
-        ...(narrow && {
-          sx: {
-            '& .MuiDialog-paper': {
-              width: '100%',
-              margin: 'var(--rc-gap)',
-              maxHeight: 'calc(100% - 2 * var(--rc-gap))',
+        sx: {
+          // The theme sizes a dialog of this width by its content, so it would
+          // change its width with the section.
+          '& .MuiDialog-paper': {
+            width: '100%',
+            margin: narrow ? 'var(--rc-gap)' : 'var(--rc-page-pad)',
+            maxHeight: `calc(100% - 2 * ${narrow ? 'var(--rc-gap)' : 'var(--rc-page-pad)'})`,
+          },
+          // A window this low, such as a zoomed one, has no room for a part that
+          // scrolls between the title and the buttons, so the whole dialog scrolls.
+          '@media (max-height: 25rem)': {
+            '& .MuiDialog-paper': { overflowY: 'auto' },
+            '& .contentBox, & .MuiDialogContent-root': {
+              flex: 'none',
+              height: 'auto',
+              overflow: 'visible',
             },
           },
-        }),
+        },
       }}
       sxProps={{
         flexDirection: narrow ? 'column' : 'row',
@@ -179,12 +189,12 @@ function Sections({
           <SelectorMainUi
             id="settings-section"
             label="Settings section"
-            defaultValue={current.id}
-            optionsAlt={sections.map(({ id, title }) => ({
-              value: id,
-              label: title,
-            }))}
-            onSelect={setSection}
+            defaultValue={current.title}
+            options={sections.map(({ title }) => title)}
+            onSelect={(title) => {
+              const chosen = sections.find((entry) => entry.title === title);
+              if (chosen) setSection(chosen.id);
+            }}
           />
         </Box>
       ) : (
@@ -242,10 +252,10 @@ function SectionList({
               fullWidth
               disableRipple
               aria-current={id === current ? 'page' : undefined}
-              startIcon={<Icon size={20} />}
               onClick={() => onSelect(id)}
               sx={{
                 justifyContent: 'flex-start',
+                gap: 'var(--rc-gap)',
                 textAlign: 'start',
                 paddingInline: 'var(--rc-gap)',
                 color: 'text.primary',
@@ -256,6 +266,7 @@ function SectionList({
                 },
               }}
             >
+              <Icon size={20} />
               {title}
             </Button>
           ))}
@@ -305,6 +316,8 @@ function SectionBody({
           component="h3"
           variant="h5"
           sx={{
+            width: 'fit-content',
+            marginBlockEnd: 'var(--rc-gap)',
             outlineOffset: 'var(--rc-focus-width)',
             '&:focus-visible': {
               outline: 'var(--rc-focus-width) solid var(--rc-focus)',

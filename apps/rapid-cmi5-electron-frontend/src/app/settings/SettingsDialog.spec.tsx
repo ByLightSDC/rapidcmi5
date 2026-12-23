@@ -354,7 +354,9 @@ describe('the sections', () => {
     await openSettings();
     expect(screen.queryByRole('navigation')).toBeNull();
 
-    await userEvent.click(screen.getByRole('combobox'));
+    const select = screen.getByRole('combobox');
+    expect(select).toHaveTextContent('Appearance');
+    await userEvent.click(select);
     await userEvent.click(
       await screen.findByRole('option', { name: 'Editing & saving' }),
     );
@@ -362,6 +364,7 @@ describe('the sections', () => {
     expect(
       screen.getByRole('heading', { name: 'Editing & saving', hidden: true }),
     ).toBeInTheDocument();
+    expect(select).toHaveTextContent('Editing & saving');
   });
 
   it('opens at the section the editor asks for, and at Appearance for one it does not have', async () => {
