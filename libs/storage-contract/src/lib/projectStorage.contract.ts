@@ -297,6 +297,12 @@ export interface ProjectSnapshot {
    * comparison because they hold file times and inode numbers.
    */
   index: Record<string, string>;
+  /**
+   * The raw bytes of the index in base64, or null when it is missing. They
+   * differ from run to run, so they are compared only within one run, to tell
+   * whether its save left the index alone.
+   */
+  indexBytes: string | null;
   /** Why the index could not be read, or null when it is whole. */
   indexDamage: string | null;
   git: GitState;
@@ -313,14 +319,18 @@ export function snapshotProject(
     entries: {},
     damage: 'the index is missing',
   };
+  let indexBytes: string | null = null;
   for (const path of Object.keys(files).sort()) {
     const bytes = files[path];
-    if (path === indexPath && bytes) index = readGitIndex(bytes);
-    else entries[path] = bytes ? toBase64(bytes) : null;
+    if (path === indexPath && bytes) {
+      index = readGitIndex(bytes);
+      indexBytes = toBase64(bytes);
+    } else entries[path] = bytes ? toBase64(bytes) : null;
   }
   return {
     entries,
     index: index.entries,
+    indexBytes,
     indexDamage: index.damage,
     git: readGit(files, gitDirectory, inflate),
   };
@@ -618,6 +628,18 @@ export interface Problem {
   text: string;
 }
 
+/** What two snapshots hold at a path where they differ. */
+function entryDifference(
+  path: string,
+  actual: ProjectSnapshot,
+  expected: ProjectSnapshot,
+): Problem {
+  return {
+    subject: `${path} ${stateOf(actual.entries[path])}`,
+    text: `${path} is ${describeEntry(actual.entries[path])} instead of ${describeEntry(expected.entries[path])}`,
+  };
+}
+
 /** The paths at which two snapshots differ, each with what both hold there. */
 export function snapshotDifferences(
   actual: ProjectSnapshot,
@@ -630,10 +652,7 @@ export function snapshotDifferences(
   ]);
   for (const path of [...paths].sort()) {
     if (actual.entries[path] !== expected.entries[path]) {
-      differences.push({
-        subject: `${path} ${stateOf(actual.entries[path])}`,
-        text: `${path} is ${describeEntry(actual.entries[path])} instead of ${describeEntry(expected.entries[path])}`,
-      });
+      differences.push(entryDifference(path, actual, expected));
     }
   }
   if (actual.indexDamage !== expected.indexDamage) {
@@ -853,19 +872,52 @@ export function wholeProblems(
   );
 }
 
+/** The working paths that a save changes and that do not hold what the completed save leaves there. */
+function unsavedPaths(
+  scenario: Scenario,
+  snapshot: ProjectSnapshot,
+  revisions: Revisions,
+  gitDirectory: string,
+) {
+  return changedPaths(scenario, revisions, gitDirectory).filter(
+    (path) => snapshot.entries[path] !== revisions.after.entries[path],
+  );
+}
+
+/**
+ * Whether a project holds every file of the save, and beside them the Git
+ * index and the commit the run began with. The index has to be whole and the
+ * same to the byte, because staging that was refused may not have touched it.
+ */
+function onlyStagingIsMissing(
+  scenario: Scenario,
+  { before }: ContractRun,
+  snapshot: ProjectSnapshot,
+  revisions: Revisions,
+  gitDirectory: string,
+) {
+  return (
+    !unsavedPaths(scenario, snapshot, revisions, gitDirectory).length &&
+    !snapshot.indexDamage &&
+    snapshot.indexBytes === before.indexBytes &&
+    snapshot.git.head === before.git.head
+  );
+}
+
 /**
  * The changed paths that reopen whole, and the index where it matches a
  * revision and the save changes it, all belong to one revision: none is from
  * before the save while another is from the save. HEAD at the save's commit
  * counts as from the save, because it promises the files and the index of that
  * commit. HEAD at the old commit counts for neither, because a save that is
- * stored and not yet committed is one revision too. The subject is the exact
- * mixture. Paths that do not reopen whole, and an index that matches neither
- * revision, are left to their own checks.
+ * stored and not yet committed is one revision too. So is a save that is
+ * stored and not yet staged, but only when the author was told so. The subject
+ * is the exact mixture. Paths that do not reopen whole, and an index that
+ * matches neither revision, are left to their own checks.
  */
 export function oneRevisionProblems(
   scenario: Scenario,
-  reopened: ProjectSnapshot[],
+  run: ContractRun,
   revisions: Revisions,
   gitDirectory: string,
 ): Problem[] {
@@ -873,7 +925,12 @@ export function oneRevisionProblems(
   const paths = changedPaths(scenario, revisions, gitDirectory).filter(
     (path) => before.entries[path] !== after.entries[path],
   );
-  return reopened.flatMap((snapshot, i) => {
+  return run.reopened.flatMap((snapshot, i) => {
+    if (
+      run.receipt?.state === 'unstaged' &&
+      onlyStagingIsMissing(scenario, run, snapshot, revisions, gitDirectory)
+    )
+      return [];
     const sides: string[] = [];
     for (const path of paths) {
       if (snapshot.entries[path] === before.entries[path])
@@ -1037,25 +1094,51 @@ export function gitProblems(
   });
 }
 
-/** What the author was told when the save settled. */
+/**
+ * What the author was told when the save settled. `unstaged` means that the
+ * files are saved and that only staging them failed, so the next Save has to
+ * stage them. A cold reopen cannot show that next Save, so the editor's own
+ * tests cover it.
+ */
 export interface SaveReceipt {
-  state: 'saved' | 'failed';
+  state: 'saved' | 'unstaged' | 'failed';
   message: string;
 }
 
-/** A save may only be reported as saved when every cold reopen holds the saved revision. */
+/** The receipt of a save that ended with this message in the Save Files dialog. */
+export function dialogFailure(message: string): SaveReceipt {
+  return {
+    state: message === 'Could not stage all files' ? 'unstaged' : 'failed',
+    message,
+  };
+}
+
+/**
+ * A save may only be reported as saved when every cold reopen holds the saved
+ * revision, and as unstaged when every cold reopen holds the files of that
+ * revision. What an unstaged save may leave in the index is up to the checks
+ * of the index and of the one revision.
+ */
 export function receiptProblems(
-  receipt: SaveReceipt,
-  reopened: ProjectSnapshot[],
-  { after }: Revisions,
+  scenario: Scenario,
+  { receipt, reopened }: ContractRun,
+  revisions: Revisions,
+  gitDirectory: string,
 ): Problem[] {
-  if (receipt.state !== 'saved') return [];
-  return reopened.flatMap((snapshot, i) =>
-    snapshotDifferences(snapshot, after).map(({ subject, text }) => ({
+  if (!receipt || receipt.state === 'failed') return [];
+  const { after } = revisions;
+  return reopened.flatMap((snapshot, i) => {
+    const problems =
+      receipt.state === 'saved'
+        ? snapshotDifferences(snapshot, after)
+        : unsavedPaths(scenario, snapshot, revisions, gitDirectory).map(
+            (path) => entryDifference(path, snapshot, after),
+          );
+    return problems.map(({ subject, text }) => ({
       subject,
       text: `the author was told "${receipt.message}", but reopen ${i + 1} finds ${text}`,
-    })),
-  );
+    }));
+  });
 }
 
 /**
@@ -1380,7 +1463,7 @@ export const outcomes: Record<
   'one revision': {
     title: 'the changed files and the index reopen from one revision',
     problems: (scenario, run, revisions, gitDirectory) =>
-      oneRevisionProblems(scenario, run.reopened, revisions, gitDirectory),
+      oneRevisionProblems(scenario, run, revisions, gitDirectory),
   },
   index: {
     title: 'the Git index reopens whole and matches one revision',
@@ -1403,8 +1486,7 @@ export const outcomes: Record<
   },
   receipt: {
     title: 'the author is not told saved unless the save reopens',
-    problems: (_scenario, run, revisions) =>
-      run.receipt ? receiptProblems(run.receipt, run.reopened, revisions) : [],
+    problems: receiptProblems,
   },
 };
 

@@ -21,6 +21,7 @@ import {
   completedSaveProblems,
   cutShortObjects,
   ContractRun,
+  dialogFailure,
   fixtureAuthor,
   fixtureBranch,
   fixtureFiles,
@@ -909,7 +910,7 @@ function savedWith(
       await expect(saved.or(failed).first()).toBeVisible();
       return (await saved.isVisible())
         ? { state: 'saved', message: await saved.innerText() }
-        : { state: 'failed', message: await failed.innerText() };
+        : dialogFailure(await failed.innerText());
     },
   };
 }
@@ -1043,8 +1044,11 @@ const drivers: Record<ScenarioId, Driver> = {
       const unfinished = tree
         .getByText(originalImage, { exact: true })
         .or(tree.getByText(temporaryImage, { exact: true }));
-      // A rename that stopped between its two moves says where the files are.
-      const failed = page.getByText(/did not finish|stopped halfway/);
+      // A rename that stopped between its two moves says where the files are,
+      // and browser storage says that a refused one changed nothing.
+      const failed = page.getByText(
+        /did not finish|stopped halfway|nothing was saved/,
+      );
       // The tree is refreshed before a failure is reported, so the new name
       // beside an unfinished one still has its report to come. The rename has
       // settled once the editor reports a failure or the tree shows the new
@@ -1306,8 +1310,7 @@ function describeMatrix(
       ).toEqual([]);
       expect(stableReopenProblems(control.reopened)).toEqual([]);
       expect(
-        control.receipt &&
-          receiptProblems(control.receipt, control.reopened, revisions),
+        receiptProblems(scenario, control, revisions, backend.gitDirectory),
       ).toEqual([]);
     });
 
