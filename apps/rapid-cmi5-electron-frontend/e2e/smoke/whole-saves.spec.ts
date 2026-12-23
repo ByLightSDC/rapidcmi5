@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { Browser, expect, Page, test } from '@playwright/test';
 import { build } from 'esbuild';
 import { join } from 'node:path';
 import { submitCourse } from './support/project';
@@ -103,9 +103,20 @@ const storedRecords = (page: Page) =>
     return keys.map((key, i) => `${key}: ${values[i]}`);
   });
 
+/** The process IDs of every open page. */
+async function pageProcesses(browser: Browser) {
+  const devTools = await browser.newBrowserCDPSession();
+  const { processInfo } = await devTools.send('SystemInfo.getProcessInfo');
+  await devTools.detach();
+  return processInfo
+    .filter(({ type }) => type === 'renderer')
+    .map(({ id }) => id);
+}
+
 test('a page that ends during a save leaves all of the old files or all of the new ones', async ({
   page,
   context,
+  browser,
 }) => {
   await page.goto('/');
   await launchSandbox(page);
@@ -116,7 +127,7 @@ test('a page that ends during a save leaves all of the old files or all of the n
 
   await (await openSource(page)).fill(`# Edited\n\n${marker}\n`);
   // The page asks the browser to store the save and never hears whether that has
-  // happened, because it crashes.
+  // happened, because its process is killed.
   const stopped = page.waitForEvent('console', {
     predicate: (message) => message.text() === 'The save was sent.',
   });
@@ -130,13 +141,18 @@ test('a page that ends during a save leaves all of the old files or all of the n
       console.log('The save was sent.');
     };
   });
-  const devTools = await context.newCDPSession(page);
-  const crash = page.waitForEvent('crash');
+  let hasEnded = false;
+  page.once('crash', () => (hasEnded = true));
   await submitSave(page);
+  const processes = await pageProcesses(browser);
   await stopped;
-  // The crashed page cannot answer, so only its crash is awaited.
-  devTools.send('Page.crash').catch(() => undefined);
-  await crash;
+  // The DevTools command Page.crash raises a fatal signal instead. Where the
+  // system handles crashes slowly, the page then does not count as ended until
+  // that has finished.
+  for (const id of processes) process.kill(id, 'SIGKILL');
+  await expect
+    .poll(() => hasEnded, { message: 'The killed page did not end.' })
+    .toBe(true);
 
   const next = await context.newPage();
   await next.goto('/');
