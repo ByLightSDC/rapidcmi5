@@ -127,6 +127,60 @@ async function enterUrl(user: User, url = repo) {
   await user.paste(url);
 }
 
+/**
+ * Returns the colour that a browser would paint, from the style rules on the
+ * page. The computed style of the test browser ignores which rule is stronger.
+ */
+function painted(
+  root: HTMLElement | null,
+  part: string,
+  property: 'color' | 'border-color',
+) {
+  const element = root?.querySelector(part);
+  if (!element) throw new Error(`The field has no ${part}.`);
+  const winner = Array.from(document.styleSheets)
+    .flatMap((sheet) => Array.from(sheet.cssRules))
+    .flatMap((rule) =>
+      rule instanceof CSSStyleRule && rule.style.getPropertyValue(property)
+        ? rule.selectorText
+            .split(',')
+            .filter(
+              (selector) =>
+                !selector.includes('::') && element.matches(selector),
+            )
+            .map((selector) => ({
+              strength: (selector.replace(/:not\(/g, '(').match(/[.:[]/g) ?? [])
+                .length,
+              value: rule.style.getPropertyValue(property),
+            }))
+        : [],
+    )
+    // A later rule wins over an equal one.
+    .reduce((best, next) => (next.strength >= best.strength ? next : best), {
+      strength: 0,
+      value: '',
+    });
+  return winner.value.toLowerCase();
+}
+
+/** The painted colours of everything that marks the problem of the URL field. */
+function urlColours() {
+  const root = urlField().closest<HTMLElement>('[data-focus]');
+  return {
+    message: painted(root, '.MuiFormHelperText-root', 'color'),
+    label: painted(root, '.MuiFormLabel-root', 'color'),
+    asterisk: painted(root, '.MuiFormLabel-asterisk', 'color'),
+    border: painted(root, '.MuiOutlinedInput-notchedOutline', 'border-color'),
+  };
+}
+
+const allIn = (colour: string) => ({
+  message: colour.toLowerCase(),
+  label: colour.toLowerCase(),
+  asterisk: colour.toLowerCase(),
+  border: colour.toLowerCase(),
+});
+
 /** Enters a URL and presses Enter, which also gives the name. */
 async function clone(user: User, url = repo) {
   await enterUrl(user, url);
@@ -286,13 +340,13 @@ describe('Clone dialog, errors', () => {
     });
     const { warning, error } = createProductTheme('light').palette;
     await user.click(button('Clone'));
-    expect(screen.getByText('Enter the URL of the repository.')).toHaveStyle({
-      color: warning.main,
-    });
+    expect(urlColours()).toEqual(allIn(warning.main));
+    await enterUrl(user, `https://ann:${marker}@git.example.com/a`);
+    expect(urlField()).toHaveAccessibleDescription(/^The URL held/);
+    expect(urlColours()).toEqual(allIn(warning.main));
     await clone(user);
-    expect(await screen.findByText(/^No repository was found/)).toHaveStyle({
-      color: error.main,
-    });
+    await screen.findByText(/^No repository was found/);
+    expect(urlColours()).toEqual(allIn(error.main));
   });
 
   it('refuses a name that a project already has', async () => {
@@ -534,6 +588,24 @@ describe('Clone dialog, sign-in', () => {
       password: 'xy',
       remember: true,
     });
+  });
+
+  it('shows no token of an earlier try in a later message', async () => {
+    const { user } = setup({
+      onClone: answers(signInAsked, {
+        kind: 'failed',
+        reason: 'other',
+        message: `Bad ${marker} and new.`,
+      }),
+    });
+    await enterUrl(user);
+    await user.click(advanced());
+    await user.type(userField(), 'ann');
+    await user.type(accessField(), `${marker}{Enter}`);
+    await waitFor(() => expect(accessField()).toHaveFocus());
+    await user.clear(accessField());
+    await user.type(accessField(), 'zz-second{Enter}');
+    expect(await focusedAlert()).toHaveTextContent('Bad … and new.');
   });
 
   it('does not ask the same server again without a sign-in', async () => {

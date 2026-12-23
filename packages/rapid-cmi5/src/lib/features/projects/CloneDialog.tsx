@@ -138,8 +138,11 @@ interface Failure {
 
 /** Input that is missing or can be corrected is amber. Red is for what failed. */
 const needsInputSx = {
-  '& .MuiFormLabel-root.Mui-error': { color: 'warning.main' },
-  '& .Mui-error .MuiOutlinedInput-notchedOutline': {
+  '& .MuiFormLabel-root.Mui-error, & .MuiFormLabel-asterisk.Mui-error': {
+    color: 'warning.main',
+  },
+  // The class of the root makes this rule stronger than the red one of MUI.
+  '& .MuiOutlinedInput-root.Mui-error .MuiOutlinedInput-notchedOutline': {
     borderColor: 'warning.main',
   },
 };
