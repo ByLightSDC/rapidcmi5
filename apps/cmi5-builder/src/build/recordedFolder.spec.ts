@@ -2,9 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'fs/promises';
 import path from 'path';
 import { tmpdir } from 'os';
+import { Command } from 'commander';
 import YAML from 'yaml';
 import { CourseData, SlideType } from '@rapid-cmi5/cmi5-build-common';
+import { registerBuild } from '../commands/build';
+import { registerBuildMoodle } from '../commands/buildMoodle';
+import { registerBuildOpendash } from '../commands/buildOpendash';
 import { buildCmi5 } from './buildCmi5';
+
+// The commands load this service for uploads, which no test here reaches.
+vi.mock('../services/auMappingService', () => ({ AuMappingService: class {} }));
 
 // The course has twelve slides and an Assets folder in one lesson.
 const MEDIA_COURSE = path.resolve(
@@ -69,8 +76,9 @@ describe('buildCmi5 and the course folder recorded in RC5.yaml', () => {
     const playerPath = await createPlayer('player');
     const before = await readTree(temporaryDirectory);
 
-    await expect(buildCmi5(coursePath, playerPath)).rejects.toThrow(
-      new Error(message),
+    await expect(buildCmi5(coursePath, playerPath)).rejects.toHaveProperty(
+      'message',
+      message,
     );
 
     expect(await readTree(temporaryDirectory)).toEqual(before);
@@ -85,6 +93,7 @@ describe('buildCmi5 and the course folder recorded in RC5.yaml', () => {
 
   afterEach(async () => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     await fs.rm(temporaryDirectory, { recursive: true, force: true });
   });
 
@@ -239,6 +248,99 @@ describe('buildCmi5 and the course folder recorded in RC5.yaml', () => {
     await expectRefusal(
       coursePath,
       'RC5.yaml names no slide file, so there is no lesson to build.',
+    );
+  });
+
+  describe.each([
+    { command: 'build', register: registerBuild, endpoint: [] },
+    {
+      command: 'build-moodle',
+      register: registerBuildMoodle,
+      endpoint: ['https://moodle.example.test'],
+    },
+    {
+      command: 'build-opendash',
+      register: registerBuildOpendash,
+      endpoint: ['https://opendash.example.test'],
+    },
+  ])('$command of a renamed course with a link', (options) => {
+    async function expectSameBuild(coursePath: string, outside: string) {
+      // Without these the commands build and do not upload.
+      for (const name of [
+        'JWT',
+        'MOODLE_WS_TOKEN',
+        'JWT_DEVOPS_API',
+        'JWT_OPENDASH',
+      ]) {
+        vi.stubEnv(name, '');
+      }
+      const expectedPlayer = await createPlayer('expected');
+      const playerPath = await createPlayer('player');
+      await buildCmi5(await copyCourse('media'), expectedPlayer);
+      const before = await readTree(outside);
+
+      const program = new Command();
+      options.register(program);
+      await program.parseAsync(
+        [
+          options.command,
+          coursePath,
+          playerPath,
+          ...options.endpoint,
+          '--zip',
+          path.join(temporaryDirectory, 'course.zip'),
+        ],
+        { from: 'user' },
+      );
+
+      expect(await readTree(outside)).toEqual(before);
+      expect(await readTree(playerPath)).toEqual(
+        await readTree(expectedPlayer),
+      );
+    }
+
+    it('leaves the target of a linked config.json as it was', async () => {
+      const coursePath = await copyCourse('odd');
+      const outside = path.join(temporaryDirectory, 'outside');
+      await fs.mkdir(outside);
+      await fs.writeFile(path.join(outside, 'config.json'), 'outside');
+      await fs.symlink(
+        path.join(outside, 'config.json'),
+        path.join(coursePath, 'media', 'config.json'),
+      );
+
+      await expectSameBuild(coursePath, outside);
+    });
+
+    it('leaves the target of a linked lesson folder as it was', async () => {
+      const coursePath = await copyCourse('odd');
+      const outside = path.join(temporaryDirectory, 'outside');
+      await fs.rename(path.join(coursePath, 'media'), outside);
+      await fs.symlink(outside, path.join(coursePath, 'media'), 'junction');
+
+      await expectSameBuild(coursePath, outside);
+    });
+  });
+
+  it('leaves a renamed course that is reached through a link as it was', async () => {
+    const coursePath = await copyCourse('odd');
+    const linkPath = path.join(temporaryDirectory, 'link');
+    await fs.symlink(coursePath, linkPath, 'junction');
+    const before = await readTree(coursePath);
+
+    await buildCmi5(linkPath, await createPlayer('player'));
+
+    expect(await readTree(coursePath)).toEqual(before);
+  });
+
+  it('stops before the output changes for a link to a missing file', async () => {
+    const coursePath = await copyCourse('odd');
+    const link = path.join(coursePath, 'media', 'unused.txt');
+    await fs.symlink(path.join(temporaryDirectory, 'missing.txt'), link);
+
+    await expectRefusal(
+      coursePath,
+      `ENOENT: no such file or directory, stat '${link}'`,
     );
   });
 

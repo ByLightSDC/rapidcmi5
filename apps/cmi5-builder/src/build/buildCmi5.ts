@@ -83,9 +83,9 @@ export async function buildCmi5(
     throw new Error(`Course path is not a directory: ${inputPath}`);
   }
 
-  // Only a build that overrides an existing course copies the files behind links,
-  // so a link to a missing file has to stop it before the last build is removed.
-  const followLinks = !convert && Boolean(overrideData);
+  // A build of an existing course copies the files behind links, so a link to a
+  // missing file has to stop it before the last build is removed.
+  const followLinks = !convert;
   const folderStructure = await getFolderStructureBackend(
     inputPath,
     followLinks,
@@ -167,8 +167,8 @@ export async function buildCmi5(
         dest: string,
         options: { recursive: boolean },
       ) => {
-        // A link would be copied as a link, and the changed course would then be
-        // written into the author's own files.
+        // A link would be copied as a link, and the files of the build would then
+        // be written into the author's own files.
         await fs.cp(src, dest, {
           recursive: true,
           dereference: followLinks,
