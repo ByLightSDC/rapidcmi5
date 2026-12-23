@@ -73,11 +73,15 @@ export function EditingSavingPane({
       <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
         {project.sentence}
       </Typography>
-      {inBrowser && lastCopy && (
-        <Typography variant="body2">{lastCopy}</Typography>
-      )}
-      {inBrowser && project.storageNote && (
-        <Typography variant="body2">{project.storageNote}</Typography>
+      {inBrowser && (
+        // Both lines can change while the dialog is open. Only the one that
+        // changed is spoken then.
+        <Stack role="status" aria-atomic="false" sx={{ gap: 'var(--rc-row)' }}>
+          {lastCopy && <Typography variant="body2">{lastCopy}</Typography>}
+          {project.storageNote && (
+            <Typography variant="body2">{project.storageNote}</Typography>
+          )}
+        </Stack>
       )}
       <Typography variant="body2">
         {savingTexts[project.saving]}

@@ -316,16 +316,34 @@ describe('Appearance', () => {
     expect(shell.shown()).toBe(record ? 'light' : 'dark');
   });
 
-  it('follows the device while Settings is open', async () => {
+  it('names the choices as one group', async () => {
+    await launch();
+    await openSettings();
+    expect(screen.getByRole('radiogroup', { name: 'Theme' })).toContainElement(
+      radio('Dark'),
+    );
+    expect(screen.getAllByText('Theme')).toHaveLength(1);
+    expect(screen.queryByRole('group', { name: 'Theme' })).toBeNull();
+  });
+
+  it('follows the device while Settings is open, and says so', async () => {
     const shell = await launch();
     await openSettings();
     expect(shell.shown()).toBe('light');
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Your device is in light mode.');
 
     device.dark = true;
     act(() => deviceListeners.forEach((run) => run()));
 
     expect(shell.shown()).toBe('dark');
     expect(radio('Follow device')).toBeChecked();
+    // A screen reader speaks a change only in an element that stays in place.
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status).toHaveTextContent('Your device is in dark mode.');
+
+    await userEvent.click(radio('Light'));
+    expect(status).toBeEmptyDOMElement();
   });
 
   it('ends the preview when the editor goes away without an answer', async () => {
@@ -397,6 +415,7 @@ describe('a theme that cannot be saved', () => {
       expect(shell.saved()).toBe('light');
       // The choice is kept, so the author can try again.
       expect(radio('Follow device')).toBeChecked();
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
       expect(button('Apply settings')).toBeEnabled();
       expect(button('Apply settings')).toHaveFocus();
       makeRoom();
@@ -631,6 +650,27 @@ describe('Editing & saving', () => {
       }
     },
   );
+
+  it('speaks a change of the backup or the storage while it is open', async () => {
+    await launch();
+    act(() => mockHost.onProjectChange?.(projects.browser));
+    await openSaving();
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Backup requested 3 days ago');
+
+    act(() =>
+      mockHost.onProjectChange?.({
+        ...projects.browser,
+        lastBackup: undefined,
+        storageNote: undefined,
+      }),
+    );
+
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status).toHaveTextContent(/^No backup yet$/);
+    // Only the line that changed is spoken, and the fixed text never is.
+    expect(status).toHaveAttribute('aria-atomic', 'false');
+  });
 
   it('says how automatic saving works', async () => {
     await launch();

@@ -180,6 +180,7 @@ function SettingsWindow({
             appearance: (
               <AppearancePane
                 preference={preferences.appearance}
+                shown={!preferences.failed}
                 onPreview={preferences.previewAppearance}
               />
             ),

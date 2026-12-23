@@ -1,9 +1,11 @@
+import { useId } from 'react';
 import Box from '@mui/material/Box';
 import FormControl from '@mui/material/FormControl';
 import FormLabel from '@mui/material/FormLabel';
 import Radio from '@mui/material/Radio';
 import RadioGroup from '@mui/material/RadioGroup';
 import Typography from '@mui/material/Typography';
+import { useTheme } from '@mui/material/styles';
 import {
   cssVariables,
   productTokens,
@@ -93,15 +95,21 @@ function ModePicture({ mode }: { mode: ProductMode }) {
 /** Follow device, Light or Dark. The whole app shows a choice as soon as it is made. */
 export function AppearancePane({
   preference,
+  shown,
   onPreview,
 }: {
   preference: ProductPreference;
+  /** Whether the app looks like the choice, which it does not after a failed save. */
+  shown: boolean;
   onPreview: (next: ProductPreference) => void;
 }) {
+  const labelId = useId();
+  const { mode } = useTheme().palette;
   return (
-    <FormControl component="fieldset" fullWidth>
+    <FormControl fullWidth>
       <FormLabel
-        component="legend"
+        id={labelId}
+        component="p"
         sx={{
           marginBlockEnd: 1,
           color: 'text.primary',
@@ -113,6 +121,7 @@ export function AppearancePane({
       </FormLabel>
       <RadioGroup
         name="settings-theme"
+        aria-labelledby={labelId}
         value={preference}
         onChange={(_event, value) => {
           if (isPreference(value)) onPreview(value);
@@ -168,6 +177,15 @@ export function AppearancePane({
           );
         })}
       </RadioGroup>
+      {/* It stays in place without text, because a screen reader speaks only a
+          change inside an element that it already knows. */}
+      <Typography
+        role="status"
+        variant="body2"
+        sx={{ marginBlockStart: 'var(--rc-row)', color: 'text.secondary' }}
+      >
+        {preference === 'system' && shown && `Your device is in ${mode} mode.`}
+      </Typography>
     </FormControl>
   );
 }
