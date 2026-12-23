@@ -380,7 +380,6 @@ function OpenCloneDialog({
       onProgress: (progress: CloneProgress) => void,
     ) => Promise<CloneOutcome>,
   ) => {
-    if (runningRef.current) return;
     runningRef.current = true;
     runRef.current += 1;
     const current = runRef.current;

@@ -32,7 +32,7 @@ export function checkRemoteUrl(
   // A password that was not encoded may hold a slash, and then the parser takes
   // its first part for the server. So every "@" after a user is refused, and
   // only one that starts a part of the path, such as "/@team", is not.
-  if (/^https?:\/{2,}(?:@|.*[^/]@)/is.test(address)) {
+  if (/^https?:\/\/(?:@|.*[^/]@)/is.test(address)) {
     return {
       problem:
         'Remove the user name and password from the URL. Sign-in has its own fields under Advanced.',

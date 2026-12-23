@@ -548,11 +548,15 @@ describe('Clone dialog, commit author', () => {
 });
 
 describe('Clone dialog, while it clones', () => {
-  it('clones once, whatever mix of clicks and keys arrives', async () => {
+  it('clones once when two submits arrive before the next render', async () => {
     const held = heldCall();
     const { user } = setup({ onClone: held.call });
-    await clone(user);
-    await user.keyboard('{Enter}');
+    await enterUrl(user);
+    const form = urlField().closest('form');
+    act(() => {
+      form?.requestSubmit();
+      form?.requestSubmit();
+    });
     act(() => button('Cloning…').click());
     expect(held.call).toHaveBeenCalledTimes(1);
   });
@@ -661,6 +665,16 @@ describe('Clone dialog, while it clones', () => {
       user: 'ann',
       password: 'x',
     });
+  });
+
+  it('stays open when the dialog before it finished late', async () => {
+    const held = heldCall();
+    const { props, user, update } = setup({ onClone: held.call });
+    await clone(user);
+    update({ open: false });
+    update({ open: true });
+    await held.answer({ kind: 'done' });
+    expect(props.onClose).not.toHaveBeenCalled();
   });
 
   it('ignores an answer that arrives after the dialog closed', async () => {
