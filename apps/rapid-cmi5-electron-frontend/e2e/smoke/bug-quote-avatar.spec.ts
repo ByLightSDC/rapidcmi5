@@ -57,18 +57,27 @@ function outro(page: Page) {
 
 // The browser reports a new selection to the editor after the key or click that made it.
 // Until then the editor cuts its old selection, although the page already shows the new one.
-async function expectSelectedInQuotes(page: Page, text: string) {
+// Quotes add nothing to the selected text, so they are counted to tell a larger range apart.
+async function expectSelectedInQuotes(
+  page: Page,
+  expected: { text: string; quotes: number },
+) {
   const quotes = page.getByRole('textbox', { name: 'Quote layout sections' });
   await expect
     .poll(() =>
       quotes.evaluate(
         (element: HTMLElement & { __lexicalEditor?: LexicalEditor }) => {
           const state = element.__lexicalEditor?.getEditorState();
-          return state?.read(() => state._selection?.getTextContent());
+          return state?.read(() => ({
+            text: state._selection?.getTextContent(),
+            quotes: state._selection
+              ?.getNodes()
+              .filter((node) => node.getType() === 'directive').length,
+          }));
         },
       ),
     )
-    .toBe(text);
+    .toEqual(expected);
 }
 
 async function save(page: Page) {
@@ -197,7 +206,10 @@ test('a new photo is saved for the quote left after cutting the first of two', a
   await editor(page).getByText('Between quotes', { exact: true }).click();
   await page.keyboard.press('End');
   await page.keyboard.up('Shift');
-  await expectSelectedInQuotes(page, 'Before first\n\nBetween quotes');
+  await expectSelectedInQuotes(page, {
+    text: 'Before first\n\nBetween quotes',
+    quotes: 1,
+  });
   await page.keyboard.press('ControlOrMeta+X');
   await expect(editor(page)).not.toContainText('Between quotes');
   await page.keyboard.press('Delete');
