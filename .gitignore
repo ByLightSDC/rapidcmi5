@@ -37,3 +37,6 @@ apps/rapid-cmi5-electron-frontend/src/assets/cmi5-player.zip
 apps/rapid-cmi5-electron-frontend/src/assets/cc-cmi5-player.zip
 
 .DS_store
+
+# Storybook writes this file on every build.
+**/.storybook/storybook.lock
