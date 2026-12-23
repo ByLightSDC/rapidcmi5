@@ -823,6 +823,7 @@ export class ElectronFsHandler {
           ...project,
           filesOf: (commit) =>
             this.getWorkingFs(project.dir, async () => commit, true),
+          readStatus: () => this.getStatus(p),
         },
         incoming,
         { branch, attemptMerge },

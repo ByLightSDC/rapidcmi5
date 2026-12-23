@@ -15,9 +15,7 @@
     "branch": "remote",
     "files": {
       "remote.md": "remote"
-    },
-    "outcomeFails": false,
-    "effectsFail": false
+    }
   },
   {
     "name": "a branch with nothing new to pull",
@@ -33,9 +31,7 @@
     "branch": "same",
     "files": {
       "slide.md": "The first text"
-    },
-    "outcomeFails": false,
-    "effectsFail": false
+    }
   },
   {
     "name": "a changed file",
@@ -57,9 +53,7 @@
     "branch": "same",
     "files": {
       "slide.md": "The text of the author"
-    },
-    "outcomeFails": true,
-    "effectsFail": true
+    }
   },
   {
     "name": "a staged file",
@@ -81,9 +75,7 @@
     "branch": "same",
     "files": {
       "slide.md": "The text of the author"
-    },
-    "outcomeFails": true,
-    "effectsFail": true
+    }
   },
   {
     "name": "a changed file and the merge option",
@@ -107,9 +99,7 @@
     "branch": "same",
     "files": {
       "slide.md": "The text of the author"
-    },
-    "outcomeFails": true,
-    "effectsFail": true
+    }
   },
   {
     "name": "an untracked file beside the incoming ones",
@@ -130,9 +120,7 @@
     "files": {
       "remote.md": "remote",
       "notes.md": "The text of the author"
-    },
-    "outcomeFails": false,
-    "effectsFail": false
+    }
   },
   {
     "name": "an untracked file in the way",
@@ -154,9 +142,7 @@
     "branch": "same",
     "files": {
       "notes.md": "The text of the author"
-    },
-    "outcomeFails": true,
-    "effectsFail": false
+    }
   },
   {
     "name": "commits on both sides",
@@ -177,9 +163,7 @@
     "branch": "same",
     "files": {
       "slide.md": "The text of the author"
-    },
-    "outcomeFails": true,
-    "effectsFail": true
+    }
   },
   {
     "name": "commits on both sides and the merge option",
@@ -200,9 +184,7 @@
     "files": {
       "remote.md": "remote",
       "slide.md": "The text of the author"
-    },
-    "outcomeFails": false,
-    "effectsFail": false
+    }
   },
   {
     "name": "a conflict",
@@ -223,9 +205,7 @@
     "branch": "same",
     "files": {
       "slide.md": "The text of the author"
-    },
-    "outcomeFails": false,
-    "effectsFail": false
+    }
   },
   {
     "name": "a conflict and the merge option",
@@ -246,9 +226,7 @@
     "branch": "same",
     "files": {
       "slide.md": "<<<<<<<"
-    },
-    "outcomeFails": false,
-    "effectsFail": false
+    }
   },
   {
     "name": "a remote that answers 401",
@@ -267,9 +245,7 @@
     "branch": "same",
     "files": {
       "slide.md": "The first text"
-    },
-    "outcomeFails": false,
-    "effectsFail": false
+    }
   },
   {
     "name": "a remote that answers 403",
@@ -288,9 +264,7 @@
     "branch": "same",
     "files": {
       "slide.md": "The first text"
-    },
-    "outcomeFails": false,
-    "effectsFail": false
+    }
   },
   {
     "name": "a remote that answers 404",
@@ -308,8 +282,26 @@
     "branch": "same",
     "files": {
       "slide.md": "The first text"
+    }
+  },
+  {
+    "name": "a folder where the project has a file",
+    "remote": {
+      "slide.md": null,
+      "slide.md/part.md": "remote"
     },
-    "outcomeFails": false,
-    "effectsFail": false
+    "committed": {},
+    "changed": {},
+    "staged": {},
+    "attemptMerge": false,
+    "httpStatus": 200,
+    "outcome": {
+      "status": "refused",
+      "reason": "cannotMerge"
+    },
+    "branch": "same",
+    "files": {
+      "slide.md": "The first text"
+    }
   }
 ]

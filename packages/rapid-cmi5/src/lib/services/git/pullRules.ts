@@ -10,7 +10,13 @@ export type PullOutcome =
   | { status: 'upToDate' }
   /** The merge waits for the author to resolve these files. */
   | { status: 'conflicts'; files: string[] }
-  | { status: 'refused'; reason: 'diverged' | 'cannotMerge' | 'otherBranch' }
+  /** Files that the pull could have mixed with, or written over. */
+  | { status: 'refused'; reason: 'changedFiles'; files: string[] }
+  | { status: 'refused'; reason: 'filesInTheWay'; files: string[] }
+  | {
+      status: 'refused';
+      reason: 'openMerge' | 'diverged' | 'cannotMerge' | 'otherBranch';
+    }
   | { status: 'signInRefused'; code: 401 | 403 }
   | { status: 'notFound' };
 
@@ -22,7 +28,8 @@ export type MergeOutcome =
 
 type PullFs = Git.PromiseFsClient & {
   promises: {
-    lstat: (path: string) => Promise<unknown>;
+    lstat: (path: string) => Promise<{ isDirectory: () => boolean }>;
+    readdir: (path: string) => Promise<unknown[]>;
     readFile: (path: string, options: { encoding: 'utf8' }) => Promise<unknown>;
     writeFile: (path: string, data: string) => Promise<unknown>;
     unlink: (path: string) => Promise<unknown>;
@@ -31,6 +38,7 @@ type PullFs = Git.PromiseFsClient & {
 
 type PullGit = Pick<
   typeof Git,
+  | 'add'
   | 'checkout'
   | 'commit'
   | 'currentBranch'
@@ -38,10 +46,17 @@ type PullGit = Pick<
   | 'fetch'
   | 'findMergeBase'
   | 'isDescendent'
+  | 'listFiles'
   | 'merge'
+  | 'remove'
   | 'resolveRef'
+  | 'TREE'
+  | 'walk'
   | 'writeRef'
 >;
+
+/** A file, and how the last commit, the disk and the index hold it. */
+type StatusRow = [file: string, head: number, disk: number, index: number];
 
 /** A project with the Git and the file system of its host. */
 export interface PullProject {
@@ -69,6 +84,20 @@ const isMissing = (error: unknown) =>
   'code' in error &&
   (error.code === 'ENOENT' || error.code === 'ENOTDIR');
 
+/** What is at a path, or null when nothing is. */
+async function lstatIfThere(fs: PullFs, path: string) {
+  try {
+    return await fs.promises.lstat(path);
+  } catch (error) {
+    if (isMissing(error)) return null;
+    throw error;
+  }
+}
+
+/** The names in a folder. */
+const namesIn = async (fs: PullFs, folder: string) =>
+  (await fs.promises.readdir(folder)).map(String);
+
 const mergeHead = ({ gitdir }: PullProject) => `${gitdir}/MERGE_HEAD`;
 
 /**
@@ -78,12 +107,7 @@ const mergeHead = ({ gitdir }: PullProject) => `${gitdir}/MERGE_HEAD`;
 export async function readOpenMerge(project: PullProject): Promise<string[]> {
   const { git, fs, dir, gitdir } = project;
   const file = mergeHead(project);
-  try {
-    await fs.promises.lstat(file);
-  } catch (error) {
-    if (isMissing(error)) return [];
-    throw error;
-  }
+  if (!(await lstatIfThere(fs, file))) return [];
   const text = String(await fs.promises.readFile(file, { encoding: 'utf8' }));
   const commits = text.split('\n').filter(Boolean);
   const own = await git.resolveRef({ fs, dir, gitdir, ref: 'HEAD' });
@@ -149,6 +173,152 @@ async function moveTo(
 }
 
 /**
+ * The files that have a change which no commit holds. One that Git does not
+ * know is not among them, nor is a new file that was staged and then deleted.
+ */
+const changedFiles = (rows: StatusRow[]) =>
+  rows
+    .filter(([, head, disk, index]) => {
+      const isUnchanged = head === 1 && disk === 1 && index === 1;
+      const isUntracked = head === 0 && index === 0;
+      const isGone = head === 0 && disk === 0;
+      return !isUnchanged && !isUntracked && !isGone;
+    })
+    .map(([file]) => file);
+
+/** The folders above a file, from the top. */
+const foldersOf = (file: string) =>
+  file
+    .split('/')
+    .slice(0, -1)
+    .map((_part, index, parts) => parts.slice(0, index + 1).join('/'));
+
+/**
+ * Finds the author's files that Git does not know where the incoming ones go.
+ * The disk is read for this, because the status leaves out the files that are
+ * ignored.
+ */
+async function findFilesInTheWay(
+  { fs, dir }: PullProject,
+  tracked: Set<string>,
+  incoming: string[],
+): Promise<string[]> {
+  const found = new Set<string>();
+  const looked = new Map<string, Promise<boolean>>();
+
+  /** The name that a file has on the disk, which can ignore its case. */
+  const nameOnDisk = async (file: string) => {
+    const at = file.lastIndexOf('/') + 1;
+    const [folder, name] = [file.slice(0, at), file.slice(at)];
+    const names = await namesIn(fs, `${dir}/${folder}`);
+    const same = names.includes(name)
+      ? name
+      : names.find((each) => each.toLowerCase() === name.toLowerCase());
+    return folder + (same ?? name);
+  };
+  const note = async (file: string) => {
+    const own = await nameOnDisk(file);
+    if (!tracked.has(own)) found.add(own);
+  };
+  const noteFolder = async (folder: string) => {
+    for (const name of await namesIn(fs, `${dir}/${folder}`)) {
+      const inside = `${folder}/${name}`;
+      const stats = await lstatIfThere(fs, `${dir}/${inside}`);
+      if (stats?.isDirectory()) await noteFolder(inside);
+      else if (stats) await note(inside);
+    }
+  };
+  /** Whether a folder is there. A file in its place is noted. */
+  const isFolder = (folder: string) => {
+    const known = looked.get(folder);
+    if (known) return known;
+    const look = lstatIfThere(fs, `${dir}/${folder}`).then(async (stats) => {
+      if (stats && !stats.isDirectory()) await note(folder);
+      return stats?.isDirectory() ?? false;
+    });
+    looked.set(folder, look);
+    return look;
+  };
+
+  for (const file of incoming) {
+    if (tracked.has(file)) continue;
+    let isReachable = true;
+    for (const folder of foldersOf(file)) {
+      isReachable = await isFolder(folder);
+      if (!isReachable) break;
+    }
+    const stats = isReachable && (await lstatIfThere(fs, `${dir}/${file}`));
+    if (!stats) continue;
+    if (stats.isDirectory()) await noteFolder(file);
+    else await note(file);
+  }
+  return [...found].sort();
+}
+
+/** Whether one side has a file where the other has a folder, which the checkout leaves out without an error. */
+function swapsFileAndFolder(own: string[], incoming: string[]) {
+  const holds = (files: string[], others: string[]) => {
+    const names = new Set(files);
+    return others.some((other) =>
+      foldersOf(other).some((folder) => names.has(folder)),
+    );
+  };
+  return holds(own, incoming) || holds(incoming, own);
+}
+
+/**
+ * Stages what only the remote has changed. A merge that stops at a conflict
+ * leaves it out, so that the commit of the merge would claim the work of the
+ * remote and take it out again.
+ */
+async function stageIncoming(
+  { git, fs, dir, gitdir }: PullProject,
+  { own, base, commit }: { own: string; base: string; commit: string },
+) {
+  const repo = { fs, dir, gitdir };
+  const changes: { file: string; isRemoved: boolean }[] = await git.walk({
+    ...repo,
+    trees: [own, base, commit].map((ref) => git.TREE({ ref })),
+    map: async (file, entries) => {
+      const [ours, before, theirs] = await Promise.all(
+        entries.map(async (entry) =>
+          entry && (await entry.type()) !== 'tree'
+            ? `${await entry.mode()} ${await entry.oid()}`
+            : null,
+        ),
+      );
+      return ours === before && theirs !== before
+        ? { file, isRemoved: !theirs }
+        : undefined;
+    },
+  });
+  const removed = changes.filter((change) => change.isRemoved);
+  const written = changes.filter((change) => !change.isRemoved);
+  if (written.length) {
+    const filepath = written.map(({ file }) => file);
+    // The remote can hold files that are ignored.
+    await git.add({ ...repo, filepath, force: true });
+  }
+  if (removed.length) {
+    for (const { file } of removed) await fs.promises.unlink(`${dir}/${file}`);
+    await git.remove({ ...repo, filepath: removed.map(({ file }) => file) });
+  }
+}
+
+/** The commit of a branch, or null when it has none yet. */
+async function tipOf(
+  { git, fs, dir, gitdir }: PullProject,
+  ref: string,
+): Promise<string | null> {
+  try {
+    return await git.resolveRef({ fs, dir, gitdir, ref });
+  } catch (error) {
+    if (error instanceof git.Errors.NotFoundError) return null;
+    throw error;
+  }
+}
+
+/**
  * Brings the project from its own commit to the one of the remote. Everything
  * that keeps a pull from going ahead is returned, so that a host that stores
  * the changes of a call together also stores the conflicts of a merge.
@@ -156,29 +326,53 @@ async function moveTo(
 export async function applyIncoming(
   {
     filesOf,
-    ...project
+    readStatus,
+    ...rest
   }: Omit<PullProject, 'fs'> & {
     /** The file system for a call that ends with the files of a commit. */
     filesOf: (commit: string) => PullFs;
+    /** Compares every file of the last commit, the disk and the index. */
+    readStatus: () => Promise<StatusRow[]>;
   },
   { commit, description }: Incoming,
   { branch, attemptMerge }: { branch: string; attemptMerge: boolean },
 ): Promise<PullOutcome> {
-  const { git, dir, gitdir } = project;
-  const fs = filesOf(commit);
+  const project = { ...rest, fs: filesOf(commit) };
+  const { git, fs, dir, gitdir } = project;
   const repo = { fs, dir, gitdir };
   if ((await git.currentBranch(repo)) !== branch)
     return { status: 'refused', reason: 'otherBranch' };
+  if ((await readOpenMerge(project)).length)
+    return { status: 'refused', reason: 'openMerge' };
 
   const ref = `refs/heads/${branch}`;
-  const own = await git.resolveRef({ ...repo, ref });
-  const bases = await git.findMergeBase({ ...repo, oids: [own, commit] });
+  const own = await tipOf(project, ref);
+  const bases: string[] = own
+    ? await git.findMergeBase({ ...repo, oids: [own, commit] })
+    : [];
   if (bases.includes(commit)) return { status: 'upToDate' };
-  if (bases.includes(own)) {
-    await moveTo({ ...project, fs }, branch, commit);
+
+  // Everything is checked before anything of the author is touched.
+  const changed = changedFiles(await readStatus());
+  if (changed.length)
+    return { status: 'refused', reason: 'changedFiles', files: changed };
+  const isBehind = !own || bases.includes(own);
+  if (!isBehind && bases.length !== 1)
+    return { status: 'refused', reason: 'cannotMerge' };
+  if (!isBehind && !attemptMerge)
+    return { status: 'refused', reason: 'diverged' };
+  const ownFiles = own ? await git.listFiles({ ...repo, ref: own }) : [];
+  const incoming = await git.listFiles({ ...repo, ref: commit });
+  if (swapsFileAndFolder(ownFiles, incoming))
+    return { status: 'refused', reason: 'cannotMerge' };
+  const files = await findFilesInTheWay(project, new Set(ownFiles), incoming);
+  if (files.length)
+    return { status: 'refused', reason: 'filesInTheWay', files };
+
+  if (isBehind) {
+    await moveTo(project, branch, commit);
     return { status: 'pulled' };
   }
-
   try {
     const { oid } = await git.merge({
       ...repo,
@@ -186,17 +380,18 @@ export async function applyIncoming(
       theirs: commit,
       message: `Merge ${description}`,
       noUpdateBranch: true,
-      abortOnConflict: !attemptMerge,
+      abortOnConflict: false,
     });
     if (!oid) throw new Error('The merge has made no commit.');
-    await moveTo({ ...project, fs: filesOf(oid) }, branch, oid);
+    await moveTo({ ...rest, fs: filesOf(oid) }, branch, oid);
     return { status: 'pulled' };
   } catch (error) {
     if (error instanceof git.Errors.MergeNotSupportedError)
       return { status: 'refused', reason: 'cannotMerge' };
     if (!(error instanceof git.Errors.MergeConflictError)) throw error;
-    if (!attemptMerge) return { status: 'refused', reason: 'diverged' };
-    await fs.promises.writeFile(mergeHead({ ...project, fs }), `${commit}\n`);
+    await stageIncoming(project, { own, base: bases[0], commit });
+    // The merge is only open once all of it is there to be finished.
+    await fs.promises.writeFile(mergeHead(project), `${commit}\n`);
     return { status: 'conflicts', files: error.data.filepaths };
   }
 }

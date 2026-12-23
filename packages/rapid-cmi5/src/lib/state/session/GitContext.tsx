@@ -911,13 +911,6 @@ export const GitContextProvider = (props: tProviderProps) => {
     const r = getRepoAccess(repoAccessObject);
 
     try {
-      if (canCommit) {
-        await handleCommit({
-          authorEmail: currentGitConfig.authorEmail,
-          authorName: currentGitConfig.authorName,
-          commitMessage: 'Saving staged files for a git pull',
-        });
-      }
       await pullRepo(req);
     } finally {
       await resolveGitRepoStatus(r);

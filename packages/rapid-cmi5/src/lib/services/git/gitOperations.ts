@@ -402,10 +402,15 @@ export class GitOperations {
     try {
       return await this.inOneSave(r, (scoped) => {
         const { fs, ...project } = scoped.pullProject(r);
-        return applyIncoming({ ...project, filesOf: () => fs }, incoming, {
-          branch,
-          attemptMerge,
-        });
+        return applyIncoming(
+          {
+            ...project,
+            filesOf: () => fs,
+            readStatus: () => scoped.readStatusRows(r),
+          },
+          incoming,
+          { branch, attemptMerge },
+        );
       });
     } finally {
       // The pull has written an index that the cache does not know.

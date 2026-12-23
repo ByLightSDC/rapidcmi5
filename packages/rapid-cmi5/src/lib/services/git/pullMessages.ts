@@ -14,6 +14,12 @@ export const openMergeMessage =
 const otherBranchMessage =
   'The project is on another branch now, so nothing was changed. Open the project again, then try again.';
 
+/** Names files, but not so many that the reason for them is lost. */
+function nameFiles(files: string[]) {
+  const shown = files.slice(0, 10).join(', ');
+  return files.length > 10 ? `${shown} and ${files.length - 10} more` : shown;
+}
+
 /** Why a pull did not bring the project up to date, or null when it did. */
 export function pullFailure(outcome: PullOutcome): string | null {
   switch (outcome.status) {
@@ -22,7 +28,7 @@ export function pullFailure(outcome: PullOutcome): string | null {
       return null;
     case 'conflicts':
       return [
-        `These files have changes on both sides: ${outcome.files.join(', ')}.`,
+        `These files have changes on both sides: ${nameFiles(outcome.files)}.`,
         'The merge conflicts will be displayed in the file status tab.',
         'Please manually fix the files by clicking the red merge conflict button.',
         'Once complete, click the "Merge Changes" button to finalize the merge.',
@@ -33,10 +39,16 @@ export function pullFailure(outcome: PullOutcome): string | null {
       return 'The repository could not be found or you do not have permission to view it';
     case 'refused':
       switch (outcome.reason) {
+        case 'changedFiles':
+          return `These files have changes that are not committed: ${nameFiles(outcome.files)}. Nothing was pulled. Commit the changes or undo them, then pull again.`;
+        case 'filesInTheWay':
+          return `The pull would write over these files, which are not in Git: ${nameFiles(outcome.files)}. Nothing was pulled. Move or commit them, then pull again.`;
+        case 'openMerge':
+          return openMergeMessage;
         case 'diverged':
           return 'The remote has commits that you do not have, and you have commits that it does not have, so nothing was pulled. To bring both together, pull again with "Attempt Merge with Conflicts" checked.';
         case 'cannotMerge':
-          return 'The app cannot merge these two histories, so nothing was pulled. Merge them with another Git program.';
+          return 'The app cannot bring these changes together, so nothing was pulled. Pull them with another Git program.';
         case 'otherBranch':
           return otherBranchMessage;
       }
@@ -50,7 +62,7 @@ export function mergeRefusal(outcome: MergeOutcome): string | null {
     case 'noMerge':
       return 'There is no merge to finish.';
     case 'unresolved':
-      return `Fix and stage these files first: ${outcome.files.join(', ')}.`;
+      return `Fix and stage these files first: ${nameFiles(outcome.files)}.`;
     case 'otherBranch':
       return otherBranchMessage;
   }

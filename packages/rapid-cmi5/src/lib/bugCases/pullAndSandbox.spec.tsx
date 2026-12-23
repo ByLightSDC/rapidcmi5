@@ -86,9 +86,11 @@ const remoteGit = (...args: string[]) =>
     stdio: ['pipe', 'pipe', 'pipe'],
   }).trim();
 
-const commitRemote = (file: string, text: string) => {
-  mkdirSync(dirname(join(remote, file)), { recursive: true });
-  writeFileSync(join(remote, file), text);
+const commitRemote = (file: string, text: string | null) => {
+  const target = join(remote, file);
+  mkdirSync(dirname(target), { recursive: true });
+  if (text === null) rmSync(target);
+  else writeFileSync(target, text);
   remoteGit('add', '--force', '.');
   remoteGit('commit', '-m', 'Remote change');
   return remoteGit('rev-parse', 'HEAD');
@@ -198,8 +200,11 @@ afterEach(() => {
 /** A case of the pull rules that both hosts follow. */
 interface PullCase {
   name: string;
-  /** What the remote has gained, and what the author has committed, changed or staged. */
-  remote: Record<string, string>;
+  /**
+   * What the remote has gained, where null is a file it has deleted, and what
+   * the author has committed, changed or staged.
+   */
+  remote: Record<string, string | null>;
   committed: Record<string, string>;
   changed: Record<string, string>;
   staged: Record<string, string>;
@@ -209,9 +214,6 @@ interface PullCase {
   outcome: Record<string, unknown>;
   branch: 'remote' | 'same' | 'merged';
   files: Record<string, string>;
-  /** Whether the pull does not check for this yet, before or after it changes something. */
-  outcomeFails: boolean;
-  effectsFail: boolean;
 }
 
 const pullCases: PullCase[] = JSON.parse(
@@ -277,14 +279,14 @@ describe('pulling into a cloned project', () => {
       expect(readProjectFile(slide)).toBe(ownText);
     });
 
-    // The pull commits what the author had only staged.
-    it.failing('commits nothing', async () => {
+    it('commits nothing', async () => {
       expect(await branchTip()).toBe(before);
     });
 
-    // The author is not asked to commit or put away the staged change first.
-    it.failing('is refused', () => {
-      expect(refusal).toBeInstanceOf(Error);
+    it('is refused with the name of the file', () => {
+      expect(refusal).toMatchObject({
+        message: expect.stringContaining(slide),
+      });
     });
   });
 
@@ -313,16 +315,14 @@ describe('pulling into a cloned project', () => {
       commitRemote('remote.md', 'remote');
     });
 
-    // The pull goes ahead although the author has a change that no commit holds.
-    it.failing('is refused after an edit', async () => {
+    it('is refused after an edit', async () => {
       await fs.createFile(project, slide, ownText);
       await openProject();
 
       expect(await pull()).toBeInstanceOf(Error);
     });
 
-    // The pull goes ahead although the author has deleted a file.
-    it.failing('is refused after a deletion', async () => {
+    it('is refused after a deletion', async () => {
       await fs.deleteFile(project, slide);
       await openProject();
 
@@ -370,8 +370,7 @@ describe('pulling into a cloned project', () => {
         expect(await branchTip()).toBe(before);
       });
 
-      // The author is not told what to do with the file.
-      it.failing('names the file and says to move or commit it', () => {
+      it('names the file and says to move or commit it', () => {
         expect(refusal).toMatchObject({
           message: expect.stringContaining(own),
         });
@@ -418,20 +417,13 @@ describe('pulling into a cloned project', () => {
       refusal = await pull();
     });
 
-    // The two histories are merged without a question.
-    it.failing('is refused', () => {
-      expect(refusal).toBeInstanceOf(Error);
-    });
-
-    // The author is not told how to bring the two sides together.
-    it.failing('names the option that merges', () => {
+    it('names the option that merges', () => {
       expect(refusal).toMatchObject({
         message: expect.stringContaining('Attempt Merge with Conflicts'),
       });
     });
 
-    // The branch gets a merge commit that the author did not ask for.
-    it.failing('leaves the branch as it was', async () => {
+    it('leaves the branch as it was', async () => {
       expect(await branchTip()).toBe(before);
     });
   });
@@ -603,14 +595,11 @@ describe('pulling in the browser', () => {
         .catch((error: unknown) => error);
     });
 
-    // The pull does not look for this before it goes ahead.
-    const returns = rules.outcomeFails ? it.failing : it;
-    returns('returns what happened as data', () => {
+    it('returns what happened as data', () => {
       expect(outcome).toEqual(rules.outcome);
     });
 
-    const leaves = rules.effectsFail ? it.failing : it;
-    leaves('leaves the branch and the files as the rules say', async () => {
+    it('leaves the branch and the files as the rules say', async () => {
       const tip = await branchTip();
       const { commit } = await isomorphicGit.readCommit({
         ...repo(),
@@ -623,6 +612,28 @@ describe('pulling in the browser', () => {
         expect(readProjectFile(file)).toContain(text);
     });
   });
+});
+
+it('brings a project without a commit to the commit of the remote', async () => {
+  const tip = commitRemote('remote.md', 'remote');
+  await fs.createFile(project, slide, ownText);
+  await isomorphicGit.init({ ...repo(), defaultBranch: 'main' });
+  await isomorphicGit.addRemote({
+    ...repo(),
+    remote: 'origin',
+    url: remoteUrl,
+  });
+  const pullRemote = () => operations.gitPull(project, 'main', '', '', false);
+
+  expect(await pullRemote()).toEqual({
+    status: 'refused',
+    reason: 'filesInTheWay',
+    files: [slide],
+  });
+  await fs.deleteFile(project, slide);
+  expect(await pullRemote()).toEqual({ status: 'pulled' });
+  expect(await branchTip()).toBe(tip);
+  expect(readProjectFile('remote.md')).toBe('remote');
 });
 
 describe('finishing a merge', () => {
@@ -660,6 +671,30 @@ describe('finishing a merge', () => {
     const oid = await branchTip();
     return (await isomorphicGit.readCommit({ ...repo(), oid })).commit.parent;
   };
+
+  it('keeps the other work of the remote', async () => {
+    await finish();
+    commitRemote('closing.md', 'The first text');
+    expect(await operations.gitPull(project, 'main', '', '', true)).toEqual({
+      status: 'pulled',
+    });
+    commitRemote('added.md', 'added');
+    commitRemote('closing.md', null);
+    commitRemote(slide, 'The later text of the remote');
+    await commitOwn(slide, 'The later text of the author');
+    expect(await operations.gitPull(project, 'main', '', '', true)).toEqual({
+      status: 'conflicts',
+      files: [slide],
+    });
+
+    await finish();
+
+    expect(await isomorphicGit.listFiles({ ...repo(), ref: 'main' })).toEqual([
+      'added.md',
+      slide,
+    ]);
+    expect(await operations.gitRepoStatus(project)).toEqual([]);
+  });
 
   it('joins the two commits that were merged', async () => {
     expect(await finish()).toEqual([own, merged]);

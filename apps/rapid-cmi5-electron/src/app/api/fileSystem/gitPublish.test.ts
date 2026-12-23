@@ -405,8 +405,11 @@ describe('opening a project with a link deeper in its Git data', () => {
 /** A case of the pull rules that both hosts follow. */
 interface PullCase {
   name: string;
-  /** What the remote has gained, and what the author has committed, changed or staged. */
-  remote: Record<string, string>;
+  /**
+   * What the remote has gained, where null is a file it has deleted, and what
+   * the author has committed, changed or staged.
+   */
+  remote: Record<string, string | null>;
   committed: Record<string, string>;
   changed: Record<string, string>;
   staged: Record<string, string>;
@@ -416,9 +419,6 @@ interface PullCase {
   outcome: Record<string, unknown>;
   branch: 'remote' | 'same' | 'merged';
   files: Record<string, string>;
-  /** Whether the pull does not check for this yet, before or after it changes something. */
-  outcomeFails: boolean;
-  effectsFail: boolean;
 }
 
 const pullCases: PullCase[] = JSON.parse(
@@ -437,9 +437,11 @@ describe('pulling on desktop', () => {
   let httpStatus: number;
   const remoteGit = (...args: string[]) =>
     execFileSync('git', ['-C', remote, ...args], { encoding: 'utf8' }).trim();
-  const commitRemote = (file: string, text: string) => {
-    fs.mkdirSync(path.dirname(path.join(remote, file)), { recursive: true });
-    fs.writeFileSync(path.join(remote, file), text);
+  const commitRemote = (file: string, text: string | null) => {
+    const target = path.join(remote, file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    if (text === null) fs.rmSync(target);
+    else fs.writeFileSync(target, text);
     remoteGit('add', '.');
     remoteGit('commit', '-m', 'Remote change');
     return remoteGit('rev-parse', 'HEAD');
@@ -533,32 +535,28 @@ describe('pulling on desktop', () => {
   ])('with an untracked file %s', (_place, own, theirs) => {
     let before: string;
     let indexBefore: Buffer;
-    let refusal: unknown;
+    let outcome: unknown;
 
     beforeEach(async () => {
       commitRemote(theirs, 'remote');
       await write(own, savedText);
       before = await branchTip();
       indexBefore = fs.readFileSync(index);
-      refusal = await failureOf(pull);
+      outcome = await pull();
     });
 
     it('is refused and keeps the file and the index as they were', () => {
-      expect(refusal).toBeInstanceOf(Error);
+      expect(outcome).toEqual({
+        status: 'refused',
+        reason: 'filesInTheWay',
+        files: [own],
+      });
       expect(fs.readFileSync(inProject(own), 'utf8')).toBe(savedText);
       expect(fs.readFileSync(index).equals(indexBefore)).toBe(true);
     });
 
     it('leaves the branch as it was', async () => {
       expect(await branchTip()).toBe(before);
-    });
-
-    // The author is not told what to do with the file.
-    it.failing('names the file and says to move or commit it', () => {
-      expect(refusal).toMatchObject({ message: expect.stringContaining(own) });
-      expect(refusal).toMatchObject({
-        message: expect.stringMatching(/move or commit/i),
-      });
     });
   });
 
@@ -579,43 +577,61 @@ describe('pulling on desktop', () => {
       ['a deletion', () => handler.rm(`${project}/${slide}`)],
     ];
 
-    // The pull goes ahead although it can mix with the author's own change.
-    it.failing.each(changes)('is refused after %s', async (_name, change) => {
+    it.each(changes)('is refused after %s', async (_name, change) => {
       await change();
 
-      expect(await failureOf(pull)).toBeInstanceOf(Error);
+      expect(await pull()).toEqual({
+        status: 'refused',
+        reason: 'changedFiles',
+        files: [slide],
+      });
     });
   });
 
-  describe('a branch with commits of its own', () => {
-    let before: string;
-    let refusal: unknown;
-
-    beforeEach(async () => {
-      commitRemote('remote.md', 'remote');
-      await write(slide, savedText);
-      await handler.gitAdd(project, slide);
-      await commit();
-      before = await branchTip();
-      refusal = await failureOf(pull);
+  it('brings a project without a commit to the commit of the remote', async () => {
+    const tip = commitRemote('remote.md', 'remote');
+    fs.rmSync(gitdir, { recursive: true });
+    await git.init({ ...repo, defaultBranch: 'main' });
+    await git.addRemote({
+      ...repo,
+      remote: 'origin',
+      url: 'https://fixture.test/course.git',
     });
 
-    // The two histories are merged without a question.
-    it.failing('is refused', () => {
-      expect(refusal).toBeInstanceOf(Error);
+    expect(await pull()).toEqual({
+      status: 'refused',
+      reason: 'filesInTheWay',
+      files: [slide],
     });
+    fs.rmSync(inProject(slide));
+    expect(await pull()).toEqual({ status: 'pulled' });
+    expect(await branchTip()).toBe(tip);
+    expect(fs.readFileSync(inProject('remote.md'), 'utf8')).toBe('remote');
+  });
 
-    // The author is not told how to bring the two sides together.
-    it.failing('names the option that merges', () => {
-      expect(refusal).toMatchObject({
-        message: expect.stringContaining('Attempt Merge with Conflicts'),
-      });
-    });
+  it('keeps the other work of the remote in a merge with a conflict', async () => {
+    commitRemote('closing.md', 'The first text');
+    await pull();
+    commitRemote('added.md', 'added');
+    commitRemote('closing.md', null);
+    commitRemote(slide, 'The text of the remote');
+    await write(slide, savedText);
+    await handler.gitAdd(project, slide);
+    await commit();
+    expect(await pull(true)).toEqual({ status: 'conflicts', files: [slide] });
 
-    // The branch gets a merge commit that the author did not ask for.
-    it.failing('leaves the branch as it was', async () => {
-      expect(await branchTip()).toBe(before);
-    });
+    await write(slide, 'Both texts');
+    await handler.gitAdd(project, slide);
+    await handler.completeMerge(project, 'main', author.name, author.email);
+
+    expect(await git.listFiles({ ...repo, ref: 'main' })).toEqual([
+      'added.md',
+      slide,
+    ]);
+    expect(await handler.getStatus(project)).toEqual([
+      ['added.md', 1, 1, 1],
+      [slide, 1, 1, 1],
+    ]);
   });
 
   describe('that stops at a conflict', () => {
@@ -726,14 +742,11 @@ describe('pulling on desktop', () => {
       outcome = await pull(rules.attemptMerge).catch((error: unknown) => error);
     });
 
-    // The pull does not look for this before it goes ahead.
-    const returns = rules.outcomeFails ? it.failing : it;
-    returns('returns what happened as data', () => {
+    it('returns what happened as data', () => {
       expect(outcome).toEqual(rules.outcome);
     });
 
-    const leaves = rules.effectsFail ? it.failing : it;
-    leaves('leaves the branch and the files as the rules say', async () => {
+    it('leaves the branch and the files as the rules say', async () => {
       const tip = await branchTip();
       const { commit } = await git.readCommit({ ...repo, oid: tip });
       if (rules.branch === 'merged')
