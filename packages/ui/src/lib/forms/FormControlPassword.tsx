@@ -58,11 +58,13 @@ export function FormControlPassword({
   };
 
   const togglePasswordButton = onTogglePassword ? (
-    <InputAdornment position="end">
+    // The button stands at the end of the field, so that a hint has the room.
+    <InputAdornment position="end" sx={{ marginLeft: 0 }}>
       <ButtonIcon
         id="button-toggle-password"
         props={{
           name: 'Toggle Password',
+          edge: 'end',
           onClick: (event) => {
             event.stopPropagation();
             handleTogglePassword();

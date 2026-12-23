@@ -1,4 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { expect, Locator, Page, test } from '@playwright/test';
+
+const brandFont = resolve(
+  __dirname,
+  '../../../../assets/brand/fonts/Inter-400.woff2',
+);
 
 async function launchSandbox(page: Page) {
   await page.goto('/');
@@ -52,6 +59,31 @@ function themeColour(page: Page, name: string) {
   }, name);
 }
 
+/** Loads the brand font, so that text is measured in it and not in a fallback. */
+async function loadBrandFont(page: Page) {
+  await page.evaluate(async (data) => {
+    const font = new FontFace('Inter', `url(data:font/woff2;base64,${data})`);
+    document.fonts.add(await font.load());
+  }, readFileSync(brandFont).toString('base64'));
+}
+
+/** The room a field leaves beside its hint. It is negative when the hint is cut. */
+function roomBesideHint(field: Locator) {
+  return field.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const { font, paddingLeft, paddingRight } = getComputedStyle(input);
+    const context = document.createElement('canvas').getContext('2d');
+    if (!context) throw new Error('The browser gives no canvas.');
+    context.font = font;
+    return (
+      input.clientWidth -
+      parseFloat(paddingLeft) -
+      parseFloat(paddingRight) -
+      context.measureText(input.placeholder).width
+    );
+  });
+}
+
 for (const touch of [false, true]) {
   test.describe(touch ? 'with touch' : 'with a mouse', () => {
     test.use({ hasTouch: touch, isMobile: touch });
@@ -100,6 +132,21 @@ for (const touch of [false, true]) {
         actions.slice(0, 2).map(bounds),
       );
       if (!touch) expect(second.y).toBeLessThan(first.y + first.height);
+    });
+
+    test('the password field of a new project shows its whole hint', async ({
+      page,
+    }) => {
+      await page.goto('/');
+      await page.getByTestId('create-repo-button').click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByTestId('view-expand').click();
+      const password = dialog.getByTestId('field-repoPassword');
+      await expect(password).toBeVisible();
+
+      expect(await roomBesideHint(password)).toBeGreaterThanOrEqual(0);
+      await loadBrandFont(page);
+      expect(await roomBesideHint(password)).toBeGreaterThanOrEqual(0);
     });
 
     test('the folder buttons stay inside their own rows', async ({ page }) => {
