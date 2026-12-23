@@ -145,6 +145,45 @@ describe.each(modes)('the shared %s theme', (mode) => {
     productTokens.font.buttonWeight,
   ];
 
+  it('carries exactly the custom keys that a screen still reads', () => {
+    const keys = leaves(legacySections(productTokens, mode), '').map(
+      ({ path }) => path,
+    );
+    expect(keys.sort()).toEqual([
+      'activity.backgroundColor',
+      'breadcrumbs.underline',
+      'button.gradient',
+      'button.iconColor',
+      'form.backgroundColor',
+      'gradients.background',
+      'gradients.backgroundGradient',
+      'gradients.backgroundHover',
+      'gradients.backgroundPanel',
+      'gradients.backgroundRadial',
+      'header.buttonColor',
+      'header.default',
+      'header.hoverColor',
+      'header.selColor',
+      'header.title',
+      'input.fill',
+      'input.outlineColor',
+      'nav.currentTabIndicator',
+      'nav.deselectedTab',
+      'nav.deselectedTabBorder',
+      'nav.deselectedTabText',
+      'nav.fill',
+      'nav.icon',
+      'nav.progressBar',
+      'nav.progressBarFill',
+      'nav.selectedTab',
+      'nav.selectedTabBorder',
+      'nav.selectedTabText',
+      'nav.shouldColorTabIndicator',
+      'nav.tabHover',
+      'nav.tabPanel',
+    ]);
+  });
+
   it('has the colours and type of the product theme', () => {
     const product = createProductTheme(mode);
     expect(data(theme.palette)).toEqual(data(product.palette));
