@@ -2,7 +2,7 @@ import { createHmac, randomBytes } from 'crypto';
 import { app } from 'electron';
 import fs from 'fs';
 import path from 'path';
-import { ifThere, lstatIfThere } from './onDisk';
+import { codeOf, ifThere, lstatIfThere } from './onDisk';
 
 // A save writes a temporary file beside its target. The app hides such a file
 // and removes one that a killed process left, so it has to know its own from a
@@ -29,13 +29,23 @@ const longestSave = 10 * 60_000;
 const keyLength = 64;
 let key: string | null = null;
 
+/** The text of a file, or none when there is no such file. */
+function textIfThere(file: string): string {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    if (codeOf(error) === 'ENOENT') return '';
+    throw error;
+  }
+}
+
 /** The secret of this installation, which it makes once and keeps with its settings. */
 function readKey(): string {
   if (key) return key;
   const file = path.join(app.getPath('userData'), 'temporary-files-key');
   const made = randomBytes(keyLength / 2).toString('hex');
   try {
-    const kept = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+    const kept = textIfThere(file);
     if (kept.length === keyLength) return (key = kept);
     fs.rmSync(file, { force: true });
     fs.writeFileSync(file, made, { flag: 'wx', mode: 0o600, flush: true });

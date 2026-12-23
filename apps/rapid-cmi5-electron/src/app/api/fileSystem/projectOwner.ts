@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import { codeOf, lstatIfThere } from './onDisk';
+import { codeOf, ifThere, lstatIfThere } from './onDisk';
 import { replaceFile, type ReplaceOptions } from './replace';
 
 // While a project is open, a record in its Git folder says which RapidCMI5 has
@@ -133,10 +133,8 @@ async function readInstallation(
 ): Promise<string> {
   const file = path.join(settings, 'installation-id');
   try {
-    if (await lstatIfThere(file)) {
-      const id = (await fs.promises.readFile(file, 'utf8')).trim();
-      if (id) return id;
-    }
+    const kept = await ifThere(fs.promises.readFile(file, 'utf8'));
+    if (kept?.trim()) return kept.trim();
     const id = randomUUID();
     await replaceFile(file, id, { onDiskLimit });
     return id;
