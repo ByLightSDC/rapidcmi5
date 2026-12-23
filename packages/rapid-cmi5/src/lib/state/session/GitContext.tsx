@@ -817,12 +817,11 @@ export const GitContextProvider = (props: tProviderProps) => {
   };
 
   const getDirHandle = async () => {
-    // @ts-expect-error The DOM typings do not declare showDirectoryPicker.
-    const dirHandle = (await window.showDirectoryPicker({
+    const dirHandle = await window.showDirectoryPicker({
       // id: id,
       mode: 'readwrite',
       startIn: 'documents',
-    })) as FileSystemDirectoryHandle;
+    });
     if (!dirHandle) return null;
     return dirHandle;
   };

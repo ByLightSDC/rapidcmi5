@@ -840,7 +840,6 @@ export class GitFS {
       }
       if (!dirHandle) {
         try {
-          // @ts-expect-error The DOM typings do not declare showDirectoryPicker.
           dirHandle = await window.showDirectoryPicker({
             mode: 'readwrite',
             startIn: 'documents',
@@ -921,11 +920,10 @@ export class GitFS {
       await createFunction();
       // We don't need to take care of recents here, thats an electron backend job
     } else {
-      // @ts-expect-error The DOM typings do not declare showDirectoryPicker.
-      const dirHandle = (await window.showDirectoryPicker({
+      const dirHandle = await window.showDirectoryPicker({
         mode: 'readwrite',
         startIn: 'documents',
-      })) as FileSystemDirectoryHandle;
+      });
 
       if (!dirHandle) throw Error('No directory selected for clone');
 
@@ -1182,7 +1180,6 @@ export class GitFS {
       }
       if (!valid) {
         // Not bounded: this waits on the user answering Chrome's prompt
-        // @ts-expect-error The DOM typings do not declare requestPermission.
         const permission = await saved.dirHandle.requestPermission({
           mode: 'readwrite',
         });
@@ -2352,15 +2349,9 @@ export class GitFS {
 export async function verifyHandlePermission(
   fileHandle: FileSystemDirectoryHandle,
 ) {
-  const options = { mode: 'readwrite' };
-
-  // Check if permission was already granted. If so, return true.
-  // @ts-expect-error The DOM typings do not declare queryPermission.
-  if ((await fileHandle.queryPermission(options)) === 'granted') {
-    return true;
-  }
-  // The user didn't grant permission, so return false.
-  return false;
+  return (
+    (await fileHandle.queryPermission({ mode: 'readwrite' })) === 'granted'
+  );
 }
 
 export type FileContent = {
