@@ -38,7 +38,13 @@ export async function buildCmi5(
     throw new Error(`Course path is not a directory: ${inputPath}`);
   }
 
-  const folderStructure = await getFolderStructureBackend(inputPath);
+  // Only a build that overrides an existing course copies the files behind links,
+  // so a link to a missing file has to stop it before the last build is removed.
+  const followLinks = !convert && Boolean(overrideData);
+  const folderStructure = await getFolderStructureBackend(
+    inputPath,
+    followLinks,
+  );
   let courseData;
   let distFolderName;
   let distFolderPath;
@@ -60,19 +66,23 @@ export async function buildCmi5(
       courseData = generateCourseJson(folderStructure);
 
       if (courseData && overrideData) {
-        overriddenCourseFile = {
-          path: join(
-            outputPath,
-            'compiled_course',
-            'blocks',
-            distFolderName,
-            RC5_FILENAME,
-          ),
-          content: overrideCourseFile(
-            await fs.readFile(join(inputPath, RC5_FILENAME), 'utf8'),
-            overrideData,
-          ),
-        };
+        const courseFile = await fs.readFile(
+          join(inputPath, RC5_FILENAME),
+          'utf8',
+        );
+        const content = overrideCourseFile(courseFile, overrideData);
+        if (content !== courseFile) {
+          overriddenCourseFile = {
+            path: join(
+              outputPath,
+              'compiled_course',
+              'blocks',
+              distFolderName,
+              RC5_FILENAME,
+            ),
+            content,
+          };
+        }
       }
     }
 
@@ -126,7 +136,7 @@ export async function buildCmi5(
         // written into the author's own files.
         await fs.cp(src, dest, {
           recursive: true,
-          dereference: overriddenCourseFile !== undefined,
+          dereference: followLinks,
         });
       },
       mkdir: async (path: string, options: { recursive: boolean }) => {
@@ -144,13 +154,13 @@ export async function buildCmi5(
     );
 
     if (overriddenCourseFile) {
-      // The copy is read only when the author's file is, so it is replaced instead
-      // of written to.
-      await fs.rm(overriddenCourseFile.path);
-      await fs.writeFile(
-        overriddenCourseFile.path,
-        overriddenCourseFile.content,
-      );
+      // The copy has the permissions of the author's file, which can be private or
+      // read only. They are the same again after the write.
+      const { path: copyPath, content } = overriddenCourseFile;
+      const permissions = (await fs.stat(copyPath)).mode & 0o777;
+      await fs.chmod(copyPath, permissions | 0o200);
+      await fs.writeFile(copyPath, content);
+      await fs.chmod(copyPath, permissions);
     }
 
     const cmi5Xml = generateCmi5Xml(courseData);

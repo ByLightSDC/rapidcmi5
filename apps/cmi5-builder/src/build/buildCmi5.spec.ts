@@ -235,15 +235,24 @@ describe('buildCmi5 with an existing RC5 course', () => {
     );
   });
 
-  it('overrides a course whose RC5.yaml is read only', async () => {
-    await fs.chmod(path.join(coursePath, 'RC5.yaml'), 0o444);
+  it.each([
+    ['private', 0o600, COURSE_META],
+    ['private and has no override', 0o600, { completionExam: true }],
+    ['read only', 0o444, COURSE_META],
+  ])(
+    'keeps the permissions of an RC5.yaml that is %s',
+    async (_name, mode, metadata) => {
+      await fs.chmod(path.join(coursePath, 'RC5.yaml'), mode);
 
-    await buildCmi5(coursePath, playerPath, COURSE_META);
+      await buildCmi5(coursePath, playerPath, metadata);
 
-    expect(parseCourseDataYaml(await readCourseFile()).courseTitle).toBe(
-      COURSE_META.courseName,
-    );
-  });
+      const output = await fs.stat(path.join(outputCourse(), 'RC5.yaml'));
+      expect(output.mode & 0o777).toBe(mode);
+      expect(parseCourseDataYaml(await readCourseFile()).courseTitle).toBe(
+        metadata.courseName ?? 'Old title',
+      );
+    },
+  );
 
   it.each([
     [
@@ -286,6 +295,18 @@ describe('buildCmi5 with an existing RC5 course', () => {
     await expect(
       buildCmi5(coursePath, playerPath, YAML.parse(metadata)),
     ).rejects.toThrow(`The course metadata is not valid:\n  • ${problem}`);
+    expect(await readTree(playerPath)).toEqual(before);
+  });
+
+  it('refuses a link to a missing file and leaves the last build', async () => {
+    await buildCmi5(coursePath, playerPath);
+    const before = await readTree(playerPath);
+    const link = path.join(coursePath, 'lesson', 'unused.txt');
+    await fs.symlink(path.join(temporaryDirectory, 'missing.txt'), link);
+
+    await expect(
+      buildCmi5(coursePath, playerPath, COURSE_META),
+    ).rejects.toThrow(`ENOENT: no such file or directory, stat '${link}'`);
     expect(await readTree(playerPath)).toEqual(before);
   });
 });
