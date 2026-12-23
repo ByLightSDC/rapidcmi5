@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from 'react-redux';
 
 import type { GitFS } from '../../services/storage/fileSystem';
-import { fsType } from '../../services/storage/repository';
+import {
+  isProjectLost,
+  storeOfProject,
+} from '../../services/storage/projectWork';
 import { hasUnsavedText } from '../../services/storage/unsavedText';
 import {
   answerStoreRequests,
@@ -18,10 +21,7 @@ import type { RootState } from '../store/store';
 /** Why this tab no longer writes the project that was open. */
 export type StorageEnd = 'handed-over' | 'lost';
 
-const stores: Record<fsType, StorageRoot> = {
-  [fsType.inBrowser]: 'browser-store',
-  [fsType.localFileSystem]: 'picked-folders',
-};
+const roots: StorageRoot[] = ['browser-store', 'picked-folders'];
 
 /**
  * Follows which stores this tab may write while projects are opened, handed
@@ -42,8 +42,7 @@ export function useStorageOwnership(gitFs: GitFS, closeProject: () => void) {
     const isProjectIn = (root: StorageRoot) => {
       const { repoAccessObject } = store.getState().repoManager;
       return (
-        repoAccessObject !== null &&
-        stores[repoAccessObject.fileSystemType] === root
+        repoAccessObject !== null && storeOfProject(repoAccessObject) === root
       );
     };
     const stopAnswering = answerStoreRequests({
@@ -63,7 +62,7 @@ export function useStorageOwnership(gitFs: GitFS, closeProject: () => void) {
     return () => {
       stopListening();
       stopAnswering();
-      for (const root of Object.values(stores)) {
+      for (const root of roots) {
         gitFs
           .closeStore(root)
           .catch((error) =>
@@ -80,7 +79,10 @@ export function useStorageOwnership(gitFs: GitFS, closeProject: () => void) {
       try {
         await open(...args);
         setHeldStore(null);
-        setStorageEnd(null);
+        // The store can be lost again before the opening has finished.
+        const { repoAccessObject } = store.getState().repoManager;
+        const isLost = repoAccessObject && isProjectLost(repoAccessObject);
+        setStorageEnd(isLost ? 'lost' : null);
       } catch (error) {
         if (error instanceof StorageHeldError) setHeldStore(error.store);
         throw error;

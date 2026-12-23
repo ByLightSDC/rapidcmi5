@@ -27,6 +27,11 @@ import {
   writerLockName,
 } from '../../services/storage/writerLock';
 import { setCurrentRepo } from '../../state/store/repoManagerReducer';
+import {
+  changeViewMode,
+  currentViewMode,
+} from '../../state/store/courseBuilderReducer';
+import { ViewModeEnum } from '../../state/dialogs/CourseBuilderTypes';
 import { store } from '../../state/store/store';
 import SelectProjectHomePage from './SelectProject';
 
@@ -291,6 +296,38 @@ describe('with the sandbox open', () => {
     ).rejects.toThrow('nothing was saved');
     expect(read).not.toHaveBeenCalled();
   });
+
+  it.each<[string, () => Promise<void>]>([
+    ['a discarded change', () => session.handleLoadCourse('sandbox')],
+    ['a staged file', () => session.handleStageFile('sandbox/RC5.yaml')],
+  ])('gives the reason for %s of a lost project', async (_name, action) => {
+    await act(async () => writerLease('browser-store')?.lose());
+    // The files of a database that was taken away cannot be read either.
+    const unreadable = new Error('The database connection is closing.');
+    jest.spyOn(gitFs.fs.promises, 'stat').mockRejectedValue(unreadable);
+    jest.spyOn(gitFs.fs.promises, 'readdir').mockRejectedValue(unreadable);
+    jest.spyOn(gitFs.fs.promises, 'readFile').mockRejectedValue(unreadable);
+
+    await expect(action()).rejects.toThrow('nothing was saved');
+  });
+});
+
+it('says that the storage was lost while the project was opening', async () => {
+  store.dispatch(changeViewMode(ViewModeEnum.RepoSelector));
+  renderPage();
+  // Showing the editor is the last step of an opening.
+  const stop = store.subscribe(() => {
+    if (currentViewMode(store.getState()) !== ViewModeEnum.Designer) return;
+    stop();
+    writerLease('browser-store')?.lose();
+  });
+  await click('Launch Sandbox');
+  await sandboxIsOpen();
+  await launchIsDone();
+
+  expect(await screen.findByTestId('storage-lost-notice')).toHaveTextContent(
+    'This tab can no longer save',
+  );
 });
 
 it('refuses to open anything in a browser without Web Locks', async () => {

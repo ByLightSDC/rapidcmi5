@@ -149,6 +149,11 @@ export class WriterLease {
 // part of the editor that needs it.
 const leases = new Map<StorageRoot, WriterLease>();
 const requests = new Map<StorageRoot, Promise<WriterLease>>();
+/** The stores that this tab lost, until it gets their lock again. */
+const lostStores = new Set<StorageRoot>();
+
+/** Whether another page took the store away while this tab had it. */
+export const isStoreLost = (store: StorageRoot) => lostStores.has(store);
 
 /** The lease under which this tab may write the store now. */
 export function writerLease(store: StorageRoot): WriterLease | undefined {
@@ -176,6 +181,8 @@ function requestLease(
           return undefined;
         }
         lease = new WriterLease();
+        lease.onLost(() => lostStores.add(store));
+        lostStores.delete(store);
         leases.set(store, lease);
         resolve(lease);
         return lease.finished;
