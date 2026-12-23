@@ -1,6 +1,6 @@
 import { Box, Typography } from '@mui/material';
 import { ModalDialog } from '@rapid-cmi5/ui';
-import RepositoryCompatibilityDialog from '../../design-tools/rapidcmi5_mdx/ProjectSelection/Dialogs/RepositoryCompatibilityDialog';
+import RepositoryCompatibilityDialog from './dialogs/RepositoryCompatibilityDialog';
 import type { Answer, Prompt } from './projectHost';
 import { holderText, safeText } from './projectLocation';
 
