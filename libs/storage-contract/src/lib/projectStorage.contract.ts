@@ -1042,6 +1042,12 @@ export interface StorageStep {
   buffered?: boolean;
   /** Set on the step that a run refused. */
   refused?: boolean;
+  /**
+   * What the step asks of the storage, each request with what it changes and
+   * the size of what it stores, where the harness can tell. Two steps of one
+   * name are the same step only when they ask for the same.
+   */
+  requests?: string[];
 }
 
 /** Names a step by its action and path. */
@@ -1156,10 +1162,12 @@ export function cutShortObjects(
 }
 
 /**
- * Checks by name that an injection reached the step it names, against the
- * steps of the control. The steps before it are the control's in the same
- * order, except the Git objects, which only have to be among the control's
- * because Git writes them at once. A refusal refused that step and no other,
+ * Checks that an injection reached the step it names, against the steps of
+ * the control. The steps before it are the control's in the same order,
+ * except the Git objects, which only have to be among the control's because
+ * Git writes them at once. Each of these steps, the named one and every
+ * object step of the whole run asks the storage for exactly what the
+ * control's step of that name does. A refusal refused that step and no other,
  * and after a kill no step but a Git object that was already under way came
  * after it.
  */
@@ -1171,46 +1179,56 @@ export function reachProblems(
 ): string[] {
   const problems: string[] = [];
   const target = stepName(injection);
-  const same = (entry: { name: string; occurrence: number }) =>
-    entry.name === injection.step && entry.occurrence === injection.occurrence;
-  const ran = numberSteps(run);
-  const expected = numberSteps(control);
-  const at = ran.findIndex(same);
-  const atControl = expected.findIndex(same);
+  const named = (steps: StorageStep[]) =>
+    numberSteps(steps).map(({ step, name, occurrence }) => ({
+      name: stepName({ step: name, occurrence }),
+      step,
+      isObject: isGitObject(step.path, gitDirectory),
+    }));
+  const namesOf = (entries: ReturnType<typeof named>) =>
+    entries.map(({ name }) => name);
+  const ran = named(run);
+  const expected = named(control);
+  const at = ran.findIndex(({ name }) => name === target);
+  const atControl = expected.findIndex(({ name }) => name === target);
   if (atControl < 0) problems.push(`the control has no step ${target}`);
   if (at < 0) return [...problems, `the run never reached ${target}`];
-  const isObject = ({ step }: { step: StorageStep }) =>
-    isGitObject(step.path, gitDirectory);
-  const named = (entries: typeof ran) =>
-    entries.map(({ name, occurrence }) => stepName({ step: name, occurrence }));
-  const objects = new Set(named(expected.filter(isObject)));
-  const before = named(ran.slice(0, at).filter((entry) => !isObject(entry)));
-  const expectedBefore = named(
-    expected.slice(0, atControl).filter((entry) => !isObject(entry)),
+  const before = namesOf(ran.slice(0, at).filter(({ isObject }) => !isObject));
+  const expectedBefore = namesOf(
+    expected.slice(0, atControl).filter(({ isObject }) => !isObject),
   );
   if (JSON.stringify(before) !== JSON.stringify(expectedBefore)) {
     problems.push(
       `the steps before ${target} are ${before.join(', ')} instead of ${expectedBefore.join(', ')}`,
     );
   }
-  for (const object of named(ran.slice(0, at + 1).filter(isObject))) {
-    if (!objects.has(object))
-      problems.push(`the run took ${object}, which the control did not`);
-  }
-  const refused = named(ran.filter(({ step }) => step.refused));
+  const asked = new Map(
+    expected.map(({ name, step }) => [name, step.requests ?? []]),
+  );
+  ran.forEach(({ name, step, isObject }, i) => {
+    if (i > at && !isObject) return;
+    const requests = asked.get(name);
+    if (!requests) {
+      // The other steps of an unknown name are already reported above.
+      if (isObject)
+        problems.push(`the run took ${name}, which the control did not`);
+    } else if (
+      JSON.stringify(step.requests ?? []) !== JSON.stringify(requests)
+    ) {
+      problems.push(
+        `${name} asked for ${step.requests?.join(', ') || 'nothing'} instead of ${requests.join(', ') || 'nothing'}`,
+      );
+    }
+  });
+  const refused = namesOf(ran.filter(({ step }) => step.refused));
   if (injection.how === 'refuse') {
     if (JSON.stringify(refused) !== JSON.stringify([target]))
       problems.push(`the run refused ${refused.join(', ') || 'nothing'}`);
   } else {
     if (refused.length) problems.push(`the run refused ${refused.join(', ')}`);
-    const after = ran.slice(at + 1);
-    const late = named(after.filter((entry) => !isObject(entry)));
+    const late = namesOf(ran.slice(at + 1).filter(({ isObject }) => !isObject));
     if (late.length)
       problems.push(`the run went on after the kill: ${late.join(', ')}`);
-    for (const object of named(after.filter(isObject))) {
-      if (!objects.has(object))
-        problems.push(`the run took ${object}, which the control did not`);
-    }
   }
   return problems;
 }

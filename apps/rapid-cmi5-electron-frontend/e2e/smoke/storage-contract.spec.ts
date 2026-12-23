@@ -55,10 +55,12 @@ import {
 // performs a scenario and saves it, the backend's own storage layer refuses
 // one step of the save or the page is killed right after one, and then the
 // project is reopened in a new browser context twice and read cold each time
-// by a reader that is not the editor. The picked folder's Git objects are
-// written several at once, so its harness numbers them by path and matches
-// each call of an interrupted run to the control's call of the same kind,
-// path and size.
+// by a reader that is not the editor. Git writes several objects at once, so
+// both harnesses number the steps by action and path. Each step also records
+// its requests, and the contract compares those of an interrupted run with the
+// control's step of the same name: in the database the number of requests, the
+// record each one changes and the size of what it stores, and in the picked
+// folder the size of each write.
 //
 // Cases that other specs already mark are not repeated here: an empty slide
 // after a refused larger save and its full disk message
@@ -276,8 +278,9 @@ const browserRoot = '/inBrowser/sandbox';
 /**
  * The editor keeps the sandbox project in its own IndexedDB database, one
  * transaction per file system change. Each read-write transaction is a step.
- * A refusal makes the step's first request and then aborts its transaction,
- * so the database keeps none of it. A kill waits for the step's transaction
+ * A refusal makes the step's requests and then aborts its transaction, so the
+ * database keeps none of it, and the step counts as refused only once the
+ * database reports the abort. A kill waits for the step's transaction
  * to complete, then holds the database with a transaction of its own so that
  * no later step can start, and the browser process is killed.
  */
@@ -458,9 +461,23 @@ const browserStorage: Backend = {
                 part: folders.has(owner.path) ? 'listing' : 'data',
               };
           }
+          const requests = changes.map(({ kind, key, size }) => {
+            const owner = known[key];
+            const target = owner
+              ? `the ${owner.part} of ${owner.path || 'the project'}`
+              : `record ${key}`;
+            // Git adds the folders of several objects at once, so how many
+            // the objects folder lists by then is up to the run.
+            const shared =
+              owner?.part === 'listing' && `${owner.path}/` === objects;
+            return kind === 'delete' || shared
+              ? `${kind} ${target}`
+              : `${kind} ${target} with ${size} bytes`;
+          });
           const steps = changes.map(({ kind, key, size }): StorageStep => {
             const owner = known[key];
             return {
+              requests,
               action:
                 kind === 'delete'
                   ? 'delete'
@@ -551,18 +568,28 @@ const browserStorage: Backend = {
             injection?.how === how &&
             injection.step === name &&
             injection.occurrence === occurrence;
-          if (hit('refuse')) {
-            steps.push({ ...step, refused: true });
-            document.documentElement.dataset.refused = `${name} #${occurrence}`;
-            return this.abort();
-          }
+          const refuse = hit('refuse');
           if (isObject) {
             objectSteps.underWay++;
             for (const end of ['complete', 'abort'])
               this.addEventListener(end, () => objectSteps.underWay--);
           }
+          // The log holds what the database reports the transaction came to,
+          // not what the harness asked of it.
+          const settle = (taken: StorageStep) => {
+            steps.push(taken);
+            if (refuse)
+              document.documentElement.dataset.refused = `${name} #${occurrence}`;
+          };
+          this.addEventListener('abort', () => {
+            settle({ ...step, refused: true });
+            if (!refuse)
+              faults.push(`The transaction of ${name} aborted on its own.`);
+          });
           this.addEventListener('complete', () => {
-            steps.push(step);
+            settle(step);
+            if (refuse)
+              faults.push(`The refused transaction of ${name} completed.`);
             if (!hit('kill')) return;
             killed = true;
             for (const other of changes.keys()) {
@@ -578,7 +605,7 @@ const browserStorage: Backend = {
             holdDatabase(this.db);
             document.documentElement.dataset.killAfter = `${name} #${occurrence}`;
           });
-          return commit.call(this);
+          return refuse ? this.abort() : commit.call(this);
         };
       },
       { injection, names, objects: `${this.gitDirectory}/objects/` },
@@ -713,7 +740,7 @@ const pickedFolder: Backend = {
           action: StorageStep['action'],
           path: string,
           run: () => Promise<T>,
-          buffered = false,
+          details: Pick<StorageStep, 'buffered' | 'requests'> = {},
         ): Promise<T> => {
           const isObject = path.startsWith(objects);
           if (killed || (isObject && objectSteps.held))
@@ -723,8 +750,7 @@ const pickedFolder: Backend = {
           const name = `${action} ${path}`;
           const occurrence = (counts.get(name) ?? 0) + 1;
           counts.set(name, occurrence);
-          const taken: StorageStep = { action, path };
-          if (buffered) taken.buffered = true;
+          const taken: StorageStep = { action, path, ...details };
           const hit = (how: Injection['how']) =>
             injection?.how === how &&
             injection.step === name &&
@@ -790,21 +816,33 @@ const pickedFolder: Backend = {
         // its writes and cuts change nothing that a kill could leave behind.
         const writables = FileSystemWritableFileStream.prototype;
         const { write, truncate, close } = writables;
+        const sizeOf = (data: FileSystemWriteChunkType): number => {
+          if (typeof data === 'string') return new Blob([data]).size;
+          if (data instanceof Blob) return data.size;
+          if ('byteLength' in data) return data.byteLength;
+          return data.data ? sizeOf(data.data) : 0;
+        };
         writables.write = async function (data) {
           const path = streams.get(this) ?? 'unknown stream';
           if (typeof data === 'object' && 'type' in data) {
             if (data.type === 'seek') return write.call(this, data);
             if (data.type === 'truncate')
-              return step('truncate', path, () => write.call(this, data), true);
+              return step('truncate', path, () => write.call(this, data), {
+                buffered: true,
+                requests: [`cut to ${data.size} bytes`],
+              });
           }
-          return step('write', path, () => write.call(this, data), true);
+          return step('write', path, () => write.call(this, data), {
+            buffered: true,
+            requests: [`write ${sizeOf(data)} bytes`],
+          });
         };
         writables.truncate = async function (size) {
           return step(
             'truncate',
             streams.get(this) ?? 'unknown stream',
             () => truncate.call(this, size),
-            true,
+            { buffered: true, requests: [`cut to ${size} bytes`] },
           );
         };
         writables.close = async function () {

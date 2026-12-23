@@ -622,3 +622,58 @@ function describeMatrix(scenario: Scenario, points: Record<string, Marks>) {
 for (const scenario of Object.values(scenarios)) {
   describeMatrix(scenario, desktopMatrix[scenario.id]);
 }
+
+// The harnesses rely on the contract's own checks to notice a run that went
+// wrong, so these cases hand them runs with one thing wrong.
+describe('the checks of the contract', () => {
+  const file = (digit: string) => `${digit.repeat(2)}/${digit.repeat(38)}`;
+  const objectPath = (digit: string) =>
+    `${gitDirectory}/objects/${file(digit)}`;
+
+  describe('notice a run that is not the one its point names', () => {
+    const slide: StorageStep = {
+      action: 'write',
+      path: fixturePaths.firstSlide,
+      requests: ['put 16 bytes'],
+    };
+    const refused = { ...slide, refused: true };
+    const object: StorageStep = { action: 'write', path: objectPath('a') };
+    const unknown = { ...object, path: objectPath('b') };
+    function problems(how: Injection['how'], ...run: StorageStep[]) {
+      return reachProblems(
+        [slide, object],
+        run,
+        { how, step: describeStep(slide), occurrence: 1 },
+        gitDirectory,
+      );
+    }
+
+    test('but accept the one it names', () => {
+      expect(problems('refuse', refused, object)).toEqual([]);
+      expect(problems('kill', slide, object)).toEqual([]);
+    });
+
+    for (const requests of [
+      ['put 1 bytes'],
+      ['put 16 bytes', 'put 744 bytes'],
+    ]) {
+      test(`when its step asks to ${requests.join(' and ')}`, () => {
+        expect(problems('refuse', { ...refused, requests })).toEqual([
+          expect.stringContaining('instead of put 16 bytes'),
+        ]);
+      });
+    }
+
+    test('when it writes an unknown object after a refusal', () => {
+      expect(problems('refuse', refused, unknown)).toEqual([
+        expect.stringContaining(unknown.path),
+      ]);
+    });
+
+    test('when it writes an unknown object after a kill', () => {
+      expect(problems('kill', slide, unknown)).toEqual([
+        expect.stringContaining(unknown.path),
+      ]);
+    });
+  });
+});
