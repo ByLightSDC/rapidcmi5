@@ -17,16 +17,16 @@
 }
 
 a {
-  color: #6f96ff;
+  color: var(--rc-link);
   text-decoration: none;
 }
 
 a:hover {
-  color: #8cadfa;
+  color: var(--rc-action-hover);
 }
 
 a:visited {
-  color: #6f96ff;
+  color: var(--rc-link);
 }
 
 /* Visually hidden but still announced to screen readers (e.g. ARIA live regions) */
@@ -52,8 +52,9 @@ a:visited {
   padding: 8px 24px;
   display: flex;
   align-items: center;
-  background: #000000;
-  color: #ffffff !important;
+  background: var(--rc-action);
+  color: var(--rc-action-text) !important;
+  font-family: var(--rc-ui);
   font-size: 16px;
   font-weight: 600;
   text-decoration: none;
@@ -63,7 +64,7 @@ a:visited {
 .skip-link:focus {
   top: 0;
   outline: 2px solid transparent;
-  box-shadow: 0 0 0 3px var(--skip-link-outline-color, #6f96ff);
+  box-shadow: 0 0 0 3px var(--skip-link-outline-color, var(--rc-focus));
 }
 
 /* Activity Styles */
@@ -156,22 +157,6 @@ audio::-moz-media-controls {
 @tailwind components;
 @tailwind utilities;
 
-.btn-rangeos {
-  @apply bg-blue-500 text-white font-bold py-1 px-4 rounded transition-all duration-300 ease-in-out transform;
-}
-
-.btn-rangeos:disabled {
-  @apply bg-gray-500 pointer-events-none;
-}
-
-.btn-rangeos:hover {
-  @apply bg-blue-600 shadow-lg;
-}
-
-.btn-rangeos:active {
-  @apply bg-blue-700 scale-95;
-}
-
 .option-rangeos {
   @apply rounded-xl px-6 my-4 prose-p:my-0 prose-li:my-0 prose-h1:my-1 prose-h2:my-1 py-2 w-full;
 }
@@ -182,10 +167,6 @@ audio::-moz-media-controls {
 
 .option-rangeos:hover {
   @apply bg-blue-600 shadow-lg;
-}
-
-.slide-rangeos {
-  @apply prose prose-invert prose-xl w-full mx-auto px-4;
 }
 
 .rc5-table {
