@@ -161,7 +161,7 @@ describe.each(BUILDERS)('the lesson folders of the %s builder', (_, paths) => {
       ...lessonFiles(folder, 1),
     });
     expect(generateCmi5Xml(course)).toContain(
-      `<url>compiled_course/blocks/${dirPath.replace('&', '&amp;')}/index.html</url>`,
+      `<url>compiled_course/blocks/${dirPath.replaceAll('&', '&amp;')}/index.html</url>`,
     );
   });
 
