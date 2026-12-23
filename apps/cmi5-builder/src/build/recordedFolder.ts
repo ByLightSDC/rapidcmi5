@@ -37,7 +37,7 @@ interface RecordedSlide {
 }
 
 function isPath(value: unknown): value is string {
-  return typeof value === 'string' && value !== '';
+  return typeof value === 'string' && value.trim() !== '';
 }
 
 /** Lists the slides that have a path, with the paths written with slashes. */
@@ -105,8 +105,11 @@ export function getRecordedFolder(
     .forEach(refuseOutsidePath);
 
   const slides = listSlides(course);
-  // Without a slide path there is nothing to look for.
-  if (slides.length === 0) return nameOnDisk;
+  if (slides.length === 0) {
+    throw new Error(
+      `${RC5_FILENAME} names no slide file, so there is no lesson to build.`,
+    );
+  }
 
   const files = listFiles(folderStructure);
   // A slide that is missing here can have a file of the same name elsewhere in

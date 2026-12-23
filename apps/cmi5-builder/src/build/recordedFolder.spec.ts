@@ -3,7 +3,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { tmpdir } from 'os';
 import YAML from 'yaml';
-import { CourseData } from '@rapid-cmi5/cmi5-build-common';
+import { CourseData, SlideType } from '@rapid-cmi5/cmi5-build-common';
 import { buildCmi5 } from './buildCmi5';
 
 // The course has twelve slides and an Assets folder in one lesson.
@@ -199,6 +199,31 @@ describe('buildCmi5 and the course folder recorded in RC5.yaml', () => {
       );
     },
   );
+
+  it.each([
+    ['an empty slide list', () => []],
+    [
+      'only empty slide paths',
+      (slides: SlideType[]) =>
+        slides.map((slide) => ({ ...slide, filepath: '' })),
+    ],
+    [
+      'only slide paths of spaces',
+      (slides: SlideType[]) =>
+        slides.map((slide) => ({ ...slide, filepath: ' ' })),
+    ],
+  ])('stops before the output changes for %s', async (_case, changeSlides) => {
+    const coursePath = await copyCourse('media');
+    await changeCourseFile(coursePath, (course) => {
+      const [lesson] = course.blocks[0].aus;
+      lesson.slides = changeSlides(lesson.slides);
+    });
+
+    await expectRefusal(
+      coursePath,
+      'RC5.yaml names no slide file, so there is no lesson to build.',
+    );
+  });
 
   describe.each(['media', 'odd'])(
     'with a link in a folder named %s',

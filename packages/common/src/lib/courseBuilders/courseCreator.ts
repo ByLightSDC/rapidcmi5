@@ -81,14 +81,19 @@ export function generateCourseFromNav(
       for (const au of block.aus) {
         for (const slide of au.slides) {
           // The path of another lesson can end with the whole path of this slide.
-          const file =
-            flatTree.find((node) => node.id === slide.filepath) ??
-            flatTree.find((node) => node.id.endsWith(slide.filepath));
+          // Every path ends with an empty path, so a slide without one is skipped.
+          const hasPath = Boolean(slide.filepath?.trim());
+          const file = hasPath
+            ? (flatTree.find((node) => node.id === slide.filepath) ??
+              flatTree.find((node) => node.id.endsWith(slide.filepath)))
+            : undefined;
           if (file) {
             slide.content = contentToString(file.content);
           } else {
             console.warn(
-              `The slide file "${slide.filepath}" was not found in the course folder. ` +
+              (hasPath
+                ? `The slide file "${slide.filepath}" was not found in the course folder. `
+                : 'A slide in RC5.yaml has no file path. ') +
                 `The slide "${slide.slideTitle}" ${slide.content ? 'keeps the text saved in RC5.yaml' : 'is empty'}.`,
             );
           }

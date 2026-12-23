@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CourseData } from '../types';
 import { FolderStruct, generateCourseFromNav } from './courseCreator';
 
@@ -46,5 +46,24 @@ describe('generateCourseFromNav', () => {
     expect(
       textsOf(['media/intro/slide-1.md'], ['my-media/intro/slide-1.md']),
     ).toEqual(['# Text of my-media/intro/slide-1.md']);
+  });
+
+  it('gives a slide without a path no text of another file', () => {
+    const warn = vi.spyOn(console, 'warn').mockReturnValue(undefined);
+    const path = 'lab/intro/slide-1.md';
+
+    const texts = textsOf(['', ' ', path], ['lab/RC5.yaml', path]);
+    const messages = warn.mock.calls.flat();
+    warn.mockRestore();
+
+    expect(texts).toEqual([
+      undefined,
+      undefined,
+      '# Text of lab/intro/slide-1.md',
+    ]);
+    expect(messages).toEqual([
+      'A slide in RC5.yaml has no file path. The slide "" is empty.',
+      'A slide in RC5.yaml has no file path. The slide " " is empty.',
+    ]);
   });
 });
