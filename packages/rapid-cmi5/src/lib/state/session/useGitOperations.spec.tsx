@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import JSZip from 'jszip';
 import { useGitOperations } from './useGitOperations';
-import { repoNameInUseMessage } from './constants';
+import { repoNameInUseMessage } from '../../services/course/messages';
 import { GitFS } from '../../services/storage/fileSystem';
 import { fsType } from '../store/repoManagerReducer';
 import { ImportRepoZipType } from '../dialogs/CourseBuilderApiTypes';

@@ -1,35 +1,21 @@
 import { createAsyncThunk, createSlice, PayloadAction } from '@reduxjs/toolkit';
-import { flattenTree, INode } from 'react-accessible-treeview';
-import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
+import { flattenTree } from 'react-accessible-treeview';
 import { RootState } from './store';
 import { getRepoPath } from '../../services/git/gitOperations';
-import { CourseData } from '@rapid-cmi5/cmi5-build-common';
+import type { FolderStruct } from '@rapid-cmi5/cmi5-build-common';
+import {
+  Course,
+  FileState,
+  fsType,
+  initFileState,
+  RepoAccessObject,
+} from '../../services/storage/repository';
 import { getFsInstance } from '../../services/storage/gitFsInstance';
 import { resetPersistance } from '@rapid-cmi5/ui';
 import { slugifyPath } from '../../services/course/useCourseOperationsUtils';
 
-// this pair ensures we always know what file system type and what the repo name is
-// when acting upon the file system
-export type RepoAccessObject = {
-  fileSystemType: fsType;
-  repoName: string;
-};
-export interface Course {
-  basePath: string;
-  courseData: CourseData | null;
-}
-export interface FileState {
-  directoryTree: INode<IFlatMetadata>[];
-  selectedFile: string | null;
-  clipBoard: string | null;
-  selectedCourse: Course | null;
-  availableCourses: Course[];
-
-  fileContent: Uint8Array | string | null;
-  fileType: string | null;
-  currentWorkingDir: string;
-  lastSelectedPath: string;
-}
+export type { Course, FileState, RepoAccessObject };
+export { fsType, initFileState };
 
 export enum LoadingState {
   loaded = 'Loaded',
@@ -37,12 +23,6 @@ export enum LoadingState {
   cloningRepo = 'Cloning Repo',
   openingRepo = 'Opening Repo',
   creatingRepo = 'Creating Repo',
-}
-
-// the file system path for the particular mount type
-export enum fsType {
-  inBrowser = 'inBrowser',
-  localFileSystem = 'localFileSystem',
 }
 
 // the human readable version of the file system presented to the user
@@ -62,17 +42,6 @@ export interface RepoState {
   loadingState: LoadingState;
 }
 
-export const initFileState: FileState = {
-  directoryTree: flattenTree({ name: '', id: 1, children: [] }),
-  selectedFile: null,
-  selectedCourse: null,
-  fileContent: null,
-  fileType: null,
-  clipBoard: null,
-  currentWorkingDir: '/',
-  lastSelectedPath: '/',
-  availableCourses: [],
-};
 export const initialState: RepoState = {
   repoAccessObject: null,
   currentBranch: null,
@@ -246,7 +215,8 @@ const renderTree = async (r: RepoAccessObject) => {
   const repoPath = getRepoPath(r);
   const gitFs = getFsInstance();
 
-  const treeData = await gitFs.getFolderStructure(repoPath, '');
+  // This type keeps the public package name in emitted Redux declarations.
+  const treeData: FolderStruct[] = await gitFs.getFolderStructure(repoPath, '');
 
   const dirRoot = {
     id: '/', // Use repo name as the ID

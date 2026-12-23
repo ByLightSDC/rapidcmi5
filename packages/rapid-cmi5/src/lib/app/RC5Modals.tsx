@@ -9,21 +9,21 @@ import {
   saveCourseFileBeforeModalId,
   saveCourseFileModalId,
   warningModalId,
-} from '../../../state/dialogs/constants';
+} from '../state/dialogs/constants';
 import { defaultCommitData, ModalDialog } from '@rapid-cmi5/ui';
-import { RC5Context } from '../../../state/course/RC5Context';
+import { RC5Context } from '../state/course/RC5Context';
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { Alert, Box, TextField, Typography } from '@mui/material';
-import { GitContext } from '../../../state/session/GitContext';
-import { AuthorError } from '../../../services/course/authorError';
-import { useRapidCmi5Opts } from '../../../state/session/RapidCmi5OptsContext';
+import { GitContext } from '../state/session/GitContext';
+import { AuthorError } from '../services/course/authorError';
+import { useRapidCmi5Opts } from '../state/session/RapidCmi5OptsContext';
 
-import { RootState } from '../../../state/store/store';
-import { RepoState } from '../../../state/store/repoManagerReducer';
-import { updateDirtyDisplay } from '../../../state/store/courseBuilderReducer';
-import SaveCourseForm from '../../course-builder/modals/courses/SaveCourseForm';
-import { SuperSaveFormType } from '../../../state/dialogs/CourseBuilderApiTypes';
-import SelectGitDialogs from '../../course-builder/modals/git/SelectGitDialogs';
+import { RootState } from '../state/store/store';
+import { RepoState } from '../state/store/repoManagerReducer';
+import { updateDirtyDisplay } from '../state/store/courseBuilderReducer';
+import SaveCourseForm from '../design-tools/course-builder/modals/courses/SaveCourseForm';
+import { SuperSaveFormType } from '../state/dialogs/CourseBuilderApiTypes';
+import SelectGitDialogs from '../design-tools/course-builder/modals/git/SelectGitDialogs';
 
 export default function RC5Modals() {
   const modalObj = useSelector(modal);
