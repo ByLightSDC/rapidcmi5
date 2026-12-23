@@ -4,6 +4,7 @@ import { ReactElement } from 'react';
 import { Provider } from 'react-redux';
 import Box from '@mui/material/Box';
 import { Theme } from '@mui/material/styles';
+import { deepmerge } from '@mui/utils';
 import { configureStore } from '@reduxjs/toolkit';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Rc5Theme } from '@rapid-cmi5/cmi5-build-common';
@@ -89,9 +90,8 @@ describe.each([
 ])('scenario controls with %s', (_organisation, orgTheme) => {
   describe.each(bases)('on the %s theme', (_base, mode, base) => {
     const page = base.palette.background.default;
-    const card = {
-      backgroundColor: (theme: Theme) => theme.activity.backgroundColor,
-    };
+    const { activity }: Theme = deepmerge(base, orgTheme?.[mode]);
+    const card = { backgroundColor: activity.backgroundColor };
     const show = (ui: ReactElement) =>
       render(
         <CoursePresentationProvider
