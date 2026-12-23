@@ -11,7 +11,13 @@ import {
 } from '@rapid-cmi5/cmi5-build-common';
 import JSZip from 'jszip';
 import path, { basename, dirname, join, relative } from 'path-browserify';
-import { configure, fs as zenFs } from '@zenfs/core';
+import {
+  bindContext,
+  boundContexts,
+  configure,
+  fs as zenFs,
+  InMemory,
+} from '@zenfs/core';
 import type { FileSystem } from '@zenfs/core';
 import { WebAccess } from '@zenfs/dom';
 import { serializeDirectoryCreation } from './serializeDirectoryCreation';
@@ -184,6 +190,33 @@ export class GitFS {
     });
     lease.track(save);
     return save;
+  };
+
+  /** Runs work on files that only the work can see and that nothing stores. */
+  inMemory = async <T>(work: (memory: GitFS) => Promise<T>): Promise<T> => {
+    const context = bindContext({ mounts: { '/': InMemory.create({}) } });
+    const memory = new GitFS();
+    // A bound context has every call except the ones that change the mounts.
+    memory.fs = { ...zenFs, ...context.fs };
+    try {
+      return await work(memory);
+    } finally {
+      boundContexts.delete(context.id);
+    }
+  };
+
+  /** Copies a folder without links to the same path of another instance. */
+  copyTo = async (target: GitFS, folder: string) => {
+    await target.fs.promises.mkdir(folder, { recursive: true });
+    for (const item of await this.fs.promises.readdir(folder)) {
+      const path = join(folder, item.toString());
+      if ((await this.fs.promises.stat(path)).isDirectory()) {
+        await this.copyTo(target, path);
+      } else {
+        const content = await this.fs.promises.readFile(path);
+        await target.fs.promises.writeFile(path, content);
+      }
+    }
   };
 
   /**

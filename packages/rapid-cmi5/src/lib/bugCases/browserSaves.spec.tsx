@@ -1,7 +1,10 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { configureStore } from '@reduxjs/toolkit';
 import { bindContext, fs as zenFs } from '@zenfs/core';
 import { IndexedDB } from '@zenfs/dom';
-import { renderHook } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 import * as git from 'isomorphic-git';
 import JSZip from 'jszip';
 import { ReactNode } from 'react';
@@ -16,6 +19,7 @@ import {
   WRITER_RECORD,
 } from '../services/storage/browserStore';
 import { GitOperations } from '../services/git/gitOperations';
+import { serveRepository } from '../services/git/test/gitServer';
 import {
   createCourseInFs,
   renameCourseInFs,
@@ -137,6 +141,38 @@ async function allFiles(folder = '/inBrowser') {
 const readText = (path: string) =>
   storage.fs.promises.readFile(`${dir}/${path}`, 'utf8');
 
+let remote: string;
+
+/** Makes the project that the clones of this spec read from a server. */
+function createRemote() {
+  remote = mkdtempSync(`${tmpdir()}/rapidcmi5-clone-`);
+  const run = (...args: string[]) =>
+    execFileSync('git', ['-C', remote, ...args], { stdio: 'pipe' });
+  run('init', '-b', 'main');
+  writeFileSync(`${remote}/lesson.md`, 'The cloned lesson');
+  run('add', '.');
+  run(
+    '-c',
+    `user.name=${author.name}`,
+    '-c',
+    `user.email=${author.email}`,
+    'commit',
+    '-m',
+    'First',
+  );
+}
+
+const cloneProject = (request = serveRepository(remote)) =>
+  new GitOperations(storage, { request }).cloneRepo(
+    'cloned',
+    fsType.inBrowser,
+    'https://example.com/cloned.git',
+    'main',
+    '',
+    '',
+    false,
+  );
+
 const createCourse = (courseTitle: string, zipFile?: File) =>
   createCourseInFs({
     availableCourses: [],
@@ -148,6 +184,9 @@ const createCourse = (courseTitle: string, zipFile?: File) =>
     courseId: 'https://example.com/course',
     courseDescription: 'A course',
   });
+
+beforeAll(createRemote);
+afterAll(() => rmSync(remote, { recursive: true, force: true }));
 
 beforeEach(async () => {
   nodeGlobal.indexedDB = new fakeIndexedDb.IDBFactory();
@@ -299,7 +338,7 @@ describe('a folder that an older tab made under the same name', () => {
   /** Stores the folder of the older tab, and gives a way to read it again. */
   async function writeFolder(folder: string, files: string[]) {
     const older = await openOlderTab();
-    await older.mkdir(folder);
+    await older.mkdir(folder, { recursive: true });
     for (const file of files) await older.writeFile(`${folder}/${file}`, work);
     return async () => {
       const files: Record<string, string> = {};
@@ -373,30 +412,61 @@ describe('a folder that an older tab made under the same name', () => {
     await expect(importProject()).rejects.toThrow(repoNameInUseMessage);
     expect(await read()).toEqual({ 'work.md': work });
   });
+
+  it('is kept when a clone is refused', async () => {
+    const read = await writeFolder('/inBrowser/cloned', ['work.md']);
+
+    await expect(cloneProject()).rejects.toThrow(StorageChangedError);
+    expect(await read()).toEqual({ 'work.md': work });
+
+    await expect(cloneProject()).rejects.toThrow(repoNameInUseMessage);
+    expect(await read()).toEqual({ 'work.md': work });
+  });
+
+  it('is kept when the server of a clone fails', async () => {
+    let read: () => Promise<Record<string, string>> = async () => ({});
+    const failing = async () => {
+      read = await writeFolder('/inBrowser/cloned', ['work.md']);
+      throw new Error('The server is gone.');
+    };
+
+    await expect(cloneProject(failing)).rejects.toThrow('The server is gone.');
+    expect(await read()).toEqual({ 'work.md': work });
+  });
 });
 
-it('creates courses while a pull does not answer', async () => {
-  let answer: () => void = () => undefined;
-  jest.mocked(git.pull).mockImplementationOnce(
-    () =>
-      new Promise<void>((resolve) => {
-        answer = resolve;
-      }),
-  );
-  const pull = operations.gitPull(repo, 'main', '', '', false);
+it('clones a project that has nothing to commit', async () => {
+  const cloned = await cloneProject();
+  await reload();
+
+  expect(await storage.getFileContent(cloned, 'lesson.md')).toMatchObject({
+    content: 'The cloned lesson',
+  });
+  expect(await operations.getCurrentGitBranch(cloned)).toBe('main');
+  expect(await operations.gitCommits(cloned)).toHaveLength(1);
+  expect(await operations.gitRepoStatus(cloned)).toEqual([]);
+});
+
+it('stores a file while the server of a clone does not answer', async () => {
+  let fail: (reason: Error) => void = () => undefined;
+  const asked = jest.fn();
+  const clone = cloneProject(() => {
+    asked();
+    return new Promise((_resolve, reject) => {
+      fail = reject;
+    });
+  }).catch((error: unknown) => error);
 
   try {
+    await waitFor(() => expect(asked).toHaveBeenCalled());
     const outcome = await Promise.race([
-      createCourse('second').then(() => createCourse('third')),
+      storage.createFile(repo, 'note.md', 'text').then(() => 'stored'),
       new Promise((resolve) => setTimeout(resolve, 2_000, 'still waiting')),
     ]);
-    expect(outcome).toMatchObject({
-      basePath: 'third',
-      courseData: { gitBranch: 'main' },
-    });
+    expect(outcome).toBe('stored');
   } finally {
-    answer();
-    await pull;
+    fail(new Error('The server is gone.'));
+    await clone;
   }
 });
 
@@ -428,6 +498,7 @@ const changes: [string, () => Promise<unknown>][] = [
         repoName: 'imported',
       }),
   ],
+  ['cloning a project', () => cloneProject()],
   ['deleting a project', () => storage.deleteRepo(repo)],
   [
     'staging a change and a deletion',

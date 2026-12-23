@@ -136,6 +136,19 @@ export class GitOperations {
       throw Error(repoNameInUseMessage);
     }
 
+    const source = {
+      http: this.http,
+      url: repoRemoteUrl,
+      ref: branch,
+      depth: shallowClone ? 1 : undefined,
+      singleBranch: true,
+      onAuth: () => ({ username, password }),
+    };
+    if (this.savesTogether(r)) {
+      await this.cloneInOneSave(r, source);
+      return r;
+    }
+
     try {
       if (this.gitFs.isElectron) {
         await window.fsApi.cloneRepo(
@@ -149,15 +162,10 @@ export class GitOperations {
       } else {
         await this.gitFs.runGitWork(dir, () =>
           git.clone({
+            ...source,
             fs: this.gitFs.getFs(),
             gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-            http: this.http,
             dir,
-            url: repoRemoteUrl,
-            ref: branch,
-            depth: shallowClone ? 1 : undefined,
-            singleBranch: true,
-            onAuth: () => ({ username, password }),
             cache: this.cache,
           }),
         );
@@ -180,6 +188,45 @@ export class GitOperations {
 
     return r;
   };
+
+  /**
+   * Clones a project into browser storage. Its history is fetched into memory,
+   * because a server that does not answer must not hold the saves of the author.
+   * One save then stores the project. A clone that fails has stored nothing, so
+   * a folder that is there afterwards was made by another tab and is kept.
+   */
+  private cloneInOneSave = async (
+    r: RepoAccessObject,
+    source: Omit<
+      Parameters<typeof git.clone>[0],
+      'fs' | 'dir' | 'gitdir' | 'noCheckout'
+    >,
+  ): Promise<void> => {
+    const dir = getRepoPath(r);
+    const gitdir = getGitDirectory(dir);
+    await this.gitFs.inMemory(async (memory) => {
+      const fetched = { fs: memory.getFs(), gitdir };
+      await git.clone({ ...source, ...fetched, dir, noCheckout: true });
+      // A project without a commit has no files to check out.
+      const hasCommit = await git.resolveRef({ ...fetched, ref: 'HEAD' }).then(
+        () => true,
+        (error: unknown) => {
+          if (hasErrorCode(error, 'NotFoundError')) return false;
+          throw error;
+        },
+      );
+      await this.inOneSave(r, async (scoped, files) => {
+        if (await files.dirExists(dir)) throw Error(repoNameInUseMessage);
+        await memory.copyTo(files, gitdir);
+        if (hasCommit) {
+          const { cache } = scoped;
+          await git.checkout({ fs: files.getFs(), dir, gitdir, cache });
+        }
+        await files.ignoreBrowserGitDirectory(dir);
+      });
+    });
+  };
+
   initGitRepo = async (
     r: RepoAccessObject,
     defaultBranch = 'main',
