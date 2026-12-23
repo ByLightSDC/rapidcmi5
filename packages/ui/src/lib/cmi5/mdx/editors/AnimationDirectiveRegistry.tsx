@@ -5,13 +5,7 @@
 
 import { useCallback, useEffect, useRef } from 'react';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
-import {
-  usePublisher,
-  useCellValue,
-  Cell,
-  Signal,
-  useRealm,
-} from '@mdxeditor/gurx';
+import { usePublisher, Cell, Signal, useRealm } from '@mdxeditor/gurx';
 import { markdown$ } from '@mdxeditor/editor';
 import { debugLog } from '../../../utility/logger';
 
@@ -180,14 +174,4 @@ export default function AnimationDirectiveRegistry() {
 
   // This component doesn't render anything (like FootnoteRegistry)
   return null;
-}
-
-/**
- * Hook to check if a directive ID exists in the document
- */
-export function useHasAnimDirective(directiveId: string): boolean {
-  // NOTE: we intentionally avoid doc-order tracking; this is presence only.
-  // Consumers that need timeline order should use data-animation-order set by the app layer.
-  const ids = useCellValue(animDirectiveIds$);
-  return ids.includes(directiveId);
 }
