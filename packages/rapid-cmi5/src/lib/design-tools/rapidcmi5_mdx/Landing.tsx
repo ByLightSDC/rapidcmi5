@@ -35,8 +35,8 @@ import { useDispatch, useSelector } from 'react-redux';
 import {
   changeViewMode,
   currentViewMode,
-} from '../../redux/courseBuilderReducer';
-import { ViewModeEnum } from '../course-builder/CourseBuilderTypes';
+} from '../../state/store/courseBuilderReducer';
+import { ViewModeEnum } from '../../state/dialogs/CourseBuilderTypes';
 
 import { FileDrawer } from './drawers/FileDrawer';
 import RC5FileEditor from './editors/RC5FileEditor';
@@ -46,8 +46,8 @@ import { GitDrawer } from './drawers/GitDrawer';
 import { dividerColor } from '@rapid-cmi5/ui';
 import SelectProjectHomePage from './ProjectSelection/SelectProject';
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { GitContext } from '../course-builder/GitViewer/session/GitContext';
-import { RC5Context } from './contexts/RC5Context';
+import { GitContext } from '../../state/session/GitContext';
+import { RC5Context } from '../../state/course/RC5Context';
 
 /**
  * Icons
@@ -55,10 +55,10 @@ import { RC5Context } from './contexts/RC5Context';
 
 import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
 import SettingsIcon from '@mui/icons-material/Settings';
-import { useRC5Prompts } from './modals/useRC5Prompts';
+import { useRC5Prompts } from '../../state/dialogs/useRC5Prompts';
 import { listItemProps } from './drawers/components/LessonTreeNode';
 import { getSvgStyleIcon, StyleIconTypeEnum } from './styles/styleSvgConstants';
-import { CurrentLessonAssetsContextProvider } from '../../contexts/LessonAssetsContext';
+import { CurrentLessonAssetsContextProvider } from '../../state/course/LessonAssetsContext';
 import { CustomTheme } from './styles/createPalette';
 
 enum RepoActionEnum {

@@ -2,14 +2,14 @@ import { useContext, useState } from 'react';
 import { INode } from 'react-accessible-treeview';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 import { useDispatch, useSelector } from 'react-redux';
-import { AppDispatch } from '../../../../redux/store';
+import { AppDispatch } from '../../../../state/store/store';
 import {
   repoFolderChange,
   toggleRepoFolderChange,
-} from '../../../../redux/courseBuilderReducer';
+} from '../../../../state/store/courseBuilderReducer';
 import path from 'path-browserify';
-import { GitContext } from '../session/GitContext';
-import { currentRepoAccessObjectSel } from '../../../../redux/repoManagerReducer';
+import { GitContext } from '../../../../state/session/GitContext';
+import { currentRepoAccessObjectSel } from '../../../../state/store/repoManagerReducer';
 
 export const usePopup = () => {
   const dispatch = useDispatch<AppDispatch>();

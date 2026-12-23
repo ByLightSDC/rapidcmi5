@@ -7,8 +7,8 @@ import {
   graphqlVmFields,
   useSubscription,
   Topic,
-} from '@rangeos-nx/frontend/clients/hooks';
-import { RangeVM } from '@rangeos-nx/frontend/clients/devops-api';
+} from '@rapid-cmi5/range-data-access';
+import { RangeVM } from '@rapid-cmi5/range-api-client';
 
 /**
  * Queries graph for vm updates

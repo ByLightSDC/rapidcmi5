@@ -2,7 +2,7 @@ import { Box, CircularProgress, Typography } from '@mui/material';
 import { CloudDownload } from '@mui/icons-material';
 import { alpha, keyframes, useTheme } from '@mui/system';
 import HourglassBottomIcon from '@mui/icons-material/HourglassBottom';
-import { LoadingState } from '../../../../redux/repoManagerReducer';
+import { LoadingState } from '../../../../state/store/repoManagerReducer';
 interface CloneLoadingOverlayProps {
   loadingVariant: LoadingState;
   forceShow?: boolean;

@@ -52,7 +52,10 @@ jest.mock('@lexical/react/LexicalComposerContext', () => ({
   useLexicalComposerContext: () => [mockEditor],
 }));
 jest.mock('react-redux', () => ({ useSelector: () => ({ type: '' }) }));
-jest.mock('@rapid-cmi5/ui', () => ({ modal: jest.fn() }));
+jest.mock('../../../../redux/commonAppReducer', () => ({
+  ...jest.requireActual('../../../../redux/commonAppReducer'),
+  modal: jest.fn(),
+}));
 
 const update = (fn: () => void) =>
   act(async () => mockEditor.update(fn, { discrete: true }));

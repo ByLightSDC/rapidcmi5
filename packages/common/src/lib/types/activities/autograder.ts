@@ -7,8 +7,6 @@ export const AutoGraderEventResultSchema = z.object({
   success: z.boolean(),
 });
 
-export type AutoGraderEventResult = z.infer<typeof AutoGraderEventResultSchema>;
-
 export const AutoGraderEventDataSchema = z.object({
   name: z.string(),
   telemetryAgent: z.string(),
@@ -25,14 +23,10 @@ export const AutoGraderEventDataSchema = z.object({
   }),
 });
 
-export type AutoGraderEventData = z.infer<typeof AutoGraderEventDataSchema>;
-
 export const AutoGraderEventSchema = z.object({
   result: AutoGraderEventResultSchema,
   autoGrader: AutoGraderEventDataSchema,
 });
-
-export type AutoGraderEvent = z.infer<typeof AutoGraderEventSchema>;
 
 export const AuAutoGraderSchema = z.object({
   name: z.string(),

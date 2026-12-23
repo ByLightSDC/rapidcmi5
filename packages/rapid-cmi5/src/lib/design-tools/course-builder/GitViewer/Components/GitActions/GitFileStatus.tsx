@@ -23,19 +23,14 @@ import {
   FileStatus,
   isDeletedStatus,
   stagedStatuses,
-} from '../../utils/StatusMatrix';
-import { AuthorError } from '../../utils/authorError';
+} from '../../../../../services/git/StatusMatrix';
+import { AuthorError } from '../../../../../services/course/authorError';
 import path from 'path-browserify';
 import RestoreIcon from '@mui/icons-material/Restore';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 
 import { useToaster } from '@rapid-cmi5/ui';
-
-export interface ModifiedFile {
-  name: string;
-  status: FileStatus;
-  hasMergeConflict?: boolean;
-}
+import type { ModifiedFile } from '../../../../../services/git/types';
 
 const NoMaxWidthTooltip = styled(({ className, ...props }: TooltipProps) => (
   <Tooltip

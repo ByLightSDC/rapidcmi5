@@ -114,10 +114,10 @@ jest.mock('@rapid-cmi5/cmi5-build-common', () => ({
   }),
 }));
 
-jest.mock('@rangeos-nx/frontend/clients/hooks', () => ({
+jest.mock('@rapid-cmi5/range-data-access', () => ({
   queryHooksConfig: { headers: {} },
 }));
-jest.mock('@rangeos-nx/frontend/clients/devops-api', () => ({
+jest.mock('@rapid-cmi5/range-api-client', () => ({
   overrideDevOpsApiClient: jest.fn(),
 }));
 

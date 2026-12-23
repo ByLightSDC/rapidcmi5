@@ -13,5 +13,3 @@ export const BaseActivitySchema = z.object({
   ksats: z.array(KSATElementSchema).optional(),
   moveOnCriteria: z.enum(MoveOnCriteriaEnum).optional(),
 });
-
-export type BaseActivity = z.infer<typeof BaseActivitySchema>;

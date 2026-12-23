@@ -58,8 +58,6 @@ const QuestionBankApiSchema = z.object({
   shuffleAnswers: z.boolean().optional(),
 });
 
-export type QuestionBankApiCreate = z.infer<typeof QuestionBankApiCreateSchema>;
-
 export const QuestionBankApiCreateSchema = QuestionBankApiSchema.pick({
   question: true,
   tags: true,

@@ -70,7 +70,6 @@ let CLIENT_LOG =
 CLIENT_LOG = checkEnv(CLIENT_LOG, 'NX_PUBLIC_CLIENT_LOG');
 
 // keycloak settings
-// fallback on values used when running cypress tests
 let KEYCLOAK_URL =
   window._env_?.NX_PUBLIC_KEYCLOAK_URL || process.env['NX_PUBLIC_KEYCLOAK_URL'];
 KEYCLOAK_URL = checkEnv(KEYCLOAK_URL, 'NX_PUBLIC_KEYCLOAK_URL');
