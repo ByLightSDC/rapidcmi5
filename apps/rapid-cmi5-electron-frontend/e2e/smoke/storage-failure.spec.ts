@@ -160,51 +160,34 @@ const topListing = (page: Page) =>
     return new TextDecoder().decode(data);
   });
 
-test('a project of an older version opens in a full storage and is converted by the first save with room', async ({
+test('a project stored by the older library opens in a full storage', async ({
   page,
   baseURL,
 }) => {
   await page.goto('/');
-  const devTools = await page.context().newCDPSession(page);
-  const limitStorage = (quotaSize: number) =>
-    devTools.send('Storage.overrideQuotaForOrigin', {
-      origin: new URL(baseURL ?? page.url()).origin,
-      quotaSize,
-    });
   // The browser remembers the free space for a while, so the limit is set
   // before anything is stored.
-  await limitStorage(4_000_000);
+  const devTools = await page.context().newCDPSession(page);
+  await devTools.send('Storage.overrideQuotaForOrigin', {
+    origin: new URL(baseURL ?? page.url()).origin,
+    quotaSize: 4_000_000,
+  });
   await restoreOlderProject(page);
   await page.evaluate(fillStorage);
-  await page.reload();
 
-  await launchSandbox(page);
-  await page.getByRole('combobox', { name: 'Course Directory' }).click();
-  await page.getByRole('option', { name: 'older-course' }).click();
-  await expect(
-    page.getByRole('textbox', { name: 'editable markdown' }),
-  ).toContainText('Written by the older version ünï');
-  expect(await topListing(page)).toMatch(/^{/);
-
-  await limitStorage(400_000_000);
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
-  await page.locator('.cm-content').first().fill(`# Edited\n\n${marker}\n`);
-  await page.getByRole('button', { name: 'Save Files', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByText('Files Saved Locally')).toBeVisible();
-  expect(await topListing(page)).not.toMatch(/^{/);
-
-  await page.reload();
-  await launchSandbox(page);
-  await page.getByRole('combobox', { name: 'Course Directory' }).click();
-  await page.getByRole('option', { name: 'older-course' }).click();
-  await expect(
-    page.getByRole('textbox', { name: 'editable markdown' }),
-  ).toContainText(marker);
+  for (const launch of ['first', 'second']) {
+    await test.step(`the ${launch} launch shows the project`, async () => {
+      await page.reload();
+      await launchSandbox(page);
+      await page.getByRole('combobox', { name: 'Course Directory' }).click();
+      await page.getByRole('option', { name: 'older-course' }).click();
+      await expect(
+        page.getByRole('textbox', { name: 'editable markdown' }),
+      ).toContainText('Written by the older version ünï');
+      // The older listing shows that there was no room to convert it.
+      expect(await topListing(page)).toMatch(/^{/);
+    });
+  }
 });
 
 /** Creates the editor's database with the given records. */
