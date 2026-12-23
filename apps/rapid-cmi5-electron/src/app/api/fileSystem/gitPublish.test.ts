@@ -411,6 +411,7 @@ describe('pulling on desktop', () => {
   const remoteGit = (...args: string[]) =>
     execFileSync('git', ['-C', remote, ...args], { encoding: 'utf8' }).trim();
   const commitRemote = (file: string, text: string) => {
+    fs.mkdirSync(path.dirname(path.join(remote, file)), { recursive: true });
     fs.writeFileSync(path.join(remote, file), text);
     remoteGit('add', '.');
     remoteGit('commit', '-m', 'Remote change');
@@ -487,6 +488,79 @@ describe('pulling on desktop', () => {
     });
   });
 
+  it('goes ahead beside an untracked file and leaves it as it was', async () => {
+    commitRemote('remote.md', 'remote');
+    await write('notes.md', savedText);
+
+    await pull();
+
+    expect(fs.readFileSync(inProject('remote.md'), 'utf8')).toBe('remote');
+    expect(fs.readFileSync(inProject('notes.md'), 'utf8')).toBe(savedText);
+  });
+
+  describe.each([
+    ['at the path of an incoming file', 'notes.md', 'notes.md'],
+    ['where an incoming folder goes', 'notes', 'notes/remote.md'],
+    ['in a folder where an incoming file goes', 'notes/own.md', 'notes'],
+  ])('with an untracked file %s', (_place, own, theirs) => {
+    let before: string;
+    let indexBefore: Buffer;
+    let refusal: unknown;
+
+    beforeEach(async () => {
+      commitRemote(theirs, 'remote');
+      await write(own, savedText);
+      before = await branchTip();
+      indexBefore = fs.readFileSync(index);
+      refusal = await failureOf(pull);
+    });
+
+    it('is refused and keeps the file and the index as they were', () => {
+      expect(refusal).toBeInstanceOf(Error);
+      expect(fs.readFileSync(inProject(own), 'utf8')).toBe(savedText);
+      expect(fs.readFileSync(index).equals(indexBefore)).toBe(true);
+    });
+
+    // The refused pull has already moved the branch, so the next commit takes
+    // the files of the remote out again.
+    it.failing('leaves the branch as it was', async () => {
+      expect(await branchTip()).toBe(before);
+    });
+
+    // The author is not told what to do with the file.
+    it.failing('names the file and says to move or commit it', () => {
+      expect(refusal).toMatchObject({ message: expect.stringContaining(own) });
+      expect(refusal).toMatchObject({
+        message: expect.stringMatching(/move or commit/i),
+      });
+    });
+  });
+
+  describe('with a tracked file that no commit holds as it is', () => {
+    beforeEach(() => {
+      commitRemote('remote.md', 'remote');
+    });
+
+    const changes: [string, () => Promise<unknown>][] = [
+      ['an edit', () => write(slide, savedText)],
+      [
+        'a staged edit',
+        async () => {
+          await write(slide, savedText);
+          await handler.gitAdd(project, slide);
+        },
+      ],
+      ['a deletion', () => handler.rm(`${project}/${slide}`)],
+    ];
+
+    // The pull goes ahead although it can mix with the author's own change.
+    it.failing.each(changes)('is refused after %s', async (_name, change) => {
+      await change();
+
+      expect(await failureOf(pull)).toBeInstanceOf(Error);
+    });
+  });
+
   describe('a branch with commits of its own', () => {
     let before: string;
     let refusal: unknown;
@@ -503,6 +577,13 @@ describe('pulling on desktop', () => {
     // The two histories are merged without a question.
     it.failing('is refused', () => {
       expect(refusal).toBeInstanceOf(Error);
+    });
+
+    // The author is not told how to bring the two sides together.
+    it.failing('names the option that merges', () => {
+      expect(refusal).toMatchObject({
+        message: expect.stringContaining('Attempt Merge with Conflicts'),
+      });
     });
 
     // The branch gets a merge commit that the author did not ask for.

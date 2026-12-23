@@ -5,9 +5,9 @@ import { commonAppReducer } from '@rapid-cmi5/ui';
 import * as isomorphicGit from 'isomorphic-git';
 import { createFsFromVolume, Volume } from 'memfs';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { Provider } from 'react-redux';
 
 import {
@@ -77,8 +77,9 @@ const remoteGit = (...args: string[]) =>
   }).trim();
 
 const commitRemote = (file: string, text: string) => {
+  mkdirSync(dirname(join(remote, file)), { recursive: true });
   writeFileSync(join(remote, file), text);
-  remoteGit('add', '.');
+  remoteGit('add', '--force', '.');
   remoteGit('commit', '-m', 'Remote change');
   return remoteGit('rev-parse', 'HEAD');
 };
@@ -123,6 +124,8 @@ const branchTip = () =>
   isomorphicGit.resolveRef({ ...repo(), ref: 'refs/heads/main' });
 const readProjectFile = (file: string) =>
   volume.readFileSync(`${dir}/${file}`, 'utf8');
+const readIndex = () =>
+  Buffer.from(volume.readFileSync(`${gitdir}/index`)).toString('hex');
 const commitOwn = async (file: string, text: string) => {
   await fs.createFile(project, file, text);
   await operations.gitStageFile(project, file);
@@ -179,6 +182,13 @@ afterEach(() => {
   else Reflect.deleteProperty(globalThis, 'fetch');
   rmSync(remote, { recursive: true, force: true });
 });
+
+/** Where an untracked file of the author stands in the way of an incoming one. */
+const inTheWay = [
+  ['at the path of an incoming file', 'notes.md', 'notes.md'],
+  ['where an incoming folder goes', 'notes', 'notes/remote.md'],
+  ['in a folder where an incoming file goes', 'notes/own.md', 'notes'],
+] as const;
 
 describe('pulling into a cloned project', () => {
   beforeEach(async () => {
@@ -259,6 +269,107 @@ describe('pulling into a cloned project', () => {
     });
   });
 
+  describe('with a tracked file that the remote did not change', () => {
+    beforeEach(() => {
+      commitRemote('remote.md', 'remote');
+    });
+
+    // The pull goes ahead although the author has a change that no commit holds.
+    it.failing('is refused after an edit', async () => {
+      await fs.createFile(project, slide, ownText);
+      await openProject();
+
+      expect(await pull()).toBeInstanceOf(Error);
+    });
+
+    // The pull goes ahead although the author has deleted a file.
+    it.failing('is refused after a deletion', async () => {
+      await fs.deleteFile(project, slide);
+      await openProject();
+
+      expect(await pull()).toBeInstanceOf(Error);
+    });
+  });
+
+  it('goes ahead beside an untracked file and leaves it as it was', async () => {
+    const tip = commitRemote('remote.md', 'remote');
+    await fs.createFile(project, 'notes.md', ownText);
+    await openProject();
+
+    expect(await pull()).toBeNull();
+
+    expect(await branchTip()).toBe(tip);
+    expect(readProjectFile('notes.md')).toBe(ownText);
+    expect(git.modifiedFiles).toEqual([
+      { name: 'notes.md', status: 'untracked' },
+    ]);
+  });
+
+  describe.each(inTheWay)(
+    'with an untracked file %s',
+    (_place, own, theirs) => {
+      let before: string;
+      let index: string;
+      let refusal: unknown;
+
+      beforeEach(async () => {
+        commitRemote(theirs, 'remote');
+        await fs.createFile(project, own, ownText);
+        before = await branchTip();
+        index = readIndex();
+        await openProject();
+        refusal = await pull();
+      });
+
+      it('keeps the file and the index as they were', () => {
+        expect(refusal).toBeInstanceOf(Error);
+        expect(readProjectFile(own)).toBe(ownText);
+        expect(readIndex()).toBe(index);
+      });
+
+      // The refused pull has already moved the branch, so the next commit takes
+      // the files of the remote out again.
+      it.failing('leaves the branch as it was', async () => {
+        expect(await branchTip()).toBe(before);
+      });
+
+      // The author is not told what to do with the file.
+      it.failing('names the file and says to move or commit it', () => {
+        expect(refusal).toMatchObject({
+          message: expect.stringContaining(own),
+        });
+        expect(refusal).toMatchObject({
+          message: expect.stringMatching(/move or commit/i),
+        });
+      });
+    },
+  );
+
+  describe('with an ignored file at the path of an incoming file', () => {
+    let before: string;
+
+    beforeEach(async () => {
+      commitRemote('.gitignore', 'build.log');
+      await operations.gitPull(project, 'main', '', '', false);
+      commitRemote('build.log', 'remote');
+      await fs.createFile(project, 'build.log', ownText);
+      before = await branchTip();
+      await openProject();
+      // The status Git reads leaves the file out, so it cannot warn of it.
+      expect(await operations.gitRepoStatus(project)).toEqual([]);
+      expect(await pull()).toBeInstanceOf(Error);
+    });
+
+    it('keeps the file as it was', () => {
+      expect(readProjectFile('build.log')).toBe(ownText);
+    });
+
+    // The refused pull has already moved the branch.
+    it.failing('leaves the branch as it was', async () => {
+      expect(await branchTip()).toBe(before);
+    });
+  });
+
   describe('with commits on both sides', () => {
     let before: string;
     let refusal: unknown;
@@ -276,9 +387,45 @@ describe('pulling into a cloned project', () => {
       expect(refusal).toBeInstanceOf(Error);
     });
 
+    // The author is not told how to bring the two sides together.
+    it.failing('names the option that merges', () => {
+      expect(refusal).toMatchObject({
+        message: expect.stringContaining('Attempt Merge with Conflicts'),
+      });
+    });
+
     // The branch gets a merge commit that the author did not ask for.
     it.failing('leaves the branch as it was', async () => {
       expect(await branchTip()).toBe(before);
+    });
+  });
+
+  describe('with commits on both sides and the merge option on', () => {
+    it('merges changes that do not conflict', async () => {
+      commitRemote('remote.md', 'remote');
+      await commitOwn(slide, ownText);
+      await openProject();
+
+      expect(await pull(true)).toBeNull();
+
+      expect(readProjectFile(slide)).toBe(ownText);
+      expect(readProjectFile('remote.md')).toBe('remote');
+      expect(git.isInMerge).toBe(false);
+    });
+
+    it('shows a real conflict and offers to finish the merge', async () => {
+      commitRemote(slide, 'The text of the remote');
+      await commitOwn(slide, ownText);
+      const before = await branchTip();
+      await openProject();
+
+      expect(await pull(true)).toMatchObject({
+        message: expect.stringContaining('merge conflicts will be displayed'),
+      });
+
+      expect(await branchTip()).toBe(before);
+      expect(readProjectFile(slide)).toContain('<<<<<<<');
+      expect(git.isInMerge).toBe(true);
     });
   });
 
