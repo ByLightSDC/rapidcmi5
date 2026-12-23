@@ -57,3 +57,57 @@ it.each(['modified', 'staged'] as const)(
     );
   },
 );
+
+// These are the rows of the files that stop a commit until they are staged.
+it.each([
+  'deleted_unstaged',
+  'staged_with_changes',
+  'added_with_changes',
+] as const)('stages the file when a %s row is ticked', (status) => {
+  const stage = jest.fn().mockResolvedValue(undefined);
+  const unstage = jest.fn().mockResolvedValue(undefined);
+  render(
+    <GitFileStatus
+      modifiedFiles={[{ name: 'notes.txt', status }]}
+      gettingRepoStatus={false}
+      handeleStageFile={stage}
+      handeleUnStageFile={unstage}
+    />,
+  );
+
+  fireEvent.click(screen.getByRole('checkbox'));
+
+  expect(stage).toHaveBeenCalledWith('notes.txt');
+  expect(unstage).not.toHaveBeenCalled();
+});
+
+it('turns off the actions of a list that is out of date until it is read again', async () => {
+  const update = jest.fn().mockResolvedValue(undefined);
+  const readStatus = jest.fn().mockResolvedValue(undefined);
+  render(
+    <GitFileStatus
+      modifiedFiles={[{ name: 'lesson.md', status: 'staged' }]}
+      gettingRepoStatus={false}
+      isStatusStale
+      handleReadStatus={readStatus}
+      handleStageAll={update}
+      handleUnstageAll={update}
+      handeleStageFile={update}
+      handeleUnStageFile={update}
+      handleRevertFile={update}
+      handleRemoveFile={update}
+    />,
+  );
+
+  for (const checkbox of screen.getAllByRole('checkbox')) {
+    expect((checkbox as HTMLInputElement).disabled).toBe(true);
+  }
+  expect(
+    (screen.getByRole('button', { name: /revert/i }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  screen.getByText(/could not be read/i);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Read Status Again' }));
+  expect(readStatus).toHaveBeenCalledTimes(1);
+});

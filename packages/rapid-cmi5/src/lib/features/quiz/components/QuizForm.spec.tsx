@@ -247,6 +247,22 @@ describe('QuizForm malformed option list', () => {
     },
   );
 
+  it('opens a question with an option whose text is null and asks for it', async () => {
+    await renderQuiz({
+      questions: [
+        optionsQuestion(true, {
+          options: [
+            { text: null, correct: false },
+            { text: 'One', correct: true },
+          ],
+        }),
+      ],
+    });
+
+    expect(optionField(0, 'text').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByText('Field is required')).toBeTruthy();
+  });
+
   it('opens a question with an empty entry and marks that entry', async () => {
     await renderQuiz({
       questions: [
