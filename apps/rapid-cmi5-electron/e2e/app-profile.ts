@@ -10,20 +10,6 @@ export const mainScript = path.join(
 );
 export const projectId = 'course-project';
 
-/** Where the editor is served, when that is not the port the app loads itself. */
-const rendererURL = process.env.RENDERER_URL;
-
-/** Loads the editor from another address, once the app's own load has ended. */
-const openEditor = (app: ElectronApplication, address: string) =>
-  app.evaluate(async ({ BrowserWindow }, url) => {
-    const { webContents } = BrowserWindow.getAllWindows()[0];
-    if (webContents.isLoading())
-      await new Promise<void>((resolve) =>
-        webContents.once('did-stop-loading', () => resolve()),
-      );
-    await webContents.loadURL(url);
-  }, address);
-
 /** The app on a profile of its own, so that a case never touches the author's settings and projects. */
 export interface Profile {
   folder: string;
@@ -50,7 +36,6 @@ export const test = base.extend<{ profile: Profile }>({
         });
         started.push(app);
         await (await app.firstWindow()).waitForLoadState('domcontentloaded');
-        if (rendererURL) await openEditor(app, rendererURL);
         return app;
       },
     });

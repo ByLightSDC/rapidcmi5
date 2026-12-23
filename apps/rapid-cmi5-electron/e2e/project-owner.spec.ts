@@ -19,11 +19,14 @@ const reload = (app: ElectronApplication) =>
     await loaded;
   });
 
-/** Starts a server that takes a request and never answers it. */
-async function startSilentServer() {
+/** Starts a server that answers a request with a page, or never. */
+async function startServer(page?: string) {
   let onRequest: () => void;
   const asked = new Promise<void>((resolve) => (onRequest = resolve));
-  const server = http.createServer(() => onRequest());
+  const server = http.createServer((_request, response) => {
+    onRequest();
+    if (page) response.setHeader('content-type', 'text/html').end(page);
+  });
   await new Promise<void>((resolve) =>
     server.listen(0, '127.0.0.1', () => resolve()),
   );
@@ -68,7 +71,7 @@ test('the page saves after a navigation that is stopped', async ({
   profile,
 }) => {
   const app = await profile.launch();
-  const server = await startSilentServer();
+  const server = await startServer();
   try {
     await app.evaluate(({ BrowserWindow }, port) => {
       const { webContents } = BrowserWindow.getAllWindows()[0];
@@ -108,6 +111,30 @@ test('another window cannot save, and the page in use still can', async ({
   expect(saved(profile)).toBe('first');
   expect(await save(app, 'second')).toBeNull();
   expect(saved(profile)).toBe('second');
+});
+
+test('a page of another server on this computer cannot save', async ({
+  profile,
+}) => {
+  const app = await profile.launch();
+  expect(await save(app, 'from the editor')).toBeNull();
+  const server = await startServer('<title>Another page</title>');
+  try {
+    await app.evaluate(
+      ({ BrowserWindow }, port) =>
+        BrowserWindow.getAllWindows()[0].webContents.loadURL(
+          `http://127.0.0.1:${port}/`,
+        ),
+      server.port,
+    );
+
+    expect(await save(app, 'from the other server')).toContain(
+      'no longer in use',
+    );
+    expect(saved(profile)).toBe('from the editor');
+  } finally {
+    server.close();
+  }
 });
 
 /** Every file and link under a folder with what it holds, or null when the folder is gone. */
