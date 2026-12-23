@@ -4,9 +4,9 @@ import { RC5_FILENAME } from './courseParser';
 export function sanitizeName(name: string): string {
   return name
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-') // replace non-alphanumerics with dash
-    .replace(/^-+|-+$/g, '') // trim leading/trailing dashes
-    .substring(0, 50); // optional: cap length
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .substring(0, 50);
 }
 
 /**
@@ -51,16 +51,17 @@ export function checkOutputFolders(
   }: OutputFolders,
 ) {
   const withSlashes = (path: string) => path.replace(/\\/g, '/');
+  const separator = pathJoin('a', 'b').slice(1, -1);
   /** Returns the path from the package to a folder, in both readings. */
   const readPath = (folder: string) => {
     const path = pathJoin(outputPath, folder);
     return [
       pathRelative(packagePath, path),
       pathRelative(withSlashes(packagePath), withSlashes(path)),
-    ].map(withSlashes);
+    ];
   };
   const leavesPackage = (folder: string) =>
-    readPath(folder).some((path) => path.split('/')[0] === '..');
+    readPath(folder).some((path) => path.split(separator)[0] === '..');
   const isPackage = (folder: string) => readPath(folder).includes('');
 
   if (courseFolder && leavesPackage(courseFolder)) {
@@ -70,27 +71,49 @@ export function checkOutputFolders(
     );
   }
 
-  for (const { blockName, aus } of course.blocks) {
-    for (const au of aus) {
-      const folder: unknown = getLessonFolder(blockName, au);
-      if (typeof folder !== 'string') {
-        throw new Error(
-          `The folder path of the lesson "${au.auName}" in ${RC5_FILENAME} is not text. ` +
-            'Put it in quotes.',
-        );
-      }
-      if (leavesPackage(folder)) {
-        throw new Error(
-          `The path "${folder}" of the lesson "${au.auName}" in ${RC5_FILENAME} is not allowed, ` +
-            'because it leads out of the course package. Remove the ".." from it.',
-        );
-      }
-      if (isPackage(folder)) {
-        throw new Error(
-          `The path "${folder}" of the lesson "${au.auName}" in ${RC5_FILENAME} is not allowed, ` +
-            'because the lesson would replace files of the player. Give it a folder of its own.',
-        );
-      }
+  const lessons = course.blocks.flatMap(({ blockName, aus }) =>
+    aus.map((au) => ({
+      blockName,
+      au,
+      folder: getLessonFolder(blockName, au),
+    })),
+  );
+  for (const { au, folder } of lessons) {
+    if (typeof folder !== 'string') {
+      throw new Error(
+        `The folder path of the lesson "${au.auName}" in ${RC5_FILENAME} is not text. ` +
+          'Put it in quotes.',
+      );
+    }
+    if (leavesPackage(folder)) {
+      throw new Error(
+        `The path "${folder}" of the lesson "${au.auName}" in ${RC5_FILENAME} is not allowed, ` +
+          'because it leads out of the course package. Remove the ".." from it.',
+      );
+    }
+    if (isPackage(folder)) {
+      throw new Error(
+        `The path "${folder}" of the lesson "${au.auName}" in ${RC5_FILENAME} is not allowed, ` +
+          'because the lesson would replace files of the player. Give it a folder of its own.',
+      );
+    }
+  }
+
+  // A link opens the same folder for both slashes, and Windows also for capital
+  // letters, so neither makes two folders different.
+  const getPlace = (folder: string) => readPath(folder)[1].toLowerCase();
+  for (const lesson of lessons.filter(({ au }) => !au.dirPath)) {
+    const place = getPlace(lesson.folder);
+    const other = lessons.find(
+      (candidate) =>
+        candidate !== lesson && getPlace(candidate.folder) === place,
+    );
+    if (other) {
+      throw new Error(
+        `The lesson "${lesson.au.auName}" of the block "${lesson.blockName}" has no path in ${RC5_FILENAME}, ` +
+          `and its name leads to the folder "${lesson.folder}", which the lesson "${other.au.auName}" of the block "${other.blockName}" also uses. ` +
+          `Give the lesson "${lesson.au.auName}" a path of its own.`,
+      );
     }
   }
 }

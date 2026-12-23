@@ -115,13 +115,13 @@ const build = (
     courseFolder,
   );
 
-/** Follows the link of the second lesson in the manifest to its folder. */
-function findLinkedFolder(course: CourseData): string {
+/** Follows the link of a lesson in the manifest to its folder. */
+function findLinkedFolder(course: CourseData, lesson = 1): string {
   const manifest = new DOMParser().parseFromString(
     generateCmi5Xml(course),
     'application/xml',
   );
-  const link = manifest.querySelectorAll('au > url')[1].textContent ?? '';
+  const link = manifest.querySelectorAll('au > url')[lesson].textContent ?? '';
   const { pathname } = new URL(link, 'https://example.test/');
   return path.join(playerPath, path.dirname(decodeURIComponent(pathname)));
 }
@@ -180,6 +180,7 @@ describe.each(BUILDERS)('the lesson folders of the %s builder', (_, paths) => {
     ['..', '..'],
     ['lab/../../beside', '../beside'],
     ['..\\beside', '..\\beside'],
+    ['../../..\\player\\intro', '../../..\\player\\intro'],
   ])('stay where they were for the path %j', async (dirPath, folder) => {
     const course = makeCourse(dirPath);
 
@@ -303,6 +304,79 @@ describe('the link of a lesson in the manifest', () => {
   });
 });
 
+describe('a lesson without a path', () => {
+  interface Lesson {
+    blockName: string;
+    auName: string;
+    dirPath?: string;
+  }
+  const makeLessons = (lessons: Lesson[]): CourseData => ({
+    courseId: 'https://example.test/lab',
+    courseTitle: 'Lab',
+    blocks: lessons.map(({ blockName, auName, dirPath }) =>
+      JSON.parse(
+        JSON.stringify({ blockName, aus: [{ auName, dirPath, slides: [] }] }),
+      ),
+    ),
+  });
+
+  const noPath = { blockName: 'Week', auName: 'A-B' };
+  it.each<[string, Lesson[]]>([
+    ['another one', [noPath, { blockName: 'Week', auName: 'A--B' }]],
+    [
+      'an earlier one with that path',
+      [{ blockName: 'Other', auName: 'Own', dirPath: 'week/a-b' }, noPath],
+    ],
+    [
+      'a later one with another spelling of that path',
+      [
+        noPath,
+        { blockName: 'Other', auName: 'Own', dirPath: './week//x/../a-b' },
+      ],
+    ],
+    [
+      'one with that path in the spelling of Windows',
+      [noPath, { blockName: 'Other', auName: 'Own', dirPath: 'Week\\A-B' }],
+    ],
+  ])(
+    'is refused before the output changes when it shares its folder with %s',
+    async (_case, lessons) => {
+      const before = await readTree(temporaryDirectory);
+      const withoutPath = lessons.find(({ dirPath }) => !dirPath) ?? noPath;
+      const other = lessons.find((lesson) => lesson !== withoutPath) ?? noPath;
+
+      await expect(build(makeLessons(lessons), path)).rejects.toThrow(
+        `The lesson "${withoutPath.auName}" of the block "${withoutPath.blockName}" has no path in RC5.yaml, ` +
+          `and its name leads to the folder "week/a-b", which the lesson "${other.auName}" of the block "${other.blockName}" also uses. ` +
+          `Give the lesson "${withoutPath.auName}" a path of its own.`,
+      );
+
+      expect(await readTree(temporaryDirectory)).toEqual(before);
+    },
+  );
+
+  it('is built beside a lesson with a folder inside its own', async () => {
+    const course = makeLessons([
+      noPath,
+      { blockName: 'Other', auName: 'Own', dirPath: 'week/a-b/more' },
+    ]);
+
+    await build(course, path);
+
+    const config = path.join(findLinkedFolder(course, 0), 'config.json');
+    expect(JSON.parse(await fs.readFile(config, 'utf8')).auName).toBe('A-B');
+  });
+
+  it('does not change two lessons that name the same folder', async () => {
+    const course = makeLessons([
+      { blockName: 'Week', auName: 'First', dirPath: 'lab/one' },
+      { blockName: 'Week 2', auName: 'Second', dirPath: 'lab/one' },
+    ]);
+
+    await expect(build(course, path)).resolves.toBeUndefined();
+  });
+});
+
 describe('the check of the folders on Windows', () => {
   const check =
     (dirPath: string, { join, relative }: PathFunctions) =>
@@ -327,6 +401,7 @@ describe('the check of the folders on Windows', () => {
       '\\lab\\intro',
       'D:\\lab\\intro',
       '..\\beside',
+      '../../..\\build 1\\intro',
     ])('allows %j', (dirPath) => {
       expect(check(dirPath, paths)).not.toThrow();
     });
