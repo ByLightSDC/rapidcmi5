@@ -8,12 +8,6 @@ import { ScenarioContent } from './activities';
 
 export type SetCmi5ProgressHandler = (progress: boolean) => void;
 export type SubmitCmiScoreHandler = (data: ActivityScore) => void;
-export type SetCmi5QuizProgressHandler = (data: QuizState) => void;
-export type GetCmi5QuizProgressHandler = (
-  quizState: QuizState,
-) => Promise<QuizState>;
-export type SetAutoGraderProgressHandler = (uuid: string) => Promise<void>;
-export type GetAutoGraderProgressHandler = () => Promise<Set<string>>;
 
 export type GetActivityCacheHandler = (
   atype: RC5ActivityTypeEnum,

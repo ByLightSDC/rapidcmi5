@@ -18,9 +18,9 @@ import { Typography } from '@mui/material';
 
 import { UseFormReturn } from 'react-hook-form';
 import { useContext } from 'react';
-import { gitPullModalId } from '../../../rapidcmi5_mdx/modals/constants';
-import { PullType } from '../../CourseBuilderApiTypes';
-import { GitContext } from '../../GitViewer/session/GitContext';
+import { gitPullModalId } from '../../../../state/dialogs/constants';
+import { PullType } from '../../../../state/dialogs/CourseBuilderApiTypes';
+import { GitContext } from '../../../../state/session/GitContext';
 
 export function PullForm({
   defaultData,

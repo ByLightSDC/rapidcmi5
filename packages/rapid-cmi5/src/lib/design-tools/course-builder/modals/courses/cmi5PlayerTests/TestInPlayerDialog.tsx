@@ -28,12 +28,12 @@ import {
   courseDataCache,
   currentAu,
   currentBlock,
-} from '../../../../../redux/courseBuilderReducer';
-import { currentRepoAccessObjectSel } from '../../../../../redux/repoManagerReducer';
-import { testInPlayerModalId } from '../../../../rapidcmi5_mdx/modals/constants';
+} from '../../../../../state/store/courseBuilderReducer';
+import { currentRepoAccessObjectSel } from '../../../../../state/store/repoManagerReducer';
+import { testInPlayerModalId } from '../../../../../state/dialogs/constants';
 import { ModalDialog } from '@rapid-cmi5/ui';
-import { GitContext } from '../../../GitViewer/session/GitContext';
-import { useRapidCmi5Opts } from '../../../GitViewer/session/RapidCmi5OptsContext';
+import { GitContext } from '../../../../../state/session/GitContext';
+import { useRapidCmi5Opts } from '../../../../../state/session/RapidCmi5OptsContext';
 import {
   DEFAULT_ACTOR_HOMEPAGE,
   DEFAULT_RETURN_URL,

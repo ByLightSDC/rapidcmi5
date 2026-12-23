@@ -16,7 +16,7 @@ import courseBuilderReducer, {
   initialStateCourseBuilder,
   reorderSlide,
   updateCourseData,
-} from '../../../../redux/courseBuilderReducer';
+} from '../../../../state/store/courseBuilderReducer';
 import { ActivityEditor } from './ActivityEditor';
 
 const mockProps: Record<string, any> = {};
@@ -65,7 +65,7 @@ jest.mock('@rapid-cmi5/ui', () => ({
   }),
   useTimeStampUUID: () => ({ generateId: () => 'generated-id' }),
 }));
-jest.mock('../../data-hooks/useAuContext', () => ({
+jest.mock('../../../../state/course/useAuContext', () => ({
   useAuContext: () => ({}),
 }));
 jest.mock('../components/DeleteIconButton', () => {

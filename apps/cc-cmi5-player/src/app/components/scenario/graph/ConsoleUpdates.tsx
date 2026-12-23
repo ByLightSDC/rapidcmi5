@@ -9,7 +9,7 @@ import ConsoleSubscription from './ConsoleSubscription';
 import {
   Topic,
   useGetRangeResourceConsolesGraph,
-} from '@rangeos-nx/frontend/clients/hooks';
+} from '@rapid-cmi5/range-data-access';
 import { useQueryDetails } from '@rapid-cmi5/ui';
 
 /**

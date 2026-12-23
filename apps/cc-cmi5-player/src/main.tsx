@@ -2,27 +2,25 @@ import * as ReactDOM from 'react-dom/client';
 import AppWrapper from './app/AppWrapper';
 import { worker } from './mocks/browser';
 import { http } from 'msw';
-import { store } from './app/redux/store';
 import './assets/fonts/stylesheet.css';
 import './styles.css';
 import './app/components/player/rc5-styles.css';
 import { debugLog } from './app/debug';
 import { config } from '@rapid-cmi5/ui';
+import { setRangeGraphQLConfig } from '@rapid-cmi5/range-data-access';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare global {
   interface Window {
     msw: any;
-    store: any;
   }
 }
 
+// The range hooks read the GraphQL addresses from this object, which cfg.json can change later.
+setRangeGraphQLConfig(config);
+
 // Expose methods globally to make them available in integration tests
 async function enableMocking() {
-  // if (config.CYPRESS === true) {
-  //   window.store = store;
-  // }
-
   if (config.MSW_MOCK === true) {
     debugLog('[main]  MOCK ', true);
     window.msw = { worker, http };

@@ -15,7 +15,7 @@ import {
 import {
   useAssetUploadHandlers,
   useMediaUploadError,
-} from '../data-hooks/useUploadFile';
+} from '../../../state/course/useUploadFile';
 import { imageUploadError$, imageDialogState$, saveImage$ } from './image';
 import {
   audioUploadError$,
@@ -36,7 +36,7 @@ import { VideoNode } from './video/VideoNode';
 const mockUseRealm = jest.fn();
 const mockToast = jest.fn();
 const mockSave = jest.fn();
-jest.mock('../../../contexts/LessonAssetsContext', () => ({
+jest.mock('../../../state/course/LessonAssetsContext', () => ({
   useLessonAssets: () => ({ uploadAsset: mockSave }),
 }));
 jest.mock('@rapid-cmi5/ui', () => ({
