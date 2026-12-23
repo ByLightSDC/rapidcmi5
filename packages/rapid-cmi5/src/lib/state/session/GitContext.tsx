@@ -57,7 +57,7 @@ import { sandBoxName, sandBoxSetupName } from '../../services/course/messages';
 import { AuthorError } from '../../services/course/authorError';
 import { FileRenameError } from '../../services/course/partialSaveError';
 import { useCourseOperations } from './useCourseOperations';
-import { type PcteProject, usePublishActions } from './usePublishActions';
+import { usePublishActions } from './usePublishActions';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 import { INode } from 'react-accessible-treeview';
 import {
@@ -201,8 +201,6 @@ interface IGitContext {
   stashFiles: ModifiedFile[];
   isInMerge: boolean;
   numStaged: number;
-  resolvePCTEProjects: () => Promise<PcteProject[]>;
-  publishToPCTE: (repoSrc: string, repoDest: string) => void;
   handleGetCourseData: (coursePath: string) => Promise<CourseData>;
   directoryTree: INode<IFlatMetadata>[];
   handleRenameCourse: (newCourseName: string) => Promise<void>;
@@ -325,8 +323,6 @@ const defaultGitContext: IGitContext = {
   syncCurrentCourseWithGit: async () => [],
   handleCreateCourse: async () => {},
   handlePushRepo: async () => {},
-  resolvePCTEProjects: async () => [],
-  publishToPCTE: () => {},
   handleGetCourseData: async (_coursePath: string): Promise<CourseData> =>
     defaultCourseData,
   directoryTree: [],
@@ -427,13 +423,11 @@ export const GitContextProvider = (props: tProviderProps) => {
     return false;
   }, [fileSystemType, browserFileSystemLoaded, localFileSystemLoaded]);
 
-  const { resolvePCTEProjects, publishToPCTE, handleDownloadCmi5Zip } =
-    usePublishActions(
-      gitFs,
-      repoAccessObject,
-      rapidCmi5Opts.userAuth?.token,
-      rapidCmi5Opts.downloadCmi5Player,
-    );
+  const { handleDownloadCmi5Zip } = usePublishActions(
+    gitFs,
+    repoAccessObject,
+    rapidCmi5Opts.downloadCmi5Player,
+  );
 
   const {
     modifiedFiles,
@@ -1395,8 +1389,6 @@ export const GitContextProvider = (props: tProviderProps) => {
         handleNavToGitView,
         modifiedFiles,
         stashFiles,
-        resolvePCTEProjects,
-        publishToPCTE,
         handleGetCourseData,
         directoryTree,
         handleRenameCourse: onOpenProject(handleRenameCourse),
