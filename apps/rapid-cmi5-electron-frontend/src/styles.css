@@ -9,30 +9,29 @@
   border-radius: 3px;
 }
 
-.slide-link:hover {
-  color: #6f96ff;
-}
-
+/* :where keeps the states as weak as the plain rule, so a link that is drawn as a
+   button keeps the text colour of its own class. */
 a {
-  color: #6f96ff;
+  color: var(--rc-link);
   text-decoration: none;
 }
 
-a:hover {
-  color: #8cadfa;
+a:where(:hover) {
+  color: var(--rc-action-hover);
 }
 
-a:visited {
-  color: #6f96ff;
-}
-
-.toc-link:hover {
-  color: #6f96ff;
+a:where(:visited) {
+  color: var(--rc-link);
 }
 
 /* Toaster */
 .SnackbarItem-message {
   white-space: pre-line;
+}
+
+/* The page follows the device until the app starts and sets the mode of the theme. */
+:root {
+  color-scheme: light dark;
 }
 
 body {
@@ -133,8 +132,9 @@ div#horizontalgap {
   padding: 8px 24px;
   display: flex;
   align-items: center;
-  background: #000000;
-  color: #ffffff !important;
+  background: var(--rc-action);
+  color: var(--rc-action-text) !important;
+  font-family: var(--rc-ui);
   font-size: 16px;
   font-weight: 600;
   text-decoration: none;
@@ -144,7 +144,7 @@ div#horizontalgap {
 .skip-link:focus {
   top: 0;
   outline: 2px solid transparent;
-  box-shadow: 0 0 0 3px var(--skip-link-outline-color, #6f96ff);
+  box-shadow: 0 0 0 3px var(--skip-link-outline-color, var(--rc-focus));
 }
 
 /* REF  Scrollbar Styles
@@ -193,9 +193,7 @@ Moved to theme
   height: auto;
   min-height: 320;
   padding: 24px;
-  box-shadow:
-    0 3px 6px rgba(0, 0, 0, 0.16),
-    0 3px 6px rgba(0, 0, 0, 0.23);
+  box-shadow: var(--rc-shadow);
 }
 
 .no-paper-form {
@@ -288,28 +286,6 @@ Moved to theme
   flex-direction: column;
 }
 
-.paper-card {
-  background-color: rgb(0, 208, 255);
-  border-radius: 12px;
-  border-width: 2px;
-  display: flex;
-  height: 95px;
-  width: 248px;
-  min-height: 98px;
-  min-width: 100px;
-  margin: 8px;
-  flex-direction: column;
-  justify-content: center;
-  padding: 24px;
-  box-shadow:
-    0 3px 6px rgba(0, 0, 0, 0.16),
-    0 3px 6px rgba(0, 0, 0, 0.23);
-}
-
-.paper-card:hover {
-  cursor: pointer;
-}
-
 /* List Styles */
 .list-item-spread {
   min-width: 800px;
@@ -322,21 +298,6 @@ Moved to theme
 }
 
 /* Modal Styles */
-
-.paper-message {
-  border-radius: 6px;
-  border-width: 2px;
-  display: flex;
-  height: auto;
-  width: 540px;
-  margin: 8px 0px 8px 32px;
-  flex-direction: column;
-  justify-content: flex-start;
-  padding: 24px;
-  box-shadow:
-    0 3px 6px rgba(0, 0, 0, 0.16),
-    0 3px 6px rgba(0, 0, 0, 0.23);
-}
 
 .box-message {
   display: flex;
@@ -432,9 +393,6 @@ align-items: center; */
 }
 .slide-rangeos {
   @apply prose prose-invert prose-xl w-full;
-}
-.test {
-  @apply bg-blue-700;
 }
 
 .rc5-table {

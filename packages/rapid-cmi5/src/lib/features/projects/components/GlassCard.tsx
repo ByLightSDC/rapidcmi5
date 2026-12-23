@@ -66,7 +66,7 @@ export function GlassCard({
           id={ariaLabelId}
           variant="h2"
           sx={{
-            fontFamily: '"Space Mono", monospace',
+            fontFamily: 'var(--rc-mono)',
             fontWeight: 600,
             fontSize: '18px',
           }}

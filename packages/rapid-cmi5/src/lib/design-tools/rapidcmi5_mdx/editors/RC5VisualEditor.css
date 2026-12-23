@@ -8,7 +8,7 @@
 
 /* makes accordion nested content dark */
 .dark-editor {
-  --basePageBg: #212125;
+  --basePageBg: var(--rc-canvas);
   /* --baseText:rgb(10, 243, 76); */
   /* --baseTextContrast:rgb(23, 213, 156); tooltip color, content editable */
   /* --tooltip-bg:  */
@@ -16,7 +16,7 @@
 
 /* makes accordion nested content dark */
 .light-editor {
-  --basePageBg: #f8f8f8;
+  --basePageBg: var(--rc-canvas);
   /* --baseTextContrast:rgb(59, 9, 222); */
   /* --baseText:rgb(215, 9, 222); */
   /* --tooltip-bg:  */
@@ -29,25 +29,27 @@
   }
 } */
 
+/* :where keeps the states as weak as the plain rule, so a link that is drawn as a
+   button keeps the text colour of its own class. */
 a {
-  color: #6f96ff;
+  color: var(--rc-link);
   text-decoration: none;
 }
-a:hover {
-  color: #8cadfa;
+a:where(:hover) {
+  color: var(--rc-action-hover);
 }
-a:visited {
-  color: #6f96ff;
+a:where(:visited) {
+  color: var(--rc-link);
 }
 
 .nested-editable-dark {
-  --basePageBg: #212125;
+  --basePageBg: var(--rc-canvas);
 
   /* inline code block 
   original color matches bg so its invisible */
   /*nested editor bg transparent to support rough notation highlight color. bg color here was obscurring highlight */
   ._code_1tncs_52 {
-    background-color: #0d1118;
+    background-color: var(--rc-subtle);
   }
   ._nestedEditor_1e2ox_961 {
     background-color: transparent;
@@ -55,7 +57,7 @@ a:visited {
 }
 
 .nested-editable-light {
-  --basePageBg: #f8f8f8;
+  --basePageBg: var(--rc-canvas);
   ._nestedEditor_1e2ox_961 {
     background-color: transparent;
   }
@@ -64,18 +66,6 @@ a:visited {
 .mdxeditor-diff-source-wrapper {
   overflow-y: auto;
   height: 100%;
-}
-
-.mdxeditor-diff-source-wrapper-dark {
-  background-color: rgb(10, 243, 76);
-  margin-left: 60 !important;
-  padding-right: 60 !important;
-}
-
-.mdxeditor-diff-source-wrapper-light {
-  background-color: rgb(215, 9, 222);
-  margin-left: 60 !important;
-  padding-right: 60 !important;
 }
 
 .mdxeditor-root-contenteditable {
@@ -109,11 +99,13 @@ a:visited {
 /* Monaco Editor*/
 
 .monaco-editor .mergeRight {
-  background: rgba(226, 50, 65, 0.2);
-  box-shadow: inset 0 -1px 0 rgba(224, 108, 117, 0.6);
+  background: color-mix(in srgb, var(--rc-critical) 20%, transparent);
+  box-shadow: inset 0 -1px 0
+    color-mix(in srgb, var(--rc-critical) 60%, transparent);
 }
 
 .monaco-editor .mergeLeft {
-  background: rgba(88, 226, 50, 0.2);
-  box-shadow: inset 0 -1px 0 rgba(45, 143, 53, 0.6);
+  background: color-mix(in srgb, var(--rc-success) 20%, transparent);
+  box-shadow: inset 0 -1px 0
+    color-mix(in srgb, var(--rc-success) 60%, transparent);
 }

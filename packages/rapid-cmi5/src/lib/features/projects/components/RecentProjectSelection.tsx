@@ -118,7 +118,6 @@ export default function RecentProjectSelection({
                           primary={project.name}
                           sx={{
                             margin: 0,
-                            fontFamily: '"IBM Plex Sans", sans-serif',
                             fontWeight: 500,
                             fontSize: '14px',
                             letterSpacing: '0.01em',
@@ -129,7 +128,6 @@ export default function RecentProjectSelection({
                         <Typography
                           variant="caption"
                           sx={{
-                            fontFamily: '"IBM Plex Sans", sans-serif',
                             fontSize: '0.75rem',
                             color: 'text.secondary',
                           }}
@@ -141,7 +139,6 @@ export default function RecentProjectSelection({
                           <Typography
                             variant="caption"
                             sx={{
-                              fontFamily: '"IBM Plex Sans", sans-serif',
                               fontSize: '0.75rem',
                               color: 'text.secondary',
                             }}
@@ -153,7 +150,7 @@ export default function RecentProjectSelection({
                           <Typography
                             variant="caption"
                             sx={{
-                              fontFamily: '"Space Mono", monospace',
+                              fontFamily: 'var(--rc-mono)',
                               fontSize: '0.7rem',
                               color: 'text.secondary',
                             }}
@@ -175,7 +172,6 @@ export default function RecentProjectSelection({
             <Typography
               variant="body1"
               sx={{
-                fontFamily: '"IBM Plex Sans", sans-serif',
                 color: 'text.secondary',
               }}
             >
@@ -186,12 +182,7 @@ export default function RecentProjectSelection({
 
         {recentProjects.length === 0 && (
           <Box sx={{ py: 6, textAlign: 'center' }}>
-            <Typography
-              variant="body1"
-              sx={{ fontFamily: '"IBM Plex Sans", sans-serif' }}
-            >
-              No recent projects yet
-            </Typography>
+            <Typography variant="body1">No recent projects yet</Typography>
           </Box>
         )}
 

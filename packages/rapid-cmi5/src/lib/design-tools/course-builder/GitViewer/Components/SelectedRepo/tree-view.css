@@ -1,5 +1,5 @@
 .directory {
-  font-family: monospace;
+  font-family: var(--rc-mono);
   font-size: 13px;
 
   user-select: none;
@@ -25,33 +25,19 @@
   cursor: pointer;
 }
 
-.directory .tree-node:hover {
-  background: rgba(255, 255, 255, 0.1);
-}
-
+.directory .tree-node:hover,
 .directory .tree .tree-node--focused {
-  background: rgba(255, 255, 255, 0.2);
+  background: var(--rc-tint);
 }
 
 .directory .tree .tree-node--selected {
-  background: rgba(255, 255, 255, 0.15);
-}
-
-/* Project Files takes the roles of the theme. A place without the theme's
-   variables keeps the plain highlights above. */
-.directory.project-files .tree-node:hover,
-.directory.project-files .tree .tree-node--focused {
-  background: var(--rc-tint, rgba(255, 255, 255, 0.2));
-}
-
-.directory.project-files .tree .tree-node--selected {
-  background: var(--rc-selected, rgba(255, 255, 255, 0.15));
+  background: var(--rc-selected);
 }
 
 /* The focus sits on the list item of a folder and on the row of a file. */
 .directory.project-files .tree-branch-wrapper:focus-visible > .tree-node,
 .directory.project-files .tree-node__leaf:focus-visible {
-  outline: 2px solid var(--rc-focus, currentColor);
+  outline: 2px solid var(--rc-focus);
   outline-offset: -2px;
 }
 
