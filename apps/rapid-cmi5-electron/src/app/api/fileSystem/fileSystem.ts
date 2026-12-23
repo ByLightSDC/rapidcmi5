@@ -17,6 +17,20 @@ import path, { basename, join } from 'path';
 import git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
 import { getAssetPath } from '../cmi5Builder/build';
+import {
+  assertNotProjectsFolder,
+  ChangeOptions,
+  chosenProject,
+  createGitFs,
+  locate,
+  ProjectPathError,
+  ProjectRefusedError,
+  projectsFolder,
+  resolveChangeable,
+  resolveGitProject,
+  resolveProject,
+  resolveRoots,
+} from './projectPath';
 
 const AuthenticationErrorMessage =
   'The credentials provided are invalid; authentication has failed.';
@@ -80,6 +94,24 @@ export function resolveSafe(userPath: string, isTestMode: boolean): string {
 
   return resolved;
 }
+
+/** An error for the window, which names only the kind of failure and no path of the computer. */
+function safeError(message: string, error: unknown) {
+  const code = (error as NodeJS.ErrnoException)?.code;
+  const knownCodes = [
+    'EACCES',
+    'EPERM',
+    'ENOSPC',
+    'EROFS',
+    'EIO',
+    'ENOENT',
+    'ENOTDIR',
+    'EEXIST',
+  ];
+  const reason = code && knownCodes.includes(code) ? ` (${code})` : '';
+  return new Error(`${message}${reason}.`);
+}
+
 async function clearDirectory(dir: string) {
   const entries = await fs.promises.readdir(dir);
 
@@ -129,43 +161,72 @@ export class ElectronFsHandler {
     await fsp.writeFile(configPath, pretty, { encoding: 'utf8' });
   }
 
-  private async getFullPath(p: string): Promise<string> {
+  /** Where the folders of the app really are, which is looked up at each call because they can be moved. */
+  private getRoots = async () => {
     await this.baseReady;
-    return resolveSafe(p, this.isTestMode);
+    return resolveRoots(getRapidBase(this.isTestMode));
+  };
+
+  private async getFullPath(p: string): Promise<string> {
+    const roots = await this.getRoots();
+    const safe = resolveSafe(p, this.isTestMode);
+    return locate(roots, path.relative(getRapidBase(this.isTestMode), safe));
+  }
+
+  /** The full path of a file or folder the window asks to change, or the reason it is refused. */
+  private async getChangeablePath(
+    p: string,
+    options?: ChangeOptions,
+  ): Promise<string> {
+    return resolveChangeable(await this.getRoots(), String(p), options);
+  }
+
+  /** The full path of a project whose Git data the window asks to change. */
+  private async getGitProjectPath(p: string): Promise<string> {
+    return resolveGitProject(await this.getRoots(), String(p));
+  }
+
+  /**
+   * The full path of a project in which the window asks to stage or unstage a
+   * file. The file can be a link itself, because Git stores a link as one.
+   */
+  private async getStagePath(p: string, filepath: string): Promise<string> {
+    await this.getChangeablePath(`${p}/${filepath}`, { atLink: true });
+    return this.getGitProjectPath(p);
+  }
+
+  private get gitFs() {
+    return createGitFs(this.getRoots);
   }
 
   private async withProjectPath<T>(
     p: string,
     action: string,
     run: (full: string) => Promise<T>,
+    resolve: () => Promise<string> = () => this.getFullPath(p),
   ): Promise<T> {
     try {
-      return await run(await this.getFullPath(p));
+      return await run(await resolve());
     } catch (error) {
       const message = `Could not ${action} ${projectPath(p)}`;
       console.error(message, error);
-      const code = (error as NodeJS.ErrnoException)?.code;
-      const knownCodes = [
-        'EACCES',
-        'EPERM',
-        'ENOSPC',
-        'EROFS',
-        'EIO',
-        'ENOENT',
-        'ENOTDIR',
-        'EEXIST',
-      ];
-      const reason = code && knownCodes.includes(code) ? ` (${code})` : '';
-      throw new Error(`${message}${reason}.`);
+      if (error instanceof ProjectPathError)
+        throw new Error(`${message}. ${error.message}`);
+      throw safeError(message, error);
     }
   }
 
   async writeFile(p: string, data: FileData) {
-    return this.withProjectPath(p, 'write', async (full) => {
-      await fsp.mkdir(path.dirname(full), { recursive: true });
-      await fsp.writeFile(full, data);
-      return true;
-    });
+    return this.withProjectPath(
+      p,
+      'write',
+      async (full) => {
+        await fsp.mkdir(path.dirname(full), { recursive: true });
+        await fsp.writeFile(full, data);
+        return true;
+      },
+      () => this.getChangeablePath(p),
+    );
   }
 
   async readFile(
@@ -210,33 +271,47 @@ export class ElectronFsHandler {
   }
 
   async copyFile(src: string, dest: string) {
-    const fullSrc = await this.getFullPath(src);
-    const fullDest = await this.getFullPath(dest);
+    const fullSrc = await this.getChangeablePath(src);
+    const fullDest = await this.getChangeablePath(dest);
     await fsp.mkdir(path.dirname(fullDest), { recursive: true });
     await fsp.copyFile(fullSrc, fullDest, constants.COPYFILE_FICLONE);
     return true;
   }
 
   async rm(p: string, recursive = false) {
-    const full = await this.getFullPath(p);
+    const full = await this.getChangeablePath(p, { atLink: true });
+    await assertNotProjectsFolder(await this.getRoots(), full);
     await fsp.rm(full, { recursive, force: true });
     return true;
   }
 
   async rename(oldPath: string, newPath: string) {
-    return this.withProjectPath(oldPath, 'move', async (fullOld) => {
-      const fullNew = await this.getFullPath(newPath);
-      await fsp.mkdir(path.dirname(fullNew), { recursive: true });
-      await fsp.rename(fullOld, fullNew);
-      return true;
-    });
+    return this.withProjectPath(
+      oldPath,
+      'move',
+      async (fullOld) => {
+        const fullNew = await this.getChangeablePath(newPath);
+        const roots = await this.getRoots();
+        await assertNotProjectsFolder(roots, fullOld);
+        await assertNotProjectsFolder(roots, fullNew);
+        await fsp.mkdir(path.dirname(fullNew), { recursive: true });
+        await fsp.rename(fullOld, fullNew);
+        return true;
+      },
+      () => this.getChangeablePath(oldPath),
+    );
   }
 
   async mkdir(p: string, recursive = false) {
-    return this.withProjectPath(p, 'create', async (full) => {
-      await fsp.mkdir(full, { recursive });
-      return true;
-    });
+    return this.withProjectPath(
+      p,
+      'create',
+      async (full) => {
+        await fsp.mkdir(full, { recursive });
+        return true;
+      },
+      () => this.getChangeablePath(p),
+    );
   }
 
   async readdir(p: string): Promise<DirEntry[]> {
@@ -390,10 +465,10 @@ export class ElectronFsHandler {
   };
 
   async gitAddRemote(p: string, remoteUrl: string) {
-    const fullPath = await this.getFullPath(p);
+    const fullPath = await this.getGitProjectPath(p);
 
     await git.addRemote({
-      fs,
+      fs: this.gitFs,
       dir: fullPath,
       remote: 'origin',
       url: remoteUrl,
@@ -401,32 +476,32 @@ export class ElectronFsHandler {
   }
 
   async revertFileToHEAD(p: string, filePath: string) {
-    const fullPath = await this.getFullPath(p);
-    const fullFilePath = await this.getFullPath(filePath);
+    const fullPath = await this.getGitProjectPath(p);
+    const fullFilePath = await this.getChangeablePath(filePath);
 
     const headOid = await git.resolveRef({
-      fs,
+      fs: this.gitFs,
       dir: fullPath,
       ref: 'HEAD',
     });
 
     // Read the file's blob from HEAD
     const { blob } = await git.readBlob({
-      fs,
+      fs: this.gitFs,
       dir: fullPath,
       oid: headOid,
       filepath: fullFilePath,
     });
 
     await fsp.writeFile(fullFilePath, blob);
-    await git.add({ fs, dir: fullPath, filepath: fullFilePath });
+    await git.add({ fs: this.gitFs, dir: fullPath, filepath: fullFilePath });
   }
 
   async gitWriteRef(p: string, branch: string, commitHash: string) {
-    const fullPath = await this.getFullPath(p);
+    const fullPath = await this.getGitProjectPath(p);
 
     return await git.writeRef({
-      fs,
+      fs: this.gitFs,
       dir: fullPath,
       ref: `refs/heads/${branch}`,
       value: commitHash,
@@ -435,10 +510,10 @@ export class ElectronFsHandler {
   }
 
   async gitCheckout(p: string, branch: string) {
-    const fullPath = await this.getFullPath(p);
+    const fullPath = await this.getGitProjectPath(p);
 
     await git.checkout({
-      fs: fsp,
+      fs: this.gitFs,
       dir: fullPath,
       ref: branch,
     });
@@ -462,9 +537,9 @@ export class ElectronFsHandler {
     configPath: string,
     value: string,
   ): Promise<void> {
-    const fullPath = await this.getFullPath(p);
+    const fullPath = await this.getGitProjectPath(p);
     return await git.setConfig({
-      fs,
+      fs: this.gitFs,
       dir: fullPath,
       path: configPath,
       value,
@@ -503,9 +578,9 @@ export class ElectronFsHandler {
   }
 
   async gitInitRepo(p: string, defaultBranch: string) {
-    const fullPath = await this.getFullPath(p);
+    const fullPath = await this.getGitProjectPath(p);
 
-    await git.init({ fs, dir: fullPath, defaultBranch });
+    await git.init({ fs: this.gitFs, dir: fullPath, defaultBranch });
     addRecentProject(basename(p));
   }
 
@@ -536,9 +611,9 @@ export class ElectronFsHandler {
     username: string,
     password: string,
   ) {
-    const fullPath = await this.getFullPath(p);
+    const fullPath = await this.getGitProjectPath(p);
     await git.clone({
-      fs: fs,
+      fs: this.gitFs,
       http,
       dir: fullPath,
       url,
@@ -556,10 +631,10 @@ export class ElectronFsHandler {
     committerName: string,
     committerEmail: string,
   ) {
-    const fullPath = await this.getFullPath(p);
+    const fullPath = await this.getGitProjectPath(p);
 
     await git.commit({
-      fs,
+      fs: this.gitFs,
       dir: fullPath,
       message,
       author: { name: committerName, email: committerEmail },
@@ -567,11 +642,11 @@ export class ElectronFsHandler {
   }
 
   async pushRepo(p: string, username: string, password: string) {
-    const fullPath = await this.getFullPath(p);
+    const fullPath = await this.getGitProjectPath(p);
 
     try {
       await git.push({
-        fs,
+        fs: this.gitFs,
         http,
         dir: fullPath,
         onAuth: () => ({ username, password }),
@@ -612,9 +687,9 @@ export class ElectronFsHandler {
     username: string,
     password: string,
   ) {
-    const fullPath = await this.getFullPath(p);
+    const fullPath = await this.getGitProjectPath(p);
     await git.pull({
-      fs: fs,
+      fs: this.gitFs,
       http,
       dir: fullPath,
       ref: branch,
@@ -625,10 +700,13 @@ export class ElectronFsHandler {
   }
 
   async gitStash(p: string, op: 'list' | 'pop' | 'push') {
-    const fullPath = await this.getFullPath(p);
+    const fullPath =
+      op === 'list'
+        ? await this.getFullPath(p)
+        : await this.getGitProjectPath(p);
 
     return await git.stash({
-      fs,
+      fs: this.gitFs,
       dir: fullPath,
       op,
     });
@@ -647,20 +725,29 @@ export class ElectronFsHandler {
   }
 
   async gitRemove(p: string, filepath: string) {
-    return this.withProjectPath(p, 'stage deletion in', (dir) =>
-      git.remove({ fs, dir, filepath }),
+    return this.withProjectPath(
+      p,
+      'stage deletion in',
+      (dir) => git.remove({ fs: this.gitFs, dir, filepath }),
+      () => this.getStagePath(p, filepath),
     );
   }
 
   async gitAdd(p: string, filepath: string) {
-    return this.withProjectPath(p, 'stage file in', (dir) =>
-      git.add({ fs, dir, filepath }),
+    return this.withProjectPath(
+      p,
+      'stage file in',
+      (dir) => git.add({ fs: this.gitFs, dir, filepath }),
+      () => this.getStagePath(p, filepath),
     );
   }
 
   async gitResetIndex(p: string, filepath: string) {
-    return this.withProjectPath(p, 'unstage file in', (dir) =>
-      git.resetIndex({ fs, dir, filepath }),
+    return this.withProjectPath(
+      p,
+      'unstage file in',
+      (dir) => git.resetIndex({ fs: this.gitFs, dir, filepath }),
+      () => this.getStagePath(p, filepath),
     );
   }
 
@@ -696,6 +783,38 @@ export class ElectronFsHandler {
       name: file.path,
       status: file.change,
     }));
+  }
+
+  /**
+   * The folder name and the full path of a project, which the window names by
+   * its folder. It is refused when the app does not open the project, and
+   * nothing is changed, so the window asks this before anything else.
+   */
+  async getProjectLocation(id: string) {
+    try {
+      return {
+        name: id,
+        path: await resolveProject(await this.getRoots(), String(id)),
+      };
+    } catch (error) {
+      if (error instanceof ProjectPathError) throw error;
+      console.error('Could not check a project', error);
+      throw safeError(`Could not check the project folder "${id}"`, error);
+    }
+  }
+
+  /** The full path of a project whose folder is there to be shown. */
+  async getProjectFolder(id: string): Promise<string> {
+    const { path: folder } = await this.getProjectLocation(id);
+    if (!(await this.stat(`/localFileSystem/${id}`))?.isDirectory)
+      throw new ProjectRefusedError(`There is no project folder "${id}".`);
+    return folder;
+  }
+
+  /** Notes that a project was opened, unless it is one the app cannot save. */
+  async addRecentProject(id: string) {
+    await this.getProjectLocation(id);
+    addRecentProject(id);
   }
 
   async getRecentProjects(): Promise<DirMeta[]> {
@@ -749,8 +868,10 @@ export class ElectronFsHandler {
 
   async chooseProject(): Promise<string | null> {
     await this.baseReady;
-    const base = getRapidBase(this.isTestMode);
-    const localFsBase = path.join(base, 'localFileSystem');
+    const localFsBase = path.join(
+      getRapidBase(this.isTestMode),
+      projectsFolder,
+    );
 
     await fsp.mkdir(localFsBase, { recursive: true });
 
@@ -764,14 +885,10 @@ export class ElectronFsHandler {
       return null;
     }
 
-    const chosen = filePaths[0];
-    const rel = path.relative(base, chosen);
-    if (rel.startsWith('..') || path.isAbsolute(rel)) {
-      throw new Error('Selected path is outside the RapidCMI5 sandbox');
-    }
-    const projectName = basename(chosen);
-    addRecentProject(projectName);
+    const id = await chosenProject(await this.getRoots(), filePaths[0]);
+    await this.getProjectFolder(id);
+    addRecentProject(id);
 
-    return projectName;
+    return id;
   }
 }

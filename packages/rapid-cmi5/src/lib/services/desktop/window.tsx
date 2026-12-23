@@ -187,6 +187,13 @@ export interface fsApi {
   getRecentProjects: () => Promise<DirMeta[]>;
   removeRecentProject: (id: string) => Promise<void>;
   addRecentProject: (id: string) => Promise<void>;
+  /**
+   * The folder name and full path of a project, named by its folder. It fails
+   * when the app does not open the project, and changes nothing.
+   */
+  projectLocation: (id: string) => Promise<{ name: string; path: string }>;
+  /** Shows a project's folder in the computer's file manager. */
+  showProjectInFolder: (id: string) => Promise<void>;
   readPlayerConfig: () => Promise<Record<string, unknown>>;
   writePlayerConfig: (content: string) => void;
 }

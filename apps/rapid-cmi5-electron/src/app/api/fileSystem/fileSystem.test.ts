@@ -141,11 +141,12 @@ describe('ElectronFsHandler.stat', () => {
     },
   );
 
-  it('does not forward path resolution errors', async () => {
+  it('says why a path is refused without a path of the computer', async () => {
     await expect(
       handler.rename(manifest, '../../outside'),
     ).rejects.toMatchObject({
-      message: 'Could not move course/RC5.yaml.',
+      message:
+        'Could not move course/RC5.yaml. A path with ".." cannot be changed here.',
     });
   });
 
