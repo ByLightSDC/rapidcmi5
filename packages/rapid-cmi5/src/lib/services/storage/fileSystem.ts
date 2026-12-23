@@ -1,3 +1,4 @@
+import * as git from 'isomorphic-git';
 import { errorMessage, hasErrorCode, hasErrorName } from '../git/gitErrors';
 import {
   FolderStruct,
@@ -41,6 +42,7 @@ import {
   getLocalGitDirectory,
   getLocalGitConfig,
   isGitMetadataPath,
+  isUnfinishedSave,
   RAPID_GIT_CONFIG,
   STANDARD_GIT_DIRECTORY,
   BROWSER_GIT_DIRECTORY,
@@ -1583,14 +1585,14 @@ export class GitFS {
     const childItems: FolderStructWithMtime[] = [];
 
     try {
-      const items = (await this.fs.promises.readdir(dir)).sort();
+      const items = (await this.listWithoutUnfinished(dir)).sort();
 
       for (const item of items) {
-        if (isGitMetadataPath(item.toString())) continue;
+        if (isGitMetadataPath(item)) continue;
         const itemPath = `${dir}/${item}`;
         const stat = await this.fs.promises.stat(itemPath);
 
-        const name = item.toString();
+        const name = item;
         const id = join(basePath, name);
 
         // Capture modification time
@@ -1698,14 +1700,14 @@ export class GitFS {
   ): Promise<FolderStruct[]> => {
     const childItems: FolderStruct[] = [];
     try {
-      const items = (await this.fs.promises.readdir(dir)).sort();
+      const items = (await this.listWithoutUnfinished(dir)).sort();
 
       for (const item of items) {
-        if (isGitMetadataPath(item.toString())) continue;
+        if (isGitMetadataPath(item)) continue;
         const itemPath = `${dir}/${item}`;
         const stat = await this.fs.promises.stat(itemPath);
 
-        const name = item.toString();
+        const name = item;
         const id = join(baseBath, name);
 
         const node: FolderStruct = { id, name, isBranch: true };
@@ -1848,14 +1850,11 @@ export class GitFS {
         await this.fs.promises.mkdir(dest, { recursive: true });
 
         // Read all entries in the directory
-        const entries = await this.fs.promises.readdir(src);
+        const entries = await this.listWithoutUnfinished(src);
 
         // Recursively copy all entries sequentially
         for (const name of entries) {
-          await this.copyRecursive(
-            join(src, name.toString()),
-            join(dest, name.toString()),
-          );
+          await this.copyRecursive(join(src, name), join(dest, name));
         }
       } else {
         // It's a file - ensure parent directory exists
@@ -1871,13 +1870,35 @@ export class GitFS {
     }
   }
 
+  /**
+   * The names in a folder, without the files that a save is still writing. One
+   * that was committed belongs to the project and stays.
+   */
+  private async listWithoutUnfinished(dir: string): Promise<string[]> {
+    const names = (await this.fs.promises.readdir(dir)).map(String);
+    if (!this.isPickedPath(dir) || !names.some(isUnfinishedSave)) return names;
+
+    const root = this.folders.rootOf(dir);
+    const tracked = await git.listFiles({
+      fs: this.getFs(),
+      dir: root,
+      gitdir: getGitDirectory(root),
+    });
+    return names.filter((name) => {
+      const path = join(dir, name).slice(root.length + 1);
+      return (
+        !isUnfinishedSave(name) ||
+        tracked.some((file) => file === path || file.startsWith(`${path}/`))
+      );
+    });
+  }
+
   /** Lists a folder. A link is neither a file nor a directory here. */
   private async listEntries(dir: string): Promise<DirEntry[]> {
     if (this.isElectron) return window.fsApi.readdir(dir);
 
     const entries: DirEntry[] = [];
-    for (const item of await this.fs.promises.readdir(dir)) {
-      const name = item.toString();
+    for (const name of await this.listWithoutUnfinished(dir)) {
       const stat = await this.fs.promises.lstat(join(dir, name));
       entries.push({
         name,

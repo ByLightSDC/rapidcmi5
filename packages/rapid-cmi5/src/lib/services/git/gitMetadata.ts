@@ -20,6 +20,15 @@ export const isGitMetadataPath = (filepath: string): boolean =>
         part === STANDARD_GIT_DIRECTORY || part === BROWSER_GIT_DIRECTORY,
     );
 
+/**
+ * Whether a file has the name of one that a save writes beside the real file.
+ * Chromium names its own after the file, and the desktop app starts with a dot.
+ */
+export const isUnfinishedSave = (filepath: string): boolean => {
+  const name = filepath.slice(filepath.lastIndexOf('/') + 1);
+  return name.endsWith('.crswap') || name.startsWith('.rc5-tmp-');
+};
+
 export const getGitDirectory = (dir: string, isElectron = false) =>
   join(dir, isElectron ? STANDARD_GIT_DIRECTORY : BROWSER_GIT_DIRECTORY);
 

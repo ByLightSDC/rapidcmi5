@@ -10,6 +10,7 @@ import {
   getGitDirectory,
   getFailedMergePath,
   isGitMetadataPath,
+  isUnfinishedSave,
 } from './gitMetadata';
 import { withTimeout } from '../storage/withTimeout';
 import { AuthorError } from '../course/authorError';
@@ -18,7 +19,7 @@ import * as git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
 import type { GitConfigType } from './types';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
-import path, { join } from 'path-browserify';
+import { join } from 'path-browserify';
 import { fsType, getRepoPath, RepoAccessObject } from '../storage/repository';
 import { slugifyPath } from '../course/useCourseOperationsUtils';
 import { repoNameInUseMessage, sandBoxName } from '../course/messages';
@@ -540,7 +541,12 @@ export class GitOperations {
 
     if (!status) throw new Error('Could not read repository status');
 
-    return status.filter(([file]) => !isGitMetadataPath(file));
+    // A file that a save is still writing counts only once it was committed.
+    return status.filter(
+      ([file, head, , stage]) =>
+        !isGitMetadataPath(file) &&
+        !(isUnfinishedSave(file) && head === 0 && stage === 0),
+    );
   };
 
   getStashStatus = async (r: RepoAccessObject): Promise<ModifiedFile[]> => {

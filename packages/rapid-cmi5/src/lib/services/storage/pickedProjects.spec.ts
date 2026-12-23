@@ -1,3 +1,5 @@
+import type { FolderStruct } from '@rapid-cmi5/cmi5-build-common';
+import JSZip from 'jszip';
 import { repoNameInUseMessage } from '../course/messages';
 import { GitOperations } from '../git/gitOperations';
 import { getRepoPath, GitFS } from './fileSystem';
@@ -294,4 +296,66 @@ it('reports a lost permission, and saves again after the author allows it', asyn
   await instance.createFile(r, 'a.md', 'new');
   expect(folder.text('a.md')).toBe('new');
   stop();
+});
+
+describe('files that a save is still writing', () => {
+  let folder: TestFolder;
+  let r: RepoAccessObject;
+  let git: GitOperations;
+  const names = async (path = getRepoPath(r)) => {
+    const list = (nodes: FolderStruct[]): string[] =>
+      nodes.flatMap(({ id, children }) => [id, ...list(children ?? [])]);
+    return list(await instance.getFolderStructure(path, ''));
+  };
+
+  beforeEach(async () => {
+    const parent = new TestFolder('courses');
+    pick(parent);
+    git = new GitOperations(instance);
+    r = await instance.createRepoInDir('course', async (place) =>
+      git.initGitRepo(place),
+    );
+    folder = parent;
+    folder.put('course/lesson/a.md', 'text');
+    folder.put('course/lesson/a.md.crswap', 'part');
+    folder.put('course/lesson/.rc5-tmp-1', 'part');
+  });
+
+  it('are in no tree, archive, copy or Git status', async () => {
+    expect(await names()).toEqual(['lesson', 'lesson/a.md']);
+    expect(await git.gitRepoStatus(r)).toEqual([
+      { name: 'lesson/a.md', status: 'untracked' },
+    ]);
+
+    const zip = new JSZip();
+    await instance.getFolderStructure(getRepoPath(r), '', false, zip);
+    expect(Object.keys(zip.files)).toEqual(['lesson/', 'lesson/a.md']);
+
+    await instance.fs.promises.mkdir(`${getRepoPath(r)}/other`);
+    await instance.copyToDir(r, 'lesson', 'other');
+    expect(folder.files()).toContain('course/other/lesson/a.md');
+    expect(folder.files()).not.toContain('course/other/lesson/a.md.crswap');
+
+    // The browser or its author still owns them, so none is removed.
+    expect(folder.text('course/lesson/a.md.crswap')).toBe('part');
+  });
+
+  it('are shown once they were committed', async () => {
+    await git.gitStageFile(r, 'lesson/a.md.crswap');
+    expect(await names()).toEqual([
+      'lesson',
+      'lesson/a.md',
+      'lesson/a.md.crswap',
+    ]);
+    expect(await git.gitRepoStatus(r)).toContainEqual({
+      name: 'lesson/a.md.crswap',
+      status: expect.stringContaining('added'),
+    });
+  });
+
+  it('go along with a folder that is moved', async () => {
+    await instance.renameFileOrFolder(r, 'lesson', 'renamed');
+    expect(folder.text('course/renamed/a.md.crswap')).toBe('part');
+    expect(folder.files()).not.toContain('course/lesson/a.md.crswap');
+  });
 });

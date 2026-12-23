@@ -106,6 +106,10 @@ export class PickedFolders {
     return randomUuid();
   }
 
+  /** The path of the project that holds a file. */
+  rootOf = (path: string) =>
+    path.slice(0, path.length - this.find(normalize(path)).file.length);
+
   private find(path: string) {
     const [mount] = [...this.stores.keys()]
       .filter((point) => isWithin(path, point))
