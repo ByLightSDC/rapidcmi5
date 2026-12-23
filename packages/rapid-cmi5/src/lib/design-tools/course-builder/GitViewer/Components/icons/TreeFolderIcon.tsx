@@ -115,9 +115,7 @@ export const TreeFolderIcon: React.FC<FolderIconProps> = ({
         }}
       >
         {isOpen ? <FolderOpen /> : <Folder />}
-        <Typography
-          sx={{ fontFamily: 'monaco', fontSize: '13px', padding: '0px' }}
-        >
+        <Typography sx={{ fontSize: '13px', padding: '0px' }}>
           {element.name}
         </Typography>
       </Box>
