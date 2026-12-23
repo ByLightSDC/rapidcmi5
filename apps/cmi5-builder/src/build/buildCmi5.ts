@@ -9,6 +9,7 @@ import {
   RC5_FILENAME,
 } from '@rapid-cmi5/cmi5-build-common';
 import { getFolderStructureBackend } from '../fileSystem/fileSystem';
+import { createOutputLinkCheck } from '../fileSystem/outputLinks';
 import {
   applyOverrides,
   CourseMeta,
@@ -84,11 +85,12 @@ export async function buildCmi5(
   }
 
   // A build of an existing course copies the files behind links, so a link to a
-  // missing file has to stop it before the last build is removed.
+  // missing file or to the output has to stop it before the last build is removed.
   const followLinks = !convert;
   const folderStructure = await getFolderStructureBackend(
     inputPath,
     followLinks,
+    followLinks ? await createOutputLinkCheck(outputPath) : undefined,
   );
   let courseData;
   let distFolderName = '';

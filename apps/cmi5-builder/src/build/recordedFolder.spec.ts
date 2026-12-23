@@ -344,6 +344,28 @@ describe('buildCmi5 and the course folder recorded in RC5.yaml', () => {
     );
   });
 
+  it.each([
+    ['the player folder', 'players/player'],
+    ['a parent of the player folder', 'players'],
+    [
+      'a file of the last build',
+      'players/player/compiled_course/blocks/earlier.txt',
+    ],
+  ])(
+    'stops before the output changes for a link to %s',
+    async (_case, target) => {
+      const coursePath = await copyCourse('media');
+      const link = path.join(coursePath, 'media', 'latest');
+      await fs.symlink(path.join(temporaryDirectory, target), link);
+
+      await expectRefusal(
+        coursePath,
+        `The link "${link}" leads to the output of the build, which cannot be copied into itself. ` +
+          'Remove the link or choose another output folder.',
+      );
+    },
+  );
+
   it('builds the other slides when a slide path is a number', async () => {
     const warn = vi.spyOn(console, 'warn').mockReturnValue(undefined);
     const coursePath = await copyCourse('odd');
