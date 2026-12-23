@@ -1,5 +1,5 @@
 import path from 'path';
-import { pathToFileURL } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { editorAddress, isEditorPage } from './editorPage';
 
 const { RENDERER_URL } = process.env;
@@ -68,5 +68,42 @@ describe('in the packaged app', () => {
   ])
     test(`"${address}" is not the editor`, () => {
       expect(isEditorPage(address, true)).toBe(false);
+    });
+
+  for (const folder of [
+    '50% off',
+    '100%25',
+    'my%20apps',
+    'my apps',
+    'C# apps',
+    'what?',
+    'Müller 日本',
+  ])
+    test(`only its own page is the editor in the folder "${folder}"`, () => {
+      jest.isolateModules(() => {
+        jest.doMock('./constants', () => ({
+          ...jest.requireActual('./constants'),
+          rendererAppName: path.join(folder, 'frontend'),
+        }));
+        const installed: typeof import('./editorPage') =
+          jest.requireActual('./editorPage');
+        const frontend = path.join(__dirname, '..', folder, 'frontend');
+        // The window reports its address in the form that URL gives it.
+        const page = new URL(installed.editorAddress(true));
+
+        expect(fileURLToPath(page)).toBe(path.join(frontend, 'index.html'));
+        expect(installed.isEditorPage(page.href, true)).toBe(true);
+        expect(installed.isEditorPage(`${page.href}#/projects`, true)).toBe(
+          true,
+        );
+        for (const other of [
+          path.join(frontend, 'other.html'),
+          path.join(frontend, 'index.html.html'),
+          path.join(__dirname, '..', 'frontend', 'index.html'),
+        ])
+          expect(installed.isEditorPage(pathToFileURL(other).href, true)).toBe(
+            false,
+          );
+      });
     });
 });
