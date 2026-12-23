@@ -353,6 +353,74 @@ describe('a removal that does not end', () => {
   });
 });
 
+describe('a large file on a slow drive', () => {
+  const large = new Uint8Array(9 * 1024 * 1024).fill(7);
+  /** Lets each part take this long. Three of them are more than the limit. */
+  const PART_MS = 40_000;
+  const slowly = () =>
+    new Promise<void>((resolve) => setTimeout(resolve, PART_MS));
+  /** Answers for so many parts of a file, and then not any more. */
+  const answerFor = (parts: number, call: string) => {
+    let answered = 0;
+    return (made: string) => {
+      if (made !== call) return undefined;
+      return answered++ < parts ? slowly() : new Promise(() => undefined);
+    };
+  };
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('is read, written and moved however long that takes', async () => {
+    folder.put('video.mp4', large);
+    const wait = (call: string) =>
+      call === 'write' || call === 'part' ? slowly() : undefined;
+    folder.before = wait;
+    folder.beforeRead = wait;
+    const work = Promise.all([
+      store.readFile('/video.mp4'),
+      store.writeFile('/copy.mp4', large),
+      // This one waits for the write before it, which takes longer than the limit.
+      store.writeFile('/copy.mp4', 'text'),
+      store.rename('/video.mp4', '/moved.mp4'),
+    ]).then(() => 'done');
+    await jest.advanceTimersByTimeAsync(30 * PART_MS);
+    expect(await work).toBe('done');
+    expect(folder.files().sort()).toEqual(['copy.mp4', 'moved.mp4']);
+    expect(folder.text('copy.mp4')).toBe('text');
+  });
+
+  it('ends a read once no further part comes', async () => {
+    folder.put('video.mp4', large);
+    folder.beforeRead = answerFor(2, 'part');
+    const onEnd = jest.fn();
+    store.readFile('/video.mp4').catch(onEnd);
+    await jest.advanceTimersByTimeAsync(2 * PART_MS + 59_000);
+    expect(onEnd).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1_000);
+    expect(onEnd).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'StalledReadError' }),
+    );
+  });
+
+  it('ends a write once no further part is taken, and keeps the old file', async () => {
+    folder.put('video.mp4', 'old');
+    folder.before = answerFor(2, 'write');
+    const onEnd = jest.fn();
+    store.writeFile('/video.mp4', large).catch(onEnd);
+    await jest.advanceTimersByTimeAsync(2 * PART_MS + 59_000);
+    expect(onEnd).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1_000);
+    expect(onEnd).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'StalledWriteError' }),
+    );
+    expect(folder.text('video.mp4')).toBe('old');
+  });
+});
+
 describe('a call that does not answer', () => {
   beforeEach(() => {
     jest.useFakeTimers();

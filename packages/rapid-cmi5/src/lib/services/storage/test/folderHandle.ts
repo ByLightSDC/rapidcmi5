@@ -1,4 +1,4 @@
-import { File as NodeFile } from 'node:buffer';
+import { Blob as NodeBlob, File as NodeFile } from 'node:buffer';
 
 type Entry = Folder | { bytes: Uint8Array; modified: number };
 type Folder = Map<string, Entry>;
@@ -60,11 +60,13 @@ export class TestFolder {
 
   /** Runs before each call, and refuses it by throwing or holds it by waiting. */
   before: (call: Call, path: string) => unknown = () => undefined;
-  /** Runs before the content of a file or the names in a folder are read. */
-  beforeRead: (call: 'getFile' | 'keys', path: string) => unknown = () =>
-    undefined;
+  /** Runs before a file, a part of its content or the names in a folder are read. */
+  beforeRead: (call: 'getFile' | 'part' | 'keys', path: string) => unknown =
+    () => undefined;
   /** Runs after a write took effect and before the call returns. */
   afterClose: (path: string) => unknown = () => undefined;
+  /** Runs after a removal took effect and before the call returns. */
+  afterRemove: (path: string) => unknown = () => undefined;
 
   constructor(
     readonly name = 'course',
@@ -225,6 +227,7 @@ export class TestFolder {
         if (entry instanceof Map && entry.size > 0 && !options?.recursive)
           throw new DOMException('Not empty', 'InvalidModificationError');
         folder.delete(key);
+        await this.afterRemove(child(name));
       },
       keys: async function* () {
         yield* await list();
@@ -266,8 +269,18 @@ export class TestFolder {
         const file = new NodeFile([entry.bytes], path, {
           lastModified: entry.modified,
         });
+        const { arrayBuffer, slice } = NodeBlob.prototype;
+        const inParts = <T extends NodeBlob>(content: T): T =>
+          Object.assign(content, {
+            arrayBuffer: async () => {
+              await this.beforeRead('part', path);
+              return arrayBuffer.call(content);
+            },
+            slice: (start?: number, end?: number) =>
+              inParts(slice.call(content, start, end)),
+          });
         // Only the path of an uploaded folder is missing, which no store reads.
-        return file as File;
+        return inParts(file) as File;
       },
       createWritable: async (options) => {
         this.writerOptions = options;
@@ -275,19 +288,19 @@ export class TestFolder {
         if (this.writers.has(path))
           throw new DOMException('In use', 'NoModificationAllowedError');
         this.writers.add(path);
-        let written = new Uint8Array();
+        const written: Uint8Array[] = [];
         const writer: UsedWriter = {
           write: async (data) => {
             const bytes = await contentOf(data);
             // A write that is refused can have stored a part.
-            written = bytes.slice(0, 1);
+            const last = written.push(bytes.slice(0, 1)) - 1;
             await this.before('write', path);
-            written = bytes.slice();
+            written[last] = bytes;
           },
           close: async () => {
             await this.before('close', path);
             this.writers.delete(path);
-            this.put(path, written);
+            this.put(path, Buffer.concat(written));
             await this.afterClose(path);
           },
           abort: async () => {

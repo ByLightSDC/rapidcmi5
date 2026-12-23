@@ -765,6 +765,21 @@ describe('a folder that stops answering', () => {
     expect(folder.text('lesson/images/photo.png')).toBe('image');
   });
 
+  it('gives Git the time that a large file needs', async () => {
+    const { folder, r } = await project();
+    folder.put('video.mp4', new Uint8Array(9 * 1024 * 1024));
+    // Three parts take longer than a folder may stay silent.
+    folder.beforeRead = (call, path) =>
+      call === 'part' && path === 'video.mp4'
+        ? new Promise((resolve) => setTimeout(resolve, 40_000))
+        : undefined;
+    const reading = ending(
+      instance.getFs().promises.readFile(`${getRepoPath(r)}/video.mp4`),
+    );
+    await jest.advanceTimersByTimeAsync(121_000);
+    expect(await reading).toBeUndefined();
+  });
+
   it('refuses the newer text of a file until its older write has ended', async () => {
     const { folder, r } = await project();
     const lookup = folder.pause('getFileHandle', 'a.md');

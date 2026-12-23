@@ -31,11 +31,11 @@ declare global {
   }
 }
 
-/** How long a call may take. A large file on a slow drive needs a while. */
+/** How long a call may go on without progress. */
 const ANSWER_TIMEOUT_MS = 60_000;
 
-/** The largest part of a file that is read at once to check it. */
-const CHECKED_BYTES = 4 * 1024 * 1024;
+/** The largest part of a file that is read or written at once. */
+const PART_BYTES = 4 * 1024 * 1024;
 
 const FILE_MODE = 0o100644;
 const EXECUTABLE_MODE = 0o100755;
@@ -180,17 +180,31 @@ const decode = (bytes: Uint8Array) =>
 const isSame = (a: Uint8Array, b: Uint8Array) =>
   a.length === b.length && a.every((byte, index) => byte === b[index]);
 
-/** Compares a file on disk with its bytes, one part at a time. */
-const holds = async (handle: FileSystemFileHandle, bytes: Uint8Array) =>
-  isFileOf(await handle.getFile(), bytes);
+/** Hears that work on a file got on, so that it is not taken for a stall. */
+type OnProgress = () => void;
 
-async function isFileOf(file: File, bytes: Uint8Array) {
-  if (file.size !== bytes.length) return false;
-  for (let start = 0; start < bytes.length; start += CHECKED_BYTES) {
-    const end = start + CHECKED_BYTES;
-    const part = new Uint8Array(await file.slice(start, end).arrayBuffer());
-    if (!isSame(part, bytes.subarray(start, end))) return false;
+/** Reads a file one part at a time, so that a slow drive shows its progress. */
+async function* partsOf(file: File, onProgress: OnProgress) {
+  for (let start = 0; start < file.size; start += PART_BYTES) {
+    // Most files are one part, and a slice is one more question to the browser.
+    const part =
+      file.size > PART_BYTES ? file.slice(start, start + PART_BYTES) : file;
+    const bytes = new Uint8Array(await part.arrayBuffer());
+    onProgress();
+    yield { start, bytes };
   }
+}
+
+/** Compares a file on disk with its bytes. */
+async function isFileOf(
+  file: File,
+  expected: Uint8Array,
+  onProgress: OnProgress,
+) {
+  if (file.size !== expected.length) return false;
+  for await (const { start, bytes } of partsOf(file, onProgress))
+    if (!isSame(bytes, expected.subarray(start, start + PART_BYTES)))
+      return false;
   return true;
 }
 
@@ -245,6 +259,8 @@ export class FolderStore {
   private readonly files = new Map<string, FileSystemFileHandle>();
   /** The last change of each path that has not ended. */
   private readonly changes = new Map<string, Promise<unknown>>();
+  /** When the changes of each path last got on. */
+  private readonly progress = new Map<string, number>();
   /** The paths that nothing may change until a change that stalled has ended. */
   private readonly held = new Map<string, Promise<unknown>>();
   /**
@@ -378,12 +394,20 @@ export class FolderStore {
   }
 
   /** Runs a call that only reads. The author can try again when it ends late. */
-  private async read<T>(path: string, call: () => Promise<T>): Promise<T> {
+  private async read<T>(
+    path: string,
+    call: (onProgress: OnProgress) => Promise<T>,
+  ): Promise<T> {
+    let progress = 0;
+    const onProgress = () => {
+      progress = performance.now();
+    };
     try {
       return await withTimeout(
         `reading ${path || this.root.name}`,
-        this.run(path, call),
+        this.run(path, () => call(onProgress)),
         ANSWER_TIMEOUT_MS,
+        () => progress,
       );
     } catch (error) {
       if (error instanceof StepTimeoutError)
@@ -425,35 +449,44 @@ export class FolderStore {
    * holds its path, because a second writer could be overtaken by the first.
    * @param call Gets a check that it has to make right before each step that
    * changes the disk. It fails once the author was told that nothing was saved,
-   * or once this tab may no longer write.
+   * or once this tab may no longer write. Each check also counts as progress.
    */
   private async change<T>(
     path: string,
-    call: (assertWanted: () => void) => Promise<T>,
+    call: (assertWanted: () => void, onProgress: OnProgress) => Promise<T>,
   ): Promise<T> {
     const holder = this.holderOf(path);
     if (holder) throw new StalledWriteError(path, holder);
     const before = this.changes.get(path);
     let isGivenUp = false;
+    // A change that waits for this one gets more time as well.
+    const onProgress = () => this.progress.set(path, performance.now());
     const change: Promise<T> = this.run(path, async () => {
       await before?.catch(() => undefined);
       const assertWanted = () => {
         if (isGivenUp) throw new StalledWriteError(path, change);
         this.assertWritable();
+        onProgress();
       };
       assertWanted();
-      return call(assertWanted);
+      return call(assertWanted, onProgress);
     });
     this.changes.set(path, change);
     this.track(change);
     const ended = () => {
       if (this.changes.get(path) !== change) return;
       this.changes.delete(path);
+      this.progress.delete(path);
       this.held.delete(path);
     };
     change.then(ended, ended);
     try {
-      return await withTimeout(`changing ${path}`, change, ANSWER_TIMEOUT_MS);
+      return await withTimeout(
+        `changing ${path}`,
+        change,
+        ANSWER_TIMEOUT_MS,
+        () => this.progress.get(path) ?? 0,
+      );
     } catch (error) {
       if (!(error instanceof StepTimeoutError)) throw error;
       isGivenUp = true;
@@ -498,16 +531,24 @@ export class FolderStore {
   }
 
   private readBytes(path: string) {
-    return this.read(path, async () => {
-      const read = async () => (await this.openFile(path)).arrayBuffer();
-      try {
-        return new Uint8Array(await read());
-      } catch (error) {
-        // Another program wrote the file between these two steps.
-        if (!hasErrorName(error, 'NotReadableError')) throw error;
-        return new Uint8Array(await read());
-      }
-    });
+    return this.read(path, (onProgress) => this.loadBytes(path, onProgress));
+  }
+
+  private async loadBytes(path: string, onProgress: OnProgress) {
+    const load = async () => {
+      const file = await this.openFile(path);
+      const content = new Uint8Array(file.size);
+      for await (const { start, bytes } of partsOf(file, onProgress))
+        content.set(bytes, start);
+      return content;
+    };
+    try {
+      return await load();
+    } catch (error) {
+      // Another program wrote the file between these two steps.
+      if (!hasErrorName(error, 'NotReadableError')) throw error;
+      return load();
+    }
   }
 
   // Git finds out whether calls return promises by calling this one without a
@@ -528,8 +569,8 @@ export class FolderStore {
       typeof options === 'object' && options && 'mode' in options
         ? options.mode
         : undefined;
-    await this.change(target, (assertWanted) =>
-      this.write(target, bytes, assertWanted),
+    await this.change(target, (assertWanted, onProgress) =>
+      this.write(target, bytes, assertWanted, onProgress),
     );
     if (mode !== undefined)
       this.modes.set(target, mode & 0o100 ? EXECUTABLE_MODE : FILE_MODE);
@@ -540,6 +581,7 @@ export class FolderStore {
     path: string,
     bytes: Uint8Array<ArrayBuffer>,
     assertWanted: () => void,
+    onProgress: OnProgress,
   ) {
     if (!path) throw new FolderFileError('EISDIR', this.root.name);
     const place = await this.locate(path);
@@ -549,7 +591,13 @@ export class FolderStore {
       existing ??
       (await place.parent.getFileHandle(place.name, { create: true }));
     try {
-      const saved = await this.replaceBytes(path, handle, bytes, assertWanted);
+      const saved = await this.replaceBytes(
+        path,
+        handle,
+        bytes,
+        assertWanted,
+        onProgress,
+      );
       if (!existing || this.made.has(path))
         this.made.set(path, saved.lastModified);
     } catch (error) {
@@ -587,10 +635,17 @@ export class FolderStore {
     handle: FileSystemFileHandle,
     bytes: Uint8Array<ArrayBuffer>,
     assertWanted: () => void,
+    onProgress: OnProgress,
   ) {
     const writable = await this.openWritable(handle, assertWanted);
     try {
-      await writable.write(bytes);
+      let start = 0;
+      // An empty file also gets one write.
+      do {
+        assertWanted();
+        await writable.write(bytes.subarray(start, start + PART_BYTES));
+        start += PART_BYTES;
+      } while (start < bytes.length);
       assertWanted();
       await writable.close();
     } catch (error) {
@@ -598,12 +653,15 @@ export class FolderStore {
       await writable.abort().catch(() => undefined);
       // A refused close does not say which bytes are there.
       const saved = await handle.getFile().catch(() => undefined);
-      if (saved && (await isFileOf(saved, bytes).catch(() => false)))
+      if (
+        saved &&
+        (await isFileOf(saved, bytes, onProgress).catch(() => false))
+      )
         return saved;
       throw error;
     }
     const saved = await handle.getFile();
-    if (!(await isFileOf(saved, bytes))) {
+    if (!(await isFileOf(saved, bytes, onProgress))) {
       throw new FolderFileError(
         'EIO',
         path,
@@ -636,12 +694,12 @@ export class FolderStore {
   /** @param isExpected Whether this is still the file to remove, or it stays. */
   private removeFile(
     path: string,
-    isExpected?: (file: FileSystemFileHandle) => Promise<boolean>,
+    isExpected?: (file: File, onProgress: OnProgress) => Promise<boolean>,
   ) {
-    return this.change(path, async (assertWanted) => {
+    return this.change(path, async (assertWanted, onProgress) => {
       // Without this check, an empty folder of this name would be removed.
       const file = await this.getFile(path);
-      if (isExpected && !(await isExpected(file)))
+      if (isExpected && !(await isExpected(await file.getFile(), onProgress)))
         throw new FolderFileError(
           'EIO',
           path,
@@ -659,10 +717,13 @@ export class FolderStore {
 
   readdir = (path: string) => {
     const target = this.relative(path);
-    return this.read(target, async () => {
+    return this.read(target, async (onProgress) => {
       const names: string[] = [];
       const folder = await this.openFolder(target);
-      for await (const name of folder.keys()) names.push(name);
+      for await (const name of folder.keys()) {
+        names.push(name);
+        onProgress();
+      }
       return names;
     });
   };
@@ -723,7 +784,7 @@ export class FolderStore {
           ? this.rmdir(path)
           : this.removeFile(
               path,
-              async (file) => (await file.getFile()).lastModified === written,
+              async ({ lastModified }) => lastModified === written,
             );
       await removal.catch((error) => {
         // An entry that others changed, filled or removed is not ours any more.
@@ -812,10 +873,10 @@ export class FolderStore {
 
   /** Writes a file under a name that has to be free. */
   private createFile(path: string, bytes: Uint8Array<ArrayBuffer>) {
-    return this.change(path, async (assertWanted) => {
+    return this.change(path, async (assertWanted, onProgress) => {
       if (await this.findFile(await this.locate(path), path))
         throw new FolderFileError('EEXIST', path);
-      await this.write(path, bytes, assertWanted);
+      await this.write(path, bytes, assertWanted, onProgress);
     });
   }
 
@@ -898,7 +959,9 @@ export class FolderStore {
     await this.createFile(target, bytes);
     if (mode !== undefined) this.modes.set(target, mode);
     try {
-      await this.removeFile(source, (file) => holds(file, bytes));
+      await this.removeFile(source, (file, onProgress) =>
+        isFileOf(file, bytes, onProgress),
+      );
     } catch (error) {
       if (error instanceof StalledWriteError) {
         const [kept, extra] = isLastStep ? [target, source] : [source, target];
@@ -923,14 +986,19 @@ export class FolderStore {
     );
     if (!original) return false;
     try {
-      if (!(await this.read(source, () => holds(original, bytes))))
+      const isWhole = await this.read(source, async (onProgress) =>
+        isFileOf(await original.getFile(), bytes, onProgress),
+      );
+      if (!isWhole)
         throw new FolderFileError(
           'EIO',
           source,
           undefined,
           'another program changed it while it was moved',
         );
-      await this.removeFile(copy, (file) => holds(file, bytes));
+      await this.removeFile(copy, (file, onProgress) =>
+        isFileOf(file, bytes, onProgress),
+      );
       return true;
     } catch (error) {
       throw new FolderFileError(
