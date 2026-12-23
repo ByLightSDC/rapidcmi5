@@ -1032,7 +1032,7 @@ const writeCourseFiles = async (
     debugLogError(
       `Could not compute from course object to directory structure, ${err}`,
     );
-    throw new PartialSaveError(String(err), {
+    throw new PartialSaveError(errorMessage(err), {
       ...progress,
       changedFiles: [...new Set(changedFiles)],
     });
