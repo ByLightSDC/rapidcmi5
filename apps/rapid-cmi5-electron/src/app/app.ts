@@ -1,8 +1,9 @@
 import { BrowserWindow, shell, screen, nativeImage } from 'electron';
 import { rendererAppName, rendererAppPort } from './constants';
+import { setOwnWindow } from './rendererOwner';
 import { environment } from '../environments/environment';
 import { join } from 'path';
-import { format } from 'url';
+import { fileURLToPath, format } from 'url';
 
 export default class App {
   // Keep a global reference of the window object, if you don't, the window will
@@ -96,6 +97,7 @@ export default class App {
         preload: join(__dirname, 'main.preload.js'),
       },
     });
+    setOwnWindow(App.mainWindow.webContents, App.isAppPage);
     App.mainWindow.setMenu(null);
     App.mainWindow.center();
 
@@ -124,6 +126,22 @@ export default class App {
     });
   }
 
+  /** The page of the packaged app. */
+  private static get indexFile() {
+    return join(__dirname, '..', rendererAppName, 'index.html');
+  }
+
+  /** Whether an address is the app's own page, which an unpackaged app loads from a server on this computer. */
+  private static isAppPage(address: string) {
+    const url = URL.canParse(address) ? new URL(address) : null;
+    if (App.application.isPackaged)
+      return url?.protocol === 'file:' && fileURLToPath(url) === App.indexFile;
+    return (
+      url?.protocol === 'http:' &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+    );
+  }
+
   private static loadMainWindow() {
     // load the index.html of the app.
     if (!App.application.isPackaged) {
@@ -131,7 +149,7 @@ export default class App {
     } else {
       App.mainWindow.loadURL(
         format({
-          pathname: join(__dirname, '..', rendererAppName, 'index.html'),
+          pathname: App.indexFile,
           protocol: 'file:',
           slashes: true,
         }),
