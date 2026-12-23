@@ -29,8 +29,9 @@ a:where(:visited) {
   white-space: pre-line;
 }
 
-/* The page follows the device until the app starts and sets the mode of the theme. */
-:root {
+/* The page follows the device until the app starts. The mode that the theme sets on
+   the page is stronger than this rule. */
+:where(html) {
   color-scheme: light dark;
 }
 

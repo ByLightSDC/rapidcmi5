@@ -72,6 +72,13 @@ a:where(:visited) {
   text-align: start;
 }
 
+/* The link colour is close to the text colour in dark mode, so links in a slide are
+   underlined, as they are in the player. */
+.mdxeditor-root-contenteditable a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .mdxeditor-source-editor {
   /* TODO  theme source editor*/
   text-align: start;
@@ -96,16 +103,16 @@ a:where(:visited) {
 
 /* maybe below */
 
-/* Monaco Editor*/
+/* Monaco Editor. The fills are faint, so the code on them stays readable. */
 
 .monaco-editor .mergeRight {
-  background: color-mix(in srgb, var(--rc-critical) 20%, transparent);
+  background: color-mix(in srgb, var(--rc-critical) 8%, transparent);
   box-shadow: inset 0 -1px 0
     color-mix(in srgb, var(--rc-critical) 60%, transparent);
 }
 
 .monaco-editor .mergeLeft {
-  background: color-mix(in srgb, var(--rc-success) 20%, transparent);
+  background: color-mix(in srgb, var(--rc-success) 8%, transparent);
   box-shadow: inset 0 -1px 0
     color-mix(in srgb, var(--rc-success) 60%, transparent);
 }
