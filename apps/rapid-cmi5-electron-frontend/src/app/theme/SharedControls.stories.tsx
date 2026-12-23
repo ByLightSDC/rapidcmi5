@@ -2,11 +2,13 @@ import { ReactNode } from 'react';
 import { FieldValues, useForm } from 'react-hook-form';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router';
+import * as yup from 'yup';
 import { configureStore } from '@reduxjs/toolkit';
 import Box from '@mui/material/Box';
 import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import { ThemeProvider } from '@mui/material/styles';
 import {
   ButtonCopyText,
   ButtonInfoField,
@@ -38,6 +40,7 @@ import {
   SelectorMainUi,
   StepperUi,
   TextFieldMainUi,
+  darkTheme,
 } from '@rapid-cmi5/ui';
 
 const noAction = () => undefined;
@@ -249,6 +252,8 @@ export const ListFields = {
   ),
 };
 
+const courseSchema = yup.object({ title: yup.string().required() });
+
 export const FormOnPaper = {
   render: () => (
     <Page>
@@ -257,6 +262,7 @@ export const FormOnPaper = {
         formTitle="Course details"
         instructions="Name the course before you publish it."
         showPaper
+        validationSchema={courseSchema}
         doAction={noAction}
         getFormFields={({ control }) => (
           <FormControlTextField control={control} name="title" label="Title" />
@@ -398,9 +404,11 @@ export const LoadingAndIcon = {
         <RapidCmi5Icon />
         <Typography>RapidCMI5 mark</Typography>
       </Row>
-      <Box sx={{ bgcolor: 'var(--rc-action-pressed)', p: 1, width: 'auto' }}>
-        <RapidCmi5Icon overrideColor="currentColor" />
-      </Box>
+      <ThemeProvider theme={darkTheme}>
+        <Box sx={{ bgcolor: 'background.paper', p: 1 }}>
+          <RapidCmi5Icon isDarkThemeOnly />
+        </Box>
+      </ThemeProvider>
     </Page>
   ),
 };
