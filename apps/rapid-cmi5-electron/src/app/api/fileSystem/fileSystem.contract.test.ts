@@ -37,6 +37,7 @@ import path from 'path';
 import { desktopMatrix } from './fileSystem.contract.marks';
 import {
   gitDirectory,
+  ownerRecord,
   readProject,
   readStepLog,
   StepLog,
@@ -61,6 +62,7 @@ const repository = '/localFileSystem/contract-project';
 /** A call the window makes to the handler, by method name and arguments. */
 interface HandlerCall {
   method:
+    | 'openProject'
     | 'readFile'
     | 'writeFile'
     | 'rename'
@@ -207,7 +209,14 @@ async function runProcess(
   const resultFile = path.join(userData, 'result.json');
   for (const file of [log, resultFile]) fs.rmSync(file, { force: true });
   const request: Request = {
-    steps: { root, injection, log, time: saveTime, unique: uniquePart },
+    steps: {
+      root,
+      injection,
+      log,
+      time: saveTime,
+      unique: uniquePart,
+      ignored: ownerRecord,
+    },
     calls,
     resultFile,
   };
@@ -338,8 +347,9 @@ function windowCalls(scenario: Scenario): HandlerCall[] {
   return calls;
 }
 
-/** What opening the project asks first: its manifest and its Git status. */
+/** What opening the project asks first: the project itself, its manifest and its Git status. */
 const openingCalls: HandlerCall[] = [
+  { method: 'openProject', args: [path.posix.basename(repository)] },
   { method: 'readFile', args: [at(fixturePaths.manifest)] },
   { method: 'getStatus', args: [repository] },
 ];
@@ -744,6 +754,66 @@ describe('the checks of the contract', () => {
       });
     }
 
+    describe('when it removes an object', () => {
+      const temporaryPath = (digit: string) =>
+        `${objectPath(digit).replace(/(?=[^/]+$)/, '.rc5-tmp-')}-*`;
+      const temporary = temporaryPath('b');
+      const made: StorageStep = { action: 'truncate', path: temporary };
+      const removed: StorageStep = { action: 'delete', path: temporary };
+      const moved: StorageStep = {
+        action: 'rename',
+        path: objectPath('b'),
+        from: temporary,
+      };
+      const final = { ...made, path: objectPath('b') };
+      const removals = (how: Injection['how'], ...run: StorageStep[]) =>
+        reachProblems(
+          [slide, made, moved, final],
+          run,
+          { how, step: describeStep(slide), occurrence: 1 },
+          gitDirectory,
+        ).filter((problem) => problem.includes('took delete'));
+
+      test('unless it is a temporary one that a refused save has made', () => {
+        expect(removals('refuse', refused, made, removed)).toEqual([]);
+        expect(removals('refuse', made, refused, removed)).toEqual([]);
+      });
+
+      const cases: [string, Injection['how'], StorageStep[]][] = [
+        ['that it has not made', 'refuse', [refused, removed]],
+        ['before it makes it', 'refuse', [refused, removed, made]],
+        ['before the refusal', 'refuse', [made, removed, refused]],
+        ['after a kill', 'kill', [slide, made, removed]],
+        ['twice', 'refuse', [refused, made, removed, removed]],
+        ['that it has moved', 'refuse', [refused, made, moved, removed]],
+        [
+          'that it was refused to make',
+          'refuse',
+          [refused, { ...made, refused: true }, removed],
+        ],
+        [
+          'that is no temporary one',
+          'refuse',
+          [refused, final, { ...final, action: 'delete' }],
+        ],
+      ];
+      for (const [what, how, run] of cases)
+        test(`an object ${what}`, () =>
+          expect(removals(how, ...run)).toHaveLength(1));
+
+      test('that the control does not make', () => {
+        const other = temporaryPath('c');
+        expect(
+          removals(
+            'refuse',
+            refused,
+            { ...made, path: other },
+            { ...removed, path: other },
+          ),
+        ).toHaveLength(1);
+      });
+    });
+
     test('when it writes an unknown object after a refusal', () => {
       expect(problems('refuse', refused, unknown)).toEqual([
         expect.stringContaining(unknown.path),
@@ -801,8 +871,7 @@ describe('the checks of the contract', () => {
   });
 });
 
-// Later saves replace a file through a temporary one, which the handler does
-// not do yet, so these cases make such calls themselves. They also change the
+// These cases make the calls of a save themselves, and others that change the
 // project in ways the wrapper has no step for.
 describe('the storage steps of a process', () => {
   const file = fixturePaths.firstSlide;
@@ -843,6 +912,15 @@ describe('the storage steps of a process', () => {
         await promises.link(temporary, file + '.new');
         await promises.unlink(temporary);
       },
+      async writeRecord(file) {
+        const name = 'rapidcmi5-owner';
+        const record = path.join(path.dirname(file), '../../.git', name);
+        for (const target of [record, file])
+          await promises.writeFile(
+            path.join(path.dirname(target), '.rc5-tmp-' + name + '-0123456789abcdef'),
+            'new',
+          );
+      },
       append: (file) => promises.appendFile(file, 'more'),
       failToCreate: (file) => promises.writeFile(file, 'new', { flag: 'wx' }),
       copy: (file) => promises.copyFile(file, file + '.copy'),
@@ -850,6 +928,11 @@ describe('the storage steps of a process', () => {
       async writeByNumber(file) {
         const handle = await promises.open(file, 'r+');
         fs.writeSync(handle.fd, 'new');
+        await handle.close();
+      },
+      async changeMode(file) {
+        const handle = await promises.open(file, 'r');
+        await handle.chmod(0o755);
         await handle.close();
       },
       async changeTimes(file) {
@@ -950,6 +1033,24 @@ describe('the storage steps of a process', () => {
     expect(added.faults).toEqual([]);
     expect(failed.names).toEqual([]);
     expect(failed.failure).toContain('EEXIST');
+  });
+
+  test('the record of who has the project open is no step, and a file of its name elsewhere is', async () => {
+    const { names, failure } = await run('writeRecord');
+    const other = `${folder}/.rc5-tmp-rapidcmi5-owner-*`;
+    expect({ names, failure }).toEqual({
+      names: [`truncate ${other}`, `write ${other}`],
+      failure: null,
+    });
+  });
+
+  test('a change of permissions is a step', async () => {
+    const { names, faults, failure } = await run('changeMode');
+    expect({ names, faults, failure }).toEqual({
+      names: [`metadata ${file}`],
+      faults: [],
+      failure: null,
+    });
   });
 
   for (const [method, fault] of [

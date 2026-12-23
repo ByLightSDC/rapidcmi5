@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
@@ -6,7 +7,17 @@ import courseBuilder, {
   openCourse,
   updateDirtyDisplay,
 } from '../../../../state/store/courseBuilderReducer';
-import { GitContext } from '../../../../state/session/GitContext';
+import {
+  setCurrentRepo,
+  setCurrentFileSystemType,
+} from '../../../../state/store/repoManagerReducer';
+import { store as appStore } from '../../../../state/store/store';
+import {
+  GitContext,
+  GitContextProvider,
+} from '../../../../state/session/GitContext';
+import { createNewFsInstance } from '../../../../services/storage/gitFsInstance';
+import { fsType } from '../../../../services/storage/repository';
 import { RC5Context } from '../../../../state/course/RC5Context';
 import { saveCourseFileModalId } from '../../../../state/dialogs/constants';
 import { getFsInstance } from '../../../../services/storage/gitFsInstance';
@@ -22,9 +33,16 @@ const explanation = /Discard is not available/;
 const createStore = () => configureStore({ reducer: { courseBuilder } });
 
 const renderForm = (
-  store: ReturnType<typeof createStore>,
+  store: ComponentProps<typeof Provider>['store'],
   discardLessonChanges: () => Promise<void>,
   actions: { handleStageAll?: jest.Mock; saveCourseFile?: jest.Mock } = {},
+  GitProvider = ({ children }: ComponentProps<typeof GitContextProvider>) => (
+    <GitContext.Provider
+      value={{ isRepoConnectedToRemote: false, ...actions } as never}
+    >
+      {children}
+    </GitContext.Provider>
+  ),
 ) => {
   const handleCloseModal = jest.fn();
   const handleModalAction = jest.fn();
@@ -33,9 +51,7 @@ const renderForm = (
       <ThemeProvider
         theme={{ ...createTheme(), button: {}, header: {}, input: {} } as never}
       >
-        <GitContext.Provider
-          value={{ isRepoConnectedToRemote: false, ...actions } as never}
-        >
+        <GitProvider>
           <RC5Context.Provider
             value={{ discardLessonChanges, ...actions } as never}
           >
@@ -46,7 +62,7 @@ const renderForm = (
               handleModalAction={handleModalAction}
             />
           </RC5Context.Provider>
-        </GitContext.Provider>
+        </GitProvider>
       </ThemeProvider>
     </Provider>,
   );
@@ -54,6 +70,15 @@ const renderForm = (
 };
 
 const discardButton = () => screen.getByRole('button', { name: 'Discard' });
+const save = () =>
+  act(async () =>
+    fireEvent.click(screen.getByRole('button', { name: 'Save' })),
+  );
+
+afterEach(() => {
+  Reflect.deleteProperty(window, 'fsApi');
+  jest.restoreAllMocks();
+});
 
 it('discards the changes when the files match the last save', async () => {
   const store = createStore();
@@ -145,7 +170,11 @@ it('shows why the changes could not be discarded and keeps them', async () => {
 it('stages the files of the first attempt when the save is repeated', async () => {
   const handleStageAll = jest
     .fn()
-    .mockRejectedValueOnce(new Error('Could not stage all files'))
+    .mockRejectedValueOnce(
+      new Error(
+        'Could not stage file in project (EBUSY). Another program may have it open.',
+      ),
+    )
     .mockResolvedValue(undefined);
   const saveCourseFile = jest
     .fn()
@@ -155,13 +184,13 @@ it('stages the files of the first attempt when the save is repeated', async () =
     handleStageAll,
     saveCourseFile,
   });
-  const save = () =>
-    act(async () =>
-      fireEvent.click(screen.getByRole('button', { name: 'Save' })),
-    );
 
   await save();
-  expect(screen.getByText('Could not stage all files')).toBeTruthy();
+  expect(
+    screen.getByText(
+      'Your files are saved, but not staged in Git. Could not stage file in project (EBUSY). Another program may have it open. Choose Save to stage them again.',
+    ),
+  ).toBeTruthy();
   expect(handleModalAction).not.toHaveBeenCalled();
 
   await save();
@@ -170,4 +199,39 @@ it('stages the files of the first attempt when the save is repeated', async () =
     'course/RC5.yaml',
   ]);
   expect(handleModalAction).toHaveBeenCalled();
+});
+
+it('shows the reason that the desktop app gives when it cannot stage a file', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  const slide = 'course/slide.md';
+  const gitAdd = jest
+    .fn()
+    .mockRejectedValue(
+      new Error(
+        "Error invoking remote method 'fs:gitAdd': Error: Could not stage file in project (EBUSY). Another program may have it open.",
+      ),
+    );
+  Reflect.set(window, 'fsApi', {
+    getStatus: async () => [[slide, 1, 2, 1]],
+    gitAdd,
+  });
+  createNewFsInstance(true);
+  appStore.dispatch(setCurrentFileSystemType(fsType.localFileSystem));
+  appStore.dispatch(setCurrentRepo('project'));
+  const { handleModalAction } = renderForm(
+    appStore,
+    jest.fn(),
+    { saveCourseFile: jest.fn().mockResolvedValue([slide]) },
+    GitContextProvider,
+  );
+
+  await save();
+
+  expect(gitAdd).toHaveBeenCalledWith('/localFileSystem/project', slide);
+  expect(
+    screen.getByText(
+      'Your files are saved, but not staged in Git. Could not stage file in project (EBUSY). Another program may have it open. Choose Save to stage them again.',
+    ),
+  ).toBeTruthy();
+  expect(handleModalAction).not.toHaveBeenCalled();
 });
