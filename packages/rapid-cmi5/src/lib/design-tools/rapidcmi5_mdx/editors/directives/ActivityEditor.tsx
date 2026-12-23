@@ -1,6 +1,8 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  $isDirectiveNode,
   DirectiveEditorProps,
+  rootEditor$,
   useCellValue,
   useLexicalNodeRemove,
   useMdastNodeUpdater,
@@ -51,6 +53,8 @@ import {
   ActivityDirectiveNode,
   InsertLineReturnButton,
   useCoursePresentation,
+  FieldCaptureContext,
+  useFieldAttachment,
 } from '@rapid-cmi5/ui';
 
 import ScenarioMock from './ScenarioMock';
@@ -115,10 +119,13 @@ export const ActivityEditor: React.FC<
   const updateMdastNode = useMdastNodeUpdater();
   const isEditable = parentEditor.isEditable();
   const isPlayback = useCellValue(editorInPlayback$);
+  const rootEditor = useCellValue(rootEditor$);
   // scenario activities can be renamed between :::scenario and :::consoles,
   // so memoized callbacks read the current name from here
   const directiveNameRef = useRef(name);
   directiveNameRef.current = name;
+  // The content this block wrote to the document last.
+  const writtenText = useRef<string>();
 
   // The last saved content. It keeps its identity while the text is unchanged,
   // so that other updates of the node do not restart a preview.
@@ -190,6 +197,7 @@ export const ActivityEditor: React.FC<
     }
 
     const updatedJson = JSON.stringify(data, null, jsonFormatSpaces);
+    writtenText.current = updatedJson;
 
     //treat json as transient code block so it is more easily editable in raw view
     const updatedCodeBlock = {
@@ -215,6 +223,27 @@ export const ActivityEditor: React.FC<
     parentEditor.read(
       () => $getNodeByKey(lexicalNode.getKey())?.isAttached() ?? false,
     );
+
+  /**
+   * Returns why the document does not hold the content that the form saved
+   * last, so that a capture of the slide does not count it as saved.
+   */
+  const holdsWrittenText = () =>
+    parentEditor.read(() => {
+      const node = $getNodeByKey(lexicalNode.getKey());
+      if (!$isDirectiveNode(node) || !node.isAttached()) {
+        return 'The block was removed before its change was saved.';
+      }
+      const [child] = node.getMdastNode().children;
+      return child?.type === 'code' && child.value === writtenText.current
+        ? undefined
+        : 'The block does not hold the saved change.';
+    });
+  const field = useFieldAttachment(
+    rootEditor,
+    `${lexicalNode.getKey()}:activity`,
+    holdsWrittenText,
+  );
 
   /**
    * Save callback for all activities
@@ -352,7 +381,7 @@ export const ActivityEditor: React.FC<
   }
 
   return (
-    <>
+    <FieldCaptureContext.Provider value={field}>
       <div
         style={{
           padding: 0,
@@ -501,7 +530,7 @@ export const ActivityEditor: React.FC<
         onClose={() => setBlockAppearanceOpen(false)}
         onSave={onContentWidthChange}
       />
-    </>
+    </FieldCaptureContext.Provider>
   );
 };
 
