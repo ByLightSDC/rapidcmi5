@@ -1,0 +1,166 @@
+import { expect, Page, test } from '@playwright/test';
+import { build } from 'esbuild';
+import { join } from 'node:path';
+
+// These tests end the page, or open a second one, around a save of a project
+// in the browser's own storage, and then check which files were stored.
+
+const slide = '/inBrowser/sandbox/sandbox/intro/slide-1.md';
+const manifest = '/inBrowser/sandbox/sandbox/RC5.yaml';
+const marker = 'Written before the page ended';
+
+async function launchSandbox(page: Page) {
+  await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Save Files', exact: true }),
+  ).toBeVisible({ timeout: 30_000 });
+}
+
+async function openSource(page: Page) {
+  await page
+    .getByRole('button', { name: 'Edit Markdown', exact: true })
+    .click();
+  return page.locator('.cm-content').first();
+}
+
+async function submitSave(page: Page) {
+  await page.getByRole('button', { name: 'Save Files', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('checkbox').uncheck();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+}
+
+declare const reader: Pick<typeof import('@zenfs/core'), 'configure' | 'fs'> &
+  Pick<typeof import('@zenfs/dom'), 'IndexedDB'> & {
+    browserProjects: () => Promise<string[]>;
+  };
+
+/** Adds the editor's project list and the original file system library. */
+async function addReader(page: Page) {
+  const store = join(
+    __dirname,
+    '../../../../packages/rapid-cmi5/src/lib/services/storage/browserStore.ts',
+  );
+  const bundle = await build({
+    stdin: {
+      contents: `
+        export { configure, fs } from '@zenfs/core';
+        export { IndexedDB } from '@zenfs/dom';
+        export { browserProjects } from ${JSON.stringify(store)};
+      `,
+      resolveDir: __dirname,
+    },
+    bundle: true,
+    globalName: 'reader',
+    write: false,
+  });
+  await page.addScriptTag({ content: bundle.outputFiles[0].text });
+}
+
+/** Reads the stored slide and course file without the editor. */
+async function readStoredFiles(page: Page) {
+  await addReader(page);
+  return page.evaluate(
+    async (paths) => {
+      const { IndexedDB, configure, fs } = reader;
+      const projects = await IndexedDB.create({ storeName: 'rc5DB' });
+      projects.attributes.set('no_atime', undefined);
+      await configure({ mounts: { '/inBrowser': projects } });
+      return Promise.all(
+        paths.map((path) => fs.promises.readFile(path, 'utf8')),
+      );
+    },
+    [slide, manifest],
+  );
+}
+
+/** Every stored record, as one text for each key. */
+const storedRecords = (page: Page) =>
+  page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('rc5DB');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const store = database.transaction('rc5DB').objectStore('rc5DB');
+    const [keys, values] = await Promise.all(
+      [store.getAllKeys(), store.getAll()].map(
+        (request) =>
+          new Promise<unknown[]>((resolve, reject) => {
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          }),
+      ),
+    );
+    database.close();
+    return keys.map((key, i) => `${key}: ${values[i]}`);
+  });
+
+test('a page that ends during a save leaves all of the old files or all of the new ones', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/');
+  await launchSandbox(page);
+  const before = await context.newPage();
+  await before.goto('/');
+  const [oldSlide, oldManifest] = await readStoredFiles(before);
+  await before.close();
+
+  await (await openSource(page)).fill(`# Edited\n\n${marker}\n`);
+  // The page asks the browser to store the save and never hears whether that has
+  // happened, because it crashes.
+  const stopped = page.waitForEvent('console', {
+    predicate: (message) => message.text() === 'The save was sent.',
+  });
+  await page.evaluate(() => {
+    const transactions = IDBTransaction.prototype;
+    const commit = transactions.commit;
+    transactions.commit = function () {
+      commit.call(this);
+      if (this.mode !== 'readwrite') return;
+      this.oncomplete = null;
+      console.log('The save was sent.');
+    };
+  });
+  const devTools = await context.newCDPSession(page);
+  const crash = page.waitForEvent('crash');
+  await submitSave(page);
+  await stopped;
+  // The crashed page cannot answer, so only its crash is awaited.
+  devTools.send('Page.crash').catch(() => undefined);
+  await crash;
+
+  const next = await context.newPage();
+  await next.goto('/');
+  const [newSlide, newManifest] = await readStoredFiles(next);
+  const isNew = newSlide.includes(marker);
+  if (!isNew) expect(newSlide).toBe(oldSlide);
+  // Every save writes its time to the course file.
+  expect(newManifest !== oldManifest).toBe(isNew);
+  await launchSandbox(next);
+  await expect(
+    next.getByRole('textbox', { name: 'editable markdown' }),
+  ).toContainText(isNew ? marker : 'Rapid CMI5');
+});
+
+test('a second tab lists the projects while the first one writes them', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/');
+  await launchSandbox(page);
+  const second = await context.newPage();
+  await second.goto('/');
+  await addReader(second);
+  const before = await storedRecords(second);
+
+  expect(await second.evaluate(() => reader.browserProjects())).toEqual([
+    'sandbox',
+  ]);
+
+  expect(await storedRecords(second)).toEqual(before);
+  await (await openSource(page)).fill(`# Edited\n\n${marker}\n`);
+  await submitSave(page);
+  await expect(page.getByText('Files Saved Locally')).toBeVisible();
+});

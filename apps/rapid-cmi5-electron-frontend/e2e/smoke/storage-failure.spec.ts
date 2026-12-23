@@ -95,9 +95,8 @@ test('a save that does not fit in the browser storage is reported', async ({
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(save).toBeEnabled();
 
-  // The project can still be read while the storage is full. The slide has its
-  // old text only because no room was left at all. With a little room, a refused
-  // save can leave the file empty, so authors are told not to reload.
+  // The project can still be read while the storage is full. The refused text was
+  // only in the tab, so the slide has its old text again.
   await page.reload();
   await launchSandbox(page);
   await expect(
