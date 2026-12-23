@@ -111,8 +111,5 @@ test('a lesson name can be edited after a file import', async ({ page }) => {
 });
 
 test('a lesson name can be edited through a file import', async ({ page }) => {
-  const text = await typeDuringImport(page, 'during');
-  // A file import clears the lesson name while the author is typing.
-  test.fail(true, 'Refreshing the project interrupts the lesson name edit.');
-  expect(text).toBe('New Hill');
+  expect(await typeDuringImport(page, 'during')).toBe('New Hill');
 });
