@@ -128,6 +128,42 @@ it.each([
   },
 );
 
+it('keeps the project when another folder cannot be opened in its place', async () => {
+  jest
+    .spyOn(gitFs, 'openLocalRepo')
+    .mockRejectedValue(new FolderUnavailableError('field-course', 'missing'));
+  jest
+    .spyOn(gitFs, 'locateLocalRepo')
+    .mockRejectedValue(new Error('There is no Git folder.'));
+  await click(/field-course/);
+  await problem();
+
+  await click('Choose folder');
+  await waitFor(() =>
+    expect(mockToaster).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.stringContaining('There is no Git folder.'),
+      }),
+    ),
+  );
+  expect(gitFs.removeRecentProject).not.toHaveBeenCalled();
+  expect(await problem()).toHaveTextContent('"field-course"');
+});
+
+it('keeps a project that does not open for an unknown reason', async () => {
+  jest
+    .spyOn(gitFs, 'openLocalRepo')
+    .mockRejectedValue(new DOMException('Unknown', 'UnknownError'));
+  await click(/field-course/);
+  await waitFor(() => expect(mockToaster).toHaveBeenCalled());
+  expect(gitFs.removeRecentProject).not.toHaveBeenCalled();
+  expect(mockToaster).not.toHaveBeenCalledWith(
+    expect.objectContaining({
+      message: expect.stringContaining('moved or deleted'),
+    }),
+  );
+});
+
 it('offers the text of a stalled save, for which no permission helps', () => {
   const onDownload = jest.fn();
   const { getByTestId } = render(

@@ -51,6 +51,8 @@ export class TestFolder {
   isMissing = false;
   /** Whether the browser never answers for the folder. */
   isSilent = false;
+  /** Whether the browser refuses to compare the folder with another one. */
+  refusesCompare = false;
   /** The options that the last writer was opened with. */
   writerOptions?: FileSystemCreateWritableOptions;
   private readonly writers = new Set<string>();
@@ -166,10 +168,12 @@ export class TestFolder {
         mode: 'read' | 'readwrite';
       }): Promise<PermissionState> =>
         mode === 'readwrite' ? this.permission : 'prompt',
-      isSameEntry: async (other: FileSystemHandle) =>
-        this.isSilent
-          ? new Promise<boolean>(() => undefined)
-          : this.placeOf(other) === path,
+      isSameEntry: async (other: FileSystemHandle) => {
+        if (this.isSilent) return new Promise<boolean>(() => undefined);
+        if (this.refusesCompare)
+          throw new DOMException('Refused', 'NotReadableError');
+        return this.placeOf(other) === path;
+      },
     };
   }
 

@@ -849,14 +849,14 @@ export class GitFS {
     return this.withPickedFolders(async () => {
       const saved = await this.readRecentProject(id);
       const folder = await pickFolder();
+      // A folder that cannot be compared may be another one, so it is asked about.
       const isSame =
         saved?.dirHandle &&
-        (await withTimeoutOr(
+        (await withTimeout(
           `comparing with recent project "${saved.name}"`,
           saved.dirHandle.isSameEntry(folder),
           HANDLE_PROBE_MS,
-          false,
-        ));
+        ).catch(() => false));
       if (!isSame) {
         const r = await this.placeOf(folder);
         const path = getRepoPath(r);
@@ -882,8 +882,28 @@ export class GitFS {
     folderKey: await this.folders.keyFor(folder),
   });
 
-  /** @param options.id The recent project that gets this folder. */
+  /**
+   * @param options.id The recent project that gets this folder. It keeps its old
+   * one until everything else that can fail has worked.
+   */
   private async openPickedFolder(
+    folder: FileSystemDirectoryHandle,
+    options: {
+      id?: string;
+      onCompatibilityWarning?: RepositoryCompatibilityWarning;
+    },
+  ): Promise<RepoAccessObject> {
+    try {
+      return await this.openGitFolder(folder, options);
+    } catch (error) {
+      // The author can take the permission back at any moment.
+      if (hasErrorName(error, 'NotAllowedError'))
+        throw new FolderPermissionError(folder.name, error);
+      throw error;
+    }
+  }
+
+  private async openGitFolder(
     folder: FileSystemDirectoryHandle,
     options: {
       id?: string;
@@ -1203,6 +1223,8 @@ export class GitFS {
             throw new FolderUnavailableError(saved.name, 'stalled');
           if (hasErrorName(error, 'NotFoundError'))
             throw new FolderUnavailableError(saved.name, 'missing');
+          if (hasErrorName(error, 'NotAllowedError'))
+            throw new FolderPermissionError(saved.name, error);
           throw error;
         },
       );

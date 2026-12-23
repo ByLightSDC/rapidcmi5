@@ -221,6 +221,26 @@ describe('a recent project', () => {
     }
   });
 
+  it.each([
+    ['its names are read', 'keys', ''],
+    ['its Git folder is looked up', 'getDirectoryHandle', '.rapid-git'],
+  ])(
+    'asks for the permission that is taken back while %s',
+    async (_, refused, at) => {
+      const refuse = (call: string, path: string) => {
+        if (call === refused && path === at)
+          throw new DOMException('Refused', 'NotAllowedError');
+      };
+      folder.before = refuse;
+      folder.beforeRead = refuse;
+      await expect(instance.openLocalRepo(id)).rejects.toMatchObject({
+        name: 'FolderPermissionError',
+        folderName: 'course',
+      });
+      expect(await recents()).toEqual([{ id, name: 'course' }]);
+    },
+  );
+
   it('is found again in the same folder without a question', async () => {
     pick(folder);
     const confirm = jest.fn();
@@ -256,6 +276,23 @@ describe('a recent project', () => {
 
       expect(confirm).toHaveBeenCalledTimes(1);
       expect(other.files()).toEqual(files);
+      expect(await recents()).toEqual([{ id, name: 'course' }]);
+    });
+
+    it('is asked about when the browser cannot compare the two', async () => {
+      folder.refusesCompare = true;
+      const confirm = jest.fn(async () => false);
+      await expect(instance.locateLocalRepo(id, confirm)).rejects.toMatchObject(
+        { name: 'AbortError' },
+      );
+      expect(confirm).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the old one in the list when it cannot be opened', async () => {
+      other.root.delete('.git');
+      await expect(
+        instance.locateLocalRepo(id, async () => true),
+      ).rejects.toThrow();
       expect(await recents()).toEqual([{ id, name: 'course' }]);
     });
 

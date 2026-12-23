@@ -203,26 +203,47 @@ export default function SelectProjectHomePage() {
     void populateRecentProjects();
   }, [populateRecentProjects]);
 
-  const handleOpenRecentProject = (id: string) =>
-    openRecentProject(id, () =>
-      openLocalRepo(id, warnAboutRepositoryCompatibility),
-    );
-
-  const handleChooseFolder = (id: string) =>
-    openRecentProject(id, () =>
-      locateLocalRepo(id, confirmFolder, warnAboutRepositoryCompatibility),
-    );
-
-  const openRecentProject = async (id: string, open: () => Promise<void>) => {
+  /**
+   * Opens another folder for a recent project. When that fails, it says nothing
+   * about the project, so the project stays as it was.
+   */
+  const handleChooseFolder = async (id: string) => {
     try {
-      await open();
-      setFolderProblem(null);
+      await locateLocalRepo(
+        id,
+        confirmFolder,
+        warnAboutRepositoryCompatibility,
+      );
+      reportOpened();
+    } catch (e) {
+      if (hasErrorName(e, 'AbortError')) return;
+      if (reportStorageAccess(e, { type: 'recent', id })) return;
+      reportNotOpened(e);
+    }
+  };
 
-      displayToaster({
-        message: 'Repository opened successfully.',
-        severity: 'success',
-        autoHideDuration: 3000,
-      });
+  const reportOpened = () => {
+    setFolderProblem(null);
+    displayToaster({
+      message: 'Repository opened successfully.',
+      severity: 'success',
+      autoHideDuration: 3000,
+    });
+  };
+
+  const reportNotOpened = (error: unknown) => {
+    console.error(error);
+    displayToaster({
+      message: `Open repository failed: ${errorMessage(error)}`,
+      severity: 'error',
+      autoHideDuration: 10000,
+    });
+  };
+
+  const handleOpenRecentProject = async (id: string) => {
+    try {
+      await openLocalRepo(id, warnAboutRepositoryCompatibility);
+      reportOpened();
     } catch (e) {
       if (hasErrorName(e, 'AbortError')) return;
       if (reportStorageAccess(e, { type: 'recent', id })) return;
@@ -233,14 +254,9 @@ export default function SelectProjectHomePage() {
         setFolderProblem({ id, problem: e });
         return;
       }
-      // A stall says nothing about the folder itself — keep it in recents
-      if (e instanceof StepTimeoutError) {
-        console.error(e);
-        displayToaster({
-          message: `Open repository failed: ${e.message}`,
-          severity: 'error',
-          autoHideDuration: 10000,
-        });
+      // Only the desktop app can tell that a folder is gone for good.
+      if (!isElectron || e instanceof StepTimeoutError) {
+        reportNotOpened(e);
         return;
       }
 
