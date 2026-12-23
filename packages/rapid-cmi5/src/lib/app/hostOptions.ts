@@ -69,7 +69,7 @@ export interface OpenProject {
   destination: ProjectDestination;
   chipText: string;
   sentence: string;
-  saving: 'on-save' | 'session';
+  saving: 'on-save' | 'automatic';
   lastBackup?: LastBackup;
   storageNote?: string;
 }

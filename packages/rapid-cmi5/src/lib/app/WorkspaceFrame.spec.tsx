@@ -679,6 +679,17 @@ it('tells the host about the project once per change, and that it closed', () =>
   expect(reported).toEqual(['Network foundations', undefined]);
 });
 
+it.each([projects.browser, projects.folder])(
+  'tells the host how the project is saved: $saving',
+  (project) => {
+    const onProjectChange = jest.fn();
+    render(<Subject project={project} onProjectChange={onProjectChange} />);
+    expect(onProjectChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ saving: project.saving }),
+    );
+  },
+);
+
 it('reports the open project again after a strict remount', () => {
   const onProjectChange = jest.fn();
   render(

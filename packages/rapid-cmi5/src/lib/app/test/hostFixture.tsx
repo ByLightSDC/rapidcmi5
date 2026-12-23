@@ -19,7 +19,7 @@ export const projects = {
     chipText: 'Kept only in this browser',
     sentence:
       'Kept only in this browser. Clearing site data deletes it. Download a backup to keep a copy.',
-    saving: 'on-save',
+    saving: 'automatic',
     lastBackup: { at: daysAgo(3), how: 'requested' },
   },
   folder: {
