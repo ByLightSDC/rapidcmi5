@@ -217,7 +217,7 @@ export const LessonDrawer = () => {
       </Typography>
       {/* Each group is as wide as its controls, so the second one moves to its
           own line before the two can touch. */}
-      <Grid container wrap="wrap" columnSpacing={0.25}>
+      <Grid container wrap="wrap" columnSpacing={0.75}>
         <Grid
           size="auto"
           sx={{
@@ -226,7 +226,7 @@ export const LessonDrawer = () => {
 
             marginTop: '4px',
             marginBottom: 1,
-            gap: 0.5,
+            gap: 1,
           }}
         >
           <CourseSelector
@@ -257,6 +257,8 @@ export const LessonDrawer = () => {
                   color: 'primary.contrastText',
                   borderRadius: 6,
                   border: `1px solid ${theme.palette.primary.light}`,
+                  minWidth: 32,
+                  minHeight: 32,
                   marginTop: '6px',
                   transition:
                     'transform 120ms ease, background-color 120ms ease',

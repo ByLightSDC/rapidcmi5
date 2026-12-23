@@ -166,7 +166,7 @@ function CreateLocalRepoFields({
               helperText={errors?.repoPassword?.message}
               name="repoPassword"
               label="Password"
-              placeholder="Personal Access Token"
+              placeholder="Access token"
               readOnly={false}
             />
           </Grid>
