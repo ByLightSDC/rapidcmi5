@@ -108,7 +108,7 @@ test('a temporary file is not packed into an exported course', async () => {
 });
 
 test('opening the project removes what an earlier process left', async () => {
-  await handler.openProject(id);
+  await handler.openProject(id, async () => false);
 
   expect(leftovers.filter((file) => fs.existsSync(file))).toEqual([]);
   expect(fs.readFileSync(path.join(dir, 'course', 'slide.md'), 'utf8')).toBe(
@@ -120,7 +120,9 @@ test('a project that is a link is not opened, and nothing behind it is removed',
   const link = path.join(path.dirname(dir), 'linked');
   fs.symlinkSync(dir, link);
 
-  await expect(handler.openProject('linked')).rejects.toThrow('is a link');
+  await expect(handler.openProject('linked', async () => true)).rejects.toThrow(
+    'is a link',
+  );
 
   expect(leftovers.every((file) => fs.existsSync(file))).toBe(true);
   fs.unlinkSync(link);

@@ -11,6 +11,7 @@ import {
   resolveSafe,
 } from './app/api/fileSystem/fileSystem';
 
+import type { ProjectHolder } from './app/api/fileSystem/projectOwner';
 import { app } from 'electron';
 import { cmi5Builder } from './app/api/cmi5Builder/build';
 import fs from 'fs';
@@ -236,6 +237,23 @@ function showDiskWarning(message: string) {
     .catch((error) => console.error(`Could not show: ${message}`, error));
 }
 
+/** Asks the author whether to open a project that another RapidCMI5 has open. */
+async function askToOpenAnyway({ host, lastSeen }: ProjectHolder) {
+  const place = host === 'browser' ? 'a browser' : 'the desktop app';
+  const time = new Date(lastSeen).toLocaleTimeString();
+  const { response } = await dialog.showMessageBox(App.mainWindow, {
+    type: 'warning',
+    title: 'Open project',
+    message: 'This folder is open in another RapidCMI5',
+    detail: `It was last in use at ${time} in ${place}. When both save, one can overwrite the work of the other. Close it there first, or open it anyway.`,
+    buttons: ['Cancel', 'Open anyway'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  });
+  return response === 1;
+}
+
 function getFsHandler() {
   if (!fsHandler) {
     const isTestMode = App.isTestMode();
@@ -401,7 +419,7 @@ handleOwned('fs:addRecentProject', async (_e, id: string) => {
 // The window names a project by its folder and never by a path.
 handleOwned('fs:openProject', async (_e, id: string) => {
   try {
-    return await getFsHandler().openProject(id);
+    return await getFsHandler().openProject(id, askToOpenAnyway);
   } catch (error) {
     console.error('Error opening project:', error);
     throw error;
@@ -977,6 +995,12 @@ ipcMain.handle(
 ipcMain.handle('terminal:stop', (_e, sessionId: string) => {
   stopSession(sessionId);
 });
+
+// Quitting closes the window without the first of these events, and on macOS
+// the app goes on after it.
+const closeProject = () => fsHandler?.closeProject();
+app.on('window-all-closed', closeProject);
+app.on('will-quit', closeProject);
 
 app.on('web-contents-created', (_e, wc) => {
   wc.on('destroyed', () => stopAllSessionsForWebContents(wc));

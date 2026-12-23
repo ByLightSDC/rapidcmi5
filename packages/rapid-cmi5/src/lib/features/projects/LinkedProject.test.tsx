@@ -3,7 +3,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { GitContextProvider } from '../../state/session/GitContext';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';
-import { setCurrentRepo } from '../../state/store/repoManagerReducer';
+import {
+  LoadingState,
+  setCurrentRepo,
+} from '../../state/store/repoManagerReducer';
 import { store } from '../../state/store/store';
 import SelectProjectHomePage from './SelectProject';
 
@@ -35,6 +38,7 @@ beforeEach(() => {
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
   store.dispatch(setCurrentRepo(null));
   stat.mockResolvedValue({ isDirectory: true });
+  openProject.mockResolvedValue(true);
   const project = {
     id: 'linked',
     name: 'linked',
@@ -110,4 +114,20 @@ it('still drops a recent project that fails to open for another reason', async (
 
   expect((await toast()).message).toContain('has been moved or deleted');
   await waitFor(() => expect(screen.queryByText('linked')).toBeNull());
+});
+
+it('keeps a recent project that the author leaves to another app, and says nothing', async () => {
+  openProject.mockResolvedValue(false);
+
+  fireEvent.click(await screen.findByText('linked'));
+
+  await waitFor(() => expect(openProject).toHaveBeenCalledWith('linked'));
+  await waitFor(() =>
+    expect(store.getState().repoManager.loadingState).toBe(LoadingState.loaded),
+  );
+  expect(mockToaster).not.toHaveBeenCalled();
+  expect(screen.queryByText('linked')).not.toBeNull();
+  expect(addRecentProject).not.toHaveBeenCalled();
+  expect(removeRecentProject).not.toHaveBeenCalled();
+  expect(store.getState().repoManager.repoAccessObject).toBeNull();
 });

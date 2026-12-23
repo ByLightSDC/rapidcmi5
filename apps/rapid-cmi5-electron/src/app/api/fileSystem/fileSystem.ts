@@ -28,6 +28,7 @@ import {
   resolveGitProject,
   resolveProject,
 } from './projectPath';
+import { ProjectOwner, type ProjectHolder } from './projectOwner';
 import {
   isTemporaryName,
   removeLeftovers,
@@ -122,12 +123,15 @@ export class ElectronFsHandler {
   public isTestMode: boolean;
   private baseReady: Promise<void>;
   private warnedOf = new Set<DiskLimit>();
+  private owner: ProjectOwner;
 
   constructor(
     isTestMode: boolean,
     private showWarning: (warning: string) => void = console.warn,
   ) {
     this.isTestMode = isTestMode;
+
+    this.owner = new ProjectOwner(app.getPath('userData'), this.onDiskLimit);
 
     const base = getRapidBase(isTestMode);
 
@@ -825,10 +829,27 @@ export class ElectronFsHandler {
     return folder;
   }
 
-  /** Gets a project ready to be worked on, before the window reads it. */
-  async openProject(id: string): Promise<void> {
+  /**
+   * Gets a project ready to be worked on, before the window reads it. When
+   * another RapidCMI5 has it open, nothing is written before `goOn` agrees,
+   * and its temporary files stay, because it can be using them. Returns
+   * whether the project opens.
+   */
+  async openProject(
+    id: string,
+    goOn: (holder: ProjectHolder) => Promise<boolean>,
+  ): Promise<boolean> {
     const { path: folder } = await this.getProjectLocation(id);
-    await removeLeftovers(folder);
+    const { opens, isShared } = await this.owner.ask(folder, goOn);
+    if (!opens) return false;
+    if (!isShared) await removeLeftovers(folder);
+    await this.owner.hold(folder);
+    return true;
+  }
+
+  /** Notes that no project is open any more. */
+  closeProject() {
+    this.owner.release();
   }
 
   /** Notes that a project was opened, unless it is one the app cannot save. */
