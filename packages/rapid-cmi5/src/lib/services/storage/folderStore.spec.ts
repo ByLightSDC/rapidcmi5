@@ -386,3 +386,29 @@ describe('Git', () => {
     ]);
   });
 });
+
+describe('after the project was given up', () => {
+  it('creates nothing, not even for a moment', async () => {
+    const made: string[] = [];
+    folder.before = (_, path) => made.push(path);
+    store.refuseWrites();
+    const refusal = { name: 'StorageNotOwnedError' };
+    await expect(store.writeFile('/a.md', 'text')).rejects.toMatchObject(
+      refusal,
+    );
+    await expect(store.symlink('a.md', '/link')).rejects.toMatchObject(refusal);
+    await expect(store.mkdir('/lesson')).rejects.toMatchObject(refusal);
+    expect(made).toEqual([]);
+  });
+
+  it('keeps a folder whose removal had begun', async () => {
+    folder.put('lesson/a.md', 'text');
+    folder.before = (call) => {
+      if (call === 'getDirectoryHandle') store.refuseWrites();
+    };
+    await expect(
+      store.rm('/lesson', { recursive: true }),
+    ).rejects.toMatchObject({ name: 'StorageNotOwnedError' });
+    expect(folder.files()).toEqual(['lesson/a.md']);
+  });
+});
