@@ -3,6 +3,7 @@
 <a id="toc" name="toc">**Quick Links**</a> <br/>
 [About](#about-app) <br/>
 [Serve App](#serve-app) <br/>
+[Test in Player](#test-in-player) <br/>
 [Local Testing](#local-tests) <br/>
 
 ### <a name="about-app">About</a>
@@ -33,6 +34,26 @@ Environment Variables
 ```
 
 Certain env vars can be overridden by editing cfg.json
+
+---
+
+### <a name="test-in-player">Test in Player</a>
+
+"Test in player" in the editor sends the open lesson to the player's development server, which keeps it in `src/test` (ignored by git) and serves it to the player. Nothing of this is part of a released player.
+
+```bash
+   npx nx serve cc-cmi5-player --port=4201
+```
+
+- The server takes a lesson from an editor on `http://localhost`, `http://127.0.0.1` or `http://[::1]`, on any port. A request without an `Origin` header, as `curl` and `npm run launch:au` send it, is accepted too.
+- When the editor has another address, name its origin before you start the player. Separate several origins with a comma.
+
+  ```bash
+     PLAYER_EDITOR_ORIGINS=http://devbox:4200 npx nx serve cc-cmi5-player --port=4201
+  ```
+
+- An upload can have up to 1 GiB. It is loaded only when every file fits inside the test folder. When a file cannot be unpacked, the previous lesson stays.
+- `src/test/au` has to be a real folder. A link inside `src/test` is served only when it leads to a file in there.
 
 ---
 
