@@ -68,6 +68,7 @@ import {
 } from '../../services/storage/fileSystem';
 import { useGitOperator } from './useGitOperator';
 import { withTimeout } from '../../services/storage/withTimeout';
+import { runStorageWork } from '../../services/storage/writerLock';
 import type { RepositoryCompatibilityWarning } from '../../services/storage/repositoryCompatibility';
 
 import {
@@ -342,6 +343,15 @@ export const getRepoAccess = (repoAccessObject: RepoAccessObject | null) => {
   if (!repoAccessObject) throw Error('Repo access object was not defined');
   return repoAccessObject;
 };
+
+/**
+ * Makes an action count as one piece of storage work, so that another tab gets
+ * the project before the action or after it, and never halfway.
+ */
+const asOneStep =
+  <A extends unknown[], T>(action: (...args: A) => Promise<T>) =>
+  (...args: A) =>
+    runStorageWork(() => action(...args));
 
 // Project Context Provider
 // Simple functions should stay in their own hooks, functions which need data from other hooks should be created
@@ -1052,8 +1062,10 @@ export const GitContextProvider = (props: tProviderProps) => {
     async (filepath: string) => {
       const r = getRepoAccess(repoAccessObject);
 
-      await stageFile(filepath);
-      await resolveFile(r, filepath);
+      await runStorageWork(async () => {
+        await stageFile(filepath);
+        await resolveFile(r, filepath);
+      });
     },
     [repoAccessObject, resolveFile, stageFile],
   );
@@ -1332,41 +1344,41 @@ export const GitContextProvider = (props: tProviderProps) => {
         handleGetUniqueDirPath,
         handlePathExists,
         handleBlobImageFile,
-        handleGitSetConfig,
-        handleGitStashChanges,
-        handleGitStashPopChanges,
+        handleGitSetConfig: asOneStep(handleGitSetConfig),
+        handleGitStashChanges: asOneStep(handleGitStashChanges),
+        handleGitStashPopChanges: asOneStep(handleGitStashPopChanges),
         handleStageFile,
-        handleCheckoutBranch,
-        handleUnStageFile,
-        handleRevertFile,
-        handleCreateFile,
-        handleUpdateFile,
-        handleDeleteFile,
+        handleCheckoutBranch: asOneStep(handleCheckoutBranch),
+        handleUnStageFile: asOneStep(handleUnStageFile),
+        handleRevertFile: asOneStep(handleRevertFile),
+        handleCreateFile: asOneStep(handleCreateFile),
+        handleUpdateFile: asOneStep(handleUpdateFile),
+        handleDeleteFile: asOneStep(handleDeleteFile),
         handleGetFileContents,
-        handleCopyFile,
-        handleRenameFile,
-        handleGitCommitReset,
-        handlePushRepo,
+        handleCopyFile: asOneStep(handleCopyFile),
+        handleRenameFile: asOneStep(handleRenameFile),
+        handleGitCommitReset: asOneStep(handleGitCommitReset),
+        handlePushRepo: asOneStep(handlePushRepo),
         syncCurrentCourseWithGit,
         handleLoadCourse,
         currentRepo,
         availableRepos,
         handleChangeFileSystem,
-        handleChangeRepo,
-        handleChangeRepoName,
-        handleDeleteCurrentRepo,
-        handleDeleteCourse,
+        handleChangeRepo: asOneStep(handleChangeRepo),
+        handleChangeRepoName: asOneStep(handleChangeRepoName),
+        handleDeleteCurrentRepo: asOneStep(handleDeleteCurrentRepo),
+        handleDeleteCourse: asOneStep(handleDeleteCourse),
         deletingCourse,
-        handleCloneRepo,
-        handlePull,
+        handleCloneRepo: asOneStep(handleCloneRepo),
+        handlePull: asOneStep(handlePull),
         handleDownloadCmi5Zip,
-        handleCommit,
-        handleResolveMerge,
-        handleStageAll,
-        handleUnstageAll,
+        handleCommit: asOneStep(handleCommit),
+        handleResolveMerge: asOneStep(handleResolveMerge),
+        handleStageAll: asOneStep(handleStageAll),
+        handleUnstageAll: asOneStep(handleUnstageAll),
         availableCourses,
         currentCourse,
-        handleCreateCourse,
+        handleCreateCourse: asOneStep(handleCreateCourse),
         handleNavToDesigner,
         handleNavToGitView,
         modifiedFiles,
@@ -1375,16 +1387,16 @@ export const GitContextProvider = (props: tProviderProps) => {
         publishToPCTE,
         handleGetCourseData,
         directoryTree,
-        handleRenameCourse,
-        handleImportRepoZip,
-        handleCreateLocalRepo,
-        handleRemoveFile,
+        handleRenameCourse: asOneStep(handleRenameCourse),
+        handleImportRepoZip: asOneStep(handleImportRepoZip),
+        handleCreateLocalRepo: asOneStep(handleCreateLocalRepo),
+        handleRemoveFile: asOneStep(handleRemoveFile),
         handleGetDiff,
         numStaged,
         handleNavToFile,
         getLocalFolders,
-        openSandbox,
-        openLocalRepo,
+        openSandbox: asOneStep(openSandbox),
+        openLocalRepo: asOneStep(openLocalRepo),
         deleteRecentProject,
         getDirHandle,
         downloadCmi5Player: rapidCmi5Opts.downloadCmi5Player,

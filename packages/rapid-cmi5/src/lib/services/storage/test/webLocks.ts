@@ -94,3 +94,27 @@ export function setWebLocks(locks: LockManager | undefined) {
     configurable: true,
   });
 }
+
+const channels = new Set<TestBroadcastChannel>();
+
+/** Passes messages between the parts of a test page that has no channels. */
+export class TestBroadcastChannel {
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+
+  constructor(readonly name: string) {
+    channels.add(this);
+  }
+
+  postMessage(data: unknown) {
+    channels.forEach((channel) => {
+      if (channel === this || channel.name !== this.name) return;
+      setTimeout(() => {
+        if (channels.has(channel)) channel.onmessage?.({ data });
+      }, 0);
+    });
+  }
+
+  close() {
+    channels.delete(this);
+  }
+}

@@ -4,6 +4,7 @@ import 'fake-indexeddb/auto';
 import {
   createWebLocks,
   setWebLocks,
+  TestBroadcastChannel,
 } from './lib/services/storage/test/webLocks';
 
 global.TextEncoder = TextEncoder;
@@ -13,6 +14,7 @@ jest.setTimeout(10000);
 
 /** The test page has no Web Locks, and the editor opens no storage without them */
 setWebLocks(createWebLocks());
+window.BroadcastChannel = TestBroadcastChannel;
 
 /** Jest does not handle the scrolling functions since it doesn't do full layout */
 Element.prototype.scrollIntoView = jest.fn();

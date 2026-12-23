@@ -56,8 +56,10 @@ import {
   fenceWrites,
   refuseMountWrites,
 } from './writeFence';
+import { askForStore, TakeOverRequest, TakeOverResult } from './writerHandover';
 import {
   acquireWriter,
+  runStorageWork,
   StorageNotOwnedError,
   StorageRoot,
   WriterLease,
@@ -138,6 +140,7 @@ export class GitFS {
   private openingProjects?: ReturnType<typeof IndexedDB.create>;
   private projectWatch?: IDBDatabase;
   private isBuildCacheMounted = false;
+  private lossListeners = new Set<(store: StorageRoot) => void>();
 
   constructor(isElectron = false) {
     if (isElectron) {
@@ -218,8 +221,11 @@ export class GitFS {
   };
 
   /** Makes this tab the only writer of a store before it is opened. */
-  private async own(store: StorageRoot): Promise<WriterLease> {
-    const lease = await acquireWriter(store);
+  private async own(
+    store: StorageRoot,
+    signal?: AbortSignal,
+  ): Promise<WriterLease> {
+    const lease = await acquireWriter(store, signal);
     if (this.leases.get(store) !== lease) {
       // What was mounted under a lease that was lost may be out of date.
       this.unmountStore(store);
@@ -271,6 +277,7 @@ export class GitFS {
       this.isBrowserFsLoaded = false;
       this.closeProjectWatch();
     }
+    this.lossListeners.forEach((listener) => listener(store));
   }
 
   private unmountStore(store: StorageRoot) {
@@ -290,6 +297,26 @@ export class GitFS {
     this.projectWatch?.close();
     this.projectWatch = undefined;
   }
+
+  /** Listens for a store that this tab may no longer write. */
+  onStoreLost(listener: (store: StorageRoot) => void): () => void {
+    this.lossListeners.add(listener);
+    return () => {
+      this.lossListeners.delete(listener);
+    };
+  }
+
+  /** Makes this tab the writer of a store that no other tab writes. */
+  acquireStore = async (store: StorageRoot): Promise<void> => {
+    await this.own(store);
+  };
+
+  /** Asks the tab that writes a store to hand it over to this one. */
+  takeOver = (
+    store: StorageRoot,
+    request: TakeOverRequest,
+  ): Promise<TakeOverResult> =>
+    askForStore(store, request, (signal) => this.own(store, signal));
 
   /** Lets another tab write a store, once the work that is running has ended. */
   closeStore = async (store: StorageRoot) => {
@@ -347,21 +374,27 @@ export class GitFS {
    * other tab or build clears while it runs, and removes the folder after.
    */
   withBuildFolder = <T>(build: (folder: string) => Promise<T>): Promise<T> =>
-    withBuildLock(async (name) => {
-      const folder = join(BUILD_CACHE_ROOT, name);
-      await this.createDirRecursive(folder);
-      try {
-        return await build(folder);
-      } finally {
+    // A build reads the project, so the project stays open until it is done.
+    runStorageWork(() =>
+      withBuildLock(async (name) => {
+        const folder = join(BUILD_CACHE_ROOT, name);
+        await this.createDirRecursive(folder);
         try {
-          await this.clearDirectory(folder);
-          await this.fs.promises.rmdir(folder);
-        } catch (error) {
-          // The lock is released next, so the next tab to start removes the rest.
-          console.error(`Failed to remove the build folder ${folder}:`, error);
+          return await build(folder);
+        } finally {
+          try {
+            await this.clearDirectory(folder);
+            await this.fs.promises.rmdir(folder);
+          } catch (error) {
+            // The lock is released next, so the next tab to start removes the rest.
+            console.error(
+              `Failed to remove the build folder ${folder}:`,
+              error,
+            );
+          }
         }
-      }
-    });
+      }),
+    );
 
   /** Internal browser storage has no native .git restrictions; rename in place. */
   async migrateBrowserStorage() {
