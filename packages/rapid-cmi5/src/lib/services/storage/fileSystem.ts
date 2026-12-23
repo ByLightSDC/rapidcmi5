@@ -1294,7 +1294,18 @@ export class GitFS {
     }
   };
 
+  /**
+   * Lets the page handle input during a save. The work of a save only waits for
+   * memory, so without this a large project blocks the page. A hidden page has
+   * no input, and its timers are slow.
+   */
+  private letPageAnswer = async () => {
+    if (!this.isInSave || document.hidden) return;
+    await new Promise((resolve) => setTimeout(resolve));
+  };
+
   clearDirectory = async (dir: string) => {
+    await this.letPageAnswer();
     for (const item of await this.fs.promises.readdir(dir)) {
       const item_path = `${dir}/` + item;
       if ((await this.fs.promises.stat(item_path)).isFile()) {

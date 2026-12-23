@@ -470,6 +470,62 @@ it('stores a file while the server of a clone does not answer', async () => {
   }
 });
 
+it('lets the page answer while it deletes a large project', async () => {
+  jest.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  const folders = 20;
+  await storage.inOneSave(dir, async (files) => {
+    for (let i = 0; i < folders; i++) {
+      await files.createFile(repo, `media/${i}/note.md`, 'text');
+    }
+  });
+  const before = await allFiles();
+  const saves = countSaves();
+  // Each turn stands for an input of the author that the page can handle.
+  let turns = 0;
+  const views: Promise<unknown>[] = [];
+  const handle = () => {
+    if (saves()) return;
+    turns++;
+    views.push(allFiles());
+    turn = setTimeout(handle);
+  };
+  let turn = setTimeout(handle);
+
+  await storage.deleteRepo(repo);
+
+  clearTimeout(turn);
+  expect(turns).toBeGreaterThanOrEqual(folders);
+  // The project stays whole until the one save that removes it.
+  expect(await Promise.all(views)).toEqual(views.map(() => before));
+  expect(saves()).toBe(1);
+  expect(await allFiles()).toEqual({});
+});
+
+it('creates courses while a pull does not answer', async () => {
+  let answer: () => void = () => undefined;
+  jest.mocked(git.pull).mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        answer = resolve;
+      }),
+  );
+  const pull = operations.gitPull(repo, 'main', '', '', false);
+
+  try {
+    const outcome = await Promise.race([
+      createCourse('second').then(() => createCourse('third')),
+      new Promise((resolve) => setTimeout(resolve, 2_000, 'still waiting')),
+    ]);
+    expect(outcome).toMatchObject({
+      basePath: 'third',
+      courseData: { gitBranch: 'main' },
+    });
+  } finally {
+    answer();
+    await pull;
+  }
+});
+
 const changes: [string, () => Promise<unknown>][] = [
   ['creating a course', () => createCourse('second')],
   [
