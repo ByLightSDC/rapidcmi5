@@ -11,6 +11,7 @@ import { getCurrentQuestion, getCTFGrades as getGrades } from './ctfReducer';
 
 import { Stack } from '@mui/material';
 import { ButtonIcon } from '../../utility/buttons';
+import { isInputMethodKey } from '../../utility/keyboard';
 import { useSignalEffect } from '@preact/signals-react';
 import { isAnswerInputEnabled$, shouldCheckAnswer$ } from './vars';
 
@@ -143,6 +144,11 @@ export function QuestionInput({
           }
         }}
         onKeyDown={(event: React.KeyboardEvent<HTMLInputElement>) => {
+          // The input method needs these keys to choose and confirm its text.
+          if (isInputMethodKey(event.nativeEvent)) {
+            return;
+          }
+
           // handle key down when answer input is focused
           // user can press enter key to submit answer
           // if cursor is collapsed, user can navigate with arrow keys
