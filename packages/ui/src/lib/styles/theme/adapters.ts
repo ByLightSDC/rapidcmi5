@@ -2,7 +2,12 @@
 // no React state, storage, course data or DOM writes.
 import type { Theme, ThemeOptions } from '@mui/material';
 import { decomposeColor, getContrastRatio } from '@mui/system/colorManipulator';
-import type { ProductMode, ProductPreference, ProductTokens } from './tokens';
+import {
+  productTokens,
+  type ProductMode,
+  type ProductPreference,
+  type ProductTokens,
+} from './tokens';
 
 export function resolveMode(
   preference: ProductPreference,
@@ -92,6 +97,21 @@ function fillColours(fill: string): string[] {
       .split(/[\s,()]+/)
       .every((word) => !word || gradientWord.test(word));
   return isRead ? colours : [];
+}
+
+/**
+ * The colour of the links on a surface that has a fill of its own, as a CSS variable
+ * for that surface. It is the first link colour of the product that reads at least
+ * 4.5:1 on the fill, or else white or black. A fill that is not one solid colour gets
+ * no variable, so its links keep the colour of the page.
+ */
+export function linkOnFill(fill?: string): { '--rc-link-on-fill'?: string } {
+  if (!fill || !isSolidColour(fill)) return {};
+  const { light, dark } = productTokens.accent;
+  const link = [light.interactive, dark.interactive, '#FFFFFF', '#000000'].find(
+    (colour) => getContrastRatio(colour, fill) >= 4.5,
+  );
+  return { '--rc-link-on-fill': link };
 }
 
 /**

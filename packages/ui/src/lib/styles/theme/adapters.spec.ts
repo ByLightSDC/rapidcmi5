@@ -1,6 +1,10 @@
 import { createTheme } from '@mui/material/styles';
 import { deepmerge } from '@mui/utils';
-import { cssVariables, muiOptions, resolveMode } from './adapters';
+import {
+  HIGHLIGHT_PRESET_COLORS,
+  SHAPE_PRESET_COLORS,
+} from '../../cmi5/mdx/constants/colors';
+import { cssVariables, linkOnFill, muiOptions, resolveMode } from './adapters';
 import { ProductMode, productTokens } from './tokens';
 
 const modes: ProductMode[] = ['light', 'dark'];
@@ -27,6 +31,42 @@ describe('resolveMode', () => {
       expect(resolveMode(mode, true)).toBe(mode);
       expect(resolveMode(mode, false)).toBe(mode);
     }
+  });
+});
+
+describe('linkOnFill', () => {
+  const stripes = ['#D6E4F7', '#FFFFFF'];
+  const card = productTokens.surface.dark.panel;
+
+  it.each([
+    ...new Set([
+      ...HIGHLIGHT_PRESET_COLORS,
+      ...SHAPE_PRESET_COLORS,
+      ...stripes,
+      card,
+    ]),
+  ])('keeps a link readable on %s', (fill) => {
+    const link = linkOnFill(fill)['--rc-link-on-fill'] ?? '';
+    expect(contrast(link, fill)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('uses the link colours of the product where they are readable', () => {
+    const { light, dark } = productTokens.accent;
+    for (const fill of stripes) {
+      expect(linkOnFill(fill)).toEqual({
+        '--rc-link-on-fill': light.interactive,
+      });
+    }
+    expect(linkOnFill(card)).toEqual({ '--rc-link-on-fill': dark.interactive });
+  });
+
+  it.each([
+    undefined,
+    'transparent',
+    'background.default',
+    'rgba(0, 0, 0, 0.5)',
+  ])('leaves the link colour of the page on %s', (fill) => {
+    expect(linkOnFill(fill)).toEqual({});
   });
 });
 

@@ -21,6 +21,7 @@ import {
 import { DIRECTIVE_INNER_BOX_SHADOW } from '../cmi5/mdx/constants/directiveLayout';
 import { darken, lighten, SxProps, useTheme } from '@mui/material';
 
+import { linkOnFill } from '../styles/theme/adapters';
 import { useGutterRight } from '../cmi5/mdx/plugins/shared/useGutterRight';
 import { useSignalEffect } from '@preact/signals-react';
 import { maxSlideWidth$ } from '../cmi5/mdx';
@@ -147,6 +148,7 @@ export const useLessonStyles = (
   }, [muiTheme.palette.mode, muiTheme.palette.background.paper]);
 
   const innerActivitySx = useMemo(() => {
+    const hasOwnFill = isPlayback || isReadOnly;
     return {
       ...innerSx,
       boxShadow: 3,
@@ -155,10 +157,10 @@ export const useLessonStyles = (
       padding: 4,
       borderStyle: 'solid',
       borderWidth: '1px',
-      backgroundColor:
-        isPlayback || isReadOnly
-          ? activityBackgroundColor
-          : 'background.default',
+      backgroundColor: hasOwnFill
+        ? activityBackgroundColor
+        : 'background.default',
+      ...(hasOwnFill && linkOnFill(activityBackgroundColor)),
     };
   }, [
     muiTheme.palette.divider,

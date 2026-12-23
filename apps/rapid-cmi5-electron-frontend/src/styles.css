@@ -10,18 +10,19 @@
 }
 
 /* :where keeps the states as weak as the plain rule, so a link that is drawn as a
-   button keeps the text colour of its own class. */
+   button keeps the text colour of its own class. A surface with a fill of its own
+   names the link colour that is readable on it. */
 a {
-  color: var(--rc-link);
+  color: var(--rc-link-on-fill, var(--rc-link));
   text-decoration: none;
 }
 
 a:where(:hover) {
-  color: var(--rc-action-hover);
+  color: var(--rc-link-on-fill, var(--rc-action-hover));
 }
 
 a:where(:visited) {
-  color: var(--rc-link);
+  color: var(--rc-link-on-fill, var(--rc-link));
 }
 
 /* Toaster */
