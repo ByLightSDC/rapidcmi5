@@ -1,4 +1,9 @@
+const path = require('path');
 const nxPreset = require('@nx/jest/preset').default;
+
+// The mock path is absolute so that every project finds the same file wherever
+// Jest starts and however deep the project sits in the workspace.
+const markdownMock = path.join(__dirname, 'test/mock/ReactMarkdownMock.tsx');
 
 module.exports = {
   ...nxPreset,
@@ -29,21 +34,21 @@ module.exports = {
     'node_modules/(?!keycloak-js)*',
   ],
   moduleNameMapper: {
-    'mui-color-input': 'test/mock/ReactMarkdownMock.tsx',
-    '@mdx-editor*': 'test/mock/ReactMarkdownMock.tsx',
-    '@mdxeditor/gurx': 'test/mock/ReactMarkdownMock.tsx',
-    '@mdx-js*': 'test/mock/ReactMarkdownMock.tsx',
-    gfmFootnote: 'test/mock/ReactMarkdownMock.tsx',
-    'unist-util-visit': 'test/mock/ReactMarkdownMock.tsx',
-    'mdast-util-from-markdown': 'test/mock/ReactMarkdownMock.tsx',
-    'mdast-util-to-string': 'test/mock/ReactMarkdownMock.tsx',
-    'mdast-util-gfm-footnote': 'test/mock/ReactMarkdownMock.tsx',
-    'micromark-extension-gfm-footnote': 'test/mock/ReactMarkdownMock.tsx',
-    'rehype-katex': 'test/mock/ReactMarkdownMock.tsx',
-    'remark-*': 'test/mock/ReactMarkdownMock.tsx',
-    'react-directive': 'test/mock/ReactMarkdownMock.tsx',
-    'react-markdown': 'test/mock/ReactMarkdownMock.tsx',
-    'rehype-raw': 'test/mock/ReactMarkdownMock.tsx',
+    'mui-color-input': markdownMock,
+    '@mdx-editor*': markdownMock,
+    '@mdxeditor/gurx': markdownMock,
+    '@mdx-js*': markdownMock,
+    gfmFootnote: markdownMock,
+    'unist-util-visit': markdownMock,
+    'mdast-util-from-markdown': markdownMock,
+    'mdast-util-to-string': markdownMock,
+    'mdast-util-gfm-footnote': markdownMock,
+    'micromark-extension-gfm-footnote': markdownMock,
+    'rehype-katex': markdownMock,
+    'remark-*': markdownMock,
+    'react-directive': markdownMock,
+    'react-markdown': markdownMock,
+    'rehype-raw': markdownMock,
     'keycloak-js': 'node_modules/keycloak-js/lib/keycloak.js',
   },
 };
