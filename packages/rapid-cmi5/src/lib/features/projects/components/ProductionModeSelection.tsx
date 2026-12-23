@@ -96,7 +96,7 @@ export default function ProductionModeSelection({
     <GlassCard
       ariaLabelId={ariaLabelId}
       title="Production Mode"
-      icon={<CreateNewFolder sx={{ color: 'white' }} />}
+      icon={<CreateNewFolder sx={{ color: 'primary.contrastText' }} />}
     >
       <nav aria-labelledby={ariaLabelId}>
         <List sx={{ p: 0 }}>

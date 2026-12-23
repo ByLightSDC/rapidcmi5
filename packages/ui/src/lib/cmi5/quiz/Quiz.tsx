@@ -45,8 +45,6 @@ import {
   useLessonThemeStyles,
 } from '../../hooks/useLessonThemeStyles';
 
-export type PotentialAnswerType = AnswerType | null;
-
 export function AuQuiz({
   auProps,
   content,

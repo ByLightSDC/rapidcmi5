@@ -1,5 +1,4 @@
 import {
-  CourseAU,
   CodeRunnerContent,
   MoveOnCriteriaEnum,
   QuestionResponse,
@@ -33,21 +32,6 @@ export const defaultTheme: Rc5Theme = {
   defaultActivityAlignment: DefaultAlignmentEnum.Center,
 };
 
-export const defaultAutoGraderData = {
-  name: '',
-  auId: undefined,
-  testId: undefined,
-  questionId: undefined,
-  correctAnswers: [],
-  steps: [],
-  interactionName: {},
-  interactionDescription: {},
-  objective: {},
-  context: {},
-  script: undefined,
-  scenario: undefined,
-  metadata: {},
-};
 export const defaultCreateCourseData = {
   courseName: '',
   courseDescription: '',
@@ -91,16 +75,6 @@ export const defaultGitConfigData = {
   remoteRepoUrl: '',
 };
 
-export const defaultAUData: CourseAU = {
-  auName: '',
-  assetsPath: '',
-  rangeosScenarioName: '',
-  rangeosScenarioUUID: '',
-  slides: [],
-  teamSSOEnabled: undefined,
-  dirPath: '',
-};
-
 export const defaultCodeRunnerContent: CodeRunnerContent = {
   title: 'Code Runner',
   description: '',
@@ -121,12 +95,6 @@ export const defaultQuestion = {
     options: undefined,
   },
   cmi5QuestionId: '',
-};
-
-export const defaultScenarioContent: ScenarioContent = {
-  promptClassId: false,
-  uuid: '',
-  name: '',
 };
 
 export const defaultCourseData: CourseData = {

@@ -149,7 +149,7 @@ async function switchProject(page: Page, late: boolean) {
   if (late) await gate.resume();
   // Staging the local rename follows the update to the course selection.
   await expect
-    .poll(() => readProjectFile(page, '.rapid-git/index'))
+    .poll(() => readProjectFile(page, '.rapid-git/index', { duringSave: true }))
     .toContain('renamed/RC5.yaml');
   await page.getByRole('button', { name: 'course options' }).click();
   const menu = page.getByRole('menu');

@@ -44,12 +44,6 @@ export const animDirectiveClickHandler$ = Cell<
 export const onAnimDirectiveClick$ = Signal<string>();
 
 /**
- * Signal triggered when animation directive unwrap is requested
- * App layer should subscribe to this to delete the animation config
- */
-export const onAnimDirectiveDelete$ = Signal<string>();
-
-/**
  * Cell that holds the animation ID to unwrap
  * Descriptors watch this cell and trigger unwrap when it matches their animation
  */
@@ -119,12 +113,6 @@ function NestedAnimSelectionBridge() {
 
   return null;
 }
-
-/**
- * Signal published by descriptors after successfully unwrapping
- * App layer should subscribe to this to delete the animation config
- */
-export const onAnimationUnwrapped$ = Signal<string>();
 
 /**
  * Animation Directive Plugin
