@@ -219,15 +219,23 @@ export function WorkspaceFrame({
     showTool,
     onProjectChange,
     onEditorActionsChange,
-    projectId,
     backupAction,
     closeProject,
     closeRisk,
   };
   const latest = useRef(newest);
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = newest;
   });
+
+  // One stay in one project. It ends with the frame or with the next project.
+  const visit = useRef<symbol | null>(null);
+  useLayoutEffect(() => {
+    visit.current = Symbol(projectId);
+    return () => {
+      visit.current = null;
+    };
+  }, [projectId]);
 
   // Switching Developer tools off takes its tools away, so the author moves to the outline.
   const hadDeveloperTools = useRef(developerTools);
@@ -267,11 +275,14 @@ export function WorkspaceFrame({
     [],
   );
 
-  // The host keeps the actions it gets, so they call the newest handlers. Those
-  // of an earlier project must not back up or close the one that is open now.
+  // The host keeps the actions it gets, so they call the newest handlers. After
+  // their visit they do nothing, because the handlers may serve another project,
+  // and they never call closing safe, because nothing here knows that any more.
   const canBackUp =
     backupAction?.projectId === projectId ? backupAction.available : null;
   useEffect(() => {
+    const own = visit.current;
+    const isLive = () => own !== null && visit.current === own;
     latest.current.onEditorActionsChange?.({
       backupAction:
         canBackUp === null
@@ -281,14 +292,17 @@ export function WorkspaceFrame({
               available: canBackUp,
               run: () => {
                 const backup = latest.current.backupAction;
-                if (backup?.projectId === projectId) backup.run();
+                if (isLive() && backup?.projectId === projectId) backup.run();
               },
             },
       closeProject: async () =>
-        latest.current.projectId === projectId
+        isLive()
           ? latest.current.closeProject()
-          : { closed: false, reason: 'Another project is open now.' },
-      closeRisk: () => latest.current.closeRisk(),
+          : { closed: false, reason: 'This project is no longer open here.' },
+      closeRisk: () =>
+        isLive()
+          ? latest.current.closeRisk()
+          : { safe: false, what: 'This project is no longer open here.' },
     });
   }, [projectId, canBackUp]);
   useEffect(() => () => latest.current.onEditorActionsChange?.(null), []);

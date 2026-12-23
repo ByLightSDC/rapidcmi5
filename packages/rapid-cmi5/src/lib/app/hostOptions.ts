@@ -87,7 +87,10 @@ export type CloseProjectResult =
 
 export type CloseRisk = { safe: true } | { safe: false; what: string };
 
-/** What the editor offers the frontend while a project is open. */
+/**
+ * What the editor offers the frontend while a project is open. Actions kept after
+ * that do nothing, and they report a risk because they cannot know there is none.
+ */
 export interface EditorActions {
   /** Null until the project can be backed up. */
   backupAction: BackupAction | null;

@@ -1,4 +1,4 @@
-import { StrictMode, useState } from 'react';
+import { StrictMode, useLayoutEffect, useState } from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
@@ -513,10 +513,19 @@ describe('the actions that the host gets from the editor', () => {
   const closed: CloseProjectResult = { closed: true };
   const risky: CloseRisk = { safe: false, what: 'Slide 2 is not saved.' };
 
-  function setUp(first: Partial<FrameProps> = {}) {
+  type SessionProps = Partial<FrameProps> & {
+    /** Reads what the host holds as soon as the frame is on screen. */
+    onLayout?: () => void;
+  };
+
+  function setUp(
+    { frameKey, ...first }: SessionProps & { frameKey?: string } = {},
+    wrapper?: typeof StrictMode,
+  ) {
     const given: (EditorActions | null)[] = [];
-    function Session(props: Partial<FrameProps>) {
+    function Session({ onLayout, ...props }: SessionProps) {
       const host = useFixtureHost({ desktop: true });
+      useLayoutEffect(() => onLayout?.());
       return (
         <FixtureFrame
           {...props}
@@ -528,14 +537,33 @@ describe('the actions that the host gets from the editor', () => {
         />
       );
     }
-    const view = render(<Session {...first} />);
+    const view = render(<Session key={frameKey} {...first} />, { wrapper });
     return {
       given,
       latest: () => given[given.length - 1],
-      update: (props: Partial<FrameProps>) =>
-        view.rerender(<Session {...props} />),
+      update: ({
+        frameKey: key,
+        ...props
+      }: SessionProps & { frameKey?: string }) =>
+        view.rerender(<Session key={key} {...props} />),
       unmount: view.unmount,
     };
+  }
+
+  async function expectExpired(
+    held: EditorActions | null,
+    handlers: { closeProject: jest.Mock; run: jest.Mock },
+  ) {
+    handlers.closeProject.mockClear();
+    handlers.run.mockClear();
+    held?.backupAction?.run();
+    expect(handlers.run).not.toHaveBeenCalled();
+    await expect(held?.closeProject()).resolves.toMatchObject({
+      closed: false,
+    });
+    expect(handlers.closeProject).not.toHaveBeenCalled();
+    // The fixture answers that closing is safe, which must not come from here.
+    expect(held?.closeRisk()).toMatchObject({ safe: false });
   }
 
   it('come once per project, call the newest handlers, and end with null', async () => {
@@ -577,30 +605,69 @@ describe('the actions that the host gets from the editor', () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
-  it('never reach the project that was opened after them', async () => {
+  function sharedHandlers() {
     const run = jest.fn();
     const closeProject = jest.fn(async () => closed);
-    const { latest, update } = setUp({
+    const open = (projectId: string) => ({
+      projectId,
       closeProject,
-      backupAction: { projectId: 'project-1', available: true, run },
+      backupAction: { projectId, available: true, run },
     });
-    const held = latest();
-    update({
-      projectId: 'project-2',
-      closeProject,
-      closeRisk: () => risky,
-      backupAction: { projectId: 'project-2', available: true, run },
-    });
-    expect(latest()).not.toBe(held);
+    return { run, closeProject, open };
+  }
 
-    held?.backupAction?.run();
-    expect(run).not.toHaveBeenCalled();
-    await expect(held?.closeProject()).resolves.toMatchObject({
-      closed: false,
+  it('expire when another project opens, even if the first one opens again', async () => {
+    const { open, ...handlers } = sharedHandlers();
+    const { latest, update } = setUp(open('project-1'));
+    const held = latest();
+    update(open('project-2'));
+    await expectExpired(held, handlers);
+    update(open('project-1'));
+    await expectExpired(held, handlers);
+
+    await expect(latest()?.closeProject()).resolves.toEqual(closed);
+    expect(latest()?.closeRisk()).toEqual({ safe: true });
+  });
+
+  it('expire with the frame, also when a new frame takes its place', async () => {
+    const { open, ...handlers } = sharedHandlers();
+    const { latest, update, unmount } = setUp({
+      frameKey: 'first',
+      ...open('project-1'),
     });
-    expect(closeProject).not.toHaveBeenCalled();
-    // The risk is that of the page, so an old answer would lose work.
-    expect(held?.closeRisk()).toEqual(risky);
+    const first = latest();
+    update({ frameKey: 'second', ...open('project-1') });
+    const second = latest();
+    await expectExpired(first, handlers);
+    expect(second?.closeRisk()).toEqual({ safe: true });
+
+    unmount();
+    await expectExpired(second, handlers);
+  });
+
+  it('know of a new risk as soon as the frame shows it', () => {
+    const { latest, update } = setUp();
+    const held = latest();
+    const seen: (CloseRisk | undefined)[] = [];
+    update({
+      closeRisk: () => risky,
+      onLayout: () => seen.push(held?.closeRisk()),
+    });
+    expect(seen).toEqual([risky]);
+  });
+
+  it('work after a strict remount, and expire after it', async () => {
+    const { open, ...handlers } = sharedHandlers();
+    const { given, latest, unmount } = setUp(open('project-1'), StrictMode);
+    const held = latest();
+    expect(held?.closeRisk()).toEqual({ safe: true });
+    await expect(held?.closeProject()).resolves.toEqual(closed);
+    held?.backupAction?.run();
+    expect(handlers.run).toHaveBeenCalledTimes(1);
+
+    unmount();
+    expect(given[given.length - 1]).toBeNull();
+    await expectExpired(held, handlers);
   });
 
   it('are not needed by the frame', async () => {
