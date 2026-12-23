@@ -32,6 +32,7 @@ import { alpha, Box, Divider, Stack, useTheme } from '@mui/material';
 import { useSelector } from 'react-redux';
 
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
+import { registerUnsavedText } from '../../../services/storage/unsavedText';
 import { RC5Context } from '../../../state/course/RC5Context';
 
 import {
@@ -41,6 +42,7 @@ import {
   toolbarRect$,
   maxSlideWidth$,
   debugLog,
+  getFieldDrafts,
   useCoursePresentation,
 } from '@rapid-cmi5/ui';
 
@@ -130,6 +132,21 @@ export const RapidCmi5Toolbar: React.FC = () => {
     realm.pub(editorInPlayback$, false);
     changeViewMode('rich-text');
   }, [changeViewMode, realm]);
+
+  // A field that the slide text does not hold yet would be lost as well.
+  useEffect(
+    () =>
+      registerUnsavedText({
+        isUnsaved: () => getFieldDrafts(editor).length > 0,
+        texts: () => {
+          const drafts = getFieldDrafts(editor);
+          if (drafts.length === 0) return [];
+          const text = JSON.stringify(drafts, null, 2);
+          return [{ name: 'unfinished-fields.json', text }];
+        },
+      }),
+    [editor],
+  );
 
   useEffect(() => {
     realm.pub(courseTheme$, rc5Theme);
