@@ -84,7 +84,11 @@ export function muiColourOptions(t: ProductTokens, mode: ProductMode) {
       background: { default: c.canvas, paper: c.panel },
       text: { primary: c.text, secondary: c.muted },
       divider: c.divider,
-      action: { hover: c.tint, selected: c.selected },
+      action: {
+        hover: c.tint,
+        selected: c.selected,
+        disabledBackground: c.subtle,
+      },
     },
     typography: {
       fontFamily: t.font.ui,

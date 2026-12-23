@@ -95,6 +95,7 @@ function written(theme: Theme) {
         action: {
           hover: palette.action.hover,
           selected: palette.action.selected,
+          disabledBackground: palette.action.disabledBackground,
         },
       },
       typography: { fontFamily: typography.fontFamily, headings },
