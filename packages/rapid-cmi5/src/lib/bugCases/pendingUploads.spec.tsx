@@ -729,8 +729,7 @@ describe('in a slide of a saved course', () => {
       const readableFailure =
         /^(?!.*(?:Error:|undefined|\bnull\b|\[object|<\w))(?=.*(?:avatar|insert|quote))(?=.*(?:fail|unable|cannot|can['’]t|could|\bnot\b))/i;
 
-      // The author is not told that the picture of the quote could not be downloaded.
-      it.failing('says that the avatar or the quote failed', () => {
+      it('says that the avatar or the quote failed', () => {
         const { warnings, messageBadge } = result;
         expect({ warnings, messageBadge }).toEqual({
           warnings: [expect.stringMatching(readableFailure)],
@@ -738,13 +737,11 @@ describe('in a slide of a saved course', () => {
         });
       });
 
-      // The editor hands the error page of the server to the upload as the picture of the quote.
-      it.failing('uploads nothing', () => {
+      it('uploads nothing', () => {
         expect(result.uploads).toEqual([]);
       });
 
-      // The error page of the server is stored in the lesson as the picture of the quote.
-      it.failing('stores no picture', () => {
+      it('stores no picture', () => {
         expect(result.pictures).toEqual([]);
       });
     });
