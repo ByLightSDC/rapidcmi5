@@ -32,6 +32,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 let holder: Tab;
 let asker: Tab;
 let isUnsaved: boolean;
+let isDialogOpen: boolean;
 let stopAnswering: () => void;
 const handOver = jest.fn<Promise<void>, Parameters<StoreHolder['handOver']>>();
 
@@ -45,6 +46,7 @@ beforeEach(async () => {
   holder = openTab();
   asker = openTab();
   isUnsaved = false;
+  isDialogOpen = false;
   handOver.mockReset();
   handOver.mockImplementation(async (root) => {
     await holder.lock.writerLease(root)?.release();
@@ -52,6 +54,7 @@ beforeEach(async () => {
   await holder.lock.acquireWriter(store);
   stopAnswering = holder.handover.answerStoreRequests({
     hasUnsavedText: () => isUnsaved,
+    hasOpenDialog: () => isDialogOpen,
     handOver,
   });
 });
@@ -97,7 +100,7 @@ it('is refused while the other tab has unsaved text', async () => {
     status: 'failed',
     error: {
       reason: 'open-elsewhere',
-      detail: expect.stringContaining('Save in the other tab, then ask again.'),
+      detail: expect.stringContaining('in the other tab, then ask again.'),
     },
     cleanedUp: true,
   });
@@ -124,6 +127,37 @@ it('is refused when the author typed during the wait', async () => {
 
   await expect(asked).resolves.toHaveProperty('status', 'failed');
   expect(handOver).not.toHaveBeenCalled();
+});
+
+it('is refused while the other tab has a dialog open', async () => {
+  isDialogOpen = true;
+
+  await expect(ask()).resolves.toMatchObject({
+    status: 'failed',
+    error: { detail: expect.stringContaining('an open dialog') },
+  });
+  expect(handOver).not.toHaveBeenCalled();
+  expect(holder.lock.writerLease(store)?.isHeld).toBe(true);
+});
+
+it('waits for a dialog that closes when its work has ended', async () => {
+  let finish: () => void = () => undefined;
+  const work = holder.lock.runStorageWork(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  isDialogOpen = true;
+  const asked = ask();
+  await settle();
+  finish();
+  await work;
+  await settle();
+  expect(handOver).not.toHaveBeenCalled();
+
+  isDialogOpen = false;
+  await expect(asked).resolves.toHaveProperty('status', 'done');
 });
 
 it('says to close the other tab when that does not answer', async () => {
@@ -184,6 +218,10 @@ it('ignores messages that are not requests', async () => {
 it('answers nothing in a browser without Web Locks', () => {
   setWebLocks(undefined);
   expect(() =>
-    answerStoreRequests({ hasUnsavedText: () => false, handOver })(),
+    answerStoreRequests({
+      hasUnsavedText: () => false,
+      hasOpenDialog: () => false,
+      handOver,
+    })(),
   ).not.toThrow();
 });

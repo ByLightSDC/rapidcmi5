@@ -36,8 +36,13 @@ export type TakeOverResult =
       cleanedUp: true;
     };
 
+// How long a dialog can take to close after its work has ended. A browser slows
+// down a hidden tab that keeps starting timers, so these are only a few.
+const DIALOG_CHECKS = 4;
+const DIALOG_CHECK_MS = 500;
+
 const unsavedDetail =
-  'The other tab has unsaved changes. Save in the other tab, then ask again.';
+  'The other tab has unsaved changes or an open dialog. Close the dialog or save in the other tab, then ask again.';
 const unansweredDetail =
   'The other tab did not hand over in time. Close the other tab once its work is finished, then try again.';
 
@@ -107,11 +112,20 @@ async function isWaitedFor(store: StorageRoot) {
 export interface StoreHolder {
   /** Whether giving the store up would lose text that is not saved. */
   hasUnsavedText: (store: StorageRoot) => boolean;
+  /** Whether the author has a dialog open, which a handover would close. */
+  hasOpenDialog: (store: StorageRoot) => boolean;
   /** Closes the store. It must release the lock before its first wait. */
   handOver: (store: StorageRoot) => Promise<void>;
 }
 
-/** Resolves to false when the author has text to save first. */
+/** Waits a moment for a dialog that closes because its work has ended. */
+async function waitForDialog(store: StorageRoot, holder: StoreHolder) {
+  for (let i = 0; i < DIALOG_CHECKS && holder.hasOpenDialog(store); i++) {
+    await new Promise((resolve) => setTimeout(resolve, DIALOG_CHECK_MS));
+  }
+}
+
+/** Resolves to false when the author has text to save or a dialog to finish. */
 async function finishAndHandOver(
   store: StorageRoot,
   lease: WriterLease,
@@ -119,12 +133,17 @@ async function finishAndHandOver(
 ): Promise<boolean> {
   while (lease.isHeld) {
     if (holder.hasUnsavedText(store)) return false;
-    await lease.settle();
+    if (!lease.isIdle) {
+      await lease.settle();
+      await waitForDialog(store, holder);
+    }
     if (!(await isWaitedFor(store))) return true;
     // The author can have typed or saved during the waits. Nothing can come
     // between these checks and the release.
     if (!lease.isHeld || !lease.isIdle) continue;
-    if (holder.hasUnsavedText(store)) return false;
+    if (holder.hasUnsavedText(store) || holder.hasOpenDialog(store)) {
+      return false;
+    }
     await holder.handOver(store);
   }
   return true;

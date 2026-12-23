@@ -212,7 +212,7 @@ it('says that the other tab has text to save', async () => {
   await click('Ask the other tab to hand over');
 
   expect(await screen.findByRole('alert')).toHaveTextContent(
-    'Save in the other tab, then ask again.',
+    'save in the other tab, then ask again.',
   );
   expect(store.getState().repoManager.repoAccessObject).toBeNull();
   channel.close();
