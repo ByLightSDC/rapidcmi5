@@ -1,9 +1,15 @@
 const { merge } = require('webpack-merge');
 const { composePlugins, withNx } = require('@nx/webpack');
 const { withReact } = require('@nx/react');
-const MiniCssExtractPlugin = require('mini-css-extract-plugin');
 const fs = require('fs');
 const path = require('path');
+
+// The loader must come from the same copy as the plugin that Nx adds.
+const MiniCssExtractPlugin = require(
+  require.resolve('mini-css-extract-plugin', {
+    paths: [require.resolve('@nx/webpack')],
+  }),
+);
 
 const { version: rc5Version } = require('../../packages/common/package.json');
 
