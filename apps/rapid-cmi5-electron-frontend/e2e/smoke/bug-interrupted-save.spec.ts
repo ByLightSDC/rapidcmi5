@@ -81,8 +81,8 @@ for (const file of ['revised.md', 'RC5.yaml'] as const) {
     page,
   }) => {
     const { original, reopened } = await saveRevision(page, file);
-    // The author can reopen the slide title but loses the text of both revisions.
-    test.fail(true, 'An interrupted save leaves the slide unreadable.');
+    // The new text is stored, and the title of the slide is still the old one.
+    test.fail(true, 'An interrupted save mixes two revisions of the slide.');
     expect([original, revised]).toContainEqual(reopened);
   });
 }
