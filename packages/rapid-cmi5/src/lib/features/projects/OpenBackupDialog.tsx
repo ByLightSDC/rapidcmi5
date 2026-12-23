@@ -431,6 +431,8 @@ export function OpenBackupDialog({
             : undefined;
   const placeFailure = failure?.field === 'place' ? failure.message : undefined;
   const nameError = failure?.field === 'name' ? failure.message : nameProblem;
+  const folderName = projectFolderName(name);
+  const folderText = folderName && `Folder: ${folderName}`;
 
   return (
     <BackupDialogFrame
@@ -618,7 +620,19 @@ export function OpenBackupDialog({
                   isClearable={false}
                   disabled={Boolean(work)}
                   error={nameError !== undefined}
-                  helperText={nameError ?? `Folder: ${projectFolderName(name)}`}
+                  helperText={
+                    // The folder stays in view beside an error, because it is
+                    // what the name is compared by.
+                    nameError && folderText ? (
+                      <>
+                        {nameError}
+                        <br />
+                        {folderText}
+                      </>
+                    ) : (
+                      nameError || folderText
+                    )
+                  }
                   onChange={(value: string) => {
                     setName(value);
                     setIsNameTyped(true);

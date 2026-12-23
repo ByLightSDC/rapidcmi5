@@ -244,14 +244,15 @@ describe('the new project', () => {
     );
 
     fireEvent.change(field, { target: { value: 'NETWORK Essentials' } });
-    expect(field).toHaveAccessibleDescription(
-      'A project already has this name. Choose a different name.',
-    );
+    const collision =
+      'A project already has this name. Choose a different name. Folder: network-essentials';
+    expect(field).toHaveAccessibleDescription(collision);
     expect(field).toBeInvalid();
     fireEvent.keyDown(field, { key: 'Enter' });
     expect(props.onRestore).not.toHaveBeenCalled();
     await press('Restore');
     expect(field).toHaveFocus();
+    expect(field).toHaveAccessibleDescription(collision);
     expect(props.onRestore).not.toHaveBeenCalled();
 
     fireEvent.change(field, { target: { value: ' Second copy! ' } });
@@ -263,6 +264,14 @@ describe('the new project', () => {
         expect.any(Function),
       ),
     );
+  });
+
+  it('shows no folder while the name is empty', async () => {
+    open();
+    choose(await craftBackup());
+    const field = await nameField();
+    fireEvent.change(field, { target: { value: ' ' } });
+    expect(field).toHaveAccessibleDescription('Enter a project name.');
   });
 
   it('keeps room for the suffix after a long name', async () => {
@@ -469,7 +478,9 @@ describe('a running restore', () => {
     fireEvent.change(field, { target: { value: 'My copy' } });
     await press('Restore');
     await waitFor(() =>
-      expect(field).toHaveAccessibleDescription('This folder exists already.'),
+      expect(field).toHaveAccessibleDescription(
+        'This folder exists already. Folder: my-copy',
+      ),
     );
     expect(field).toHaveFocus();
     expect(field).toHaveValue('My copy');
