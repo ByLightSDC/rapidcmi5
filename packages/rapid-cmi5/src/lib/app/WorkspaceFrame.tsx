@@ -299,7 +299,8 @@ export function WorkspaceFrame({
               available: canBackUp,
               run: () => {
                 const backup = latest.current.backupAction;
-                if (isLive() && backup?.projectId === projectId) backup.run();
+                const matches = backup?.projectId === projectId;
+                if (isLive() && matches && backup.available) backup.run();
               },
             },
       closeProject: async () =>

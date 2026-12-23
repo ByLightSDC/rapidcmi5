@@ -675,6 +675,27 @@ describe('the actions that the host gets from the editor', () => {
     await expectExpired(held, handlers);
   });
 
+  it('back up only while the project can be backed up', () => {
+    const run = jest.fn();
+    const { latest, update } = setUp({
+      backupAction: { projectId: 'project-1', available: true, run },
+    });
+    const held = latest();
+    update({ backupAction: { projectId: 'project-1', available: false, run } });
+    held?.backupAction?.run();
+    update({ backupAction: { projectId: 'another', available: true, run } });
+    held?.backupAction?.run();
+    update({ backupAction: null });
+    held?.backupAction?.run();
+    // The descriptor of the first project stays while the second one opens.
+    update({
+      projectId: 'project-2',
+      backupAction: { projectId: 'project-1', available: true, run },
+    });
+    held?.backupAction?.run();
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it('reach a listener that comes later, and are taken back when it leaves', () => {
     const calls: [string, EditorActions | null][] = [];
     const listener = (name: string) => (next: EditorActions | null) =>
