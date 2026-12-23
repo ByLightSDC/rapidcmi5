@@ -9,8 +9,8 @@ jest.mock('@mdxeditor/editor', () => ({
   readOnly$: 'readOnly',
   useCellValue: () => mockIsReadOnly,
 }));
-jest.mock('../cmi5/mdx', () => ({ maxSlideWidth$: { value: null } }));
-jest.mock('../cmi5/mdx/plugins/shared/useGutterRight', () => ({
+jest.mock('../mdx', () => ({ maxSlideWidth$: { value: null } }));
+jest.mock('../mdx/plugins/shared/useGutterRight', () => ({
   useGutterRight: () => ({ gutterRef: { current: null }, gutterRight: '0px' }),
 }));
 

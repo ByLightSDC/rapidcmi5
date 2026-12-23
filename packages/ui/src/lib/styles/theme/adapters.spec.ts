@@ -1,9 +1,5 @@
 import { createTheme } from '@mui/material/styles';
 import { deepmerge } from '@mui/utils';
-import {
-  HIGHLIGHT_PRESET_COLORS,
-  SHAPE_PRESET_COLORS,
-} from '../../cmi5/mdx/constants/colors';
 import { cssVariables, linkOnFill, muiOptions, resolveMode } from './adapters';
 import { ProductMode, productTokens } from './tokens';
 
@@ -38,16 +34,16 @@ describe('linkOnFill', () => {
   const stripes = ['#D6E4F7', '#FFFFFF'];
   const card = productTokens.surface.dark.panel;
 
-  it.each([
-    ...new Set([
-      ...HIGHLIGHT_PRESET_COLORS,
-      ...SHAPE_PRESET_COLORS,
-      ...stripes,
-      card,
-    ]),
-  ])('keeps a link readable on %s', (fill) => {
-    const link = linkOnFill(fill)['--rc-link-on-fill'] ?? '';
-    expect(contrast(link, fill)).toBeGreaterThanOrEqual(4.5);
+  it('keeps a link readable on every fill', () => {
+    const steps = ['00', '33', '66', '99', 'cc', 'ff'];
+    const fills = steps.flatMap((red) =>
+      steps.flatMap((green) => steps.map((blue) => `#${red}${green}${blue}`)),
+    );
+    const tooLow = [...fills, ...stripes, card].filter((fill) => {
+      const link = linkOnFill(fill)['--rc-link-on-fill'] ?? '';
+      return contrast(link, fill) < 4.5;
+    });
+    expect(tooLow).toEqual([]);
   });
 
   it('uses the link colours of the product where they are readable', () => {

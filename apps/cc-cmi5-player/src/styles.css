@@ -157,26 +157,6 @@ audio::-moz-media-controls {
 @tailwind components;
 @tailwind utilities;
 
-.btn-rangeos {
-  @apply bg-blue-500 text-white font-bold py-1 px-4 rounded transition-all duration-300 ease-in-out transform;
-}
-
-.btn-rangeos:disabled {
-  @apply bg-gray-500 pointer-events-none;
-}
-
-.btn-rangeos:hover {
-  @apply bg-blue-600 shadow-lg;
-}
-
-.btn-rangeos:active {
-  @apply bg-blue-700 scale-95;
-}
-
-.slide-rangeos {
-  @apply prose prose-invert prose-xl w-full mx-auto px-4;
-}
-
 .rc5-table {
   table-layout: fixed !important; /* Force columns to share width */
   width: 100% !important; /* Force table to fill the slide */
