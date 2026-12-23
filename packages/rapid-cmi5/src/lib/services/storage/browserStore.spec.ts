@@ -10,6 +10,7 @@ import {
   PROJECT_DATABASE,
   StorageChangedError,
   StorageFullError,
+  StorageStoppedError,
   WRITER_RECORD,
 } from './browserStore';
 
@@ -276,6 +277,24 @@ describe('a save that is refused', () => {
     expect(await readCourse()).toEqual(newFiles);
     expect(await reader(store).readFile(slide, 'utf8')).toBe('new slide');
   });
+});
+
+it('explains a connection that the browser has closed, and saves again', async () => {
+  const store = await openCourse();
+  // The browser asks for the connection to be closed before it upgrades.
+  await new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open(PROJECT_DATABASE, 2);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      request.result.close();
+      resolve();
+    };
+  });
+
+  await expect(store.save(changeCourse)).rejects.toThrow(StorageStoppedError);
+
+  await store.save(changeCourse);
+  expect(await readCourse()).toEqual(newFiles);
 });
 
 describe('a save that is stored', () => {

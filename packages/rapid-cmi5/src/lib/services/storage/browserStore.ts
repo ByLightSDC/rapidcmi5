@@ -150,6 +150,20 @@ function abort(transaction: IDBTransaction) {
   }
 }
 
+function startTransaction(database: IDBDatabase, mode: IDBTransactionMode) {
+  try {
+    return database.transaction(PROJECT_RECORDS, mode, {
+      // The browser must have written the files before the author hears of it.
+      durability: 'strict',
+    });
+  } catch (error) {
+    // The browser can close a connection at any time, and says so only here.
+    throw hasErrorName(error, 'InvalidStateError')
+      ? new StorageStoppedError()
+      : error;
+  }
+}
+
 /**
  * Runs work in one transaction and resolves once the browser has completed it.
  * Any failure aborts the transaction, so that none of its writes stay. The work
@@ -160,10 +174,7 @@ async function inTransaction<T>(
   mode: IDBTransactionMode,
   work: (records: IDBObjectStore) => Promise<T>,
 ): Promise<T> {
-  const transaction = database.transaction(PROJECT_RECORDS, mode, {
-    // The browser must have written the files before the author hears of it.
-    durability: 'strict',
-  });
+  const transaction = startTransaction(database, mode);
   const finished = new Promise<void>((resolve, reject) => {
     transaction.oncomplete = () => resolve();
     transaction.onabort = () =>
