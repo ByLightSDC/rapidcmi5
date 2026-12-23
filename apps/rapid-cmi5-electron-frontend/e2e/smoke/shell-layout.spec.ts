@@ -132,6 +132,17 @@ for (const touch of [false, true]) {
         actions.slice(0, 2).map(bounds),
       );
       if (!touch) expect(second.y).toBeLessThan(first.y + first.height);
+
+      // The round button stands clear of the list and of the next button.
+      const list = await bounds(
+        drawer.locator('.MuiOutlinedInput-root').first(),
+      );
+      expect(first.x - (list.x + list.width)).toBeGreaterThanOrEqual(6);
+      if (!touch) {
+        expect(second.x - (first.x + first.width)).toBeGreaterThanOrEqual(6);
+      }
+      expect(first.width).toBeGreaterThanOrEqual(24);
+      expect(first.height).toBeGreaterThanOrEqual(24);
     });
 
     test('the password field of a new project shows its whole hint', async ({
