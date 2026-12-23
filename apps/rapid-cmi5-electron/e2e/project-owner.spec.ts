@@ -18,6 +18,27 @@ const reload = (app: ElectronApplication) =>
     await loaded;
   });
 
+/** Starts a server that takes a request and never answers it. */
+async function startSilentServer() {
+  let onRequest: () => void;
+  const asked = new Promise<void>((resolve) => (onRequest = resolve));
+  const server = http.createServer(() => onRequest());
+  await new Promise<void>((resolve) =>
+    server.listen(0, '127.0.0.1', () => resolve()),
+  );
+  const address = server.address();
+  if (!address || typeof address === 'string')
+    throw new Error('The server has no port.');
+  return {
+    port: address.port,
+    asked,
+    close: () => {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+}
+
 test('the page saves after it is loaded again', async ({ profile }) => {
   const app = await profile.launch();
   await reload(app);
@@ -46,24 +67,15 @@ test('the page saves after a navigation that is stopped', async ({
   profile,
 }) => {
   const app = await profile.launch();
-  // This server takes the request and never answers it.
-  let asked = () => undefined as void;
-  const request = new Promise<void>((resolve) => (asked = resolve));
-  const server = http.createServer(() => asked());
-  await new Promise<void>((resolve) =>
-    server.listen(0, '127.0.0.1', () => resolve()),
-  );
+  const server = await startSilentServer();
   try {
-    const address = server.address();
-    if (!address || typeof address === 'string')
-      throw new Error('The server has no port.');
     await app.evaluate(({ BrowserWindow }, port) => {
       const { webContents } = BrowserWindow.getAllWindows()[0];
       webContents
         .loadURL(`http://127.0.0.1:${port}/`)
         .catch((error) => console.log(`Stopped as intended: ${error}`));
-    }, address.port);
-    await request;
+    }, server.port);
+    await server.asked;
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].webContents.stop(),
     );
@@ -71,7 +83,6 @@ test('the page saves after a navigation that is stopped', async ({
     expect(await save(app, 'after a stop')).toBeNull();
     expect(saved(profile)).toBe('after a stop');
   } finally {
-    server.closeAllConnections();
     server.close();
   }
 });
