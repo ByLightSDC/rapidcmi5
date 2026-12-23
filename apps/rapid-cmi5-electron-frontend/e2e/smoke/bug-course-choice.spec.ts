@@ -78,10 +78,7 @@ test('creating the first course names the course being edited', async ({
   page,
 }) => {
   await createFirstCourse(page);
-  const name = await directory(page).inputValue();
-  // The author sees a blank directory while editing the first course.
-  test.fail(true, 'The new course is missing from the selector.');
-  expect(name).toBe('maps');
+  await expect(directory(page)).toHaveValue('maps');
 });
 
 test('deleting a course names the course that opens in its place', async ({
@@ -103,8 +100,5 @@ test('deleting a course names the course that opens in its place', async ({
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(editor(page)).toContainText('Map reading');
-  const name = await directory(page).inputValue();
-  // The selector still names the deleted course while the author edits another one.
-  test.fail(true, 'Course Directory names the deleted course.');
-  expect(name).toBe('maps');
+  await expect(directory(page)).toHaveValue('maps');
 });

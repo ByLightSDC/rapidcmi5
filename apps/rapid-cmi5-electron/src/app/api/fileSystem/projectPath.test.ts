@@ -658,6 +658,86 @@ describe('opening a project', () => {
     });
 });
 
+describe('the first project of a new installation', () => {
+  const goOn = async () => true;
+  /** The calls of the window for a new project, up to its first Git data. */
+  const make = async () => {
+    await handler.makeProjectsFolder();
+    await handler.openProject('first', goOn);
+    await handler.gitInitRepo('/localFileSystem/first', 'main');
+  };
+  const isAway = {
+    name: 'ProjectRefusedError',
+    message: expect.stringContaining('Connect the disk it is on'),
+  };
+
+  test('is made while there is no projects folder', async () => {
+    fs.rmSync(projects, { recursive: true });
+
+    await make();
+
+    expect(read(path.join(projects, 'first', '.git', 'HEAD'))).toContain(
+      'main',
+    );
+  });
+
+  test('leaves the projects that are there as they are', async () => {
+    await handler.makeProjectsFolder();
+
+    expect(contents(projects)).toEqual({ [id]: 'folder', [`${id}/a.md`]: 'a' });
+  });
+
+  test('makes no folder when an existing project is opened', async () => {
+    fs.rmSync(projects, { recursive: true });
+
+    await expect(handler.openProject(id, goOn)).rejects.toMatchObject(isAway);
+
+    expect(contents(base)).toEqual({});
+  });
+
+  for (const [name, link] of [
+    ['projects folder', projects],
+    ['RapidCMI5 folder', base],
+  ])
+    test(`is refused while the ${name} is a link to a disk that is gone`, async () => {
+      // The place where the disk was connected is still there.
+      const place = path.join(mockUserData, 'place');
+      fs.mkdirSync(place);
+      fs.rmSync(link, { recursive: true });
+      fs.symlinkSync(path.join(place, 'disk'), link);
+      const before = contents(mockUserData);
+
+      try {
+        await expect(make()).rejects.toMatchObject(isAway);
+        expect(contents(mockUserData)).toEqual(before);
+      } finally {
+        fs.rmSync(place, { recursive: true });
+      }
+    });
+
+  test('is refused while a file has the name of the projects folder', async () => {
+    fs.rmSync(projects, { recursive: true });
+    write(projects, 'a file');
+
+    await expect(make()).rejects.toMatchObject(isAway);
+
+    expect(read(projects)).toBe('a file');
+  });
+
+  test('names no path of the computer when the folder cannot be made', async () => {
+    fs.rmSync(projects, { recursive: true });
+    jest.spyOn(fs.promises, 'mkdir').mockRejectedValue(
+      Object.assign(new Error(`EACCES: mkdir '${projects}'`), {
+        code: 'EACCES',
+      }),
+    );
+
+    expect(await refusal(() => handler.makeProjectsFolder())).toBe(
+      'Could not create the folder that holds the projects (EACCES).',
+    );
+  });
+});
+
 /** Why a folder that is no project is not opened, chosen by the path it has and by the real one. */
 async function choiceRefusals(folder: string) {
   const reasons = [];

@@ -1,3 +1,4 @@
+import '../../../assets/brand/fonts/fonts.css';
 import '../src/styles.css';
 import CssBaseline from '@mui/material/CssBaseline';
 import type { Decorator, Preview } from '@storybook/react-webpack5';

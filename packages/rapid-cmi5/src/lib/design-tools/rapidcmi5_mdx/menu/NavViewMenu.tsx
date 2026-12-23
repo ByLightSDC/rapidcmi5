@@ -106,7 +106,7 @@ export const NavViewMenu = ({
             }}
           >
             <Typography
-              color="common.white"
+              color="primary.contrastText"
               sx={{
                 fontSize: '12px',
               }}

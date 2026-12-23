@@ -4,6 +4,13 @@ const { withReact } = require('@nx/react');
 const fs = require('fs');
 const path = require('path');
 
+// The loader must come from the same copy as the plugin that Nx adds.
+const MiniCssExtractPlugin = require(
+  require.resolve('mini-css-extract-plugin', {
+    paths: [require.resolve('@nx/webpack')],
+  }),
+);
+
 const { version: rc5Version } = require('../../packages/common/package.json');
 
 /*
@@ -52,14 +59,13 @@ function setCors(res) {
 }
 // Nx plugins for webpack.
 module.exports = composePlugins(withNx(), withReact(), (config) => {
-  // The font stylesheet declares url('./Roboto/Roboto-Bold.ttf') etc. Running it
+  // The font stylesheet names the font files by relative url(). Running it
   // through Nx's default postcss/css-loader chain makes the loader try to resolve
-  // those .ttf references, which fails on Windows (it mangles the absolute path,
-  // dropping the drive letter -> \code\bylight\...). The .ttf files are already
-  // copied verbatim into the build by the `assets` array in project.json, and the
-  // compiled stylesheet lives alongside them under assets/fonts/, so the relative
+  // those references, which fails on Windows (it mangles the absolute path,
+  // dropping the drive letter -> \code\bylight\...). The font files are already
+  // copied verbatim into the build by the `assets` array in project.json, so the
   // url()s resolve at runtime. We therefore exclude this stylesheet (and
-  // monaco-editor's CSS, same .ttf-resolution problem) from the default CSS rules
+  // monaco-editor's CSS, same font-resolution problem) from the default CSS rules
   // and handle them with a plain css-loader that leaves url()s untouched.
   const FONT_CSS = /assets[\\/]fonts[\\/]stylesheet\.css$/;
   config.module.rules.forEach((rule) => {
@@ -79,10 +85,16 @@ module.exports = composePlugins(withNx(), withReact(), (config) => {
   });
 
   // Handle the font stylesheet without postcss; url:false leaves the relative
-  // .ttf references as-is (the files are copied as static assets, see above).
+  // font references as-is (the files are copied as static assets, see above).
+  // The rules go into main.css at the package root, beside assets/. An exported
+  // lesson page sits in a folder below that, so rules injected into the page
+  // would look for the fonts in the wrong place.
   config.module.rules.unshift({
     test: FONT_CSS,
-    use: ['style-loader', { loader: 'css-loader', options: { url: false } }],
+    use: [
+      MiniCssExtractPlugin.loader,
+      { loader: 'css-loader', options: { url: false } },
+    ],
   });
 
   // Handle monaco-editor CSS without postcss-loader

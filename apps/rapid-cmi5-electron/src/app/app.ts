@@ -4,6 +4,7 @@ import { editorAddress, isEditorPage } from './editorPage';
 import { isWaitingForUpdate } from './instanceLock';
 import { setOwnWindow } from './rendererOwner';
 import { environment } from '../environments/environment';
+import { addZoomKeys } from './zoomKeys';
 import { join } from 'path';
 
 export default class App {
@@ -121,6 +122,7 @@ export default class App {
       isEditorPage(address, App.application.isPackaged),
     );
     App.mainWindow.setMenu(null);
+    addZoomKeys(App.mainWindow.webContents);
     App.mainWindow.center();
 
     // if main window is ready to show, close the splash window and show the main window

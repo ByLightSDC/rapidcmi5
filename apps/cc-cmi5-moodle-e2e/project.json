@@ -3,7 +3,7 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "apps/cc-cmi5-moodle-e2e/src",
   "projectType": "application",
-  "tags": [],
+  "tags": ["scope:e2e", "type:e2e"],
   "implicitDependencies": ["cc-cmi5-player", "cmi5-builder"],
   "targets": {
     "e2e": {
