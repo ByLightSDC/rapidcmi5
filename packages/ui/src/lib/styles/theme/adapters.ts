@@ -97,7 +97,11 @@ function fillColours(fill: string): string[] {
  * 4.5:1 on the whole fill. On a fill whose colours cannot be read it stays the
  * product label.
  */
-function filledButton(theme: Theme, t: ProductTokens, mode: ProductMode) {
+function filledButton(
+  theme: Theme & { button?: { gradient?: string } },
+  t: ProductTokens,
+  mode: ProductMode,
+) {
   const c = roles(t, mode);
   const { primary } = theme.palette;
   const gradient = theme.button?.gradient;
