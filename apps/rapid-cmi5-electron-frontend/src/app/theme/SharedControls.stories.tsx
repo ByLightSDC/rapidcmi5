@@ -1,4 +1,3 @@
-import '../../../../../assets/brand/fonts/fonts.css';
 import { ReactNode } from 'react';
 import { FieldValues, useForm } from 'react-hook-form';
 import { Provider } from 'react-redux';
