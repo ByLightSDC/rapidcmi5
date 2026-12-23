@@ -3,6 +3,7 @@ import {
   expect,
   _electron as electron,
   type ElectronApplication,
+  type Page,
 } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,9 +11,8 @@ import { createServer, type Server } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import git from 'isomorphic-git';
-import { fixtureFiles, fixturePaths } from '@rapid-cmi5/storage-contract';
 import {
-  cloneRepo,
+  createRepo,
   electronTestArgs,
   electronTestEnv,
   navigateToGitEditor,
@@ -24,7 +24,8 @@ import {
 
 const author = { name: 'Author', email: 'author@example.com' };
 const projectName = 'merge-conflict';
-const slide = fixturePaths.firstSlide;
+const project = `/localFileSystem/${projectName}`;
+const notes = 'notes.md';
 
 let app: ElectronApplication | undefined;
 let server: Server;
@@ -33,14 +34,24 @@ let remote: string;
 const remoteGit = (...args: string[]) =>
   execFileSync('git', ['-C', remote, ...args], { encoding: 'utf8' }).trim();
 
-function commitRemote(files: Record<string, string | Uint8Array>) {
-  for (const [file, data] of Object.entries(files)) {
-    fs.mkdirSync(path.dirname(path.join(remote, file)), { recursive: true });
-    fs.writeFileSync(path.join(remote, file), data);
-  }
-  remoteGit('add', '.');
-  remoteGit('commit', '-m', 'Remote change');
-  return remoteGit('rev-parse', 'HEAD');
+/** Has the page call the main process, as the editor does. */
+const callApp = (window: Page, name: string, ...args: string[]) =>
+  window.evaluate<unknown>(`window.fsApi.${name}(...${JSON.stringify(args)})`);
+
+/** Saves the notes in the app, and commits every file of the project. */
+async function commitInApp(window: Page, dir: string, text: string) {
+  await callApp(window, 'writeFile', `${project}/${notes}`, text);
+  for (const [file, , onDisk] of await git.statusMatrix({ fs, dir }))
+    await callApp(window, onDisk ? 'gitAdd' : 'gitRemove', project, file);
+  await callApp(
+    window,
+    'gitCommit',
+    project,
+    text.trim(),
+    author.name,
+    author.email,
+  );
+  return git.resolveRef({ fs, dir, ref: 'HEAD' });
 }
 
 /** Serves the remote repository for reading, as a Git server does. */
@@ -83,7 +94,6 @@ test.beforeEach(async () => {
   remoteGit('init', '-b', 'main');
   remoteGit('config', 'user.name', author.name);
   remoteGit('config', 'user.email', author.email);
-  commitRemote(fixtureFiles);
   server = createGitServer();
   await new Promise<void>((resolve) =>
     server.listen(0, '127.0.0.1', () => resolve()),
@@ -99,8 +109,6 @@ test.afterEach(async () => {
 });
 
 test('A conflict is shown after a pull and finished with Merge Changes', async () => {
-  test.fail(true, 'The desktop app never tries the merge.');
-
   const address = server.address();
   if (typeof address !== 'object' || !address)
     throw new Error('The Git server has no port.');
@@ -114,19 +122,25 @@ test('A conflict is shown after a pull and finished with Merge Changes', async (
   );
   const window = await app.firstWindow();
   await window.waitForLoadState('domcontentloaded');
-  await cloneRepo(
+  // The app makes the project itself. No sign-in is given, because the app
+  // keeps one only where the system offers a keyring. The form takes only
+  // https addresses, so the local server becomes the remote afterwards.
+  await createRepo(
     window,
     projectName,
-    `http://127.0.0.1:${address.port}/course.git`,
     'main',
-    'test',
-    'test',
     author.name,
     author.email,
-    false,
+    'https://fixture.test/course.git',
+  );
+  await callApp(
+    window,
+    'setGitConfig',
+    project,
+    'remote.origin.url',
+    `http://127.0.0.1:${address.port}/course.git`,
   );
 
-  // The author's commit is made on disk, as another Git program makes it.
   const userData = await app.evaluate((main) => main.app.getPath('userData'));
   const dir = path.join(
     userData,
@@ -134,10 +148,15 @@ test('A conflict is shown after a pull and finished with Merge Changes', async (
     'localFileSystem',
     projectName,
   );
-  fs.writeFileSync(path.join(dir, slide), 'The text of the author\n');
-  await git.add({ fs, dir, filepath: slide });
-  const own = await git.commit({ fs, dir, message: 'Own', author });
-  const theirs = commitRemote({ [slide]: 'The text of the remote\n' });
+  await commitInApp(window, dir, 'The first text\n');
+  remoteGit('fetch', '--quiet', dir, 'main');
+  remoteGit('reset', '--quiet', '--hard', 'FETCH_HEAD');
+
+  // Each side changes the same line.
+  fs.writeFileSync(path.join(remote, notes), 'The text of the remote\n');
+  remoteGit('commit', '--quiet', '--all', '-m', 'Remote change');
+  const theirs = remoteGit('rev-parse', 'HEAD');
+  const own = await commitInApp(window, dir, 'The text of the author\n');
 
   await navigateToGitEditor(window);
   await window.getByRole('button', { name: 'Pull from Remote' }).click();
@@ -146,14 +165,24 @@ test('A conflict is shown after a pull and finished with Merge Changes', async (
   await dialog.getByTestId('field-repoPassword').fill('test');
   await dialog.locator('#allowConflicts').check();
   await dialog.getByTestId('submit-button').click();
-  await expect(dialog.getByRole('alert')).toContainText('conflicts');
+  await expect(
+    dialog.getByRole('alert').filter({ hasText: 'merge conflicts' }),
+  ).toBeVisible();
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(dialog).toBeHidden();
 
-  const row = window.getByRole('row').filter({ hasText: slide });
+  // The mark starts here, so that a failure of any step before it still fails.
+  test.fail(true, 'The desktop app never tries the merge.');
+  expect(fs.readFileSync(path.join(dir, notes), 'utf8')).toContain('<<<<<<<');
+  const row = window.getByRole('row').filter({ hasText: notes });
   await expect(row.getByText('Merge Conflict')).toBeVisible();
-  expect(fs.readFileSync(path.join(dir, slide), 'utf8')).toContain('<<<<<<<');
 
-  fs.writeFileSync(path.join(dir, slide), 'The text of both\n');
+  await callApp(
+    window,
+    'writeFile',
+    `${project}/${notes}`,
+    'The text of both\n',
+  );
   await row.getByRole('checkbox').check();
   await window.getByRole('button', { name: 'Merge Changes' }).click();
   await expect(
@@ -162,6 +191,6 @@ test('A conflict is shown after a pull and finished with Merge Changes', async (
 
   const [{ oid, commit }] = await git.log({ fs, dir, depth: 1 });
   expect(commit.parent).toEqual([own, theirs]);
-  const { blob } = await git.readBlob({ fs, dir, oid, filepath: slide });
+  const { blob } = await git.readBlob({ fs, dir, oid, filepath: notes });
   expect(Buffer.from(blob).toString('utf8')).toBe('The text of both\n');
 });
