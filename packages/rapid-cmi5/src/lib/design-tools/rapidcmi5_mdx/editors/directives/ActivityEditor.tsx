@@ -319,8 +319,7 @@ export const ActivityEditor: React.FC<
       return (
         <Box
           sx={{
-            backgroundColor:
-              muiTheme.palette.mode === 'dark' ? '#282b30e6' : '#EEEEEEe6',
+            backgroundColor: muiTheme.palette.background.paper,
             position: 'absolute',
             right: 0,
             top: 0,
@@ -347,7 +346,7 @@ export const ActivityEditor: React.FC<
   }, [
     isPlayback,
     lexicalNode,
-    muiTheme.palette.mode,
+    muiTheme.palette.background.paper,
     onDelete,
     parentEditor,
     setBlockAppearanceOpen,
