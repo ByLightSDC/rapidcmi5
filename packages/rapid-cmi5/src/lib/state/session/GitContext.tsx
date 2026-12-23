@@ -67,8 +67,12 @@ import {
   statIfExists,
 } from '../../services/storage/fileSystem';
 import { useGitOperator } from './useGitOperator';
+import { useStorageOwnership } from './useStorageOwnership';
+import type { StorageEnd } from './useStorageOwnership';
 import { withTimeout } from '../../services/storage/withTimeout';
+import type { TakeOverResult } from '../../services/storage/writerHandover';
 import { runStorageWork } from '../../services/storage/writerLock';
+import type { StorageRoot } from '../../services/storage/writerLock';
 import type { RepositoryCompatibilityWarning } from '../../services/storage/repositoryCompatibility';
 
 import {
@@ -216,6 +220,15 @@ interface IGitContext {
   isStatusStale: boolean;
   handleReadStatus: () => Promise<void>;
   downloadCmi5Player?: () => Promise<Pick<Response, 'blob'>>;
+  /** The store that could not be opened because another tab writes it. */
+  heldStore: StorageRoot | null;
+  dismissHeldStore: () => void;
+  /** Why this tab no longer writes the project that was open, if so. */
+  storageEnd: StorageEnd | null;
+  /** Gets a store for this tab, or fails while another tab writes it. */
+  acquireStore: (store: StorageRoot) => Promise<void>;
+  /** Asks the other tab for a store and waits for its answer. */
+  takeOverStore: (store: StorageRoot) => Promise<TakeOverResult>;
 }
 
 interface tProviderProps {
@@ -330,6 +343,11 @@ const defaultGitContext: IGitContext = {
   gettingRepoStatus: false,
   isStatusStale: false,
   handleReadStatus: async () => {},
+  heldStore: null,
+  dismissHeldStore: () => {},
+  storageEnd: null,
+  acquireStore: async () => {},
+  takeOverStore: async () => ({ requestId: '', status: 'done' }),
 };
 
 export const GitContext = createContext<IGitContext>(defaultGitContext);
@@ -384,6 +402,21 @@ export const GitContextProvider = (props: tProviderProps) => {
   const [browserFileSystemLoaded, setBrowserFileSystemLoaded] = useState(false);
 
   const [isGitLoaded, setIsGitLoaded] = useState(false);
+
+  const {
+    heldStore,
+    dismissHeldStore,
+    storageEnd,
+    trackOpening,
+    acquireStore,
+    takeOverStore,
+  } = useStorageOwnership(gitFs, () => {
+    dispatch(setModal({ type: '', id: null, name: null }));
+    dispatch(changeViewMode(ViewModeEnum.RepoSelector));
+    dispatch(setCurrentRepo(null));
+    dispatch(openCourse({ courseData: defaultCourseData, source: null }));
+    setIsGitLoaded(false);
+  });
 
   const isFsLoaded = useMemo(() => {
     if (fileSystemType === fsType.inBrowser) return browserFileSystemLoaded;
@@ -789,31 +822,11 @@ export const GitContextProvider = (props: tProviderProps) => {
   };
 
   /*
-    This function allows you to swap between the available file systems such as in browser (IndexedDB)
-    or by exposiong your local file system.
+    This function switches to the projects that are stored in the browser (IndexedDB). A picked folder
+    is only ever opened by openLocalRepo, which first makes this tab the one that writes it.
   */
   const handleChangeFileSystem = async (newFsType: fsType) => {
     try {
-      if (newFsType === fsType.localFileSystem) {
-        // @ts-expect-error The DOM typings do not declare showDirectoryPicker.
-        const dirHandle = await window.showDirectoryPicker({
-          mode: 'readwrite',
-        });
-        if (!dirHandle) return; // user canceled
-
-        await gitFs.setDirHandle(dirHandle);
-        await gitFs.openLocalDirectory(dirHandle);
-
-        dispatch(setCurrentFileSystemType(newFsType));
-
-        await resetRepoStatus();
-        dispatch(setCurrentRepo(null));
-        setIsGitLoaded(false);
-
-        setLocalFileSystemLoaded(true);
-        return;
-      }
-
       if (newFsType === fsType.inBrowser) {
         dispatch(setCurrentFileSystemType(newFsType));
 
@@ -1369,7 +1382,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         handleDeleteCurrentRepo: asOneStep(handleDeleteCurrentRepo),
         handleDeleteCourse: asOneStep(handleDeleteCourse),
         deletingCourse,
-        handleCloneRepo: asOneStep(handleCloneRepo),
+        handleCloneRepo: asOneStep(trackOpening(handleCloneRepo)),
         handlePull: asOneStep(handlePull),
         handleDownloadCmi5Zip,
         handleCommit: asOneStep(handleCommit),
@@ -1389,17 +1402,22 @@ export const GitContextProvider = (props: tProviderProps) => {
         directoryTree,
         handleRenameCourse: asOneStep(handleRenameCourse),
         handleImportRepoZip: asOneStep(handleImportRepoZip),
-        handleCreateLocalRepo: asOneStep(handleCreateLocalRepo),
+        handleCreateLocalRepo: asOneStep(trackOpening(handleCreateLocalRepo)),
         handleRemoveFile: asOneStep(handleRemoveFile),
         handleGetDiff,
         numStaged,
         handleNavToFile,
         getLocalFolders,
-        openSandbox: asOneStep(openSandbox),
-        openLocalRepo: asOneStep(openLocalRepo),
+        openSandbox: asOneStep(trackOpening(openSandbox)),
+        openLocalRepo: asOneStep(trackOpening(openLocalRepo)),
         deleteRecentProject,
         getDirHandle,
         downloadCmi5Player: rapidCmi5Opts.downloadCmi5Player,
+        heldStore,
+        dismissHeldStore,
+        storageEnd,
+        acquireStore,
+        takeOverStore,
       }}
     >
       {children}

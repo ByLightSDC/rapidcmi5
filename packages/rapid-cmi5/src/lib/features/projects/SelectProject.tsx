@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { Box, Container, useTheme } from '@mui/material';
+import { Box, Container, Stack, useTheme } from '@mui/material';
 import { useSelector } from 'react-redux';
 import { GitContext } from '../../state/session/GitContext';
 import DocumentationDialog from './dialogs/DocumentationDialog';
@@ -10,11 +10,19 @@ import { RootState } from '../../state/store/store';
 import WebAppSelection from './components/WebAppSelection';
 import ElectronAppSelection from './components/ElectronSelection';
 import CloneLoadingOverlay from './components/LoadingOverlay';
+import StorageHeldPanel from './StorageHeldPanel';
+import StorageLostNotice from './StorageLostNotice';
 import { HiddenHeader, useToaster } from '@rapid-cmi5/ui';
 import { DirMeta } from '@rapid-cmi5/cmi5-build-common';
 import { CustomTheme } from '../../design-tools/rapidcmi5_mdx/styles/createPalette';
 import { errorMessage, hasErrorName } from '../../services/git/gitErrors';
 import { StepTimeoutError } from '../../services/storage/withTimeout';
+import {
+  StorageAccessError,
+  StorageHeldError,
+} from '../../services/storage/writerLock';
+import { useKeepText } from '../../state/session/useKeepText';
+import { isDisplayDirty } from '../../state/store/courseBuilderReducer';
 import type {
   RepositoryCompatibilityWarning,
   RepositoryEnvironment,
@@ -24,6 +32,15 @@ interface OptionDocumentation {
   title: string;
   content: string;
 }
+
+type Opening =
+  | { type: 'sandbox' }
+  | { type: 'folder' }
+  | { type: 'recent'; id: string };
+
+const stillHeldMessage = 'The other tab still has it open.';
+const chooseAgainMessage =
+  'This tab can open project folders now. Choose the project again.';
 
 export default function SelectProjectHomePage() {
   const [recentProjects, setRecentProjects] = useState<DirMeta[]>([]);
@@ -40,7 +57,19 @@ export default function SelectProjectHomePage() {
     openLocalRepo,
     isElectron,
     deleteRecentProject,
+    heldStore,
+    dismissHeldStore,
+    storageEnd,
+    acquireStore,
+    takeOverStore,
   } = useContext(GitContext);
+
+  const { downloadText } = useKeepText();
+  const hasUnsavedCourse = useSelector(isDisplayDirty);
+  const [isAsking, setIsAsking] = useState(false);
+  const [heldProblem, setHeldProblem] = useState<string>();
+  // What another tab kept this one from opening.
+  const refusedOpening = useRef<Opening | null>(null);
 
   const { promptCloneRepo, promptCreateLocalRepo } = useRC5Prompts();
 
@@ -68,6 +97,24 @@ export default function SelectProjectHomePage() {
       setCompatibilityWarning(environment);
     });
 
+  /** Handles an error that says nothing about the project itself. */
+  const reportStorageAccess = (error: unknown, opening: Opening): boolean => {
+    if (!(error instanceof StorageAccessError)) return false;
+    if (error instanceof StorageHeldError) {
+      // The panel shows this one. A second refusal must be visible as well.
+      setHeldProblem(heldStore === error.store ? stillHeldMessage : undefined);
+      refusedOpening.current = opening;
+    } else {
+      console.error(error);
+      displayToaster({
+        message: error.message,
+        severity: 'error',
+        autoHideDuration: 10000,
+      });
+    }
+    return true;
+  };
+
   const handleOpenLocalFolder = async (id?: string) => {
     try {
       await openLocalRepo(id, warnAboutRepositoryCompatibility);
@@ -80,6 +127,7 @@ export default function SelectProjectHomePage() {
     } catch (e: unknown) {
       // We shouldn't show an error if a user aborts the folder selection
       if (e instanceof DOMException && e.name === 'AbortError') return;
+      if (reportStorageAccess(e, { type: 'folder' })) return;
 
       const msg =
         e instanceof Error
@@ -135,6 +183,7 @@ export default function SelectProjectHomePage() {
       });
     } catch (e) {
       if (hasErrorName(e, 'AbortError')) return;
+      if (reportStorageAccess(e, { type: 'recent', id })) return;
       // A stall says nothing about the folder itself — keep it in recents
       if (e instanceof StepTimeoutError) {
         console.error(e);
@@ -169,6 +218,7 @@ export default function SelectProjectHomePage() {
     try {
       await openSandbox();
     } catch (error: unknown) {
+      if (reportStorageAccess(error, { type: 'sandbox' })) return;
       console.error('Failed to launch sandbox', error);
       const reason = error instanceof Error ? error.message : String(error);
       displayToaster({
@@ -179,6 +229,60 @@ export default function SelectProjectHomePage() {
     } finally {
       setIsSandboxLaunching(false);
     }
+  };
+
+  const showStorageError = (error: unknown) =>
+    setHeldProblem(errorMessage(error));
+
+  const announceFreeFolders = () => {
+    dismissHeldStore();
+    displayToaster({ message: chooseAgainMessage, severity: 'success' });
+  };
+
+  // A clone or a new project starts from its own form, which must not be sent
+  // again without the author, so the store is then only made available.
+  const handleTryAgain = async () => {
+    if (!heldStore) return;
+    const opening = refusedOpening.current;
+    if (opening?.type === 'sandbox') return handleOpenSandbox();
+    if (opening?.type === 'folder') return handleOpenLocalFolder();
+    if (opening?.type === 'recent') return handleOpenRecentProject(opening.id);
+    try {
+      await acquireStore(heldStore);
+      announceFreeFolders();
+    } catch (error) {
+      if (error instanceof StorageHeldError) setHeldProblem(stillHeldMessage);
+      else showStorageError(error);
+    }
+  };
+
+  const handleTakeOver = async () => {
+    if (!heldStore) return;
+    setHeldProblem(undefined);
+    setIsAsking(true);
+    try {
+      const result = await takeOverStore(heldStore);
+      if (result.status === 'failed') {
+        setHeldProblem(result.error.detail);
+      } else if (heldStore === 'browser-store') {
+        dismissHeldStore();
+        await handleOpenSandbox();
+      } else {
+        // The browser shows its folder dialogs only right after a click.
+        announceFreeFolders();
+      }
+    } catch (error) {
+      showStorageError(error);
+    } finally {
+      setIsAsking(false);
+    }
+  };
+
+  const handleFormPrompt = (prompt: () => void) => () => {
+    refusedOpening.current = null;
+    setHeldProblem(undefined);
+    dismissHeldStore();
+    prompt();
   };
 
   return (
@@ -205,6 +309,32 @@ export default function SelectProjectHomePage() {
           overflow: 'auto',
         }}
       >
+        {(heldStore || storageEnd) && (
+          <Container sx={{ pt: 3, position: 'relative', zIndex: 1 }}>
+            <Stack sx={{ gap: 2 }}>
+              {storageEnd && (
+                <StorageLostNotice
+                  reason={storageEnd}
+                  onDownload={
+                    storageEnd === 'lost' && hasUnsavedCourse
+                      ? downloadText
+                      : undefined
+                  }
+                />
+              )}
+              {heldStore && (
+                <StorageHeldPanel
+                  store={heldStore}
+                  isAsking={isAsking}
+                  problem={heldProblem}
+                  onTryAgain={handleTryAgain}
+                  onTakeOver={handleTakeOver}
+                  onClose={dismissHeldStore}
+                />
+              )}
+            </Stack>
+          </Container>
+        )}
         <Container
           sx={{
             py: 3,
@@ -218,8 +348,8 @@ export default function SelectProjectHomePage() {
             <ElectronAppSelection
               recentProjects={recentProjects}
               onShowDocumentation={handleShowDocumentation}
-              onCloneRepo={promptCloneRepo}
-              onCreateRepo={promptCreateLocalRepo}
+              onCloneRepo={handleFormPrompt(promptCloneRepo)}
+              onCreateRepo={handleFormPrompt(promptCreateLocalRepo)}
               onOpenLocalFolder={handleOpenLocalFolder}
               onOpenRecentProject={handleOpenRecentProject}
             />
@@ -229,8 +359,8 @@ export default function SelectProjectHomePage() {
               isSandboxLaunching={isSandboxLaunching}
               recentProjects={recentProjects}
               onShowDocumentation={handleShowDocumentation}
-              onCloneRepo={promptCloneRepo}
-              onCreateRepo={promptCreateLocalRepo}
+              onCloneRepo={handleFormPrompt(promptCloneRepo)}
+              onCreateRepo={handleFormPrompt(promptCreateLocalRepo)}
               onOpenLocalFolder={handleOpenLocalFolder}
               onOpenRecentProject={handleOpenRecentProject}
             />
