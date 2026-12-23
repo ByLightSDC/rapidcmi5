@@ -2,7 +2,11 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import { NotificationsProvider } from '@toolpad/core';
 import { lightTheme } from '@rapid-cmi5/ui';
-import { QuestionResponse, QuizQuestion } from '@rapid-cmi5/cmi5-build-common';
+import {
+  QuestionGrading,
+  QuestionResponse,
+  QuizQuestion,
+} from '@rapid-cmi5/cmi5-build-common';
 
 import { AddToQuizBankForm } from './AddToQuizBankModal';
 
