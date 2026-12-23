@@ -88,7 +88,9 @@ export function generateCourseFromNav(
           // The path of another slide can end with the whole path of this one, so
           // a file that belongs to another slide is never used.
           // Every path ends with an empty path, so a slide without one is skipped.
-          const hasPath = Boolean(slide.filepath?.trim());
+          // The file can hold any YAML, so the path can also be a number or a list.
+          const hasPath =
+            typeof slide.filepath === 'string' && slide.filepath.trim() !== '';
           const file = hasPath
             ? (flatTree.find((node) => node.id === slide.filepath) ??
               flatTree.find(

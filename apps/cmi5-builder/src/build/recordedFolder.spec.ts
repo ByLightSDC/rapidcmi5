@@ -344,6 +344,26 @@ describe('buildCmi5 and the course folder recorded in RC5.yaml', () => {
     );
   });
 
+  it('builds the other slides when a slide path is a number', async () => {
+    const warn = vi.spyOn(console, 'warn').mockReturnValue(undefined);
+    const coursePath = await copyCourse('odd');
+    const courseFile = path.join(coursePath, 'RC5.yaml');
+    const text = await fs.readFile(courseFile, 'utf8');
+    await fs.writeFile(
+      courseFile,
+      text.replace('filepath: media/media/slide-3.md', 'filepath: 123'),
+    );
+
+    const course = await buildCmi5(coursePath, await createPlayer('player'));
+
+    const slides = course?.blocks[0].aus[0].slides ?? [];
+    expect(slides).toHaveLength(12);
+    expect(
+      slides.filter(({ content }) => !content).map((slide) => slide.filepath),
+    ).toEqual([123]);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
   it('puts the overridden title in the RC5.yaml of the recorded folder', async () => {
     const coursePath = await copyCourse('odd');
     const playerPath = await createPlayer('player');

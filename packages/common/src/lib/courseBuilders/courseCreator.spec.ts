@@ -21,7 +21,7 @@ function textsOf(slidePaths: string[], fileIds: string[]) {
         blockName: 'Lab',
         aus: slidePaths.map((filepath) => ({
           auName: filepath,
-          dirPath: filepath.slice(0, filepath.lastIndexOf('/')),
+          dirPath: 'lab/intro',
           slides: [{ slideTitle: filepath, filepath }],
         })),
       },
@@ -56,6 +56,23 @@ describe('generateCourseFromNav', () => {
       `The slide file "${missing}" was not found in the course folder. The slide "${missing}" is empty.`,
     ]);
   });
+
+  it.each(['123', 'true', '["lab/intro/slide-1.md"]', '{"a":1}', 'null'])(
+    'leaves a slide with the path %s empty and fills the others',
+    (invalidPath) => {
+      const warn = vi.spyOn(console, 'warn').mockReturnValue(undefined);
+      const path = 'lab/intro/slide-1.md';
+
+      const texts = textsOf([JSON.parse(invalidPath), path], [path]);
+      const messages = warn.mock.calls.flat();
+      warn.mockRestore();
+
+      expect(texts).toEqual([undefined, '# Text of lab/intro/slide-1.md']);
+      expect(messages).toEqual([
+        expect.stringMatching(/^A slide in RC5\.yaml has no file path\. /),
+      ]);
+    },
+  );
 
   it('finds a slide by its ending in a folder such as my-media', () => {
     expect(
