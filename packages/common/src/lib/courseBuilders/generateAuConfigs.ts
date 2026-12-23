@@ -5,6 +5,7 @@ import {
   getLessonFolder,
   sanitizeName,
 } from './lessonFolder';
+import { checkCourseId } from './xmlCharacters';
 
 export { sanitizeName };
 
@@ -96,6 +97,7 @@ export async function generateCourseDist(
   const outputPath = pathJoin(distPath, 'compiled_course', 'blocks');
 
   // A course that is refused must not change the output.
+  checkCourseId(courseData.courseId);
   checkOutputFolders(courseData, {
     packagePath: distPath,
     outputPath,

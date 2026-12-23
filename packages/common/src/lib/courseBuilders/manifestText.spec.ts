@@ -154,10 +154,11 @@ describe('the text of the course manifest', () => {
     expect(plainElements.filter((name) => name === 'au')).toHaveLength(2);
   });
 
-  // The link of a lesson is not here, because it has to name a real folder.
+  // The link of a lesson has to name a real folder, and a course id with such a
+  // character is refused. Both have tests beside the files that they are for.
   describe.each(
     [...TEXT_FIELDS, ...ATTRIBUTE_FIELDS].filter(
-      ([field]) => field !== 'dirPath',
+      ([field]) => field !== 'dirPath' && field !== 'courseId',
     ),
   )('with an invisible character in %s', (field, read, expected) => {
     it.each([

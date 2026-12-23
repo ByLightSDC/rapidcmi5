@@ -1,5 +1,6 @@
 import { CourseData } from '../types';
 import { getLessonFolder } from './lessonFolder';
+import { checkCourseId, NOT_ALLOWED_IN_XML } from './xmlCharacters';
 
 function sanitizeName(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, '_');
@@ -132,10 +133,6 @@ function checkCmi5Ids(courseData: CourseData) {
   }
 }
 
-/** Every character except the ones that XML 1.0 allows. */
-const NOT_ALLOWED_IN_XML =
-  /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu;
-
 /**
  * Writes what XML needs in every place. The course file is not checked, so the
  * value can be of any type.
@@ -180,6 +177,7 @@ function toXmlLink(folder: string): string {
 }
 
 export function generateCmi5Xml(courseData: CourseData) {
+  checkCourseId(courseData.courseId);
   checkCmi5Ids(courseData);
 
   let cmi5XmlContent = `<?xml version="1.0" encoding="UTF-8"?>
