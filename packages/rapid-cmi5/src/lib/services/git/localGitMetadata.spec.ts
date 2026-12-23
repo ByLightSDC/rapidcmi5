@@ -219,7 +219,7 @@ describe('Local Git metadata', () => {
         (node) => node.name,
       ),
     ).toEqual(['.gitignore', 'lesson.md']);
-    const zip = await instance.generateRepoZip(r);
+    const zip = await instance.generateZip(dir, r.repoName);
     expect(Object.keys(zip.files)).toEqual([
       'course/',
       'course/.gitignore',

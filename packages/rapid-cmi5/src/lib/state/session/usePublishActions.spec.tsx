@@ -12,7 +12,6 @@ jest.mock('react-redux', () => ({
   }),
 }));
 jest.mock('@rapid-cmi5/ui', () => ({
-  config: {},
   debugLog: jest.fn(),
   useRangeApi: () => ({ isRangeEnabled: true, processAu: mockProcessAu }),
 }));
