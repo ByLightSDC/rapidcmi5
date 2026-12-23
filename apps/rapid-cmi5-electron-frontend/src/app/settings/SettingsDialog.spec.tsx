@@ -173,6 +173,7 @@ describe('the theme option of the host', () => {
       device.dark = choice !== 'dark';
       const first = await launch();
       act(() => mockHost.appearance?.setPreference(before));
+      expect(first.saved()).toBe(before);
       act(() => mockHost.appearance?.setPreference(choice));
       expect(first.shown()).toBe(mode);
       expect(mockHost.appearance).toMatchObject({
@@ -256,6 +257,18 @@ describe('Appearance', () => {
     const second = await launch();
     expect(second.shown()).toBe('dark');
     expect(second.saved()).toBe('dark');
+  });
+
+  it('leaves the theme button of the header working after Apply', async () => {
+    const shell = await launch();
+    await openSettings();
+    await userEvent.click(radio('Dark'));
+    await userEvent.click(button('Apply settings'));
+    await settingsGone();
+
+    act(() => mockHost.appearance?.setPreference('light'));
+
+    expect(shell.shown()).toBe('light');
   });
 
   it('offers Cancel and Apply only while something changed', async () => {
