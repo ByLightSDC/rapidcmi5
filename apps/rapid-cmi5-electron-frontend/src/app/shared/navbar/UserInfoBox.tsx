@@ -5,8 +5,8 @@ import {
   modal,
   setModal,
   themeColor,
-  setTheme,
   resetPersistance,
+  ProductPreference,
   ModalDialog,
   RapidCmi5Icon,
 } from '@rapid-cmi5/ui';
@@ -21,7 +21,9 @@ import Box from '@mui/material/Box';
 /* Icons */
 import ListIcon from '@mui/icons-material/List';
 import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
-import Brightness6Icon from '@mui/icons-material/Brightness6';
+import SettingsBrightnessIcon from '@mui/icons-material/SettingsBrightness';
+import LightModeIcon from '@mui/icons-material/LightMode';
+import DarkModeIcon from '@mui/icons-material/DarkMode';
 import SecurityIcon from '@mui/icons-material/Security';
 import ExitToAppIcon from '@mui/icons-material/ExitToApp';
 import KeyIcon from '@mui/icons-material/Key';
@@ -42,9 +44,9 @@ import ConfigureSSOForm, {
 } from '../modals/SsoConfigModal';
 import { AuthContext } from '../../contexts/AuthContext';
 import { UserConfigContext } from '../../contexts/UserConfigContext';
-import { useTheme } from '@emotion/react';
+import { useTheme } from '@mui/material/styles';
 import GitForkIcon from './GitForkIcon';
-import { CustomTheme } from '../../styles/createPalette';
+import { useAppearance } from '../../styles/ShellThemeProvider';
 import { RC5_VERSION } from '@rapid-cmi5/cmi5-build-common';
 
 interface UserInfoBoxProps {
@@ -55,6 +57,20 @@ interface UserInfoBoxProps {
 const clearStoragePromptModalId = 'reset-persistence';
 const showVersionModalId = 'showVersionModalId';
 const configureCmi5CFGModalId = 'configureCmi5CFGModalId';
+
+const appearanceChoices: {
+  preference: ProductPreference;
+  label: string;
+  icon: JSX.Element;
+}[] = [
+  {
+    preference: 'system',
+    label: 'System theme',
+    icon: <SettingsBrightnessIcon />,
+  },
+  { preference: 'light', label: 'Light theme', icon: <LightModeIcon /> },
+  { preference: 'dark', label: 'Dark theme', icon: <DarkModeIcon /> },
+];
 
 export default function UserInfoBox({ anchorEl, onClose }: UserInfoBoxProps) {
   const isElectron = detectIsElectron();
@@ -77,7 +93,8 @@ export default function UserInfoBox({ anchorEl, onClose }: UserInfoBoxProps) {
     Record<string, unknown>
   >({});
   const [aboutDialogOpen, setAboutDialogOpen] = useState(false);
-  const theme: CustomTheme = useTheme();
+  const theme = useTheme();
+  const appearance = useAppearance();
 
   const gitIcon = useMemo(() => {
     return <GitForkIcon color={theme.palette.primary.main} />;
@@ -96,10 +113,8 @@ export default function UserInfoBox({ anchorEl, onClose }: UserInfoBoxProps) {
 
   // ── Actions ──
 
-  const handleThemeToggle = () => {
-    const newTheme = appThemeColor === 'dark' ? 'light' : 'dark';
-    localStorage.setItem('themeColor', newTheme);
-    dispatch(setTheme(newTheme));
+  const handleAppearance = (preference: ProductPreference) => {
+    appearance.choose(preference);
     onClose();
   };
 
@@ -267,14 +282,18 @@ export default function UserInfoBox({ anchorEl, onClose }: UserInfoBoxProps) {
           </ListItemIcon>
           <MenuItemText label="About RapidCMI5" />
         </MenuItem>
-        <MenuItem onClick={handleThemeToggle}>
-          <ListItemIcon>
-            <Brightness6Icon />
-          </ListItemIcon>
-          <MenuItemText
-            label={appThemeColor === 'dark' ? 'LIGHT THEME' : 'DARK THEME'}
-          />
-        </MenuItem>
+        {appearanceChoices.map((choice) => (
+          <MenuItem
+            key={choice.preference}
+            role="menuitemradio"
+            aria-checked={appearance.preference === choice.preference}
+            selected={appearance.preference === choice.preference}
+            onClick={() => handleAppearance(choice.preference)}
+          >
+            <ListItemIcon>{choice.icon}</ListItemIcon>
+            <MenuItemText label={choice.label} />
+          </MenuItem>
+        ))}
 
         <MenuItem
           onClick={() =>
@@ -366,7 +385,7 @@ function MenuItemText({ label }: { label: string }) {
     <ListItemText
       primary={label}
       primaryTypographyProps={{
-        color: 'secondary.contrastText',
+        color: 'text.primary',
         variant: 'body2',
       }}
     />

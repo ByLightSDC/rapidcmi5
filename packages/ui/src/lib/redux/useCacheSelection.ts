@@ -76,50 +76,6 @@ export const useSetCacheSelection = () => {
   return setSelectionCache;
 };
 
-export const useSetCacheSelections = () => {
-  const selectionArr = useSelector(selection);
-  const dispatch = useDispatch();
-
-  const setSelectionCaches = (cacheList: any) => {
-    const newArr = [...selectionArr];
-
-    cacheList.map((sel: any) => {
-      const key = sel.key;
-      const id = sel.id;
-      const meta = sel.meta;
-      const modalMeta = sel.modalMeta;
-
-      const selIndex = newArr.findIndex(
-        (obj: CommonAppSelectionState) => obj.key == key,
-      );
-
-      if (selIndex >= 0) {
-        if (id.length > 0) {
-          newArr[selIndex] = {
-            key: key,
-            id: id,
-            meta: meta,
-            modalMeta: modalMeta,
-          };
-        } else {
-          //clear selection
-          newArr[selIndex] = { key: key, id: '', meta: null, modalMeta: null };
-        }
-      } else {
-        if (id.length > 0) {
-          newArr.push({ key: key, id: id, meta: meta, modalMeta: modalMeta });
-        } else {
-          console.warn('No id found');
-          return;
-        }
-      }
-    });
-
-    dispatch(setSelection(newArr));
-  };
-  return setSelectionCaches;
-};
-
 export const useGetCacheSelection = () => {
   const selectionArr = useSelector(selection);
 

@@ -711,6 +711,7 @@
                     }
                   },
                   "tooltip": {
+                    "color": "#FFFFFF",
                     "backgroundColor": "#363132",
                     "border": "1px solid #363132"
                   }
@@ -784,6 +785,7 @@
                     }
                   },
                   "tooltip": {
+                    "color": "#FFFFFF",
                     "backgroundColor": "#363132",
                     "border": "1px solid #363132"
                   }

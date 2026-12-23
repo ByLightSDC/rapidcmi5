@@ -6,10 +6,59 @@ import {
   generateCmi5Xml,
   generateCourseDist,
   generateCourseJson,
+  RC5_FILENAME,
 } from '@rapid-cmi5/cmi5-build-common';
 import { getFolderStructureBackend } from '../fileSystem/fileSystem';
-import { applyOverrides, CourseMeta } from './courseOverrides';
+import {
+  applyOverrides,
+  CourseMeta,
+  overrideCourseFile,
+} from './courseOverrides';
 import { convertFromMkdocs } from './convertFromMkdocs';
+
+interface CourseFile {
+  text: string;
+  mode: number;
+}
+
+/**
+ * Reads the author's RC5.yaml with its permissions. Both come from one open file,
+ * so they belong together even when the file is replaced meanwhile.
+ */
+async function readCourseFile(folder: string): Promise<CourseFile> {
+  const file = await fs.open(join(folder, RC5_FILENAME), 'r');
+  try {
+    const { mode } = await file.stat();
+    return { text: await file.readFile('utf8'), mode: mode & 0o777 };
+  } finally {
+    await file.close();
+  }
+}
+
+/** Replaces the copy of RC5.yaml in a folder of the output. */
+async function replaceCourseFile(
+  folder: string,
+  folderMode: number,
+  { text, mode }: CourseFile,
+) {
+  // The copy of a read only course folder is read only too, and a file can only
+  // be replaced in a folder that is writable.
+  await fs.chmod(folder, folderMode | 0o300);
+  const filePath = join(folder, RC5_FILENAME);
+  await fs.rm(filePath);
+
+  // The wx flag refuses a file or link that appeared here after the removal. The
+  // file is private until it has the permissions of the author's file, and it gets
+  // them before the text.
+  const file = await fs.open(filePath, 'wx', 0o600);
+  try {
+    await file.chmod(mode);
+    await file.writeFile(text);
+  } finally {
+    await file.close();
+  }
+  await fs.chmod(folder, folderMode);
+}
 
 export async function buildCmi5(
   inputPath: string,
@@ -33,11 +82,18 @@ export async function buildCmi5(
     throw new Error(`Course path is not a directory: ${inputPath}`);
   }
 
-  const folderStructure = await getFolderStructureBackend(inputPath);
+  // Only a build that overrides an existing course copies the files behind links,
+  // so a link to a missing file has to stop it before the last build is removed.
+  const followLinks = !convert && Boolean(overrideData);
+  const folderStructure = await getFolderStructureBackend(
+    inputPath,
+    followLinks,
+  );
   let courseData;
   let distFolderName;
   let distFolderPath;
   let stagingPath: string | undefined;
+  let overriddenCourseFile: CourseFile | undefined;
 
   try {
     if (convert) {
@@ -52,6 +108,14 @@ export async function buildCmi5(
       distFolderName = basename(inputPath);
       distFolderPath = inputPath;
       courseData = generateCourseJson(folderStructure);
+
+      if (courseData && overrideData) {
+        const courseFile = await readCourseFile(inputPath);
+        const text = overrideCourseFile(courseFile.text, overrideData);
+        if (text !== courseFile.text) {
+          overriddenCourseFile = { ...courseFile, text };
+        }
+      }
     }
 
     if (!courseData) {
@@ -100,7 +164,12 @@ export async function buildCmi5(
         dest: string,
         options: { recursive: boolean },
       ) => {
-        await fs.cp(src, dest, { recursive: true });
+        // A link would be copied as a link, and the changed course would then be
+        // written into the author's own files.
+        await fs.cp(src, dest, {
+          recursive: true,
+          dereference: followLinks,
+        });
       },
       mkdir: async (path: string, options: { recursive: boolean }) => {
         await fs.mkdir(path, options);
@@ -115,6 +184,14 @@ export async function buildCmi5(
       relative,
       distFolderName,
     );
+
+    if (overriddenCourseFile) {
+      await replaceCourseFile(
+        join(outputPath, 'compiled_course', 'blocks', basename(inputPath)),
+        inputStats.mode & 0o7777,
+        overriddenCourseFile,
+      );
+    }
 
     const cmi5Xml = generateCmi5Xml(courseData);
     const cmi5Path = path.join(outputPath, 'cmi5.xml');
