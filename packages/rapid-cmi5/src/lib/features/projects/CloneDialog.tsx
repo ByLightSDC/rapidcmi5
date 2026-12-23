@@ -132,7 +132,17 @@ type FocusTarget = CloneField | 'main' | 'status' | 'message';
 interface Failure {
   message: string;
   field?: CloneField;
+  /** True when nothing failed, and the author only has to enter something. */
+  needsInput?: boolean;
 }
+
+/** Input that is missing or can be corrected is amber. Red is for what failed. */
+const needsInputSx = {
+  '& .MuiFormLabel-root.Mui-error': { color: 'warning.main' },
+  '& .Mui-error .MuiOutlinedInput-notchedOutline': {
+    borderColor: 'warning.main',
+  },
+};
 
 /** The steps that follow a complete clone, as they read after "Retry". */
 const lastSteps = {
@@ -308,6 +318,7 @@ function OpenCloneDialog({
       change({ ...values, url: '' });
       setFailure({
         field: 'url',
+        needsInput: true,
         message:
           'The URL held a user name or a password, so it was removed. Enter it without them. Sign-in has its own fields under Advanced.',
       });
@@ -342,7 +353,7 @@ function OpenCloneDialog({
   const showFailure = (shown: Failure, created: ClonedProject | undefined) => {
     const field =
       shown.field && canShowOn(shown.field, created) ? shown.field : undefined;
-    setFailure({ message: shown.message, field });
+    setFailure({ ...shown, field });
     if (field && isAdvancedField(field)) setAdvancedOpen(true);
     moveFocus(field ?? 'message');
   };
@@ -377,6 +388,7 @@ function OpenCloneDialog({
               }
             : {
                 field: 'signInUser',
+                needsInput: true,
                 message: 'This server asks you to sign in.',
               },
           partial?.created,
@@ -507,6 +519,7 @@ function OpenCloneDialog({
   ) => {
     const { hint, detail, ...fieldProps } = more;
     const message = problems[field] ?? hint;
+    const hasFailed = failure?.field === field && !failure.needsInput;
     return (
       <Box key={field === 'url' ? urlCount : field} data-focus={field}>
         <TextFieldMainUi
@@ -516,6 +529,12 @@ function OpenCloneDialog({
           label={label}
           defaultValue={value}
           error={Boolean(problems[field])}
+          sxProps={hasFailed ? undefined : needsInputSx}
+          FormHelperTextProps={{
+            sx: hasFailed
+              ? undefined
+              : { '&.Mui-error': { color: 'warning.main' } },
+          }}
           helperText={
             message && detail ? (
               <>

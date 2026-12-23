@@ -280,6 +280,21 @@ describe('Clone dialog, errors', () => {
     expect(nameField()).not.toHaveAccessibleDescription();
   });
 
+  it('is amber for input to correct and red for what failed', async () => {
+    const { user } = setup({
+      onClone: answers({ kind: 'failed', reason: 'not-found' }),
+    });
+    const { warning, error } = createProductTheme('light').palette;
+    await user.click(button('Clone'));
+    expect(screen.getByText('Enter the URL of the repository.')).toHaveStyle({
+      color: warning.main,
+    });
+    await clone(user);
+    expect(await screen.findByText(/^No repository was found/)).toHaveStyle({
+      color: error.main,
+    });
+  });
+
   it('refuses a name that a project already has', async () => {
     const { props, user } = setup();
     await clone(user, 'https://git.example.com/old-course.git');
