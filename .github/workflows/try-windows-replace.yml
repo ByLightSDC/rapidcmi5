@@ -21,6 +21,20 @@ jobs:
         shell: bash
     env:
       OUTPUT: dist/try-windows-replace
+      # Jest is started without npx, which on Windows passes the names of cases
+      # through a second shell. Windows starts processes slowly, and a case can
+      # start eight of them, so each case has more time than the usual 5 seconds.
+      JEST: >-
+        node node_modules/jest/bin/jest.js
+        -c apps/rapid-cmi5-electron/jest.config.ts
+        --verbose --testTimeout=30000
+      # Jest succeeds when no case has the name it is given. This fails instead
+      # when fewer cases passed than a step expects.
+      EXPECT_PASSED: |
+        const [file, expected] = process.argv.slice(1);
+        const { numPassedTests } = JSON.parse(require('fs').readFileSync(file, 'utf8'));
+        console.log(`${numPassedTests} of ${expected} expected cases passed. The cases listed as skipped have another name than this step asks for.`);
+        if (numPassedTests < Number(expected)) process.exit(1);
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,20 +52,38 @@ jobs:
         id: install
         run: npm ci --ignore-scripts
 
+      - name: Make the folder for the output
+        run: mkdir -p "$OUTPUT"
+
       - name: Test a slide that another program holds open
         run: |
-          mkdir -p "$OUTPUT"
-          npx jest -c apps/rapid-cmi5-electron/jest.config.ts --verbose \
-            --testPathPatterns 'replaceHeld\.test\.ts$' 2>&1 | tee "$OUTPUT/held.txt"
+          $JEST --testPathPatterns 'replaceHeld\.test\.ts$' 2>&1 | tee "$OUTPUT/held.txt"
 
-      # Some of these cases rely on signals and folder permissions that Windows does
-      # not have, so they run apart from the ones above and after them.
-      - name: Test the other file replacements
+      # The steps below run even when one before them fails. A case that needs
+      # something Windows does not have is listed as skipped, below a line that
+      # says why.
+      - name: Test the other file replacements, killed saves included
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
-          mkdir -p "$OUTPUT"
-          npx jest -c apps/rapid-cmi5-electron/jest.config.ts --verbose \
-            --testPathPatterns 'replace\.test\.ts$' 2>&1 | tee "$OUTPUT/replace.txt"
+          $JEST --testPathPatterns 'replace\.test\.ts$' 2>&1 | tee "$OUTPUT/replace.txt"
+
+      - name: Test making the first project without a projects folder
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          $JEST --testPathPatterns 'projectPath\.test\.ts$' \
+            -t 'is made while there is no projects folder' \
+            --json --outputFile="$OUTPUT/first-project.json" 2>&1 | tee "$OUTPUT/first-project.txt"
+          node -e "$EXPECT_PASSED" "$OUTPUT/first-project.json" 1
+
+      # These are three saves of a branch that are killed, and one branch in a
+      # folder that is not there yet.
+      - name: Test that no temporary file is made in the refs folder
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          $JEST --testPathPatterns 'replace\.test\.ts$' \
+            -t '(of the branch leaves a whole repository|a branch is made in a folder that is not there yet)' \
+            --json --outputFile="$OUTPUT/refs.json" 2>&1 | tee "$OUTPUT/refs.txt"
+          node -e "$EXPECT_PASSED" "$OUTPUT/refs.json" 4
 
       - name: Upload the Jest output
         if: ${{ !cancelled() }}
