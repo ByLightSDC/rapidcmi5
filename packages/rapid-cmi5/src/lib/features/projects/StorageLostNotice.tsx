@@ -5,7 +5,7 @@ const texts = {
     severity: 'info',
     title: 'This project moved to another tab',
     message:
-      'The other tab asked for it, and there was nothing left to save here. To work in this tab again, open the project from the list.',
+      'The other tab asked for it, and there was nothing left to save here. To work in this tab again, open the project here again.',
   },
   lost: {
     severity: 'error',
