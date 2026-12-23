@@ -20,17 +20,20 @@ export class ProjectPathError extends Error {
 }
 
 /**
- * A project whose own folder is a link. The window recognises this refusal by
- * the error's name, which Electron keeps in the text it sends to the window.
+ * A project the app does not open. The window recognises this refusal by the
+ * error's name, which Electron keeps in the text it sends to the window, and
+ * keeps the project in Recent projects.
  */
-export class LinkedProjectError extends ProjectPathError {
-  override name = 'LinkedProjectError';
+export class ProjectRefusedError extends ProjectPathError {
+  override name = 'ProjectRefusedError';
+}
 
-  constructor(folder: string) {
-    super(
-      `The project folder "${folder}" is a link to another place. Nothing was changed. Move the project into the RapidCMI5 folder, or link the whole RapidCMI5 folder instead.`,
-    );
-  }
+/** The two folders that can be links themselves, as the places they lead to. */
+export interface Roots {
+  /** The RapidCMI5 folder. */
+  base: string;
+  /** The folder that holds the projects. */
+  projects: string;
 }
 
 export interface ChangeOptions {
@@ -41,10 +44,10 @@ export interface ChangeOptions {
   atLink?: boolean;
 }
 
-/** What is at a path, a link itself included, or null when nothing is. */
-async function lstatIfThere(target: string) {
+/** What a look at the disk finds, or null when nothing is there. */
+async function ifThere<T>(look: Promise<T>): Promise<T | null> {
   try {
-    return await fs.promises.lstat(target, { bigint: true });
+    return await look;
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === 'ENOENT' || code === 'ENOTDIR') return null;
@@ -52,8 +55,37 @@ async function lstatIfThere(target: string) {
   }
 }
 
+/** What is at a path, a link itself included, or null when nothing is. */
+const lstatIfThere = (target: string) =>
+  ifThere(fs.promises.lstat(target, { bigint: true }));
+
+/**
+ * Finds where the RapidCMI5 folder and the projects folder really are. Both can
+ * be links, so that an author can keep all projects on another disk. A folder
+ * that is not there yet keeps the path it is made at.
+ */
+export async function resolveRoots(rapidBase: string): Promise<Roots> {
+  const base = (await ifThere(fs.promises.realpath(rapidBase))) ?? rapidBase;
+  const projects = path.join(base, projectsFolder);
+  return {
+    base,
+    projects: (await ifThere(fs.promises.realpath(projects))) ?? projects,
+  };
+}
+
+/** The full path of a path the window names, below the root that holds it. */
+export function locate(roots: Roots, userPath: string): string {
+  const [first, ...rest] = path
+    .normalize(userPath)
+    .split(path.sep)
+    .filter(Boolean);
+  return first === projectsFolder
+    ? path.join(roots.projects, ...rest)
+    : path.join(roots.base, userPath);
+}
+
 /** The path of a file or folder relative to one that holds it, or null when it is elsewhere. */
-export function relativeInside(parent: string, child: string): string | null {
+function relativeInside(parent: string, child: string): string | null {
   const relative = path.relative(parent, child);
   const outside =
     relative === '..' ||
@@ -64,44 +96,45 @@ export function relativeInside(parent: string, child: string): string | null {
 
 /**
  * Refuses to change a path that leaves the RapidCMI5 folder or goes through a
- * link. Each part is looked at itself, because resolving the whole path
- * reports a link that leads nowhere as missing, and a write then creates the
- * file it names. The RapidCMI5 folder and the projects folder can be links,
- * so that an author can keep all projects on another disk.
+ * link. Each part below a root is looked at itself, because resolving the whole
+ * path reports a link that leads nowhere as missing, and a write then creates
+ * the file it names.
  */
 export async function assertChangeable(
-  base: string,
+  roots: Roots,
   full: string,
   { atLink = false }: ChangeOptions = {},
 ): Promise<void> {
-  const relative = relativeInside(base, full);
+  const inProjects = relativeInside(roots.projects, full);
+  const relative = inProjects ?? relativeInside(roots.base, full);
   if (relative === null)
     throw new ProjectPathError('The path is outside the RapidCMI5 folder.');
 
+  const isProject = inProjects !== null;
   const parts = relative.split(path.sep).filter(Boolean);
-  const isProject = parts[0] === projectsFolder;
-  let current = base;
-  if (isProject) {
-    parts.shift();
-    current = path.join(current, projectsFolder);
-  }
+  let current = isProject ? roots.projects : roots.base;
   for (const [index, part] of parts.entries()) {
     current = path.join(current, part);
     const stats = await lstatIfThere(current);
     if (!stats) return;
     if (!stats.isSymbolicLink()) continue;
     if (atLink && index === parts.length - 1) return;
-    // This is the one rule for a project folder that is itself a link.
-    if (isProject && index === 0) throw new LinkedProjectError(part);
+    if (isProject && index === 0) throw linkedProject(part);
     throw new ProjectPathError(
       `"${parts.slice(isProject ? 1 : 0, index + 1).join('/')}" is a link to another place, so it cannot be changed here.`,
     );
   }
 }
 
+/** The refusal of a project whose own folder is a link. */
+const linkedProject = (folder: string) =>
+  new ProjectRefusedError(
+    `The project folder "${folder}" is a link to another place. Nothing was changed. Move the project into the RapidCMI5 folder, or link the whole RapidCMI5 folder instead.`,
+  );
+
 /** The full path of a file or folder the window asks to change, once it is safe to change. */
 export async function resolveChangeable(
-  base: string,
+  roots: Roots,
   userPath: string,
   options?: ChangeOptions,
 ): Promise<string> {
@@ -117,31 +150,49 @@ export async function resolveChangeable(
   )
     throw new ProjectPathError('The path is outside the RapidCMI5 folder.');
 
-  const full = path.join(base, userPath);
-  await assertChangeable(base, full, options);
+  const full = locate(roots, userPath);
+  await assertChangeable(roots, full, options);
   return full;
 }
 
-/** The full path of a project the window names by its folder, which is never a path. */
+/** Refuses to look for a project while the folder of all projects is away, as with a disk that is unplugged. */
+async function assertProjectsReachable({ projects }: Roots): Promise<void> {
+  if (!(await lstatIfThere(projects))?.isDirectory())
+    throw new ProjectRefusedError(
+      'The folder that holds the projects cannot be reached. Nothing was changed. Connect the disk it is on, and try again.',
+    );
+}
+
+/**
+ * The full path of a project the app can open. The window names it by its
+ * folder, which is never a path. Nothing is changed and no link is followed.
+ */
 export async function resolveProject(
-  base: string,
+  roots: Roots,
   id: string,
 ): Promise<string> {
   if (!id || id === '.' || id === '..' || /[\\/]/.test(id))
     throw new ProjectPathError('This is not the name of a project folder.');
-  return resolveChangeable(base, `/${projectsFolder}/${id}`);
+  await assertProjectsReachable(roots);
+  return resolveChangeable(roots, `/${projectsFolder}/${id}`);
 }
 
 /**
  * Refuses to move, replace or remove the folders that hold every project. They
- * are compared by identity, because some disks ignore case in names.
+ * are compared by identity, because some disks ignore case in names. The entry
+ * of the projects folder is one of them, because it can be a link.
  */
 export async function assertNotProjectsFolder(
-  base: string,
+  roots: Roots,
   full: string,
 ): Promise<void> {
   const [target, ...holders] = await Promise.all(
-    [full, base, path.join(base, projectsFolder)].map(lstatIfThere),
+    [
+      full,
+      roots.base,
+      roots.projects,
+      path.join(roots.base, projectsFolder),
+    ].map(lstatIfThere),
   );
   if (
     target &&
@@ -159,12 +210,12 @@ export async function assertNotProjectsFolder(
  * file to the folder it names, wherever that is, so only a folder is accepted.
  */
 export async function resolveGitProject(
-  base: string,
+  roots: Roots,
   userPath: string,
 ): Promise<string> {
-  const dir = await resolveChangeable(base, userPath);
+  const dir = await resolveChangeable(roots, userPath);
   const gitFolder = path.join(dir, '.git');
-  await assertChangeable(base, gitFolder);
+  await assertChangeable(roots, gitFolder);
   if ((await lstatIfThere(gitFolder))?.isFile())
     throw new ProjectPathError(
       'The Git data of this project is kept in another place, so it cannot be changed here.',
@@ -173,14 +224,44 @@ export async function resolveGitProject(
 }
 
 /**
+ * The name of the project folder an author chose in a folder picker, which can
+ * give any path that leads there. The choice counts only as an entry of the
+ * projects folder itself, so that a folder deeper down never stands for a
+ * project of the same name.
+ */
+export async function chosenProject(
+  roots: Roots,
+  chosen: string,
+): Promise<string> {
+  await assertProjectsReachable(roots);
+  const { projects } = roots;
+  const { realpath, readdir } = fs.promises;
+  const holder = await ifThere(realpath(path.dirname(chosen)));
+  if (holder === projects) return path.basename(chosen);
+
+  // Some pickers name a link by where it leads, so its own name is looked up.
+  const target = await ifThere(realpath(chosen));
+  for (const entry of await readdir(projects, { withFileTypes: true })) {
+    if (!entry.isSymbolicLink()) continue;
+    const place = await ifThere(realpath(path.join(projects, entry.name)));
+    if (place !== null && place === target) return entry.name;
+  }
+  throw new ProjectPathError(
+    'Choose the folder of one project, directly inside the folder that holds the projects.',
+  );
+}
+
+/**
  * The file system isomorphic-git works on. A checkout, a pull or a stash picks
  * the files it changes itself, so every call that changes the disk is checked
  * here. The methods of Node are looked up at each call, so that a test that
  * replaces one is seen.
  */
-export function createGitFs(base: string) {
+export function createGitFs(getRoots: () => Promise<Roots>) {
   const { promises } = fs;
   type Fs = typeof fs.promises;
+  const check = async (target: string, options?: ChangeOptions) =>
+    assertChangeable(await getRoots(), target, options);
   return {
     promises: {
       readFile: (...args: Parameters<Fs['readFile']>) =>
@@ -197,29 +278,29 @@ export function createGitFs(base: string) {
           Parameters<Fs['writeFile']>[2],
         ]
       ) => {
-        await assertChangeable(base, target);
+        await check(target);
         return promises.writeFile(target, ...rest);
       },
       mkdir: async (target: string) => {
-        await assertChangeable(base, target);
+        await check(target);
         return promises.mkdir(target);
       },
       unlink: async (target: string) => {
-        await assertChangeable(base, target, { atLink: true });
+        await check(target, { atLink: true });
         return promises.unlink(target);
       },
       rmdir: async (target: string) => {
-        await assertChangeable(base, target, { atLink: true });
+        await check(target, { atLink: true });
         return promises.rmdir(target);
       },
       rm: async (target: string, options?: Parameters<Fs['rm']>[1]) => {
-        await assertChangeable(base, target, { atLink: true });
+        await check(target, { atLink: true });
         return promises.rm(target, options);
       },
       // A repository can hold links of its own. Making one changes nothing at
       // the place it leads to, and later changes through it are refused.
       symlink: async (link: string, target: string) => {
-        await assertChangeable(base, target, { atLink: true });
+        await check(target, { atLink: true });
         return promises.symlink(link, target);
       },
     },

@@ -9,7 +9,9 @@ import type { setOwnWindow as SetOwnWindow } from './rendererOwner';
 // The channels are the ones main.ts registers, with the real file handler on a
 // real folder. Only the events they get are made here.
 
-const mockUserData = fs.mkdtempSync(path.join(os.tmpdir(), 'rc5-owner-'));
+const mockUserData = fs.realpathSync(
+  fs.mkdtempSync(path.join(os.tmpdir(), 'rc5-owner-')),
+);
 const mockHandlers = new Map<
   string,
   (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown

@@ -18,15 +18,17 @@ import git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
 import { getAssetPath } from '../cmi5Builder/build';
 import {
-  assertChangeable,
   assertNotProjectsFolder,
   ChangeOptions,
+  chosenProject,
   createGitFs,
+  locate,
   ProjectPathError,
-  relativeInside,
+  projectsFolder,
   resolveChangeable,
   resolveGitProject,
   resolveProject,
+  resolveRoots,
 } from './projectPath';
 
 const AuthenticationErrorMessage =
@@ -91,6 +93,24 @@ export function resolveSafe(userPath: string, isTestMode: boolean): string {
 
   return resolved;
 }
+
+/** An error for the window, which names only the kind of failure and no path of the computer. */
+function safeError(message: string, error: unknown) {
+  const code = (error as NodeJS.ErrnoException)?.code;
+  const knownCodes = [
+    'EACCES',
+    'EPERM',
+    'ENOSPC',
+    'EROFS',
+    'EIO',
+    'ENOENT',
+    'ENOTDIR',
+    'EEXIST',
+  ];
+  const reason = code && knownCodes.includes(code) ? ` (${code})` : '';
+  return new Error(`${message}${reason}.`);
+}
+
 async function clearDirectory(dir: string) {
   const entries = await fs.promises.readdir(dir);
 
@@ -140,9 +160,16 @@ export class ElectronFsHandler {
     await fsp.writeFile(configPath, pretty, { encoding: 'utf8' });
   }
 
-  private async getFullPath(p: string): Promise<string> {
+  /** Where the folders of the app really are, which is looked up at each call because they can be moved. */
+  private getRoots = async () => {
     await this.baseReady;
-    return resolveSafe(p, this.isTestMode);
+    return resolveRoots(getRapidBase(this.isTestMode));
+  };
+
+  private async getFullPath(p: string): Promise<string> {
+    const roots = await this.getRoots();
+    const safe = resolveSafe(p, this.isTestMode);
+    return locate(roots, path.relative(getRapidBase(this.isTestMode), safe));
   }
 
   /** The full path of a file or folder the window asks to change, or the reason it is refused. */
@@ -150,14 +177,12 @@ export class ElectronFsHandler {
     p: string,
     options?: ChangeOptions,
   ): Promise<string> {
-    await this.baseReady;
-    return resolveChangeable(getRapidBase(this.isTestMode), String(p), options);
+    return resolveChangeable(await this.getRoots(), String(p), options);
   }
 
   /** The full path of a project whose Git data the window asks to change. */
   private async getGitProjectPath(p: string): Promise<string> {
-    await this.baseReady;
-    return resolveGitProject(getRapidBase(this.isTestMode), String(p));
+    return resolveGitProject(await this.getRoots(), String(p));
   }
 
   /**
@@ -170,7 +195,7 @@ export class ElectronFsHandler {
   }
 
   private get gitFs() {
-    return createGitFs(getRapidBase(this.isTestMode));
+    return createGitFs(this.getRoots);
   }
 
   private async withProjectPath<T>(
@@ -186,19 +211,7 @@ export class ElectronFsHandler {
       console.error(message, error);
       if (error instanceof ProjectPathError)
         throw new Error(`${message}. ${error.message}`);
-      const code = (error as NodeJS.ErrnoException)?.code;
-      const knownCodes = [
-        'EACCES',
-        'EPERM',
-        'ENOSPC',
-        'EROFS',
-        'EIO',
-        'ENOENT',
-        'ENOTDIR',
-        'EEXIST',
-      ];
-      const reason = code && knownCodes.includes(code) ? ` (${code})` : '';
-      throw new Error(`${message}${reason}.`);
+      throw safeError(message, error);
     }
   }
 
@@ -266,7 +279,7 @@ export class ElectronFsHandler {
 
   async rm(p: string, recursive = false) {
     const full = await this.getChangeablePath(p, { atLink: true });
-    await assertNotProjectsFolder(getRapidBase(this.isTestMode), full);
+    await assertNotProjectsFolder(await this.getRoots(), full);
     await fsp.rm(full, { recursive, force: true });
     return true;
   }
@@ -277,9 +290,9 @@ export class ElectronFsHandler {
       'move',
       async (fullOld) => {
         const fullNew = await this.getChangeablePath(newPath);
-        const base = getRapidBase(this.isTestMode);
-        await assertNotProjectsFolder(base, fullOld);
-        await assertNotProjectsFolder(base, fullNew);
+        const roots = await this.getRoots();
+        await assertNotProjectsFolder(roots, fullOld);
+        await assertNotProjectsFolder(roots, fullNew);
         await fsp.mkdir(path.dirname(fullNew), { recursive: true });
         await fsp.rename(fullOld, fullNew);
         return true;
@@ -771,11 +784,22 @@ export class ElectronFsHandler {
     }));
   }
 
-  /** The folder name and the full path of a project, which the window names by its folder. */
+  /**
+   * The folder name and the full path of a project, which the window names by
+   * its folder. It is refused when the app does not open the project, and
+   * nothing is changed, so the window asks this before anything else.
+   */
   async getProjectLocation(id: string) {
-    await this.baseReady;
-    const base = getRapidBase(this.isTestMode);
-    return { name: id, path: await resolveProject(base, String(id)) };
+    try {
+      return {
+        name: id,
+        path: await resolveProject(await this.getRoots(), String(id)),
+      };
+    } catch (error) {
+      if (error instanceof ProjectPathError) throw error;
+      console.error('Could not check a project', error);
+      throw safeError(`Could not check the project folder "${id}"`, error);
+    }
   }
 
   /** The full path of a project whose folder is there to be shown. */
@@ -843,8 +867,10 @@ export class ElectronFsHandler {
 
   async chooseProject(): Promise<string | null> {
     await this.baseReady;
-    const base = getRapidBase(this.isTestMode);
-    const localFsBase = path.join(base, 'localFileSystem');
+    const localFsBase = path.join(
+      getRapidBase(this.isTestMode),
+      projectsFolder,
+    );
 
     await fsp.mkdir(localFsBase, { recursive: true });
 
@@ -858,26 +884,10 @@ export class ElectronFsHandler {
       return null;
     }
 
-    const chosen = filePaths[0];
-    // Some folder pickers name a chosen folder by where its links lead, which
-    // is elsewhere when the author keeps all projects on another disk.
-    const places: [string, string][] = [
-      [base, base],
-      [await fsp.realpath(localFsBase), localFsBase],
-    ];
-    const inside = places
-      .map(([place, folder]) => {
-        const rel = relativeInside(place, chosen);
-        return rel === null ? null : path.join(folder, rel);
-      })
-      .find((folder) => folder !== null);
-    if (!inside) {
-      throw new Error('Selected path is outside the RapidCMI5 sandbox');
-    }
-    await assertChangeable(base, inside);
-    const projectName = basename(chosen);
-    addRecentProject(projectName);
+    const id = await chosenProject(await this.getRoots(), filePaths[0]);
+    await this.getProjectFolder(id);
+    addRecentProject(id);
 
-    return projectName;
+    return id;
   }
 }
