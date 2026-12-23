@@ -24,7 +24,9 @@ export function getLessonFolder(
 }
 
 interface OutputFolders {
-  /** The folder that has to hold every folder of the course. */
+  /** The folder of the whole package, which every folder has to stay in. */
+  packagePath: string;
+  /** The folder that the paths of the course start from. */
   outputPath: string;
   courseFolder: string | undefined;
   pathJoin: (...paths: string[]) => string;
@@ -32,21 +34,27 @@ interface OutputFolders {
 }
 
 /**
- * Throws when a folder of the course would be written outside the output. Only
+ * Throws when a folder of the course would be written outside the package. Only
  * the place where a path ends counts, not how it is written. Windows also reads a
  * backslash as a separator, whatever the join function does with it, so a path
  * has to stay inside with both readings.
  */
 export function checkOutputFolders(
   course: CourseData,
-  { outputPath, courseFolder, pathJoin, pathRelative }: OutputFolders,
+  {
+    packagePath,
+    outputPath,
+    courseFolder,
+    pathJoin,
+    pathRelative,
+  }: OutputFolders,
 ) {
   const withSlashes = (path: string) => path.replace(/\\/g, '/');
   const isInside = (folder: string) => {
     const path = pathJoin(outputPath, folder);
     return [
-      pathRelative(outputPath, path),
-      pathRelative(withSlashes(outputPath), withSlashes(path)),
+      pathRelative(packagePath, path),
+      pathRelative(withSlashes(packagePath), withSlashes(path)),
     ].every((relativePath) => withSlashes(relativePath).split('/')[0] !== '..');
   };
 

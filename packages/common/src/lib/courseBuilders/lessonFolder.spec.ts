@@ -176,6 +176,9 @@ describe.each(BUILDERS)('the lesson folders of the %s builder', (_, paths) => {
     ['lab\\intro', 'lab\\intro'],
     ['lab/first\\..\\intro', 'lab/first\\..\\intro'],
     ['.', '.'],
+    ['../beside', '../beside'],
+    ['lab/../../beside', '../beside'],
+    ['..\\beside', '..\\beside'],
   ])('stay where they were for the path %j', async (dirPath, folder) => {
     const course = makeCourse(dirPath);
 
@@ -194,15 +197,14 @@ describe.each(BUILDERS)('the lesson folders of the %s builder', (_, paths) => {
   });
 
   it.each([
-    '..',
-    '../outside',
-    'lab/../../outside',
+    '../../..',
+    '../../../outside',
     'lab/../../../../outside',
-    '/../outside',
-    'C:/../../outside',
-    '..\\outside',
-    'lab\\..\\..\\outside',
-    'lab\\intro/../../../outside',
+    '/../../../outside',
+    'C:/../../../../outside',
+    '..\\..\\..\\outside',
+    'lab\\..\\..\\..\\..\\outside',
+    'lab\\intro/../../../../outside',
   ])('are refused before the output changes for %j', async (dirPath) => {
     const before = await readTree(temporaryDirectory);
 
@@ -224,7 +226,11 @@ describe.each(BUILDERS)('the lesson folders of the %s builder', (_, paths) => {
     expect(await readTree(temporaryDirectory)).toEqual(before);
   });
 
-  it.each(['../outside', 'lab/../../outside', '..\\outside'])(
+  it.each([
+    '../../../outside',
+    'lab/../../../../outside',
+    '..\\..\\..\\outside',
+  ])(
     'are refused before the output changes for the course folder %j',
     async (courseFolder) => {
       const before = await readTree(temporaryDirectory);
@@ -266,6 +272,7 @@ describe('the check of the folders on Windows', () => {
     (dirPath: string, { join, relative }: PathFunctions) =>
     () =>
       checkOutputFolders(makeCourse(dirPath), {
+        packagePath: 'C:\\Temp\\build 1',
         outputPath: join('C:\\Temp\\build 1', 'compiled_course', 'blocks'),
         courseFolder: 'lab',
         pathJoin: join,
@@ -283,16 +290,17 @@ describe('the check of the folders on Windows', () => {
       'lab\\first\\..\\intro',
       '\\lab\\intro',
       'D:\\lab\\intro',
+      '..\\beside',
     ])('allows %j', (dirPath) => {
       expect(check(dirPath, paths)).not.toThrow();
     });
 
     it.each([
-      '..\\outside',
-      'lab\\..\\..\\outside',
-      'lab/..\\../outside',
-      '\\..\\outside',
-      'D:\\..\\..\\outside',
+      '..\\..\\..\\outside',
+      'lab\\..\\..\\..\\..\\outside',
+      'lab/..\\../..\\../outside',
+      '\\..\\..\\..\\outside',
+      'D:\\..\\..\\..\\..\\outside',
     ])('refuses %j', (dirPath) => {
       expect(check(dirPath, paths)).toThrow('leads out of the course package');
     });

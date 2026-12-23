@@ -97,6 +97,7 @@ export async function generateCourseDist(
 
   // A course that is refused must not change the output.
   checkOutputFolders(courseData, {
+    packagePath: distPath,
     outputPath,
     courseFolder: outputBaseFolder,
     pathJoin,
