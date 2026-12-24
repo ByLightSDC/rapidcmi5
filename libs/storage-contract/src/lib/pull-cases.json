@@ -187,6 +187,29 @@
     }
   },
   {
+    "name": "changes on both sides of one file and the merge option",
+    "shared": {
+      "lines.md": "first\nmiddle\nlast\n"
+    },
+    "remote": {
+      "lines.md": "first of the remote\nmiddle\nlast\n"
+    },
+    "committed": {
+      "lines.md": "first\nmiddle\nlast of the author\n"
+    },
+    "changed": {},
+    "staged": {},
+    "attemptMerge": true,
+    "httpStatus": 200,
+    "outcome": {
+      "status": "pulled"
+    },
+    "branch": "merged",
+    "files": {
+      "lines.md": "first of the remote\nmiddle\nlast of the author\n"
+    }
+  },
+  {
     "name": "a conflict",
     "remote": {
       "slide.md": "The text of the remote"
@@ -225,6 +248,33 @@
     },
     "branch": "same",
     "files": {
+      "slide.md": "<<<<<<<"
+    }
+  },
+  {
+    "name": "a conflict in one file beside a clean merge in another",
+    "shared": {
+      "lines.md": "first\nmiddle\nlast\n"
+    },
+    "remote": {
+      "lines.md": "first of the remote\nmiddle\nlast\n",
+      "slide.md": "The text of the remote"
+    },
+    "committed": {
+      "lines.md": "first\nmiddle\nlast of the author\n",
+      "slide.md": "The text of the author"
+    },
+    "changed": {},
+    "staged": {},
+    "attemptMerge": true,
+    "httpStatus": 200,
+    "outcome": {
+      "status": "conflicts",
+      "files": ["slide.md"]
+    },
+    "branch": "same",
+    "files": {
+      "lines.md": "first of the remote\nmiddle\nlast of the author\n",
       "slide.md": "<<<<<<<"
     }
   },

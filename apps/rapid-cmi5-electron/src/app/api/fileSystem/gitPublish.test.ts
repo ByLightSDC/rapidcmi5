@@ -452,6 +452,8 @@ describe('opening a project with a link deeper in its Git data', () => {
 /** A case of the pull rules that both hosts follow. */
 interface PullCase {
   name: string;
+  /** What both sides hold before they part. */
+  shared?: Record<string, string>;
   /**
    * What the remote has gained, where null is a file it has deleted, and what
    * the author has committed, changed or staged.
@@ -789,6 +791,9 @@ describe('pulling on desktop', () => {
     let outcome: unknown;
 
     beforeEach(async () => {
+      for (const [file, text] of Object.entries(rules.shared ?? {}))
+        commitRemote(file, text);
+      if (rules.shared) await pull();
       remoteTip = remoteGit('rev-parse', 'HEAD');
       for (const [file, text] of Object.entries(rules.remote))
         remoteTip = commitRemote(file, text);
@@ -820,6 +825,13 @@ describe('pulling on desktop', () => {
       else expect(tip).toBe(rules.branch === 'same' ? before : remoteTip);
       for (const [file, text] of Object.entries(rules.files))
         expect(fs.readFileSync(inProject(file), 'utf8')).toContain(text);
+      // A merge leaves only the files with conflicts to stage.
+      if (rules.branch === 'merged' || rules.outcome.status === 'conflicts')
+        expect(
+          (await handler.getStatus(project))
+            .filter(([, , disk, index]) => disk !== index)
+            .map(([file]) => file),
+        ).toEqual(rules.outcome.files ?? []);
     });
   });
 });

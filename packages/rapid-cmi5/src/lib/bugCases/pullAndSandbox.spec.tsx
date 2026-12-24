@@ -201,6 +201,8 @@ afterEach(() => {
 /** A case of the pull rules that both hosts follow. */
 interface PullCase {
   name: string;
+  /** What both sides hold before they part. */
+  shared?: Record<string, string>;
   /**
    * What the remote has gained, where null is a file it has deleted, and what
    * the author has committed, changed or staged.
@@ -633,6 +635,10 @@ describe('pulling in the browser', () => {
         authorEmail: author.email,
         remoteRepoUrl: '',
       });
+      for (const [file, text] of Object.entries(rules.shared ?? {}))
+        commitRemote(file, text);
+      if (rules.shared)
+        await operations.gitPull(project, 'main', '', '', false);
       remoteTip = remoteGit('rev-parse', 'HEAD');
       for (const [file, text] of Object.entries(rules.remote))
         remoteTip = commitRemote(file, text);
@@ -666,6 +672,13 @@ describe('pulling in the browser', () => {
       else expect(tip).toBe(rules.branch === 'same' ? before : remoteTip);
       for (const [file, text] of Object.entries(rules.files))
         expect(readProjectFile(file)).toContain(text);
+      // A merge leaves only the files with conflicts to stage.
+      if (rules.branch === 'merged' || rules.outcome.status === 'conflicts')
+        expect(
+          (await isomorphicGit.statusMatrix({ ...repo(), refresh: false }))
+            .filter(([, , disk, index]) => disk !== index)
+            .map(([file]) => file),
+        ).toEqual(rules.outcome.files ?? []);
     });
   });
 });

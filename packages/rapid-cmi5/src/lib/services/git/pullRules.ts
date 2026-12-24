@@ -387,14 +387,22 @@ export async function applyIncoming(
     await moveTo(project, branch, commit);
     return { status: 'pulled' };
   }
-  try {
-    const { oid } = await git.merge({
+  const merge = (abortOnConflict: boolean) =>
+    git.merge({
       ...repo,
       ours: ref,
       theirs: commit,
       message: `Merge ${description}`,
       noUpdateBranch: true,
-      abortOnConflict: false,
+      abortOnConflict,
+    });
+  try {
+    // A merge that can stop at conflicts puts the merged files in the index
+    // only. The checkout would take them for changes of the author and leave
+    // the old text on the disk, so that merge runs only for real conflicts.
+    const { oid } = await merge(true).catch((error: unknown) => {
+      if (error instanceof git.Errors.MergeConflictError) return merge(false);
+      throw error;
     });
     if (!oid) throw new Error('The merge has made no commit.');
     await moveTo({ ...rest, fs: filesOf(oid) }, branch, oid);
