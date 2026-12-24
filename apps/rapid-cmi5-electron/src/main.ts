@@ -52,6 +52,7 @@ import { startCodexSession } from './app/api/codex/cli';
 import { startMcp } from './app/api/mcp/main';
 import { takeInstanceLock } from './app/instanceLock';
 import { handleOwned } from './app/rendererOwner';
+import type { Incoming } from '@rapid-cmi5/react-editor/pull-rules';
 
 function defaultShell(): string {
   if (process.platform === 'win32') {
@@ -331,21 +332,42 @@ handleOwned(
 );
 
 handleOwned(
-  'fs:pullRepo',
+  'fs:fetchIncoming',
   async (
     _e,
     repoPath: string,
     branch: string,
     username: string,
     password: string,
-    attemptMerge: boolean,
   ) => {
     try {
-      return await getFsHandler().pullRepo(
+      return await getFsHandler().fetchIncoming(
         repoPath,
         branch,
         username,
         password,
+      );
+    } catch (error) {
+      console.error('Error fetching repository:', error);
+      throw error;
+    }
+  },
+);
+
+handleOwned(
+  'fs:applyIncoming',
+  async (
+    _e,
+    repoPath: string,
+    incoming: Incoming,
+    branch: string,
+    attemptMerge: boolean,
+  ) => {
+    try {
+      return await getFsHandler().applyIncoming(
+        repoPath,
+        incoming,
+        branch,
         attemptMerge,
       );
     } catch (error) {

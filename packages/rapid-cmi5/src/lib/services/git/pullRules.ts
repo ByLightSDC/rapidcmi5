@@ -74,7 +74,7 @@ export interface PullProject {
 }
 
 /** What the remote holds, once it is in the project's Git data. */
-interface Incoming {
+export interface Incoming {
   commit: string;
   description: string;
 }

@@ -280,7 +280,17 @@ describe('the Git data of a project', () => {
     ['restore a stash', () => handler.gitStash(project, 'pop')],
     ['start a repository', () => handler.gitInitRepo(project, 'main')],
     ['push', () => handler.pushRepo(project, 'a', 'b')],
-    ['pull', () => handler.pullRepo(project, 'main', 'a', 'b', false)],
+    ['fetch', () => handler.fetchIncoming(project, 'main', 'a', 'b')],
+    [
+      'pull',
+      () =>
+        handler.applyIncoming(
+          project,
+          { commit: 'a'.repeat(40), description: '' },
+          'main',
+          false,
+        ),
+    ],
     [
       'finish a merge',
       () => handler.completeMerge(project, 'main', 'A', 'a@example.com'),

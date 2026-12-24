@@ -5,7 +5,10 @@ import {
 } from '@rapid-cmi5/cmi5-build-common';
 import { contextBridge, ipcRenderer } from 'electron';
 import { ownerChannel } from '../constants';
-import { isRefusedCall } from '@rapid-cmi5/react-editor/pull-rules';
+import {
+  isRefusedCall,
+  type Incoming,
+} from '@rapid-cmi5/react-editor/pull-rules';
 
 // This page works on the project files with the number it gets here, before its
 // own code runs. The page that asks next retires this one, as a reload does.
@@ -133,14 +136,18 @@ export const fsApi = {
   ) => invokeOwned('fs:gitCommit', dir, message, committerName, committerEmail),
   pushRepo: (dir: string, username: string, password: string) =>
     invokeOwned('fs:pushRepo', dir, username, password),
-  pullRepo: (
+  fetchIncoming: (
     dir: string,
     branch: string,
     username: string,
     password: string,
+  ) => invokeOwned('fs:fetchIncoming', dir, branch, username, password),
+  applyIncoming: (
+    dir: string,
+    incoming: Incoming,
+    branch: string,
     attemptMerge: boolean,
-  ) =>
-    invokeOwned('fs:pullRepo', dir, branch, username, password, attemptMerge),
+  ) => invokeOwned('fs:applyIncoming', dir, incoming, branch, attemptMerge),
   isInMerge: (dir: string) => invokeOwned('fs:isInMerge', dir),
   completeMerge: (
     dir: string,

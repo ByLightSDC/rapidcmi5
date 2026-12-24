@@ -7,7 +7,7 @@ import {
   CertInfo,
   DirMeta,
 } from '@rapid-cmi5/cmi5-build-common';
-import type { MergeOutcome, PullOutcome } from '../git/pullRules';
+import type { Incoming, MergeOutcome, PullOutcome } from '../git/pullRules';
 import type { ModifiedFile } from '../git/types';
 import { DirEntry } from '../storage/ElectronFsApi';
 import { ReadCommitResult, StatusRow } from 'isomorphic-git';
@@ -178,11 +178,18 @@ export interface fsApi {
     password: string,
   ) => Promise<void>;
 
-  pullRepo: (
+  /** Brings the commits of the remote in, and changes no project files. */
+  fetchIncoming: (
     dir: string,
     branch: string,
     username: string,
     password: string,
+  ) => Promise<Incoming | PullOutcome>;
+  /** Brings the project to a commit that was fetched before. */
+  applyIncoming: (
+    dir: string,
+    incoming: Incoming,
+    branch: string,
     attemptMerge: boolean,
   ) => Promise<PullOutcome>;
   /** Whether a merge waits for the author to finish it. */

@@ -17,6 +17,7 @@ import { GitFS } from '../storage/fileSystem';
 import { getGitDirectory, isGitMetadataPath } from './gitMetadata';
 import { withTimeout } from '../storage/withTimeout';
 import { AuthorError } from '../course/authorError';
+import { runPull } from '../course/exclusiveSave';
 import {
   mergeRefusal,
   openMergeMessage,
@@ -28,6 +29,7 @@ import {
   isRefusedCall,
   fetchIncoming,
   finishMerge,
+  type Incoming,
   type PullOutcome,
   readOpenMerge,
   stageTogether,
@@ -406,24 +408,33 @@ export class GitOperations {
     attemptMerge: boolean,
   ): Promise<PullOutcome> => {
     const dir = getRepoPath(r);
-    if (this.gitFs.isElectron) {
-      return window.fsApi.pullRepo(
-        dir,
-        branch,
-        username,
-        password,
-        attemptMerge,
-      );
-    }
-
-    const incoming = await this.gitFs.runGitWork(dir, () =>
-      fetchIncoming(this.pullProject(r), this.http, {
-        branch,
-        username,
-        password,
-      }),
-    );
+    const { isElectron } = this.gitFs;
+    const incoming = isElectron
+      ? await window.fsApi.fetchIncoming(dir, branch, username, password)
+      : await this.gitFs.runGitWork(dir, () =>
+          fetchIncoming(this.pullProject(r), this.http, {
+            branch,
+            username,
+            password,
+          }),
+        );
     if ('status' in incoming) return incoming;
+    // The remote may never answer, so saves are refused only from here on. The
+    // project is checked in this part, also for what was saved in between.
+    return runPull(() =>
+      isElectron
+        ? window.fsApi.applyIncoming(dir, incoming, branch, attemptMerge)
+        : this.applyInBrowser(r, incoming, branch, attemptMerge),
+    );
+  };
+
+  /** Brings the project to a commit that was fetched before. */
+  private applyInBrowser = async (
+    r: RepoAccessObject,
+    incoming: Incoming,
+    branch: string,
+    attemptMerge: boolean,
+  ): Promise<PullOutcome> => {
     try {
       return await this.inOneSave(r, (scoped) => {
         const { fs, ...project } = scoped.pullProject(r);

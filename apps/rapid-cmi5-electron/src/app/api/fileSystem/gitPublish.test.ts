@@ -531,8 +531,12 @@ describe('pulling on desktop', () => {
     };
   };
 
-  const pull = (attemptMerge = false) =>
-    handler.pullRepo(project, 'main', '', '', attemptMerge);
+  const pull = async (attemptMerge = false) => {
+    const incoming = await handler.fetchIncoming(project, 'main', '', '');
+    return 'status' in incoming
+      ? incoming
+      : handler.applyIncoming(project, incoming, 'main', attemptMerge);
+  };
 
   beforeEach(async () => {
     mockRequest = serveRemote;
@@ -784,17 +788,45 @@ describe('pulling on desktop', () => {
   // The window is the only one that calls this, but its page shows content
   // from other people.
   it.each([
-    ['no branch', [project, undefined, '', '', true]],
-    ['a password that is no text', [project, 'main', '', {}, true]],
-    ['a merge option that is no choice', [project, 'main', '', '', 'yes']],
-  ])('refuses a request with %s', async (_name, args) => {
+    ['no branch', [project, undefined, '', '']],
+    ['a password that is no text', [project, 'main', '', {}]],
+  ])('refuses to fetch with %s', async (_name, args) => {
     const request = jest.fn(serveRemote);
     mockRequest = request;
 
     await expect(
-      Reflect.apply(handler.pullRepo, handler, args),
+      Reflect.apply(handler.fetchIncoming, handler, args),
     ).rejects.toThrow('The window sent a request that cannot be understood.');
     expect(request).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['no commit', undefined, true],
+    ['a branch for a commit', { commit: 'main', description: '' }, true],
+    [
+      'a merge option that is no choice',
+      { commit: 'a'.repeat(40), description: '' },
+      'yes',
+    ],
+  ])('refuses to go to a commit with %s', async (_name, incoming, merge) => {
+    const args = [project, incoming, 'main', merge];
+    await expect(
+      Reflect.apply(handler.applyIncoming, handler, args),
+    ).rejects.toThrow('The window sent a request that cannot be understood.');
+  });
+
+  it('refuses what was saved between the fetch and the change', async () => {
+    commitRemote(slide, 'remote');
+    const before = await branchTip();
+    const incoming = await handler.fetchIncoming(project, 'main', '', '');
+    if ('status' in incoming) throw new Error('Nothing was fetched');
+    await write(slide, savedText);
+
+    expect(
+      await handler.applyIncoming(project, incoming, 'main', false),
+    ).toEqual({ status: 'refused', reason: 'changedFiles', files: [slide] });
+    expect(await branchTip()).toBe(before);
+    expect(fs.readFileSync(inProject(slide), 'utf8')).toBe(savedText);
   });
 
   describe.each(pullCases)('with $name', (rules) => {

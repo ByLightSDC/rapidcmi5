@@ -7,7 +7,9 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
+import type { CourseData } from '@rapid-cmi5/cmi5-build-common';
 import { commonAppReducer } from '@rapid-cmi5/ui';
+import { NotificationsProvider } from '@toolpad/core';
 import * as isomorphicGit from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
 import { createFsFromVolume, Volume } from 'memfs';
@@ -30,13 +32,26 @@ import {
 import { pullFailure } from '../services/git/pullMessages';
 import { getRepoPath, GitOperations } from '../services/git/gitOperations';
 import RC5GitEditor from '../design-tools/rapidcmi5_mdx/editors/RC5GitEditor';
-import { sandBoxName } from '../services/course/messages';
+import {
+  pullRunningMessage,
+  sandBoxName,
+  saveRunningMessage,
+} from '../services/course/messages';
+import { createNewCourseFS } from '../services/course/useCourseOperationsUtils';
 import { BrowserStore } from '../services/storage/browserStore';
 import { GitFS } from '../services/storage/fileSystem';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
 import { projectsOn } from '../services/storage/test/browserProjects';
 import { GitContext, GitContextProvider } from '../state/session/GitContext';
-import courseBuilder from '../state/store/courseBuilderReducer';
+import { ElectronEventsBridge } from '../app/ElectronEventBridge';
+import PullForm from '../design-tools/course-builder/modals/git/PullForm';
+import { RC5ContextProvider } from '../state/course/RC5Context';
+import { gitPullModalId } from '../state/dialogs/constants';
+import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
+import courseBuilder, {
+  changeViewMode,
+  saveSlideContent,
+} from '../state/store/courseBuilderReducer';
 import repoManager, { fsType } from '../state/store/repoManagerReducer';
 
 jest.mock('../state/session/usePublishActions', () => ({
@@ -58,6 +73,7 @@ let volume: InstanceType<typeof Volume>;
 let fs: GitFS;
 let operations: GitOperations;
 let git: React.ContextType<typeof GitContext>;
+let store: ReturnType<typeof openEditor>;
 let remote: string;
 /** What the remote answers with instead of its content. */
 let httpStatus: number;
@@ -169,11 +185,12 @@ const openEditor = () => {
       </GitContextProvider>
     </Provider>,
   );
+  return store;
 };
 
 const openProject = async () => {
   jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(project.repoName);
-  openEditor();
+  store = openEditor();
   await run(() => git.openLocalRepo());
 };
 
@@ -296,6 +313,264 @@ describe('pulling into a cloned project', () => {
       expect(refusal).toMatchObject({
         message: expect.stringContaining(slide),
       });
+    });
+  });
+
+  // The desktop assistant can ask for a save while the pull dialog is open.
+  describe('while the course is saved', () => {
+    const incomingText = 'The text of the remote';
+    let courseSlide: string;
+
+    const saveCourse = () =>
+      git.syncCurrentCourseWithGit(store.getState().courseBuilder.courseData);
+    /** Runs other work just before each write of a text to the slide. */
+    const beforeWriting = (text: string, work: () => Promise<unknown>) => {
+      const { promises } = fs.fs;
+      const { writeFile } = promises;
+      jest
+        .spyOn(promises, 'writeFile')
+        .mockImplementation(async (...args: Parameters<typeof writeFile>) => {
+          const [file, data] = args;
+          // The bytes can come from another realm, so their class differs.
+          const isText =
+            String(file) === `${dir}/${courseSlide}` &&
+            new TextDecoder().decode(Buffer.from(data as Uint8Array)) === text;
+          if (isText) await work();
+          return Reflect.apply(writeFile, promises, args);
+        });
+    };
+
+    beforeEach(async () => {
+      const course: CourseData = {
+        courseTitle: 'Course',
+        courseId: 'https://example.com/course',
+        blocks: [
+          {
+            blockName: 'course',
+            aus: [
+              {
+                auName: 'Lesson',
+                dirPath: '',
+                slides: [
+                  { slideTitle: 'Slide', filepath: '', content: 'First' },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+      await createNewCourseFS({ course, r: project, fsInstance: fs });
+      courseSlide = course.blocks[0].aus[0].slides[0].filepath;
+      for (const file of [courseSlide, 'course/RC5.yaml']) {
+        commitRemote(file, `${readProjectFile(file)}`);
+        await fs.deleteFile(project, file);
+      }
+      await openProject();
+      expect(await pull()).toBeNull();
+      await run(() => store.dispatch(changeViewMode(ViewModeEnum.Designer)));
+      await run(() => git.handleLoadCourse('course'));
+      await run(() =>
+        store.dispatch(saveSlideContent({ position: 0, content: ownText })),
+      );
+    });
+
+    /** Gives a save as the desktop assistant asks for it, with its answer. */
+    const openAssistant = () => {
+      const send = jest.fn();
+      const on = jest.fn();
+      window.electronEvents = { send, on };
+      render(
+        <Provider store={store}>
+          <GitContext.Provider value={git}>
+            <RC5ContextProvider>
+              <ElectronEventsBridge />
+            </RC5ContextProvider>
+          </GitContext.Provider>
+        </Provider>,
+      );
+      return async () => {
+        const saves = on.mock.calls.filter(
+          ([name]) => name === 'course:saveCourse',
+        );
+        await saves[saves.length - 1][1]({ requestId: 'id' });
+        return send.mock.calls;
+      };
+    };
+    const originalEvents = window.electronEvents;
+    afterEach(() => (window.electronEvents = originalEvents));
+
+    it('refuses the save of the assistant, and keeps the course as unsaved', async () => {
+      const tip = commitRemote(courseSlide, incomingText);
+      const unsaved = store.getState().courseBuilder;
+      const saveAsAssistant = openAssistant();
+      let answer: unknown = 'not started';
+      beforeWriting(incomingText, async () => {
+        answer = await saveAsAssistant();
+      });
+
+      expect(await pull()).toBeNull();
+
+      expect(answer).toEqual([
+        [
+          'course:saveCourse:done',
+          { requestId: 'id', ok: false, error: pullRunningMessage },
+        ],
+      ]);
+      expect(await branchTip()).toBe(tip);
+      expect(readProjectFile(courseSlide)).toBe(incomingText);
+      const { courseData, courseOperations } = store.getState().courseBuilder;
+      expect(courseData.blocks[0].aus[0].slides[0].content).toBe(ownText);
+      expect(courseOperations).toEqual(unsaved.courseOperations);
+      expect(Object.keys(courseOperations)).not.toHaveLength(0);
+      expect(await failureOf(saveCourse)).toBeNull();
+      expect(readProjectFile(courseSlide)).toBe(ownText);
+    });
+
+    it('stores a save while the remote does not answer, and keeps it', async () => {
+      commitRemote(courseSlide, incomingText);
+      const before = await branchTip();
+      let answer: () => void = () => undefined;
+      const answered = new Promise<void>((resolve) => (answer = resolve));
+      const request = jest.fn(
+        async (...args: Parameters<typeof serveRemote>) => {
+          await answered;
+          return serveRemote(...args);
+        },
+      );
+      Object.defineProperty(globalThis, 'fetch', {
+        value: request,
+        configurable: true,
+        writable: true,
+      });
+      const pulled = git
+        .handlePull({
+          repoUsername: '',
+          repoPassword: '',
+          allowConflicts: false,
+        })
+        .catch((error: unknown) => error);
+      await waitFor(() => expect(request).toHaveBeenCalled());
+
+      expect(await failureOf(saveCourse)).toBeNull();
+      expect(readProjectFile(courseSlide)).toBe(ownText);
+
+      await run(answer);
+      let refusal: unknown;
+      await run(async () => (refusal = await pulled));
+      expect(refusal).toMatchObject({
+        message: expect.stringContaining(courseSlide),
+      });
+      expect(await branchTip()).toBe(before);
+      expect(readProjectFile(courseSlide)).toBe(ownText);
+    });
+
+    const ends: [string, () => Promise<unknown>, unknown][] = [
+      ['is done', () => pull(), null],
+      [
+        'stops at a conflict',
+        async () => {
+          await commitOwn(courseSlide, 'Another text');
+          return pull(true);
+        },
+        { message: expect.stringContaining('changes on both sides') },
+      ],
+      [
+        'is refused',
+        async () => {
+          await fs.createFile(project, slide, ownText);
+          return pull();
+        },
+        { message: expect.stringContaining('not committed') },
+      ],
+      [
+        'fails',
+        () => {
+          beforeWriting(incomingText, () =>
+            Promise.reject(new Error('The disk is full')),
+          );
+          return pull();
+        },
+        { message: expect.stringContaining('multiple errors') },
+      ],
+      [
+        'ends after its dialog was closed',
+        async () => {
+          let pulled: Promise<unknown> | undefined;
+          const handlePull: typeof git.handlePull = (request) => {
+            const pulling = git.handlePull(request);
+            pulled = pulling;
+            return pulling;
+          };
+          const { unmount } = render(
+            <Provider store={store}>
+              <NotificationsProvider>
+                <GitContext.Provider value={{ ...git, handlePull }}>
+                  <PullForm
+                    defaultData={{
+                      repoUsername: 'a',
+                      repoPassword: 'b',
+                      allowConflicts: false,
+                    }}
+                    modalObj={{ type: gitPullModalId } as never}
+                    handleCloseModal={() => undefined}
+                    handleModalAction={() => undefined}
+                  />
+                </GitContext.Provider>
+              </NotificationsProvider>
+            </Provider>,
+          );
+          let duringPull: unknown = 'not started';
+          beforeWriting(incomingText, async () => {
+            unmount();
+            duringPull = await saveCourse().catch((error: unknown) => error);
+          });
+          const button = await screen.findByRole('button', { name: 'Pull' });
+          await waitFor(() => expect(button).toHaveProperty('disabled', false));
+          await run(() => fireEvent.click(button));
+          await run(async () => void (await pulled));
+          expect(readProjectFile(courseSlide)).toBe(incomingText);
+          return duringPull;
+        },
+        { message: pullRunningMessage },
+      ],
+    ];
+
+    it.each(ends)(
+      'saves again after a pull that %s',
+      async (_end, end, result) => {
+        commitRemote(courseSlide, incomingText);
+
+        const outcome = await end();
+        if (result === null) expect(outcome).toBeNull();
+        else expect(outcome).toMatchObject(result as object);
+
+        expect(await failureOf(saveCourse)).toBeNull();
+        expect(readProjectFile(courseSlide)).toBe(ownText);
+      },
+    );
+
+    it('refuses a pull that starts during the save', async () => {
+      commitRemote('remote.md', 'remote');
+      const before = await branchTip();
+      let result: unknown = 'not started';
+      beforeWriting(ownText, () =>
+        git
+          .handlePull({
+            repoUsername: '',
+            repoPassword: '',
+            allowConflicts: false,
+          })
+          .then(
+            () => (result = 'pulled'),
+            (error: unknown) => (result = error),
+          ),
+      );
+
+      expect(await failureOf(saveCourse)).toBeNull();
+
+      expect(result).toMatchObject({ message: saveRunningMessage });
+      expect(await branchTip()).toBe(before);
+      expect(readProjectFile(courseSlide)).toBe(ownText);
     });
   });
 

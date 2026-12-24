@@ -9,3 +9,5 @@ export const courseDeletionRunningMessage =
   'A course is being deleted. Try again when this has finished.';
 export const saveRunningMessage =
   'The course is already being saved. Try again when the save has finished.';
+export const pullRunningMessage =
+  'The project is being pulled. Try again when the pull has finished.';

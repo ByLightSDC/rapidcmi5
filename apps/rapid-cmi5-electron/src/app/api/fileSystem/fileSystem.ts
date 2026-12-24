@@ -20,6 +20,7 @@ import {
   finishMerge,
   GitRefusedError,
   type MergeOutcome,
+  type Incoming,
   type PullOutcome,
   readOpenMerge,
   stageTogether,
@@ -166,6 +167,7 @@ async function withFirstReason<T>(run: () => Promise<T>): Promise<T> {
 }
 
 const notUnderstood = 'The window sent a request that cannot be understood.';
+const commitId = /^[0-9a-f]{40}$/;
 
 /** Refuses a request whose values are not the texts that the call takes. */
 function assertTexts(...values: unknown[]) {
@@ -815,22 +817,29 @@ export class ElectronFsHandler {
     }
   }
 
-  async pullRepo(
+  /** Brings the commits of the remote in, and changes no project files. */
+  async fetchIncoming(
     p: string,
     branch: string,
     username: string,
     password: string,
+  ): Promise<Incoming | PullOutcome> {
+    assertTexts(p, branch, username, password);
+    const project = this.pullProject(await this.getGitProjectPath(p));
+    return fetchIncoming(project, http, { branch, username, password });
+  }
+
+  /** Brings the project to a commit that was fetched before. */
+  async applyIncoming(
+    p: string,
+    incoming: Incoming,
+    branch: string,
     attemptMerge: boolean,
   ): Promise<PullOutcome> {
-    assertTexts(p, branch, username, password);
-    if (typeof attemptMerge !== 'boolean') throw new TypeError(notUnderstood);
+    assertTexts(p, branch, incoming?.commit, incoming?.description);
+    if (typeof attemptMerge !== 'boolean' || !commitId.test(incoming.commit))
+      throw new TypeError(notUnderstood);
     const project = this.pullProject(await this.getGitProjectPath(p));
-    const incoming = await fetchIncoming(project, http, {
-      branch,
-      username,
-      password,
-    });
-    if ('status' in incoming) return incoming;
     return withFirstReason(() =>
       applyIncoming(
         {
