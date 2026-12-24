@@ -1,0 +1,359 @@
+import { Browser, expect, Page, test, TestInfo } from '@playwright/test';
+import {
+  createFirstCourse,
+  openProject,
+  readProjectFile,
+} from './support/project';
+
+/** The text of a slide, and what the author does before the edit of Intro. */
+type Slide = { text: string; before?: (page: Page) => Promise<void> };
+
+const intro = 'Intro';
+const editedIntro = 'Intro again';
+
+const around = (block: string) => `${intro}\n\n${block}\n\nOutro`;
+const tip = (...blocks: string[]) =>
+  `:::tip{title="Tides"}\n${blocks.join('\n\n')}\n:::`;
+const windowsLines = (text: string) => text.replace(/\n/g, '\r\n');
+
+const list = '* one\n* two';
+const code = '```js\nlet a = 1;\n```';
+// The editor drops this line break only when it writes the tip again.
+const brokenLine = 'Low water\\\nat noon';
+
+// Except for the one thing that its case is about, each slide is written as
+// the editor writes it, so that nothing else in it can change.
+const slides = {
+  ownSpelling: {
+    text: around(
+      [
+        '## Harbour',
+        'A *calm* and **wide** bay.',
+        list,
+        tip(brokenLine, 'Inside'),
+        code,
+      ].join('\n\n'),
+    ),
+  },
+  mediaInTip: { text: around(tip('<audio src="clip.mp3" />')) },
+  sourceVisit: { text: around(list), before: visitSource },
+  unreadable: { text: around('::mystery{place="bay"}') },
+  spelling: { text: around('A _calm_ bay.') },
+  comment: { text: around('<!-- Check the times. -->') },
+  emptyHeading: { text: around('#') },
+  gap: { text: `${intro}\n\n\n\nOutro` },
+  end: { text: `${intro}\n\nOutro\n` },
+  footnote: { text: around('See the note.[^1]\n\n[^1]: From the pilot.') },
+  media: { text: around('<audio src="clip.mp3" controls="true"></audio>') },
+  codeInTip: { text: around(tip(brokenLine, code)) },
+  tableInTip: {
+    text: around(
+      tip('| Bay   | Depth |\n| ----- | :---: |\n| North |   4   |'),
+    ),
+  },
+  visitedTip: { text: around(tip(brokenLine, 'Inside')), before: visitTip },
+  windowsLines: { text: windowsLines(around(list)) },
+  windowsLinesSourceVisit: {
+    text: windowsLines(around(list)),
+    before: visitSource,
+  },
+  byteOrderMark: { text: `\ufeff${intro}\n\nOutro` },
+  animation: {
+    text: [
+      '---',
+      'animations:',
+      '  - id: anim_1',
+      '    order: 1',
+      '    targetNodeKey: "12"',
+      '    directiveId: anim_a',
+      '    trigger: onSlideOpen',
+      '    duration: 1',
+      '    delay: 0',
+      '    enabled: true',
+      '    entranceEffect: fadeIn',
+      '---',
+      '',
+      around(':::anim{#anim_a}\nMorning visit\n:::'),
+    ].join('\n'),
+  },
+} satisfies Record<string, Slide>;
+type Name = keyof typeof slides;
+
+// Each slide ends in its own name, because Git stores equal files as one
+// object, and a save that stages two of them writes that object twice at once.
+const outro = (name: string) => `Outro of ${name}`;
+const named = (name: string, text: string) =>
+  text.replace('Outro', outro(name));
+
+const entries: [string, Slide][] = Object.entries(slides);
+const slideFile = (index: number) => `slide-${index + 1}.md`;
+
+function button(page: Page, name: string) {
+  return page.getByRole('button', { name, exact: true });
+}
+
+function editor(page: Page) {
+  return page.getByRole('textbox', { name: 'editable markdown' }).first();
+}
+
+/** Opens the source view and returns to rich text without a change. */
+async function visitSource(page: Page) {
+  await button(page, 'Edit Markdown').click();
+  await expect(page.locator('.cm-content').first()).toBeVisible();
+  await button(page, 'Edit Rich Text').click();
+}
+
+/** Puts the caret in the body of the tip without a change. */
+async function visitTip(page: Page) {
+  const line = editor(page).getByText('Inside', { exact: true });
+  await line.click();
+  await expect
+    .poll(() =>
+      line.evaluate((node) =>
+        node.contains(getSelection()?.anchorNode ?? null),
+      ),
+    )
+    .toBe(true);
+}
+
+// Opens a page with the project's browser options for the capture that the
+// cases share.
+function newPage(browser: Browser, testInfo: TestInfo) {
+  const { baseURL, viewport } = testInfo.project.use;
+  return browser.newPage({ baseURL, viewport });
+}
+
+function writeLessonFiles(page: Page, files: [string, string][]) {
+  return page.evaluate(async (files) => {
+    let folder = await navigator.storage.getDirectory();
+    for (const name of ['local-project', 'first', 'introduction']) {
+      folder = await folder.getDirectoryHandle(name);
+    }
+    for (const [name, text] of files) {
+      const file = await folder.getFileHandle(name, { create: true });
+      const writer = await file.createWritable();
+      await writer.write(text);
+      await writer.close();
+    }
+  }, files);
+}
+
+// Lists the slides in the course file, as another tool would.
+function writeCourseFile(page: Page, text: string) {
+  return page.evaluate(async (text) => {
+    let folder = await navigator.storage.getDirectory();
+    for (const name of ['local-project', 'first']) {
+      folder = await folder.getDirectoryHandle(name);
+    }
+    const file = await folder.getFileHandle('RC5.yaml');
+    const writer = await file.createWritable();
+    await writer.write(text);
+    await writer.close();
+  }, text);
+}
+
+// Reads the exact text of a slide, with the byte order mark that a plain
+// read leaves out.
+function readSlide(page: Page, name: string) {
+  return page.evaluate(async (name) => {
+    let folder = await navigator.storage.getDirectory();
+    for (const part of ['local-project', 'first', 'introduction']) {
+      folder = await folder.getDirectoryHandle(part);
+    }
+    const file = await (await folder.getFileHandle(name)).getFile();
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
+      await file.arrayBuffer(),
+    );
+  }, name);
+}
+
+/** Makes a course whose only lesson has all the slides, and opens it. */
+async function openSlides(page: Page) {
+  await createFirstCourse(page);
+  const course = await readProjectFile(page, 'first/RC5.yaml');
+  const listed = (index: number) =>
+    `          - slideTitle: Slide ${index + 1}\n` +
+    `            filepath: first/introduction/${slideFile(index)}\n`;
+  if (!course?.includes(listed(0))) {
+    throw new Error('The course file does not list its first slide.');
+  }
+  const all = entries.map((_, index) => listed(index)).join('');
+  await writeCourseFile(page, course.replace(listed(0), all));
+  await writeLessonFiles(
+    page,
+    entries.map(([name, { text }], index) => [
+      slideFile(index),
+      named(name, text),
+    ]),
+  );
+  await openProject(page);
+  await expect(button(page, 'Save Files')).toBeVisible({ timeout: 30_000 });
+}
+
+/** Adds a word to Intro on each slide, after what its author does first. */
+async function editSlides(page: Page) {
+  for (const [index, [name, { before }]] of entries.entries()) {
+    await page
+      .getByTestId('course-tree')
+      .getByText(`Slide ${index + 1}`, { exact: true })
+      .click();
+    await expect(
+      page.getByText(`${index + 1} / ${entries.length}`, { exact: true }),
+    ).toBeVisible();
+    const paragraph = editor(page).getByText(intro, { exact: true });
+    const refusal = page.getByText(
+      /^Parsing of the following markdown structure failed/,
+    );
+    await expect(paragraph.or(refusal)).toBeVisible();
+    if (name === 'unreadable' && (await refusal.isVisible())) continue;
+    await before?.(page);
+    await paragraph.click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(editedIntro.slice(intro.length));
+    await expect(
+      editor(page).getByText(editedIntro, { exact: true }),
+    ).toBeVisible();
+  }
+}
+
+async function save(page: Page) {
+  await button(page, 'Save Files').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('checkbox').uncheck();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(button(page, 'Save Files')).toBeDisabled();
+}
+
+/** The slide with only the edit of the author in it. */
+const edited = (name: Name) =>
+  named(name, slides[name].text).replace(intro, editedIntro);
+
+test.describe('a slide whose first paragraph is edited', () => {
+  let page: Page;
+  const saved: Record<string, string> = {};
+
+  // Every action and read of these cases happens here, so a failed capture
+  // fails the cases instead of counting as their expected failure.
+  test.beforeAll(async ({ browser }, testInfo) => {
+    page = await newPage(browser, testInfo);
+    await openSlides(page);
+    await editSlides(page);
+    await save(page);
+    for (const [index, [name]] of entries.entries()) {
+      saved[name] = await readSlide(page, slideFile(index));
+      expect(saved[name], name).toContain(outro(name));
+      if (name !== 'unreadable') {
+        expect(saved[name], name).toContain(editedIntro);
+      }
+    }
+  });
+
+  test.afterAll(async () => {
+    await page?.context().close();
+  });
+
+  test('keeps blocks in the spelling of the editor', () => {
+    expect(saved.ownSpelling).toBe(edited('ownSpelling'));
+  });
+
+  test('keeps media in a tip that nobody opens', () => {
+    expect(saved.mediaInTip).toBe(edited('mediaInTip'));
+  });
+
+  test('keeps its text after a visit to the source view', () => {
+    expect(saved.sourceVisit).toBe(edited('sourceVisit'));
+  });
+
+  test('takes the edit beside a block the editor cannot read', () => {
+    // The author cannot edit any text of the slide in rich text.
+    test.fail(true, 'One unreadable block keeps the whole slide closed.');
+    expect(saved.unreadable).toBe(edited('unreadable'));
+  });
+
+  test('keeps the spelling of an untouched paragraph', () => {
+    // The author finds changes in paragraphs that nobody edited.
+    test.fail(true, 'An untouched paragraph is written in another spelling.');
+    expect(saved.spelling).toBe(edited('spelling'));
+  });
+
+  test('keeps a comment between two paragraphs', () => {
+    // The author loses the notes that the source of the slide holds.
+    test.fail(true, 'The comment is dropped.');
+    expect(saved.comment).toBe(edited('comment'));
+  });
+
+  test('keeps an empty heading', () => {
+    // The author loses a heading that still waits for its text.
+    test.fail(true, 'The empty heading is dropped.');
+    expect(saved.emptyHeading).toBe(edited('emptyHeading'));
+  });
+
+  test('keeps the blank lines between two paragraphs', () => {
+    // The author finds the spacing of the source changed.
+    test.fail(true, 'Several blank lines become one.');
+    expect(saved.gap).toBe(edited('gap'));
+  });
+
+  test('keeps the line end at the end of the file', () => {
+    // The author finds the last line of each edited slide changed.
+    test.fail(true, 'The final line end is dropped.');
+    expect(saved.end).toBe(edited('end'));
+  });
+
+  test('keeps a footnote in its place', () => {
+    // The author finds the note away from the text it belongs to.
+    test.fail(true, 'The footnote moves to the end of the slide.');
+    expect(saved.footnote).toBe(edited('footnote'));
+  });
+
+  test('keeps untouched media without an ID as it is', () => {
+    // The author finds a new random ID on media that nobody edited.
+    test.fail(true, 'Untouched media gets an ID.');
+    expect(saved.media).toBe(edited('media'));
+  });
+
+  test('keeps an untouched tip that holds a code block', () => {
+    // The author loses a line break in a tip that nobody opened.
+    test.fail(true, 'The code block writes the untouched tip again.');
+    expect(saved.codeInTip).toBe(edited('codeInTip'));
+  });
+
+  test('keeps an untouched tip that holds a table', () => {
+    // The author loses the alignment of a column that nobody edited.
+    test.fail(true, 'The table writes the untouched tip again.');
+    expect(saved.tableInTip).toBe(edited('tableInTip'));
+  });
+
+  test('keeps a tip that is entered and left without a change', () => {
+    // The author loses a line break by a click into the tip.
+    test.fail(true, 'Leaving the tip writes it again.');
+    expect(saved.visitedTip).toBe(edited('visitedTip'));
+  });
+
+  test('keeps Windows line ends', () => {
+    // The author finds every line of the slide changed.
+    test.fail(true, 'Windows line ends are replaced.');
+    expect(saved.windowsLines).toBe(edited('windowsLines'));
+  });
+
+  test('keeps Windows line ends after a visit to the source view', () => {
+    // The author finds every line of the slide changed after a look at its source.
+    test.fail(true, 'Windows line ends are replaced after the visit.');
+    expect(saved.windowsLinesSourceVisit).toBe(
+      edited('windowsLinesSourceVisit'),
+    );
+  });
+
+  test('keeps a byte order mark', () => {
+    // The author finds the start of the file changed.
+    test.fail(true, 'The byte order mark is dropped.');
+    expect(saved.byteOrderMark).toBe(edited('byteOrderMark'));
+  });
+
+  test('keeps the animations that nobody changed', () => {
+    // The author finds a new target key in an animation that nobody edited.
+    test.fail(true, 'An untouched animation gets another target key.');
+    expect(saved.animation).toBe(edited('animation'));
+  });
+});
