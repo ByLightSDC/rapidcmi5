@@ -898,6 +898,9 @@ describe('MiniForm when its data refreshes', () => {
   const input = (name: string) =>
     screen.getByTestId<HTMLInputElement>(`field-${name}`);
 
+  /** Replaces the clock of React in the tests that need it. */
+  let clock: jest.SpyInstance<number, []> | undefined;
+
   beforeEach(() => {
     jest.useFakeTimers();
     editor = {};
@@ -905,6 +908,8 @@ describe('MiniForm when its data refreshes', () => {
   });
 
   afterEach(() => {
+    clock?.mockRestore();
+    clock = undefined;
     jest.useRealTimers();
   });
 
@@ -1100,16 +1105,18 @@ describe('MiniForm when its data refreshes', () => {
       'keeps a letter that is typed once the form was %s',
       async (_, step, count) => {
         // React lets a key in between two pieces of work, as in a browser,
-        // only on its own clock and outside act, which waitFor turns off.
+        // only on its own timers and outside act, which waitFor turns off.
         jest.useRealTimers();
+        // It does so once its time is used up, so the test sets the time.
+        let time = performance.now();
+        clock = jest.spyOn(performance, 'now').mockImplementation(() => time);
         const doAction = jest.fn();
         let steps = 0;
 
         /** Types the letter as soon as React has ended the chosen step. */
         const reach = (reached: string) => {
-          // React stops for the browser only after 5 ms of work.
-          const end = performance.now() + 6;
-          while (performance.now() < end);
+          // A second is far more than React works before it stops.
+          time += 1_000;
           if (doAction.mock.calls.length !== 1 || reached !== step) return;
           steps += 1;
           if (steps !== count) return;
