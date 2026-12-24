@@ -11,7 +11,7 @@ import FormHelperText from '@mui/material/FormHelperText';
 import Checkbox, { CheckboxProps } from '@mui/material/Checkbox';
 import Typography from '@mui/material/Typography';
 import { ButtonInfoField } from '../utility/buttons';
-import { Stack } from '@mui/material';
+import { Box, Stack } from '@mui/material';
 
 /** @constant
  * Decorator appended to the checkbox label
@@ -78,28 +78,32 @@ export function FormControlCheckboxField(props: tFieldProps) {
                 ...boxSxProps,
               }}
             >
-              <Checkbox
-                sx={{ color: 'primary.main' }}
-                id={field.name}
-                aria-label={label}
-                data-testid={'field-' + field.name} // so test id will be consistent with how text fields mark them
-                name={field.name}
-                checked={field.value ? field.value : false}
-                onChange={(e, v) => {
-                  field.onChange(e);
-                  if (onChange) {
-                    onChange(e, v);
-                  }
-                }}
-                {...checkboxProps}
-                required={false} //Force required to false to avoid native validation message on hover
-              />
-              <Typography
-                variant="body1"
-                sx={{ lineHeight: 1.1, marginRight: '4px' }}
-              >
-                {isRequired ? label + requiredDecorator : label}
-              </Typography>
+              {/* The label wraps the checkbox because field names, and so ids,
+                  repeat when a slide holds two quizzes. It adds no layout box. */}
+              <Box component="label" sx={{ display: 'contents' }}>
+                <Checkbox
+                  sx={{ color: 'primary.main' }}
+                  id={field.name}
+                  data-testid={'field-' + field.name} // so test id will be consistent with how text fields mark them
+                  name={field.name}
+                  checked={field.value ? field.value : false}
+                  onChange={(e, v) => {
+                    field.onChange(e);
+                    if (onChange) {
+                      onChange(e, v);
+                    }
+                  }}
+                  {...checkboxProps}
+                  required={false} //Force required to false to avoid native validation message on hover
+                />
+                <Typography
+                  component="span"
+                  variant="body1"
+                  sx={{ lineHeight: 1.1, marginRight: '4px' }}
+                >
+                  {isRequired ? label + requiredDecorator : label}
+                </Typography>
+              </Box>
 
               {infoText && <ButtonInfoField message={infoText} />}
             </Stack>
