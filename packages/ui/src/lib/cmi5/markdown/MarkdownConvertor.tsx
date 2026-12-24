@@ -1,3 +1,4 @@
+import { useMemo, useRef } from 'react';
 import Markdown from 'react-markdown';
 import rehypeKatex from 'rehype-katex';
 import rehypeRaw from 'rehype-raw';
@@ -9,6 +10,7 @@ import { customRemarkPlugin } from './CustomPlugIn';
 import { imagePlugin } from './ImagePlugin';
 import { linkPlugin } from './LinkPlugin';
 import { customMarkdownParser } from './MarkDownParser';
+import type { LookupState } from './CollapsibleThing';
 import { AuContextProps } from '@rapid-cmi5/cmi5-build-common';
 import { remarkKeyboardPlugin } from './KeyboardPlugin';
 import { markDownSlideStyle } from './styles';
@@ -16,14 +18,19 @@ import { markDownSlideStyle } from './styles';
 export function MarkdownConvertorQuiz({
   markdown,
   auProps,
-  lookupState,
   className = '',
 }: {
   markdown: string;
   auProps?: AuContextProps;
-  lookupState?: any;
   className?: string;
 }) {
+  const lookupState = useRef<LookupState['current']>({ accordions: 0 });
+  // New components on each render would close and reopen the blocks of the text.
+  const components = useMemo(
+    () => customMarkdownParser(auProps, lookupState),
+    [auProps],
+  );
+
   return (
     <div className={`w-full max-w-none text-left ${className}`}>
       {markDownSlideStyle}
@@ -40,7 +47,7 @@ export function MarkdownConvertorQuiz({
           remarkKeyboardPlugin,
         ]}
         rehypePlugins={[rehypeRaw, rehypeKatex]}
-        components={customMarkdownParser(auProps, lookupState)}
+        components={components}
       >
         {markdown}
       </Markdown>

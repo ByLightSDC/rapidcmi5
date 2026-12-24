@@ -71,19 +71,16 @@ const unescapeHex = (input: string) => {
 };
 
 /**
- * Replaces style attributes and refeeds them back into node
+ * Takes the style out of the attributes of a node that has one
  * @param nodeProperties
  * @returns
  */
 export const getCleanAttributes = (nodeProperties: any) => {
-  let theAttributes = {};
   if (nodeProperties.style) {
     if (typeof nodeProperties.style === 'string') {
-      const inlineAttributes = `{: style="${nodeProperties.style}"}`;
-      theAttributes = parseAttributeList(inlineAttributes);
       const clean = { ...nodeProperties };
       delete clean['style'];
-      return { ...clean, ...theAttributes };
+      return clean;
     }
   }
   return undefined;
@@ -137,8 +134,8 @@ export const parseAttributeList = (attributesStr: string) => {
                   //console.log('skip empty');
                   continue;
                 }
-                //string
-                if (cleanValue.indexOf(';') < 0) {
+                // A style is always read as rules, because React refuses it as text.
+                if (cleanValue.indexOf(';') < 0 && classProp !== 'style') {
                   //dont replace nested data with string
                   if (
                     !Object.prototype.hasOwnProperty.call(theProps, classProp)
@@ -163,8 +160,10 @@ export const parseAttributeList = (attributesStr: string) => {
                   if (classPropValues[j]) {
                     const props = classPropValues[j].split(':');
                     if (props.length === 2) {
-                      theProps[classProp][props[0]] = unescapeHex(props[1]);
-                    } else if (props.length === 1) {
+                      theProps[classProp][props[0].trim()] = unescapeHex(
+                        props[1],
+                      );
+                    } else if (props.length === 1 && classProp !== 'style') {
                       //console.log('*' + classProp + '*', '*' + props[0] + '*');
                       theProps[classProp] = unescapeHex(props[0]);
                     }

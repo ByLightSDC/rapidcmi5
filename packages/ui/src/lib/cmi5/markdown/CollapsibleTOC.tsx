@@ -6,6 +6,7 @@ import {
 } from '@mui/material';
 import TocIcon from '@mui/icons-material/Toc';
 import { useEffect, useState } from 'react';
+import type { LookupState } from './CollapsibleThing';
 
 export const TOC_LINK_CLICK = 'tocLinkClick';
 
@@ -15,7 +16,7 @@ export default function CollapsibleTOC({
   slideNumber,
 }: {
   children: any;
-  lookupState: any;
+  lookupState: LookupState;
   slideNumber: number;
 }) {
   const [myKey, setMyKey] = useState<string>();
@@ -23,19 +24,16 @@ export default function CollapsibleTOC({
 
   const key = `toc-${slideNumber}`;
 
-  const top =
-    12 +
-    (Object.prototype.hasOwnProperty.call(lookupState.current, 'slideTop')
-      ? lookupState.current['slideTop']
-      : 0);
+  const top = 12 + (lookupState.current.slideTop ?? 0);
 
   /**
    * Stores expanded state in look up
    */
   const toggleExpanded = () => {
     if (myKey) {
-      lookupState.current[myKey] = !lookupState.current[myKey];
-      setIsExpanded(lookupState.current[myKey]);
+      const isOpen = !lookupState.current[myKey];
+      lookupState.current[myKey] = isOpen;
+      setIsExpanded(isOpen);
     }
   };
 
@@ -47,7 +45,7 @@ export default function CollapsibleTOC({
     setMyKey(key);
 
     if (Object.prototype.hasOwnProperty.call(lookupState.current, key)) {
-      setIsExpanded(lookupState.current[key]);
+      setIsExpanded(Boolean(lookupState.current[key]));
     } else {
       lookupState.current[key] = false;
     }

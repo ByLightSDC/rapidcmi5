@@ -11,7 +11,7 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { okaidia } from 'react-syntax-highlighter/dist/cjs/styles/prism'; //jest doesnt support esm
 
 import { getCleanAttributes } from './ImagePlugin';
-import CollapsibleThing from './CollapsibleThing';
+import CollapsibleThing, { type LookupState } from './CollapsibleThing';
 import CollapsibleTOC, { TOC_LINK_CLICK } from './CollapsibleTOC';
 import MDMuiAlert from './components/MDMuiAlert';
 
@@ -124,13 +124,14 @@ const parseYoutubeLinks = (
  * based on filters comfiguration
  *
  * NOTE: inline style attributes are pass through for any tag not specifically
- * handled below. For any tag below, styles MUST be handled manually.
+ * handled below. For any tag below, styles MUST be handled manually. The style in
+ * the props is an object, and the one on the node is text, which React refuses.
  *
  * @returns
  */
 export const customMarkdownParser = (
-  auProps?: AuContextProps,
-  lookupState?: any,
+  auProps: AuContextProps | undefined,
+  lookupState: LookupState,
 ) => {
   const filter = {
     div: (props: any) => {
@@ -193,9 +194,13 @@ export const customMarkdownParser = (
     },
 
     fx: (props: any) => {
-      const { children, node } = props;
+      const { children, node, style } = props;
       const attributes = extractAttributes(node);
-      return <MDTextEffects {...attributes}>{children}</MDTextEffects>;
+      return (
+        <MDTextEffects {...attributes} style={style}>
+          {children}
+        </MDTextEffects>
+      );
     },
 
     animate: (props: any) => {
@@ -205,12 +210,13 @@ export const customMarkdownParser = (
     },
 
     button: (props: any) => {
-      const { children, node } = props;
+      const { children, node, style } = props;
       const attributes = extractAttributes(node);
       return (
         <Button
           variant="outlined"
           {...attributes}
+          style={style}
           onClick={(e: any) => {
             e.stopPropagation();
             // console.log('click', attributes);
@@ -276,30 +282,33 @@ export const customMarkdownParser = (
     },
 
     table: (props: any) => {
-      const { children, node } = props;
+      const { children, node, style } = props;
       // console.log('table props', props);
 
       let slideW = 'auto';
 
-      if (
-        lookupState &&
-        Object.prototype.hasOwnProperty.call(lookupState, 'slideWidth')
-      ) {
-        slideW = lookupState.current['slideWidth'];
+      if (Object.prototype.hasOwnProperty.call(lookupState, 'slideWidth')) {
+        slideW = lookupState.current.slideWidth ?? slideW;
       }
 
       const cleanProperties = getCleanAttributes(node.properties);
       return (
         <div style={{ width: slideW, overflow: 'auto' }}>
-          <table {...cleanProperties}>{children}</table>
+          <table {...cleanProperties} style={style}>
+            {children}
+          </table>
         </div>
       );
     },
 
     col: (props: any) => {
-      const { children, node } = props;
+      const { children, node, style } = props;
       const cleanProperties = getCleanAttributes(node.properties);
-      return <col {...cleanProperties}>{children}</col>;
+      return (
+        <col {...cleanProperties} style={style}>
+          {children}
+        </col>
+      );
     },
   };
 
