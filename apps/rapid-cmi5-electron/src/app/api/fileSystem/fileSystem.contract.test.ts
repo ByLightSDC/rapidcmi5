@@ -18,7 +18,6 @@ import {
   pointName,
   ProjectSnapshot,
   reachProblems,
-  readGitIndex,
   receiptProblems,
   requiredInjections,
   Revisions,
@@ -38,6 +37,8 @@ import os from 'os';
 import path from 'path';
 import { desktopMatrix } from './fileSystem.contract.marks';
 import {
+  allowKeptLocks,
+  changedLocks,
   gitDirectory,
   ownerRecord,
   readProject,
@@ -421,13 +422,9 @@ async function runScenario(
         injection: null,
       });
       openings.push(opened.failure);
-      const snapshot = readProject(root);
-      for (const lock of ['.git/index.lock', '.git/refs/heads/main.lock']) {
-        if (snapshot.entries[lock] !== left.entries[lock])
-          faults.push(`Opening changed ${lock}.`);
-      }
-      reopened.push(snapshot);
+      reopened.push(readProject(root));
     }
+    faults.push(...changedLocks(left, reopened));
     return {
       before,
       receipt,
@@ -529,40 +526,10 @@ function describeMatrix(scenario: Scenario, points: Record<string, Marks>) {
           const run = runOf(name);
           if (outcome !== 'untouched' || injection.how !== 'kill')
             return problems(scenario, run, revisions, gitDirectory);
-          // Git locks survive a kill. Each reopen must keep exactly the bytes
-          // of the unfinished write, and every other entry is checked as usual.
-          const entries = { ...revisions.before.entries };
-          for (const target of ['.git/index', '.git/refs/heads/main']) {
-            const lock = target + '.lock';
-            const held = run.steps.some(
-              (step) => step.action === 'truncate' && step.path === lock,
-            );
-            const moved = run.steps.some(
-              (step) => step.action === 'rename' && step.from === lock,
-            );
-            if (!held || moved) continue;
-            const wrote = run.steps.some(
-              (step) => step.action === 'write' && step.path === lock,
-            );
-            if (wrote && target === '.git/index') {
-              // The timestamps and inode numbers differ from the control.
-              const bytes = run.reopened[0].entries[lock];
-              if (typeof bytes !== 'string')
-                throw new Error('The index lock is missing.');
-              expect(readGitIndex(Buffer.from(bytes, 'base64'))).toEqual({
-                entries: revisions.after.index,
-                damage: null,
-              });
-              entries[lock] = bytes;
-            } else entries[lock] = wrote ? revisions.after.entries[target] : '';
-          }
           return problems(
             scenario,
             run,
-            {
-              ...revisions,
-              before: { ...revisions.before, entries },
-            },
+            allowKeptLocks(run, revisions),
             gitDirectory,
           );
         };

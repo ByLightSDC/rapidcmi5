@@ -1,12 +1,16 @@
 import {
+  ContractRun,
   Injection,
   ProjectFiles,
   ProjectSnapshot,
+  readGitIndex,
+  Revisions,
   snapshotProject,
   StorageStep,
 } from '@rapid-cmi5/storage-contract';
 import fs from 'fs';
 import path from 'path';
+import { isDeepStrictEqual } from 'util';
 import zlib from 'zlib';
 
 // What the two desktop harnesses of the storage contract share: the handler's
@@ -472,4 +476,66 @@ export function unnamedChanges(
     .sort()
     .filter((changed) => old[changed] !== now[changed] && !isNamed(changed))
     .map((changed) => `${changed} changed without a step`);
+}
+
+/** The files that a save replaces through Git's own lock files. */
+const lockedFiles = [
+  `${gitDirectory}/index`,
+  `${gitDirectory}/refs/heads/main`,
+];
+
+/**
+ * The Git locks that opening the project changed, which are faults. `left` is
+ * the project as the save's process left it, before anything opened it again.
+ */
+export function changedLocks(
+  left: ProjectSnapshot,
+  reopened: ProjectSnapshot[],
+) {
+  return reopened.flatMap(({ entries }) =>
+    lockedFiles
+      .map((file) => `${file}.lock`)
+      .filter((lock) => entries[lock] !== left.entries[lock])
+      .map((lock) => `Opening changed ${lock}.`),
+  );
+}
+
+/**
+ * The revisions that a killed save is held to when nothing else may change or
+ * appear. Git locks survive a kill, so the old revision also gets each lock
+ * the save still held. Each reopen must keep exactly the bytes of the
+ * unfinished write, and every other entry is checked as usual.
+ */
+export function allowKeptLocks(
+  { reopened, steps }: ContractRun,
+  revisions: Revisions,
+): Revisions {
+  const entries = { ...revisions.before.entries };
+  for (const file of lockedFiles) {
+    const lock = `${file}.lock`;
+    const held = steps.some(
+      ({ action, path }) => action === 'truncate' && path === lock,
+    );
+    const moved = steps.some(
+      ({ action, from }) => action === 'rename' && from === lock,
+    );
+    if (!held || moved) continue;
+    const wrote = steps.some(
+      ({ action, path }) => action === 'write' && path === lock,
+    );
+    if (wrote && file === `${gitDirectory}/index`) {
+      // The timestamps and inode numbers differ from the control.
+      const bytes = reopened[0].entries[lock];
+      if (typeof bytes !== 'string')
+        throw new Error('The index lock is missing.');
+      const index = readGitIndex(Buffer.from(bytes, 'base64'));
+      const whole = { entries: revisions.after.index, damage: null };
+      if (!isDeepStrictEqual(index, whole))
+        throw new Error(
+          `The index lock holds ${JSON.stringify(index)} instead of ${JSON.stringify(whole)}.`,
+        );
+      entries[lock] = bytes;
+    } else entries[lock] = wrote ? revisions.after.entries[file] : '';
+  }
+  return { ...revisions, before: { ...revisions.before, entries } };
 }
