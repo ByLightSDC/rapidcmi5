@@ -12,7 +12,7 @@ import {
 
 import Grid from '@mui/material/Grid2';
 
-import { useCallback, useContext, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useState } from 'react';
 
 import { useDispatch, useSelector } from 'react-redux';
 import { debugLog } from '../../utility/logger';
@@ -150,6 +150,8 @@ export function AuCTF({
   const [isFocused, setIsFocused] = useState(currentQuestionIndex >= 0);
   const [focused, setFocused] = useState<Element | null>(null);
   const focusHelper = useDisplayFocus();
+  const answerId = useId();
+  const hintId = useId();
   const [isInputEnabled, setIsInputEnabled] = useState(false);
   const displayToaster = useToaster();
 
@@ -268,7 +270,7 @@ export function AuCTF({
   const handleReset = useCallback(() => {
     debugLog('[CTF Activity] reset');
     setIsFocused(true);
-    focusHelper.focusOnElementById('ctf-answer');
+    focusHelper.focusOnElementById(answerId);
     resetGrader();
     dispatch(resetActivity());
   }, [dispatch, focusHelper, resetGrader, setIsFocused]);
@@ -343,7 +345,7 @@ export function AuCTF({
    * Updates question index ref used in key event handlers
    */
   useEffect(() => {
-    focusHelper.focusOnElementById('ctf-answer');
+    focusHelper.focusOnElementById(answerId);
   }, [currentQuestionIndex]);
 
   /**
@@ -401,7 +403,6 @@ export function AuCTF({
   return (
     ctfContent.questions && (
       <Box
-        id="ctf-activity"
         className="paper-activity"
         sx={{
           ...outerSx,
@@ -498,6 +499,8 @@ export function AuCTF({
                 {ctfContent.questions[currentQuestionIndex].question}
               </div>
               <QuestionInput
+                id={answerId}
+                hintId={hintId}
                 display={ctfContent.display}
                 answer={currentAnswersSel[currentQuestionIndex] || ''}
                 handleAnswerChange={handleAnswerChange}
@@ -528,7 +531,7 @@ export function AuCTF({
                   Submit Score
                 </ButtonMainUi>
                 <ButtonMainUi
-                  id="ctf-submit-answer"
+                  data-testid="ctf-submit-answer"
                   sxProps={{ ...ctfButtonProps, minWidth: 140 }}
                   startIcon={null}
                   disabled={!isInputEnabled}
@@ -539,7 +542,7 @@ export function AuCTF({
                   Score Answer
                 </ButtonMainUi>
                 <ButtonMainUi
-                  id="ctf-reset"
+                  data-testid="ctf-reset"
                   sxProps={{ ...ctfButtonProps, minWidth: 100 }}
                   onClick={handleReset}
                   startIcon={<RestartAltIcon />}
@@ -550,7 +553,7 @@ export function AuCTF({
               <Typography
                 color="text.primary"
                 variant="caption"
-                id="keyboard-hint"
+                id={hintId}
                 sx={{
                   display: 'flex',
                   justifyContent: 'center',

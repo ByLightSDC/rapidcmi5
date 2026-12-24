@@ -26,7 +26,6 @@ export function ButtonModalMainUi(props: ButtonProps) {
   const type = props.type ? props.type : 'submit';
   return (
     <StyledButton
-      id={props?.id ?? 'modal-main-button'}
       data-testid={props?.id ?? 'modal-main-button'}
       role="button"
       type="button"
@@ -69,7 +68,6 @@ export function ButtonModalMainUi(props: ButtonProps) {
 export function ButtonModalMinorUi(props: ButtonProps) {
   return (
     <StyledButton
-      id={props?.id ?? 'modal-minor-button'}
       data-testid={props?.id ?? 'modal-minor-button'}
       role="button"
       type="button"
@@ -108,7 +106,6 @@ export function ButtonModalMinorUi(props: ButtonProps) {
 export function ButtonModalCancelUi(props: ButtonProps) {
   return (
     <StyledButton
-      id={props?.id ?? 'modal-minor-button'}
       data-testid={props?.id ?? 'modal-minor-button'}
       role="button"
       type="button"

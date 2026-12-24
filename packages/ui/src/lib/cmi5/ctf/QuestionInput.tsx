@@ -23,6 +23,8 @@ import { isAnswerInputEnabled$, shouldCheckAnswer$ } from './vars';
 export function QuestionInput({
   answer = '',
   display,
+  hintId,
+  id,
   handleNextQuestion,
   handlePreviousQuestion,
   handleAnswerChange,
@@ -35,6 +37,8 @@ export function QuestionInput({
   handleAnswerChange: (input: AnswerType) => void;
   handleSubmitAnswer: (input: AnswerType) => void;
   display?: CTFDisplay;
+  hintId: string;
+  id: string;
   numQuestions: number;
 }) {
   const [isInputEnabled, setIsInputEnabled] = useState(false);
@@ -110,11 +114,11 @@ export function QuestionInput({
       </ButtonIcon>
 
       <TextField
-        aria-describedby="keyboard-hint"
+        aria-describedby={hintId}
         inputRef={inputRef}
         sx={{ position: 'relative', maxWidth: '480px', marginRight: '8px' }}
         fullWidth={true}
-        id="ctf-answer"
+        id={id}
         name=""
         margin="dense"
         variant="outlined"

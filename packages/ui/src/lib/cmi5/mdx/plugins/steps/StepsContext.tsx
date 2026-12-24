@@ -9,6 +9,10 @@ export interface iStepsContext {
    * This is typically used to determine which stepper panel to display.
    */
   step: number;
+  /**
+   * The start of the ids that link each step of this block to its panel.
+   */
+  idPrefix: string;
 }
 
 /**
@@ -16,5 +20,6 @@ export interface iStepsContext {
  *
  * Provides shared access to:
  * - `step`: The currently active stepper index.
+ * - `idPrefix`: The start of the ids of the steps and their panels.
  */
 export const StepsContext = createContext<iStepsContext>({} as iStepsContext);

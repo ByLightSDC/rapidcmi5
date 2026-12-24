@@ -174,7 +174,7 @@ export function AddButton({
   return (
     <ButtonModalMinorUi
       aria-label="Add"
-      id="add-button"
+      data-testid="add-button"
       size="small"
       disabled={isDisabled}
       startIcon={buttonIcon}

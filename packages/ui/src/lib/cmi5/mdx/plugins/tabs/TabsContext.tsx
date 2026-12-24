@@ -9,6 +9,10 @@ export interface iTabsContext {
    * This is typically used to determine which tab panel to display.
    */
   tab: number;
+  /**
+   * The start of the ids that link each tab of this block to its panel.
+   */
+  idPrefix: string;
 }
 
 /**
@@ -16,5 +20,6 @@ export interface iTabsContext {
  *
  * Provides shared access to:
  * - `tab`: The currently active tab index.
+ * - `idPrefix`: The start of the ids of the tabs and their panels.
  */
 export const TabsContext = createContext<iTabsContext>({} as iTabsContext);

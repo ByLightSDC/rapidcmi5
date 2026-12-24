@@ -42,7 +42,7 @@ div#app-content {
 }
 
 /* Align buttons to the right*/
-div#button-container-right {
+div.button-container-right {
   display: flex;
   flex-direction: row;
   justify-content: flex-end;

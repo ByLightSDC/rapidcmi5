@@ -1,4 +1,10 @@
-import React, { ReactElement, ReactNode, useEffect, useState } from 'react';
+import React, {
+  ReactElement,
+  ReactNode,
+  useEffect,
+  useId,
+  useState,
+} from 'react';
 
 import {
   Accordion,
@@ -55,6 +61,7 @@ export default function CollapsibleThing({
   const [title, setTitle] = useState<React.ReactNode>('');
   const [content, setContent] = useState<any>(undefined);
   const [myKey, setMyKey] = useState<string>();
+  const blockId = useId();
   // illustrates the issue const [isExpanded, setIsExpanded] = useState(false);
 
   /**
@@ -137,8 +144,8 @@ export default function CollapsibleThing({
       }}
     >
       <AccordionSummary
-        id={myKey}
-        aria-controls={myKey}
+        id={`${blockId}-header`}
+        aria-controls={`${blockId}-content`}
         expandIcon={
           adHexColor ? (
             <div style={{ color: adHexColor }}>

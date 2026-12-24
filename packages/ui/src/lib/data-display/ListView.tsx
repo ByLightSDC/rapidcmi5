@@ -154,7 +154,7 @@ export const listStyles = {
  */
 export function ListView({
   shouldShowColumnHeaders = false,
-  testId = 'item_list',
+  testId,
   items = [],
   renderItem,
   dividerProps = {
@@ -185,7 +185,7 @@ export function ListView({
     return (
       // @ts-expect-error The button property is no longer part of the ListItem types.
       <ListItem
-        id={testId + '-' + index}
+        id={testId && `${testId}-${index}`}
         disablePadding
         button
         role="listitem"
@@ -222,7 +222,7 @@ export function ListView({
         }}
       >
         <List
-          data-testid={testId}
+          data-testid={testId ?? 'item_list'}
           id={testId}
           sx={{ width: '100%', ...sxProps }}
           disablePadding
@@ -237,7 +237,7 @@ export function ListView({
           {/* Reason - If you arent displaying title column, you don't need to separate any elements from list <Divider {...dividerProps} /> */}
           {/* Create Rows starting at index 0 */}
           {items.map((item: any, index) => (
-            <React.Fragment key={testId + '_' + index}>
+            <React.Fragment key={index}>
               {isPerformant ? (
                 <ListItemPerformant parent={listItemParentRef} index={index}>
                   {getListItem(index, item)}
