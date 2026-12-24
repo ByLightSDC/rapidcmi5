@@ -1,5 +1,5 @@
-import { ReactNode, useContext } from 'react';
-import { act, renderHook } from '@testing-library/react';
+import { useContext } from 'react';
+import { act, render } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
 import { commonAppReducer } from '@rapid-cmi5/ui';
@@ -50,6 +50,12 @@ const pageLocks = navigator.locks;
 const originalPicker = window.showDirectoryPicker;
 const slide = 'course/intro/slide-1.md';
 let fs: ReturnType<typeof createNewFsInstance>;
+let git: React.ContextType<typeof GitContext>;
+
+const Probe = () => {
+  git = useContext(GitContext);
+  return null;
+};
 
 afterEach(async () => {
   await fs.closeStore('picked-folders');
@@ -82,15 +88,15 @@ describe.each(['before', 'after'])('reading status %s staging', (when) => {
         reducer: { commonApp: commonAppReducer, courseBuilder, repoManager },
         middleware: (getDefault) => getDefault({ serializableCheck: false }),
       });
-      const { result } = renderHook(() => useContext(GitContext), {
-        wrapper: ({ children }: { children: ReactNode }) => (
-          <Provider store={store}>
-            <GitContextProvider>{children}</GitContextProvider>
-          </Provider>
-        ),
-      });
+      render(
+        <Provider store={store}>
+          <GitContextProvider>
+            <Probe />
+          </GitContextProvider>
+        </Provider>,
+      );
       await act(async () => {
-        await result.current.openLocalRepo();
+        await git.openLocalRepo();
       });
 
       let indexWritten = false;
@@ -105,7 +111,7 @@ describe.each(['before', 'after'])('reading status %s staging', (when) => {
       };
 
       await act(async () => {
-        const staging = result.current.handleStageAll(false, [slide]);
+        const staging = git.handleStageAll(false, [slide]);
         await expect(staging).rejects.toBeInstanceOf(StagingNotConfirmedError);
         expect(indexWritten).toBe(when === 'after');
         await expect(staging).rejects.toMatchObject({
