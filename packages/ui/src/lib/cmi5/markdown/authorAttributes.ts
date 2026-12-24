@@ -1,5 +1,6 @@
 import type { Root } from 'hast';
 import type { CSSProperties } from 'react';
+import { defaultUrlTransform } from 'react-markdown';
 import type { Plugin } from 'unified';
 import { visit } from 'unist-util-visit';
 
@@ -63,19 +64,39 @@ export const readStyle = (text: string): CSSProperties =>
 
 /**
  * Whether an attribute of a tag or an image is passed on to its element. Event handler,
- * is and ref attributes are left out, and so are the other names that React keeps for
- * itself.
+ * srcdoc, is and ref attributes are left out, and so are the other names that React keeps
+ * for itself, those that replace the content of an element and those that choose another
+ * element for a component of the parser.
  */
 export const isPlainAttribute = (name: string) =>
-  !/^(?:on.*|is|ref|key|children|dangerouslySetInnerHTML)$/i.test(name);
+  !/^(?:on.*|srcdoc|is|ref|key|children|innerHTML|outerHTML|dangerouslySetInnerHTML|as|component|LinkComponent|PreTag|CodeTag)$/i.test(
+    name,
+  );
+
+// The Markdown component only checks the addresses of the tags that have them in HTML.
+const linkAddress = /^(?:(?:xlink:?)?href|to)$/i;
+const address = /^(?:(?:xlink:?)?href|src|data|action|formaction)$/i;
 
 /**
- * A rehype plugin that gives each element of a question a style that React can set. The
- * style becomes an object here, for the elements with a component of the parser as well as
- * for the others. It must be the last plugin, because the others read a style as text.
+ * A rehype plugin that keeps the plain attributes of each element of a question, and gives
+ * it a style that React can set. The style becomes an object here, for the elements with a
+ * component of the parser as well as for the others. It must be the last plugin, because
+ * the others read a style as text.
  */
 export const authorAttributesPlugin: Plugin<[], Root> = () => (tree) => {
-  visit(tree, 'element', ({ properties }) => {
+  visit(tree, 'element', ({ tagName, properties }) => {
+    for (const [name, value] of Object.entries(properties)) {
+      if (
+        !isPlainAttribute(name) ||
+        // An animation has no address of its own and would change that of its targets.
+        (tagName === 'animate' && address.test(name)) ||
+        (typeof value === 'string' &&
+          linkAddress.test(name) &&
+          defaultUrlTransform(value) !== value)
+      ) {
+        delete properties[name];
+      }
+    }
     const { style } = properties;
     if (typeof style === 'string') {
       // Authors also write the sign of a colour as in Markdown, with a backslash.

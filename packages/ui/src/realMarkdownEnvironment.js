@@ -28,7 +28,11 @@ module.exports = class extends TestEnvironment {
         'rehype-raw': raw.default,
         'rehype-katex': katex.default,
       },
-      helpers: { ...tree, ...parser },
+      helpers: {
+        ...tree,
+        ...parser,
+        defaultUrlTransform: markdown.defaultUrlTransform,
+      },
     };
   }
 };

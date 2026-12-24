@@ -1,6 +1,6 @@
 /** @jest-environment ./src/realMarkdownEnvironment.js */
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   MoveOnCriteriaEnum,
@@ -8,7 +8,13 @@ import {
   QuestionResponse,
   type QuizContent,
 } from '@rapid-cmi5/cmi5-build-common';
+import anime from 'animejs/lib/anime';
 import { AuQuiz } from './Quiz';
+
+jest.mock('animejs/lib/anime', () => ({
+  __esModule: true,
+  default: jest.fn(() => ({ finished: Promise.resolve() })),
+}));
 
 type NamedPlugin = { name: string };
 
@@ -270,5 +276,111 @@ describe('a style in a quiz question', () => {
     const { container } = showQuiz('What is $x^2$?');
     const strut = container.querySelector<HTMLElement>('.katex .strut');
     expect(strut?.style.height).toMatch(/em$/);
+  });
+});
+
+describe('the attributes of HTML in a quiz question', () => {
+  const lake = () => screen.getByText('Lake');
+
+  it.each([
+    '<p ATTRIBUTES>Lake</p>',
+    '<my-tag ATTRIBUTES>Lake</my-tag>',
+    '<button ATTRIBUTES>Lake</button>',
+    '<fx ATTRIBUTES>Lake</fx>',
+    '<a href="#lake" ATTRIBUTES>Lake</a>',
+    '<table style="margin: 0" ATTRIBUTES><tbody><tr><td>Lake</td></tr></tbody></table>',
+    ':::div{ATTRIBUTES}\nLake\n:::',
+  ])('leave out event handlers, srcdoc, is and ref in %j', (markup) => {
+    const { container } = showQuiz(
+      `Which one?\n\n${markup.replace(
+        'ATTRIBUTES',
+        'onclick="x" OnFocus="x" onanimationstart="x" onown="x" is="x-y" IS="x-y" ref="x" key="x" srcdoc="x" as="x" component="x" pretag="x" codetag="x" innerhtml="x" outerhtml="x"',
+      )}`,
+    );
+    expect(lake()).toBeInTheDocument();
+    const names = Array.from(container.querySelectorAll('.max-w-none *'))
+      .flatMap((element) => element.getAttributeNames())
+      .filter((name) =>
+        /^(on.*|is|ref|key|srcdoc|as|component|pretag|codetag|innerhtml|outerhtml)$/i.test(
+          name,
+        ),
+      );
+    expect(names).toEqual([]);
+  });
+
+  it.each([
+    '<button component="em" as="em" pretag="em">Lake</button>',
+    ':button[Lake]{LinkComponent="em" href="#x"}',
+  ])('do not choose another element in %j', (markup) => {
+    const { container } = showQuiz(`Which one?\n\n${markup}`);
+    expect(container.querySelector('em')).toBeNull();
+    expect(screen.getByText(/Lake/)).toBeInTheDocument();
+  });
+
+  it.each([
+    '<a href="ADDRESS">Lake</a>',
+    ':a[Lake]{HREF="ADDRESS"}',
+    '<button href="ADDRESS">Lake</button>',
+    ':button[Lake]{href="ADDRESS"}',
+    '<svg><a xlink:href="ADDRESS"><text>Lake</text></a></svg>',
+    '<svg><a href="#x"><set attributeName="href" to="ADDRESS"></set><text>Lake</text></a></svg>',
+  ])('hold only addresses that a link may have in %j', (markup) => {
+    const linksOf = (address: string) => {
+      const { container, unmount } = showQuiz(
+        `Which one?\n\n${markup.replace('ADDRESS', address)}`,
+      );
+      expect(lake()).toBeInTheDocument();
+      const html = container.innerHTML;
+      unmount();
+      return html;
+    };
+    expect(linksOf('other:lake')).not.toContain('other:lake');
+    expect(linksOf('https://example.com/a:b')).toContain(
+      'https://example.com/a:b',
+    );
+  });
+
+  it('give an animation no address and no content', async () => {
+    showQuiz(
+      'Which one?\n\n:animate[Lake]{translateX="300" href="#a" src="a" innerHTML="Como" xlink:href="#a"}',
+    );
+    await waitFor(() => expect(anime).toHaveBeenCalled());
+    expect(anime).toHaveBeenCalledWith({
+      targets: expect.any(String),
+      translateX: '300',
+    });
+  });
+
+  it('leave out children on a tag that can have none', () => {
+    const { container } = showQuiz('Which one? <br children="x"> <hr is="x">');
+    expect(container.querySelector('br')).toBeInTheDocument();
+  });
+
+  it('leave out srcdoc and keep the other attributes of a frame', () => {
+    const { container } = showQuiz(
+      'Which one?\n\n<iframe src="https://example.com/lake" title="Lake" width="300" allowfullscreen srcdoc="Como"></iframe>',
+    );
+    const frame = container.querySelector('iframe');
+    expect(frame?.getAttributeNames().sort()).toEqual([
+      'allowfullscreen',
+      'src',
+      'title',
+      'width',
+    ]);
+    expect(frame).toHaveAttribute('src', 'https://example.com/lake');
+  });
+
+  it('stay when they are plain', () => {
+    showQuiz(
+      'Which one?\n\n<p id="own" class="big wide" title="Deep" data-on="1" aria-label="A lake" lang="it">Lake</p>',
+    );
+    expect(lake().getAttributeNames().sort()).toEqual([
+      'aria-label',
+      'class',
+      'data-on',
+      'id',
+      'lang',
+      'title',
+    ]);
   });
 });
