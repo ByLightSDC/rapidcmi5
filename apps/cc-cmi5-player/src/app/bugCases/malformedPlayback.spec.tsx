@@ -161,6 +161,8 @@ const short = 'This part of the slide could not be shown.';
 const blocked =
   short + ' You cannot complete this lesson until it is repaired.';
 const importFailure = '<video src="./movie.mp4" width="unreadable" />';
+const quizData = (json: string) =>
+  [':::quiz', '```json', json, '```', ':::'].join('\n');
 const invalid = ':::quiz\n```json\n{"title":"Untitled"}\n```\n:::';
 const check = ':::constructor\n```json\n{}\n```\n:::';
 
@@ -217,9 +219,11 @@ describe('Reading a lesson', () => {
   ].forEach(([name, text]) => {
     it('retains the body and navigation around ' + name, async () => {
       await openLesson([text + '\n\nLake Como', 'Lake Garda']);
-      await waitFor(() => expect(message()).toBe(short));
+      await waitFor(() =>
+        expect(message()).toBe(text === invalid ? blocked : short),
+      );
       expect(main()).toContain('Lake Como');
-      expect(player.engage(0)).toBe(50);
+      expect(player.engage(0)).toBe(text === invalid ? 0 : 50);
       await moveOn();
     });
   });
@@ -286,6 +290,137 @@ describe('Reading a lesson', () => {
     await openLesson(['10. item\n\n    ' + item]);
     await waitFor(() => expect(message()).toBe(blocked));
     expect(player.engage(0)).toBe(0);
+  });
+
+  const empty = quizData('{}');
+  const missing = quizData(
+    '{"title":"Lake quiz","cmi5QuizId":"lake","passingScore":80}',
+  );
+  const cutOff = quizData('{"title":');
+  const failedBlock = (text: string) => '::::steps\nText\n\n' + text + '\n::::';
+
+  [
+    ['empty quiz data', empty],
+    ['missing questions', missing],
+  ].forEach(([name, text]) => {
+    it('keeps ' + name + ' open after viewing and resuming', async () => {
+      const unmount = await openLesson([text]);
+      await waitFor(() => expect(message()).toBe(blocked));
+      expect(player.engage(0)).toBe(0);
+      const saved = structuredClone(player.progress());
+      saved.progress.slideStatus['0.md'].viewed = true;
+      unmount();
+      await openLesson([text], undefined, saved);
+      await waitFor(() => expect(message()).toBe(blocked));
+      expect(player.engage(0)).toBe(0);
+    });
+
+    it('requires ' + name + ' inside a failed block', async () => {
+      await openLesson([failedBlock(text)]);
+      await waitFor(() => expect(message()).toBe(blocked));
+      expect(player.engage(0)).toBe(0);
+    });
+
+    it(
+      'keeps ' + name + ' open even after the neighboring quiz passes',
+      async () => {
+        const other = quiz.replaceAll('"lake"', '"other"');
+        const unmount = await openLesson([text + '\n\n' + other]);
+        await waitFor(() => expect(main()).toContain('Lake Como is in Italy.'));
+        const saved = structuredClone(player.progress());
+        Object.assign(saved.progress.activityStatus['0.md::other'], {
+          completed: true,
+          passed: true,
+          meetsCriteria: true,
+        });
+        unmount();
+        await openLesson([text + '\n\n' + other], undefined, saved);
+        await waitFor(() => expect(main()).toContain(blocked));
+        expect(player.engage(0)).toBe(50);
+      },
+    );
+
+    it('retains earlier credit when a quiz now has ' + name, async () => {
+      const unmount = await openLesson([quiz]);
+      const saved = structuredClone(player.progress());
+      Object.assign(saved.progress.activityStatus['0.md::lake'], {
+        completed: true,
+        passed: true,
+        meetsCriteria: true,
+      });
+      Object.assign(saved.progress.slideStatus['0.md'], {
+        viewed: true,
+        completed: true,
+        passed: true,
+      });
+      unmount();
+      await openLesson([text], undefined, saved);
+      await waitFor(() => expect(message()).toBe(short));
+      expect(player.progress().progress.activityStatus).toEqual(
+        saved.progress.activityStatus,
+      );
+      expect(player.engage(0)).toBe(100);
+    });
+  });
+
+  ['ctf', 'scenario', 'consoles', 'codeRunner'].forEach((name) => {
+    it('explains missing data in ' + name, async () => {
+      await openLesson([empty.replaceAll(':::quiz', ':::' + name)]);
+      await waitFor(() => expect(message()).toBe(blocked));
+      expect(player.engage(0)).toBe(0);
+    });
+  });
+
+  it('does not require a quiz shown as a Markdown example', async () => {
+    await openLesson(['````markdown\n' + empty + '\n````']);
+    await waitFor(() => expect(main()).toContain(':::quiz'));
+    expect(player.engage(0)).toBe(100);
+  });
+
+  it('credits cut-off quiz JSON by viewing both on its own and inside a failed block', async () => {
+    for (const text of [cutOff, failedBlock(cutOff)]) {
+      const unmount = await openLesson([text]);
+      await waitFor(() => expect(message()).toBe(short));
+      expect(player.engage(0)).toBe(100);
+      unmount();
+      close = undefined;
+    }
+  });
+
+  it('allows viewing credit when a hidden activity is not required', async () => {
+    const optional = quiz.replaceAll('"passed"', '"not-applicable"');
+    await openLesson([failedBlock(optional)]);
+    await waitFor(() => expect(message()).toBe(short));
+    expect(player.engage(0)).toBe(100);
+  });
+
+  it('leaves a quiz with an empty question list open with a notice', async () => {
+    await openLesson([
+      quizData('{"cmi5QuizId":"lake","passingScore":80,"questions":[]}'),
+    ]);
+    await waitFor(() => expect(message()).toBe(blocked));
+    expect(player.engage(0)).toBe(0);
+  });
+
+  [
+    ['null data', quizData('null')],
+    ['no code block', ':::quiz\ntext\n:::'],
+    ['no id', quiz.replaceAll('"cmi5QuizId":"lake",', '')],
+    [
+      'a question without attributes',
+      quiz.replaceAll('"typeAttributes"', '"details"'),
+    ],
+    ['one bad question', quiz.replaceAll('}]', '},null]')],
+    [
+      'optional missing questions',
+      quizData('{"completionRequired":"not-applicable"}'),
+    ],
+  ].forEach(([name, text]) => {
+    it('allows viewing credit for ' + name + ' in a failed block', async () => {
+      await openLesson([failedBlock(text)]);
+      await waitFor(() => expect(message()).toBe(short));
+      expect(player.engage(0)).toBe(100);
+    });
   });
 
   it('tries the same slide again after leaving it', async () => {
@@ -360,7 +495,7 @@ describe('Reading a lesson', () => {
     });
   });
 
-  for (const result of ['pass', 'missing', 'failed']) {
+  ['pass', 'missing', 'failed'].forEach((result) => {
     it(
       'announces the notice once after a delayed record read with result ' +
         result,
@@ -413,7 +548,7 @@ describe('Reading a lesson', () => {
         }
       },
     );
-  }
+  });
 
   it('uses the lesson completion rule', async () => {
     await openLesson([nested], 'NotApplicable');

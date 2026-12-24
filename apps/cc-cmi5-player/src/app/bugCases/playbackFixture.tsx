@@ -44,7 +44,10 @@ export async function readRecord(answer: CourseAUProgress | 404 | 503) {
     configurable: true,
     value: {
       async getState() {
-        if (typeof answer === 'number') throw { status: answer };
+        if (typeof answer === 'number')
+          throw Object.assign(new Error('Record unavailable'), {
+            status: answer,
+          });
         return { data: answer };
       },
     },
@@ -79,8 +82,8 @@ export function mount(
       let mounted = true;
       load
         .current()
-        .then(() => {
-          if (mounted && saved !== 'pending') return readRecord(saved ?? 404);
+        .then(async () => {
+          if (mounted && saved !== 'pending') await readRecord(saved ?? 404);
         })
         .catch((error) => {
           if (mounted) container.textContent = String(error);

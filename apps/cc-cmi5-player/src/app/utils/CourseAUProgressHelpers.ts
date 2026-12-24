@@ -1,7 +1,12 @@
+import { directiveFromMarkdown } from 'mdast-util-directive';
+import { fromMarkdown } from 'mdast-util-from-markdown';
+import { directive } from 'micromark-extension-directive';
+import { EXIT, visit } from 'unist-util-visit';
 import { httpStatus } from './httpStatus';
 import {
   CourseAU,
   getValidDirectiveMap,
+  isSupportedDirectiveName,
   SlideActivityStatus,
   SlideActivityType,
 } from '@rapid-cmi5/cmi5-build-common';
@@ -75,6 +80,54 @@ function createMetadata(
   };
 }
 
+export function isActivityDataMissing(
+  name: string,
+  data: unknown,
+): data is Record<string, unknown> {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  if (!isSupportedDirectiveName(name) || name === SlideActivityType.DOWNLOAD)
+    return false;
+  if (!Object.keys(data).length) return true;
+  if (name !== SlideActivityType.QUIZ && name !== SlideActivityType.CTF)
+    return false;
+  return (
+    !('questions' in data) ||
+    (Array.isArray(data.questions) && !data.questions.length)
+  );
+}
+
+// Only inspect rejected activities when the validated map may have omitted one.
+// Use the same Markdown grammar so examples in code fences stay examples.
+function hasMissingActivityData(content: string, validCount: number) {
+  const candidates = content.match(
+    /:::(?:quiz|ctf|scenario|consoles|codeRunner)\b/g,
+  );
+  if (!candidates || candidates.length <= validCount) return false;
+  const root = fromMarkdown(content, {
+    extensions: [directive()],
+    mdastExtensions: [directiveFromMarkdown()],
+  });
+  let missing = false;
+  visit(root, 'containerDirective', (node) => {
+    const body = node.children[0];
+    const first = body?.type === 'paragraph' ? body.children[0] : body;
+    if (first?.type !== 'text' && first?.type !== 'code') return;
+    let data: unknown;
+    try {
+      data = JSON.parse(first.value);
+    } catch {
+      // Unreadable JSON has no activity requirement.
+      return;
+    }
+    if (!isActivityDataMissing(node.name, data)) return;
+    const rule = data.completionRequired || data.moveOnCriteria;
+    if (rule === 'not-applicable') return;
+    missing = true;
+    return EXIT;
+  });
+  return missing;
+}
+
 function parseActivityMetadata(slideContent: string): ActivityMetadataMap {
   const activities: ActivityMetadataMap = {};
   const directives = getValidDirectiveMap(slideContent);
@@ -122,12 +175,14 @@ function parseActivityMetadata(slideContent: string): ActivityMetadataMap {
     );
   }
 
+  if (hasMissingActivityData(slideContent, Object.keys(activities).length))
+    unresolved.set(activities, 'missing');
   return activities;
 }
 
 // The metadata for this load survives navigation and resume. Keep the mark
 // outside the record so a later launch checks the course again.
-const unchecked = new WeakSet<ActivityMetadataMap>();
+const unresolved = new WeakMap<ActivityMetadataMap, 'unchecked' | 'missing'>();
 
 function createSlideActivities(
   { auJson, unreadableSlides }: CourseAUProgressInit,
@@ -138,7 +193,7 @@ function createSlideActivities(
       const { content } = auJson.slides[slideIndex];
       const activities: ActivityMetadataMap = {};
       if (unreadableSlides?.has(slideIndex)) {
-        unchecked.add(activities);
+        unresolved.set(activities, 'unchecked');
         logger.error(
           'Slide content is not text',
           { slide: slideIndex + 1 },
@@ -148,7 +203,7 @@ function createSlideActivities(
         try {
           return [slideGuid, parseActivityMetadata(content)];
         } catch {
-          unchecked.add(activities);
+          unresolved.set(activities, 'unchecked');
           logger.error(
             'Could not check slide activities',
             { slide: slideIndex + 1 },
@@ -234,8 +289,15 @@ function countProgressSteps(
   }
   // A saved result still counts when this load cannot read its requirement.
   if (progress) {
-    for (const status of Object.values(progress.activityStatus)) {
-      if (!unchecked.has(slideActivitiesMeta[status.slideGuid])) continue;
+    for (const [key, status] of Object.entries(progress.activityStatus)) {
+      const activities = slideActivitiesMeta[status.slideGuid];
+      if (!unresolved.has(activities)) continue;
+      if (
+        Object.keys(activities).some(
+          (id) => getActivityStatusKey(status.slideGuid, id) === key,
+        )
+      )
+        continue;
       total++;
       if (
         status.meetsCriteria ||
@@ -423,10 +485,12 @@ function summarizeSlideActivities(
   activities: ActivityMetadataMap,
 ): Pick<SlideStatus, 'completed' | 'passed' | 'failed'> {
   // Preserve prior credit, but a view cannot satisfy an unknown requirement.
-  if (unchecked.has(activities))
+  if (unresolved.has(activities))
     return courseAUProgress.progress.slideStatus[slideGuid];
 
   const results = Object.entries(activities).map(([activityId, metadata]) => {
+    if (metadata.completionRequired === 'not-applicable')
+      return { completed: true, passed: true, failed: false };
     const status = getActivityStatus(
       courseAUProgress.progress.activityStatus,
       slideGuid,
@@ -473,7 +537,7 @@ function getContentSlideStatus(slideStatus: SlideStatus): {
 }
 
 export function activityCheckFailed(unit: CourseAUProgress, slideGuid: string) {
-  return unchecked.has(unit.slideActivitiesMeta[slideGuid]);
+  return unresolved.get(unit.slideActivitiesMeta[slideGuid]) === 'unchecked';
 }
 
 // Rendering never awards credit. A failed part blocks completion only when it
@@ -489,8 +553,13 @@ export function blocksCompletion(
     return false;
 
   let activities = unit.slideActivitiesMeta[slideGuid];
-  if (block !== undefined && Object.keys(activities).length) {
-    const ids = new Set(Object.keys(parseActivityMetadata(block)));
+  if (
+    block !== undefined &&
+    (unresolved.has(activities) || Object.keys(activities).length)
+  ) {
+    const part = parseActivityMetadata(block);
+    if (unresolved.has(part)) return true;
+    const ids = new Set(Object.keys(part));
     activities = Object.fromEntries(
       Object.entries(activities).filter(([id]) => ids.has(id)),
     );
@@ -507,10 +576,18 @@ export function hasSlideActivities(
   courseAUProgress: CourseAUProgress,
   slideGuid: string,
 ): boolean {
+  const activities = courseAUProgress.slideActivitiesMeta[slideGuid];
   return (
-    activityCheckFailed(courseAUProgress, slideGuid) ||
-    Object.keys(courseAUProgress.slideActivitiesMeta[slideGuid] || {}).length >
-      0
+    unresolved.has(activities) ||
+    Object.entries(activities || {}).some(
+      ([id, metadata]) =>
+        metadata.completionRequired !== 'not-applicable' ||
+        getActivityStatus(
+          courseAUProgress.progress.activityStatus,
+          slideGuid,
+          id,
+        )?.completed,
+    )
   );
 }
 
@@ -587,11 +664,12 @@ export function mergeRestoredProgress(
 ): CourseAUProgress {
   const current = currentProgress.progress;
   const saved = restoredProgress.progress;
-  // An unreadable slide has no current activity list to merge against.
+  // Keep saved grades that the current activity check could not recover.
   const retained = Object.entries(saved.activityStatus ?? {}).filter(
     ([key, status]) =>
       typeof status.slideGuid === 'string' &&
-      activityCheckFailed(currentProgress, status.slideGuid) &&
+      unresolved.has(currentProgress.slideActivitiesMeta[status.slideGuid]) &&
+      !current.activityStatus[key] &&
       key.startsWith(getActivityStatusKey(status.slideGuid, '')),
   );
   const merged: CourseAUProgress = {

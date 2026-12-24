@@ -30,6 +30,7 @@ import {
   ActivityDirectiveNode,
   useCoursePresentation,
 } from '@rapid-cmi5/ui';
+import { isActivityDataMissing } from '../../../../utils/CourseAUProgressHelpers';
 import { PlaybackNotice } from '../../PlaybackBoundary';
 
 /**
@@ -103,7 +104,7 @@ export const ActivityPlayback: React.FC<
     }
   }, [mdastNode?.children, fromJson]);
 
-  if (fromJson === null)
+  if (fromJson === null || isActivityDataMissing(name, fromJson))
     return <PlaybackNotice reason="activity" block={mdastNode} />;
 
   return (
