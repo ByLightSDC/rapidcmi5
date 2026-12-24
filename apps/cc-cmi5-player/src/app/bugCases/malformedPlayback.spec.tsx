@@ -1,3 +1,4 @@
+import { AdmonitionTypes } from '@rapid-cmi5/cmi5-build-common';
 import { waitFor } from '@testing-library/dom';
 import { execFileSync } from 'node:child_process';
 import type { CourseAUProgress } from '../types/CourseAUProgress';
@@ -334,7 +335,9 @@ describe('Reading a lesson', () => {
   );
   const optionalMissing = quizData('{"completionRequired":"not-applicable"}');
   const cutOff = quizData('{"title":');
-  const failedBlock = (text: string) => '::::steps\nText\n\n' + text + '\n::::';
+  const failedBlock = (text: string) =>
+    '::::statement\nText\n\n' + text + '\n::::';
+  const failedSteps = (text: string) => '::::steps\nText\n\n' + text + '\n::::';
 
   [
     ['a quote', '', '> ', empty],
@@ -364,6 +367,7 @@ describe('Reading a lesson', () => {
     ['beside empty quiz data', empty, false],
     ['beside a quiz without questions', missing, false],
     ['beside a failed block with empty quiz data', failedBlock(empty), false],
+    ['beside failed Steps with empty quiz data', failedSteps(empty), true],
     ['beside cut-off JSON', cutOff, true],
   ].forEach(([name, extra, passes]) => {
     it('reports the slide result when passing a quiz ' + name, async () => {
@@ -490,22 +494,76 @@ describe('Reading a lesson', () => {
     );
   });
 
-  const inSteps = (text: string) =>
-    '::::::steps\n:::::stepContent{title="One"}\n' +
-    failedBlock(text) +
-    '\n:::::\n::::::';
-  [
-    ['a quiz with empty data', empty],
-    ['a quiz without questions', missing],
-    ['an optional quiz without questions', optionalMissing],
-    ['a CTF with empty data', empty.replaceAll(':::quiz', ':::ctf')],
-    ['a CTF without questions', missing.replaceAll(':::quiz', ':::ctf')],
-  ].forEach(([name, text]) => {
-    it('keeps ' + name + ' open inside a failed block in Steps', async () => {
-      await openLesson([inSteps(text)]);
-      await waitFor(() => expect(message()).toBe(blocked));
-      expect(player.engage(0)).toBe(0);
-    });
+  const containers = [
+    ['steps', 'stepContent{title="One"}'],
+    ['tabs', 'tabContent{title="One"}'],
+    ['accordion', 'accordionContent{title="One"}'],
+    ['quotes', 'quoteContent{author="Alex"}'],
+    ['gridContainer', 'grid'],
+    ...AdmonitionTypes.map((name) => [name]),
+  ];
+  for (const [name, child] of containers) {
+    const wrap = (text: string) => {
+      const body = child ? `:::::${child}\n${text}\n:::::` : text;
+      return `::::::${name}\n${body}\n::::::`;
+    };
+    for (const kind of ['quiz', 'ctf']) {
+      for (const [shape, data] of [
+        ['empty data', empty],
+        ['missing questions', missing],
+        ['optional missing questions', optionalMissing],
+        ['empty questions', quizData('{"questions":[]}')],
+      ]) {
+        const activity = data.replaceAll(':::quiz', ':::' + kind);
+        for (const [place, text] of [
+          ['directly', activity],
+          ['in a failed block', failedBlock(activity)],
+        ]) {
+          it(`credits a ${kind} with ${shape} ${place} inside ${name} by viewing`, async () => {
+            await openLesson([wrap(text)]);
+            await waitFor(() => expect(message()).toBeTruthy());
+            expect(player.engage(0)).toBe(100);
+            expect(message()).toBe(short);
+          });
+        }
+      }
+    }
+
+    for (const [place, text] of [
+      ['alone', quiz],
+      ['beside an empty quiz', empty + '\n\n' + quiz],
+    ]) {
+      it(`requires a readable quiz ${place} inside ${name}`, async () => {
+        await openLesson([wrap(text)]);
+        await waitFor(() => expect(main()).toContain('Lake Como is in Italy.'));
+        if (text !== quiz) expect(message()).toBe(short);
+        expect(player.engage(0)).toBe(0);
+      });
+    }
+  }
+
+  it('credits a quiz without questions in failed Steps inside Steps', async () => {
+    await openLesson([
+      '::::::steps\n:::::stepContent{title="One"}\n' +
+        failedSteps(missing) +
+        '\n:::::\n::::::',
+    ]);
+    await waitFor(() => expect(message()).toBeTruthy());
+    expect(player.engage(0)).toBe(100);
+    expect(message()).toBe(short);
+  });
+
+  it('credits empty quiz data inside failed Steps by viewing', async () => {
+    await openLesson([failedSteps(empty)]);
+    await waitFor(() => expect(message()).toBeTruthy());
+    expect(player.engage(0)).toBe(100);
+    expect(message()).toBe(short);
+  });
+
+  it('requires an empty quiz after one inside a note', async () => {
+    await openLesson(['::::note\n' + empty + '\n::::\n\n' + empty]);
+    await waitFor(() => expect(main()).toContain(blocked));
+    expect(player.engage(0)).toBe(0);
   });
 
   it('requires empty CTF data even on its own', async () => {

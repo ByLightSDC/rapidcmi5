@@ -1,9 +1,10 @@
 import { directiveFromMarkdown } from 'mdast-util-directive';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { directive } from 'micromark-extension-directive';
-import { EXIT, visit } from 'unist-util-visit';
+import { EXIT, SKIP, visit } from 'unist-util-visit';
 import { httpStatus } from './httpStatus';
 import {
+  AdmonitionTypes,
   CourseAU,
   getValidDirectiveMap,
   isSupportedDirectiveName,
@@ -93,6 +94,22 @@ export function isActivityDataMissing(name: string, data: unknown): boolean {
   );
 }
 
+// These containers allow viewing credit for missing quiz data. Readable
+// activities are still collected separately by getValidDirectiveMap.
+const viewingCreditContainers = new Set([
+  'steps',
+  'stepContent',
+  'tabs',
+  'tabContent',
+  'accordion',
+  'accordionContent',
+  'quotes',
+  'quoteContent',
+  'gridContainer',
+  'grid',
+  ...AdmonitionTypes,
+]);
+
 // Only inspect rejected activities when the validated map may have omitted one.
 // Use the same Markdown grammar so examples in code fences stay examples.
 function hasMissingActivityData(content: string, validCount: number) {
@@ -106,7 +123,7 @@ function hasMissingActivityData(content: string, validCount: number) {
   });
   let missing = false;
   visit(root, 'containerDirective', (node) => {
-    // Empty quiz and CTF data keep the slide open even inside a failed block.
+    if (viewingCreditContainers.has(node.name)) return SKIP;
     if (
       node.name !== SlideActivityType.QUIZ &&
       node.name !== SlideActivityType.CTF
@@ -557,7 +574,8 @@ export function blocksCompletion(
     (unresolved.has(activities) || Object.keys(activities).length)
   ) {
     const part = parseActivityMetadata(block);
-    if (unresolved.has(part)) return true;
+    // An isolated block can omit the container that allows viewing credit.
+    if (unresolved.has(activities) && unresolved.has(part)) return true;
     const ids = new Set(Object.keys(part));
     activities = Object.fromEntries(
       Object.entries(activities).filter(([id]) => ids.has(id)),
