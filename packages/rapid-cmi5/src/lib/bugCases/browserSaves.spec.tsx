@@ -215,7 +215,7 @@ afterEach(async () => {
 });
 
 /** Opens a new course in the editor, with one slide that was changed. */
-async function editSlide() {
+async function editSlide(lessonName?: string) {
   const course = await createCourse('course');
   const courseData = course.courseData as CourseData;
   const slide = courseData.blocks[0].aus[0].slides[0];
@@ -227,6 +227,7 @@ async function editSlide() {
     }),
   );
   const edited = structuredClone(courseData);
+  if (lessonName) edited.blocks[0].aus[0].auName = lessonName;
   edited.blocks[0].aus[0].slides[0].content = 'The new text';
   store.dispatch(updateCourseData(edited));
   store.dispatch(
@@ -324,6 +325,65 @@ it('aborts the transaction if the lock is taken during a write', async () => {
   expect(await (await openOlderTab()).readFile(`${dir}/slide.md`, 'utf8')).toBe(
     'old',
   );
+});
+
+function interruptConfirmation() {
+  const get = records.get;
+  return jest.spyOn(records, 'get').mockImplementation(function (
+    this: IDBObjectStore,
+    key,
+  ) {
+    if (this.transaction.mode === 'readonly') throw new Error('Read error');
+    return get.call(this, key);
+  });
+}
+
+it('keeps the move, media and changed paths after a cold confirmation', async () => {
+  const { slide, save, state } = await editSlide('Renamed');
+  await storage.createFile(repo, 'course/lesson/image.png', 'picture');
+  const moved = slide.replace('/lesson/', '/renamed/');
+  const interrupted = interruptConfirmation();
+  const changed = await save();
+  interrupted.mockRestore();
+  expect(changed).toEqual(
+    expect.arrayContaining([
+      slide,
+      'course/lesson',
+      'course/renamed',
+      'course/RC5.yaml',
+    ]),
+  );
+  expect(hasRefusedSave(state())).toBe(false);
+  expect(
+    state().courseBuilder.courseData.blocks[0].aus[0].slides[0].filepath,
+  ).toBe(moved);
+  await save();
+  await reload();
+  expect(await readText('course/renamed/image.png')).toBe('picture');
+  expect(await readText(moved)).toContain('The new text');
+  expect(await readText('course/RC5.yaml')).toContain(moved);
+  expect(await storage.dirExists(`${dir}/course/renamed-1`)).toBe(false);
+});
+
+it('does not replay a move when the cold read also fails', async () => {
+  const { slide, save, state } = await editSlide('Renamed');
+  await storage.createFile(repo, 'course/lesson/image.png', 'picture');
+  const interrupted = interruptConfirmation();
+  const cold = jest.spyOn(records, 'getAll').mockImplementation(() => {
+    throw new Error('Unavailable');
+  });
+  await expect(save()).rejects.toThrow(/could not confirm/);
+  interrupted.mockRestore();
+  cold.mockRestore();
+  expect(hasRefusedSave(state())).toBe(false);
+  expect(state().courseBuilder.courseOperations[slide]).toBe(Operation.Edit);
+  await expect(save()).rejects.toThrow(/could not confirm/);
+  await reload();
+  expect(await readText('course/renamed/image.png')).toBe('picture');
+  expect(await readText(slide.replace('/lesson/', '/renamed/'))).toContain(
+    'The new text',
+  );
+  expect(await storage.dirExists(`${dir}/course/renamed-1`)).toBe(false);
 });
 
 it('keeps the old files when a save is refused, and stores the retry', async () => {
@@ -645,6 +705,35 @@ describe.each(changes)('%s', (name, change) => {
     await reload();
     expect(await allFiles()).toEqual(after);
   });
+
+  if (
+    [
+      'renaming a course',
+      'staging a change and a deletion',
+      'committing',
+    ].includes(name)
+  ) {
+    it('returns the stored result when confirmation needs a cold read', async () => {
+      const interrupted = interruptConfirmation();
+      const result = await change();
+      interrupted.mockRestore();
+      await reload();
+      if (name === 'renaming a course') {
+        expect(result).toMatchObject({ basePath: 'renamed' });
+        expect(await readText('renamed/RC5.yaml')).toContain('renamed/lesson');
+      } else if (name === 'committing') {
+        expect(await operations.gitCommits(repo)).toHaveLength(2);
+      } else {
+        expect(result).toEqual(await operations.gitRepoStatus(repo));
+        expect(result).toEqual(
+          expect.arrayContaining([
+            { name: 'gone.md', status: 'deleted_staged' },
+            { name: 'course/RC5.yaml', status: 'staged' },
+          ]),
+        );
+      }
+    });
+  }
 
   it('changes no file when the storage refuses it', async () => {
     const before = await allFiles();

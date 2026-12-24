@@ -86,7 +86,7 @@ export class StorageStoppedError extends AuthorError {
 export class SaveNotConfirmedError extends AuthorError {
   constructor() {
     super(
-      'The browser could not confirm that the files were saved. Try again.',
+      'The browser could not confirm what was saved. Copy your edits before reloading the page to check the project.',
     );
     this.name = 'SaveNotConfirmedError';
   }
@@ -239,9 +239,11 @@ interface Snapshot {
 
 /** Reads every record. Both requests return them in the order of the keys. */
 async function readSnapshot(store: IDBObjectStore): Promise<Snapshot> {
+  const keyRequest = store.getAllKeys();
+  const valueRequest = store.getAll();
   const [keys, values] = await Promise.all([
-    resultOf(store.getAllKeys()),
-    resultOf<unknown[]>(store.getAll()),
+    resultOf(keyRequest),
+    resultOf<unknown[]>(valueRequest),
   ]);
   const records = new Map<number, Uint8Array>();
   let writer: Uint8Array | undefined;
@@ -451,6 +453,7 @@ export class BrowserStore {
   private isCounted = false;
   private isLost = false;
   private writing?: IDBTransaction;
+  private unconfirmed?: SaveNotConfirmedError;
   /** Whether the records in memory may differ from the stored ones. */
   private isStale = false;
   /** Whether folder listings may still have the format of an older version. */
@@ -565,6 +568,7 @@ export class BrowserStore {
     work: (fs: DraftFs, mount: StoreFS) => Promise<T>,
   ): Promise<T> {
     if (this.isLost) throw new OpenedInAnotherTabError();
+    if (this.unconfirmed) throw this.unconfirmed;
     if (this.isStale) await this.reopen();
     const draft = new Draft(this.records, () => this.allocate());
     const result = await onDraft(draft, async (fs, mount) => {
@@ -645,11 +649,28 @@ export class BrowserStore {
         return matches.every(Boolean);
       },
     ).catch(() => false);
-    if (!isStored) throw new SaveNotConfirmedError();
+    if (isStored) return;
+
+    // A failed read can follow a successful commit. Only a complete rollback
+    // is safe to repeat, because a second move can separate slides from media.
+    const stored = await this.readCold().catch(() => {
+      throw new SaveNotConfirmedError();
+    });
+    if (delta.every(([id, data]) => sameBytes(stored.get(id), data))) return;
+    if (
+      delta.every(([id]) => sameBytes(stored.get(id), this.records.get(id)))
+    ) {
+      throw new StorageStoppedError();
+    }
+    throw new SaveNotConfirmedError();
   }
 
   /** Prepares for the next attempt after a save that was not stored. */
   private async recover(error: unknown) {
+    if (error instanceof SaveNotConfirmedError) {
+      this.unconfirmed = error;
+      return;
+    }
     if (error instanceof OpenedInAnotherTabError) {
       this.isLost = true;
       return;
@@ -662,7 +683,7 @@ export class BrowserStore {
   }
 
   /** Reads the store again from a new connection. */
-  private async reopen() {
+  private async readCold() {
     this.database.close();
     this.database = await openDatabase();
     const snapshot = await inTransaction(
@@ -674,7 +695,12 @@ export class BrowserStore {
       this.isLost = true;
       throw new OpenedInAnotherTabError();
     }
-    await this.publish(() => this.show(snapshot.records));
+    return snapshot.records;
+  }
+
+  private async reopen() {
+    const records = await this.readCold();
+    await this.publish(() => this.show(records));
     this.isStale = false;
   }
 
