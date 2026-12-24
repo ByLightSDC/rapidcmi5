@@ -421,6 +421,15 @@ it('stores all project settings together and accepts the same remote again', asy
   expect(await operations.getGitConfig(repo)).toEqual(settings);
 });
 
+it('releases the memory mount after cloning', async () => {
+  const { caches }: { caches: ReadonlyMap<string, unknown> } = nodeRequire(
+    '@zenfs/core/vfs/vcache',
+  );
+  const before = new Set(caches.keys());
+  await cloneProject();
+  expect([...caches.keys()].filter((key) => !before.has(key))).toEqual([]);
+});
+
 it('keeps the old files when a save is refused, and stores the retry', async () => {
   const { slide, save, state } = await editSlide();
   const before = await allFiles();
