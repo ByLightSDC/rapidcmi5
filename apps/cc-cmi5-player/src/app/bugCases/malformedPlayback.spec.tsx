@@ -74,7 +74,7 @@ async function openLesson(
   contents: unknown[],
   moveOn?: string,
   saved?: CourseAUProgress | 'pending',
-  title?: number,
+  title?: number | string,
 ) {
   const slides = contents.map((content, index) => ({
     content,
@@ -228,24 +228,60 @@ describe('Reading a lesson', () => {
     });
   });
 
-  it('logs only the slide number and reason when a block fails', async () => {
-    const errors: unknown[][] = [];
-    const original = console.error;
-    console.error = (...args) => errors.push(args);
-    try {
-      await openLesson([steps + '\n\nPrivate lake description']);
-      await waitFor(() => expect(message()).toBe(short));
-      await waitFor(() =>
-        expect(errors).toContainEqual([
-          expect.stringContaining('Could not display slide content'),
-          expect.any(String),
-          { slide: 1, reason: 'block' },
-        ]),
-      );
-      expect(JSON.stringify(errors)).not.toContain('Private lake description');
-    } finally {
-      console.error = original;
-    }
+  const privateText = 'Private lake description';
+  [
+    {
+      name: 'a block fails',
+      content: steps + '\n\n' + privateText,
+      reason: 'block',
+    },
+    {
+      name: 'the content is not text',
+      content: [privateText],
+      reason: 'content',
+      diagnostic: 'Slide content is not text',
+    },
+    {
+      name: 'the activity check throws',
+      content: check + '\n\n' + privateText,
+      reason: 'content',
+      diagnostic: 'Could not check slide activities',
+    },
+    {
+      name: 'the editor rejects Markdown',
+      content: '::unavailable\n\n' + privateText,
+      reason: 'markdown',
+    },
+  ].forEach(({ name, content, reason, diagnostic }) => {
+    it('logs only the slide number and reason when ' + name, async () => {
+      const errors: unknown[][] = [];
+      const original = console.error;
+      console.error = (...args) => errors.push(args);
+      try {
+        await openLesson([content], undefined, undefined, privateText);
+        await waitFor(() =>
+          expect(errors).toContainEqual([
+            expect.stringContaining('Could not display slide content'),
+            expect.any(String),
+            { slide: 1, reason },
+          ]),
+        );
+        if (diagnostic) {
+          expect(errors).toContainEqual([
+            expect.stringContaining(diagnostic),
+            expect.any(String),
+            { slide: 1 },
+          ]);
+        }
+        expect(
+          JSON.stringify(errors, (_, value) =>
+            value instanceof Error ? value.message : value,
+          ),
+        ).not.toContain(privateText);
+      } finally {
+        console.error = original;
+      }
+    });
   });
 
   it('keeps navigation when a circular header reaches the slide boundary', async () => {
