@@ -183,7 +183,10 @@ test('A conflict is shown after a pull and finished with Merge Changes', async (
     `${project}/${notes}`,
     'The text of both\n',
   );
-  await row.getByRole('checkbox').check();
+  const stage = row.getByRole('checkbox');
+  await expect(stage).not.toBeChecked();
+  await stage.click();
+  await expect(stage).toBeChecked();
   await window.getByRole('button', { name: 'Merge Changes' }).click();
   await expect(
     window.getByRole('button', { name: 'Commit Changes' }),
