@@ -44,6 +44,11 @@ export interface ReplaceOptions {
   /** The permissions of a new file, from which the system takes the ones it masks. */
   mode?: number;
   /**
+   * Whether the file is a script that can be run. A file that is there keeps
+   * its other permissions. Windows has no such permission.
+   */
+  isExecutable?: boolean;
+  /**
    * Whatever file is at the target gives way, as if it had been removed first.
    * It can be marked as read-only, and its permissions are not kept.
    */
@@ -253,6 +258,12 @@ async function retryWhileBusy(
   }
 }
 
+/** The permissions with which everyone who can read a file can run it, or nobody can. */
+const withExecutable = (permissions: number, isExecutable: boolean) =>
+  isExecutable
+    ? permissions | ((permissions & 0o444) >> 2)
+    : permissions & ~0o111;
+
 /** Has the disk store an open file or folder, where it can. */
 async function flush(
   file: FileHandle,
@@ -449,8 +460,13 @@ async function replaceNow(
       null,
       'Something other than a file has this name.',
     );
+  const { isExecutable } = options;
+  const kept = existing && !givesWay ? Number(existing.mode) & 0o777 : null;
   const permissions =
-    existing && !givesWay ? Number(existing.mode) & 0o777 : null;
+    kept === null || isExecutable === undefined || isWindows
+      ? kept
+      : withExecutable(kept, isExecutable);
+  const newMode = isExecutable ? 0o777 : options.mode;
   // A move replaces a file that is marked as read-only, so this is asked first.
   if (permissions !== null) await fs.promises.access(target, fs.constants.W_OK);
 
@@ -508,7 +524,7 @@ async function replaceNow(
       // can keep even its owner from opening it again.
       (temporary) =>
         fs.promises
-          .open(temporary, 'wx+', permissions ?? options.mode)
+          .open(temporary, 'wx+', permissions ?? newMode)
           .catch((error: unknown) => {
             throw ['EACCES', 'EPERM'].includes(codeOf(error))
               ? refusedByFolder(target, path.dirname(temporary), error)

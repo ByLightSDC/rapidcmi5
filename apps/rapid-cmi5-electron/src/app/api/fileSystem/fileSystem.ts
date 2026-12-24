@@ -35,6 +35,7 @@ import {
   ChangeOptions,
   chosenProject,
   createGitFs,
+  linkedFile,
   locate,
   makeProjectsFolder,
   ProjectPathError,
@@ -610,21 +611,62 @@ export class ElectronFsHandler {
     });
   }
 
-  /** Gives a file the text of the last commit, also where it was deleted. */
+  /**
+   * Gives a file the text and the executable permission of the last commit,
+   * also where it was deleted, and stages it as that commit holds it. The index
+   * is locked before the file changes, so that nothing changes while another
+   * Git program holds it.
+   */
   async revertFileToHEAD(p: string, filepath: string) {
     assertTexts(p, filepath);
     const dir = await this.getGitProjectPath(p);
     const full = await this.getChangeablePath(`${p}/${filepath}`);
     const repo = { fs: this.gitFs, dir };
-    const { blob } = await git.readBlob({
+    const head = await git.resolveRef({ ...repo, ref: 'HEAD' });
+    const { blob, oid } = await git.readBlob({ ...repo, oid: head, filepath });
+    const folder = path.posix.dirname(filepath);
+    const { tree } = await git.readTree({
       ...repo,
-      oid: await git.resolveRef({ ...repo, ref: 'HEAD' }),
-      filepath,
+      oid: head,
+      filepath: folder === '.' ? '' : folder,
     });
+    const name = path.posix.basename(filepath);
+    const mode = tree.find((entry) => entry.path === name)?.mode;
+    if (mode === '120000') throw linkedFile(filepath);
 
-    await fsp.mkdir(path.dirname(full), { recursive: true });
-    await replaceFile(full, blob, { onDiskLimit: this.onDiskLimit });
-    await this.gitAdd(p, filepath);
+    let notWritten: unknown;
+    const writeFile = async () => {
+      try {
+        await fsp.mkdir(path.dirname(full), { recursive: true });
+        await replaceFile(full, blob, {
+          onDiskLimit: this.onDiskLimit,
+          isExecutable: mode === '100755',
+        });
+      } catch (error) {
+        notWritten = error;
+        throw error;
+      }
+    };
+    try {
+      await this.withProjectPath(p, 'stage file in', () =>
+        this.changeIndex(dir, async (fs) => {
+          await writeFile();
+          // The entry of the commit is staged and not the file, because a disk
+          // can lack the permission and the project can ignore the file.
+          await git.updateIndex({
+            fs,
+            dir,
+            filepath,
+            oid,
+            mode: Number.parseInt(String(mode), 8),
+            add: true,
+          });
+        }),
+      );
+    } catch (error) {
+      // The reason of a file that was not written names the file itself.
+      throw notWritten ?? error;
+    }
   }
 
   async gitWriteRef(p: string, branch: string, commitHash: string) {

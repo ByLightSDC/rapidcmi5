@@ -1,4 +1,4 @@
-import { ChildProcess, execFileSync, spawn } from 'child_process';
+import { ChildProcess, execFileSync, spawn, spawnSync } from 'child_process';
 import fs from 'fs';
 import git from 'isomorphic-git';
 import type http from 'isomorphic-git/http/web';
@@ -480,6 +480,32 @@ const pullCases: PullCase[] = JSON.parse(
   ),
 );
 
+/** Everything a pull or a revert can change: the files and links, the index and the branches. */
+const everything = () => {
+  const found: Record<string, string> = {};
+  const look = (folder: string) => {
+    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+      const full = path.join(folder, entry.name);
+      // An object or a fetched branch that nothing uses yet changes nothing.
+      if (/\.git\/(objects|refs\/remotes|FETCH_HEAD|shallow)/.test(full))
+        continue;
+      const { mode } = fs.lstatSync(full);
+      const name = `${path.relative(dir, full)} ${mode.toString(8)}`;
+      if (entry.isDirectory()) {
+        found[name] = '';
+        look(full);
+      } else if (entry.isSymbolicLink()) found[name] = fs.readlinkSync(full);
+      else found[name] = fs.readFileSync(full, 'hex');
+    }
+  };
+  look(dir);
+  return found;
+};
+const gitStatus = () =>
+  execFileSync('git', ['-C', dir, 'status', '--porcelain'], {
+    encoding: 'utf8',
+  });
+
 // The window names a file as Git does, from the folder of the project.
 describe('reverting a file on desktop', () => {
   const file = 'lesson/slide.md';
@@ -548,6 +574,205 @@ describe('reverting a file on desktop', () => {
       ),
     ).not.toBeNull();
     expect(fs.readFileSync(path.join(other, slide), 'utf8')).toBe(savedText);
+  });
+
+  /** The ways in which a committed file can be gone. */
+  const removals = (name: string): [string, () => Promise<unknown>][] => [
+    ['deleted', async () => fs.rmSync(inProject(name))],
+    [
+      'staged as deleted',
+      async () => {
+        fs.rmSync(inProject(name));
+        await handler.gitRemove(project, name);
+      },
+    ],
+  ];
+
+  describe('that is a link in the last commit', () => {
+    const link = 'lesson/link.md';
+
+    beforeEach(async () => {
+      fs.symlinkSync('slide.md', inProject(link));
+      await handler.gitAdd(project, link);
+      await commit();
+    });
+
+    it.each([
+      ...removals(link),
+      [
+        'replaced by a file',
+        async () => {
+          fs.rmSync(inProject(link));
+          await write(link, savedText);
+        },
+      ],
+      [
+        'replaced by a staged file',
+        async () => {
+          fs.rmSync(inProject(link));
+          await write(link, savedText);
+          await handler.gitAdd(project, link);
+        },
+      ],
+      [
+        'changed',
+        async () => {
+          fs.rmSync(inProject(link));
+          fs.symlinkSync('elsewhere.md', inProject(link));
+        },
+      ],
+    ] as [string, () => Promise<unknown>][])(
+      'changes nothing when it was %s',
+      async (_name, change) => {
+        await change();
+        const before = everything();
+
+        expect(
+          await failureOf(() => handler.revertFileToHEAD(project, link)),
+        ).toMatchObject({
+          name: 'ProjectPathError',
+          message: `"${link}" is a link to another place, so it cannot be changed here.`,
+        });
+        expect(everything()).toEqual(before);
+      },
+    );
+  });
+
+  describe('with permissions', () => {
+    const script = 'lesson/run.sh';
+    const modeOf = (name: string) => fs.statSync(inProject(name)).mode & 0o777;
+
+    beforeEach(async () => {
+      await write(script, 'echo committed');
+      fs.chmodSync(inProject(script), 0o750);
+      await handler.gitAdd(project, script);
+      await commit();
+      expect(gitStatus()).toBe('');
+    });
+
+    it.each([
+      ...removals(script),
+      ['changed', () => write(script, savedText)],
+      [
+        'made an ordinary file',
+        async () => fs.chmodSync(inProject(script), 0o640),
+      ],
+      [
+        'staged as an ordinary file',
+        async () => {
+          fs.chmodSync(inProject(script), 0o640);
+          await handler.gitAdd(project, script);
+        },
+      ],
+    ] as [string, () => Promise<unknown>][])(
+      'gives back a script that was %s',
+      async (name, change) => {
+        await change();
+
+        await handler.revertFileToHEAD(project, script);
+
+        expect(fs.readFileSync(inProject(script), 'utf8')).toBe(
+          'echo committed',
+        );
+        expect(modeOf(script) & 0o100).toBe(0o100);
+        // A file that is still there keeps who can read it.
+        if (!name.includes('deleted')) expect(modeOf(script)).toBe(0o750);
+        expect(gitStatus()).toBe('');
+      },
+    );
+
+    it('takes back that an ordinary file was made a script', async () => {
+      fs.chmodSync(inProject(file), 0o750);
+      await handler.gitAdd(project, file);
+
+      await handler.revertFileToHEAD(project, file);
+
+      expect(modeOf(file)).toBe(0o640);
+      expect(gitStatus()).toBe('');
+    });
+  });
+
+  it.each(removals('ignored.md'))(
+    'gives back an ignored file of the last commit that was %s',
+    async (_name, remove) => {
+      await write('ignored.md', 'The committed text');
+      await handler.gitAdd(project, 'ignored.md');
+      await write('.gitignore', 'ignored.md');
+      await handler.gitAdd(project, '.gitignore');
+      await commit();
+      await remove();
+
+      await handler.revertFileToHEAD(project, 'ignored.md');
+
+      expect(fs.readFileSync(inProject('ignored.md'), 'utf8')).toBe(
+        'The committed text',
+      );
+      expect(gitStatus()).toBe('');
+    },
+  );
+
+  it.each(changes)(
+    'does not take back %s while another Git program holds the index',
+    async (_name, change) => {
+      await change();
+      const release = await holdLock(`${index}.lock`, [
+        'update-index',
+        '--stdin',
+      ]);
+      try {
+        const before = everything();
+
+        expect(
+          await failureOf(() => handler.revertFileToHEAD(project, file)),
+        ).toMatchObject({ name: 'GitRefusedError', reason: 'gitHeld' });
+        expect(everything()).toEqual(before);
+      } finally {
+        await release();
+      }
+    },
+  );
+
+  it('takes back a file with a conflict of an open merge', async () => {
+    const run = (...args: string[]) =>
+      spawnSync('git', ['-C', dir, ...args], { stdio: 'ignore' }).status;
+    expect(run('checkout', '-b', 'other')).toBe(0);
+    await write(file, 'The other text');
+    expect(run('commit', '-am', 'Other')).toBe(0);
+    expect(run('checkout', 'work')).toBe(0);
+    await write(file, savedText);
+    expect(run('commit', '-am', 'Own')).toBe(0);
+    expect(run('merge', 'other')).toBe(1);
+    expect(gitStatus()).toBe(`UU ${file}\n`);
+
+    await handler.revertFileToHEAD(project, file);
+
+    expect(fs.readFileSync(inProject(file), 'utf8')).toBe(savedText);
+    expect(gitStatus()).toBe('');
+  });
+
+  it('names a file that it cannot write, and leaves the index as it was', async () => {
+    await write(file, savedText);
+    await handler.gitAdd(project, file);
+    fs.chmodSync(inProject(file), 0o444);
+    const before = everything();
+
+    expect(
+      await failureOf(() => handler.revertFileToHEAD(project, file)),
+    ).toMatchObject({ message: 'Could not write "slide.md" (EACCES).' });
+    expect(everything()).toEqual(before);
+  });
+
+  it('keeps the text for an index that cannot be written', async () => {
+    await write(file, savedText);
+    const allow = refuseWrites((target) => target === `${index}.lock`);
+    const refusal = await failureOf(() =>
+      handler.revertFileToHEAD(project, file),
+    );
+    allow();
+
+    expect(refusal).toMatchObject({
+      message: 'Could not stage file in project (ENOSPC).',
+    });
   });
 });
 
@@ -971,31 +1196,6 @@ describe('pulling on desktop', () => {
     await handler.gitAdd(project, file);
     await commit();
   };
-  /** Everything a pull can change: the files and links, the index and the branches. */
-  const everything = () => {
-    const found: Record<string, string> = {};
-    const look = (folder: string) => {
-      for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
-        const full = path.join(folder, entry.name);
-        // An object or a fetched branch that nothing uses yet changes nothing.
-        if (/\.git\/(objects|refs\/remotes|FETCH_HEAD|shallow)/.test(full))
-          continue;
-        const { mode } = fs.lstatSync(full);
-        const name = `${path.relative(dir, full)} ${mode.toString(8)}`;
-        if (entry.isDirectory()) {
-          found[name] = '';
-          look(full);
-        } else if (entry.isSymbolicLink()) found[name] = fs.readlinkSync(full);
-        else found[name] = fs.readFileSync(full, 'hex');
-      }
-    };
-    look(dir);
-    return found;
-  };
-  const gitStatus = () =>
-    execFileSync('git', ['-C', dir, 'status', '--porcelain'], {
-      encoding: 'utf8',
-    });
   /** What the author has committed, and so how the pull goes on. */
   const ways: [string, () => Promise<void>, Record<string, string>][] = [
     ['a pull without own commits', async () => undefined, {}],

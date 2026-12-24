@@ -121,11 +121,15 @@ export async function assertChangeable(
     if (!stats.isSymbolicLink()) continue;
     if (atLink && index === parts.length - 1) return;
     if (isProject && index === 0) throw linkedProject(part);
-    throw new ProjectPathError(
-      `"${parts.slice(isProject ? 1 : 0, index + 1).join('/')}" is a link to another place, so it cannot be changed here.`,
-    );
+    throw linkedFile(parts.slice(isProject ? 1 : 0, index + 1).join('/'));
   }
 }
+
+/** The refusal to change what is a link, on the disk or in the last commit. */
+export const linkedFile = (file: string) =>
+  new ProjectPathError(
+    `"${file}" is a link to another place, so it cannot be changed here.`,
+  );
 
 // The app does not open a project whose folder is itself a link, or whose Git
 // data is kept elsewhere. Both rules are in this file and nowhere else.
