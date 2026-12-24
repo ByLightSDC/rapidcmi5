@@ -203,6 +203,75 @@ describe('AddToQuizBankForm keyboard', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it.each([
+    ['Enter', 'Enter'],
+    ['a comma', ','],
+  ])('adds no tag on %s while its text is composed', async (_, key) => {
+    const user = userEvent.setup();
+    await openForm();
+    await user.click(tagInput());
+
+    await act(async () => {
+      fireEvent.compositionStart(tagInput());
+      fireEvent.change(tagInput(), { target: { value: 'に' } });
+    });
+    await act(async () => {
+      const isAllowed = fireEvent.keyDown(tagInput(), {
+        key,
+        isComposing: true,
+      });
+      // A browser answers an Enter that the field lets through with a click on
+      // the button that sends the form.
+      if (isAllowed && key === 'Enter') {
+        fireEvent.click(addToBank());
+      }
+    });
+    expect(screen.queryAllByTestId('CancelIcon')).toHaveLength(0);
+    expect(bank).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.change(tagInput(), { target: { value: '日本' } });
+      fireEvent.compositionEnd(tagInput());
+    });
+    await user.keyboard('{Enter}');
+    expect(screen.getAllByTestId('CancelIcon')).toHaveLength(1);
+    expect(screen.getByText('日本')).toBeTruthy();
+    expect(bank).not.toHaveBeenCalled();
+
+    await user.click(addToBank());
+    expect(bank).toHaveBeenCalledTimes(1);
+    expect(bank).toHaveBeenCalledWith(
+      expect.objectContaining({ tags: ['日本'] }),
+    );
+  });
+
+  it('adds no tag on the Enter that Safari sends after the text is composed', async () => {
+    const user = userEvent.setup();
+    await openForm();
+    await user.click(tagInput());
+
+    await act(async () => {
+      fireEvent.compositionStart(tagInput());
+      fireEvent.change(tagInput(), { target: { value: '日本' } });
+      fireEvent.compositionEnd(tagInput());
+    });
+    await act(async () => {
+      fireEvent.keyDown(tagInput(), {
+        key: 'Enter',
+        isComposing: false,
+        keyCode: 229,
+      });
+    });
+    expect(screen.queryAllByTestId('CancelIcon')).toHaveLength(0);
+    expect(tagInput()).toHaveProperty('value', '日本');
+
+    await user.keyboard('{Enter}');
+    expect(screen.getAllByTestId('CancelIcon')).toHaveLength(1);
+    expect(screen.getByText('日本')).toBeTruthy();
+    expect(bank).not.toHaveBeenCalled();
+  });
+
   it('still sends on Enter in the Public field', async () => {
     const user = userEvent.setup();
     await openForm();
