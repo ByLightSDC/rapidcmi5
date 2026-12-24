@@ -53,7 +53,8 @@ import {
   statusNotReadAfterCommitMessage,
   statusNotReadAgainMessage,
 } from './constants';
-import { sandBoxName } from '../../services/course/messages';
+import { sandBoxName, sandBoxSetupName } from '../../services/course/messages';
+import { StagingNotConfirmedError } from '../../services/git/gitErrors';
 import { AuthorError } from '../../services/course/authorError';
 import { FileRenameError } from '../../services/course/partialSaveError';
 import { useCourseOperations } from './useCourseOperations';
@@ -596,7 +597,12 @@ export const GitContextProvider = (props: tProviderProps) => {
       // this helper for functions that require real time data
       const filesForStaging: ModifiedFile[] = useCache
         ? modifiedFiles
-        : await gitOperator.gitRepoStatus(r, changedFiles);
+        : await gitOperator.gitRepoStatus(r, changedFiles).catch(() => {
+            throw new StagingNotConfirmedError(
+              r.fileSystemType === fsType.inBrowser,
+              'Could not stage all files.',
+            );
+          });
 
       const stagedFiles = await stageFiles(filesForStaging);
       await resolveFile(
@@ -704,11 +710,17 @@ export const GitContextProvider = (props: tProviderProps) => {
 
       await handleChangeRepo(cleanedName);
 
-      await configureNewCourse(r, {
-        authorEmail: req.authorEmail,
-        authorName: req.authorName,
-        remoteRepoUrl: req.repoRemoteUrl,
-      });
+      try {
+        await configureNewCourse(r, {
+          authorEmail: req.authorEmail,
+          authorName: req.authorName,
+          remoteRepoUrl: req.repoRemoteUrl,
+        });
+      } catch {
+        throw new AuthorError(
+          'The project was cloned, but its settings were not saved.',
+        );
+      }
       dispatch(setCurrentFileSystemType(fsType.localFileSystem));
 
       await resetRepoStatus();
@@ -749,7 +761,10 @@ export const GitContextProvider = (props: tProviderProps) => {
     } catch (error) {
       debugLogError(`Created ${course.basePath} without staging it: ${error}`);
       displayToaster({
-        message: courseCreatedNotStagedMessage,
+        message:
+          error instanceof StagingNotConfirmedError
+            ? `The course was created. ${error.message}`
+            : courseCreatedNotStagedMessage,
         severity: 'warning',
         autoHideDuration: 8000,
       });
@@ -899,7 +914,11 @@ export const GitContextProvider = (props: tProviderProps) => {
       ]);
     } catch (error) {
       debugLogError(`Renamed the course without staging it: ${error}`);
-      throw new AuthorError(courseRenamedNotStagedMessage);
+      throw new AuthorError(
+        error instanceof StagingNotConfirmedError
+          ? `The course was renamed. ${error.message}`
+          : courseRenamedNotStagedMessage,
+      );
     }
   };
 
@@ -1178,34 +1197,31 @@ export const GitContextProvider = (props: tProviderProps) => {
   // instead this function expliciltly calls filesystem functions itself to get around having to wait for redux state
   const handleCreateSandBox = async (repo: RepoAccessObject) => {
     // Only the finished repository should be visible to checkSandBox.
-    const r = { ...repo, repoName: '.sandbox-setup' };
-    await gitOperator.initGitRepo(r);
+    const r = { ...repo, repoName: sandBoxSetupName };
+    await gitOperator.inOneSave(r, async (git, files) => {
+      await git.initGitRepo(r);
 
-    await createNewCourseInFs({
-      r,
-      fsInstance: gitFs,
-      courseTitle: 'sandbox',
-      coursePath: 'sandbox',
-      courseAu: 'intro',
-      courseDescription: 'A place to test CMI5 content',
-      courseId: 'https://sandbox',
-      baseSlideTitle: 'Slide 1',
-      baseSlideContent: sandboxIntro,
+      await createNewCourseInFs({
+        r,
+        fsInstance: files,
+        courseTitle: 'sandbox',
+        coursePath: 'sandbox',
+        courseAu: 'intro',
+        courseDescription: 'A place to test CMI5 content',
+        courseId: 'https://sandbox',
+        baseSlideTitle: 'Slide 1',
+        baseSlideContent: sandboxIntro,
+      });
+
+      // await gitFs.copyGit(r);
+      const modifiedFiles: ModifiedFile[] = await git.gitRepoStatus(r);
+
+      await git.gitAddAllModified(r, modifiedFiles);
+      // Commit the inital files that are added to make the sandbox course
+
+      await git.gitCommit(r, 'Initial commit', 'admin@bylight.com', 'Admin');
+      await files.fs.promises.rename(getRepoPath(r), getRepoPath(repo));
     });
-
-    // await gitFs.copyGit(r);
-    const modifiedFiles: ModifiedFile[] = await gitOperator.gitRepoStatus(r);
-
-    await gitOperator.gitAddAllModified(r, modifiedFiles);
-    // Commit the inital files that are added to make the sandbox course
-
-    await gitOperator.gitCommit(
-      r,
-      'Initial commit',
-      'admin@bylight.com',
-      'Admin',
-    );
-    await gitFs.fs.promises.rename(getRepoPath(r), getRepoPath(repo));
     await configureNewCourse(repo);
   };
 

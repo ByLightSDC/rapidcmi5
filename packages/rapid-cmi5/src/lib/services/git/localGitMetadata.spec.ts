@@ -9,6 +9,7 @@ import http from 'isomorphic-git/http/web';
 import { fsType, RepoAccessObject } from '../storage/repository';
 import { GitFS } from '../storage/fileSystem';
 import { getRepoPath, GitOperations } from './gitOperations';
+import { serveRepository } from './test/gitServer';
 import { StepTimeoutError } from '../storage/withTimeout';
 import { StorageHeldError, writerLockName } from '../storage/writerLock';
 import {
@@ -861,6 +862,7 @@ describe('Local Git metadata', () => {
         execFileSync('git', ['-C', fixture, ...args], {
           stdio: ['pipe', 'pipe', 'pipe'],
         });
+      const serve = serveRepository(fixture);
       const request: typeof http.request = async ({
         url,
         method,
@@ -882,47 +884,7 @@ describe('Local Git metadata', () => {
             })(),
           };
         }
-        const parsed = new URL(url);
-        const service =
-          parsed.searchParams.get('service') ??
-          parsed.pathname.split('/').pop();
-        if (!service) throw new Error('Missing fixture Git service');
-        const command = service.replace('git-', '');
-        let input = Buffer.alloc(0);
-        if (body) {
-          const chunks = [];
-          for await (const chunk of body) chunks.push(Buffer.from(chunk));
-          input = Buffer.concat(chunks);
-        }
-        const output = execFileSync(
-          'git',
-          [
-            command,
-            '--stateless-rpc',
-            ...(method === 'GET' ? ['--advertise-refs'] : []),
-            fixture,
-          ],
-          { input, stdio: ['pipe', 'pipe', 'pipe'] },
-        );
-        const serviceLine = `# service=${service}\n`;
-        const prefix =
-          method === 'GET'
-            ? Buffer.from(
-                `${(serviceLine.length + 4).toString(16).padStart(4, '0')}${serviceLine}0000`,
-              )
-            : Buffer.alloc(0);
-        return {
-          url,
-          method: method ?? 'GET',
-          statusCode: 200,
-          statusMessage: 'OK',
-          headers: {
-            'content-type': `application/x-${service}-${method === 'GET' ? 'advertisement' : 'result'}`,
-          },
-          body: (async function* () {
-            yield new Uint8Array(Buffer.concat([prefix, output]));
-          })(),
-        };
+        return serve({ url, method, body, headers });
       };
       try {
         nativeGit('init', '-b', 'main');

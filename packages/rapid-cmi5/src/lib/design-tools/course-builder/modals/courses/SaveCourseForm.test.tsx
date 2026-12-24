@@ -20,6 +20,7 @@ import { createNewFsInstance } from '../../../../services/storage/gitFsInstance'
 import { fsType } from '../../../../services/storage/repository';
 import { RC5Context } from '../../../../state/course/RC5Context';
 import { saveCourseFileModalId } from '../../../../state/dialogs/constants';
+import { getFsInstance } from '../../../../services/storage/gitFsInstance';
 import { SaveCourseForm } from './SaveCourseForm';
 
 const mockToast = jest.fn();
@@ -111,6 +112,46 @@ it('does not offer Discard after a save that stopped part way', () => {
   expect(screen.getByText(explanation)).toBeTruthy();
 });
 
+it('warns about a refused save, and still offers Discard', () => {
+  const store = createStore();
+  store.dispatch({
+    type: 'courseBuilder/recordSaveProgress',
+    payload: { steps: [], changedFiles: [], isRefused: true },
+  });
+  renderForm(store, jest.fn());
+
+  expect(
+    screen.getByText(/Do not reload the page until a save succeeds/),
+  ).toBeTruthy();
+  expect(screen.queryByText(/stopped part way/)).toBeNull();
+  expect(discardButton()).toHaveProperty('disabled', false);
+});
+
+it('says that a save waits for other work on the project', async () => {
+  let finish: () => void = () => undefined;
+  const otherWork = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  jest
+    .spyOn(getFsInstance(), 'runningSaves', 'get')
+    .mockReturnValueOnce(otherWork);
+  const saveCourseFile = jest.fn().mockResolvedValue([]);
+  const { handleModalAction } = renderForm(createStore(), jest.fn(), {
+    handleStageAll: jest.fn().mockResolvedValue(undefined),
+    saveCourseFile,
+  });
+
+  await act(async () =>
+    fireEvent.click(screen.getByRole('button', { name: 'Save' })),
+  );
+  expect(screen.getByText('Waiting for Other Project Work...')).toBeTruthy();
+  expect(saveCourseFile).not.toHaveBeenCalled();
+
+  await act(async () => finish());
+  expect(saveCourseFile).toHaveBeenCalled();
+  expect(handleModalAction).toHaveBeenCalled();
+});
+
 it('shows why the changes could not be discarded and keeps them', async () => {
   const store = createStore();
   store.dispatch(updateDirtyDisplay({ counter: 2 }));
@@ -190,6 +231,38 @@ it('shows the reason that the desktop app gives when it cannot stage a file', as
   expect(
     screen.getByText(
       'Your files are saved, but not staged in Git. Could not stage file in project (EBUSY). Another program may have it open. Choose Save to stage them again.',
+    ),
+  ).toBeTruthy();
+  expect(handleModalAction).not.toHaveBeenCalled();
+});
+
+it('does not call a saved index unstaged when the status read fails', async () => {
+  const slide = 'course/slide.md';
+  let staged = false;
+  Reflect.set(window, 'fsApi', {
+    getStatus: async () => {
+      if (staged) throw new Error('Cannot read status');
+      return [[slide, 1, 2, 1]];
+    },
+    gitAdd: async () => {
+      staged = true;
+    },
+  });
+  createNewFsInstance(true);
+  appStore.dispatch(setCurrentFileSystemType(fsType.localFileSystem));
+  appStore.dispatch(setCurrentRepo('project'));
+  const { handleModalAction } = renderForm(
+    appStore,
+    jest.fn(),
+    { saveCourseFile: jest.fn().mockResolvedValue([slide]) },
+    GitContextProvider,
+  );
+  await save();
+  expect(staged).toBe(true);
+  expect(screen.queryByText(/not staged/)).toBeNull();
+  expect(
+    screen.getByText(
+      'Your files are saved. Could not confirm which files were staged in Git. Check the Git view before committing.',
     ),
   ).toBeTruthy();
   expect(handleModalAction).not.toHaveBeenCalled();

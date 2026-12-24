@@ -3,12 +3,14 @@ import { useToaster } from '@rapid-cmi5/ui';
 
 /** MUI */
 import { Box, IconButton, Tooltip, Typography } from '@mui/material';
-import { FolderOpen, Folder } from '@mui/icons-material';
+import FolderOpen from '@mui/icons-material/FolderOpen';
+import Folder from '@mui/icons-material/Folder';
 import { useContextMenu } from '../../hooks/useContextMenu';
 import FileContextMenu from '../../modals/FileContextMenu';
 import { INode } from 'react-accessible-treeview/dist/TreeView/types';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
-import { CreateNewFolder, NoteAdd } from '@mui/icons-material';
+import CreateNewFolder from '@mui/icons-material/CreateNewFolder';
+import NoteAdd from '@mui/icons-material/NoteAdd';
 import PopupInput from '../../modals/PopupInput';
 import { usePopup } from '../../hooks/usePopup';
 import { tooltipStyle } from '../../../../rapidcmi5_mdx/styles/styles';

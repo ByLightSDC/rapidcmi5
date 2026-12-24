@@ -13,6 +13,8 @@ import { Provider } from 'react-redux';
 
 import { GitContext, GitContextProvider } from '../../state/session/GitContext';
 import { defaultCourseData } from '@rapid-cmi5/ui';
+import { BrowserStore } from '../../services/storage/browserStore';
+import { projectsOn } from '../../services/storage/test/browserProjects';
 import { fenceWrites } from '../../services/storage/writeFence';
 import { GitFS } from '../../services/storage/fileSystem';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';
@@ -57,6 +59,7 @@ const pageLocks = navigator.locks;
 const CHANNEL = 'rapidcmi5:storage-handover';
 
 let gitFs: GitFS;
+let disk: ReturnType<typeof createFsFromVolume>;
 let session: ContextType<typeof GitContext>;
 
 function Session() {
@@ -107,7 +110,11 @@ beforeEach(() => {
   setWebLocks(createWebLocks());
   store.dispatch(setCurrentRepo(null));
   gitFs = createNewFsInstance(false);
-  gitFs.fs = fenceWrites(createFsFromVolume(new Volume()));
+  disk = createFsFromVolume(new Volume());
+  gitFs.fs = fenceWrites(disk);
+  jest
+    .spyOn(BrowserStore, 'open')
+    .mockResolvedValue(projectsOn(() => gitFs.fs));
   jest.spyOn(gitFs, 'getRecentProjects').mockResolvedValue([recentProject]);
   jest.spyOn(gitFs, 'removeRecentProject').mockResolvedValue(undefined);
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -304,9 +311,9 @@ describe('with the sandbox open', () => {
     await act(async () => writerLease('browser-store')?.lose());
     // The files of a database that was taken away cannot be read either.
     const unreadable = new Error('The database connection is closing.');
-    jest.spyOn(gitFs.fs.promises, 'stat').mockRejectedValue(unreadable);
-    jest.spyOn(gitFs.fs.promises, 'readdir').mockRejectedValue(unreadable);
-    jest.spyOn(gitFs.fs.promises, 'readFile').mockRejectedValue(unreadable);
+    jest.spyOn(disk.promises, 'stat').mockRejectedValue(unreadable);
+    jest.spyOn(disk.promises, 'readdir').mockRejectedValue(unreadable);
+    jest.spyOn(disk.promises, 'readFile').mockRejectedValue(unreadable);
 
     await expect(action()).rejects.toThrow('nothing was saved');
   });

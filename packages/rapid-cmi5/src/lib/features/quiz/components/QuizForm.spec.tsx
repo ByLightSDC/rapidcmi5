@@ -96,9 +96,9 @@ const lastStored = (onSave: jest.Mock) =>
   JSON.parse(JSON.stringify(lastSaved(onSave)));
 
 const optionField = (index: number, field: string) =>
-  document.getElementById(
+  document.getElementsByName(
     `questions[0].typeAttributes.options[${index}].${field}`,
-  ) as HTMLElement;
+  )[0];
 
 describe('QuizForm saved passing score', () => {
   it.each([[-5], [101], [0], [80], [undefined]])(
@@ -300,7 +300,7 @@ describe('QuizForm question list', () => {
       fireEvent.click(addQuestion());
     });
 
-    expect(document.getElementById('questions[0].question')).toBeTruthy();
+    expect(screen.getByTestId('field-questions[0].question')).toBeTruthy();
     expect(screen.queryByText(noQuestions)).toBeNull();
   });
 

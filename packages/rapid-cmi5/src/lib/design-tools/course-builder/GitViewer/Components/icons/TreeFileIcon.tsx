@@ -1,7 +1,9 @@
 import { Box, Tooltip } from '@mui/material';
 import { useContextMenu } from '../../hooks/useContextMenu';
 import FileContextMenu from '../../modals/FileContextMenu';
-import { FormatListBulleted, Javascript, Css } from '@mui/icons-material';
+import FormatListBulleted from '@mui/icons-material/FormatListBulleted';
+import Javascript from '@mui/icons-material/Javascript';
+import Css from '@mui/icons-material/Css';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 import { INode } from 'react-accessible-treeview';
 import SyncIcon from '@mui/icons-material/Sync';

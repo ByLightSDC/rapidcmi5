@@ -1,10 +1,8 @@
 import { Typography, Button } from '@mui/material';
 import { alpha, Box, useTheme } from '@mui/system';
-import {
-  Science as SandboxIcon,
-  ArrowForward,
-  Info,
-} from '@mui/icons-material';
+import SandboxIcon from '@mui/icons-material/Science';
+import ArrowForward from '@mui/icons-material/ArrowForward';
+import Info from '@mui/icons-material/Info';
 import { GlassCard } from './GlassCard';
 
 export default function SandBoxSelection({

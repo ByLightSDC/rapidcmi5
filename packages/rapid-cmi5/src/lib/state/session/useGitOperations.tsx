@@ -1,6 +1,9 @@
 // hooks/useGitOperations.ts
 import { useCallback, useState } from 'react';
-import { gitErrorMessage } from '../../services/git/gitErrors';
+import {
+  gitErrorMessage,
+  RemoteChangeError,
+} from '../../services/git/gitErrors';
 import type { ModifiedFile } from '../../services/git/types';
 import {
   CreateCloneType,
@@ -73,16 +76,9 @@ export const useGitOperations = (
         req.shallowClone,
       );
 
-      // await fsInstance.writeModifiedFiles(r, []);
       debugLog('adding repo', r.repoName);
       dispatch(setRepoViewScrollTop(0));
       dispatch(addRepo(r.repoName));
-
-      await setConfig(r, {
-        authorEmail: req.authorEmail,
-        authorName: req.authorName,
-        remoteRepoUrl: req.repoRemoteUrl,
-      });
     } catch (error) {
       debugLog('Failed to add repo ', req.repoDirName);
       const errorMessage = gitErrorMessage(error, cloneFailMessage);
@@ -156,11 +152,7 @@ export const useGitOperations = (
   const commit = async (req: CreateCommitType) => {
     const r: RepoAccessObject = getRepoAccess(repoAccessObject);
 
-    await gitOperator.setGitConfig(r, {
-      authorEmail: req.authorEmail,
-      authorName: req.authorName,
-      remoteRepoUrl: currentGitConfig.remoteRepoUrl,
-    });
+    await gitOperator.setGitAuthor(r, req);
 
     await gitOperator.gitCommit(
       r,
@@ -186,8 +178,27 @@ export const useGitOperations = (
   };
 
   const setConfig = async (r: RepoAccessObject, req: GitConfigType) => {
-    await gitOperator.setGitConfig(r, req);
-    setCurrentGitConfig(req);
+    try {
+      await gitOperator.setGitConfig(r, req);
+      // A blank URL saves just the author. Clearing the displayed URL does not remove it.
+      if (
+        r === repoAccessObject &&
+        currentGitConfig.remoteRepoUrl &&
+        !req.remoteRepoUrl
+      ) {
+        throw new RemoteChangeError();
+      }
+      setCurrentGitConfig(req);
+    } catch (error) {
+      if (error instanceof RemoteChangeError) {
+        setCurrentGitConfig((current) => ({
+          ...current,
+          authorName: req.authorName,
+          authorEmail: req.authorEmail,
+        }));
+      }
+      throw error;
+    }
   };
 
   const changeRepo = async (name: string) => {

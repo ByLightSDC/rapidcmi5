@@ -1,3 +1,4 @@
+import { WRITER_RECORD } from './browserStore';
 import { GitFS } from './fileSystem';
 import { fsType } from './repository';
 
@@ -30,11 +31,17 @@ const originalGetDirectory = navigator.storage.getDirectory;
 const project = { fileSystemType: fsType.inBrowser, repoName: 'course' };
 const gitFolder = '/inBrowser/course/.rapid-git';
 
-/** Counts the records that the page changes in the browser storage. */
+/**
+ * Counts the records of the projects that the page changes. Every start also
+ * raises the writer number, which is not a part of any project.
+ */
 function countWrites() {
   const { prototype } = fakeIndexedDb.IDBObjectStore;
-  const spies = [jest.spyOn(prototype, 'put'), jest.spyOn(prototype, 'delete')];
-  return () => spies.reduce((sum, spy) => sum + spy.mock.calls.length, 0);
+  const put = jest.spyOn(prototype, 'put');
+  const remove = jest.spyOn(prototype, 'delete');
+  return () =>
+    put.mock.calls.filter(([, key]) => key !== WRITER_RECORD).length +
+    remove.mock.calls.length;
 }
 
 /** Opens the browser storage as a page does that was just loaded. */

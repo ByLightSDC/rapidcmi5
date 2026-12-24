@@ -117,37 +117,26 @@ describe('renaming a course folder', () => {
     saved = await rename('Journey', 'journey');
   });
 
-  // Renaming the course replaces both block names with the folder name.
-  it.failing('preserves the two block names', () => {
+  it('preserves the two block names', () => {
     expect(saved.names).toEqual(names);
   });
 
-  // The author loses the parent folders in the saved lesson paths.
-  it.failing('preserves the lesson folders under the new root', () => {
+  it('preserves the lesson folders under the new root', () => {
     expect(saved.folders).toEqual(expectedFolders);
   });
 
-  // The saved slide references no longer point to the author's nested files.
-  it.failing('keeps the slide references in their original subfolders', () => {
+  it('keeps the slide references in their original subfolders', () => {
     expect(saved.files).toEqual(expectedFiles);
   });
 
   describe('exporting the renamed course', () => {
-    let result: PromiseSettledResult<(string | undefined)[]>;
+    let slides: (string | undefined)[];
     beforeEach(async () => {
-      [result] = await Promise.allSettled([saved.exportSlides()]);
-      if (result.status === 'rejected') {
-        expect(result.reason).toHaveProperty(
-          'message',
-          'No slide file was found in the course folder "journey", so the course cannot be exported. ' +
-            'Check the slide paths in RC5.yaml.',
-        );
-      }
+      slides = await saved.exportSlides();
     });
 
-    // The author cannot export the course, because its saved paths lead to no slide.
-    it.failing('exports the original slide text at each launch URL', () => {
-      expect(result).toEqual({ status: 'fulfilled', value: texts });
+    it('exports the original slide text at each launch URL', () => {
+      expect(slides).toEqual(texts);
     });
   });
 });

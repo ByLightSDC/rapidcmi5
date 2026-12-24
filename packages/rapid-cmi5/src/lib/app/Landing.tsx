@@ -64,7 +64,6 @@ import {
   StyleIconTypeEnum,
 } from '../design-tools/rapidcmi5_mdx/styles/styleSvgConstants';
 import { CurrentLessonAssetsContextProvider } from '../state/course/LessonAssetsContext';
-import { CustomTheme } from '../design-tools/rapidcmi5_mdx/styles/createPalette';
 
 enum RepoActionEnum {
   Config,
@@ -90,7 +89,7 @@ export function Landing() {
   const { editorRevision } = useContext(RC5Context);
   const { promptDeleteRepo, promptGitConfig } = useRC5Prompts();
 
-  const theme: CustomTheme = useTheme();
+  const theme = useTheme();
 
   const leftPanelRef = useRef<ImperativePanelHandle>(null);
   const [isLeftPanelCollapsed, setIsLeftPanelCollapsed] = useState(false);
