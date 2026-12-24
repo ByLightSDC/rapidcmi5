@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
+import repoManager from '../../../../state/store/repoManagerReducer';
 import { Provider } from 'react-redux';
 import { createTheme, ThemeProvider } from '@mui/material';
 import courseBuilder, {
@@ -30,7 +31,12 @@ jest.mock('@rapid-cmi5/ui', () => ({
 }));
 
 const explanation = /Discard is not available/;
-const createStore = () => configureStore({ reducer: { courseBuilder } });
+const createStore = () => {
+  const store = configureStore({ reducer: { courseBuilder, repoManager } });
+  store.dispatch(setCurrentFileSystemType(fsType.inBrowser));
+  store.dispatch(setCurrentRepo('project'));
+  return store;
+};
 
 const renderForm = (
   store: ComponentProps<typeof Provider>['store'],
@@ -150,6 +156,63 @@ it('says that a save waits for other work on the project', async () => {
   await act(async () => finish());
   expect(saveCourseFile).toHaveBeenCalled();
   expect(handleModalAction).toHaveBeenCalled();
+});
+
+it.each(['project', 'other'])(
+  'lets the author leave after the files are saved while Git is busy with %s',
+  async (name) => {
+    const fs = createNewFsInstance(false);
+    jest.spyOn(fs, 'savesTogether').mockReturnValue(true);
+    let release: () => void = () => undefined;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const remote = fs.runGitWork(`/inBrowser/${name}`, () => pending);
+    const handleStageAll = jest.fn().mockResolvedValue(undefined);
+    const saveCourseFile = jest.fn().mockResolvedValue(['slide.md']);
+    const { handleCloseModal } = renderForm(createStore(), jest.fn(), {
+      handleStageAll,
+      saveCourseFile,
+    });
+    try {
+      await save();
+      expect(
+        screen.getByText(/Your files are saved.*Git is still busy/i),
+      ).toBeTruthy();
+      const cancel = screen.getByRole('button', { name: 'Cancel' });
+      expect(cancel).toHaveProperty('disabled', false);
+      fireEvent.click(cancel);
+      expect(handleCloseModal).toHaveBeenCalled();
+    } finally {
+      await act(async () => {
+        release();
+        await remote;
+      });
+    }
+    expect(handleStageAll).not.toHaveBeenCalled();
+  },
+);
+
+it('does not wait for browser storage when saving a picked folder', async () => {
+  const store = createStore();
+  store.dispatch(setCurrentFileSystemType(fsType.localFileSystem));
+  store.dispatch(setCurrentRepo('picked'));
+  const fs = createNewFsInstance(false);
+  let release: () => void = () => undefined;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  jest.spyOn(fs, 'runningSaves', 'get').mockReturnValue(pending);
+  const { handleModalAction } = renderForm(store, jest.fn(), {
+    handleStageAll: jest.fn().mockResolvedValue(undefined),
+    saveCourseFile: jest.fn().mockResolvedValue(['slide.md']),
+  });
+  try {
+    await save();
+    expect(handleModalAction).toHaveBeenCalled();
+  } finally {
+    await act(async () => release());
+  }
 });
 
 it('shows why the changes could not be discarded and keeps them', async () => {

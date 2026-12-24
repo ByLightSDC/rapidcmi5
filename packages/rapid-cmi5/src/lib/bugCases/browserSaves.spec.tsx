@@ -525,6 +525,23 @@ async function openOlderTab() {
   return bindContext({ mounts: { '/inBrowser': mount } }).fs.promises;
 }
 
+it.each([
+  ['HEAD', 'ref: refs/heads/other\n'],
+  ['config', '[remote "origin"]\n  url = https://example.com/other.git\n'],
+])('refuses a manifest based on outdated Git %s', async (name, value) => {
+  const { save, slide } = await editSlide();
+  const old = [await readText('course/RC5.yaml'), await readText(slide)];
+  const older = await openOlderTab();
+  const path = `${dir}/.rapid-git/${name}`;
+  await older.writeFile(path, value);
+  await expect(save()).rejects.toThrow(/changed outside this tab/i);
+  await reload();
+  expect([await readText('course/RC5.yaml'), await readText(slide)]).toEqual(
+    old,
+  );
+  expect(await readText('.rapid-git/' + name)).toBe(value);
+});
+
 describe('a folder that an older tab made under the same name', () => {
   const work = 'The work of the older tab';
 
