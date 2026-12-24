@@ -169,6 +169,68 @@ async function withFirstReason<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
+/** The name of the folder that did not allow a new file or folder, or null for any other error. */
+function refusingFolderOf(error: unknown): string | null {
+  if (error instanceof ReplaceError) return error.refusingFolder;
+  // Git makes the folders that are missing for its own files.
+  const { code, syscall, path: made } = (error ?? {}) as NodeJS.ErrnoException;
+  const isRefused = code === 'EACCES' || code === 'EPERM';
+  return isRefused && syscall === 'mkdir' && made
+    ? path.basename(path.dirname(made))
+    : null;
+}
+
+/**
+ * Runs a part of a pull, and gives the refusal of a folder as a result. This
+ * tells the author that nothing was pulled, so it is only for a failure that
+ * came before the pull changed the project.
+ */
+async function withRefusingFolder<T>(
+  run: () => Promise<T>,
+  isUnchanged: () => boolean = () => true,
+): Promise<T | PullOutcome> {
+  try {
+    return await run();
+  } catch (error) {
+    const folder = isUnchanged() ? refusingFolderOf(error) : null;
+    if (folder === null) throw error;
+    return { status: 'refused', reason: 'folderRefuses', folder };
+  }
+}
+
+/**
+ * The file system for a fetch. Git writes the fetched branches before the
+ * commits that they name, so the branches are held back until all of the
+ * commits are stored. A fetch that fails then leaves none without its commit.
+ */
+function holdFetchedBranches(
+  { promises }: ReturnType<typeof createGitFs>,
+  gitdir: string,
+) {
+  const held = new Map<string, string>();
+  const branches = path.join(gitdir, 'refs', 'remotes') + path.sep;
+  const writeFile: typeof promises.writeFile = async (target, data, options) =>
+    path.normalize(target).startsWith(branches)
+      ? void held.set(path.relative(gitdir, target), String(data).trim())
+      : promises.writeFile(target, data, options);
+  return {
+    fs: { promises: { ...promises, writeFile } },
+    writeBranches: async () => {
+      for (const [file, value] of held) {
+        const symbolic = value.startsWith('ref: ');
+        await git.writeRef({
+          fs: { promises },
+          gitdir,
+          ref: toPosix(file),
+          value: symbolic ? value.slice('ref: '.length) : value,
+          symbolic,
+          force: true,
+        });
+      }
+    },
+  };
+}
+
 const notUnderstood = 'The window sent a request that cannot be understood.';
 const commitId = /^[0-9a-f]{40}$/;
 
@@ -865,7 +927,16 @@ export class ElectronFsHandler {
   ): Promise<Incoming | PullOutcome> {
     assertTexts(p, branch, username, password);
     const project = this.pullProject(await this.getGitProjectPath(p));
-    return fetchIncoming(project, http, { branch, username, password });
+    const held = holdFetchedBranches(project.fs, project.gitdir);
+    return withRefusingFolder(async () => {
+      const incoming = await fetchIncoming({ ...project, fs: held.fs }, http, {
+        branch,
+        username,
+        password,
+      });
+      await held.writeBranches();
+      return incoming;
+    });
   }
 
   /** Brings the project to a commit that was fetched before. */
@@ -885,7 +956,8 @@ export class ElectronFsHandler {
       path.join(project.gitdir, file),
     );
     const inProject = (file: string) => path.join(project.dir, file);
-    return withFirstReason(() =>
+    let isUnchanged = true;
+    const apply = () =>
       applyIncoming(
         {
           ...project,
@@ -899,10 +971,16 @@ export class ElectronFsHandler {
               named.map(inProject),
             );
           },
+          onChange: () => {
+            isUnchanged = false;
+          },
         },
         incoming,
         { branch, attemptMerge },
-      ),
+      );
+    return withRefusingFolder(
+      () => withFirstReason(apply),
+      () => isUnchanged,
     );
   }
 

@@ -89,6 +89,8 @@ export class ReplaceError extends Error {
     readonly original: unknown,
     /** What the author can do about it, as sentences, or nothing. */
     readonly advice = '',
+    /** The name of the folder that does not allow the new file, when that is why. */
+    readonly refusingFolder: string | null = null,
   ) {
     const code = codeOf(original);
     super(
@@ -327,12 +329,15 @@ const createdMeanwhile =
   'A file with this name was created at the same moment, so it was left as it is.';
 
 /** The refusal of a save by a folder that it has to create or place a file in. */
-const refusedByFolder = (target: string, folder: string, error: unknown) =>
-  new ReplaceError(
+const refusedByFolder = (target: string, folder: string, error: unknown) => {
+  const name = path.basename(folder);
+  return new ReplaceError(
     target,
     error,
-    `The folder "${path.basename(folder)}" does not allow new files, and saving needs to create one there. Allow this for your account and save again.`,
+    `The folder "${name}" does not allow new files, and saving needs to create one there. Allow this for your account and save again.`,
+    name,
   );
+};
 
 /**
  * Asks beforehand what a replace asks for each file, for a call that changes
