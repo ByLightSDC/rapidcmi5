@@ -11,7 +11,7 @@ const rule =
  */
 const isStyleName = (name: string) => {
   // The name of a custom property never meets a member.
-  if (/^--[^\s-]\S*$/.test(name)) return true;
+  if (/^--\S+$/.test(name)) return true;
   if (!/^-?[a-z][a-z-]*$/i.test(name) || name === 'cssText') return false;
   const member: unknown = Reflect.get(
     document.createElement('span').style,

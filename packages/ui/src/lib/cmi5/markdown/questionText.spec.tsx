@@ -403,6 +403,21 @@ describe('the attribute list of an image in a quiz question', () => {
     expect(image().getAttribute('style')).toBe('width: 50px;');
   });
 
+  // A custom property may start with more than two hyphens.
+  it.each(['--size', '---size', '----size', '---1'])(
+    'passes on the custom property "%s" and the rule that uses it',
+    (name) => {
+      const style = `${name}: 120px;width: var(${name}, 0px);`;
+      show(
+        `${lake}{: style="${style}"}\n\n<table style="${style}"><tbody><tr><td>1</td></tr></tbody></table>`,
+      );
+      for (const element of [image(), screen.getByRole('table')]) {
+        expect(element.style.getPropertyValue(name)).toBe('120px');
+        expect(element.style.width).toBe(`var(${name}, 0px)`);
+      }
+    },
+  );
+
   it('keeps the other attributes, but no event handler, is or ref', () => {
     show(
       `${lake}{: title="a:b" ref="x" key="x" children="x" dangerouslySetInnerHTML="x" is="x-y" onclick="x" onpointerrawupdate="x"}`,
