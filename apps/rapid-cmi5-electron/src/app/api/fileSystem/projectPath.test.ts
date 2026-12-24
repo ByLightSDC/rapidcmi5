@@ -85,7 +85,7 @@ const hasLinkInside = (part: string) =>
   `The project folder "${id}" has a link inside its ".git" folder, at "${part}". Nothing was changed. Open a normal clone of the repository instead.`;
 
 async function commitProject(at = dir) {
-  await git.init({ fs, dir: at, defaultBranch: 'main' });
+  await git.init({ fs, dir: at, defaultBranch: 'work' });
   write(path.join(at, 'course', 'RC5.yaml'), 'title: course');
   await git.add({ fs, dir: at, filepath: 'course/RC5.yaml' });
   await git.commit({ fs, dir: at, message: 'First', author });
@@ -275,29 +275,29 @@ describe('the Git data of a project', () => {
     ['set a setting', () => handler.setGitConfig(project, 'user.name', 'A')],
     ['add a remote', () => handler.gitAddRemote(project, 'https://host/x')],
     ['write a branch', () => handler.gitWriteRef(project, 'x', 'a'.repeat(40))],
-    ['check out', () => handler.gitCheckout(project, 'main')],
+    ['check out', () => handler.gitCheckout(project, 'work')],
     ['stash', () => handler.gitStash(project, 'push')],
     ['restore a stash', () => handler.gitStash(project, 'pop')],
-    ['start a repository', () => handler.gitInitRepo(project, 'main')],
+    ['start a repository', () => handler.gitInitRepo(project, 'work')],
     ['push', () => handler.pushRepo(project, 'a', 'b')],
-    ['fetch', () => handler.fetchIncoming(project, 'main', 'a', 'b')],
+    ['fetch', () => handler.fetchIncoming(project, 'work', 'a', 'b')],
     [
       'pull',
       () =>
         handler.applyIncoming(
           project,
           { commit: 'a'.repeat(40), description: '' },
-          'main',
+          'work',
           false,
         ),
     ],
     [
       'finish a merge',
-      () => handler.completeMerge(project, 'main', 'A', 'a@example.com'),
+      () => handler.completeMerge(project, 'work', 'A', 'a@example.com'),
     ],
     [
       'clone',
-      () => handler.cloneRepo(project, 'https://host/x', 'main', false, '', ''),
+      () => handler.cloneRepo(project, 'https://host/x', 'work', false, '', ''),
     ],
     ['revert a file', () => handler.revertFileToHEAD(project, 'a.md')],
   ];
@@ -443,11 +443,11 @@ describe('Git choosing the files it changes', () => {
     write(path.join(dir, 'media', 'image.txt'), 'other image');
     await git.add({ fs, dir, filepath: 'media/image.txt' });
     await git.commit({ fs, dir, message: 'Other', author });
-    await git.checkout({ fs, dir, ref: 'main' });
+    await git.checkout({ fs, dir, ref: 'work' });
     // The same checkout works while the folder is the project's own.
     await handler.gitCheckout(project, 'other');
     expect(read(path.join(dir, 'media', 'image.txt'))).toBe('other image');
-    await handler.gitCheckout(project, 'main');
+    await handler.gitCheckout(project, 'work');
     linkOutside('media');
 
     const before = contents(outside);
@@ -460,7 +460,7 @@ describe('Git choosing the files it changes', () => {
     });
 
     expect(contents(outside)).toEqual(before);
-    expect(await handler.getCurrentBranch(project)).toBe('main');
+    expect(await handler.getCurrentBranch(project)).toBe('work');
   });
 
   test('does not restore a stash through a link', async () => {
@@ -499,7 +499,7 @@ describe('Git choosing the files it changes', () => {
     await git.add({ fs, dir, filepath: 'deep/er/b.md' });
     await git.commit({ fs, dir, message: 'Link', author });
 
-    await handler.gitCheckout(project, 'main');
+    await handler.gitCheckout(project, 'work');
     expect(fs.existsSync(path.join(dir, 'deep', 'er', 'b.md'))).toBe(false);
     expect(fs.existsSync(path.join(dir, 'manifest'))).toBe(false);
     await handler.gitCheckout(project, 'other');
@@ -590,7 +590,7 @@ describe('opening a project', () => {
   });
 
   test('that was just made leaves Recent as it is, until the window opens it', async () => {
-    await handler.gitInitRepo(project, 'main');
+    await handler.gitInitRepo(project, 'work');
 
     expect(mockAddRecentProject).not.toHaveBeenCalled();
   });
@@ -684,7 +684,7 @@ describe('the first project of a new installation', () => {
   const make = async () => {
     await handler.makeProjectsFolder();
     await handler.openProject('first', goOn);
-    await handler.gitInitRepo('/localFileSystem/first', 'main');
+    await handler.gitInitRepo('/localFileSystem/first', 'work');
   };
   const isAway = {
     name: 'ProjectRefusedError',
@@ -697,7 +697,7 @@ describe('the first project of a new installation', () => {
     await make();
 
     expect(read(path.join(projects, 'first', '.git', 'HEAD'))).toContain(
-      'main',
+      'work',
     );
   });
 
@@ -810,11 +810,11 @@ describe.each([
   });
 
   test('a project saves, stages, commits and checks out', async () => {
-    await handler.gitInitRepo(project, 'main');
+    await handler.gitInitRepo(project, 'work');
     await handler.writeFile(`${project}/course/a.md`, 'new');
     await handler.gitAdd(project, 'course/a.md');
     await handler.gitCommit(project, 'New', author.name, author.email);
-    await handler.gitCheckout(project, 'main');
+    await handler.gitCheckout(project, 'work');
 
     expect(read(path.join(dir, 'course', 'a.md'))).toBe('new');
     const [{ oid }] = await git.log({ fs, dir });
@@ -851,7 +851,7 @@ describe.each([
     // A save puts its file in place by one of these.
     const link = jest.spyOn(fs.promises, 'link');
     const rename = jest.spyOn(fs.promises, 'rename');
-    await handler.gitInitRepo(project, 'main');
+    await handler.gitInitRepo(project, 'work');
     await handler.writeFile(`${project}/b.md`, 'b');
     await handler.gitAdd(project, 'b.md');
     await handler.writeFile('/gitfs/player/index.html', 'player');

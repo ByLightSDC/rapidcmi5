@@ -171,7 +171,7 @@ const source = `
         git, dir, gitdir: path.join(dir, '.git'),
         filesOf: () => createGitFs(roots, options.onDiskLimit, { writesHistory: true }),
         readStatus: () => handler.getStatus(project),
-      }, { commit, description: 'Incoming' }, { branch: 'main', attemptMerge: true });
+      }, { commit, description: 'Incoming' }, { branch: 'work', attemptMerge: true });
     },
     reopen: async (project) => {
       await handler.openProject(path.basename(project), async () => true);
@@ -805,7 +805,7 @@ describe('the project files of the app', () => {
     file = path.join(dir, 'course', 'slide.md');
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, old);
-    await git.init({ fs, dir, defaultBranch: 'main' });
+    await git.init({ fs, dir, defaultBranch: 'work' });
     await git.add({ fs, dir, filepath: 'course/slide.md' });
     await git.commit({ fs, dir, message: 'First', author });
     fs.writeFileSync(file, next);
@@ -863,11 +863,11 @@ describe('the project files of the app', () => {
     await nameAuthor();
     await git.branch({ ...repo, ref: 'incoming', checkout: true });
     const incoming = await save('remote revision');
-    await git.checkout({ ...repo, ref: 'main' });
+    await git.checkout({ ...repo, ref: 'work' });
     const head = () => git.resolveRef({ ...repo, ref: 'HEAD' });
     const local = conflict ? await save(next) : await head();
     const pull: Call = ['incoming', dir, project, incoming];
-    const of = conflict ? '.rc5-tmp-MERGE_HEAD-' : 'main.lock';
+    const of = conflict ? '.rc5-tmp-MERGE_HEAD-' : 'work.lock';
     const result = await run([pull], {
       faults: [{ step: 'open', of, kill: 'before' }],
     });
@@ -912,7 +912,7 @@ describe('the project files of the app', () => {
     ['an object', stage, 'objects'],
     ['the index', stage, 'index.lock'],
     ['the tree and the commit', commit, 'objects'],
-    ['the branch', commit, 'main.lock'],
+    ['the branch', commit, 'work.lock'],
   ];
   for (const [written, change, of] of gitPoints)
     for (const [step, kill] of [
@@ -982,7 +982,7 @@ describe('the project files of the app', () => {
         `The folder "${name}" does not allow new files, and saving needs to create one there. Allow this for your account and save again.`;
       expect(errors.map((error) => error?.message)).toEqual([
         `Could not write course/slide.md (EACCES). ${advice('course')}`,
-        `Could not write "main" (EACCES). ${advice('heads')}`,
+        `Could not write "work" (EACCES). ${advice('heads')}`,
       ]);
     }),
   );
@@ -1024,7 +1024,7 @@ describe('the project files of the app', () => {
       await git.add({ fs, dir, filepath: ['course/slide.md'] });
       await git.commit({ fs, dir, message: 'Other', author });
       fs.rmSync(file);
-      await git.checkout({ fs, dir, ref: 'main', force: true });
+      await git.checkout({ fs, dir, ref: 'work', force: true });
       expect(read(file)).toBe(old);
     }
 
@@ -1126,7 +1126,7 @@ describe('the project files of the app', () => {
       fs.writeFileSync(path.join(dir, 'course', 'added.md'), 'added');
       await git.add({ fs, dir, filepath: 'course/added.md' });
       await git.commit({ fs, dir, message: 'Other', author });
-      await git.checkout({ fs, dir, ref: 'main' });
+      await git.checkout({ fs, dir, ref: 'work' });
       expect(read(file)).toBe(old);
     });
 
