@@ -5,13 +5,18 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useSyncExternalStore,
 } from 'react';
 import type { DirectiveEditorProps, directivesPlugin } from '@mdxeditor/editor';
 import { useSelector } from 'react-redux';
 import { logger } from '../../debug';
 import { courseAUProgressSel } from '../../redux/auReducer';
 import { activeTabSel } from '../../redux/navigationReducer';
-import { blocksCompletion } from '../../utils/CourseAUProgressHelpers';
+import {
+  blocksCompletion,
+  storedProgressState,
+  subscribeToStoredProgress,
+} from '../../utils/CourseAUProgressHelpers';
 
 // MDX node positions refer to the text actually imported into this editor.
 export const SlideMarkdown = createContext('');
@@ -31,6 +36,10 @@ export function PlaybackNotice({ reason, block }: Failure) {
   const index = useSelector(activeTabSel);
   const content = useContext(SlideMarkdown);
   const unit = useSelector(courseAUProgressSel);
+  const record = useSyncExternalStore(
+    subscribeToStoredProgress,
+    storedProgressState,
+  );
   const blocked = useMemo(() => {
     const slide = unit?.courseStructure.slides[index];
     if (!unit || !slide || reason === 'header' || reason === 'media')
@@ -52,9 +61,11 @@ export function PlaybackNotice({ reason, block }: Failure) {
   }, [index, reason]);
 
   return (
-    <span role="status">
+    <span role="status" aria-busy={blocked && record === 'pending'}>
       This part of the slide could not be shown.
-      {blocked && ' You cannot complete this lesson until it is repaired.'}
+      {blocked &&
+        record === 'known' &&
+        ' You cannot complete this lesson until it is repaired.'}
     </span>
   );
 }

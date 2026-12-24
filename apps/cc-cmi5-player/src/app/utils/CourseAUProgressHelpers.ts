@@ -669,6 +669,7 @@ interface ProgressLoad {
   slideGuids: string[];
   /** The record in the store is based on what the LRS holds. */
   isStoredProgressKnown: boolean;
+  readFailed?: boolean;
   readInFlight: Promise<CourseAUProgress | null> | null;
   /** The one save that all callers share while the stored record is unknown. */
   heldSave: Promise<void> | null;
@@ -695,6 +696,26 @@ const createProgressLoad = (slideGuids: string[] = []): ProgressLoad => ({
 });
 
 let currentLoad = createProgressLoad();
+
+// A missing record and a failed read need not change anything in Redux.
+const recordListeners = new Set<() => void>();
+
+export function subscribeToStoredProgress(listener: () => void) {
+  recordListeners.add(listener);
+  return () => recordListeners.delete(listener);
+}
+
+export function storedProgressState() {
+  if (currentLoad.isStoredProgressKnown) return 'known';
+  return currentLoad.readFailed ? 'failed' : 'pending';
+}
+
+function settleRecord(load: ProgressLoad, known: boolean) {
+  if (load !== currentLoad) return;
+  load.isStoredProgressKnown = known;
+  load.readFailed = !known;
+  recordListeners.forEach((listener) => listener());
+}
 
 /**
  * Starts a new load and returns its blank record. Nothing is saved from it
@@ -738,7 +759,7 @@ export function isSlideBeingGraded(slideGuid: string): boolean {
  * store. A missing document is the other way to know, see readStoredProgress.
  */
 export function markStoredProgressApplied(): void {
-  currentLoad.isStoredProgressKnown = true;
+  settleRecord(currentLoad, true);
 }
 
 /** A recovery changes the percentage in the record without reporting it. */
@@ -1014,7 +1035,7 @@ async function readStoredProgress(
   } catch (error) {
     if (isMissingDocument(error)) {
       load.store = (await storeModule).store;
-      load.isStoredProgressKnown = true;
+      settleRecord(load, true);
       return null;
     }
 
@@ -1050,11 +1071,14 @@ export async function getCourseAUProgressFromLRS(
   }
 
   const load = currentLoad;
-  load.readInFlight ??= readStoredProgress(load, xapi, activityId).finally(
-    () => {
+  load.readInFlight ??= readStoredProgress(load, xapi, activityId)
+    .catch((error) => {
+      if (!load.isStoredProgressKnown) settleRecord(load, false);
+      throw error;
+    })
+    .finally(() => {
       load.readInFlight = null;
-    },
-  );
+    });
   return load.readInFlight;
 }
 

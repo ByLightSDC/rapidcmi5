@@ -7,12 +7,15 @@ import { useAuContent } from '../hooks/useAuContent';
 import { auJsonSel, setCourseAUProgress } from '../redux/auReducer';
 import { activeTabSel, setActiveTab } from '../redux/navigationReducer';
 import { store } from '../redux/store';
+import { cmi5Instance } from '../session/cmi5';
 import { AuManagerContext } from '../session/AuManager';
 import { playerLightTheme } from '../styles/playerTheme';
 import type { CourseAUProgress } from '../types/CourseAUProgress';
 import {
   calculateProgressPercentage,
   getSlideChangedStatus,
+  getCourseAUProgressFromLRS,
+  markStoredProgressApplied,
   mergeRestoredProgress,
 } from '../utils/CourseAUProgressHelpers';
 
@@ -36,7 +39,29 @@ export function engage(index: number) {
   return calculateProgressPercentage(copy);
 }
 
-export function mount(container: HTMLElement, saved?: CourseAUProgress) {
+export async function readRecord(answer: CourseAUProgress | 404 | 503) {
+  Object.defineProperty(cmi5Instance, 'xapi', {
+    configurable: true,
+    value: {
+      async getState() {
+        if (typeof answer === 'number') throw { status: answer };
+        return { data: answer };
+      },
+    },
+  });
+  const saved = await getCourseAUProgressFromLRS('https://example.com/lakes');
+  if (saved) {
+    store.dispatch(
+      setCourseAUProgress(mergeRestoredProgress(progress(), saved)),
+    );
+    markStoredProgressApplied();
+  }
+}
+
+export function mount(
+  container: HTMLElement,
+  saved?: CourseAUProgress | 'pending',
+) {
   store.dispatch(setActiveTab(0));
   function Lesson() {
     const { loadContent, isContentLoaded, contentErrorMessage } =
@@ -55,10 +80,7 @@ export function mount(container: HTMLElement, saved?: CourseAUProgress) {
       load
         .current()
         .then(() => {
-          if (mounted && saved)
-            store.dispatch(
-              setCourseAUProgress(mergeRestoredProgress(progress(), saved)),
-            );
+          if (mounted && saved !== 'pending') return readRecord(saved ?? 404);
         })
         .catch((error) => {
           if (mounted) container.textContent = String(error);

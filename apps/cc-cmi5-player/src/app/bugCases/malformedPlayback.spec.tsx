@@ -73,7 +73,7 @@ function loadPlayer(): Player {
 async function openLesson(
   contents: unknown[],
   moveOn?: string,
-  saved?: CourseAUProgress,
+  saved?: CourseAUProgress | 'pending',
   title?: number,
 ) {
   const slides = contents.map((content, index) => ({
@@ -295,6 +295,61 @@ describe('Reading a lesson', () => {
       await moveOn();
     });
   });
+
+  for (const result of ['pass', 'missing', 'failed']) {
+    it(
+      'announces the notice once after a delayed record read with result ' +
+        result,
+      async () => {
+        const seen = new Set<string>();
+        const announcements: string[] = [];
+        const observe = () => {
+          const notice = container.querySelector('main [role="status"]');
+          if (!notice?.textContent) return;
+          seen.add(notice.textContent);
+          if (
+            notice.getAttribute('aria-busy') !== 'true' &&
+            announcements.at(-1) !== notice.textContent
+          ) {
+            announcements.push(notice.textContent);
+          }
+        };
+        const observer = new MutationObserver(observe);
+        observer.observe(container, {
+          childList: true,
+          subtree: true,
+          characterData: true,
+          attributes: true,
+        });
+        try {
+          await openLesson([nested], undefined, 'pending');
+          await waitFor(() => expect(message()).toBe(short));
+          expect(announcements).toEqual([]);
+          if (result === 'pass') {
+            const saved = structuredClone(player.progress());
+            Object.assign(saved.progress.activityStatus['0.md::lake'], {
+              completed: true,
+              passed: true,
+              meetsCriteria: true,
+            });
+            await player.readRecord(saved);
+          } else if (result === 'missing') {
+            await player.readRecord(404);
+          } else {
+            await expect(player.readRecord(503)).rejects.toMatchObject({
+              status: 503,
+            });
+          }
+          const expected = result === 'missing' ? blocked : short;
+          await waitFor(() => expect(announcements).toEqual([expected]));
+          expect(message()).toBe(expected);
+          expect(seen.has(blocked)).toBe(result === 'missing');
+        } finally {
+          observer.disconnect();
+        }
+      },
+    );
+  }
 
   it('uses the lesson completion rule', async () => {
     await openLesson([nested], 'NotApplicable');
