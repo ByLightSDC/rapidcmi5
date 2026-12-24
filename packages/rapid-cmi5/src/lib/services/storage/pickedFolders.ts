@@ -186,10 +186,13 @@ export class PickedFolders {
   }
 
   /** Removes a file that was copied, unless it is not the same as its copy. */
-  removeCopied(path: string, copy: string): Promise<boolean> {
+  removeCopied(path: string, copy: string | Uint8Array): Promise<boolean> {
     const { store, mount, file } = this.find(normalize(path));
     return this.reportTrouble(mount, () =>
-      store.removeCopied(file, this.find(normalize(copy)).file),
+      store.removeCopied(
+        file,
+        typeof copy === 'string' ? this.find(normalize(copy)).file : copy,
+      ),
     );
   }
 

@@ -244,6 +244,121 @@ describe.each([
 );
 
 describe.each([
+  'c/RC5.yaml',
+  'c/lesson/a.md',
+  'c/lesson/b.md',
+  'c/Assets/logo.svg',
+  'c/LICENSE',
+  'c/lesson',
+  'c/Assets',
+  'c',
+])(
+  'a course that is renamed in a tab that closes at the removal of %s',
+  (path) => {
+    it.each(['begins', 'has reached the disk'])(
+      'opens with its text when the removal %s',
+      async (moment) => {
+        const removal = folder.pause('removeEntry', path);
+        let isRemoved = false;
+        const waiting = new Promise<void>((resolve) => {
+          answer = () => {
+            removal.resume();
+            resolve();
+          };
+        });
+        folder.afterRemove = (removed) => {
+          if (removed !== path) return undefined;
+          isRemoved = true;
+          return waiting;
+        };
+        if (moment !== 'begins') removal.resume();
+        const renaming = renames.course().catch(() => undefined);
+        await jest.advanceTimersByTimeAsync(20_000);
+        expect(isRemoved).toBe(moment !== 'begins');
+
+        expect((await ending(openAgain()))['d']).toEqual(texts);
+        answer();
+        await ending(renaming);
+      },
+    );
+  },
+);
+
+describe('a file that is not the same in both folders', () => {
+  const errorOf = (work: Promise<unknown>) =>
+    ending(work).then(
+      () => '',
+      (reason: unknown) => String(reason),
+    );
+  /** Changes a file once, right after the browser has written it. */
+  const damage = (path: string) => {
+    let isDamaged = false;
+    folder.afterClose = (written) => {
+      if (isDamaged || written !== path) return;
+      isDamaged = true;
+      folder.put(path, 'damaged');
+    };
+  };
+
+  it('is named when a course was not renamed, and the course can be saved', async () => {
+    damage('d/lesson/a.md');
+    const message = await errorOf(renames.course());
+    expect(message).toContain('is whole in "c"');
+    expect(message).toContain('"d/lesson/a.md": kept');
+    expect(folder.text('d/lesson/a.md')).toBe('damaged');
+
+    expect(await errorOf(save())).toBe('');
+    expect(await ending(openAgain())).toEqual({ c: texts });
+  });
+
+  it('is named when a lesson was not renamed, and the course can be saved', async () => {
+    damage('c/other/a.md');
+    const message = await errorOf(renames.lesson());
+    expect(message).toContain('is whole in "c/lesson"');
+    expect(message).toContain('"other/a.md": kept');
+    expect(folder.text('c/other/a.md')).toBe('damaged');
+
+    expect(await errorOf(save())).toBe('');
+    expect(await ending(openAgain())).toEqual({ c: texts });
+  });
+
+  it.each([
+    ['course', 'c/RC5.yaml', 'd'],
+    ['lesson', 'c/lesson/a.md', 'c'],
+  ] as const)(
+    'is named when it was changed in the old folder of a %s',
+    async (kind, first, course) => {
+      const { before } = folder;
+      folder.before = (call, path) => {
+        if (call === 'removeEntry' && path === first)
+          folder.put('c/lesson/b.md', 'newer by hand');
+        return before(call, path);
+      };
+      expect(await errorOf(renames[kind]())).toContain('b.md": kept');
+      expect(folder.text('c/lesson/b.md')).toBe('newer by hand');
+      const { selectedCourse } = store.getState().repoManager.fileState;
+      expect(selectedCourse?.basePath).toBe(course);
+
+      await ending(operations().loadCourse(course, r));
+      expect(await errorOf(save())).toBe('');
+      expect(await ending(openAgain())).toEqual({ [course]: texts });
+    },
+  );
+});
+
+it('gives a course its old file back when the browser refuses a removal', async () => {
+  folder.before = (call, path) => {
+    if (call === 'removeEntry' && path === 'c/lesson/a.md')
+      throw new DOMException('Refused', 'NoModificationAllowedError');
+  };
+  await expect(ending(renames.course())).rejects.toThrow(
+    'could not be renamed',
+  );
+  expect(folder.text('c/RC5.yaml')).toContain('filepath: c/lesson/a.md');
+  expect(await ending(openAgain())).toEqual({ c: texts });
+});
+
+describe.each([
   ['course', 'd/Assets/logo.svg'],
   ['course', 'd/lesson/b.md'],
   ['lesson', 'c/other/a.md'],

@@ -146,7 +146,7 @@ export class StalledMoveError extends StalledWriteError {
   /** @param isMoved Whether the new file or folder is the complete one. */
   constructor(
     path: string,
-    complete: string,
+    readonly complete: string,
     settled: Promise<unknown>,
     readonly isMoved = true,
   ) {
@@ -161,7 +161,12 @@ export class StalledMoveError extends StalledWriteError {
 
 /** Files of a moved folder that were kept, as nothing else holds the same. */
 export class KeptFileError extends AuthorError {
-  constructor(files: string[], folder: string) {
+  /** @param isMoved Whether they are in the old folder, and the new one is used. */
+  constructor(
+    files: string[],
+    folder: string,
+    readonly isMoved = false,
+  ) {
     super(
       `${files.map((file) => `"${file}"`).join(', ')}: kept, because "${folder}" does not hold the same any more. Look for a newer version before you remove one.`,
     );
@@ -747,15 +752,22 @@ export class FolderStore {
   /**
    * Removes a file that was copied. It stays when it is not the same as its
    * copy, or when there is no copy any more.
+   * @param copy The path of the copy, or the bytes that the file has to hold.
    * @returns Whether the file is gone.
    */
-  removeCopied = async (path: string, copy: string): Promise<boolean> => {
-    const [source, target] = [this.relative(path), this.relative(copy)];
+  removeCopied = async (
+    path: string,
+    copy: string | Uint8Array,
+  ): Promise<boolean> => {
+    const source = this.relative(path);
+    const load = (target: string, onProgress: OnProgress) =>
+      this.run(target, () => this.loadBytes(target, onProgress));
     const isCopied = async (file: File, onProgress: OnProgress) => {
       try {
-        const bytes = await this.run(target, () =>
-          this.loadBytes(target, onProgress),
-        );
+        const bytes =
+          typeof copy === 'string'
+            ? await load(this.relative(copy), onProgress)
+            : copy;
         return await isFileOf(file, bytes, onProgress);
       } catch (error) {
         if (hasErrorCode(error, 'ENOENT')) return false;

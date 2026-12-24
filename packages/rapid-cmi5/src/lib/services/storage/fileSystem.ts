@@ -2091,12 +2091,14 @@ export class GitFS {
       throw new Error(`Could not verify the copy of ${from}`);
   }
 
-  private async isSameFile(first: string, second: string) {
-    const stat = await statIfExists(this.fs, second);
-    if (!stat?.isFile()) return false;
+  private async isSameFile(first: string, second: string | Uint8Array) {
+    if (typeof second === 'string') {
+      const stat = await statIfExists(this.fs, second);
+      if (!stat?.isFile()) return false;
+    }
     const [a, b] = [
       await this.readFileBytes(first),
-      await this.readFileBytes(second),
+      typeof second === 'string' ? await this.readFileBytes(second) : second,
     ];
     return a.length === b.length && a.every((byte, at) => byte === b[at]);
   }
@@ -2106,7 +2108,7 @@ export class GitFS {
    * copy, or when there is no copy any more.
    * @returns Whether the file is gone.
    */
-  private async removeCopied(file: string, copy: string) {
+  private async removeCopied(file: string, copy: string | Uint8Array) {
     // The folder compares the two as a part of the removal, after every save.
     if (this.folders.isOpen(file)) return this.folders.removeCopied(file, copy);
     if (!(await statIfExists(this.fs, file))) return true;
@@ -2115,18 +2117,30 @@ export class GitFS {
     return true;
   }
 
-  /** Removes a folder that was copied, except for what is not in its copy. */
+  /**
+   * Removes a folder that was copied, except for what is not in its copy.
+   * @param isMoved Whether it is the old folder of a move.
+   * @param courseFile What its course file holds, when that of the copy differs.
+   */
   private async removeCopiedFolder(
     source: string,
     copy: string,
     files: string[],
     folders: string[],
+    isMoved = false,
+    courseFile?: Uint8Array,
   ) {
     const kept: string[] = [];
-    for (const file of files)
-      if (!(await this.removeCopied(join(source, file), join(copy, file))))
-        kept.push(join(basename(source), file));
-    if (kept.length > 0) throw new KeptFileError(kept, basename(copy));
+    for (const file of files) {
+      const [from, to] = [join(source, file), join(copy, file)];
+      const isCourseFile = courseFile && file === RC5_FILENAME;
+      const isGone =
+        isCourseFile && (await statIfExists(this.fs, to))
+          ? await this.removeCopied(from, courseFile)
+          : await this.removeCopied(from, to);
+      if (!isGone) kept.push(join(basename(source), file));
+    }
+    if (kept.length > 0) throw new KeptFileError(kept, basename(copy), isMoved);
     // A new entry stops the removal of its folder.
     for (const folder of [...folders].reverse()) {
       const dir = join(source, folder);
@@ -2134,10 +2148,19 @@ export class GitFS {
     }
   }
 
-  private async moveLocalFolder(source: string, target: string) {
+  /**
+   * @param courseText What the course file holds in the new folder. The page can
+   * end during the removals, so it names the new paths before the first one.
+   */
+  private async moveLocalFolder(
+    source: string,
+    target: string,
+    courseText?: string,
+  ) {
     const fs = this.fs.promises;
     const folders = [''];
     const files: string[] = [];
+    let courseFiles: { old: Uint8Array; new: Uint8Array } | undefined;
     /**
      * Removes the folder that is not kept. When the browser does not answer, the
      * removal ends after the answer, and this fails.
@@ -2150,7 +2173,16 @@ export class GitFS {
       finish?: () => Promise<void>,
       stall?: StalledWriteError,
     ) => {
-      const remove = () => this.removeCopiedFolder(other, kept, files, folders);
+      const isMoved = kept === target;
+      const remove = () =>
+        this.removeCopiedFolder(
+          other,
+          kept,
+          files,
+          folders,
+          isMoved,
+          courseFiles?.[isMoved ? 'old' : 'new'],
+        );
       try {
         if (stall) throw stall;
         await remove();
@@ -2168,7 +2200,7 @@ export class GitFS {
           basename(other),
           basename(kept),
           repair,
-          kept === target,
+          isMoved,
         );
       }
     };
@@ -2179,6 +2211,11 @@ export class GitFS {
     if (await statIfExists(this.fs, target)) {
       throw new Error(`Destination already exists: ${target}`);
     }
+    if (courseText !== undefined)
+      courseFiles = {
+        old: await this.readFileBytes(join(source, RC5_FILENAME)),
+        new: new TextEncoder().encode(courseText),
+      };
     await fs.mkdir(target);
     let inGit: Awaited<ReturnType<typeof this.trackMove>>;
     try {
@@ -2195,12 +2232,15 @@ export class GitFS {
             // What is left of a course must not open as one, so this goes first.
             if (entry === RC5_FILENAME) files.unshift(entry);
             else files.push(entry);
-            await this.copyVerified(from, to);
+            if (entry !== RC5_FILENAME || !courseFiles)
+              await this.copyVerified(from, to);
           } else {
             throw new Error(`Cannot move ${entry}`);
           }
         }
       }
+      if (courseFiles)
+        await fs.writeFile(join(target, RC5_FILENAME), courseFiles.new);
       inGit = await this.trackMove(source, target, files);
     } catch (error) {
       const stall = error instanceof StalledWriteError ? error : undefined;
@@ -2213,7 +2253,13 @@ export class GitFS {
     } catch (error) {
       if (error instanceof StalledWriteError || error instanceof KeptFileError)
         throw error;
-      await this.restoreFolder(source, target, files, folders);
+      await this.restoreFolder(
+        source,
+        target,
+        files,
+        folders,
+        courseFiles?.old,
+      );
       await keepOnly(source, target, inGit.undo);
       await inGit.undo();
       throw error;
@@ -2227,6 +2273,7 @@ export class GitFS {
     copy: string,
     files: string[],
     folders: string[],
+    courseFile?: Uint8Array,
   ) {
     try {
       for (const folder of folders) {
@@ -2234,10 +2281,16 @@ export class GitFS {
         if (!(await statIfExists(this.fs, dir)))
           await this.fs.promises.mkdir(dir);
       }
-      for (const file of files) {
+      // The course file comes last, so that a half restored course is not listed.
+      const isCourseFile = (file: string) => Number(file === RC5_FILENAME);
+      for (const file of [...files].sort(
+        (a, b) => isCourseFile(a) - isCourseFile(b),
+      )) {
         const [from, to] = [join(copy, file), join(source, file)];
-        if (!(await statIfExists(this.fs, to)))
-          await this.copyVerified(from, to);
+        if (await statIfExists(this.fs, to)) continue;
+        if (courseFile && file === RC5_FILENAME)
+          await this.fs.promises.writeFile(to, courseFile);
+        else await this.copyVerified(from, to);
       }
     } catch {
       // The copy stays until everything is back.
@@ -2253,15 +2306,17 @@ export class GitFS {
    * @param repoName - The name of the repository.
    * @param srcPath - The current path of the file/folder to move (relative to the repo root).
    * @param destPath - The new path for the file/folder (relative to the repo root).
+   * @param courseText - What the course file holds after the move of a course folder.
    */
   mvFile = async (
     repoName: string,
     srcPath: string,
     destPath: string,
+    courseText?: string,
   ): Promise<void> => {
     if (this.savesTogether(join('/', repoName))) {
       return this.inOneSave(join('/', repoName), (files) =>
-        files.mvFile(repoName, srcPath, destPath),
+        files.mvFile(repoName, srcPath, destPath, courseText),
       );
     }
     try {
@@ -2276,9 +2331,14 @@ export class GitFS {
 
       await this.createDirRecursive(dirname(fullDestPath));
       if (localFolder) {
-        await this.moveLocalFolder(fullSrcPath, fullDestPath);
+        await this.moveLocalFolder(fullSrcPath, fullDestPath, courseText);
       } else {
         await this.moveSingleFile(fullSrcPath, fullDestPath);
+        if (courseText !== undefined)
+          await this.fs.promises.writeFile(
+            join(fullDestPath, RC5_FILENAME),
+            courseText,
+          );
       }
     } catch (error) {
       console.error(
@@ -2443,6 +2503,11 @@ export class GitFS {
           .repairAfter(error.settled, copy, undo)
           .catch(() => undefined);
       } else await undo();
+      if (
+        error instanceof StalledMoveError &&
+        basename(error.complete) === basename(copy)
+      )
+        error.message += ` "${basename(source)}" gets its old name back then.`;
       throw error;
     }
     await forget();
@@ -2479,11 +2544,14 @@ export class GitFS {
     try {
       const names = await readTemporaryNames(id);
       if (names.length === 0) return;
-      for (const { copy, originals } of names) {
-        const [source, target] = originals.map((path) => join(root, path));
-        await this.putBack(join(root, copy), source, target);
+      const left: typeof names = [];
+      for (const name of names) {
+        const [copy, source, target] = [name.copy, ...name.originals].map(
+          (path) => join(root, path),
+        );
+        if (!(await this.putBack(copy, source, target, true))) left.push(name);
       }
-      await saveTemporaryNames(id, []);
+      await saveTemporaryNames(id, left);
     } catch (error) {
       // The project opens anyway, and the next opening tries again.
       console.error('Failed to remove a temporary copy:', error);
@@ -2493,16 +2561,29 @@ export class GitFS {
   /**
    * Gives a file or folder what only its temporary copy has, and removes the
    * copy. It gets its old name, which the course knows, unless it has the new one.
+   * @param isNewPage Whether the page that made the copy has ended. The browser
+   * may still carry out its removal of the old name, so while that one is there,
+   * the copy stays.
    * @returns Whether the copy is gone.
    */
-  private async putBack(copy: string, source: string, target: string) {
+  private async putBack(
+    copy: string,
+    source: string,
+    target: string,
+    isNewPage = false,
+  ) {
     const fs = this.fs.promises;
     try {
       const root = await statIfExists(this.fs, copy);
       if (!root) return true;
       const files = root.isDirectory() ? [] : [''];
       const folders = root.isDirectory() ? [''] : [];
-      const original = (await statIfExists(this.fs, target)) ? target : source;
+      // A disk that ignores case also finds the old name under the new one.
+      const isRenamed = (await fs.readdir(dirname(target))).some(
+        (name) => name.toString() === basename(target),
+      );
+      const original = isRenamed ? target : source;
+      let isAtRisk = false;
       for (const folder of folders) {
         const dir = join(original, folder);
         if (!(await statIfExists(this.fs, dir))) await fs.mkdir(dir);
@@ -2519,8 +2600,10 @@ export class GitFS {
         // A page that ends while it makes a file leaves an empty one.
         if (!there || (there.size === 0 && size > 0))
           await this.copyVerified(from, to);
+        else if (isNewPage && !isRenamed) isAtRisk = true;
         else if (size === 0) await fs.unlink(from);
       }
+      if (isAtRisk) return false;
       await this.removeCopiedFolder(copy, original, files, folders);
       return true;
     } catch (error) {

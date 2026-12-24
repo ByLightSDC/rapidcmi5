@@ -409,12 +409,12 @@ describe('the temporary copy of a rename that changes only the case', () => {
     ['a.md', 'A.md', '.a.md.renaming'],
     ['media', 'Media', '.media.renaming/a.svg'],
   ])(
-    'of %s is removed when the project is opened again',
+    'of %s stays while the old name is there, because its removal may still come',
     async (path, newName, copy) => {
       await stopHalfway(path, newName);
       expect(files()).toEqual(['a.md', 'media/a.svg', copy]);
       await reopen();
-      expect(files()).toEqual(['a.md', 'media/a.svg']);
+      expect(files()).toEqual(['a.md', 'media/a.svg', copy]);
     },
   );
 
@@ -519,6 +519,56 @@ describe('the temporary copy of a rename that changes only the case', () => {
       });
     },
   );
+
+  describe.each([
+    ['tells case apart', false],
+    ['ignores case', true],
+  ])('on a disk that %s', (_, ignoresCase) => {
+    beforeEach(async () => {
+      folder = new TestFolder('course', ignoresCase);
+      folder.put('.rapid-git/HEAD', 'ref: refs/heads/main\n');
+      folder.put('.rapid-git/config', '[core]\n');
+      folder.put('a.md', 'text');
+      folder.put('media/a.svg', 'image');
+      folder.put('media/b.svg', 'image of b');
+      r = await open(folder);
+      jest.useFakeTimers();
+      jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    });
+    afterEach(() => jest.useRealTimers());
+
+    it.each([
+      ['a.md', 'A.md', 'a.md'],
+      ['media', 'Media', 'media/a.svg'],
+      ['media', 'Media', 'media/b.svg'],
+      ['media', 'Media', 'media'],
+    ])(
+      'keeps the text of %s, renamed to %s, when the old page removes %s after the project was opened again',
+      async (path, newName, at) => {
+        const removal = folder.pause('removeEntry', at);
+        const renaming = ending(instance.renameFileOrFolder(r, path, newName));
+        await removal.started;
+        await jest.advanceTimersByTimeAsync(61_000);
+        const error = await renaming;
+
+        const openAgain = async () => {
+          instance = new GitFS(false);
+          r = await open(folder);
+        };
+        await openAgain();
+        // The browser carries out what the closed tab asked for.
+        removal.resume();
+        await jest.advanceTimersByTimeAsync(0);
+        await openAgain();
+        expect(folder.text('a.md')).toBe('text');
+        expect(folder.text('media/a.svg')).toBe('image');
+        expect(folder.text('media/b.svg')).toBe('image of b');
+        expect(error).toMatchObject({
+          message: expect.stringContaining('gets its old name back'),
+        });
+      },
+    );
+  });
 });
 
 it('keeps links and executables of a clone when they are edited', async () => {
@@ -1164,7 +1214,7 @@ describe('a folder that stops answering', () => {
       await jest.advanceTimersByTimeAsync(61_000);
       expect(await saving).toBeUndefined();
       // The save goes on, and reports this once the course names the new folder.
-      expect(String(run.stall)).toContain('"other" is complete');
+      expect(String(run.leftover)).toContain('"other" is complete');
       expect([au.dirPath, slide.filepath]).toEqual([
         'course/other',
         'course/other/a.md',
