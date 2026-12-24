@@ -125,17 +125,37 @@ function parseActivityMetadata(slideContent: string): ActivityMetadataMap {
   return activities;
 }
 
+// The metadata for this load survives navigation and resume. Keep the mark
+// outside the record so a later launch checks the course again.
+const unchecked = new WeakSet<ActivityMetadataMap>();
+
 function createSlideActivities(
-  auJson: CourseAU,
+  { auJson, unreadableSlides }: CourseAUProgressInit,
   slides: SlideIdentifier[],
 ): CourseAUProgress['slideActivitiesMeta'] {
   return Object.fromEntries(
     slides.map(({ slideGuid, slideIndex }) => {
-      const slide = auJson.slides[slideIndex];
-      const activities =
-        typeof slide.content === 'string'
-          ? parseActivityMetadata(slide.content)
-          : {};
+      const { content } = auJson.slides[slideIndex];
+      const activities: ActivityMetadataMap = {};
+      if (unreadableSlides?.has(slideIndex)) {
+        unchecked.add(activities);
+        logger.error(
+          'Slide content is not text',
+          { slide: slideIndex + 1 },
+          'lms',
+        );
+      } else if (typeof content === 'string') {
+        try {
+          return [slideGuid, parseActivityMetadata(content)];
+        } catch {
+          unchecked.add(activities);
+          logger.error(
+            'Could not check slide activities',
+            { slide: slideIndex + 1 },
+            'lms',
+          );
+        }
+      }
       return [slideGuid, activities];
     }),
   );
@@ -212,6 +232,18 @@ function countProgressSteps(
       if (credited) done++;
     }
   }
+  // A saved result still counts when this load cannot read its requirement.
+  if (progress) {
+    for (const status of Object.values(progress.activityStatus)) {
+      if (!unchecked.has(slideActivitiesMeta[status.slideGuid])) continue;
+      total++;
+      if (
+        status.meetsCriteria ||
+        progress.slideStatus[status.slideGuid]?.passed
+      )
+        done++;
+    }
+  }
   return { total, done };
 }
 
@@ -225,7 +257,7 @@ export function initializeCourseAUProgress(
   init: CourseAUProgressInit,
 ): CourseAUProgress {
   const slides = createSlideIdentifiers(init.auJson);
-  const slideActivitiesMeta = createSlideActivities(init.auJson, slides);
+  const slideActivitiesMeta = createSlideActivities(init, slides);
 
   return {
     courseStructure: {
@@ -291,6 +323,14 @@ export function isAUCompletedByMoveOn(
   const moveOn = courseAUProgress.courseStructure.moveOn || DEFAULT_MOVE_ON;
   const { allCompleted, allPassed } = getAllSlidesStatus(courseAUProgress);
 
+  return meetsMoveOn(moveOn, allCompleted, allPassed);
+}
+
+function meetsMoveOn(
+  moveOn: CourseStructure['moveOn'],
+  allCompleted: boolean,
+  allPassed: boolean,
+) {
   switch (moveOn) {
     case 'Completed':
       return allCompleted;
@@ -382,6 +422,10 @@ function summarizeSlideActivities(
   slideGuid: string,
   activities: ActivityMetadataMap,
 ): Pick<SlideStatus, 'completed' | 'passed' | 'failed'> {
+  // Preserve prior credit, but a view cannot satisfy an unknown requirement.
+  if (unchecked.has(activities))
+    return courseAUProgress.progress.slideStatus[slideGuid];
+
   const results = Object.entries(activities).map(([activityId, metadata]) => {
     const status = getActivityStatus(
       courseAUProgress.progress.activityStatus,
@@ -428,13 +472,46 @@ function getContentSlideStatus(slideStatus: SlideStatus): {
   };
 }
 
+export function activityCheckFailed(unit: CourseAUProgress, slideGuid: string) {
+  return unchecked.has(unit.slideActivitiesMeta[slideGuid]);
+}
+
+// Rendering never awards credit. A failed part blocks completion only when it
+// contains work the learner still needs under this lesson's own rule.
+export function blocksCompletion(
+  unit: CourseAUProgress,
+  slideGuid: string,
+  block?: string,
+): boolean {
+  const { moveOn } = unit.courseStructure;
+  const status = unit.progress.slideStatus[slideGuid];
+  if (!status || meetsMoveOn(moveOn, status.completed, status.passed))
+    return false;
+  if (activityCheckFailed(unit, slideGuid)) return true;
+
+  let activities = unit.slideActivitiesMeta[slideGuid];
+  if (block !== undefined && Object.keys(activities).length) {
+    const ids = new Set(Object.keys(parseActivityMetadata(block)));
+    activities = Object.fromEntries(
+      Object.entries(activities).filter(([id]) => ids.has(id)),
+    );
+  }
+  const { completed, passed } = summarizeSlideActivities(
+    unit,
+    slideGuid,
+    activities,
+  );
+  return !meetsMoveOn(moveOn, completed, passed);
+}
+
 export function hasSlideActivities(
   courseAUProgress: CourseAUProgress,
   slideGuid: string,
 ): boolean {
   return (
+    activityCheckFailed(courseAUProgress, slideGuid) ||
     Object.keys(courseAUProgress.slideActivitiesMeta[slideGuid] || {}).length >
-    0
+      0
   );
 }
 
@@ -456,7 +533,7 @@ export function getSlideChangedStatus(
   const wasCompleted = slideStatus.completed;
   const wasPassed = slideStatus.passed;
   const activities = courseAUProgress.slideActivitiesMeta[slideGuid] || {};
-  const nextStatus = Object.keys(activities).length
+  const nextStatus = hasSlideActivities(courseAUProgress, slideGuid)
     ? summarizeSlideActivities(courseAUProgress, slideGuid, activities)
     : getContentSlideStatus(slideStatus);
 
@@ -511,6 +588,13 @@ export function mergeRestoredProgress(
 ): CourseAUProgress {
   const current = currentProgress.progress;
   const saved = restoredProgress.progress;
+  // An unreadable slide has no current activity list to merge against.
+  const retained = Object.entries(saved.activityStatus ?? {}).filter(
+    ([key, status]) =>
+      typeof status.slideGuid === 'string' &&
+      activityCheckFailed(currentProgress, status.slideGuid) &&
+      key.startsWith(getActivityStatusKey(status.slideGuid, '')),
+  );
   const merged: CourseAUProgress = {
     ...currentProgress,
     progress: {
@@ -521,12 +605,13 @@ export function mergeRestoredProgress(
           mergeSlideStatus(status, saved.slideStatus?.[key]),
         ]),
       ),
-      activityStatus: Object.fromEntries(
-        Object.entries(current.activityStatus).map(([key, status]) => [
+      activityStatus: Object.fromEntries([
+        ...retained,
+        ...Object.entries(current.activityStatus).map(([key, status]) => [
           key,
           mergeActivityStatus(status, saved.activityStatus?.[key]),
         ]),
-      ),
+      ]),
     },
     lastUpdated: restoredProgress.lastUpdated || new Date().toISOString(),
     version: restoredProgress.version || currentProgress.version,
@@ -541,6 +626,13 @@ export function mergeRestoredProgress(
       slideStatus.completed &&= before.completed;
       slideStatus.passed &&= before.passed;
     }
+  }
+  if (retained.length) {
+    merged.progress.totalProgressSteps = countProgressSteps(
+      merged.courseStructure.slides,
+      merged.slideActivitiesMeta,
+      merged.progress,
+    ).total;
   }
   merged.progress.auProgress = calculateProgressPercentage(merged);
   merged.progress.auCompleted = isAUCompletedCheck(merged);
