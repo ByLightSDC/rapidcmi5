@@ -1138,8 +1138,10 @@ export const renameCourseInFs = async ({
       }
     }
   }
-  const move = { from: oldCoursePath, to: cleanedCourseName };
-  applyMove({ courseData, courseOperations: {} }, move);
+  applyMove(
+    { courseData, courseOperations: {} },
+    { from: oldCoursePath, to: cleanedCourseName },
+  );
 
   // Moving onto an existing folder could replace the files in it.
   const isInUse = await statIfExists(
@@ -1148,6 +1150,7 @@ export const renameCourseInFs = async ({
   );
   if (isInUse) throw new AuthorError(courseNameInUseMessage);
 
+  const move = { from: oldCoursePath, to: cleanedCourseName };
   try {
     // Rename the course directory in the filesystem
     await fsInstance.mvFile(repoPath, oldCoursePath, cleanedCourseName);
