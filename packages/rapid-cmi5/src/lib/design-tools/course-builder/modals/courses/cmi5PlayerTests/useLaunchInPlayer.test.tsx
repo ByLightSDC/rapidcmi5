@@ -39,15 +39,21 @@ it.each(['recorded', 'renamed'])(
       }),
     );
     const uploads: URL[] = [];
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = jest.fn(async (address) => {
+    const originalFetch = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
+    const fetchPlayer = async (
+      address: RequestInfo | URL,
+    ): Promise<Pick<Response, 'ok' | 'arrayBuffer' | 'json'>> => {
       const url = new URL(String(address));
       if (url.pathname === '/upload-lesson-zip') uploads.push(url);
       return {
         ok: true,
         arrayBuffer: async () => new ArrayBuffer(0),
         json: async () => ({ success: true }),
-      } as Response;
+      };
+    };
+    Object.defineProperty(globalThis, 'fetch', {
+      configurable: true,
+      value: fetchPlayer,
     });
     const open = jest.spyOn(window, 'open').mockReturnValue(null);
     const onSuccess = jest.fn();
@@ -58,7 +64,7 @@ it.each(['recorded', 'renamed'])(
         result.current.launch({
           currentLesson: lesson,
           hasIpc: false,
-          playerUrl: 'http://player.example.com/',
+          playerUrl: 'http://localhost/',
           configPath: '',
           rebuildPlayerZip: false,
           repoAccessObject: {
@@ -90,7 +96,9 @@ it.each(['recorded', 'renamed'])(
         },
       ]);
     } finally {
-      globalThis.fetch = originalFetch;
+      if (originalFetch)
+        Object.defineProperty(globalThis, 'fetch', originalFetch);
+      else Reflect.deleteProperty(globalThis, 'fetch');
       open.mockRestore();
     }
   },
