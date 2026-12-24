@@ -164,7 +164,54 @@ describe('the browser export and the course folder recorded in RC5.yaml', () => 
     expect(files).toContain('compiled_course/blocks/media/media/config.json');
   });
 
-  it('stops before it writes when no slide file is found', async () => {
+  for (const { source, hasFile, saved } of [
+    { source: 'another saved slide', hasFile: false, saved: '# First' },
+    { source: 'an empty slide', hasFile: false, saved: '' },
+    { source: 'a slide file', hasFile: true, saved: '# Older' },
+  ]) {
+    const firstText = hasFile
+      ? readFileSync(joinOnDisk(MEDIA_COURSE, 'media/slide-1.md'), 'utf8')
+      : saved;
+    const warnings = [
+      'The slide file "media/media/page-2.md" was not found in the course folder. ' +
+        'The slide "Slide 2" keeps the text saved in RC5.yaml.',
+    ];
+    if (!hasFile)
+      warnings.unshift(
+        'The slide file "media/media/page-1.md" was not found in the course folder. ' +
+          (saved
+            ? 'The slide "Slide 1" keeps the text saved in RC5.yaml.'
+            : 'The slide "Slide 1" is empty.'),
+      );
+
+    test(`exports saved text alongside ${source} and names missing files`, async () => {
+      const project = createProject('media', (course) => {
+        const lesson = course.blocks[0].aus[0];
+        lesson.slides = lesson.slides.slice(0, 2);
+        missFrom(hasFile ? 1 : 0)(course);
+        lesson.slides[0].content = saved;
+        lesson.slides[1].content = '# Second';
+      });
+
+      const named: string[] = [];
+      const warn = jest.spyOn(console, 'warn').mockImplementation((message) => {
+        named.push(message);
+      });
+      const files = await exportFiles(project, 'media').finally(() =>
+        warn.mockRestore(),
+      );
+      const { slides } = JSON.parse(
+        text(files['compiled_course/blocks/media/media/config.json']),
+      );
+      expect(slides.map((slide: SlideType) => slide.content)).toEqual([
+        firstText,
+        '# Second',
+      ]);
+      expect(named).toEqual(warnings);
+    });
+  }
+
+  it('stops before writing when slides have neither files nor saved text', async () => {
     const project = createProject('odd', missFrom(0));
     const write = jest.spyOn(project.files.promises, 'writeFile');
 

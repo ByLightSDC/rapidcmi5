@@ -229,7 +229,49 @@ describe('the desktop export and the course folder recorded in RC5.yaml', () => 
     expect(files).toContain('compiled_course/blocks/media/media/config.json');
   });
 
-  test('stops before it writes when no slide file is found', async () => {
+  for (const { source, hasFile, saved } of [
+    { source: 'another saved slide', hasFile: false, saved: '# First' },
+    { source: 'an empty slide', hasFile: false, saved: '' },
+    { source: 'a slide file', hasFile: true, saved: '# Older' },
+  ]) {
+    const firstText = hasFile
+      ? fs.readFileSync(path.join(MEDIA_COURSE, 'media/slide-1.md'), 'utf8')
+      : saved;
+    const warnings = [
+      'The slide file "media/media/page-2.md" was not found in the course folder. ' +
+        'The slide "Slide 2" keeps the text saved in RC5.yaml.',
+    ];
+    if (!hasFile)
+      warnings.unshift(
+        'The slide file "media/media/page-1.md" was not found in the course folder. ' +
+          (saved
+            ? 'The slide "Slide 1" keeps the text saved in RC5.yaml.'
+            : 'The slide "Slide 1" is empty.'),
+      );
+
+    test(`exports saved text alongside ${source} and names missing files`, async () => {
+      copyCourse('media', (course) => {
+        const lesson = course.blocks[0].aus[0];
+        lesson.slides = lesson.slides.slice(0, 2);
+        missFrom(hasFile ? 1 : 0)(course);
+        lesson.slides[0].content = saved;
+        lesson.slides[1].content = '# Second';
+      });
+
+      const named: string[] = [];
+      const files = await exportFiles('media', named);
+      const { slides } = JSON.parse(
+        text(files['compiled_course/blocks/media/media/config.json']),
+      );
+      expect(slides.map((slide: SlideType) => slide.content)).toEqual([
+        firstText,
+        '# Second',
+      ]);
+      expect(named).toEqual(warnings);
+    });
+  }
+
+  test('stops before writing when slides have neither files nor saved text', async () => {
     copyCourse('odd', missFrom(0));
 
     await expect(exportCourse('odd')).rejects.toHaveProperty(

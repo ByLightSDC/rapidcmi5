@@ -197,8 +197,8 @@ function readCourseFolders(
  * Reads a course for an export from the editor, with the folder that the package
  * uses for it. It is the folder that the paths of RC5.yaml start with, because
  * the folder on disk can have another name. When the paths do not agree on one,
- * the name on disk is used. Throws when the course names slides and none of
- * their files is there, because every slide of the package would be empty.
+ * the name on disk is used. Stops the export when the course lists slides
+ * but none has a file or text saved in RC5.yaml.
  *
  * @internal
  */
@@ -214,7 +214,7 @@ export function readCourseForExport(
     folders.length === 1
       ? moveToFolder(folderStructure, folders[0])
       : folderStructure;
-  // Only files can supply slide text, and only the root can supply the course metadata.
+  // Only files can match slide paths, and only the root can supply the course metadata.
   const files = flattenFolders(tree).filter(
     (node) =>
       !node.isBranch && (node.name !== RC5_FILENAME || tree.includes(node)),
@@ -230,7 +230,10 @@ export function readCourseForExport(
   if (
     folders.length === 0 &&
     slides.length > 0 &&
-    messages.length === slides.length
+    messages.length === slides.length &&
+    !slides.some(
+      ({ content }) => typeof content === 'string' && content.length > 0,
+    )
   ) {
     throw new Error(
       `No slide file was found in the course folder "${nameOnDisk}", so the course cannot be exported. ` +
