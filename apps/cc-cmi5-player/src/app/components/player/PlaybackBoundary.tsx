@@ -11,6 +11,7 @@ import type { DirectiveEditorProps, directivesPlugin } from '@mdxeditor/editor';
 import { useSelector } from 'react-redux';
 import { logger } from '../../debug';
 import { courseAUProgressSel } from '../../redux/auReducer';
+import { AuManagerContext } from '../../session/AuManager';
 import { activeTabSel } from '../../redux/navigationReducer';
 import {
   blocksCompletion,
@@ -36,17 +37,22 @@ export function PlaybackNotice({ reason, block }: Failure) {
   const index = useSelector(activeTabSel);
   const content = useContext(SlideMarkdown);
   const unit = useSelector(courseAUProgressSel);
-  const record = useSyncExternalStore(
+  const { isTestMode } = useContext(AuManagerContext);
+  const stored = useSyncExternalStore(
     subscribeToStoredProgress,
     storedProgressState,
   );
+  const record = isTestMode ? 'known' : stored;
   const blocked = useMemo(() => {
     const slide = unit?.courseStructure.slides[index];
     if (!unit || !slide || reason === 'header' || reason === 'media')
       return false;
     const range = block?.position;
-    // The first line starts at the directive, but later lines keep list indentation.
-    const indent = ' '.repeat((range?.start.column ?? 1) - 1);
+    // Later lines repeat quote prefixes and replace list markers with spaces.
+    const start = range?.start.offset ?? 0;
+    const indent = content
+      .slice(content.lastIndexOf('\n', start - 1) + 1, start)
+      .replaceAll(/[^>\t ]/g, ' ');
     const part = range
       ? content
           .slice(range.start.offset, range.end.offset)

@@ -73,7 +73,7 @@ function loadPlayer(): Player {
 async function openLesson(
   contents: unknown[],
   moveOn?: string,
-  saved?: CourseAUProgress | 'pending',
+  saved?: CourseAUProgress | 'pending' | 'test',
   title?: number | string,
 ) {
   const slides = contents.map((content, index) => ({
@@ -334,6 +334,29 @@ describe('Reading a lesson', () => {
   );
   const cutOff = quizData('{"title":');
   const failedBlock = (text: string) => '::::steps\nText\n\n' + text + '\n::::';
+
+  [
+    ['a quote', '', '> ', empty],
+    ['a quote in a list', '- item\n\n', '  > ', missing],
+    ['a tab in a list', '- item\n\n', '\t', nested],
+    ['a tab before a quiz', '- item\n\n', '\t', empty],
+  ].forEach(([name, start, prefix, text]) => {
+    it('explains outstanding work with ' + name, async () => {
+      await openLesson([start + prefix + text.replaceAll('\n', '\n' + prefix)]);
+      await waitFor(() => expect(message()).toBe(blocked));
+      expect(player.engage(0)).toBe(0);
+    });
+  });
+
+  it('announces the notice without a record read in test mode', async () => {
+    await openLesson([nested], undefined, 'test');
+    await waitFor(() => expect(message()).toBe(blocked));
+    expect(
+      container
+        .querySelector('main [role="status"]')
+        ?.getAttribute('aria-busy'),
+    ).toBe('false');
+  });
 
   [
     ['alone', '', true],

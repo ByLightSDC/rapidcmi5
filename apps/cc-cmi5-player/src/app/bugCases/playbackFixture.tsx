@@ -149,7 +149,7 @@ export async function studyFirstSlide(answer?: string) {
 
 export function mount(
   container: HTMLElement,
-  saved?: CourseAUProgress | 'pending',
+  saved?: CourseAUProgress | 'pending' | 'test',
 ) {
   store.dispatch(setActiveTab(0));
   function Lesson() {
@@ -169,7 +169,8 @@ export function mount(
       load
         .current()
         .then(async () => {
-          if (mounted && saved !== 'pending') await readRecord(saved ?? 404);
+          if (mounted && saved !== 'pending' && saved !== 'test')
+            await readRecord(saved ?? 404);
         })
         .catch((error) => {
           if (mounted) container.textContent = String(error);
@@ -180,7 +181,14 @@ export function mount(
     }, []);
     if (!isContentLoaded) return contentErrorMessage;
     return (
-      <AuManagerContext.Provider value={{ ...defaults, activeTab, slideData }}>
+      <AuManagerContext.Provider
+        value={{
+          ...defaults,
+          activeTab,
+          slideData,
+          isTestMode: saved === 'test',
+        }}
+      >
         <RC5Player />
       </AuManagerContext.Provider>
     );
