@@ -412,11 +412,59 @@ describe('Reading a lesson', () => {
     }
   });
 
-  it('allows viewing credit when a hidden activity is not required', async () => {
-    const optional = quiz.replaceAll('"passed"', '"not-applicable"');
-    await openLesson([failedBlock(optional)]);
-    await waitFor(() => expect(message()).toBe(short));
-    expect(player.engage(0)).toBe(100);
+  const optional = quiz.replaceAll('"passed"', '"not-applicable"');
+  const optionalMissing = quizData('{"completionRequired":"not-applicable"}');
+
+  it('keeps the release statements and record for an unanswered optional quiz', async () => {
+    await openLesson([optional, 'Lake Garda']);
+    await waitFor(() => expect(main()).toContain('Lake Como is in Italy.'));
+    const { verbs, records } = await player.studyFirstSlide();
+    expect(verbs).toEqual(['SlideViewed', 'slideEvent', 'slideEvent']);
+    expect(records.at(-1)).toMatchObject({
+      auProgress: 0,
+      totalProgressSteps: 2,
+      slideStatus: {
+        '0.md': {
+          viewed: true,
+          dwellCompleted: true,
+          completed: false,
+          passed: false,
+        },
+      },
+      activityStatus: { '0.md::lake': { completed: false, passed: false } },
+    });
+  });
+
+  [
+    ['an optional quiz', failedBlock(optional)],
+    ['an optional quiz without questions', failedBlock(optionalMissing)],
+    ['an optional quiz on a failed slide', importFailure + '\n\n' + optional],
+    [
+      'an optional quiz without questions on a failed slide',
+      importFailure + '\n\n' + optionalMissing,
+    ],
+  ].forEach(([name, text]) => {
+    it('keeps ' + name + ' open when it cannot be shown', async () => {
+      await openLesson([text]);
+      await waitFor(() => expect(message()).toBe(blocked));
+      expect(player.engage(0)).toBe(0);
+    });
+  });
+
+  it('accepts an incorrect answer to an optional quiz as on the release', async () => {
+    await openLesson([optional, 'Lake Garda']);
+    await waitFor(() => expect(main()).toContain('Lake Como is in Italy.'));
+    const { verbs, records } = await player.studyFirstSlide('False');
+    expect(verbs.slice(-3)).toEqual([
+      'activityCompleted',
+      'slideCompleted',
+      'slidePassing',
+    ]);
+    expect(records.at(-1)).toMatchObject({
+      auProgress: 50,
+      slideStatus: { '0.md': { completed: true, passed: true } },
+      activityStatus: { '0.md::lake': { completed: true, passed: false } },
+    });
   });
 
   it('leaves a quiz with an empty question list open with a notice', async () => {
@@ -436,10 +484,6 @@ describe('Reading a lesson', () => {
       quiz.replaceAll('"typeAttributes"', '"details"'),
     ],
     ['one bad question', quiz.replaceAll('}]', '},null]')],
-    [
-      'optional missing questions',
-      quizData('{"completionRequired":"not-applicable"}'),
-    ],
   ].forEach(([name, text]) => {
     it('allows viewing credit for ' + name + ' in a failed block', async () => {
       await openLesson([failedBlock(text)]);

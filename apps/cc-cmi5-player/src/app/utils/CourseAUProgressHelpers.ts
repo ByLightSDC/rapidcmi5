@@ -120,8 +120,6 @@ function hasMissingActivityData(content: string, validCount: number) {
       return;
     }
     if (!isActivityDataMissing(node.name, data)) return;
-    const rule = data.completionRequired || data.moveOnCriteria;
-    if (rule === 'not-applicable') return;
     missing = true;
     return EXIT;
   });
@@ -489,8 +487,6 @@ function summarizeSlideActivities(
     return courseAUProgress.progress.slideStatus[slideGuid];
 
   const results = Object.entries(activities).map(([activityId, metadata]) => {
-    if (metadata.completionRequired === 'not-applicable')
-      return { completed: true, passed: true, failed: false };
     const status = getActivityStatus(
       courseAUProgress.progress.activityStatus,
       slideGuid,
@@ -577,18 +573,7 @@ export function hasSlideActivities(
   slideGuid: string,
 ): boolean {
   const activities = courseAUProgress.slideActivitiesMeta[slideGuid];
-  return (
-    unresolved.has(activities) ||
-    Object.entries(activities || {}).some(
-      ([id, metadata]) =>
-        metadata.completionRequired !== 'not-applicable' ||
-        getActivityStatus(
-          courseAUProgress.progress.activityStatus,
-          slideGuid,
-          id,
-        )?.completed,
-    )
-  );
+  return unresolved.has(activities) || Object.keys(activities || {}).length > 0;
 }
 
 export function getSlideChangedStatus(
