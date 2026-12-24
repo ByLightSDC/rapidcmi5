@@ -2,6 +2,7 @@ import * as git from 'isomorphic-git';
 import { createFsFromVolume, Volume } from 'memfs';
 import { deflateSync } from 'node:zlib';
 
+import { StagingNotConfirmedError } from '../services/git/gitErrors';
 import { getGitDirectory } from '../services/git/gitMetadata';
 import { getRepoPath, GitOperations } from '../services/git/gitOperations';
 import type { ModifiedFile } from '../services/git/types';
@@ -159,8 +160,8 @@ describe('storage that keeps refusing the index', () => {
     after = readIndex();
   });
 
-  it('reports that the file was not staged', () => {
-    expect(refusal).toMatchObject({ message: 'Could not stage files' });
+  it('says that the staging is not confirmed', () => {
+    expect(refusal).toBeInstanceOf(StagingNotConfirmedError);
   });
 
   // The index is left empty, so Git no longer knows any file of the project.
