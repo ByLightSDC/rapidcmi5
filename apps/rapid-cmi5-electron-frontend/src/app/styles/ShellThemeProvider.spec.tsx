@@ -10,6 +10,7 @@ import {
   ProductMode,
   productTokens,
 } from '@rapid-cmi5/ui';
+import * as ui from '@rapid-cmi5/ui';
 import AppUrlParams from '../AppUrlParams';
 import UserInfoBox from '../shared/navbar/UserInfoBox';
 import { ShellThemeProvider } from './ShellThemeProvider';
@@ -113,6 +114,41 @@ function ShellProbe() {
   return <output aria-label="shell mode">{theme.palette.mode}</output>;
 }
 
+// A launch loads the store again, as a restart does, and with it the reducer that
+// holds the theme, so only the storage carries a choice over. The rest of the UI
+// package is slow to load and is taken from this file. If the package exports
+// another reducer than its source file, each launch loads the real package.
+const loadReducer = () =>
+  jest.requireActual(
+    '../../../../../packages/ui/src/lib/redux/commonAppReducer',
+  ).commonAppReducer;
+const exportsReducer = ui.commonAppReducer === loadReducer();
+jest.doMock('@rapid-cmi5/ui', () =>
+  exportsReducer
+    ? { ...ui, commonAppReducer: loadReducer() }
+    : jest.requireActual('@rapid-cmi5/ui'),
+);
+
+// Jest does not stop a case that runs out of time. Its body is kept here, so that
+// the cleanup can wait for it, within its own limit, and a late step of the body
+// changes nothing in the next case. Timers of the libraries are not waited for.
+let body: Promise<void> | undefined;
+const keepBody = <Add extends (...args: never[]) => unknown>(add: Add) =>
+  new Proxy(add, {
+    apply: (target, self, [name, run, ...limit]) =>
+      Reflect.apply(target, self, [
+        name,
+        (...args: unknown[]) => (body = run(...args)),
+        ...limit,
+      ]),
+  });
+const it = new Proxy(keepBody(test), {
+  get: (add, key) =>
+    key === 'each'
+      ? (table: readonly unknown[]) => keepBody(add.each(table))
+      : Reflect.get(add, key),
+});
+
 const openLaunches = new Set<() => Promise<void>>();
 
 /**
@@ -147,6 +183,7 @@ async function launch(url = '/', withMenu = false) {
     await act(() => persistor.flush());
     persistor.pause();
     view.unmount();
+    view.container.remove();
   };
   openLaunches.add(close);
   await screen.findByLabelText('shell mode');
@@ -171,6 +208,7 @@ describe('shell appearance', () => {
   // A store left open would still save its state after the next case has
   // cleared the storage.
   afterEach(async () => {
+    await Promise.allSettled([body]);
     for (const close of openLaunches) await close();
   });
 

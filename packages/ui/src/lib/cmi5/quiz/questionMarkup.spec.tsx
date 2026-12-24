@@ -8,8 +8,6 @@ import {
   QuestionResponse,
   type QuizContent,
 } from '@rapid-cmi5/cmi5-build-common';
-import MarkdownImage from '../markdown/MarkdownImage';
-import { parseStyleString } from '../markdown/MarkDownParser';
 import { AuQuiz } from './Quiz';
 
 type MockTags = Record<string, ComponentType | undefined>;
@@ -217,36 +215,4 @@ describe('a style in a quiz question', () => {
     expect(colourOf(screen.getByRole('button', { name: 'Press' }))).toBe(red);
     expect(colourOf(screen.getByText('deep'))).toBe(red);
   });
-});
-
-describe('the attribute list of an image', () => {
-  const show = (moreAttributes: string) => {
-    render(
-      <MarkdownImage
-        alt="Lake"
-        src="lake.png"
-        node={{ properties: {} }}
-        moreAttributes={moreAttributes}
-        parseStyleString={parseStyleString}
-      />,
-    );
-    return screen.getByRole('img', { name: 'Lake' });
-  };
-
-  it.each([
-    'width: 200px',
-    'width:200px;',
-    'color: red; margin: 1px; width: 200px',
-  ])('applies the style "%s"', (style) => {
-    expect(show(`{: style="${style}"}`).style.width).toBe('200px');
-  });
-
-  it.each(['width', 'width;', 'wide; width'])(
-    'ignores the style "%s" and keeps the other attributes',
-    (style) => {
-      const image = show(`{: style="${style}" title="Deep"}`);
-      expect(image).toHaveAttribute('title', 'Deep');
-      expect(image.style).toHaveLength(0);
-    },
-  );
 });

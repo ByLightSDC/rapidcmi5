@@ -123,9 +123,9 @@ export class WriterLease {
   /** Stops every new write at once, because another writer may be active. */
   lose() {
     if (this.state === 'ended') return;
-    const wasHeld = this.isHeld;
+    // Another tab can take the lock while a voluntary release drains work.
     this.state = 'ended';
-    if (wasHeld) this.lossListeners.forEach((listener) => listener());
+    this.lossListeners.forEach((listener) => listener());
     this.settle().then(this.giveBack, this.giveBack);
   }
 

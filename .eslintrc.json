@@ -25,7 +25,9 @@
               "^[.][.]/[.][.]/[.][.]/packages/ui/src/lib/styles/theme/adapters$",
               // The Storybook preview loads the brand fonts, which belong to no project.
               // Remove this entry once the fonts live inside a project.
-              "^[.][.]/[.][.]/[.][.]/assets/brand/fonts/fonts[.]css$"
+              "^[.][.]/[.][.]/[.][.]/assets/brand/fonts/fonts[.]css$",
+              // Vitest configs may extend the shared one of the workspace, which belongs to no project.
+              "^[.][.]/[.][.]/(?:[.][.]/)?vitest[.]shared$"
             ],
             "depConstraints": [
               {

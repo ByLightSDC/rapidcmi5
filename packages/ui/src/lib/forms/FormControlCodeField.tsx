@@ -68,6 +68,8 @@ export function FormControlMonacoField({
               disabled={disabled}
               height={height}
               error={error}
+              // Without a label the editor keeps its own default name.
+              ariaLabel={label || undefined}
               onChange={(value) => {
                 if (onChange) {
                   onChange(value);

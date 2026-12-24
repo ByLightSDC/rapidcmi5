@@ -42,6 +42,8 @@ export type CourseBuilderState = {
   unstagedSavedFiles: string[];
   // A move by a failed save that may or may not have happened
   pendingMove?: PendingMove;
+  // Whether the last save was refused as a whole, so the text is only in this tab
+  isSaveRefused?: boolean;
   courseData: CourseData;
   currentRepo: string;
   currentCourse: string;
@@ -157,11 +159,13 @@ export const courseBuilderSlice = createSlice({
       state.courseOperations = {};
       state.unstagedSavedFiles = [];
       state.pendingMove = undefined;
+      state.isSaveRefused = undefined;
     },
     resetCourseOperations: (state) => {
       state.courseOperations = {};
       state.unstagedSavedFiles = [];
       state.pendingMove = undefined;
+      state.isSaveRefused = undefined;
     },
     /**
      * Takes over what a save did on disk, without replacing edits that were made
@@ -171,6 +175,7 @@ export const courseBuilderSlice = createSlice({
       applySaveSteps(state, action.payload.steps);
       state.unstagedSavedFiles = action.payload.changedFiles;
       state.pendingMove = action.payload.pendingMove;
+      state.isSaveRefused = action.payload.isRefused;
       // There is still something to save, so leaving the course has to warn.
       state.dirtyDisplay = Math.max(state.dirtyDisplay, 1);
     },
@@ -756,6 +761,9 @@ export const courseOperations = (state: RootState) =>
  */
 export const hasUnfinishedSave = (state: RootState) =>
   state.courseBuilder.unstagedSavedFiles.length > 0;
+/** Tells whether the changes of a refused save are only in this tab. */
+export const hasRefusedSave = (state: RootState) =>
+  Boolean(state.courseBuilder.isSaveRefused);
 export const dirtyDisplay = (state: RootState) =>
   state.courseBuilder.dirtyDisplay;
 export const gitViewCurrentTab = (state: RootState) =>

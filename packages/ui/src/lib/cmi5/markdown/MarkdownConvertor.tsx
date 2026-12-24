@@ -6,7 +6,7 @@ import remarkDirective from 'remark-directive';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import { remarkAdmonitions } from './AdmonitionsPlugIn';
-import { customRemarkPlugin } from './CustomPlugIn';
+import { customRemarkPlugin, typedTextPlugin } from './CustomPlugIn';
 import { imagePlugin } from './ImagePlugin';
 import { linkPlugin } from './LinkPlugin';
 import { customMarkdownParser } from './MarkDownParser';
@@ -38,15 +38,15 @@ export function MarkdownConvertorQuiz({
         remarkPlugins={[
           //REF debugPlugin,
           linkPlugin,
+          customRemarkPlugin,
           imagePlugin,
           remarkGfm,
           remarkMath,
           remarkAdmonitions,
           remarkDirective,
-          customRemarkPlugin,
           remarkKeyboardPlugin,
         ]}
-        rehypePlugins={[rehypeRaw, rehypeKatex]}
+        rehypePlugins={[typedTextPlugin, rehypeRaw, rehypeKatex]}
         components={components}
       >
         {markdown}

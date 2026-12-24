@@ -11,9 +11,16 @@ import {
 } from '@rapid-cmi5/cmi5-build-common';
 import JSZip from 'jszip';
 import path, { basename, dirname, join, relative } from 'path-browserify';
-import { configure, fs as zenFs } from '@zenfs/core';
+import {
+  bindContext,
+  boundContexts,
+  configure,
+  fs as zenFs,
+  InMemory,
+  umount,
+} from '@zenfs/core';
 import type { FileSystem } from '@zenfs/core';
-import { IndexedDB, WebAccess } from '@zenfs/dom';
+import { WebAccess } from '@zenfs/dom';
 import { serializeDirectoryCreation } from './serializeDirectoryCreation';
 import { wrapBrowserGitFs } from './browserGitFs';
 import type { RepositoryCompatibilityWarning } from './repositoryCompatibility';
@@ -49,11 +56,13 @@ import {
   removeAbandonedBuildFolders,
   withBuildLock,
 } from './buildCache';
+import { BrowserStore, PROJECT_DATABASE, PROJECTS_MOUNT } from './browserStore';
 import { watchDatabase } from './databaseWatch';
 import {
   discardMountWrites,
   fenceWrites,
   refuseMountWrites,
+  storeOf,
 } from './writeFence';
 import { askForStore, TakeOverRequest, TakeOverResult } from './writerHandover';
 import {
@@ -64,9 +73,6 @@ import {
   WriterLease,
   writerLease,
 } from './writerLock';
-
-/** The IndexedDB database, and its one store, that hold the browser projects. */
-const PROJECT_DATABASE = 'rc5DB';
 
 // Bounds for browser storage calls that have been seen to stall indefinitely.
 const IDB_TIMEOUT_MS = 10_000;
@@ -136,7 +142,13 @@ export class GitFS {
     'picked-folders': new Map(),
   };
   /** The project database, from the request to open it until it is mounted. */
-  private openingProjects?: ReturnType<typeof IndexedDB.create>;
+  private openingProjects?: Promise<BrowserStore>;
+  /** The browser projects, while they are mounted. */
+  private projects?: BrowserStore;
+  /** Whether every change of this instance belongs to one running save. */
+  private isInSave = false;
+  /** Settles when the Git work on browser projects that was started has ended. */
+  runningGitWork: Promise<unknown> | undefined;
   private projectWatch?: IDBDatabase;
   private isBuildCacheMounted = false;
   private lossListeners = new Set<(store: StorageRoot) => void>();
@@ -146,10 +158,96 @@ export class GitFS {
       this.fs = electronFs;
       this.isElectron = true;
     } else {
-      this.fs = fenceWrites(zenFs);
+      this.fs = fenceWrites(zenFs, () => this.projects);
       this.isElectron = false;
     }
   }
+
+  /**
+   * Whether a change of this path needs `inOneSave` to be stored as a whole.
+   * Desktop and picked folders are written file by file.
+   */
+  savesTogether = (path: string) =>
+    Boolean(this.projects) && storeOf(path) === 'browser-store';
+
+  /**
+   * Runs work that changes a project. In browser storage, all of its changes
+   * are stored together or none are. The work must only use the instance that
+   * it is given: this one would wait for the save that is waiting for it.
+   */
+  inOneSave = async <T>(
+    path: string,
+    work: (files: GitFS) => Promise<T>,
+  ): Promise<T> => {
+    if (!this.projects || !this.savesTogether(path)) return work(this);
+    const lease = writerLease('browser-store');
+    if (!lease) throw new StorageNotOwnedError();
+    const save = this.projects.save((fs) => {
+      const files = new GitFS();
+      files.fs = fenceWrites(fs);
+      files.isInSave = true;
+      return work(files);
+    });
+    lease.track(save);
+    return save;
+  };
+
+  /** Runs work on files that only the work can see and that nothing stores. */
+  inMemory = async <T>(work: (memory: GitFS) => Promise<T>): Promise<T> => {
+    const context = bindContext({ mounts: { '/': InMemory.create({}) } });
+    const memory = new GitFS();
+    // A bound context has every call except the ones that change the mounts.
+    memory.fs = { ...zenFs, ...context.fs };
+    try {
+      return await work(memory);
+    } finally {
+      umount.call(context, '/');
+      boundContexts.delete(context.id);
+    }
+  };
+
+  /** Copies a folder without links to the same path of another instance. */
+  copyTo = async (target: GitFS, folder: string) => {
+    await target.fs.promises.mkdir(folder, { recursive: true });
+    for (const item of await this.fs.promises.readdir(folder)) {
+      const path = join(folder, item.toString());
+      if ((await this.fs.promises.stat(path)).isDirectory()) {
+        await this.copyTo(target, path);
+      } else {
+        const content = await this.fs.promises.readFile(path);
+        await target.fs.promises.writeFile(path, content);
+      }
+    }
+  };
+
+  /**
+   * Runs Git work on browser projects one after another. The Git library has
+   * one lock for each file name in the whole page. A pull can hold such a lock
+   * while its next write waits for a save, so no save may need it meanwhile,
+   * not even to read a branch.
+   */
+  runGitWork = async <T>(path: string, work: () => Promise<T>): Promise<T> => {
+    if (!this.savesTogether(path)) return work();
+    const run = Promise.resolve(this.runningGitWork).then(work);
+    const running = Promise.allSettled([run]).then(() => {
+      if (this.runningGitWork === running) this.runningGitWork = undefined;
+    });
+    this.runningGitWork = running;
+    return run;
+  };
+
+  /** Settles when the saves of browser projects that were started have ended. */
+  get runningSaves() {
+    return this.projects?.running;
+  }
+
+  /** Reports an error that the caller is not told about. */
+  private logFailure(message: string, error: unknown) {
+    console.error(message, error);
+    // A save must not store the rest of a change that failed.
+    if (this.isInSave) throw error;
+  }
+
   init = async () => {
     if (this.isElectron) {
       this.isMountStarted = true;
@@ -165,20 +263,19 @@ export class GitFS {
     try {
       const lease = await this.own('browser-store');
       const projects = await this.openProjects(lease);
-      // Recording when a file was last read is a write, which the browser refuses
-      // when its storage is full. The projects could then not even be opened.
-      projects.attributes.set('no_atime', undefined);
 
       // The author's projects come first and alone, so that no problem with the
       // build cache can keep them from being mounted.
       try {
-        await configure({ mounts: { '/inBrowser': projects } });
+        await configure({ mounts: { [PROJECTS_MOUNT]: projects.mount } });
       } catch (error) {
+        projects.close();
         this.giveUp('browser-store');
         throw error;
       }
       this.openingProjects = undefined;
-      this.mounts['browser-store'].set('/inBrowser', projects);
+      this.projects = projects;
+      this.mounts['browser-store'].set(PROJECTS_MOUNT, projects.mount);
       this.watchProjects(lease);
 
       try {
@@ -240,7 +337,7 @@ export class GitFS {
    */
   private async openProjects(lease: WriterLease) {
     if (!this.openingProjects) {
-      const opening = IndexedDB.create({ storeName: PROJECT_DATABASE });
+      const opening = BrowserStore.open(lease);
       this.openingProjects = opening;
       lease.track(opening);
       opening.catch(() => {
@@ -288,6 +385,8 @@ export class GitFS {
     if (store === 'browser-store') {
       this.openingProjects = undefined;
       this.isBrowserFsLoaded = false;
+      this.projects?.close();
+      this.projects = undefined;
       this.closeProjectWatch();
     }
   }
@@ -402,10 +501,15 @@ export class GitFS {
       const repoPath = join('/inBrowser', name.toString());
       const source = join(repoPath, STANDARD_GIT_DIRECTORY);
       const target = getGitDirectory(repoPath);
-      if ((await this.dirExists(source)) && !(await this.dirExists(target))) {
-        await this.fs.promises.rename(source, target);
-      }
-      await this.ignoreBrowserGitDirectory(repoPath);
+      await this.inOneSave(repoPath, async (files) => {
+        if (
+          (await files.dirExists(source)) &&
+          !(await files.dirExists(target))
+        ) {
+          await files.fs.promises.rename(source, target);
+        }
+        await files.ignoreBrowserGitDirectory(repoPath);
+      });
     }
   }
 
@@ -1141,16 +1245,18 @@ export class GitFS {
       return;
     }
 
-    await this.clearDirectory(repoPath);
-    // .git is blocked from enumeration by the browser's File System Access API,
-    // so clearDirectory won't see it. Delete it explicitly by name.
-    try {
-      await this.fs.promises.rmdir(`${repoPath}/.git`);
-    } catch {
-      // The folder may have no .git directory, so there is nothing to remove.
-    }
+    await this.inOneSave(repoPath, async (files) => {
+      await files.clearDirectory(repoPath);
+      // .git is blocked from enumeration by the browser's File System Access API,
+      // so clearDirectory won't see it. Delete it explicitly by name.
+      try {
+        await files.fs.promises.rmdir(`${repoPath}/.git`);
+      } catch {
+        // The folder may have no .git directory, so there is nothing to remove.
+      }
 
-    await this.fs.promises.rmdir(repoPath);
+      await files.fs.promises.rmdir(repoPath);
+    });
 
     if (!this.isElectron && r.fileSystemType === fsType.localFileSystem) {
       try {
@@ -1173,10 +1279,12 @@ export class GitFS {
     const repoPath = getRepoPath(r);
     const fullPath = join(repoPath, dirPath);
     try {
-      await this.clearDirectory(fullPath);
-      await this.fs.promises.rmdir(fullPath);
+      await this.inOneSave(fullPath, async (files) => {
+        await files.clearDirectory(fullPath);
+        await files.fs.promises.rmdir(fullPath);
+      });
     } catch (error) {
-      console.error(
+      this.logFailure(
         `Error deleting dir ${fullPath} in repository ${r.repoName}:`,
         error,
       );
@@ -1205,14 +1313,25 @@ export class GitFS {
 
       await this.fs.promises.unlink(fullPath);
     } catch (error) {
-      console.error(
+      this.logFailure(
         `Error deleting file ${filePath} in repository ${r.repoName}:`,
         error,
       );
     }
   };
 
+  /**
+   * Lets the page handle input during a save. The work of a save only waits for
+   * memory, so without this a large project blocks the page. A hidden page has
+   * no input, and its timers are slow.
+   */
+  private letPageAnswer = async () => {
+    if (!this.isInSave || document.hidden) return;
+    await new Promise((resolve) => setTimeout(resolve));
+  };
+
   clearDirectory = async (dir: string) => {
+    await this.letPageAnswer();
     for (const item of await this.fs.promises.readdir(dir)) {
       const item_path = `${dir}/` + item;
       if ((await this.fs.promises.stat(item_path)).isFile()) {
@@ -1263,7 +1382,18 @@ export class GitFS {
     courseName: string,
     courseDescription: string,
     courseId: string,
-  ) => {
+  ): Promise<void> => {
+    if (this.savesTogether(getRepoPath(r))) {
+      return this.inOneSave(getRepoPath(r), (files) =>
+        files.importCmi5CourseZip(
+          zip,
+          r,
+          courseName,
+          courseDescription,
+          courseId,
+        ),
+      );
+    }
     const courseData = await getRc5Content(zip);
 
     if (!courseData.rc5Version) {
@@ -1299,6 +1429,7 @@ export class GitFS {
                   courseName,
                   courseId,
                   courseDescription,
+                  entry.name,
                 )
               : await entry.async('uint8array');
 
@@ -1599,6 +1730,11 @@ export class GitFS {
     includeTopLevelFolder = true,
   ): Promise<void> => {
     const repoPath = getRepoPath(r);
+    if (this.savesTogether(repoPath)) {
+      return this.inOneSave(repoPath, (files) =>
+        files.copyToDir(r, srcPath, destDirPath, includeTopLevelFolder),
+      );
+    }
     const absSrcPath = path.join(repoPath, srcPath);
     const absDestDirPath = path.join(repoPath, destDirPath);
 
@@ -1817,6 +1953,11 @@ export class GitFS {
     srcPath: string,
     destPath: string,
   ): Promise<void> => {
+    if (this.savesTogether(join('/', repoName))) {
+      return this.inOneSave(join('/', repoName), (files) =>
+        files.mvFile(repoName, srcPath, destPath),
+      );
+    }
     try {
       const fullSrcPath = join('/', repoName, srcPath);
       const fullDestPath = join('/', repoName, destPath);
@@ -1870,7 +2011,7 @@ export class GitFS {
       // Perform the move
       await this.fs.promises.rename(fullSrcPath, fullDestPath);
     } catch (error) {
-      console.error(
+      this.logFailure(
         `Error moving file or folder from ${srcR.repoName} to ${destR.repoName}:`,
         error,
       );
@@ -1889,8 +2030,10 @@ export class GitFS {
 
       const dirPath = fullPath.substring(0, fullPath.lastIndexOf('/'));
 
-      await this.createDirRecursive(dirPath);
-      await this.fs.promises.writeFile(fullPath, content);
+      await this.inOneSave(fullPath, async (files) => {
+        await files.createDirRecursive(dirPath);
+        await files.fs.promises.writeFile(fullPath, content);
+      });
     } catch (error) {
       console.error('Error writing file:', error);
       throw error;
@@ -1902,7 +2045,9 @@ export class GitFS {
     const repoPath = getRepoPath(r);
     const fullPath = join(repoPath, dirPath);
     try {
-      await this.createDirRecursive(fullPath);
+      await this.inOneSave(fullPath, (files) =>
+        files.createDirRecursive(fullPath),
+      );
     } catch (error) {
       console.error('Error creating dir:', error);
       throw error;
@@ -1952,9 +2097,14 @@ export class GitFS {
     r: RepoAccessObject,
     oldPath: string,
     newName: string,
-  ) => {
+  ): Promise<void> => {
+    const repoPath = getRepoPath(r);
+    if (this.savesTogether(repoPath)) {
+      return this.inOneSave(repoPath, (files) =>
+        files.renameFileOrFolder(r, oldPath, newName),
+      );
+    }
     try {
-      const repoPath = getRepoPath(r);
       const fullOldPath = join(repoPath, oldPath);
 
       const parentDir = dirname(fullOldPath);
@@ -1964,6 +2114,12 @@ export class GitFS {
       // Ensure the old file/folder exists
       await this.fs.promises.stat(fullOldPath);
       await this.assertFreeTarget(fullOldPath, fullNewPath);
+
+      if (this.isInSave) {
+        // Browser storage tells names apart by case and moves them in one step.
+        await this.fs.promises.rename(fullOldPath, fullNewPath);
+        return;
+      }
 
       if (fullOldPath.toLowerCase() !== fullNewPath.toLowerCase()) {
         await this.moveByCopy(fullOldPath, fullNewPath);

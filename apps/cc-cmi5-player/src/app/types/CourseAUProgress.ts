@@ -99,6 +99,7 @@ export interface CourseAUProgress {
 // Helper type for creating CourseAUProgress from existing data
 export interface CourseAUProgressInit {
   auJson: CourseAU;
+  unreadableSlides?: ReadonlySet<number>;
   auProgress?: number;
   auViewedSlides?: number[];
   // Note: currentSlide is now tracked in navigationSlice.activeTab
