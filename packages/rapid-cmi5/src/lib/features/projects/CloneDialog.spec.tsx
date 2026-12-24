@@ -2,7 +2,7 @@ import '@testing-library/jest-dom';
 import { useState } from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createProductTheme } from '@rapid-cmi5/ui';
+import { createProductTheme, productTokens } from '@rapid-cmi5/ui';
 import { ThemeProvider } from '@mui/material/styles';
 import {
   CloneDialog,
@@ -165,6 +165,35 @@ function painted(
     });
   return winner.value.toLowerCase();
 }
+
+/** Returns the outline that the styles of the page give a focused element. */
+function focusRing(element: HTMLElement) {
+  const state = ':focus-visible';
+  return Array.from(document.styleSheets)
+    .flatMap((sheet) => Array.from(sheet.cssRules))
+    .flatMap((rule) =>
+      rule instanceof CSSStyleRule &&
+      rule.selectorText.endsWith(state) &&
+      element.matches(rule.selectorText.slice(0, -state.length))
+        ? [
+            {
+              line: rule.style.getPropertyValue('outline'),
+              colour: rule.style.getPropertyValue('outline-color'),
+              offset: rule.style.getPropertyValue('outline-offset'),
+            },
+          ]
+        : [],
+    );
+}
+
+const { focusWidth, accent } = productTokens;
+const kitRing = [
+  {
+    line: `${focusWidth}px solid`,
+    colour: accent.light.interactive,
+    offset: `${focusWidth}px`,
+  },
+];
 
 /** The painted colours of everything that marks the problem of the URL field. */
 function urlColours() {
@@ -826,6 +855,16 @@ describe('Clone dialog, while it clones', () => {
     expect(urlField()).toBeDisabled();
     await user.keyboard('{Escape}');
     expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  it('marks the focused step and message with the ring of the app', async () => {
+    const held = heldCall();
+    const { user } = setup({ onClone: held.call });
+    await clone(user);
+    await waitFor(() => expect(screen.getByRole('status')).toHaveFocus());
+    expect(focusRing(screen.getByRole('status'))).toEqual(kitRing);
+    await held.answer({ kind: 'failed', reason: 'unreachable' });
+    expect(focusRing(await focusedAlert())).toEqual(kitRing);
   });
 
   it('returns to the form after a dismissed picker', async () => {

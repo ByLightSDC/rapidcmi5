@@ -19,6 +19,7 @@ import {
   ButtonModalMainUi,
   ModalDialog,
   TextFieldMainUi,
+  productTokens,
 } from '@rapid-cmi5/ui';
 import {
   canRememberAuthor,
@@ -144,6 +145,18 @@ const needsInputSx = {
   // The class of the root makes this rule stronger than the red one of MUI.
   '& .MuiOutlinedInput-root.Mui-error .MuiOutlinedInput-notchedOutline': {
     borderColor: 'warning.main',
+  },
+};
+
+/**
+ * The focus ring of the brand kit. A dialog is outside the element that holds
+ * the CSS variables of the theme, so the colour comes from the palette.
+ */
+const focusRingSx = {
+  '&:focus-visible': {
+    outline: `${productTokens.focusWidth}px solid`,
+    outlineColor: 'primary.main',
+    outlineOffset: `${productTokens.focusWidth}px`,
   },
 };
 
@@ -868,7 +881,12 @@ function OpenCloneDialog({
             </Box>
 
             <Box sx={{ display: statusText ? undefined : 'none' }}>
-              <Typography role="status" tabIndex={-1} data-focus="status">
+              <Typography
+                role="status"
+                tabIndex={-1}
+                data-focus="status"
+                sx={focusRingSx}
+              >
                 {statusText}
               </Typography>
               {/* The count stays out of the live region, which would read every change of it. */}
@@ -896,6 +914,7 @@ function OpenCloneDialog({
                 id={messageId}
                 tabIndex={-1}
                 data-focus="message"
+                sx={focusRingSx}
                 severity={
                   partial?.stopped || !(partial || alertFailure)
                     ? 'warning'
