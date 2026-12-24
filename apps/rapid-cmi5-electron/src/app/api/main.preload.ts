@@ -4,6 +4,15 @@ import {
   SSOConfig,
 } from '@rapid-cmi5/cmi5-build-common';
 import { contextBridge, ipcRenderer } from 'electron';
+import { ownerChannel } from '../constants';
+
+// This page works on the project files with the number it gets here, before its
+// own code runs. The page that asks next retires this one, as a reload does.
+const owner: number | null = ipcRenderer.sendSync(ownerChannel);
+
+/** Calls the main process to work on the project files. */
+const invokeOwned = (channel: string, ...args: unknown[]) =>
+  ipcRenderer.invoke(channel, owner, ...args);
 
 contextBridge.exposeInMainWorld('electron', {
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
@@ -44,54 +53,52 @@ export const fsApi = {
   writeFile: async (
     path: string,
     data: string | ArrayBuffer | Uint8Array | Blob,
-  ) => ipcRenderer.invoke('fs:writeFile', path, await normalizeData(data)),
-  readFile: (path: string) => ipcRenderer.invoke('fs:readFile', path),
-  stat: (path: string) => ipcRenderer.invoke('fs:stat', path),
-  exists: (path: string) => ipcRenderer.invoke('fs:exists', path),
+  ) => invokeOwned('fs:writeFile', path, await normalizeData(data)),
+  readFile: (path: string) => invokeOwned('fs:readFile', path),
+  stat: (path: string) => invokeOwned('fs:stat', path),
+  exists: (path: string) => invokeOwned('fs:exists', path),
   copyFile: (src: string, dest: string) =>
-    ipcRenderer.invoke('fs:copyFile', src, dest),
+    invokeOwned('fs:copyFile', src, dest),
   rm: (path: string, recursive = false) =>
-    ipcRenderer.invoke('fs:rm', path, recursive),
+    invokeOwned('fs:rm', path, recursive),
   rename: (oldpath: string, newpath: string) =>
-    ipcRenderer.invoke('fs:rename', oldpath, newpath),
+    invokeOwned('fs:rename', oldpath, newpath),
   mkdir: (path: string, recursive = false) =>
-    ipcRenderer.invoke('fs:mkdir', path, recursive),
-  readdir: (path: string) => ipcRenderer.invoke('fs:readdir', path),
+    invokeOwned('fs:mkdir', path, recursive),
+  readdir: (path: string) => invokeOwned('fs:readdir', path),
   gitInitRepo: (path: string, defaultBranch: string) =>
-    ipcRenderer.invoke('fs:gitInitRepo', path, defaultBranch),
-  gitLog: (path: string) => ipcRenderer.invoke('fs:gitLog', path),
+    invokeOwned('fs:gitInitRepo', path, defaultBranch),
+  gitLog: (path: string) => invokeOwned('fs:gitLog', path),
   gitStash: (path: string, op: 'list' | 'pop' | 'push') =>
-    ipcRenderer.invoke('fs:gitStash', path, op),
+    invokeOwned('fs:gitStash', path, op),
   gitResetIndex: (path: string, relFilePath: string) =>
-    ipcRenderer.invoke('fs:gitResetIndex', path, relFilePath),
+    invokeOwned('fs:gitResetIndex', path, relFilePath),
   gitResolveRef: (path: string, branch: string) =>
-    ipcRenderer.invoke('fs:gitResolveRef', path, branch),
-  getCurrentBranch: (path: string) =>
-    ipcRenderer.invoke('fs:getCurrentBranch', path),
+    invokeOwned('fs:gitResolveRef', path, branch),
+  getCurrentBranch: (path: string) => invokeOwned('fs:getCurrentBranch', path),
   getGitConfig: (path: string, configPath: string) =>
-    ipcRenderer.invoke('fs:getGitConfig', path, configPath),
+    invokeOwned('fs:getGitConfig', path, configPath),
   setGitConfig: (path: string, configPath: string, value: string) =>
-    ipcRenderer.invoke('fs:setGitConfig', path, configPath, value),
+    invokeOwned('fs:setGitConfig', path, configPath, value),
   gitCheckout: (path: string, branch: string) =>
-    ipcRenderer.invoke('fs:gitCheckout', path, branch),
+    invokeOwned('fs:gitCheckout', path, branch),
   gitAdd: (path: string, filePath: string) =>
-    ipcRenderer.invoke('fs:gitAdd', path, filePath),
+    invokeOwned('fs:gitAdd', path, filePath),
   gitWriteRef: (path: string, branch: string, commitHash: string) =>
-    ipcRenderer.invoke('fs:gitWriteRef', path, branch, commitHash),
+    invokeOwned('fs:gitWriteRef', path, branch, commitHash),
   revertFileToHEAD: (path: string, filePath: string) =>
-    ipcRenderer.invoke('fs:revertFileToHEAD', path, filePath),
+    invokeOwned('fs:revertFileToHEAD', path, filePath),
   gitRemove: (path: string, filePath: string) =>
-    ipcRenderer.invoke('fs:gitRemove', path, filePath),
+    invokeOwned('fs:gitRemove', path, filePath),
   gitAddRemote: (path: string, remoteUrl: string) =>
-    ipcRenderer.invoke('fs:gitAddRemote', path, remoteUrl),
+    invokeOwned('fs:gitAddRemote', path, remoteUrl),
   getAllGitBranches: (path: string) =>
-    ipcRenderer.invoke('fs:getAllGitBranches', path),
-  listRepoRemotes: (path: string) =>
-    ipcRenderer.invoke('fs:listRepoRemotes', path),
+    invokeOwned('fs:getAllGitBranches', path),
+  listRepoRemotes: (path: string) => invokeOwned('fs:listRepoRemotes', path),
   gitResolveFile: (path: string, relFilePath: string) =>
-    ipcRenderer.invoke('fs:gitResolveFile', path, relFilePath),
+    invokeOwned('fs:gitResolveFile', path, relFilePath),
   getFolderStructure: (dir: string, repoPath: string, getContents: boolean) =>
-    ipcRenderer.invoke('fs:getFolderStructure', dir, repoPath, getContents),
+    invokeOwned('fs:getFolderStructure', dir, repoPath, getContents),
   cloneRepo: (
     dir: string,
     url: string,
@@ -100,7 +107,7 @@ export const fsApi = {
     username: string,
     password: string,
   ) =>
-    ipcRenderer.invoke(
+    invokeOwned(
       'fs:cloneRepo',
       dir,
       url,
@@ -114,30 +121,27 @@ export const fsApi = {
     message: string,
     committerName: string,
     committerEmail: string,
-  ) =>
-    ipcRenderer.invoke(
-      'fs:gitCommit',
-      dir,
-      message,
-      committerName,
-      committerEmail,
-    ),
+  ) => invokeOwned('fs:gitCommit', dir, message, committerName, committerEmail),
   pushRepo: (dir: string, username: string, password: string) =>
-    ipcRenderer.invoke('fs:pushRepo', dir, username, password),
+    invokeOwned('fs:pushRepo', dir, username, password),
   pullRepo: (dir: string, branch: string, username: string, password: string) =>
-    ipcRenderer.invoke('fs:pullRepo', dir, branch, username, password),
-  getStatus: (path: string) => ipcRenderer.invoke('fs:getStatus', path),
-  getStashStatus: (path: string) =>
-    ipcRenderer.invoke('fs:getStashStatus', path),
-  chooseProject: () => ipcRenderer.invoke('fs:chooseProject'),
-  getRecentProjects: () => ipcRenderer.invoke('fs:getRecentProjects'),
+    invokeOwned('fs:pullRepo', dir, branch, username, password),
+  getStatus: (path: string) => invokeOwned('fs:getStatus', path),
+  getStashStatus: (path: string) => invokeOwned('fs:getStashStatus', path),
+  chooseProject: () => invokeOwned('fs:chooseProject'),
+  getRecentProjects: () => invokeOwned('fs:getRecentProjects'),
   removeRecentProject: (id: string) =>
-    ipcRenderer.invoke('fs:removeRecentProject', id),
-  addRecentProject: (id: string) =>
-    ipcRenderer.invoke('fs:addRecentProject', id),
-  readPlayerConfig: () => ipcRenderer.invoke('fs:readPlayerConfig'),
+    invokeOwned('fs:removeRecentProject', id),
+  addRecentProject: (id: string) => invokeOwned('fs:addRecentProject', id),
+  makeProjectsFolder: () => invokeOwned('fs:makeProjectsFolder'),
+  openProject: (id: string) => invokeOwned('fs:openProject', id),
+  closeProject: () => invokeOwned('fs:closeProject'),
+  projectLocation: (id: string) => invokeOwned('fs:projectLocation', id),
+  showProjectInFolder: (id: string) =>
+    invokeOwned('fs:showProjectInFolder', id),
+  readPlayerConfig: () => invokeOwned('fs:readPlayerConfig'),
   writePlayerConfig: (content: string) =>
-    ipcRenderer.invoke('fs:writePlayerConfig', content),
+    invokeOwned('fs:writePlayerConfig', content),
 };
 contextBridge.exposeInMainWorld('fsApi', fsApi);
 

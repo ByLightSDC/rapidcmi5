@@ -111,8 +111,95 @@ test('a lesson name can be edited after a file import', async ({ page }) => {
 });
 
 test('a lesson name can be edited through a file import', async ({ page }) => {
-  const text = await typeDuringImport(page, 'during');
-  // A file import clears the lesson name while the author is typing.
-  test.fail(true, 'Refreshing the project interrupts the lesson name edit.');
-  expect(text).toBe('New Hill');
+  expect(await typeDuringImport(page, 'during')).toBe('New Hill');
+});
+
+/** Opens a slide with a class scenario and pauses the page's timers. */
+async function openClassScenario(page: Page) {
+  await page.clock.install();
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Save Files', exact: true }),
+  ).toBeVisible({ timeout: 30_000 });
+  await page
+    .getByRole('button', { name: 'Edit Markdown', exact: true })
+    .click();
+  await page
+    .locator('.cm-content')
+    .first()
+    .fill(
+      'Intro\n\n:::scenario\n```json\n{"uuid":"123e4567-e89b-42d3-a456-426614174000","name":"Range","moveOnCriteria":"completed","promptClass":true,"defaultClassId":"class-a","rc5id":"lab"}\n```\n:::\n',
+    );
+  await page
+    .getByRole('button', { name: 'Edit Rich Text', exact: true })
+    .click();
+  await expect(page.getByTestId('field-defaultClassId')).toHaveValue('class-a');
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5_000);
+}
+
+/** Goes back to a class deployment and reads what the slide then holds. */
+async function readAsClass(page: Page) {
+  await page.getByRole('button', { name: 'Select Class Deployment' }).click();
+  await expect(page.getByTestId('field-defaultClassId')).toHaveValue('');
+
+  await page.clock.runFor(1_500);
+  await page.clock.resume();
+  await page
+    .getByRole('button', { name: 'Edit Markdown', exact: true })
+    .click();
+  const source = page.locator('.cm-content').first().locator('.cm-line');
+  await expect(source.first()).toHaveText('Intro');
+  const lines = await source.allTextContents();
+  const block = lines.slice(lines.indexOf('```json') + 1, lines.indexOf('```'));
+  expect(lines).toContain(':::scenario');
+  return JSON.parse(block.join('\n'));
+}
+
+const withoutClass = {
+  uuid: '123e4567-e89b-42d3-a456-426614174000',
+  name: 'Range',
+  moveOnCriteria: 'completed',
+  promptClass: true,
+  rc5id: 'lab',
+};
+
+test('a class that a team exercise removed stays removed', async ({ page }) => {
+  await openClassScenario(page);
+  await page.getByRole('button', { name: 'Select Team Exercise' }).click();
+  await expect(page.getByTestId('field-defaultClassId')).toBeHidden();
+  // The timers are paused, so only leaving the form can save the change.
+  await page.getByTestId('field-name').click();
+  await page
+    .getByRole('textbox', { name: 'editable markdown' })
+    .getByText('Intro', { exact: true })
+    .click();
+  expect(await readAsClass(page)).toEqual(withoutClass);
+});
+
+test('a class stays removed when a letter is typed during the save', async ({
+  page,
+}) => {
+  await openClassScenario(page);
+  // The letter follows the form's save timer in the same task, so that it
+  // always arrives after the save and before the form is drawn again.
+  await page.evaluate(() => {
+    const wait = window.setTimeout;
+    const autoSaveDelay = 500;
+    const waitAndType = (run: () => void, delay?: number) =>
+      wait(() => {
+        run();
+        if (delay !== autoSaveDelay) return;
+        Object.assign(window, { setTimeout: wait });
+        document.execCommand('insertText', false, '2');
+      }, delay);
+    Object.assign(window, { setTimeout: waitAndType });
+  });
+  await page.getByRole('button', { name: 'Select Team Exercise' }).click();
+  const name = page.getByTestId('field-name');
+  await name.click();
+  await name.press('End');
+  await page.clock.runFor(1_500);
+  await expect(name).toHaveValue('Range2');
+  expect(await readAsClass(page)).toEqual({ ...withoutClass, name: 'Range2' });
 });

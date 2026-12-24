@@ -651,7 +651,7 @@ describe('files that a save is still writing', () => {
     folder = parent;
     folder.put('course/lesson/a.md', 'text');
     folder.put('course/lesson/a.md.crswap', 'part');
-    folder.put('course/lesson/.rc5-tmp-1', 'part');
+    folder.put(`course/lesson/.rc5-tmp-a.md-${'0a'.repeat(16)}`, 'part');
   });
 
   it('are in no tree, archive, copy or Git status', async () => {
@@ -671,6 +671,15 @@ describe('files that a save is still writing', () => {
 
     // The browser or its author still owns them, so none is removed.
     expect(folder.text('course/lesson/a.md.crswap')).toBe('part');
+  });
+
+  it('are told from a file of the author with a similar name', async () => {
+    folder.put('course/lesson/.rc5-tmp-notes', 'of the author');
+    expect(await names()).toContain('lesson/.rc5-tmp-notes');
+    expect(await operations.gitRepoStatus(r)).toContainEqual({
+      name: 'lesson/.rc5-tmp-notes',
+      status: 'untracked',
+    });
   });
 
   it('are shown once they were committed', async () => {
@@ -702,11 +711,13 @@ describe('files that a save is still writing', () => {
     });
 
     it('stop an archive that could miss a file of the author', async () => {
-      await expect(instance.generateRepoZip(r)).rejects.toThrow('archive');
+      await expect(
+        instance.generateZip(getRepoPath(r), 'course'),
+      ).rejects.toThrow('archive');
       folder.root.delete('course');
       folder.put('course/lesson/a.md', 'text');
       folder.put('course/.rapid-git/index', 'damaged');
-      const zip = await instance.generateRepoZip(r);
+      const zip = await instance.generateZip(getRepoPath(r), 'course');
       expect(Object.keys(zip.files)).toContain('course/lesson/a.md');
     });
   });
@@ -790,7 +801,9 @@ describe('files that a save is still writing', () => {
       if (call === 'getFile' && path === 'course/lesson/a.md')
         throw new DOMException('Refused', 'NotReadableError');
     };
-    await expect(instance.generateRepoZip(r)).rejects.toThrow('"lesson/a.md"');
+    await expect(
+      instance.generateZip(getRepoPath(r), 'course'),
+    ).rejects.toThrow('"lesson/a.md"');
   });
 
   it('go along with a folder that is moved', async () => {
@@ -1273,7 +1286,7 @@ describe('a folder that stops answering', () => {
         instance.getFileContent(r, 'lesson/a.md'),
         instance.fileExists(r, 'lesson/a.md'),
         instance.getFolderStructure(getRepoPath(r), ''),
-        instance.generateRepoZip(r),
+        instance.generateZip(getRepoPath(r), 'course'),
         getCourseDataInFs({ r, fsInstance: instance, coursePath: 'lesson' }),
         findAllCourses({ r, fsInstance: instance }),
       ].map(ending);

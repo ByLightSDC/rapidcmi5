@@ -17,7 +17,6 @@ export const revertCommitModalId = 'revertCommitModalId';
 export const downloadCmi5ZipModalId = 'downloadCmi5ZipModalId';
 export const gitPullModalId = 'gitPullModalId';
 export const gitPushModalId = 'gitPushModalId';
-export const publishPcteModalId = 'publishPcteModalId';
 export const saveCourseFileModalId = 'saveCourseFileModalId';
 export const saveCourseFileBeforeModalId = 'saveCourseFileBeforeModalId';
 export const setGitConfigModalId = 'setGitConfigModalId';

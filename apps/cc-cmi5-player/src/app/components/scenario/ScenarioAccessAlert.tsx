@@ -36,12 +36,25 @@ export function getScenarioAccessMessage(issue: ScenarioAccessIssue): {
         body: 'Reload the lesson from your course. If this keeps happening, contact your instructor.',
         severity: 'error',
       };
+    case 'noTeamSignOn':
+      return {
+        title: `Team exercise${named} can't open in this lesson`,
+        body: 'The exercise needs team sign-on, and this lesson is not set up for it. You can still use the rest of the lesson. Contact your instructor to have the lesson corrected.',
+        severity: 'warning',
+      };
+    case 'teamWithIndividual':
+      return {
+        title: `Team exercise${named} can't open in this lesson`,
+        body: 'This lesson is set up for an individual lab, and individual labs and team exercises cannot run in the same lesson yet. You can still use the rest of the lesson. Contact your instructor to have the setup of the lesson checked.',
+        severity: 'warning',
+      };
   }
 }
 
 /**
- * Shown in place of the scenario when RangeOS denies the learner access.
- * Yellow (warning) for authorization problems; red only when the session itself failed.
+ * Shown in place of the scenario when RangeOS denies the learner access or the
+ * setup of the lesson does not allow it.
+ * Yellow (warning) unless the session itself failed, which is red.
  */
 export default function ScenarioAccessAlert({
   issue,

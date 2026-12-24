@@ -807,8 +807,11 @@ export class GitFS {
     onCompatibilityWarning?: RepositoryCompatibilityWarning,
   ): Promise<RepoAccessObject> {
     if (this.isElectron) {
-      const dirName = id ? basename(id) : await window.fsApi.chooseProject();
+      const dirName = id || (await window.fsApi.chooseProject());
       if (!dirName) throw new DOMException('No project selected', 'AbortError');
+      // The desktop app says first whether it opens this project. Everything
+      // below follows links, and could offer to convert a folder elsewhere.
+      await window.fsApi.projectLocation(dirName);
       const repoPath = join('/', fsType.localFileSystem, dirName);
       if (id && !(await this.dirExists(repoPath)))
         throw Error('Could not find dir');
@@ -827,8 +830,9 @@ export class GitFS {
           'This browser project uses .rapid-git. Back up the project, rename .rapid-git to .git using your file manager, and open it again in the desktop app.',
         );
       }
-      // Re-add only after compatibility checks succeed.
-      if (id) await window.fsApi.addRecentProject(id);
+      await this.openOnDesktop(dirName);
+      // It is listed only now that the checks and the author have let it open.
+      await window.fsApi.addRecentProject(dirName);
       return { fileSystemType: fsType.localFileSystem, repoName: dirName };
     } else {
       const saved = id ? await this.reconnect(id) : undefined;
@@ -962,6 +966,20 @@ export class GitFS {
     }
   }
 
+  /** Gets a project of the desktop app ready, unless the author leaves it to another RapidCMI5. */
+  private async openOnDesktop(name: string) {
+    if (!(await window.fsApi.openProject(name)))
+      throw new DOMException(
+        'The project is open in another RapidCMI5, so nothing was changed.',
+        'AbortError',
+      );
+  }
+
+  /** Notes that the author has left the open project. Only the desktop app keeps a record of it. */
+  async closeProject() {
+    if (this.isElectron) await window.fsApi.closeProject();
+  }
+
   /**
    * Creates a project in a folder that the author picks.
    * @param create Makes the files of the project, and gets its place.
@@ -982,8 +1000,15 @@ export class GitFS {
     const fileSystemType = fsType.localFileSystem;
     if (this.isElectron) {
       const r = { fileSystemType, repoName };
+      // The folder that holds the projects can be missing before the first one.
+      await window.fsApi.makeProjectsFolder();
+      // A folder of this name can be there and open elsewhere, so this is asked
+      // before anything is written to it.
+      await this.openOnDesktop(repoName);
       await create(r);
-      // We don't need to take care of recents here, thats an electron backend job
+      // Only now is there Git data that can record who has the project open.
+      await this.openOnDesktop(repoName);
+      await window.fsApi.addRecentProject(repoName);
       return r;
     }
     const dirHandle = await pickFolder();
@@ -1432,25 +1457,6 @@ export class GitFS {
     } catch (error) {
       console.error(`Error clearing files of directory ${dirPath}:`, error);
     }
-  };
-
-  /**
-   * Generates a zip file from the current repo.
-   *
-   * @param repoName - The name of the repository where the file exists. Must not be null or an empty string.
-   *
-   */
-  generateRepoZip = async (r: RepoAccessObject) => {
-    const repoPath = getRepoPath(r);
-
-    const zip = new JSZip();
-    await this.getFolderStructure(
-      repoPath,
-      repoPath,
-      true,
-      zip.folder(r.repoName),
-    );
-    return zip;
   };
 
   /**

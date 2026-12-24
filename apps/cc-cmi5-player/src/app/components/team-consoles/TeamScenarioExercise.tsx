@@ -7,6 +7,7 @@ import {
   useCallback,
   useRef,
 } from 'react';
+import { useSelector } from 'react-redux';
 
 import {
   DeployedScenario,
@@ -35,7 +36,10 @@ import TerminalIcon from '@mui/icons-material/Terminal';
 
 import TimeClock from '../scenario/TimeClock';
 import RangeResources from './list-views/RangeResources';
-import { TeamScenarioContext } from './TeamScenarioContext';
+import {
+  iTeamScenarioContext,
+  TeamScenarioContext,
+} from './TeamScenarioContext';
 import { ScenarioResources } from './types';
 import TeamVMUpdates from './queries/TeamVMUpdates';
 import TeamContainerUpdates from './queries/TeamContainerUpdates';
@@ -57,11 +61,12 @@ import {
   isScenarioAccessIssue,
   ScenarioAccessIssue,
 } from '../../utils/accessErrors';
+import { auJsonSel } from '../../redux/auReducer';
 
 /**
  * Activity displays a Deployed Scenario status, VMs, Containers, and Autograders
  * provides Consoles access
- * Requires ScenarioWrapper at the top of
+ * A lesson without team sign-on has no team context, and shows the reason instead
  * @returns
  */
 function TeamScenarioExercise({
@@ -76,6 +81,58 @@ function TeamScenarioExercise({
   innerSx?: SxProps;
   outerSx?: SxProps;
   outerStyle?: OuterStyle;
+}) {
+  const team = useContext(TeamScenarioContext);
+
+  return (
+    <Box
+      className="paper-activity"
+      sx={{
+        backgroundColor: 'background.default',
+        ...outerSx,
+      }}
+      {...outerStyle}
+    >
+      <Box sx={{ ...innerSx }} data-testid="team-scenario">
+        <Typography color="text.primary" variant="caption">
+          Team Exercise
+        </Typography>
+        {team ? (
+          <ConnectedTeamScenario content={content} team={team} />
+        ) : (
+          <TeamScenarioUnavailable scenarioName={content.name} />
+        )}
+      </Box>
+    </Box>
+  );
+}
+
+export default TeamScenarioExercise;
+
+/** Tells the learner why the lesson cannot open the exercise. */
+function TeamScenarioUnavailable({ scenarioName }: { scenarioName: string }) {
+  // The lesson can keep these fields after the block of its individual lab was removed.
+  const { rangeosScenarioUUID, rangeosScenarioName } = useSelector(auJsonSel);
+  const setUpForIndividualLab = Boolean(
+    rangeosScenarioUUID || rangeosScenarioName,
+  );
+  return (
+    <ScenarioAccessAlert
+      issue={{
+        kind: setUpForIndividualLab ? 'teamWithIndividual' : 'noTeamSignOn',
+        scenarioName,
+      }}
+      testId="team-scenario-access-alert"
+    />
+  );
+}
+
+function ConnectedTeamScenario({
+  content,
+  team,
+}: {
+  content: ScenarioContent;
+  team: iTeamScenarioContext;
 }) {
   const loadedScenario = useRef<ScenarioResources | null>(null);
   const [currentTab, setCurrentTab] = useState(0);
@@ -104,7 +161,7 @@ function TeamScenarioExercise({
     scenarioStatusChangeCounter,
     setUpdate,
     setUpdates,
-  } = useContext(TeamScenarioContext);
+  } = team;
 
   useLayoutEffect(() => {
     if (!scenarioId) return;
@@ -297,181 +354,166 @@ function TeamScenarioExercise({
   ]);
 
   return (
-    <Box
-      className="paper-activity"
-      sx={{
-        backgroundColor: 'background.default',
-        ...outerSx,
-      }}
-      {...outerStyle}
-    >
-      <Box sx={{ ...innerSx }} data-testid="team-scenario">
-        <Typography color="text.primary" variant="caption">
-          Team Exercise
-        </Typography>
-
-        {accessIssue && (
-          <ScenarioAccessAlert
-            issue={accessIssue}
-            testId="team-scenario-access-alert"
-          />
-        )}
-        {errorDetails && (
-          <Alert
-            data-testid="team-scenario-error"
-            sx={{ backgroundColor: 'transparent', borderStyle: 'none' }}
-            severity="error"
-          >
-            {errorDetails}
-          </Alert>
-        )}
-        {scenarioId && (
-          <>
-            {/* Present only once a deployed team scenario was found in the
+    <>
+      {accessIssue && (
+        <ScenarioAccessAlert
+          issue={accessIssue}
+          testId="team-scenario-access-alert"
+        />
+      )}
+      {errorDetails && (
+        <Alert
+          data-testid="team-scenario-error"
+          sx={{ backgroundColor: 'transparent', borderStyle: 'none' }}
+          severity="error"
+        >
+          {errorDetails}
+        </Alert>
+      )}
+      {scenarioId && (
+        <>
+          {/* Present only once a deployed team scenario was found in the
                 user's ranges — the team "ready" signal for tests. */}
+          <Stack
+            direction="row"
+            data-testid="team-scenario-ready"
+            sx={{
+              padding: 0,
+              position: 'relative',
+            }}
+          >
+            {scenarioStatus}
             <Stack
               direction="row"
-              data-testid="team-scenario-ready"
               sx={{
-                padding: 0,
-                position: 'relative',
+                display: 'flex',
+                alignItems: 'center',
+                minWidth: '132px',
               }}
             >
-              {scenarioStatus}
-              <Stack
-                direction="row"
-                sx={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  minWidth: '132px',
-                }}
+              <IconButton
+                aria-label={isClockShowing ? 'Hide Clock' : 'Show Clock'}
+                onClick={toggleClock}
               >
-                <IconButton
-                  aria-label={isClockShowing ? 'Hide Clock' : 'Show Clock'}
-                  onClick={toggleClock}
+                <Tooltip
+                  arrow
+                  enterDelay={500}
+                  enterNextDelay={500}
+                  title={isClockShowing ? 'Hide Clock' : 'Show Clock'}
+                  placement="bottom"
                 >
-                  <Tooltip
-                    arrow
-                    enterDelay={500}
-                    enterNextDelay={500}
-                    title={isClockShowing ? 'Hide Clock' : 'Show Clock'}
-                    placement="bottom"
-                  >
-                    <AccessTimeIcon />
-                  </Tooltip>
-                </IconButton>
-                {isClockShowing && scenarioClock}
-              </Stack>
-              <Box
-                sx={{
-                  height: '30px',
-                  display: 'flex',
-                  flexGrow: 1,
-                  justifyContent: 'flex-end',
-                  position: 'absolute', //force tabs to sit on divider
-                  top: '0px',
-                  right: 0,
-                }}
-              >
-                <Tabs
-                  orientation="horizontal"
-                  aria-label="Scenario Tabs"
-                  sx={{ marginTop: 0 }}
-                  value={currentTab}
-                  onChange={handleChangeTab}
-                  slotProps={{
-                    indicator: {
-                      sx: {
-                        height: 4,
-                        margin: '12px',
-                        marginLeft: '0px',
-                        marginBottom: 1,
-                      },
-                    },
-                  }}
-                >
-                  <TabMainUi
-                    icon={<TerminalIcon color="inherit" fontSize="small" />}
-                    iconPosition="start"
-                    label="Consoles"
-                    style={{ marginBottom: 0 }}
-                  />
-                  <TabMainUi
-                    icon={<AutoModeIcon color="inherit" fontSize="small" />}
-                    iconPosition="start"
-                    label="AutoGraders"
-                    style={{ marginBottom: 0 }}
-                  />
-                </Tabs>
-              </Box>
+                  <AccessTimeIcon />
+                </Tooltip>
+              </IconButton>
+              {isClockShowing && scenarioClock}
             </Stack>
-            <Divider sx={{ margin: 1, marginLeft: 0 }} />
-            {currentTab === 0 && (
-              <>
-                <RangeResources
-                  consoleCounter={consoleStatusChangeCounter}
-                  counter={vmStatusChangeCounter}
-                  counter2={notificationsCounter}
-                  getConsolesByOwner={getConsolesByOwner}
-                  getUpdates={getUpdates}
-                  isContextInitialized={isContextInitialized}
-                  rangeId={rangeId}
-                  scenarioId={scenarioId}
+            <Box
+              sx={{
+                height: '30px',
+                display: 'flex',
+                flexGrow: 1,
+                justifyContent: 'flex-end',
+                position: 'absolute', //force tabs to sit on divider
+                top: '0px',
+                right: 0,
+              }}
+            >
+              <Tabs
+                orientation="horizontal"
+                aria-label="Scenario Tabs"
+                sx={{ marginTop: 0 }}
+                value={currentTab}
+                onChange={handleChangeTab}
+                slotProps={{
+                  indicator: {
+                    sx: {
+                      height: 4,
+                      margin: '12px',
+                      marginLeft: '0px',
+                      marginBottom: 1,
+                    },
+                  },
+                }}
+              >
+                <TabMainUi
+                  icon={<TerminalIcon color="inherit" fontSize="small" />}
+                  iconPosition="start"
+                  label="Consoles"
+                  style={{ marginBottom: 0 }}
                 />
-                <RangeResources
-                  consoleCounter={consoleStatusChangeCounter}
-                  counter={containerStatusChangeCounter}
-                  counter2={notificationsCounter}
-                  getConsolesByOwner={getConsolesByOwner}
-                  getUpdates={getUpdates}
-                  isContextInitialized={isContextInitialized}
-                  rangeId={rangeId}
-                  scenarioId={scenarioId}
-                  queryKey={queryKeyRangeResourceContainers}
-                  title="Containers"
-                  topic={Topic.ResourceContainer}
+                <TabMainUi
+                  icon={<AutoModeIcon color="inherit" fontSize="small" />}
+                  iconPosition="start"
+                  label="AutoGraders"
+                  style={{ marginBottom: 0 }}
                 />
-              </>
-            )}
-
-            {currentTab === 1 && (
+              </Tabs>
+            </Box>
+          </Stack>
+          <Divider sx={{ margin: 1, marginLeft: 0 }} />
+          {currentTab === 0 && (
+            <>
               <RangeResources
-                consoleCounter={-1}
-                counter={autoGraderStatusChangeCounter}
+                consoleCounter={consoleStatusChangeCounter}
+                counter={vmStatusChangeCounter}
                 counter2={notificationsCounter}
                 getConsolesByOwner={getConsolesByOwner}
                 getUpdates={getUpdates}
                 isContextInitialized={isContextInitialized}
                 rangeId={rangeId}
                 scenarioId={scenarioId}
-                queryKey={queryKeyRangeResourceAutoGraders}
-                title="Tasks"
-                topic={Topic.ResourceAutoGrader}
               />
-            )}
-            <TeamConsoleUpdates
+              <RangeResources
+                consoleCounter={consoleStatusChangeCounter}
+                counter={containerStatusChangeCounter}
+                counter2={notificationsCounter}
+                getConsolesByOwner={getConsolesByOwner}
+                getUpdates={getUpdates}
+                isContextInitialized={isContextInitialized}
+                rangeId={rangeId}
+                scenarioId={scenarioId}
+                queryKey={queryKeyRangeResourceContainers}
+                title="Containers"
+                topic={Topic.ResourceContainer}
+              />
+            </>
+          )}
+
+          {currentTab === 1 && (
+            <RangeResources
+              consoleCounter={-1}
+              counter={autoGraderStatusChangeCounter}
+              counter2={notificationsCounter}
+              getConsolesByOwner={getConsolesByOwner}
+              getUpdates={getUpdates}
+              isContextInitialized={isContextInitialized}
               rangeId={rangeId}
               scenarioId={scenarioId}
-              setUpdate={setUpdate}
-              setUpdates={setUpdates}
+              queryKey={queryKeyRangeResourceAutoGraders}
+              title="Tasks"
+              topic={Topic.ResourceAutoGrader}
             />
-            <TeamContainerUpdates
-              rangeId={rangeId}
-              scenarioId={scenarioId}
-              setUpdate={setUpdate}
-              setUpdates={setUpdates}
-            />
-            <TeamVMUpdates
-              rangeId={rangeId}
-              scenarioId={scenarioId}
-              setUpdate={setUpdate}
-              setUpdates={setUpdates}
-            />
-          </>
-        )}
-      </Box>
-    </Box>
+          )}
+          <TeamConsoleUpdates
+            rangeId={rangeId}
+            scenarioId={scenarioId}
+            setUpdate={setUpdate}
+            setUpdates={setUpdates}
+          />
+          <TeamContainerUpdates
+            rangeId={rangeId}
+            scenarioId={scenarioId}
+            setUpdate={setUpdate}
+            setUpdates={setUpdates}
+          />
+          <TeamVMUpdates
+            rangeId={rangeId}
+            scenarioId={scenarioId}
+            setUpdate={setUpdate}
+            setUpdates={setUpdates}
+          />
+        </>
+      )}
+    </>
   );
 }
-
-export default TeamScenarioExercise;

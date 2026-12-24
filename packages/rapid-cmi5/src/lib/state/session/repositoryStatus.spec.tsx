@@ -602,7 +602,7 @@ describe('a project of which the git status cannot be read', () => {
 
     await expect(
       run(() => git.handleStageAll(false, ['course/RC5.yaml'])),
-    ).rejects.toThrow('Could not stage all files');
+    ).rejects.toThrow('Could not stage all files.');
   });
 
   it('keeps a created course and says that it is not staged', async () => {

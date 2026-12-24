@@ -25,6 +25,7 @@ import {
   FolderPermissionError,
   FolderUnavailableError,
 } from '../../services/storage/folderStore';
+import { projectRefusalMessage } from '../../services/storage/projectRefusal';
 import { StepTimeoutError } from '../../services/storage/withTimeout';
 import {
   StorageAccessError,
@@ -128,6 +129,18 @@ export default function SelectProjectHomePage() {
     problem: FolderProblemPanelProps['problem'];
   } | null>(null);
 
+  /** Tells the author when a project is one the desktop app does not open. */
+  const showProjectRefusal = (error: unknown) => {
+    const message = projectRefusalMessage(error);
+    if (!message) return false;
+    displayToaster({
+      message: `Open repository failed: ${message}`,
+      severity: 'error',
+      autoHideDuration: 10000,
+    });
+    return true;
+  };
+
   /** Handles an error that says nothing about the project itself. */
   const reportStorageAccess = (error: unknown, opening: Opening): boolean => {
     if (!(error instanceof StorageAccessError)) return false;
@@ -181,6 +194,7 @@ export default function SelectProjectHomePage() {
     } catch (e: unknown) {
       // We shouldn't show an error if a user aborts the folder selection
       if (e instanceof DOMException && e.name === 'AbortError') return;
+      if (showProjectRefusal(e)) return;
       if (reportStorageAccess(e, { type: 'folder' })) return;
 
       const msg =
@@ -269,6 +283,8 @@ export default function SelectProjectHomePage() {
       reportOpened();
     } catch (e) {
       if (hasErrorName(e, 'AbortError')) return;
+      // The project is still there, so it stays in the list.
+      if (showProjectRefusal(e)) return;
       if (reportStorageAccess(e, { type: 'recent', id })) return;
       if (
         e instanceof FolderPermissionError ||

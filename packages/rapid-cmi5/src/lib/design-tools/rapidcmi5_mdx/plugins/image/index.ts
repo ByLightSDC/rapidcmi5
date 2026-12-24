@@ -51,6 +51,7 @@ import {
 import { LexicalImageVisitor } from './LexicalImageVisitor';
 import { MdastImageVisitor, MdastJsxImageVisitor } from './MdastImageVisitor';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
+import { insertUploads, MediaUpload } from '../insertUploads';
 import { imagePreviewHandler$, imageUploadHandler$ } from '@rapid-cmi5/ui';
 
 export const imageUploadError$ = Signal<string>();
@@ -309,8 +310,12 @@ export const imageDialogState$ = Cell<
           if (!files.length) return false;
 
           insertUploads(
-            editor,
             files.map((file) => ({ name: file.name, src: upload(file) })),
+            (src) =>
+              editor.dispatchCommand(INSERT_IMAGE_COMMAND, {
+                src,
+                altText: '',
+              }),
             (name) => r.pub(imageUploadError$, name),
           );
           return true;
@@ -499,42 +504,6 @@ function onDragover(event: DragEvent, hasUploadHandler: boolean): boolean {
   return true;
 }
 
-interface ImageUpload {
-  name: string;
-  src: Promise<string>;
-}
-
-/**
- * Inserts the uploaded images in their order once every upload has ended. A
- * refused upload does not hold back the others, and one report names all that
- * were refused.
- */
-function insertUploads(
-  editor: LexicalEditor,
-  uploads: ImageUpload[],
-  onError: (names: string) => void,
-) {
-  const report = (failed: ImageUpload[]) =>
-    onError(failed.map(({ name }) => name).join(', '));
-
-  Promise.allSettled(uploads.map(({ src }) => src))
-    .then((results) => {
-      const refused = uploads.filter(
-        (_upload, index) => results[index].status === 'rejected',
-      );
-      if (refused.length > 0) report(refused);
-
-      results.forEach((result) => {
-        if (result.status === 'rejected' || !result.value) return;
-        editor.dispatchCommand(INSERT_IMAGE_COMMAND, {
-          src: result.value,
-          altText: '',
-        });
-      });
-    })
-    .catch(() => report(uploads));
-}
-
 function onDrop(
   event: DragEvent,
   editor: LexicalEditor,
@@ -547,7 +516,7 @@ function onDrop(
   if (cbPayload.length > 0) {
     if (imageUploadHandler !== null) {
       event.preventDefault();
-      const uploads = cbPayload.flatMap((image): ImageUpload[] => {
+      const uploads = cbPayload.flatMap((image): MediaUpload[] => {
         if (image.kind === 'string') {
           const src = new Promise<string>((rs) => {
             image.getAsString(rs);
@@ -557,7 +526,12 @@ function onDrop(
         const file = image.getAsFile();
         return file ? [{ name: file.name, src: imageUploadHandler(file) }] : [];
       });
-      insertUploads(editor, uploads, onError);
+      insertUploads(
+        uploads,
+        (src) =>
+          editor.dispatchCommand(INSERT_IMAGE_COMMAND, { src, altText: '' }),
+        onError,
+      );
 
       return true;
     }

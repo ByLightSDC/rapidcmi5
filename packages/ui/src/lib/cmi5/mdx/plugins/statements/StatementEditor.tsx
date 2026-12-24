@@ -8,7 +8,7 @@ import { StatementsContext } from './StatementsContext';
 
 import { useCoursePresentation } from '../../contexts/PresentationContext';
 import { statementFontPresets } from './constants';
-import { useLessonThemeStyles } from '../../../../hooks/useLessonThemeStyles';
+import { useLessonThemeStyles } from '../../../hooks/useLessonThemeStyles';
 
 /**
  * Statement Content Editor for the Statements plugin.

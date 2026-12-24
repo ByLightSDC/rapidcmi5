@@ -22,11 +22,12 @@ export const isGitMetadataPath = (filepath: string): boolean =>
 
 /**
  * Whether a file has the name of one that a save writes beside the real file.
- * Chromium names its own after the file, and the desktop app starts with a dot.
+ * Chromium names its own after the file. The desktop app ends its names with a
+ * moment and a mark, so that a file of the author with a similar name is shown.
  */
 export const isUnfinishedSave = (filepath: string): boolean => {
   const name = filepath.slice(filepath.lastIndexOf('/') + 1);
-  return name.endsWith('.crswap') || name.startsWith('.rc5-tmp-');
+  return name.endsWith('.crswap') || /^\.rc5-tmp-.+-[0-9a-f]{32}$/s.test(name);
 };
 
 export const getGitDirectory = (dir: string, isElectron = false) =>

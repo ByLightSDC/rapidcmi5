@@ -2,6 +2,7 @@ import * as git from 'isomorphic-git';
 import { createFsFromVolume, Volume } from 'memfs';
 import type { fsApi } from '../desktop/window';
 import { fsType } from '../storage/repository';
+import { AuthorError } from '../course/authorError';
 import { GitFS } from '../storage/fileSystem';
 import { getGitDirectory } from './gitMetadata';
 import { getRepoPath, GitOperations } from './gitOperations';
@@ -104,6 +105,26 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
       'lesson/photo.png',
     ]);
   });
+
+  if (desktop)
+    it('says why the desktop app could not stage a file', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      const reason =
+        'Could not stage file in project (EACCES). The folder ".git" does not allow new files, and saving needs to create one there. Allow this for your account and save again.';
+      window.fsApi.gitAdd = async () => {
+        throw new Error(
+          `Error invoking remote method 'fs:gitAdd': Error: ${reason}`,
+        );
+      };
+
+      const failed = operations.gitAddAllModified(repo, [
+        { name: filepath, status: 'modified' },
+      ]);
+
+      await expect(failed).rejects.toBeInstanceOf(AuthorError);
+      await expect(failed).rejects.toThrow(reason);
+      await expect(failed).rejects.not.toThrow('remote method');
+    });
 
   it('rejects an unreadable status instead of reporting a clean tree', async () => {
     fs.writeFileSync(gitdir + '/index', 'invalid');

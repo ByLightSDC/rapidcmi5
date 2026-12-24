@@ -225,3 +225,54 @@ it('does not create a lesson while the course is being saved', async () => {
   await submit();
   await waitFor(() => expect(blocks()[1].aus).toHaveLength(2));
 });
+
+it('keeps the typed name when the lessons of the course change', async () => {
+  await openForm('Topic');
+
+  // Reading the course again gives an equal copy of its lessons.
+  await act(async () => {
+    store.dispatch(
+      updateCourseData(
+        structuredClone(store.getState().courseBuilder.courseData),
+      ),
+    );
+  });
+
+  expect(screen.getByRole('textbox', { name: /Lesson Name/ })).toHaveProperty(
+    'value',
+    'Topic',
+  );
+});
+
+it('checks a name against the lessons that arrive before it is typed', async () => {
+  await openForm('');
+  await act(async () => {
+    const { courseData } = store.getState().courseBuilder;
+    const [module1, module2] = courseData.blocks;
+    store.dispatch(
+      updateCourseData({
+        ...courseData,
+        blocks: [
+          module1,
+          {
+            ...module2,
+            aus: [
+              ...module2.aus,
+              { auName: 'Topic', dirPath: 'course/topic', slides: [] },
+            ],
+          },
+        ],
+      }),
+    );
+  });
+
+  await act(async () => {
+    fireEvent.change(screen.getByRole('textbox', { name: /Lesson Name/ }), {
+      target: { value: 'Topic' },
+    });
+  });
+
+  expect(
+    await screen.findByText('A lesson with this name already exists'),
+  ).toBeTruthy();
+});

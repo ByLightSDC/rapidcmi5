@@ -3,6 +3,7 @@ import {
   gitErrorData,
   hasErrorCode,
   hasErrorName,
+  stagingFailureMessage,
 } from './gitErrors';
 import { FileStatus, getFileStatus, mapGitStatus } from './StatusMatrix';
 import { GitFS, statIfExists } from '../storage/fileSystem';
@@ -672,7 +673,10 @@ export class GitOperations {
       await this.inOneSave(r, (scoped) => scoped.stageModified(r, files));
     } catch (error) {
       console.error('Could not stage files: ', error);
-      throw new Error(`Could not stage files`);
+      const reason = stagingFailureMessage(error);
+      throw reason
+        ? new AuthorError(reason)
+        : new Error(`Could not stage files`);
     }
 
     return await this.gitRepoStatus(

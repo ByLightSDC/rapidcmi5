@@ -1,8 +1,6 @@
 // hooks/usePublishActions.ts
-import { useCallback } from 'react';
-import axios from 'axios';
 import { useSelector } from 'react-redux';
-import { config, useRangeApi } from '@rapid-cmi5/ui';
+import { useRangeApi } from '@rapid-cmi5/ui';
 import { debugLog } from '@rapid-cmi5/ui';
 import {
   DownloadCmi5Outcome,
@@ -19,14 +17,9 @@ import {
   generateCourseJson,
 } from '@rapid-cmi5/cmi5-build-common';
 
-export interface PcteProject {
-  name: string;
-}
-
 export const usePublishActions = (
   fsInstance: GitFS,
   repoAccessObject: RepoAccessObject | null,
-  token?: string,
   downloadCmi5Zip?: () => Promise<Pick<Response, 'blob'>>,
 ) => {
   const { currentBranch, fileState }: RepoState = useSelector(
@@ -129,70 +122,7 @@ export const usePublishActions = (
     return 'completed';
   };
 
-  const resolvePCTEProjects = useCallback(async (): Promise<PcteProject[]> => {
-    try {
-      const response = await axios.get<PcteProject[]>(
-        `${config.DEVOPS_API_URL}/v1/cmi5/courses`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        },
-      );
-      return response.data ?? [];
-    } catch (e) {
-      console.error('Could not retrieve available projects from PCTE', e);
-      return [];
-    }
-  }, [token]);
-
-  const generatePCTEZip = async (repo: string) => {
-    const r = getRepoAccess(repoAccessObject);
-
-    if (!repo) {
-      console.error('No repo selected');
-      return null;
-    }
-
-    const zip = await fsInstance.generateRepoZip(r);
-    if (Object.keys(zip.files).length === 0) {
-      console.error('Generated ZIP is empty');
-      return null;
-    }
-
-    return zip;
-  };
-
-  const publishToPCTE = async (repoSrc: string, repoDest: string) => {
-    const zip = await generatePCTEZip(repoSrc);
-    if (!zip) return;
-
-    const zipBlob = await zip.generateAsync({ type: 'blob' });
-    if (zipBlob.size === 0) {
-      console.error('Generated ZIP blob is empty');
-      return;
-    }
-
-    const formData = new FormData();
-    formData.append(
-      'file',
-      new File([zipBlob], `${repoSrc}.zip`, { type: 'application/zip' }),
-    );
-    formData.append('project', repoDest);
-
-    try {
-      await axios.post(`${config.DEVOPS_API_URL}/v1/cmi5/courses`, formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-          Authorization: `Bearer ${token}`,
-        },
-      });
-    } catch (error) {
-      console.error('Upload failed:', error);
-    }
-  };
-
   return {
-    resolvePCTEProjects,
-    publishToPCTE,
     handleDownloadCmi5Zip,
   };
 };

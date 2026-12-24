@@ -1,137 +1,22 @@
-import { setImmediate } from 'timers';
-import { execFileSync } from 'child_process';
-import type * as Editor from '@mdxeditor/editor';
-import type * as Lexical from 'lexical';
-import type * as React from 'react';
-import type * as ReactDom from 'react-dom/client';
+import {
+  EDITABLE,
+  edit,
+  editor,
+  leave,
+  setUpEditor,
+  withSlide,
+} from './editorHarness.spec.helper';
 
-type Bundle = Pick<typeof Lexical, '$getRoot' | 'getNearestEditorFromDOMNode'> &
-  Pick<typeof React, 'act' | 'createRef'> &
-  Pick<typeof ReactDom, 'createRoot'> & {
-    slide: (
-      ref: React.RefObject<Editor.MDXEditorMethods>,
-      onError: (payload: { error: string }) => void,
-    ) => React.ReactElement;
-  };
+setUpEditor({ plugins: ['math', 'codeBlock', 'quote'], replacesSlide: true });
 
-// Jest substitutes the editor, so bundle the browser modules together outside jsdom.
-function loadEditor(): Bundle {
-  const options = {
-    stdin: {
-      contents: `
-        import { MDXEditor, codeBlockPlugin, linkPlugin, listsPlugin, quotePlugin, realmPlugin } from '@mdxeditor/editor';
-        import { configureStore } from '@reduxjs/toolkit';
-        import { Provider } from 'react-redux';
-        import { htmlPlugin } from '../cmi5/mdx/plugins/html';
-        import { mathPlugin } from '../cmi5/mdx/plugins/math';
-        import { MathDescriptor } from '../cmi5/mdx/plugins/math/MathDescriptor';
-        import { keepBlockPlugin } from '../cmi5/mdx/plugins/shared/keepBlockPlugin';
-        import { rc5TablePlugin } from '../cmi5/mdx/plugins/table';
-        import { headingsPlugin } from '../cmi5/mdx/plugins/TOC';
-        import { editorInPlayback$ } from '../cmi5/mdx/state/vars';
-        export { $getRoot, getNearestEditorFromDOMNode } from 'lexical';
-        export { act, createRef } from 'react';
-        export { createRoot } from 'react-dom/client';
-
-        const authoring = realmPlugin({ init: realm => realm.pub(editorInPlayback$, false) });
-        const store = configureStore({ reducer: () => ({}) });
-        export const slide = (ref, onError) => (
-          <Provider store={store}>
-            <MDXEditor ref={ref} markdown="Ready" onError={onError} plugins={[
-              authoring(), mathPlugin({ mathEditorDescriptors: [MathDescriptor] }),
-              codeBlockPlugin({ codeBlockEditorDescriptors: [
-                { priority: 0, match: () => true, Editor: ({ code }) => <pre>{code}</pre> },
-              ]}),
-              keepBlockPlugin(), htmlPlugin(), listsPlugin(), linkPlugin(), quotePlugin(),
-              rc5TablePlugin(), headingsPlugin(),
-            ]} />
-          </Provider>
-        );
-      `,
-      loader: 'jsx',
-      resolveDir: __dirname,
-    },
-    bundle: true,
-    format: 'iife',
-    globalName: 'installedEditor',
-    platform: 'browser',
-    jsx: 'automatic',
-    define: { 'process.env.NODE_ENV': '"test"', global: 'globalThis' },
-    outfile: 'editor.js',
-    write: false,
-  };
-  const code = execFileSync(
-    process.execPath,
-    [
-      '-e',
-      `
-    const result = require('esbuild').buildSync(${JSON.stringify(options)});
-    process.stdout.write(result.outputFiles.find(file => file.path.endsWith('.js')).text);
-  `,
-    ],
-    { cwd: __dirname, encoding: 'utf8', maxBuffer: 2 ** 28 },
-  );
-  const script = document.createElement('script');
-  let loaded: Bundle | undefined;
-  Object.assign(script, {
-    ready: (modules: Bundle) => {
-      loaded = modules;
-    },
-  });
-  script.textContent = `(() => {
-    ${code}
-    document.currentScript.ready(installedEditor);
-  })();`;
-  try {
-    document.head.appendChild(script);
-    if (!loaded) throw new Error('The editor bundle did not load');
-    return loaded;
-  } finally {
-    script.remove();
-  }
-}
-
-// React uses a message channel to flush work after each interaction in the browser.
-class TaskChannel {
-  port1 = { onmessage: () => undefined };
-  port2 = { postMessage: () => setImmediate(() => this.port1.onmessage()) };
-}
-
-// The table watches its size, and jsdom has no layout that could change.
-class StillObserver {
-  observe = () => undefined;
-  unobserve = () => undefined;
-  disconnect = () => undefined;
-}
-
-let editor: Bundle;
-beforeAll(() => {
-  // The table and the equation report each render.
-  jest.spyOn(console, 'log').mockImplementation();
-  editor = loadEditor();
-  Object.assign(window, {
-    MessageChannel: TaskChannel,
-    ResizeObserver: StillObserver,
-    IS_REACT_ACT_ENVIRONMENT: true,
-  });
-}, 60000);
-
-const EDITABLE = '[contenteditable=true]';
 const CELL = `td ${EDITABLE}`;
 
 /** Types a mark at the end of the field and leaves it. */
 async function typeMark(field: Element) {
-  await editor.act(async () => {
-    editor.getNearestEditorFromDOMNode(field)?.update(
-      () => {
-        editor.$getRoot().selectEnd().insertText('!');
-      },
-      { discrete: true },
-    );
+  await edit(field, () => {
+    editor.$getRoot().selectEnd().insertText('!');
   });
-  await editor.act(async () => {
-    field.dispatchEvent(new FocusEvent('blur'));
-  });
+  await leave(field);
 }
 
 /**
@@ -139,19 +24,8 @@ async function typeMark(field: Element) {
  * mark is taken out again, so the result shows only what the editor changed by
  * itself.
  */
-async function edit(markdown: string, place: 'paragraph' | 'cells') {
-  const container = document.body.appendChild(document.createElement('div'));
-  const root = editor.createRoot(container);
-  const ref = editor.createRef<Editor.MDXEditorMethods>();
-  const errors: string[] = [];
-  const checkError = ({ error }: ErrorEvent) => errors.push(String(error));
-  window.addEventListener('error', checkError);
-  try {
-    await editor.act(async () =>
-      root.render(editor.slide(ref, ({ error }) => errors.push(error))),
-    );
-    expect(container.textContent).toBe('Ready');
-    await editor.act(async () => ref.current?.setMarkdown(markdown));
+const markAndSave = (markdown: string, place: 'paragraph' | 'cells') =>
+  withSlide(markdown, async ({ container, getMarkdown }) => {
     const cells = Array.from(container.querySelectorAll(CELL));
     expect(cells).toHaveLength(markdown.split('<td>').length - 1);
     const formulas = Array.from(
@@ -159,12 +33,11 @@ async function edit(markdown: string, place: 'paragraph' | 'cells') {
       (formula) => formula.textContent,
     );
 
-    // The first field on the page is the slide itself.
     const slideField = container.querySelectorAll(EDITABLE)[0];
     for (const field of place === 'cells' ? cells : [slideField]) {
       await typeMark(field);
     }
-    const saved = ref.current?.getMarkdown() ?? '';
+    const saved = getMarkdown();
     expect(saved.split('!')).toHaveLength(
       place === 'cells' ? cells.length + 1 : 2,
     );
@@ -172,18 +45,12 @@ async function edit(markdown: string, place: 'paragraph' | 'cells') {
       /^<table class="rc5-table">.*<\/table>\n\nEnding!?$/s,
     );
     return { formulas, saved: saved.replaceAll('!', '') };
-  } finally {
-    await editor.act(async () => root.unmount());
-    container.remove();
-    window.removeEventListener('error', checkError);
-    expect(errors).toEqual([]);
-  }
-}
+  });
 
 /** Edits the paragraph after the table, then reopens the slide and edits its cells. */
 async function saveTwice(markdown: string) {
-  const first = await edit(markdown, 'paragraph');
-  const second = await edit(first.saved, 'cells');
+  const first = await markAndSave(markdown, 'paragraph');
+  const second = await markAndSave(first.saved, 'cells');
   return [first.saved, second.saved];
 }
 
@@ -304,9 +171,9 @@ describe.each([
   const markdown = table(`Area $${formula}$ wide`);
   let result: { saved: string; reopened: (string | null)[] };
   beforeEach(async () => {
-    const { formulas, saved } = await edit(markdown, place);
+    const { formulas, saved } = await markAndSave(markdown, place);
     expect(formulas).toEqual([formula]);
-    const reopened = (await edit(saved, place)).formulas;
+    const reopened = (await markAndSave(saved, place)).formulas;
     result = { saved, reopened };
   });
   // The learner sees the source of the equation instead of the equation.
@@ -320,13 +187,13 @@ describe('a link that opens a new window', () => {
     'See the <a href="https://example.com/map" target="_blank" rel="noopener noreferrer">map</a> first',
   );
   it('keeps its target when only the text after the table changes', async () => {
-    expect((await edit(markdown, 'paragraph')).saved).toBe(markdown);
+    expect((await markAndSave(markdown, 'paragraph')).saved).toBe(markdown);
   });
 
   describe('after editing its cell', () => {
     let saved: string;
     beforeEach(async () => {
-      saved = (await edit(markdown, 'cells')).saved;
+      saved = (await markAndSave(markdown, 'cells')).saved;
       expect(saved).toContain('>map</a> first</td>');
     });
     // The author loses the choice to open the link in a new window.

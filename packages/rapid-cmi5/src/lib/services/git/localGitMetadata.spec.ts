@@ -222,7 +222,7 @@ describe('Local Git metadata', () => {
         (node) => node.name,
       ),
     ).toEqual(['.gitignore', 'lesson.md']);
-    const zip = await instance.generateRepoZip(r);
+    const zip = await instance.generateZip(dir, r.repoName);
     expect(Object.keys(zip.files)).toEqual([
       'course/',
       'course/.gitignore',
@@ -780,9 +780,12 @@ describe('Local Git metadata', () => {
       await ops.initGitRepo(r);
       instance.isElectron = true;
       const previous = window.fsApi;
+      const openProject = jest.fn().mockResolvedValue(true);
       const addRecentProject = jest.fn();
       testWindow.fsApi = {
         chooseProject: jest.fn().mockResolvedValue('course'),
+        projectLocation: jest.fn().mockResolvedValue({ name: 'course' }),
+        openProject,
         addRecentProject,
       };
       const warning = jest.fn().mockResolvedValue(false);
@@ -791,6 +794,7 @@ describe('Local Git metadata', () => {
           { name: 'AbortError' },
         );
         expect(warning).toHaveBeenCalledWith('desktop');
+        expect(openProject).not.toHaveBeenCalled();
         expect(addRecentProject).not.toHaveBeenCalled();
         expect(fs.existsSync(`${dir}/.git`)).toBe(false);
         expect(fs.existsSync(`${dir}/.rapid-git/HEAD`)).toBe(true);
@@ -806,13 +810,19 @@ describe('Local Git metadata', () => {
     instance.isElectron = true;
     const previous = window.fsApi;
     const addRecentProject = jest.fn();
-    testWindow.fsApi = { addRecentProject };
+    const openProject = jest.fn().mockResolvedValue(true);
+    testWindow.fsApi = {
+      projectLocation: jest.fn().mockResolvedValue({ name: 'course' }),
+      openProject,
+      addRecentProject,
+    };
     const warning = jest.fn();
     try {
       await expect(instance.openLocalRepo('course', warning)).resolves.toEqual(
         r,
       );
       expect(warning).not.toHaveBeenCalled();
+      expect(openProject).toHaveBeenCalledWith('course');
       expect(addRecentProject).toHaveBeenCalledWith('course');
     } finally {
       testWindow.fsApi = previous;
