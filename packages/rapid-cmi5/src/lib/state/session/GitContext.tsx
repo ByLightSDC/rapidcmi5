@@ -597,7 +597,9 @@ export const GitContextProvider = (props: tProviderProps) => {
       const filesForStaging: ModifiedFile[] = useCache
         ? modifiedFiles
         : await gitOperator.gitRepoStatus(r, changedFiles).catch(() => {
-            throw new StagingNotConfirmedError('Could not stage all files.');
+            throw new StagingNotConfirmedError(
+              r.fileSystemType === fsType.inBrowser,
+            );
           });
 
       const stagedFiles = await stageFiles(filesForStaging);
@@ -706,11 +708,17 @@ export const GitContextProvider = (props: tProviderProps) => {
 
       await handleChangeRepo(cleanedName);
 
-      await configureNewCourse(r, {
-        authorEmail: req.authorEmail,
-        authorName: req.authorName,
-        remoteRepoUrl: req.repoRemoteUrl,
-      });
+      try {
+        await configureNewCourse(r, {
+          authorEmail: req.authorEmail,
+          authorName: req.authorName,
+          remoteRepoUrl: req.repoRemoteUrl,
+        });
+      } catch {
+        throw new AuthorError(
+          'The project was cloned, but its settings were not saved.',
+        );
+      }
       dispatch(setCurrentFileSystemType(fsType.localFileSystem));
 
       await resetRepoStatus();

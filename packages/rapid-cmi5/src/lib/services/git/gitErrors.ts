@@ -42,15 +42,25 @@ export function gitErrorMessage(error: unknown, fallback: string) {
 
 /** The files are saved, but the index could already contain some or all of them. */
 export class StagingNotConfirmedError extends AuthorError {
-  constructor(reason?: string | null) {
+  constructor(reload: boolean, reason?: string | null) {
     super(
       [
         'Could not confirm which files were staged in Git.',
         reason,
-        'Check the Git view before committing.',
+        reload
+          ? 'Reload the page, then check the Git view before committing.'
+          : 'Check the Git view before committing.',
       ]
         .filter(Boolean)
         .join(' '),
+    );
+  }
+}
+
+export class RemoteChangeError extends AuthorError {
+  constructor() {
+    super(
+      'Your name and email were saved. The remote repository URL cannot be changed here.',
     );
   }
 }

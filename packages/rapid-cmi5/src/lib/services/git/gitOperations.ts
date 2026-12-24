@@ -3,6 +3,7 @@ import {
   gitErrorData,
   hasErrorCode,
   hasErrorName,
+  RemoteChangeError,
   stagingFailureMessage,
   StagingNotConfirmedError,
 } from './gitErrors';
@@ -266,20 +267,21 @@ export class GitOperations {
     }
   };
 
+  private readRemotes = async (r: RepoAccessObject) => {
+    const dir = getRepoPath(r);
+    if (this.gitFs.isElectron) return window.fsApi.listRepoRemotes(dir);
+    return git.listRemotes({
+      fs: this.gitFs.getFs(),
+      gitdir: getGitDirectory(dir),
+      dir,
+    });
+  };
+
   listRepoRemotes = async (
     r: RepoAccessObject,
   ): Promise<{ remote: string; url: string }[]> => {
-    const dir = getRepoPath(r);
     try {
-      if (this.gitFs.isElectron) {
-        return await window.fsApi.listRepoRemotes(dir);
-      } else {
-        return await git.listRemotes({
-          fs: this.gitFs.getFs(),
-          gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-          dir,
-        });
-      }
+      return await this.readRemotes(r);
     } catch (error) {
       debugLogError(`Could not list remote repos ${error}`);
       return [];
@@ -657,6 +659,7 @@ export class GitOperations {
     r: RepoAccessObject,
     files: ModifiedFile[],
   ): Promise<ModifiedFile[]> => {
+    const browserStorage = this.savesTogether(r);
     const status = async () => {
       try {
         return await this.gitRepoStatus(
@@ -664,28 +667,28 @@ export class GitOperations {
           files.map((file) => file.name),
         );
       } catch {
-        throw new StagingNotConfirmedError();
+        throw new StagingNotConfirmedError(browserStorage);
       }
     };
     try {
       await this.inOneSave(r, (scoped) => scoped.stageModified(r, files));
     } catch (error) {
       if (error instanceof SaveNotConfirmedError) {
-        throw new StagingNotConfirmedError(error.message);
+        throw new StagingNotConfirmedError(true);
       }
       console.error('Could not stage files: ', error);
       const reason = stagingFailureMessage(error);
       // A folder can report an error after replacing the index, or after
       // staging only some files. Check before saying nothing was staged.
       if (files.some((file) => stagedStatuses.includes(file.status))) {
-        throw new StagingNotConfirmedError(reason);
+        throw new StagingNotConfirmedError(browserStorage, reason);
       }
-      if (!this.savesTogether(r)) {
+      if (!browserStorage) {
         const current = new Map(
           (await status()).map(({ name, status }) => [name, status]),
         );
         if (files.some((file) => current.get(file.name) !== file.status)) {
-          throw new StagingNotConfirmedError(reason);
+          throw new StagingNotConfirmedError(browserStorage, reason);
         }
       }
       throw reason
@@ -794,12 +797,12 @@ export class GitOperations {
     );
   };
 
-  setGitConfig = async (
+  setGitAuthor = async (
     r: RepoAccessObject,
-    req: GitConfigType,
+    req: Pick<GitConfigType, 'authorName' | 'authorEmail'>,
   ): Promise<void> => {
     if (this.savesTogether(r)) {
-      return this.inOneSave(r, (scoped) => scoped.setGitConfig(r, req));
+      return this.inOneSave(r, (scoped) => scoped.setGitAuthor(r, req));
     }
     const dir = getRepoPath(r);
     if (this.gitFs.isElectron) {
@@ -822,24 +825,30 @@ export class GitOperations {
         value: req.authorEmail,
       });
     }
+  };
 
-    if (req.remoteRepoUrl) {
-      const remotes = await this.listRepoRemotes(r);
-      if (
-        remotes.some(
-          ({ remote, url }) => remote === 'origin' && url === req.remoteRepoUrl,
-        )
-      )
-        return;
+  setGitConfig = async (
+    r: RepoAccessObject,
+    req: GitConfigType,
+  ): Promise<void> => {
+    if (!req.remoteRepoUrl) return this.setGitAuthor(r, req);
+    const changedRemote = await this.inOneSave(r, async (scoped) => {
+      await scoped.setGitAuthor(r, req);
       try {
-        await this.gitAttachRemoteRepo(r, req.remoteRepoUrl);
+        // Project Settings displays the first remote, whatever its name.
+        const [current] = await scoped.readRemotes(r);
+        if (current) return current.url !== req.remoteRepoUrl;
+        await scoped.gitAttachRemoteRepo(r, req.remoteRepoUrl);
+        return false;
       } catch {
         // The underlying error can contain the full remote URL.
         throw new AuthorError(
           'Could not save the remote repository URL. Check the project settings.',
         );
       }
-    }
+    });
+    // Report an unsupported change only after the author details are stored.
+    if (changedRemote) throw new RemoteChangeError();
   };
 
   getGitConfig = async (r: RepoAccessObject): Promise<GitConfigType> => {

@@ -260,6 +260,10 @@ it('does not call a saved index unstaged when the status read fails', async () =
   await save();
   expect(staged).toBe(true);
   expect(screen.queryByText(/not staged/)).toBeNull();
-  expect(screen.getByText(/could not confirm.*staged/i)).toBeTruthy();
+  expect(
+    screen.getByText(
+      'Your files are saved. Could not confirm which files were staged in Git. Check the Git view before committing.',
+    ),
+  ).toBeTruthy();
   expect(handleModalAction).not.toHaveBeenCalled();
 });

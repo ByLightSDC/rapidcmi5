@@ -789,3 +789,37 @@ describe.each(changes)('%s', (name, change) => {
     expect(await allFiles()).toEqual(before);
   });
 });
+
+it('keeps the new author and the original remote when the URL cannot be changed', async () => {
+  await operations.setGitConfig(repo, settings);
+  const updated = { authorName: 'Editor', authorEmail: 'editor@example.com' };
+  const change = operations.setGitConfig(repo, {
+    ...updated,
+    remoteRepoUrl: 'https://example.com/other.git',
+  });
+  await expect(change).rejects.toThrow(
+    'The remote repository URL cannot be changed here.',
+  );
+  await reload();
+  expect(await operations.getGitConfig(repo)).toEqual({
+    ...updated,
+    remoteRepoUrl: settings.remoteRepoUrl,
+  });
+});
+
+it('asks for a reload before checking Git when staging cannot be confirmed', async () => {
+  const { save } = await editSlide();
+  const files = await operations.gitRepoStatus(repo, await save());
+  const interrupted = interruptConfirmation();
+  const cold = jest.spyOn(records, 'getAll').mockImplementation(() => {
+    throw new Error('Unavailable');
+  });
+  await expect(operations.gitAddAllModified(repo, files)).rejects.toMatchObject(
+    {
+      message:
+        'Could not confirm which files were staged in Git. Reload the page, then check the Git view before committing.',
+    },
+  );
+  interrupted.mockRestore();
+  cold.mockRestore();
+});
