@@ -1,4 +1,5 @@
-import { Search, Clear } from '@mui/icons-material';
+import Search from '@mui/icons-material/Search';
+import Clear from '@mui/icons-material/Clear';
 import { alpha, IconButton, InputAdornment, TextField } from '@mui/material';
 import { useTheme } from '@mui/system';
 
