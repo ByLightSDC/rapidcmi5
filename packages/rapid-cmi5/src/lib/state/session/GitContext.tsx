@@ -599,6 +599,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         : await gitOperator.gitRepoStatus(r, changedFiles).catch(() => {
             throw new StagingNotConfirmedError(
               r.fileSystemType === fsType.inBrowser,
+              'Could not stage all files.',
             );
           });
 
