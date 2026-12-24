@@ -19,6 +19,7 @@ jest.mock('@rapid-cmi5/ui', () => ({
 }));
 
 it.each([
+  ['recorded', 'recorded/start.md', false, 'all'],
   ['recorded', 'recorded/unit/start.md', false, 'all'],
   ['renamed', 'recorded/unit/start.md', false, 'all'],
   ['recorded', 'unit/start.md', false, 'all'],
@@ -28,9 +29,12 @@ it.each([
 ])(
   'uploads the course in %s with the slide path %s (root file present %s, %s slide files)',
   async (folder, filepath, rootFile, present) => {
+    const flat = filepath === 'recorded/start.md';
+    const dirPath = flat ? 'recorded' : 'recorded/unit';
+    const start = flat ? 'start.md' : 'unit/start.md';
     const lesson: CourseAU = {
       auName: 'Unit',
-      dirPath: 'recorded/unit',
+      dirPath,
       slides: [{ slideTitle: 'Start', filepath, content: '# Saved' }],
     };
     if (present !== 'all')
@@ -50,7 +54,7 @@ it.each([
       Volume.fromJSON({
         ...(rootFile && { [`${project}/start.md`]: '# Root' }),
         [`${project}/RC5.yaml`]: YAML.stringify(course),
-        ...(present !== 'none' && { [`${project}/unit/start.md`]: '# Start' }),
+        ...(present !== 'none' && { [`${project}/${start}`]: '# Start' }),
       }),
     );
     const uploads: URL[] = [];
@@ -112,7 +116,7 @@ it.each([
         uploads.map((url) => Object.fromEntries(url.searchParams)),
       ).toEqual([
         {
-          lessonDirPath: 'compiled_course/blocks/recorded/unit',
+          lessonDirPath: `compiled_course/blocks/${dirPath}`,
           courseDirPath: 'compiled_course/blocks/recorded',
         },
       ]);
@@ -120,11 +124,11 @@ it.each([
       expect(await packages[0].file(`${root}/RC5.yaml`)?.async('string')).toBe(
         YAML.stringify(course),
       );
-      expect(
-        await packages[0].file(`${root}/unit/start.md`)?.async('string'),
-      ).toBe(present === 'none' ? undefined : '# Start');
+      expect(await packages[0].file(`${root}/${start}`)?.async('string')).toBe(
+        present === 'none' ? undefined : '# Start',
+      );
       const config = await packages[0]
-        .file(`${root}/unit/config.json`)
+        .file(`compiled_course/blocks/${dirPath}/config.json`)
         ?.async('string');
       expect(JSON.parse(config ?? '{}').slides[0].content).toBe(
         present === 'none' ? '# Saved' : '# Start',

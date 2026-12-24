@@ -171,10 +171,16 @@ function readCourseFolders(
     const slides = listSlides(course);
     // The lesson and slide can record different bases. Keep the lesson part
     // of the path even if the only file with that name is in the course root.
+    // A slide outside its lesson shares the same recorded lesson folder.
+    const lessonPaths = new Map<string, string>();
     for (const slide of slides) {
       const parent = slide.path.slice(0, slide.path.lastIndexOf('/') + 1);
       if (slide.lessonFolder && parent.endsWith(`/${slide.lessonFolder}/`))
-        slide.lessonFolder = parent.slice(0, -1);
+        lessonPaths.set(slide.lessonFolder, parent.slice(0, -1));
+    }
+    for (const slide of slides) {
+      slide.lessonFolder =
+        lessonPaths.get(slide.lessonFolder) ?? slide.lessonFolder;
     }
     // A complete project path can start with the same name twice.
     const startsAtLesson = ({ path, lessonFolder }: RecordedSlide) => {
@@ -184,15 +190,17 @@ function readCourseFolders(
         path.startsWith(`${parts.slice(index).join('/')}/`),
       );
     };
+    // A lesson can be the course folder itself. A file at the full relative
+    // path distinguishes a lesson folder from a course with the same name.
+    const hasRelativeFile = slides.some(({ path }) => files.has(path));
     const isNamedOnDisk = slides.some(
       (slide) =>
         slide.path.startsWith(`${nameOnDisk}/`) &&
         files.has(slide.path.slice(nameOnDisk.length + 1)) &&
-        !startsAtLesson(slide),
+        (!hasRelativeFile || !startsAtLesson(slide)),
     );
     if (isNamedOnDisk) return [nameOnDisk];
-    if (slides.some((slide) => files.has(slide.path) || startsAtLesson(slide)))
-      return [''];
+    if (hasRelativeFile || slides.every(startsAtLesson)) return [''];
 
     const folders = matchingFolders(slides, [...files]);
     const [folder] = folders;
@@ -202,7 +210,14 @@ function readCourseFolders(
       folder &&
       slides.some(({ path }) => !path.startsWith(`${folder}/`))
     ) {
-      return [nameOnDisk];
+      // A root file alone cannot identify a folder for unrelated paths.
+      const nestedFile = slides.some(({ path }) => {
+        const file = path.slice(folder.length + 1);
+        return (
+          path.startsWith(`${folder}/`) && file.includes('/') && files.has(file)
+        );
+      });
+      return nestedFile ? [nameOnDisk] : [];
     }
     return folders;
   } catch {

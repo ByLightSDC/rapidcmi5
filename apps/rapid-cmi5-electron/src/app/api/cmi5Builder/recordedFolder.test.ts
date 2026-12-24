@@ -191,6 +191,23 @@ describe('the desktop export and the course folder recorded in RC5.yaml', () => 
       }
     });
 
+  test('exports the slide beside RC5.yaml in a flat course', async () => {
+    const folder = copyCourse('flat', (course) => {
+      const lesson = course.blocks[0].aus[0];
+      lesson.dirPath = 'flat';
+      lesson.slides = [
+        { slideTitle: 'Start', filepath: 'flat/start.md', content: '# Old' },
+      ];
+    });
+    fs.writeFileSync(path.join(folder, 'start.md'), '# Start');
+
+    const files = await exportFiles('flat');
+    const { slides } = JSON.parse(
+      text(files['compiled_course/blocks/flat/config.json']),
+    );
+    expect(slides[0].content).toBe('# Start');
+  });
+
   for (const [state, firstMissing, rootFile] of [
     ['all files', 3, 'slide-1.md'],
     ['one missing file', 2, 'slide-1.md'],

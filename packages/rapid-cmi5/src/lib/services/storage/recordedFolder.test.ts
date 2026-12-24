@@ -123,6 +123,21 @@ describe('the browser export and the course folder recorded in RC5.yaml', () => 
     },
   );
 
+  test('exports the slide beside RC5.yaml in a flat course', async () => {
+    const project = createProject('flat', (course) => {
+      const lesson = course.blocks[0].aus[0];
+      lesson.dirPath = 'flat';
+      lesson.slides = [{ slideTitle: 'Start', filepath: 'flat/start.md' }];
+    });
+    project.files.writeFileSync('/inBrowser/atlas/flat/start.md', '# Start');
+
+    const files = await exportFiles(project, 'flat');
+    const { slides } = JSON.parse(
+      text(files['compiled_course/blocks/flat/config.json']),
+    );
+    expect(slides[0].content).toBe('# Start');
+  });
+
   it.each([
     ['all files', 3, 'slide-1.md'],
     ['one missing file', 2, 'slide-1.md'],
