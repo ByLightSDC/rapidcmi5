@@ -1,7 +1,13 @@
 import { FieldValues, useForm } from 'react-hook-form';
+import { Provider } from 'react-redux';
+import { MemoryRouter } from 'react-router';
+import { configureStore } from '@reduxjs/toolkit';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import MenuItem from '@mui/material/MenuItem';
+import { commonAppReducer } from '../redux/commonAppReducer';
+import { FormCrudType } from '../redux/utils/types';
+import { DynamicSelectorFieldGroup } from './DynamicSelectorFieldGroup';
 import { FormControlCheckboxField } from './FormControlCheckboxField';
 import { FormControlDateDisplay } from './FormControlDateDisplay';
 import { FormControlIntegerField } from './FormControlIntegerField';
@@ -165,6 +171,68 @@ describe('fields with the same name in two forms', () => {
       expect(field.name).toBe('public');
     });
   });
+});
+
+/** The field that names a chosen record, which can be edited. */
+function RecordForm({ title }: { title: string }) {
+  const formMethods = useForm<FieldValues>({
+    defaultValues: { record: { name: title, value: 'record-1' } },
+  });
+  return (
+    <form aria-label={title}>
+      <DynamicSelectorFieldGroup
+        crudType={FormCrudType.edit}
+        formProps={{
+          formMethods,
+          fieldName: 'record',
+          indexedArrayField: 'record',
+          indexedErrors: { name: { message: `Error of ${title}` } },
+          placeholder: '',
+          readOnly: false,
+        }}
+        inspectorProps={{ shouldFetch: false, shouldResolve: false }}
+        isKeyValue
+        queryKey="record"
+        shouldShowLabelText
+        topicId="record"
+      />
+    </form>
+  );
+}
+
+it('names and describes the record field of each form', async () => {
+  // The test environment has no layout, so nothing comes into view here.
+  window.IntersectionObserver = jest.fn(() => ({
+    root: null,
+    rootMargin: '',
+    thresholds: [],
+    observe: jest.fn(),
+    unobserve: jest.fn(),
+    disconnect: jest.fn(),
+    takeRecords: () => [],
+  }));
+  const store = configureStore({ reducer: { commonApp: commonAppReducer } });
+  render(
+    <Provider store={store}>
+      <MemoryRouter>
+        <RecordForm title="First" />
+        <RecordForm title="Second" />
+      </MemoryRouter>
+    </Provider>,
+  );
+
+  for (const title of ['First', 'Second']) {
+    const field = inForm(title).getByRole<HTMLInputElement>('textbox', {
+      name: 'Name',
+      description: `Error of ${title}`,
+    });
+    expect(field.value).toBe(title);
+
+    await userEvent.click(
+      inForm(title).getByText('Name', { selector: 'label' }),
+    );
+    expect(document.activeElement).toBe(field);
+  }
 });
 
 function FieldsWithCallerIds() {
