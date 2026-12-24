@@ -1,12 +1,13 @@
 import { createTheme, ThemeOptions, ThemeProvider } from '@mui/material';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { IndexedDB } from '@zenfs/dom';
 import { createFsFromVolume, Volume } from 'memfs';
 import { Provider } from 'react-redux';
 
 import { GitContextProvider } from '../../state/session/GitContext';
+import { BrowserStore } from '../../services/storage/browserStore';
 import { GitFS } from '../../services/storage/fileSystem';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';
+import { projectsOn } from '../../services/storage/test/browserProjects';
 import { setCurrentRepo } from '../../state/store/repoManagerReducer';
 import { store } from '../../state/store/store';
 import SelectProjectHomePage from './SelectProject';
@@ -66,7 +67,7 @@ describe('launching the sandbox', () => {
 
   it('stops with a message, on every attempt, when the project storage cannot be mounted', async () => {
     jest
-      .mocked(IndexedDB.create)
+      .spyOn(BrowserStore, 'open')
       .mockRejectedValue(new Error('Storage is blocked'));
     renderPage();
 
@@ -87,8 +88,8 @@ describe('launching the sandbox', () => {
 
   it('opens the sandbox from the project storage when only the cache fails', async () => {
     jest
-      .mocked(IndexedDB.create)
-      .mockResolvedValue({ attributes: new Map() } as never);
+      .spyOn(BrowserStore, 'open')
+      .mockResolvedValue(projectsOn(() => gitFs.fs));
     jest
       .mocked(navigator.storage.getDirectory)
       .mockRejectedValueOnce(new Error('The cache is blocked'));

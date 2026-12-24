@@ -2,6 +2,7 @@ import { CourseData, RC5_FILENAME } from '@rapid-cmi5/cmi5-build-common';
 import JSZip from 'jszip';
 import { basename, dirname, join } from 'path-browserify';
 import YAML from 'yaml';
+import { movedPath } from './saveProgress';
 
 export const COMPILED_COURSE_PREFIX = 'compiled_course/blocks';
 
@@ -71,13 +72,26 @@ export async function getRc5Content(zip: JSZip) {
   return courseData;
 }
 
+/**
+ * Applies the new name, id and description to the course data of an imported zip.
+ *
+ * @param rc5ZipPath - The full path of RC5.yaml in the zip.
+ */
 export async function updateCourseData(
   courseData: CourseData,
   courseName: string,
   courseId: string,
   courseDescription: string,
+  rc5ZipPath: string,
 ) {
   const encoder = new TextEncoder();
+  const zipCourseFolder = dirname(rc5ZipPath).slice(
+    COMPILED_COURSE_PREFIX.length + 1,
+  );
+  const moveToCourse = (path: string) =>
+    zipCourseFolder === ''
+      ? undefined
+      : movedPath({ from: zipCourseFolder, to: courseName }, path);
 
   courseData.courseId = courseId;
   courseData.courseDescription = courseDescription;
@@ -87,13 +101,17 @@ export async function updateCourseData(
     block.blockName = courseName;
 
     for (const au of block.aus) {
+      // The import keeps the folders of lessons and slides, so their paths keep them
+      // too. A path outside the course folder is shortened, as in a copied course.
       const index = au.dirPath.indexOf('/');
       const oldCoursePathRemoved = index > 0 ? au.dirPath.slice(index) : '';
-
-      au.dirPath = join(courseName, oldCoursePathRemoved);
+      const shortPath = join(courseName, oldCoursePathRemoved);
+      au.dirPath = moveToCourse(au.dirPath) ?? shortPath;
 
       for (const slide of au.slides) {
-        slide.filepath = join(au.dirPath, basename(slide.filepath));
+        slide.filepath =
+          moveToCourse(slide.filepath) ??
+          join(shortPath, basename(slide.filepath));
       }
     }
   }

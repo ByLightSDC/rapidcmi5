@@ -80,7 +80,6 @@ export function ReadOnlyTextField({
           //REF marginTop:'8px', //without this readonly text fields were crowded, now moved to FormControl components sxProps = { marginTop: fieldMarginTop }
         }}
         data-testid={fieldName}
-        id={fieldName}
         name={fieldName}
         label={fieldLabel}
         value={fieldValue}

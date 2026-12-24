@@ -138,13 +138,14 @@ jest.mock('@zenfs/core', () => {
   return {
     __esModule: true,
     configure: jest.fn().mockResolvedValue(undefined),
+    // The browser store extends these classes when its module is loaded.
+    StoreFS: class {},
+    SyncTransaction: class {},
+    Sync: (FileSystem) => FileSystem,
   };
 });
 jest.mock('@zenfs/dom', () => ({
   __esModule: true,
-  IndexedDB: {
-    create: jest.fn(),
-  },
   WebAcces: {
     create: jest.fn(),
   },

@@ -25,7 +25,12 @@ import repoManager from '../state/store/repoManagerReducer';
 import { fsType } from '../services/storage/repository';
 import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
 import { GitContext, GitContextProvider } from '../state/session/GitContext';
-import { createNewFsInstance } from '../services/storage/gitFsInstance';
+import { BrowserStore } from '../services/storage/browserStore';
+import {
+  createNewFsInstance,
+  getFsInstance,
+} from '../services/storage/gitFsInstance';
+import { projectsOn } from '../services/storage/test/browserProjects';
 import { getGitDirectory } from '../services/git/gitMetadata';
 import { GitOperations } from '../services/git/gitOperations';
 import { createNewCourseInFs } from '../services/course/useCourseOperationsUtils';
@@ -78,7 +83,8 @@ beforeEach(async () => {
   disk = createFsFromVolume(new Volume());
   const fsInstance = createNewFsInstance(false);
   fsInstance.fs = disk;
-  // The setup file stands in for the browser storage, so this mounts nothing.
+  // This stands in for the browser storage, so opening it mounts nothing.
+  jest.spyOn(BrowserStore, 'open').mockResolvedValue(projectsOn(() => disk));
   fsInstance.isBrowserFsLoaded = false;
   const operations = new GitOperations(fsInstance);
   await operations.initGitRepo(repo);
@@ -300,6 +306,9 @@ describe('the message proposed for a save', () => {
   describe('after a save that stopped after the first slide', () => {
     let message: string;
     beforeEach(async () => {
+      // Folders are still written file by file, so a save can stop halfway. A
+      // save in browser storage keeps either every file or none.
+      jest.spyOn(getFsInstance(), 'savesTogether').mockReturnValue(false);
       const dialog = await openSaveDialog();
       await saveWithRefusedWrite(
         dialog,

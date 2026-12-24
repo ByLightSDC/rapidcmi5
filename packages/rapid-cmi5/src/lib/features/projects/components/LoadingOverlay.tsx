@@ -1,5 +1,5 @@
 import { Box, CircularProgress, Typography } from '@mui/material';
-import { CloudDownload } from '@mui/icons-material';
+import CloudDownload from '@mui/icons-material/CloudDownload';
 import { alpha, keyframes, useTheme } from '@mui/system';
 import HourglassBottomIcon from '@mui/icons-material/HourglassBottom';
 import { LoadingState } from '../../../state/store/repoManagerReducer';

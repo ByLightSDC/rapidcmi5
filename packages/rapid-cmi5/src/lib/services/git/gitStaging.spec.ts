@@ -30,6 +30,8 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
     operations = new GitOperations(storage);
     if (desktop) {
       window.fsApi = {
+        setGitConfig: (dir: string, path: string, value: string) =>
+          git.setConfig({ fs, dir, path, value }),
         getStatus: (dir: string) => git.statusMatrix({ fs, dir }),
         gitResolveFile: (dir: string, filepath: string) =>
           git.status({ fs, dir, filepath }),
@@ -49,6 +51,42 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
     }
     fs.mkdirSync(dir + '/lesson', { recursive: true });
     await git.init({ fs, dir, gitdir, defaultBranch: 'main' });
+  });
+
+  it('reports a refused project settings write', async () => {
+    const write = fs.promises.writeFile;
+    jest
+      .spyOn(fs.promises, 'writeFile')
+      .mockImplementation(async (...args: Parameters<typeof write>) => {
+        if (args[0] === `${gitdir}/config`) throw new Error('Disk full');
+        return Reflect.apply(write, fs.promises, args);
+      });
+    await expect(
+      operations.setGitConfig(repo, {
+        authorName: 'Author',
+        authorEmail: 'author@example.com',
+        remoteRepoUrl: '',
+      }),
+    ).rejects.toThrow();
+  });
+
+  it('does not say staging was refused after the index was replaced', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    fs.writeFileSync(`${dir}/${filepath}`, 'slide');
+    const write = fs.promises.writeFile;
+    jest
+      .spyOn(fs.promises, 'writeFile')
+      .mockImplementation(async (...args: Parameters<typeof write>) => {
+        await Reflect.apply(write, fs.promises, args);
+        if (args[0] === `${gitdir}/index`) throw new Error('Flush failed');
+      });
+    await expect(
+      operations.gitAddAllModified(repo, await operations.gitRepoStatus(repo)),
+    ).rejects.toThrow(/could not confirm.*staged/i);
+    expect(await operations.gitRepoStatus(repo)).toContainEqual({
+      name: filepath,
+      status: 'added',
+    });
   });
 
   it('removes a tracked slide from the index after a staged edit and deletion', async () => {
