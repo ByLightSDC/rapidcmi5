@@ -508,6 +508,80 @@ describe('Reading a lesson', () => {
     expect(message()).toBe(short);
   }
 
+  const openQuiz = quiz.slice(0, -'\n:::'.length);
+  const openDownload = [
+    ':::download',
+    '```json',
+    '{"files":[{"path":"lake.txt","name":"lake.txt"}]}',
+    '```',
+  ].join('\n');
+  const ctfWithoutQuestions = quizData(
+    '{"title":"Lake","cmi5QuizId":"flag"}',
+  ).replaceAll(':::quiz', ':::ctf');
+  for (const [name, activity] of [
+    ['an empty quiz', empty],
+    ['a CTF without questions', ctfWithoutQuestions],
+  ]) {
+    for (const [place, text, answer] of [
+      ['in an unknown block', `::::lake\n${activity}\n::::`],
+      ['in a YouTube block', `::::youtube{id="abc"}\n${activity}\n::::`],
+      ['in a download', `:${openDownload}\n\n${activity}\n::::`],
+      ['after an unclosed download', `${openDownload}\n\n${activity}`],
+      ['in a passed quiz', `:${openQuiz}\n\n${activity}\n::::`, 'True'],
+      ['after an unclosed quiz', `${openQuiz}\n\n${activity}`, 'True'],
+    ]) {
+      it(`credits a slide with ${name} ${place} without a repair warning`, async () => {
+        let warned = false;
+        const observer = new MutationObserver(() => {
+          if (main()?.includes(blocked)) warned = true;
+        });
+        observer.observe(container, {
+          childList: true,
+          characterData: true,
+          subtree: true,
+        });
+        try {
+          await openLesson([text, 'Lake Garda']);
+          if (answer) {
+            await waitFor(() =>
+              expect(main()).toContain('Lake Como is in Italy.'),
+            );
+          }
+          const { verbs, records } = await player.studyFirstSlide(answer);
+          if (answer) expect(verbs).toContain('activityPassed');
+          expect(records.at(-1)?.slideStatus['0.md'].passed).toBe(true);
+          expect(warned).toBe(false);
+        } finally {
+          observer.disconnect();
+        }
+      });
+    }
+  }
+
+  [
+    [
+      'an empty quiz in a list',
+      '- Lake\n\n  ' + empty.replaceAll('\n', '\n  '),
+    ],
+    ['a CTF without questions', ctfWithoutQuestions],
+    [
+      'a CTF in a list',
+      '- Lake\n\n  ' + ctfWithoutQuestions.replaceAll('\n', '\n  '),
+    ],
+    ['a CTF outside Statements', failedBlock(ctfWithoutQuestions)],
+    ['a CTF outside Quotes', failedQuote(ctfWithoutQuestions)],
+    [
+      'a CTF after a note',
+      `::::note\n${empty}\n::::\n\n${ctfWithoutQuestions}`,
+    ],
+  ].forEach(([name, text]) => {
+    it(`keeps the slide open for ${name}`, async () => {
+      await openLesson([text]);
+      await waitFor(() => expect(main()).toContain(blocked));
+      expect(player.engage(0)).toBe(0);
+    });
+  });
+
   const containers = [
     ['steps', 'stepContent{title="One"}'],
     ['tabs', 'tabContent{title="One"}'],
@@ -701,6 +775,8 @@ describe('Reading a lesson', () => {
 
   [
     ['null data', quizData('null')],
+    ['array data', quizData('[]')],
+    ['numeric data', quizData('1')],
     ['no code block', ':::quiz\ntext\n:::'],
     ['no id', quiz.replaceAll('"cmi5QuizId":"lake",', '')],
     [

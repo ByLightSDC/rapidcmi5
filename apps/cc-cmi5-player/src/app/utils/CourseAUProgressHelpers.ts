@@ -4,7 +4,6 @@ import { directive } from 'micromark-extension-directive';
 import { EXIT, SKIP, visit } from 'unist-util-visit';
 import { httpStatus } from './httpStatus';
 import {
-  AdmonitionTypes,
   CourseAU,
   getValidDirectiveMap,
   isSupportedDirectiveName,
@@ -102,38 +101,19 @@ function hasMissingActivityData(content: string, validCount: number) {
   );
   if (!candidates || candidates.length <= validCount) return false;
 
-  // Missing quiz data in these containers allows viewing credit.
-  const viewingCreditContainers = new Set([
-    'steps',
-    'stepContent',
-    'tabs',
-    'tabContent',
-    'accordion',
-    'accordionContent',
-    'quotes',
-    'statements',
-    'layout',
-    'anim',
-    'fx',
-    'imageText',
-    'imageLabel',
-    'gridContainer',
-    'grid',
-    ...AdmonitionTypes,
-  ]);
-
   const root = fromMarkdown(content, {
     extensions: [directive()],
     mdastExtensions: [directiveFromMarkdown()],
   });
   let missing = false;
   visit(root, 'containerDirective', (node) => {
-    if (viewingCreditContainers.has(node.name)) return SKIP;
+    // Without their parent blocks, these two were blank on the release.
+    if (node.name === 'statement' || node.name === 'quoteContent') return;
     if (
       node.name !== SlideActivityType.QUIZ &&
       node.name !== SlideActivityType.CTF
     )
-      return;
+      return SKIP;
     const body = node.children[0];
     const first = body?.type === 'paragraph' ? body.children[0] : body;
     if (first?.type !== 'text' && first?.type !== 'code') return;
@@ -146,7 +126,7 @@ function hasMissingActivityData(content: string, validCount: number) {
     }
     if (!data || typeof data !== 'object' || Array.isArray(data)) return;
     // The validated map decides credit for supplied question lists.
-    if ('questions' in data) return;
+    if ('questions' in data) return SKIP;
     missing = true;
     return EXIT;
   });
