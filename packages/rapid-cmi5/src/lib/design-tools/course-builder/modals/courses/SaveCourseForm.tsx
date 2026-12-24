@@ -26,7 +26,10 @@ import { getFsInstance } from '../../../../services/storage/gitFsInstance';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { GitContext } from '../../../../state/session/GitContext';
 import { useDispatch, useSelector } from 'react-redux';
-import { errorMessage } from '../../../../services/git/gitErrors';
+import {
+  errorMessage,
+  StagingNotConfirmedError,
+} from '../../../../services/git/gitErrors';
 import { RC5Context } from '../../../../state/course/RC5Context';
 import {
   courseOperations,
@@ -163,6 +166,9 @@ export function SaveCourseForm({
         try {
           await handleStageAll(false, filesToStage.current);
         } catch (error) {
+          if (error instanceof StagingNotConfirmedError) {
+            throw new Error(`Your files are saved. ${error.message}`);
+          }
           throw new Error(
             `Your files are saved, but not staged in Git. ${errorMessage(error)} Choose Save to stage them again.`,
           );

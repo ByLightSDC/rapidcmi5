@@ -3,6 +3,7 @@ import {
   ContractRun,
   cutShortObjects,
   describeStep,
+  dialogFailure,
   fixtureAuthor,
   fixtureBranch,
   fixtureFiles,
@@ -87,8 +88,8 @@ interface Request {
 interface Result {
   /** The first call that failed, as the window would show it, or null. */
   failure: string | null;
-  /** The method of that call, or null. */
-  failedMethod: string | null;
+  /** This records what the window can say when staging fails after the files were saved. */
+  staging: 'unstaged' | 'staging-uncertain' | null;
 }
 
 /**
@@ -105,17 +106,26 @@ const processSource = (imports: string, target: string) => `
     nameStorageSteps(undefined, steps);
     const target = ${target};
     let failure = null;
-    let failedMethod = null;
+    let status;
+    let staging = null;
     for (const { method, args } of calls) {
       try {
-        await target[method](...args);
+        const result = await target[method](...args);
+        if (method === 'getStatus') status = result;
       } catch (error) {
         failure = error instanceof Error ? error.message : String(error);
-        failedMethod = method;
+        // The window checks for a partial or completed write before reporting a refusal.
+        if (method === 'getStatus') staging = 'staging-uncertain';
+        if (method === 'gitAdd' || method === 'gitStage') {
+          const current = await target.getStatus(args[0]).catch(() => null);
+          staging = status && JSON.stringify(current) === JSON.stringify(status)
+            ? 'unstaged'
+            : 'staging-uncertain';
+        }
         break;
       }
     }
-    fs.writeFileSync(resultFile, JSON.stringify({ failure, failedMethod }));
+    fs.writeFileSync(resultFile, JSON.stringify({ failure, staging }));
     process.exit(0);
   });
 `;
@@ -226,14 +236,13 @@ async function runProcess(
     child.send(request);
   });
   const { steps, faults } = readStepLog(log);
-  if (signal)
-    return { steps, faults, failure: null, failedMethod: null, signal };
+  if (signal) return { steps, faults, failure: null, staging: null, signal };
   if (!fs.existsSync(resultFile))
     throw new Error('The process wrote no result.');
-  const { failure, failedMethod }: Result = JSON.parse(
+  const { failure, staging }: Result = JSON.parse(
     fs.readFileSync(resultFile, 'utf8'),
   );
-  return { steps, faults, failure, failedMethod, signal };
+  return { steps, faults, failure, staging, signal };
 }
 
 /** The fixture course committed once by Git in the project folder. */
@@ -361,9 +370,6 @@ const openingCalls: HandlerCall[] = [
   { method: 'getStatus', args: [repository] },
 ];
 
-/** The calls the Save Files dialog makes to stage what it saved. */
-const stagingMethods: (string | null)[] = ['getStatus', 'gitStage'];
-
 /**
  * What the window tells the author once its calls have ended. Only the Save
  * Files dialog says that the files could not be staged. A pasted image that
@@ -371,13 +377,14 @@ const stagingMethods: (string | null)[] = ['getStatus', 'gitStage'];
  */
 function windowReceipt(
   scenario: Scenario,
-  { failure, failedMethod }: Result,
+  { failure, staging }: Result,
 ): SaveReceipt {
   if (!failure)
     return { state: 'saved', message: 'every handler call resolved' };
-  const unstaged =
-    scenario.id !== 'image-paste' && stagingMethods.includes(failedMethod);
-  return { state: unstaged ? 'unstaged' : 'failed', message: failure };
+  return {
+    state: scenario.id === 'image-paste' ? 'failed' : (staging ?? 'failed'),
+    message: failure,
+  };
 }
 
 interface DesktopRun extends ContractRun {
@@ -662,6 +669,30 @@ describe('the checks of the contract', () => {
       expect(subjects('one revision', 'saved', waiting)).toEqual([mixture]);
     });
 
+    test('checks saved files but makes no index promise when staging is uncertain', () => {
+      const { state } = dialogFailure(
+        'Your files are saved. Could not confirm which files were staged in Git. Reload the page, then check the Git view before committing.',
+      );
+      expect(subjects('receipt', state, revisions.before)).toEqual([
+        expect.stringContaining(`${slide} is at `),
+      ]);
+      expect(state).toBe('staging-uncertain');
+      expect(
+        windowReceipt(scenario, {
+          failure: 'Status changed',
+          staging: 'staging-uncertain',
+        }).state,
+      ).toBe(state);
+      expect(subjects('receipt', state, waiting)).toEqual([]);
+      expect(subjects('receipt', state, revisions.after)).toEqual([]);
+    });
+
+    test('but not when the complete new index is present', () => {
+      expect(subjects('receipt', 'unstaged', revisions.after)).toEqual([
+        'the original index or HEAD is missing, damaged or changed',
+      ]);
+    });
+
     test('but not when the index was written again with the same entries', () => {
       const rewritten = { ...waiting, indexBytes: btoa('other times') };
       expect(subjects('one revision', 'unstaged', rewritten)).toEqual([
@@ -671,6 +702,9 @@ describe('the checks of the contract', () => {
 
     test('but not when HEAD moved', () => {
       const git = { ...waiting.git, head: 'f'.repeat(40) };
+      expect(subjects('receipt', 'unstaged', { ...waiting, git })).toHaveLength(
+        1,
+      );
       expect(subjects('one revision', 'unstaged', { ...waiting, git })).toEqual(
         [mixture],
       );
