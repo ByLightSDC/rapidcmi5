@@ -229,6 +229,7 @@ describe('updateCourseData', () => {
       'New Title',
       'https://new-id.com',
       'New description',
+      'OriginalCourse',
     );
 
     const result: CourseData = YAML.parse(new TextDecoder().decode(encoded));
@@ -245,6 +246,7 @@ describe('updateCourseData', () => {
       'NewCourse',
       'id',
       'desc',
+      'OriginalCourse',
     );
     const result: CourseData = YAML.parse(new TextDecoder().decode(encoded));
 
@@ -259,6 +261,7 @@ describe('updateCourseData', () => {
       'NewCourse',
       'id',
       'desc',
+      'OriginalCourse',
     );
     const result: CourseData = YAML.parse(new TextDecoder().decode(encoded));
 
@@ -274,6 +277,7 @@ describe('updateCourseData', () => {
       'NewCourse',
       'id',
       'desc',
+      'OriginalCourse',
     );
     const result: CourseData = YAML.parse(new TextDecoder().decode(encoded));
 
@@ -293,6 +297,7 @@ describe('updateCourseData', () => {
       'NewCourse',
       'id',
       'desc',
+      'OriginalCourse',
     );
 
     expect(encoded.byteLength).toBeGreaterThan(0);
@@ -343,6 +348,7 @@ describe('updateCourseData', () => {
       'NewCourse',
       'id',
       'desc',
+      'OldCourse',
     );
     const result: CourseData = YAML.parse(new TextDecoder().decode(encoded));
 

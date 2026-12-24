@@ -1299,6 +1299,7 @@ export class GitFS {
                   courseName,
                   courseId,
                   courseDescription,
+                  dirname(pathInZip),
                 )
               : await entry.async('uint8array');
 

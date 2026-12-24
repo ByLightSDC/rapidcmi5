@@ -1124,40 +1124,26 @@ export const renameCourseInFs = async ({
   courseData.courseTitle = newCourseTitle;
 
   // Only the course folder changes. The folders below it stay as they are on disk.
-  // A copied or moved course still names its earlier folder. Such a path is looked
-  // up in this course, with as many of its folders as exist here.
-  const pathAfterRename = async (path: string) => {
-    if (isInside(oldCoursePath, path)) {
-      return join(
-        cleanedCourseName,
-        relative(join('/', oldCoursePath), join('/', path)),
-      );
-    }
-    const names = join('/', path).split('/').slice(1);
-    for (let i = 0; i < names.length - 1; i++) {
-      const rest = names.slice(i).join('/');
-      if (
-        await statIfExists(
-          fsInstance.fs,
-          join('/', repoPath, oldCoursePath, rest),
-        )
-      ) {
-        return join(cleanedCourseName, rest);
-      }
-    }
-    return undefined;
-  };
+  // A copied or moved course can still name its earlier folder. Such a path keeps
+  // only the last folder of the lesson and the name of the file.
+  const pathAfterRename = (path: string, shortPath: string) =>
+    join(
+      cleanedCourseName,
+      isInside(oldCoursePath, path)
+        ? relative(join('/', oldCoursePath), join('/', path))
+        : shortPath,
+    );
 
   for (const block of courseData.blocks) {
     for (const au of block.aus) {
-      au.dirPath =
-        (await pathAfterRename(au.dirPath)) ??
-        join(cleanedCourseName, basename(au.dirPath));
+      const lessonFolder = basename(au.dirPath);
+      au.dirPath = pathAfterRename(au.dirPath, lessonFolder);
 
       for (const slide of au.slides) {
-        slide.filepath =
-          (await pathAfterRename(slide.filepath)) ??
-          join(au.dirPath, basename(slide.filepath));
+        slide.filepath = pathAfterRename(
+          slide.filepath,
+          join(lessonFolder, basename(slide.filepath)),
+        );
       }
     }
   }

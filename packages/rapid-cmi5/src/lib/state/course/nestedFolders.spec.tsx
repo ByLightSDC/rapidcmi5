@@ -3,6 +3,7 @@ import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
 import { createFsFromVolume, Volume } from 'memfs';
+import { basename } from 'path-browserify';
 import YAML from 'yaml';
 import JSZip from 'jszip';
 import { CourseData } from '@rapid-cmi5/cmi5-build-common';
@@ -19,6 +20,7 @@ import { createNewFsInstance } from '../../services/storage/gitFsInstance';
 import { COMPILED_COURSE_PREFIX } from '../../services/course/courseImport';
 import { createCourseInFs } from '../../services/course/useCourseOperationsUtils';
 import { RC5Context, RC5ContextProvider } from './RC5Context';
+import { ILessonNode, LessonTreeNodeType } from './lessonNode';
 import { useCourseData } from './useCourseData';
 
 jest.mock('../session/usePublishActions', () => ({
@@ -89,7 +91,7 @@ const writeCourse = async (
   { namedPath = coursePath, blockCount = 1 } = {},
 ) => {
   const aus = folders.map((folder, i) => ({
-    auName: ['Map', 'Trail'][i],
+    auName: basename(folder),
     dirPath: `${namedPath}/${folder}`,
     slides: [
       { slideTitle: 'Start', filepath: `${namedPath}/${folder}/start.md` },
@@ -97,7 +99,7 @@ const writeCourse = async (
   }));
   const course: CourseData = {
     courseTitle: 'Field',
-    courseId: 'https://example.org/field',
+    courseId: 'https://example.com/field',
     courseDescription: '',
     rc5Version: '0.0.1',
     blocks:
@@ -171,59 +173,94 @@ describe('renaming a course', () => {
     expect(shownTexts()).toEqual(texts);
   });
 
-  // The files of a copied course still name the course that it was copied from.
-  it.each([
-    ['nested folders', nested],
-    ['plain folders', ['map', 'trail']],
-  ])(
-    'keeps a copied course apart from its original (%s)',
-    async (_name, folders) => {
-      await writeCourse('field', folders);
-      await fs.createFile(repo, 'copies/notes.txt', 'notes');
-      await openEditor('field');
-      await act(() => project.handleCopyFile('field', 'copies'));
-      await openEditor('copies/field');
-      await rename('Journey');
-
-      await waitFor(() =>
-        expect(paths()).toEqual(
-          folders.map((folder) => [
-            `journey/${folder}`,
-            `journey/${folder}/start.md`,
-          ]),
-        ),
-      );
-      expect(shownTexts()).toEqual(texts);
-
-      await editAndSave('edited text');
-      expect(file(`journey/${folders[0]}/start.md`)).toBe('edited text');
-      expect(file(`field/${folders[0]}/start.md`)).toBe(texts[0]);
-    },
-  );
-
-  it('keeps the lessons of a course whose folder was renamed in the file tree', async () => {
-    await writeCourse('field', nested);
+  it('keeps a copied course apart from its original', async () => {
+    const folders = ['map', 'trail'];
+    await writeCourse('field', folders);
+    await fs.createFile(repo, 'copies/notes.txt', 'notes');
     await openEditor('field');
-    await act(() => project.handleRenameFile('field', 'moved', true));
-    await openEditor('moved');
-    await rename('Journey');
-
-    await waitFor(() => expect(paths()[0][0]).toBe('journey/coast/north/map'));
-    expect(shownTexts()).toEqual(texts);
-  });
-
-  it('keeps a lesson without files inside the course', async () => {
-    await writeCourse('field', nested, { namedPath: 'other' });
-    await fs.deleteDir(repo, 'field/coast');
-    await openEditor('field');
+    await act(() => project.handleCopyFile('field', 'copies'));
+    await openEditor('copies/field');
     await rename('Journey');
 
     await waitFor(() =>
       expect(paths()).toEqual([
         ['journey/map', 'journey/map/start.md'],
-        ['journey/valley/trail', 'journey/valley/trail/start.md'],
+        ['journey/trail', 'journey/trail/start.md'],
       ]),
     );
+    expect(shownTexts()).toEqual(texts);
+
+    await editAndSave('edited text');
+    expect(file('journey/map/start.md')).toBe('edited text');
+    expect(file('field/map/start.md')).toBe(texts[0]);
+  });
+});
+
+// The paths of a copied or moved course still name its earlier folder, field. Such
+// a path keeps only the last folder of the lesson and the name of the file.
+describe('renaming a course whose paths name another folder', () => {
+  it('shortens the paths of lessons in nested folders', async () => {
+    await writeCourse('moved', nested, { namedPath: 'field' });
+    await openEditor('moved');
+    await rename('Journey');
+
+    await waitFor(() =>
+      expect(paths()).toEqual([
+        ['journey/map', 'journey/map/start.md'],
+        ['journey/trail', 'journey/trail/start.md'],
+      ]),
+    );
+  });
+
+  it('keeps the lesson when a folder inside has the earlier course name', async () => {
+    await writeCourse('field', ['map']);
+    await writeCourse('copies/field', ['map'], { namedPath: 'field' });
+    await fs.createFile(repo, 'copies/field/field/map/start.md', 'unlisted');
+    await openEditor('copies/field');
+    await rename('Journey');
+
+    await waitFor(() =>
+      expect(paths()).toEqual([['journey/map', 'journey/map/start.md']]),
+    );
+    expect(shownTexts()).toEqual([texts[0]]);
+
+    await editAndSave('edited text');
+    expect(file('journey/map/start.md')).toBe('edited text');
+    expect(file('journey/field/map/start.md')).toBe('unlisted');
+  });
+
+  it.each([
+    ['another lesson', ['coast/north/map', 'north/map']],
+    ['a file outside the lessons', ['coast/north/map']],
+  ])('does not open %s in place of a missing slide', async (_name, folders) => {
+    await writeCourse('moved', folders, { namedPath: 'field' });
+    await fs.deleteDir(repo, 'moved/coast');
+    volume.mkdirSync(`${disk}moved/north/map`, { recursive: true });
+    volume.writeFileSync(`${disk}moved/north/map/start.md`, 'other text');
+    await openEditor('moved');
+    await rename('Journey');
+
+    await waitFor(() =>
+      expect(paths()[0]).toEqual(['journey/map', 'journey/map/start.md']),
+    );
+    expect(shownTexts()[0]).not.toBe('other text');
+
+    await editAndSave('edited text');
+    expect(file('journey/map/start.md')).toBe('edited text');
+    expect(file('journey/north/map/start.md')).toBe('other text');
+  });
+
+  it('uses the shortened path when two files fit', async () => {
+    await writeCourse('moved', ['coast/map'], { namedPath: 'field' });
+    await fs.createFile(repo, 'moved/map/start.md', 'other text');
+    await openEditor('moved');
+    await rename('Journey');
+
+    await waitFor(() =>
+      expect(paths()).toEqual([['journey/map', 'journey/map/start.md']]),
+    );
+    expect(file('journey/coast/map/start.md')).toBe(texts[0]);
+    expect(file('journey/map/start.md')).toBe('other text');
   });
 });
 
@@ -231,9 +268,16 @@ describe('a lesson in a nested folder', () => {
   it('keeps its parent folders when it is renamed', async () => {
     await writeCourse('field', nested);
     await openEditor('field');
-    act(() =>
-      lessonActions.changeLessonName('Atlas', { id: 0, name: 'Map' } as never),
-    );
+    const lesson: ILessonNode = {
+      id: 0,
+      name: 'map',
+      type: LessonTreeNodeType.Lesson,
+      block: 0,
+      lesson: 0,
+      children: [],
+      parent: null,
+    };
+    act(() => lessonActions.changeLessonName('Atlas', lesson));
     await editAndSave('edited text');
 
     await openEditor('field');
@@ -259,7 +303,19 @@ describe('a lesson in a nested folder', () => {
   });
 });
 
-it('keeps the folders of lessons and slides when a course is imported', async () => {
+// The paths of a copied course name another folder than the one in the zip.
+it.each([
+  [
+    'keeps the folders of a slide',
+    'original',
+    'journey/coast/map/pages/start.md',
+  ],
+  [
+    'shortens the path of a slide in a copied course',
+    'copy',
+    'journey/coast/map/start.md',
+  ],
+])('%s when a course is imported', async (_name, folder, expected) => {
   // The encoder of the test environment returns an array of another realm.
   const { encode } = TextEncoder.prototype;
   jest.spyOn(TextEncoder.prototype, 'encode').mockImplementation(function (
@@ -270,12 +326,12 @@ it('keeps the folders of lessons and slides when a course is imported', async ()
   });
   const slidePath = 'coast/map/pages/start.md';
   const zip = new JSZip();
-  const root = `${COMPILED_COURSE_PREFIX}/original`;
+  const root = `${COMPILED_COURSE_PREFIX}/${folder}`;
   zip.file(
     `${root}/RC5.yaml`,
     YAML.stringify({
       courseTitle: 'Original',
-      courseId: 'https://example.org/original',
+      courseId: 'https://example.com/original',
       courseDescription: '',
       rc5Version: '0.0.1',
       blocks: [
@@ -295,8 +351,7 @@ it('keeps the folders of lessons and slides when a course is imported', async ()
     }),
   );
   zip.file(`${root}/${slidePath}`, texts[0]);
-  // A shortened path would point to this file.
-  zip.file(`${root}/coast/map/start.md`, 'unrelated text');
+  zip.file(`${root}/coast/map/start.md`, 'text at the short path');
   const content = await zip.generateAsync({ type: 'arraybuffer' });
 
   await createCourseInFs({
@@ -307,11 +362,10 @@ it('keeps the folders of lessons and slides when a course is imported', async ()
     fsInstance: fs,
     r: repo,
     courseAu: '',
-    courseId: 'https://example.org/journey',
+    courseId: 'https://example.com/journey',
     courseDescription: '',
   });
   await openEditor('journey');
 
-  expect(paths()).toEqual([['journey/coast/map', `journey/${slidePath}`]]);
-  expect(shownTexts()).toEqual([texts[0]]);
+  expect(paths()).toEqual([['journey/coast/map', expected]]);
 });

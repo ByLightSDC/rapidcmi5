@@ -71,11 +71,17 @@ export async function getRc5Content(zip: JSZip) {
   return courseData;
 }
 
+/**
+ * Applies the new name, id and description to the course data of an imported zip.
+ *
+ * @param zipCourseFolder - The folder of RC5.yaml in the zip, under the compiled course prefix.
+ */
 export async function updateCourseData(
   courseData: CourseData,
   courseName: string,
   courseId: string,
   courseDescription: string,
+  zipCourseFolder: string,
 ) {
   const encoder = new TextEncoder();
 
@@ -89,16 +95,13 @@ export async function updateCourseData(
     for (const au of block.aus) {
       const index = au.dirPath.indexOf('/');
       const oldCoursePathRemoved = index > 0 ? au.dirPath.slice(index) : '';
-      const oldCourseFolder = au.dirPath.slice(0, index + 1);
 
       au.dirPath = join(courseName, oldCoursePathRemoved);
 
       for (const slide of au.slides) {
-        // The zip keeps the folders of a slide, so its path has to keep them too.
-        const isInOldCourse =
-          index > 0 && slide.filepath.startsWith(oldCourseFolder);
-        slide.filepath = isInOldCourse
-          ? join(courseName, slide.filepath.slice(index))
+        // The import keeps the folders of a slide, so its path has to keep them too.
+        slide.filepath = slide.filepath.startsWith(`${zipCourseFolder}/`)
+          ? join(courseName, slide.filepath.slice(slide.filepath.indexOf('/')))
           : join(au.dirPath, basename(slide.filepath));
       }
     }
