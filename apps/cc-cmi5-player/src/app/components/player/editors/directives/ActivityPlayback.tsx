@@ -1,4 +1,4 @@
-import React, { useContext, useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { DirectiveEditorProps, useCellValues } from '@mdxeditor/editor';
 
 import ScenarioConsoles from '../../../scenario/ScenarioConsoles';
@@ -21,7 +21,6 @@ import {
   submitScore$,
   getActivityCache$,
   setActivityCache$,
-  debugLogError,
   AuQuiz,
   AuCTF,
   FileDownloadLink,
@@ -31,7 +30,7 @@ import {
   ActivityDirectiveNode,
   useCoursePresentation,
 } from '@rapid-cmi5/ui';
-import { auConfigInitializedSel } from '../../../../redux/auReducer';
+import { PlaybackNotice } from '../../PlaybackBoundary';
 
 /**
  * Non editable Activity View
@@ -80,7 +79,7 @@ export const ActivityPlayback: React.FC<
 
   /** Get Default Form Data from MDAST Node */
   React.useEffect(() => {
-    if (!fromJson) {
+    if (fromJson === undefined) {
       if (mdastNode?.children?.length > 0) {
         try {
           let jsonContent;
@@ -94,19 +93,18 @@ export const ActivityPlayback: React.FC<
               jsonContent = tnode.value;
             }
           }
-          //console.log('mounted activity json str=', jsonNode.value);
-          if (!jsonContent) return;
-          const json = JSON.parse(jsonContent);
-          setFromJson(json);
-        } catch (e) {
-          //TODO validation here
-          console.log(e);
+          setFromJson(jsonContent ? JSON.parse(jsonContent) || null : null);
+        } catch {
+          setFromJson(null);
         }
       } else {
-        debugLogError('Missing activity children');
+        setFromJson(null);
       }
     }
   }, [mdastNode?.children, fromJson]);
+
+  if (fromJson === null)
+    return <PlaybackNotice reason="activity" block={mdastNode} />;
 
   return (
     <div
