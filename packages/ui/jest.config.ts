@@ -13,6 +13,10 @@ export default {
     // The shared preset maps this serializer to a React component.
     'mdast-util-gfm-footnote':
       '<rootDir>/../../node_modules/mdast-util-gfm-footnote/index.js',
+    // The preset gives all Markdown plugins one mock. Here each one stands for its own
+    // package by its name, so a spec can tell which plugin the product code passed.
+    '^(remark-gfm|remark-math|remark-directive|rehype-raw|rehype-katex)$':
+      '<rootDir>/../../node_modules/$1/package.json',
   },
   moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx'],
   coverageDirectory: '../../../coverage/packages/ui/',
