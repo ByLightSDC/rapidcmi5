@@ -518,18 +518,18 @@ describe('Reading a lesson', () => {
   const ctfWithoutQuestions = quizData(
     '{"title":"Lake","cmi5QuizId":"flag"}',
   ).replaceAll(':::quiz', ':::ctf');
-  for (const [name, activity] of [
+  [
     ['an empty quiz', empty],
     ['a CTF without questions', ctfWithoutQuestions],
-  ]) {
-    for (const [place, text, answer] of [
+  ].forEach(([name, activity]) => {
+    [
       ['in an unknown block', `::::lake\n${activity}\n::::`],
       ['in a YouTube block', `::::youtube{id="abc"}\n${activity}\n::::`],
       ['in a download', `:${openDownload}\n\n${activity}\n::::`],
       ['after an unclosed download', `${openDownload}\n\n${activity}`],
       ['in a passed quiz', `:${openQuiz}\n\n${activity}\n::::`, 'True'],
       ['after an unclosed quiz', `${openQuiz}\n\n${activity}`, 'True'],
-    ]) {
+    ].forEach(([place, text, answer]) => {
       it(`credits a slide with ${name} ${place} without a repair warning`, async () => {
         let warned = false;
         const observer = new MutationObserver(() => {
@@ -555,8 +555,8 @@ describe('Reading a lesson', () => {
           observer.disconnect();
         }
       });
-    }
-  }
+    });
+  });
 
   [
     [
