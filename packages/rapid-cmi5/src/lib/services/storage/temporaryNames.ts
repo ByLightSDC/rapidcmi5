@@ -11,6 +11,8 @@ import { withTimeout } from './withTimeout';
 export interface TemporaryName {
   version: 1;
   operation: string;
+  /** A later opening can still warn but must not repeat the repair. */
+  tried?: boolean;
   folder: FileSystemDirectoryHandle;
   digest: string;
   copy: string;

@@ -139,6 +139,8 @@ export type FolderStructWithMtime = FolderStruct & {
 // to the live operation until the browser answers its removal.
 const pendingRemovals = new Set<string>();
 
+export type OpenedRepo = RepoAccessObject & { recentWarning?: string };
+
 type OpenPickedProject = (
   repo: RepoAccessObject,
   warnings: string[],
@@ -831,7 +833,7 @@ export class GitFS {
     id?: string,
     onCompatibilityWarning?: RepositoryCompatibilityWarning,
     onOpen?: OpenPickedProject,
-  ): Promise<RepoAccessObject> {
+  ): Promise<OpenedRepo> {
     return this.withPickedFolders(() =>
       this.openRepoFolder(id, onCompatibilityWarning, onOpen),
     );
@@ -841,7 +843,7 @@ export class GitFS {
     id?: string,
     onCompatibilityWarning?: RepositoryCompatibilityWarning,
     onOpen?: OpenPickedProject,
-  ): Promise<RepoAccessObject> {
+  ): Promise<OpenedRepo> {
     if (this.isElectron) {
       const dirName = id || (await window.fsApi.chooseProject());
       if (!dirName) throw new DOMException('No project selected', 'AbortError');
@@ -888,7 +890,7 @@ export class GitFS {
     confirm: (r: RepoAccessObject) => Promise<boolean>,
     onCompatibilityWarning?: RepositoryCompatibilityWarning,
     onOpen?: OpenPickedProject,
-  ): Promise<RepoAccessObject> {
+  ): Promise<OpenedRepo> {
     return this.withPickedFolders(async () => {
       const saved = await this.readRecentProject(id);
       const folder = await pickFolder();
@@ -942,7 +944,7 @@ export class GitFS {
   private async openPickedFolder(
     folder: FileSystemDirectoryHandle,
     options: OpenFolderOptions,
-  ): Promise<RepoAccessObject> {
+  ): Promise<OpenedRepo> {
     try {
       return await this.openGitFolder(folder, options);
     } catch (error) {
@@ -956,7 +958,7 @@ export class GitFS {
   private async openGitFolder(
     folder: FileSystemDirectoryHandle,
     options: OpenFolderOptions,
-  ): Promise<RepoAccessObject> {
+  ): Promise<OpenedRepo> {
     const metadata = await withTimeout(
       'checking the project Git folder',
       getLocalGitDirectory(folder),
@@ -982,16 +984,32 @@ export class GitFS {
       mounted = true;
     });
     const root = getRepoPath(r);
+    let opened = false;
     try {
       await this.setDirHandle(folder, id, root, async (sameId) => {
+        const names = sameId && mounted ? await readTemporaryNames(sameId) : [];
         const warnings =
-          sameId && mounted
-            ? await this.removeLeftCopies(root, folder, sameId)
+          sameId && names.length
+            ? await this.removeLeftCopies(root, folder, sameId, names)
             : [];
         await options.onOpen?.(r, warnings);
+        opened = true;
+        this.currentProjectRecentsId = sameId;
+        if (sameId) {
+          this.recentFolders.set(root, { id: sameId, folder });
+          if (names.length) await saveTemporaryNames(sameId, []);
+        }
       });
       return r;
     } catch (error) {
+      if (opened) {
+        console.error('Could not update Recent:', error);
+        return {
+          ...r,
+          recentWarning:
+            'The project is open, but Recent could not be updated.',
+        };
+      }
       if (mounted) this.folders.unmount(root);
       throw error;
     }
@@ -2651,11 +2669,14 @@ export class GitFS {
     root: string,
     folder: FileSystemDirectoryHandle,
     id: string,
+    names: TemporaryName[],
   ) {
-    const names = await readTemporaryNames(id);
-    if (!names.length) return [];
-    // Retire the records before exposing either file to a new decision.
-    await saveTemporaryNames(id, []);
+    // A page can close during repair or before it shows the warning.
+    if (names.some((record) => !record?.tried))
+      await saveTemporaryNames(
+        id,
+        names.map((record) => ({ ...record, tried: true })),
+      );
     const warnings: string[] = [];
     for (const record of names) {
       if (
@@ -2677,6 +2698,7 @@ export class GitFS {
       );
       const other = present.includes(basename(target)) ? to : from;
       if (
+        !record.tried &&
         (await this.renameDigest(copy)) === record.digest &&
         (await this.putBack(copy, source, target, record.operation))
       )

@@ -3,8 +3,8 @@ import { Marks, ScenarioId } from '@rapid-cmi5/storage-contract';
 // The losses today's browser storage and picked folder show, by point and by
 // the subject each outcome finds wrong with the state it is in, so that every
 // other subject of that outcome, and any other state of this one, still has to
-// pass. Each loss is named once and used by every point that shows it. A Git object that a save cut short is not listed, because
-// which ones are is up to the run.
+// pass. Each loss is named once and used by every point that shows it.
+// The list omits Git objects because each run can cut different ones short.
 
 const emptyFile =
   'The new file reopens empty because the save stopped after creation and before publication.';

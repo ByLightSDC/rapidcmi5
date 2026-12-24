@@ -44,7 +44,7 @@ import {
   statIfExists,
 } from '../../services/storage/fileSystem';
 import { warningModalId } from '../dialogs/constants';
-import { defaultCourseData, setModal } from '@rapid-cmi5/ui';
+import { defaultCourseData, setModal, useToaster } from '@rapid-cmi5/ui';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import { getRepoAccess } from './GitContext';
 import {
@@ -80,6 +80,7 @@ export const useCourseOperations = (
   const currentCourse = fileState?.selectedCourse;
 
   const dispatch = useDispatch<AppDispatch>();
+  const displayToaster = useToaster();
   const viewMode = useSelector(currentViewMode);
   const store = useStore<RootState>();
   // The last selected course of which the data was also put in the editor.
@@ -460,19 +461,24 @@ export const useCourseOperations = (
 
     // If there are no course operations, then we are not updating any files, only things such as ordering
     try {
-      const { changedFiles, courseData, steps } = await computeCourseFromJsonFs(
-        {
+      const { changedFiles, courseData, steps, keptSlides } =
+        await computeCourseFromJsonFs({
           r,
           fsInstance,
           course: { basePath, courseData: editor.courseData },
           courseOperationsSet: editor.courseOperations,
           earlierChangedFiles: editor.unstagedSavedFiles,
           pendingMove: editor.pendingMove,
-        },
-      );
+        });
 
       const current = store.getState().courseBuilder;
       if (!isStillOpen()) return changedFiles;
+      if (keptSlides?.length)
+        displayToaster({
+          message: `The lesson is deleted. Its folder has slides that the course doesn't list, so they were kept: ${keptSlides.join(', ')}.`,
+          severity: 'info',
+          autoHideDuration: 10000,
+        });
       if (
         current.courseData === editor.courseData &&
         current.courseOperations === editor.courseOperations

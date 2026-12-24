@@ -1,4 +1,8 @@
-import { Operation, type FolderStruct } from '@rapid-cmi5/cmi5-build-common';
+import {
+  Operation,
+  type CourseData,
+  type FolderStruct,
+} from '@rapid-cmi5/cmi5-build-common';
 import * as git from 'isomorphic-git';
 import JSZip from 'jszip';
 import YAML from 'yaml';
@@ -7,6 +11,7 @@ import { COMPILED_COURSE_PREFIX } from '../course/courseImport';
 import { repoNameInUseMessage } from '../course/messages';
 import {
   computeCourseFromJsonFs,
+  createLesson,
   findAllCourses,
   getCourseDataInFs,
   updatePaths,
@@ -208,49 +213,173 @@ const courseWithLessons = () => {
 };
 
 describe('deleting a lesson after reopening', () => {
+  let folder: TestFolder;
+  let r: RepoAccessObject;
+  let data: CourseData;
+  const save = async (courseOperationsSet: Record<string, Operation>) => {
+    const result = await computeCourseFromJsonFs({
+      r,
+      fsInstance: instance,
+      course: { basePath: 'c', courseData: data },
+      courseOperationsSet,
+    });
+    data = result.courseData;
+    return result;
+  };
+  const removeFirst = async () => {
+    const [lesson] = data.blocks[0].aus.splice(0, 1);
+    const result = await save({ [lesson.dirPath]: Operation.Delete });
+    expect(folder.text('c/RC5.yaml')).not.toContain(
+      'dirPath: ' + lesson.dirPath + '\n',
+    );
+    return result;
+  };
+  const addLesson = async (auName: string) => {
+    data = await createLesson({
+      r,
+      fsInstance: instance,
+      courseData: data,
+      blockIndex: 0,
+      auName,
+      coursePath: 'c',
+    });
+    const lesson = data.blocks[0].aus[1];
+    await save({ [lesson.slides[0].filepath]: Operation.Add });
+  };
+
+  beforeEach(async () => {
+    ({ folder, r } = await project());
+    data = courseWithLessons();
+    folder.put('c/RC5.yaml', YAML.stringify(data));
+    folder.put('c/two/a.md', 'second');
+  });
+
   it.each([
-    { missing: true, extra: true, blocked: true },
-    { missing: false, extra: true, blocked: false },
-    { missing: true, extra: false, blocked: false },
-  ])(
-    'checks slides before any removal with %j',
-    async ({ missing, extra, blocked }) => {
-      const { folder, r } = await project();
-      const data = courseWithLessons();
-      const manifest = YAML.stringify(data);
-      folder.put('c/RC5.yaml', manifest);
-      folder.put('c/two/a.md', 'second');
-      folder.put('c/one/photo.jpg', 'photo');
-      if (!missing) folder.put('c/one/a.md', 'original');
-      if (extra) folder.put('c/one/z.md', 'ONLY REVISION');
-      data.blocks[0].aus.shift();
-      const save = computeCourseFromJsonFs({
-        r,
-        fsInstance: instance,
-        course: { basePath: 'c', courseData: data },
-        courseOperationsSet: {
-          'a.md': Operation.Delete,
-          'c/one': Operation.Delete,
-        },
+    'delete immediately',
+    'add a slide',
+    'edit the empty slide',
+    'replace the empty slide',
+    'rename the slide again',
+    'rename the lesson',
+    'delete the other lesson and add one',
+  ])('keeps the only text after a slide rename and %s', async (order) => {
+    folder.put('c/one/z.md', 'ONLY REVISION');
+    folder.put('c/one/photo.jpg', 'photo');
+    const [one] = data.blocks[0].aus;
+    const [slide] = one.slides;
+    slide.content = '';
+    const operations: Record<string, Operation> = {
+      [slide.filepath]: Operation.Edit,
+    };
+    if (order === 'add a slide' || order === 'replace the empty slide') {
+      one.slides.push({
+        slideTitle: 'b',
+        filepath: 'c/one/b.md',
+        content: 'new',
       });
-      if (blocked) {
-        await expect(save).rejects.toMatchObject({
-          message:
-            "This lesson's folder has slides that the course doesn't list: z.md. Move them to another folder, then delete the lesson.",
-        });
-        expect(folder.text('c/one/z.md')).toBe('ONLY REVISION');
-        expect(folder.text('c/one/photo.jpg')).toBe('photo');
-        expect(folder.text('c/RC5.yaml')).toBe(manifest);
-        expect(folder.text('a.md')).toBe('text');
-      } else {
-        await save;
-        expect(folder.files().some((path) => path.startsWith('c/one/'))).toBe(
-          false,
-        );
-        expect(folder.text('c/two/a.md')).toBe('second');
+      operations['c/one/b.md'] = Operation.Add;
+      if (order === 'replace the empty slide') {
+        one.slides.shift();
+        operations[slide.filepath] = Operation.Delete;
       }
+    } else if (order === 'edit the empty slide') slide.content = 'later text';
+    else if (order === 'rename the slide again') slide.slideTitle = 'Z';
+    else if (order === 'rename the lesson') one.auName = 'Renamed';
+    else if (order === 'delete the other lesson and add one') {
+      data.blocks[0].aus.pop();
+      operations['c/two'] = Operation.Delete;
+    }
+    if (order !== 'delete immediately') await save(operations);
+    if (order === 'delete the other lesson and add one')
+      await addLesson('Third');
+    const path = data.blocks[0].aus[0].dirPath;
+    await removeFirst();
+    expect(
+      folder.files().filter((name) => folder.text(name) === 'ONLY REVISION'),
+    ).toEqual([path + '/z.md']);
+    expect(
+      folder
+        .files()
+        .filter((name) => name.startsWith(path + '/'))
+        .sort(),
+    ).toEqual([path + '/photo.jpg', path + '/z.md']);
+    expect(folder.text(path + '/photo.jpg')).toBe('photo');
+  });
+
+  it('leaves the only copy at the destination of an interrupted lesson move', async () => {
+    folder.put('c/other/a.md', 'ONLY REVISION');
+    await removeFirst();
+    await addLesson('Other');
+    expect(data.blocks[0].aus[1].dirPath).toBe('c/other-1');
+    expect(
+      folder.files().filter((name) => folder.text(name) === 'ONLY REVISION'),
+    ).toEqual(['c/other/a.md']);
+  });
+
+  it('gives a new lesson its own folder after keeping a README and images', async () => {
+    folder.put('c/one/a.md', 'original');
+    folder.put('c/one/README.md', 'notes');
+    folder.put('c/one/files/B.MD', 'more');
+    folder.put('c/one/files/image.png', 'image');
+    const saved = await removeFirst();
+    expect(saved.keptSlides).toEqual(['README.md', 'files/B.MD']);
+    expect(folder.files()).not.toContain('c/one/a.md');
+    expect(saved.changedFiles).toContain('c/one/a.md');
+    expect(saved.changedFiles).not.toContain('c/one');
+    await addLesson('One');
+    expect(data.blocks[0].aus[1].dirPath).toBe('c/one-1');
+    expect(folder.text('c/one/README.md')).toBe('notes');
+    expect(folder.text('c/one/files/B.MD')).toBe('more');
+    expect(folder.text('c/one/files/image.png')).toBe('image');
+  });
+
+  it.each([true, false])(
+    'removes the whole folder without extra slides, missing slide %s',
+    async (missing) => {
+      if (!missing) folder.put('c/one/a.md', 'original');
+      folder.put('c/one/photo.jpg', 'photo');
+      await removeFirst();
+      expect(folder.files().some((path) => path.startsWith('c/one/'))).toBe(
+        false,
+      );
+      expect(folder.text('c/two/a.md')).toBe('second');
     },
   );
+
+  it.each(['disk', 'editor'])(
+    'keeps another lesson’s slide listed only in the %s version',
+    async (version) => {
+      folder.put('c/one/a.md', 'original');
+      folder.put('c/one/shared.md', 'shared');
+      const other = data.blocks[0].aus[1];
+      other.slides.push({ slideTitle: 'Shared', filepath: 'c/one/shared.md' });
+      if (version === 'disk') {
+        folder.put('c/RC5.yaml', YAML.stringify(data));
+        other.slides.pop();
+      }
+      const result = await removeFirst();
+      expect(result.keptSlides).toEqual([]);
+      expect(folder.files()).not.toContain('c/one/a.md');
+      const path = version === 'disk' ? 'c/one/shared.md' : 'c/two/shared.md';
+      expect(folder.text(path)).toBe('shared');
+    },
+  );
+
+  it('checks the folder before any removal even when all slides exist', async () => {
+    folder.put('c/one/a.md', 'original');
+    const before = folder.text('c/RC5.yaml');
+    data.blocks[0].aus.shift();
+    folder.beforeRead = (call, path) => {
+      if (call === 'keys' && path === 'c/one')
+        throw new DOMException('Refused', 'NotReadableError');
+    };
+    await expect(
+      save({ 'a.md': Operation.Delete, 'c/one': Operation.Delete }),
+    ).rejects.toThrow('c/one');
+    expect(folder.text('a.md')).toBe('text');
+    expect(folder.text('c/one/a.md')).toBe('original');
+    expect(folder.text('c/RC5.yaml')).toBe(before);
+  });
 });
 
 describe('a recent project', () => {
@@ -557,6 +686,39 @@ describe('the temporary copy of a rename that changes only the case', () => {
       await reopen();
       expect(files()).not.toContain('a.md');
       expect(folder.text('.a.md.renaming')).toBe('text');
+      expect(warnings).toEqual([]);
+    },
+  );
+
+  it.each(['during repair', 'while opening'])(
+    'keeps the warning after a failure %s without repairing twice',
+    async (when) => {
+      await stopHalfway('a.md', 'A.md');
+      folder.put('a.md', '');
+      await instance.closeStore('picked-folders');
+      const refused =
+        when === 'during repair' ? '.a.md.renaming' : 'media/a.svg';
+      folder.beforeRead = (call, path) => {
+        if (call === 'getFile' && path === refused)
+          throw new DOMException('Refused', 'NotReadableError');
+      };
+      await expect(
+        instance.openLocalRepo(undefined, undefined, async (candidate) => {
+          await instance.fs.promises.readFile(
+            getRepoPath(candidate) + '/media/a.svg',
+          );
+        }),
+      ).rejects.toThrow(refused);
+      folder.beforeRead = () => undefined;
+      // A second repair would take away the only remaining copy under this name.
+      folder.root.delete('a.md');
+      await reopen();
+      expect(warnings).toEqual([
+        'A rename was not finished. Check .a.md.renaming before renaming it to a.md.',
+      ]);
+      expect(files()).not.toContain('a.md');
+      expect(folder.text('.a.md.renaming')).toBe('text');
+      await reopen();
       expect(warnings).toEqual([]);
     },
   );

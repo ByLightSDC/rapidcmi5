@@ -929,58 +929,67 @@ interface SavedCourse {
   changedFiles: string[];
   courseData: CourseData;
   steps: SaveStep[];
+  keptSlides?: string[];
 }
 
-// A rename can leave the only new text beside a missing manifest path.
-// Check every lesson before the first operation can remove any of those files.
-async function checkLessonDeletions(run: SaveRun, saved: CourseData) {
+// A rename can leave the only new text beside a slide that a later save
+// has written again. Check every folder before the first removal.
+async function checkLessonDeletions(run: SaveRun, saved: CourseData | null) {
   const { editor, fsInstance, repo } = run;
-  const live = [...pathsInUse(editor.courseData)];
-  const listed = new Set(
-    flattenSlides(saved).map((slide) => normalize(slide.filepath)),
+  const live = [...pathsInUse(editor.courseData)].map((path) =>
+    normalize(path),
   );
-  for (const lesson of saved.blocks.flatMap((block) => block.aus)) {
-    const folder = lesson.dirPath;
-    if (
-      editor.courseOperations[folder] !== Operation.Delete ||
-      live.some((path) => isInside(folder, path))
-    )
-      continue;
-    for (const { filepath } of lesson.slides) {
-      const slide = await statIfExists(fsInstance.fs, join(repo, filepath));
-      if (slide?.isFile()) continue;
-      const extra = await unlistedSlides(run, folder, listed);
-      if (extra.length)
-        throw new AuthorError(
-          `This lesson's folder has slides that the course doesn't list: ${extra.sort().join(', ')}. Move them to another folder, then delete the lesson.`,
-        );
-      break;
-    }
-  }
-}
+  const lessons = saved?.blocks.flatMap((block) => block.aus) ?? [];
+  const listed = new Set([
+    ...live,
+    ...lessons.flatMap((lesson) =>
+      lesson.slides.map((slide) => normalize(slide.filepath)),
+    ),
+  ]);
+  const kept: string[] = [];
+  for (const [folder, operation] of Object.entries(editor.courseOperations)) {
+    if (operation !== Operation.Delete) continue;
+    const root = join(repo, folder);
+    const stat = await statIfExists(fsInstance.fs, root).catch(() => {
+      throw Error(`Could not confirm the deletion of ${folder}`);
+    });
+    if (!stat?.isDirectory()) continue;
 
-async function unlistedSlides(
-  { repo, fsInstance }: SaveRun,
-  folder: string,
-  listed: Set<string>,
-) {
-  const root = join(repo, folder);
-  const extra: string[] = [];
-  if (!(await statIfExists(fsInstance.fs, root))?.isDirectory()) return extra;
-  const dirs = [''];
-  for (const dir of dirs) {
-    for (const entry of await fsInstance.listEntries(join(root, dir))) {
-      const name = join(dir, entry.name);
-      if (entry.isDirectory) dirs.push(name);
-      else if (
-        entry.isFile &&
-        /\.md$/i.test(name) &&
-        !listed.has(join(folder, name))
-      )
-        extra.push(name);
+    const other = lessons.filter(
+      (lesson) => normalize(lesson.dirPath) !== normalize(folder),
+    );
+    const shared = [
+      ...live,
+      ...other.flatMap((lesson) =>
+        lesson.slides.map((slide) => normalize(slide.filepath)),
+      ),
+    ];
+    const files: string[] = [];
+    const dirs = [''];
+    for (const dir of dirs) {
+      for (const entry of await fsInstance.listEntries(join(root, dir))) {
+        const name = join(dir, entry.name);
+        if (entry.isDirectory) dirs.push(name);
+        else if (entry.isFile) files.push(name);
+      }
     }
+    const extra = files.filter(
+      (name) => /\.md$/i.test(name) && !listed.has(join(folder, name)),
+    );
+    if (!extra.length && !shared.some((path) => isInside(folder, path)))
+      continue;
+
+    // Use ordinary file deletions so a retry and Git see only the slides
+    // that belonged to this lesson. A kept slide may need any of its images.
+    delete editor.courseOperations[folder];
+    for (const name of files) {
+      const path = join(folder, name);
+      if (listed.has(path) && !shared.includes(path))
+        editor.courseOperations[path] = Operation.Delete;
+    }
+    kept.push(...extra);
   }
-  return extra;
+  return kept.sort();
 }
 
 const writeCourseFiles = async (
@@ -1033,13 +1042,12 @@ const writeCourseFiles = async (
 
   // If there are no course operations, then we are not updating any files, only things such as ordering
   try {
-    if (
-      rc5Meta &&
-      Object.values(courseOperationsSet).includes(Operation.Delete)
-    )
-      await checkLessonDeletions(run, rc5Meta);
-    // Settle the paths before the first change.
     await settlePendingMove(run);
+    const keptSlides = Object.values(run.editor.courseOperations).includes(
+      Operation.Delete,
+    )
+      ? await checkLessonDeletions(run, rc5Meta)
+      : [];
     await separateSharedFiles(run);
     const flatSlides = flattenSlides(editableCourseData);
 
@@ -1141,6 +1149,7 @@ const writeCourseFiles = async (
       changedFiles: [...new Set(changedFiles)],
       courseData: editableCourseData,
       steps,
+      keptSlides,
     };
   } catch (err) {
     debugLogError(

@@ -141,13 +141,15 @@ test('a project whose folder does not answer opens from the folder that the auth
       to: FileSystemDirectoryHandle,
     ) => {
       for await (const entry of from.values()) {
-        if (entry.kind === 'directory') {
+        if (entry instanceof FileSystemDirectoryHandle) {
           await copy(
             entry,
             await to.getDirectoryHandle(entry.name, { create: true }),
           );
           continue;
         }
+        if (!(entry instanceof FileSystemFileHandle))
+          throw new Error('Expected a file in the project.');
         const file = await to.getFileHandle(entry.name, { create: true });
         const writer = await file.createWritable();
         await writer.write(await entry.getFile());
@@ -197,4 +199,82 @@ test('a project whose folder does not answer opens from the folder that the auth
   await page.getByRole('button', { name: 'Copy and Open' }).click();
   await expect(courseDirectory(page)).toHaveValue('first');
   expect(await readMoved('.rapid-git')).toBe(true);
+});
+
+test('a project still saves when Recent cannot be updated', async ({
+  page,
+}) => {
+  await createFirstCourse(page);
+  await page.reload();
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (typeof key === 'string' && key.startsWith('courses/'))
+        throw new DOMException('No space', 'QuotaExceededError');
+      return put.call(this, value, key);
+    };
+  });
+  await chooseProject(page);
+  await expect(courseDirectory(page)).toHaveValue('first');
+  await expect(
+    page.getByText('The project is open, but Recent could not be updated.'),
+  ).toBeVisible();
+  await typeText(page, 'Saved after opening');
+  await expect(await saveFiles(page)).toBeHidden();
+  expect(await readProjectFile(page, slide)).toContain('Saved after opening');
+});
+
+test('discard restores the lesson and saving its deletion keeps unlisted slides', async ({
+  page,
+}) => {
+  await createFirstCourse(page);
+  await page.getByTestId('create-lesson').click();
+  await page.getByTestId('field-auName').fill('Second');
+  await page.getByTestId('submit-button').click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(await saveFiles(page)).toBeHidden();
+  await page.evaluate(async () => {
+    let folder = await navigator.storage.getDirectory();
+    for (const name of ['local-project', 'first', 'second'])
+      folder = await folder.getDirectoryHandle(name);
+    const file = await folder.getFileHandle('README.md', { create: true });
+    const writer = await file.createWritable();
+    await writer.write('Keep this text');
+    await writer.close();
+  });
+
+  const remove = async () => {
+    await page.getByRole('button', { name: 'lesson options' }).nth(1).click();
+    await page.getByText('Delete Lesson', { exact: true }).click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Delete', exact: true })
+      .click();
+    await expect(
+      page.getByTestId('course-tree').getByText('Second'),
+    ).toBeHidden();
+  };
+  await remove();
+  await page.getByRole('button', { name: 'Save Files', exact: true }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Discard' })
+    .click();
+  await expect(
+    page.getByTestId('course-tree').getByText('Second'),
+  ).toBeVisible();
+  expect(await readProjectFile(page, 'first/second/slide-1.md')).not.toBeNull();
+
+  await remove();
+  await expect(await saveFiles(page)).toBeHidden();
+  expect(await readProjectFile(page, 'first/second/slide-1.md')).toBeNull();
+  expect(await readProjectFile(page, 'first/second/README.md')).toBe(
+    'Keep this text',
+  );
+  expect(await readProjectFile(page, 'first/RC5.yaml')).not.toContain('Second');
+  await expect(
+    page.getByText(
+      "The lesson is deleted. Its folder has slides that the course doesn't list, so they were kept: README.md.",
+    ),
+  ).toBeVisible();
 });

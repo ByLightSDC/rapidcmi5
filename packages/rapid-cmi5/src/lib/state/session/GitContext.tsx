@@ -66,6 +66,7 @@ import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 import { INode } from 'react-accessible-treeview';
 import {
   FileContent,
+  OpenedRepo,
   getRepoPath,
   statIfExists,
 } from '../../services/storage/fileSystem';
@@ -879,13 +880,19 @@ export const GitContextProvider = (props: tProviderProps) => {
       );
   };
 
-  const openFolder = async (open: () => Promise<RepoAccessObject>) => {
+  const openFolder = async (open: () => Promise<OpenedRepo>) => {
     dispatch(setLoadingState(LoadingState.openingRepo));
     try {
       const r = await open();
 
       // Picked folders finish opening before their Recent link changes.
       if (!r.folderKey) await openProject(r, []);
+      if (r.recentWarning)
+        displayToaster({
+          message: r.recentWarning,
+          severity: 'warning',
+          autoHideDuration: 10000,
+        });
     } catch (error) {
       closeListedProject();
       throw error;
