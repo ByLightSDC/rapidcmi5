@@ -950,8 +950,11 @@ async function checkLessonDeletions(run: SaveRun, saved: CourseData | null) {
   for (const [folder, operation] of Object.entries(editor.courseOperations)) {
     if (operation !== Operation.Delete) continue;
     const root = join(repo, folder);
-    const stat = await statIfExists(fsInstance.fs, root).catch(() => {
-      throw Error(`Could not confirm the deletion of ${folder}`);
+    const stat = await statIfExists(fsInstance.fs, root).catch((cause) => {
+      throw Object.assign(
+        Error(`Could not confirm the deletion of ${folder}`),
+        { cause },
+      );
     });
     if (!stat?.isDirectory()) continue;
 

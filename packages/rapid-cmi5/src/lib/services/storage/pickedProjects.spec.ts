@@ -723,6 +723,44 @@ describe('the temporary copy of a rename that changes only the case', () => {
     },
   );
 
+  it.each([
+    [
+      'present',
+      ['a.md', 'media/a.svg', '.a.md.renaming'],
+      'A rename was not finished. Both a.md and .a.md.renaming are kept. Keep the one you want and delete the other.',
+    ],
+    [
+      'missing',
+      ['media/a.svg', '.a.md.renaming'],
+      'A rename was not finished. Check .a.md.renaming before renaming it to a.md.',
+    ],
+  ])(
+    'stays and is shown when the attempt cannot be recorded and the original is %s',
+    async (original, kept, warning) => {
+      await stopHalfway('a.md', 'A.md');
+      if (original === 'missing') folder.root.delete('a.md');
+      const refusal = new DOMException('No space', 'QuotaExceededError');
+      const store = jest.spyOn(mockSaved, 'set').mockImplementation(function (
+        this: typeof mockSaved,
+        key,
+        value,
+      ) {
+        if (key.startsWith('temporary-names/')) throw refusal;
+        return Map.prototype.set.call(this, key, value);
+      });
+      await reopen();
+      expect(warnings).toEqual([warning]);
+      expect(files()).toEqual(kept);
+      expect(folder.text('.a.md.renaming')).toBe('text');
+      expect(console.error).toHaveBeenCalledWith(expect.any(String), refusal);
+
+      store.mockRestore();
+      await reopen();
+      expect(warnings).toEqual([]);
+      expect(files()).toEqual(kept);
+    },
+  );
+
   it('does not restore a changed copy even when the original is absent', async () => {
     await stopHalfway('a.md', 'A.md');
     folder.put('.a.md.renaming', 'later');

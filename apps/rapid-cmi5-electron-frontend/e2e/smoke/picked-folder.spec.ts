@@ -1,4 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
+import { join } from 'node:path';
 import {
   chooseProject,
   courseDirectory,
@@ -59,6 +60,17 @@ async function refuse(
   );
   return () => undo.evaluate((run) => run());
 }
+
+/** Refuses to store the browser records whose keys start with one of these. */
+const refuseRecords = (page: Page, prefixes: string[]) =>
+  page.evaluate((prefixes) => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (prefixes.some((prefix) => String(key).startsWith(prefix)))
+        throw new DOMException('No space', 'QuotaExceededError');
+      return put.call(this, value, key);
+    };
+  }, prefixes);
 
 test('a save that the disk refuses keeps the file and the text', async ({
   page,
@@ -206,14 +218,7 @@ test('a project still saves when Recent cannot be updated', async ({
 }) => {
   await createFirstCourse(page);
   await page.reload();
-  await page.evaluate(() => {
-    const put = IDBObjectStore.prototype.put;
-    IDBObjectStore.prototype.put = function (value, key) {
-      if (typeof key === 'string' && key.startsWith('courses/'))
-        throw new DOMException('No space', 'QuotaExceededError');
-      return put.call(this, value, key);
-    };
-  });
+  await refuseRecords(page, ['courses/']);
   await chooseProject(page);
   await expect(courseDirectory(page)).toHaveValue('first');
   await expect(
@@ -222,6 +227,77 @@ test('a project still saves when Recent cannot be updated', async ({
   await typeText(page, 'Saved after opening');
   await expect(await saveFiles(page)).toBeHidden();
   expect(await readProjectFile(page, slide)).toContain('Saved after opening');
+});
+
+test('a project with an unfinished rename opens when the browser stores no records', async ({
+  page,
+}) => {
+  await createFirstCourse(page);
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const folder = await root.getDirectoryHandle('local-project');
+    const file = await folder.getFileHandle('notes.md', { create: true });
+    const writer = await file.createWritable();
+    await writer.write('Keep this text');
+    await writer.close();
+  });
+  await page.reload();
+  await chooseProject(page);
+  await expect(courseDirectory(page)).toHaveValue('first');
+  await page.evaluate(() => {
+    const remove = FileSystemDirectoryHandle.prototype.removeEntry;
+    FileSystemDirectoryHandle.prototype.removeEntry = function (name, options) {
+      if (name !== 'notes.md') return remove.call(this, name, options);
+      document.documentElement.dataset.waiting = name;
+      return new Promise(() => undefined);
+    };
+  });
+  // The Files view waits for the code editor, which must not need the network.
+  await page.route('**/vs/**', (route) =>
+    route.fulfill({
+      path: join(
+        'node_modules/monaco-editor/min/vs',
+        new URL(route.request().url()).pathname.split('/vs/')[1],
+      ),
+    }),
+  );
+  await page.getByRole('button', { name: 'select-files' }).click();
+  await page
+    .getByRole('tree')
+    .getByText('notes.md', { exact: true })
+    .click({ button: 'right' });
+  await page
+    .getByRole('menuitem', { name: 'Rename "notes.md"' })
+    .getByRole('button')
+    .click();
+  const field = page.getByRole('menuitem').getByRole('textbox');
+  await field.fill('Notes.md');
+  await field.press('Enter');
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-waiting',
+    'notes.md',
+  );
+
+  // The tab closes before the old file is removed.
+  await page.reload();
+  await refuseRecords(page, ['temporary-names/', 'courses/']);
+  await chooseProject(page);
+  const warning = page.getByRole('dialog', { name: 'Unfinished rename' });
+  await expect(warning).toContainText(
+    'Both notes.md and .notes.md.renaming are kept.',
+  );
+  await warning.getByRole('button', { name: 'Ok' }).click();
+  await expect(courseDirectory(page)).toHaveValue('first');
+  const checkFiles = async () => {
+    for (const name of ['notes.md', '.notes.md.renaming'])
+      expect(await readProjectFile(page, name)).toBe('Keep this text');
+  };
+  await checkFiles();
+
+  await page.reload();
+  await chooseProject(page);
+  await expect(courseDirectory(page)).toHaveValue('first');
+  await checkFiles();
 });
 
 test('discard restores the lesson and saving its deletion keeps unlisted slides', async ({

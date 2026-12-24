@@ -2672,11 +2672,14 @@ export class GitFS {
     names: TemporaryName[],
   ) {
     // A page can close during repair or before it shows the warning.
-    if (names.some((record) => !record?.tried))
-      await saveTemporaryNames(
-        id,
-        names.map((record) => ({ ...record, tried: true })),
-      );
+    if (names.some((record) => !record?.tried)) {
+      const tried = names.map((record) => ({ ...record, tried: true }));
+      await saveTemporaryNames(id, tried).catch((error) => {
+        // Without a stored attempt a repair could run twice, so only warn.
+        console.error('Could not record the rename repair:', error);
+        names = tried;
+      });
+    }
     const warnings: string[] = [];
     for (const record of names) {
       if (
