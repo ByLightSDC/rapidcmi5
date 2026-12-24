@@ -254,21 +254,45 @@ describe('the desktop export and the course folder recorded in RC5.yaml', () => 
     );
   });
 
-  test('uses the name on disk when the slide paths do not agree', async () => {
-    const warn = jest.spyOn(console, 'warn').mockReturnValue(undefined);
-    copyCourse('odd', disagree);
+  test('stops when the only recorded slide is a directory', async () => {
+    copyCourse('media', (course) => {
+      const lesson = course.blocks[0].aus[0];
+      lesson.slides = [{ slideTitle: 'Start', filepath: 'media/media/Assets' }];
+    });
 
-    const files = await exportFiles('odd');
-
-    const { slides } = JSON.parse(
-      text(files['compiled_course/blocks/media/media/config.json']),
+    await expect(exportCourse('media')).rejects.toHaveProperty(
+      'message',
+      noSlideFile.replace('"odd"', '"media"'),
     );
-    const count = warn.mock.calls.length;
-    warn.mockRestore();
-    expect(files).toHaveProperty(['compiled_course/blocks/odd/RC5.yaml']);
-    expect(slides.filter((slide: SlideType) => slide.content)).toEqual([]);
-    expect(count).toBe(12);
+    expect(fs.existsSync(path.join(root, 'rapid-cmi5-builds'))).toBe(false);
   });
+
+  test.each(['present', 'missing'])(
+    'uses the name on disk when a conflicting slide is %s',
+    async (state) => {
+      const warn = jest.spyOn(console, 'warn').mockReturnValue(undefined);
+      copyCourse('odd', disagree);
+
+      if (state === 'missing')
+        fs.unlinkSync(path.join(project, 'odd/media/slide-5.md'));
+      const files = await exportFiles('odd');
+
+      const { slides } = JSON.parse(
+        text(files['compiled_course/blocks/media/media/config.json']),
+      );
+      const named = warn.mock.calls.map(([message]) => message);
+      warn.mockRestore();
+      expect(files).toHaveProperty(['compiled_course/blocks/odd/RC5.yaml']);
+      expect(slides.filter((slide: SlideType) => slide.content)).toEqual([]);
+      expect(named).toEqual(
+        Array.from(
+          { length: 12 },
+          (_, index) =>
+            `The slide file "${index === 4 ? 'other' : 'media'}/media/slide-${index + 1}.md" was not found in the course folder. The slide "Slide ${index + 1}" is empty.`,
+        ),
+      );
+    },
+  );
 
   for (const folder of ['media', 'odd'])
     test(`keeps a lesson beside the course folders in a folder named ${folder}`, async () => {

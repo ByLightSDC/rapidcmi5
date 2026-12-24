@@ -1,6 +1,10 @@
 import YAML from 'yaml';
 import { CourseData } from '../types';
-import { FolderStruct, generateCourseJson } from './courseCreator';
+import {
+  flattenFolders,
+  FolderStruct,
+  generateCourseJson,
+} from './courseCreator';
 import { RC5_FILENAME } from './courseParser';
 
 /**
@@ -162,14 +166,25 @@ function readCourseFolders(
   try {
     const course: CourseData = YAML.parse(content.toString());
     const files = new Set(listFiles(folderStructure));
-    const isNamedOnDisk = listSlides(course).some(
+    const slides = listSlides(course);
+    const isNamedOnDisk = slides.some(
       ({ path }) =>
         path.startsWith(`${nameOnDisk}/`) &&
         files.has(path.slice(nameOnDisk.length + 1)),
     );
-    return isNamedOnDisk
-      ? [nameOnDisk]
-      : findCourseFolders(course, folderStructure);
+    if (isNamedOnDisk) return [nameOnDisk];
+
+    const folders = findCourseFolders(course, folderStructure);
+    const [folder] = folders;
+    // A missing file can still have a path that names a different folder.
+    if (
+      folders.length === 1 &&
+      folder &&
+      slides.some(({ path }) => !path.startsWith(`${folder}/`))
+    ) {
+      return [nameOnDisk];
+    }
+    return folders;
   } catch {
     // The export reads the same file next and reports why it cannot be used.
     return [];
@@ -193,11 +208,17 @@ export function readCourseForExport(
   const folders = readCourseFolders(folderStructure, nameOnDisk);
   const folder = folders.length === 1 && folders[0] ? folders[0] : nameOnDisk;
   const messages: string[] = [];
-  const courseData = generateCourseJson(
+  const tree =
     folders.length === 1
       ? moveToFolder(folderStructure, folders[0])
-      : folderStructure,
-    (message) => messages.push(message),
+      : folderStructure;
+  // Only files can supply slide text, and only the root can supply the course metadata.
+  const files = flattenFolders(tree).filter(
+    (node) =>
+      !node.isBranch && (node.name !== RC5_FILENAME || tree.includes(node)),
+  );
+  const courseData = generateCourseJson(files, (message) =>
+    messages.push(message),
   );
   if (!courseData) throw new Error('Course data was null');
 
