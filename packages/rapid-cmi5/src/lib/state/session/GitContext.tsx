@@ -53,7 +53,11 @@ import {
   statusNotReadAgainMessage,
   unfinishedSaveMessage,
 } from './constants';
-import { runFilesChange } from '../../services/course/exclusiveSave';
+import {
+  runFilesChange,
+  runPull,
+  runUpload,
+} from '../../services/course/exclusiveSave';
 import { unsavedTextMessage } from '../../services/course/messages';
 import { hasUnsavedText } from '../../services/storage/unsavedText';
 import { sandBoxName, sandBoxSetupName } from '../../services/course/messages';
@@ -428,6 +432,12 @@ export const GitContextProvider = (props: tProviderProps) => {
     (...args: A) =>
       runProjectWork(repoAccessObject, () => action(...args));
 
+  // A change in Course Files cannot run beside an action that replaces files.
+  const inCourseFiles =
+    <A extends unknown[], T>(change: (...args: A) => Promise<T>) =>
+    (...args: A) =>
+      runUpload(() => change(...args));
+
   const isFsLoaded = useMemo(() => {
     if (fileSystemType === fsType.inBrowser) return browserFileSystemLoaded;
     if (fileSystemType === fsType.localFileSystem) return localFileSystemLoaded;
@@ -662,10 +672,11 @@ export const GitContextProvider = (props: tProviderProps) => {
   const changeFiles = async <T,>(
     r: RepoAccessObject,
     change: () => Promise<T>,
+    runAlone: typeof runPull = runFilesChange,
   ): Promise<T> => {
     let notice: string | null = null;
     try {
-      return await runFilesChange(async () => {
+      return await runAlone(async () => {
         // The author can type until the other work has ended.
         assertNothingUnsaved();
         dispatch(setIsChangingFiles(true));
@@ -694,9 +705,8 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleRevertFile = async (filepath: string) => {
     const r = getRepoAccess(repoAccessObject);
 
-    await revertFile(filepath);
+    await changeFiles(r, () => revertFile(filepath));
     await resolveFile(r, filepath);
-    void dispatch(recalculateFileTree(r));
   };
 
   const handleGetDiff = async (filepath: string) => {
@@ -940,9 +950,8 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleRemoveFile = async (filepath: string) => {
     const r = getRepoAccess(repoAccessObject);
 
-    await gitFs.deleteFile(r, filepath);
+    await changeFiles(r, () => gitFs.deleteFile(r, filepath));
     await resolveFile(r, filepath);
-    await dispatch(recalculateFileTree(r));
     await assertDeleted(r, filepath);
   };
 
@@ -974,8 +983,9 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handlePull = async (req: PullType) => {
     const r = getRepoAccess(repoAccessObject);
 
+    assertNothingUnsaved();
     try {
-      await pullRepo(req);
+      await pullRepo(req, (change) => changeFiles(r, change, runPull));
     } finally {
       await resolveGitRepoStatus(r);
       await resolvePushStatus(r);
@@ -1171,7 +1181,7 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleGitCommitReset = async (filepath: string) => {
     const r = getRepoAccess(repoAccessObject);
 
-    await gitCommitReset(filepath);
+    await changeFiles(r, () => gitCommitReset(filepath));
     await resolveGitRepoStatus(r);
     await resolvePushStatus(r);
   };
@@ -1207,9 +1217,8 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleGitStashPopChanges = async () => {
     const r = getRepoAccess(repoAccessObject);
 
-    await stashPopChanges();
+    await changeFiles(r, stashPopChanges);
     await resolveGitRepoStatus(r);
-    void dispatch(recalculateFileTree(r));
   };
 
   const handleGitSetConfig = async (req: GitConfigType) => {
@@ -1438,12 +1447,12 @@ export const GitContextProvider = (props: tProviderProps) => {
         handleCheckoutBranch: onOpenProject(handleCheckoutBranch),
         handleUnStageFile: onOpenProject(handleUnStageFile),
         handleRevertFile: onOpenProject(handleRevertFile),
-        handleCreateFile: onOpenProject(handleCreateFile),
-        handleUpdateFile: onOpenProject(handleUpdateFile),
-        handleDeleteFile: onOpenProject(handleDeleteFile),
+        handleCreateFile: onOpenProject(inCourseFiles(handleCreateFile)),
+        handleUpdateFile: onOpenProject(inCourseFiles(handleUpdateFile)),
+        handleDeleteFile: onOpenProject(inCourseFiles(handleDeleteFile)),
         handleGetFileContents,
-        handleCopyFile: onOpenProject(handleCopyFile),
-        handleRenameFile: onOpenProject(handleRenameFile),
+        handleCopyFile: onOpenProject(inCourseFiles(handleCopyFile)),
+        handleRenameFile: onOpenProject(inCourseFiles(handleRenameFile)),
         handleGitCommitReset: onOpenProject(handleGitCommitReset),
         handlePushRepo: onOpenProject(handlePushRepo),
         syncCurrentCourseWithGit: onOpenProject(syncCurrentCourseWithGit),

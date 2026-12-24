@@ -442,13 +442,17 @@ export class GitOperations {
     if (refusal) throw new AuthorError(refusal);
   };
 
-  /** Pulls the branch and returns what happened, also when it did not go ahead. */
+  /**
+   * Pulls the branch and returns what happened, also when it did not go ahead.
+   * @param replaceFiles Runs the part that changes the project.
+   */
   gitPull = async (
     r: RepoAccessObject,
     branch: string,
     username: string,
     password: string,
     attemptMerge: boolean,
+    replaceFiles = runPull,
   ): Promise<PullOutcome> => {
     const dir = getRepoPath(r);
     const { isElectron } = this.gitFs;
@@ -464,7 +468,7 @@ export class GitOperations {
     if ('status' in incoming) return incoming;
     // The remote may never answer, so saves are refused only from here on. The
     // project is checked in this part, also for what was saved in between.
-    return runPull(() =>
+    return replaceFiles(() =>
       isElectron
         ? window.fsApi.applyIncoming(dir, incoming, branch, attemptMerge)
         : this.applyInBrowser(r, incoming, branch, attemptMerge),

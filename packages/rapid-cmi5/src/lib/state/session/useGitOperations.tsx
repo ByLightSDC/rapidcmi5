@@ -5,6 +5,7 @@ import {
   gitErrorMessage,
   RemoteChangeError,
 } from '../../services/git/gitErrors';
+import type { runPull } from '../../services/course/exclusiveSave';
 import type { ModifiedFile } from '../../services/git/types';
 import {
   CreateCloneType,
@@ -227,7 +228,7 @@ export const useGitOperations = (
     await gitOperator.resetBranch(r, currentBranch, commitHash);
   };
 
-  const pullRepo = async (req: PullType) => {
+  const pullRepo = async (req: PullType, replaceFiles: typeof runPull) => {
     if (!currentBranch) return;
     const r: RepoAccessObject = getRepoAccess(repoAccessObject);
     debugLog('pulling repo', r.repoName);
@@ -239,6 +240,7 @@ export const useGitOperations = (
         req.repoUsername,
         req.repoPassword,
         req.allowConflicts,
+        replaceFiles,
       );
       const failure = pullFailure(outcome, fsInstance.isElectron);
       if (failure) throw new Error(failure);
