@@ -22,6 +22,20 @@ beforeEach(() => {
 
 afterEach(() => jest.useRealTimers());
 
+it('leaves a replacement with the same size and timestamp after a failed clone', async () => {
+  const parent = new FolderStore(
+    folder.handle(),
+    (change) => tracked.push(change),
+    true,
+  );
+  await parent.writeFile('/notes.md', 'ours');
+  const entry = folder.root.get('notes.md');
+  if (!entry || entry instanceof Map) throw new Error('Missing file');
+  entry.bytes.set(new TextEncoder().encode('mine'));
+  await parent.removeMade('/notes.md');
+  expect(folder.text('notes.md')).toBe('mine');
+});
+
 describe('reading', () => {
   it('sees what another program wrote', async () => {
     for (const text of ['short', 'a much longer text', 'x']) {

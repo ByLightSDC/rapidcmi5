@@ -835,7 +835,10 @@ export const GitContextProvider = (props: tProviderProps) => {
   const openLocalRepo = (
     id?: string,
     onCompatibilityWarning?: RepositoryCompatibilityWarning,
-  ) => openFolder(() => gitFs.openLocalRepo(id, onCompatibilityWarning));
+  ) =>
+    openFolder(() =>
+      gitFs.openLocalRepo(id, onCompatibilityWarning, openProject),
+    );
 
   const locateLocalRepo = (
     id: string,
@@ -853,23 +856,36 @@ export const GitContextProvider = (props: tProviderProps) => {
           });
         },
         onCompatibilityWarning,
+        openProject,
       ),
     );
+
+  const openProject = async (r: RepoAccessObject, warnings: string[]) => {
+    dispatch(setCurrentFileSystemType(fsType.localFileSystem));
+    await resetRepoStatus();
+    dispatch(setCurrentRepo(r));
+    setIsGitLoaded(false);
+    setLocalFileSystemLoaded(true);
+    setBrowserFileSystemLoaded(true);
+    await resolveCurrentRepo(r);
+    if (warnings.length)
+      dispatch(
+        setModal({
+          type: warningModalId,
+          id: null,
+          name: null,
+          meta: { title: 'Unfinished rename', message: warnings.join('\n') },
+        }),
+      );
+  };
 
   const openFolder = async (open: () => Promise<RepoAccessObject>) => {
     dispatch(setLoadingState(LoadingState.openingRepo));
     try {
       const r = await open();
 
-      dispatch(setCurrentFileSystemType(fsType.localFileSystem));
-
-      await resetRepoStatus();
-      dispatch(setCurrentRepo(r));
-      setIsGitLoaded(false);
-
-      setLocalFileSystemLoaded(true);
-      setBrowserFileSystemLoaded(true);
-      await resolveCurrentRepo(r);
+      // Picked folders finish opening before their Recent link changes.
+      if (!r.folderKey) await openProject(r, []);
     } catch (error) {
       closeListedProject();
       throw error;

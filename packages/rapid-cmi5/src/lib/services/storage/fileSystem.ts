@@ -26,6 +26,7 @@ import { wrapBrowserGitFs } from './browserGitFs';
 import type { RepositoryCompatibilityWarning } from './repositoryCompatibility';
 import { fsType, getRepoPath, RepoAccessObject } from './repository';
 import {
+  contentDigest,
   FolderPermissionError,
   FolderStore,
   FolderUnavailableError,
@@ -60,7 +61,12 @@ import {
   resolveCourseZipPaths,
   updateCourseData,
 } from '../course/courseImport';
-import { readTemporaryNames, saveTemporaryNames } from './temporaryNames';
+import {
+  isCaseRename,
+  readTemporaryNames,
+  saveTemporaryNames,
+  TemporaryName,
+} from './temporaryNames';
 import { StepTimeoutError, withTimeout, withTimeoutOr } from './withTimeout';
 import {
   BUILD_CACHE_DIRECTORY,
@@ -129,6 +135,21 @@ export type FolderStructWithMtime = FolderStruct & {
   mtimeDate?: string; // ISO string
 };
 
+// A second mount under the same writer lease must leave the last copy
+// to the live operation until the browser answers its removal.
+const pendingRemovals = new Set<string>();
+
+type OpenPickedProject = (
+  repo: RepoAccessObject,
+  warnings: string[],
+) => Promise<void>;
+
+interface OpenFolderOptions {
+  id?: string;
+  onCompatibilityWarning?: RepositoryCompatibilityWarning;
+  onOpen?: OpenPickedProject;
+}
+
 export class GitFS {
   public fs: FileSystemObject;
 
@@ -152,6 +173,10 @@ export class GitFS {
   private mounts = new Map<string, FileSystem>();
   /** The folders on the author's disk that this tab has open. */
   private folders = new PickedFolders();
+  private readonly recentFolders = new Map<
+    string,
+    { id: string; folder: FileSystemDirectoryHandle }
+  >();
   /** The project database, from the request to open it until it is mounted. */
   private openingProjects?: Promise<BrowserStore>;
   /** The browser projects, while they are mounted. */
@@ -393,6 +418,7 @@ export class GitFS {
     if (store === 'picked-folders') {
       this.folders.refuseWrites();
       this.folders.clear();
+      this.recentFolders.clear();
     } else {
       this.mounts.forEach((mount, mountPoint) => {
         discardMountWrites(mount);
@@ -596,6 +622,8 @@ export class GitFS {
         join(repoPath, coursePath),
         coursePath,
         true,
+        null,
+        true,
       );
 
       if (!folderStructure) throw new Error('Course folder was empty');
@@ -635,7 +663,7 @@ export class GitFS {
           dest: string,
           options: { recursive: boolean },
         ) => {
-          await this.copyRecursive(src, dest);
+          await this.copyRecursive(src, dest, true);
         },
         mkdir: async (path: string, options: { recursive: boolean }) => {
           await this.fs.promises.mkdir(path, options);
@@ -785,6 +813,7 @@ export class GitFS {
   openLocalDirectory = (
     dirHandle: FileSystemDirectoryHandle,
     mountPoint: string,
+    rememberCreations = false,
   ) => {
     // A change that nobody waits for any more must not outlive the lock.
     const track = (change: Promise<unknown>) =>
@@ -792,21 +821,26 @@ export class GitFS {
     // A folder that is open already keeps its store, because that one knows the
     // changes that have not ended.
     if (this.folders.isMounted(mountPoint)) return;
-    this.folders.mount(mountPoint, new FolderStore(dirHandle, track));
+    this.folders.mount(
+      mountPoint,
+      new FolderStore(dirHandle, track, rememberCreations),
+    );
   };
 
   async openLocalRepo(
     id?: string,
     onCompatibilityWarning?: RepositoryCompatibilityWarning,
+    onOpen?: OpenPickedProject,
   ): Promise<RepoAccessObject> {
     return this.withPickedFolders(() =>
-      this.openRepoFolder(id, onCompatibilityWarning),
+      this.openRepoFolder(id, onCompatibilityWarning, onOpen),
     );
   }
 
   private async openRepoFolder(
     id?: string,
     onCompatibilityWarning?: RepositoryCompatibilityWarning,
+    onOpen?: OpenPickedProject,
   ): Promise<RepoAccessObject> {
     if (this.isElectron) {
       const dirName = id || (await window.fsApi.chooseProject());
@@ -839,7 +873,7 @@ export class GitFS {
     } else {
       const saved = id ? await this.reconnect(id) : undefined;
       const folder = saved ?? (await pickFolder());
-      return this.openPickedFolder(folder, { onCompatibilityWarning });
+      return this.openPickedFolder(folder, { onCompatibilityWarning, onOpen });
     }
   }
 
@@ -853,6 +887,7 @@ export class GitFS {
     id: string,
     confirm: (r: RepoAccessObject) => Promise<boolean>,
     onCompatibilityWarning?: RepositoryCompatibilityWarning,
+    onOpen?: OpenPickedProject,
   ): Promise<RepoAccessObject> {
     return this.withPickedFolders(async () => {
       const saved = await this.readRecentProject(id);
@@ -877,7 +912,11 @@ export class GitFS {
           if (!wasOpen) this.folders.unmount(path);
         }
       }
-      return this.openPickedFolder(folder, { id, onCompatibilityWarning });
+      return this.openPickedFolder(folder, {
+        id,
+        onCompatibilityWarning,
+        onOpen,
+      });
     });
   }
 
@@ -902,10 +941,7 @@ export class GitFS {
    */
   private async openPickedFolder(
     folder: FileSystemDirectoryHandle,
-    options: {
-      id?: string;
-      onCompatibilityWarning?: RepositoryCompatibilityWarning;
-    },
+    options: OpenFolderOptions,
   ): Promise<RepoAccessObject> {
     try {
       return await this.openGitFolder(folder, options);
@@ -919,10 +955,7 @@ export class GitFS {
 
   private async openGitFolder(
     folder: FileSystemDirectoryHandle,
-    options: {
-      id?: string;
-      onCompatibilityWarning?: RepositoryCompatibilityWarning;
-    },
+    options: OpenFolderOptions,
   ): Promise<RepoAccessObject> {
     const metadata = await withTimeout(
       'checking the project Git folder',
@@ -943,12 +976,25 @@ export class GitFS {
     // Migrate legacy .git metadata using read-only access to the source.
     // Validate saved handles too when reopening a project.
     await prepareLocalGitDirectory(folder);
-    await this.setDirHandle(folder, id);
-    const r = await this.placeOf(folder, (place) =>
-      this.openLocalDirectory(folder, getRepoPath(place)),
-    );
-    await this.removeLeftCopies(getRepoPath(r));
-    return r;
+    let mounted = false;
+    const r = await this.placeOf(folder, (place) => {
+      this.openLocalDirectory(folder, getRepoPath(place));
+      mounted = true;
+    });
+    const root = getRepoPath(r);
+    try {
+      await this.setDirHandle(folder, id, root, async (sameId) => {
+        const warnings =
+          sameId && mounted
+            ? await this.removeLeftCopies(root, folder, sameId)
+            : [];
+        await options.onOpen?.(r, warnings);
+      });
+      return r;
+    } catch (error) {
+      if (mounted) this.folders.unmount(root);
+      throw error;
+    }
   }
 
   /** Reports when a project loses its folder, or a write to it never ends. */
@@ -1019,7 +1065,7 @@ export class GitFS {
     // of its own yet. Afterwards only the project can be written.
     const r = { fileSystemType, repoName, folderKey: randomUuid() };
     const parentPath = dirname(getRepoPath(r));
-    this.openLocalDirectory(dirHandle, parentPath);
+    this.openLocalDirectory(dirHandle, parentPath, true);
     try {
       // Not bounded here: clone time depends on repo size and network. Its
       // individual file operations are bounded in the folder store.
@@ -1033,7 +1079,7 @@ export class GitFS {
           FS_STEP_TIMEOUT_MS,
         );
 
-        await this.setDirHandle(repoDir);
+        await this.setDirHandle(repoDir, undefined, getRepoPath(r));
         this.openLocalDirectory(repoDir, getRepoPath(r));
       } catch (error) {
         console.error(error);
@@ -1074,7 +1120,9 @@ export class GitFS {
   // replacedId names the recent project that gets the folder.
   setDirHandle = async (
     dirHandle: FileSystemDirectoryHandle,
-    replacedId?: string,
+    replacedId: string | undefined,
+    root: string,
+    open?: (sameId?: string) => Promise<void>,
   ) => {
     // Check if this directory is already in recents using isSameEntry.
     // Probed in parallel with a short bound: saved handles can go stale (they
@@ -1103,8 +1151,11 @@ export class GitFS {
 
     // Prefer a live match; otherwise replace a stale entry with the same name
     // in place, so re-picking a folder repairs its recents entry, not duplicates it.
+    const same = probes.find((p) => p.result === 'same')?.meta;
+    // A replaced link is never the identity used for recovery.
+    await open?.(same?.id);
     const existing =
-      probes.find((p) => p.result === 'same')?.meta ??
+      same ??
       dirMetas.find(({ id }) => id === replacedId) ??
       probes.find((p) => p.result === 'stale' && p.meta.name === dirHandle.name)
         ?.meta;
@@ -1122,6 +1173,14 @@ export class GitFS {
         set('courses/' + existing.id, updatedMeta),
         IDB_TIMEOUT_MS,
       );
+      if (!same)
+        await saveTemporaryNames(existing.id, []).catch((error) =>
+          console.error(
+            'Could not forget the previous folder’s renames:',
+            error,
+          ),
+        );
+      this.recentFolders.set(root, { id: existing.id, folder: dirHandle });
       this.currentProjectRecentsId = existing.id;
       if (replacedId && replacedId !== existing.id)
         await this.removeRecentProject(replacedId);
@@ -1150,6 +1209,7 @@ export class GitFS {
       set('courses/' + id, dirMeta),
       IDB_TIMEOUT_MS,
     );
+    this.recentFolders.set(root, { id, folder: dirHandle });
     this.currentProjectRecentsId = id;
 
     // Enforce 10-project limit: remove oldest entries beyond the cap
@@ -1497,18 +1557,16 @@ export class GitFS {
       );
       const repoPath = getRepoPath(r);
 
-      for (const relativePath of Object.keys(zip.files)) {
+      const incoming = [];
+      for (const [relativePath, entry] of Object.entries(zip.files)) {
         const paths = resolveCourseZipPaths(relativePath, courseName);
-        if (!paths) continue;
+        if (!paths || isExcludedAuFile(paths.pathInZip, auDirPaths)) continue;
+        const { pathInRepo } = paths;
+        if (!entry.dir) await this.assertShownName(join(repoPath, pathInRepo));
+        incoming.push({ entry, pathInRepo });
+      }
 
-        const { pathInZip, pathInRepo } = paths;
-        const entry = zip.files[relativePath];
-
-        if (isExcludedAuFile(pathInZip, auDirPaths)) continue;
-        // The archive was made while a save was running.
-        if (isUnfinishedSave(pathInRepo) && this.hidesUnfinished(repoPath))
-          continue;
-
+      for (const { entry, pathInRepo } of incoming) {
         if (entry.dir) {
           await this.createDirRecursive(`${repoPath}/${pathInRepo}`);
         } else {
@@ -1527,6 +1585,7 @@ export class GitFS {
         }
       }
     } catch (error) {
+      if (error instanceof AuthorError) throw error;
       console.error('Could not import course', error);
       throw Error('Could not complete the course import process');
     }
@@ -1647,6 +1706,7 @@ export class GitFS {
     basePath: string,
     getContents = false,
     zip: JSZip | null = null,
+    isArchive = zip !== null,
   ): Promise<FolderStruct[]> => {
     if (this.isElectron) {
       const folderStruct = await window.fsApi.getFolderStructure(
@@ -1664,6 +1724,7 @@ export class GitFS {
         getContents,
         zip,
         basePath,
+        isArchive,
       );
       return folderStruct;
     }
@@ -1698,11 +1759,12 @@ export class GitFS {
     getContents = false,
     zip: JSZip | null = null,
     baseBath: string,
+    isArchive = zip !== null,
   ): Promise<FolderStruct[]> => {
     const childItems: FolderStruct[] = [];
     const entries = await this.readEntries(dir, {
       mustBeComplete: getContents || zip !== null,
-      isArchive: zip !== null,
+      isArchive,
     });
     for (const { name, path: itemPath, stat } of entries) {
       const id = join(baseBath, name);
@@ -1729,6 +1791,7 @@ export class GitFS {
           getContents,
           zip?.folder(name),
           join(baseBath, node.name),
+          isArchive,
         );
       }
 
@@ -1833,7 +1896,7 @@ export class GitFS {
     }
   };
 
-  async copyRecursive(src: string, dest: string) {
+  async copyRecursive(src: string, dest: string, isArchive = false) {
     try {
       const st = await this.fs.promises.stat(src);
 
@@ -1842,11 +1905,15 @@ export class GitFS {
         await this.fs.promises.mkdir(dest, { recursive: true });
 
         // Read all entries in the directory
-        const entries = await this.listWithoutUnfinished(src);
+        const entries = await this.listWithoutUnfinished(src, isArchive);
 
         // Recursively copy all entries sequentially
         for (const name of entries) {
-          await this.copyRecursive(join(src, name), join(dest, name));
+          await this.copyRecursive(
+            join(src, name),
+            join(dest, name),
+            isArchive,
+          );
         }
       } else {
         // It's a file - ensure parent directory exists
@@ -1906,20 +1973,28 @@ export class GitFS {
     isArchive = false,
   ): Promise<string[]> {
     const names = (await this.fs.promises.readdir(dir)).map(String);
-    const unfinished = names.filter(isUnfinishedSave);
-    if (!this.hidesUnfinished(dir) || unfinished.length === 0) return names;
+    if (!this.hidesUnfinished(dir)) return names;
+    const unfinished = new Set<string>();
+    for (const name of names) {
+      if (
+        isUnfinishedSave(name) &&
+        (await statIfExists(this.fs, join(dir, name)))?.isFile()
+      )
+        unfinished.add(name);
+    }
+    if (!unfinished.size) return names;
 
     try {
       const isTracked = await this.readTracked(dir);
       return names.filter(
-        (name) => !isUnfinishedSave(name) || isTracked(join(dir, name)),
+        (name) => !unfinished.has(name) || isTracked(join(dir, name)),
       );
     } catch (error) {
       rethrowStall(error);
       console.error('Could not read which files are in Git:', error);
       if (!isArchive) return names;
       throw new AuthorError(
-        `No archive was made, because the Git data of the project cannot be read. It would tell whether "${unfinished[0]}" is your file. If you do not need that file, remove it and try again.`,
+        `No archive was made, because the Git data of the project cannot be read. It would tell whether "${unfinished.values().next().value}" is your file. If you do not need that file, remove it and try again.`,
       );
     }
   }
@@ -1928,17 +2003,21 @@ export class GitFS {
   hidesUnfinished = (path: string) =>
     !this.isElectron && this.folders.isOpen(path);
 
-  /** Tells which files of a picked project, and which folders, Git knows. */
+  /** A staged deletion still belongs to the current commit. */
   private async readTracked(path: string) {
     const dir = this.folders.rootOf(path);
-    const gitdir = getGitDirectory(dir);
-    const files = await git.listFiles({ fs: this.getFs(), dir, gitdir });
-    return (entry: string) => {
-      const tracked = entry.slice(dir.length + 1);
-      return files.some(
-        (file) => file === tracked || file.startsWith(`${tracked}/`),
-      );
-    };
+    const repo = { fs: this.getFs(), dir, gitdir: getGitDirectory(dir) };
+    const files = new Set(await git.listFiles(repo));
+    const head = await git
+      .resolveRef({ ...repo, ref: 'HEAD' })
+      .catch((error: unknown) => {
+        if (hasErrorCode(error, 'NotFoundError')) return undefined;
+        throw error;
+      });
+    if (head)
+      for (const file of await git.listFiles({ ...repo, ref: head }))
+        files.add(file);
+    return (entry: string) => files.has(relative(dir, entry));
   }
 
   /**
@@ -1949,7 +2028,7 @@ export class GitFS {
     if (!isUnfinishedSave(path) || !this.hidesUnfinished(path)) return;
     if ((await this.readTracked(path))(path)) return;
     throw new AuthorError(
-      `"${basename(path)}" has the name of a file that the browser is still saving, so it would not be shown. Give it another name.`,
+      `${relative(this.folders.rootOf(path), path)} has a name the app uses for temporary files. Rename it and try again.`,
     );
   };
 
@@ -2013,7 +2092,7 @@ export class GitFS {
   }
 
   /** Lists a folder. A link is neither a file nor a directory here. */
-  private async listEntries(dir: string): Promise<DirEntry[]> {
+  async listEntries(dir: string): Promise<DirEntry[]> {
     if (this.isElectron) return window.fsApi.readdir(dir);
 
     const entries: DirEntry[] = [];
@@ -2050,6 +2129,8 @@ export class GitFS {
       }
     }
 
+    for (const file of files) await this.assertShownName(join(dest, file));
+
     // Inside the source, a copied file can replace a deeper file that is still
     // to be copied. The deepest files go first so that each is read in time.
     if (dest.startsWith(`${src}/`)) files.reverse();
@@ -2074,6 +2155,7 @@ export class GitFS {
     if (!fileName) throw new Error('Invalid file path');
 
     const destPath = path.join(destDirPath, fileName);
+    await this.assertShownName(destPath);
     const content = await this.fs.promises.readFile(srcPath);
     await this.createDirRecursive(destDirPath); // Ensure destination dir exists
     await this.fs.promises.writeFile(destPath, content);
@@ -2476,7 +2558,12 @@ export class GitFS {
     for (let count = 1; await statIfExists(this.fs, copy); count++)
       copy = `${name}-${count}`;
 
-    const forget = await this.recordTemporaryName(copy, [source, target]);
+    const operation = randomUuid();
+    const forget = await this.recordTemporaryName(
+      copy,
+      [source, target],
+      operation,
+    );
     let otherName = basename(source);
     try {
       const isFile = (await this.fs.promises.stat(source)).isFile();
@@ -2501,8 +2588,10 @@ export class GitFS {
       if (error instanceof StalledWriteError) {
         // The folder reports an undo that fails, and nobody waits for it here.
         // The next opening of the project then tries again.
+        pendingRemovals.add(operation);
         this.folders
           .repairAfter(error.settled, copy, undo)
+          .finally(() => pendingRemovals.delete(operation))
           .catch(() => undefined);
       } else await undo();
       if (
@@ -2515,64 +2604,107 @@ export class GitFS {
     await forget();
   }
 
-  /**
-   * Remembers a temporary name until it is gone, also when the page ends first.
-   * @returns Forgets the name again.
-   */
-  private async recordTemporaryName(copy: string, originals: string[]) {
-    const id = this.currentProjectRecentsId;
-    if (!id || !this.folders.isOpen(copy)) return async () => undefined;
-    const inProject = (path: string) =>
-      path.slice(this.folders.rootOf(path).length + 1);
-    const names = await readTemporaryNames(id);
-    await saveTemporaryNames(id, [
-      ...names,
-      { copy: inProject(copy), originals: originals.map(inProject) },
-    ]);
-    // A name that stays behind is only checked again at the next opening.
-    return () =>
-      saveTemporaryNames(id, names).catch((error) =>
-        console.error('Failed to forget a temporary name:', error),
-      );
+  /** A directory copy must still contain the same names and complete files. */
+  private async renameDigest(path: string): Promise<string> {
+    const fs = this.fs.promises;
+    if ((await fs.stat(path)).isFile())
+      return 'file/' + contentDigest(await this.readFileBytes(path));
+    const entries = [];
+    for (const name of (await fs.readdir(path)).map(String).sort()) {
+      entries.push([name, await this.renameDigest(join(path, name))]);
+    }
+    return (
+      'folder/' +
+      contentDigest(new TextEncoder().encode(JSON.stringify(entries)))
+    );
   }
 
-  /**
-   * Undoes the renames that an ended page left under a temporary name. What is
-   * not the same as the file it was made of stays, and is shown as any other.
-   */
-  private async removeLeftCopies(root: string) {
-    const id = this.currentProjectRecentsId;
-    if (!id) return;
-    try {
+  private async recordTemporaryName(
+    copy: string,
+    [from, to]: [string, string],
+    operation: string,
+  ) {
+    if (!this.folders.isOpen(copy)) return async () => undefined;
+    const root = this.folders.rootOf(copy);
+    const recent = this.recentFolders.get(root);
+    if (!recent) return async () => undefined;
+    const { id, folder } = recent;
+    const record: TemporaryName = {
+      version: 1,
+      operation,
+      folder,
+      copy: relative(root, copy),
+      originals: [relative(root, from), relative(root, to)],
+      digest: await this.renameDigest(from),
+    };
+    await saveTemporaryNames(id, [...(await readTemporaryNames(id)), record]);
+    return async () => {
       const names = await readTemporaryNames(id);
-      if (names.length === 0) return;
-      const left: typeof names = [];
-      for (const name of names) {
-        const [copy, source, target] = [name.copy, ...name.originals].map(
-          (path) => join(root, path),
+      await saveTemporaryNames(
+        id,
+        names.filter((name) => name.operation !== record.operation),
+      );
+    };
+  }
+
+  private async removeLeftCopies(
+    root: string,
+    folder: FileSystemDirectoryHandle,
+    id: string,
+  ) {
+    const names = await readTemporaryNames(id);
+    if (!names.length) return [];
+    // Retire the records before exposing either file to a new decision.
+    await saveTemporaryNames(id, []);
+    const warnings: string[] = [];
+    for (const record of names) {
+      if (
+        !isCaseRename(record) ||
+        !(await withTimeout(
+          'checking the rename folder',
+          record.folder.isSameEntry(folder),
+          HANDLE_PROBE_MS,
+        ).catch(() => false))
+      )
+        continue;
+      const [from, to] = record.originals;
+      const copy = join(root, record.copy);
+      const source = join(root, from);
+      const target = join(root, to);
+      if (!(await statIfExists(this.fs, copy))) continue;
+      const present = (await this.fs.promises.readdir(dirname(source))).map(
+        String,
+      );
+      const other = present.includes(basename(target)) ? to : from;
+      if (
+        (await this.renameDigest(copy)) === record.digest &&
+        (await this.putBack(copy, source, target, record.operation))
+      )
+        continue;
+      if (present.includes(basename(other))) {
+        warnings.push(
+          `A rename was not finished. Both ${other} and ${record.copy} are kept. Keep the one you want and delete the other.`,
         );
-        if (!(await this.putBack(copy, source, target, true))) left.push(name);
+      } else {
+        warnings.push(
+          `A rename was not finished. Check ${record.copy} before renaming it to ${from}.`,
+        );
       }
-      await saveTemporaryNames(id, left);
-    } catch (error) {
-      // The project opens anyway, and the next opening tries again.
-      console.error('Failed to remove a temporary copy:', error);
     }
+    return warnings;
   }
 
   /**
    * Gives a file or folder what only its temporary copy has, and removes the
    * copy. It gets its old name, which the course knows, unless it has the new one.
-   * @param isNewPage Whether the page that made the copy has ended. The browser
-   * may still carry out its removal of the old name, so while that one is there,
-   * the copy stays.
+   * @param recovery On reopening even an empty original is an author's file.
    * @returns Whether the copy is gone.
    */
   private async putBack(
     copy: string,
     source: string,
     target: string,
-    isNewPage = false,
+    recovery?: string,
   ) {
     const fs = this.fs.promises;
     try {
@@ -2585,7 +2717,7 @@ export class GitFS {
         (name) => name.toString() === basename(target),
       );
       const original = isRenamed ? target : source;
-      let isAtRisk = false;
+
       for (const folder of folders) {
         const dir = join(original, folder);
         if (!(await statIfExists(this.fs, dir))) await fs.mkdir(dir);
@@ -2600,12 +2732,17 @@ export class GitFS {
         const { size } = await fs.stat(from);
         const there = await statIfExists(this.fs, to);
         // A page that ends while it makes a file leaves an empty one.
-        if (!there || (there.size === 0 && size > 0))
+        if (!there || (!recovery && there.size === 0 && size > 0))
           await this.copyVerified(from, to);
-        else if (isNewPage && !isRenamed) isAtRisk = true;
-        else if (size === 0) await fs.unlink(from);
+        else if (recovery) {
+          if (
+            pendingRemovals.has(recovery) ||
+            !(await this.isSameFile(from, to))
+          )
+            return false;
+        } else if (size === 0) await fs.unlink(from);
       }
-      if (isAtRisk) return false;
+
       await this.removeCopiedFolder(copy, original, files, folders);
       return true;
     } catch (error) {
@@ -2634,9 +2771,9 @@ export class GitFS {
       const fullNewPath = join('/', parentDir, newName);
 
       // Ensure the old file/folder exists
-      await this.fs.promises.stat(fullOldPath);
+      const stat = await this.fs.promises.stat(fullOldPath);
       await this.assertFreeTarget(fullOldPath, fullNewPath);
-      await this.assertShownName(fullNewPath);
+      if (stat.isFile()) await this.assertShownName(fullNewPath);
 
       if (this.isInSave) {
         // Browser storage tells names apart by case and moves them in one step.

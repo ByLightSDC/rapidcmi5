@@ -1259,7 +1259,7 @@ export class GitOperations {
         if (!hasErrorCode(error, 'ENOENT')) throw error;
       }
       if (stat) {
-        await this.gitFs.assertShownName(absPath);
+        if (stat.isFile()) await this.gitFs.assertShownName(absPath);
         if (this.gitFs.isElectron) {
           await window.fsApi.gitAdd(dir, filepath);
         } else {

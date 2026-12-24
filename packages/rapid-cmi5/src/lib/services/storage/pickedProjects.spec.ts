@@ -1,4 +1,4 @@
-import type { FolderStruct } from '@rapid-cmi5/cmi5-build-common';
+import { Operation, type FolderStruct } from '@rapid-cmi5/cmi5-build-common';
 import * as git from 'isomorphic-git';
 import JSZip from 'jszip';
 import YAML from 'yaml';
@@ -6,6 +6,7 @@ import { defaultCourseData } from '@rapid-cmi5/ui';
 import { COMPILED_COURSE_PREFIX } from '../course/courseImport';
 import { repoNameInUseMessage } from '../course/messages';
 import {
+  computeCourseFromJsonFs,
   findAllCourses,
   getCourseDataInFs,
   updatePaths,
@@ -183,6 +184,75 @@ it('writes nothing after the folders are given up', async () => {
   expect(folder.text('a.md')).toBe('text');
 });
 
+const courseWithLessons = () => {
+  const block = defaultCourseData.blocks[0];
+  const lesson = block.aus[0];
+  const aus = ['one', 'two'].map((auName) => ({
+    ...lesson,
+    auName,
+    dirPath: 'c/' + auName,
+    slides: [
+      {
+        ...lesson.slides[0],
+        slideTitle: 'a',
+        filepath: 'c/' + auName + '/a.md',
+      },
+    ],
+  }));
+  return {
+    ...defaultCourseData,
+    courseTitle: 'c',
+    courseId: 'https://example.com/c',
+    blocks: [{ ...block, blockName: 'c', aus }],
+  };
+};
+
+describe('deleting a lesson after reopening', () => {
+  it.each([
+    { missing: true, extra: true, blocked: true },
+    { missing: false, extra: true, blocked: false },
+    { missing: true, extra: false, blocked: false },
+  ])(
+    'checks slides before any removal with %j',
+    async ({ missing, extra, blocked }) => {
+      const { folder, r } = await project();
+      const data = courseWithLessons();
+      const manifest = YAML.stringify(data);
+      folder.put('c/RC5.yaml', manifest);
+      folder.put('c/two/a.md', 'second');
+      folder.put('c/one/photo.jpg', 'photo');
+      if (!missing) folder.put('c/one/a.md', 'original');
+      if (extra) folder.put('c/one/z.md', 'ONLY REVISION');
+      data.blocks[0].aus.shift();
+      const save = computeCourseFromJsonFs({
+        r,
+        fsInstance: instance,
+        course: { basePath: 'c', courseData: data },
+        courseOperationsSet: {
+          'a.md': Operation.Delete,
+          'c/one': Operation.Delete,
+        },
+      });
+      if (blocked) {
+        await expect(save).rejects.toMatchObject({
+          message:
+            "This lesson's folder has slides that the course doesn't list: z.md. Move them to another folder, then delete the lesson.",
+        });
+        expect(folder.text('c/one/z.md')).toBe('ONLY REVISION');
+        expect(folder.text('c/one/photo.jpg')).toBe('photo');
+        expect(folder.text('c/RC5.yaml')).toBe(manifest);
+        expect(folder.text('a.md')).toBe('text');
+      } else {
+        await save;
+        expect(folder.files().some((path) => path.startsWith('c/one/'))).toBe(
+          false,
+        );
+        expect(folder.text('c/two/a.md')).toBe('second');
+      }
+    },
+  );
+});
+
 describe('a recent project', () => {
   let folder: TestFolder;
   let id: string;
@@ -315,6 +385,29 @@ describe('a recent project', () => {
       expect(await recents()).toEqual([{ id, name: 'course' }]);
     });
 
+    it.each([false, true])(
+      'preserves both links on a late read failure with duplicate %s',
+      async (duplicate) => {
+        if (duplicate) await open(other);
+        const before = await recents();
+        const openCandidate = async (candidate: RepoAccessObject) => {
+          other.beforeRead = (call, path) => {
+            if (call === 'getFile' && path === 'a.md')
+              throw new DOMException('Refused', 'NotReadableError');
+          };
+          await instance.fs.promises.readFile(getRepoPath(candidate) + '/a.md');
+        };
+        const result = instance.locateLocalRepo(
+          id,
+          async () => true,
+          undefined,
+          openCandidate,
+        );
+        await expect(result).rejects.toThrow('a.md');
+        expect(await recents()).toEqual(before);
+      },
+    );
+
     it('takes the place of the old one after the yes', async () => {
       const r = await instance.locateLocalRepo(id, async () => true);
       await instance.createFile(r, 'a.md', 'new');
@@ -388,10 +481,19 @@ describe('the temporary copy of a rename that changes only the case', () => {
     );
     isRefusing = false;
   };
+  const warnings: string[] = [];
   const reopen = async () => {
     await instance.closeStore('picked-folders');
     instance = new GitFS(false);
-    r = await open(folder);
+    pick(folder);
+    warnings.length = 0;
+    r = await instance.openLocalRepo(
+      undefined,
+      undefined,
+      async (_repo, messages) => {
+        warnings.push(...messages);
+      },
+    );
   };
 
   it('is gone when the old file cannot be removed', async () => {
@@ -409,12 +511,17 @@ describe('the temporary copy of a rename that changes only the case', () => {
     ['a.md', 'A.md', '.a.md.renaming'],
     ['media', 'Media', '.media.renaming/a.svg'],
   ])(
-    'of %s stays while the old name is there, because its removal may still come',
+    'of %s is removed once when the two copies match',
     async (path, newName, copy) => {
       await stopHalfway(path, newName);
       expect(files()).toEqual(['a.md', 'media/a.svg', copy]);
       await reopen();
-      expect(files()).toEqual(['a.md', 'media/a.svg', copy]);
+      expect(files()).toEqual(['a.md', 'media/a.svg']);
+      expect(warnings).toEqual([]);
+      folder.root.delete(path);
+      await reopen();
+      expect(files()).not.toContain(path);
+      expect(files()).not.toContain(copy);
     },
   );
 
@@ -435,12 +542,61 @@ describe('the temporary copy of a rename that changes only the case', () => {
     expect(folder.text('media/a.svg')).toBe('image');
   });
 
-  it('gives its text to a file that a page left empty', async () => {
+  it.each(['', 'later edit'])(
+    'keeps an original containing %j and respects a later deletion',
+    async (text) => {
+      await stopHalfway('a.md', 'A.md');
+      folder.put('a.md', text);
+      await reopen();
+      expect(folder.text('a.md')).toBe(text);
+      expect(folder.text('.a.md.renaming')).toBe('text');
+      expect(warnings).toEqual([
+        'A rename was not finished. Both a.md and .a.md.renaming are kept. Keep the one you want and delete the other.',
+      ]);
+      folder.root.delete('a.md');
+      await reopen();
+      expect(files()).not.toContain('a.md');
+      expect(folder.text('.a.md.renaming')).toBe('text');
+      expect(warnings).toEqual([]);
+    },
+  );
+
+  it('does not restore a changed copy even when the original is absent', async () => {
     await stopHalfway('a.md', 'A.md');
-    folder.put('a.md', '');
+    folder.put('.a.md.renaming', 'later');
+    folder.root.delete('a.md');
     await reopen();
-    expect(files()).toEqual(['a.md', 'media/a.svg']);
+    expect(files()).not.toContain('a.md');
+    expect(folder.text('.a.md.renaming')).toBe('later');
+  });
+
+  it('does not replay a repair in the replacement of a Recent folder', async () => {
+    await stopHalfway('a.md', 'A.md');
+    const [{ id }] = await instance.getRecentProjects();
+    await instance.closeStore('picked-folders');
+    const other = new TestFolder('course');
+    other.put('.rapid-git/HEAD', 'ref: refs/heads/main\n');
+    other.put('.rapid-git/config', '[core]\n\trepositoryformatversion = 0\n');
+    other.put('a.md', '');
+    other.put('.a.md.renaming', 'unrelated');
+    pick(other);
+    await instance.locateLocalRepo(id, async () => true);
+    expect(mockSaved.has(`temporary-names/${id}`)).toBe(false);
+    await instance.openLocalRepo(id);
+    expect(other.text('a.md')).toBe('');
+    expect(other.text('.a.md.renaming')).toBe('unrelated');
+  });
+
+  it('leaves the files alone when the saved folder is invalid', async () => {
+    await stopHalfway('a.md', 'A.md');
+    const [{ id }] = await instance.getRecentProjects();
+    const key = `temporary-names/${id}`;
+    const [record] = mockSaved.get(key) as object[];
+    mockSaved.set(key, [{ ...record, folder: {} }]);
+    await reopen();
+    expect(folder.text('.a.md.renaming')).toBe('text');
     expect(folder.text('a.md')).toBe('text');
+    expect(mockSaved.has(key)).toBe(false);
   });
 
   it('is told from a file of the author by its record alone', async () => {
@@ -811,7 +967,7 @@ describe('files that a save is still writing', () => {
   it('are staged only once they belong to the project', async () => {
     await expect(
       operations.gitStageFile(r, 'lesson/a.md.crswap'),
-    ).rejects.toThrow('"a.md.crswap"');
+    ).rejects.toThrow(hiddenName('lesson/a.md.crswap'));
     await commitAll();
     expect(await committed()).toEqual(['lesson/a.md']);
   });
@@ -820,25 +976,113 @@ describe('files that a save is still writing', () => {
     expect(await instance.listDirectoryFiles(r, 'lesson')).toEqual(['a.md']);
     await expect(
       instance.createFile(r, 'lesson/b.png.crswap', 'image'),
-    ).rejects.toThrow('"b.png.crswap"');
+    ).rejects.toThrow(hiddenName('lesson/b.png.crswap'));
     expect(folder.files()).not.toContain('course/lesson/b.png.crswap');
   });
 
-  it('are left out of a course that is imported', async () => {
+  const hiddenName = (path: string) =>
+    path +
+    ' has a name the app uses for temporary files. Rename it and try again.';
+
+  it('stop an import before creating the first directory', async () => {
     const zip = new JSZip();
-    const course = zip.folder(`${COMPILED_COURSE_PREFIX}/original`);
-    const data = { ...defaultCourseData, rc5Version: '0.0.1' };
-    course?.file('RC5.yaml', YAML.stringify(data));
-    course?.file('RC5.yaml.crswap', 'part');
-    await instance.importCmi5CourseZip(zip, r, 'safety', '', 'https://safety');
-    expect(folder.files()).toContain('course/safety/RC5.yaml');
-    expect(folder.files()).not.toContain('course/safety/RC5.yaml.crswap');
+    const course = zip.folder(COMPILED_COURSE_PREFIX + '/original');
+    course?.file(
+      'RC5.yaml',
+      YAML.stringify({ ...defaultCourseData, rc5Version: '0.0.1' }),
+    );
+    course?.file('lesson/author.crswap', 'of the author');
+    const before = folder.files();
+    await expect(
+      instance.importCmi5CourseZip(
+        zip,
+        r,
+        'safety',
+        '',
+        'https://example.com/safety',
+      ),
+    ).rejects.toThrow(hiddenName('safety/lesson/author.crswap'));
+    expect(folder.files()).toEqual(before);
+    expect(await instance.dirExists(getRepoPath(r) + '/safety')).toBe(false);
   });
+
+  it.each(['lesson', 'lesson/a.md.crswap'])(
+    'refuse an invisible copy of %s before creating anything',
+    async (source) => {
+      await track('lesson/a.md.crswap');
+      await commitAll();
+      const dest = source === 'lesson' ? 'other/lesson' : 'other';
+      await expect(instance.copyToDir(r, source, 'other')).rejects.toThrow(
+        hiddenName(dest + '/a.md.crswap'),
+      );
+      expect(await instance.dirExists(getRepoPath(r) + '/other')).toBe(false);
+      expect(folder.text('course/lesson/a.md.crswap')).toBe('part');
+    },
+  );
+
+  it('do not hide a directory or prevent giving it the name of a swap file', async () => {
+    folder.put('course/box.crswap/item.txt', 'mine');
+    const zip = await instance.generateZip(getRepoPath(r), 'course');
+    expect(await zip.file('course/box.crswap/item.txt')?.async('string')).toBe(
+      'mine',
+    );
+    await instance.renameFileOrFolder(r, 'box.crswap', 'files.crswap');
+    expect(await names()).toContain('files.crswap/item.txt');
+  });
+
+  it('keep committed files visible after removing the staging entry', async () => {
+    await track('lesson/a.md.crswap');
+    await commitAll();
+    await git.remove({ ...repo(), filepath: 'lesson/a.md.crswap' });
+    expect(await names()).toContain('lesson/a.md.crswap');
+    await instance.createFile(r, 'lesson/a.md.crswap', 'edited');
+    expect(folder.text('course/lesson/a.md.crswap')).toBe('edited');
+  });
+
+  it.each(['readable', 'damaged', 'damaged during copy'])(
+    'checks the compiled player archive with the index %s',
+    async (state) => {
+      const build = '/build-' + state;
+      const fs = instance.fs.promises;
+      await fs.mkdir(build, { recursive: true });
+      for (const name of ['index.html', 'cfg.json', 'favicon.ico'])
+        await fs.writeFile(build + '/' + name, 'content');
+      folder.put('course/c/RC5.yaml', YAML.stringify(courseWithLessons()));
+      folder.put('course/c/one/a.md', 'slide');
+      folder.put('course/c/two/a.md', 'second');
+      folder.put('course/c/one/Assets/media.crswap', 'swap');
+      folder.put('course/c/one/Assets/author.crswap', 'mine');
+      await track('c/one/Assets/author.crswap');
+      const damage = () => folder.put('course/.rapid-git/index', 'damaged');
+      if (state === 'damaged') damage();
+      let visits = 0;
+      folder.beforeRead = (call, path) => {
+        if (
+          state === 'damaged during copy' &&
+          call === 'keys' &&
+          path === 'course/c/one/Assets' &&
+          ++visits === 2
+        )
+          damage();
+      };
+      const result = instance.buildCmi5CourseBlob(r, 'c', build);
+      if (state !== 'readable') {
+        await expect(result).rejects.toThrow('No archive was made');
+        return;
+      }
+      const archive = await JSZip.loadAsync(await result);
+      const prefix = COMPILED_COURSE_PREFIX + '/c/one/Assets/';
+      expect(archive.file(prefix + 'media.crswap')).toBeNull();
+      expect(
+        await archive.file(prefix + 'author.crswap')?.async('string'),
+      ).toBe('mine');
+    },
+  );
 
   it('give their names to no file of the author', async () => {
     await expect(
       instance.renameFileOrFolder(r, 'lesson/a.md', 'b.crswap'),
-    ).rejects.toThrow('"b.crswap"');
+    ).rejects.toThrow(hiddenName('lesson/b.crswap'));
     expect(folder.text('course/lesson/a.md')).toBe('text');
     // A file that has such a name already can still be saved.
     await track('lesson/a.md.crswap');

@@ -931,6 +931,58 @@ interface SavedCourse {
   steps: SaveStep[];
 }
 
+// A rename can leave the only new text beside a missing manifest path.
+// Check every lesson before the first operation can remove any of those files.
+async function checkLessonDeletions(run: SaveRun, saved: CourseData) {
+  const { editor, fsInstance, repo } = run;
+  const live = [...pathsInUse(editor.courseData)];
+  const listed = new Set(
+    flattenSlides(saved).map((slide) => normalize(slide.filepath)),
+  );
+  for (const lesson of saved.blocks.flatMap((block) => block.aus)) {
+    const folder = lesson.dirPath;
+    if (
+      editor.courseOperations[folder] !== Operation.Delete ||
+      live.some((path) => isInside(folder, path))
+    )
+      continue;
+    for (const { filepath } of lesson.slides) {
+      const slide = await statIfExists(fsInstance.fs, join(repo, filepath));
+      if (slide?.isFile()) continue;
+      const extra = await unlistedSlides(run, folder, listed);
+      if (extra.length)
+        throw new AuthorError(
+          `This lesson's folder has slides that the course doesn't list: ${extra.sort().join(', ')}. Move them to another folder, then delete the lesson.`,
+        );
+      break;
+    }
+  }
+}
+
+async function unlistedSlides(
+  { repo, fsInstance }: SaveRun,
+  folder: string,
+  listed: Set<string>,
+) {
+  const root = join(repo, folder);
+  const extra: string[] = [];
+  if (!(await statIfExists(fsInstance.fs, root))?.isDirectory()) return extra;
+  const dirs = [''];
+  for (const dir of dirs) {
+    for (const entry of await fsInstance.listEntries(join(root, dir))) {
+      const name = join(dir, entry.name);
+      if (entry.isDirectory) dirs.push(name);
+      else if (
+        entry.isFile &&
+        /\.md$/i.test(name) &&
+        !listed.has(join(folder, name))
+      )
+        extra.push(name);
+    }
+  }
+  return extra;
+}
+
 const writeCourseFiles = async (
   {
     r,
@@ -981,7 +1033,12 @@ const writeCourseFiles = async (
 
   // If there are no course operations, then we are not updating any files, only things such as ordering
   try {
-    // This has to be first. Every later step relies on the paths in the course.
+    if (
+      rc5Meta &&
+      Object.values(courseOperationsSet).includes(Operation.Delete)
+    )
+      await checkLessonDeletions(run, rc5Meta);
+    // Settle the paths before the first change.
     await settlePendingMove(run);
     await separateSharedFiles(run);
     const flatSlides = flattenSlides(editableCourseData);

@@ -1,4 +1,7 @@
 /// <reference lib="dom.asynciterable" />
+import CryptoJS from 'crypto-js/core';
+import 'crypto-js/lib-typedarrays';
+import sha256 from 'crypto-js/sha256';
 import { basename, dirname, join, normalize } from 'path-browserify';
 import { AuthorError } from '../course/authorError';
 import { hasErrorCode, hasErrorName } from '../git/gitErrors';
@@ -201,8 +204,16 @@ const toBytes = (data: string | ArrayBuffer | ArrayBufferView) => {
 const decode = (bytes: Uint8Array) =>
   new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
 
-const isSame = (a: Uint8Array, b: Uint8Array) =>
-  a.length === b.length && a.every((byte, index) => byte === b[index]);
+const isSame = (a: Uint8Array, b: Uint8Array) => {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+};
+
+/** Records what belongs to a pending operation without retaining the file. */
+export const contentDigest = (bytes: Uint8Array) =>
+  sha256(CryptoJS.lib.WordArray.create(bytes)).toString();
+type CreatedEntry = 'folder' | { lastModified: number; digest: string };
 
 /** Hears that work on a file got on, so that it is not taken for a stall. */
 type OnProgress = () => void;
@@ -288,10 +299,10 @@ export class FolderStore {
   /** The paths that nothing may change until a change that stalled has ended. */
   private readonly held = new Map<string, Promise<unknown>>();
   /**
-   * What this store made: a folder, or the time of its last write to a file.
+   * The temporary parent mount remembers what the clone wrote.
    * Only an entry in here may go when making a project fails.
    */
-  private readonly made = new Map<string, number | 'folder'>();
+  private readonly made = new Map<string, CreatedEntry>();
   /** Work of several changes that has not ended. */
   private readonly repairs = new Set<Promise<unknown>>();
   private isWritable = true;
@@ -310,6 +321,7 @@ export class FolderStore {
   constructor(
     readonly root: FileSystemDirectoryHandle,
     private readonly track: (change: Promise<unknown>) => void,
+    private readonly rememberCreations = false,
   ) {
     this.folders.set('', root);
   }
@@ -630,8 +642,11 @@ export class FolderStore {
         assertWanted,
         onProgress,
       );
-      if (!existing || this.made.has(path))
-        this.made.set(path, saved.lastModified);
+      if (this.rememberCreations && (!existing || this.made.has(path)))
+        this.made.set(path, {
+          lastModified: saved.lastModified,
+          digest: contentDigest(bytes),
+        });
     } catch (error) {
       if (!existing) await this.removeEmptyFile(place, handle);
       throw error;
@@ -827,7 +842,7 @@ export class FolderStore {
         target,
         await parent.getDirectoryHandle(name, { create: true }),
       );
-      this.made.set(target, 'folder');
+      if (this.rememberCreations) this.made.set(target, 'folder');
     });
   };
 
@@ -844,14 +859,17 @@ export class FolderStore {
     return removal;
   };
 
-  private async removeUnchanged(entries: [string, number | 'folder'][]) {
+  private async removeUnchanged(entries: [string, CreatedEntry][]) {
     for (const [path, written] of entries) {
       const removal =
         written === 'folder'
           ? this.rmdir(path)
           : this.removeFile(
               path,
-              async ({ lastModified }) => lastModified === written,
+              async (file) =>
+                file.lastModified === written.lastModified &&
+                contentDigest(new Uint8Array(await file.arrayBuffer())) ===
+                  written.digest,
             );
       await removal.catch((error) => {
         // An entry that others changed, filled or removed is not ours any more.

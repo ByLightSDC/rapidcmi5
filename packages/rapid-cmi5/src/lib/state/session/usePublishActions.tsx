@@ -45,6 +45,8 @@ export const usePublishActions = (
         join(repoPath, currentCourse.basePath),
         currentCourse.basePath,
         true,
+        null,
+        true,
       );
 
       if (!folderStructure) throw new Error('Course folder was empty');
