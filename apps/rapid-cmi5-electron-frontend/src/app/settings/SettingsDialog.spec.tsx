@@ -572,8 +572,8 @@ describe('closing', () => {
   const stillFading = () => screen.queryByTestId('settings-dialog');
 
   it.each([
-    ['Escape', () => userEvent.keyboard('{Escape}')],
-    ['Cancel', () => userEvent.click(button('Cancel'))],
+    ['Escape', () => fireEvent.keyDown(radio('Dark'), { key: 'Escape' })],
+    ['Cancel', () => fireEvent.click(button('Cancel'))],
   ])(
     'ignores a click on the dialog while it fades out after %s',
     async (_, leave) => {
@@ -583,8 +583,8 @@ describe('closing', () => {
       const dark = radio('Dark');
       const about = button('About');
 
-      await leave();
-      // These events take no time, so all of them fall within the fade.
+      // Nothing here waits, so all of these events fall within the fade.
+      leave();
       const pressed = [dark, about].map((control) => {
         const focusMoves = fireEvent.mouseDown(control);
         fireEvent.click(control);
