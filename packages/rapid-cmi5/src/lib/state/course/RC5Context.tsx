@@ -5,17 +5,19 @@ import {
   RefObject,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import { Message, MessageType } from '../dialogs/CourseBuilderTypes';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector, useStore } from 'react-redux';
 
 import { GitContext } from '../session/GitContext';
 import { courseNotReadMessage } from '../session/constants';
 import { AuthorError } from '../../services/course/authorError';
 import { assertNoCourseDeletion } from '../../services/course/exclusiveSave';
+import { registerUnsavedText } from '../../services/storage/unsavedText';
 
 import {
   createCourseModalId,
@@ -25,6 +27,7 @@ import {
   warningModalId,
 } from '../dialogs/constants';
 import type { ILessonNode } from './lessonNode';
+import { unsavedSlides } from './unsavedSlides';
 import {
   MoveOnCriteriaEnum,
   Operation,
@@ -59,7 +62,9 @@ import {
   saveSlideContent,
   setIsLessonMounted,
   changeViewMode,
+  isDisplayDirty,
 } from '../store/courseBuilderReducer';
+import type { RootState } from '../store/store';
 
 interface tProviderProps {
   isEnabled?: boolean;
@@ -158,8 +163,13 @@ export const RC5Context = createContext<IRC5Context>({
 export const RC5ContextProvider = (props: tProviderProps) => {
   const { children, isEnabled = true } = props;
   const dispatch = useDispatch();
-  const { handleLoadCourse, syncCurrentCourseWithGit, handleRenameCourse } =
-    useContext(GitContext);
+  const store = useStore<RootState>();
+  const {
+    handleLoadCourse,
+    syncCurrentCourseWithGit,
+    handleRenameCourse,
+    storageEnd,
+  } = useContext(GitContext);
   const currentCourseName = useSelector(currentCourse);
   const currentSlideIndex = useSelector(currentSlideNum);
   const courseData = useSelector(courseDataCache);
@@ -243,6 +253,19 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   const hasEditorCrashed = useCallback(
     () => editorRef.current !== null && editorRef.current.current === null,
     [],
+  );
+
+  useEffect(
+    () =>
+      registerUnsavedText({
+        isUnsaved: () => {
+          // An edit counts at once, although its mark follows a moment later.
+          editorRef.current?.markPendingEdit?.();
+          return isDisplayDirty(store.getState());
+        },
+        texts: () => unsavedSlides(store.getState(), getMarkdownData()),
+      }),
+    [getMarkdownData, store],
   );
 
   const onDeleteLesson = (lessonIndex: number) => {
@@ -507,7 +530,9 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     }
 
     const validationResult = validateYamlFrontmatter(slideContent);
-    if (!validationResult.isValid) {
+    // The text of a lost project is never written, only downloaded, so there it
+    // is kept as it was typed and does not stop the author.
+    if (!validationResult.isValid && storageEnd !== 'lost') {
       // A slide that was already invalid in its file has no edit to lose, so
       // the author can leave it without repairing it.
       if (slideContent === lessonSlides[currentSlideIndex]?.content)

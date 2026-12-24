@@ -9,6 +9,7 @@ import {
   setSelectedFile,
 } from '../../../../../state/store/repoManagerReducer';
 import { RootState, AppDispatch } from '../../../../../state/store/store';
+import { registerUnsavedText } from '../../../../../services/storage/unsavedText';
 import { ButtonModalCancelUi } from '@rapid-cmi5/ui';
 
 /* Icons */
@@ -115,6 +116,15 @@ export default function ViewFile() {
 
     decorationsRef.current?.set(decos);
   }, [editorRef, editorContent]);
+
+  const { selectedFile } = fileState;
+  useEffect(() => {
+    if (!selectedFile) return undefined;
+    return registerUnsavedText({
+      isUnsaved: () => isSavable,
+      texts: () => [{ name: selectedFile, text: editorContent, isOpen: true }],
+    });
+  }, [editorContent, isSavable, selectedFile]);
 
   const handleSave = async () => {
     if (!fileState.selectedFile) {
