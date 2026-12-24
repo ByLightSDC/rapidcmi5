@@ -18,7 +18,10 @@ import { GitOperations } from '../../services/git/gitOperations';
 import { GitFS } from '../../services/storage/fileSystem';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';
 import { COMPILED_COURSE_PREFIX } from '../../services/course/courseImport';
-import { createCourseInFs } from '../../services/course/useCourseOperationsUtils';
+import {
+  createCourseInFs,
+  renameCourseInFs,
+} from '../../services/course/useCourseOperationsUtils';
 import { RC5Context, RC5ContextProvider } from './RC5Context';
 import { ILessonNode, LessonTreeNodeType } from './lessonNode';
 import { useCourseData } from './useCourseData';
@@ -79,22 +82,34 @@ const paths = () =>
   lessons().map(({ dirPath, slides }) => [dirPath, slides[0].filepath]);
 const file = (path: string) => volume.readFileSync(disk + path, 'utf8');
 
+/** Gives the text of every file in a folder except RC5.yaml, by its path there. */
+const filesIn = (folder: string) =>
+  Object.fromEntries(
+    Object.entries(volume.toJSON(disk + folder, undefined, true)).filter(
+      ([path]) => path !== 'RC5.yaml',
+    ),
+  );
+
 /**
  * Writes a course with one lesson in each folder.
  *
  * @param coursePath - The folder of the course.
  * @param namedPath - The course folder that the paths in RC5.yaml start with.
+ * @param slideFolder - The subfolder of each lesson that holds its slide.
  */
 const writeCourse = async (
   coursePath: string,
   folders: string[],
-  { namedPath = coursePath, blockCount = 1 } = {},
+  { namedPath = coursePath, blockCount = 1, slideFolder = '' } = {},
 ) => {
   const aus = folders.map((folder, i) => ({
     auName: basename(folder),
     dirPath: `${namedPath}/${folder}`,
     slides: [
-      { slideTitle: 'Start', filepath: `${namedPath}/${folder}/start.md` },
+      {
+        slideTitle: 'Start',
+        filepath: `${namedPath}/${folder}/${slideFolder}start.md`,
+      },
     ],
   }));
   const course: CourseData = {
@@ -109,7 +124,11 @@ const writeCourse = async (
   };
   await fs.createFile(repo, `${coursePath}/RC5.yaml`, YAML.stringify(course));
   for (const [i, folder] of folders.entries()) {
-    await fs.createFile(repo, `${coursePath}/${folder}/start.md`, texts[i]);
+    await fs.createFile(
+      repo,
+      `${coursePath}/${folder}/${slideFolder}start.md`,
+      texts[i],
+    );
   }
 };
 
@@ -171,6 +190,115 @@ describe('renaming a course', () => {
 
     await waitFor(() => expect(paths()[0][0]).toBe('journey/coast/north/map'));
     expect(shownTexts()).toEqual(texts);
+  });
+
+  // An imported course can have such a layout.
+  it('keeps the lessons that share a folder in the course', async () => {
+    const folders = ['docs/intro', 'docs/next'];
+    await writeCourse('field', folders);
+    await openEditor('field');
+    await rename('Journey');
+
+    const expected = folders.map((folder) => [
+      `journey/${folder}`,
+      `journey/${folder}/start.md`,
+    ]);
+    await waitFor(() => expect(paths()).toEqual(expected));
+    expect(shownTexts()).toEqual(texts);
+
+    await editAndSave('edited text');
+    await openEditor('journey');
+    expect(paths()).toEqual(expected);
+    expect(shownTexts()).toEqual(['edited text', texts[1]]);
+    expect(filesIn('journey')).toEqual({
+      'docs/intro/start.md': 'edited text',
+      'docs/next/start.md': texts[1],
+    });
+  });
+
+  // The rename saves the course first, and a save moves each slide into the folder
+  // of its lesson.
+  it('keeps the text of a slide in a subfolder of its lesson', async () => {
+    await writeCourse('field', ['coast/map'], { slideFolder: 'pages/' });
+    await fs.createFile(repo, 'field/coast/map/start.md', 'unrelated text');
+    await fs.createFile(repo, 'field/coast/map/pages/notes.txt', 'notes');
+    await openEditor('field');
+    await rename('Journey');
+
+    await waitFor(() =>
+      expect(paths()).toEqual([
+        ['journey/coast/map', 'journey/coast/map/start-1.md'],
+      ]),
+    );
+    expect(shownTexts()).toEqual([texts[0]]);
+    expect(filesIn('journey')).toEqual({
+      'coast/map/start-1.md': texts[0],
+      'coast/map/start.md': 'unrelated text',
+      'coast/map/pages/notes.txt': 'notes',
+    });
+  });
+
+  it('keeps a folder with a name that starts with two dots', async () => {
+    await writeCourse('field', ['..hills/map']);
+    await fs.createFile(repo, 'field/map/start.md', 'unrelated text');
+    await openEditor('field');
+    await rename('Journey');
+
+    await waitFor(() =>
+      expect(paths()).toEqual([
+        ['journey/..hills/map', 'journey/..hills/map/start.md'],
+      ]),
+    );
+    expect(shownTexts()).toEqual([texts[0]]);
+  });
+
+  it.each(['./field', '/field', 'trips/../field'])(
+    'keeps the nested folders of paths that start with %s',
+    async (namedPath) => {
+      await writeCourse('field', nested, { namedPath });
+      await fs.createFile(repo, 'trips/notes.txt', 'notes');
+      await openEditor('field');
+      await rename('Journey');
+
+      await waitFor(() =>
+        expect(paths()).toEqual(
+          nested.map((folder) => [
+            `journey/${folder}`,
+            `journey/${folder}/start.md`,
+          ]),
+        ),
+      );
+      expect(shownTexts()).toEqual(texts);
+    },
+  );
+
+  // The menu saves first, and only Windows can find these files for that save.
+  it('keeps the nested folders of paths with Windows separators', async () => {
+    await writeCourse('courses/field', nested);
+    const meta = file('courses/field/RC5.yaml');
+    await fs.updateFile(
+      repo,
+      'courses/field/RC5.yaml',
+      meta.replace(/courses\/field\/.*/g, (path) => path.replace(/\//g, '\\')),
+    );
+    const { courseData } = await renameCourseInFs({
+      r: repo,
+      fsInstance: fs,
+      oldCoursePath: 'courses/field',
+      newCourseTitle: 'Journey',
+    });
+
+    expect(
+      courseData?.blocks[0].aus.map(({ dirPath, slides }) => [
+        dirPath,
+        slides[0].filepath,
+      ]),
+    ).toEqual(
+      nested.map((folder) => [
+        `journey/${folder}`,
+        `journey/${folder}/start.md`,
+      ]),
+    );
   });
 
   it('keeps a copied course apart from its original', async () => {

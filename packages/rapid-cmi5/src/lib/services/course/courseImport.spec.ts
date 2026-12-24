@@ -290,11 +290,36 @@ describe('updateCourseData', () => {
   });
 
   it.each([
+    ...['./field', '/field', 'trips/../field', '.\\field'].map((folder) => ({
+      name: `keeps the folders of paths that start with ${folder}`,
+      rc5Folder: '/field',
+      dirPath: `${folder}/coast/map`,
+      filepath: `${folder}/coast/map/pages/start.md`,
+      expectedFolder: 'journey/coast/map',
+      expected: 'journey/coast/map/pages/start.md',
+    })),
+    {
+      name: 'keeps the folders of paths with Windows separators',
+      rc5Folder: '/field',
+      dirPath: 'field\\coast\\map',
+      filepath: 'field\\coast\\map\\pages\\start.md',
+      expectedFolder: 'journey/coast/map',
+      expected: 'journey/coast/map/pages/start.md',
+    },
+    {
+      name: 'keeps folders with a name that starts with two dots',
+      rc5Folder: '/..field',
+      dirPath: '..field/..hills/map',
+      filepath: '..field/..hills/map/pages/start.md',
+      expectedFolder: 'journey/..hills/map',
+      expected: 'journey/..hills/map/pages/start.md',
+    },
     {
       name: 'does not let a slide path leave the course',
       rc5Folder: '/field',
       dirPath: 'field/map',
       filepath: 'field/../other/map/start.md',
+      expectedFolder: 'journey/map',
       expected: 'journey/map/start.md',
     },
     {
@@ -302,6 +327,7 @@ describe('updateCourseData', () => {
       rc5Folder: '/field',
       dirPath: 'field/map',
       filepath: 'field/../field/map/start.md',
+      expectedFolder: 'journey/map',
       expected: 'journey/map/start.md',
     },
     {
@@ -309,27 +335,32 @@ describe('updateCourseData', () => {
       rc5Folder: '',
       dirPath: '/map',
       filepath: '/map/start.md',
+      expectedFolder: 'journey',
       expected: 'journey/start.md',
     },
-  ])('$name', async ({ rc5Folder, dirPath, filepath, expected }) => {
-    const slides = [{ filepath, content: '', slideTitle: 'Start' }];
-    const courseData = makeCourseData({
-      blocks: [
-        { blockName: 'Field', aus: [{ auName: 'Map', dirPath, slides }] },
-      ],
-    });
+  ])(
+    '$name',
+    async ({ rc5Folder, dirPath, filepath, expectedFolder, expected }) => {
+      const slides = [{ filepath, content: '', slideTitle: 'Start' }];
+      const courseData = makeCourseData({
+        blocks: [
+          { blockName: 'Field', aus: [{ auName: 'Map', dirPath, slides }] },
+        ],
+      });
 
-    const encoded = await updateCourseData(
-      courseData,
-      'journey',
-      'id',
-      'desc',
-      `${COMPILED_COURSE_PREFIX}${rc5Folder}/${RC5_FILENAME}`,
-    );
-    const result: CourseData = YAML.parse(new TextDecoder().decode(encoded));
+      const encoded = await updateCourseData(
+        courseData,
+        'journey',
+        'id',
+        'desc',
+        `${COMPILED_COURSE_PREFIX}${rc5Folder}/${RC5_FILENAME}`,
+      );
+      const result: CourseData = YAML.parse(new TextDecoder().decode(encoded));
 
-    expect(result.blocks[0].aus[0].slides[0].filepath).toBe(expected);
-  });
+      expect(result.blocks[0].aus[0].dirPath).toBe(expectedFolder);
+      expect(result.blocks[0].aus[0].slides[0].filepath).toBe(expected);
+    },
+  );
 
   it('returns an encoded buffer containing valid YAML', async () => {
     const courseData = makeCourseData();

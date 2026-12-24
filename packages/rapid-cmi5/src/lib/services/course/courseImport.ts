@@ -1,7 +1,8 @@
 import { CourseData, RC5_FILENAME } from '@rapid-cmi5/cmi5-build-common';
 import JSZip from 'jszip';
-import { basename, dirname, join, normalize } from 'path-browserify';
+import { basename, dirname, join } from 'path-browserify';
 import YAML from 'yaml';
+import { applyMove, isInside } from './saveProgress';
 
 export const COMPILED_COURSE_PREFIX = 'compiled_course/blocks';
 
@@ -87,6 +88,8 @@ export async function updateCourseData(
   const zipCourseFolder = dirname(rc5ZipPath).slice(
     COMPILED_COURSE_PREFIX.length + 1,
   );
+  const isInCourseFolder = (path: string) =>
+    zipCourseFolder !== '' && isInside(zipCourseFolder, path);
 
   courseData.courseId = courseId;
   courseData.courseDescription = courseDescription;
@@ -96,27 +99,25 @@ export async function updateCourseData(
     block.blockName = courseName;
 
     for (const au of block.aus) {
-      const index = au.dirPath.indexOf('/');
-      const oldCoursePathRemoved = index > 0 ? au.dirPath.slice(index) : '';
-
-      au.dirPath = join(courseName, oldCoursePathRemoved);
+      // The import keeps the folders of lessons and slides, so their paths keep them
+      // too. A path outside the course folder is shortened, as in a copied course.
+      if (!isInCourseFolder(au.dirPath)) {
+        const index = au.dirPath.indexOf('/');
+        const oldCoursePathRemoved = index > 0 ? au.dirPath.slice(index) : '';
+        au.dirPath = join(zipCourseFolder, oldCoursePathRemoved);
+      }
 
       for (const slide of au.slides) {
-        // The import keeps the folders of a slide, so its path has to keep them too.
-        // The resolved path is checked as well, because it can leave the course folder.
-        const resolvedPath = normalize(slide.filepath);
-        const isInCourseFolder =
-          zipCourseFolder !== '' &&
-          [slide.filepath, resolvedPath].every((path) =>
-            path.startsWith(`${zipCourseFolder}/`),
-          );
-
-        slide.filepath = isInCourseFolder
-          ? join(courseName, resolvedPath.slice(resolvedPath.indexOf('/')))
-          : join(au.dirPath, basename(slide.filepath));
+        if (!isInCourseFolder(slide.filepath)) {
+          slide.filepath = join(au.dirPath, basename(slide.filepath));
+        }
       }
     }
   }
+  applyMove(
+    { courseData, courseOperations: {} },
+    { from: zipCourseFolder, to: courseName },
+  );
 
   return encoder.encode(YAML.stringify(courseData));
 }

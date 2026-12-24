@@ -41,7 +41,7 @@ import {
   defaultEmptySlide,
   defaultTheme,
 } from '@rapid-cmi5/ui';
-import { basename, dirname, join, normalize, relative } from 'path-browserify';
+import { basename, dirname, join, normalize } from 'path-browserify';
 import JSZip from 'jszip';
 import { getRepoPath, GitOperations } from '../git/gitOperations';
 import slug from 'slug';
@@ -1126,27 +1126,20 @@ export const renameCourseInFs = async ({
   // Only the course folder changes. The folders below it stay as they are on disk.
   // A copied or moved course can still name its earlier folder. Such a path keeps
   // only the last folder of the lesson and the name of the file.
-  const pathAfterRename = (path: string, shortPath: string) =>
-    join(
-      cleanedCourseName,
-      isInside(oldCoursePath, path)
-        ? relative(join('/', oldCoursePath), join('/', path))
-        : shortPath,
-    );
-
   for (const block of courseData.blocks) {
     for (const au of block.aus) {
-      const lessonFolder = basename(au.dirPath);
-      au.dirPath = pathAfterRename(au.dirPath, lessonFolder);
+      const shortPath = join(oldCoursePath, basename(au.dirPath));
+      if (!isInside(oldCoursePath, au.dirPath)) au.dirPath = shortPath;
 
       for (const slide of au.slides) {
-        slide.filepath = pathAfterRename(
-          slide.filepath,
-          join(lessonFolder, basename(slide.filepath)),
-        );
+        if (!isInside(oldCoursePath, slide.filepath)) {
+          slide.filepath = join(shortPath, basename(slide.filepath));
+        }
       }
     }
   }
+  const move = { from: oldCoursePath, to: cleanedCourseName };
+  applyMove({ courseData, courseOperations: {} }, move);
 
   // Moving onto an existing folder could replace the files in it.
   const isInUse = await statIfExists(
@@ -1155,7 +1148,6 @@ export const renameCourseInFs = async ({
   );
   if (isInUse) throw new AuthorError(courseNameInUseMessage);
 
-  const move = { from: oldCoursePath, to: cleanedCourseName };
   try {
     // Rename the course directory in the filesystem
     await fsInstance.mvFile(repoPath, oldCoursePath, cleanedCourseName);
