@@ -42,6 +42,8 @@ export function pullFailure(
       return 'The repository could not be found or you do not have permission to view it';
     case 'refused':
       switch (outcome.reason) {
+        case 'deletedAdditions':
+          return `These new files were deleted after staging: ${nameFiles(outcome.files)}. Nothing was pulled. Git still has the staged copies. Restore any files you want to keep and stage them before committing. Your next commit clears the deleted files from staging. Then pull again.`;
         case 'changedFiles':
           return `These files have changes that are not committed: ${nameFiles(outcome.files)}. Nothing was pulled. Commit the changes or undo them, then pull again.`;
         case 'filesInTheWay':

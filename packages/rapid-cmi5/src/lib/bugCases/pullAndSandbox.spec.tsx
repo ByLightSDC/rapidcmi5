@@ -291,6 +291,31 @@ describe('pulling into a cloned project', () => {
     });
   });
 
+  it('keeps a staged addition after its working copy was deleted', async () => {
+    const tip = commitRemote('remote.md', 'remote');
+    await fs.createFile(project, 'draft.md', ownText);
+    await operations.gitStageFile(project, 'draft.md');
+    await fs.deleteFile(project, 'draft.md');
+    await openProject();
+    const before = await branchTip();
+    const staged = readIndex();
+
+    expect(await pull()).toMatchObject({
+      message: expect.stringMatching(/draft.md.*nothing was pulled.*commit/i),
+    });
+    expect(await branchTip()).toBe(before);
+    expect(readIndex()).toEqual(staged);
+
+    // Committing another change clears the deleted addition.
+    await commitOwn(slide, 'Next edit');
+    expect(await pull(true)).toBeNull();
+    expect(await isomorphicGit.listFiles(repo())).toEqual(['remote.md', slide]);
+    expect(
+      (await isomorphicGit.readCommit({ ...repo(), oid: await branchTip() }))
+        .commit.parent,
+    ).toContain(tip);
+  });
+
   describe('with an unstaged change of a file the remote changed', () => {
     let before: string;
 

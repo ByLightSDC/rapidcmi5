@@ -607,6 +607,23 @@ describe('pulling on desktop', () => {
     });
   });
 
+  it('keeps a staged addition after its working copy was deleted', async () => {
+    commitRemote('remote.md', 'remote');
+    await write('draft.md', savedText);
+    await handler.gitAdd(project, 'draft.md');
+    await handler.rm(`${project}/draft.md`);
+    const before = await branchTip();
+    const staged = fs.readFileSync(index);
+
+    expect(await pull()).toEqual({
+      status: 'refused',
+      reason: 'deletedAdditions',
+      files: ['draft.md'],
+    });
+    expect(await branchTip()).toBe(before);
+    expect(fs.readFileSync(index)).toEqual(staged);
+  });
+
   describe('with a tracked file that no commit holds as it is', () => {
     beforeEach(() => {
       commitRemote('remote.md', 'remote');

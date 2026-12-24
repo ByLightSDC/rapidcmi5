@@ -14,7 +14,11 @@ export type PullOutcome =
   /** The merge waits for the author to resolve these files. */
   | { status: 'conflicts'; files: string[] }
   /** Files that the pull could have mixed with, or written over. */
-  | { status: 'refused'; reason: 'changedFiles'; files: string[] }
+  | {
+      status: 'refused';
+      reason: 'changedFiles' | 'deletedAdditions';
+      files: string[];
+    }
   | { status: 'refused'; reason: 'filesInTheWay'; files: string[] }
   | {
       status: 'refused';
@@ -175,19 +179,24 @@ async function moveTo(
   });
 }
 
-/**
- * The files that have a change which no commit holds. One that Git does not
- * know is not among them, nor is a new file that was staged and then deleted.
- */
-const changedFiles = (rows: StatusRow[]) =>
-  rows
-    .filter(([, head, disk, index]) => {
-      const isUnchanged = head === 1 && disk === 1 && index === 1;
-      const isUntracked = head === 0 && index === 0;
-      const isGone = head === 0 && disk === 0;
-      return !isUnchanged && !isUntracked && !isGone;
-    })
-    .map(([file]) => file);
+/** The changes no commit holds, including files kept only in the index. */
+function pendingChanges(rows: StatusRow[]): PullOutcome | null {
+  const deleted: string[] = [];
+  const changed: string[] = [];
+  for (const [file, head, disk, index] of rows) {
+    if (head === 1 && disk === 1 && index === 1) continue;
+    if (head === 0 && index === 0) continue;
+    if (head === 0 && disk === 0) deleted.push(file);
+    else changed.push(file);
+  }
+  // The list of changes hides deleted additions. A checkout would drop
+  // their staged copies even when the incoming commit changes other files.
+  if (deleted.length)
+    return { status: 'refused', reason: 'deletedAdditions', files: deleted };
+  if (changed.length)
+    return { status: 'refused', reason: 'changedFiles', files: changed };
+  return null;
+}
 
 /** The folders above a file, from the top. */
 const foldersOf = (file: string) =>
@@ -359,9 +368,8 @@ export async function applyIncoming(
   if (bases.includes(commit)) return { status: 'upToDate' };
 
   // Everything is checked before anything of the author is touched.
-  const changed = changedFiles(await readStatus());
-  if (changed.length)
-    return { status: 'refused', reason: 'changedFiles', files: changed };
+  const pending = pendingChanges(await readStatus());
+  if (pending) return pending;
   const isBehind = !own || bases.includes(own);
   if (!isBehind && bases.length !== 1)
     return { status: 'refused', reason: 'cannotMerge' };
