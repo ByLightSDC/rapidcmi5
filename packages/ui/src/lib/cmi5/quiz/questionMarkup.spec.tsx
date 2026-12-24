@@ -351,6 +351,14 @@ describe('the attributes of HTML in a quiz question', () => {
     });
   });
 
+  it.each(['<button action="x">Lake</button>', ':button[Lake]{action="x"}'])(
+    'leave out the action of a button in %j',
+    (markup) => {
+      showQuiz(`Which one?\n\n${markup}`);
+      expect(screen.getByRole('button', { name: 'Lake' })).toBeInTheDocument();
+    },
+  );
+
   it('leave out children on a tag that can have none', () => {
     const { container } = showQuiz('Which one? <br children="x"> <hr is="x">');
     expect(container.querySelector('br')).toBeInTheDocument();

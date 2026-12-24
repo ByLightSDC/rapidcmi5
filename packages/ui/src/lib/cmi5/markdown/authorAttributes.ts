@@ -100,6 +100,8 @@ export const authorAttributesPlugin: Plugin<[], Root> = () => (tree) => {
       if (
         !isPlainAttribute(name) ||
         (tagName === 'animate' && targetAddress.test(name)) ||
+        // The button of the parser takes an action of its own, which is no text.
+        (tagName === 'button' && name === 'action') ||
         (typeof value === 'string' &&
           linkAddress.test(name) &&
           defaultUrlTransform(value) !== value)
