@@ -45,8 +45,12 @@ export function PlaybackNotice({ reason, block }: Failure) {
     if (!unit || !slide || reason === 'header' || reason === 'media')
       return false;
     const range = block?.position;
+    // The first line starts at the directive, but later lines keep list indentation.
+    const indent = ' '.repeat((range?.start.column ?? 1) - 1);
     const part = range
-      ? content.slice(range.start.offset, range.end.offset)
+      ? content
+          .slice(range.start.offset, range.end.offset)
+          .replaceAll('\n' + indent, '\n')
       : undefined;
     return blocksCompletion(unit, slide.slideGuid, part);
   }, [unit, index, reason, block, content]);

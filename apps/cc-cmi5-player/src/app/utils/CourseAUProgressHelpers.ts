@@ -487,7 +487,6 @@ export function blocksCompletion(
   const status = unit.progress.slideStatus[slideGuid];
   if (!status || meetsMoveOn(moveOn, status.completed, status.passed))
     return false;
-  if (activityCheckFailed(unit, slideGuid)) return true;
 
   let activities = unit.slideActivitiesMeta[slideGuid];
   if (block !== undefined && Object.keys(activities).length) {

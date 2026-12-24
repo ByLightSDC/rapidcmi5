@@ -224,6 +224,70 @@ describe('Reading a lesson', () => {
     });
   });
 
+  it('logs only the slide number and reason when a block fails', async () => {
+    const errors: unknown[][] = [];
+    const original = console.error;
+    console.error = (...args) => errors.push(args);
+    try {
+      await openLesson([steps + '\n\nPrivate lake description']);
+      await waitFor(() => expect(message()).toBe(short));
+      await waitFor(() =>
+        expect(errors).toContainEqual([
+          expect.stringContaining('Could not display slide content'),
+          expect.any(String),
+          { slide: 1, reason: 'block' },
+        ]),
+      );
+      expect(JSON.stringify(errors)).not.toContain('Private lake description');
+    } finally {
+      console.error = original;
+    }
+  });
+
+  it('keeps navigation when a circular header reaches the slide boundary', async () => {
+    await openLesson(['---\na: &a [*a]\n---\n\nLake Como', 'Lake Garda']);
+    await waitFor(() => expect(message()).toBe(short));
+    expect(main()).not.toContain('Lake Como');
+    await moveOn();
+  });
+
+  it('replaces text whose activity check throws with a notice', async () => {
+    // The rejected header would leave readable text if the editor ran anyway.
+    await openLesson(['---\na: b: c\n' + check + '\n---\n\nLake Como']);
+    await waitFor(() => expect(message()).toBe(blocked));
+    expect(main()).not.toContain('Lake Como');
+    expect(player.engage(0)).toBe(0);
+  });
+
+  it('shows the body without a notice for a comment-only header', async () => {
+    await openLesson(['---\n# Description\n---\n\nLake Como']);
+    await waitFor(() => expect(main()).toContain('Lake Como'));
+    expect(main()).not.toContain('Description');
+    expect(message()).toBeUndefined();
+  });
+
+  it('keeps rejected header text out of animation diagnostics', async () => {
+    const original = console.error;
+    const errors: string[] = [];
+    console.error = (...args) => errors.push(args.join(' '));
+    try {
+      await openLesson(['---\nanimations: lake: private\n---\n\nLake Como']);
+      await waitFor(() => expect(main()).toContain('Lake Como'));
+      expect(message()).toBe(short);
+      expect(errors.join('\n')).not.toContain('Error parsing frontmatter YAML');
+      expect(errors.join('\n')).not.toContain('lake: private');
+    } finally {
+      console.error = original;
+    }
+  });
+
+  it('explains a required quiz inside a failed block in a numbered list', async () => {
+    const item = nested.replaceAll('\n', '\n    ');
+    await openLesson(['10. item\n\n    ' + item]);
+    await waitFor(() => expect(message()).toBe(blocked));
+    expect(player.engage(0)).toBe(0);
+  });
+
   it('tries the same slide again after leaving it', async () => {
     await openLesson([importFailure + '\n\nLake Como', 'Lake Garda']);
     await waitFor(() => expect(message()).toBe(short));

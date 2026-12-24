@@ -16,9 +16,12 @@ export function readSlide(content?: string) {
     invalidHeader: true,
   };
   try {
-    return load(rest.slice(0, end.index)) == null
-      ? body
-      : { markdown: content };
+    const header = rest.slice(0, end.index);
+    if (load(header) != null) return { markdown: content };
+    const comments = header
+      .split('\n')
+      .every((line) => !line.trim() || line.trimStart().startsWith('#'));
+    return comments ? { markdown: body.markdown } : body;
   } catch {
     return body;
   }
