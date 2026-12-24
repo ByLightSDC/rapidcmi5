@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Provider, useSelector } from 'react-redux';
 import { ThemeProvider } from '@mui/material';
@@ -44,6 +44,11 @@ export function mount(container: HTMLElement, saved?: CourseAUProgress) {
     const activeTab = useSelector(activeTabSel);
     const slides = useSelector(auJsonSel)?.slides;
     const defaults = useContext(AuManagerContext);
+    // Match AuManager, which changes the index before supplying the new text.
+    const [slideData, setSlideData] = useState(defaults.slideData);
+    useEffect(() => {
+      setSlideData(slides?.[activeTab]?.content);
+    }, [activeTab, slides]);
     const load = useRef(loadContent);
     useEffect(() => {
       let mounted = true;
@@ -63,7 +68,6 @@ export function mount(container: HTMLElement, saved?: CourseAUProgress) {
       };
     }, []);
     if (!isContentLoaded) return contentErrorMessage;
-    const slideData = slides[activeTab]?.content;
     return (
       <AuManagerContext.Provider value={{ ...defaults, activeTab, slideData }}>
         <RC5Player />

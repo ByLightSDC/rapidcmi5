@@ -89,17 +89,19 @@ import type { RootState } from '../../redux/store';
  * @returns
  */
 function RC5Player() {
-  const { activeTab } = useContext(AuManagerContext);
-  // The context updates its copy of the text one effect after navigation.
-  const slideData = useSelector(auJsonSel)?.slides[activeTab]?.content;
+  const { slideData, activeTab } = useContext(AuManagerContext);
+  // Wait for the manager to switch the text and activity callbacks together.
+  // Importing the previous slide here could leave its notice on the new one.
+  const current = useSelector(auJsonSel)?.slides[activeTab]?.content;
+  const markdown = slideData === current ? slideData : '';
   const unchecked = useSelector((state: RootState) => {
     const unit = courseAUProgressSel(state);
     const slide = unit?.courseStructure.slides[activeTab];
     return unit && slide && activityCheckFailed(unit, slide.slideGuid);
   });
   const slide = useMemo(
-    () => readSlide(unchecked ? undefined : slideData),
-    [unchecked, slideData],
+    () => readSlide(unchecked ? undefined : markdown),
+    [unchecked, markdown],
   );
   const [fullScreenImage, setFullScreenImage] = useState<string>('');
   const [fullScreenImageStyle, setFullScreenImageStyle] = useState({});
