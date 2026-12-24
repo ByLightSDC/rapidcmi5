@@ -106,6 +106,7 @@ beforeAll(() => {
 
 const parseNumber = window.parseInt;
 const browserImage = window.Image;
+const getElementById = document.getElementById;
 const scroll = HTMLElement.prototype.scrollTo;
 const support = document.queryCommandSupported;
 const clone = window.structuredClone;
@@ -129,6 +130,7 @@ beforeEach(() => {
 afterEach(() => {
   window.parseInt = parseNumber;
   window.Image = browserImage;
+  document.getElementById = getElementById;
   close?.();
   close = undefined;
   container?.remove();
@@ -337,6 +339,7 @@ describe('Reading a lesson', () => {
   const cutOff = quizData('{"title":');
   const failedBlock = (text: string) =>
     '::::statement\nText\n\n' + text + '\n::::';
+  const failedQuote = (text: string) => '::::quoteContent\n' + text + '\n::::';
   const failedSteps = (text: string) => '::::steps\nText\n\n' + text + '\n::::';
 
   [
@@ -507,13 +510,33 @@ describe('Reading a lesson', () => {
     ['accordion', 'accordionContent{title="One"}'],
     ['quotes', 'quoteContent{author="Alex"}'],
     ['gridContainer', 'grid'],
+    ['statements', 'statement'],
+    ['layout'],
+    ['anim{id="lake"}'],
+    ['fx{type="circle"}'],
+    ['imageText{imageId="lake" title="Lake" x="10" y="10"}'],
+    ['imageLabel{imageId="lake" title="Lake" x="10" y="10"}'],
     ...AdmonitionTypes.map((name) => [name]),
   ];
   containers.forEach(([name, child]) => {
     const wrap = (text: string) => {
       const body = child ? `:::::${child}\n${text}\n:::::` : text;
-      return `::::::${name}\n${body}\n::::::`;
+      const block = `::::::${name}\n${body}\n::::::`;
+      if (!name.startsWith('image')) return block;
+      // The image overlay needs its real portal target instead of the test stub.
+      document.getElementById = Document.prototype.getElementById;
+      window.Image = class extends browserImage {
+        constructor() {
+          super();
+          queueMicrotask(() => this.dispatchEvent(new Event('load')));
+        }
+      };
+      return (
+        '<img width="300" alt="Lake" id="lake" src="./lake.svg" />\n\n' + block
+      );
     };
+    // A statement only fails when it has no statements parent.
+    const fail = name === 'statements' ? failedQuote : failedBlock;
     for (const kind of ['quiz', 'ctf']) {
       for (const [shape, data] of [
         ['empty data', empty],
@@ -524,7 +547,7 @@ describe('Reading a lesson', () => {
         const activity = data.replaceAll(':::quiz', ':::' + kind);
         for (const [place, text] of [
           ['directly', activity],
-          ['in a failed block', failedBlock(activity)],
+          ['in a failed block', fail(activity)],
         ]) {
           it(`credits a ${kind} with ${shape} ${place} inside ${name} by viewing`, async () => {
             await expectViewingCredit(wrap(text));
@@ -556,6 +579,13 @@ describe('Reading a lesson', () => {
 
   it('credits empty quiz data inside failed Steps by viewing', async () => {
     await expectViewingCredit(failedSteps(empty));
+  });
+
+  it('requires an empty quiz in quote content outside Quotes', async () => {
+    await openLesson([failedQuote(empty)]);
+    await waitFor(() => expect(message()).toBeTruthy());
+    expect(player.engage(0)).toBe(0);
+    expect(message()).toBe(blocked);
   });
 
   it('requires an empty quiz after one inside a note', async () => {
