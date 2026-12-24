@@ -11,7 +11,11 @@ import { RootState } from '../store/store';
 import { getRepoAccess } from './GitContext';
 import { GitFS } from '../../services/storage/fileSystem';
 import { join } from 'path-browserify';
-import { CourseAU, generateBlockId } from '@rapid-cmi5/cmi5-build-common';
+import {
+  CourseAU,
+  CourseData,
+  generateBlockId,
+} from '@rapid-cmi5/cmi5-build-common';
 
 export const usePublishActions = (
   fsInstance: GitFS,
@@ -36,12 +40,7 @@ export const usePublishActions = (
     }
 
     try {
-      const { courseData } = await fsInstance.readCourseForPackage(
-        r,
-        currentCourse.basePath,
-        reportMissingSlide,
-      );
-
+      let courseData: CourseData;
       if (fsInstance.isElectron) {
         const buildResult = await window.ipc.cmi5Build(
           join(r.fileSystemType, r.repoName),
@@ -53,7 +52,16 @@ export const usePublishActions = (
         if (!buildResult.success) {
           throw new Error('The package could not be built');
         }
+        courseData = buildResult.courseData;
+        for (const warning of buildResult.warnings)
+          reportMissingSlide?.(warning);
       } else {
+        const course = await fsInstance.readCourseForPackage(
+          r,
+          currentCourse.basePath,
+          reportMissingSlide,
+        );
+        courseData = course.courseData;
         if (!downloadCmi5Zip) throw Error('Download cmi5 zip is not defined');
         await fsInstance.withBuildFolder(async (buildFolder) => {
           await fsInstance.downloadCmi5PlayerIfNeeded(

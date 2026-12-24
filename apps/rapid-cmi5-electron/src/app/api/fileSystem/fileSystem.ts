@@ -484,11 +484,23 @@ export class ElectronFsHandler {
     return struct;
   };
 
+  /** Reads the contents of a course after the export has checked its links. */
+  async getExportTree(coursePath: string) {
+    return this.getFolderStructureRec(
+      await this.getFullPath(coursePath),
+      coursePath,
+      true,
+      true,
+      true,
+    );
+  }
+
   getFolderStructureRec = async (
     dir: string,
     basePath: string,
     getContents = false,
     zip = false,
+    followLinks = false,
   ): Promise<FolderStruct[]> => {
     const childItems: FolderStruct[] = [];
 
@@ -512,14 +524,18 @@ export class ElectronFsHandler {
 
           const itemPath = path.join(dir, name);
 
+          const item =
+            followLinks && entry.isSymbolicLink()
+              ? await fsp.stat(itemPath)
+              : entry;
           const id = toPosix(join(basePath, name));
           const node: FolderStruct = {
             id,
             name,
-            isBranch: entry.isDirectory(),
+            isBranch: item.isDirectory(),
           };
 
-          if (entry.isFile()) {
+          if (item.isFile()) {
             const extension = path.extname(entry.name);
             node.isBranch = false;
 
@@ -534,7 +550,7 @@ export class ElectronFsHandler {
                 node.content = text;
               }
             }
-          } else if (entry.isDirectory()) {
+          } else if (item.isDirectory()) {
             // 3) Recurse for directories
             node.isBranch = true;
             node.children = await this.getFolderStructureRec(
@@ -542,6 +558,7 @@ export class ElectronFsHandler {
               toPosix(join(basePath, name)),
               getContents,
               zip,
+              followLinks,
             );
           }
 
@@ -553,6 +570,7 @@ export class ElectronFsHandler {
         if (n) childItems.push(n);
       }
     } catch (error: any) {
+      if (followLinks) throw error;
       // Only log unexpected errors (ENOENT is expected when checking if directories exist)
       if (error?.code !== 'ENOENT') {
         console.error(`Error reading directory: ${dir}`, error);

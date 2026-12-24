@@ -63,23 +63,24 @@ const fsOps: FsOperations = {
 export class cmi5Builder {
   public async buildZip(
     coursePath: string,
-    folderStructure: FolderStruct[],
+    readFiles: () => Promise<FolderStruct[]>,
     projectName: string,
     courseFolder: string,
     projectPath: string,
-  ): Promise<string | null> {
-    // A course that cannot be exported stops here, before anything is written.
-    const { courseData, folder } = readCourseForExport(
-      folderStructure,
-      courseFolder,
-    );
-
+  ) {
     const buildRoot = path.join(app.getPath('temp'), 'rapid-cmi5-builds');
     await assertLinksCanBeCopied({
       project: projectPath,
       course: coursePath,
       output: buildRoot,
     });
+
+    const warnings: string[] = [];
+    const { courseData, folder } = readCourseForExport(
+      await readFiles(),
+      courseFolder,
+      (message) => warnings.push(message),
+    );
 
     const safeProjectName = path.basename(projectName);
     const buildPath = path.join(
@@ -141,7 +142,7 @@ export class cmi5Builder {
         });
 
         await archive.finalize();
-        return outPath;
+        return { tempPath: outPath, courseData, warnings };
       } catch (err: any) {
         console.error('Failed to return archive', err);
         throw err;

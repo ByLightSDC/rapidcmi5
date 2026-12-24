@@ -98,28 +98,21 @@ function copyCourse(
 /** Exports a course as the main process does and returns the package file. */
 async function exportCourse(folder: string) {
   const coursePath = `localFileSystem/atlas/${folder}`;
-  const files = await new desktop.ElectronFsHandler(false).getFolderStructure(
-    coursePath,
-    coursePath,
-    true,
-    true,
-  );
-  const zip = await new desktop.cmi5Builder().buildZip(
+  const handler = new desktop.ElectronFsHandler(false);
+  return new desktop.cmi5Builder().buildZip(
     path.join(project, folder),
-    files,
+    () => handler.getExportTree(coursePath),
     'atlas',
     folder,
     project,
   );
-  if (zip === null) throw new Error('The export returned no package');
-  return zip;
 }
 
 /** Returns the bytes of every file of the package, in hex, by path. */
-async function exportFiles(folder: string) {
-  const zip = await JSZip.loadAsync(
-    fs.readFileSync(await exportCourse(folder)),
-  );
+async function exportFiles(folder: string, warnings: string[] = []) {
+  const result = await exportCourse(folder);
+  warnings.push(...result.warnings);
+  const zip = await JSZip.loadAsync(fs.readFileSync(result.tempPath));
   const files: Record<string, string> = {};
   for (const { dir, name } of Object.values(zip.files)) {
     if (!dir)
@@ -230,16 +223,14 @@ describe('the desktop export and the course folder recorded in RC5.yaml', () => 
   });
 
   test('names each slide without a file when only one is found', async () => {
-    const warn = jest.spyOn(console, 'warn').mockReturnValue(undefined);
+    const named: string[] = [];
     copyCourse('odd', missFrom(1));
 
-    const files = await exportFiles('odd');
+    const files = await exportFiles('odd', named);
 
     const { slides } = JSON.parse(
       text(files['compiled_course/blocks/media/media/config.json']),
     );
-    const named = warn.mock.calls.map(([message]) => message);
-    warn.mockRestore();
     expect(files).toHaveProperty(['compiled_course/blocks/media/RC5.yaml']);
     expect(slides.map((slide: SlideType) => Boolean(slide.content))).toEqual(
       Array.from({ length: 12 }, (_, index) => index === 0),
@@ -270,18 +261,16 @@ describe('the desktop export and the course folder recorded in RC5.yaml', () => 
   test.each(['present', 'missing'])(
     'uses the name on disk when a conflicting slide is %s',
     async (state) => {
-      const warn = jest.spyOn(console, 'warn').mockReturnValue(undefined);
+      const named: string[] = [];
       copyCourse('odd', disagree);
 
       if (state === 'missing')
         fs.unlinkSync(path.join(project, 'odd/media/slide-5.md'));
-      const files = await exportFiles('odd');
+      const files = await exportFiles('odd', named);
 
       const { slides } = JSON.parse(
         text(files['compiled_course/blocks/media/media/config.json']),
       );
-      const named = warn.mock.calls.map(([message]) => message);
-      warn.mockRestore();
       expect(files).toHaveProperty(['compiled_course/blocks/odd/RC5.yaml']);
       expect(slides.filter((slide: SlideType) => slide.content)).toEqual([]);
       expect(named).toEqual(
@@ -379,6 +368,23 @@ describeWithLinks('the desktop export of a course with links', () => {
 
   const link = (target: string, name: string) =>
     fs.symlinkSync(target, path.join(course, name));
+  test.each(['media/slide-1.md', 'media', 'RC5.yaml'])(
+    'exports the same package when %s is a link inside the project',
+    async (name) => {
+      copyCourse('media');
+      const expected = await exportFiles('media');
+      const target = path.join(project, 'shared');
+      fs.renameSync(path.join(course, name), target);
+      link(target, name);
+
+      const warnings: string[] = [];
+      const files = await exportFiles('odd', warnings);
+
+      expect(warnings).toEqual([]);
+      expect(files).toEqual(expected);
+    },
+  );
+
   const sibling = path.join(root, 'RapidCMI5', 'localFileSystem', 'atlas-two');
   const leavesProject = 'leads out of the project';
   const isMissing = 'leads to a missing file';
@@ -427,6 +433,15 @@ describeWithLinks('the desktop export of a course with links', () => {
       'a missing file',
       () => link(path.join(project, 'none.txt'), 'media/none.txt'),
       'odd/media/none.txt',
+      isMissing,
+    ],
+    [
+      'a missing lesson folder',
+      () => {
+        fs.renameSync(path.join(course, 'media'), path.join(project, 'shared'));
+        link(path.join(project, 'absent'), 'media');
+      },
+      'odd/media',
       isMissing,
     ],
     ['itself', () => link('self', 'self'), 'odd/self', isMissing],
