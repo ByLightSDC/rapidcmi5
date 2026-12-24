@@ -386,6 +386,41 @@ it('does not replay a move when the cold read also fails', async () => {
   expect(await storage.dirExists(`${dir}/course/renamed-1`)).toBe(false);
 });
 
+const settings = {
+  authorName: author.name,
+  authorEmail: author.email,
+  remoteRepoUrl: 'https://example.com/course.git',
+};
+
+it('keeps all old project settings when the remote write is refused', async () => {
+  const before = await operations.getGitConfig(repo);
+  const refused = jest.spyOn(records, 'put').mockImplementation(function (
+    this: IDBObjectStore,
+    value,
+    key,
+  ) {
+    if (Buffer.from(value).toString().includes(settings.remoteRepoUrl)) {
+      throw new DOMException('Full', 'QuotaExceededError');
+    }
+    return originalPut.call(this, value, key);
+  });
+  await expect(operations.setGitConfig(repo, settings)).rejects.toThrow(
+    /no space left/,
+  );
+  refused.mockRestore();
+  await reload();
+  expect(await operations.getGitConfig(repo)).toEqual(before);
+});
+
+it('stores all project settings together and accepts the same remote again', async () => {
+  const saves = countSaves();
+  await operations.setGitConfig(repo, settings);
+  expect(saves()).toBe(1);
+  await operations.setGitConfig(repo, settings);
+  await reload();
+  expect(await operations.getGitConfig(repo)).toEqual(settings);
+});
+
 it('keeps the old files when a save is refused, and stores the retry', async () => {
   const { slide, save, state } = await editSlide();
   const before = await allFiles();

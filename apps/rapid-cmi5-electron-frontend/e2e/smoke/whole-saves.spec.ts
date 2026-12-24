@@ -304,3 +304,37 @@ test('a refused new course leaves the course that an older tab stored under its 
   await expect(page.getByText(/already in use/)).toBeVisible();
   expect(await readBack()).toEqual(work);
 });
+
+test('Project Settings keeps the form open if the remote cannot be stored', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await launchSandbox(page);
+  await page.getByRole('button', { name: 'options-menu', exact: true }).click();
+  await page.getByText('Project Settings', { exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const remote = 'https://example.com/course.git';
+  await dialog.getByTestId('field-authorName').fill('Author');
+  await dialog.getByTestId('field-authorEmail').fill('author@example.com');
+  await dialog
+    .getByRole('textbox', { name: 'Remote Repository URL' })
+    .fill(remote);
+  await page.evaluate((url) => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (
+        this.name === 'rc5DB' &&
+        value instanceof Uint8Array &&
+        new TextDecoder().decode(value).includes(url)
+      ) {
+        document.documentElement.dataset.refused = 'true';
+        throw new DOMException('Full', 'QuotaExceededError');
+      }
+      return put.call(this, value, key);
+    };
+  }, remote);
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-refused', 'true');
+  await expect(dialog.getByText(/no space left/)).toBeVisible();
+  await expect(dialog.getByTestId('field-authorName')).toHaveValue('Author');
+});

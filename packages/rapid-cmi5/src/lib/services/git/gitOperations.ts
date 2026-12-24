@@ -769,37 +769,47 @@ export class GitOperations {
     r: RepoAccessObject,
     req: GitConfigType,
   ): Promise<void> => {
-    try {
-      const dir = getRepoPath(r);
+    if (this.savesTogether(r)) {
+      return this.inOneSave(r, (scoped) => scoped.setGitConfig(r, req));
+    }
+    const dir = getRepoPath(r);
+    if (this.gitFs.isElectron) {
+      await window.fsApi.setGitConfig(dir, 'user.name', req.authorName);
+      await window.fsApi.setGitConfig(dir, 'user.email', req.authorEmail);
+    } else {
+      const repo = {
+        fs: this.gitFs.getFs(),
+        gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+        dir,
+      };
+      await git.setConfig({
+        ...repo,
+        path: 'user.name',
+        value: req.authorName,
+      });
+      await git.setConfig({
+        ...repo,
+        path: 'user.email',
+        value: req.authorEmail,
+      });
+    }
 
-      if (this.gitFs.isElectron) {
-        await window.fsApi.setGitConfig(dir, 'user.name', req.authorName);
-        await window.fsApi.setGitConfig(dir, 'user.email', req.authorEmail);
-      } else {
-        await this.inOneSave(r, async (_scoped, files) => {
-          const repo = {
-            fs: files.getFs(),
-            gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-            dir,
-          };
-          await git.setConfig({
-            ...repo,
-            path: 'user.name',
-            value: req.authorName,
-          });
-          await git.setConfig({
-            ...repo,
-            path: 'user.email',
-            value: req.authorEmail,
-          });
-        });
-      }
-
-      if (req.remoteRepoUrl !== '') {
+    if (req.remoteRepoUrl) {
+      const remotes = await this.listRepoRemotes(r);
+      if (
+        remotes.some(
+          ({ remote, url }) => remote === 'origin' && url === req.remoteRepoUrl,
+        )
+      )
+        return;
+      try {
         await this.gitAttachRemoteRepo(r, req.remoteRepoUrl);
+      } catch {
+        // The underlying error can contain the full remote URL.
+        throw new AuthorError(
+          'Could not save the remote repository URL. Check the project settings.',
+        );
       }
-    } catch (error) {
-      debugLogError(`Error setting config ${error}`);
     }
   };
 

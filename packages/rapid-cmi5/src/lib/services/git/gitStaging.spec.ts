@@ -30,6 +30,8 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
     operations = new GitOperations(storage);
     if (desktop) {
       window.fsApi = {
+        setGitConfig: (dir: string, path: string, value: string) =>
+          git.setConfig({ fs, dir, path, value }),
         getStatus: (dir: string) => git.statusMatrix({ fs, dir }),
         gitResolveFile: (dir: string, filepath: string) =>
           git.status({ fs, dir, filepath }),
@@ -49,6 +51,23 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
     }
     fs.mkdirSync(dir + '/lesson', { recursive: true });
     await git.init({ fs, dir, gitdir, defaultBranch: 'main' });
+  });
+
+  it('reports a refused project settings write', async () => {
+    const write = fs.promises.writeFile;
+    jest
+      .spyOn(fs.promises, 'writeFile')
+      .mockImplementation(async (...args: Parameters<typeof write>) => {
+        if (args[0] === `${gitdir}/config`) throw new Error('Disk full');
+        return Reflect.apply(write, fs.promises, args);
+      });
+    await expect(
+      operations.setGitConfig(repo, {
+        authorName: 'Author',
+        authorEmail: 'author@example.com',
+        remoteRepoUrl: '',
+      }),
+    ).rejects.toThrow();
   });
 
   it('removes a tracked slide from the index after a staged edit and deletion', async () => {
