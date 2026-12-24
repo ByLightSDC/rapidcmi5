@@ -2,7 +2,7 @@ import { CourseData, RC5_FILENAME } from '@rapid-cmi5/cmi5-build-common';
 import JSZip from 'jszip';
 import { basename, dirname, join } from 'path-browserify';
 import YAML from 'yaml';
-import { applyMove, isInside } from './saveProgress';
+import { movedPath } from './saveProgress';
 
 export const COMPILED_COURSE_PREFIX = 'compiled_course/blocks';
 
@@ -88,8 +88,10 @@ export async function updateCourseData(
   const zipCourseFolder = dirname(rc5ZipPath).slice(
     COMPILED_COURSE_PREFIX.length + 1,
   );
-  const isInCourseFolder = (path: string) =>
-    zipCourseFolder !== '' && isInside(zipCourseFolder, path);
+  const moveToCourse = (path: string) =>
+    zipCourseFolder === ''
+      ? undefined
+      : movedPath({ from: zipCourseFolder, to: courseName }, path);
 
   courseData.courseId = courseId;
   courseData.courseDescription = courseDescription;
@@ -101,23 +103,18 @@ export async function updateCourseData(
     for (const au of block.aus) {
       // The import keeps the folders of lessons and slides, so their paths keep them
       // too. A path outside the course folder is shortened, as in a copied course.
-      if (!isInCourseFolder(au.dirPath)) {
-        const index = au.dirPath.indexOf('/');
-        const oldCoursePathRemoved = index > 0 ? au.dirPath.slice(index) : '';
-        au.dirPath = join(zipCourseFolder, oldCoursePathRemoved);
-      }
+      const index = au.dirPath.indexOf('/');
+      const oldCoursePathRemoved = index > 0 ? au.dirPath.slice(index) : '';
+      const shortPath = join(courseName, oldCoursePathRemoved);
+      au.dirPath = moveToCourse(au.dirPath) ?? shortPath;
 
       for (const slide of au.slides) {
-        if (!isInCourseFolder(slide.filepath)) {
-          slide.filepath = join(au.dirPath, basename(slide.filepath));
-        }
+        slide.filepath =
+          moveToCourse(slide.filepath) ??
+          join(shortPath, basename(slide.filepath));
       }
     }
   }
-  applyMove(
-    { courseData, courseOperations: {} },
-    { from: zipCourseFolder, to: courseName },
-  );
 
   return encoder.encode(YAML.stringify(courseData));
 }

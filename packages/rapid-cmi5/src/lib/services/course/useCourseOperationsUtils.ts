@@ -24,6 +24,7 @@ import {
   EditorCourse,
   isInside,
   Move,
+  movedPath,
   PendingMove,
   SaveProgress,
   SaveStep,
@@ -1126,22 +1127,20 @@ export const renameCourseInFs = async ({
   // Only the course folder changes. The folders below it stay as they are on disk.
   // A copied or moved course can still name its earlier folder. Such a path keeps
   // only the last folder of the lesson and the name of the file.
+  const moveToNewFolder = (path: string) =>
+    movedPath({ from: oldCoursePath, to: cleanedCourseName }, path);
   for (const block of courseData.blocks) {
     for (const au of block.aus) {
-      const shortPath = join(oldCoursePath, basename(au.dirPath));
-      if (!isInside(oldCoursePath, au.dirPath)) au.dirPath = shortPath;
+      const shortPath = join(cleanedCourseName, basename(au.dirPath));
+      au.dirPath = moveToNewFolder(au.dirPath) ?? shortPath;
 
       for (const slide of au.slides) {
-        if (!isInside(oldCoursePath, slide.filepath)) {
-          slide.filepath = join(shortPath, basename(slide.filepath));
-        }
+        slide.filepath =
+          moveToNewFolder(slide.filepath) ??
+          join(shortPath, basename(slide.filepath));
       }
     }
   }
-  applyMove(
-    { courseData, courseOperations: {} },
-    { from: oldCoursePath, to: cleanedCourseName },
-  );
 
   // Moving onto an existing folder could replace the files in it.
   const isInUse = await statIfExists(

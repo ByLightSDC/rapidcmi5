@@ -290,7 +290,7 @@ describe('updateCourseData', () => {
   });
 
   it.each([
-    ...['./field', '/field', 'trips/../field', '.\\field'].map((folder) => ({
+    ...['./field', '/field', 'trips/../field'].map((folder) => ({
       name: `keeps the folders of paths that start with ${folder}`,
       rc5Folder: '/field',
       dirPath: `${folder}/coast/map`,
@@ -299,12 +299,28 @@ describe('updateCourseData', () => {
       expected: 'journey/coast/map/pages/start.md',
     })),
     {
-      name: 'keeps the folders of paths with Windows separators',
+      name: 'keeps a folder with a backslash in its name',
+      rc5Folder: '/field',
+      dirPath: 'field/coast\\west/map',
+      filepath: 'field/coast\\west/map/pages/start.md',
+      expectedFolder: 'journey/coast\\west/map',
+      expected: 'journey/coast\\west/map/pages/start.md',
+    },
+    {
+      name: 'shortens paths that are written with backslashes',
       rc5Folder: '/field',
       dirPath: 'field\\coast\\map',
-      filepath: 'field\\coast\\map\\pages\\start.md',
+      filepath: 'field\\coast\\map\\start.md',
+      expectedFolder: 'journey',
+      expected: 'journey/field\\coast\\map\\start.md',
+    },
+    {
+      name: 'shortens a path that starts with a backslash',
+      rc5Folder: '/field',
+      dirPath: '.\\field/coast/map',
+      filepath: '.\\field/coast/map/pages/start.md',
       expectedFolder: 'journey/coast/map',
-      expected: 'journey/coast/map/pages/start.md',
+      expected: 'journey/coast/map/start.md',
     },
     {
       name: 'keeps folders with a name that starts with two dots',

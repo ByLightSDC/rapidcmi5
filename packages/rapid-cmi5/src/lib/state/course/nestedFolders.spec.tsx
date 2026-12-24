@@ -272,8 +272,23 @@ describe('renaming a course', () => {
     },
   );
 
-  // The menu saves first, and only Windows can find these files for that save.
-  it('keeps the nested folders of paths with Windows separators', async () => {
+  it('keeps a folder with a backslash in its name', async () => {
+    await writeCourse('field', ['coast\\west/map']);
+    await fs.createFile(repo, 'field/coast/west/map/start.md', 'other text');
+    await openEditor('field');
+    await rename('Journey');
+
+    await waitFor(() =>
+      expect(paths()).toEqual([
+        ['journey/coast\\west/map', 'journey/coast\\west/map/start.md'],
+      ]),
+    );
+    await openEditor('journey');
+    expect(shownTexts()).toEqual([texts[0]]);
+  });
+
+  // Only "/" separates folders, so such a path does not name the course folder.
+  it('shortens paths that are written with backslashes', async () => {
     await writeCourse('courses/field', nested);
     const meta = String(file('courses/field/RC5.yaml'));
     await fs.updateFile(
@@ -294,10 +309,10 @@ describe('renaming a course', () => {
         slides[0].filepath,
       ]),
     ).toEqual(
-      nested.map((folder) => [
-        `journey/${folder}`,
-        `journey/${folder}/start.md`,
-      ]),
+      nested.map((folder) => {
+        const name = `courses/field/${folder}`.replace(/\//g, '\\');
+        return [`journey/${name}`, `journey/${name}/${name}\\start.md`];
+      }),
     );
   });
 
