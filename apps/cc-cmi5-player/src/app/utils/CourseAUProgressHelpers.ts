@@ -80,10 +80,7 @@ function createMetadata(
   };
 }
 
-export function isActivityDataMissing(
-  name: string,
-  data: unknown,
-): data is Record<string, unknown> {
+export function isActivityDataMissing(name: string, data: unknown): boolean {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
   if (!isSupportedDirectiveName(name) || name === SlideActivityType.DOWNLOAD)
     return false;
@@ -109,6 +106,12 @@ function hasMissingActivityData(content: string, validCount: number) {
   });
   let missing = false;
   visit(root, 'containerDirective', (node) => {
+    // Empty quiz and CTF data keep the slide open even inside a failed block.
+    if (
+      node.name !== SlideActivityType.QUIZ &&
+      node.name !== SlideActivityType.CTF
+    )
+      return;
     const body = node.children[0];
     const first = body?.type === 'paragraph' ? body.children[0] : body;
     if (first?.type !== 'text' && first?.type !== 'code') return;

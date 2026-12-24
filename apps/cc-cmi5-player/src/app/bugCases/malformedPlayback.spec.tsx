@@ -332,6 +332,7 @@ describe('Reading a lesson', () => {
   const missing = quizData(
     '{"title":"Lake quiz","cmi5QuizId":"lake","passingScore":80}',
   );
+  const optionalMissing = quizData('{"completionRequired":"not-applicable"}');
   const cutOff = quizData('{"title":');
   const failedBlock = (text: string) => '::::steps\nText\n\n' + text + '\n::::';
 
@@ -447,12 +448,70 @@ describe('Reading a lesson', () => {
     });
   });
 
-  ['ctf', 'scenario', 'consoles', 'codeRunner'].forEach((name) => {
-    it('explains missing data in ' + name, async () => {
-      await openLesson([empty.replaceAll(':::quiz', ':::' + name)]);
+  ['scenario', 'consoles', 'codeRunner'].forEach((name) => {
+    const activity = empty.replaceAll(':::quiz', ':::' + name);
+    it(
+      'keeps the release statements and record for empty ' + name + ' data',
+      async () => {
+        await openLesson([activity, 'Lake Garda']);
+        await waitFor(() => expect(message()).toBeDefined());
+        const { verbs, records } = await player.studyFirstSlide();
+        expect(verbs).toEqual([
+          'SlideViewed',
+          'slideEvent',
+          'slideEvent',
+          'slideCompleted',
+          'slidePassing',
+        ]);
+        expect(records.at(-1)).toMatchObject({
+          auProgress: 50,
+          totalProgressSteps: 2,
+          slideStatus: {
+            '0.md': {
+              viewed: true,
+              dwellCompleted: true,
+              completed: true,
+              passed: true,
+            },
+          },
+        });
+        expect(records.at(-1)?.activityStatus).toEqual({});
+        expect(message()).toBe(short);
+      },
+    );
+
+    it(
+      'credits empty ' + name + ' data by viewing inside a failed block',
+      async () => {
+        await openLesson([failedBlock(activity)]);
+        await waitFor(() => expect(message()).toBe(short));
+        expect(player.engage(0)).toBe(100);
+      },
+    );
+  });
+
+  const inSteps = (text: string) =>
+    '::::::steps\n:::::stepContent{title="One"}\n' +
+    failedBlock(text) +
+    '\n:::::\n::::::';
+  [
+    ['a quiz with empty data', empty],
+    ['a quiz without questions', missing],
+    ['an optional quiz without questions', optionalMissing],
+    ['a CTF with empty data', empty.replaceAll(':::quiz', ':::ctf')],
+    ['a CTF without questions', missing.replaceAll(':::quiz', ':::ctf')],
+  ].forEach(([name, text]) => {
+    it('keeps ' + name + ' open inside a failed block in Steps', async () => {
+      await openLesson([inSteps(text)]);
       await waitFor(() => expect(message()).toBe(blocked));
       expect(player.engage(0)).toBe(0);
     });
+  });
+
+  it('requires empty CTF data even on its own', async () => {
+    await openLesson([empty.replaceAll(':::quiz', ':::ctf')]);
+    await waitFor(() => expect(message()).toBe(blocked));
+    expect(player.engage(0)).toBe(0);
   });
 
   it('does not require a quiz shown as a Markdown example', async () => {
@@ -472,7 +531,6 @@ describe('Reading a lesson', () => {
   });
 
   const optional = quiz.replaceAll('"passed"', '"not-applicable"');
-  const optionalMissing = quizData('{"completionRequired":"not-applicable"}');
 
   it('keeps the release statements and record for an unanswered optional quiz', async () => {
     await openLesson([optional, 'Lake Garda']);
