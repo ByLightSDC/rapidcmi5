@@ -96,10 +96,15 @@ describe('a block that opens in a quiz question', () => {
     },
   );
 
-  it('opens apart from the other block of the question', () => {
+  it('opens and closes apart from the other block of the question', () => {
     showQuiz(collapsible('First', 'One.') + collapsible('Second', 'Two.'));
+    const both = () => [isOpen('First'), isOpen('Second')];
+    fireEvent.click(title('First'));
+    expect(both()).toEqual(['true', 'false']);
     fireEvent.click(title('Second'));
-    expect([isOpen('First'), isOpen('Second')]).toEqual(['false', 'true']);
+    expect(both()).toEqual(['true', 'true']);
+    fireEvent.click(title('First'));
+    expect(both()).toEqual(['false', 'true']);
   });
 
   it('stays the same open block while the learner types an answer', () => {
