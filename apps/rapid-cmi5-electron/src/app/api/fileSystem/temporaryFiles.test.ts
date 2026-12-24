@@ -15,7 +15,7 @@ jest.mock('electron', () => ({
 // The export copies the course folder and packs it. What it adds to the copy is
 // of no interest here.
 jest.mock('@rapid-cmi5/cmi5-build-common', () => ({
-  generateCourseJson: () => ({}),
+  readCourseForExport: () => ({ courseData: {}, folder: 'course' }),
   generateCmi5Xml: () => '',
   generateCourseDist: (
     course: string,
@@ -110,14 +110,15 @@ test('a temporary file is not packed into an exported course', async () => {
     configurable: true,
   });
 
-  const zip = await new cmi5Builder().buildZip(
+  const { tempPath } = await new cmi5Builder().buildZip(
     path.join(dir, 'course'),
-    [],
+    () => handler.getExportTree(`${project}/course`),
     'course',
     'course',
+    dir,
   );
 
-  const packed = fs.readFileSync(zip ?? '');
+  const packed = fs.readFileSync(tempPath);
   expect(packed.includes('course/slide.md')).toBe(true);
   expect(packed.includes('.rc5-tmp-')).toBe(false);
 });

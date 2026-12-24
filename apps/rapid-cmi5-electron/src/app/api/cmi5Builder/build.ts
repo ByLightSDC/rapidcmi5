@@ -7,11 +7,12 @@ import {
   FsOperations,
   generateCmi5Xml,
   generateCourseDist,
-  generateCourseJson,
+  readCourseForExport,
 } from '@rapid-cmi5/cmi5-build-common';
 import { join as joinPosix, relative as relativePosix } from 'path/posix';
 import path from 'path';
 import { isTemporaryFile } from '../fileSystem/temporaryFiles';
+import { assertLinksCanBeCopied } from './courseLinks';
 
 export function getAssetPath(...segments: string[]) {
   if (!app.isPackaged) {
@@ -49,6 +50,8 @@ const fsOps: FsOperations = {
     // A save that is under way has a temporary file beside its target.
     await fs.promises.cp(src, dest, {
       recursive: true,
+      // A link in the copy would let the export write to the file it leads to.
+      dereference: true,
       filter: async (file) => !(await isTemporaryFile(file)),
     });
   },
@@ -60,12 +63,26 @@ const fsOps: FsOperations = {
 export class cmi5Builder {
   public async buildZip(
     coursePath: string,
-    folderStructure: FolderStruct[],
+    readFiles: () => Promise<FolderStruct[]>,
     projectName: string,
     courseFolder: string,
-  ): Promise<string | null> {
-    const safeProjectName = path.basename(projectName);
+    projectPath: string,
+  ) {
     const buildRoot = path.join(app.getPath('temp'), 'rapid-cmi5-builds');
+    await assertLinksCanBeCopied({
+      project: projectPath,
+      course: coursePath,
+      output: buildRoot,
+    });
+
+    const warnings: string[] = [];
+    const { courseData, folder } = readCourseForExport(
+      await readFiles(),
+      courseFolder,
+      (message) => warnings.push(message),
+    );
+
+    const safeProjectName = path.basename(projectName);
     const buildPath = path.join(
       buildRoot,
       'cmi5',
@@ -85,12 +102,6 @@ export class cmi5Builder {
 
       await fs.promises.cp(distPath, buildPath, { recursive: true });
 
-      const courseData = generateCourseJson(folderStructure);
-
-      if (!courseData) {
-        throw new Error('Course data was null');
-      }
-
       await generateCourseDist(
         coursePath,
         buildPath,
@@ -98,7 +109,7 @@ export class cmi5Builder {
         fsOps,
         joinPosix,
         relativePosix,
-        courseFolder,
+        folder,
       );
 
       const cmi5Xml = generateCmi5Xml(courseData);
@@ -131,7 +142,7 @@ export class cmi5Builder {
         });
 
         await archive.finalize();
-        return outPath;
+        return { tempPath: outPath, courseData, warnings };
       } catch (err: any) {
         console.error('Failed to return archive', err);
         throw err;

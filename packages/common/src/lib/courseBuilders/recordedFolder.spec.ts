@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { findRecordedFolder } from './recordedFolder';
+import type { FolderStruct } from './courseCreator';
+import { findRecordedFolder, readCourseForExport } from './recordedFolder';
 
 describe('findRecordedFolder', () => {
   it.each([
@@ -79,5 +80,130 @@ describe('findRecordedFolder', () => {
     const { slidePath, files } = JSON.parse(input);
 
     expect(findRecordedFolder(slidePath, files)).toBeUndefined();
+  });
+});
+
+/** Builds the course tree from paths relative to RC5.yaml. */
+function courseTree(disk: string, files: Record<string, string>) {
+  const tree: FolderStruct[] = [];
+  for (const [path, content] of Object.entries(files)) {
+    const [parent, child] = path.split('/');
+    const file = {
+      id: `${disk}/${path}`,
+      name: child ?? parent,
+      content,
+      isBranch: false,
+    };
+    if (!child) {
+      tree.push(file);
+      continue;
+    }
+    const folder = tree.find((node) => node.name === parent);
+    if (folder?.children) folder.children.push(file);
+    else
+      tree.push({
+        id: `${disk}/${parent}`,
+        name: parent,
+        isBranch: true,
+        children: [file],
+      });
+  }
+  return tree;
+}
+
+describe('slide paths in an editor export', () => {
+  it.each([
+    ['g/c', 'c', 'c/one.md', 'c/two.md', 'one.md', 'two.md'],
+    ['g/c', 'c', 'c/u/one.md', 'c/s/two.md', 'u/one.md', 's/two.md'],
+    ['c', 'c', 'c/one.md', 'two.md', 'one.md', 'two.md'],
+    ['g/c', 'u', 'c/u/one.md', 'u/two.md', 'u/one.md', 'u/two.md'],
+  ])(
+    'reads both slides in %s with lesson %s and paths %s and %s',
+    (disk, dirPath, first, second, one, two) => {
+      const slides = [first, second].map((filepath) => ({
+        filepath,
+        content: 'Saved',
+      }));
+      const tree = courseTree(disk, {
+        'RC5.yaml': JSON.stringify({
+          blocks: [{ aus: [{ dirPath, slides }] }],
+        }),
+        [one]: 'First',
+        [two]: 'Second',
+      });
+      const warnings: string[] = [];
+      const { courseData, folder } = readCourseForExport(
+        tree,
+        disk,
+        (message) => warnings.push(message),
+      );
+      expect(courseData.blocks[0].aus[0].slides.map((s) => s.content)).toEqual([
+        'First',
+        'Second',
+      ]);
+      expect(folder).toBe(disk);
+      expect(warnings).toEqual([]);
+    },
+  );
+
+  it.each([
+    ['g/c', 'g/c', 'g/c/one.md', 'g/c/two.md', ['c/one.md', 'c/two.md']],
+    [
+      'copy',
+      'old/unit',
+      'old/unit/one.md',
+      'old/unit/two.md',
+      ['one.md', 'two.md'],
+    ],
+    ['copy', 'unit', 'old/unit/one.md', 'old/unit/two.md', ['unit/one.md']],
+    [
+      'copy',
+      'unit',
+      'old/unit/one.md',
+      'other/unit/two.md',
+      ['unit/one.md', 'unit/two.md'],
+    ],
+  ] as const)(
+    'keeps saved text in %s with lesson %s and paths %s and %s',
+    (disk, dirPath, first, second, files) => {
+      const slides = [first, second].map((filepath, index) => ({
+        filepath,
+        slideTitle: String(index + 1),
+        content: `Saved ${index + 1}`,
+      }));
+      const tree = courseTree(disk, {
+        'RC5.yaml': JSON.stringify({
+          blocks: [{ aus: [{ dirPath, slides }] }],
+        }),
+        ...Object.fromEntries(files.map((file) => [file, 'Other'])),
+      });
+      const warnings: string[] = [];
+      const { courseData, folder } = readCourseForExport(
+        tree,
+        disk,
+        (message) => warnings.push(message),
+      );
+      expect(courseData.blocks[0].aus[0].slides).toEqual(slides);
+      expect(folder).toBe(disk);
+      expect(warnings).toEqual(
+        slides.map(
+          ({ filepath, slideTitle }) =>
+            `The slide file "${filepath}" was not found in the course folder. ` +
+            `The slide "${slideTitle}" keeps the text saved in RC5.yaml.`,
+        ),
+      );
+    },
+  );
+
+  it('keeps numeric text saved in RC5.yaml', () => {
+    const slides = [{ filepath: 'unit/one.md', content: 2024 }];
+    const content = JSON.stringify({
+      blocks: [{ aus: [{ dirPath: 'course/unit', slides }] }],
+    });
+    const tree = [
+      { id: 'course/RC5.yaml', name: 'RC5.yaml', content, isBranch: false },
+    ];
+    const { courseData } = readCourseForExport(tree, 'course', () => undefined);
+    expect(courseData.blocks[0].aus[0].slides).toEqual(slides);
   });
 });

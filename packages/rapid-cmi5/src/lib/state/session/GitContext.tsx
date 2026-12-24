@@ -154,6 +154,7 @@ interface IGitContext {
   handlePull: (req: PullType) => Promise<void>;
   handleDownloadCmi5Zip: (
     req: DownloadCmi5Type,
+    reportMissingSlide?: (message: string) => void,
   ) => Promise<DownloadCmi5Outcome>;
   syncCurrentCourseWithGit: (courseData: CourseData) => Promise<string[]>;
   handleCloneRepo: (req: CreateCloneType) => Promise<void>;
