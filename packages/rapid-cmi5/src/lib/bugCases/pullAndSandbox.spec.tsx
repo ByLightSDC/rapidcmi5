@@ -729,6 +729,13 @@ describe('finishing a merge', () => {
     expect(await branchTip()).toBe(own);
   });
 
+  it('clears the merge when the author resets the branch', async () => {
+    await operations.resetBranch(project, 'main', own);
+    expect(await operations.isInMerge(project)).toBe(false);
+    expect(volume.existsSync(`${gitdir}/MERGE_HEAD`)).toBe(false);
+    expect(await branchTip()).toBe(own);
+  });
+
   it('is over when only its note was left behind', async () => {
     await finish();
     volume.writeFileSync(`${gitdir}/MERGE_HEAD`, `${merged}\n`);
@@ -853,8 +860,7 @@ describe('opening a merge that an older version left at conflicts', () => {
     expect(conflicts()).toEqual([closing, slide]);
   });
 
-  // The author is only offered to finish the merge.
-  it.failing('offers Commit Changes and says what to do', () => {
+  it('offers Commit Changes and says what to do', () => {
     expect(screen.queryByText('Merge Changes')).toBeNull();
     expect(screen.queryByText('Commit Changes')).not.toBeNull();
     expect(
@@ -864,18 +870,14 @@ describe('opening a merge that an older version left at conflicts', () => {
     ).not.toBeNull();
   });
 
-  // Merge Changes joins whatever the remote branch holds by now.
-  it.failing(
-    'refuses Merge Changes and leaves the branch as it was',
-    async () => {
-      await resolveBoth();
+  it('refuses Merge Changes and leaves the branch as it was', async () => {
+    await resolveBoth();
 
-      expect(await failureOf(() => git.handleResolveMerge())).toMatchObject({
-        message: expect.stringMatching(/older version/i),
-      });
-      expect(await branchTip()).toBe(before);
-    },
-  );
+    expect(await failureOf(() => git.handleResolveMerge())).toMatchObject({
+      message: expect.stringMatching(/older version/i),
+    });
+    expect(await branchTip()).toBe(before);
+  });
 
   it('keeps the old marker and the hint when the commit is refused', async () => {
     await resolve(slide, firstAttempt);
@@ -887,8 +889,7 @@ describe('opening a merge that an older version left at conflicts', () => {
     expect(conflicts()).toEqual([closing]);
   });
 
-  // The project would go on asking to finish a merge that is committed.
-  it.failing('drops the old marker once the files are committed', async () => {
+  it('drops the old marker once the files are committed', async () => {
     await resolveBoth();
 
     expect(await commitChanges()).toBeNull();
@@ -926,13 +927,21 @@ describe('a new sandbox', () => {
     expect(await operations.getCurrentGitBranch(sandbox)).toBe('main');
   });
 
-  // The sandbox starts with a commit that the author did not ask for.
-  it.failing('has no commit', async () => {
+  it('has no commit', async () => {
     expect(await operations.gitCommits(sandbox)).toEqual([]);
   });
 
-  // The author's first commit leaves out the files the sandbox came with.
-  it.failing('shows its files as waiting for the first commit', () => {
+  it('makes the first requested commit available to push', async () => {
+    expect(git.canStash).toBe(false);
+    expect(git.canPush).toBe(false);
+    await operations.gitCommit(sandbox, 'First', author.email, author.name);
+    const commits = await operations.gitCommits(sandbox);
+    expect(commits).toHaveLength(1);
+    expect(commits[0].commit.parent).toEqual([]);
+    expect(await operations.getCommitsToPushCount(sandbox, 'main')).toBe(1);
+  });
+
+  it('shows its files as waiting for the first commit', () => {
     expect(git.modifiedFiles).toContainEqual({
       name: 'sandbox/RC5.yaml',
       status: 'added',

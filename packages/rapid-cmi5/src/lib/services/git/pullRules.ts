@@ -26,7 +26,7 @@ export type PullOutcome =
 /** What finishing a merge did. */
 export type MergeOutcome =
   | { status: 'merged' }
-  | { status: 'refused'; reason: 'noMerge' | 'otherBranch' }
+  | { status: 'refused'; reason: 'noMerge' | 'olderMerge' | 'otherBranch' }
   | { status: 'refused'; reason: 'unresolved'; files: string[] };
 
 type PullFs = Git.PromiseFsClient & {
@@ -402,6 +402,14 @@ export async function applyIncoming(
   }
 }
 
+const oldMarker = (gitdir: string) => `${gitdir}/failedMerge.txt`;
+
+/** Clears the old note only when the files that it describes are committed. */
+export async function clearOldMerge({ fs, gitdir }: PullProject) {
+  const marker = oldMarker(gitdir);
+  if (await lstatIfThere(fs, marker)) await fs.promises.unlink(marker);
+}
+
 /** Commits an open merge with the commits that were merged as its parents. */
 export async function finishMerge(
   project: PullProject,
@@ -415,7 +423,10 @@ export async function finishMerge(
   if ((await git.currentBranch(repo)) !== branch)
     return { status: 'refused', reason: 'otherBranch' };
   const theirs = await readOpenMerge(project);
-  if (theirs.length === 0) return { status: 'refused', reason: 'noMerge' };
+  if (theirs.length === 0) {
+    const older = await lstatIfThere(fs, oldMarker(gitdir));
+    return { status: 'refused', reason: older ? 'olderMerge' : 'noMerge' };
+  }
   try {
     await git.commit({
       ...repo,
@@ -432,5 +443,6 @@ export async function finishMerge(
     };
   }
   await fs.promises.unlink(mergeHead(project));
+  await clearOldMerge(project);
   return { status: 'merged' };
 }

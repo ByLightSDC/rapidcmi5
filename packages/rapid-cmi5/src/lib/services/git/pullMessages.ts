@@ -11,6 +11,9 @@ export const signInRefusedMessages = {
 export const openMergeMessage =
   'A merge is waiting to be finished. Fix the files with conflicts, stage them, and click "Merge Changes".';
 
+export const olderMergeMessage =
+  'An older version left changes without recording which commit it was merging. Your files are still here. Resolve any conflicts, stage the changes and commit your files. Then pull again with "Attempt Merge with Conflicts" checked.';
+
 const otherBranchMessage =
   'The project is on another branch now, so nothing was changed. Open the project again, then try again.';
 
@@ -59,6 +62,8 @@ export function pullFailure(outcome: PullOutcome): string | null {
 export function mergeRefusal(outcome: MergeOutcome): string | null {
   if (outcome.status === 'merged') return null;
   switch (outcome.reason) {
+    case 'olderMerge':
+      return olderMergeMessage;
     case 'noMerge':
       return 'There is no merge to finish.';
     case 'unresolved':

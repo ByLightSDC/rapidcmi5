@@ -24,6 +24,7 @@ import {
 } from './pullMessages';
 import {
   applyIncoming,
+  clearOldMerge,
   isRefusedCall,
   fetchIncoming,
   finishMerge,
@@ -966,6 +967,7 @@ export class GitOperations {
           message,
           author: { name: committerName, email: committerEmail },
         });
+        await clearOldMerge(this.pullProject(r));
       }
     } catch (error) {
       debugLog('Could not create commit');
@@ -1254,6 +1256,9 @@ export class GitOperations {
           }),
         );
       }
+      const gitdir = getGitDirectory(dir, this.gitFs.isElectron);
+      for (const marker of ['MERGE_HEAD', 'failedMerge.txt'])
+        await this.gitFs.fs.promises.rm(join(gitdir, marker), { force: true });
     } catch (error) {
       debugLogError(`Failed to reset branch to ${commitHash}`);
       reportRefusal(error);

@@ -205,6 +205,26 @@ describe('a commit after the disk refused a Git object', () => {
   });
 });
 
+it('refuses a merge from an old note and keeps it until a commit succeeds', async () => {
+  const note = path.join(gitdir, 'failedMerge.txt');
+  fs.writeFileSync(note, 'An old merge');
+  await write(slide, savedText);
+  await handler.gitAdd(project, slide);
+  const before = await branchTip();
+  expect(
+    await handler.completeMerge(project, 'main', author.name, author.email),
+  ).toEqual({ status: 'refused', reason: 'olderMerge' });
+  expect(await branchTip()).toBe(before);
+  expect(fs.readFileSync(note, 'utf8')).toBe('An old merge');
+  await commit();
+  expect(fs.existsSync(note)).toBe(false);
+  const { commit: saved } = await git.readCommit({
+    ...repo,
+    oid: await branchTip(),
+  });
+  expect(saved.parent).toEqual([before]);
+});
+
 describe('a disk that keeps refusing the index', () => {
   let before: Buffer;
   let refusal: unknown;

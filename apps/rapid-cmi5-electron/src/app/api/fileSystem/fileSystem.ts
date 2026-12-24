@@ -15,6 +15,7 @@ import {
 
 import {
   applyIncoming,
+  clearOldMerge,
   fetchIncoming,
   finishMerge,
   GitRefusedError,
@@ -771,6 +772,7 @@ export class ElectronFsHandler {
       message,
       author: { name: committerName, email: committerEmail },
     });
+    await clearOldMerge(this.pullProject(fullPath));
   }
 
   async pushRepo(p: string, username: string, password: string) {
