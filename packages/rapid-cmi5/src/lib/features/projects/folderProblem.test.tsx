@@ -98,7 +98,11 @@ it('keeps a project without permission, and asks again after a click', async () 
   );
   await click('Grant access');
   await waitFor(() => expect(opening).toHaveBeenCalledTimes(2));
-  expect(opening).toHaveBeenLastCalledWith('recent-1', expect.any(Function));
+  expect(opening).toHaveBeenLastCalledWith(
+    'recent-1',
+    expect.any(Function),
+    expect.any(Function),
+  );
 
   await click('Projects');
   expect(screen.queryByTestId('folder-problem-panel')).toBeNull();
