@@ -173,6 +173,8 @@ async function failMount(page: Page) {
   await dismissOverlay(page);
 }
 
+const crashText = /crash|changes not saved/i;
+
 async function loseDraft(page: Page) {
   await twoSlides(page);
   const original = await readOrReplaceSlideFile(page, 2);
@@ -183,9 +185,7 @@ async function loseDraft(page: Page) {
   await expect(button(page, 'Save Files')).toBeEnabled();
   await failMount(page);
   await button(page, 'select-files').click();
-  await expect(page.getByRole('dialog')).toContainText(
-    /crash|changes not saved/i,
-  );
+  await expect(page.getByRole('dialog')).toContainText(crashText);
   return original;
 }
 
@@ -211,30 +211,61 @@ test('saving after a failed mount preserves the last good slide on disk', async 
   await expect(editor(page)).toContainText(saved);
 });
 
+// Text that a page timer still has to change is not final, so the page clock runs ahead.
+async function readSettled(page: Page, read: () => Promise<string>) {
+  let text = await read();
+  let unchanged = 0;
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(30_000);
+      const next = await read();
+      unchanged = next === text ? unchanged + 1 : 0;
+      text = next;
+      return unchanged;
+    })
+    .toBeGreaterThan(1);
+  return text;
+}
+
+async function recoverDraft(page: Page) {
+  const dialog = page.getByRole('dialog');
+  const warning = dialog.filter({ hasText: crashText });
+  const recover = warning.getByRole('button', {
+    name: /recover|restore|source|markdown/i,
+  });
+  // A text field in any other dialog does not hold the slide.
+  const source = page
+    .locator('.cm-content')
+    .or(warning.locator('textarea'))
+    .filter({ visible: true });
+
+  await expect(warning.getByRole('button').last()).toBeEnabled();
+  await readSettled(page, () => warning.innerHTML());
+  await expect(source).toHaveCount(0);
+  const recoverOffered = (await recover.count()) > 0;
+  await expect(warning).toBeVisible();
+  if (!recoverOffered) return { recoverOffered, recoveredText: null };
+
+  await recover.click();
+  await page.clock.runFor(30_000);
+  await expect(source).toBeVisible();
+  const recoveredText = await readSettled(page, () =>
+    source.evaluate((el) =>
+      el instanceof HTMLTextAreaElement ? el.value : (el.textContent ?? ''),
+    ),
+  );
+  await expect(dialog.filter({ hasNotText: crashText })).toHaveCount(0);
+  return { recoverOffered, recoveredText };
+}
+
 test('the crash warning lets the author recover the latest source', async ({
   page,
 }) => {
   await loseDraft(page);
-  const dialog = page.getByRole('dialog');
-  const recover = dialog.getByRole('button', {
-    name: /recover|restore|source|markdown/i,
-  });
-  const source = page.locator('.cm-content:visible, textarea:visible').first();
-  let requested = false;
-  async function readRecovered() {
-    if (!requested && (await recover.isVisible())) {
-      await recover.click();
-      requested = true;
-    }
-    return source.evaluateAll(([el]) => {
-      if (!el) return null;
-      return el instanceof HTMLTextAreaElement ? el.value : el.textContent;
-    });
-  }
-
+  const recovery = await recoverDraft(page);
   // The author cannot recover the latest draft after the editor crashes.
   test.fail(true, 'The crash warning offers no draft in source.');
-  await expect.poll(readRecovered, { timeout: 5_000 }).toBe(draft);
+  expect(recovery).toEqual({ recoverOffered: true, recoveredText: draft });
 });
 
 test('a saved slide can be left after a failed mount without a warning', async ({

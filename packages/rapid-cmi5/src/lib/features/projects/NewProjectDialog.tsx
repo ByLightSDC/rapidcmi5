@@ -112,7 +112,7 @@ export interface NewProjectDialogProps {
 }
 
 /** Finds what takes the focus in a field: the choice made, or its first control. */
-function focusableIn(field: HTMLElement): HTMLElement | null {
+export function focusableIn(field: HTMLElement): HTMLElement | null {
   return field.matches('[tabindex], button')
     ? field
     : (field.querySelector<HTMLElement>('input:checked:enabled') ??
@@ -849,7 +849,7 @@ function OpenNewProjectDialog({
 }
 
 /** One radio choice with the sentence that explains it. */
-function Choice({
+export function Choice({
   value,
   title,
   text,
