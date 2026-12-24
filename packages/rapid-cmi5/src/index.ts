@@ -15,6 +15,8 @@ export type {
   ProjectDestination,
   SettingsSection,
 } from './lib/app/hostOptions';
+export { backupText } from './lib/app/projectLocationText';
+export { BrandWordmark } from './lib/app/BrandArtwork';
 export type { AppDispatch } from './lib/state/store/store';
 export type {
   AiPanelMode,

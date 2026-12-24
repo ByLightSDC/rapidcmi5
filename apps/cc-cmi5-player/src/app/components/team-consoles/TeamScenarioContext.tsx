@@ -41,7 +41,7 @@ import {
   ScenarioAccessIssue,
 } from '../../utils/accessErrors';
 
-interface iTeamScenarioContext {
+export interface iTeamScenarioContext {
   isContextInitialized: boolean;
   isEnabled: boolean;
   addListener: (
@@ -90,9 +90,17 @@ interface iTeamScenarioContext {
   //setInitializationCounter: (counter: number) => void;
 }
 
-export const TeamScenarioContext = createContext<iTeamScenarioContext>(
-  {} as iTeamScenarioContext,
+/** Null in a lesson without team sign-on, which mounts no provider. */
+export const TeamScenarioContext = createContext<iTeamScenarioContext | null>(
+  null,
 );
+
+/** For components that are only drawn in a lesson with team sign-on. */
+export function useTeamScenario() {
+  const team = useContext(TeamScenarioContext);
+  if (!team) throw new Error('Team scenario provider is missing');
+  return team;
+}
 
 /**
  * @interface tProviderProps
