@@ -342,7 +342,7 @@ describe('the attributes of HTML in a quiz question', () => {
 
   it('give an animation no address and no content', async () => {
     showQuiz(
-      'Which one?\n\n:animate[Lake]{translateX="300" href="#a" src="a" innerHTML="Como" xlink:href="#a"}',
+      'Which one?\n\n:animate[Lake]{translateX="300" href="#a" src="a" innerHTML="Como" xlink:href="#a" to="#a" protocol="a"}',
     );
     await waitFor(() => expect(anime).toHaveBeenCalled());
     expect(anime).toHaveBeenCalledWith({
@@ -382,5 +382,28 @@ describe('the attributes of HTML in a quiz question', () => {
       'lang',
       'title',
     ]);
+  });
+});
+
+describe('the elements of HTML in a quiz question', () => {
+  it.each([
+    '<svg><script>Como</script><text>Lake</text></svg>',
+    '<svg><g><SCRIPT href="lake.js"></SCRIPT></g><text>Lake</text></svg>',
+    '<div><svg><svg:script>Como</svg:script><text>Lake</text></svg></div>',
+    '<div><svg><a href="#x"><x:animate values="#y"></x:animate><text>Lake</text></a></svg></div>',
+    '<p><script>Como</script><script>Como</script>Lake</p>',
+  ])('are drawn without scripts in %j', (markup) => {
+    const { container } = showQuiz(`Which one?\n\n${markup}`);
+    expect(screen.getByText('Lake')).toBeInTheDocument();
+    const names = Array.from(container.querySelectorAll('.max-w-none *')).map(
+      (element) => element.localName,
+    );
+    expect(names.filter((name) => /script|animate/.test(name))).toEqual([]);
+    expect(screen.queryByText('Como')).toBeNull();
+  });
+
+  it('stay when they only have a prefix', () => {
+    showQuiz('Which one?\n\n<div><o:p>Lake</o:p></div>');
+    expect(screen.getByText('Lake')).toBeInTheDocument();
   });
 });

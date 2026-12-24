@@ -2,7 +2,7 @@ import type { Root } from 'hast';
 import type { CSSProperties } from 'react';
 import { defaultUrlTransform } from 'react-markdown';
 import type { Plugin } from 'unified';
-import { visit } from 'unist-util-visit';
+import { SKIP, visit } from 'unist-util-visit';
 
 // A comment is no part of a rule, unless its marks are in a quoted text or an address.
 const quotedOrComment =
@@ -75,21 +75,31 @@ export const isPlainAttribute = (name: string) =>
 
 // The Markdown component only checks the addresses of the tags that have them in HTML.
 const linkAddress = /^(?:(?:xlink:?)?href|to)$/i;
-const address = /^(?:(?:xlink:?)?href|src|data|action|formaction)$/i;
+
+// An animation writes its attributes on its targets. It has no address of its own.
+const targetAddress =
+  /^(?:(?:xlink:?)?href|src|data|action|formaction|to|protocol)$/i;
+
+// The browser knows the elements of a drawing by their names without a prefix, while the
+// parser only knows an animation without one.
+const leftOut = /(?:^|:)script$|:animate$/i;
 
 /**
- * A rehype plugin that keeps the plain attributes of each element of a question, and gives
- * it a style that React can set. The style becomes an object here, for the elements with a
- * component of the parser as well as for the others. It must be the last plugin, because
- * the others read a style as text.
+ * A rehype plugin that leaves script elements out of a question, keeps the plain attributes
+ * of the other elements, and gives them a style that React can set. The style becomes an
+ * object here, for the elements with a component of the parser as well as for the others.
+ * It must be the last plugin, because the others read a style as text.
  */
 export const authorAttributesPlugin: Plugin<[], Root> = () => (tree) => {
-  visit(tree, 'element', ({ tagName, properties }) => {
+  visit(tree, 'element', ({ tagName, properties }, index, parent) => {
+    if (parent && index !== undefined && leftOut.test(tagName)) {
+      parent.children.splice(index, 1);
+      return [SKIP, index];
+    }
     for (const [name, value] of Object.entries(properties)) {
       if (
         !isPlainAttribute(name) ||
-        // An animation has no address of its own and would change that of its targets.
-        (tagName === 'animate' && address.test(name)) ||
+        (tagName === 'animate' && targetAddress.test(name)) ||
         (typeof value === 'string' &&
           linkAddress.test(name) &&
           defaultUrlTransform(value) !== value)
@@ -104,5 +114,6 @@ export const authorAttributesPlugin: Plugin<[], Root> = () => (tree) => {
         style: readStyle(style.replace(/\\#/g, '#')),
       });
     }
+    return undefined;
   });
 };
