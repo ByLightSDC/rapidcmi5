@@ -107,7 +107,7 @@ export function nameStorageSteps(
   const named = ({ action, path, from }: StorageStep) =>
     from === undefined ? `${action} ${path}` : `${action} ${from} to ${path}`;
 
-  const step = async <T>(
+  const takeStep = async <T>(
     action: StorageStep['action'],
     file: string,
     run: () => Promise<T>,
@@ -136,6 +136,17 @@ export function nameStorageSteps(
     // runs after the step.
     if (hit('kill')) process.kill(process.pid, 'SIGKILL');
     return result;
+  };
+
+  let lastStep: Promise<unknown> = Promise.resolve();
+  /**
+   * Takes a step once the one before it has ended. Git stores several files at
+   * the same time, and a kill must find no other change half made.
+   */
+  const step: typeof takeStep = (...args) => {
+    const taken = lastStep.then(() => takeStep(...args));
+    lastStep = taken.catch(() => undefined);
+    return taken;
   };
 
   /** What a removal that is under way removes, which Node does through calls of its own. */

@@ -107,9 +107,7 @@ describe('staging a file whose Git object is damaged', () => {
     expect(await readBlob(oid)).toBe(savedText);
   });
 
-  // The author is told that the file was saved, but nobody can read it from
-  // the commit.
-  it.failing.each(damage)(
+  it.each(damage)(
     'stores the file again when the object %s',
     async (_name, damaged) => {
       fs.writeFileSync(object, damaged(whole));
@@ -142,9 +140,7 @@ describe('a commit after storage refused a Git object', () => {
     expect(refusal).toMatchObject({ message: 'Could not stage files' });
   });
 
-  // The refused write leaves an empty object, which the next save takes for the
-  // file it already stored.
-  it.failing('holds the saved file', () => {
+  it('holds the saved file', () => {
     expect(stored).toBe(savedText);
   });
 });
@@ -205,9 +201,7 @@ describe('staging a renamed slide', () => {
     expect(await stagedSlides()).toEqual([renamed]);
   });
 
-  // A save that stops between the two writes leaves the slide staged under
-  // both names, and the next commit holds it twice.
-  it.failing('stages both names or neither', async () => {
+  it('stages both names or neither', async () => {
     const allow = countIndexWrites(true);
     await failureOf(() => operations.gitAddAllModified(project, changes));
     allow();
@@ -216,8 +210,7 @@ describe('staging a renamed slide', () => {
     expect([[slide], [renamed]]).toContainEqual(staged);
   });
 
-  // The new name and the old one are staged by a write of the index each.
-  it.failing('writes the index once', async () => {
+  it('writes the index once', async () => {
     const restore = countIndexWrites(false);
     await operations.gitAddAllModified(project, changes);
     restore();

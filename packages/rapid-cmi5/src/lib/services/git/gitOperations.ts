@@ -20,6 +20,7 @@ import {
   finishMerge,
   type PullOutcome,
   readOpenMerge,
+  stageTogether,
 } from './pullRules';
 import type { ModifiedFile } from './types';
 import * as git from 'isomorphic-git';
@@ -543,7 +544,7 @@ export class GitOperations {
     return res;
   };
 
-  /** Takes files out of the index. The browser writes the index only once. */
+  /** Takes files out of the index with one write of it. */
   gitRemoveFromIndex = async (
     r: RepoAccessObject,
     filepaths: string[],
@@ -554,22 +555,17 @@ export class GitOperations {
         scoped.gitRemoveFromIndex(r, filepaths),
       );
     }
-    const dir = getRepoPath(r);
+    await this.stage(r, { added: [], removed: filepaths });
+  };
 
+  private stage = async (
+    r: RepoAccessObject,
+    files: { added: string[]; removed: string[] },
+  ): Promise<void> => {
     if (this.gitFs.isElectron) {
-      for (const filepath of filepaths) {
-        await window.fsApi.gitRemove(dir, filepath);
-      }
+      await window.fsApi.gitStage(getRepoPath(r), files.added, files.removed);
     } else {
-      await this.changeIndex(() =>
-        git.remove({
-          fs: this.gitFs.getFs(),
-          gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-          dir,
-          cache: this.cache,
-          filepath: filepaths,
-        }),
-      );
+      await this.changeIndex(() => stageTogether(this.pullProject(r), files));
     }
   };
 
@@ -597,8 +593,6 @@ export class GitOperations {
     r: RepoAccessObject,
     files: ModifiedFile[],
   ): Promise<void> => {
-    const dir = getRepoPath(r);
-
     const removeStatuses: FileStatus[] = [
       'deleted_unstaged',
       'added_then_deleted',
@@ -617,31 +611,13 @@ export class GitOperations {
       (f) => !isGitMetadataPath(f.name) && !skipStatuses.includes(f.status),
     );
 
-    if (this.gitFs.isElectron) {
-      for (const file of filesToAdd) {
-        await window.fsApi.gitAdd(dir, file.name);
-      }
-    } else {
-      // Browser path with shared cache
-      // Add all files at once (isomorphic-git supports array)
-      if (filesToAdd.length > 0) {
-        await this.changeIndex(() =>
-          git.add({
-            fs: this.gitFs.getFs(),
-            gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-            dir,
-            cache: this.cache,
-            filepath: filesToAdd.map((file) => file.name),
-          }),
-        );
-      }
-    }
-    // A renamed file is added under its new name first. If that fails, its old
-    // name must stay in the index, or the next commit would lose the file.
-    await this.gitRemoveFromIndex(
-      r,
-      filesToRemove.map((file) => file.name),
-    );
+    if (filesToAdd.length + filesToRemove.length === 0) return;
+    // A renamed file changes its name in the index in one step, or the next
+    // commit could hold it twice or not at all.
+    await this.stage(r, {
+      added: filesToAdd.map((file) => file.name),
+      removed: filesToRemove.map((file) => file.name),
+    });
   };
 
   gitRemoveAllModified = async (

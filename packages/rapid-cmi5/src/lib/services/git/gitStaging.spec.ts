@@ -6,6 +6,7 @@ import { AuthorError } from '../course/authorError';
 import { GitFS } from '../storage/fileSystem';
 import { getGitDirectory } from './gitMetadata';
 import { getRepoPath, GitOperations } from './gitOperations';
+import { gitRefusals, stageTogether } from './gitIndex';
 
 const repo = { repoName: 'repo', fileSystemType: fsType.localFileSystem };
 const dir = getRepoPath(repo);
@@ -33,10 +34,8 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
         getStatus: (dir: string) => git.statusMatrix({ fs, dir }),
         gitResolveFile: (dir: string, filepath: string) =>
           git.status({ fs, dir, filepath }),
-        gitRemove: (dir: string, filepath: string) =>
-          git.remove({ fs, dir, filepath }),
-        gitAdd: (dir: string, filepath: string) =>
-          git.add({ fs, dir, filepath }),
+        gitStage: (dir: string, added: string[], removed: string[]) =>
+          stageTogether({ git, fs, dir, gitdir }, { added, removed }),
         gitCommit: async (
           dir: string,
           message: string,
@@ -111,9 +110,9 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
       jest.spyOn(console, 'error').mockImplementation(() => undefined);
       const reason =
         'Could not stage file in project (EACCES). The folder ".git" does not allow new files, and saving needs to create one there. Allow this for your account and save again.';
-      window.fsApi.gitAdd = async () => {
+      window.fsApi.gitStage = async () => {
         throw new Error(
-          `Error invoking remote method 'fs:gitAdd': Error: ${reason}`,
+          `Error invoking remote method 'fs:gitStage': Error: ${reason}`,
         );
       };
 
@@ -124,6 +123,20 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
       await expect(failed).rejects.toBeInstanceOf(AuthorError);
       await expect(failed).rejects.toThrow(reason);
       await expect(failed).rejects.not.toThrow('remote method');
+    });
+
+  if (desktop)
+    it('says why the desktop app left the index as it was', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      window.fsApi.gitStage = () =>
+        Promise.reject({ status: 'refused', reason: 'indexDamaged' });
+
+      const failed = operations.gitAddAllModified(repo, [
+        { name: filepath, status: 'modified' },
+      ]);
+
+      await expect(failed).rejects.toBeInstanceOf(AuthorError);
+      await expect(failed).rejects.toThrow(gitRefusals.indexDamaged);
     });
 
   it('rejects an unreadable status instead of reporting a clean tree', async () => {

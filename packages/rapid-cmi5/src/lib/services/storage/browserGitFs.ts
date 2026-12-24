@@ -1,6 +1,9 @@
 import type { Stats } from '@zenfs/core';
+import * as git from 'isomorphic-git';
 import type { FileSystemObject } from './fileSystem';
+import { hasErrorCode } from '../git/gitErrors';
 import { isBrowserLocalPath, isGitMetadataPath } from '../git/gitMetadata';
+import { isDamagedObject } from '../git/gitIndex';
 import { withTimeout } from './withTimeout';
 
 const adapters = new WeakMap<object, FileSystemObject>();
@@ -30,13 +33,32 @@ export function wrapBrowserGitFs(fs: FileSystemObject): FileSystemObject {
   const cached = adapters.get(fs);
   if (cached) return cached;
 
+  /**
+   * Takes away the link that a new one replaces. Git writes over it as over a
+   * file, but storage makes a link only where nothing is.
+   */
+  const removeOldLink = async (filepath: string) => {
+    const old = await fs.promises.lstat(filepath).catch((error: unknown) => {
+      if (hasErrorCode(error, 'ENOENT')) return null;
+      throw error;
+    });
+    if (old?.isSymbolicLink()) await fs.promises.unlink(filepath);
+  };
+
   const promises = new Proxy(fs.promises, {
     get(target, method) {
       const original = Reflect.get(target, method);
       if (typeof original !== 'function') return original;
       return (...args: unknown[]) => {
-        const filepath = typeof args[0] === 'string' ? args[0] : '';
-        let result = Reflect.apply(original, target, args);
+        // A link is made at its second path, and its first one is where it leads.
+        const place = args[method === 'symlink' ? 1 : 0];
+        const filepath = typeof place === 'string' ? place : '';
+        let result =
+          method === 'symlink'
+            ? removeOldLink(filepath).then(() =>
+                Reflect.apply(original, target, args),
+              )
+            : Reflect.apply(original, target, args);
         if (method === 'lstat' || method === 'stat') {
           result = (result as Promise<Stats | undefined>).then((stats) => {
             if (!stats) return stats;
@@ -52,6 +74,20 @@ export function wrapBrowserGitFs(fs: FileSystemObject): FileSystemObject {
             return stats;
           });
         }
+        // Git writes an object only when no file has its name, so one that a save
+        // cut short is reported as missing.
+        if (method === 'stat') {
+          result = (result as Promise<Stats | undefined>).then(
+            async (stats) => {
+              if (stats && (await isDamagedObject(git, adapter, filepath)))
+                throw Object.assign(
+                  new Error(`ENOENT: the Git object is damaged, '${filepath}'`),
+                  { code: 'ENOENT' },
+                );
+              return stats;
+            },
+          );
+        }
         // Git normally ignores .git itself. Also hide our custom directory
         // during working-tree walks, including recursive add and stash.
         if (method === 'readdir') {
@@ -61,7 +97,7 @@ export function wrapBrowserGitFs(fs: FileSystemObject): FileSystemObject {
           );
         }
         return isBrowserLocalPath(filepath) && result instanceof Promise
-          ? watchFsOp(`${String(method)} ${String(args[0])}`, result)
+          ? watchFsOp(`${String(method)} ${filepath}`, result)
           : result;
       };
     },

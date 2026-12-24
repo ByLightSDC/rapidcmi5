@@ -11,8 +11,6 @@ const mixedRevisions =
   'The save stopped between files, so the project reopens with some of them from before the save and some from it.';
 const temporaryOnly =
   'The image reopens only under its temporary name, because the rename stopped after removing the old name.';
-const partlyStaged =
-  'The Git index reopens with only part of the save staged, because each file is staged by its own write of the index.';
 const temporaryLeft =
   'The temporary copy of the image is left beside it, because the rename stopped before removing it.';
 
@@ -198,10 +196,14 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
         },
       },
     'refusing sync contract/intro #1': {
-      whole: { 'contract/intro/opening.md is at 1d86fba': editedUnderOldName },
+      whole: {
+        'contract/intro/opening.md is at 1d86fba': editedUnderOldName,
+      },
     },
     'killing after sync contract/intro #1': {
-      whole: { 'contract/intro/opening.md is at 1d86fba': editedUnderOldName },
+      whole: {
+        'contract/intro/opening.md is at 1d86fba': editedUnderOldName,
+      },
     },
     'refusing rename contract/intro/opening.md to contract/intro/revised.md #1':
       {
@@ -277,6 +279,13 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
+    'refusing listing .git/objects/37 #1': {},
+    'killing after listing .git/objects/37 #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
     'refusing listing .git/objects/1d #1': {},
     'killing after listing .git/objects/1d #1': {
       'one revision': {
@@ -284,6 +293,24 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
+    'refusing truncate .git/objects/37/.rc5-tmp-4fe9c53f880c75b7ca03cec3c4727ee9c6efca-* #1':
+      {},
+    'killing after truncate .git/objects/37/.rc5-tmp-4fe9c53f880c75b7ca03cec3c4727ee9c6efca-* #1':
+      {
+        'one revision': {
+          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
+            mixedRevisions,
+        },
+      },
+    'refusing write .git/objects/37/.rc5-tmp-4fe9c53f880c75b7ca03cec3c4727ee9c6efca-* #1':
+      {},
+    'killing after write .git/objects/37/.rc5-tmp-4fe9c53f880c75b7ca03cec3c4727ee9c6efca-* #1':
+      {
+        'one revision': {
+          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
+            mixedRevisions,
+        },
+      },
     'refusing truncate .git/objects/1d/.rc5-tmp-86fba4bcc292f60de21df4bd90148fa137def5-* #1':
       {},
     'killing after truncate .git/objects/1d/.rc5-tmp-86fba4bcc292f60de21df4bd90148fa137def5-* #1':
@@ -296,6 +323,24 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing write .git/objects/1d/.rc5-tmp-86fba4bcc292f60de21df4bd90148fa137def5-* #1':
       {},
     'killing after write .git/objects/1d/.rc5-tmp-86fba4bcc292f60de21df4bd90148fa137def5-* #1':
+      {
+        'one revision': {
+          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
+            mixedRevisions,
+        },
+      },
+    'refusing sync .git/objects/37/.rc5-tmp-4fe9c53f880c75b7ca03cec3c4727ee9c6efca-* #1':
+      {},
+    'killing after sync .git/objects/37/.rc5-tmp-4fe9c53f880c75b7ca03cec3c4727ee9c6efca-* #1':
+      {
+        'one revision': {
+          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
+            mixedRevisions,
+        },
+      },
+    'refusing rename .git/objects/37/.rc5-tmp-4fe9c53f880c75b7ca03cec3c4727ee9c6efca-* to .git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca #1':
+      {},
+    'killing after rename .git/objects/37/.rc5-tmp-4fe9c53f880c75b7ca03cec3c4727ee9c6efca-* to .git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca #1':
       {
         'one revision': {
           'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
@@ -320,6 +365,13 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
       },
+    'refusing sync .git/objects/37 #1': {},
+    'killing after sync .git/objects/37 #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
     'refusing sync .git/objects/1d #1': {},
     'killing after sync .git/objects/1d #1': {
       'one revision': {
@@ -349,159 +401,9 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     },
     'refusing rename .git/.rc5-tmp-index-* to .git/index #1': {},
-    'killing after rename .git/.rc5-tmp-index-* to .git/index #1': {
-      index: {
-        'an index from neither revision: contract/intro/revised.md staged at 1d86fba':
-          partlyStaged,
-      },
-    },
+    'killing after rename .git/.rc5-tmp-index-* to .git/index #1': {},
     'refusing sync .git #1': {},
-    'killing after sync .git #1': {
-      index: {
-        'an index from neither revision: contract/intro/revised.md staged at 1d86fba':
-          partlyStaged,
-      },
-    },
-    'refusing listing .git/objects/37 #1': {
-      index: {
-        'an index from neither revision: contract/intro/revised.md staged at 1d86fba':
-          partlyStaged,
-      },
-    },
-    'killing after listing .git/objects/37 #1': {
-      index: {
-        'an index from neither revision: contract/intro/revised.md staged at 1d86fba':
-          partlyStaged,
-      },
-    },
-    'refusing truncate .git/objects/37/.rc5-tmp-4fe9c53f880c75b7ca03cec3c4727ee9c6efca-* #1':
-      {
-        index: {
-          'an index from neither revision: contract/intro/revised.md staged at 1d86fba':
-            partlyStaged,
-        },
-      },
-    'killing after truncate .git/objects/37/.rc5-tmp-4fe9c53f880c75b7ca03cec3c4727ee9c6efca-* #1':
-      {
-        index: {
-          'an index from neither revision: contract/intro/revised.md staged at 1d86fba':
-            partlyStaged,
-        },
-      },
-    'refusing write .git/objects/37/.rc5-tmp-4fe9c53f880c75b7ca03cec3c4727ee9c6efca-* #1':
-      {
-        index: {
-          'an index from neither revision: contract/intro/revised.md staged at 1d86fba':
-            partlyStaged,
-        },
-      },
-    'killing after write .git/objects/37/.rc5-tmp-4fe9c53f880c75b7ca03cec3c4727ee9c6efca-* #1':
-      {
-        index: {
-          'an index from neither revision: contract/intro/revised.md staged at 1d86fba':
-            partlyStaged,
-        },
-      },
-    'refusing sync .git/objects/37/.rc5-tmp-4fe9c53f880c75b7ca03cec3c4727ee9c6efca-* #1':
-      {
-        index: {
-          'an index from neither revision: contract/intro/revised.md staged at 1d86fba':
-            partlyStaged,
-        },
-      },
-    'killing after sync .git/objects/37/.rc5-tmp-4fe9c53f880c75b7ca03cec3c4727ee9c6efca-* #1':
-      {
-        index: {
-          'an index from neither revision: contract/intro/revised.md staged at 1d86fba':
-            partlyStaged,
-        },
-      },
-    'refusing rename .git/objects/37/.rc5-tmp-4fe9c53f880c75b7ca03cec3c4727ee9c6efca-* to .git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca #1':
-      {
-        index: {
-          'an index from neither revision: contract/intro/revised.md staged at 1d86fba':
-            partlyStaged,
-        },
-      },
-    'killing after rename .git/objects/37/.rc5-tmp-4fe9c53f880c75b7ca03cec3c4727ee9c6efca-* to .git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca #1':
-      {
-        index: {
-          'an index from neither revision: contract/intro/revised.md staged at 1d86fba':
-            partlyStaged,
-        },
-      },
-    'refusing sync .git/objects/37 #1': {
-      index: {
-        'an index from neither revision: contract/intro/revised.md staged at 1d86fba':
-          partlyStaged,
-      },
-    },
-    'killing after sync .git/objects/37 #1': {
-      index: {
-        'an index from neither revision: contract/intro/revised.md staged at 1d86fba':
-          partlyStaged,
-      },
-    },
-    'refusing truncate .git/.rc5-tmp-index-* #2': {},
-    'killing after truncate .git/.rc5-tmp-index-* #2': {
-      index: {
-        'an index from neither revision: contract/intro/revised.md staged at 1d86fba':
-          partlyStaged,
-      },
-    },
-    'refusing write .git/.rc5-tmp-index-* #2': {},
-    'killing after write .git/.rc5-tmp-index-* #2': {
-      index: {
-        'an index from neither revision: contract/intro/revised.md staged at 1d86fba':
-          partlyStaged,
-      },
-    },
-    'refusing sync .git/.rc5-tmp-index-* #2': {},
-    'killing after sync .git/.rc5-tmp-index-* #2': {
-      index: {
-        'an index from neither revision: contract/intro/revised.md staged at 1d86fba':
-          partlyStaged,
-      },
-    },
-    'refusing rename .git/.rc5-tmp-index-* to .git/index #2': {},
-    'killing after rename .git/.rc5-tmp-index-* to .git/index #2': {
-      index: {
-        'an index from neither revision: contract/RC5.yaml staged at 374fe9c, contract/intro/revised.md staged at 1d86fba':
-          partlyStaged,
-      },
-    },
-    'refusing sync .git #2': {},
-    'killing after sync .git #2': {
-      index: {
-        'an index from neither revision: contract/RC5.yaml staged at 374fe9c, contract/intro/revised.md staged at 1d86fba':
-          partlyStaged,
-      },
-    },
-    'refusing truncate .git/.rc5-tmp-index-* #3': {},
-    'killing after truncate .git/.rc5-tmp-index-* #3': {
-      index: {
-        'an index from neither revision: contract/RC5.yaml staged at 374fe9c, contract/intro/revised.md staged at 1d86fba':
-          partlyStaged,
-      },
-    },
-    'refusing write .git/.rc5-tmp-index-* #3': {},
-    'killing after write .git/.rc5-tmp-index-* #3': {
-      index: {
-        'an index from neither revision: contract/RC5.yaml staged at 374fe9c, contract/intro/revised.md staged at 1d86fba':
-          partlyStaged,
-      },
-    },
-    'refusing sync .git/.rc5-tmp-index-* #3': {},
-    'killing after sync .git/.rc5-tmp-index-* #3': {
-      index: {
-        'an index from neither revision: contract/RC5.yaml staged at 374fe9c, contract/intro/revised.md staged at 1d86fba':
-          partlyStaged,
-      },
-    },
-    'refusing rename .git/.rc5-tmp-index-* to .git/index #3': {},
-    'killing after rename .git/.rc5-tmp-index-* to .git/index #3': {},
-    'refusing sync .git #3': {},
-    'killing after sync .git #3': {},
+    'killing after sync .git #1': {},
   },
   'new-lesson': {
     'refusing truncate contract/intro/.rc5-tmp-opening.md-* #1': {},
@@ -653,6 +555,13 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
+    'refusing listing .git/objects/bd #1': {},
+    'killing after listing .git/objects/bd #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
     'refusing listing .git/objects/c1 #1': {},
     'killing after listing .git/objects/c1 #1': {
       'one revision': {
@@ -660,6 +569,24 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
+    'refusing truncate .git/objects/bd/.rc5-tmp-838ad4cac23a1232ff9f75b3f161ea3c40e533-* #1':
+      {},
+    'killing after truncate .git/objects/bd/.rc5-tmp-838ad4cac23a1232ff9f75b3f161ea3c40e533-* #1':
+      {
+        'one revision': {
+          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
+            mixedRevisions,
+        },
+      },
+    'refusing write .git/objects/bd/.rc5-tmp-838ad4cac23a1232ff9f75b3f161ea3c40e533-* #1':
+      {},
+    'killing after write .git/objects/bd/.rc5-tmp-838ad4cac23a1232ff9f75b3f161ea3c40e533-* #1':
+      {
+        'one revision': {
+          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
+            mixedRevisions,
+        },
+      },
     'refusing truncate .git/objects/c1/.rc5-tmp-2071833910e3c7535ad380e5e7141d7f4aeef8-* #1':
       {},
     'killing after truncate .git/objects/c1/.rc5-tmp-2071833910e3c7535ad380e5e7141d7f4aeef8-* #1':
@@ -672,6 +599,24 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing write .git/objects/c1/.rc5-tmp-2071833910e3c7535ad380e5e7141d7f4aeef8-* #1':
       {},
     'killing after write .git/objects/c1/.rc5-tmp-2071833910e3c7535ad380e5e7141d7f4aeef8-* #1':
+      {
+        'one revision': {
+          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
+            mixedRevisions,
+        },
+      },
+    'refusing sync .git/objects/bd/.rc5-tmp-838ad4cac23a1232ff9f75b3f161ea3c40e533-* #1':
+      {},
+    'killing after sync .git/objects/bd/.rc5-tmp-838ad4cac23a1232ff9f75b3f161ea3c40e533-* #1':
+      {
+        'one revision': {
+          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
+            mixedRevisions,
+        },
+      },
+    'refusing rename .git/objects/bd/.rc5-tmp-838ad4cac23a1232ff9f75b3f161ea3c40e533-* to .git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533 #1':
+      {},
+    'killing after rename .git/objects/bd/.rc5-tmp-838ad4cac23a1232ff9f75b3f161ea3c40e533-* to .git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533 #1':
       {
         'one revision': {
           'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
@@ -696,6 +641,13 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
       },
+    'refusing sync .git/objects/bd #1': {},
+    'killing after sync .git/objects/bd #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
     'refusing sync .git/objects/c1 #1': {},
     'killing after sync .git/objects/c1 #1': {
       'one revision': {
@@ -725,124 +677,9 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     },
     'refusing rename .git/.rc5-tmp-index-* to .git/index #1': {},
-    'killing after rename .git/.rc5-tmp-index-* to .git/index #1': {
-      index: {
-        'an index from neither revision: contract/second/slide-1.md staged at c120718':
-          partlyStaged,
-      },
-    },
+    'killing after rename .git/.rc5-tmp-index-* to .git/index #1': {},
     'refusing sync .git #1': {},
-    'killing after sync .git #1': {
-      index: {
-        'an index from neither revision: contract/second/slide-1.md staged at c120718':
-          partlyStaged,
-      },
-    },
-    'refusing listing .git/objects/bd #1': {
-      index: {
-        'an index from neither revision: contract/second/slide-1.md staged at c120718':
-          partlyStaged,
-      },
-    },
-    'killing after listing .git/objects/bd #1': {
-      index: {
-        'an index from neither revision: contract/second/slide-1.md staged at c120718':
-          partlyStaged,
-      },
-    },
-    'refusing truncate .git/objects/bd/.rc5-tmp-838ad4cac23a1232ff9f75b3f161ea3c40e533-* #1':
-      {
-        index: {
-          'an index from neither revision: contract/second/slide-1.md staged at c120718':
-            partlyStaged,
-        },
-      },
-    'killing after truncate .git/objects/bd/.rc5-tmp-838ad4cac23a1232ff9f75b3f161ea3c40e533-* #1':
-      {
-        index: {
-          'an index from neither revision: contract/second/slide-1.md staged at c120718':
-            partlyStaged,
-        },
-      },
-    'refusing write .git/objects/bd/.rc5-tmp-838ad4cac23a1232ff9f75b3f161ea3c40e533-* #1':
-      {
-        index: {
-          'an index from neither revision: contract/second/slide-1.md staged at c120718':
-            partlyStaged,
-        },
-      },
-    'killing after write .git/objects/bd/.rc5-tmp-838ad4cac23a1232ff9f75b3f161ea3c40e533-* #1':
-      {
-        index: {
-          'an index from neither revision: contract/second/slide-1.md staged at c120718':
-            partlyStaged,
-        },
-      },
-    'refusing sync .git/objects/bd/.rc5-tmp-838ad4cac23a1232ff9f75b3f161ea3c40e533-* #1':
-      {
-        index: {
-          'an index from neither revision: contract/second/slide-1.md staged at c120718':
-            partlyStaged,
-        },
-      },
-    'killing after sync .git/objects/bd/.rc5-tmp-838ad4cac23a1232ff9f75b3f161ea3c40e533-* #1':
-      {
-        index: {
-          'an index from neither revision: contract/second/slide-1.md staged at c120718':
-            partlyStaged,
-        },
-      },
-    'refusing rename .git/objects/bd/.rc5-tmp-838ad4cac23a1232ff9f75b3f161ea3c40e533-* to .git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533 #1':
-      {
-        index: {
-          'an index from neither revision: contract/second/slide-1.md staged at c120718':
-            partlyStaged,
-        },
-      },
-    'killing after rename .git/objects/bd/.rc5-tmp-838ad4cac23a1232ff9f75b3f161ea3c40e533-* to .git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533 #1':
-      {
-        index: {
-          'an index from neither revision: contract/second/slide-1.md staged at c120718':
-            partlyStaged,
-        },
-      },
-    'refusing sync .git/objects/bd #1': {
-      index: {
-        'an index from neither revision: contract/second/slide-1.md staged at c120718':
-          partlyStaged,
-      },
-    },
-    'killing after sync .git/objects/bd #1': {
-      index: {
-        'an index from neither revision: contract/second/slide-1.md staged at c120718':
-          partlyStaged,
-      },
-    },
-    'refusing truncate .git/.rc5-tmp-index-* #2': {},
-    'killing after truncate .git/.rc5-tmp-index-* #2': {
-      index: {
-        'an index from neither revision: contract/second/slide-1.md staged at c120718':
-          partlyStaged,
-      },
-    },
-    'refusing write .git/.rc5-tmp-index-* #2': {},
-    'killing after write .git/.rc5-tmp-index-* #2': {
-      index: {
-        'an index from neither revision: contract/second/slide-1.md staged at c120718':
-          partlyStaged,
-      },
-    },
-    'refusing sync .git/.rc5-tmp-index-* #2': {},
-    'killing after sync .git/.rc5-tmp-index-* #2': {
-      index: {
-        'an index from neither revision: contract/second/slide-1.md staged at c120718':
-          partlyStaged,
-      },
-    },
-    'refusing rename .git/.rc5-tmp-index-* to .git/index #2': {},
-    'killing after rename .git/.rc5-tmp-index-* to .git/index #2': {},
-    'refusing sync .git #2': {},
-    'killing after sync .git #2': {},
+    'killing after sync .git #1': {},
   },
   'image-paste': {
     'refusing truncate contract/intro/Assets/Images/.rc5-tmp-photo.png-* #1':
@@ -1314,44 +1151,9 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     },
     'refusing rename .git/.rc5-tmp-index-* to .git/index #1': {},
-    'killing after rename .git/.rc5-tmp-index-* to .git/index #1': {
-      index: {
-        'an index from neither revision: contract/RC5.yaml staged at 2479cf5':
-          partlyStaged,
-      },
-    },
+    'killing after rename .git/.rc5-tmp-index-* to .git/index #1': {},
     'refusing sync .git #1': {},
-    'killing after sync .git #1': {
-      index: {
-        'an index from neither revision: contract/RC5.yaml staged at 2479cf5':
-          partlyStaged,
-      },
-    },
-    'refusing truncate .git/.rc5-tmp-index-* #2': {},
-    'killing after truncate .git/.rc5-tmp-index-* #2': {
-      index: {
-        'an index from neither revision: contract/RC5.yaml staged at 2479cf5':
-          partlyStaged,
-      },
-    },
-    'refusing write .git/.rc5-tmp-index-* #2': {},
-    'killing after write .git/.rc5-tmp-index-* #2': {
-      index: {
-        'an index from neither revision: contract/RC5.yaml staged at 2479cf5':
-          partlyStaged,
-      },
-    },
-    'refusing sync .git/.rc5-tmp-index-* #2': {},
-    'killing after sync .git/.rc5-tmp-index-* #2': {
-      index: {
-        'an index from neither revision: contract/RC5.yaml staged at 2479cf5':
-          partlyStaged,
-      },
-    },
-    'refusing rename .git/.rc5-tmp-index-* to .git/index #2': {},
-    'killing after rename .git/.rc5-tmp-index-* to .git/index #2': {},
-    'refusing sync .git #2': {},
-    'killing after sync .git #2': {},
+    'killing after sync .git #1': {},
   },
   commit: {
     'refusing truncate contract/intro/.rc5-tmp-opening.md-* #1': {},

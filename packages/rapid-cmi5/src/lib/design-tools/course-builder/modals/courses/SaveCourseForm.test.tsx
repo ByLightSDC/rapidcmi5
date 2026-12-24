@@ -204,16 +204,16 @@ it('stages the files of the first attempt when the save is repeated', async () =
 it('shows the reason that the desktop app gives when it cannot stage a file', async () => {
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
   const slide = 'course/slide.md';
-  const gitAdd = jest
+  const gitStage = jest
     .fn()
     .mockRejectedValue(
       new Error(
-        "Error invoking remote method 'fs:gitAdd': Error: Could not stage file in project (EBUSY). Another program may have it open.",
+        "Error invoking remote method 'fs:gitStage': Error: Could not stage file in project (EBUSY). Another program may have it open.",
       ),
     );
   Reflect.set(window, 'fsApi', {
     getStatus: async () => [[slide, 1, 2, 1]],
-    gitAdd,
+    gitStage,
   });
   createNewFsInstance(true);
   appStore.dispatch(setCurrentFileSystemType(fsType.localFileSystem));
@@ -227,7 +227,11 @@ it('shows the reason that the desktop app gives when it cannot stage a file', as
 
   await save();
 
-  expect(gitAdd).toHaveBeenCalledWith('/localFileSystem/project', slide);
+  expect(gitStage).toHaveBeenCalledWith(
+    '/localFileSystem/project',
+    [slide],
+    [],
+  );
   expect(
     screen.getByText(
       'Your files are saved, but not staged in Git. Could not stage file in project (EBUSY). Another program may have it open. Choose Save to stage them again.',

@@ -86,6 +86,8 @@ export interface fsApi {
   gitCheckout: (path: string, branch: string) => Promise<void>;
   gitAdd: (path: string, filePath: string) => Promise<void>;
   gitRemove: (path: string, filePath: string) => Promise<void>;
+  /** Stages files and takes others out of the index with one write of it. */
+  gitStage: (path: string, added: string[], removed: string[]) => Promise<void>;
   gitAddRemote: (path: string, remoteUrl: string) => Promise<void>;
   getGitConfig: (
     path: string,

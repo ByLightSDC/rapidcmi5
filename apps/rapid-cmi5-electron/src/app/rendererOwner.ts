@@ -4,6 +4,10 @@ import {
   type IpcMainInvokeEvent,
   type WebContents,
 } from 'electron';
+import {
+  GitRefusedError,
+  type RefusedCall,
+} from '@rapid-cmi5/react-editor/pull-rules';
 import { ownerChannel } from './constants';
 
 // Only the page that the app's own window shows now may work on the project
@@ -58,16 +62,26 @@ ipcMain.on(ownerChannel, (event) => {
   event.returnValue = giveNumber(event);
 });
 
-/** Handles a call of the window that only the page in use may make. The page's number comes first. */
+/**
+ * Handles a call of the window that only the page in use may make. The page's
+ * number comes first. A refusal is returned as data, so that the window knows
+ * the reason and not only its text.
+ */
 export function handleOwned<Args extends unknown[]>(
   channel: string,
   run: (event: IpcMainInvokeEvent, ...args: Args) => unknown,
 ) {
-  ipcMain.handle(channel, (event, number: unknown, ...args: Args) => {
+  ipcMain.handle(channel, async (event, number: unknown, ...args: Args) => {
     if (!pageOf(event) || owner === null || number !== owner)
       throw new Error(
         'This page of the app is no longer in use, so it cannot work on the project files.',
       );
-    return run(event, ...args);
+    try {
+      return await run(event, ...args);
+    } catch (error) {
+      if (!(error instanceof GitRefusedError)) throw error;
+      const refused: RefusedCall = { status: 'refused', reason: error.reason };
+      return refused;
+    }
   });
 }

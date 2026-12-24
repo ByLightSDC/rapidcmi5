@@ -17,8 +17,10 @@ import {
   applyIncoming,
   fetchIncoming,
   finishMerge,
+  GitRefusedError,
   type MergeOutcome,
   type PullOutcome,
+  stageTogether,
 } from '@rapid-cmi5/react-editor/pull-rules';
 import path, { join } from 'path';
 import git from 'isomorphic-git';
@@ -322,6 +324,7 @@ export class ElectronFsHandler {
     } catch (error) {
       const message = `Could not ${action} ${projectPath(p)}`;
       console.error(message, error);
+      if (error instanceof GitRefusedError) throw error;
       if (error instanceof ProjectPathError)
         throw new Error(`${message}. ${error.message}`);
       throw safeError(message, error);
@@ -874,34 +877,70 @@ export class ElectronFsHandler {
   }
 
   async gitRemove(p: string, filepath: string) {
-    return this.withProjectPath(
-      p,
-      'stage deletion in',
-      (dir) => git.remove({ fs: this.gitFs, dir, filepath }),
-      () => this.getStagePath(p, filepath),
-    );
+    await this.stageFiles(p, 'stage deletion in', [], [filepath]);
   }
 
   async gitAdd(p: string, filepath: string) {
-    return this.withProjectPath(
+    await this.stageFiles(p, 'stage file in', [filepath], []);
+  }
+
+  /** Stages files and takes others out of the index with one write of it. */
+  async gitStage(p: string, added: string[], removed: string[]) {
+    if (!Array.isArray(added) || !Array.isArray(removed))
+      throw new TypeError(notUnderstood);
+    assertTexts(p, ...added, ...removed);
+    await this.stageFiles(p, 'stage files in', added, removed);
+  }
+
+  private async stageFiles(
+    p: string,
+    action: string,
+    added: string[],
+    removed: string[],
+  ) {
+    await this.withProjectPath(
       p,
-      'stage file in',
+      action,
       async (dir) => {
-        if (await isTemporaryFile(path.join(dir, filepath)))
-          throw new ProjectPathError(
-            'This is a temporary file of a save that was interrupted. It is not staged, and is removed when the project is next opened.',
-          );
-        await git.add({ fs: this.gitFs, dir, filepath });
+        for (const file of added)
+          if (await isTemporaryFile(path.join(dir, file)))
+            throw new ProjectPathError(
+              'This is a temporary file of a save that was interrupted. It is not staged, and is removed when the project is next opened.',
+            );
+        await this.changeIndex(dir, () =>
+          stageTogether(this.pullProject(dir), { added, removed }),
+        );
       },
-      () => this.getStagePath(p, filepath),
+      async () => {
+        for (const file of [...added, ...removed])
+          await this.getStagePath(p, file);
+        return this.getGitProjectPath(p);
+      },
     );
+  }
+
+  /** Changes the index, and says so when it fails because the index is damaged. */
+  private async changeIndex(dir: string, change: () => Promise<void>) {
+    try {
+      await withFirstReason(change);
+    } catch (error) {
+      if (!(error instanceof git.Errors.InternalError)) throw error;
+      const isReadable = await git.listFiles({ fs: this.gitFs, dir }).then(
+        () => true,
+        () => false,
+      );
+      throw isReadable ? error : new GitRefusedError('indexDamaged');
+    }
   }
 
   async gitResetIndex(p: string, filepath: string) {
     return this.withProjectPath(
       p,
       'unstage file in',
-      (dir) => git.resetIndex({ fs: this.gitFs, dir, filepath }),
+      (dir) =>
+        this.changeIndex(dir, () =>
+          git.resetIndex({ fs: this.gitFs, dir, filepath }),
+        ),
       () => this.getStagePath(p, filepath),
     );
   }

@@ -70,15 +70,15 @@ interface HandlerCall {
     | 'getStatus'
     | 'setGitConfig'
     | 'gitAdd'
-    | 'gitRemove'
+    | 'gitStage'
     | 'gitCommit';
-  args: (string | Uint8Array)[];
+  args: (string | string[] | Uint8Array)[];
 }
 
 /** What the parent asks of one process. */
 interface Request {
   steps: StepOptions;
-  calls: { method: string; args: (string | Uint8Array)[] }[];
+  calls: { method: string; args: HandlerCall['args'] }[];
   /** The file the process writes its result to before it exits, which a killed one never does. */
   resultFile: string;
 }
@@ -315,12 +315,19 @@ function windowCalls(scenario: Scenario): HandlerCall[] {
     // The editor reads the status of the project to choose what it stages.
     // Reading it leaves the index alone, so it adds no step to the save.
     calls.push({ method: 'getStatus', args: [repository] });
-    for (const [file, bytes] of written) {
-      if (changed(file, bytes))
-        calls.push({ method: 'gitAdd', args: [repository, file] });
-    }
-    for (const file of scenario.removed)
-      calls.push({ method: 'gitRemove', args: [repository, file] });
+    const added = written
+      .filter(([file, bytes]) => changed(file, bytes))
+      .map(([file]) => file);
+    // A pasted image is staged alone, and the Save Files dialog stages all of
+    // its files with one call.
+    calls.push(
+      scenario.id === 'image-paste'
+        ? { method: 'gitAdd', args: [repository, ...added] }
+        : {
+            method: 'gitStage',
+            args: [repository, added, [...scenario.removed]],
+          },
+    );
   }
   if (scenario.commits) {
     // The editor stores the author in the project's Git settings first.
@@ -355,7 +362,7 @@ const openingCalls: HandlerCall[] = [
 ];
 
 /** The calls the Save Files dialog makes to stage what it saved. */
-const stagingMethods: (string | null)[] = ['getStatus', 'gitAdd', 'gitRemove'];
+const stagingMethods: (string | null)[] = ['getStatus', 'gitStage'];
 
 /**
  * What the window tells the author once its calls have ended. Only the Save

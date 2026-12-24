@@ -1,8 +1,11 @@
 import type * as Git from 'isomorphic-git';
+import { stageTogether } from './gitIndex';
+
+export * from './gitIndex';
 
 // What a pull does, and how the merge that it can leave open is finished. The
 // browser and the main process of the desktop app both run this file, so it
-// imports nothing that runs: each host passes Git and its file system in.
+// imports no Git and no file system: each host passes its own in.
 
 /** What a pull did. Electron passes data to the window whole, but no errors. */
 export type PullOutcome =
@@ -272,12 +275,14 @@ function swapsFileAndFolder(own: string[], incoming: string[]) {
  * remote and take it out again.
  */
 async function stageIncoming(
-  { git, fs, dir, gitdir }: PullProject,
+  project: PullProject,
   { own, base, commit }: { own: string; base: string; commit: string },
 ) {
-  const repo = { fs, dir, gitdir };
+  const { git, fs, dir, gitdir } = project;
   const changes: { file: string; isRemoved: boolean }[] = await git.walk({
-    ...repo,
+    fs,
+    dir,
+    gitdir,
     trees: [own, base, commit].map((ref) => git.TREE({ ref })),
     map: async (file, entries) => {
       const [ours, before, theirs] = await Promise.all(
@@ -292,17 +297,18 @@ async function stageIncoming(
         : undefined;
     },
   });
-  const removed = changes.filter((change) => change.isRemoved);
-  const written = changes.filter((change) => !change.isRemoved);
-  if (written.length) {
-    const filepath = written.map(({ file }) => file);
-    // The remote can hold files that are ignored.
-    await git.add({ ...repo, filepath, force: true });
-  }
-  if (removed.length) {
-    for (const { file } of removed) await fs.promises.unlink(`${dir}/${file}`);
-    await git.remove({ ...repo, filepath: removed.map(({ file }) => file) });
-  }
+  const filesThat = (isRemoved: boolean) =>
+    changes
+      .filter((change) => change.isRemoved === isRemoved)
+      .map(({ file }) => file);
+  const removed = filesThat(true);
+  for (const file of removed) await fs.promises.unlink(`${dir}/${file}`);
+  // The remote can hold files that are ignored.
+  await stageTogether(
+    project,
+    { added: filesThat(false), removed },
+    { force: true },
+  );
 }
 
 /** The commit of a branch, or null when it has none yet. */

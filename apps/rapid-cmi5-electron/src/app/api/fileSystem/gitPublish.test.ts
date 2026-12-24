@@ -168,9 +168,7 @@ describe('staging a file whose Git object is damaged', () => {
     expect(await readBlob(oid)).toBe(savedText);
   });
 
-  // The commit holds a file nobody can read, although the author was told that
-  // the file was saved.
-  it.failing.each(damage)(
+  it.each(damage)(
     'stores the file again when the object %s',
     async (_name, damaged) => {
       // Git can keep its objects read-only, so the damaged one is a new file.
@@ -250,11 +248,8 @@ describe('an index that cannot be read', () => {
     expect(fs.readFileSync(index, 'utf8')).toBe('damaged');
   });
 
-  // The author is not told which file is damaged.
-  it.failing('is named in the error', () => {
-    expect(refusal).toMatchObject({
-      message: expect.stringContaining('.git/index'),
-    });
+  it('is the reason that the window gets', () => {
+    expect(refusal).toMatchObject({ reason: 'indexDamaged' });
   });
 });
 

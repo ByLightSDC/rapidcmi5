@@ -1,5 +1,7 @@
 import fs from 'fs';
 import path from 'path';
+import git from 'isomorphic-git';
+import { isDamagedObject } from '@rapid-cmi5/react-editor/pull-rules';
 import { codeOf, ifThere, lstatIfThere } from './onDisk';
 import {
   createBusyTime,
@@ -343,7 +345,19 @@ export function createGitFs(
           await promises.readdir(target),
           (name) => name,
         ),
-      stat: (target: string) => promises.stat(target),
+      // Git writes an object only when no file has its name, so a damaged one
+      // is reported as missing.
+      stat: async (target: string) => {
+        const stats = await promises.stat(target);
+        if (
+          placeInGit(target).isObject &&
+          (await isDamagedObject(git, { promises }, target))
+        )
+          throw Object.assign(new Error('ENOENT: the Git object is damaged'), {
+            code: 'ENOENT',
+          });
+        return stats;
+      },
       lstat: (target: string) => promises.lstat(target),
       readlink: (...args: Parameters<Fs['readlink']>) =>
         promises.readlink(...args),

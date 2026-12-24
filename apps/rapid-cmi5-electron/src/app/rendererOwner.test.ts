@@ -232,6 +232,20 @@ describe('a project named by its folder', () => {
     expect(mockShow).toHaveBeenCalledWith(folder);
   });
 
+  // Electron passes only the text of an error to the page.
+  test('that cannot be staged gives its page the reason as data', async () => {
+    const project = '/localFileSystem/course';
+    const index = path.join(projects, 'course', '.git', 'index');
+    await call(page(contents), 'fs:gitInitRepo', number(), project, 'main');
+    fs.writeFileSync(index, 'damaged');
+    fs.writeFileSync(path.join(projects, 'course', 'a.md'), 'text');
+
+    await expect(
+      call(page(contents), 'fs:gitStage', number(), project, ['a.md'], []),
+    ).resolves.toEqual({ status: 'refused', reason: 'indexDamaged' });
+    expect(fs.readFileSync(index, 'utf8')).toBe('damaged');
+  });
+
   for (const [id, reason] of [
     ['..', 'not the name of a project folder'],
     ['a/b', 'not the name of a project folder'],

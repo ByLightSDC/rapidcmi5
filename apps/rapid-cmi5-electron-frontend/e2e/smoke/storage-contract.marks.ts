@@ -16,8 +16,6 @@ const temporaryOnly =
   'The image reopens only under its temporary name, because the rename stopped after removing the old name.';
 const emptyIndex =
   'The Git index reopens empty, because Git writes over it in place.';
-const partlyStaged =
-  'The Git index reopens with only part of the save staged, because each file is staged by its own write of the index.';
 const manifestEmptied =
   'The course does not open, because its manifest reopens empty.';
 const statusUnread =
@@ -431,25 +429,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     },
     'refusing write .rapid-git/index #1': {},
     'refusing commit .rapid-git/index #2': {},
-    'killing after commit .rapid-git/index #2': {
-      index: {
-        'an index from neither revision: contract/RC5.yaml staged at 374fe9c, contract/intro/revised.md staged at 1d86fba':
-          partlyStaged,
-      },
-    },
-    'refusing truncate .rapid-git/index #2': {},
-    'refusing commit .rapid-git/index #3': {},
-    'killing after commit .rapid-git/index #3': {
-      opens: {
-        'the editor showed the dialog "Git Status Not Available"': statusUnread,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
-      },
-    },
-    'refusing write .rapid-git/index #2': {},
-    'refusing commit .rapid-git/index #4': {},
-    'killing after commit .rapid-git/index #4': {},
+    'killing after commit .rapid-git/index #2': {},
   },
   'new-lesson': {
     'refusing open contract/intro/opening.md #1': {},
@@ -925,25 +905,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     },
     'refusing write .rapid-git/index #1': {},
     'refusing commit .rapid-git/index #2': {},
-    'killing after commit .rapid-git/index #2': {
-      index: {
-        'an index from neither revision: contract/RC5.yaml staged at 2479cf5':
-          partlyStaged,
-      },
-    },
-    'refusing truncate .rapid-git/index #2': {},
-    'refusing commit .rapid-git/index #3': {},
-    'killing after commit .rapid-git/index #3': {
-      opens: {
-        'the editor showed the dialog "Git Status Not Available"': statusUnread,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
-      },
-    },
-    'refusing write .rapid-git/index #2': {},
-    'refusing commit .rapid-git/index #4': {},
-    'killing after commit .rapid-git/index #4': {},
+    'killing after commit .rapid-git/index #2': {},
   },
   commit: {
     'refusing open contract/intro/opening.md #1': {},
