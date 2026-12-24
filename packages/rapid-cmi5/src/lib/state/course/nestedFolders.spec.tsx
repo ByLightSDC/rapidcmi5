@@ -309,63 +309,69 @@ it.each([
     'keeps the folders of a slide',
     'original',
     'journey/coast/map/pages/start.md',
+    texts[0],
   ],
   [
     'shortens the path of a slide in a copied course',
     'copy',
     'journey/coast/map/start.md',
+    'text at the short path',
   ],
-])('%s when a course is imported', async (_name, folder, expected) => {
-  // The encoder of the test environment returns an array of another realm.
-  const { encode } = TextEncoder.prototype;
-  jest.spyOn(TextEncoder.prototype, 'encode').mockImplementation(function (
-    this: TextEncoder,
-    text,
-  ) {
-    return Uint8Array.from(encode.call(this, text));
-  });
-  const slidePath = 'coast/map/pages/start.md';
-  const zip = new JSZip();
-  const root = `${COMPILED_COURSE_PREFIX}/${folder}`;
-  zip.file(
-    `${root}/RC5.yaml`,
-    YAML.stringify({
-      courseTitle: 'Original',
-      courseId: 'https://example.com/original',
+])(
+  '%s when a course is imported',
+  async (_name, folder, expected, expectedText) => {
+    // The encoder of the test environment returns an array of another realm.
+    const { encode } = TextEncoder.prototype;
+    jest.spyOn(TextEncoder.prototype, 'encode').mockImplementation(function (
+      this: TextEncoder,
+      text,
+    ) {
+      return Uint8Array.from(encode.call(this, text));
+    });
+    const slidePath = 'coast/map/pages/start.md';
+    const zip = new JSZip();
+    const root = `${COMPILED_COURSE_PREFIX}/${folder}`;
+    zip.file(
+      `${root}/RC5.yaml`,
+      YAML.stringify({
+        courseTitle: 'Original',
+        courseId: 'https://example.com/original',
+        courseDescription: '',
+        rc5Version: '0.0.1',
+        blocks: [
+          {
+            blockName: 'North',
+            aus: [
+              {
+                auName: 'Map',
+                dirPath: 'original/coast/map',
+                slides: [
+                  { slideTitle: 'Start', filepath: `original/${slidePath}` },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    zip.file(`${root}/${slidePath}`, texts[0]);
+    zip.file(`${root}/coast/map/start.md`, 'text at the short path');
+    const content = await zip.generateAsync({ type: 'arraybuffer' });
+
+    await createCourseInFs({
+      availableCourses: [],
+      courseTitle: 'journey',
+      // The File of the test environment cannot be read as an array buffer.
+      zipFile: { arrayBuffer: async () => content } as File,
+      fsInstance: fs,
+      r: repo,
+      courseAu: '',
+      courseId: 'https://example.com/journey',
       courseDescription: '',
-      rc5Version: '0.0.1',
-      blocks: [
-        {
-          blockName: 'North',
-          aus: [
-            {
-              auName: 'Map',
-              dirPath: 'original/coast/map',
-              slides: [
-                { slideTitle: 'Start', filepath: `original/${slidePath}` },
-              ],
-            },
-          ],
-        },
-      ],
-    }),
-  );
-  zip.file(`${root}/${slidePath}`, texts[0]);
-  zip.file(`${root}/coast/map/start.md`, 'text at the short path');
-  const content = await zip.generateAsync({ type: 'arraybuffer' });
+    });
+    await openEditor('journey');
 
-  await createCourseInFs({
-    availableCourses: [],
-    courseTitle: 'journey',
-    // The File of the test environment cannot be read as an array buffer.
-    zipFile: { arrayBuffer: async () => content } as File,
-    fsInstance: fs,
-    r: repo,
-    courseAu: '',
-    courseId: 'https://example.com/journey',
-    courseDescription: '',
-  });
-  await openEditor('journey');
-
-  expect(paths()).toEqual([['journey/coast/map', expected]]);
-});
+    expect(paths()).toEqual([['journey/coast/map', expected]]);
+    expect(shownTexts()).toEqual([expectedText]);
+  },
+);

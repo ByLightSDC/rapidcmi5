@@ -289,6 +289,48 @@ describe('updateCourseData', () => {
     );
   });
 
+  it.each([
+    {
+      name: 'does not let a slide path leave the course',
+      rc5Folder: '/field',
+      dirPath: 'field/map',
+      filepath: 'field/../other/map/start.md',
+      expected: 'journey/map/start.md',
+    },
+    {
+      name: 'does not let a slide path leave the course and come back',
+      rc5Folder: '/field',
+      dirPath: 'field/map',
+      filepath: 'field/../field/map/start.md',
+      expected: 'journey/map/start.md',
+    },
+    {
+      name: 'shortens a path with a leading slash when the zip has no course folder',
+      rc5Folder: '',
+      dirPath: '/map',
+      filepath: '/map/start.md',
+      expected: 'journey/start.md',
+    },
+  ])('$name', async ({ rc5Folder, dirPath, filepath, expected }) => {
+    const slides = [{ filepath, content: '', slideTitle: 'Start' }];
+    const courseData = makeCourseData({
+      blocks: [
+        { blockName: 'Field', aus: [{ auName: 'Map', dirPath, slides }] },
+      ],
+    });
+
+    const encoded = await updateCourseData(
+      courseData,
+      'journey',
+      'id',
+      'desc',
+      `${COMPILED_COURSE_PREFIX}${rc5Folder}/${RC5_FILENAME}`,
+    );
+    const result: CourseData = YAML.parse(new TextDecoder().decode(encoded));
+
+    expect(result.blocks[0].aus[0].slides[0].filepath).toBe(expected);
+  });
+
   it('returns an encoded buffer containing valid YAML', async () => {
     const courseData = makeCourseData();
 

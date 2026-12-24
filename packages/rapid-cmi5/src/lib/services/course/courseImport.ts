@@ -1,6 +1,6 @@
 import { CourseData, RC5_FILENAME } from '@rapid-cmi5/cmi5-build-common';
 import JSZip from 'jszip';
-import { basename, dirname, join } from 'path-browserify';
+import { basename, dirname, join, normalize } from 'path-browserify';
 import YAML from 'yaml';
 
 export const COMPILED_COURSE_PREFIX = 'compiled_course/blocks';
@@ -103,8 +103,16 @@ export async function updateCourseData(
 
       for (const slide of au.slides) {
         // The import keeps the folders of a slide, so its path has to keep them too.
-        slide.filepath = slide.filepath.startsWith(`${zipCourseFolder}/`)
-          ? join(courseName, slide.filepath.slice(slide.filepath.indexOf('/')))
+        // The resolved path is checked as well, because it can leave the course folder.
+        const resolvedPath = normalize(slide.filepath);
+        const isInCourseFolder =
+          zipCourseFolder !== '' &&
+          [slide.filepath, resolvedPath].every((path) =>
+            path.startsWith(`${zipCourseFolder}/`),
+          );
+
+        slide.filepath = isInCourseFolder
+          ? join(courseName, resolvedPath.slice(resolvedPath.indexOf('/')))
           : join(au.dirPath, basename(slide.filepath));
       }
     }
