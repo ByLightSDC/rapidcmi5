@@ -17,6 +17,7 @@ import {
   applyIncoming,
   clearOldMerge,
   fetchIncoming,
+  findUnresolved,
   finishMerge,
   GitRefusedError,
   type MergeOutcome,
@@ -910,6 +911,13 @@ export class ElectronFsHandler {
   async isInMerge(p: string): Promise<boolean> {
     const project = this.pullProject(await this.getGitProjectPath(p));
     return (await readOpenMerge(project)).length > 0;
+  }
+
+  /** The files that an open merge waits for, or none when no merge is open. */
+  async findUnresolved(p: string): Promise<string[]> {
+    const project = this.pullProject(await this.getGitProjectPath(p));
+    if (!(await readOpenMerge(project)).length) return [];
+    return findUnresolved(project, () => this.getStatus(p));
   }
 
   /** Commits the merge that a pull left open. */

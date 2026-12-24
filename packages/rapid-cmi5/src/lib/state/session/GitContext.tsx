@@ -11,7 +11,7 @@ import {
 import { Buffer } from 'buffer';
 
 import { dirname, join } from 'path-browserify';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector, useStore } from 'react-redux';
 import {
   CourseData,
   DirMeta,
@@ -46,13 +46,16 @@ import { useGitRepoStatus } from './useGitRepoStatus';
 import { useGitOperations } from './useGitOperations';
 import {
   courseCreatedNotStagedMessage,
-  courseNotReadMessage,
   courseRenamedNotStagedMessage,
   gitStatusNotReadMessage,
   gitStatusNotReadTitle,
   statusNotReadAfterCommitMessage,
   statusNotReadAgainMessage,
+  unfinishedSaveMessage,
 } from './constants';
+import { runFilesChange } from '../../services/course/exclusiveSave';
+import { unsavedTextMessage } from '../../services/course/messages';
+import { hasUnsavedText } from '../../services/storage/unsavedText';
 import { sandBoxName, sandBoxSetupName } from '../../services/course/messages';
 import { StagingNotConfirmedError } from '../../services/git/gitErrors';
 import { AuthorError } from '../../services/course/authorError';
@@ -82,6 +85,8 @@ import {
   setRepoViewScrollTop,
   changeViewMode,
   currentViewMode,
+  hasUnfinishedSave,
+  setIsChangingFiles,
 } from '../store/courseBuilderReducer';
 import {
   RepoAccessObject,
@@ -379,6 +384,7 @@ export const GitContextProvider = (props: tProviderProps) => {
   const isElectron = gitFs.isElectron;
 
   const dispatch = useDispatch<AppDispatch>();
+  const store = useStore<RootState>();
   const displayToaster = useToaster();
   const viewMode = useSelector(currentViewMode);
 
@@ -462,8 +468,9 @@ export const GitContextProvider = (props: tProviderProps) => {
   } = useGitRepoStatus(repoAccessObject, isGitLoaded, gitFs);
 
   const {
-    assertCourseCanBeReplaced,
-    loadCourse,
+    openChosenCourse,
+    rereadOpenCourse,
+    showSelectedCourse,
     isCourseInEditor,
     handleAutoSelectCourse,
     getCourseData,
@@ -533,24 +540,13 @@ export const GitContextProvider = (props: tProviderProps) => {
 
       const path = coursePath ?? (await getFirstCoursePath(r))?.basePath;
       if (cancelled) return;
-      let courseData: CourseData | null = null;
       if (path !== undefined) {
-        await loadCourse(path, r, () => !cancelled);
-        if (cancelled) return;
-        courseData = await getCourseData(r, path);
+        await showSelectedCourse(r, path, () => !cancelled);
+      } else {
+        dispatch(openCourse({ courseData: defaultCourseData, source: null }));
       }
-
       if (cancelled) return;
       void dispatch(recalculateFileTree(r));
-      dispatch(
-        openCourse({
-          courseData: courseData ?? defaultCourseData,
-          source:
-            path !== undefined && courseData
-              ? { repoPath: getRepoPath(r), basePath: path }
-              : null,
-        }),
-      );
       dispatch(setIsLessonMounted(false));
     }
 
@@ -563,11 +559,10 @@ export const GitContextProvider = (props: tProviderProps) => {
   }, [
     coursePath,
     dispatch,
-    getCourseData,
     getFirstCoursePath,
     isCourseInEditor,
-    loadCourse,
     repoAccessObject,
+    showSelectedCourse,
   ]);
 
   const handleDeleteCurrentRepo = async () => {
@@ -648,6 +643,54 @@ export const GitContextProvider = (props: tProviderProps) => {
     setCanCommit(false);
   };
 
+  /**
+   * Fails while there is work that the files do not hold. The course is read
+   * again after an action has changed its files, which would drop that work.
+   */
+  const assertNothingUnsaved = () => {
+    if (hasUnfinishedSave(store.getState())) {
+      throw new AuthorError(unfinishedSaveMessage);
+    }
+    if (hasUnsavedText()) throw new AuthorError(unsavedTextMessage);
+  };
+
+  /**
+   * Runs an action that replaces files of the project, and reads the open
+   * course and file again before anything can be saved. That also follows an
+   * action that failed, because it can have changed a part of the files.
+   */
+  const changeFiles = async <T,>(
+    r: RepoAccessObject,
+    change: () => Promise<T>,
+  ): Promise<T> => {
+    let notice: string | null = null;
+    try {
+      return await runFilesChange(async () => {
+        // The author can type until the other work has ended.
+        assertNothingUnsaved();
+        dispatch(setIsChangingFiles(true));
+        try {
+          return await change();
+        } finally {
+          try {
+            notice = await rereadOpenCourse(r);
+            await dispatch(recalculateFileTree(r));
+          } finally {
+            dispatch(setIsChangingFiles(false));
+          }
+        }
+      });
+    } finally {
+      if (notice) {
+        displayToaster({
+          message: notice,
+          severity: 'warning',
+          autoHideDuration: 10000,
+        });
+      }
+    }
+  };
+
   const handleRevertFile = async (filepath: string) => {
     const r = getRepoAccess(repoAccessObject);
 
@@ -666,11 +709,7 @@ export const GitContextProvider = (props: tProviderProps) => {
   };
 
   const handleLoadCourse = async (coursePath: string) => {
-    const r = getRepoAccess(repoAccessObject);
-    assertCourseCanBeReplaced();
-    if (!(await loadCourse(coursePath, r))) {
-      throw new AuthorError(courseNotReadMessage);
-    }
+    await openChosenCourse(coursePath, getRepoAccess(repoAccessObject));
   };
 
   const attemptGlobalGitConfigOverride = (
@@ -1098,11 +1137,13 @@ export const GitContextProvider = (props: tProviderProps) => {
 
     if (!currentBranch) return;
 
-    await gitOperator.completeMerge(
-      r,
-      currentGitConfig.authorName,
-      currentGitConfig.authorEmail,
-      currentBranch,
+    await changeFiles(r, () =>
+      gitOperator.completeMerge(
+        r,
+        currentGitConfig.authorName,
+        currentGitConfig.authorEmail,
+        currentBranch,
+      ),
     );
     await resolveGitRepoStatus(r);
     await resolvePushStatus(r);

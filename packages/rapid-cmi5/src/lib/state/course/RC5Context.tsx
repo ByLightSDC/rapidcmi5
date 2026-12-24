@@ -16,7 +16,7 @@ import { useDispatch, useSelector, useStore } from 'react-redux';
 import { GitContext } from '../session/GitContext';
 import { courseNotReadMessage } from '../session/constants';
 import { AuthorError } from '../../services/course/authorError';
-import { assertNoCourseDeletion } from '../../services/course/exclusiveSave';
+import { assertCourseCanBeEdited } from '../../services/course/exclusiveSave';
 import { registerUnsavedText } from '../../services/storage/unsavedText';
 
 import {
@@ -63,6 +63,7 @@ import {
   setIsLessonMounted,
   changeViewMode,
   isDisplayDirty,
+  courseRevision,
 } from '../store/courseBuilderReducer';
 import type { RootState } from '../store/store';
 
@@ -177,7 +178,9 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   const currentBlockIndex = useSelector(currentBlock);
 
   const editorRef = useRef<SlideEditorRef | null>(null);
-  const [editorRevision, setEditorRevision] = useState(0);
+  const [discardCount, setEditorRevision] = useState(0);
+  // A course that was read again needs a new editor, without the old undo steps.
+  const editorRevision = discardCount + useSelector(courseRevision);
 
   const lessonSlides = useMemo(() => {
     //defensive
@@ -552,7 +555,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   };
 
   const saveMarkdownToCurrentSlide = (markdown: string) => {
-    assertNoCourseDeletion();
+    assertCourseCanBeEdited();
     const validationResult = validateYamlFrontmatter(markdown);
 
     if (!validationResult.isValid) {

@@ -21,6 +21,7 @@ import LessonTree from './components/LessonTree';
 import { ErrorBoundary } from '../editors/ErrorBoundary';
 import {
   courseDataCache,
+  courseHiddenMessage,
   currentAu,
   currentBlock,
 } from '../../../state/store/courseBuilderReducer';
@@ -63,6 +64,8 @@ export const LessonDrawer = () => {
     useContext(GitContext);
 
   const courseData = useSelector(courseDataCache);
+  const hiddenMessage = useSelector(courseHiddenMessage);
+  const displayToaster = useToaster();
   const currentBlockIndex = useSelector(currentBlock);
   const currentAuIndex = useSelector(currentAu);
 
@@ -123,7 +126,19 @@ export const LessonDrawer = () => {
     promptCreateCourse();
   };
 
+  /** Tells why nothing can be done with the course while it is not shown. */
+  const isCourseShown = () => {
+    if (!hiddenMessage) return true;
+    displayToaster({
+      message: hiddenMessage,
+      severity: 'error',
+      autoHideDuration: 8000,
+    });
+    return false;
+  };
+
   const onCreateLesson = () => {
+    if (!isCourseShown()) return;
     if (!saveSlide()) return;
     if (!currentCourse) {
       debugLogError('No course selected');
@@ -145,6 +160,7 @@ export const LessonDrawer = () => {
   };
 
   const publishCourse = () => {
+    if (!isCourseShown()) return;
     if (!saveSlide()) return;
     promptDownloadCourseCMI5Zip();
   };
@@ -160,6 +176,7 @@ export const LessonDrawer = () => {
         onCreateCourse();
         break;
       case CourseActionEnum.Rename:
+        if (!isCourseShown()) return;
         setMenuAnchor(event.currentTarget);
         break;
       case CourseActionEnum.Delete:
@@ -177,7 +194,6 @@ export const LessonDrawer = () => {
     setMenuAnchor(null);
   };
 
-  const displayToaster = useToaster();
   const updateCourseName = async (newName: string) => {
     try {
       // The rename writes the stored slide, so the typed text is stored first.
@@ -447,7 +463,7 @@ export const LessonDrawer = () => {
           onSave={updateCourseName}
         />
       )}
-      {courseData?.courseTitle ? (
+      {courseData?.courseTitle && !hiddenMessage ? (
         // A course the tree can't render (e.g. multi-block courses produce
         // duplicate TreeView ids) must not take down the whole app, since the
         // first course is auto-loaded on every launch. Keep the course
@@ -472,7 +488,7 @@ export const LessonDrawer = () => {
           sx={{ color: 'text.hint', width: 'auto', marginBottom: '4px' }}
           variant="caption"
         >
-          Please create a course to get started.
+          {hiddenMessage ?? 'Please create a course to get started.'}
         </Typography>
       )}
     </Stack>

@@ -559,6 +559,38 @@ export async function clearOldMerge({ fs, gitdir }: PullProject) {
   if (await lstatIfThere(fs, marker)) await fs.promises.unlink(marker);
 }
 
+/**
+ * The files that an open merge cannot be finished with. The commit holds the
+ * staged files, so it would leave out what the author changed after staging
+ * them. A file that Git does not know can stay.
+ * @param readStatus Compares files of the last commit, the disk and the index.
+ */
+export async function findUnresolved(
+  { git, fs, dir, gitdir }: PullProject,
+  readStatus: () => Promise<StatusRow[]>,
+): Promise<string[]> {
+  const files = (await readStatus())
+    .filter(([, head, disk, index]) => (head || index) && disk !== index)
+    .map(([file]) => file);
+  try {
+    // This writes nothing. It is refused with the files that are not staged
+    // since the merge, of which one can look like it did before both changes.
+    await git.commit({
+      fs,
+      dir,
+      gitdir,
+      author: { name: 'Check', email: '' },
+      message: 'Check',
+      dryRun: true,
+      noUpdateBranch: true,
+    });
+  } catch (error) {
+    if (!(error instanceof git.Errors.UnmergedPathsError)) throw error;
+    files.push(...error.data.filepaths);
+  }
+  return [...new Set(files)];
+}
+
 /** Commits an open merge with the commits that were merged as its parents. */
 export async function finishMerge(
   project: PullProject,
@@ -582,27 +614,14 @@ export async function finishMerge(
     const older = await lstatIfThere(fs, oldMarker(gitdir));
     return { status: 'refused', reason: older ? 'olderMerge' : 'noMerge' };
   }
-  // The commit holds the staged files, so it would leave out what the author
-  // changed after staging them. A file that Git does not know can stay.
-  const files = (await readStatus())
-    .filter(([, head, disk, index]) => (head || index) && disk !== index)
-    .map(([file]) => file);
+  const files = await findUnresolved(project, readStatus);
   if (files.length) return { status: 'refused', reason: 'unresolved', files };
-  try {
-    await git.commit({
-      ...repo,
-      author,
-      message: `Merge '${branch}' into origin ${branch}`,
-      parent: ['HEAD', ...theirs],
-    });
-  } catch (error) {
-    if (!(error instanceof git.Errors.UnmergedPathsError)) throw error;
-    return {
-      status: 'refused',
-      reason: 'unresolved',
-      files: error.data.filepaths,
-    };
-  }
+  await git.commit({
+    ...repo,
+    author,
+    message: `Merge '${branch}' into origin ${branch}`,
+    parent: ['HEAD', ...theirs],
+  });
   await fs.promises.unlink(mergeHead(project));
   await clearOldMerge(project);
   return { status: 'merged' };

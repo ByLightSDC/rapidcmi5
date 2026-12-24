@@ -259,18 +259,8 @@ export function useGitRepoStatus(
           setHasOlderMerge(isOlderMerge);
           if (isMerging || isOlderMerge) {
             for (const file of status) {
-              // this could be a file with merge conflicts
-              if (
-                file.status === 'staged_with_changes' ||
-                file.status === 'modified'
-              ) {
-                const res = await fsInstance.getFileContent(r, file.name);
-                if (!res) continue;
-
-                const conflictRegex = /^<{7}[\s\S]*?={7}[\s\S]*?>{7}/m;
-                if (conflictRegex.test(res?.content)) {
-                  file.hasMergeConflict = true;
-                }
+              if (await gitOperator.hasConflictMarks(r, file)) {
+                file.hasMergeConflict = true;
               }
             }
           }

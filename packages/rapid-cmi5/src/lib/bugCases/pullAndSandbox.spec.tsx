@@ -1,6 +1,7 @@
-import { useContext } from 'react';
+import { type ReactNode, useContext } from 'react';
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -33,7 +34,9 @@ import {
 import { pullFailure } from '../services/git/pullMessages';
 import { getRepoPath, GitOperations } from '../services/git/gitOperations';
 import RC5GitEditor from '../design-tools/rapidcmi5_mdx/editors/RC5GitEditor';
+import { AuthorError } from '../services/course/authorError';
 import {
+  courseConflictsMessage,
   pullRunningMessage,
   sandBoxName,
   saveRunningMessage,
@@ -54,6 +57,7 @@ import courseBuilder, {
   saveSlideContent,
 } from '../state/store/courseBuilderReducer';
 import repoManager, { fsType } from '../state/store/repoManagerReducer';
+import { otherCourseOpenMessage } from '../state/session/constants';
 
 jest.mock('../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
@@ -62,9 +66,9 @@ jest.mock('../state/session/usePublishActions', () => ({
 // The author works in the real session on a folder in memory. The remote is a
 // real Git repository behind the editor's own network calls.
 
-const project = { repoName: 'course', fileSystemType: fsType.localFileSystem };
-const dir = getRepoPath(project);
-const gitdir = getGitDirectory(dir);
+let project = { repoName: 'course', fileSystemType: fsType.localFileSystem };
+let dir = getRepoPath(project);
+let gitdir = getGitDirectory(dir);
 const author = { name: 'Author', email: 'author@example.com' };
 const remoteUrl = 'https://fixture.test/course.git';
 const slide = 'slide.md';
@@ -171,27 +175,30 @@ const pull = (allowConflicts = false) =>
     git.handlePull({ repoUsername: '', repoPassword: '', allowConflicts }),
   );
 
-const openEditor = () => {
+const openEditor = (inEditor: ReactNode = null) => {
   const store = configureStore({
     reducer: { commonApp: commonAppReducer, courseBuilder, repoManager },
     middleware: (getDefault) => getDefault({ serializableCheck: false }),
   });
   render(
     <Provider store={store}>
-      <GitContextProvider>
-        <>
-          <Probe />
-          <RC5GitEditor />
-        </>
-      </GitContextProvider>
+      <NotificationsProvider>
+        <GitContextProvider>
+          <>
+            <Probe />
+            <RC5GitEditor />
+            {inEditor}
+          </>
+        </GitContextProvider>
+      </NotificationsProvider>
     </Provider>,
   );
   return store;
 };
 
-const openProject = async () => {
+const openProject = async (inEditor: ReactNode = null) => {
   jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(project.repoName);
-  store = openEditor();
+  store = openEditor(inEditor);
   await run(() => git.openLocalRepo());
 };
 
@@ -897,6 +904,180 @@ describe('pulling into a cloned project', () => {
       expect(refusal).not.toMatchObject({
         message: expect.stringContaining('merge conflicts will be displayed'),
       });
+    });
+  });
+});
+
+describe.each([
+  ['a picked folder', fsType.localFileSystem],
+  ['the browser', fsType.inBrowser],
+])('a course with conflicts in %s', (_place, fileSystemType) => {
+  const pickedFolder = project;
+  const useProject = (used: typeof project) => {
+    project = used;
+    dir = getRepoPath(project);
+    gitdir = getGitDirectory(dir);
+  };
+  afterAll(() => useProject(pickedFolder));
+  const incomingText = 'The text of the remote';
+  const added = ' and more of the author';
+  let slides: string[];
+
+  const openCourseProject = async () => {
+    const inEditor = (
+      <RC5ContextProvider>
+        <ElectronEventsBridge />
+      </RC5ContextProvider>
+    );
+    if (fileSystemType === fsType.localFileSystem) {
+      return openProject(inEditor);
+    }
+    jest.spyOn(BrowserStore, 'open').mockResolvedValue(projectsOn(() => fs.fs));
+    store = openEditor(inEditor);
+    await run(() => git.openSandbox());
+  };
+  const selected = () =>
+    store.getState().repoManager.fileState.selectedCourse?.basePath;
+
+  const editor = () => store.getState().courseBuilder;
+  const openSlide = () => {
+    const { courseData, currentBlockIndex, currentAuIndex, currentSlideIndex } =
+      editor();
+    return courseData.blocks[currentBlockIndex].aus[currentAuIndex].slides[
+      currentSlideIndex
+    ];
+  };
+  /** Types at the end of the slide on screen and saves, as an author does. */
+  const editAndSave = async () => {
+    const content = `${openSlide().content}${added}`;
+    const position = editor().currentSlideIndex;
+    await run(() => store.dispatch(saveSlideContent({ position, content })));
+    return failureOf(() => git.syncCurrentCourseWithGit(editor().courseData));
+  };
+  const makeCourse = async (courseTitle: string) => {
+    const makeSlide = (slideTitle: string, content: string) => ({
+      slideTitle,
+      filepath: '',
+      content,
+    });
+    const course: CourseData = {
+      courseTitle,
+      courseId: 'https://example.com/course',
+      blocks: [
+        {
+          blockName: 'course',
+          aus: [
+            {
+              auName: 'Lesson',
+              dirPath: '',
+              slides: [makeSlide('One', 'First'), makeSlide('Two', 'Second')],
+            },
+            {
+              auName: 'Next',
+              dirPath: '',
+              slides: [makeSlide('Three', 'Third'), makeSlide('Four', 'Last')],
+            },
+          ],
+        },
+      ],
+    };
+    await createNewCourseFS({ course, r: project, fsInstance: fs });
+    const files = course.blocks[0].aus.flatMap((au) =>
+      au.slides.map(({ filepath }) => filepath),
+    );
+    for (const file of [...files, `${courseTitle.toLowerCase()}/RC5.yaml`]) {
+      commitRemote(file, `${readProjectFile(file)}`);
+      await fs.deleteFile(project, file);
+    }
+    return files;
+  };
+
+  beforeEach(async () => {
+    useProject({ repoName: sandBoxName, fileSystemType });
+    await operations.cloneRepo(
+      project.repoName,
+      project.fileSystemType,
+      remoteUrl,
+      'work',
+      '',
+      '',
+      false,
+    );
+    await operations.setGitConfig(project, {
+      authorName: author.name,
+      authorEmail: author.email,
+      remoteRepoUrl: '',
+    });
+    slides = await makeCourse('Course');
+    await makeCourse('Other');
+    await openCourseProject();
+    expect(await pull()).toBeNull();
+    await run(() => store.dispatch(changeViewMode(ViewModeEnum.Designer)));
+    await run(() => git.handleLoadCourse('course'));
+  });
+
+  describe('after a merge that stopped at a slide', () => {
+    let conflicts: ReturnType<typeof readProjectFile>;
+    const message = courseConflictsMessage('course');
+
+    beforeEach(async () => {
+      commitRemote(slides[0], incomingText);
+      await run(() => commitOwn(slides[0], ownText));
+      expect(await pull(true)).toBeInstanceOf(Error);
+      conflicts = readProjectFile(slides[0]);
+      expect(conflicts).toContain('<<<<<<<');
+      cleanup();
+      await openCourseProject();
+      await run(() => store.dispatch(changeViewMode(ViewModeEnum.Designer)));
+      await waitFor(() => expect(editor().closedMessage).toBe(message));
+    });
+
+    it('keeps the course selected and in the list', () => {
+      expect(selected()).toBe('course');
+      expect(git.availableCourses).toContainEqual(
+        expect.objectContaining({ basePath: 'course' }),
+      );
+    });
+
+    it('refuses a save and leaves the conflicts', async () => {
+      expect(
+        await failureOf(() =>
+          git.syncCurrentCourseWithGit(editor().courseData),
+        ),
+      ).toEqual(new AuthorError(otherCourseOpenMessage));
+      expect(readProjectFile(slides[0])).toBe(conflicts);
+    });
+
+    it('says why again when the author chooses the course', async () => {
+      expect(
+        await failureOf(async () => git.handleLoadCourse('course')),
+      ).toEqual(new AuthorError(message));
+      expect(editor().closedMessage).toBe(message);
+    });
+
+    it('opens another course that the author chooses', async () => {
+      await run(() => git.handleLoadCourse('other'));
+      expect(selected()).toBe('other');
+      expect(openSlide().content).toBe('First');
+      expect(editor().closedMessage).toBeUndefined();
+
+      expect(
+        await failureOf(async () => git.handleLoadCourse('course')),
+      ).toEqual(new AuthorError(message));
+      expect(selected()).toBe('other');
+      expect(openSlide().content).toBe('First');
+    });
+
+    it('opens the course again after Merge Changes', async () => {
+      await run(() => git.handleUpdateFile(slides[0], ownText));
+      await run(() => git.handleStageFile(slides[0]));
+      expect(editor().closedMessage).toBe(message);
+
+      expect(await failureOf(() => git.handleResolveMerge())).toBeNull();
+
+      expect(editor().closedMessage).toBeUndefined();
+      expect(await editAndSave()).toBeNull();
+      expect(readProjectFile(slides[0])).toBe(`${ownText}${added}`);
     });
   });
 });

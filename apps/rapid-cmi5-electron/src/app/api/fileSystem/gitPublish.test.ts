@@ -1021,6 +1021,20 @@ describe('pulling on desktop', () => {
       expect(await pull(true)).toEqual({ status: 'conflicts', files: [slide] });
     });
 
+    it.each([
+      ['with its conflict', undefined],
+      ['with the text from before both changes', 'The first text'],
+    ])('waits for a file %s until it is staged', async (_name, text) => {
+      if (text) await write(slide, text);
+      expect(await handler.findUnresolved(project)).toEqual([slide]);
+      expect(await finish()).toMatchObject({ files: [slide] });
+      await handler.gitAdd(project, slide);
+      expect(await handler.findUnresolved(project)).toEqual([]);
+      expect(await finish()).toEqual({ status: 'merged' });
+      await write(slide, 'A later text');
+      expect(await handler.findUnresolved(project)).toEqual([]);
+    });
+
     it('joins the two commits that were merged', async () => {
       await resolve();
 

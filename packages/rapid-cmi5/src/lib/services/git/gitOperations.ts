@@ -14,7 +14,11 @@ import {
 } from './StatusMatrix';
 import { SaveNotConfirmedError } from '../storage/browserStore';
 import { GitFS } from '../storage/fileSystem';
-import { getGitDirectory, isGitMetadataPath } from './gitMetadata';
+import {
+  getFailedMergePath,
+  getGitDirectory,
+  isGitMetadataPath,
+} from './gitMetadata';
 import { withTimeout } from '../storage/withTimeout';
 import { AuthorError } from '../course/authorError';
 import { runPull } from '../course/exclusiveSave';
@@ -28,6 +32,7 @@ import {
   clearOldMerge,
   isRefusedCall,
   fetchIncoming,
+  findUnresolved,
   finishMerge,
   type Incoming,
   type PullOutcome,
@@ -369,6 +374,44 @@ export class GitOperations {
     this.gitFs.isElectron
       ? window.fsApi.isInMerge(getRepoPath(r))
       : (await readOpenMerge(this.pullProject(r))).length > 0;
+
+  /** Whether a changed file holds the marks that Git puts around a conflict. */
+  hasConflictMarks = async (
+    r: RepoAccessObject,
+    { name, status }: ModifiedFile,
+  ): Promise<boolean> => {
+    if (status !== 'staged_with_changes' && status !== 'modified') return false;
+    const file = await this.gitFs.getFileContent(r, name);
+    return !!file && /^<{7}[\s\S]*?={7}[\s\S]*?>{7}/m.test(file.content);
+  };
+
+  /**
+   * Whether an open merge waits for a file in this folder. An older version
+   * noted only that a merge had failed, so its conflicts are looked for in the
+   * changed files.
+   */
+  hasConflictIn = async (
+    r: RepoAccessObject,
+    folder: string,
+  ): Promise<boolean> => {
+    const isInFolder = (file: string) =>
+      folder === '.' || file.startsWith(`${folder}/`);
+    if (await this.isInMerge(r)) {
+      const files = this.gitFs.isElectron
+        ? await window.fsApi.findUnresolved(getRepoPath(r))
+        : await findUnresolved(this.pullProject(r), () =>
+            this.readStatusRows(r, [folder]),
+          );
+      return files.some(isInFolder);
+    }
+    const olderNote = getFailedMergePath(this.gitFs.isElectron);
+    if (!(await this.gitFs.getFileContent(r, olderNote))) return false;
+    for (const file of await this.gitRepoStatus(r, [folder])) {
+      if (isInFolder(file.name) && (await this.hasConflictMarks(r, file)))
+        return true;
+    }
+    return false;
+  };
 
   completeMerge = async (
     r: RepoAccessObject,

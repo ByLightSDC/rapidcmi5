@@ -8,6 +8,7 @@ import {
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { RootState } from './store';
 import { defaultCourseData, resetPersistance } from '@rapid-cmi5/ui';
+import { filesChangingMessage } from '../../services/course/messages';
 import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
 import {
   applySaveSteps,
@@ -37,6 +38,12 @@ export type CourseSource = {
 export type CourseBuilderState = {
   // Where the course data was read from. Nothing is saved to another place.
   courseSource: CourseSource | null;
+  // Why the files of the selected course cannot be shown, while the editor is empty
+  closedMessage?: string;
+  // Raised each time an action that changed the files put the course in the editor
+  courseRevision: number;
+  // An action replaces files of the project, so no course can be edited
+  isChangingFiles?: boolean;
   courseOperations: Record<string, Operation>;
   // Paths that a failed save already changed on disk and that are not staged yet
   unstagedSavedFiles: string[];
@@ -96,6 +103,7 @@ export type RepoCache = {
 */
 export const initialStateCourseBuilder: CourseBuilderState = {
   courseSource: null,
+  courseRevision: 0,
   courseOperations: {},
   unstagedSavedFiles: [],
   currentSlideIndex: 0,
@@ -154,12 +162,74 @@ export const courseBuilderSlice = createSlice({
         source: CourseSource | null;
       }>,
     ) => {
-      state.courseData = action.payload.courseData;
-      state.courseSource = action.payload.source;
-      state.courseOperations = {};
-      state.unstagedSavedFiles = [];
-      state.pendingMove = undefined;
-      state.isSaveRefused = undefined;
+      replaceCourse(state, action.payload.courseData, action.payload.source);
+    },
+    /**
+     * Empties the editor while the files of the selected course cannot be shown.
+     * The last slide stays remembered for when the course opens again.
+     */
+    closeCourse: (state, action: PayloadAction<string>) => {
+      replaceCourse(state, defaultCourseData, null);
+      state.closedMessage = action.payload;
+      state.currentBlockIndex = 0;
+      state.currentAuIndex = 0;
+      state.currentSlideIndex = 0;
+      state.dirtyDisplay = 0;
+      state.isLessonMounted = false;
+    },
+    /**
+     * Shows the course again after an action has changed its files, on the slide
+     * that was open. It opens the first slide of the lesson when that slide is
+     * gone, and the first lesson when the lesson is gone.
+     */
+    reopenCourse: (
+      state,
+      action: PayloadAction<{ courseData: CourseData; source: CourseSource }>,
+    ) => {
+      const { courseData, source } = action.payload;
+      const isOpen =
+        state.courseSource?.repoPath === source.repoPath &&
+        state.courseSource.basePath === source.basePath;
+      const lesson = isOpen
+        ? state.courseData.blocks[state.currentBlockIndex]?.aus[
+            state.currentAuIndex
+          ]
+        : undefined;
+      const slidePath = lesson?.slides[state.currentSlideIndex]?.filepath;
+      const placeOf = (
+        aus: CourseAU[] | undefined,
+      ): [auIndex: number, slideIndex: number] => {
+        const auIndex =
+          aus?.findIndex(({ dirPath }) => dirPath === lesson?.dirPath) ?? -1;
+        const slideIndex =
+          aus?.[auIndex]?.slides.findIndex(
+            ({ filepath }) => filepath === slidePath,
+          ) ?? -1;
+        return [auIndex, Math.max(slideIndex, 0)];
+      };
+
+      const places = courseData.blocks.map(({ aus }) => placeOf(aus));
+      const blockIndex = Math.max(
+        places.findIndex(([auIndex]) => auIndex !== -1),
+        0,
+      );
+      const [auIndex, slideIndex] = places[blockIndex];
+      replaceCourse(state, courseData, source);
+      state.currentBlockIndex = blockIndex;
+      state.currentAuIndex = Math.max(auIndex, 0);
+      state.currentSlideIndex = slideIndex;
+      // Another course gets its last slide when the editor shows it.
+      if (isOpen) updateLastSlideAndAuPath(state);
+      state.courseRevision += 1;
+      state.dirtyDisplay = 0;
+      state.isLessonMounted = false;
+    },
+    setIsChangingFiles: (state, action: PayloadAction<boolean>) => {
+      state.isChangingFiles = action.payload;
+    },
+    /** Notes that an action has changed the files, for what was read before. */
+    raiseCourseRevision: (state) => {
+      state.courseRevision += 1;
     },
     resetCourseOperations: (state) => {
       state.courseOperations = {};
@@ -579,6 +649,20 @@ export const courseBuilderSlice = createSlice({
   },
 });
 
+function replaceCourse(
+  state: CourseBuilderState,
+  courseData: CourseData,
+  source: CourseSource | null,
+) {
+  state.courseData = courseData;
+  state.courseSource = source;
+  state.closedMessage = undefined;
+  state.courseOperations = {};
+  state.unstagedSavedFiles = [];
+  state.pendingMove = undefined;
+  state.isSaveRefused = undefined;
+}
+
 function editSlideOperation(filepath: string, state: CourseBuilderState) {
   // Its still an add for a first time file
   if (state.courseOperations[filepath] !== Operation.Add) {
@@ -633,8 +717,8 @@ function setDefaultCache(
   state.currentSlideIndex = 0;
 
   state.repoCache[repo].courses[course] = {
-    lastSlidePath: firstSlide.filepath,
-    lastAuPath: firstAu.dirPath,
+    lastSlidePath: firstSlide?.filepath ?? '',
+    lastAuPath: firstAu?.dirPath ?? '',
     currentBlockIndex: 0,
   };
 }
@@ -651,8 +735,10 @@ function updateLastSlideAndAuPath(state: CourseBuilderState) {
 
     state.repoCache[state.currentRepo].courses[state.currentCourse] = {
       ...state.repoCache[state.currentRepo].courses[state.currentCourse],
-      lastSlidePath: currentSlide.filepath,
-      lastAuPath: currentAu.dirPath,
+      currentBlockIndex: state.currentBlockIndex,
+      // A course that was changed elsewhere can have a lesson without a slide.
+      lastSlidePath: currentSlide?.filepath ?? '',
+      lastAuPath: currentAu?.dirPath ?? '',
     };
   }
 }
@@ -716,6 +802,10 @@ function updateLastAuPath(state: CourseBuilderState) {
 // Export actions to dispatch from components
 export const {
   openCourse,
+  closeCourse,
+  reopenCourse,
+  raiseCourseRevision,
+  setIsChangingFiles,
   resetCourseOperations,
   recordSaveProgress,
   addCourseOperation,
@@ -764,6 +854,20 @@ export const hasUnfinishedSave = (state: RootState) =>
 /** Tells whether the changes of a refused save are only in this tab. */
 export const hasRefusedSave = (state: RootState) =>
   Boolean(state.courseBuilder.isSaveRefused);
+/** Why the files of the selected course cannot be shown, or undefined. */
+export const courseClosedMessage = (state: RootState) =>
+  state.courseBuilder.closedMessage;
+/** Why no course can be shown or edited now, or undefined. */
+export const courseHiddenMessage = (state: RootState) =>
+  state.courseBuilder.isChangingFiles
+    ? filesChangingMessage
+    : courseClosedMessage(state);
+/** The file of the slide that the author looks at. */
+export const openSlidePath = ({ courseBuilder: state }: RootState) =>
+  state.courseData.blocks[state.currentBlockIndex]?.aus[state.currentAuIndex]
+    ?.slides[state.currentSlideIndex]?.filepath;
+export const courseRevision = (state: RootState) =>
+  state.courseBuilder.courseRevision;
 export const dirtyDisplay = (state: RootState) =>
   state.courseBuilder.dirtyDisplay;
 export const gitViewCurrentTab = (state: RootState) =>

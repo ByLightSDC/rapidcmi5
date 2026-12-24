@@ -98,6 +98,7 @@ import {
   updateDirtyDisplay,
   updateTeamScenario,
   courseDataCache,
+  courseHiddenMessage,
 } from '../../../state/store/courseBuilderReducer';
 import { currentRepoAccessObjectSel } from '../../../state/store/repoManagerReducer';
 
@@ -794,9 +795,10 @@ function SlideEditor() {
  */
 function RC5VisualEditor() {
   const { currentCourse } = useContext(GitContext);
+  const hiddenMessage = useSelector(courseHiddenMessage);
   const editorHeight = useEditorHeight();
 
-  if (currentCourse) return <SlideEditor />;
+  if (currentCourse && !hiddenMessage) return <SlideEditor />;
   return (
     <Box
       sx={{
@@ -814,7 +816,7 @@ function RC5VisualEditor() {
           letterSpacing: '0.02em',
         }}
       >
-        Please create or open a course to begin editing
+        {hiddenMessage ?? 'Please create or open a course to begin editing'}
       </Typography>
     </Box>
   );

@@ -11,6 +11,19 @@ export const saveRunningMessage =
   'The course is already being saved. Try again when the save has finished.';
 export const pullRunningMessage =
   'The project is being pulled. Try again when the pull has finished.';
+export const filesChangingMessage =
+  'Files of the project are being changed. Try again when this has finished.';
+export const unsavedTextMessage =
+  'You have unsaved changes. Save or discard them in the Visual Designer, then try again.';
+export const slideGoneMessage =
+  'The slide you were on is no longer in the course.';
+export const courseRemovedMessage = (name: string, other?: string) =>
+  `The files of the course "${name}" are no longer in the project, so the course was closed.` +
+  (other === undefined ? '' : ` The course "${other}" is open now.`);
+export const courseConflictsMessage = (name: string) =>
+  `The course "${name}" has merge conflicts, so it is closed for now. Fix its files in Course Files. Then stage them and click "Merge Changes" in Version Control. The course then opens again.`;
+export const courseUnreadableMessage = (name: string) =>
+  `The course "${name}" could not be read after its files changed, so it was closed. Correct its files in Course Files, then choose the course again in the Visual Designer.`;
 export const outsideCourseMessage = (path: string) =>
   `This save was stopped because "${path}" is outside this course's folder. Copy your new text, then discard your changes.`;
 export const viewedCourseIncompleteMessage = (from: string, to: string) =>
