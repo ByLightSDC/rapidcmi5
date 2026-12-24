@@ -275,7 +275,7 @@ describe('renaming a course', () => {
   // The menu saves first, and only Windows can find these files for that save.
   it('keeps the nested folders of paths with Windows separators', async () => {
     await writeCourse('courses/field', nested);
-    const meta = file('courses/field/RC5.yaml');
+    const meta = String(file('courses/field/RC5.yaml'));
     await fs.updateFile(
       repo,
       'courses/field/RC5.yaml',
