@@ -32,11 +32,11 @@ export function MarkdownConvertorQuiz({
           //REF debugPlugin,
           linkPlugin,
           imagePlugin,
+          customRemarkPlugin,
           remarkGfm,
           remarkMath,
           remarkAdmonitions,
           remarkDirective,
-          customRemarkPlugin,
           remarkKeyboardPlugin,
         ]}
         rehypePlugins={[rehypeRaw, rehypeKatex]}

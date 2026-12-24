@@ -6,7 +6,7 @@ import type { Text, Root, Html } from 'mdast';
  * HTML escape a string.
  * @param unsafe
  */
-function escapeHtml(unsafe: string): string {
+export function escapeHtml(unsafe: string): string {
   return unsafe
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

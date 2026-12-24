@@ -1,90 +1,111 @@
+import type { CSSProperties } from 'react';
+import type { Image, Parent, PhrasingContent, Root } from 'mdast';
+import type { Plugin } from 'unified';
 import { visit } from 'unist-util-visit';
-import { debugLog } from '../../utility/logger';
+import { isPlainAttribute, readStyle } from './authorAttributes';
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const attributeListRegEx = /(?:{):(.+)}/g;
+// A list holds name="value", name=value, .class and #id. Any other text in the braces is
+// no list, so an open list does not end at a brace of the text behind it.
+const attributeList =
+  /^\{:(?:\s*(?:[^\s"'={}]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'={}]+(?=[\s}]))|[.#][^\s"'={}]+(?=[\s}])))+\s*\}/;
 
-export const imagePlugin = () => {
-  function transformer(tree: any) {
-    visit(tree, 'image', (node, position = -1, parent) => {
-      const definition = [];
-
-      //console.log('imagePlugin node', node);
-
-      if (parent.children && parent.children.length > 0) {
-        //console.log('childs', parent.children);
-
-        //find my position
-        for (let i = 0; i < parent.children.length; i++) {
-          const child = parent.children[i];
-          //console.log(child.position.start.offset, node.position.start.offset);
-          if (child.position.start.offset === node.position.start.offset) {
-            //check to see if next child is a style element
-
-            const nextChild = i + 1;
-            //console.log('check for style', nextChild);
-            if (nextChild <= parent.children.length - 1) {
-              const nextSibling = parent.children[nextChild];
-              //console.log('check', nextSibling);
-              if (
-                nextSibling.type === 'text' &&
-                nextSibling.value.startsWith('{:')
-              ) {
-                //console.log('found attribute list');
-                //const moreAttributes = parseAttributeList(nextSibling.value);
-
-                definition.push({
-                  ...node,
-                  type: 'attr', //was image but i cant get properties moreAttributes over
-                  tagName: 'img',
-                  moreAttributes: nextSibling.value,
-                });
-                const last = parent.children.slice(i + 2);
-                parent.children = parent.children.slice(0, i);
-                parent.children = parent.children.concat(definition);
-                parent.children = parent.children.concat(last);
-              }
-            }
-            break;
-          }
-        }
-      }
-    });
-  }
-
-  return transformer;
+/** Reads the escapes and the character references in a source as Markdown does. */
+const decode = (source: string) => {
+  const area = document.createElement('textarea');
+  return source.replace(
+    /\\([!-/:-@[-`{-~])|&(?:#\d{1,7}|#x[\da-f]{1,6}|[\da-z]{1,31});/gi,
+    (reference, escaped?: string) => {
+      if (escaped) return escaped;
+      area.innerHTML = reference;
+      return area.value;
+    },
+  );
 };
 
-//REF
-// const htmlDecode = (input: string) => {
-//   const doc = new DOMParser().parseFromString(input, 'text/html');
-//   return doc.documentElement.textContent;
-// };
+const textOf = (node: PhrasingContent): string => {
+  if ('value' in node) return node.value;
+  return 'children' in node ? node.children.map(textOf).join('') : '';
+};
 
 /**
- * probably needs to be different
- * @param input
- * @returns
+ * Takes the source from start to end, which is an attribute list, off the nodes behind an
+ * image. Other plugins may have made links and tags of it, and a node that they made can
+ * be without a position.
+ * @returns The nodes behind the list, or undefined when its end is not found in them
  */
-const unescapeHex = (input: string) => {
-  return input.replace('\\#', '#');
+const withoutList = (
+  nodes: PhrasingContent[],
+  source: string,
+  start: number,
+  end: number,
+): PhrasingContent[] | undefined => {
+  // Markdown takes the spaces around a line break out of a text.
+  const listFrom = (offset: number) =>
+    decode(source.slice(offset, end).replace(/[ \t]*(\r?\n)[ \t]*/g, '$1'));
+
+  let list = listFrom(start);
+  for (const [index, node] of nodes.entries()) {
+    const nodeEnd = node.position?.end.offset;
+    let behind: string;
+    if (nodeEnd !== undefined && nodeEnd <= end) {
+      list = listFrom(nodeEnd);
+      if (nodeEnd < end) continue;
+      behind = '';
+    } else if (nodeEnd !== undefined && node.type !== 'text') {
+      behind = decode(source.slice(end, nodeEnd));
+    } else {
+      const text = textOf(node);
+      if (text.length < list.length && list.startsWith(text)) {
+        list = list.slice(text.length);
+        continue;
+      }
+      if (!text.startsWith(list)) return undefined;
+      behind = text.slice(list.length);
+    }
+    const rest = nodes.slice(index + 1);
+    return behind ? [{ type: 'text', value: behind }, ...rest] : rest;
+  }
+  return undefined;
 };
 
 /**
- * Replaces style attributes and refeeds them back into node
+ * Gives an image the list of attributes that directly follows it. The list is read
+ * from the source, because a colon or an address in it has become a tag or a link. A list
+ * without an end in the same paragraph stays in the text.
+ */
+export const imagePlugin: Plugin<[], Root> = () => (tree, file) => {
+  const source = String(file);
+
+  visit(tree, 'image', (node: Image, index, parent: Parent | undefined) => {
+    const start = node.position?.end.offset;
+    if (!parent || index === undefined || start === undefined) return;
+    const list = attributeList.exec(source.slice(start))?.[0];
+    if (!list) return;
+    const behind = withoutList(
+      parent.children.slice(index + 1) as PhrasingContent[],
+      source,
+      start,
+      start + list.length,
+    );
+    if (!behind) return;
+
+    node.data = {
+      ...node.data,
+      hProperties: { ...node.data?.hProperties, moreAttributes: list },
+    };
+    parent.children = [...parent.children.slice(0, index + 1), ...behind];
+  });
+};
+
+/**
+ * Takes the style out of the attributes of a node that has one and puts it back as
+ * the object that React expects
  * @param nodeProperties
  * @returns
  */
 export const getCleanAttributes = (nodeProperties: any) => {
-  let theAttributes = {};
-  if (nodeProperties.style) {
-    if (typeof nodeProperties.style === 'string') {
-      const inlineAttributes = `{: style="${nodeProperties.style}"}`;
-      theAttributes = parseAttributeList(inlineAttributes);
-      const clean = { ...nodeProperties };
-      delete clean['style'];
-      return { ...clean, ...theAttributes };
-    }
+  if (nodeProperties.style && typeof nodeProperties.style === 'string') {
+    return { ...nodeProperties, style: readStyle(nodeProperties.style) };
   }
   return undefined;
 };
@@ -93,92 +114,17 @@ export const getCleanAttributes = (nodeProperties: any) => {
  * Supports syntax to defining attributes on an Img Tag
  * Inspired by https://python-markdown.github.io/extensions/attr_list/
  * Working Example ![](https://picsum.photos/200){: style="height:300px;"}
- * TODO Needs hardeninging and performance tuning!
  * @param attributesStr
  * @returns
  */
 export const parseAttributeList = (attributesStr: string) => {
-  if (!attributesStr) {
-    return {};
+  const attributes: Record<string, string | CSSProperties> = {};
+  for (const [, name, double, single] of attributesStr.matchAll(
+    /([^\s="'{}]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g,
+  )) {
+    if (name in attributes || !isPlainAttribute(name)) continue;
+    const value = decode(double ?? single);
+    attributes[name] = name === 'style' ? readStyle(value) : value;
   }
-
-  //console.log('parseAttributeList', attributesStr);
-  const matches = [...attributesStr.matchAll(attributeListRegEx)];
-  const theProps: { [key: string]: any } = {};
-
-  if (matches && matches.length > 0) {
-    for (const match of matches) {
-      if (Object.prototype.hasOwnProperty.call(match, 1)) {
-        let propStr: string = match[1];
-        //Ex 'style="color:blue;font-size:46px;"id="something"';
-        propStr = propStr.replace(' ', '');
-
-        try {
-          const propArr = propStr.split('"');
-          //console.log('arr', propArr);
-          let classProp = 'test';
-
-          for (let i = 0; i < propArr.length; i++) {
-            if (propArr[i]) {
-              const indexEq = propArr[i].indexOf('=');
-              if (indexEq > 0) {
-                // root property
-                classProp = propArr[i].substring(0, indexEq).replace(' ', '');
-                //console.log('--classProp--', classProp);
-              } else {
-                // root value
-
-                const cleanValue = propArr[i].trim();
-                //console.log('potential value*' + cleanValue + '*');
-
-                //empty
-
-                if (!cleanValue) {
-                  //console.log('skip empty');
-                  continue;
-                }
-                //string
-                if (cleanValue.indexOf(';') < 0) {
-                  //dont replace nested data with string
-                  if (
-                    !Object.prototype.hasOwnProperty.call(theProps, classProp)
-                  ) {
-                    theProps[classProp] = propArr[i];
-                  }
-
-                  continue;
-                }
-
-                //nested properties
-                //console.log('start obj');
-                theProps[classProp] = {};
-                const classPropValues = propArr[i].split(';');
-
-                for (let j = 0; j < classPropValues.length; j++) {
-                  const entry = classPropValues[j].trim();
-                  if (!entry) {
-                    continue;
-                  }
-                  //ex. color:blue
-                  if (classPropValues[j]) {
-                    const props = classPropValues[j].split(':');
-                    if (props.length === 2) {
-                      theProps[classProp][props[0]] = unescapeHex(props[1]);
-                    } else if (props.length === 1) {
-                      //console.log('*' + classProp + '*', '*' + props[0] + '*');
-                      theProps[classProp] = unescapeHex(props[0]);
-                    }
-                  }
-                }
-              }
-            }
-          }
-        } catch (e) {
-          debugLog('error parsing properties', propStr);
-        }
-      }
-    }
-  }
-
-  return theProps;
+  return attributes;
 };

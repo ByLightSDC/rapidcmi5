@@ -10,6 +10,7 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 //this is syntax theme
 import { okaidia } from 'react-syntax-highlighter/dist/cjs/styles/prism'; //jest doesnt support esm
 
+import { readStyle } from './authorAttributes';
 import { getCleanAttributes } from './ImagePlugin';
 import CollapsibleThing from './CollapsibleThing';
 import CollapsibleTOC, { TOC_LINK_CLICK } from './CollapsibleTOC';
@@ -35,11 +36,11 @@ import { AuContextProps } from '@rapid-cmi5/cmi5-build-common';
  * @param node
  */
 const extractAttributes = (node: any) => {
-  const attributes: Record<string, string> = {};
+  const attributes: Record<string, string | React.CSSProperties> = {};
   if (node?.properties) {
     for (const [key, value] of Object.entries(node.properties)) {
       if (typeof value === 'string') {
-        attributes[key] = value;
+        attributes[key] = key === 'style' ? readStyle(value) : value;
       }
     }
   }
@@ -228,8 +229,9 @@ export const customMarkdownParser = (
       const { children, className, node, ...rest } = props;
       const match = /language-(\w+)/.exec(className || '');
 
+      // The label of a code tag can hold other elements, which are no text to highlight.
       const isMultiLine =
-        children && children.indexOf('\n') >= 0 ? true : false;
+        typeof children === 'string' && children.includes('\n');
 
       return isMultiLine ? (
         <SyntaxHighlighter
