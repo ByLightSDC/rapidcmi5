@@ -336,6 +336,9 @@ describe('Reading a lesson', () => {
     '{"title":"Lake quiz","cmi5QuizId":"lake","passingScore":80}',
   );
   const optionalMissing = quizData('{"completionRequired":"not-applicable"}');
+  const unscored = quizData(
+    '{"title":"Lake","cmi5QuizId":"other","questions":[]}',
+  );
   const cutOff = quizData('{"title":');
   const failedBlock = (text: string) =>
     '::::statement\nText\n\n' + text + '\n::::';
@@ -371,6 +374,7 @@ describe('Reading a lesson', () => {
     ['beside a quiz without questions', missing, false],
     ['beside a failed block with empty quiz data', failedBlock(empty), false],
     ['beside failed Steps with empty quiz data', failedSteps(empty), true],
+    ['beside an empty question list without a score', unscored, true],
     ['beside cut-off JSON', cutOff, true],
   ].forEach(([name, extra, passes]) => {
     it('reports the slide result when passing a quiz ' + name, async () => {
@@ -667,6 +671,23 @@ describe('Reading a lesson', () => {
       auProgress: 50,
       slideStatus: { '0.md': { completed: true, passed: true } },
       activityStatus: { '0.md::lake': { completed: true, passed: false } },
+    });
+  });
+
+  ['quiz', 'ctf'].forEach((kind) => {
+    const rejected = unscored.replaceAll(':::quiz', ':::' + kind);
+    const accepted = quizData(
+      '{"cmi5QuizId":"lake","passingScore":80,"questions":[]}',
+    ).replaceAll(':::quiz', ':::' + kind);
+
+    it(`credits a ${kind} with an empty question list and no score by viewing`, async () => {
+      await expectViewingCredit(rejected);
+    });
+
+    it(`requires a ${kind} with a valid empty question list in a note`, async () => {
+      await openLesson(['::::note\n' + accepted + '\n::::']);
+      await waitFor(() => expect(message()).toBe(blocked));
+      expect(player.engage(0)).toBe(0);
     });
   });
 

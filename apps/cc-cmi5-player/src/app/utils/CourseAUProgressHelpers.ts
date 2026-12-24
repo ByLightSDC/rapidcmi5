@@ -102,8 +102,7 @@ function hasMissingActivityData(content: string, validCount: number) {
   );
   if (!candidates || candidates.length <= validCount) return false;
 
-  // These containers allow viewing credit for missing quiz data. Readable
-  // activities are still collected separately by getValidDirectiveMap.
+  // Missing quiz data in these containers allows viewing credit.
   const viewingCreditContainers = new Set([
     'steps',
     'stepContent',
@@ -145,7 +144,9 @@ function hasMissingActivityData(content: string, validCount: number) {
       // Unreadable JSON has no activity requirement.
       return;
     }
-    if (!isActivityDataMissing(node.name, data)) return;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+    // The validated map decides credit for supplied question lists.
+    if ('questions' in data) return;
     missing = true;
     return EXIT;
   });
