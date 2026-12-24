@@ -155,15 +155,15 @@ afterEach(() => {
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 describe('the desktop export and the course folder recorded in RC5.yaml', () => {
-  test.each(['project', 'course'])(
-    'keeps the course layout for paths relative to the %s',
-    async (base) => {
-      const setPaths = (course: CourseData) => {
-        if (base === 'course') {
-          for (const slide of course.blocks[0].aus[0].slides)
-            slide.filepath = slide.filepath.slice('media/'.length);
-        }
-      };
+  const relativePaths = (course: CourseData) => {
+    for (const slide of course.blocks[0].aus[0].slides)
+      slide.filepath = slide.filepath.slice('media/'.length);
+  };
+  for (const [base, setPaths] of Object.entries({
+    project: undefined,
+    course: relativePaths,
+  }))
+    test(`keeps the course layout for paths relative to the ${base}`, async () => {
       copyCourse('media', setPaths);
 
       const files = await exportFiles('media');
@@ -189,8 +189,7 @@ describe('the desktop export and the course folder recorded in RC5.yaml', () => 
           ),
         );
       }
-    },
-  );
+    });
 
   for (const folder of ['odd', 'my-media', 'group/odd'])
     test(`exports the same files from a folder named ${folder}`, async () => {
@@ -258,14 +257,15 @@ describe('the desktop export and the course folder recorded in RC5.yaml', () => 
     expect(fs.existsSync(path.join(root, 'rapid-cmi5-builds'))).toBe(false);
   });
 
-  test.each(['present', 'missing'])(
-    'uses the name on disk when a conflicting slide is %s',
-    async (state) => {
+  const prepareConflict = (state: string) => {
+    copyCourse('odd', disagree);
+    if (state === 'missing')
+      fs.unlinkSync(path.join(project, 'odd/media/slide-5.md'));
+  };
+  for (const state of ['present', 'missing'])
+    test(`uses the name on disk when a conflicting slide is ${state}`, async () => {
       const named: string[] = [];
-      copyCourse('odd', disagree);
-
-      if (state === 'missing')
-        fs.unlinkSync(path.join(project, 'odd/media/slide-5.md'));
+      prepareConflict(state);
       const files = await exportFiles('odd', named);
 
       const { slides } = JSON.parse(
@@ -280,8 +280,7 @@ describe('the desktop export and the course folder recorded in RC5.yaml', () => 
             `The slide file "${index === 4 ? 'other' : 'media'}/media/slide-${index + 1}.md" was not found in the course folder. The slide "Slide ${index + 1}" is empty.`,
         ),
       );
-    },
-  );
+    });
 
   for (const folder of ['media', 'odd'])
     test(`keeps a lesson beside the course folders in a folder named ${folder}`, async () => {
@@ -368,9 +367,8 @@ describeWithLinks('the desktop export of a course with links', () => {
 
   const link = (target: string, name: string) =>
     fs.symlinkSync(target, path.join(course, name));
-  test.each(['media/slide-1.md', 'media', 'RC5.yaml'])(
-    'exports the same package when %s is a link inside the project',
-    async (name) => {
+  for (const name of ['media/slide-1.md', 'media', 'RC5.yaml'])
+    test(`exports the same package when ${name} is a link inside the project`, async () => {
       copyCourse('media');
       const expected = await exportFiles('media');
       const target = path.join(project, 'shared');
@@ -382,8 +380,7 @@ describeWithLinks('the desktop export of a course with links', () => {
 
       expect(warnings).toEqual([]);
       expect(files).toEqual(expected);
-    },
-  );
+    });
 
   const sibling = path.join(root, 'RapidCMI5', 'localFileSystem', 'atlas-two');
   const leavesProject = 'leads out of the project';
