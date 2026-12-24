@@ -163,7 +163,9 @@ test('A conflict is shown after a pull and finished with Merge Changes', async (
   const dialog = window.getByRole('dialog');
   await dialog.getByTestId('field-repoUsername').fill('test');
   await dialog.getByTestId('field-repoPassword').fill('test');
-  await dialog.locator('#allowConflicts').check();
+  await dialog
+    .getByRole('checkbox', { name: 'Attempt Merge with Conflicts' })
+    .check();
   await dialog.getByTestId('submit-button').click();
   await expect(
     dialog.getByRole('alert').filter({ hasText: 'merge conflicts' }),
