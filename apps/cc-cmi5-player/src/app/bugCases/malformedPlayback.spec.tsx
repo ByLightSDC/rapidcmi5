@@ -1,0 +1,360 @@
+import { waitFor } from '@testing-library/dom';
+import { execFileSync } from 'node:child_process';
+import type { CourseAUProgress } from '../types/CourseAUProgress';
+
+type Player = typeof import('./playbackFixture');
+let lesson: unknown;
+
+const fetchLesson = async () => ({
+  ok: true,
+  text: async () =>
+    JSON.stringify({
+      courseTitle: 'Lakes',
+      courseId: 'https://example.com/lakes',
+      courseDescription: '',
+      blocks: [],
+    }),
+  json: async () => lesson,
+});
+
+function isPlayer(value: object): value is Player {
+  return (
+    'mount' in value &&
+    typeof value.mount === 'function' &&
+    'progress' in value &&
+    typeof value.progress === 'function' &&
+    'engage' in value &&
+    typeof value.engage === 'function'
+  );
+}
+
+// The test setup substitutes both RC5Player and the Markdown engine. Bundle the
+// browser entry here, as in the slide round trip tests, to run the real plugins.
+function loadPlayer(): Player {
+  const options = {
+    entryPoints: ['./playbackFixture.tsx'],
+    bundle: true,
+    minifyWhitespace: true,
+    jsx: 'automatic',
+    tsconfig: '../../../../../tsconfig.base.json',
+    format: 'cjs',
+    platform: 'browser',
+    define: { 'process.env.NODE_ENV': '"production"' },
+    external: ['os'],
+    loader: {
+      '.png': 'empty',
+      '.svg': 'empty',
+      '.woff': 'empty',
+      '.woff2': 'empty',
+      '.ttf': 'empty',
+    },
+    outfile: 'playback.js',
+    write: false,
+  };
+  const script = `
+    const result = require('esbuild').buildSync(${JSON.stringify(options)});
+    process.stdout.write(result.outputFiles.find(file => file.path.endsWith('.js')).text);
+  `;
+  const code = execFileSync(process.execPath, ['-e', script], {
+    cwd: __dirname,
+    encoding: 'utf8',
+    maxBuffer: 2 ** 28,
+  });
+  const bundle = { exports: {} };
+  new Function('module', 'exports', 'fetch', code)(
+    bundle,
+    bundle.exports,
+    fetchLesson,
+  );
+  if (!isPlayer(bundle.exports)) throw new Error('Player bundle is incomplete');
+  return bundle.exports;
+}
+
+async function openLesson(
+  contents: unknown[],
+  moveOn?: string,
+  saved?: CourseAUProgress,
+  title?: number,
+) {
+  const slides = contents.map((content, index) => ({
+    content,
+    slideTitle: title ?? 'Page ' + index,
+    filepath: index + '.md',
+  }));
+  lesson = { auName: 'Lakes', dirPath: 'lakes', slides, moveOn };
+  close = player.mount(container, saved);
+  await waitFor(() => expect(container.textContent).toBeTruthy());
+  return close;
+}
+
+let player: Player;
+let container: HTMLDivElement;
+let close: (() => void) | undefined;
+
+beforeAll(() => {
+  document.queryCommandSupported = () => false;
+  HTMLElement.prototype.scrollTo = () => undefined;
+  window.structuredClone ??= (value) => JSON.parse(JSON.stringify(value));
+  history.replaceState(
+    null,
+    '',
+    '?endpoint=test&fetch=test&actor=test&activityId=test&registration=test',
+  );
+  player = loadPlayer();
+}, 60000);
+
+const parseNumber = window.parseInt;
+const browserImage = window.Image;
+const scroll = HTMLElement.prototype.scrollTo;
+const support = document.queryCommandSupported;
+const clone = window.structuredClone;
+const initialUrl = location.href;
+
+afterAll(() => {
+  history.replaceState(null, '', initialUrl);
+  HTMLElement.prototype.scrollTo = scroll;
+  document.queryCommandSupported = support;
+  window.structuredClone = clone;
+});
+
+beforeEach(() => {
+  window.parseInt = (value, radix) => {
+    if (value === 'unreadable') throw new Error('Width conversion failed');
+    return parseNumber(value, radix);
+  };
+  container = document.createElement('div');
+  document.body.append(container);
+});
+afterEach(() => {
+  window.parseInt = parseNumber;
+  window.Image = browserImage;
+  close?.();
+  close = undefined;
+  container?.remove();
+});
+
+const quiz = [
+  ':::quiz',
+  '```json',
+  JSON.stringify({
+    title: 'Lake quiz',
+    cmi5QuizId: 'lake',
+    passingScore: 80,
+    completionRequired: 'passed',
+    moveOnCriteria: 'completed-and-passed',
+    rc5id: 'lake-1',
+    questions: [
+      {
+        question: 'Lake Como is in Italy.',
+        type: 'trueFalse',
+        cmi5QuestionId: 'q1',
+        typeAttributes: { correctAnswer: 'True', grading: 'exact' },
+      },
+    ],
+  }),
+  '```',
+  ':::',
+].join('\n');
+const steps = ':::steps\nText\n:::';
+const nested = '::::steps\nText\n\n' + quiz + '\n::::';
+const short = 'This part of the slide could not be shown.';
+const blocked =
+  short + ' You cannot complete this lesson until it is repaired.';
+const importFailure = '<video src="./movie.mp4" width="unreadable" />';
+const invalid = ':::quiz\n```json\n{"title":"Untitled"}\n```\n:::';
+const check = ':::constructor\n```json\n{}\n```\n:::';
+
+const main = () => container.querySelector('main')?.textContent;
+const message = () =>
+  container.querySelector('main [role="status"]')?.textContent;
+async function moveOn() {
+  container
+    .querySelector<HTMLButtonElement>('button[aria-label="Next Slide"]')
+    ?.click();
+  await waitFor(() => expect(main()).toContain('Lake Garda'));
+}
+
+describe('Reading a lesson', () => {
+  for (const [name, content] of Object.entries({
+    missing: undefined,
+    list: [],
+    number: 5,
+    object: {},
+    blank: null,
+  })) {
+    it('opens a lesson with ' + name + ' content', async () => {
+      await openLesson([content, 'Lake Garda']);
+      await waitFor(() =>
+        expect(message()).toBe(content === undefined ? short : blocked),
+      );
+      expect(player.engage(0)).toBe(content === undefined ? 50 : 0);
+      expect(player.engage(1)).toBe(50);
+    });
+  }
+
+  it('still requires a title in the lesson config', async () => {
+    await openLesson([[]], undefined, undefined, 5);
+    await waitFor(() =>
+      expect(container.textContent).toBe('Error loading config.json'),
+    );
+  });
+
+  it('shows a regular quiz and moves on', async () => {
+    await openLesson([quiz, 'Lake Garda']);
+    await waitFor(() => expect(main()).toContain('Lake Como is in Italy.'));
+    expect(player.engage(0)).toBe(0);
+    await moveOn();
+  });
+
+  for (const [name, text] of [
+    ['steps', steps],
+    ['a single statement', ':::statement\nText\n:::'],
+    ['a video', '<video src={file} />'],
+    ['audio', '<audio src={file} />'],
+    ['an activity', invalid],
+    ['unreadable activity data', ':::quiz\n```json\n{bad}\n```\n:::'],
+    ['a header', '---\na: b: c\n---'],
+  ]) {
+    it('retains the body and navigation around ' + name, async () => {
+      await openLesson([text + '\n\nLake Como', 'Lake Garda']);
+      await waitFor(() => expect(message()).toBe(short));
+      expect(main()).toContain('Lake Como');
+      expect(player.engage(0)).toBe(50);
+      await moveOn();
+    });
+  }
+
+  it('tries the same slide again after leaving it', async () => {
+    await openLesson([importFailure + '\n\nLake Como', 'Lake Garda']);
+    await waitFor(() => expect(message()).toBe(short));
+    await moveOn();
+    window.parseInt = parseNumber;
+    container
+      .querySelector<HTMLButtonElement>('button[aria-label="Previous slide"]')
+      ?.click();
+    await waitFor(() => expect(main()).toContain('Lake Como'));
+    expect(message()).toBeUndefined();
+  });
+
+  it('keeps player images and tables with following text', async () => {
+    // jsdom does not load images. Deliver the same load error as the browser.
+    window.Image = class extends browserImage {
+      constructor() {
+        super();
+        queueMicrotask(() => this.dispatchEvent(new Event('error')));
+      }
+    };
+    await openLesson([
+      '<img src={file} alt="Lake" />\n\n<table>text</table>\n\nLake Como',
+      'Lake Garda',
+    ]);
+    await waitFor(() => expect(main()).toContain('Lake Como'));
+    expect(main()).toContain('text');
+    await waitFor(() =>
+      expect(
+        container.querySelector('main img[alt="Lake"]')?.getAttribute('src'),
+      ).toContain('data:image/svg+xml'),
+    );
+    expect(message()).toBeUndefined();
+    await moveOn();
+  });
+
+  it('keeps a neighboring quiz available', async () => {
+    await openLesson([steps + '\n\n' + quiz]);
+    await waitFor(() => expect(main()).toContain('Lake Como is in Italy.'));
+    expect(message()).toBe(short);
+    expect(player.engage(0)).toBe(0);
+  });
+
+  for (const [name, text] of [
+    ['a nested quiz', nested],
+    ['a quiz after an unknown directive', '::unavailable\n\n' + quiz],
+    ['a quiz after a video import error', importFailure + '\n\n' + quiz],
+  ]) {
+    it('explains the outstanding requirement for ' + name, async () => {
+      await openLesson([text, 'Lake Garda']);
+      expect(
+        player.progress().slideActivitiesMeta['0.md'].lake.completionRequired,
+      ).toBe('passed');
+      expect(player.engage(0)).toBe(0);
+      await waitFor(() => expect(message()).toBe(blocked));
+      await moveOn();
+      expect(message()).toBeUndefined();
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="Previous slide"]')
+        ?.click();
+      await waitFor(() => expect(message()).toBe(blocked));
+    });
+  }
+
+  for (const text of ['::unavailable', importFailure]) {
+    it('counts a reading slide after a notice for ' + text, async () => {
+      await openLesson([text, 'Lake Garda']);
+      await waitFor(() => expect(message()).toBe(short));
+      expect(player.engage(0)).toBe(50);
+      await moveOn();
+    });
+  }
+
+  it('uses the lesson completion rule', async () => {
+    await openLesson([nested], 'NotApplicable');
+    await waitFor(() => expect(message()).toBe(short));
+  });
+
+  it('keeps a saved result when the activity check cannot finish', async () => {
+    const unmount = await openLesson([quiz, 'Lake Garda']);
+    const saved = structuredClone(player.progress());
+    unmount();
+    close = undefined;
+    Object.assign(saved.progress.activityStatus['0.md::lake'], {
+      completed: true,
+      passed: true,
+      meetsCriteria: true,
+    });
+    Object.assign(saved.progress.slideStatus['0.md'], {
+      viewed: true,
+      completed: true,
+      passed: true,
+    });
+    await openLesson([check, 'Lake Garda'], undefined, saved);
+    await waitFor(() => expect(message()).toBe(short));
+    expect(player.progress().progress.activityStatus).toEqual(
+      saved.progress.activityStatus,
+    );
+    expect(player.progress().progress.totalProgressSteps).toBe(3);
+    expect(player.progress().progress.auProgress).toBe(67);
+    expect(player.engage(1)).toBe(100);
+  });
+
+  it('recognizes a required quiz after a rejected header', async () => {
+    await openLesson(['---\na: b: c\n---\n\n' + nested]);
+    await waitFor(() => expect(main()).toContain(blocked));
+  });
+
+  it('retains a passed quiz when the containing block cannot be shown', async () => {
+    const unmount = await openLesson([quiz]);
+    const saved = structuredClone(player.progress());
+    unmount();
+    close = undefined;
+    Object.assign(saved.progress.activityStatus['0.md::lake'], {
+      completed: true,
+      passed: true,
+      meetsCriteria: true,
+    });
+    await openLesson([nested], undefined, saved);
+    await waitFor(() => expect(message()).toBe(short));
+    expect(player.engage(0)).toBe(100);
+  });
+
+  it('keeps the other slides and activities when one check cannot finish', async () => {
+    await openLesson([check, 'Lake Garda', quiz]);
+    expect(player.engage(0)).toBe(0);
+    expect(player.engage(1)).toBe(25);
+    expect(player.engage(2)).toBe(0);
+    expect(
+      player.progress().slideActivitiesMeta['2.md'].lake.completionRequired,
+    ).toBe('passed');
+    await waitFor(() => expect(message()).toBe(blocked));
+    await moveOn();
+  });
+});
