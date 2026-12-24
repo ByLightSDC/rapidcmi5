@@ -74,16 +74,19 @@ export async function getRc5Content(zip: JSZip) {
 /**
  * Applies the new name, id and description to the course data of an imported zip.
  *
- * @param zipCourseFolder - The folder of RC5.yaml in the zip, under the compiled course prefix.
+ * @param rc5ZipPath - The full path of RC5.yaml in the zip.
  */
 export async function updateCourseData(
   courseData: CourseData,
   courseName: string,
   courseId: string,
   courseDescription: string,
-  zipCourseFolder: string,
+  rc5ZipPath: string,
 ) {
   const encoder = new TextEncoder();
+  const zipCourseFolder = dirname(rc5ZipPath).slice(
+    COMPILED_COURSE_PREFIX.length + 1,
+  );
 
   courseData.courseId = courseId;
   courseData.courseDescription = courseDescription;

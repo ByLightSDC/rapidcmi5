@@ -229,7 +229,7 @@ describe('updateCourseData', () => {
       'New Title',
       'https://new-id.com',
       'New description',
-      'OriginalCourse',
+      `${COMPILED_COURSE_PREFIX}/OriginalCourse/${RC5_FILENAME}`,
     );
 
     const result: CourseData = YAML.parse(new TextDecoder().decode(encoded));
@@ -246,7 +246,7 @@ describe('updateCourseData', () => {
       'NewCourse',
       'id',
       'desc',
-      'OriginalCourse',
+      `${COMPILED_COURSE_PREFIX}/OriginalCourse/${RC5_FILENAME}`,
     );
     const result: CourseData = YAML.parse(new TextDecoder().decode(encoded));
 
@@ -261,7 +261,7 @@ describe('updateCourseData', () => {
       'NewCourse',
       'id',
       'desc',
-      'OriginalCourse',
+      `${COMPILED_COURSE_PREFIX}/OriginalCourse/${RC5_FILENAME}`,
     );
     const result: CourseData = YAML.parse(new TextDecoder().decode(encoded));
 
@@ -277,7 +277,7 @@ describe('updateCourseData', () => {
       'NewCourse',
       'id',
       'desc',
-      'OriginalCourse',
+      `${COMPILED_COURSE_PREFIX}/OriginalCourse/${RC5_FILENAME}`,
     );
     const result: CourseData = YAML.parse(new TextDecoder().decode(encoded));
 
@@ -297,7 +297,7 @@ describe('updateCourseData', () => {
       'NewCourse',
       'id',
       'desc',
-      'OriginalCourse',
+      `${COMPILED_COURSE_PREFIX}/OriginalCourse/${RC5_FILENAME}`,
     );
 
     expect(encoded.byteLength).toBeGreaterThan(0);
@@ -348,7 +348,7 @@ describe('updateCourseData', () => {
       'NewCourse',
       'id',
       'desc',
-      'OldCourse',
+      `${COMPILED_COURSE_PREFIX}/OldCourse/${RC5_FILENAME}`,
     );
     const result: CourseData = YAML.parse(new TextDecoder().decode(encoded));
 
