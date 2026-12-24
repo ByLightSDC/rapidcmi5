@@ -55,6 +55,7 @@ export type tMonacoEditorProps = {
   disabled?: boolean;
   height?: string | number;
   error?: boolean;
+  ariaLabel?: string;
 };
 
 export function MonacoEditor({
@@ -66,6 +67,7 @@ export function MonacoEditor({
   disabled = false,
   height = 200,
   error = false,
+  ariaLabel,
 }: tMonacoEditorProps) {
   const theme = useTheme();
   const monacoTheme = theme.palette.mode === 'light' ? 'light' : 'vs-dark';
@@ -99,6 +101,7 @@ export function MonacoEditor({
         theme={monacoTheme}
         value={value}
         options={{
+          ariaLabel,
           readOnly: readOnly || disabled,
           minimap: { enabled: false },
           scrollBeyondLastLine: false,

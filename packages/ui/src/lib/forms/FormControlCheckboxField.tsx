@@ -78,12 +78,11 @@ export function FormControlCheckboxField(props: tFieldProps) {
                 ...boxSxProps,
               }}
             >
-              {/* The label wraps the checkbox because field names, and so ids,
-                  repeat when a slide holds two quizzes. It adds no layout box. */}
+              {/* The label wraps the checkbox, so the two need no id to be
+                  linked. It adds no layout box. */}
               <Box component="label" sx={{ display: 'contents' }}>
                 <Checkbox
                   sx={{ color: 'primary.main' }}
-                  id={field.name}
                   data-testid={'field-' + field.name} // so test id will be consistent with how text fields mark them
                   name={field.name}
                   checked={field.value ? field.value : false}

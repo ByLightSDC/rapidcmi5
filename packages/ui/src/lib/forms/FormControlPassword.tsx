@@ -95,7 +95,6 @@ export function FormControlPassword({
               <div className="content-row">
                 <TextField
                   {...props}
-                  id={field.name}
                   data-testid={field.name}
                   aria-label={label}
                   label={label}
