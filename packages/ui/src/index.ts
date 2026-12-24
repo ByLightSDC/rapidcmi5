@@ -117,6 +117,7 @@ export {
 export * from './lib/styles/lessonThemeStyles';
 export * from './lib/styles/directiveStyles';
 export * from './lib/styles/theme';
+export type { LegacySections } from './lib/styles/theme/legacy';
 export * from './lib/styles/typography';
 export * from './lib/cmi5/mdx/contexts/PresentationContext';
 export * from './lib/utility/useQueryCache';

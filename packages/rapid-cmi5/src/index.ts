@@ -1,3 +1,6 @@
+// Loads the theme types for every project that compiles the editor from source.
+import type {} from './theme';
+
 export { RapidCmi5 } from './lib/app/main';
 export type {
   BackupAction,

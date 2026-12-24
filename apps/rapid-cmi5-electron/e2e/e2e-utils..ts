@@ -61,7 +61,9 @@ export async function openSaveModal(window: Page): Promise<void> {
 }
 
 export async function uncheckAutoCommit(window: Page): Promise<void> {
-  const autoCommit = window.locator('#shouldAutoCommit');
+  const autoCommit = window.getByRole('checkbox', {
+    name: 'Commit Changes',
+  });
   await expect(autoCommit).toBeVisible();
   await autoCommit.uncheck();
   await window.waitForTimeout(100);
@@ -222,7 +224,9 @@ export const cloneRepo = async (
   await window.getByTestId('field-repoPassword').fill(password);
   await window.getByTestId('field-authorName').fill(authorName);
   await window.getByTestId('field-authorEmail').fill(email);
-  const shallowCloneCheckBox = window.locator('#shallowClone');
+  const shallowCloneCheckBox = window.getByRole('checkbox', {
+    name: 'Shallow Clone',
+  });
 
   if (shallowClone) await shallowCloneCheckBox.check();
   // Submit form

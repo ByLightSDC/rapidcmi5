@@ -1,5 +1,7 @@
 import { visit } from 'unist-util-visit';
 import { debugLog } from '../../utility/logger';
+import { isPlainAttribute, plainStyle, readStyle } from './authorAttributes';
+import { withTypedSources } from './typedSource';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const attributeListRegEx = /(?:{):(.+)}/g;
@@ -17,8 +19,7 @@ export const imagePlugin = () => {
         //find my position
         for (let i = 0; i < parent.children.length; i++) {
           const child = parent.children[i];
-          //console.log(child.position.start.offset, node.position.start.offset);
-          if (child.position.start.offset === node.position.start.offset) {
+          if (child === node) {
             //check to see if next child is a style element
 
             const nextChild = i + 1;
@@ -26,18 +27,18 @@ export const imagePlugin = () => {
             if (nextChild <= parent.children.length - 1) {
               const nextSibling = parent.children[nextChild];
               //console.log('check', nextSibling);
-              if (
-                nextSibling.type === 'text' &&
-                nextSibling.value.startsWith('{:')
-              ) {
+              // A colon word such as :red in a list has become a protected word.
+              const list =
+                nextSibling.type === 'text'
+                  ? withTypedSources(nextSibling.value)
+                  : '';
+              if (list.startsWith('{:')) {
                 //console.log('found attribute list');
                 //const moreAttributes = parseAttributeList(nextSibling.value);
 
                 definition.push({
                   ...node,
-                  type: 'attr', //was image but i cant get properties moreAttributes over
-                  tagName: 'img',
-                  moreAttributes: nextSibling.value,
+                  data: { ...node.data, hProperties: { moreAttributes: list } },
                 });
                 const last = parent.children.slice(i + 2);
                 parent.children = parent.children.slice(0, i);
@@ -105,6 +106,7 @@ export const parseAttributeList = (attributesStr: string) => {
   //console.log('parseAttributeList', attributesStr);
   const matches = [...attributesStr.matchAll(attributeListRegEx)];
   const theProps: { [key: string]: any } = {};
+  let styleText = '';
 
   if (matches && matches.length > 0) {
     for (const match of matches) {
@@ -137,6 +139,7 @@ export const parseAttributeList = (attributesStr: string) => {
                   //console.log('skip empty');
                   continue;
                 }
+                if (classProp === 'style') styleText = propArr[i];
                 //string
                 if (cleanValue.indexOf(';') < 0) {
                   //dont replace nested data with string
@@ -180,5 +183,15 @@ export const parseAttributeList = (attributesStr: string) => {
     }
   }
 
-  return theProps;
+  // React stops the page on a style that is a text, on some names in a style and on some
+  // attributes.
+  if (theProps['style']) {
+    theProps['style'] =
+      typeof theProps['style'] === 'string'
+        ? readStyle(styleText)
+        : plainStyle(theProps['style']);
+  }
+  return Object.fromEntries(
+    Object.entries(theProps).filter(([name]) => isPlainAttribute(name)),
+  );
 };

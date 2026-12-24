@@ -14,7 +14,6 @@ import StorageHeldPanel from './StorageHeldPanel';
 import StorageLostNotice from './StorageLostNotice';
 import { HiddenHeader, useToaster } from '@rapid-cmi5/ui';
 import { DirMeta } from '@rapid-cmi5/cmi5-build-common';
-import { CustomTheme } from '../../design-tools/rapidcmi5_mdx/styles/createPalette';
 import { errorMessage, hasErrorName } from '../../services/git/gitErrors';
 import { projectRefusalMessage } from '../../services/storage/projectRefusal';
 import { StepTimeoutError } from '../../services/storage/withTimeout';
@@ -48,7 +47,7 @@ export default function SelectProjectHomePage() {
   const [isSandboxLaunching, setIsSandboxLaunching] = useState(false);
   const [docDialogOpen, setDocDialogOpen] = useState(false);
 
-  const theme: CustomTheme = useTheme();
+  const theme = useTheme();
 
   const displayToaster = useToaster();
 

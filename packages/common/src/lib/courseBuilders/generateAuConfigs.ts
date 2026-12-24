@@ -1,5 +1,13 @@
 import { CourseData } from '../types';
 import { generateBlockId, generateAuId } from './generateCmi5Xml';
+import {
+  checkOutputFolders,
+  getLessonFolder,
+  sanitizeName,
+} from './lessonFolder';
+import { checkCourseId } from './xmlCharacters';
+
+export { sanitizeName };
 
 // Utility to localize NX build pathing in index.html
 function localizeNxBuildPathing(content: string, relativePath: string): string {
@@ -12,14 +20,6 @@ function localizeNxBuildPathing(content: string, relativePath: string): string {
 
 function localizeCfg(content: string, relativePath: string): string {
   return content.replaceAll('./', relativePath + '/');
-}
-
-export function sanitizeName(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-') // replace non-alphanumerics with dash
-    .replace(/^-+|-+$/g, '') // trim leading/trailing dashes
-    .substring(0, 50); // optional: cap length
 }
 
 export function createAuMappingName(
@@ -96,6 +96,16 @@ export async function generateCourseDist(
 ): Promise<void> {
   const outputPath = pathJoin(distPath, 'compiled_course', 'blocks');
 
+  // A course that is refused must not change the output.
+  checkCourseId(courseData.courseId);
+  checkOutputFolders(courseData, {
+    packagePath: distPath,
+    outputPath,
+    courseFolder: outputBaseFolder,
+    pathJoin,
+    pathRelative,
+  });
+
   // Clean the previous output if any
   await fs.deleteFolder(outputPath, { recursive: true, force: true });
 
@@ -156,10 +166,7 @@ export async function generateCourseDist(
   // Process all AUs sequentially to avoid race conditions
   for (const block of courseData.blocks) {
     for (const au of block.aus) {
-      const docsDirPath = au.dirPath
-        ? au.dirPath
-        : pathJoin(sanitizeName(block.blockName), sanitizeName(au.auName));
-      const auPath = pathJoin(outputPath, docsDirPath);
+      const auPath = pathJoin(outputPath, getLessonFolder(block.blockName, au));
       const auPathJson = pathJoin(auPath, 'config.json');
 
       await fs.mkdir(auPath, { recursive: true });

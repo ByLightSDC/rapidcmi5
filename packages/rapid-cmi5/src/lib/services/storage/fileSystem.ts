@@ -1429,6 +1429,7 @@ export class GitFS {
                   courseName,
                   courseId,
                   courseDescription,
+                  entry.name,
                 )
               : await entry.async('uint8array');
 

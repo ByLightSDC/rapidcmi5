@@ -6,7 +6,7 @@ import {
   AlertTitle,
 } from '@mui/material';
 import { alpha, Box, Stack, useTheme } from '@mui/system';
-import { History } from '@mui/icons-material';
+import History from '@mui/icons-material/History';
 import { GlassCard } from './GlassCard';
 
 import ThemedOptionCard from './ThemedOption';
