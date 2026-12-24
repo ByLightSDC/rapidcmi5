@@ -1087,6 +1087,15 @@ export class GitOperations {
     }
   };
 
+  /**
+   * Whether the open branch waits for its first commit. A history that cannot
+   * be read is empty too, but its branch is there.
+   */
+  isBeforeFirstCommit = async (r: RepoAccessObject): Promise<boolean> => {
+    const branch = await this.getCurrentGitBranch(r);
+    return !!branch && !(await this.getAllGitBranches(r)).includes(branch);
+  };
+
   // Compares the number of commits for the ref tracking origin branch compared to the ref tracking the local branch
   async getCommitsToPushCount(r: RepoAccessObject, branch: string) {
     const dir = getRepoPath(r);

@@ -44,6 +44,7 @@ export function useGitRepoStatus(
   const [isInMerge, setIsInMerge] = useState<boolean>(false);
 
   const [gitRepoCommits, setGitRepoCommits] = useState<ReadCommitResult[]>([]);
+  const [isHistoryUnread, setIsHistoryUnread] = useState(false);
   const [canStage, setCanStage] = useState(false);
   const [canCommit, setCanCommit] = useState(false);
   const [canStash, setCanStash] = useState(false);
@@ -81,6 +82,7 @@ export function useGitRepoStatus(
     setIsInMerge(false);
     setHasOlderMerge(false);
     setGitRepoCommits([]);
+    setIsHistoryUnread(false);
     setIsStatusStale(false);
   };
 
@@ -231,7 +233,12 @@ export function useGitRepoStatus(
         const commits = await gitOperator.gitCommits(r);
         setGitRepoCommits(commits);
 
-        if (commits.length) await resolveStashStatus(r, status);
+        const isUnread =
+          !commits.length && !(await gitOperator.isBeforeFirstCommit(r));
+        setIsHistoryUnread(isUnread);
+
+        // Only a branch without a commit has no stash to look for.
+        if (commits.length || isUnread) await resolveStashStatus(r, status);
         else {
           setStashFiles([]);
           setCanStash(false);
@@ -294,6 +301,7 @@ export function useGitRepoStatus(
     }
   };
 
+  const hasCommit = gitRepoCommits.length > 0 || isHistoryUnread;
   useEffect(() => {
     if (!repoAccessObject) {
       return;
@@ -315,7 +323,7 @@ export function useGitRepoStatus(
     setCanCommit(hasStaged && !isStatusStale);
     setCanStage(hasUnstaged && !isStatusStale);
 
-    if (repoAccessObject && isGitLoaded && gitRepoCommits.length) {
+    if (repoAccessObject && isGitLoaded && hasCommit) {
       resolveStashStatus(repoAccessObject, modifiedFiles).catch(() => {
         debugLogError('Could not retrieve stash status');
         setStashFiles([]);
@@ -325,7 +333,7 @@ export function useGitRepoStatus(
     }
   }, [
     modifiedFiles,
-    gitRepoCommits.length,
+    hasCommit,
     isGitLoaded,
     isStatusStale,
     repoAccessObject,

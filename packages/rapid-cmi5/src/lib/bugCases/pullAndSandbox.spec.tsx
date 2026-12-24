@@ -1010,6 +1010,28 @@ describe('opening a merge that an older version left at conflicts', () => {
   });
 });
 
+// The history needs every older commit, and the stashed files need none of them.
+it('offers the stashed files of a project whose history cannot be read', async () => {
+  await operations.initGitRepo(project);
+  await operations.setGitConfig(project, {
+    authorName: author.name,
+    authorEmail: author.email,
+    remoteRepoUrl: '',
+  });
+  await commitOwn(slide, 'The first text');
+  const first = await branchTip();
+  await commitOwn(slide, 'The second text');
+  await fs.createFile(project, slide, ownText);
+  await operations.gitStash(project);
+  volume.unlinkSync(`${gitdir}/objects/${first.slice(0, 2)}/${first.slice(2)}`);
+
+  await openProject();
+
+  expect(git.gitRepoCommits).toEqual([]);
+  expect(git.canPop).toBe(true);
+  expect(git.stashFiles).toEqual([{ name: slide, status: 'modified' }]);
+});
+
 describe('a new sandbox', () => {
   const sandbox = { repoName: sandBoxName, fileSystemType: fsType.inBrowser };
   const sandboxDir = getRepoPath(sandbox);

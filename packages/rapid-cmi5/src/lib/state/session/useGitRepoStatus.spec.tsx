@@ -19,6 +19,7 @@ const mockGitOperator = {
   gitRemoveAllModified: jest.fn().mockResolvedValue([]),
   listRepoRemotes: jest.fn(),
   gitCommits: jest.fn(),
+  isBeforeFirstCommit: jest.fn().mockResolvedValue(true),
   gitListStash: jest.fn().mockResolvedValue([]),
   getStashStatus: jest.fn().mockResolvedValue(undefined),
 };
