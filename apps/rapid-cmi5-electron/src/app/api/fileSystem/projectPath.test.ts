@@ -299,10 +299,7 @@ describe('the Git data of a project', () => {
       'clone',
       () => handler.cloneRepo(project, 'https://host/x', 'main', false, '', ''),
     ],
-    [
-      'revert a file',
-      () => handler.revertFileToHEAD(project, `${project}/a.md`),
-    ],
+    ['revert a file', () => handler.revertFileToHEAD(project, 'a.md')],
   ];
 
   for (const [action, run] of changes)

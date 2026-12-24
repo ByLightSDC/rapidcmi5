@@ -480,6 +480,77 @@ const pullCases: PullCase[] = JSON.parse(
   ),
 );
 
+// The window names a file as Git does, from the folder of the project.
+describe('reverting a file on desktop', () => {
+  const file = 'lesson/slide.md';
+  const statusOf = async (name: string) =>
+    (await handler.getStatus(project)).find(([found]) => found === name);
+
+  beforeEach(async () => {
+    await write(file, 'The committed text');
+    await handler.gitAdd(project, file);
+    await commit();
+  });
+
+  const changes: [string, () => Promise<unknown>][] = [
+    ['a change', () => write(file, savedText)],
+    [
+      'a staged change',
+      async () => {
+        await write(file, savedText);
+        await handler.gitAdd(project, file);
+      },
+    ],
+    ['a deletion', async () => fs.rmSync(inProject(file))],
+    [
+      'the deletion of its folder',
+      async () => fs.rmSync(inProject('lesson'), { recursive: true }),
+    ],
+    [
+      'a staged deletion',
+      async () => {
+        fs.rmSync(inProject(file));
+        await handler.gitRemove(project, file);
+      },
+    ],
+  ];
+
+  it.each(changes)('takes back %s', async (_name, change) => {
+    await change();
+    await write(slide, savedText);
+
+    expect(
+      await failureOf(() => handler.revertFileToHEAD(project, file)),
+    ).toBeNull();
+
+    expect(fs.readFileSync(inProject(file), 'utf8')).toBe('The committed text');
+    expect(await statusOf(file)).toEqual([file, 1, 1, 1]);
+    expect(fs.readFileSync(inProject(slide), 'utf8')).toBe(savedText);
+  });
+
+  it('leaves a file that no commit holds as it is', async () => {
+    await write('new.md', savedText);
+
+    expect(
+      await failureOf(() => handler.revertFileToHEAD(project, 'new.md')),
+    ).not.toBeNull();
+    expect(fs.readFileSync(inProject('new.md'), 'utf8')).toBe(savedText);
+  });
+
+  it('changes nothing in another project', async () => {
+    const other = path.join(base, 'localFileSystem', 'other');
+    fs.mkdirSync(other);
+    fs.writeFileSync(path.join(other, slide), savedText);
+
+    expect(
+      await failureOf(() =>
+        handler.revertFileToHEAD(project, `../other/${slide}`),
+      ),
+    ).not.toBeNull();
+    expect(fs.readFileSync(path.join(other, slide), 'utf8')).toBe(savedText);
+  });
+});
+
 describe('pulling on desktop', () => {
   const remote = path.join(mockUserData, 'remote');
   /** What the remote answers with instead of its content. */

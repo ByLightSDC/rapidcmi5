@@ -610,26 +610,21 @@ export class ElectronFsHandler {
     });
   }
 
-  async revertFileToHEAD(p: string, filePath: string) {
-    const fullPath = await this.getGitProjectPath(p);
-    const fullFilePath = await this.getChangeablePath(filePath);
-
-    const headOid = await git.resolveRef({
-      fs: this.gitFs,
-      dir: fullPath,
-      ref: 'HEAD',
-    });
-
-    // Read the file's blob from HEAD
+  /** Gives a file the text of the last commit, also where it was deleted. */
+  async revertFileToHEAD(p: string, filepath: string) {
+    assertTexts(p, filepath);
+    const dir = await this.getGitProjectPath(p);
+    const full = await this.getChangeablePath(`${p}/${filepath}`);
+    const repo = { fs: this.gitFs, dir };
     const { blob } = await git.readBlob({
-      fs: this.gitFs,
-      dir: fullPath,
-      oid: headOid,
-      filepath: fullFilePath,
+      ...repo,
+      oid: await git.resolveRef({ ...repo, ref: 'HEAD' }),
+      filepath,
     });
 
-    await replaceFile(fullFilePath, blob, { onDiskLimit: this.onDiskLimit });
-    await git.add({ fs: this.gitFs, dir: fullPath, filepath: fullFilePath });
+    await fsp.mkdir(path.dirname(full), { recursive: true });
+    await replaceFile(full, blob, { onDiskLimit: this.onDiskLimit });
+    await this.gitAdd(p, filepath);
   }
 
   async gitWriteRef(p: string, branch: string, commitHash: string) {
