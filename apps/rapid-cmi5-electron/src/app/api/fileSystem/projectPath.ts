@@ -6,6 +6,7 @@ import {
   isDamagedObject,
 } from '@rapid-cmi5/react-editor/pull-rules';
 import { codeOf, ifThere, lstatIfThere } from './onDisk';
+import { recordName } from './projectOwner';
 import {
   createBusyTime,
   replaceFile,
@@ -135,12 +136,16 @@ const linkedProject = (folder: string) =>
     `The project folder "${folder}" is a link to another place. Nothing was changed. Move the project into the RapidCMI5 folder, or link the whole RapidCMI5 folder instead.`,
   );
 
+// The app never writes a hook, and it never follows a record of the owner that
+// is a link.
+const uncheckedGitParts = ['hooks', recordName];
+
 // Only opening a project needs a full walk. Each later write checks its own path.
 async function hasLinkedData(folder: string, root = true): Promise<boolean> {
   for (const item of await fs.promises.readdir(folder, {
     withFileTypes: true,
   })) {
-    if (root && item.name === 'hooks') continue;
+    if (root && uncheckedGitParts.includes(item.name)) continue;
     if (item.isSymbolicLink()) return true;
     if (
       item.isDirectory() &&
