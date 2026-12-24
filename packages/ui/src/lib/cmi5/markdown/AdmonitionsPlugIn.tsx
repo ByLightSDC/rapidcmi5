@@ -43,18 +43,8 @@ export const remarkAdmonitions: Plugin = () => {
 
         let match = false;
 
-        // A tag in the title that is shown as typed has a place holder in the text.
-        const typed: Node[] = [];
         if (admonitionNode?.type === 'text') {
-          let value = '';
-          for (const child of node.children) {
-            if (child.type !== 'text' && !child.data?.typed) break;
-            value +=
-              child.type === 'text'
-                ? child.value
-                : `\0${typed.push(child) - 1}\0`;
-          }
-          const cleanedValue = value.replace(/\s+/g, ' ').trim();
+          const cleanedValue = admonitionNode.value.replace(/\s+/g, ' ').trim();
           match = cleanedValue.match(regex);
         }
 
@@ -86,11 +76,9 @@ export const remarkAdmonitions: Plugin = () => {
                     className: `${isCollapsible ? 'collapsible-title' : 'admonition-title'}`,
                   },
                 },
-                children: (title === '' ? type : title)
-                  .split('\0')
-                  .map((value: string, part: number) =>
-                    part % 2 ? typed[Number(value)] : { type: 'text', value },
-                  ),
+                children: [
+                  { type: 'text', value: title === '' ? type : title },
+                ],
               },
             ],
           };

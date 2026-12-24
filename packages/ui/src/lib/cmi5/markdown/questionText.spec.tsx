@@ -10,7 +10,11 @@ import { AuQuiz } from '../quiz/Quiz';
 import { SlideEvent } from './constants/SlideEvents';
 import { isPlainAttribute, readStyle } from './authorAttributes';
 import { remarkAdmonitions } from './AdmonitionsPlugIn';
-import { customRemarkPlugin, knownDirectives } from './CustomPlugIn';
+import {
+  customRemarkPlugin,
+  knownDirectives,
+  typedTextPlugin,
+} from './CustomPlugIn';
 import { remarkKeyboardPlugin } from './KeyboardPlugin';
 import { customMarkdownParser } from './MarkDownParser';
 
@@ -117,18 +121,60 @@ describe('a colon in a quiz question', () => {
       const source = `Before\n\n${typed}\n\nAfter`.replace(/\n/g, lineEnd);
       const [, block, after] = Array.from(show(source).querySelectorAll('p'));
       expect(block.textContent).toBe(typed);
-      expect(block.firstElementChild).toHaveStyle({ whiteSpace: 'pre-wrap' });
+      if (typed.includes('\n')) {
+        const text = block.firstElementChild;
+        expect(text).toHaveStyle({ whiteSpace: 'pre-wrap' });
+      }
       expect(after).toHaveTextContent('After');
     }
   });
 
+  // Each one has the text in front of the first line and of the others, and what is left
+  // of it, because a tab can reach further than the text of its list item.
   it.each([
-    ['> ', '> '],
-    ['- ', '  '],
-  ])('shows a block behind "%s" without the marks around it', (first, next) => {
-    const typed = ':::name\n- one\n  - two\n:::';
-    const text = show(first + typed.replace(/\n/g, `\n${next}`));
+    ['> ', '> ', ''],
+    ['- ', '  ', ''],
+    ['- [ ] A\n\n  ', '  ', ''],
+    ['10. ', '    ', ''],
+    ['-   ', '    ', ''],
+    ['-\t', '\t', ''],
+    ['- A\n\n\t', '\t', '  '],
+    ['> - ', '>   ', ''],
+    ['- > ', '  > ', ''],
+    ['- A\n  1. ', '     ', ''],
+  ])(
+    'shows a block behind %j without the marks around it',
+    (first, next, left) => {
+      const lines = [
+        ':::name',
+        '- one',
+        '  - two',
+        '',
+        '> Hi',
+        '\tthree',
+        ':::',
+      ];
+      const text = show(first + lines.join(`\n${next}`));
+      const shown = Array.from(text.querySelectorAll('span')).pop();
+      expect(shown?.textContent).toBe(left + lines.join(`\n${left}`));
+    },
+  );
+
+  it.each([
+    '  :::x\n  - A\n    - y\n  > Hi\n  :::',
+    ':::x\n  - A\n    - y\n> Hi\n\tB\n:::',
+  ])('keeps the indentation and the marks inside of %j', (typed) => {
+    const text = show(`- item\n\n> quote\n\n${typed}\n\nAfter`);
     expect(text.querySelector('span')?.textContent).toBe(typed);
+  });
+
+  it.each([
+    [':x[first\n  second]', ':x[first\n  second]'],
+    ['> A :x[first\n>   second]', ':x[first\n  second]'],
+    ['> A :x[first\nsecond]', ':x[first\nsecond]'],
+    ['- A :x[first\n    second]', ':x[first\n  second]'],
+  ])('keeps the white space of %j', (typed, wanted) => {
+    expect(show(typed).textContent).toContain(wanted);
   });
 
   it.each([
@@ -146,7 +192,46 @@ describe('a colon in a quiz question', () => {
     },
   );
 
-  it('stays in a callout with a colon in its title, in a list and in a link', () => {
+  it.each([
+    ['Next :x[first\n  second] end', ':x[first\n  second]'],
+    ['Text :x[hello\n  there ++A++] now', ':x[hello\n  there ++A++]'],
+    ['Note :x[a   b] end', ':x[a   b]'],
+    [':x[   *Hi*   ]', ':x[   *Hi*   ]'],
+    ['  :::x\n- A\n  - y\n> Hi\n:::', '  :::x\n- A\n  - y\n> Hi\n:::'],
+    ['> :::x\n>> Hi\n> :::', ':::x\n> Hi\n:::'],
+    ['   :::x\n> Next\n    hi\n   :::', '   :::x\n> Next\n    hi\n   :::'],
+  ])(
+    'keeps the white space that HTML would collapse in %j',
+    (typed, wanted) => {
+      const text = show(typed).querySelector('span');
+      expect(text?.textContent).toBe(wanted);
+      expect(text).toHaveStyle({ whiteSpace: 'pre-wrap' });
+    },
+  );
+
+  it.each([
+    ['++a:b++ and ++Alt++', 'a:b and Alt', ['a:b', 'Alt']],
+    [
+      '++host:port++ then ++Enter++',
+      'host:port then Enter',
+      ['host:port', 'Enter'],
+    ],
+    ['Press ++:wq++ then ++Enter++', 'Press :wq then Enter', [':wq', 'Enter']],
+    ['++Alt++ or ++a:b++', 'Alt or a:b', ['Alt', 'a:b']],
+    ['++x:y++', 'x:y', ['x:y']],
+    ['++x:y++ ++Alt++', 'x:y Alt', ['x:y', 'Alt']],
+    ['++Alt++ host:port ++Tab++', 'Alt host:port Tab', ['Alt', 'Tab']],
+    ['++Ctrl+a:<b>++', 'Ctrl+a:<b>', ['Ctrl', 'a:<b>']],
+    ['++:x[<i> ++A++]++', ':x[<i> ++A++]', [':x[<i> ++A++]']],
+  ])('keeps the shortcuts beside a colon in %j', (typed, wanted, keys) => {
+    const text = show(typed.replace(/<b>/, '\\<b>'));
+    expect(text.textContent).toBe(wanted);
+    expect(
+      Array.from(text.querySelectorAll('kbd')).map((key) => key.textContent),
+    ).toEqual(keys);
+  });
+
+  it('stays in the text of a callout, in a list and in a link', () => {
     const text = show(
       '!!! note "Use host:port"\n\n    Or name:value.\n\n- key:value\n- [a:link](https://example.com)',
     );
@@ -162,25 +247,28 @@ describe('a colon in a quiz question', () => {
     ['"Use :x[a ++F1++] now"', 'Use :x[a ++F1++] now', 0],
     [':this', ':this', 0],
     ['', 'note', 0],
-  ])('stays in the callout title %s', (title, wanted, keys) => {
-    const { Markdown, plugins } = Reflect.get(globalThis, 'realMarkdown');
-    const { container } = render(
-      <Markdown
-        remarkPlugins={[
-          customRemarkPlugin,
-          remarkAdmonitions,
-          plugins['remark-directive'],
-          remarkKeyboardPlugin,
-        ]}
-        rehypePlugins={[plugins['rehype-raw']]}
-      >
-        {`!!! note ${title}\n\n    Text`}
-      </Markdown>,
-    );
-    const shown = container.querySelector('.admonition-title');
-    expect(shown?.textContent).toBe(wanted);
-    expect(shown?.querySelectorAll('kbd')).toHaveLength(keys);
-  });
+  ])(
+    'stays in the title %s that the callout plugin makes',
+    (title, wanted, keys) => {
+      const { Markdown, plugins } = Reflect.get(globalThis, 'realMarkdown');
+      const { container } = render(
+        <Markdown
+          remarkPlugins={[
+            customRemarkPlugin,
+            remarkAdmonitions,
+            plugins['remark-directive'],
+            remarkKeyboardPlugin,
+          ]}
+          rehypePlugins={[typedTextPlugin, plugins['rehype-raw']]}
+        >
+          {`!!! note ${title}\n\n    Text`}
+        </Markdown>,
+      );
+      const shown = container.querySelector('.admonition-title');
+      expect(shown?.textContent).toBe(wanted);
+      expect(shown?.querySelectorAll('kbd')).toHaveLength(keys);
+    },
+  );
 
   it('is plain text in an answer option and in the review of the answers', () => {
     show('Connect to host:port', texts);
@@ -214,6 +302,15 @@ describe('a tag that the player draws', () => {
     expect(pressed.mock.lastCall[0].detail).toEqual({ tag: 'go' });
     window.removeEventListener(SlideEvent.ButtonClick, pressed);
   });
+
+  it.each([':img{src="x" is="a-b" alt="here"}', ':a[Hi]{is="a-b" href="#x"}'])(
+    'takes no is attribute in %j',
+    (typed) => {
+      const tag = show(typed).querySelector('img, a');
+      expect(tag).toBeInTheDocument();
+      expect(tag).not.toHaveAttribute('is');
+    },
+  );
 
   it.each([
     [':code[hello]', 'hello'],
@@ -333,7 +430,7 @@ describe('the attribute list of an image in a quiz question', () => {
     ['{: title="https://example.com/a"}end', 'end'],
     ['{: title="me@example.com"} end', ' end'],
     ['{: title="&#125;" style="width: 40px;"} after', ' after'],
-    ['{: title="a *b"} c* &amp;copy; &copy d', ' c* &copy; &copy d'],
+    ['{: title="a *b"} c* &amp;copy; &copy d', ' c &copy; &copy d'],
     ["{: .wide #lake width=50 title='x'} end", ' end'],
     ['{: title="a" \n  style="color:red"}\nb', ' b'],
     [
@@ -341,7 +438,7 @@ describe('the attribute list of an image in a quiz question', () => {
       '{: style="width: 10px" Take the next step. Type a closing brace } to finish.',
     ],
     ['{: title="a\n\nNext "b"} c', '{: title="a\nNext "b"} c'],
-    ['{: see "a" }', '{: see "a" }'],
+    ['{: see "a" }', ''],
     ['{: title="a\n\nNext b"} c', '{: title="a\nNext b"} c'],
   ])('keeps the text behind the list in "%s"', (behind, text) => {
     expect(
@@ -351,6 +448,104 @@ describe('the attribute list of an image in a quiz question', () => {
       ),
     ).toBe(`Mail me@example.com ${text}`.replace(/\s+/g, ' '));
   });
+
+  it.each<[string, Record<string, string>, string?]>([
+    ['{: hidden}', {}],
+    ['{: hidden} after', {}, ' after'],
+    ['{: hidden style="width: 50px;"}', { style: 'width: 50px;' }],
+    ['{: style="width: 50px;" hidden}', { style: 'width: 50px;' }],
+    ['{: draggable}', {}],
+    ['{: 5 + 5 = 10}', {}],
+    [
+      '{: title="a\\"b" style="width: 50px;"}',
+      { title: 'a"b', style: 'width: 50px;' },
+    ],
+    ['{: style="width: 40px;"}{: hidden}', { style: 'width: 40px;' }],
+    [
+      '{: style="width: 40px;"} {: title="a" style="width: 5px;"} x',
+      { style: 'width: 40px;', title: 'a' },
+      ' x',
+    ],
+    [
+      '{: style="width:50px;" title="A \\"B\\""}',
+      { style: 'width: 50px;', title: 'A "B"' },
+    ],
+    ['{: style="width: 8px;" #a .wide hidden}', { style: 'width: 8px;' }],
+    ['{: title="x" disabled}', { title: 'x' }],
+    [
+      '{: style="width: 50px;" title="foo {bar}" hidden}',
+      { style: 'width: 50px;', title: 'foo {bar}' },
+    ],
+    [
+      '{: style="width: 50px;" title="a \\" b" }',
+      { style: 'width: 50px;', title: 'a " b' },
+    ],
+    [
+      '{: title="C:\\" style="width: 50px;"} x',
+      { title: 'C:\\', style: 'width: 50px;' },
+      ' x',
+    ],
+    ['{: title="C:\\"}', { title: 'C:\\' }],
+    ['{: style="width: 50px; } x', { style: 'width: 50px;' }, ' x'],
+    ['{: style="width: 50px;" 5" { } x', { style: 'width: 50px;' }, ' x'],
+    ['{: style="width: 50px;" {b} } x', { style: 'width: 50px;' }, ' x'],
+    ["{: style='width: 50px;' don't}", { style: 'width: 50px;' }],
+    ['{:style="width:50px;"}', { style: 'width: 50px;' }],
+    [
+      '{:title="Hello" style="width: 50px;"} after',
+      { title: 'Hello', style: 'width: 50px;' },
+      ' after',
+    ],
+    ['{: width=50 title="a"}', { width: '50', title: 'a' }],
+    ['{: .wide #lake}', {}],
+    [
+      '{: style="color: red;" loading=lazy}',
+      { style: 'color: red;', loading: 'lazy' },
+    ],
+    [
+      '{: style="width: 20px;" data-src=a/b.png}',
+      { style: 'width: 20px;', 'data-src': 'a/b.png' },
+    ],
+    ['{: title=hello}', { title: 'hello' }],
+  ])('reads the list %j on one line', (list, wanted, behind = '') => {
+    expect(show(lake + list).textContent).toBe(behind);
+    const read = image()
+      .getAttributeNames()
+      .filter((name) => name !== 'src' && name !== 'alt')
+      .map((name) => [name, image().getAttribute(name)]);
+    expect(Object.fromEntries(read)).toEqual(wanted);
+  });
+
+  it.each([
+    '{: style="width: 10px"\nA=B } end',
+    '{: title="x\nDoes it say "} or not?',
+    '{: style="width: 40px;"\n#figure }',
+    '{: style="width: 40px;"\nanswer=42 }',
+    '{: style="width: 40px;"\n.Done }',
+    '{: title="abc\nMore text\n"} end',
+    '{: style="width: 15px;"\nA = B } after',
+    '{: style="width: 15px;"\nAnswer = 42 } after',
+    '{: style="width: 15px;"\n#1 } after',
+    '{: style="width: 15px;"\n... } after',
+    '{: style="width: 5px;"\nAnswer = "42" } after',
+  ])('leaves the text %j alone, which may be no list', (typed) => {
+    expect(show(lake + typed).textContent).toBe(typed);
+    expect(image()).not.toHaveAttribute('style');
+  });
+
+  it.each([
+    ['*next*', 'em em', 'next'],
+    ['**next**', 'em strong', 'next'],
+    ['[link](https://example.com)', 'em a[href="https://example.com"]', 'link'],
+  ])(
+    'keeps %s behind a list that an emphasis reaches into',
+    (typed, tag, label) => {
+      const text = show(`${lake}{: title="a *b"} ${typed} c*`);
+      expect(text.querySelector(tag)).toHaveTextContent(label);
+      expect(text.textContent).toBe(` ${label} c`);
+      expect(image()).toHaveAttribute('title', 'a *b');
+    },
+  );
 });
 
 describe('the reading of a style', () => {

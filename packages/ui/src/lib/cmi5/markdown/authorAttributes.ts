@@ -5,9 +5,10 @@ const rule =
   /(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:"[^"]*"|'[^']*'|\([^()]*\)|[^()"'])*\)|\\.|[^;])+/gs;
 
 /**
- * Reads the text of a style attribute as the object that React expects. A rule
- * without a value or with a name that is no CSS property is left out, because React
- * would stop the page on some of them, and the rest of the style stays.
+ * Reads the text of a style attribute as the object that React expects. A rule is left
+ * out when it has no value, when its name cannot be the name of a CSS property, or when
+ * the name is another member of the style of an element, such as length. React would stop
+ * the page on some of those. The rest of the style stays.
  */
 export const readStyle = (text: string): CSSProperties => {
   const known: object = document.createElement('span').style;

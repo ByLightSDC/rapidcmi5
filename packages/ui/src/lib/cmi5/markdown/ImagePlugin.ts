@@ -4,11 +4,6 @@ import type { Plugin } from 'unified';
 import { visit } from 'unist-util-visit';
 import { isPlainAttribute, readStyle } from './authorAttributes';
 
-// A list holds name="value", name=value, .class and #id. Any other text in the braces is
-// no list, so an open list does not end at a brace of the text behind it.
-const attributeList =
-  /^\{:(?:\s*(?:[^\s"'={}]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'={}]+(?=[\s}]))|[.#][^\s"'={}]+(?=[\s}])))+\s*\}/;
-
 /** Reads the escapes and the character references in a source as Markdown does. */
 const decode = (source: string) => {
   const area = document.createElement('textarea');
@@ -22,15 +17,103 @@ const decode = (source: string) => {
   );
 };
 
+/** What one reading of a list takes as a quoted value and as a word without a meaning. */
+const tokenWith = (double: string, single: string, other: string) =>
+  new RegExp(
+    `([^\\s="'{}]+)([ \\t]*=[ \\t]*)(?:${double}|${single}|([^\\s="'{}]+))` +
+      `|[^\\s="'{}]+|${other}|(\\r\\n|\\r|\\n)|[ \\t]+`,
+    'y',
+  );
+
+const escapedText = '(?:\\\\.|[^"\\\\\\r\\n])*';
+const text = '[^"\\r\\n]*';
+const inBraces = '{[^"{}\\r\\n]*}';
+
+// The readings of a list, of which the first one that finds an end counts.
+const tokens = [
+  // A backslash keeps the quote behind it in the value.
+  tokenWith(
+    `"(${escapedText})"`,
+    "'((?:\\\\.|[^'\\\\\\r\\n])*)'",
+    `"${escapedText}"|${inBraces}|[=']`,
+  ),
+  // The backslash is a plain letter, as in title="C:\".
+  tokenWith(`"(${text})"`, `'([^'\\r\\n]*)'`, `"${text}"|${inBraces}|[=']`),
+  // A quote or a brace has no counterpart, as in title="Lake}.
+  tokenWith(
+    `"([^"}\\r\\n]*)(?:"|(?=}))`,
+    `'([^'}\\r\\n]*)(?:'|(?=}))`,
+    `"${text}"|[='"{]`,
+  ),
+];
+
+type Attribute = [name: string, text: string];
+
+const readWith = (token: RegExp, source: string, start: number) => {
+  if (!source.startsWith('{:', start)) return undefined;
+  const attributes: Attribute[] = [];
+  let hasLines = false;
+  let hasOnlyQuoted = true;
+  token.lastIndex = start + 2;
+  for (;;) {
+    const end = token.lastIndex;
+    if (source[end] === '}') {
+      // A text of several lines in braces is a list only when nothing else is in it.
+      return hasLines && !hasOnlyQuoted
+        ? undefined
+        : { attributes, end: end + 1 };
+    }
+    const found = token.exec(source);
+    if (!found) return undefined;
+    const [all, name, equals, double, single, plain, line] = found;
+    if (line) hasLines = true;
+    const quoted = double ?? single;
+    if (all.trim() && (quoted === undefined || equals !== '=')) {
+      hasOnlyQuoted = false;
+    }
+    if (name) attributes.push([name, quoted ?? plain]);
+  }
+};
+
+const readOneList = (source: string, start: number) => {
+  for (const token of tokens) {
+    const list = readWith(token, source, start);
+    if (list) return list;
+  }
+  return undefined;
+};
+
+/**
+ * Finds and reads the attribute lists at a place in a source. On one line a list ends at
+ * the first closing brace outside of a quoted value, and words that are no attribute are
+ * skipped. Over several lines it holds only attributes such as name="value".
+ * @returns The attributes and the end of the lists, or undefined when none is there
+ */
+const readLists = (source: string, start: number) => {
+  let lists: { attributes: Attribute[]; end: number } | undefined;
+  let from = start;
+  for (;;) {
+    const next = readOneList(source, from);
+    if (!next) return lists;
+    lists = {
+      attributes: [...(lists?.attributes ?? []), ...next.attributes],
+      end: next.end,
+    };
+    // One list can follow another.
+    from = next.end;
+    while (/[ \t]/.test(source.charAt(from))) from += 1;
+  }
+};
+
 const textOf = (node: PhrasingContent): string => {
   if ('value' in node) return node.value;
   return 'children' in node ? node.children.map(textOf).join('') : '';
 };
 
 /**
- * Takes the source from start to end, which is an attribute list, off the nodes behind an
- * image. Other plugins may have made links and tags of it, and a node that they made can
- * be without a position.
+ * Takes the source up to an offset, which is the end of an attribute list, off the nodes
+ * behind an image. Other plugins may have made links and tags of the list, and a node that
+ * they made can be without a position.
  * @returns The nodes behind the list, or undefined when its end is not found in them
  */
 const withoutList = (
@@ -45,33 +128,44 @@ const withoutList = (
 
   let list = listFrom(start);
   for (const [index, node] of nodes.entries()) {
+    const rest = nodes.slice(index + 1);
+    const nodeStart = node.position?.start.offset;
     const nodeEnd = node.position?.end.offset;
-    let behind: string;
-    if (nodeEnd !== undefined && nodeEnd <= end) {
-      list = listFrom(nodeEnd);
-      if (nodeEnd < end) continue;
-      behind = '';
-    } else if (nodeEnd !== undefined && node.type !== 'text') {
-      behind = decode(source.slice(end, nodeEnd));
-    } else {
+    if (nodeStart === undefined || nodeEnd === undefined) {
       const text = textOf(node);
       if (text.length < list.length && list.startsWith(text)) {
         list = list.slice(text.length);
         continue;
       }
       if (!text.startsWith(list)) return undefined;
-      behind = text.slice(list.length);
+      const value = text.slice(list.length);
+      return value ? [{ type: 'text', value }, ...rest] : rest;
     }
-    const rest = nodes.slice(index + 1);
-    return behind ? [{ type: 'text', value: behind }, ...rest] : rest;
+    list = listFrom(nodeEnd);
+    if (nodeEnd < end) continue;
+    if (nodeEnd === end) return rest;
+    if (node.type === 'text') {
+      const taken = listFrom(nodeStart);
+      if (!node.value.startsWith(taken)) return undefined;
+      return [{ type: 'text', value: node.value.slice(taken.length) }, ...rest];
+    }
+    // An emphasis or a link that starts in the list keeps what it has behind the list. An
+    // address or a tag that does so has read the end of the list as a part of itself.
+    const isAddress = node.type === 'link' && source[nodeStart] !== '[';
+    if ('children' in node && !isAddress && node.type !== 'textDirective') {
+      const first = node.children[0]?.position?.start.offset ?? nodeStart;
+      const children = withoutList(node.children, source, first, end);
+      return children && [{ ...node, children } as PhrasingContent, ...rest];
+    }
+    return [{ type: 'text', value: source.slice(end, nodeEnd) }, ...rest];
   }
   return undefined;
 };
 
 /**
- * Gives an image the list of attributes that directly follows it. The list is read
- * from the source, because a colon or an address in it has become a tag or a link. A list
- * without an end in the same paragraph stays in the text.
+ * Gives an image the attribute lists that directly follow it. They are read from the
+ * source, because a colon or an address in them has become a tag or a link. A list whose
+ * end is not found stays in the text.
  */
 export const imagePlugin: Plugin<[], Root> = () => (tree, file) => {
   const source = String(file);
@@ -79,19 +173,22 @@ export const imagePlugin: Plugin<[], Root> = () => (tree, file) => {
   visit(tree, 'image', (node: Image, index, parent: Parent | undefined) => {
     const start = node.position?.end.offset;
     if (!parent || index === undefined || start === undefined) return;
-    const list = attributeList.exec(source.slice(start))?.[0];
-    if (!list) return;
+    const end = readLists(source, start)?.end;
+    if (end === undefined) return;
     const behind = withoutList(
       parent.children.slice(index + 1) as PhrasingContent[],
       source,
       start,
-      start + list.length,
+      end,
     );
     if (!behind) return;
 
     node.data = {
       ...node.data,
-      hProperties: { ...node.data?.hProperties, moreAttributes: list },
+      hProperties: {
+        ...node.data?.hProperties,
+        moreAttributes: source.slice(start, end),
+      },
     };
     parent.children = [...parent.children.slice(0, index + 1), ...behind];
   });
@@ -117,14 +214,16 @@ export const getCleanAttributes = (nodeProperties: any) => {
  * @param attributesStr
  * @returns
  */
-export const parseAttributeList = (attributesStr: string) => {
-  const attributes: Record<string, string | CSSProperties> = {};
-  for (const [, name, double, single] of attributesStr.matchAll(
-    /([^\s="'{}]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g,
-  )) {
-    if (name in attributes || !isPlainAttribute(name)) continue;
-    const value = decode(double ?? single);
-    attributes[name] = name === 'style' ? readStyle(value) : value;
-  }
-  return attributes;
-};
+export const parseAttributeList = (
+  attributesStr: string,
+): Record<string, string | CSSProperties> =>
+  Object.fromEntries(
+    (readLists(attributesStr, 0)?.attributes ?? [])
+      .filter(([name]) => isPlainAttribute(name))
+      // The first attribute of a name counts, and here the last entry does.
+      .reverse()
+      .map(([name, text]) => {
+        const value = decode(text);
+        return [name, name === 'style' ? readStyle(value) : value];
+      }),
+  );
