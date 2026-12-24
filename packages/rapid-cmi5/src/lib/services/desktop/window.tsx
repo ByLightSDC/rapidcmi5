@@ -185,6 +185,8 @@ export interface fsApi {
     password: string,
     attemptMerge: boolean,
   ) => Promise<PullOutcome>;
+  /** Whether a merge waits for the author to finish it. */
+  isInMerge: (dir: string) => Promise<boolean>;
   /** Commits the merge that a pull left open. */
   completeMerge: (
     dir: string,

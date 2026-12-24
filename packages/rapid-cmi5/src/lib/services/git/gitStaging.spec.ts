@@ -7,6 +7,7 @@ import { GitFS } from '../storage/fileSystem';
 import { getGitDirectory } from './gitMetadata';
 import { getRepoPath, GitOperations } from './gitOperations';
 import { gitRefusals, stageTogether } from './gitIndex';
+import { readOpenMerge } from './pullRules';
 
 const repo = { repoName: 'repo', fileSystemType: fsType.localFileSystem };
 const dir = getRepoPath(repo);
@@ -36,6 +37,8 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
           git.status({ fs, dir, filepath }),
         gitStage: (dir: string, added: string[], removed: string[]) =>
           stageTogether({ git, fs, dir, gitdir }, { added, removed }),
+        isInMerge: async (dir: string) =>
+          (await readOpenMerge({ git, fs, dir, gitdir })).length > 0,
         gitCommit: async (
           dir: string,
           message: string,
@@ -104,6 +107,21 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
       'lesson/photo.png',
     ]);
   });
+
+  // Electron passes only the text of an error to the window, so Git cannot tell
+  // there that a file is missing.
+  if (desktop)
+    it('asks the main process about an open merge', async () => {
+      jest
+        .spyOn(fs.promises, 'readFile')
+        .mockRejectedValue(new Error('ENOENT'));
+      window.fsApi.isInMerge = async (project) => project === dir;
+
+      expect(await operations.isInMerge(repo)).toBe(true);
+      await expect(
+        operations.gitCommit(repo, 'Next', 'author@example.com', 'Author'),
+      ).rejects.toThrow('A merge is waiting to be finished.');
+    });
 
   if (desktop)
     it('says why the desktop app could not stage a file', async () => {

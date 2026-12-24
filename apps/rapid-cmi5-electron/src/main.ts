@@ -355,6 +355,15 @@ handleOwned(
   },
 );
 
+handleOwned('fs:isInMerge', async (_e, repoPath: string) => {
+  try {
+    return await getFsHandler().isInMerge(repoPath);
+  } catch (error) {
+    console.error('Error checking for an open merge:', error);
+    throw error;
+  }
+});
+
 handleOwned(
   'fs:completeMerge',
   async (

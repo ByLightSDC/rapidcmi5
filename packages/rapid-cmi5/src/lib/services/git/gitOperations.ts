@@ -341,9 +341,15 @@ export class GitOperations {
     };
   };
 
-  /** Whether a merge waits for the author to finish it. */
+  /**
+   * Whether a merge waits for the author to finish it. The desktop window
+   * cannot tell a missing file of Git from one it could not read, so its main
+   * process answers.
+   */
   isInMerge = async (r: RepoAccessObject): Promise<boolean> =>
-    (await readOpenMerge(this.pullProject(r))).length > 0;
+    this.gitFs.isElectron
+      ? window.fsApi.isInMerge(getRepoPath(r))
+      : (await readOpenMerge(this.pullProject(r))).length > 0;
 
   completeMerge = async (
     r: RepoAccessObject,

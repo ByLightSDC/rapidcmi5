@@ -270,6 +270,7 @@ describe('committing on desktop', () => {
           isomorphicGit.statusMatrix({ ...options(dir), refresh: false }),
         gitStage: (dir: string, _added: string[], removed: string[]) =>
           isomorphicGit.remove({ ...options(dir), filepath: removed }),
+        isInMerge: async () => false,
         gitCommit: (
           dir: string,
           message: string,

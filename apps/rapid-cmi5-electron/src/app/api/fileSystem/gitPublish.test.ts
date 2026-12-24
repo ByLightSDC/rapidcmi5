@@ -653,7 +653,9 @@ describe('pulling on desktop', () => {
     it('joins the two commits that were merged', async () => {
       await resolve();
 
+      expect(await handler.isInMerge(project)).toBe(true);
       expect(await finish()).toEqual({ status: 'merged' });
+      expect(await handler.isInMerge(project)).toBe(false);
       expect(await parentsOfTheBranch()).toEqual([own, merged]);
       expect(await readBlob(await branchTip(), slide)).toBe('Both texts');
     });

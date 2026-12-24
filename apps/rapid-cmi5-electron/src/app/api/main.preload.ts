@@ -141,6 +141,7 @@ export const fsApi = {
     attemptMerge: boolean,
   ) =>
     invokeOwned('fs:pullRepo', dir, branch, username, password, attemptMerge),
+  isInMerge: (dir: string) => invokeOwned('fs:isInMerge', dir),
   completeMerge: (
     dir: string,
     branch: string,

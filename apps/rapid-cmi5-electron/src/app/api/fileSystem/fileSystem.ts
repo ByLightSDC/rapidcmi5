@@ -20,6 +20,7 @@ import {
   GitRefusedError,
   type MergeOutcome,
   type PullOutcome,
+  readOpenMerge,
   stageTogether,
 } from '@rapid-cmi5/react-editor/pull-rules';
 import path, { join } from 'path';
@@ -832,6 +833,12 @@ export class ElectronFsHandler {
         { branch, attemptMerge },
       ),
     );
+  }
+
+  /** Whether a merge waits for the author to finish it. */
+  async isInMerge(p: string): Promise<boolean> {
+    const project = this.pullProject(await this.getGitProjectPath(p));
+    return (await readOpenMerge(project)).length > 0;
   }
 
   /** Commits the merge that a pull left open. */
