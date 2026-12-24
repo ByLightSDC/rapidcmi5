@@ -1,6 +1,4 @@
 import {
-  MDXEditor,
-  MDXEditorMethods,
   toolbarPlugin,
   listsPlugin,
   linkPlugin,
@@ -26,7 +24,6 @@ import { Box, Typography } from '@mui/material';
 import {
   AdmonitionDirectiveDescriptor,
   codeMirrorPlugin,
-  debugLogError,
   YoutubeDirectiveDescriptor,
   headingsPlugin,
   footnotePlugin,
@@ -73,18 +70,39 @@ import { GridCellDirectiveDescriptor } from './editors/directives/GridCellDirect
 import { mediaEventManager } from '../../utils/MediaEventManager';
 import { logger } from '../../debug';
 import { useSelector } from 'react-redux';
-import { slideWidth } from '../../redux/auReducer';
+import {
+  auJsonSel,
+  courseAUProgressSel,
+  slideWidth,
+} from '../../redux/auReducer';
 import SlideControlBar from './SlideControlBar';
 import { useSlideNavigation } from './useSlideNavigation';
 import { useSlideEngagement } from './useSlideEngagement';
+import { guardDirectives, PlaybackBoundary } from './PlaybackBoundary';
+import { mediaNotice, mediaNoticePlugin } from './mediaNoticePlugin';
+import { readSlide, SlideContent } from './SlideContent';
+import { activityCheckFailed } from '../../utils/CourseAUProgressHelpers';
+import type { RootState } from '../../redux/store';
 
 /**
  * Rapid CMI5 Visual Editor
  * @returns
  */
 function RC5Player() {
-  const ref = useRef<MDXEditorMethods>(null);
   const { slideData, activeTab } = useContext(AuManagerContext);
+  // Wait for the manager to switch the text and activity callbacks together.
+  // Importing the previous slide here could leave its notice on the new one.
+  const current = useSelector(auJsonSel)?.slides[activeTab]?.content;
+  const markdown = slideData === current ? slideData : '';
+  const unchecked = useSelector((state: RootState) => {
+    const unit = courseAUProgressSel(state);
+    const slide = unit?.courseStructure.slides[activeTab];
+    return unit && slide && activityCheckFailed(unit, slide.slideGuid);
+  });
+  const slide = useMemo(
+    () => readSlide(unchecked ? undefined : markdown),
+    [unchecked, markdown],
+  );
   const [fullScreenImage, setFullScreenImage] = useState<string>('');
   const [fullScreenImageStyle, setFullScreenImageStyle] = useState({});
   const themeSel = useSelector(themeColor);
@@ -147,7 +165,8 @@ function RC5Player() {
         ],
       }),
       directivesPlugin({
-        directiveDescriptors: [
+        directiveDescriptors: guardDirectives([
+          mediaNotice,
           AccordionDirectiveDescriptor,
           AccordionContentDirectiveDescriptor,
           AdmonitionDirectiveDescriptor,
@@ -169,7 +188,7 @@ function RC5Player() {
           QuotesContentDirectiveDescriptor,
           StatementsContainerDirectiveDescriptor,
           StatementDirectiveDescriptor,
-        ],
+        ]),
       }),
       codeMirrorPlugin({
         codeBlockLanguages: languageList,
@@ -185,6 +204,7 @@ function RC5Player() {
         disableVideoSettingsButton: true,
       }),
       audioPlugin({ disableAudioSettingsButton: true }),
+      mediaNoticePlugin(),
       imagePlayerPlugin(),
       animationPlayerPlugin(),
       ariaOverridePlugin(),
@@ -331,13 +351,13 @@ function RC5Player() {
    * This runs every time slide content changes
    */
   useEffect(() => {
-    if (typeof slideData === 'string') {
-      const animations = parseFrontmatterAnimations(slideData);
+    if (typeof slide.markdown === 'string') {
+      const animations = parseFrontmatterAnimations(slide.markdown);
       setSlideAnimations(animations);
     } else {
       setSlideAnimations([]);
     }
-  }, [slideData, activeTab]);
+  }, [slide.markdown, activeTab]);
 
   /**
    * Scroll to top when tab changes
@@ -358,21 +378,6 @@ function RC5Player() {
     }
 
     (scroller ?? el).scrollTo({ top: 0 });
-  }, [slideData, activeTab]);
-
-  /**
-   * Inject markdown into editor and reset focus
-   */
-  useEffect(() => {
-    if (ref.current) {
-      if (typeof slideData !== 'string') {
-        debugLogError('Attempting to inject non string data into MdxEditor');
-        ref.current.setMarkdown('This slide data could not be presented ');
-      } else {
-        ref.current.setMarkdown(slideData);
-      }
-      ref.current?.focus();
-    }
   }, [slideData, activeTab]);
 
   /**
@@ -438,14 +443,13 @@ function RC5Player() {
             */}
             {/* Add main landmark for ease of nav and skip link to use */}
             <main id="main-content" tabIndex={-1}>
-              <MDXEditor
-                className={mdxTheme}
-                ref={ref}
-                markdown={''}
-                plugins={thePlugins}
-                readOnly={true}
-                key={activeTab}
-              />
+              <PlaybackBoundary key={activeTab} reason="slide">
+                <SlideContent
+                  {...slide}
+                  className={mdxTheme}
+                  plugins={thePlugins}
+                />
+              </PlaybackBoundary>
               <div
                 ref={slideEndRef}
                 aria-hidden="true"
