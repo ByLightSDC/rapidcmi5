@@ -1,4 +1,4 @@
-import { join, relative } from 'path-browserify';
+import { join } from 'path-browserify';
 import { CourseData, Operation } from '@rapid-cmi5/cmi5-build-common';
 
 /** A lesson folder or a slide file that was moved. */
@@ -47,16 +47,36 @@ const findSlide = (courseData: CourseData, path: string) =>
 export const slideText = (slide: { content?: unknown }) =>
   slide.content?.toString() || '';
 
+/** Splits a path in the project. A backslash is part of a name. */
+const pathParts = (path: string) =>
+  join('.', path)
+    .split('/')
+    .filter((part) => part !== '' && part !== '.');
+
+/** Gives the path below a file or folder, or undefined if it is not inside. */
+const pathBelow = (folder: string, path: string) => {
+  const folderParts = pathParts(folder);
+  const parts = pathParts(path);
+  const below = parts.slice(folderParts.length);
+  return folderParts.every((part, index) => part === parts[index]) &&
+    below[0] !== '..'
+    ? below.join('/')
+    : undefined;
+};
+
 /** Tells whether a path is the given file or folder, or is inside it. */
 export const isInside = (folder: string, path: string) =>
-  !relative(join('/', folder), join('/', path)).startsWith('..');
+  pathBelow(folder, path) !== undefined;
+
+/** Gives the new place of a path, or undefined if the move does not change it. */
+export const movedPath = ({ from, to }: Move, path: string) => {
+  const below = pathBelow(from, path);
+  return below === undefined ? undefined : join(to, below);
+};
 
 /** Changes every path that a move has changed on disk. */
-export const applyMove = (editor: EditorCourse, { from, to }: Move) => {
-  const movePath = (path: string) =>
-    isInside(from, path)
-      ? join(to, relative(join('/', from), join('/', path)))
-      : path;
+export const applyMove = (editor: EditorCourse, move: Move) => {
+  const movePath = (path: string) => movedPath(move, path) ?? path;
 
   for (const block of editor.courseData.blocks) {
     for (const au of block.aus) {
