@@ -189,12 +189,28 @@ test('a page that ends during a save leaves all of the old files or all of the n
 }) => {
   await page.goto('/');
   await launchSandbox(page);
+  // A normal save gives the course its persistent ID. The next edit changes
+  // only the slide and the time in the manifest.
+  const source = await openSource(page);
+  await source.fill('# Rapid CMI5\n\nEarlier slide\n');
+  await submitSave(page);
+  await expect(page.getByRole('dialog')).toBeHidden();
   const before = await context.newPage();
   await before.goto('/');
   const [oldSlide, oldManifest] = await readStoredFiles(before);
   await before.close();
 
-  await (await openSource(page)).fill(`# Edited\n\n${marker}\n`);
+  await page.bringToFront();
+  const revision = `# Edited\n\n${marker}\n\nEnd of slide\n`;
+  await source.fill(revision);
+  const time = new Date('2025-01-01T12:00:00Z');
+  await page.clock.setFixedTime(time);
+  const expected = [
+    revision,
+    oldManifest.replace(/^buildTime: .*$/m, `buildTime: ${time.toISOString()}`),
+  ];
+  expect(expected[1]).not.toBe(oldManifest);
+
   // The page asks the browser to store the save and never hears whether that has
   // happened, because its process is killed.
   const stopped = page.waitForEvent('console', {
@@ -226,10 +242,10 @@ test('a page that ends during a save leaves all of the old files or all of the n
   const next = await context.newPage();
   await next.goto('/');
   const [newSlide, newManifest] = await readStoredFiles(next);
-  const isNew = newSlide.includes(marker);
-  if (!isNew) expect(newSlide).toBe(oldSlide);
-  // Every save writes its time to the course file.
-  expect(newManifest !== oldManifest).toBe(isNew);
+  const isNew = newSlide !== oldSlide;
+  expect([newSlide, newManifest]).toEqual(
+    isNew ? expected : [oldSlide, oldManifest],
+  );
   await launchSandbox(next);
   await expect(
     next.getByRole('textbox', { name: 'editable markdown' }),
