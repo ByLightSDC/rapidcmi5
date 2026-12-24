@@ -31,8 +31,8 @@ export function MarkdownConvertorQuiz({
         remarkPlugins={[
           //REF debugPlugin,
           linkPlugin,
-          imagePlugin,
           customRemarkPlugin,
+          imagePlugin,
           remarkGfm,
           remarkMath,
           remarkAdmonitions,

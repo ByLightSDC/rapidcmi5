@@ -74,6 +74,25 @@ const textColumn = (source: string, { position: { start } }: LineParent) => {
 };
 
 /**
+ * Writes a source as one word of letters, digits and underscores between two null
+ * characters, which Markdown never leaves in a text. So the plugins that change text take
+ * the source as a part of the text around it, but find nothing to change in it.
+ */
+export const protect = (typed: string) =>
+  `\0${typed.replace(/[^a-z0-9]/gi, (char) => `_${char.charCodeAt(0)}_`)}\0`;
+
+export const unprotect = (word: string) =>
+  word.replace(/_(\d+)_/g, (_, code: string) =>
+    String.fromCharCode(Number(code)),
+  );
+
+/** The text with the source of each protected word in its place. */
+export const withTypedSources = (
+  text: string,
+  change = (source: string) => source,
+) => text.replace(/\0(\w*)\0/g, (_, word: string) => change(unprotect(word)));
+
+/**
  * The source of a tag as its author typed it, with its line breaks and its indentation.
  * @param source The whole text
  * @param node The tag

@@ -5,7 +5,13 @@ import type { Plugin } from 'unified';
 import { SKIP, visit } from 'unist-util-visit';
 import { isPlainAttribute } from './authorAttributes';
 import { escapeHtml } from './KeyboardPlugin';
-import { type LineParent, typedSource } from './typedSource';
+import {
+  type LineParent,
+  protect,
+  typedSource,
+  unprotect,
+  withTypedSources,
+} from './typedSource';
 
 /** The names of the tags that customMarkdownParser draws. */
 export const knownDirectives = new Set([
@@ -30,19 +36,6 @@ const isDirective = (node: { type: string }): node is Directives =>
 const isDrawn = ({ name, children, attributes }: Directives) =>
   knownDirectives.has(name) &&
   (children.length > 0 || Object.keys(attributes ?? {}).length > 0);
-
-/**
- * Writes a source as one word of letters, digits and underscores between two null
- * characters, which Markdown never leaves in a text. So the plugins that change text take
- * the source as a part of the text around it, but find nothing to change in it.
- */
-const protect = (typed: string) =>
-  `\0${typed.replace(/[^a-z0-9]/gi, (char) => `_${char.charCodeAt(0)}_`)}\0`;
-
-const unprotect = (word: string) =>
-  word.replace(/_(\d+)_/g, (_, code: string) =>
-    String.fromCharCode(Number(code)),
-  );
 
 /**
  * A remark plugin to handle custom tags.
@@ -112,9 +105,7 @@ export const typedTextPlugin: Plugin<[], HtmlRoot> = () => (tree) => {
   visit(tree, (node, index, parent) => {
     // The HTML of a shortcut can hold a protected word too.
     if (node.type === 'raw') {
-      node.value = node.value.replace(/\0(\w*)\0/g, (_, word: string) =>
-        escapeHtml(unprotect(word)),
-      );
+      node.value = withTypedSources(node.value, escapeHtml);
     }
     if (node.type !== 'text' || !node.value.includes('\0')) return undefined;
     if (!parent || index === undefined) return undefined;
