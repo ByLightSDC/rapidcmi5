@@ -19,18 +19,26 @@ jest.mock('@rapid-cmi5/ui', () => ({
 }));
 
 it.each([
-  ['recorded', 'recorded/unit/start.md', false],
-  ['renamed', 'recorded/unit/start.md', false],
-  ['recorded', 'unit/start.md', false],
-  ['recorded', 'unit/start.md', true],
+  ['recorded', 'recorded/unit/start.md', false, 'all'],
+  ['renamed', 'recorded/unit/start.md', false, 'all'],
+  ['recorded', 'unit/start.md', false, 'all'],
+  ['recorded', 'unit/start.md', true, 'all'],
+  ['recorded', 'unit/start.md', true, 'some'],
+  ['recorded', 'unit/start.md', true, 'none'],
 ])(
-  'uploads the course in %s with the slide path %s (root file present %s)',
-  async (folder, filepath, rootFile) => {
+  'uploads the course in %s with the slide path %s (root file present %s, %s slide files)',
+  async (folder, filepath, rootFile, present) => {
     const lesson: CourseAU = {
       auName: 'Unit',
       dirPath: 'recorded/unit',
-      slides: [{ slideTitle: 'Start', filepath }],
+      slides: [{ slideTitle: 'Start', filepath, content: '# Saved' }],
     };
+    if (present !== 'all')
+      lesson.slides.push({
+        slideTitle: 'End',
+        filepath: 'unit/end.md',
+        content: '# End',
+      });
     const course: CourseData = {
       courseTitle: 'Course',
       courseId: 'https://example.com/course',
@@ -42,7 +50,7 @@ it.each([
       Volume.fromJSON({
         ...(rootFile && { [`${project}/start.md`]: '# Root' }),
         [`${project}/RC5.yaml`]: YAML.stringify(course),
-        [`${project}/unit/start.md`]: '# Start',
+        ...(present !== 'none' && { [`${project}/unit/start.md`]: '# Start' }),
       }),
     );
     const uploads: URL[] = [];
@@ -114,7 +122,13 @@ it.each([
       );
       expect(
         await packages[0].file(`${root}/unit/start.md`)?.async('string'),
-      ).toBe('# Start');
+      ).toBe(present === 'none' ? undefined : '# Start');
+      const config = await packages[0]
+        .file(`${root}/unit/config.json`)
+        ?.async('string');
+      expect(JSON.parse(config ?? '{}').slides[0].content).toBe(
+        present === 'none' ? '# Saved' : '# Start',
+      );
     } finally {
       if (originalFetch)
         Object.defineProperty(globalThis, 'fetch', originalFetch);

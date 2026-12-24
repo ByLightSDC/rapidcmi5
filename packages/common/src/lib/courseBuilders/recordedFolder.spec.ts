@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findRecordedFolder } from './recordedFolder';
+import { findRecordedFolder, readCourseForExport } from './recordedFolder';
 
 describe('findRecordedFolder', () => {
   it.each([
@@ -79,5 +79,91 @@ describe('findRecordedFolder', () => {
     const { slidePath, files } = JSON.parse(input);
 
     expect(findRecordedFolder(slidePath, files)).toBeUndefined();
+  });
+});
+
+describe('slide paths in an editor export', () => {
+  it.each([
+    ['course', 'course/unit', 'course/unit'],
+    ['renamed', 'course/unit', 'course/unit'],
+    ['unit', 'unit/unit', 'unit/unit'],
+    ['course', 'course/unit', 'unit'],
+    ['renamed', 'course/unit', 'unit'],
+    ['unit', 'unit/unit', 'unit'],
+    ['unit', 'course/unit', 'unit'],
+    ['course', 'unit', 'unit'],
+    ['unit', 'unit', 'unit'],
+    ['renamed', 'unit/unit', 'unit/unit'],
+    ['renamed', 'unit/unit', 'unit'],
+    ['unit', 'unit', 'unit/unit'],
+    ['renamed', 'unit', 'unit/unit'],
+    ['course', 'unit', 'course/unit'],
+    ['renamed', 'unit', 'course/unit'],
+    ['group/course', 'group/course/unit', 'unit'],
+    ['renamed', 'group/course/unit', 'unit'],
+  ])('in %s with lesson %s and slides under %s', (disk, dirPath, parent) => {
+    for (const count of [2, 1, 0]) {
+      for (const rootFile of [false, true]) {
+        const slides = ['one.md', 'two.md'].map((name) => ({
+          slideTitle: name,
+          filepath: `${parent}/${name}`,
+          content: `Saved ${name}`,
+        }));
+        const course = { blocks: [{ aus: [{ dirPath, slides }] }] };
+        const file = (name: string, content: string) => ({
+          id: `${disk}/${name}`,
+          name,
+          content,
+          isBranch: false,
+        });
+        const meta = file('RC5.yaml', JSON.stringify(course));
+        const tree = [
+          meta,
+          ...(rootFile ? [file('one.md', 'Root')] : []),
+          {
+            id: `${disk}/unit`,
+            name: 'unit',
+            isBranch: true,
+            children: slides.slice(0, count).map(({ slideTitle }) => ({
+              ...file(slideTitle, `File ${slideTitle}`),
+              id: `${disk}/unit/${slideTitle}`,
+            })),
+          },
+        ];
+        const read = () => readCourseForExport(tree, disk, () => undefined);
+        const { courseData, folder } = read();
+        const actual = courseData.blocks[0].aus[0].slides;
+        expect(
+          actual.map(({ content }) => content),
+          `${count} slide files, root file ${rootFile}`,
+        ).toEqual(
+          slides.map(({ slideTitle, content }, index) =>
+            index < count ? `File ${slideTitle}` : content,
+          ),
+        );
+        expect(folder).toBe(
+          count && parent.includes('/') ? parent.split('/')[0] : disk,
+        );
+        if (count === 0) {
+          slides.forEach((slide) => {
+            slide.content = '';
+          });
+          meta.content = JSON.stringify(course);
+          expect(read).toThrow('No slide file was found');
+        }
+      }
+    }
+  });
+
+  it('keeps numeric text saved in RC5.yaml', () => {
+    const slides = [{ filepath: 'unit/one.md', content: 2024 }];
+    const content = JSON.stringify({
+      blocks: [{ aus: [{ dirPath: 'course/unit', slides }] }],
+    });
+    const tree = [
+      { id: 'course/RC5.yaml', name: 'RC5.yaml', content, isBranch: false },
+    ];
+    const { courseData } = readCourseForExport(tree, 'course', () => undefined);
+    expect(courseData.blocks[0].aus[0].slides).toEqual(slides);
   });
 });

@@ -115,8 +115,10 @@ export function findCourseFolders(
   course: CourseData,
   folderStructure: FolderStruct[],
 ): string[] {
-  const slides = listSlides(course);
-  const files = listFiles(folderStructure);
+  return matchingFolders(listSlides(course), listFiles(folderStructure));
+}
+
+function matchingFolders(slides: RecordedSlide[], files: string[]): string[] {
   // A slide that is missing here can have a file of the same name elsewhere in
   // the course. That file must not count as another course folder.
   const sharedFolder = findSharedFolder(slides, files);
@@ -167,16 +169,32 @@ function readCourseFolders(
     const course: CourseData = YAML.parse(content.toString());
     const files = new Set(listFiles(folderStructure));
     const slides = listSlides(course);
+    // The lesson and slide can record different bases. Keep the lesson part
+    // of the path even if the only file with that name is in the course root.
+    for (const slide of slides) {
+      const parent = slide.path.slice(0, slide.path.lastIndexOf('/') + 1);
+      if (slide.lessonFolder && parent.endsWith(`/${slide.lessonFolder}/`))
+        slide.lessonFolder = parent.slice(0, -1);
+    }
+    // A complete project path can start with the same name twice.
+    const startsAtLesson = ({ path, lessonFolder }: RecordedSlide) => {
+      const parts = lessonFolder.split('/');
+      if (parts.length > 1 && path.startsWith(`${lessonFolder}/`)) return false;
+      return parts.some((_, index) =>
+        path.startsWith(`${parts.slice(index).join('/')}/`),
+      );
+    };
     const isNamedOnDisk = slides.some(
-      ({ path }) =>
-        path.startsWith(`${nameOnDisk}/`) &&
-        files.has(path.slice(nameOnDisk.length + 1)),
+      (slide) =>
+        slide.path.startsWith(`${nameOnDisk}/`) &&
+        files.has(slide.path.slice(nameOnDisk.length + 1)) &&
+        !startsAtLesson(slide),
     );
     if (isNamedOnDisk) return [nameOnDisk];
-    if (slides.length > 0 && slides.every(({ path }) => files.has(path)))
+    if (slides.some((slide) => files.has(slide.path) || startsAtLesson(slide)))
       return [''];
 
-    const folders = findCourseFolders(course, folderStructure);
+    const folders = matchingFolders(slides, [...files]);
     const [folder] = folders;
     // A missing file can still have a path that names a different folder.
     if (
@@ -228,12 +246,10 @@ export function readCourseForExport(
     block.aus.flatMap((au) => au.slides),
   );
   if (
-    folders.length === 0 &&
+    !folders[0] &&
     slides.length > 0 &&
     messages.length === slides.length &&
-    !slides.some(
-      ({ content }) => typeof content === 'string' && content.length > 0,
-    )
+    !slides.some(({ content }) => content != null && content !== '')
   ) {
     throw new Error(
       `No slide file was found in the course folder "${nameOnDisk}", so the course cannot be exported. ` +

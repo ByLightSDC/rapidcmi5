@@ -123,24 +123,40 @@ describe('the browser export and the course folder recorded in RC5.yaml', () => 
     },
   );
 
-  test('reads the relative slide path when a root file has the same name', async () => {
-    const project = createProject('course', (course) => {
-      const lesson = course.blocks[0].aus[0];
-      lesson.dirPath = 'course/media';
-      for (const slide of lesson.slides)
-        slide.filepath = slide.filepath.slice('media/'.length);
-    });
-    project.files.writeFileSync('/inBrowser/atlas/course/slide-1.md', '# Root');
+  it.each([
+    ['all files', 3, 'slide-1.md'],
+    ['one missing file', 2, 'slide-1.md'],
+    ['only saved text', 0, 'page-1.md'],
+  ])(
+    'keeps relative slides with a same-named root file and %s',
+    async (_, firstMissing, rootFile) => {
+      const project = createProject('course', (course) => {
+        const lesson = course.blocks[0].aus[0];
+        lesson.dirPath = 'course/media';
+        lesson.slides = lesson.slides.slice(0, 3);
+        missFrom(firstMissing)(course);
+        lesson.slides.forEach((slide, index) => {
+          slide.filepath = slide.filepath.slice('media/'.length);
+          if (firstMissing === 0) slide.content = `# Saved ${index + 1}`;
+        });
+      });
+      project.files.writeFileSync(
+        `/inBrowser/atlas/course/${rootFile}`,
+        '# Root',
+      );
 
-    const files = await exportFiles(project, 'course');
-    const root = 'compiled_course/blocks/course';
-    const { slides } = JSON.parse(text(files[`${root}/media/config.json`]));
-    expect(slides[0].content).toBe(
-      readFileSync(joinOnDisk(MEDIA_COURSE, 'media/slide-1.md'), 'utf8'),
-    );
-    expect(text(files[`${root}/slide-1.md`])).toBe('# Root');
-    expect(files).toHaveProperty([`${root}/RC5.yaml`]);
-  });
+      const files = await exportFiles(project, 'course');
+      const root = 'compiled_course/blocks/course';
+      const { slides } = JSON.parse(text(files[`${root}/media/config.json`]));
+      expect(slides[0].content).toBe(
+        firstMissing === 0
+          ? '# Saved 1'
+          : readFileSync(joinOnDisk(MEDIA_COURSE, 'media/slide-1.md'), 'utf8'),
+      );
+      expect(text(files[`${root}/${rootFile}`])).toBe('# Root');
+      expect(files).toHaveProperty([`${root}/RC5.yaml`]);
+    },
+  );
 
   it.each(['odd', 'my-media', 'group/odd'])(
     'exports the same files from a folder named %s',
