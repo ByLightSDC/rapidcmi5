@@ -1104,7 +1104,7 @@ export function gitProblems(
  * a failure at those points.
  */
 export interface SaveReceipt {
-  state: 'saved' | 'unstaged' | 'failed';
+  state: 'saved' | 'unstaged' | 'staging-uncertain' | 'failed';
   message: string;
 }
 
@@ -1113,6 +1113,13 @@ export interface SaveReceipt {
  * The reason that follows the opening words differs from backend to backend.
  */
 export function dialogFailure(message: string): SaveReceipt {
+  if (
+    message.startsWith(
+      'Your files are saved. Could not confirm which files were staged in Git.',
+    )
+  ) {
+    return { state: 'staging-uncertain', message };
+  }
   const unstaged = message.startsWith(
     'Your files are saved, but not staged in Git. ',
   );
@@ -1122,7 +1129,8 @@ export function dialogFailure(message: string): SaveReceipt {
 /**
  * A save may only be reported as saved when every cold reopen holds the saved
  * revision, and as unstaged when every cold reopen holds the files of that
- * revision beside the original index and HEAD.
+ * revision beside the original index and HEAD. Uncertain staging promises
+ * the same saved files without claiming anything about the index.
  */
 export function receiptProblems(
   scenario: Scenario,

@@ -3,6 +3,7 @@ import {
   ContractRun,
   cutShortObjects,
   describeStep,
+  dialogFailure,
   fixtureAuthor,
   fixtureBranch,
   fixtureFiles,
@@ -87,8 +88,8 @@ interface Request {
 interface Result {
   /** The first call that failed, as the window would show it, or null. */
   failure: string | null;
-  /** Whether a refused staging call left the status unchanged. */
-  unstaged: boolean;
+  /** This records what the window can say when staging fails after the files were saved. */
+  staging: 'unstaged' | 'staging-uncertain' | null;
 }
 
 /**
@@ -106,7 +107,7 @@ const processSource = (imports: string, target: string) => `
     const target = ${target};
     let failure = null;
     let status;
-    let unstaged = false;
+    let staging = null;
     for (const { method, args } of calls) {
       try {
         const result = await target[method](...args);
@@ -114,14 +115,17 @@ const processSource = (imports: string, target: string) => `
       } catch (error) {
         failure = error instanceof Error ? error.message : String(error);
         // The window checks for a partial or completed write before reporting a refusal.
-        if (status && (method === 'gitAdd' || method === 'gitRemove')) {
+        if (method === 'getStatus') staging = 'staging-uncertain';
+        if (method === 'gitAdd' || method === 'gitRemove') {
           const current = await target.getStatus(args[0]).catch(() => null);
-          unstaged = JSON.stringify(current) === JSON.stringify(status);
+          staging = status && JSON.stringify(current) === JSON.stringify(status)
+            ? 'unstaged'
+            : 'staging-uncertain';
         }
         break;
       }
     }
-    fs.writeFileSync(resultFile, JSON.stringify({ failure, unstaged }));
+    fs.writeFileSync(resultFile, JSON.stringify({ failure, staging }));
     process.exit(0);
   });
 `;
@@ -232,13 +236,13 @@ async function runProcess(
     child.send(request);
   });
   const { steps, faults } = readStepLog(log);
-  if (signal) return { steps, faults, failure: null, unstaged: false, signal };
+  if (signal) return { steps, faults, failure: null, staging: null, signal };
   if (!fs.existsSync(resultFile))
     throw new Error('The process wrote no result.');
-  const { failure, unstaged }: Result = JSON.parse(
+  const { failure, staging }: Result = JSON.parse(
     fs.readFileSync(resultFile, 'utf8'),
   );
-  return { steps, faults, failure, unstaged, signal };
+  return { steps, faults, failure, staging, signal };
 }
 
 /** The fixture course committed once by Git in the project folder. */
@@ -366,12 +370,12 @@ const openingCalls: HandlerCall[] = [
  */
 function windowReceipt(
   scenario: Scenario,
-  { failure, unstaged }: Result,
+  { failure, staging }: Result,
 ): SaveReceipt {
   if (!failure)
     return { state: 'saved', message: 'every handler call resolved' };
   return {
-    state: scenario.id !== 'image-paste' && unstaged ? 'unstaged' : 'failed',
+    state: scenario.id === 'image-paste' ? 'failed' : (staging ?? 'failed'),
     message: failure,
   };
 }
@@ -656,6 +660,24 @@ describe('the checks of the contract', () => {
     test('but not when the author was told something else', () => {
       expect(subjects('one revision', 'failed', waiting)).toEqual([mixture]);
       expect(subjects('one revision', 'saved', waiting)).toEqual([mixture]);
+    });
+
+    test('checks saved files but makes no index promise when staging is uncertain', () => {
+      const { state } = dialogFailure(
+        'Your files are saved. Could not confirm which files were staged in Git. Reload the page, then check the Git view before committing.',
+      );
+      expect(subjects('receipt', state, revisions.before)).toEqual([
+        expect.stringContaining(`${slide} is at `),
+      ]);
+      expect(state).toBe('staging-uncertain');
+      expect(
+        windowReceipt(scenario, {
+          failure: 'Status changed',
+          staging: 'staging-uncertain',
+        }).state,
+      ).toBe(state);
+      expect(subjects('receipt', state, waiting)).toEqual([]);
+      expect(subjects('receipt', state, revisions.after)).toEqual([]);
     });
 
     test('but not when the complete new index is present', () => {
