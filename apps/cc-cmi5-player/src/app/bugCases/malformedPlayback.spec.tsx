@@ -494,6 +494,13 @@ describe('Reading a lesson', () => {
     );
   });
 
+  async function expectViewingCredit(text: string) {
+    await openLesson([text]);
+    await waitFor(() => expect(message()).toBeTruthy());
+    expect(player.engage(0)).toBe(100);
+    expect(message()).toBe(short);
+  }
+
   const containers = [
     ['steps', 'stepContent{title="One"}'],
     ['tabs', 'tabContent{title="One"}'],
@@ -502,7 +509,7 @@ describe('Reading a lesson', () => {
     ['gridContainer', 'grid'],
     ...AdmonitionTypes.map((name) => [name]),
   ];
-  for (const [name, child] of containers) {
+  containers.forEach(([name, child]) => {
     const wrap = (text: string) => {
       const body = child ? `:::::${child}\n${text}\n:::::` : text;
       return `::::::${name}\n${body}\n::::::`;
@@ -520,44 +527,35 @@ describe('Reading a lesson', () => {
           ['in a failed block', failedBlock(activity)],
         ]) {
           it(`credits a ${kind} with ${shape} ${place} inside ${name} by viewing`, async () => {
-            await openLesson([wrap(text)]);
-            await waitFor(() => expect(message()).toBeTruthy());
-            expect(player.engage(0)).toBe(100);
-            expect(message()).toBe(short);
+            await expectViewingCredit(wrap(text));
           });
         }
       }
     }
 
-    for (const [place, text] of [
+    [
       ['alone', quiz],
       ['beside an empty quiz', empty + '\n\n' + quiz],
-    ]) {
+    ].forEach(([place, text]) => {
       it(`requires a readable quiz ${place} inside ${name}`, async () => {
         await openLesson([wrap(text)]);
         await waitFor(() => expect(main()).toContain('Lake Como is in Italy.'));
         if (text !== quiz) expect(message()).toBe(short);
         expect(player.engage(0)).toBe(0);
       });
-    }
-  }
+    });
+  });
 
   it('credits a quiz without questions in failed Steps inside Steps', async () => {
-    await openLesson([
+    await expectViewingCredit(
       '::::::steps\n:::::stepContent{title="One"}\n' +
         failedSteps(missing) +
         '\n:::::\n::::::',
-    ]);
-    await waitFor(() => expect(message()).toBeTruthy());
-    expect(player.engage(0)).toBe(100);
-    expect(message()).toBe(short);
+    );
   });
 
   it('credits empty quiz data inside failed Steps by viewing', async () => {
-    await openLesson([failedSteps(empty)]);
-    await waitFor(() => expect(message()).toBeTruthy());
-    expect(player.engage(0)).toBe(100);
-    expect(message()).toBe(short);
+    await expectViewingCredit(failedSteps(empty));
   });
 
   it('requires an empty quiz after one inside a note', async () => {
