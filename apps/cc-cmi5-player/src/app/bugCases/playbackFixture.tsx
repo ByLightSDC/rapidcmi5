@@ -62,7 +62,7 @@ export function mount(container: HTMLElement, saved?: CourseAUProgress) {
         mounted = false;
       };
     }, []);
-    if (!isContentLoaded) return <>{contentErrorMessage}</>;
+    if (!isContentLoaded) return contentErrorMessage;
     const slideData = slides[activeTab]?.content;
     return (
       <AuManagerContext.Provider value={{ ...defaults, activeTab, slideData }}>

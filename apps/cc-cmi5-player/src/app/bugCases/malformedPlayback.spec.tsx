@@ -95,7 +95,7 @@ beforeAll(() => {
   document.queryCommandSupported = () => false;
   HTMLElement.prototype.scrollTo = () => undefined;
   window.structuredClone ??= (value) => JSON.parse(JSON.stringify(value));
-  history.replaceState(
+  window.history.replaceState(
     null,
     '',
     '?endpoint=test&fetch=test&actor=test&activityId=test&registration=test',
@@ -108,10 +108,10 @@ const browserImage = window.Image;
 const scroll = HTMLElement.prototype.scrollTo;
 const support = document.queryCommandSupported;
 const clone = window.structuredClone;
-const initialUrl = location.href;
+const initialUrl = window.location.href;
 
 afterAll(() => {
-  history.replaceState(null, '', initialUrl);
+  window.history.replaceState(null, '', initialUrl);
   HTMLElement.prototype.scrollTo = scroll;
   document.queryCommandSupported = support;
   window.structuredClone = clone;
@@ -175,13 +175,13 @@ async function moveOn() {
 }
 
 describe('Reading a lesson', () => {
-  for (const [name, content] of Object.entries({
+  Object.entries({
     missing: undefined,
     list: [],
     number: 5,
     object: {},
     blank: null,
-  })) {
+  }).forEach(([name, content]) => {
     it('opens a lesson with ' + name + ' content', async () => {
       await openLesson([content, 'Lake Garda']);
       await waitFor(() =>
@@ -190,7 +190,7 @@ describe('Reading a lesson', () => {
       expect(player.engage(0)).toBe(content === undefined ? 50 : 0);
       expect(player.engage(1)).toBe(50);
     });
-  }
+  });
 
   it('still requires a title in the lesson config', async () => {
     await openLesson([[]], undefined, undefined, 5);
@@ -206,7 +206,7 @@ describe('Reading a lesson', () => {
     await moveOn();
   });
 
-  for (const [name, text] of [
+  [
     ['steps', steps],
     ['a single statement', ':::statement\nText\n:::'],
     ['a video', '<video src={file} />'],
@@ -214,7 +214,7 @@ describe('Reading a lesson', () => {
     ['an activity', invalid],
     ['unreadable activity data', ':::quiz\n```json\n{bad}\n```\n:::'],
     ['a header', '---\na: b: c\n---'],
-  ]) {
+  ].forEach(([name, text]) => {
     it('retains the body and navigation around ' + name, async () => {
       await openLesson([text + '\n\nLake Como', 'Lake Garda']);
       await waitFor(() => expect(message()).toBe(short));
@@ -222,7 +222,7 @@ describe('Reading a lesson', () => {
       expect(player.engage(0)).toBe(50);
       await moveOn();
     });
-  }
+  });
 
   it('tries the same slide again after leaving it', async () => {
     await openLesson([importFailure + '\n\nLake Como', 'Lake Garda']);
@@ -266,11 +266,11 @@ describe('Reading a lesson', () => {
     expect(player.engage(0)).toBe(0);
   });
 
-  for (const [name, text] of [
+  [
     ['a nested quiz', nested],
     ['a quiz after an unknown directive', '::unavailable\n\n' + quiz],
     ['a quiz after a video import error', importFailure + '\n\n' + quiz],
-  ]) {
+  ].forEach(([name, text]) => {
     it('explains the outstanding requirement for ' + name, async () => {
       await openLesson([text, 'Lake Garda']);
       expect(
@@ -285,16 +285,16 @@ describe('Reading a lesson', () => {
         ?.click();
       await waitFor(() => expect(message()).toBe(blocked));
     });
-  }
+  });
 
-  for (const text of ['::unavailable', importFailure]) {
+  ['::unavailable', importFailure].forEach((text) => {
     it('counts a reading slide after a notice for ' + text, async () => {
       await openLesson([text, 'Lake Garda']);
       await waitFor(() => expect(message()).toBe(short));
       expect(player.engage(0)).toBe(50);
       await moveOn();
     });
-  }
+  });
 
   it('uses the lesson completion rule', async () => {
     await openLesson([nested], 'NotApplicable');
