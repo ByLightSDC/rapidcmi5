@@ -54,8 +54,8 @@ export default defineConfig({
     ],
   },
   esbuild: { jsx: 'automatic' },
-  // Two packages have a package.json of their own, which would shut out the
-  // shared files of the workspace.
+  // The packages ui and rapid-cmi5 have a package.json of their own. Without
+  // this, a run started in their folder cannot load the shared setup file.
   server: { fs: { allow: [__dirname] } },
   test: {
     globals: true,
