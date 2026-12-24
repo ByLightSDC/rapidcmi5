@@ -24,7 +24,7 @@ function setupUser() {
   return userEvent.setup({
     // The user waits for this before the next action, and an error here ends
     // them. The check comes after its own timer, so that no case can end
-    // between the check and the action.
+    // between the check and a click or a key.
     advanceTimers: async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
       if (startedIn !== casesDone) throw new Error('This case is over.');
@@ -42,6 +42,10 @@ async function fill(
   text: string,
 ) {
   await user.click(element);
+  // Unlike a click or a key, a paste does not wait or check first, and a case
+  // can run out of time just after the click. The field is gone once the next
+  // case has started, so this keeps the text out of that case's dialog.
+  if (!element.isConnected) throw new Error('This case is over.');
   await user.paste(text);
 }
 
