@@ -4,13 +4,15 @@ import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
 import { createFsFromVolume, Volume } from 'memfs';
 import YAML from 'yaml';
-import { CourseData } from '@rapid-cmi5/cmi5-build-common';
+import { CourseData, Operation } from '@rapid-cmi5/cmi5-build-common';
 
 import courseBuilder, {
+  addCourseOperation,
   changeViewMode,
   hasUnfinishedSave,
   isDisplayDirty,
   saveSlideContent,
+  updateAuIndex,
   updateDirtyDisplay,
 } from '../store/courseBuilderReducer';
 import repoManager, {
@@ -231,7 +233,7 @@ describe.each([
 
   it('refuses to save a new lesson name', async () => {
     renameLesson(1, 'Harbour');
-    await expectRefusal(save, message('voyage/map') + repair);
+    await expectRefusal(save, message('voyage/map'));
   });
 
   it('refuses to save before anything of a new lesson is written', async () => {
@@ -243,7 +245,16 @@ describe.each([
         coursePath: editor().courseSource?.basePath ?? '',
       }),
     );
-    await expectRefusal(save, message('voyage/map') + repair);
+    await expectRefusal(save, message('voyage/map'));
+  });
+
+  it('does not advise to rename when another slide is unsaved too', async () => {
+    storeOpenSlide('new text');
+    act(() => {
+      store.dispatch(updateAuIndex(1));
+    });
+    typeText('other new text');
+    await expectRefusal(save, message('voyage/map'));
   });
 
   it('refuses to rename the course while it has unsaved text', async () => {
@@ -290,36 +301,36 @@ describe.each([
 });
 
 describe('when the rename of a course that was only viewed fails', () => {
-  const copiedFiles = () =>
-    Object.entries(files()).filter(([path]) =>
-      path.startsWith(`${disk}copies/voyage/`),
-    );
   const notChanged =
     "The course couldn't be renamed. Nothing in it was changed. Try renaming it again.";
-  const maybeMoved =
-    'The course couldn\'t be renamed, and its files may now be in the folder "journey". ' +
-    'Reload the editor and open the course in that folder.';
+  const maybeIncomplete =
+    "The course couldn't be renamed, and its files may be incomplete. " +
+    'Reload the editor and check the folders "copies/voyage" and "journey".';
 
-  /** Makes the next renames of a folder fail, before or after the given work. */
-  const failMove = (times = 1, work: () => void = () => undefined) => {
-    const move = jest.spyOn(fs.fs.promises, 'rename');
-    for (let i = 0; i < times; i++) {
-      move.mockImplementationOnce(async () => {
-        work();
-        throw new Error('Storage failed');
-      });
-    }
-  };
+  const failMove = () =>
+    jest
+      .spyOn(fs.fs.promises, 'rename')
+      .mockRejectedValueOnce(new Error('Storage failed'));
 
-  /** Makes the next write of RC5.yaml fail after it wrote this text, if any. */
-  const failMeta = (text?: string, work: () => void = () => undefined) =>
+  /** Makes the next write of RC5.yaml fail after it cut the file short. */
+  const failMeta = () =>
     jest
       .spyOn(fs.fs.promises, 'writeFile')
       .mockImplementationOnce(async (...[path]: unknown[]) => {
-        if (text !== undefined) volume.writeFileSync(String(path), text);
-        work();
+        volume.writeFileSync(String(path), '');
         throw new Error('Storage failed');
       });
+
+  /** Makes the reads of a path fail, as when the access to it is lost. */
+  const failStat = (failingPath: string) => {
+    const { stat } = fs.fs.promises;
+    return jest
+      .spyOn(fs.fs.promises, 'stat')
+      .mockImplementation(async (...args: unknown[]) => {
+        if (args[0] === failingPath) throw new Error('Storage failed');
+        return Reflect.apply(stat, fs.fs.promises, args);
+      });
+  };
 
   const expectFailedRename = async (text: string) => {
     expect(await failedRename()).toBe(text);
@@ -334,100 +345,61 @@ describe('when the rename of a course that was only viewed fails', () => {
   });
 
   it.each([
-    ['its folder could not be moved', () => failMove()],
-    ['RC5.yaml was not written', () => failMeta()],
-    ['RC5.yaml was cut short', () => failMeta('')],
-    [
-      'RC5.yaml got the new paths',
-      () => failMeta('courseTitle: Journey\nblocks: []\n'),
-    ],
-  ])('can rename it again when %s', async (_name, fail) => {
-    const before = copiedFiles();
-    fail();
+    ['the course cannot be read', `${disk}copies/voyage`],
+    ['the new folder cannot be checked', `${disk}journey`],
+  ])('says that nothing changed when %s', async (_name, path) => {
+    const before = files();
+    const failure = failStat(path);
     await expectFailedRename(notChanged);
-    expect(copiedFiles()).toEqual(before);
-    expect(volume.existsSync(`${disk}journey`)).toBe(false);
+    expect(files()).toEqual(before);
 
+    failure.mockRestore();
     await rename('Journey');
-    await waitFor(() =>
-      expect(shownTexts()).toEqual([
-        'text of voyage/map',
-        'text of voyage/trail',
-      ]),
-    );
     expect(file('journey/map/start.md')).toBe('text of voyage/map');
-    expect(copiedFiles()).toEqual([]);
   });
 
-  it('says that nothing changed when only a part of a copy is left behind', async () => {
-    const before = copiedFiles();
-    failMove(1, () => volume.fromJSON({ [`${disk}journey/map/start.md`]: '' }));
-    await expectFailedRename(notChanged);
-    expect(copiedFiles()).toEqual(before);
-    await rename('Trip');
-    expect(file('trip/map/start.md')).toBe('text of voyage/map');
+  it('says that the name is in use when only the disk has that folder', async () => {
+    await fs.createFile(repo, 'journey/notes.txt', 'notes');
+    const before = files();
+    await expectFailedRename(
+      'This course name is already in use for this repository',
+    );
+    expect(files()).toEqual(before);
   });
 
-  it('can discard an edit and open another course', async () => {
+  it.each([
+    ['its folder could not be moved', () => failMove()],
+    ['RC5.yaml was cut short', () => failMeta()],
+    [
+      'RC5.yaml was cut short and the folder is not put back',
+      () => {
+        const { rename: move } = fs.fs.promises;
+        failMeta();
+        jest
+          .spyOn(fs.fs.promises, 'rename')
+          .mockImplementationOnce((...args: unknown[]) =>
+            Reflect.apply(move, fs.fs.promises, args),
+          )
+          .mockRejectedValueOnce(new Error('Storage failed'));
+      },
+    ],
+  ])('names both folders when %s', async (_name, fail) => {
+    fail();
+    await expectFailedRename(maybeIncomplete);
+    // The author is not held back from opening another course.
+    await openCourse('voyage');
+  });
+
+  it('can discard an edit after the failure and rename the course again', async () => {
     failMove();
-    await expectFailedRename(notChanged);
+    await expectFailedRename(maybeIncomplete);
     typeText('new text');
     await expectRefusal(save, message('voyage/map') + repair);
     await discard();
     expect(shownTexts()[0]).not.toBe('new text');
-    await openCourse('voyage');
+    await rename('Journey');
+    expect(file('journey/map/start.md')).toBe('text of voyage/map');
   });
-
-  it.each([
-    ['was not written', undefined],
-    ['was cut short', ''],
-  ])(
-    'names the folder when RC5.yaml %s and the files are not put back',
-    async (_name, text) => {
-      const names = copiedFiles().map(([path]) =>
-        path.replace('copies/voyage', 'journey'),
-      );
-      failMeta(text, () => failMove());
-      await expectFailedRename(maybeMoved);
-      expect(volume.existsSync(`${disk}copies/voyage`)).toBe(false);
-      expect(Object.keys(files())).toEqual(expect.arrayContaining(names));
-      // The author is not held back from opening another course.
-      await openCourse('voyage');
-
-      await startEditor('journey');
-      // The folder has this name already, so the course needs another one.
-      expect(await failedRename()).toContain('already in use');
-      await rename('Trip');
-      await waitFor(() =>
-        expect(shownTexts()).toEqual([
-          'text of voyage/map',
-          'text of voyage/trail',
-        ]),
-      );
-      expect(file('trip/map/start.md')).toBe('text of voyage/map');
-    },
-  );
-
-  it.each([
-    [
-      'is missing',
-      () => volume.unlinkSync(`${disk}copies/voyage/map/start.md`),
-    ],
-    [
-      'has other text',
-      () => volume.writeFileSync(`${disk}copies/voyage/map/start.md`, 'te'),
-    ],
-    [
-      'and every other file is missing',
-      () => volume.rmSync(`${disk}copies/voyage`, { recursive: true }),
-    ],
-  ])(
-    'does not say that nothing changed when a file %s',
-    async (_name, work) => {
-      failMove(1, work);
-      await expectFailedRename(maybeMoved);
-    },
-  );
 });
 
 it('keeps the edit and asks for a save when the rename of a normal course fails', async () => {
@@ -461,6 +433,39 @@ it.each([
     expect(shownTexts()).toEqual(texts);
   },
 );
+
+// Discarding brings the nested lesson back, and a rename cannot repair that one.
+it('does not advise to rename when a nested lesson was deleted', async () => {
+  await openCopy(['map', 'coast/trail']);
+  act(() => lessonActions.deleteLesson(1));
+  expect(lessons()).toHaveLength(1);
+  await expectRefusal(save, message('voyage/map'));
+});
+
+it('saves a course with a lesson folder that starts with two dots', async () => {
+  await writeCourse('voyage', ['..map/trail']);
+  await startEditor('voyage');
+  typeText('new text');
+  await act(async () => {
+    await save();
+  });
+  expect(file('voyage/..map/trail/start.md')).toBe('new text');
+});
+
+it('refuses a path that leaves the project', async () => {
+  await writeCourse('voyage', ['map']);
+  await startEditor('voyage');
+  act(() => {
+    store.dispatch(
+      addCourseOperation({
+        filepath: '../voyage/map',
+        operation: Operation.Delete,
+      }),
+    );
+    store.dispatch(updateDirtyDisplay({ reason: 'delete lesson' }));
+  });
+  await expectRefusal(save, message('../voyage/map'));
+});
 
 it('refuses to move a lesson out of the course folder before it writes', async () => {
   await writeCourse('voyage', ['']);

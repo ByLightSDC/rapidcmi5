@@ -39,7 +39,7 @@ import {
 } from './constants';
 import {
   courseNameInUseMessage,
-  viewedCourseNotRenamedMessage,
+  viewedCourseIncompleteMessage,
   viewedCourseUnchangedMessage,
 } from '../../services/course/messages';
 import { join } from 'path-browserify';
@@ -59,9 +59,7 @@ import {
   findPathOutsideCourse,
   flattenSlides,
   getCourseDataInFs,
-  readCourseFiles,
   renameCourseInFs,
-  restoreViewedCourse,
   slugifyPath,
 } from '../../services/course/useCourseOperationsUtils';
 import { AuthorError } from '../../services/course/authorError';
@@ -208,10 +206,7 @@ export const useCourseOperations = (
         dirtyDisplay === 0 &&
         isCourseSource(courseSource, r, currentCourse.basePath) &&
         findPathOutsideCourse(currentCourse.basePath, editor) !== undefined;
-      const viewedFiles = isOnlyViewed
-        ? await readCourseFiles({ r, fsInstance }, currentCourse.basePath)
-        : undefined;
-      if (!viewedFiles) await writeEditorCourse(r, currentCourse.basePath);
+      if (!isOnlyViewed) await writeEditorCourse(r, currentCourse.basePath);
 
       try {
         await renameCourseInFs({
@@ -221,18 +216,14 @@ export const useCourseOperations = (
           oldCoursePath: currentCourse.basePath,
         });
       } catch (err) {
-        if (err instanceof CourseRenameError && viewedFiles) {
-          // Every save of this course is refused, so recording an unfinished
-          // save would leave the author with no way out.
-          throw new AuthorError(
-            (await restoreViewedCourse(
-              { r, fsInstance },
-              err.move,
-              viewedFiles,
-            ))
-              ? viewedCourseUnchangedMessage
-              : viewedCourseNotRenamedMessage(err.move.to),
-          );
+        // Every save of this course is refused, so recording an unfinished save
+        // would leave the author with no way out.
+        if (isOnlyViewed && err instanceof CourseRenameError) {
+          const { from, to } = err.move;
+          throw new AuthorError(viewedCourseIncompleteMessage(from, to));
+        }
+        if (isOnlyViewed && !(err instanceof AuthorError)) {
+          throw new AuthorError(viewedCourseUnchangedMessage);
         }
         const editor = store.getState().courseBuilder;
         if (

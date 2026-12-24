@@ -31,7 +31,6 @@ import {
 } from './saveProgress';
 import {
   flattenFolders,
-  FolderStruct,
   generateCourseJson,
   getScenarioDirectives,
   RC5_FILENAME,
@@ -485,13 +484,45 @@ const canRenameRepair = (coursePath: string, { blocks }: CourseData) => {
 };
 
 /**
+ * Tells whether nothing but the text of one slide is unsaved. That is the open
+ * slide, because its text is always stored before a save. The course ID does not
+ * count, because the save itself can complete it.
+ */
+const isOnlySlideEdited = (
+  savedCourse: CourseData | null,
+  { courseData, courseOperations }: EditorCourse,
+) => {
+  const describe = (course: CourseData | null) =>
+    JSON.stringify(course, (key, value) =>
+      key === 'content' || key === 'courseId' ? undefined : value,
+    );
+  const operations = Object.values(courseOperations);
+  return (
+    operations.length <= 1 &&
+    operations.every((operation) => operation === Operation.Edit) &&
+    describe(savedCourse) === describe(courseData)
+  );
+};
+
+/**
  * Refuses a save that would change files of another course. Call this before
  * anything is written, so that the author can still discard the changes.
  */
-async function assertStaysInCourse(coursePath: string, run: SaveRun) {
+async function assertStaysInCourse(
+  r: RepoAccessObject,
+  coursePath: string,
+  run: SaveRun,
+) {
   const path = findPathOutsideCourse(coursePath, run.editor);
   if (path !== undefined) {
-    const canRename = canRenameRepair(coursePath, run.editor.courseData);
+    // Discarding brings back what was deleted, and a rename may not repair that.
+    const { fsInstance, editor } = run;
+    const canRename =
+      canRenameRepair(coursePath, editor.courseData) &&
+      isOnlySlideEdited(
+        await getCourseDataInFs({ r, fsInstance, coursePath }),
+        editor,
+      );
     throw new AuthorError(outsideCourseMessage(path, canRename));
   }
 
@@ -880,7 +911,7 @@ export const computeCourseFromJsonFs = async ({
     fsInstance,
     progress,
   };
-  await assertStaysInCourse(course.basePath, run);
+  await assertStaysInCourse(r, course.basePath, run);
 
   // If there are no course operations, then we are not updating any files, only things such as ordering
   try {
@@ -1119,59 +1150,6 @@ const writeNewCourse = async ({
     `${courseSlug}/${RC5_FILENAME}`,
     YAML.stringify(stripSlideContent(course)),
   );
-};
-
-/** Reads every file of a course, so that restoreViewedCourse can compare them. */
-export const readCourseFiles = async (
-  { r, fsInstance }: FsContextOptions,
-  coursePath: string,
-) =>
-  flattenFolders(
-    await fsInstance.getFolderStructure(
-      join(getRepoPath(r), coursePath),
-      coursePath,
-      true,
-    ),
-  );
-
-/**
- * Repairs what a failed rename left of a course that no save can write again.
- * RC5.yaml gets its earlier text wherever the folder is now, because without it
- * the course cannot be opened.
- * @param before The files of the course before the rename.
- * @returns Whether the course is in its own folder with the same files. This is
- * read from disk, because a folder that is there can still miss files.
- */
-export const restoreViewedCourse = async (
-  { r, fsInstance }: FsContextOptions,
-  { from, to }: Move,
-  before: FolderStruct[],
-): Promise<boolean> => {
-  const findMeta = (files: FolderStruct[], folder: string) =>
-    files.find(({ id }) => id === join(folder, RC5_FILENAME))?.content;
-  try {
-    const isAtSource = await statIfExists(
-      fsInstance.fs,
-      join(getRepoPath(r), from),
-    );
-    const folder = isAtSource ? from : to;
-    const meta = findMeta(before, from);
-    let files = await readCourseFiles({ r, fsInstance }, folder);
-    if (meta !== undefined && findMeta(files, folder) !== meta) {
-      await fsInstance.updateFile(r, `${folder}/${RC5_FILENAME}`, meta);
-      files = await readCourseFiles({ r, fsInstance }, folder);
-    }
-    return (
-      files.length === before.length &&
-      files.every(
-        ({ id, content }, index) =>
-          id === before[index].id && content === before[index].content,
-      )
-    );
-  } catch (error) {
-    debugLogError(`Could not check the files of ${from}, ${error}`);
-    return false;
-  }
 };
 
 export interface RenameCourseInFsOptions extends FsContextOptions {
