@@ -43,7 +43,7 @@ import { ScenarioSelectionModal } from '../../../../../features/scenarios/compon
 
 const DEFAULT_PLAYER_URL = `http://localhost:4201${config.PLAYER_PUBLIC_PATH}index.html`;
 // Electron IPC fallback: path relative to repo root
-const DEFAULT_CONFIG_PATH = 'apps/cc-cmi5-player/src/test/config.json';
+const DEFAULT_CONFIG_PATH = 'apps/cc-cmi5-player/src/test/au/config.json';
 
 const ENV_LMS_API_BASE = process.env['NX_PUBLIC_CPT_PLAYER_URL'];
 const ENV_LMS_COURSE_ID = process.env['NX_PUBLIC_CPT_COURSE_ID'];
