@@ -41,7 +41,7 @@ import {
   defaultEmptySlide,
   defaultTheme,
 } from '@rapid-cmi5/ui';
-import { basename, dirname, join, normalize } from 'path-browserify';
+import { basename, dirname, join, normalize, relative } from 'path-browserify';
 import JSZip from 'jszip';
 import { getRepoPath, GitOperations } from '../git/gitOperations';
 import slug from 'slug';
@@ -1073,7 +1073,6 @@ export interface RenameCourseInFsOptions extends FsContextOptions {
  * Renames a course directory and updates all internal paths in the course structure.
  * This includes:
  * - Renaming the course directory itself
- * - Updating all block paths
  * - Updating all AU directory paths
  * - Updating all slide file paths
  * - Updating the RC5.yaml metadata
@@ -1124,26 +1123,41 @@ export const renameCourseInFs = async ({
   // Update the course title in metadata
   courseData.courseTitle = newCourseTitle;
 
-  // Update all block and AU paths in the course data
+  // Only the course folder changes. The folders below it stay as they are on disk.
+  // A copied or moved course still names its earlier folder. Such a path is looked
+  // up in this course, with as many of its folders as exist here.
+  const pathAfterRename = async (path: string) => {
+    if (isInside(oldCoursePath, path)) {
+      return join(
+        cleanedCourseName,
+        relative(join('/', oldCoursePath), join('/', path)),
+      );
+    }
+    const names = join('/', path).split('/').slice(1);
+    for (let i = 0; i < names.length - 1; i++) {
+      const rest = names.slice(i).join('/');
+      if (
+        await statIfExists(
+          fsInstance.fs,
+          join('/', repoPath, oldCoursePath, rest),
+        )
+      ) {
+        return join(cleanedCourseName, rest);
+      }
+    }
+    return undefined;
+  };
+
   for (const block of courseData.blocks) {
-    // Update block name to use new course path
-    block.blockName = cleanedCourseName;
-
     for (const au of block.aus) {
-      // Get the AU's relative path within the old course
-      const auRelativePath = basename(au.dirPath);
+      au.dirPath =
+        (await pathAfterRename(au.dirPath)) ??
+        join(cleanedCourseName, basename(au.dirPath));
 
-      // Build new AU path under new course name
-      const newAuPath = join(cleanedCourseName, auRelativePath);
-      au.dirPath = newAuPath;
-
-      // Update all slide paths
       for (const slide of au.slides) {
-        // Get the slide's filename
-        const slideFilename = basename(slide.filepath);
-
-        // Build new slide path under new AU path
-        slide.filepath = join(newAuPath, slideFilename);
+        slide.filepath =
+          (await pathAfterRename(slide.filepath)) ??
+          join(au.dirPath, basename(slide.filepath));
       }
     }
   }

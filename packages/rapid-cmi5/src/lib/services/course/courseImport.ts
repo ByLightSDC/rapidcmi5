@@ -89,11 +89,17 @@ export async function updateCourseData(
     for (const au of block.aus) {
       const index = au.dirPath.indexOf('/');
       const oldCoursePathRemoved = index > 0 ? au.dirPath.slice(index) : '';
+      const oldCourseFolder = au.dirPath.slice(0, index + 1);
 
       au.dirPath = join(courseName, oldCoursePathRemoved);
 
       for (const slide of au.slides) {
-        slide.filepath = join(au.dirPath, basename(slide.filepath));
+        // The zip keeps the folders of a slide, so its path has to keep them too.
+        const isInOldCourse =
+          index > 0 && slide.filepath.startsWith(oldCourseFolder);
+        slide.filepath = isInOldCourse
+          ? join(courseName, slide.filepath.slice(index))
+          : join(au.dirPath, basename(slide.filepath));
       }
     }
   }
