@@ -47,6 +47,8 @@ import {
 } from './projectPath';
 import { ProjectOwner, type ProjectHolder } from './projectOwner';
 import {
+  assertNotHeld,
+  canReplaceAll,
   ReplaceError,
   replaceFile,
   replaceWithCopy,
@@ -839,7 +841,13 @@ export class ElectronFsHandler {
     assertTexts(p, branch, incoming?.commit, incoming?.description);
     if (typeof attemptMerge !== 'boolean' || !commitId.test(incoming.commit))
       throw new TypeError(notUnderstood);
-    const project = this.pullProject(await this.getGitProjectPath(p));
+    const project = this.pullProject(
+      await resolveGitProject(await this.getRoots(), p, true),
+    );
+    const inGit = ['index', `refs/heads/${branch}`].map((file) =>
+      path.join(project.gitdir, file),
+    );
+    const inProject = (file: string) => path.join(project.dir, file);
     return withFirstReason(() =>
       applyIncoming(
         {
@@ -847,6 +855,13 @@ export class ElectronFsHandler {
           filesOf: (commit) =>
             this.getWorkingFs(project.dir, async () => commit, true),
           readStatus: () => this.getStatus(p),
+          canChange: async ({ written, named }) => {
+            await assertNotHeld(inGit);
+            return canReplaceAll(
+              [...inGit, ...written.map(inProject)],
+              named.map(inProject),
+            );
+          },
         },
         incoming,
         { branch, attemptMerge },

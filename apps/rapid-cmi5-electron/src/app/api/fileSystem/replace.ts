@@ -106,12 +106,21 @@ export interface GitLock {
   failure?: unknown;
 }
 
+const lockOf = (target: string) => target + '.lock';
+
+/** Refuses to go ahead while another Git program holds one of these files. */
+export async function assertNotHeld(targets: string[]): Promise<void> {
+  for (const target of targets)
+    if (await lstatIfThere(lockOf(target)))
+      throw new GitRefusedError('gitHeld');
+}
+
 /** Keeps the lock from the first read until the checked file takes its place. */
 export async function withGitLock<T>(
   target: string,
   work: (lock: GitLock) => Promise<T>,
 ): Promise<T> {
-  const name = target + '.lock';
+  const name = lockOf(target);
   const existing = await lstatIfThere(target);
   const mode = existing ? Number(existing.mode) & 0o777 : undefined;
   const file = await fs.promises
@@ -314,6 +323,53 @@ const refusedByFolder = (target: string, folder: string, error: unknown) =>
     `The folder "${path.basename(folder)}" does not allow new files, and saving needs to create one there. Allow this for your account and save again.`,
   );
 
+/**
+ * Asks beforehand what a replace asks for each file, for a call that changes
+ * many files and must not stop halfway. It fails with the refusal of the
+ * replace, and gives false where something other than a file is in the way.
+ * @param written The files that are written.
+ * @param named The other names that come or go.
+ */
+export async function canReplaceAll(
+  written: string[],
+  named: string[],
+): Promise<boolean> {
+  const { access } = fs.promises;
+  const { constants } = fs;
+  const folders = new Map<string, unknown>();
+  /** Why a folder does not let names come and go, or null when it does. */
+  const refusalOf = async (folder: string): Promise<unknown> => {
+    if (!folders.has(folder))
+      folders.set(
+        folder,
+        await access(folder, constants.W_OK | constants.X_OK).then(
+          () => null,
+          (error: unknown) => error,
+        ),
+      );
+    return folders.get(folder);
+  };
+  const mayReplace = new Set(written);
+  for (const target of [...written, ...named]) {
+    // The folders that are missing are made in the first one that is there.
+    let folder = path.dirname(target);
+    while (!(await lstatIfThere(folder))) folder = path.dirname(folder);
+    const refusal = await refusalOf(folder);
+    if (!mayReplace.has(target)) {
+      if (refusal) throw new ReplaceError(target, refusal);
+      continue;
+    }
+    if (refusal) throw refusedByFolder(target, folder, refusal);
+    const existing = await lstatIfThere(target);
+    if (!existing) continue;
+    if (!existing.isFile()) return false;
+    await access(target, constants.W_OK).catch((error: unknown) => {
+      throw new ReplaceError(target, error);
+    });
+  }
+  return true;
+}
+
 /** Moves a checked temporary file to its target, which is whole before and after. */
 async function publish(
   temporary: string,
@@ -439,7 +495,7 @@ async function replaceNow(
     if (lock.published)
       throw new Error('The Git lock has already been released.');
     try {
-      await finish(lock.target + '.lock', lock.file);
+      await finish(lockOf(lock.target), lock.file);
       lock.published = true;
     } catch (error) {
       lock.failure = error;

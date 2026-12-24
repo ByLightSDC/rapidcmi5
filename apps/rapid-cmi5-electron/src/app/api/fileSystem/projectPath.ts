@@ -140,7 +140,8 @@ const linkedProject = (folder: string) =>
 // is a link.
 const uncheckedGitParts = ['hooks', recordName];
 
-// Only opening a project needs a full walk. Each later write checks its own path.
+// Only opening a project and a pull need a full walk. Each other write checks
+// its own path.
 async function findLink(folder: string, root = true): Promise<string | null> {
   for (const item of await fs.promises.readdir(folder, {
     withFileTypes: true,
@@ -163,7 +164,7 @@ const savedGitParts = ['HEAD', 'index', 'objects', 'refs'];
  * links for what a save writes. Git would follow them out of the project, and a
  * save that is refused there has written its files already.
  */
-async function assertOwnGitData(dir: string, opening = false): Promise<void> {
+async function assertOwnGitData(dir: string, isWhole = false): Promise<void> {
   const gitFolder = path.join(dir, '.git');
   const git = await lstatIfThere(gitFolder);
   if (!git) return;
@@ -172,7 +173,7 @@ async function assertOwnGitData(dir: string, opening = false): Promise<void> {
     const found = await Promise.all(saved.map(lstatIfThere));
     const link =
       saved.find((_part, index) => found[index]?.isSymbolicLink()) ??
-      (opening ? await findLink(gitFolder) : null);
+      (isWhole ? await findLink(gitFolder) : null);
     if (!link) return;
     const inProject = path.relative(dir, link).split(path.sep).join('/');
     throw new ProjectRefusedError(
@@ -279,13 +280,17 @@ export async function assertNotProjectsFolder(
     );
 }
 
-/** The full path of a project whose Git data can be changed. */
+/**
+ * The full path of a project whose Git data can be changed. All of the data is
+ * looked at for a call that must not stop halfway.
+ */
 export async function resolveGitProject(
   roots: Roots,
   userPath: string,
+  isWhole = false,
 ): Promise<string> {
   const dir = await resolveChangeable(roots, userPath);
-  await assertOwnGitData(dir);
+  await assertOwnGitData(dir, isWhole);
   return dir;
 }
 

@@ -19,10 +19,11 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { Provider } from 'react-redux';
 
 import {
@@ -155,7 +156,7 @@ const serveRemote = async (
 
 const repo = () => ({ fs: fs.getFs(), dir, gitdir });
 const branchTip = () =>
-  isomorphicGit.resolveRef({ ...repo(), ref: 'refs/heads/main' });
+  isomorphicGit.resolveRef({ ...repo(), ref: 'refs/heads/work' });
 const readProjectFile = (file: string) =>
   volume.readFileSync(`${dir}/${file}`, 'utf8');
 const readIndex = () =>
@@ -208,7 +209,7 @@ beforeEach(() => {
   fs.fs = createFsFromVolume(volume);
   operations = new GitOperations(fs);
   remote = mkdtempSync(join(tmpdir(), 'rc5-remote-'));
-  remoteGit('init', '-b', 'main');
+  remoteGit('init', '-b', 'work');
   remoteGit('config', 'user.name', author.name);
   remoteGit('config', 'user.email', author.email);
   commitRemote(slide, 'The first text');
@@ -265,7 +266,7 @@ describe('pulling into a cloned project', () => {
       project.repoName,
       project.fileSystemType,
       remoteUrl,
-      'main',
+      'work',
       '',
       '',
       false,
@@ -285,6 +286,53 @@ describe('pulling into a cloned project', () => {
 
     expect(await branchTip()).toBe(tip);
     expect(readProjectFile('remote.md')).toBe('remote');
+  });
+
+  describe('into a project with a link', () => {
+    const linkRemote = (place: string) => {
+      rmSync(join(remote, 'link.md'), { force: true });
+      symlinkSync(place, join(remote, 'link.md'));
+    };
+
+    /** The file that the link names. The folder in memory gives its full path. */
+    const linkedFile = () =>
+      basename(String(volume.readlinkSync(`${dir}/link.md`)));
+
+    beforeEach(async () => {
+      linkRemote('other.md');
+      commitRemote('other.md', 'The other text');
+      await openProject();
+      expect(await pull()).toBeNull();
+      await commitOwn(slide, ownText);
+    });
+
+    it('opens a merge with a conflict and leaves the link and its file', async () => {
+      const tip = commitRemote(slide, 'The text of the remote');
+
+      await pull(true);
+
+      expect(linkedFile()).toBe('other.md');
+      expect(readProjectFile('other.md')).toBe('The other text');
+      expect(readProjectFile(slide)).toContain(ownText);
+      expect(volume.readFileSync(`${gitdir}/MERGE_HEAD`, 'utf8')).toBe(
+        `${tip}\n`,
+      );
+    });
+
+    it('changes nothing when a merge with a conflict changes the link', async () => {
+      linkRemote(slide);
+      commitRemote(slide, 'The text of the remote');
+      const before = [await branchTip(), readIndex()];
+
+      expect(await pull(true)).toMatchObject({
+        message: expect.stringContaining('Nothing was pulled'),
+      });
+
+      expect(linkedFile()).toBe('other.md');
+      expect(readProjectFile(slide)).toBe(ownText);
+      expect([await branchTip(), readIndex()]).toEqual(before);
+      expect(volume.existsSync(`${gitdir}/MERGE_HEAD`)).toBe(false);
+    });
   });
 
   describe('with a staged change', () => {
@@ -695,7 +743,7 @@ describe('pulling into a cloned project', () => {
 
     beforeEach(async () => {
       commitRemote('.gitignore', 'build.log');
-      await operations.gitPull(project, 'main', '', '', false);
+      await operations.gitPull(project, 'work', '', '', false);
       commitRemote('build.log', 'remote');
       await fs.createFile(project, 'build.log', ownText);
       before = await branchTip();
@@ -858,7 +906,7 @@ describe('pulling a remote that shares no commit with the project', () => {
   let refusal: unknown;
 
   beforeEach(async () => {
-    await operations.initGitRepo(project);
+    await operations.initGitRepo(project, 'work');
     await operations.setGitConfig(project, {
       authorName: author.name,
       authorEmail: author.email,
@@ -892,7 +940,7 @@ describe('pulling in the browser', () => {
       project.repoName,
       project.fileSystemType,
       remoteUrl,
-      'main',
+      'work',
       '',
       '',
       false,
@@ -912,7 +960,7 @@ describe('pulling in the browser', () => {
       'copy',
       project.fileSystemType,
       remoteUrl,
-      'main',
+      'work',
       '',
       '',
       false,
@@ -943,7 +991,7 @@ describe('pulling in the browser', () => {
       for (const [file, text] of Object.entries(rules.shared ?? {}))
         commitRemote(file, text);
       if (rules.shared)
-        await operations.gitPull(project, 'main', '', '', false);
+        await operations.gitPull(project, 'work', '', '', false);
       remoteTip = remoteGit('rev-parse', 'HEAD');
       for (const [file, text] of Object.entries(rules.remote))
         remoteTip = commitRemote(file, text);
@@ -958,7 +1006,7 @@ describe('pulling in the browser', () => {
       before = await branchTip();
       httpStatus = rules.httpStatus;
       outcome = await operations
-        .gitPull(project, 'main', '', '', rules.attemptMerge)
+        .gitPull(project, 'work', '', '', rules.attemptMerge)
         .catch((error: unknown) => error);
     });
 
@@ -991,13 +1039,13 @@ describe('pulling in the browser', () => {
 it('brings a project without a commit to the commit of the remote', async () => {
   const tip = commitRemote('remote.md', 'remote');
   await fs.createFile(project, slide, ownText);
-  await isomorphicGit.init({ ...repo(), defaultBranch: 'main' });
+  await isomorphicGit.init({ ...repo(), defaultBranch: 'work' });
   await isomorphicGit.addRemote({
     ...repo(),
     remote: 'origin',
     url: remoteUrl,
   });
-  const pullRemote = () => operations.gitPull(project, 'main', '', '', false);
+  const pullRemote = () => operations.gitPull(project, 'work', '', '', false);
 
   expect(await pullRemote()).toEqual({
     status: 'refused',
@@ -1020,7 +1068,7 @@ describe('finishing a merge', () => {
       project.repoName,
       project.fileSystemType,
       remoteUrl,
-      'main',
+      'work',
       '',
       '',
       false,
@@ -1033,7 +1081,7 @@ describe('finishing a merge', () => {
     await commitOwn(slide, ownText);
     own = await branchTip();
     merged = commitRemote(slide, 'The text of the remote');
-    expect(await operations.gitPull(project, 'main', '', '', true)).toEqual({
+    expect(await operations.gitPull(project, 'work', '', '', true)).toEqual({
       status: 'conflicts',
       files: [slide],
     });
@@ -1042,7 +1090,7 @@ describe('finishing a merge', () => {
   const finish = async () => {
     await fs.createFile(project, slide, 'Both texts');
     await operations.gitStageFile(project, slide);
-    await operations.completeMerge(project, author.name, author.email, 'main');
+    await operations.completeMerge(project, author.name, author.email, 'work');
     const oid = await branchTip();
     return (await isomorphicGit.readCommit({ ...repo(), oid })).commit.parent;
   };
@@ -1050,21 +1098,21 @@ describe('finishing a merge', () => {
   it('keeps the other work of the remote', async () => {
     await finish();
     commitRemote('closing.md', 'The first text');
-    expect(await operations.gitPull(project, 'main', '', '', true)).toEqual({
+    expect(await operations.gitPull(project, 'work', '', '', true)).toEqual({
       status: 'pulled',
     });
     commitRemote('added.md', 'added');
     commitRemote('closing.md', null);
     commitRemote(slide, 'The later text of the remote');
     await commitOwn(slide, 'The later text of the author');
-    expect(await operations.gitPull(project, 'main', '', '', true)).toEqual({
+    expect(await operations.gitPull(project, 'work', '', '', true)).toEqual({
       status: 'conflicts',
       files: [slide],
     });
 
     await finish();
 
-    expect(await isomorphicGit.listFiles({ ...repo(), ref: 'main' })).toEqual([
+    expect(await isomorphicGit.listFiles({ ...repo(), ref: 'work' })).toEqual([
       'added.md',
       'other.md',
       slide,
@@ -1079,14 +1127,14 @@ describe('finishing a merge', () => {
 
   it('still does after a fetch brought a later commit', async () => {
     commitRemote('later.md', 'later');
-    await isomorphicGit.fetch({ ...repo(), http, ref: 'main' });
+    await isomorphicGit.fetch({ ...repo(), http, ref: 'work' });
 
     expect(await finish()).toEqual([own, merged]);
   });
 
   it('is refused while a file has a conflict', async () => {
     await expect(
-      operations.completeMerge(project, author.name, author.email, 'main'),
+      operations.completeMerge(project, author.name, author.email, 'work'),
     ).rejects.toThrow(`Fix and stage these files first: ${slide}.`);
 
     expect(await branchTip()).toBe(own);
@@ -1105,7 +1153,7 @@ describe('finishing a merge', () => {
     else await fs.createFile(project, file, text);
 
     await expect(
-      operations.completeMerge(project, author.name, author.email, 'main'),
+      operations.completeMerge(project, author.name, author.email, 'work'),
     ).rejects.toThrow(`Fix and stage these files first: ${file}.`);
 
     expect(await branchTip()).toBe(own);
@@ -1131,7 +1179,7 @@ describe('finishing a merge', () => {
   });
 
   it('clears the merge when the author resets the branch', async () => {
-    await operations.resetBranch(project, 'main', own);
+    await operations.resetBranch(project, 'work', own);
     expect(await operations.isInMerge(project)).toBe(false);
     expect(volume.existsSync(`${gitdir}/MERGE_HEAD`)).toBe(false);
     expect(await branchTip()).toBe(own);
@@ -1147,7 +1195,7 @@ describe('finishing a merge', () => {
 
 describe('opening a project in which an older version left a failed merge', () => {
   const openWithMarker = async (message: string) => {
-    await operations.initGitRepo(project);
+    await operations.initGitRepo(project, 'work');
     await commitOwn(slide, ownText);
     await fs.createFile(project, getFailedMergePath(), message);
     await openProject();
@@ -1229,7 +1277,7 @@ describe('opening a merge that an older version left at conflicts', () => {
       project.repoName,
       project.fileSystemType,
       remoteUrl,
-      'main',
+      'work',
       '',
       '',
       false,
@@ -1245,7 +1293,7 @@ describe('opening a merge that an older version left at conflicts', () => {
     commitRemote(slide, 'The text of the remote\n');
     remoteTip = commitRemote(closing, 'The text of the remote\n');
     await operations
-      .gitPull(project, 'main', '', '', true)
+      .gitPull(project, 'work', '', '', true)
       .catch(() => undefined);
     // An older version left only this file, with the message of the merge.
     volume.rmSync(`${gitdir}/MERGE_HEAD`, { force: true });
@@ -1314,7 +1362,7 @@ describe('opening a merge that an older version left at conflicts', () => {
 
 // The history needs every older commit, and the stashed files need none of them.
 it('offers the stashed files of a project whose history cannot be read', async () => {
-  await operations.initGitRepo(project);
+  await operations.initGitRepo(project, 'work');
   await operations.setGitConfig(project, {
     authorName: author.name,
     authorEmail: author.email,

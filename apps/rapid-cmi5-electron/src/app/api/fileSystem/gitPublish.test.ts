@@ -52,7 +52,7 @@ let handler: ElectronFsHandler;
 const inProject = (file: string) => path.join(dir, file);
 const write = (file: string, text: string) =>
   handler.writeFile(`${project}/${file}`, text);
-const branchTip = () => git.resolveRef({ ...repo, ref: 'refs/heads/main' });
+const branchTip = () => git.resolveRef({ ...repo, ref: 'refs/heads/work' });
 const commit = () =>
   handler.gitCommit(project, 'Save', author.name, author.email);
 
@@ -119,7 +119,7 @@ beforeEach(async () => {
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
   fs.rmSync(base, { recursive: true, force: true });
   handler = new ElectronFsHandler(false);
-  await handler.gitInitRepo(project, 'main');
+  await handler.gitInitRepo(project, 'work');
   await handler.setGitConfig(project, 'user.name', author.name);
   await handler.setGitConfig(project, 'user.email', author.email);
   await write(slide, 'The first text');
@@ -212,7 +212,7 @@ it('refuses a merge from an old note and keeps it until a commit succeeds', asyn
   await handler.gitAdd(project, slide);
   const before = await branchTip();
   expect(
-    await handler.completeMerge(project, 'main', author.name, author.email),
+    await handler.completeMerge(project, 'work', author.name, author.email),
   ).toEqual({ status: 'refused', reason: 'olderMerge' });
   expect(await branchTip()).toBe(before);
   expect(fs.readFileSync(note, 'utf8')).toBe('An old merge');
@@ -349,9 +349,9 @@ describe('committing while another Git program holds the branch', () => {
     await handler.gitAdd(project, slide);
     before = await branchTip();
     const release = await holdLock(
-      path.join(gitdir, 'refs', 'heads', 'main.lock'),
+      path.join(gitdir, 'refs', 'heads', 'work.lock'),
       ['update-ref', '--stdin'],
-      `start\nupdate refs/heads/main ${before} ${before}\nprepare\n`,
+      `start\nupdate refs/heads/work ${before} ${before}\nprepare\n`,
     );
     try {
       refusal = await failureOf(commit);
@@ -371,9 +371,9 @@ describe('committing while another Git program holds the branch', () => {
 });
 
 it('does not offer a lock left by an interrupted commit as a branch', async () => {
-  const lock = path.join(gitdir, 'refs', 'heads', 'main.lock');
+  const lock = path.join(gitdir, 'refs', 'heads', 'work.lock');
   fs.writeFileSync(lock, 'held');
-  expect(await handler.getAllGitBranches(project)).toEqual(['main']);
+  expect(await handler.getAllGitBranches(project)).toEqual(['work']);
   expect(fs.readFileSync(lock, 'utf8')).toBe('held');
 });
 
@@ -429,7 +429,7 @@ describe('opening a project with a link deeper in its Git data', () => {
 
   it.each([
     'refs/heads',
-    'refs/heads/main',
+    'refs/heads/work',
     'refs/tags',
     'objects/pack',
     'logs',
@@ -532,10 +532,10 @@ describe('pulling on desktop', () => {
   };
 
   const pull = async (attemptMerge = false) => {
-    const incoming = await handler.fetchIncoming(project, 'main', '', '');
+    const incoming = await handler.fetchIncoming(project, 'work', '', '');
     return 'status' in incoming
       ? incoming
-      : handler.applyIncoming(project, incoming, 'main', attemptMerge);
+      : handler.applyIncoming(project, incoming, 'work', attemptMerge);
   };
 
   beforeEach(async () => {
@@ -661,7 +661,7 @@ describe('pulling on desktop', () => {
   it('brings a project without a commit to the commit of the remote', async () => {
     const tip = commitRemote('remote.md', 'remote');
     fs.rmSync(gitdir, { recursive: true });
-    await git.init({ ...repo, defaultBranch: 'main' });
+    await git.init({ ...repo, defaultBranch: 'work' });
     await git.addRemote({
       ...repo,
       remote: 'origin',
@@ -692,9 +692,9 @@ describe('pulling on desktop', () => {
 
     await write(slide, 'Both texts');
     await handler.gitAdd(project, slide);
-    await handler.completeMerge(project, 'main', author.name, author.email);
+    await handler.completeMerge(project, 'work', author.name, author.email);
 
-    expect(await git.listFiles({ ...repo, ref: 'main' })).toEqual([
+    expect(await git.listFiles({ ...repo, ref: 'work' })).toEqual([
       'added.md',
       slide,
     ]);
@@ -708,7 +708,7 @@ describe('pulling on desktop', () => {
     let own: string;
     let merged: string;
     const finish = () =>
-      handler.completeMerge(project, 'main', author.name, author.email);
+      handler.completeMerge(project, 'work', author.name, author.email);
     const resolve = async () => {
       await write(slide, 'Both texts');
       await handler.gitAdd(project, slide);
@@ -737,7 +737,7 @@ describe('pulling on desktop', () => {
 
     it('still does after a fetch brought a later commit', async () => {
       commitRemote('later.md', 'later');
-      await git.fetch({ ...repo, http: { request: serveRemote }, ref: 'main' });
+      await git.fetch({ ...repo, http: { request: serveRemote }, ref: 'work' });
       await resolve();
       await finish();
 
@@ -789,7 +789,7 @@ describe('pulling on desktop', () => {
   // from other people.
   it.each([
     ['no branch', [project, undefined, '', '']],
-    ['a password that is no text', [project, 'main', '', {}]],
+    ['a password that is no text', [project, 'work', '', {}]],
   ])('refuses to fetch with %s', async (_name, args) => {
     const request = jest.fn(serveRemote);
     mockRequest = request;
@@ -802,14 +802,14 @@ describe('pulling on desktop', () => {
 
   it.each([
     ['no commit', undefined, true],
-    ['a branch for a commit', { commit: 'main', description: '' }, true],
+    ['a branch for a commit', { commit: 'work', description: '' }, true],
     [
       'a merge option that is no choice',
       { commit: 'a'.repeat(40), description: '' },
       'yes',
     ],
   ])('refuses to go to a commit with %s', async (_name, incoming, merge) => {
-    const args = [project, incoming, 'main', merge];
+    const args = [project, incoming, 'work', merge];
     await expect(
       Reflect.apply(handler.applyIncoming, handler, args),
     ).rejects.toThrow('The window sent a request that cannot be understood.');
@@ -818,12 +818,12 @@ describe('pulling on desktop', () => {
   it('refuses what was saved between the fetch and the change', async () => {
     commitRemote(slide, 'remote');
     const before = await branchTip();
-    const incoming = await handler.fetchIncoming(project, 'main', '', '');
+    const incoming = await handler.fetchIncoming(project, 'work', '', '');
     if ('status' in incoming) throw new Error('Nothing was fetched');
     await write(slide, savedText);
 
     expect(
-      await handler.applyIncoming(project, incoming, 'main', false),
+      await handler.applyIncoming(project, incoming, 'work', false),
     ).toEqual({ status: 'refused', reason: 'changedFiles', files: [slide] });
     expect(await branchTip()).toBe(before);
     expect(fs.readFileSync(inProject(slide), 'utf8')).toBe(savedText);
@@ -876,6 +876,331 @@ describe('pulling on desktop', () => {
             .filter(([, , disk, index]) => disk !== index)
             .map(([file]) => file),
         ).toEqual(rules.outcome.files ?? []);
+    });
+  });
+
+  /**
+   * Makes a commit of the remote with several files, where null removes one and
+   * a text that starts with an arrow is a link.
+   */
+  const commitRemoteFiles = (files: Record<string, string | null>) => {
+    for (const [file, text] of Object.entries(files)) {
+      const target = path.join(remote, file);
+      fs.rmSync(target, { recursive: true, force: true });
+      if (text === null) continue;
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      if (text.startsWith('-> ')) fs.symlinkSync(text.slice(3), target);
+      else fs.writeFileSync(target, text);
+    }
+    remoteGit('add', '-A');
+    remoteGit('commit', '-m', 'Remote change');
+  };
+  const commitOwn = async (file: string, text: string) => {
+    await write(file, text);
+    await handler.gitAdd(project, file);
+    await commit();
+  };
+  /** Everything a pull can change: the files and links, the index and the branches. */
+  const everything = () => {
+    const found: Record<string, string> = {};
+    const look = (folder: string) => {
+      for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+        const full = path.join(folder, entry.name);
+        // An object or a fetched branch that nothing uses yet changes nothing.
+        if (/\.git\/(objects|refs\/remotes|FETCH_HEAD|shallow)/.test(full))
+          continue;
+        const { mode } = fs.lstatSync(full);
+        const name = `${path.relative(dir, full)} ${mode.toString(8)}`;
+        if (entry.isDirectory()) {
+          found[name] = '';
+          look(full);
+        } else if (entry.isSymbolicLink()) found[name] = fs.readlinkSync(full);
+        else found[name] = fs.readFileSync(full, 'hex');
+      }
+    };
+    look(dir);
+    return found;
+  };
+  const gitStatus = () =>
+    execFileSync('git', ['-C', dir, 'status', '--porcelain'], {
+      encoding: 'utf8',
+    });
+  /** What the author has committed, and so how the pull goes on. */
+  const ways: [string, () => Promise<void>, Record<string, string>][] = [
+    ['a pull without own commits', async () => undefined, {}],
+    ['a merge', () => commitOwn('own.md', savedText), {}],
+    [
+      'a merge with a conflict',
+      () => commitOwn(slide, savedText),
+      { [slide]: 'The text of the remote' },
+    ],
+  ];
+
+  describe('into a project with a link', () => {
+    beforeEach(async () => {
+      commitRemoteFiles({ 'link.md': `-> ${slide}`, 'other.md': 'other' });
+      await pull();
+      expect(fs.readlinkSync(inProject('link.md'))).toBe(slide);
+    });
+
+    it.each(ways)('finishes %s that leaves the link', async (...way) => {
+      const [name, prepare, remoteFiles] = way;
+      await prepare();
+      commitRemoteFiles({ 'other.md': 'changed', ...remoteFiles });
+
+      const outcome = await pull(true);
+
+      if (name === 'a merge with a conflict') {
+        expect(outcome).toEqual({ status: 'conflicts', files: [slide] });
+        expect(gitStatus()).toBe(`M  other.md\nUU ${slide}\n`);
+        await write(slide, 'Both texts');
+        await handler.gitAdd(project, slide);
+        expect(
+          await handler.completeMerge(
+            project,
+            'work',
+            author.name,
+            author.email,
+          ),
+        ).toEqual({ status: 'merged' });
+      } else expect(outcome).toEqual({ status: 'pulled' });
+      expect(fs.readlinkSync(inProject('link.md'))).toBe(slide);
+      expect(fs.readFileSync(inProject('other.md'), 'utf8')).toBe('changed');
+      expect(gitStatus()).toBe('');
+    });
+
+    it.each(ways)('takes the link away in %s', async (...way) => {
+      const [, prepare, remoteFiles] = way;
+      await prepare();
+      commitRemoteFiles({ 'link.md': null, ...remoteFiles });
+
+      expect(await pull(true)).not.toHaveProperty('reason');
+      expect(fs.readdirSync(dir)).not.toContain('link.md');
+    });
+
+    const changes = [
+      ['leads elsewhere', '-> other.md'],
+      ['becomes a file', 'A file'],
+    ];
+    describe.each(ways)('in %s', (_name, prepare, remoteFiles) => {
+      it.each(changes)('changes nothing when it %s', async (_change, link) => {
+        await prepare();
+        commitRemoteFiles({
+          'link.md': link,
+          'other.md': 'changed',
+          ...remoteFiles,
+        });
+        const before = everything();
+
+        expect(await pull(true)).toEqual({
+          status: 'refused',
+          reason: 'cannotMerge',
+        });
+        expect(everything()).toEqual(before);
+      });
+    });
+
+    it('changes nothing when both sides changed the link', async () => {
+      fs.rmSync(inProject('link.md'));
+      fs.symlinkSync('other.md', inProject('link.md'));
+      await handler.gitAdd(project, 'link.md');
+      await commit();
+      commitRemoteFiles({ 'link.md': '-> third.md', 'other.md': 'changed' });
+      const before = everything();
+
+      expect(await pull(true)).toEqual({
+        status: 'refused',
+        reason: 'cannotMerge',
+      });
+      expect(everything()).toEqual(before);
+    });
+  });
+
+  it.each(ways)(
+    'makes a new link, or changes nothing, in %s',
+    async (...way) => {
+      const [name, prepare, remoteFiles] = way;
+      await prepare();
+      commitRemoteFiles({ 'link.md': `-> ${slide}`, ...remoteFiles });
+      const before = everything();
+
+      const outcome = await pull(true);
+
+      if (name === 'a merge with a conflict') {
+        expect(outcome).toEqual({ status: 'refused', reason: 'cannotMerge' });
+        expect(everything()).toEqual(before);
+      } else {
+        expect(outcome).toEqual({ status: 'pulled' });
+        expect(fs.readlinkSync(inProject('link.md'))).toBe(slide);
+      }
+    },
+  );
+
+  /**
+   * What makes the app refuse a write or a removal of a pull, with the result
+   * or the error that the author is told about.
+   */
+  const obstacles: [string, () => void, object][] = [
+    [
+      'the list of staged files is locked',
+      () => fs.writeFileSync(`${index}.lock`, ''),
+      { name: 'GitRefusedError', reason: 'gitHeld' },
+    ],
+    [
+      'the branch is locked',
+      () => fs.writeFileSync(path.join(gitdir, 'refs/heads/work.lock'), ''),
+      { name: 'GitRefusedError', reason: 'gitHeld' },
+    ],
+    [
+      'the branches are in another place',
+      () => {
+        const heads = path.join(gitdir, 'refs', 'heads');
+        fs.renameSync(heads, path.join(gitdir, 'heads'));
+        fs.symlinkSync('../heads', heads);
+      },
+      { name: 'ProjectRefusedError' },
+    ],
+    [
+      'a file cannot be written',
+      () => fs.chmodSync(inProject('open/last.md'), 0o444),
+      { name: 'ReplaceError', code: 'EACCES' },
+    ],
+    [
+      'a folder does not allow new files',
+      () => fs.chmodSync(inProject('open'), 0o555),
+      { name: 'ReplaceError', code: 'EACCES' },
+    ],
+    [
+      'a folder does not let its files go',
+      () => fs.chmodSync(inProject('closed/inner'), 0o555),
+      { name: 'ReplaceError', code: 'EACCES' },
+    ],
+    [
+      'a folder does not let its folders go',
+      () => fs.chmodSync(inProject('closed'), 0o555),
+      { name: 'ReplaceError', code: 'EACCES' },
+    ],
+    [
+      'an empty folder has the name of a new file',
+      () => fs.mkdirSync(inProject('added.md')),
+      { status: 'refused', reason: 'cannotMerge' },
+    ],
+    [
+      'a link to nowhere has the name of a new file',
+      () => fs.symlinkSync('nowhere', inProject('added.md')),
+      { status: 'refused', reason: 'filesInTheWay', files: ['added.md'] },
+    ],
+    [
+      'a link to a folder has the name of a new folder',
+      () => fs.symlinkSync('open', inProject('new')),
+      { status: 'refused', reason: 'filesInTheWay', files: ['new'] },
+    ],
+    [
+      'a link has taken the place of a folder',
+      () => {
+        fs.renameSync(inProject('open'), path.join(mockUserData, 'moved'));
+        fs.symlinkSync(path.join(mockUserData, 'moved'), inProject('open'));
+      },
+      {
+        status: 'refused',
+        reason: 'changedFiles',
+        files: ['open/last.md'],
+      },
+    ],
+  ];
+
+  describe.each(ways)(
+    'changes nothing in %s',
+    (_name, prepare, remoteFiles) => {
+      beforeEach(async () => {
+        commitRemoteFiles({ 'open/last.md': 'last', 'closed/inner/a.md': 'a' });
+        await pull();
+        await prepare();
+        commitRemoteFiles({
+          'added.md': 'added',
+          'closed/inner/a.md': null,
+          'new/added.md': 'added',
+          'open/last.md': 'changed',
+          ...remoteFiles,
+        });
+      });
+
+      afterEach(() => {
+        for (const folder of ['open', 'closed', 'closed/inner'])
+          if (fs.existsSync(inProject(folder)))
+            fs.chmodSync(inProject(folder), 0o755);
+        fs.rmSync(path.join(mockUserData, 'moved'), {
+          recursive: true,
+          force: true,
+        });
+      });
+
+      it.each(obstacles)('when %s', async (_obstacle, make, expected) => {
+        make();
+        const before = everything();
+
+        expect(await pull(true).catch((error: unknown) => error)).toMatchObject(
+          expected,
+        );
+        expect(everything()).toEqual(before);
+      });
+
+      it('unless nothing is in its way', async () => {
+        expect(await pull(true)).not.toHaveProperty('reason');
+        expect(fs.readFileSync(inProject('new/added.md'), 'utf8')).toBe(
+          'added',
+        );
+        expect(fs.existsSync(inProject('closed/inner/a.md'))).toBe(false);
+      });
+    },
+  );
+
+  it('changes nothing when a merge with a conflict cannot store a file in Git', async () => {
+    await commitOwn(slide, savedText);
+    commitRemoteFiles({ [slide]: 'The text of the remote', 'added.md': 'new' });
+    const oid = remoteGit('rev-parse', 'HEAD:added.md');
+    const folder = path.join(gitdir, 'objects', oid.slice(0, 2));
+    fs.mkdirSync(folder, { recursive: true });
+    fs.chmodSync(folder, 0o555);
+    const before = everything();
+
+    const outcome = await failureOf(() => pull(true));
+
+    fs.chmodSync(folder, 0o755);
+    expect(outcome).toMatchObject({ name: 'ReplaceError', code: 'EACCES' });
+    expect(everything()).toEqual(before);
+  });
+
+  describe.each(ways)('with another repository inside in %s', (...way) => {
+    const [name, prepare, remoteFiles] = way;
+    const point = (commit: string) =>
+      remoteGit('update-index', '--add', '--cacheinfo', `160000,${commit},sub`);
+
+    it.each([
+      ['a new one', null, 'a'.repeat(40)],
+      ['a changed one', 'a'.repeat(40), 'b'.repeat(40)],
+      ['a removed one', 'a'.repeat(40), null],
+    ])('ends whole for %s', async (_change, first, second) => {
+      if (first) {
+        point(first);
+        remoteGit('commit', '-m', 'Inner');
+      }
+      await pull();
+      await prepare();
+      for (const [file, text] of Object.entries(remoteFiles))
+        fs.writeFileSync(path.join(remote, file), text);
+      remoteGit('add', ...Object.keys(remoteFiles), slide);
+      if (second) point(second);
+      else remoteGit('rm', '--cached', 'sub');
+      remoteGit('commit', '-m', 'Inner again');
+      const before = everything();
+
+      const outcome = await pull(true);
+
+      if (name === 'a merge with a conflict')
+        expect(outcome).toEqual({ status: 'refused', reason: 'cannotMerge' });
+      if ('reason' in outcome) expect(everything()).toEqual(before);
+      else expect(outcome).toEqual({ status: 'pulled' });
     });
   });
 });

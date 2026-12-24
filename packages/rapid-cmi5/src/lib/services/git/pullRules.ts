@@ -55,10 +55,12 @@ type PullGit = Pick<
   | 'isDescendent'
   | 'listFiles'
   | 'merge'
+  | 'readBlob'
   | 'remove'
   | 'resolveRef'
   | 'TREE'
   | 'walk'
+  | 'writeBlob'
   | 'writeRef'
 >;
 
@@ -278,46 +280,157 @@ function swapsFileAndFolder(own: string[], incoming: string[]) {
   return holds(own, incoming) || holds(incoming, own);
 }
 
-/**
- * Stages what only the remote has changed. A merge that stops at a conflict
- * leaves it out, so that the commit of the merge would claim the work of the
- * remote and take it out again.
- */
-async function stageIncoming(
-  project: PullProject,
+/** What a commit holds at a path that is no folder. */
+interface Held {
+  id: string;
+  isLink: boolean;
+  /** Another repository, of which a commit holds no files. */
+  isRepository: boolean;
+}
+
+/** A path that the remote has changed, as the author, the common commit and the remote hold it. */
+interface Change {
+  file: string;
+  ours: Held | null;
+  before: Held | null;
+  theirs: Held | null;
+}
+
+/** What a pull does in the project, so that a host can refuse it before it starts. */
+export interface PullPlan {
+  /** The files and links that are written. */
+  written: string[];
+  /** The other names that come or go, those of folders included. */
+  named: string[];
+}
+
+/** The name of a commit without files, which Git knows without storing it. */
+const emptyTree = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+
+/** Finds what the remote has changed and the author does not have yet. */
+const findChanges = (
+  { git, fs, dir, gitdir }: PullProject,
   { own, base, commit }: { own: string; base: string; commit: string },
-) {
-  const { git, fs, dir, gitdir } = project;
-  const changes: { file: string; isRemoved: boolean }[] = await git.walk({
+): Promise<Change[]> =>
+  git.walk({
     fs,
     dir,
     gitdir,
     trees: [own, base, commit].map((ref) => git.TREE({ ref })),
     map: async (file, entries) => {
       const [ours, before, theirs] = await Promise.all(
-        entries.map(async (entry) =>
-          entry && (await entry.type()) !== 'tree'
-            ? `${await entry.mode()} ${await entry.oid()}`
-            : null,
-        ),
+        entries.map(async (entry): Promise<Held | null> => {
+          const type = await entry?.type();
+          if (!entry || type === 'tree') return null;
+          const mode = await entry.mode();
+          return {
+            id: `${mode} ${await entry.oid()}`,
+            isLink: mode === 0o120000,
+            isRepository: type === 'commit',
+          };
+        }),
       );
-      return ours === before && theirs !== before
-        ? { file, isRemoved: !theirs }
-        : undefined;
+      return theirs?.id === before?.id || theirs?.id === ours?.id
+        ? undefined
+        : { file, ours, before, theirs };
     },
   });
-  const filesThat = (isRemoved: boolean) =>
-    changes
-      .filter((change) => change.isRemoved === isRemoved)
-      .map(({ file }) => file);
-  const removed = filesThat(true);
+
+const isOnlyTheirs = ({ ours, before }: Change) => ours?.id === before?.id;
+
+/** Git would join the places that two links lead to as if they were texts. */
+const joinsLinks = (change: Change) =>
+  !isOnlyTheirs(change) &&
+  [change.ours, change.before, change.theirs].some((held) => held?.isLink);
+
+/**
+ * Whether a merge that stops at a conflict cannot bring a change in. It writes
+ * every link as a file, and it knows no other repositories.
+ */
+const isLostAtConflict = ({ ours, before, theirs }: Change) =>
+  (theirs !== null && (theirs.isLink || ours?.isLink)) ||
+  [ours, before, theirs].some((held) => held?.isRepository);
+
+function planOf(ownFiles: string[], changes: Change[]): PullPlan {
+  const written: string[] = [];
+  const named: string[] = [];
+  const left = new Set(ownFiles);
+  const removed: string[] = [];
+  for (const change of changes) {
+    const { file, theirs } = change;
+    if (theirs) {
+      left.add(file);
+      (theirs.isRepository ? named : written).push(file);
+    } else if (isOnlyTheirs(change)) {
+      left.delete(file);
+      removed.push(file);
+    }
+  }
+  // A folder goes with its last file.
+  const folders = new Set([...left].flatMap(foldersOf));
+  const emptied = removed
+    .flatMap(foldersOf)
+    .filter((folder) => !folders.has(folder));
+  return { written, named: [...new Set([...named, ...removed, ...emptied])] };
+}
+
+/**
+ * The file system for a merge that stops at a conflict. That merge writes every
+ * file of the project, so the ones that the pull does not change are left out.
+ * A link among them would stop it halfway.
+ */
+function leaveFiles(fs: PullFs, dir: string, files: Set<string>): PullFs {
+  const kept = new Set([...files].map((file) => `${dir}/${file}`));
+  const promises = new Proxy(fs.promises, {
+    get(target, method) {
+      const original = Reflect.get(target, method);
+      if (method !== 'writeFile') return original;
+      return async (...args: unknown[]) =>
+        kept.has(String(args[0]))
+          ? undefined
+          : Reflect.apply(original, target, args);
+    },
+  });
+  return { promises };
+}
+
+/**
+ * Stores the files that are staged after a merge has stopped at a conflict.
+ * Staging stores them too, and a store that refuses them has to do so while the
+ * project is still as it was.
+ */
+async function storeIncoming(
+  { git, fs, dir, gitdir }: PullProject,
+  { commit, changes }: { commit: string; changes: Change[] },
+) {
+  const repo = { fs, dir, gitdir };
+  for (const { file } of changes.filter(
+    (change) => isOnlyTheirs(change) && change.theirs,
+  )) {
+    const { blob } = await git.readBlob({
+      ...repo,
+      oid: commit,
+      filepath: file,
+    });
+    await git.writeBlob({ ...repo, blob });
+  }
+}
+
+/**
+ * Stages what only the remote has changed. A merge that stops at a conflict
+ * leaves it out, so that the commit of the merge would claim the work of the
+ * remote and take it out again.
+ */
+async function stageIncoming(project: PullProject, changes: Change[]) {
+  const { fs, dir } = project;
+  const incoming = changes.filter(isOnlyTheirs);
+  const added = incoming.filter(({ theirs }) => theirs).map(({ file }) => file);
+  const removed = incoming
+    .filter(({ theirs }) => !theirs)
+    .map(({ file }) => file);
   for (const file of removed) await fs.promises.unlink(`${dir}/${file}`);
   // The remote can hold files that are ignored.
-  await stageTogether(
-    project,
-    { added: filesThat(false), removed },
-    { force: true },
-  );
+  await stageTogether(project, { added, removed }, { force: true });
 }
 
 /** The commit of a branch, or null when it has none yet. */
@@ -342,12 +455,18 @@ export async function applyIncoming(
   {
     filesOf,
     readStatus,
+    canChange,
     ...rest
   }: Omit<PullProject, 'fs'> & {
     /** The file system for a call that ends with the files of a commit. */
     filesOf: (commit: string) => PullFs;
     /** Compares every file of the last commit, the disk and the index. */
     readStatus: () => Promise<StatusRow[]>;
+    /**
+     * Whether the host can do all that a pull does in the project. It is asked
+     * before the first change, and can fail with the reason instead.
+     */
+    canChange?: (plan: PullPlan) => Promise<boolean>;
   },
   { commit, description }: Incoming,
   { branch, attemptMerge }: { branch: string; attemptMerge: boolean },
@@ -382,14 +501,23 @@ export async function applyIncoming(
   const files = await findFilesInTheWay(project, new Set(ownFiles), incoming);
   if (files.length)
     return { status: 'refused', reason: 'filesInTheWay', files };
+  const changes = await findChanges(project, {
+    own: own ?? emptyTree,
+    base: isBehind ? (own ?? emptyTree) : bases[0],
+    commit,
+  });
+  const plan = planOf(ownFiles, changes);
+  if (changes.some(joinsLinks) || (canChange && !(await canChange(plan))))
+    return { status: 'refused', reason: 'cannotMerge' };
 
   if (isBehind) {
     await moveTo(project, branch, commit);
     return { status: 'pulled' };
   }
-  const merge = (abortOnConflict: boolean) =>
+  const merge = (abortOnConflict: boolean, files = fs) =>
     git.merge({
       ...repo,
+      fs: files,
       ours: ref,
       theirs: commit,
       message: `Merge ${description}`,
@@ -400,9 +528,14 @@ export async function applyIncoming(
     // A merge that can stop at conflicts puts the merged files in the index
     // only. The checkout would take them for changes of the author and leave
     // the old text on the disk, so that merge runs only for real conflicts.
-    const { oid } = await merge(true).catch((error: unknown) => {
-      if (error instanceof git.Errors.MergeConflictError) return merge(false);
-      throw error;
+    const { oid } = await merge(true).catch(async (error: unknown) => {
+      if (!(error instanceof git.Errors.MergeConflictError)) throw error;
+      if (changes.some(isLostAtConflict))
+        throw new git.Errors.MergeNotSupportedError();
+      await storeIncoming(project, { commit, changes });
+      const kept = new Set(ownFiles);
+      for (const file of plan.written) kept.delete(file);
+      return merge(false, leaveFiles(fs, dir, kept));
     });
     if (!oid) throw new Error('The merge has made no commit.');
     await moveTo({ ...rest, fs: filesOf(oid) }, branch, oid);
@@ -411,7 +544,7 @@ export async function applyIncoming(
     if (error instanceof git.Errors.MergeNotSupportedError)
       return { status: 'refused', reason: 'cannotMerge' };
     if (!(error instanceof git.Errors.MergeConflictError)) throw error;
-    await stageIncoming(project, { own, base: bases[0], commit });
+    await stageIncoming(project, changes);
     // The merge is only open once all of it is there to be finished.
     await fs.promises.writeFile(mergeHead(project), `${commit}\n`);
     return { status: 'conflicts', files: error.data.filepaths };
