@@ -1,13 +1,18 @@
 import fs from 'fs';
 import path from 'path';
 import git from 'isomorphic-git';
-import { isDamagedObject } from '@rapid-cmi5/react-editor/pull-rules';
+import {
+  GitRefusedError,
+  isDamagedObject,
+} from '@rapid-cmi5/react-editor/pull-rules';
 import { codeOf, ifThere, lstatIfThere } from './onDisk';
 import {
   createBusyTime,
   replaceFile,
   replaceWithLink,
   type ReplaceOptions,
+  type GitLock,
+  withGitLock,
 } from './replace';
 import { withoutTemporaryFiles } from './temporaryFiles';
 
@@ -130,6 +135,22 @@ const linkedProject = (folder: string) =>
     `The project folder "${folder}" is a link to another place. Nothing was changed. Move the project into the RapidCMI5 folder, or link the whole RapidCMI5 folder instead.`,
   );
 
+// Only opening a project needs a full walk. Each later write checks its own path.
+async function hasLinkedData(folder: string, root = true): Promise<boolean> {
+  for (const item of await fs.promises.readdir(folder, {
+    withFileTypes: true,
+  })) {
+    if (root && item.name === 'hooks') continue;
+    if (item.isSymbolicLink()) return true;
+    if (
+      item.isDirectory() &&
+      (await hasLinkedData(path.join(folder, item.name), false))
+    )
+      return true;
+  }
+  return false;
+}
+
 /** The parts of the Git data that a save writes. */
 const savedGitParts = ['HEAD', 'index', 'objects', 'refs'];
 
@@ -139,7 +160,7 @@ const savedGitParts = ['HEAD', 'index', 'objects', 'refs'];
  * links for what a save writes. Git would follow them out of the project, and a
  * save that is refused there has written its files already.
  */
-async function assertOwnGitData(dir: string): Promise<void> {
+async function assertOwnGitData(dir: string, opening = false): Promise<void> {
   const gitFolder = path.join(dir, '.git');
   const git = await lstatIfThere(gitFolder);
   if (!git) return;
@@ -147,7 +168,11 @@ async function assertOwnGitData(dir: string): Promise<void> {
     const parts = await Promise.all(
       savedGitParts.map((part) => lstatIfThere(path.join(gitFolder, part))),
     );
-    if (!parts.some((part) => part?.isSymbolicLink())) return;
+    if (
+      !parts.some((part) => part?.isSymbolicLink()) &&
+      (!opening || !(await hasLinkedData(gitFolder)))
+    )
+      return;
   }
   throw new ProjectRefusedError(
     `The project folder "${path.basename(dir)}" keeps its Git data in another place, as a linked worktree or a submodule does. Nothing was changed. Open a normal clone of the repository instead.`,
@@ -217,7 +242,7 @@ export async function resolveProject(
     throw new ProjectPathError('This is not the name of a project folder.');
   await assertProjectsReachable(roots);
   const full = await resolveChangeable(roots, `/${projectsFolder}/${id}`);
-  await assertOwnGitData(full);
+  await assertOwnGitData(full, true);
   return full;
 }
 
@@ -288,6 +313,7 @@ export async function chosenProject(
 }
 
 export interface GitFsOptions {
+  indexLock?: GitLock;
   /**
    * The call writes files of the project that are in its history, as a
    * checkout, a clone and a pull do. They do not wait for the disk to store
@@ -308,6 +334,9 @@ function placeInGit(target: string) {
   const at = parts.lastIndexOf('.git');
   return {
     isGitData: at >= 0,
+    isRefs: at >= 0 && parts[at + 1] === 'refs',
+    isIndex: at >= 0 && parts[at + 1] === 'index',
+    needsLock: at >= 0 && ['HEAD', 'index', 'refs'].includes(parts[at + 1]),
     isObject: at >= 0 && parts[at + 1] === 'objects',
   };
 }
@@ -323,7 +352,7 @@ function placeInGit(target: string) {
 export function createGitFs(
   getRoots: () => Promise<Roots>,
   onDiskLimit: ReplaceOptions['onDiskLimit'],
-  { writesHistory = false, holdsInTheEnd }: GitFsOptions = {},
+  { writesHistory = false, holdsInTheEnd, indexLock }: GitFsOptions = {},
 ) {
   const { promises } = fs;
   const busyTime = createBusyTime();
@@ -339,12 +368,16 @@ export function createGitFs(
       readFile: (...args: Parameters<Fs['readFile']>) =>
         promises.readFile(...args),
       // Git would list a temporary file as a new file, or as a branch.
-      readdir: async (target: string) =>
-        withoutTemporaryFiles(
+      readdir: async (target: string) => {
+        const names = await promises.readdir(target);
+        return withoutTemporaryFiles(
           target,
-          await promises.readdir(target),
+          placeInGit(target).isRefs
+            ? names.filter((name) => !name.endsWith('.lock'))
+            : names,
           (name) => name,
-        ),
+        );
+      },
       // Git writes an object only when no file has its name, so a damaged one
       // is reported as missing.
       stat: async (target: string) => {
@@ -368,21 +401,33 @@ export function createGitFs(
         options?: string | { mode?: number },
       ) => {
         await check(target);
-        const { isGitData, isObject } = placeInGit(target);
+        const { isGitData, isObject, needsLock, isIndex } = placeInGit(target);
         const isOld =
           wasThere.get(target) ?? (await lstatIfThere(target)) !== null;
         wasThere.set(target, isOld);
         // Git marks its objects as read-only and names them by their bytes, so
         // a damaged one can be written again and two equal ones do no harm.
         const givesWay = isObject || giveWay.has(target);
-        await replaceFile(target, data, {
-          onDiskLimit,
-          busyTime,
-          mode: typeof options === 'object' ? options.mode : undefined,
-          givesWay,
-          isNew: !isOld && !givesWay,
-          isRestorable: writesHistory && !isGitData,
-        });
+        const write = (gitLock?: GitLock) =>
+          replaceFile(target, data, {
+            gitLock,
+            onDiskLimit,
+            busyTime,
+            mode: typeof options === 'object' ? options.mode : undefined,
+            givesWay,
+            isNew: !isOld && !givesWay,
+            isRestorable: writesHistory && !isGitData,
+          });
+        try {
+          if (indexLock && path.normalize(target) === indexLock.target)
+            await write(indexLock);
+          else if (needsLock) await withGitLock(target, write);
+          else await write();
+        } catch (error) {
+          if (isIndex && ['EBUSY', 'EPERM'].includes(codeOf(error)))
+            throw new GitRefusedError('indexBusy');
+          throw error;
+        }
         wasThere.set(target, true);
       },
       mkdir: async (target: string) => {

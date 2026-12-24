@@ -29,6 +29,7 @@ import http from 'isomorphic-git/http/web';
 import { getAssetPath } from '../cmi5Builder/build';
 import {
   assertNotProjectsFolder,
+  assertChangeable,
   ChangeOptions,
   chosenProject,
   createGitFs,
@@ -48,6 +49,8 @@ import {
   replaceFile,
   replaceWithCopy,
   type DiskLimit,
+  type GitLock,
+  withGitLock,
 } from './replace';
 import {
   isTemporaryFile,
@@ -152,7 +155,12 @@ async function withFirstReason<T>(run: () => Promise<T>): Promise<T> {
   } catch (error) {
     const reasons: unknown[] =
       error instanceof git.Errors.MultipleGitError ? error.errors : [];
-    throw reasons.find((each) => each instanceof ReplaceError) ?? error;
+    throw (
+      reasons.find(
+        (each) =>
+          each instanceof ReplaceError || each instanceof GitRefusedError,
+      ) ?? error
+    );
   }
 }
 
@@ -914,8 +922,8 @@ export class ElectronFsHandler {
             throw new ProjectPathError(
               'This is a temporary file of a save that was interrupted. It is not staged, and is removed when the project is next opened.',
             );
-        await this.changeIndex(dir, () =>
-          stageTogether(this.pullProject(dir), { added, removed }),
+        await this.changeIndex(dir, (fs) =>
+          stageTogether({ ...this.pullProject(dir), fs }, { added, removed }),
         );
       },
       async () => {
@@ -926,10 +934,42 @@ export class ElectronFsHandler {
     );
   }
 
+  private readonly indexChanges = new Map<string, Promise<void>>();
+
   /** Changes the index, and says so when it fails because the index is damaged. */
-  private async changeIndex(dir: string, change: () => Promise<void>) {
+  private async changeIndex(
+    dir: string,
+    change: (fs: ReturnType<typeof createGitFs>) => Promise<void>,
+  ) {
+    const index = path.join(dir, '.git', 'index');
+    // Git retries a refused write once. A failed lock file must be discarded
+    // before that retry, and the new lock needs a fresh read of the index.
+    const attempt = async (retry: boolean): Promise<void> => {
+      let held: GitLock | undefined;
+      try {
+        await assertChangeable(await this.getRoots(), index);
+        await withGitLock(index, (indexLock) => {
+          held = indexLock;
+          return withFirstReason(() =>
+            change(createGitFs(this.getRoots, this.onDiskLimit, { indexLock })),
+          );
+        });
+      } catch (error) {
+        if (
+          !retry ||
+          error instanceof GitRefusedError ||
+          (held && !held.failure)
+        )
+          throw error;
+        await attempt(false);
+      }
+    };
+    const turn = Promise.allSettled([this.indexChanges.get(index)]).then(() =>
+      attempt(true),
+    );
+    this.indexChanges.set(index, turn);
     try {
-      await withFirstReason(change);
+      await turn;
     } catch (error) {
       if (!(error instanceof git.Errors.InternalError)) throw error;
       const isReadable = await git.listFiles({ fs: this.gitFs, dir }).then(
@@ -937,6 +977,9 @@ export class ElectronFsHandler {
         () => false,
       );
       throw isReadable ? error : new GitRefusedError('indexDamaged');
+    } finally {
+      if (this.indexChanges.get(index) === turn)
+        this.indexChanges.delete(index);
     }
   }
 
@@ -945,9 +988,7 @@ export class ElectronFsHandler {
       p,
       'unstage file in',
       (dir) =>
-        this.changeIndex(dir, () =>
-          git.resetIndex({ fs: this.gitFs, dir, filepath }),
-        ),
+        this.changeIndex(dir, (fs) => git.resetIndex({ fs, dir, filepath })),
       () => this.getStagePath(p, filepath),
     );
   }

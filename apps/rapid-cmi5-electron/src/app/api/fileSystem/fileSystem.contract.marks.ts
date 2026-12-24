@@ -154,29 +154,29 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
-    'refusing truncate .git/.rc5-tmp-index-* #1': {},
-    'killing after truncate .git/.rc5-tmp-index-* #1': {
+    'refusing truncate .git/index.lock #1': {},
+    'killing after truncate .git/index.lock #1': {
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing write .git/.rc5-tmp-index-* #1': {},
-    'killing after write .git/.rc5-tmp-index-* #1': {
+    'refusing write .git/index.lock #1': {},
+    'killing after write .git/index.lock #1': {
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing sync .git/.rc5-tmp-index-* #1': {},
-    'killing after sync .git/.rc5-tmp-index-* #1': {
+    'refusing sync .git/index.lock #1': {},
+    'killing after sync .git/index.lock #1': {
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing rename .git/.rc5-tmp-index-* to .git/index #1': {},
-    'killing after rename .git/.rc5-tmp-index-* to .git/index #1': {},
+    'refusing rename .git/index.lock to .git/index #1': {},
+    'killing after rename .git/index.lock to .git/index #1': {},
     'refusing sync .git #1': {},
     'killing after sync .git #1': {},
   },
@@ -379,29 +379,29 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
-    'refusing truncate .git/.rc5-tmp-index-* #1': {},
-    'killing after truncate .git/.rc5-tmp-index-* #1': {
+    'refusing truncate .git/index.lock #1': {},
+    'killing after truncate .git/index.lock #1': {
       'one revision': {
         'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing write .git/.rc5-tmp-index-* #1': {},
-    'killing after write .git/.rc5-tmp-index-* #1': {
+    'refusing write .git/index.lock #1': {},
+    'killing after write .git/index.lock #1': {
       'one revision': {
         'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing sync .git/.rc5-tmp-index-* #1': {},
-    'killing after sync .git/.rc5-tmp-index-* #1': {
+    'refusing sync .git/index.lock #1': {},
+    'killing after sync .git/index.lock #1': {
       'one revision': {
         'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing rename .git/.rc5-tmp-index-* to .git/index #1': {},
-    'killing after rename .git/.rc5-tmp-index-* to .git/index #1': {},
+    'refusing rename .git/index.lock to .git/index #1': {},
+    'killing after rename .git/index.lock to .git/index #1': {},
     'refusing sync .git #1': {},
     'killing after sync .git #1': {},
   },
@@ -655,29 +655,29 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
-    'refusing truncate .git/.rc5-tmp-index-* #1': {},
-    'killing after truncate .git/.rc5-tmp-index-* #1': {
+    'refusing truncate .git/index.lock #1': {},
+    'killing after truncate .git/index.lock #1': {
       'one revision': {
         'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing write .git/.rc5-tmp-index-* #1': {},
-    'killing after write .git/.rc5-tmp-index-* #1': {
+    'refusing write .git/index.lock #1': {},
+    'killing after write .git/index.lock #1': {
       'one revision': {
         'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing sync .git/.rc5-tmp-index-* #1': {},
-    'killing after sync .git/.rc5-tmp-index-* #1': {
+    'refusing sync .git/index.lock #1': {},
+    'killing after sync .git/index.lock #1': {
       'one revision': {
         'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing rename .git/.rc5-tmp-index-* to .git/index #1': {},
-    'killing after rename .git/.rc5-tmp-index-* to .git/index #1': {},
+    'refusing rename .git/index.lock to .git/index #1': {},
+    'killing after rename .git/index.lock to .git/index #1': {},
     'refusing sync .git #1': {},
     'killing after sync .git #1': {},
   },
@@ -801,29 +801,29 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
-    'refusing truncate .git/.rc5-tmp-index-* #1': {},
-    'killing after truncate .git/.rc5-tmp-index-* #1': {
+    'refusing truncate .git/index.lock #1': {},
+    'killing after truncate .git/index.lock #1': {
       'one revision': {
         'contract/intro/Assets/Images/photo.png from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing write .git/.rc5-tmp-index-* #1': {},
-    'killing after write .git/.rc5-tmp-index-* #1': {
+    'refusing write .git/index.lock #1': {},
+    'killing after write .git/index.lock #1': {
       'one revision': {
         'contract/intro/Assets/Images/photo.png from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing sync .git/.rc5-tmp-index-* #1': {},
-    'killing after sync .git/.rc5-tmp-index-* #1': {
+    'refusing sync .git/index.lock #1': {},
+    'killing after sync .git/index.lock #1': {
       'one revision': {
         'contract/intro/Assets/Images/photo.png from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing rename .git/.rc5-tmp-index-* to .git/index #1': {},
-    'killing after rename .git/.rc5-tmp-index-* to .git/index #1': {},
+    'refusing rename .git/index.lock to .git/index #1': {},
+    'killing after rename .git/index.lock to .git/index #1': {},
     'refusing sync .git #1': {},
     'killing after sync .git #1': {},
   },
@@ -1129,29 +1129,29 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
-    'refusing truncate .git/.rc5-tmp-index-* #1': {},
-    'killing after truncate .git/.rc5-tmp-index-* #1': {
+    'refusing truncate .git/index.lock #1': {},
+    'killing after truncate .git/index.lock #1': {
       'one revision': {
         'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing write .git/.rc5-tmp-index-* #1': {},
-    'killing after write .git/.rc5-tmp-index-* #1': {
+    'refusing write .git/index.lock #1': {},
+    'killing after write .git/index.lock #1': {
       'one revision': {
         'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing sync .git/.rc5-tmp-index-* #1': {},
-    'killing after sync .git/.rc5-tmp-index-* #1': {
+    'refusing sync .git/index.lock #1': {},
+    'killing after sync .git/index.lock #1': {
       'one revision': {
         'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing rename .git/.rc5-tmp-index-* to .git/index #1': {},
-    'killing after rename .git/.rc5-tmp-index-* to .git/index #1': {},
+    'refusing rename .git/index.lock to .git/index #1': {},
+    'killing after rename .git/index.lock to .git/index #1': {},
     'refusing sync .git #1': {},
     'killing after sync .git #1': {},
   },
@@ -1294,29 +1294,29 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
-    'refusing truncate .git/.rc5-tmp-index-* #1': {},
-    'killing after truncate .git/.rc5-tmp-index-* #1': {
+    'refusing truncate .git/index.lock #1': {},
+    'killing after truncate .git/index.lock #1': {
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing write .git/.rc5-tmp-index-* #1': {},
-    'killing after write .git/.rc5-tmp-index-* #1': {
+    'refusing write .git/index.lock #1': {},
+    'killing after write .git/index.lock #1': {
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing sync .git/.rc5-tmp-index-* #1': {},
-    'killing after sync .git/.rc5-tmp-index-* #1': {
+    'refusing sync .git/index.lock #1': {},
+    'killing after sync .git/index.lock #1': {
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing rename .git/.rc5-tmp-index-* to .git/index #1': {},
-    'killing after rename .git/.rc5-tmp-index-* to .git/index #1': {},
+    'refusing rename .git/index.lock to .git/index #1': {},
+    'killing after rename .git/index.lock to .git/index #1': {},
     'refusing sync .git #1': {},
     'killing after sync .git #1': {},
     'refusing truncate .git/.rc5-tmp-config-* #1': {},
@@ -1419,14 +1419,15 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
       {},
     'refusing sync .git/objects/d1 #1': {},
     'killing after sync .git/objects/d1 #1': {},
-    'refusing truncate .git/.rc5-tmp-main-* #1': {},
-    'killing after truncate .git/.rc5-tmp-main-* #1': {},
-    'refusing write .git/.rc5-tmp-main-* #1': {},
-    'killing after write .git/.rc5-tmp-main-* #1': {},
-    'refusing sync .git/.rc5-tmp-main-* #1': {},
-    'killing after sync .git/.rc5-tmp-main-* #1': {},
-    'refusing rename .git/.rc5-tmp-main-* to .git/refs/heads/main #1': {},
-    'killing after rename .git/.rc5-tmp-main-* to .git/refs/heads/main #1': {},
+    'refusing truncate .git/refs/heads/main.lock #1': {},
+    'killing after truncate .git/refs/heads/main.lock #1': {},
+    'refusing write .git/refs/heads/main.lock #1': {},
+    'killing after write .git/refs/heads/main.lock #1': {},
+    'refusing sync .git/refs/heads/main.lock #1': {},
+    'killing after sync .git/refs/heads/main.lock #1': {},
+    'refusing rename .git/refs/heads/main.lock to .git/refs/heads/main #1': {},
+    'killing after rename .git/refs/heads/main.lock to .git/refs/heads/main #1':
+      {},
     'refusing sync .git/refs/heads #1': {},
     'killing after sync .git/refs/heads #1': {},
   },

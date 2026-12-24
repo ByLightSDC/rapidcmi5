@@ -240,6 +240,33 @@ it('shows the reason that the desktop app gives when it cannot stage a file', as
   expect(handleModalAction).not.toHaveBeenCalled();
 });
 
+it('distinguishes a saved course from a busy Git index', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  const slide = 'course/slide.md';
+  Reflect.set(window, 'fsApi', {
+    getStatus: async () => [[slide, 1, 2, 1]],
+    gitStage: async () =>
+      Promise.reject({ status: 'refused', reason: 'indexBusy' }),
+  });
+  createNewFsInstance(true);
+  appStore.dispatch(setCurrentFileSystemType(fsType.localFileSystem));
+  appStore.dispatch(setCurrentRepo('project'));
+  const { handleModalAction } = renderForm(
+    appStore,
+    jest.fn(),
+    { saveCourseFile: jest.fn().mockResolvedValue([slide]) },
+    GitContextProvider,
+  );
+  await save();
+  expect(
+    screen.getByText(
+      /Your files are saved.*Git.*list of changes.*another program.*Choose Save/i,
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByText(/was not saved/)).toBeNull();
+  expect(handleModalAction).not.toHaveBeenCalled();
+});
+
 it('does not call a saved index unstaged when the status read fails', async () => {
   const slide = 'course/slide.md';
   let staged = false;
@@ -248,7 +275,7 @@ it('does not call a saved index unstaged when the status read fails', async () =
       if (staged) throw new Error('Cannot read status');
       return [[slide, 1, 2, 1]];
     },
-    gitAdd: async () => {
+    gitStage: async () => {
       staged = true;
     },
   });

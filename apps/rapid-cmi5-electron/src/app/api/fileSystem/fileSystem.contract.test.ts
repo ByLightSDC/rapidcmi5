@@ -18,6 +18,7 @@ import {
   pointName,
   ProjectSnapshot,
   reachProblems,
+  readGitIndex,
   receiptProblems,
   requiredInjections,
   Revisions,
@@ -409,7 +410,8 @@ async function runScenario(
     );
     const receipt =
       signal === 'SIGKILL' ? null : windowReceipt(scenario, result);
-    faults.push(...unnamedChanges(before, readProject(root), steps));
+    const left = readProject(root);
+    faults.push(...unnamedChanges(before, left, steps));
     const openings: (string | null)[] = [];
     const reopened = [];
     for (let i = 0; i < 2; i++) {
@@ -419,7 +421,12 @@ async function runScenario(
         injection: null,
       });
       openings.push(opened.failure);
-      reopened.push(readProject(root));
+      const snapshot = readProject(root);
+      for (const lock of ['.git/index.lock', '.git/refs/heads/main.lock']) {
+        if (snapshot.entries[lock] !== left.entries[lock])
+          faults.push(`Opening changed ${lock}.`);
+      }
+      reopened.push(snapshot);
     }
     return {
       before,
@@ -518,8 +525,47 @@ function describeMatrix(scenario: Scenario, points: Record<string, Marks>) {
         if (outcome === 'receipt' && injection.how === 'kill') continue;
         const { title, problems } = outcomes[outcome];
         const marked = marks[outcome] ?? {};
-        const found = () =>
-          problems(scenario, runOf(name), revisions, gitDirectory);
+        const found = () => {
+          const run = runOf(name);
+          if (outcome !== 'untouched' || injection.how !== 'kill')
+            return problems(scenario, run, revisions, gitDirectory);
+          // Git locks survive a kill. Each reopen must keep exactly the bytes
+          // of the unfinished write, and every other entry is checked as usual.
+          const entries = { ...revisions.before.entries };
+          for (const target of ['.git/index', '.git/refs/heads/main']) {
+            const lock = target + '.lock';
+            const held = run.steps.some(
+              (step) => step.action === 'truncate' && step.path === lock,
+            );
+            const moved = run.steps.some(
+              (step) => step.action === 'rename' && step.from === lock,
+            );
+            if (!held || moved) continue;
+            const wrote = run.steps.some(
+              (step) => step.action === 'write' && step.path === lock,
+            );
+            if (wrote && target === '.git/index') {
+              // The timestamps and inode numbers differ from the control.
+              const bytes = run.reopened[0].entries[lock];
+              if (typeof bytes !== 'string')
+                throw new Error('The index lock is missing.');
+              expect(readGitIndex(Buffer.from(bytes, 'base64'))).toEqual({
+                entries: revisions.after.index,
+                damage: null,
+              });
+              entries[lock] = bytes;
+            } else entries[lock] = wrote ? revisions.after.entries[target] : '';
+          }
+          return problems(
+            scenario,
+            run,
+            {
+              ...revisions,
+              before: { ...revisions.before, entries },
+            },
+            gitDirectory,
+          );
+        };
         it(`${name}: ${title}`, () => {
           expect(unmarkedProblems(found(), marked)).toEqual([]);
         });

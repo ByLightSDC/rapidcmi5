@@ -24,6 +24,7 @@ import {
 } from './pullMessages';
 import {
   applyIncoming,
+  isRefusedCall,
   fetchIncoming,
   finishMerge,
   type PullOutcome,
@@ -42,6 +43,12 @@ import { repoNameInUseMessage, sandBoxName } from '../course/messages';
 
 export const getRepoPath = (r: RepoAccessObject) =>
   path.posix.join('/', r.fileSystemType, r.repoName);
+
+// Only the refusals defined by the app carry advice for the author.
+function reportRefusal(error: unknown): never {
+  if (isRefusedCall(error)) throw new AuthorError(errorMessage(error));
+  throw error;
+}
 
 export class GitOperations {
   private gitFs: GitFS;
@@ -691,6 +698,7 @@ export class GitOperations {
         }
       } catch (error) {
         debugLogError(`Error unstaging ${file.name}, ${errorMessage(error)}`);
+        if (isRefusedCall(error)) reportRefusal(error);
         failed.push(file.name);
       }
     }
@@ -800,7 +808,7 @@ export class GitOperations {
     const dir = getRepoPath(r);
 
     if (this.gitFs.isElectron) {
-      await window.fsApi.gitStash(dir, 'push');
+      await window.fsApi.gitStash(dir, 'push').catch(reportRefusal);
     } else {
       await git.stash({
         fs: this.gitFs.getFs(),
@@ -859,7 +867,7 @@ export class GitOperations {
         stashFiles.map((f) => f.name),
       );
     } catch (error) {
-      throw Error(String(error));
+      throw Error(errorMessage(error, String(error)));
     }
   };
 
@@ -961,7 +969,7 @@ export class GitOperations {
       }
     } catch (error) {
       debugLog('Could not create commit');
-      throw error;
+      reportRefusal(error);
     }
   };
 
@@ -974,7 +982,9 @@ export class GitOperations {
     const dir = getRepoPath(r);
     try {
       if (this.gitFs.isElectron) {
-        await window.fsApi.pushRepo(dir, username, password);
+        await window.fsApi
+          .pushRepo(dir, username, password)
+          .catch(reportRefusal);
       } else {
         await this.gitFs.runGitWork(dir, () =>
           git.push({
@@ -1024,7 +1034,7 @@ export class GitOperations {
     }
     const dir = getRepoPath(r);
     if (this.gitFs.isElectron) {
-      await window.fsApi.gitCheckout(dir, branch);
+      await window.fsApi.gitCheckout(dir, branch).catch(reportRefusal);
     } else {
       await this.changeIndex(() =>
         git.checkout({
@@ -1176,7 +1186,7 @@ export class GitOperations {
       }
     } catch (error) {
       debugLogError('Could not stage file');
-      throw error;
+      reportRefusal(error);
     }
   }
 
@@ -1202,6 +1212,7 @@ export class GitOperations {
       }
     } catch (err) {
       debugLogError(errorMessage(err));
+      if (isRefusedCall(err)) reportRefusal(err);
       throw Error('Could not unstage file');
     }
   }
@@ -1245,7 +1256,7 @@ export class GitOperations {
       }
     } catch (error) {
       debugLogError(`Failed to reset branch to ${commitHash}`);
-      throw error;
+      reportRefusal(error);
     }
   }
 
@@ -1260,7 +1271,7 @@ export class GitOperations {
     }
     const dir = getRepoPath(r);
     if (this.gitFs.isElectron) {
-      await window.fsApi.revertFileToHEAD(dir, filepath);
+      await window.fsApi.revertFileToHEAD(dir, filepath).catch(reportRefusal);
     } else {
       const headOid = await git.resolveRef({
         fs: this.gitFs.getFs(),

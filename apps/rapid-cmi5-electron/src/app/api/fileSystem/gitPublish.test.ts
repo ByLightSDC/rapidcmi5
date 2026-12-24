@@ -310,14 +310,11 @@ describe('staging while another Git program holds the index', () => {
     expect(isStillHeld).toBe(true);
   });
 
-  // The file is staged although the other program writes the index next, which
-  // loses one of the two changes.
-  it.failing('is refused with the reason', () => {
+  it('is refused with the reason', () => {
     expect(refusal).toEqual(heldMessage);
   });
 
-  // The index is written under the lock of the other program.
-  it.failing('leaves the index as it was', () => {
+  it('leaves the index as it was', () => {
     expect(after.equals(before)).toBe(true);
   });
 });
@@ -344,15 +341,52 @@ describe('committing while another Git program holds the branch', () => {
     }
   });
 
-  // The commit goes ahead although the other program is changing the branch.
-  it.failing('is refused with the reason', () => {
+  it('is refused with the reason', () => {
     expect(refusal).toEqual(heldMessage);
   });
 
-  // The branch is written under the lock of the other program.
-  it.failing('leaves the branch as it was', () => {
+  it('leaves the branch as it was', () => {
     expect(after).toBe(before);
   });
+});
+
+it('does not offer a lock left by an interrupted commit as a branch', async () => {
+  const lock = path.join(gitdir, 'refs', 'heads', 'main.lock');
+  fs.writeFileSync(lock, 'held');
+  expect(await handler.getAllGitBranches(project)).toEqual(['main']);
+  expect(fs.readFileSync(lock, 'utf8')).toBe('held');
+});
+
+it('keeps an existing HEAD lock and leaves HEAD alone', async () => {
+  const head = path.join(gitdir, 'HEAD');
+  const before = fs.readFileSync(head);
+  await git.branch({ ...repo, ref: 'other' });
+  fs.writeFileSync(head + '.lock', 'held');
+  await expect(handler.gitCheckout(project, 'other')).rejects.toMatchObject({
+    reason: 'gitHeld',
+  });
+  expect(fs.readFileSync(head)).toEqual(before);
+  expect(fs.readFileSync(head + '.lock', 'utf8')).toBe('held');
+});
+
+it('holds the index while reading it and queues two changes', async () => {
+  await write(slide, savedText);
+  await write('second.md', 'second');
+  const { readFile } = fs.promises;
+  const held: boolean[] = [];
+  jest.spyOn(fs.promises, 'readFile').mockImplementation(async (...args) => {
+    if (args[0] === index) held.push(fs.existsSync(index + '.lock'));
+    return readFile(...args);
+  });
+  await Promise.all([
+    handler.gitAdd(project, slide),
+    handler.gitAdd(project, 'second.md'),
+  ]);
+  expect(held).toEqual([true, true]);
+  expect(fs.existsSync(index + '.lock')).toBe(false);
+  await commit();
+  expect(await readBlob(await branchTip(), slide)).toBe(savedText);
+  expect(await readBlob(await branchTip(), 'second.md')).toBe('second');
 });
 
 describe('opening a project with a link deeper in its Git data', () => {
@@ -373,9 +407,7 @@ describe('opening a project with a link deeper in its Git data', () => {
     });
   });
 
-  // The project opens, and the first save that reaches the link writes its
-  // files and then fails.
-  it.failing.each([
+  it.each([
     'refs/heads',
     'refs/heads/main',
     'refs/tags',

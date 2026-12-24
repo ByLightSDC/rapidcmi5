@@ -80,7 +80,7 @@ const hook = `
     fs.writeFileSync(process.env.RC5_KILLED, 'killed');
     process.kill(process.pid, 'SIGKILL');
   };
-  const isOurs = (file) => String(file).includes('.rc5-tmp-');
+  const isOurs = (file) => String(file).includes('.rc5-tmp-') || String(file).endsWith('.lock');
 
   async function step(name, file, run, half) {
     const faults = (plan.faults ?? []).filter(
@@ -407,7 +407,10 @@ describe('a save that is refused keeps the old file', () => {
     const [error] = (await save([{ step: 'rename', code: 'EBUSY' }])).errors;
 
     expect(error?.code).toBe('EBUSY');
-    expect(error?.message).toContain('Another program may have it open');
+    expect(error?.message).toContain(
+      'It was not saved, and the file on the disk is as it was. Another program may have it open. Close it there and save again.',
+    );
+    expect(read(slide)).toBe(old);
     expect(Date.now() - started).toBeGreaterThan(4900);
     expect(Date.now() - started).toBeLessThan(9000);
   }, 15_000);
@@ -798,11 +801,35 @@ describe('the project files of the app', () => {
       expect(read(file)).toBe(next);
     });
 
+  async function checkInterruptedLock(
+    change: Call,
+    of: string,
+    kill: Fault['kill'],
+  ) {
+    // Staging takes the lock before it starts writing objects.
+    if (
+      (of.endsWith('.lock') && kill !== 'after') ||
+      (change === stage && of === 'objects')
+    ) {
+      const lock =
+        change === stage
+          ? path.join(dir, '.git', 'index.lock')
+          : path.join(dir, '.git', 'refs', 'heads', of);
+      const bytes = fs.readFileSync(lock);
+      expect((await run([change])).errors[0]?.message).toContain(
+        'Another Git program',
+      );
+      expect(fs.readFileSync(lock)).toEqual(bytes);
+      // The author has checked that the other program has stopped.
+      fs.unlinkSync(lock);
+    }
+  }
+
   const gitPoints: [string, Call, string][] = [
     ['an object', stage, 'objects'],
-    ['the index', stage, '.rc5-tmp-index-'],
+    ['the index', stage, 'index.lock'],
     ['the tree and the commit', commit, 'objects'],
-    ['the branch', commit, '-main-'],
+    ['the branch', commit, 'main.lock'],
   ];
   for (const [written, change, of] of gitPoints)
     for (const [step, kill] of [
@@ -829,28 +856,31 @@ describe('the project files of the app', () => {
         ]);
         expect(again.errors).toEqual([null, null, null]);
         expect(gitFiles()).toEqual([]);
+        await checkInterruptedLock(change, of, kill);
         expect((await run([stage])).errors).toEqual([null]);
         expect((await run([commit])).errors).toEqual([null]);
         expect(await damage()).toBe('');
       });
 
-  test('staging waits five seconds in all for a busy index, and leaves it whole', async () => {
-    const index = path.join(dir, '.git', 'index');
-    const before = fs.readFileSync(index);
-    const started = Date.now();
+  test.each(['EBUSY', 'EPERM'])(
+    'staging reports a busy index (%s) and leaves it whole',
+    async (code) => {
+      const index = path.join(dir, '.git', 'index');
+      const before = fs.readFileSync(index);
+      const started = Date.now();
 
-    const [error] = (
-      await run([stage], {
-        faults: [{ step: 'rename', code: 'EBUSY', of: '.rc5-tmp-index-' }],
-      })
-    ).errors;
+      const [error] = (
+        await run([stage], {
+          faults: [{ step: 'rename', code, of: 'index.lock' }],
+        })
+      ).errors;
 
-    expect(error?.message).toMatch(
-      /^Could not stage file in project \(EBUSY\)\. It was not saved/,
-    );
-    expect(Date.now() - started).toBeLessThan(7500);
-    expect(fs.readFileSync(index).equals(before)).toBe(true);
-  }, 15_000);
+      expect(error?.message).toMatch(/Git.*list of changes.*another program/i);
+      expect(Date.now() - started).toBeLessThan(7500);
+      expect(fs.readFileSync(index).equals(before)).toBe(true);
+    },
+    15_000,
+  );
 
   exceptOnWindows(noPermissions, () =>
     test('a folder that takes no new files is named, without a path of the computer', async () => {
@@ -1073,7 +1103,7 @@ describe('the project files of the app', () => {
 
     const [error] = (
       await run([call('gitWriteRef', project, 'made', oid)], {
-        faults: [{ step: 'link', of: '-made-', times: 1, creates: branch }],
+        faults: [{ step: 'link', of: 'made.lock', times: 1, creates: branch }],
       })
     ).errors;
 

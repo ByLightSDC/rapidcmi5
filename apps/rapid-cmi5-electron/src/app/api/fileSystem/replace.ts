@@ -1,3 +1,4 @@
+import { GitRefusedError } from '@rapid-cmi5/react-editor/pull-rules';
 import { createHash } from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -59,6 +60,8 @@ export interface ReplaceOptions {
   isRestorable?: boolean;
   /** The time to wait that is left, shared by all replaces of one call. */
   busyTime?: BusyTime;
+  /** Git uses the lock itself as the temporary file. */
+  gitLock?: GitLock;
 }
 
 /** The time a call can still wait for files that other programs hold. */
@@ -92,6 +95,47 @@ export class ReplaceError extends Error {
         .join(' '),
     );
     this.code = code;
+  }
+}
+
+export interface GitLock {
+  target: string;
+  file: FileHandle;
+  published: boolean;
+  ownsFile: () => Promise<boolean>;
+  failure?: unknown;
+}
+
+/** Keeps the lock from the first read until the checked file takes its place. */
+export async function withGitLock<T>(
+  target: string,
+  work: (lock: GitLock) => Promise<T>,
+): Promise<T> {
+  const name = target + '.lock';
+  const existing = await lstatIfThere(target);
+  const mode = existing ? Number(existing.mode) & 0o777 : undefined;
+  const file = await fs.promises
+    .open(name, 'wx+', mode)
+    .catch((error: unknown) => {
+      const code = codeOf(error);
+      if (code === 'EEXIST') throw new GitRefusedError('gitHeld');
+      if (code === 'EPERM' || code === 'EACCES')
+        throw refusedByFolder(target, path.dirname(target), error);
+      throw error;
+    });
+  let own: fs.BigIntStats | undefined;
+  const ownsFile = async () => {
+    const left = await lstatIfThere(name);
+    return !!own && left?.ino === own.ino && left.dev === own.dev;
+  };
+  const lock: GitLock = { target, file, published: false, ownsFile };
+  try {
+    own = await file.stat({ bigint: true });
+    return await work(lock);
+  } finally {
+    await file.close();
+    // A lock replaced by another program belongs to that program.
+    if (!lock.published && (await ownsFile())) await fs.promises.unlink(name);
   }
 }
 
@@ -355,51 +399,68 @@ async function replaceNow(
   if (permissions !== null) await fs.promises.access(target, fs.constants.W_OK);
 
   const folder = path.dirname(target);
-  await throughTemporary(
-    target,
-    // The file is read back through the same handle, because its permissions
-    // can keep even its owner from opening it again.
-    (temporary) =>
-      fs.promises
-        .open(temporary, 'wx+', permissions ?? options.mode)
-        .catch((error: unknown) => {
-          throw ['EACCES', 'EPERM'].includes(codeOf(error))
-            ? refusedByFolder(target, path.dirname(temporary), error)
-            : error;
-        }),
-    async (temporary, file) => {
-      try {
-        await content.write(file);
-        if (permissions !== null)
-          await givePermissions(file, permissions, onDiskLimit);
-        if (!isRestorable) await flush(file, onDiskLimit);
-        if (!(await content.isIn(file)))
-          throw new ReplaceError(
-            target,
-            null,
-            'The disk did not return what was written to it, so the file was left as it was.',
-          );
-      } finally {
-        await file.close();
-      }
-      await publish(
-        temporary,
-        target,
-        existing !== null || givesWay,
-        options.busyTime,
-      ).catch((error: unknown) => {
-        // The temporary file of a branch is in another folder, which can allow
-        // new files where the one of the branch does not.
-        const isElsewhere =
-          path.relative(path.dirname(temporary), folder) !== '';
-        throw isElsewhere &&
-          !(error instanceof ReplaceError) &&
-          codeOf(error) === 'EACCES'
-          ? refusedByFolder(target, folder, error)
-          : error;
-      });
-    },
-  );
+  const finish = async (temporary: string, file: FileHandle) => {
+    try {
+      await content.write(file);
+      if (permissions !== null)
+        await givePermissions(file, permissions, onDiskLimit);
+      if (!isRestorable) await flush(file, onDiskLimit);
+      if (!(await content.isIn(file)))
+        throw new ReplaceError(
+          target,
+          null,
+          'The disk did not return what was written to it, so the file was left as it was.',
+        );
+    } finally {
+      await file.close();
+    }
+    if (options.gitLock && !(await options.gitLock.ownsFile()))
+      throw new GitRefusedError('gitHeld');
+    await publish(
+      temporary,
+      target,
+      existing !== null || givesWay,
+      options.busyTime,
+    ).catch((error: unknown) => {
+      // The temporary file of a branch is in another folder, which can allow
+      // new files where the one of the branch does not.
+      const isElsewhere = path.relative(path.dirname(temporary), folder) !== '';
+      throw isElsewhere &&
+        !(error instanceof ReplaceError) &&
+        codeOf(error) === 'EACCES'
+        ? refusedByFolder(target, folder, error)
+        : error;
+    });
+  };
+  const lock = options.gitLock;
+  if (lock) {
+    // Git retries failed writes. A second write must never use a closed lock.
+    if (lock.failure) throw lock.failure;
+    if (lock.published)
+      throw new Error('The Git lock has already been released.');
+    try {
+      await finish(lock.target + '.lock', lock.file);
+      lock.published = true;
+    } catch (error) {
+      lock.failure = error;
+      throw error;
+    }
+  } else {
+    await throughTemporary(
+      target,
+      // The file is read back through the same handle, because its permissions
+      // can keep even its owner from opening it again.
+      (temporary) =>
+        fs.promises
+          .open(temporary, 'wx+', permissions ?? options.mode)
+          .catch((error: unknown) => {
+            throw ['EACCES', 'EPERM'].includes(codeOf(error))
+              ? refusedByFolder(target, path.dirname(temporary), error)
+              : error;
+          }),
+      finish,
+    );
+  }
   if (!isRestorable) await flushFolder(folder, onDiskLimit);
 }
 
@@ -440,7 +501,7 @@ async function replaceInTurn(
       whenFree(async () => replaceNow(target, content, await found, options)),
     )
     .catch((error: unknown) => {
-      throw error instanceof ReplaceError
+      throw error instanceof ReplaceError || error instanceof GitRefusedError
         ? error
         : new ReplaceError(target, error);
     });

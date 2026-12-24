@@ -162,6 +162,19 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
     });
 
   if (desktop)
+    it('explains a refused commit and leaves the branch unborn', async () => {
+      fs.writeFileSync(dir + '/' + filepath, 'first');
+      await git.add({ fs, dir, gitdir, filepath });
+      window.fsApi.gitCommit = async () => {
+        return Promise.reject({ status: 'refused', reason: 'gitHeld' });
+      };
+      await expect(
+        operations.gitCommit(repo, 'First', 'author@example.com', 'Author'),
+      ).rejects.toThrow(gitRefusals.gitHeld);
+      expect(await git.listBranches({ fs, dir, gitdir })).toEqual([]);
+    });
+
+  if (desktop)
     it('says why the desktop app could not stage a file', async () => {
       jest.spyOn(console, 'error').mockImplementation(() => undefined);
       const reason =
