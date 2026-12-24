@@ -172,7 +172,7 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
                       ),
                     )
                   }
-                  disabled={!canCommit || !isFsLoaded}
+                  disabled={isStatusStale || !isFsLoaded}
                   startIcon={<AddIcon />}
                 >
                   Merge Changes

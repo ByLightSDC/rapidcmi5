@@ -1,5 +1,11 @@
 import { useContext } from 'react';
-import { act, render, screen } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import { commonAppReducer } from '@rapid-cmi5/ui';
 import * as isomorphicGit from 'isomorphic-git';
@@ -482,6 +488,30 @@ describe('pulling into a cloned project', () => {
       expect(await branchTip()).toBe(before);
       expect(readProjectFile(slide)).toContain('<<<<<<<');
       expect(git.isInMerge).toBe(true);
+    });
+
+    // Such a file is as the last commit has it, so nothing is staged.
+    it('finishes a merge that keeps the text of the author', async () => {
+      const merged = commitRemote(slide, 'The text of the remote');
+      await commitOwn(slide, ownText);
+      const before = await branchTip();
+      await openProject();
+      await pull(true);
+      await fs.createFile(project, slide, ownText);
+      await run(() => git.handleStageFile(slide));
+      expect(git.modifiedFiles).toEqual([]);
+
+      const button = screen.getByRole('button', { name: 'Merge Changes' });
+      expect(button).toHaveProperty('disabled', false);
+      await run(() => fireEvent.click(button));
+
+      await waitFor(() => expect(git.isInMerge).toBe(false));
+      const { commit } = await isomorphicGit.readCommit({
+        ...repo(),
+        oid: await branchTip(),
+      });
+      expect(commit.parent).toEqual([before, merged]);
+      expect(readProjectFile(slide)).toBe(ownText);
     });
 
     it('is refused while a merge waits to be finished', async () => {
