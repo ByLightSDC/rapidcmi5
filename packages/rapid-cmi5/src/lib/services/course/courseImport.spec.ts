@@ -229,6 +229,7 @@ describe('updateCourseData', () => {
       'New Title',
       'https://new-id.com',
       'New description',
+      `${COMPILED_COURSE_PREFIX}/OriginalCourse/${RC5_FILENAME}`,
     );
 
     const result: CourseData = YAML.parse(new TextDecoder().decode(encoded));
@@ -245,6 +246,7 @@ describe('updateCourseData', () => {
       'NewCourse',
       'id',
       'desc',
+      `${COMPILED_COURSE_PREFIX}/OriginalCourse/${RC5_FILENAME}`,
     );
     const result: CourseData = YAML.parse(new TextDecoder().decode(encoded));
 
@@ -259,6 +261,7 @@ describe('updateCourseData', () => {
       'NewCourse',
       'id',
       'desc',
+      `${COMPILED_COURSE_PREFIX}/OriginalCourse/${RC5_FILENAME}`,
     );
     const result: CourseData = YAML.parse(new TextDecoder().decode(encoded));
 
@@ -274,6 +277,7 @@ describe('updateCourseData', () => {
       'NewCourse',
       'id',
       'desc',
+      `${COMPILED_COURSE_PREFIX}/OriginalCourse/${RC5_FILENAME}`,
     );
     const result: CourseData = YAML.parse(new TextDecoder().decode(encoded));
 
@@ -285,6 +289,95 @@ describe('updateCourseData', () => {
     );
   });
 
+  it.each([
+    ...['./field', '/field', 'trips/../field'].map((folder) => ({
+      name: `keeps the folders of paths that start with ${folder}`,
+      rc5Folder: '/field',
+      dirPath: `${folder}/coast/map`,
+      filepath: `${folder}/coast/map/pages/start.md`,
+      expectedFolder: 'journey/coast/map',
+      expected: 'journey/coast/map/pages/start.md',
+    })),
+    {
+      name: 'keeps a folder with a backslash in its name',
+      rc5Folder: '/field',
+      dirPath: 'field/coast\\west/map',
+      filepath: 'field/coast\\west/map/pages/start.md',
+      expectedFolder: 'journey/coast\\west/map',
+      expected: 'journey/coast\\west/map/pages/start.md',
+    },
+    {
+      name: 'shortens paths that are written with backslashes',
+      rc5Folder: '/field',
+      dirPath: 'field\\coast\\map',
+      filepath: 'field\\coast\\map\\start.md',
+      expectedFolder: 'journey',
+      expected: 'journey/field\\coast\\map\\start.md',
+    },
+    {
+      name: 'shortens a path that starts with a backslash',
+      rc5Folder: '/field',
+      dirPath: '.\\field/coast/map',
+      filepath: '.\\field/coast/map/pages/start.md',
+      expectedFolder: 'journey/coast/map',
+      expected: 'journey/coast/map/start.md',
+    },
+    {
+      name: 'keeps folders with a name that starts with two dots',
+      rc5Folder: '/..field',
+      dirPath: '..field/..hills/map',
+      filepath: '..field/..hills/map/pages/start.md',
+      expectedFolder: 'journey/..hills/map',
+      expected: 'journey/..hills/map/pages/start.md',
+    },
+    {
+      name: 'does not let a slide path leave the course',
+      rc5Folder: '/field',
+      dirPath: 'field/map',
+      filepath: 'field/../other/map/start.md',
+      expectedFolder: 'journey/map',
+      expected: 'journey/map/start.md',
+    },
+    {
+      name: 'does not let a slide path leave the course and come back',
+      rc5Folder: '/field',
+      dirPath: 'field/map',
+      filepath: 'field/../field/map/start.md',
+      expectedFolder: 'journey/map',
+      expected: 'journey/map/start.md',
+    },
+    {
+      name: 'shortens a path with a leading slash when the zip has no course folder',
+      rc5Folder: '',
+      dirPath: '/map',
+      filepath: '/map/start.md',
+      expectedFolder: 'journey',
+      expected: 'journey/start.md',
+    },
+  ])(
+    '$name',
+    async ({ rc5Folder, dirPath, filepath, expectedFolder, expected }) => {
+      const slides = [{ filepath, content: '', slideTitle: 'Start' }];
+      const courseData = makeCourseData({
+        blocks: [
+          { blockName: 'Field', aus: [{ auName: 'Map', dirPath, slides }] },
+        ],
+      });
+
+      const encoded = await updateCourseData(
+        courseData,
+        'journey',
+        'id',
+        'desc',
+        `${COMPILED_COURSE_PREFIX}${rc5Folder}/${RC5_FILENAME}`,
+      );
+      const result: CourseData = YAML.parse(new TextDecoder().decode(encoded));
+
+      expect(result.blocks[0].aus[0].dirPath).toBe(expectedFolder);
+      expect(result.blocks[0].aus[0].slides[0].filepath).toBe(expected);
+    },
+  );
+
   it('returns an encoded buffer containing valid YAML', async () => {
     const courseData = makeCourseData();
 
@@ -293,6 +386,7 @@ describe('updateCourseData', () => {
       'NewCourse',
       'id',
       'desc',
+      `${COMPILED_COURSE_PREFIX}/OriginalCourse/${RC5_FILENAME}`,
     );
 
     expect(encoded.byteLength).toBeGreaterThan(0);
@@ -343,6 +437,7 @@ describe('updateCourseData', () => {
       'NewCourse',
       'id',
       'desc',
+      `${COMPILED_COURSE_PREFIX}/OldCourse/${RC5_FILENAME}`,
     );
     const result: CourseData = YAML.parse(new TextDecoder().decode(encoded));
 

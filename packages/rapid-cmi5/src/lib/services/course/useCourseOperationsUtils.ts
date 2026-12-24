@@ -24,6 +24,7 @@ import {
   EditorCourse,
   isInside,
   Move,
+  movedPath,
   PendingMove,
   SaveProgress,
   SaveStep,
@@ -1121,7 +1122,6 @@ export interface RenameCourseInFsOptions extends FsContextOptions {
  * Renames a course directory and updates all internal paths in the course structure.
  * This includes:
  * - Renaming the course directory itself
- * - Updating all block paths
  * - Updating all AU directory paths
  * - Updating all slide file paths
  * - Updating the RC5.yaml metadata
@@ -1172,26 +1172,20 @@ export const renameCourseInFs = async ({
   // Update the course title in metadata
   courseData.courseTitle = newCourseTitle;
 
-  // Update all block and AU paths in the course data
+  // Only the course folder changes. The folders below it stay as they are on disk.
+  // A copied or moved course can still name its earlier folder. Such a path keeps
+  // only the last folder of the lesson and the name of the file.
+  const moveToNewFolder = (path: string) =>
+    movedPath({ from: oldCoursePath, to: cleanedCourseName }, path);
   for (const block of courseData.blocks) {
-    // Update block name to use new course path
-    block.blockName = cleanedCourseName;
-
     for (const au of block.aus) {
-      // Get the AU's relative path within the old course
-      const auRelativePath = basename(au.dirPath);
+      const shortPath = join(cleanedCourseName, basename(au.dirPath));
+      au.dirPath = moveToNewFolder(au.dirPath) ?? shortPath;
 
-      // Build new AU path under new course name
-      const newAuPath = join(cleanedCourseName, auRelativePath);
-      au.dirPath = newAuPath;
-
-      // Update all slide paths
       for (const slide of au.slides) {
-        // Get the slide's filename
-        const slideFilename = basename(slide.filepath);
-
-        // Build new slide path under new AU path
-        slide.filepath = join(newAuPath, slideFilename);
+        slide.filepath =
+          moveToNewFolder(slide.filepath) ??
+          join(shortPath, basename(slide.filepath));
       }
     }
   }
