@@ -37,7 +37,11 @@ import {
   otherCourseOpenMessage,
   unfinishedSaveMessage,
 } from './constants';
-import { courseNameInUseMessage } from '../../services/course/messages';
+import {
+  courseNameInUseMessage,
+  viewedCourseNotRenamedMessage,
+  viewedCourseUnchangedMessage,
+} from '../../services/course/messages';
 import { join } from 'path-browserify';
 import {
   getRepoPath,
@@ -55,7 +59,9 @@ import {
   findPathOutsideCourse,
   flattenSlides,
   getCourseDataInFs,
+  readCourseFiles,
   renameCourseInFs,
+  restoreViewedCourse,
   slugifyPath,
 } from '../../services/course/useCourseOperationsUtils';
 import { AuthorError } from '../../services/course/authorError';
@@ -202,7 +208,10 @@ export const useCourseOperations = (
         dirtyDisplay === 0 &&
         isCourseSource(courseSource, r, currentCourse.basePath) &&
         findPathOutsideCourse(currentCourse.basePath, editor) !== undefined;
-      if (!isOnlyViewed) await writeEditorCourse(r, currentCourse.basePath);
+      const viewedFiles = isOnlyViewed
+        ? await readCourseFiles({ r, fsInstance }, currentCourse.basePath)
+        : undefined;
+      if (!viewedFiles) await writeEditorCourse(r, currentCourse.basePath);
 
       try {
         await renameCourseInFs({
@@ -212,6 +221,19 @@ export const useCourseOperations = (
           oldCoursePath: currentCourse.basePath,
         });
       } catch (err) {
+        if (err instanceof CourseRenameError && viewedFiles) {
+          // Every save of this course is refused, so recording an unfinished
+          // save would leave the author with no way out.
+          throw new AuthorError(
+            (await restoreViewedCourse(
+              { r, fsInstance },
+              err.move,
+              viewedFiles,
+            ))
+              ? viewedCourseUnchangedMessage
+              : viewedCourseNotRenamedMessage(err.move.to),
+          );
+        }
         const editor = store.getState().courseBuilder;
         if (
           err instanceof CourseRenameError &&

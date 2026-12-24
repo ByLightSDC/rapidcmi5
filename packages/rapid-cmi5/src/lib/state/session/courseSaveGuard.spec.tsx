@@ -173,6 +173,18 @@ const discard = () =>
 const rename = (name: string) =>
   act(() => lessonActions.changeCourseName(name));
 
+/** Renames the course, and gives the error that the author gets to see. */
+const failedRename = async (name = 'Journey') => {
+  let error: unknown;
+  await act(async () => {
+    error = await lessonActions
+      .changeCourseName(name)
+      .catch((reason) => reason);
+  });
+  expect(error).toBeInstanceOf(AuthorError);
+  return (error as AuthorError).message;
+};
+
 /** Copies the course in the file tree, and opens the copy. */
 const openCopy = async (folders: string[]) => {
   await writeCourse('voyage', folders);
@@ -275,6 +287,163 @@ describe.each([
       ),
     ).toEqual(original);
   });
+});
+
+describe('when the rename of a course that was only viewed fails', () => {
+  const copiedFiles = () =>
+    Object.entries(files()).filter(([path]) =>
+      path.startsWith(`${disk}copies/voyage/`),
+    );
+  const notChanged =
+    "The course couldn't be renamed. Nothing in it was changed. Try renaming it again.";
+  const maybeMoved =
+    'The course couldn\'t be renamed, and its files may now be in the folder "journey". ' +
+    'Reload the editor and open the course in that folder.';
+
+  /** Makes the next renames of a folder fail, before or after the given work. */
+  const failMove = (times = 1, work: () => void = () => undefined) => {
+    const move = jest.spyOn(fs.fs.promises, 'rename');
+    for (let i = 0; i < times; i++) {
+      move.mockImplementationOnce(async () => {
+        work();
+        throw new Error('Storage failed');
+      });
+    }
+  };
+
+  /** Makes the next write of RC5.yaml fail after it wrote this text, if any. */
+  const failMeta = (text?: string, work: () => void = () => undefined) =>
+    jest
+      .spyOn(fs.fs.promises, 'writeFile')
+      .mockImplementationOnce(async (...[path]: unknown[]) => {
+        if (text !== undefined) volume.writeFileSync(String(path), text);
+        work();
+        throw new Error('Storage failed');
+      });
+
+  const expectFailedRename = async (text: string) => {
+    expect(await failedRename()).toBe(text);
+    expect(isDisplayDirty(store.getState() as RootState)).toBe(false);
+    expect(hasUnfinishedSave(store.getState() as RootState)).toBe(false);
+  };
+
+  beforeEach(async () => {
+    await openCopy(['map', 'trail']);
+    // The slide is on screen, so the editor stores it before the rename.
+    storeOpenSlide('text of voyage/map');
+  });
+
+  it.each([
+    ['its folder could not be moved', () => failMove()],
+    ['RC5.yaml was not written', () => failMeta()],
+    ['RC5.yaml was cut short', () => failMeta('')],
+    [
+      'RC5.yaml got the new paths',
+      () => failMeta('courseTitle: Journey\nblocks: []\n'),
+    ],
+  ])('can rename it again when %s', async (_name, fail) => {
+    const before = copiedFiles();
+    fail();
+    await expectFailedRename(notChanged);
+    expect(copiedFiles()).toEqual(before);
+    expect(volume.existsSync(`${disk}journey`)).toBe(false);
+
+    await rename('Journey');
+    await waitFor(() =>
+      expect(shownTexts()).toEqual([
+        'text of voyage/map',
+        'text of voyage/trail',
+      ]),
+    );
+    expect(file('journey/map/start.md')).toBe('text of voyage/map');
+    expect(copiedFiles()).toEqual([]);
+  });
+
+  it('says that nothing changed when only a part of a copy is left behind', async () => {
+    const before = copiedFiles();
+    failMove(1, () => volume.fromJSON({ [`${disk}journey/map/start.md`]: '' }));
+    await expectFailedRename(notChanged);
+    expect(copiedFiles()).toEqual(before);
+    await rename('Trip');
+    expect(file('trip/map/start.md')).toBe('text of voyage/map');
+  });
+
+  it('can discard an edit and open another course', async () => {
+    failMove();
+    await expectFailedRename(notChanged);
+    typeText('new text');
+    await expectRefusal(save, message('voyage/map') + repair);
+    await discard();
+    expect(shownTexts()[0]).not.toBe('new text');
+    await openCourse('voyage');
+  });
+
+  it.each([
+    ['was not written', undefined],
+    ['was cut short', ''],
+  ])(
+    'names the folder when RC5.yaml %s and the files are not put back',
+    async (_name, text) => {
+      const names = copiedFiles().map(([path]) =>
+        path.replace('copies/voyage', 'journey'),
+      );
+      failMeta(text, () => failMove());
+      await expectFailedRename(maybeMoved);
+      expect(volume.existsSync(`${disk}copies/voyage`)).toBe(false);
+      expect(Object.keys(files())).toEqual(expect.arrayContaining(names));
+      // The author is not held back from opening another course.
+      await openCourse('voyage');
+
+      await startEditor('journey');
+      // The folder has this name already, so the course needs another one.
+      expect(await failedRename()).toContain('already in use');
+      await rename('Trip');
+      await waitFor(() =>
+        expect(shownTexts()).toEqual([
+          'text of voyage/map',
+          'text of voyage/trail',
+        ]),
+      );
+      expect(file('trip/map/start.md')).toBe('text of voyage/map');
+    },
+  );
+
+  it.each([
+    [
+      'is missing',
+      () => volume.unlinkSync(`${disk}copies/voyage/map/start.md`),
+    ],
+    [
+      'has other text',
+      () => volume.writeFileSync(`${disk}copies/voyage/map/start.md`, 'te'),
+    ],
+    [
+      'and every other file is missing',
+      () => volume.rmSync(`${disk}copies/voyage`, { recursive: true }),
+    ],
+  ])(
+    'does not say that nothing changed when a file %s',
+    async (_name, work) => {
+      failMove(1, work);
+      await expectFailedRename(maybeMoved);
+    },
+  );
+});
+
+it('keeps the edit and asks for a save when the rename of a normal course fails', async () => {
+  await writeCourse('voyage', ['map']);
+  await startEditor('voyage');
+  jest
+    .spyOn(fs.fs.promises, 'rename')
+    .mockRejectedValueOnce(new Error('Storage failed'));
+  expect(await failedRename()).toBe(
+    'The course could not be renamed. Your text is still in the editor. Save the course before you try again.',
+  );
+  expect(hasUnfinishedSave(store.getState() as RootState)).toBe(true);
+  await act(async () => {
+    await save();
+  });
+  expect(hasUnfinishedSave(store.getState() as RootState)).toBe(false);
 });
 
 // A rename keeps only the last folder of a lesson, so it cannot repair these.

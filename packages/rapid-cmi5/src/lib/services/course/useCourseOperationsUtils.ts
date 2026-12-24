@@ -31,6 +31,7 @@ import {
 } from './saveProgress';
 import {
   flattenFolders,
+  FolderStruct,
   generateCourseJson,
   getScenarioDirectives,
   RC5_FILENAME,
@@ -1118,6 +1119,59 @@ const writeNewCourse = async ({
     `${courseSlug}/${RC5_FILENAME}`,
     YAML.stringify(stripSlideContent(course)),
   );
+};
+
+/** Reads every file of a course, so that restoreViewedCourse can compare them. */
+export const readCourseFiles = async (
+  { r, fsInstance }: FsContextOptions,
+  coursePath: string,
+) =>
+  flattenFolders(
+    await fsInstance.getFolderStructure(
+      join(getRepoPath(r), coursePath),
+      coursePath,
+      true,
+    ),
+  );
+
+/**
+ * Repairs what a failed rename left of a course that no save can write again.
+ * RC5.yaml gets its earlier text wherever the folder is now, because without it
+ * the course cannot be opened.
+ * @param before The files of the course before the rename.
+ * @returns Whether the course is in its own folder with the same files. This is
+ * read from disk, because a folder that is there can still miss files.
+ */
+export const restoreViewedCourse = async (
+  { r, fsInstance }: FsContextOptions,
+  { from, to }: Move,
+  before: FolderStruct[],
+): Promise<boolean> => {
+  const findMeta = (files: FolderStruct[], folder: string) =>
+    files.find(({ id }) => id === join(folder, RC5_FILENAME))?.content;
+  try {
+    const isAtSource = await statIfExists(
+      fsInstance.fs,
+      join(getRepoPath(r), from),
+    );
+    const folder = isAtSource ? from : to;
+    const meta = findMeta(before, from);
+    let files = await readCourseFiles({ r, fsInstance }, folder);
+    if (meta !== undefined && findMeta(files, folder) !== meta) {
+      await fsInstance.updateFile(r, `${folder}/${RC5_FILENAME}`, meta);
+      files = await readCourseFiles({ r, fsInstance }, folder);
+    }
+    return (
+      files.length === before.length &&
+      files.every(
+        ({ id, content }, index) =>
+          id === before[index].id && content === before[index].content,
+      )
+    );
+  } catch (error) {
+    debugLogError(`Could not check the files of ${from}, ${error}`);
+    return false;
+  }
 };
 
 export interface RenameCourseInFsOptions extends FsContextOptions {
