@@ -11,6 +11,7 @@ import { ReactNode } from 'react';
 import { Provider } from 'react-redux';
 import { CourseData, Operation } from '@rapid-cmi5/cmi5-build-common';
 
+import { writerLease, writerLockName } from '../services/storage/writerLock';
 import { GitFS } from '../services/storage/fileSystem';
 import { fsType } from '../services/storage/repository';
 import {
@@ -201,6 +202,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
   jest.restoreAllMocks();
+  if (!writerLease('browser-store'))
+    await storage.acquireStore('browser-store');
   await storage.closeStore('browser-store');
   navigator.storage.getDirectory = originalGetDirectory;
   window.indexedDB = pageIndexedDb;
@@ -247,6 +250,81 @@ async function editSlide() {
     state: () => store.getState() as RootState,
   };
 }
+
+it.each(['lost', 'released', 'lost during release'])(
+  'finishes drafts according to whether the lock was %s',
+  async (end) => {
+    await storage.createFile(repo, 'slide.md', 'old');
+    const path = `${dir}/slide.md`;
+    const lease = writerLease('browser-store');
+    if (!lease) throw new Error('Expected a writer.');
+    let finish: () => void = () => undefined;
+    const paused = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    let ready: () => void = () => undefined;
+    const written = new Promise<void>((resolve) => {
+      ready = resolve;
+    });
+    const draft = storage.inOneSave(dir, async (files) => {
+      await files.fs.promises.writeFile(path, 'late');
+      ready();
+      await paused;
+    });
+    await written;
+    const queued = storage.inOneSave(dir, (files) =>
+      files.fs.promises.writeFile(path, 'queued'),
+    );
+    const results = Promise.allSettled([draft, queued]);
+    const closing =
+      end === 'lost' ? undefined : storage.closeStore('browser-store');
+    if (end !== 'released') {
+      await navigator.locks.request(
+        writerLockName('browser-store'),
+        { steal: true },
+        () => undefined,
+      );
+    }
+    finish();
+    const settled = await results;
+    await closing;
+    await lease.closed;
+    const cold = await openOlderTab();
+    expect(await cold.readFile(path, 'utf8')).toBe(
+      end === 'released' ? 'queued' : 'old',
+    );
+    for (const result of settled) {
+      if (end !== 'released')
+        expect(result).toMatchObject({
+          status: 'rejected',
+          reason: { message: expect.stringContaining('another tab') },
+        });
+      else expect(result.status).toBe('fulfilled');
+    }
+  },
+);
+
+it('aborts the transaction if the lock is taken during a write', async () => {
+  await storage.createFile(repo, 'slide.md', 'old');
+  const lease = writerLease('browser-store');
+  if (!lease) throw new Error('Expected a writer.');
+  jest.spyOn(records, 'put').mockImplementationOnce(function (
+    this: IDBObjectStore,
+    value,
+    key,
+  ) {
+    const request = originalPut.call(this, value, key);
+    lease.lose();
+    return request;
+  });
+  await expect(storage.updateFile(repo, 'slide.md', 'late')).rejects.toThrow(
+    /another tab/,
+  );
+  await lease.closed;
+  expect(await (await openOlderTab()).readFile(`${dir}/slide.md`, 'utf8')).toBe(
+    'old',
+  );
+});
 
 it('keeps the old files when a save is refused, and stores the retry', async () => {
   const { slide, save, state } = await editSlide();

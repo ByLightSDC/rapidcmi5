@@ -14,7 +14,7 @@ import {
 import { AuthorError } from '../course/authorError';
 import { sandBoxSetupName } from '../course/messages';
 import { hasErrorCode, hasErrorName } from '../git/gitErrors';
-import { StorageAccessError } from './writerLock';
+import { StorageAccessError, WriterLease } from './writerLock';
 
 // The projects of this browser are one ZenFS file system in one IndexedDB
 // object store. ZenFS itself writes every step of a file change in its own
@@ -450,6 +450,7 @@ export class BrowserStore {
   /** Whether this tab has raised the writer number yet. */
   private isCounted = false;
   private isLost = false;
+  private writing?: IDBTransaction;
   /** Whether the records in memory may differ from the stored ones. */
   private isStale = false;
   /** Whether folder listings may still have the format of an older version. */
@@ -479,9 +480,14 @@ export class BrowserStore {
    * exported. The first save with room then raises the writer number and
    * converts the folder listings of an older version.
    */
-  static async open(): Promise<BrowserStore> {
+  static async open(lease?: WriterLease): Promise<BrowserStore> {
     const store = new BrowserStore(await openDatabase());
     try {
+      if (lease && !lease.canWrite) throw new OpenedInAnotherTabError();
+      lease?.onLost(() => {
+        store.isLost = true;
+        if (store.writing) abort(store.writing);
+      });
       await store.load();
       // The first save creates the root folder of a new store.
       await store.save(async () => undefined);
@@ -492,19 +498,31 @@ export class BrowserStore {
     }
   }
 
+  /** A lock loss must also stop a draft that has already finished its work. */
+  private async write<T>(work: (records: IDBObjectStore) => Promise<T>) {
+    if (this.isLost) throw new OpenedInAnotherTabError();
+    try {
+      return await inTransaction(this.database, 'readwrite', (records) => {
+        this.writing = records.transaction;
+        return work(records);
+      });
+    } catch (error) {
+      if (this.isLost) throw new OpenedInAnotherTabError();
+      throw error;
+    } finally {
+      this.writing = undefined;
+    }
+  }
+
   private async load() {
     let snapshot: Snapshot;
     try {
-      snapshot = await inTransaction(
-        this.database,
-        'readwrite',
-        async (records) => {
-          const found = await readSnapshot(records);
-          found.writer = nextWriter(found.writer);
-          records.put(found.writer, WRITER_RECORD);
-          return found;
-        },
-      );
+      snapshot = await this.write(async (records) => {
+        const found = await readSnapshot(records);
+        found.writer = nextWriter(found.writer);
+        records.put(found.writer, WRITER_RECORD);
+        return found;
+      });
       this.isCounted = true;
     } catch (error) {
       if (!(error instanceof StorageFullError)) throw error;
@@ -553,6 +571,7 @@ export class BrowserStore {
       if (this.isUnconverted) draft.convert(mount);
       return work(fs, mount);
     });
+    if (this.isLost) throw new OpenedInAnotherTabError();
     let delta: Delta;
     try {
       delta = await this.storeDraft(draft);
@@ -590,7 +609,7 @@ export class BrowserStore {
 
   private async store(delta: Delta, used: Set<number>) {
     const writer = this.isCounted ? this.writer : nextWriter(this.writer);
-    await inTransaction(this.database, 'readwrite', async (records) => {
+    await this.write(async (records) => {
       const stored = asBytes(await resultOf(records.get(WRITER_RECORD)));
       if (!sameBytes(stored, this.writer)) throw new OpenedInAnotherTabError();
       await Promise.all(

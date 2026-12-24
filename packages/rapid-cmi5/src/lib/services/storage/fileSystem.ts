@@ -335,7 +335,7 @@ export class GitFS {
    */
   private async openProjects(lease: WriterLease) {
     if (!this.openingProjects) {
-      const opening = BrowserStore.open();
+      const opening = BrowserStore.open(lease);
       this.openingProjects = opening;
       lease.track(opening);
       opening.catch(() => {

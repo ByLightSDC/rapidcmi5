@@ -113,6 +113,75 @@ async function pageProcesses(browser: Browser) {
     .map(({ id }) => id);
 }
 
+test('a tab that loses the lock after the last draft write keeps the edit without publishing it', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/');
+  await launchSandbox(page);
+  const other = await context.newPage();
+  await other.goto('/assets/plugins.json');
+  const before = await storedRecords(other);
+  await page.bringToFront();
+  const editor = await openSource(page);
+  await editor.fill(marker);
+
+  // Keep a read open ahead of the save. Its write transaction starts only
+  // after the draft is complete and cannot commit until the read ends.
+  const release = await other.evaluateHandle(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open('rc5DB');
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    const store = db.transaction('rc5DB').objectStore('rc5DB');
+    let held = true;
+    const read = () => {
+      if (held) store.get('writer').onsuccess = read;
+    };
+    read();
+    return () => {
+      held = false;
+      db.close();
+    };
+  });
+  await page.evaluate(() => {
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (key) {
+      if (
+        this.name === 'rc5DB' &&
+        this.transaction.mode === 'readwrite' &&
+        key === 'writer'
+      ) {
+        document.documentElement.dataset.draft = 'complete';
+      }
+      return get.call(this, key);
+    };
+  });
+  await submitSave(page);
+  await expect(page.locator('html')).toHaveAttribute('data-draft', 'complete');
+  await other.evaluate(() =>
+    navigator.locks.request(
+      'rapidcmi5:browser-store',
+      { steal: true },
+      () => undefined,
+    ),
+  );
+  await expect(page.getByTestId('storage-lost-notice')).toContainText(
+    'This tab can no longer save',
+  );
+  await release.evaluate((finish) => finish());
+  await expect(
+    page.getByRole('dialog').getByRole('button', { name: 'Cancel' }),
+  ).toBeEnabled();
+  expect(await storedRecords(other)).toEqual(before);
+  expect((await readStoredFiles(other))[0]).not.toContain(marker);
+  await expect(editor).toContainText(marker);
+  await expect(
+    page.getByRole('dialog').getByText(/nothing was saved/),
+  ).toBeVisible();
+});
+
 test('a page that ends during a save leaves all of the old files or all of the new ones', async ({
   page,
   context,
