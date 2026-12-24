@@ -173,7 +173,7 @@ describe('the browser export and the course folder recorded in RC5.yaml', () => 
     },
   );
 
-  it.each(['odd', 'my-media', 'group/odd'])(
+  it.each(['odd', 'group/odd'])(
     'exports the same files from a folder named %s',
     async (folder) => {
       const expected = await exportFiles(createProject('media'), 'media');
@@ -183,6 +183,19 @@ describe('the browser export and the course folder recorded in RC5.yaml', () => 
       );
     },
   );
+
+  test('keeps the package folder when every slide matches by suffix', async () => {
+    const files = await exportFiles(createProject('my-media'), 'my-media');
+    expect(files).toHaveProperty(['compiled_course/blocks/my-media/RC5.yaml']);
+    const { slides } = JSON.parse(
+      text(files['compiled_course/blocks/media/media/config.json']),
+    );
+    expect(slides).toHaveLength(12);
+    for (const { filepath, content } of slides)
+      expect(content).toBe(
+        text(files[`compiled_course/blocks/my-${filepath}`]),
+      );
+  });
 
   it('exports a course without slides under its name on disk', async () => {
     const project = createProject('odd', (course) => {
@@ -256,9 +269,9 @@ describe('the browser export and the course folder recorded in RC5.yaml', () => 
 
   it('names each slide without a file when only one is found', async () => {
     const warn = jest.spyOn(console, 'warn').mockReturnValue(undefined);
-    const project = createProject('odd', missFrom(1));
+    const project = createProject('media', missFrom(1));
 
-    const files = await exportFiles(project, 'odd');
+    const files = await exportFiles(project, 'media');
 
     const { slides } = JSON.parse(
       text(files['compiled_course/blocks/media/media/config.json']),
@@ -292,32 +305,21 @@ describe('the browser export and the course folder recorded in RC5.yaml', () => 
     expect(write).not.toHaveBeenCalled();
   });
 
-  it.each(['present', 'missing'])(
-    'uses the name on disk when a conflicting slide is %s',
-    async (state) => {
-      const warn = jest.spyOn(console, 'warn').mockReturnValue(undefined);
-      const project = createProject('odd', disagree);
+  test('stops when a copy has only some of its files', async () => {
+    const project = createProject('odd', missFrom(1));
+    await expect(exportFiles(project, 'odd')).rejects.toHaveProperty(
+      'message',
+      noSlideFile,
+    );
+  });
 
-      if (state === 'missing')
-        project.files.unlinkSync('/inBrowser/atlas/odd/media/slide-5.md');
-      const files = await exportFiles(project, 'odd');
-
-      const { slides } = JSON.parse(
-        text(files['compiled_course/blocks/media/media/config.json']),
-      );
-      const named = warn.mock.calls.map(([message]) => message);
-      warn.mockRestore();
-      expect(files).toHaveProperty(['compiled_course/blocks/odd/RC5.yaml']);
-      expect(slides.filter((slide: SlideType) => slide.content)).toEqual([]);
-      expect(named).toEqual(
-        Array.from(
-          { length: 12 },
-          (_, index) =>
-            `The slide file "${index === 4 ? 'other' : 'media'}/media/slide-${index + 1}.md" was not found in the course folder. The slide "Slide ${index + 1}" is empty.`,
-        ),
-      );
-    },
-  );
+  test('stops when the slide paths require different course folders', async () => {
+    const project = createProject('odd', disagree);
+    await expect(exportFiles(project, 'odd')).rejects.toHaveProperty(
+      'message',
+      noSlideFile,
+    );
+  });
 
   it.each(['media', 'odd'])(
     'keeps a lesson beside the course folders in a folder named %s',

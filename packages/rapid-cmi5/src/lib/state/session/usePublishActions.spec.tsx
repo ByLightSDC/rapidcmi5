@@ -153,8 +153,30 @@ describe('exporting a package from the desktop app', () => {
     );
     const start = file('course/unit/start.md', '# Start');
 
-    it('maps the unit with the text of its slides and names a slide without a file', async () => {
-      cmi5Build.mockResolvedValue(savedPackage(renamedYaml, [start]));
+    it('maps both slide files from a complete copy', async () => {
+      const end = file('course/unit/end.md', '# End');
+      cmi5Build.mockResolvedValue(savedPackage(renamedYaml, [start, end]));
+      await expect(exportCourse()).resolves.toBe('completed');
+      expect(mockProcessAu.mock.calls[0][0].slides).toEqual([
+        {
+          slideTitle: 'Start',
+          filepath: 'recorded/unit/start.md',
+          content: '# Start',
+        },
+        {
+          slideTitle: 'End',
+          filepath: 'recorded/unit/end.md',
+          content: '# End',
+        },
+      ]);
+    });
+
+    it('maps a slide found at its relative path and names the missing slide', async () => {
+      const mixed = renamedYaml.replace(
+        'recorded/unit/start.md',
+        'unit/start.md',
+      );
+      cmi5Build.mockResolvedValue(savedPackage(mixed, [start]));
       const reportMissingSlide = jest.fn();
 
       await expect(exportCourse(reportMissingSlide)).resolves.toBe('completed');
@@ -164,7 +186,7 @@ describe('exporting a package from the desktop app', () => {
           slides: [
             {
               slideTitle: 'Start',
-              filepath: 'recorded/unit/start.md',
+              filepath: 'unit/start.md',
               content: '# Start',
             },
             { slideTitle: 'End', filepath: 'recorded/unit/end.md' },

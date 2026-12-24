@@ -1,4 +1,3 @@
-import YAML from 'yaml';
 import { CourseData } from '../types';
 import {
   flattenFolders,
@@ -28,8 +27,14 @@ export function findRecordedFolder(
   }
 
   const withSlashes = (path: string) => path.replace(/\\/g, '/');
-  const known = new Set(files.map(withSlashes));
-  const parts = withSlashes(slidePath).split('/');
+  return folderBeforeFile(
+    withSlashes(slidePath),
+    new Set(files.map(withSlashes)),
+  );
+}
+
+function folderBeforeFile(path: string, known: Set<string>) {
+  const parts = path.split('/');
   const start = parts.findIndex((_, index) =>
     known.has(parts.slice(index).join('/')),
   );
@@ -55,10 +60,11 @@ const withSlashes = (value: unknown) =>
     ? value.replace(/\\/g, '/')
     : '';
 
-/**
- * Lists the slides that have a path, with the paths written with slashes. A path
- * from a root or through a parent folder does not start with a course folder.
- */
+/** A path from a root or through a parent folder cannot identify a course folder. */
+function isRelative({ path }: RecordedSlide) {
+  return !/^(\/|[a-z]:)/i.test(path) && !path.split('/').includes('..');
+}
+
 function listSlides(course: CourseData): RecordedSlide[] {
   return course.blocks
     .flatMap((block) => block.aus)
@@ -68,12 +74,7 @@ function listSlides(course: CourseData): RecordedSlide[] {
         lessonFolder: withSlashes(dirPath),
       })),
     )
-    .filter(
-      ({ path }) =>
-        path !== '' &&
-        !/^(\/|[a-z]:)/i.test(path) &&
-        !path.split('/').includes('..'),
-    );
+    .filter(({ path }) => path !== '');
 }
 
 /** Tells whether a folder is the folder of the lesson or lies inside it. */
@@ -115,7 +116,10 @@ export function findCourseFolders(
   course: CourseData,
   folderStructure: FolderStruct[],
 ): string[] {
-  return matchingFolders(listSlides(course), listFiles(folderStructure));
+  return matchingFolders(
+    listSlides(course).filter(isRelative),
+    listFiles(folderStructure),
+  );
 }
 
 function matchingFolders(slides: RecordedSlide[], files: string[]): string[] {
@@ -153,85 +157,52 @@ export function moveToFolder(
   });
 }
 
-/**
- * Finds the course folders like findCourseFolders, for a course that the author
- * can have open. A slide that is where its path says keeps the name on disk.
- */
-function readCourseFolders(
-  folderStructure: FolderStruct[],
-  nameOnDisk: string,
-): string[] {
-  const content = folderStructure.find(
-    (node) => node.name === RC5_FILENAME,
-  )?.content;
-  if (!content) return [];
-  try {
-    const course: CourseData = YAML.parse(content.toString());
-    const files = new Set(listFiles(folderStructure));
-    const slides = listSlides(course);
-    // The lesson and slide can record different bases. Keep the lesson part
-    // of the path even if the only file with that name is in the course root.
-    // A slide outside its lesson shares the same recorded lesson folder.
-    const lessonPaths = new Map<string, string>();
-    for (const slide of slides) {
-      const parent = slide.path.slice(0, slide.path.lastIndexOf('/') + 1);
-      if (slide.lessonFolder && parent.endsWith(`/${slide.lessonFolder}/`))
-        lessonPaths.set(slide.lessonFolder, parent.slice(0, -1));
-    }
-    for (const slide of slides) {
-      slide.lessonFolder =
-        lessonPaths.get(slide.lessonFolder) ?? slide.lessonFolder;
-    }
-    // A complete project path can start with the same name twice.
-    const startsAtLesson = ({ path, lessonFolder }: RecordedSlide) => {
-      const parts = lessonFolder.split('/');
-      if (parts.length > 1 && path.startsWith(`${lessonFolder}/`)) return false;
-      return parts.some((_, index) =>
-        path.startsWith(`${parts.slice(index).join('/')}/`),
-      );
-    };
-    // A lesson can be the course folder itself. A file at the full relative
-    // path distinguishes a lesson folder from a course with the same name.
-    const hasRelativeFile = slides.some(({ path }) => files.has(path));
-    const isNamedOnDisk = slides.some(
-      (slide) =>
-        slide.path.startsWith(`${nameOnDisk}/`) &&
-        files.has(slide.path.slice(nameOnDisk.length + 1)) &&
-        (!hasRelativeFile || !startsAtLesson(slide)),
-    );
-    if (isNamedOnDisk) return [nameOnDisk];
-    if (hasRelativeFile || slides.every(startsAtLesson)) return [''];
+/** A copied course must have a file for every path under one recorded folder. */
+function copiedCourseFolder(
+  slides: RecordedSlide[],
+  tree: FolderStruct[],
+  disk: string,
+): string | undefined {
+  if (slides.every(({ path }) => path.startsWith(`${disk}/`))) return;
 
-    const folders = matchingFolders(slides, [...files]);
-    const [folder] = folders;
-    // A missing file can still have a path that names a different folder.
-    if (
-      folders.length === 1 &&
-      folder &&
-      slides.some(({ path }) => !path.startsWith(`${folder}/`))
-    ) {
-      // A root file alone cannot identify a folder for unrelated paths.
-      const nestedFile = slides.some(({ path }) => {
-        const file = path.slice(folder.length + 1);
-        return (
-          path.startsWith(`${folder}/`) && file.includes('/') && files.has(file)
-        );
-      });
-      return nestedFile ? [nameOnDisk] : [];
+  if (!slides.every(isRelative)) return;
+  const files = listFiles(tree);
+  const available = new Set(files);
+  for (const { path } of slides) available.delete(path);
+
+  let folder: string | undefined;
+  for (const { path, lessonFolder } of slides) {
+    const prefix = folderBeforeFile(path, available);
+    if (!prefix || (folder && prefix !== folder)) return;
+
+    // Keep the lesson directory unless the lesson is the course itself.
+    const lesson = lessonFolder.split('/').pop();
+    const dirs = path.split('/').slice(0, -1);
+    const index = lesson ? dirs.lastIndexOf(lesson) : -1;
+    if (index >= 0 && index < prefix.split('/').length) {
+      const flat =
+        prefix === lessonFolder &&
+        (disk.endsWith(`/${prefix}`) ||
+          (!prefix.includes('/') &&
+            !files.some((file) => file.startsWith(`${prefix}/`))));
+      if (!flat) return;
     }
-    return folders;
-  } catch {
-    // The export reads the same file next and reports why it cannot be used.
-    return [];
+    folder = prefix;
   }
+  return folder;
+}
+
+/** Only files can supply slide text and only the root can supply course metadata. */
+function courseFiles(tree: FolderStruct[]) {
+  return flattenFolders(tree).filter(
+    (node) =>
+      !node.isBranch && (node.name !== RC5_FILENAME || tree.includes(node)),
+  );
 }
 
 /**
- * Reads a course for an export from the editor, with the folder that the package
- * uses for it. It is the folder that the paths of RC5.yaml start with, because
- * the folder on disk can have another name. When the paths do not agree on one,
- * the name on disk is used. Stops the export when the course lists slides
- * but none has a file or text saved in RC5.yaml.
+ * Reads the course with the original file ids and ordering on each platform.
+ * Only retry under a recorded folder when no slide file was found.
  *
  * @internal
  */
@@ -240,37 +211,37 @@ export function readCourseForExport(
   nameOnDisk: string,
   reportMissingSlide: (message: string) => void = console.warn,
 ): { courseData: CourseData; folder: string } {
-  const folders = readCourseFolders(folderStructure, nameOnDisk);
-  const folder = folders.length === 1 && folders[0] ? folders[0] : nameOnDisk;
   const messages: string[] = [];
-  const tree =
-    folders.length === 1
-      ? moveToFolder(folderStructure, folders[0])
-      : folderStructure;
-  // Only files can match slide paths, and only the root can supply the course metadata.
-  const files = flattenFolders(tree).filter(
-    (node) =>
-      !node.isBranch && (node.name !== RC5_FILENAME || tree.includes(node)),
-  );
-  const courseData = generateCourseJson(files, (message) =>
-    messages.push(message),
+  const courseData = generateCourseJson(
+    courseFiles(folderStructure),
+    (message) => messages.push(message),
   );
   if (!courseData) throw new Error('Course data was null');
 
   const slides = courseData.blocks.flatMap((block) =>
     block.aus.flatMap((au) => au.slides),
   );
-  if (
-    !folders[0] &&
-    slides.length > 0 &&
-    messages.length === slides.length &&
-    !slides.some(({ content }) => content != null && content !== '')
-  ) {
-    throw new Error(
-      `No slide file was found in the course folder "${nameOnDisk}", so the course cannot be exported. ` +
-        `Check the slide paths in ${RC5_FILENAME}.`,
-    );
+  if (slides.length && messages.length === slides.length) {
+    const paths = listSlides(courseData);
+    const folder = copiedCourseFolder(paths, folderStructure, nameOnDisk);
+    if (folder) {
+      const files = courseFiles(moveToFolder(folderStructure, folder));
+      const missing: string[] = [];
+      const copy = generateCourseJson(files, (message) =>
+        missing.push(message),
+      );
+      if (copy && missing.length === slides.length - paths.length) {
+        missing.forEach((message) => reportMissingSlide(message));
+        return { courseData: copy, folder };
+      }
+    }
+    if (!slides.some(({ content }) => content != null && content !== '')) {
+      throw new Error(
+        `No slide file was found in the course folder "${nameOnDisk}", so the course cannot be exported. ` +
+          `Check the slide paths in ${RC5_FILENAME}.`,
+      );
+    }
   }
   messages.forEach((message) => reportMissingSlide(message));
-  return { courseData, folder };
+  return { courseData, folder: nameOnDisk };
 }

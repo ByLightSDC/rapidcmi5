@@ -239,13 +239,27 @@ describe('the desktop export and the course folder recorded in RC5.yaml', () => 
     });
   }
 
-  for (const folder of ['odd', 'my-media', 'group/odd'])
+  for (const folder of ['odd', 'group/odd'])
     test(`exports the same files from a folder named ${folder}`, async () => {
       copyCourse('media');
       copyCourse(folder);
 
       expect(await exportFiles(folder)).toEqual(await exportFiles('media'));
     });
+
+  test('keeps the package folder when every slide matches by suffix', async () => {
+    copyCourse('my-media');
+    const files = await exportFiles('my-media');
+    expect(files).toHaveProperty(['compiled_course/blocks/my-media/RC5.yaml']);
+    const { slides } = JSON.parse(
+      text(files['compiled_course/blocks/media/media/config.json']),
+    );
+    expect(slides).toHaveLength(12);
+    for (const { filepath, content } of slides)
+      expect(content).toBe(
+        text(files[`compiled_course/blocks/my-${filepath}`]),
+      );
+  });
 
   test('exports a course without slides under its name on disk', async () => {
     copyCourse('odd', (course) => {
@@ -313,9 +327,9 @@ describe('the desktop export and the course folder recorded in RC5.yaml', () => 
 
   test('names each slide without a file when only one is found', async () => {
     const named: string[] = [];
-    copyCourse('odd', missFrom(1));
+    copyCourse('media', missFrom(1));
 
-    const files = await exportFiles('odd', named);
+    const files = await exportFiles('media', named);
 
     const { slides } = JSON.parse(
       text(files['compiled_course/blocks/media/media/config.json']),
@@ -347,30 +361,21 @@ describe('the desktop export and the course folder recorded in RC5.yaml', () => 
     expect(fs.existsSync(path.join(root, 'rapid-cmi5-builds'))).toBe(false);
   });
 
-  const prepareConflict = (state: string) => {
-    copyCourse('odd', disagree);
-    if (state === 'missing')
-      fs.unlinkSync(path.join(project, 'odd/media/slide-5.md'));
-  };
-  for (const state of ['present', 'missing'])
-    test(`uses the name on disk when a conflicting slide is ${state}`, async () => {
-      const named: string[] = [];
-      prepareConflict(state);
-      const files = await exportFiles('odd', named);
+  test('stops when a copy has only some of its files', async () => {
+    copyCourse('odd', missFrom(1));
+    await expect(exportCourse('odd')).rejects.toHaveProperty(
+      'message',
+      noSlideFile,
+    );
+  });
 
-      const { slides } = JSON.parse(
-        text(files['compiled_course/blocks/media/media/config.json']),
-      );
-      expect(files).toHaveProperty(['compiled_course/blocks/odd/RC5.yaml']);
-      expect(slides.filter((slide: SlideType) => slide.content)).toEqual([]);
-      expect(named).toEqual(
-        Array.from(
-          { length: 12 },
-          (_, index) =>
-            `The slide file "${index === 4 ? 'other' : 'media'}/media/slide-${index + 1}.md" was not found in the course folder. The slide "Slide ${index + 1}" is empty.`,
-        ),
-      );
-    });
+  test('stops when the slide paths require different course folders', async () => {
+    copyCourse('odd', disagree);
+    await expect(exportCourse('odd')).rejects.toHaveProperty(
+      'message',
+      noSlideFile,
+    );
+  });
 
   for (const folder of ['media', 'odd'])
     test(`keeps a lesson beside the course folders in a folder named ${folder}`, async () => {

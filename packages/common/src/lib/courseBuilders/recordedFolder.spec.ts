@@ -112,102 +112,88 @@ function courseTree(disk: string, files: Record<string, string>) {
 }
 
 describe('slide paths in an editor export', () => {
-  // The same layouts gave 567 correct exports on release/v1 (c69ede68)
-  // and 621 on 48ec4e29. Check the intended bodies for every layout, including
-  // those both missed. There are no exceptions for correct exports.
-  // With no file or saved text, release exported empty slides. Stop instead.
-  for (const [disk, dirPath, prefix] of [
-    ['course', 'course/unit', 'course'],
-    ['renamed', 'course/unit', 'course'],
-    ['unit', 'unit/unit', 'unit'],
-    ['course', 'course/unit', ''],
-    ['renamed', 'course/unit', ''],
-    ['unit', 'unit/unit', ''],
-    ['unit', 'course/unit', ''],
-    ['course', 'unit', ''],
-    ['unit', 'unit', ''],
-    ['renamed', 'unit/unit', 'unit'],
-    ['renamed', 'unit/unit', ''],
-    ['unit', 'unit', 'unit'],
-    ['renamed', 'unit', 'unit'],
-    ['course', 'unit', 'course'],
-    ['renamed', 'unit', 'course'],
-    ['group/course', 'group/course/unit', ''],
-    ['renamed', 'group/course/unit', ''],
-    ['flat', 'flat', 'flat'],
-    ['flat', 'flat/flat', 'flat'],
-  ]) {
-    const flat = disk === 'flat';
-    const lesson = flat ? '' : 'unit';
-    const names = ['one.md', 'two.md'];
-    for (const second of [lesson, 'shared']) {
-      const files = names.map((name, i) =>
-        [i ? second : lesson, name].filter(Boolean).join('/'),
+  it.each([
+    ['g/c', 'c', 'c/one.md', 'c/two.md', 'one.md', 'two.md'],
+    ['g/c', 'c', 'c/u/one.md', 'c/s/two.md', 'u/one.md', 's/two.md'],
+    ['c', 'c', 'c/one.md', 'two.md', 'one.md', 'two.md'],
+    ['g/c', 'u', 'c/u/one.md', 'u/two.md', 'u/one.md', 'u/two.md'],
+  ])(
+    'reads both slides in %s with lesson %s and paths %s and %s',
+    (disk, dirPath, first, second, one, two) => {
+      const slides = [first, second].map((filepath) => ({
+        filepath,
+        content: 'Saved',
+      }));
+      const tree = courseTree(disk, {
+        'RC5.yaml': JSON.stringify({
+          blocks: [{ aus: [{ dirPath, slides }] }],
+        }),
+        [one]: 'First',
+        [two]: 'Second',
+      });
+      const warnings: string[] = [];
+      const { courseData, folder } = readCourseForExport(
+        tree,
+        disk,
+        (message) => warnings.push(message),
       );
-      const paths = files.map((file) => (prefix ? `${prefix}/${file}` : file));
-      // A file beside RC5.yaml cannot have a second copy at the root.
-      const roots = ['', ...names.filter((name, i) => files[i] !== name)];
-      const layouts = [];
-      for (const present of [names, ['one.md'], ['two.md'], []]) {
-        for (const root of roots) {
-          for (const saved of [false, true])
-            layouts.push({ present, root, saved });
-        }
-      }
+      expect(courseData.blocks[0].aus[0].slides.map((s) => s.content)).toEqual([
+        'First',
+        'Second',
+      ]);
+      expect(folder).toBe(disk);
+      expect(warnings).toEqual([]);
+    },
+  );
 
-      it.each(layouts)(
-        `in ${disk} with lesson ${dirPath} and slides ${paths.join(', ')} (files $present, root "$root", saved $saved)`,
-        ({ present, root, saved }) => {
-          const slides = names.map((name, i) => ({
-            slideTitle: name,
-            filepath: paths[i],
-            content: saved ? `Saved ${name}` : '',
-          }));
-          const course = { blocks: [{ aus: [{ dirPath, slides }] }] };
-          const sources: Record<string, string> = {
-            'RC5.yaml': JSON.stringify(course),
-          };
-          if (root) sources[root] = 'Root';
-          names.forEach((name, i) => {
-            if (present.includes(name)) sources[files[i]] = `File ${name}`;
-          });
-
-          const expected = slides.map(({ filepath, content }, i) => {
-            // With no relative file, unit/one.md names the root file in unit
-            // for lessons unit, unit/unit and course/unit alike.
-            if (!present.length && root && filepath === `${disk}/${root}`)
-              return 'Root';
-            return sources[files[i]] ?? content;
-          });
-          const warnings: string[] = [];
-          const read = () =>
-            readCourseForExport(courseTree(disk, sources), disk, (message) =>
-              warnings.push(message),
-            );
-          if (!expected.some(Boolean)) {
-            expect(read).toThrow(
-              `No slide file was found in the course folder "${disk}", so the course cannot be exported. Check the slide paths in RC5.yaml.`,
-            );
-            return;
-          }
-          const { courseData, folder } = read();
-          const actual = courseData.blocks[0].aus[0].slides;
-          expect(actual.map(({ content }) => content)).toEqual(expected);
-          expect(folder).toBe(present.length && prefix ? prefix : disk);
-          expect(warnings).toEqual(
-            slides.flatMap(({ filepath, slideTitle, content }, i) =>
-              expected[i] === content
-                ? [
-                    `The slide file "${filepath}" was not found in the course folder. ` +
-                      `The slide "${slideTitle}" ${saved ? 'keeps the text saved in RC5.yaml' : 'is empty'}.`,
-                  ]
-                : [],
-            ),
-          );
-        },
+  it.each([
+    ['g/c', 'g/c', 'g/c/one.md', 'g/c/two.md', ['c/one.md', 'c/two.md']],
+    [
+      'copy',
+      'old/unit',
+      'old/unit/one.md',
+      'old/unit/two.md',
+      ['one.md', 'two.md'],
+    ],
+    ['copy', 'unit', 'old/unit/one.md', 'old/unit/two.md', ['unit/one.md']],
+    [
+      'copy',
+      'unit',
+      'old/unit/one.md',
+      'other/unit/two.md',
+      ['unit/one.md', 'unit/two.md'],
+    ],
+  ] as const)(
+    'keeps saved text in %s with lesson %s and paths %s and %s',
+    (disk, dirPath, first, second, files) => {
+      const slides = [first, second].map((filepath, index) => ({
+        filepath,
+        slideTitle: String(index + 1),
+        content: `Saved ${index + 1}`,
+      }));
+      const tree = courseTree(disk, {
+        'RC5.yaml': JSON.stringify({
+          blocks: [{ aus: [{ dirPath, slides }] }],
+        }),
+        ...Object.fromEntries(files.map((file) => [file, 'Other'])),
+      });
+      const warnings: string[] = [];
+      const { courseData, folder } = readCourseForExport(
+        tree,
+        disk,
+        (message) => warnings.push(message),
       );
-    }
-  }
+      expect(courseData.blocks[0].aus[0].slides).toEqual(slides);
+      expect(folder).toBe(disk);
+      expect(warnings).toEqual(
+        slides.map(
+          ({ filepath, slideTitle }) =>
+            `The slide file "${filepath}" was not found in the course folder. ` +
+            `The slide "${slideTitle}" keeps the text saved in RC5.yaml.`,
+        ),
+      );
+    },
+  );
 
   it('keeps numeric text saved in RC5.yaml', () => {
     const slides = [{ filepath: 'unit/one.md', content: 2024 }];

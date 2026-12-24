@@ -20,6 +20,7 @@ jest.mock('@rapid-cmi5/ui', () => ({
 
 it.each([
   ['recorded', 'recorded/start.md', false, 'all'],
+  ['group/recorded', 'recorded/start.md', false, 'all'],
   ['recorded', 'recorded/unit/start.md', false, 'all'],
   ['renamed', 'recorded/unit/start.md', false, 'all'],
   ['recorded', 'unit/start.md', false, 'all'],
@@ -112,15 +113,15 @@ it.each([
 
       expect(result.current.error).toBeNull();
       expect(onSuccess).toHaveBeenCalledTimes(1);
+      const root = `compiled_course/blocks/${folder === 'renamed' ? 'recorded' : folder}`;
       expect(
         uploads.map((url) => Object.fromEntries(url.searchParams)),
       ).toEqual([
         {
           lessonDirPath: `compiled_course/blocks/${dirPath}`,
-          courseDirPath: 'compiled_course/blocks/recorded',
+          courseDirPath: root,
         },
       ]);
-      const root = 'compiled_course/blocks/recorded';
       expect(await packages[0].file(`${root}/RC5.yaml`)?.async('string')).toBe(
         YAML.stringify(course),
       );
