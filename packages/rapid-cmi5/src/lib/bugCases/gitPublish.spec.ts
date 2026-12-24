@@ -162,6 +162,10 @@ describe('storage that keeps refusing the index', () => {
 
   it('says that the staging is not confirmed', () => {
     expect(refusal).toBeInstanceOf(StagingNotConfirmedError);
+    expect(refusal).toHaveProperty(
+      'message',
+      'Could not confirm which files were staged in Git. Check the Git view before committing.',
+    );
   });
 
   // The index is left empty, so Git no longer knows any file of the project.
