@@ -1,6 +1,7 @@
 import { CourseAU, CourseData } from '@rapid-cmi5/cmi5-build-common';
 import { act, renderHook } from '@testing-library/react';
 import { createFsFromVolume, Volume } from 'memfs';
+import JSZip from 'jszip';
 import YAML from 'yaml';
 
 import { GitFS } from '../../../../../services/storage/fileSystem';
@@ -17,20 +18,24 @@ jest.mock('@rapid-cmi5/ui', () => ({
   useRangeApi: () => ({ isRangeEnabled: false }),
 }));
 
-const lesson: CourseAU = {
-  auName: 'Unit',
-  dirPath: 'recorded/unit',
-  slides: [{ slideTitle: 'Start', filepath: 'recorded/unit/start.md' }],
-};
-const course: CourseData = {
-  courseTitle: 'Course',
-  courseId: 'https://example.com/course',
-  blocks: [{ blockName: 'Block', aus: [lesson] }],
-};
+it.each([
+  ['recorded', 'recorded/unit/start.md'],
+  ['renamed', 'recorded/unit/start.md'],
+  ['recorded', 'unit/start.md'],
+])(
+  'uploads the course in %s with the slide path %s',
+  async (folder, filepath) => {
+    const lesson: CourseAU = {
+      auName: 'Unit',
+      dirPath: 'recorded/unit',
+      slides: [{ slideTitle: 'Start', filepath }],
+    };
+    const course: CourseData = {
+      courseTitle: 'Course',
+      courseId: 'https://example.com/course',
+      blocks: [{ blockName: 'Block', aus: [lesson] }],
+    };
 
-it.each(['recorded', 'renamed'])(
-  'tells the player where the package of a course in the folder %s has its files',
-  async (folder) => {
     const project = `/inBrowser/atlas/${folder}`;
     mockFs.fs = createFsFromVolume(
       Volume.fromJSON({
@@ -39,12 +44,18 @@ it.each(['recorded', 'renamed'])(
       }),
     );
     const uploads: URL[] = [];
+    const packages: JSZip[] = [];
     const originalFetch = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
     const fetchPlayer = async (
       address: RequestInfo | URL,
+      init?: RequestInit,
     ): Promise<Pick<Response, 'ok' | 'arrayBuffer' | 'json'>> => {
       const url = new URL(String(address));
-      if (url.pathname === '/upload-lesson-zip') uploads.push(url);
+      if (url.pathname === '/upload-lesson-zip') {
+        uploads.push(url);
+        if (!(init?.body instanceof Blob)) throw new Error('Missing package');
+        packages.push(await JSZip.loadAsync(init.body));
+      }
       return {
         ok: true,
         arrayBuffer: async () => new ArrayBuffer(0),
@@ -95,6 +106,13 @@ it.each(['recorded', 'renamed'])(
           courseDirPath: 'compiled_course/blocks/recorded',
         },
       ]);
+      const root = 'compiled_course/blocks/recorded';
+      expect(await packages[0].file(`${root}/RC5.yaml`)?.async('string')).toBe(
+        YAML.stringify(course),
+      );
+      expect(
+        await packages[0].file(`${root}/unit/start.md`)?.async('string'),
+      ).toBe('# Start');
     } finally {
       if (originalFetch)
         Object.defineProperty(globalThis, 'fetch', originalFetch);

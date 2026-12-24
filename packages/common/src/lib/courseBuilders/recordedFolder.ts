@@ -191,11 +191,11 @@ export function readCourseForExport(
   reportMissingSlide: (message: string) => void = console.warn,
 ): { courseData: CourseData; folder: string } {
   const folders = readCourseFolders(folderStructure, nameOnDisk);
-  const folder = folders.length === 1 ? folders[0] : nameOnDisk;
+  const folder = folders.length === 1 && folders[0] ? folders[0] : nameOnDisk;
   const messages: string[] = [];
   const courseData = generateCourseJson(
     folders.length === 1
-      ? moveToFolder(folderStructure, folder)
+      ? moveToFolder(folderStructure, folders[0])
       : folderStructure,
     (message) => messages.push(message),
   );

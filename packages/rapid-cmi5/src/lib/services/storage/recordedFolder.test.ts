@@ -83,30 +83,45 @@ const noSlideFile =
 const text = (hex: string) => Buffer.from(hex, 'hex').toString('utf8');
 
 describe('the browser export and the course folder recorded in RC5.yaml', () => {
-  it('puts the whole course beside the lesson page under its own name', async () => {
-    const files = await exportFiles(createProject('media'), 'media');
-
-    const blocks = 'compiled_course/blocks/media';
-    const page = ['config.json', ...Object.keys(player)];
-    expect(Object.keys(files).sort()).toEqual(
-      [
-        ...Object.keys(player),
-        'UCC_Schema.json',
-        'cmi5.xml',
-        ...mediaFiles.map(
-          (file) => `${blocks}/${relative(MEDIA_COURSE, file)}`,
-        ),
-        ...page.map((name) => `${blocks}/media/${name}`),
-      ].sort(),
-    );
-    const { slides } = JSON.parse(text(files[`${blocks}/media/config.json`]));
-    expect(slides).toHaveLength(12);
-    for (const { filepath, content } of slides) {
-      expect(content).toBe(
-        readFileSync(joinOnDisk(MEDIA_COURSE, '..', filepath), 'utf8'),
+  it.each(['project', 'course'])(
+    'keeps the course layout for paths relative to the %s',
+    async (base) => {
+      const setPaths = (course: CourseData) => {
+        if (base === 'course') {
+          for (const slide of course.blocks[0].aus[0].slides)
+            slide.filepath = slide.filepath.slice('media/'.length);
+        }
+      };
+      const files = await exportFiles(
+        createProject('media', setPaths),
+        'media',
       );
-    }
-  });
+
+      const blocks = 'compiled_course/blocks/media';
+      const page = ['config.json', ...Object.keys(player)];
+      expect(Object.keys(files).sort()).toEqual(
+        [
+          ...Object.keys(player),
+          'UCC_Schema.json',
+          'cmi5.xml',
+          ...mediaFiles.map(
+            (file) => `${blocks}/${relative(MEDIA_COURSE, file)}`,
+          ),
+          ...page.map((name) => `${blocks}/media/${name}`),
+        ].sort(),
+      );
+      const { slides } = JSON.parse(text(files[`${blocks}/media/config.json`]));
+      expect(slides).toHaveLength(12);
+      for (const { filepath, content } of slides) {
+        expect(content).toBe(
+          readFileSync(
+            joinOnDisk(MEDIA_COURSE, base === 'course' ? '.' : '..', filepath),
+            'utf8',
+          ),
+        );
+      }
+    },
+  );
 
   it.each(['odd', 'my-media', 'group/odd'])(
     'exports the same files from a folder named %s',

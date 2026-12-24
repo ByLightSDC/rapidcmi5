@@ -162,30 +162,42 @@ afterEach(() => {
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 describe('the desktop export and the course folder recorded in RC5.yaml', () => {
-  test('puts the whole course beside the lesson page under its own name', async () => {
-    copyCourse('media');
+  test.each(['project', 'course'])(
+    'keeps the course layout for paths relative to the %s',
+    async (base) => {
+      const setPaths = (course: CourseData) => {
+        if (base === 'course') {
+          for (const slide of course.blocks[0].aus[0].slides)
+            slide.filepath = slide.filepath.slice('media/'.length);
+        }
+      };
+      copyCourse('media', setPaths);
 
-    const files = await exportFiles('media');
+      const files = await exportFiles('media');
 
-    const blocks = 'compiled_course/blocks/media';
-    const page = ['config.json', ...Object.keys(player)];
-    expect(Object.keys(files).sort()).toEqual(
-      [
-        ...Object.keys(player),
-        'UCC_Schema.json',
-        'cmi5.xml',
-        ...mediaFiles.map((file) => `${blocks}/${file}`),
-        ...page.map((name) => `${blocks}/media/${name}`),
-      ].sort(),
-    );
-    const { slides } = JSON.parse(text(files[`${blocks}/media/config.json`]));
-    expect(slides).toHaveLength(12);
-    for (const { filepath, content } of slides) {
-      expect(content).toBe(
-        fs.readFileSync(path.join(MEDIA_COURSE, '..', filepath), 'utf8'),
+      const blocks = 'compiled_course/blocks/media';
+      const page = ['config.json', ...Object.keys(player)];
+      expect(Object.keys(files).sort()).toEqual(
+        [
+          ...Object.keys(player),
+          'UCC_Schema.json',
+          'cmi5.xml',
+          ...mediaFiles.map((file) => `${blocks}/${file}`),
+          ...page.map((name) => `${blocks}/media/${name}`),
+        ].sort(),
       );
-    }
-  });
+      const { slides } = JSON.parse(text(files[`${blocks}/media/config.json`]));
+      expect(slides).toHaveLength(12);
+      for (const { filepath, content } of slides) {
+        expect(content).toBe(
+          fs.readFileSync(
+            path.join(MEDIA_COURSE, base === 'course' ? '.' : '..', filepath),
+            'utf8',
+          ),
+        );
+      }
+    },
+  );
 
   for (const folder of ['odd', 'my-media', 'group/odd'])
     test(`exports the same files from a folder named ${folder}`, async () => {
