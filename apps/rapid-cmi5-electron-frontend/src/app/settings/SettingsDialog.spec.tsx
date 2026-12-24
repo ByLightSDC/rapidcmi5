@@ -19,6 +19,7 @@ import {
   type ProductMode,
   type ProductPreference,
 } from '@rapid-cmi5/ui';
+import * as ui from '@rapid-cmi5/ui';
 import { AppUiProvider } from '../contexts/AppUiContext';
 import { RapidCmi5Wrapper } from '../RapidCmi5Wrapper';
 import { ShellThemeProvider } from '../styles/ShellThemeProvider';
@@ -69,6 +70,41 @@ jest.mock('@rapid-cmi5/react-editor', () => ({
   },
 }));
 
+// A launch loads the store again, as a restart does, and with it the reducer that
+// holds the theme, so only the storage carries a choice over. The rest of the UI
+// package is slow to load and is taken from this file. If the package exports
+// another reducer than its source file, each launch loads the real package.
+const loadReducer = () =>
+  jest.requireActual(
+    '../../../../../packages/ui/src/lib/redux/commonAppReducer',
+  ).commonAppReducer;
+const exportsReducer = ui.commonAppReducer === loadReducer();
+jest.doMock('@rapid-cmi5/ui', () =>
+  exportsReducer
+    ? { ...ui, commonAppReducer: loadReducer() }
+    : jest.requireActual('@rapid-cmi5/ui'),
+);
+
+// Jest does not stop a case that runs out of time. Its body is kept here, so that
+// the cleanup can wait for it, within its own limit, and a late step of the body
+// changes nothing in the next case. Timers of the libraries are not waited for.
+let body: Promise<void> | undefined;
+const keepBody = <Add extends (...args: never[]) => unknown>(add: Add) =>
+  new Proxy(add, {
+    apply: (target, self, [name, run, ...limit]) =>
+      Reflect.apply(target, self, [
+        name,
+        (...args: unknown[]) => (body = run(...args)),
+        ...limit,
+      ]),
+  });
+const it = new Proxy(keepBody(test), {
+  get: (add, key) =>
+    key === 'each'
+      ? (table: readonly unknown[]) => keepBody(add.each(table))
+      : Reflect.get(add, key),
+});
+
 const savedStateKey = 'persist:rapidCmi5FrontendRedux';
 const openLaunches = new Set<() => Promise<void>>();
 let device: { dark: boolean; narrow: boolean };
@@ -76,6 +112,8 @@ let deviceListeners: Set<() => void>;
 
 beforeEach(() => {
   localStorage.clear();
+  document.documentElement.removeAttribute('style');
+  Reflect.deleteProperty(window, 'fsApi');
   device = { dark: false, narrow: false };
   deviceListeners = new Set();
   Object.defineProperty(window, 'matchMedia', {
@@ -101,8 +139,9 @@ beforeEach(() => {
 // A store left open would still save its state after the next case has cleared
 // the storage.
 afterEach(async () => {
+  await Promise.allSettled([body]);
+  jest.restoreAllMocks();
   for (const close of openLaunches) await close();
-  Reflect.deleteProperty(window, 'fsApi');
 });
 
 /** Writes what an earlier release saved, with the record its toggle left on a click. */
@@ -140,14 +179,15 @@ async function launch(url = '/') {
     </Provider>
   );
   const view = render(app(true));
-  await screen.findByLabelText('rendered mode');
   const close = async () => {
     openLaunches.delete(close);
     await act(() => persistor.flush());
     persistor.pause();
     view.unmount();
+    view.container.remove();
   };
   openLaunches.add(close);
+  await screen.findByLabelText('rendered mode');
   return {
     close,
     saved: () => store.getState().commonApp.themePreference,
@@ -254,6 +294,7 @@ describe('Appearance', () => {
       await leave();
 
       await settingsGone();
+      expect(button('Open Settings')).toHaveFocus();
       expect(shell.shown()).toBe('light');
       expect(shell.saved()).toBe('light');
     },
@@ -538,8 +579,8 @@ describe('closing', () => {
   const stillFading = () => screen.queryByTestId('settings-dialog');
 
   it.each([
-    ['Escape', () => userEvent.keyboard('{Escape}')],
-    ['Cancel', () => userEvent.click(button('Cancel'))],
+    ['Escape', () => fireEvent.keyDown(radio('Dark'), { key: 'Escape' })],
+    ['Cancel', () => fireEvent.click(button('Cancel'))],
   ])(
     'ignores a click on the dialog while it fades out after %s',
     async (_, leave) => {
@@ -549,8 +590,8 @@ describe('closing', () => {
       const dark = radio('Dark');
       const about = button('About');
 
-      await leave();
-      // These events take no time, so all of them fall within the fade.
+      // Nothing here waits, so all of these events fall within the fade.
+      leave();
       const pressed = [dark, about].map((control) => {
         const focusMoves = fireEvent.mouseDown(control);
         fireEvent.click(control);
