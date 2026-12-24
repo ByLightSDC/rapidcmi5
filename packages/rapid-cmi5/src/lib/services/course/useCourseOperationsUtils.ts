@@ -455,6 +455,19 @@ const pathsInUse = (courseData: CourseData) =>
   ]);
 
 /**
+ * Tells whether a path stays in the course folder on every system. A backslash
+ * separates folders on Windows, and is part of a name everywhere else.
+ */
+const staysInCourse = (coursePath: string, path: string) => {
+  // The file helpers resolve the parts between slashes before Windows does.
+  const onWindows = (name: string) => join('.', name).replace(/\\/g, '/');
+  return (
+    isInside(coursePath, path) &&
+    isInside(onWindows(coursePath), onWindows(path))
+  );
+};
+
+/**
  * Finds a path of the course, or of its pending work, that is not in its folder.
  * A course that was copied or renamed in the file tree still names its old folder.
  */
@@ -463,75 +476,22 @@ export const findPathOutsideCourse = (
   { courseData, courseOperations }: EditorCourse,
 ) =>
   [...pathsInUse(courseData), ...Object.keys(courseOperations)].find(
-    (path) => !isInside(coursePath, path),
+    (path) => !staysInCourse(coursePath, path),
   );
-
-/**
- * Tells whether each path outside the course is a lesson folder directly in a
- * course folder, or a file in one. A rename of the course repairs only these,
- * because it keeps just the last folder of a lesson.
- */
-const canRenameRepair = (coursePath: string, { blocks }: CourseData) => {
-  const isRepairable = (path: string, length: number) =>
-    isInside(coursePath, path) || normalize(path).split('/').length === length;
-  return blocks
-    .flatMap(({ aus }) => aus)
-    .every(
-      ({ dirPath, slides }) =>
-        isRepairable(dirPath, 2) &&
-        slides.every(({ filepath }) => isRepairable(filepath, 3)),
-    );
-};
-
-/**
- * Tells whether nothing but the text of one slide is unsaved. That is the open
- * slide, because its text is always stored before a save. The course ID does not
- * count, because the save itself can complete it.
- */
-const isOnlySlideEdited = (
-  savedCourse: CourseData | null,
-  { courseData, courseOperations }: EditorCourse,
-) => {
-  const describe = (course: CourseData | null) =>
-    JSON.stringify(course, (key, value) =>
-      key === 'content' || key === 'courseId' ? undefined : value,
-    );
-  const operations = Object.values(courseOperations);
-  return (
-    operations.length <= 1 &&
-    operations.every((operation) => operation === Operation.Edit) &&
-    describe(savedCourse) === describe(courseData)
-  );
-};
 
 /**
  * Refuses a save that would change files of another course. Call this before
  * anything is written, so that the author can still discard the changes.
  */
-async function assertStaysInCourse(
-  r: RepoAccessObject,
-  coursePath: string,
-  run: SaveRun,
-) {
+async function assertStaysInCourse(coursePath: string, run: SaveRun) {
   const path = findPathOutsideCourse(coursePath, run.editor);
-  if (path !== undefined) {
-    // Discarding brings back what was deleted, and a rename may not repair that.
-    const { fsInstance, editor } = run;
-    const canRename =
-      canRenameRepair(coursePath, editor.courseData) &&
-      isOnlySlideEdited(
-        await getCourseDataInFs({ r, fsInstance, coursePath }),
-        editor,
-      );
-    throw new AuthorError(outsideCourseMessage(path, canRename));
-  }
+  if (path !== undefined) throw new AuthorError(outsideCourseMessage(path));
 
-  // A lesson that has the course folder as its own would move out of it. A rename
-  // of the course saves first, so it cannot repair this.
+  // A lesson that has the course folder as its own would move out of it.
   for (const au of run.editor.courseData.blocks.flatMap(({ aus }) => aus)) {
     const lessonPath = await chooseLessonPath(au, run);
-    if (!isInside(coursePath, lessonPath)) {
-      throw new AuthorError(outsideCourseMessage(normalize(lessonPath), false));
+    if (!staysInCourse(coursePath, lessonPath)) {
+      throw new AuthorError(outsideCourseMessage(normalize(lessonPath)));
     }
   }
 }
@@ -911,7 +871,7 @@ export const computeCourseFromJsonFs = async ({
     fsInstance,
     progress,
   };
-  await assertStaysInCourse(r, course.basePath, run);
+  await assertStaysInCourse(course.basePath, run);
 
   // If there are no course operations, then we are not updating any files, only things such as ordering
   try {

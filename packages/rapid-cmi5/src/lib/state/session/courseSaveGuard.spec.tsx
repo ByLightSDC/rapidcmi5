@@ -12,7 +12,6 @@ import courseBuilder, {
   hasUnfinishedSave,
   isDisplayDirty,
   saveSlideContent,
-  updateAuIndex,
   updateDirtyDisplay,
 } from '../store/courseBuilderReducer';
 import repoManager, {
@@ -39,7 +38,6 @@ const disk = '/inBrowser/repo/';
 const message = (path: string) =>
   `This save was stopped because "${path}" is outside this course's folder. ` +
   'Copy your new text, then discard your changes.';
-const repair = ' Renaming this course from the course menu can repair it.';
 
 const createStore = () =>
   configureStore({
@@ -225,7 +223,7 @@ describe.each([
   it('refuses to save an edit, and can discard it', async () => {
     const texts = shownTexts();
     typeText('new text');
-    await expectRefusal(save, message('voyage/map') + repair);
+    await expectRefusal(save, message('voyage/map'));
 
     await discard();
     expect(shownTexts()).toEqual(texts);
@@ -248,20 +246,11 @@ describe.each([
     await expectRefusal(save, message('voyage/map'));
   });
 
-  it('does not advise to rename when another slide is unsaved too', async () => {
-    storeOpenSlide('new text');
-    act(() => {
-      store.dispatch(updateAuIndex(1));
-    });
-    typeText('other new text');
-    await expectRefusal(save, message('voyage/map'));
-  });
-
   it('refuses to rename the course while it has unsaved text', async () => {
     typeText('new text');
     await expectRefusal(
       () => lessonActions.changeCourseName('Journey'),
-      message('voyage/map') + repair,
+      message('voyage/map'),
     );
     expect(shownTexts()[0]).toBe('new text');
   });
@@ -271,7 +260,7 @@ describe.each([
       path.startsWith(`${disk}voyage/`),
     );
     typeText('new text');
-    await expectRefusal(save, message('voyage/map') + repair);
+    await expectRefusal(save, message('voyage/map'));
     await discard();
 
     // The slide is on screen, so the editor stores it before the rename.
@@ -394,7 +383,7 @@ describe('when the rename of a course that was only viewed fails', () => {
     failMove();
     await expectFailedRename(maybeIncomplete);
     typeText('new text');
-    await expectRefusal(save, message('voyage/map') + repair);
+    await expectRefusal(save, message('voyage/map'));
     await discard();
     expect(shownTexts()[0]).not.toBe('new text');
     await rename('Journey');
@@ -418,28 +407,36 @@ it('keeps the edit and asks for a save when the rename of a normal course fails'
   expect(hasUnfinishedSave(store.getState() as RootState)).toBe(false);
 });
 
-// A rename keeps only the last folder of a lesson, so it cannot repair these.
+// The saved paths of the course are read as a browser and as Windows read them.
 it.each([
-  ['a copied', openCopy],
-  ['a renamed', openRenamedFolder],
-])(
-  'does not advise to rename %s course with nested lessons',
-  async (_, open) => {
-    await open(['map', 'coast/north/trail']);
-    const texts = shownTexts();
-    typeText('new text');
-    await expectRefusal(save, message('voyage/map'));
-    await discard();
-    expect(shownTexts()).toEqual(texts);
-  },
-);
+  ['names a sibling folder', 'voyage\\old/map'],
+  ['leaves the folder on Windows', 'voyage/map\\..\\..\\other'],
+  ['is inside only on Windows', 'voyage\\map'],
+])('refuses a path with a backslash that %s', async (_name, dirPath) => {
+  await writeCourse('voyage', ['map']);
+  await writeCourse('voyage\\old', ['map']);
+  const meta = String(file('voyage/RC5.yaml'));
+  await fs.updateFile(
+    repo,
+    'voyage/RC5.yaml',
+    meta.replaceAll('voyage/map', dirPath),
+  );
+  await startEditor('voyage');
+  typeText('new text');
+  await expectRefusal(save, message(dirPath));
+});
 
-// Discarding brings the nested lesson back, and a rename cannot repair that one.
-it('does not advise to rename when a nested lesson was deleted', async () => {
-  await openCopy(['map', 'coast/trail']);
-  act(() => lessonActions.deleteLesson(1));
-  expect(lessons()).toHaveLength(1);
-  await expectRefusal(save, message('voyage/map'));
+it.each([
+  ['the course', 'voyage\\old', 'map'],
+  ['a lesson folder', 'voyage', 'coast\\west/map'],
+])('saves when the name of %s has a backslash', async (_name, path, folder) => {
+  await writeCourse(path, [folder]);
+  await startEditor(path);
+  typeText('new text');
+  await act(async () => {
+    await save();
+  });
+  expect(file(`${path}/${folder}/start.md`)).toBe('new text');
 });
 
 it('saves a course with a lesson folder that starts with two dots', async () => {

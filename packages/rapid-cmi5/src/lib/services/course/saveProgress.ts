@@ -47,12 +47,9 @@ const findSlide = (courseData: CourseData, path: string) =>
 export const slideText = (slide: { content?: unknown }) =>
   slide.content?.toString() || '';
 
-/**
- * Splits a path in the project like the file helpers resolve it. They join it to
- * the project folder first, and Windows then reads a backslash as a separator.
- */
+/** Splits a path in the project. A backslash is part of a name. */
 const pathParts = (path: string) =>
-  join('.', join('.', path).replace(/\\/g, '/'))
+  join('.', path)
     .split('/')
     .filter((part) => part !== '' && part !== '.');
 
@@ -71,12 +68,15 @@ const pathBelow = (folder: string, path: string) => {
 export const isInside = (folder: string, path: string) =>
   pathBelow(folder, path) !== undefined;
 
+/** Gives the new place of a path, or undefined if the move does not change it. */
+export const movedPath = ({ from, to }: Move, path: string) => {
+  const below = pathBelow(from, path);
+  return below === undefined ? undefined : join(to, below);
+};
+
 /** Changes every path that a move has changed on disk. */
-export const applyMove = (editor: EditorCourse, { from, to }: Move) => {
-  const movePath = (path: string) => {
-    const below = pathBelow(from, path);
-    return below === undefined ? path : join(to, below);
-  };
+export const applyMove = (editor: EditorCourse, move: Move) => {
+  const movePath = (path: string) => movedPath(move, path) ?? path;
 
   for (const block of editor.courseData.blocks) {
     for (const au of block.aus) {
