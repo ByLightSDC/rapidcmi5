@@ -443,7 +443,7 @@ describe('opening a project with a link deeper in its Git data', () => {
     expect(await failureOf(() => handler.getProjectLocation(id))).toMatchObject(
       {
         name: 'ProjectRefusedError',
-        message: expect.stringContaining('keeps its Git data in another place'),
+        message: `The project folder "${id}" has a link inside its ".git" folder, at ".git/${part}". Nothing was changed. Open a normal clone of the repository instead.`,
       },
     );
   });

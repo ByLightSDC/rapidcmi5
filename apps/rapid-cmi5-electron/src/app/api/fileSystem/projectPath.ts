@@ -141,19 +141,17 @@ const linkedProject = (folder: string) =>
 const uncheckedGitParts = ['hooks', recordName];
 
 // Only opening a project needs a full walk. Each later write checks its own path.
-async function hasLinkedData(folder: string, root = true): Promise<boolean> {
+async function findLink(folder: string, root = true): Promise<string | null> {
   for (const item of await fs.promises.readdir(folder, {
     withFileTypes: true,
   })) {
     if (root && uncheckedGitParts.includes(item.name)) continue;
-    if (item.isSymbolicLink()) return true;
-    if (
-      item.isDirectory() &&
-      (await hasLinkedData(path.join(folder, item.name), false))
-    )
-      return true;
+    const full = path.join(folder, item.name);
+    if (item.isSymbolicLink()) return full;
+    const link = item.isDirectory() ? await findLink(full, false) : null;
+    if (link) return link;
   }
-  return false;
+  return null;
 }
 
 /** The parts of the Git data that a save writes. */
@@ -170,14 +168,16 @@ async function assertOwnGitData(dir: string, opening = false): Promise<void> {
   const git = await lstatIfThere(gitFolder);
   if (!git) return;
   if (git.isDirectory()) {
-    const parts = await Promise.all(
-      savedGitParts.map((part) => lstatIfThere(path.join(gitFolder, part))),
+    const saved = savedGitParts.map((part) => path.join(gitFolder, part));
+    const found = await Promise.all(saved.map(lstatIfThere));
+    const link =
+      saved.find((_part, index) => found[index]?.isSymbolicLink()) ??
+      (opening ? await findLink(gitFolder) : null);
+    if (!link) return;
+    const inProject = path.relative(dir, link).split(path.sep).join('/');
+    throw new ProjectRefusedError(
+      `The project folder "${path.basename(dir)}" has a link inside its ".git" folder, at "${inProject}". Nothing was changed. Open a normal clone of the repository instead.`,
     );
-    if (
-      !parts.some((part) => part?.isSymbolicLink()) &&
-      (!opening || !(await hasLinkedData(gitFolder)))
-    )
-      return;
   }
   throw new ProjectRefusedError(
     `The project folder "${path.basename(dir)}" keeps its Git data in another place, as a linked worktree or a submodule does. Nothing was changed. Open a normal clone of the repository instead.`,

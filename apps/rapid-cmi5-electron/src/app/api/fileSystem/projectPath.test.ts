@@ -81,6 +81,8 @@ const isLink = 'is a link to another place';
 const isElsewhere = 'outside the RapidCMI5 folder';
 const isLinkedProject = `The project folder "${id}" ${isLink}. Nothing was changed. Move the project into the RapidCMI5 folder, or link the whole RapidCMI5 folder instead.`;
 const hasOtherGitData = `The project folder "${id}" keeps its Git data in another place, as a linked worktree or a submodule does. Nothing was changed. Open a normal clone of the repository instead.`;
+const hasLinkInside = (part: string) =>
+  `The project folder "${id}" has a link inside its ".git" folder, at "${part}". Nothing was changed. Open a normal clone of the repository instead.`;
 
 async function commitProject(at = dir) {
   await git.init({ fs, dir: at, defaultBranch: 'main' });
@@ -328,13 +330,14 @@ describe('a project whose Git data is kept elsewhere', () => {
     fs.renameSync(path.join(dir, part), target);
     fs.symlinkSync(target, path.join(dir, part));
   };
-  const layouts: [string, () => void][] = [
+  const layouts: [string, () => void, string][] = [
     [
       'a .git file that leads outside',
       () => {
         fs.renameSync(path.join(dir, '.git'), path.join(outside, 'data'));
         write(path.join(dir, '.git'), `gitdir: ${path.join(outside, 'data')}`);
       },
+      hasOtherGitData,
     ],
     [
       'a .git file that leads into the project',
@@ -342,9 +345,15 @@ describe('a project whose Git data is kept elsewhere', () => {
         fs.renameSync(path.join(dir, '.git'), path.join(dir, 'data'));
         write(path.join(dir, '.git'), 'gitdir: data');
       },
+      hasOtherGitData,
     ],
-    ...['.git', '.git/HEAD', '.git/index', '.git/objects', '.git/refs'].map(
-      (part): [string, () => void] => [`a linked ${part}`, () => moveOut(part)],
+    ['a linked .git', () => moveOut('.git'), hasOtherGitData],
+    ...['.git/HEAD', '.git/index', '.git/objects', '.git/refs'].map(
+      (part): [string, () => void, string] => [
+        `a linked ${part}`,
+        () => moveOut(part),
+        hasLinkInside(part),
+      ],
     ),
   ];
 
@@ -370,15 +379,15 @@ describe('a project whose Git data is kept elsewhere', () => {
     expect(mockAddRecentProject).toHaveBeenCalledWith(id);
   });
 
-  for (const [layout, arrange] of layouts)
+  for (const [layout, arrange, reason] of layouts)
     test(`does not open with ${layout}, and no part of a save reaches it`, async () => {
       arrange();
 
       expect(
         await refusal(() => handler.addRecentProject(id), mockUserData),
-      ).toBe(hasOtherGitData);
+      ).toBe(reason);
       expect(mockAddRecentProject).not.toHaveBeenCalled();
-      expect(await refusal(save, mockUserData)).toContain(hasOtherGitData);
+      expect(await refusal(save, mockUserData)).toContain(reason);
       const changes: (() => Promise<unknown>)[] = [
         () => handler.writeFile(`${project}/course/new/b.md`, 'new'),
         () => handler.mkdir(`${project}/new`),
@@ -387,7 +396,7 @@ describe('a project whose Git data is kept elsewhere', () => {
         () => handler.rm(`${project}/a.md`),
       ];
       for (const change of changes)
-        expect(await refusal(change, mockUserData)).toContain(hasOtherGitData);
+        expect(await refusal(change, mockUserData)).toContain(reason);
     });
 
   test('can still be deleted, and its Git data stays', async () => {
