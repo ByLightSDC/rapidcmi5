@@ -126,13 +126,13 @@ async function launch(url = '/', withMenu = false) {
     loaded = await import('../redux/store');
   });
   if (!loaded) throw new Error('The store module did not load.');
-  const { store, persistor } = loaded;
+  const { store, persistor, storedThemePreference } = loaded;
   const view = render(
     <Provider store={store}>
       <AppUrlParams />
       <PersistGate loading={null} persistor={persistor}>
         <MemoryRouter>
-          <ShellThemeProvider>
+          <ShellThemeProvider readStored={storedThemePreference}>
             <ShellProbe />
             {withMenu && (
               <UserInfoBox anchorEl={document.body} onClose={() => undefined} />
