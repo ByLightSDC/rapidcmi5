@@ -18,7 +18,6 @@ import { useDispatch, useSelector } from 'react-redux';
 import {
   addRepo,
   fsType,
-  recalculateFileTree,
   removeRepo,
   RepoAccessObject,
   RepoState,
@@ -244,13 +243,10 @@ export const useGitOperations = (
       );
       const failure = pullFailure(outcome, fsInstance.isElectron);
       if (failure) throw new Error(failure);
-      // Need to show the new files created or deleted from the pull
     } catch (error) {
       debugLog('Failed to pull repo', r.repoName);
       const errorMessage = gitErrorMessage(error, pullFailMessage);
       throw Error(errorMessage);
-    } finally {
-      void dispatch(recalculateFileTree(r));
     }
   };
 
