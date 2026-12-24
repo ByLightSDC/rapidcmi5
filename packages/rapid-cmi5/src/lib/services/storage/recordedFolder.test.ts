@@ -123,6 +123,25 @@ describe('the browser export and the course folder recorded in RC5.yaml', () => 
     },
   );
 
+  test('reads the relative slide path when a root file has the same name', async () => {
+    const project = createProject('course', (course) => {
+      const lesson = course.blocks[0].aus[0];
+      lesson.dirPath = 'course/media';
+      for (const slide of lesson.slides)
+        slide.filepath = slide.filepath.slice('media/'.length);
+    });
+    project.files.writeFileSync('/inBrowser/atlas/course/slide-1.md', '# Root');
+
+    const files = await exportFiles(project, 'course');
+    const root = 'compiled_course/blocks/course';
+    const { slides } = JSON.parse(text(files[`${root}/media/config.json`]));
+    expect(slides[0].content).toBe(
+      readFileSync(joinOnDisk(MEDIA_COURSE, 'media/slide-1.md'), 'utf8'),
+    );
+    expect(text(files[`${root}/slide-1.md`])).toBe('# Root');
+    expect(files).toHaveProperty([`${root}/RC5.yaml`]);
+  });
+
   it.each(['odd', 'my-media', 'group/odd'])(
     'exports the same files from a folder named %s',
     async (folder) => {

@@ -191,6 +191,25 @@ describe('the desktop export and the course folder recorded in RC5.yaml', () => 
       }
     });
 
+  test('reads the relative slide path when a root file has the same name', async () => {
+    const folder = copyCourse('course', (course) => {
+      const lesson = course.blocks[0].aus[0];
+      lesson.dirPath = 'course/media';
+      for (const slide of lesson.slides)
+        slide.filepath = slide.filepath.slice('media/'.length);
+    });
+    fs.writeFileSync(path.join(folder, 'slide-1.md'), '# Root');
+
+    const files = await exportFiles('course');
+    const root = 'compiled_course/blocks/course';
+    const { slides } = JSON.parse(text(files[`${root}/media/config.json`]));
+    expect(slides[0].content).toBe(
+      fs.readFileSync(path.join(MEDIA_COURSE, 'media/slide-1.md'), 'utf8'),
+    );
+    expect(text(files[`${root}/slide-1.md`])).toBe('# Root');
+    expect(files).toHaveProperty([`${root}/RC5.yaml`]);
+  });
+
   for (const folder of ['odd', 'my-media', 'group/odd'])
     test(`exports the same files from a folder named ${folder}`, async () => {
       copyCourse('media');

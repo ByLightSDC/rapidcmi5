@@ -19,12 +19,13 @@ jest.mock('@rapid-cmi5/ui', () => ({
 }));
 
 it.each([
-  ['recorded', 'recorded/unit/start.md'],
-  ['renamed', 'recorded/unit/start.md'],
-  ['recorded', 'unit/start.md'],
+  ['recorded', 'recorded/unit/start.md', false],
+  ['renamed', 'recorded/unit/start.md', false],
+  ['recorded', 'unit/start.md', false],
+  ['recorded', 'unit/start.md', true],
 ])(
-  'uploads the course in %s with the slide path %s',
-  async (folder, filepath) => {
+  'uploads the course in %s with the slide path %s (root file present %s)',
+  async (folder, filepath, rootFile) => {
     const lesson: CourseAU = {
       auName: 'Unit',
       dirPath: 'recorded/unit',
@@ -39,6 +40,7 @@ it.each([
     const project = `/inBrowser/atlas/${folder}`;
     mockFs.fs = createFsFromVolume(
       Volume.fromJSON({
+        ...(rootFile && { [`${project}/start.md`]: '# Root' }),
         [`${project}/RC5.yaml`]: YAML.stringify(course),
         [`${project}/unit/start.md`]: '# Start',
       }),

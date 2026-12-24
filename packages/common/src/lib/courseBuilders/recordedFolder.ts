@@ -173,6 +173,8 @@ function readCourseFolders(
         files.has(path.slice(nameOnDisk.length + 1)),
     );
     if (isNamedOnDisk) return [nameOnDisk];
+    if (slides.length > 0 && slides.every(({ path }) => files.has(path)))
+      return [''];
 
     const folders = findCourseFolders(course, folderStructure);
     const [folder] = folders;
