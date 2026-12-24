@@ -685,8 +685,11 @@ export class GitOperations {
           r,
           files.map((file) => file.name),
         );
-      } catch {
-        throw new StagingNotConfirmedError(browserStorage);
+      } catch (error) {
+        throw new StagingNotConfirmedError(
+          browserStorage,
+          error instanceof AuthorError ? error.message : undefined,
+        );
       }
     };
     try {

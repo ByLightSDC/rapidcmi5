@@ -622,10 +622,12 @@ export const GitContextProvider = (props: tProviderProps) => {
       // this helper for functions that require real time data
       const filesForStaging: ModifiedFile[] = useCache
         ? modifiedFiles
-        : await gitOperator.gitRepoStatus(r, changedFiles).catch(() => {
+        : await gitOperator.gitRepoStatus(r, changedFiles).catch((error) => {
             throw new StagingNotConfirmedError(
               r.fileSystemType === fsType.inBrowser,
-              'Could not stage all files.',
+              error instanceof AuthorError
+                ? error.message
+                : 'Could not stage all files.',
             );
           });
 
