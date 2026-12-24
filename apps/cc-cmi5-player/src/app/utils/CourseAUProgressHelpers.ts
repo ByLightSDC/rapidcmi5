@@ -94,27 +94,6 @@ export function isActivityDataMissing(name: string, data: unknown): boolean {
   );
 }
 
-// These containers allow viewing credit for missing quiz data. Readable
-// activities are still collected separately by getValidDirectiveMap.
-const viewingCreditContainers = new Set([
-  'steps',
-  'stepContent',
-  'tabs',
-  'tabContent',
-  'accordion',
-  'accordionContent',
-  'quotes',
-  'statements',
-  'layout',
-  'anim',
-  'fx',
-  'imageText',
-  'imageLabel',
-  'gridContainer',
-  'grid',
-  ...AdmonitionTypes,
-]);
-
 // Only inspect rejected activities when the validated map may have omitted one.
 // Use the same Markdown grammar so examples in code fences stay examples.
 function hasMissingActivityData(content: string, validCount: number) {
@@ -122,6 +101,28 @@ function hasMissingActivityData(content: string, validCount: number) {
     /:::(?:quiz|ctf|scenario|consoles|codeRunner)\b/g,
   );
   if (!candidates || candidates.length <= validCount) return false;
+
+  // These containers allow viewing credit for missing quiz data. Readable
+  // activities are still collected separately by getValidDirectiveMap.
+  const viewingCreditContainers = new Set([
+    'steps',
+    'stepContent',
+    'tabs',
+    'tabContent',
+    'accordion',
+    'accordionContent',
+    'quotes',
+    'statements',
+    'layout',
+    'anim',
+    'fx',
+    'imageText',
+    'imageLabel',
+    'gridContainer',
+    'grid',
+    ...AdmonitionTypes,
+  ]);
+
   const root = fromMarkdown(content, {
     extensions: [directive()],
     mdastExtensions: [directiveFromMarkdown()],
