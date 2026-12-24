@@ -3,7 +3,7 @@ import path from 'path';
 import { codeOf, ifThere } from '../fileSystem/onDisk';
 import { withoutTemporaryFiles } from '../fileSystem/temporaryFiles';
 
-export interface ExportFolders {
+interface ExportFolders {
   project: string;
   course: string;
   /** The folder that every export writes to. It can be missing. */
@@ -40,10 +40,12 @@ export async function assertLinksCanBeCopied({
 }: ExportFolders): Promise<void> {
   const { realpath, readdir } = fs.promises;
   const projectPlace = await realpath(project);
-  const outputHolder = await ifThere(realpath(path.dirname(output)));
-  const outputPlace = outputHolder
-    ? path.join(outputHolder, path.basename(output))
-    : output;
+  const outputPlace =
+    (await ifThere(realpath(output))) ??
+    path.join(
+      (await ifThere(realpath(path.dirname(output)))) ?? path.dirname(output),
+      path.basename(output),
+    );
 
   const refuse = (entry: string, reason: string) => {
     const name = path.relative(project, entry).split(path.sep).join('/');

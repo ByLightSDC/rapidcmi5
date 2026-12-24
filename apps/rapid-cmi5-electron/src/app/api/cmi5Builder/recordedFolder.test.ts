@@ -441,6 +441,19 @@ describeWithLinks('the desktop export of a course with links', () => {
       'leads to the folder that exports are written to',
     ],
     [
+      'a file in the linked output folder',
+      () => {
+        const shared = path.join(project, 'shared');
+        fs.mkdirSync(shared);
+        fs.writeFileSync(path.join(shared, 'doc.md'), 'previous export');
+        const builds = path.join(root, 'rapid-cmi5-builds');
+        fs.symlinkSync(shared, builds);
+        link(path.join(builds, 'doc.md'), 'previous.md');
+      },
+      'odd/previous.md',
+      'leads to the folder that exports are written to',
+    ],
+    [
       'the project that holds the course',
       () => link(project, 'media/all'),
       'odd/media/all',
