@@ -391,6 +391,7 @@ export class GitOperations {
       : await finishMerge(this.pullProject(r), {
           branch,
           author: { name: authorName, email: authorEmail },
+          readStatus: () => this.readStatusRows(r),
         });
     const refusal = mergeRefusal(outcome);
     if (refusal) throw new AuthorError(refusal);

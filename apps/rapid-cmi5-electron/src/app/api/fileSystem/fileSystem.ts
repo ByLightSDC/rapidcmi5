@@ -862,6 +862,7 @@ export class ElectronFsHandler {
     return finishMerge(this.pullProject(await this.getGitProjectPath(p)), {
       branch,
       author: { name: authorName, email: authorEmail },
+      readStatus: () => this.getStatus(p),
     });
   }
 

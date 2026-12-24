@@ -740,6 +740,7 @@ describe('finishing a merge', () => {
   let merged: string;
 
   beforeEach(async () => {
+    commitRemote('other.md', 'other');
     await operations.cloneRepo(
       project.repoName,
       project.fileSystemType,
@@ -790,6 +791,7 @@ describe('finishing a merge', () => {
 
     expect(await isomorphicGit.listFiles({ ...repo(), ref: 'main' })).toEqual([
       'added.md',
+      'other.md',
       slide,
     ]);
     expect(await operations.gitRepoStatus(project)).toEqual([]);
@@ -814,6 +816,31 @@ describe('finishing a merge', () => {
 
     expect(await branchTip()).toBe(own);
     expect(await operations.isInMerge(project)).toBe(true);
+  });
+
+  // The commit would hold the staged text, which the author no longer sees.
+  it.each([
+    ['a conflict was changed after staging', slide, 'Both texts, once more'],
+    ['another file was changed', 'other.md', 'The later text'],
+    ['another file was deleted', 'other.md', null],
+  ])('is refused while %s', async (_name, file, text) => {
+    await fs.createFile(project, slide, 'Both texts');
+    await operations.gitStageFile(project, slide);
+    if (text === null) await fs.deleteFile(project, file);
+    else await fs.createFile(project, file, text);
+
+    await expect(
+      operations.completeMerge(project, author.name, author.email, 'main'),
+    ).rejects.toThrow(`Fix and stage these files first: ${file}.`);
+
+    expect(await branchTip()).toBe(own);
+    expect(await operations.isInMerge(project)).toBe(true);
+  });
+
+  it('leaves out a new file that is not staged', async () => {
+    await fs.createFile(project, 'draft.md', 'A draft');
+    expect(await finish()).toEqual([own, merged]);
+    expect(readProjectFile('draft.md')).toBe('A draft');
   });
 
   // Saving a course can commit too, and that commit would hold one side only.

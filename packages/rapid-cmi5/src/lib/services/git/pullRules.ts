@@ -432,7 +432,13 @@ export async function finishMerge(
   {
     branch,
     author,
-  }: { branch: string; author: { name: string; email: string } },
+    readStatus,
+  }: {
+    branch: string;
+    author: { name: string; email: string };
+    /** Compares every file of the last commit, the disk and the index. */
+    readStatus: () => Promise<StatusRow[]>;
+  },
 ): Promise<MergeOutcome> {
   const { git, fs, dir, gitdir } = project;
   const repo = { fs, dir, gitdir };
@@ -443,6 +449,12 @@ export async function finishMerge(
     const older = await lstatIfThere(fs, oldMarker(gitdir));
     return { status: 'refused', reason: older ? 'olderMerge' : 'noMerge' };
   }
+  // The commit holds the staged files, so it would leave out what the author
+  // changed after staging them. A file that Git does not know can stay.
+  const files = (await readStatus())
+    .filter(([, head, disk, index]) => (head || index) && disk !== index)
+    .map(([file]) => file);
+  if (files.length) return { status: 'refused', reason: 'unresolved', files };
   try {
     await git.commit({
       ...repo,

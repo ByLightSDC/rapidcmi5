@@ -749,6 +749,18 @@ describe('pulling on desktop', () => {
       expect(await branchTip()).toBe(own);
     });
 
+    it('is not finished while a staged file was changed again', async () => {
+      await resolve();
+      await write(slide, 'Both texts, once more');
+
+      expect(await finish()).toEqual({
+        status: 'refused',
+        reason: 'unresolved',
+        files: [slide],
+      });
+      expect(await branchTip()).toBe(own);
+    });
+
     it('is finished only once', async () => {
       await resolve();
       await finish();
