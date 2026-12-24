@@ -18,6 +18,7 @@ import {
   configure,
   fs as zenFs,
   InMemory,
+  umount,
 } from '@zenfs/core';
 import type { FileSystem } from '@zenfs/core';
 import { WebAccess } from '@zenfs/dom';
@@ -211,6 +212,7 @@ export class GitFS {
     try {
       return await work(memory);
     } finally {
+      umount.call(context, '/');
       boundContexts.delete(context.id);
     }
   };
@@ -346,7 +348,7 @@ export class GitFS {
    */
   private async openProjects(lease: WriterLease) {
     if (!this.openingProjects) {
-      const opening = BrowserStore.open();
+      const opening = BrowserStore.open(lease);
       this.openingProjects = opening;
       lease.track(opening);
       opening.catch(() => {

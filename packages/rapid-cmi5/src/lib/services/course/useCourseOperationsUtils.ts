@@ -1,5 +1,6 @@
 // These are used to separate the react / redux logic from the actual operations
 
+import { SaveNotConfirmedError } from '../storage/browserStore';
 import { Course, RepoAccessObject } from '../storage/repository';
 
 import YAML from 'yaml';
@@ -887,7 +888,11 @@ export const computeCourseFromJsonFs = async (
       writeCourseFiles({ ...options, fsInstance: files }, origin),
     );
   } catch (error) {
-    if (!fsInstance.savesTogether(repoPath)) throw error;
+    if (
+      error instanceof SaveNotConfirmedError ||
+      !fsInstance.savesTogether(repoPath)
+    )
+      throw error;
     // Browser storage kept every old file, so the steps of this attempt never
     // happened. The next one only has to write the files that are missing.
     throw new PartialSaveError(errorMessage(error, String(error)), {
@@ -1300,6 +1305,7 @@ export const renameCourseInFs = async ({
       moveFiles(files, repoPath, move, courseText),
     );
   } catch (error) {
+    if (error instanceof SaveNotConfirmedError) throw error;
     debugLogError(`Could not rename ${oldCoursePath}, ${error}`);
     if (fsInstance.savesTogether(repoPath)) {
       // Browser storage kept every old file, so there is nothing to put back.

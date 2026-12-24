@@ -885,21 +885,20 @@ function unsavedPaths(
 }
 
 /**
- * Whether a project holds every file of the save, and beside them the Git
- * index and the commit the run began with. The index has to be whole and the
- * same to the byte, because staging that was refused may not have touched it.
+ * Whether a project holds the Git index and the commit the run began with.
+ * Staging that was refused must leave every byte of the valid index intact.
  */
-function onlyStagingIsMissing(
-  scenario: Scenario,
+function hasOriginalIndexAndHead(
   { before }: ContractRun,
   snapshot: ProjectSnapshot,
-  revisions: Revisions,
-  gitDirectory: string,
 ) {
   return (
-    !unsavedPaths(scenario, snapshot, revisions, gitDirectory).length &&
-    !snapshot.indexDamage &&
+    sameIndex(snapshot, before) &&
+    before.indexBytes !== null &&
     snapshot.indexBytes === before.indexBytes &&
+    before.git.head !== null &&
+    !before.git.headDamage &&
+    !snapshot.git.headDamage &&
     snapshot.git.head === before.git.head
   );
 }
@@ -928,7 +927,8 @@ export function oneRevisionProblems(
   return run.reopened.flatMap((snapshot, i) => {
     if (
       run.receipt?.state === 'unstaged' &&
-      onlyStagingIsMissing(scenario, run, snapshot, revisions, gitDirectory)
+      hasOriginalIndexAndHead(run, snapshot) &&
+      !unsavedPaths(scenario, snapshot, revisions, gitDirectory).length
     )
       return [];
     const sides: string[] = [];
@@ -1104,7 +1104,7 @@ export function gitProblems(
  * a failure at those points.
  */
 export interface SaveReceipt {
-  state: 'saved' | 'unstaged' | 'failed';
+  state: 'saved' | 'unstaged' | 'staging-uncertain' | 'failed';
   message: string;
 }
 
@@ -1113,6 +1113,13 @@ export interface SaveReceipt {
  * The reason that follows the opening words differs from backend to backend.
  */
 export function dialogFailure(message: string): SaveReceipt {
+  if (
+    message.startsWith(
+      'Your files are saved. Could not confirm which files were staged in Git.',
+    )
+  ) {
+    return { state: 'staging-uncertain', message };
+  }
   const unstaged = message.startsWith(
     'Your files are saved, but not staged in Git. ',
   );
@@ -1122,15 +1129,16 @@ export function dialogFailure(message: string): SaveReceipt {
 /**
  * A save may only be reported as saved when every cold reopen holds the saved
  * revision, and as unstaged when every cold reopen holds the files of that
- * revision. What an unstaged save may leave in the index is up to the checks
- * of the index and of the one revision.
+ * revision beside the original index and HEAD. Uncertain staging promises
+ * the same saved files without claiming anything about the index.
  */
 export function receiptProblems(
   scenario: Scenario,
-  { receipt, reopened }: ContractRun,
+  run: ContractRun,
   revisions: Revisions,
   gitDirectory: string,
 ): Problem[] {
+  const { receipt, reopened } = run;
   if (!receipt || receipt.state === 'failed') return [];
   const { after } = revisions;
   return reopened.flatMap((snapshot, i) => {
@@ -1140,6 +1148,15 @@ export function receiptProblems(
         : unsavedPaths(scenario, snapshot, revisions, gitDirectory).map(
             (path) => entryDifference(path, snapshot, after),
           );
+    if (
+      receipt.state === 'unstaged' &&
+      !problems.length &&
+      !hasOriginalIndexAndHead(run, snapshot)
+    ) {
+      const subject =
+        'the original index or HEAD is missing, damaged or changed';
+      problems.push({ subject, text: subject });
+    }
     return problems.map(({ subject, text }) => ({
       subject,
       text: `the author was told "${receipt.message}", but reopen ${i + 1} finds ${text}`,

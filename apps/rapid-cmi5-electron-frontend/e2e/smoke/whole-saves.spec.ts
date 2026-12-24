@@ -113,6 +113,75 @@ async function pageProcesses(browser: Browser) {
     .map(({ id }) => id);
 }
 
+test('a tab that loses the lock after the last draft write keeps the edit without publishing it', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/');
+  await launchSandbox(page);
+  const other = await context.newPage();
+  await other.goto('/assets/plugins.json');
+  const before = await storedRecords(other);
+  await page.bringToFront();
+  const editor = await openSource(page);
+  await editor.fill(marker);
+
+  // Keep a read open ahead of the save. Its write transaction starts only
+  // after the draft is complete and cannot commit until the read ends.
+  const release = await other.evaluateHandle(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open('rc5DB');
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    const store = db.transaction('rc5DB').objectStore('rc5DB');
+    let held = true;
+    const read = () => {
+      if (held) store.get('writer').onsuccess = read;
+    };
+    read();
+    return () => {
+      held = false;
+      db.close();
+    };
+  });
+  await page.evaluate(() => {
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (key) {
+      if (
+        this.name === 'rc5DB' &&
+        this.transaction.mode === 'readwrite' &&
+        key === 'writer'
+      ) {
+        document.documentElement.dataset.draft = 'complete';
+      }
+      return get.call(this, key);
+    };
+  });
+  await submitSave(page);
+  await expect(page.locator('html')).toHaveAttribute('data-draft', 'complete');
+  await other.evaluate(() =>
+    navigator.locks.request(
+      'rapidcmi5:browser-store',
+      { steal: true },
+      () => undefined,
+    ),
+  );
+  await expect(page.getByTestId('storage-lost-notice')).toContainText(
+    'This tab can no longer save',
+  );
+  await release.evaluate((finish) => finish());
+  await expect(
+    page.getByRole('dialog').getByRole('button', { name: 'Cancel' }),
+  ).toBeEnabled();
+  expect(await storedRecords(other)).toEqual(before);
+  expect((await readStoredFiles(other))[0]).not.toContain(marker);
+  await expect(editor).toContainText(marker);
+  await expect(
+    page.getByRole('dialog').getByText(/nothing was saved/),
+  ).toBeVisible();
+});
+
 test('a page that ends during a save leaves all of the old files or all of the new ones', async ({
   page,
   context,
@@ -120,12 +189,28 @@ test('a page that ends during a save leaves all of the old files or all of the n
 }) => {
   await page.goto('/');
   await launchSandbox(page);
+  // A normal save gives the course its persistent ID. The next edit changes
+  // only the slide and the time in the manifest.
+  const source = await openSource(page);
+  await source.fill('# Rapid CMI5\n\nEarlier slide\n');
+  await submitSave(page);
+  await expect(page.getByRole('dialog')).toBeHidden();
   const before = await context.newPage();
   await before.goto('/');
   const [oldSlide, oldManifest] = await readStoredFiles(before);
   await before.close();
 
-  await (await openSource(page)).fill(`# Edited\n\n${marker}\n`);
+  await page.bringToFront();
+  const revision = `# Edited\n\n${marker}\n\nEnd of slide\n`;
+  await source.fill(revision);
+  const time = new Date('2025-01-01T12:00:00Z');
+  await page.clock.setFixedTime(time);
+  const expected = [
+    revision,
+    oldManifest.replace(/^buildTime: .*$/m, `buildTime: ${time.toISOString()}`),
+  ];
+  expect(expected[1]).not.toBe(oldManifest);
+
   // The page asks the browser to store the save and never hears whether that has
   // happened, because its process is killed.
   const stopped = page.waitForEvent('console', {
@@ -157,10 +242,10 @@ test('a page that ends during a save leaves all of the old files or all of the n
   const next = await context.newPage();
   await next.goto('/');
   const [newSlide, newManifest] = await readStoredFiles(next);
-  const isNew = newSlide.includes(marker);
-  if (!isNew) expect(newSlide).toBe(oldSlide);
-  // Every save writes its time to the course file.
-  expect(newManifest !== oldManifest).toBe(isNew);
+  const isNew = newSlide !== oldSlide;
+  expect([newSlide, newManifest]).toEqual(
+    isNew ? expected : [oldSlide, oldManifest],
+  );
   await launchSandbox(next);
   await expect(
     next.getByRole('textbox', { name: 'editable markdown' }),
@@ -234,4 +319,38 @@ test('a refused new course leaves the course that an older tab stored under its 
     .click();
   await expect(page.getByText(/already in use/)).toBeVisible();
   expect(await readBack()).toEqual(work);
+});
+
+test('Project Settings keeps the form open if the remote cannot be stored', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await launchSandbox(page);
+  await page.getByRole('button', { name: 'options-menu', exact: true }).click();
+  await page.getByText('Project Settings', { exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const remote = 'https://example.com/course.git';
+  await dialog.getByTestId('field-authorName').fill('Author');
+  await dialog.getByTestId('field-authorEmail').fill('author@example.com');
+  await dialog
+    .getByRole('textbox', { name: 'Remote Repository URL' })
+    .fill(remote);
+  await page.evaluate((url) => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (
+        this.name === 'rc5DB' &&
+        value instanceof Uint8Array &&
+        new TextDecoder().decode(value).includes(url)
+      ) {
+        document.documentElement.dataset.refused = 'true';
+        throw new DOMException('Full', 'QuotaExceededError');
+      }
+      return put.call(this, value, key);
+    };
+  }, remote);
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-refused', 'true');
+  await expect(dialog.getByText(/no space left/)).toBeVisible();
+  await expect(dialog.getByTestId('field-authorName')).toHaveValue('Author');
 });

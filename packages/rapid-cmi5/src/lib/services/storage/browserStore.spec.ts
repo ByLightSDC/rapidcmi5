@@ -345,7 +345,43 @@ describe('a save that is stored', () => {
     expect(await reader(store).readFile(slide, 'utf8')).toBe('old slide');
   });
 
-  it('is only reported once it can be read back', async () => {
+  it.each(['none', 'some'])(
+    'detects when %s of the changes reached storage',
+    async (stored) => {
+      const store = await openCourse();
+      // Replace omitted writes with reads so the transaction still completes.
+      const put = jest.spyOn(records, 'put').mockImplementation(function (
+        this: IDBObjectStore,
+        value,
+        key,
+      ) {
+        if (
+          stored === 'some' &&
+          Buffer.from(value).toString() === 'new slide'
+        ) {
+          return originalPut.call(this, value, key);
+        }
+        return this.get(key ?? 0);
+      });
+      await expect(store.save(changeCourse)).rejects.toThrow(
+        stored === 'none' ? /nothing was saved/ : /could not confirm/,
+      );
+      put.mockRestore();
+      if (stored === 'none') {
+        expect(await readCourse()).toEqual(oldFiles);
+        await store.save(changeCourse);
+        expect(await readCourse()).toEqual(newFiles);
+      } else {
+        await expect(store.save(changeCourse)).rejects.toThrow(
+          /could not confirm/,
+        );
+        expect(await reader(store).readFile(slide, 'utf8')).toBe('old slide');
+        expect(await readCourse()).toEqual([newFiles[0], ...oldFiles.slice(1)]);
+      }
+    },
+  );
+
+  it('returns the original result when a cold read confirms every change', async () => {
     const store = await openCourse();
     const originalGet = records.get;
     const get = jest.spyOn(records, 'get').mockImplementation(function (
@@ -356,7 +392,12 @@ describe('a save that is stored', () => {
       return originalGet.call(this, key);
     });
 
-    await expect(store.save(changeCourse)).rejects.toThrow('could not confirm');
+    await expect(
+      store.save(async (fs) => {
+        await changeCourse(fs);
+        return 'saved';
+      }),
+    ).resolves.toBe('saved');
     get.mockRestore();
 
     // The files were stored, so the store shows them after it was read again.

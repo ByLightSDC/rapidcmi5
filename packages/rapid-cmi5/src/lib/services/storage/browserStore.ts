@@ -14,7 +14,7 @@ import {
 import { AuthorError } from '../course/authorError';
 import { sandBoxSetupName } from '../course/messages';
 import { hasErrorCode, hasErrorName } from '../git/gitErrors';
-import { StorageAccessError } from './writerLock';
+import { StorageAccessError, WriterLease } from './writerLock';
 
 // The projects of this browser are one ZenFS file system in one IndexedDB
 // object store. ZenFS itself writes every step of a file change in its own
@@ -86,7 +86,7 @@ export class StorageStoppedError extends AuthorError {
 export class SaveNotConfirmedError extends AuthorError {
   constructor() {
     super(
-      'The browser could not confirm that the files were saved. Try again.',
+      'The browser could not confirm what was saved. Copy your edits before reloading the page to check the project.',
     );
     this.name = 'SaveNotConfirmedError';
   }
@@ -239,9 +239,11 @@ interface Snapshot {
 
 /** Reads every record. Both requests return them in the order of the keys. */
 async function readSnapshot(store: IDBObjectStore): Promise<Snapshot> {
+  const keyRequest = store.getAllKeys();
+  const valueRequest = store.getAll();
   const [keys, values] = await Promise.all([
-    resultOf(store.getAllKeys()),
-    resultOf<unknown[]>(store.getAll()),
+    resultOf(keyRequest),
+    resultOf<unknown[]>(valueRequest),
   ]);
   const records = new Map<number, Uint8Array>();
   let writer: Uint8Array | undefined;
@@ -450,6 +452,8 @@ export class BrowserStore {
   /** Whether this tab has raised the writer number yet. */
   private isCounted = false;
   private isLost = false;
+  private writing?: IDBTransaction;
+  private unconfirmed?: SaveNotConfirmedError;
   /** Whether the records in memory may differ from the stored ones. */
   private isStale = false;
   /** Whether folder listings may still have the format of an older version. */
@@ -479,9 +483,14 @@ export class BrowserStore {
    * exported. The first save with room then raises the writer number and
    * converts the folder listings of an older version.
    */
-  static async open(): Promise<BrowserStore> {
+  static async open(lease?: WriterLease): Promise<BrowserStore> {
     const store = new BrowserStore(await openDatabase());
     try {
+      if (lease && !lease.canWrite) throw new OpenedInAnotherTabError();
+      lease?.onLost(() => {
+        store.isLost = true;
+        if (store.writing) abort(store.writing);
+      });
       await store.load();
       // The first save creates the root folder of a new store.
       await store.save(async () => undefined);
@@ -492,19 +501,31 @@ export class BrowserStore {
     }
   }
 
+  /** A lock loss must also stop a draft that has already finished its work. */
+  private async write<T>(work: (records: IDBObjectStore) => Promise<T>) {
+    if (this.isLost) throw new OpenedInAnotherTabError();
+    try {
+      return await inTransaction(this.database, 'readwrite', (records) => {
+        this.writing = records.transaction;
+        return work(records);
+      });
+    } catch (error) {
+      if (this.isLost) throw new OpenedInAnotherTabError();
+      throw error;
+    } finally {
+      this.writing = undefined;
+    }
+  }
+
   private async load() {
     let snapshot: Snapshot;
     try {
-      snapshot = await inTransaction(
-        this.database,
-        'readwrite',
-        async (records) => {
-          const found = await readSnapshot(records);
-          found.writer = nextWriter(found.writer);
-          records.put(found.writer, WRITER_RECORD);
-          return found;
-        },
-      );
+      snapshot = await this.write(async (records) => {
+        const found = await readSnapshot(records);
+        found.writer = nextWriter(found.writer);
+        records.put(found.writer, WRITER_RECORD);
+        return found;
+      });
       this.isCounted = true;
     } catch (error) {
       if (!(error instanceof StorageFullError)) throw error;
@@ -547,12 +568,14 @@ export class BrowserStore {
     work: (fs: DraftFs, mount: StoreFS) => Promise<T>,
   ): Promise<T> {
     if (this.isLost) throw new OpenedInAnotherTabError();
+    if (this.unconfirmed) throw this.unconfirmed;
     if (this.isStale) await this.reopen();
     const draft = new Draft(this.records, () => this.allocate());
     const result = await onDraft(draft, async (fs, mount) => {
       if (this.isUnconverted) draft.convert(mount);
       return work(fs, mount);
     });
+    if (this.isLost) throw new OpenedInAnotherTabError();
     let delta: Delta;
     try {
       delta = await this.storeDraft(draft);
@@ -590,7 +613,7 @@ export class BrowserStore {
 
   private async store(delta: Delta, used: Set<number>) {
     const writer = this.isCounted ? this.writer : nextWriter(this.writer);
-    await inTransaction(this.database, 'readwrite', async (records) => {
+    await this.write(async (records) => {
       const stored = asBytes(await resultOf(records.get(WRITER_RECORD)));
       if (!sameBytes(stored, this.writer)) throw new OpenedInAnotherTabError();
       await Promise.all(
@@ -626,11 +649,28 @@ export class BrowserStore {
         return matches.every(Boolean);
       },
     ).catch(() => false);
-    if (!isStored) throw new SaveNotConfirmedError();
+    if (isStored) return;
+
+    // A failed read can follow a successful commit. Only a complete rollback
+    // is safe to repeat, because a second move can separate slides from media.
+    const stored = await this.readCold().catch(() => {
+      throw new SaveNotConfirmedError();
+    });
+    if (delta.every(([id, data]) => sameBytes(stored.get(id), data))) return;
+    if (
+      delta.every(([id]) => sameBytes(stored.get(id), this.records.get(id)))
+    ) {
+      throw new StorageStoppedError();
+    }
+    throw new SaveNotConfirmedError();
   }
 
   /** Prepares for the next attempt after a save that was not stored. */
   private async recover(error: unknown) {
+    if (error instanceof SaveNotConfirmedError) {
+      this.unconfirmed = error;
+      return;
+    }
     if (error instanceof OpenedInAnotherTabError) {
       this.isLost = true;
       return;
@@ -643,7 +683,7 @@ export class BrowserStore {
   }
 
   /** Reads the store again from a new connection. */
-  private async reopen() {
+  private async readCold() {
     this.database.close();
     this.database = await openDatabase();
     const snapshot = await inTransaction(
@@ -655,7 +695,12 @@ export class BrowserStore {
       this.isLost = true;
       throw new OpenedInAnotherTabError();
     }
-    await this.publish(() => this.show(snapshot.records));
+    return snapshot.records;
+  }
+
+  private async reopen() {
+    const records = await this.readCold();
+    await this.publish(() => this.show(records));
     this.isStale = false;
   }
 
