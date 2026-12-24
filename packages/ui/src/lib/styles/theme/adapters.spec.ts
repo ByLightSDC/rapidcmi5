@@ -1,6 +1,6 @@
 import { createTheme } from '@mui/material/styles';
 import { deepmerge } from '@mui/utils';
-import { cssVariables, muiOptions, resolveMode } from './adapters';
+import { cssVariables, linkOnFill, muiOptions, resolveMode } from './adapters';
 import { ProductMode, productTokens } from './tokens';
 
 const modes: ProductMode[] = ['light', 'dark'];
@@ -30,6 +30,42 @@ describe('resolveMode', () => {
   });
 });
 
+describe('linkOnFill', () => {
+  const stripes = ['#D6E4F7', '#FFFFFF'];
+  const card = productTokens.surface.dark.panel;
+
+  it('keeps a link readable on every fill', () => {
+    const steps = ['00', '33', '66', '99', 'cc', 'ff'];
+    const fills = steps.flatMap((red) =>
+      steps.flatMap((green) => steps.map((blue) => `#${red}${green}${blue}`)),
+    );
+    const tooLow = [...fills, ...stripes, card].filter((fill) => {
+      const link = linkOnFill(fill)['--rc-link-on-fill'] ?? '';
+      return contrast(link, fill) < 4.5;
+    });
+    expect(tooLow).toEqual([]);
+  });
+
+  it('uses the link colours of the product where they are readable', () => {
+    const { light, dark } = productTokens.accent;
+    for (const fill of stripes) {
+      expect(linkOnFill(fill)).toEqual({
+        '--rc-link-on-fill': light.interactive,
+      });
+    }
+    expect(linkOnFill(card)).toEqual({ '--rc-link-on-fill': dark.interactive });
+  });
+
+  it.each([
+    undefined,
+    'transparent',
+    'background.default',
+    'rgba(0, 0, 0, 0.5)',
+  ])('leaves the link colour of the page on %s', (fill) => {
+    expect(linkOnFill(fill)).toEqual({});
+  });
+});
+
 describe.each(modes)('product roles in %s mode', (mode) => {
   const variables = cssVariables(productTokens, mode);
   const options = muiOptions(productTokens, mode);
@@ -44,6 +80,11 @@ describe.each(modes)('product roles in %s mode', (mode) => {
     expect(variables['--rc-control-radius']).toBe(
       `${options.shape.borderRadius}px`,
     );
+  });
+
+  it('give code its own font, which always ends in a fixed width one', () => {
+    expect(variables['--rc-mono']).toBe(productTokens.font.mono);
+    expect(variables['--rc-mono']).toMatch(/, monospace$/);
   });
 
   it('keep text, states and focus readable on every surface', () => {

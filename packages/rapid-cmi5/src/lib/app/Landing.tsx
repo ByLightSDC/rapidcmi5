@@ -211,7 +211,6 @@ export function Landing() {
                   padding: 2,
                   margin: 0,
                   flex: 1,
-                  fontFamily: '"IBM Plex Sans", sans-serif',
                   fontWeight: 'bold',
                   fontSize: '16px',
                   letterSpacing: '0.01em',

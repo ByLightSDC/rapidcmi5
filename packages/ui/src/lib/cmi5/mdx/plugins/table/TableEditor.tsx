@@ -42,6 +42,7 @@ import {
   resolveLessonThemeCSS,
   resolveBlockMaxWidth,
 } from '../../../../styles/lessonThemeStyles';
+import { linkOnFill } from '../../../../styles/theme/adapters';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import { useCoursePresentation } from '../../contexts/PresentationContext';
 import { MdastCellSpanVisitor } from './MdastCellSpanVisitor';
@@ -866,6 +867,7 @@ const Cell: React.FC<Omit<CellProps, 'focus'>> = ({ align, ...props }) => {
       style={{
         position: 'relative',
         backgroundColor: currentColor,
+        ...linkOnFill(currentColor),
         ...props.perimeterStyle,
       }}
       onClick={() => {

@@ -39,6 +39,7 @@ export interface ProductTokens {
   font: {
     ui: string;
     heading: string;
+    mono: string;
     headingWeight: number;
     buttonWeight: number;
     size: {
@@ -126,6 +127,8 @@ export const productTokens: ProductTokens = {
   font: {
     ui: 'Inter, system-ui, sans-serif',
     heading: 'Manrope, Inter, system-ui, sans-serif',
+    // The stack that the brand kit uses for code and addresses. No font file ships for it.
+    mono: "ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', monospace",
     headingWeight: 600,
     buttonWeight: 600,
     // Type sizes in pixels that the brand kit itself uses, cited from its source files:

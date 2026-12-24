@@ -1,3 +1,8 @@
 export * from './tokens';
-export * from './adapters';
+export {
+  cssVariables,
+  muiColourOptions,
+  muiOptions,
+  resolveMode,
+} from './adapters';
 export * from './ProductThemeProvider';

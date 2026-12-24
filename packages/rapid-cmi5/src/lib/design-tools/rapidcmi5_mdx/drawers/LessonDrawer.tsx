@@ -209,7 +209,6 @@ export const LessonDrawer = () => {
       <Typography
         variant="caption"
         sx={{
-          fontFamily: '"IBM Plex Sans", sans-serif',
           fontWeight: 'bold',
           marginTop: 0.5,
         }}

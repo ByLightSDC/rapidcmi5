@@ -62,7 +62,6 @@ export const FileDrawer = () => {
           <Typography
             variant="caption"
             sx={{
-              fontFamily: '"IBM Plex Sans", sans-serif',
               fontWeight: 'bold',
             }}
           >

@@ -6,7 +6,7 @@
   width: 20px;
   cursor: grab;
   border-radius: 4px;
-  color: #aaa;
+  color: var(--rc-inactive);
   z-index: 100;
   transition:
     opacity 0.15s,
@@ -19,8 +19,8 @@
 
 .rc5-drag-handle:hover {
   opacity: 1;
-  color: #555;
-  background-color: rgba(0, 0, 0, 0.06);
+  color: var(--rc-text);
+  background-color: var(--rc-tint);
 }
 
 .rc5-drag-handle:active {
@@ -31,12 +31,12 @@
 .rc5-drag-drop-line {
   position: fixed;
   height: 3px;
-  background-color: #4a90e2;
+  background-color: var(--rc-focus);
   border-radius: 2px;
   pointer-events: none;
   z-index: 200;
   display: none;
-  box-shadow: 0 0 6px rgba(74, 144, 226, 0.6);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--rc-focus) 60%, transparent);
 }
 
 .rc5-dragging-block {
