@@ -21,6 +21,7 @@ import {
   resetCourseOperations,
   recordSaveProgress,
   hasUnfinishedSave,
+  CourseSource,
 } from '../store/courseBuilderReducer';
 
 import { AppDispatch, RootState } from '../store/store';
@@ -51,6 +52,7 @@ import {
   computeCourseFromJsonFs,
   createCourseInFs,
   findAllCourses,
+  findPathOutsideCourse,
   flattenSlides,
   getCourseDataInFs,
   renameCourseInFs,
@@ -66,6 +68,12 @@ import {
   CourseRenameError,
   PartialSaveError,
 } from '../../services/course/partialSaveError';
+
+const isCourseSource = (
+  source: CourseSource | null,
+  r: RepoAccessObject,
+  basePath: string,
+) => source?.repoPath === getRepoPath(r) && source.basePath === basePath;
 
 export const useCourseOperations = (
   fsInstance: GitFS,
@@ -186,9 +194,16 @@ export const useCourseOperations = (
         throw new AuthorError(courseNameInUseMessage);
       }
 
-      await writeEditorCourse(r, currentCourse.basePath);
+      // The slide on screen always counts as edited. If the course names files
+      // outside its folder, the save is refused, but this rename can repair it.
+      const { courseSource, dirtyDisplay, ...editor } =
+        store.getState().courseBuilder;
+      const isOnlyViewed =
+        dirtyDisplay === 0 &&
+        isCourseSource(courseSource, r, currentCourse.basePath) &&
+        findPathOutsideCourse(currentCourse.basePath, editor) !== undefined;
+      if (!isOnlyViewed) await writeEditorCourse(r, currentCourse.basePath);
 
-      const { courseSource } = store.getState().courseBuilder;
       try {
         await renameCourseInFs({
           r,
@@ -436,10 +451,7 @@ export const useCourseOperations = (
     courseId?: string,
   ): Promise<string[]> => {
     let editor = store.getState().courseBuilder;
-    if (
-      editor.courseSource?.repoPath !== getRepoPath(r) ||
-      editor.courseSource.basePath !== basePath
-    ) {
+    if (!isCourseSource(editor.courseSource, r, basePath)) {
       throw new AuthorError(otherCourseOpenMessage);
     }
     if (courseId && courseId !== editor.courseData.courseId) {
