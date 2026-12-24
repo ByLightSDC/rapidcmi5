@@ -240,7 +240,7 @@ export const useGitOperations = (
         req.repoPassword,
         req.allowConflicts,
       );
-      const failure = pullFailure(outcome);
+      const failure = pullFailure(outcome, fsInstance.isElectron);
       if (failure) throw new Error(failure);
       // Need to show the new files created or deleted from the pull
     } catch (error) {

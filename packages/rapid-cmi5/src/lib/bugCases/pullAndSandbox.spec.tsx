@@ -21,6 +21,7 @@ import {
   getFailedMergePath,
   getGitDirectory,
 } from '../services/git/gitMetadata';
+import { pullFailure } from '../services/git/pullMessages';
 import { getRepoPath, GitOperations } from '../services/git/gitOperations';
 import RC5GitEditor from '../design-tools/rapidcmi5_mdx/editors/RC5GitEditor';
 import { sandBoxName } from '../services/course/messages';
@@ -565,6 +566,36 @@ describe('pulling in the browser', () => {
       false,
     ),
   );
+
+  it('keeps the original file while cloning the new folder under a different project name', async () => {
+    commitRemote(slide, null);
+    commitRemote(slide + '/part.md', 'remote');
+    await openProject();
+    expect(await pull()).toMatchObject({
+      message: expect.stringMatching(
+        /nothing was pulled.*clone.*new folder.*keep.*original/i,
+      ),
+    });
+    const copy = await operations.cloneRepo(
+      'copy',
+      project.fileSystemType,
+      remoteUrl,
+      'main',
+      '',
+      '',
+      false,
+    );
+    expect(
+      volume.readFileSync(getRepoPath(copy) + '/slide.md/part.md', 'utf8'),
+    ).toBe('remote');
+    expect(readProjectFile(slide)).toBe('The first text');
+  });
+
+  it('directs desktop users to the Git repository on disk', () => {
+    expect(
+      pullFailure({ status: 'refused', reason: 'cannotMerge' }, true),
+    ).toMatch(/nothing was pulled.*project folder.*another Git program/i);
+  });
 
   describe.each(pullCases)('with $name', (rules) => {
     let before: string;

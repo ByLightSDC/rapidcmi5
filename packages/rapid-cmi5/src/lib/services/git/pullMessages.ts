@@ -1,8 +1,5 @@
 import type { MergeOutcome, PullOutcome } from './pullRules';
 
-// The words for what the pull rules return. They are only shown in the window,
-// so both hosts say the same.
-
 export const signInRefusedMessages = {
   401: 'The credentials provided are invalid; authentication has failed.',
   403: 'The credentials provided do not have proper access; authorization has failed. Please give the personal access token proper repository access.',
@@ -24,7 +21,10 @@ function nameFiles(files: string[]) {
 }
 
 /** Why a pull did not bring the project up to date, or null when it did. */
-export function pullFailure(outcome: PullOutcome): string | null {
+export function pullFailure(
+  outcome: PullOutcome,
+  isElectron: boolean,
+): string | null {
   switch (outcome.status) {
     case 'pulled':
     case 'upToDate':
@@ -51,7 +51,9 @@ export function pullFailure(outcome: PullOutcome): string | null {
         case 'diverged':
           return 'The remote has commits that you do not have, and you have commits that it does not have, so nothing was pulled. To bring both together, pull again with "Attempt Merge with Conflicts" checked.';
         case 'cannotMerge':
-          return 'The app cannot bring these changes together, so nothing was pulled. Pull them with another Git program.';
+          return isElectron
+            ? 'The app cannot combine these changes. Nothing was pulled. Open the project folder in another Git program and pull there.'
+            : 'The app cannot combine these changes. Nothing was pulled. Clone the remote into a new folder and copy your changes into it. Keep the original project until you have checked the new copy.';
         case 'otherBranch':
           return otherBranchMessage;
       }
