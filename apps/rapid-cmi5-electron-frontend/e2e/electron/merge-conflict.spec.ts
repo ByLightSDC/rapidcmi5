@@ -91,7 +91,7 @@ const createGitServer = () =>
 
 test.beforeEach(async () => {
   remote = fs.mkdtempSync(path.join(os.tmpdir(), 'rc5-merge-remote-'));
-  remoteGit('init', '-b', 'main');
+  remoteGit('init', '-b', 'work');
   remoteGit('config', 'user.name', author.name);
   remoteGit('config', 'user.email', author.email);
   server = createGitServer();
@@ -128,7 +128,7 @@ test('A conflict is shown after a pull and finished with Merge Changes', async (
   await createRepo(
     window,
     projectName,
-    'main',
+    'work',
     author.name,
     author.email,
     'https://fixture.test/course.git',
@@ -149,7 +149,7 @@ test('A conflict is shown after a pull and finished with Merge Changes', async (
     projectName,
   );
   await commitInApp(window, dir, 'The first text\n');
-  remoteGit('fetch', '--quiet', dir, 'main');
+  remoteGit('fetch', '--quiet', dir, 'work');
   remoteGit('reset', '--quiet', '--hard', 'FETCH_HEAD');
 
   // Each side changes the same line.
