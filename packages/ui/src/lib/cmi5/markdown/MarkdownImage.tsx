@@ -8,14 +8,12 @@ export default function MarkdownImage({
   alt,
   auProps,
   moreAttributes,
-  parseStyleString,
 }: {
   node: any;
   src: any;
   alt: any;
   auProps?: AuContextProps;
   moreAttributes: any;
-  parseStyleString: (style: string) => object;
 }) {
   const [url, setUrl] = useState(src);
 
@@ -48,10 +46,7 @@ export default function MarkdownImage({
     return <img alt={alt} {...theProps} {...theAttributes} src={url} />;
   }
 
-  // handle inline styles
-  const styleAttr = node.properties?.style as string;
-  const styleObj = styleAttr ? parseStyleString(styleAttr) : {};
-  return <img alt={alt} {...node.properties} style={styleObj} src={url} />;
+  return <img alt={alt} {...node.properties} src={url} />;
 }
 
 const getPropsNoAttributes = (props: any) => {

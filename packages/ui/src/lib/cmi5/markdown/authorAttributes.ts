@@ -1,4 +1,11 @@
+import type { Root } from 'hast';
 import type { CSSProperties } from 'react';
+import type { Plugin } from 'unified';
+import { visit } from 'unist-util-visit';
+
+// A comment is no part of a rule, unless its marks are in a quoted text or an address.
+const quotedOrComment =
+  /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|url\([^)]*\))|\/\*.*?\*\//gis;
 
 // A quoted text, a bracket or an escape may hold a semicolon that ends no rule.
 const rule =
@@ -13,11 +20,8 @@ const isStyleName = (name: string) => {
   // The name of a custom property never meets a member.
   if (/^--\S+$/.test(name)) return true;
   if (!/^-?[a-z][a-z-]*$/i.test(name) || name === 'cssText') return false;
-  const member: unknown = Reflect.get(
-    document.createElement('span').style,
-    name,
-  );
-  return member === undefined || typeof member === 'string';
+  const known: object = document.createElement('span').style;
+  return !(name in known) || typeof Reflect.get(known, name) === 'string';
 };
 
 /** The rules of a style whose names React can set. */
@@ -46,12 +50,14 @@ const reactName = (name: string) => {
 export const readStyle = (text: string): CSSProperties =>
   plainStyle(
     Object.fromEntries(
-      (text.match(rule) ?? []).flatMap((entry) => {
-        const colon = entry.indexOf(':');
-        const name = entry.slice(0, Math.max(colon, 0)).trim();
-        const value = entry.slice(colon + 1).trim();
-        return name && value ? [[reactName(name), value]] : [];
-      }),
+      (text.replace(quotedOrComment, '$1').match(rule) ?? []).flatMap(
+        (entry) => {
+          const colon = entry.indexOf(':');
+          const name = entry.slice(0, Math.max(colon, 0)).trim();
+          const value = entry.slice(colon + 1).trim();
+          return name && value ? [[reactName(name), value]] : [];
+        },
+      ),
     ),
   );
 
@@ -62,3 +68,20 @@ export const readStyle = (text: string): CSSProperties =>
  */
 export const isPlainAttribute = (name: string) =>
   !/^(?:on.*|is|ref|key|children|dangerouslySetInnerHTML)$/i.test(name);
+
+/**
+ * A rehype plugin that gives each element of a question a style that React can set. The
+ * style becomes an object here, for the elements with a component of the parser as well as
+ * for the others. It must be the last plugin, because the others read a style as text.
+ */
+export const authorAttributesPlugin: Plugin<[], Root> = () => (tree) => {
+  visit(tree, 'element', ({ properties }) => {
+    const { style } = properties;
+    if (typeof style === 'string') {
+      // Authors also write the sign of a colour as in Markdown, with a backslash.
+      Object.assign(properties, {
+        style: readStyle(style.replace(/\\#/g, '#')),
+      });
+    }
+  });
+};

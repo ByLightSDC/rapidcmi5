@@ -10,8 +10,6 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 //this is syntax theme
 import { okaidia } from 'react-syntax-highlighter/dist/cjs/styles/prism'; //jest doesnt support esm
 
-import { readStyle } from './authorAttributes';
-import { getCleanAttributes } from './ImagePlugin';
 import CollapsibleThing, { type LookupState } from './CollapsibleThing';
 import CollapsibleTOC, { TOC_LINK_CLICK } from './CollapsibleTOC';
 import MDMuiAlert from './components/MDMuiAlert';
@@ -36,16 +34,20 @@ import { AuContextProps } from '@rapid-cmi5/cmi5-build-common';
  * @param node
  */
 const extractAttributes = (node: any) => {
-  const attributes: Record<string, string | React.CSSProperties> = {};
+  const attributes: Record<string, unknown> = {};
   if (node?.properties) {
     for (const [key, value] of Object.entries(node.properties)) {
-      if (typeof value === 'string') {
-        attributes[key] = key === 'style' ? readStyle(value) : value;
+      if (typeof value === 'string' || key === 'style') {
+        attributes[key] = value;
       }
     }
   }
   return attributes;
 };
+
+/** The attributes of a table or a column, which have only been passed on beside a style. */
+const styledAttributes = (node: any) =>
+  node.properties.style ? node.properties : undefined;
 
 /**
  * Convert an inline style string into a JS object.
@@ -125,8 +127,8 @@ const parseYoutubeLinks = (
  * based on filters comfiguration
  *
  * NOTE: inline style attributes are pass through for any tag not specifically
- * handled below. For any tag below, styles MUST be handled manually. The style in
- * the props is an object, and the one on the node is text, which React refuses.
+ * handled below. For any tag below, styles MUST be handled manually. The
+ * authorAttributesPlugin has made each style an object that React can set.
  *
  * @returns
  */
@@ -136,7 +138,7 @@ export const customMarkdownParser = (
 ) => {
   const filter = {
     div: (props: any) => {
-      const { node, className, children } = props;
+      const { className, children, style } = props;
 
       if (className && className.includes('quizdown')) {
         if (!auProps) return;
@@ -183,25 +185,17 @@ export const customMarkdownParser = (
         );
       }
 
-      // handle inline styles
-      const styleAttr = node.properties?.style as string;
-      const styleObj = styleAttr ? parseStyleString(styleAttr) : {};
-
       return (
-        <div className={className} style={styleObj}>
+        <div className={className} style={style}>
           {children}
         </div>
       );
     },
 
     fx: (props: any) => {
-      const { children, node, style } = props;
+      const { children, node } = props;
       const attributes = extractAttributes(node);
-      return (
-        <MDTextEffects {...attributes} style={style}>
-          {children}
-        </MDTextEffects>
-      );
+      return <MDTextEffects {...attributes}>{children}</MDTextEffects>;
     },
 
     animate: (props: any) => {
@@ -211,13 +205,12 @@ export const customMarkdownParser = (
     },
 
     button: (props: any) => {
-      const { children, node, style } = props;
+      const { children, node } = props;
       const attributes = extractAttributes(node);
       return (
         <Button
           variant="outlined"
           {...attributes}
-          style={style}
           onClick={(e: any) => {
             e.stopPropagation();
             // console.log('click', attributes);
@@ -266,7 +259,6 @@ export const customMarkdownParser = (
           alt={alt}
           moreAttributes={moreAttributes}
           auProps={auProps}
-          parseStyleString={parseStyleString}
         />
       );
     },
@@ -284,33 +276,21 @@ export const customMarkdownParser = (
     },
 
     table: (props: any) => {
-      const { children, node, style } = props;
+      const { children, node } = props;
       // console.log('table props', props);
 
-      let slideW = 'auto';
+      const slideW = lookupState.current.slideWidth ?? 'auto';
 
-      if (Object.prototype.hasOwnProperty.call(lookupState, 'slideWidth')) {
-        slideW = lookupState.current.slideWidth ?? slideW;
-      }
-
-      const cleanProperties = getCleanAttributes(node.properties);
       return (
         <div style={{ width: slideW, overflow: 'auto' }}>
-          <table {...cleanProperties} style={style}>
-            {children}
-          </table>
+          <table {...styledAttributes(node)}>{children}</table>
         </div>
       );
     },
 
     col: (props: any) => {
-      const { children, node, style } = props;
-      const cleanProperties = getCleanAttributes(node.properties);
-      return (
-        <col {...cleanProperties} style={style}>
-          {children}
-        </col>
-      );
+      const { children, node } = props;
+      return <col {...styledAttributes(node)}>{children}</col>;
     },
   };
 

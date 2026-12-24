@@ -1,5 +1,5 @@
+/** @jest-environment ./src/realMarkdownEnvironment.js */
 import '@testing-library/jest-dom';
-import { createElement, type ComponentType, type ReactNode } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
@@ -10,57 +10,36 @@ import {
 } from '@rapid-cmi5/cmi5-build-common';
 import { AuQuiz } from './Quiz';
 
-type MockTags = Record<string, ComponentType | undefined>;
+type NamedPlugin = { name: string };
 
-// Jest cannot load the Markdown packages. This stand-in reads a question that is
-// written as HTML and hands each element to its component as the real package does:
-// the attributes as text on the node, and the style also as an object in the props.
-const mockToNodes = (parent: Element, tags: MockTags): ReactNode[] =>
-  Array.from(parent.childNodes).map((child, key) => {
-    if (!(child instanceof HTMLElement)) return child.textContent;
-    const { style, localName } = child;
-    const props = {
-      key,
-      className: child.getAttribute('class') ?? undefined,
-      style: child.hasAttribute('style')
-        ? Object.fromEntries(
-            Array.from(style).map((name) => [
-              name,
-              style.getPropertyValue(name),
-            ]),
-          )
-        : undefined,
-    };
-    const properties = Object.fromEntries(
-      Array.from(child.attributes).map(({ name, value }) => [name, value]),
-    );
-    const children = mockToNodes(child, tags);
-    const component = tags[localName];
-    return component
-      ? createElement(
-          component,
-          { ...props, node: { properties } } as object,
-          ...children,
-        )
-      : createElement(localName, props, ...children);
-  });
+// The converter passes a stand-in with the name of the package for each plugin, and gets
+// the real one here.
+jest.mock('react-markdown', () => {
+  const { Markdown, plugins, helpers } = Reflect.get(
+    globalThis,
+    'realMarkdown',
+  );
+  const real = (plugin: NamedPlugin | [NamedPlugin, unknown]): unknown => {
+    if (Array.isArray(plugin)) return [real(plugin[0]), plugin[1]];
+    return typeof plugin === 'function' ? plugin : plugins[plugin.name];
+  };
+  return {
+    __esModule: true,
+    Cell: jest.fn(),
+    Action: jest.fn(),
+    Signal: jest.fn(),
+    ...helpers,
+    default: (props: Record<string, NamedPlugin[]>) =>
+      Markdown({
+        ...props,
+        remarkPlugins: props['remarkPlugins'].map(real),
+        rehypePlugins: props['rehypePlugins'].map(real),
+      }),
+  };
+});
 
-const mockMarkdown = (html: string, tags: MockTags) =>
-  mockToNodes(new DOMParser().parseFromString(html, 'text/html').body, tags);
-
-// The shared preset gives all these packages and the store of the editor one mock.
-jest.mock('react-markdown', () => ({
-  __esModule: true,
-  Cell: jest.fn(),
-  Action: jest.fn(),
-  Signal: jest.fn(),
-  default: (props: { children: string; components: MockTags }) =>
-    mockMarkdown(props.children, props.components),
-}));
-
-/** What the callout plugin makes of `??? note "Title"`, or of `???+` when it starts open. */
 const collapsible = (title: string, text: string, startsOpen = false) =>
-  `<div class="collapsible${startsOpen ? ' defaultOpen' : ''} note"><p class="collapsible-title">${title}</p><p>${text}</p></div>`;
+  `\n\n${startsOpen ? '???+' : '???'} note "${title}"\n\n    ${text}\n`;
 
 const quizOf = (...questions: string[]): QuizContent => ({
   cmi5QuizId: 'lake',
@@ -175,44 +154,116 @@ describe('a block that opens in a quiz question', () => {
   });
 
   it('may be a table of contents', () => {
-    showQuiz('Which lake?<div class="toc-container"><p>Lakes</p></div>');
+    showQuiz('Which lake?\n\n<div class="toc-container"><p>Lakes</p></div>');
     expect(screen.getByRole('textbox')).toBeInTheDocument();
   });
 });
 
 describe('a style in a quiz question', () => {
-  const red = 'rgb(255, 0, 0)';
-  const colourOf = (element: Element | null) =>
-    element && getComputedStyle(element).color;
-
-  it.each(['color: red', 'color: red;', 'margin: 1px; color: red'])(
-    'is applied to a table with "%s"',
-    (style) => {
-      showQuiz(
+  // Each of these reaches React in a way of its own.
+  const styled: [string, (style: string) => string, string][] = [
+    [
+      'a table',
+      (style) =>
         `<table style="${style}"><tbody><tr><td>Como</td></tr></tbody></table>`,
-      );
-      expect(colourOf(screen.getByRole('table'))).toBe(red);
-    },
-  );
+      'table',
+    ],
+    [
+      'a column',
+      (style) =>
+        `<table style="margin: 0"><colgroup><col style="${style}"></colgroup></table>`,
+      'col',
+    ],
+    [
+      'a cell',
+      (style) =>
+        `<table><tbody><tr><td style="${style}">Como</td></tr></tbody></table>`,
+      'td',
+    ],
+    ['a paragraph', (style) => `<p id="own" style="${style}">Como</p>`, '#own'],
+    [
+      'a made-up tag',
+      (style) => `<my-tag style="${style}">Como</my-tag>`,
+      'my-tag',
+    ],
+    [
+      'a division',
+      (style) => `<div class="own" style="${style}">Como</div>`,
+      '.own',
+    ],
+    ['an image', (style) => `<img alt="Lake" style="${style}">`, 'img'],
+    [
+      'a button',
+      (style) => `<button id="own" style="${style}">Como</button>`,
+      '#own',
+    ],
+    ['a text effect', (style) => `<fx style="${style}">Como</fx>`, 'effect'],
+    ['a :div tag', (style) => `:div[Como]{.own style="${style}"}`, '.own'],
+    ['an :img tag', (style) => `:img{alt="Lake" style="${style}"}`, 'img'],
+    ['a :table tag', (style) => `::table[Como]{style="${style}"}`, 'table'],
+  ];
+  const show = (markup: string, selector: string) => {
+    const { container } = showQuiz(`Which lake?\n\n${markup}`);
+    return selector === 'effect'
+      ? screen.getByText('Como')
+      : container.querySelector<HTMLElement>(selector);
+  };
 
-  it.each(['', ' ', ';', 'color', 'color;', 'wide; color', '{{', ': red'])(
-    'is ignored on a table when it reads "%s"',
-    (style) => {
-      showQuiz(
-        `<table style="${style}"><tbody><tr><td>Como</td></tr></tbody></table>`,
-      );
-      expect(screen.getByRole('table')).toHaveTextContent('Como');
-    },
-  );
-
-  it('is applied to a column, a button and a text effect', () => {
-    const { container } = showQuiz(
-      '<table><colgroup><col style="color: red"></colgroup></table>' +
-        '<button style="color: red">Press</button>' +
-        '<fx style="color: red">deep</fx>',
+  describe.each(styled)('on %s', (_name, markup, selector) => {
+    it.each(['color: red', 'color: red;', 'margin: 1px; COLOR: red'])(
+      'is applied when it reads "%s"',
+      (style) => {
+        expect(show(markup(style), selector)?.style.color).toBe('red');
+      },
     );
-    expect(colourOf(container.querySelector('col'))).toBe(red);
-    expect(colourOf(screen.getByRole('button', { name: 'Press' }))).toBe(red);
-    expect(colourOf(screen.getByText('deep'))).toBe(red);
+
+    it.each([
+      '',
+      ' ',
+      ';',
+      'color',
+      'wide; color',
+      '{{',
+      ': red',
+      '0: bad',
+      'has-own-property: red',
+      'hasOwnProperty: red',
+      'length: 3',
+      'parent-rule: red',
+      'set-property: red; --own: red',
+    ])('never stops the lesson when it reads "%s"', (style) => {
+      expect(show(markup(style), selector)).toBeInTheDocument();
+      expect(screen.getByRole('textbox')).toBeInTheDocument();
+    });
+
+    it('keeps the rules around one that is left out', () => {
+      const element = show(
+        markup('margin: 1px; 0: bad; length: 3; color: red'),
+        selector,
+      );
+      expect(element?.style.margin).toBe('1px');
+      expect(element?.style.color).toBe('red');
+    });
+
+    it('keeps the name of a custom property', () => {
+      const element = show(markup('--A: red; color: var(--A)'), selector);
+      expect(element?.style.getPropertyValue('--A')).toBe('red');
+      expect(element?.style.color).toBe('var(--A)');
+    });
+  });
+
+  it('may hold a comment and the sign of a colour with a backslash', () => {
+    const element = show(
+      '<p id="own" style="/* a; b */ color: \\#ff0000; /* c: d */ margin: 1px">Como</p>',
+      '#own',
+    );
+    expect(element?.style.color).toBe('rgb(255, 0, 0)');
+    expect(element?.style.margin).toBe('1px');
+  });
+
+  it('keeps the size of the parts of a formula', () => {
+    const { container } = showQuiz('What is $x^2$?');
+    const strut = container.querySelector<HTMLElement>('.katex .strut');
+    expect(strut?.style.height).toMatch(/em$/);
   });
 });

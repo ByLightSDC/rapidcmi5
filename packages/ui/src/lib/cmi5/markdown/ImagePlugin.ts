@@ -72,22 +72,6 @@ const unescapeHex = (input: string) => {
 };
 
 /**
- * Takes the style out of the attributes of a node that has one
- * @param nodeProperties
- * @returns
- */
-export const getCleanAttributes = (nodeProperties: any) => {
-  if (nodeProperties.style) {
-    if (typeof nodeProperties.style === 'string') {
-      const clean = { ...nodeProperties };
-      delete clean['style'];
-      return clean;
-    }
-  }
-  return undefined;
-};
-
-/**
  * Supports syntax to defining attributes on an Img Tag
  * Inspired by https://python-markdown.github.io/extensions/attr_list/
  * Working Example ![](https://picsum.photos/200){: style="height:300px;"}
