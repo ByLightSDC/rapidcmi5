@@ -235,3 +235,31 @@ it('shows the reason that the desktop app gives when it cannot stage a file', as
   ).toBeTruthy();
   expect(handleModalAction).not.toHaveBeenCalled();
 });
+
+it('does not call a saved index unstaged when the status read fails', async () => {
+  const slide = 'course/slide.md';
+  let staged = false;
+  Reflect.set(window, 'fsApi', {
+    getStatus: async () => {
+      if (staged) throw new Error('Cannot read status');
+      return [[slide, 1, 2, 1]];
+    },
+    gitAdd: async () => {
+      staged = true;
+    },
+  });
+  createNewFsInstance(true);
+  appStore.dispatch(setCurrentFileSystemType(fsType.localFileSystem));
+  appStore.dispatch(setCurrentRepo('project'));
+  const { handleModalAction } = renderForm(
+    appStore,
+    jest.fn(),
+    { saveCourseFile: jest.fn().mockResolvedValue([slide]) },
+    GitContextProvider,
+  );
+  await save();
+  expect(staged).toBe(true);
+  expect(screen.queryByText(/not staged/)).toBeNull();
+  expect(screen.getByText(/could not confirm.*staged/i)).toBeTruthy();
+  expect(handleModalAction).not.toHaveBeenCalled();
+});

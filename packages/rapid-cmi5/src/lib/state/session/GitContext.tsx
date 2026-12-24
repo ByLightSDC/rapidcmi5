@@ -54,6 +54,7 @@ import {
   statusNotReadAgainMessage,
 } from './constants';
 import { sandBoxName, sandBoxSetupName } from '../../services/course/messages';
+import { StagingNotConfirmedError } from '../../services/git/gitErrors';
 import { AuthorError } from '../../services/course/authorError';
 import { FileRenameError } from '../../services/course/partialSaveError';
 import { useCourseOperations } from './useCourseOperations';
@@ -595,7 +596,9 @@ export const GitContextProvider = (props: tProviderProps) => {
       // this helper for functions that require real time data
       const filesForStaging: ModifiedFile[] = useCache
         ? modifiedFiles
-        : await gitOperator.gitRepoStatus(r, changedFiles);
+        : await gitOperator.gitRepoStatus(r, changedFiles).catch(() => {
+            throw new StagingNotConfirmedError('Could not stage all files.');
+          });
 
       const stagedFiles = await stageFiles(filesForStaging);
       await resolveFile(
@@ -748,7 +751,10 @@ export const GitContextProvider = (props: tProviderProps) => {
     } catch (error) {
       debugLogError(`Created ${course.basePath} without staging it: ${error}`);
       displayToaster({
-        message: courseCreatedNotStagedMessage,
+        message:
+          error instanceof StagingNotConfirmedError
+            ? `The course was created. ${error.message}`
+            : courseCreatedNotStagedMessage,
         severity: 'warning',
         autoHideDuration: 8000,
       });
@@ -898,7 +904,11 @@ export const GitContextProvider = (props: tProviderProps) => {
       ]);
     } catch (error) {
       debugLogError(`Renamed the course without staging it: ${error}`);
-      throw new AuthorError(courseRenamedNotStagedMessage);
+      throw new AuthorError(
+        error instanceof StagingNotConfirmedError
+          ? `The course was renamed. ${error.message}`
+          : courseRenamedNotStagedMessage,
+      );
     }
   };
 

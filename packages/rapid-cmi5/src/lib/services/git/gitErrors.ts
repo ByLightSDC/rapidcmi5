@@ -1,3 +1,5 @@
+import { AuthorError } from '../course/authorError';
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -36,4 +38,19 @@ export function gitErrorMessage(error: unknown, fallback: string) {
   return typeof response === 'string' && response
     ? response
     : errorMessage(error, fallback);
+}
+
+/** The files are saved, but the index could already contain some or all of them. */
+export class StagingNotConfirmedError extends AuthorError {
+  constructor(reason?: string | null) {
+    super(
+      [
+        'Could not confirm which files were staged in Git.',
+        reason,
+        'Check the Git view before committing.',
+      ]
+        .filter(Boolean)
+        .join(' '),
+    );
+  }
 }

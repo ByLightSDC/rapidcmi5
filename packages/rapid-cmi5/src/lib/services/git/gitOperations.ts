@@ -4,8 +4,15 @@ import {
   hasErrorCode,
   hasErrorName,
   stagingFailureMessage,
+  StagingNotConfirmedError,
 } from './gitErrors';
-import { FileStatus, getFileStatus, mapGitStatus } from './StatusMatrix';
+import {
+  FileStatus,
+  getFileStatus,
+  mapGitStatus,
+  stagedStatuses,
+} from './StatusMatrix';
+import { SaveNotConfirmedError } from '../storage/browserStore';
 import { GitFS } from '../storage/fileSystem';
 import {
   getGitDirectory,
@@ -650,20 +657,42 @@ export class GitOperations {
     r: RepoAccessObject,
     files: ModifiedFile[],
   ): Promise<ModifiedFile[]> => {
+    const status = async () => {
+      try {
+        return await this.gitRepoStatus(
+          r,
+          files.map((file) => file.name),
+        );
+      } catch {
+        throw new StagingNotConfirmedError();
+      }
+    };
     try {
       await this.inOneSave(r, (scoped) => scoped.stageModified(r, files));
     } catch (error) {
+      if (error instanceof SaveNotConfirmedError) {
+        throw new StagingNotConfirmedError(error.message);
+      }
       console.error('Could not stage files: ', error);
       const reason = stagingFailureMessage(error);
+      // A folder can report an error after replacing the index, or after
+      // staging only some files. Check before saying nothing was staged.
+      if (files.some((file) => stagedStatuses.includes(file.status))) {
+        throw new StagingNotConfirmedError(reason);
+      }
+      if (!this.savesTogether(r)) {
+        const current = new Map(
+          (await status()).map(({ name, status }) => [name, status]),
+        );
+        if (files.some((file) => current.get(file.name) !== file.status)) {
+          throw new StagingNotConfirmedError(reason);
+        }
+      }
       throw reason
         ? new AuthorError(reason)
         : new Error(`Could not stage files`);
     }
-
-    return await this.gitRepoStatus(
-      r,
-      files.map((f) => f.name),
-    );
+    return status();
   };
 
   private stageModified = async (
