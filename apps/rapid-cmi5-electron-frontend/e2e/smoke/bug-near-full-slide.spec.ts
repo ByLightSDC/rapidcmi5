@@ -120,19 +120,11 @@ test('a larger edit that does not fit leaves the saved slide intact', async ({
   page,
 }) => {
   const { original } = await refuseSave(page, 'near');
-  const reopened = await reopenSlide(page);
-  // A refused save can leave the author with an empty slide after reopening.
-  test.fail(
-    true,
-    'The previous slide text is lost when the new text does not fit.',
-  );
-  expect(reopened).toBe(original);
+  expect(await reopenSlide(page)).toBe(original);
 });
 
 test('the storage warning omits an undefined file path', async ({ page }) => {
   const { message } = await refuseSave(page, 'full');
-  // The author sees "undefined" in place of a file path.
-  test.fail(true, 'The storage warning includes an undefined path.');
   expect(message).not.toContain('undefined');
 });
 
