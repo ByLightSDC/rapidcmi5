@@ -28,14 +28,16 @@ const tokenWith = (double: string, single: string, other: string) =>
 const escapedText = '(?:\\\\.|[^"\\\\\\r\\n])*';
 const text = '[^"\\r\\n]*';
 const inBraces = '{[^"{}\\r\\n]*}';
+// Any other text behind a value shows that its quote is not the one that ends it.
+const valueEnd = `(?=[\\s}]|[^\\s="'{}]+[ \\t]*=)`;
 
 // The readings of a list, of which the first one that finds an end counts.
 const tokens = [
   // A backslash keeps the quote behind it in the value.
   tokenWith(
-    `"(${escapedText})"`,
+    `"(${escapedText})"${valueEnd}`,
     "'((?:\\\\.|[^'\\\\\\r\\n])*)'",
-    `"${escapedText}"|${inBraces}|[=']`,
+    `"${escapedText}"${valueEnd}|${inBraces}|[=']`,
   ),
   // The backslash is a plain letter, as in title="C:\".
   tokenWith(`"(${text})"`, `'([^'\\r\\n]*)'`, `"${text}"|${inBraces}|[=']`),

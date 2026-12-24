@@ -486,6 +486,11 @@ describe('the attribute list of an image in a quiz question', () => {
       ' x',
     ],
     ['{: title="C:\\"}', { title: 'C:\\' }],
+    [
+      '{: title="C:\\" data-a="a}b"} x',
+      { title: 'C:\\', 'data-a': 'a}b' },
+      ' x',
+    ],
     ['{: style="width: 50px; } x', { style: 'width: 50px;' }, ' x'],
     ['{: style="width: 50px;" 5" { } x', { style: 'width: 50px;' }, ' x'],
     ['{: style="width: 50px;" {b} } x', { style: 'width: 50px;' }, ' x'],
@@ -531,6 +536,13 @@ describe('the attribute list of an image in a quiz question', () => {
   ])('leaves the text %j alone, which may be no list', (typed) => {
     expect(show(lake + typed).textContent).toBe(typed);
     expect(image()).not.toHaveAttribute('style');
+  });
+
+  it('makes no link of the text behind an address that ends a list', () => {
+    const text = show(`${lake}{: title="https://example.com/a"}end`);
+    expect(text.textContent).toBe('end');
+    expect(text.querySelector('a')).toBeNull();
+    expect(image()).toHaveAttribute('title', 'https://example.com/a');
   });
 
   it.each([
