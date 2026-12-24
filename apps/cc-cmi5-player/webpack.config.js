@@ -3,6 +3,7 @@ const { composePlugins, withNx } = require('@nx/webpack');
 const { withReact } = require('@nx/react');
 const fs = require('fs');
 const path = require('path');
+const { addTestLesson } = require('./devServer/testLesson');
 
 // The loader must come from the same copy as the plugin that Nx adds.
 const MiniCssExtractPlugin = require(
@@ -46,17 +47,6 @@ class PlayerManifestPlugin {
   }
 }
 
-const AdmZip = require('adm-zip');
-
-const TEST_DIR = path.resolve(__dirname, 'src/test');
-const TEST_CONFIG_PATH = path.join(TEST_DIR, 'au', 'config.json');
-const TEST_ASSETS_PATH = path.join(TEST_DIR, 'au', 'Assets');
-const TEST_RC5_YAML_PATH = path.join(TEST_DIR, 'RC5.yaml');
-const TEST_COURSE_ASSETS_PATH = path.join(TEST_DIR, 'Assets');
-
-function setCors(res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-}
 // Nx plugins for webpack.
 module.exports = composePlugins(withNx(), withReact(), (config) => {
   // The font stylesheet names the font files by relative url(). Running it
@@ -139,244 +129,17 @@ module.exports = composePlugins(withNx(), withReact(), (config) => {
           },
         },
       },
-      // Allow cross-origin requests from the editor dev server (localhost:4200)
-      headers: { 'Access-Control-Allow-Origin': '*' },
+      // Nx sets a header here that allows every origin. This replaces it, because
+      // the test lesson middleware names the origin that may read each answer.
+      headers: () => ({}),
       setupMiddlewares: (middlewares, devServer) => {
         // Redirect root → app's public path so bare localhost:4200 works.
         devServer.app.get('/', (_req, res) => res.redirect(PUBLIC_PATH));
 
-        // Serve test fixtures from the parent of the player URL so:
-        //   /course/blocks/name/RC5.yaml       -> src/test/RC5.yaml
-        //   /course/blocks/name/au/config.json -> src/test/au/config.json
-        //   /course/blocks/name/au/Assets/...  -> src/test/au/Assets/...
-        // Mounted in setupMiddlewares so it runs before historyApiFallback
-        // (which would otherwise rewrite unknown paths to index.html).
-        devServer.app.use(
-          '/course/blocks/name',
-          require('express').static(TEST_DIR),
-        );
-
-        // CORS preflight for all dev endpoints
-        devServer.app.use((req, res, next) => {
-          if (req.method === 'OPTIONS') {
-            setCors(res);
-            res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-            res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-            return res.sendStatus(204);
-          }
-          next();
+        return addTestLesson(middlewares, {
+          root: path.resolve(__dirname, 'src/test'),
+          editorOrigins: process.env.PLAYER_EDITOR_ORIGINS,
         });
-
-        // POST /test-config — fast path, no assets (content-only lessons)
-        // Body: raw AU JSON string
-        devServer.app.post('/test-config', (req, res) => {
-          setCors(res);
-          let body = '';
-          req.on('data', (chunk) => {
-            body += chunk;
-          });
-          req.on('end', () => {
-            try {
-              JSON.parse(body); // validate
-              // Create the config's parent (src/test/au), not just src/test —
-              // otherwise writeFileSync throws ENOENT when au/ is absent
-              // (e.g. fresh clone or after a clean).
-              fs.mkdirSync(path.dirname(TEST_CONFIG_PATH), { recursive: true });
-              fs.writeFileSync(TEST_CONFIG_PATH, body, 'utf-8');
-              res.json({ success: true });
-            } catch (err) {
-              res.status(400).json({ success: false, error: err.message });
-            }
-          });
-        });
-
-        // POST /upload-lesson-zip — full path with assets, zip bytes sent directly from browser
-        // Query params:
-        //   lessonDirPath — path inside zip to the lesson folder
-        //                   (e.g. "compiled_course/blocks/sandbox/intro")
-        //   courseDirPath — optional path inside zip to the course root
-        //                   (e.g. "compiled_course/blocks/sandbox"). When provided,
-        //                   RC5.yaml and the course-level Assets/ are also extracted
-        //                   into TEST_DIR.
-        // Body: raw zip bytes (application/octet-stream)
-        devServer.app.post('/upload-lesson-zip', (req, res) => {
-          setCors(res);
-          const lessonDirPath = req.query['lessonDirPath'];
-          const courseDirPath = req.query['courseDirPath'];
-          if (!lessonDirPath) {
-            return res.status(400).json({
-              success: false,
-              error: 'lessonDirPath query param is required',
-            });
-          }
-
-          const chunks = [];
-          req.on('data', (chunk) => {
-            chunks.push(chunk);
-          });
-          req.on('end', () => {
-            try {
-              const zipBuffer = Buffer.concat(chunks);
-              const zip = new AdmZip(zipBuffer);
-
-              // Extract config.json
-              const configEntry = zip.getEntry(`${lessonDirPath}/config.json`);
-              if (!configEntry) {
-                return res.status(400).json({
-                  success: false,
-                  error: `config.json not found at ${lessonDirPath}/config.json in zip`,
-                });
-              }
-              // Create the config's parent (src/test/au), not just src/test.
-              fs.mkdirSync(path.dirname(TEST_CONFIG_PATH), { recursive: true });
-              fs.writeFileSync(
-                TEST_CONFIG_PATH,
-                configEntry.getData().toString('utf-8'),
-                'utf-8',
-              );
-
-              // Extract Assets/ folder if present
-              const assetsPrefix = `${lessonDirPath}/Assets/`;
-              const assetEntries = zip
-                .getEntries()
-                .filter(
-                  (e) => e.entryName.startsWith(assetsPrefix) && !e.isDirectory,
-                );
-              if (assetEntries.length > 0) {
-                fs.rmSync(TEST_ASSETS_PATH, { recursive: true, force: true });
-                for (const entry of assetEntries) {
-                  const relPath = entry.entryName.slice(assetsPrefix.length);
-                  const destPath = path.join(TEST_ASSETS_PATH, relPath);
-                  fs.mkdirSync(path.dirname(destPath), { recursive: true });
-                  fs.writeFileSync(destPath, entry.getData());
-                }
-              } else {
-                fs.rmSync(TEST_ASSETS_PATH, { recursive: true, force: true });
-              }
-
-              let courseAssetsCount = 0;
-              let rc5YamlExtracted = false;
-              if (courseDirPath) {
-                const rc5Entry = zip.getEntry(`${courseDirPath}/RC5.yaml`);
-                if (rc5Entry) {
-                  fs.writeFileSync(
-                    TEST_RC5_YAML_PATH,
-                    rc5Entry.getData().toString('utf-8'),
-                    'utf-8',
-                  );
-                  rc5YamlExtracted = true;
-                } else {
-                  fs.rmSync(TEST_RC5_YAML_PATH, { force: true });
-                }
-
-                const courseAssetsPrefix = `${courseDirPath}/Assets/`;
-                const courseAssetEntries = zip
-                  .getEntries()
-                  .filter(
-                    (e) =>
-                      e.entryName.startsWith(courseAssetsPrefix) &&
-                      !e.isDirectory,
-                  );
-                fs.rmSync(TEST_COURSE_ASSETS_PATH, {
-                  recursive: true,
-                  force: true,
-                });
-                for (const entry of courseAssetEntries) {
-                  const relPath = entry.entryName.slice(
-                    courseAssetsPrefix.length,
-                  );
-                  const destPath = path.join(TEST_COURSE_ASSETS_PATH, relPath);
-                  fs.mkdirSync(path.dirname(destPath), { recursive: true });
-                  fs.writeFileSync(destPath, entry.getData());
-                }
-                courseAssetsCount = courseAssetEntries.length;
-              }
-
-              res.json({
-                success: true,
-                assetsCount: assetEntries.length,
-                courseAssetsCount,
-                rc5YamlExtracted,
-              });
-            } catch (err) {
-              res.status(500).json({ success: false, error: err.message });
-            }
-          });
-        });
-
-        // POST /load-course-zip — full path with assets (Electron/disk path variant)
-        // Body JSON: { zipPath: string, lessonDirPath: string }
-        //   zipPath       — absolute path to the exported zip on disk (e.g. C:\Users\...\Downloads\sandbox.zip)
-        //   lessonDirPath — path inside zip to the lesson folder
-        //                   (e.g. "compiled_course/blocks/sandbox/intro")
-        devServer.app.post('/load-course-zip', (req, res) => {
-          setCors(res);
-          let body = '';
-          req.on('data', (chunk) => {
-            body += chunk;
-          });
-          req.on('end', () => {
-            try {
-              const { zipPath, lessonDirPath } = JSON.parse(body);
-
-              if (!zipPath || !lessonDirPath) {
-                return res.status(400).json({
-                  success: false,
-                  error: 'zipPath and lessonDirPath are required',
-                });
-              }
-              if (!fs.existsSync(zipPath)) {
-                return res
-                  .status(400)
-                  .json({ success: false, error: `Zip not found: ${zipPath}` });
-              }
-
-              const zip = new AdmZip(zipPath);
-
-              // Extract config.json
-              const configEntry = zip.getEntry(`${lessonDirPath}/config.json`);
-              if (!configEntry) {
-                return res.status(400).json({
-                  success: false,
-                  error: `config.json not found at ${lessonDirPath}/config.json in zip`,
-                });
-              }
-              // Create the config's parent (src/test/au), not just src/test.
-              fs.mkdirSync(path.dirname(TEST_CONFIG_PATH), { recursive: true });
-              fs.writeFileSync(
-                TEST_CONFIG_PATH,
-                configEntry.getData().toString('utf-8'),
-                'utf-8',
-              );
-
-              // Extract Assets/ folder if present
-              const assetsPrefix = `${lessonDirPath}/Assets/`;
-              const assetEntries = zip
-                .getEntries()
-                .filter(
-                  (e) => e.entryName.startsWith(assetsPrefix) && !e.isDirectory,
-                );
-              if (assetEntries.length > 0) {
-                fs.rmSync(TEST_ASSETS_PATH, { recursive: true, force: true });
-                for (const entry of assetEntries) {
-                  const relPath = entry.entryName.slice(assetsPrefix.length);
-                  const destPath = path.join(TEST_ASSETS_PATH, relPath);
-                  fs.mkdirSync(path.dirname(destPath), { recursive: true });
-                  fs.writeFileSync(destPath, entry.getData());
-                }
-              } else {
-                // No assets in this lesson — clear stale assets from previous run
-                fs.rmSync(TEST_ASSETS_PATH, { recursive: true, force: true });
-              }
-
-              res.json({ success: true, assetsCount: assetEntries.length });
-            } catch (err) {
-              res.status(500).json({ success: false, error: err.message });
-            }
-          });
-        });
-
-        return middlewares;
       },
     },
   });
