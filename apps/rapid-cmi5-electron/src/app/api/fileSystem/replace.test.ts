@@ -150,6 +150,10 @@ const replaced: Record<string, string> = {
 
 const source = `
   import { ElectronFsHandler } from './fileSystem';
+  import { createGitFs, resolveRoots } from './projectPath';
+  import { applyIncoming } from '@rapid-cmi5/react-editor/pull-rules';
+  import git from 'isomorphic-git';
+  import path from 'path';
   import { replaceFile, replaceWithCopy } from './replace';
   import { removeLeftovers } from './temporaryFiles';
 
@@ -161,6 +165,25 @@ const source = `
     copy: (from, to) => replaceWithCopy(from, to, options),
     clean: (folder) => removeLeftovers(folder),
     handler: (method, ...args) => handler[method](...args),
+    incoming: async (dir, project, commit) => {
+      const roots = () => resolveRoots(path.join(process.env.RC5_USER_DATA, 'RapidCMI5'));
+      return applyIncoming({
+        git, dir, gitdir: path.join(dir, '.git'),
+        filesOf: () => createGitFs(roots, options.onDiskLimit, { writesHistory: true }),
+        readStatus: () => handler.getStatus(project),
+      }, { commit, description: 'Incoming' }, { branch: 'main', attemptMerge: true });
+    },
+    reopen: async (project) => {
+      await handler.openProject(path.basename(project), async () => true);
+      try {
+        return {
+          changes: await handler.getStatus(project),
+          merge: await handler.isInMerge(project),
+        };
+      } finally {
+        handler.closeProject();
+      }
+    },
   };
   const calls = JSON.parse(process.env.RC5_CALLS);
   Promise.allSettled(calls.map(([name, ...args]) => actions[name](...args)))
@@ -170,7 +193,8 @@ const source = `
           ? { name: reason.name, code: reason.code, message: reason.message }
           : null,
       );
-      process.stdout.write(JSON.stringify({ errors, limits }));
+      const results = settled.map(({ value }) => value);
+      process.stdout.write(JSON.stringify({ errors, limits, results }));
     });
 `;
 
@@ -178,10 +202,13 @@ type Call =
   | ['write', string, unknown]
   | ['copy', string, string]
   | ['clean', string]
+  | ['incoming', string, string, string]
+  | ['reopen', string]
   | ['handler', keyof ElectronFsHandler, ...string[]];
 
 interface Ended {
   signal: string | null;
+  results: unknown[];
   errors: ({ name: string; code: string; message: string } | null)[];
   limits: string[];
 }
@@ -224,7 +251,7 @@ const run = (calls: Call[], plan: Plan = {}) => {
       },
       (error, stdout) => {
         const signal = signalOf(error);
-        if (signal) resolve({ signal, errors: [], limits: [] });
+        if (signal) resolve({ signal, errors: [], limits: [], results: [] });
         else if (error) reject(error);
         else resolve({ signal: null, ...JSON.parse(stdout) });
       },
@@ -824,6 +851,62 @@ describe('the project files of the app', () => {
       fs.unlinkSync(lock);
     }
   }
+
+  async function interruptedPull(conflict: boolean) {
+    const repo = { fs, dir };
+    const filepath = 'course/slide.md';
+    const save = async (text: string) => {
+      fs.writeFileSync(file, text);
+      await git.add({ ...repo, filepath });
+      return git.commit({ ...repo, message: text, author });
+    };
+    await nameAuthor();
+    await git.branch({ ...repo, ref: 'incoming', checkout: true });
+    const incoming = await save('remote revision');
+    await git.checkout({ ...repo, ref: 'main' });
+    const head = () => git.resolveRef({ ...repo, ref: 'HEAD' });
+    const local = conflict ? await save(next) : await head();
+    const pull: Call = ['incoming', dir, project, incoming];
+    const of = conflict ? '.rc5-tmp-MERGE_HEAD-' : 'main.lock';
+    const result = await run([pull], {
+      faults: [{ step: 'open', of, kill: 'before' }],
+    });
+    expect(result.signal).toBe('SIGKILL');
+    const opened = await run([['reopen', project]]);
+    expect(opened.errors).toEqual([null]);
+    expect(opened.results).toEqual([
+      {
+        merge: false,
+        changes: [[filepath, 1, 2, conflict ? 3 : 2]],
+      },
+    ]);
+    expect(await head()).toBe(local);
+    const stored = await git.readBlob({ ...repo, oid: local, filepath });
+    expect(Buffer.from(stored.blob).toString()).toBe(conflict ? next : old);
+    const work = read(file);
+    const retry = await run([pull]);
+    expect(retry.results).toEqual([
+      {
+        status: 'refused',
+        reason: 'changedFiles',
+        files: [filepath],
+      },
+    ]);
+    expect(await head()).toBe(local);
+    expect(read(file)).toBe(work);
+    return work;
+  }
+
+  test('a pull killed after checkout reopens with the remote files and the local commit', async () => {
+    expect(await interruptedPull(false)).toBe('remote revision');
+  });
+
+  test('a pull killed before MERGE_HEAD reopens with both texts as uncommitted changes', async () => {
+    const work = await interruptedPull(true);
+    expect(work).toContain('<<<<<<<');
+    expect(work).toContain(next);
+    expect(work).toContain('remote revision');
+  });
 
   const gitPoints: [string, Call, string][] = [
     ['an object', stage, 'objects'],
