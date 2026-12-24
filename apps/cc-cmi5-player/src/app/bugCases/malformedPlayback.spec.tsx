@@ -300,6 +300,31 @@ describe('Reading a lesson', () => {
   const failedBlock = (text: string) => '::::steps\nText\n\n' + text + '\n::::';
 
   [
+    ['alone', '', true],
+    ['beside empty quiz data', empty, false],
+    ['beside a quiz without questions', missing, false],
+    ['beside a failed block with empty quiz data', failedBlock(empty), false],
+    ['beside cut-off JSON', cutOff, true],
+  ].forEach(([name, extra, passes]) => {
+    it('reports the slide result when passing a quiz ' + name, async () => {
+      await openLesson([quiz + '\n\n' + extra, 'Lake Garda']);
+      await waitFor(() => expect(main()).toContain('Lake Como is in Italy.'));
+      const { verbs, records } = await player.studyFirstSlide('True');
+      expect(verbs).toContain('activityPassed');
+      expect(records.at(-1)?.slideStatus['0.md']).toMatchObject({
+        completed: passes,
+        passed: passes,
+      });
+      expect(records.at(-1)?.auProgress).toBe(passes ? 67 : 33);
+      expect(
+        verbs.filter((verb) =>
+          ['slideCompleted', 'slidePassing'].includes(verb),
+        ),
+      ).toEqual(passes ? ['slideCompleted', 'slidePassing'] : []);
+    });
+  });
+
+  [
     ['empty quiz data', empty],
     ['missing questions', missing],
   ].forEach(([name, text]) => {

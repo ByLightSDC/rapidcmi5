@@ -2,6 +2,14 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Provider, useSelector } from 'react-redux';
 import { ThemeProvider } from '@mui/material';
+import {
+  getValidDirectiveMap,
+  RC5ActivityTypeEnum,
+} from '@rapid-cmi5/cmi5-build-common';
+import {
+  handleActivityScoring,
+  handleSlideEngaged,
+} from '../utils/LmsStatementManager';
 import RC5Player from '../components/player/RC5Player';
 import { useAuContent } from '../hooks/useAuContent';
 import { auJsonSel, setCourseAUProgress } from '../redux/auReducer';
@@ -58,6 +66,84 @@ export async function readRecord(answer: CourseAUProgress | 404 | 503) {
       setCourseAUProgress(mergeRestoredProgress(progress(), saved)),
     );
     markStoredProgressApplied();
+  }
+}
+
+// Record the same statements and state documents a learning system receives.
+export async function studyFirstSlide(answer?: string) {
+  const verbs: string[] = [];
+  const records: CourseAUProgress['progress'][] = [];
+  const launch = cmi5Instance.getLaunchParameters();
+  const original = {
+    getLaunchParameters: cmi5Instance.getLaunchParameters,
+    getLaunchData: cmi5Instance.getLaunchData,
+    progress: cmi5Instance.progress,
+    sendXapiStatement: cmi5Instance.sendXapiStatement,
+  };
+  const client = cmi5Instance.xapi;
+  Object.assign(cmi5Instance, {
+    getLaunchParameters: () => ({
+      ...launch,
+      fetch: 'https://example.com/launch',
+    }),
+    getLaunchData: () => ({
+      contextTemplate: { extensions: {}, contextActivities: {} },
+    }),
+    progress: async () => undefined,
+    sendXapiStatement: async () => undefined,
+  });
+  Object.defineProperty(cmi5Instance, 'xapi', {
+    configurable: true,
+    value: {
+      ...client,
+      async createState({ state }: { state: Partial<CourseAUProgress> }) {
+        if (state.progress) records.push(structuredClone(state.progress));
+      },
+      async sendStatement({
+        statement,
+      }: {
+        statement: { verb: { id: string } };
+      }) {
+        verbs.push(statement.verb.id.split('/').pop() ?? '');
+      },
+    },
+  });
+  try {
+    const { slideGuid, slideTitle } = progress().courseStructure.slides[0];
+    await handleSlideEngaged(
+      {
+        slideGuid,
+        slideNumber: 0,
+        slideName: slideTitle,
+        eventType: 'dwell_complete',
+      },
+      store.dispatch,
+      store.getState,
+    );
+    if (answer !== undefined) {
+      const content = auJsonSel(store.getState()).slides[0].content;
+      const [activityContent] = getValidDirectiveMap(content ?? '').quiz;
+      await handleActivityScoring(
+        {
+          slideGuid,
+          slideIndex: 0,
+          activityData: {
+            activityType: RC5ActivityTypeEnum.quiz,
+            activityContent,
+            scoreData: { allAnswers: [answer] },
+          },
+        },
+        store.dispatch,
+        store.getState,
+      );
+    }
+    return { verbs, records };
+  } finally {
+    Object.assign(cmi5Instance, original);
+    Object.defineProperty(cmi5Instance, 'xapi', {
+      configurable: true,
+      value: client,
+    });
   }
 }
 

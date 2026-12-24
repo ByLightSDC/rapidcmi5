@@ -1003,7 +1003,7 @@ function cloneCurrentProgress(
   getState: () => RootState,
 ): CourseAUProgress | null {
   const progress = getState().au.courseAUProgress;
-  return progress ? JSON.parse(JSON.stringify(progress)) : null;
+  return progress ? cloneForSlideUpdate(progress) : null;
 }
 
 function ensureSlideStatus(
