@@ -34,1205 +34,81 @@ const temporaryLeft =
   'The temporary copy of the image is left beside it, because the rename stopped before removing it.';
 const emptyTemporaryLeft =
   'An empty temporary copy of the image is left beside it, because the rename stopped after creating it.';
-const removalReportedSaved =
-  'The author is told the save worked while the deleted slide reopens, because the refused change to its folder is not reported.';
 
 export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
   'slide-edit': {
-    'refusing truncate contract/intro/opening.md #1': {},
-    'killing after truncate contract/intro/opening.md #1': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'refusing write contract/intro/opening.md #1': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'killing after write contract/intro/opening.md #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing metadata contract/intro/opening.md #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after metadata contract/intro/opening.md #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing truncate contract/RC5.yaml #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after truncate contract/RC5.yaml #1': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing write contract/RC5.yaml #1': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
+    'refusing write contract/RC5.yaml #1': {},
     'killing after write contract/RC5.yaml #1': {
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing metadata contract/RC5.yaml #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after metadata contract/RC5.yaml #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing listing .rapid-git/objects/1d #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after listing .rapid-git/objects/1d #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing truncate .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/intro/opening.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'killing after truncate .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/intro/opening.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing write .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/intro/opening.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'killing after write .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/intro/opening.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing metadata .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/intro/opening.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'killing after metadata .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/intro/opening.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing truncate .rapid-git/index #1': {},
-    'killing after truncate .rapid-git/index #1': {
-      opens: {
-        'the editor showed the dialog "Git Status Not Available"': statusUnread,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
-      },
-    },
     'refusing write .rapid-git/index #1': {},
     'killing after write .rapid-git/index #1': {},
-    'refusing metadata .rapid-git/index #1': {},
-    'killing after metadata .rapid-git/index #1': {},
   },
   'slide-rename': {
-    'refusing truncate contract/intro/opening.md #1': {},
-    'killing after truncate contract/intro/opening.md #1': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'refusing write contract/intro/opening.md #1': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'killing after write contract/intro/opening.md #1': {
-      whole: {
-        'contract/intro/opening.md is at 1d86fba': editedUnderOldName,
-      },
-    },
-    'refusing metadata contract/intro/opening.md #1': {
-      whole: {
-        'contract/intro/opening.md is at 1d86fba': editedUnderOldName,
-      },
-    },
-    'killing after metadata contract/intro/opening.md #1': {
-      whole: {
-        'contract/intro/opening.md is at 1d86fba': editedUnderOldName,
-      },
-    },
-    'refusing listing contract/intro #1': {
-      whole: {
-        'contract/intro/opening.md is at 1d86fba': editedUnderOldName,
-      },
-    },
-    'killing after listing contract/intro #1': {
-      'one revision': {
-        'contract/RC5.yaml from before the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing truncate contract/RC5.yaml #1': {
-      'one revision': {
-        'contract/RC5.yaml from before the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after truncate contract/RC5.yaml #1': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
-      'one revision': {
-        'contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing write contract/RC5.yaml #1': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
-      'one revision': {
-        'contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
+    'refusing write contract/RC5.yaml #1': {},
     'killing after write contract/RC5.yaml #1': {
       'one revision': {
         'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing metadata contract/RC5.yaml #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after metadata contract/RC5.yaml #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing listing .rapid-git/objects/37 #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after listing .rapid-git/objects/37 #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing truncate .rapid-git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'killing after truncate .rapid-git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing write .rapid-git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'killing after write .rapid-git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing listing .rapid-git/objects/1d #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after listing .rapid-git/objects/1d #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing metadata .rapid-git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'killing after metadata .rapid-git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing truncate .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'killing after truncate .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing write .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'killing after write .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing metadata .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'killing after metadata .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing truncate .rapid-git/index #1': {},
-    'killing after truncate .rapid-git/index #1': {
-      opens: {
-        'the editor showed the dialog "Git Status Not Available"': statusUnread,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
-      },
-    },
     'refusing write .rapid-git/index #1': {},
-    'killing after write .rapid-git/index #1': {
-      index: {
-        'an index from neither revision: contract/RC5.yaml staged at 374fe9c, contract/intro/revised.md staged at 1d86fba':
-          partlyStaged,
-      },
-    },
-    'refusing metadata .rapid-git/index #1': {},
-    'killing after metadata .rapid-git/index #1': {
-      index: {
-        'an index from neither revision: contract/RC5.yaml staged at 374fe9c, contract/intro/revised.md staged at 1d86fba':
-          partlyStaged,
-      },
-    },
-    'refusing truncate .rapid-git/index #2': {},
-    'killing after truncate .rapid-git/index #2': {
-      opens: {
-        'the editor showed the dialog "Git Status Not Available"': statusUnread,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
-      },
-    },
-    'refusing write .rapid-git/index #2': {},
-    'killing after write .rapid-git/index #2': {},
-    'refusing metadata .rapid-git/index #2': {},
-    'killing after metadata .rapid-git/index #2': {},
+    'killing after write .rapid-git/index #1': {},
   },
   'new-lesson': {
-    'refusing truncate contract/intro/opening.md #1': {},
-    'killing after truncate contract/intro/opening.md #1': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'refusing write contract/intro/opening.md #1': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'killing after write contract/intro/opening.md #1': {},
-    'refusing metadata contract/intro/opening.md #1': {},
-    'killing after metadata contract/intro/opening.md #1': {},
-    'refusing listing contract/second #1': {},
-    'killing after listing contract/second #1': {
-      'one revision': {
-        'contract/RC5.yaml from before the save, contract/second from the save, contract/second/slide-1.md from before the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing truncate contract/second/slide-1.md #1': {
-      'one revision': {
-        'contract/RC5.yaml from before the save, contract/second from the save, contract/second/slide-1.md from before the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after truncate contract/second/slide-1.md #1': {
-      whole: {
-        'contract/second/slide-1.md is empty': emptyFile,
-      },
-      'one revision': {
-        'contract/RC5.yaml from before the save, contract/second from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing write contract/second/slide-1.md #1': {
-      whole: {
-        'contract/second/slide-1.md is empty': emptyFile,
-      },
-      'one revision': {
-        'contract/RC5.yaml from before the save, contract/second from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after write contract/second/slide-1.md #1': {
-      'one revision': {
-        'contract/RC5.yaml from before the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing metadata contract/second/slide-1.md #1': {
-      'one revision': {
-        'contract/RC5.yaml from before the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after metadata contract/second/slide-1.md #1': {
-      'one revision': {
-        'contract/RC5.yaml from before the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing truncate contract/RC5.yaml #1': {
-      'one revision': {
-        'contract/RC5.yaml from before the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after truncate contract/RC5.yaml #1': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
-      'one revision': {
-        'contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing write contract/RC5.yaml #1': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
-      'one revision': {
-        'contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after write contract/RC5.yaml #1': {
+    'refusing listing contract #1': {},
+    'killing after listing contract #1': {
       'one revision': {
         'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
           mixedRevisions,
-      },
-    },
-    'refusing metadata contract/RC5.yaml #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after metadata contract/RC5.yaml #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing listing .rapid-git/objects/bd #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after listing .rapid-git/objects/bd #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing truncate .rapid-git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'killing after truncate .rapid-git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing listing .rapid-git/objects/c1 #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after listing .rapid-git/objects/c1 #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing write .rapid-git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'killing after write .rapid-git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing metadata .rapid-git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'killing after metadata .rapid-git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing truncate .rapid-git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'killing after truncate .rapid-git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing write .rapid-git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'killing after write .rapid-git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing metadata .rapid-git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'killing after metadata .rapid-git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing truncate .rapid-git/index #1': {},
-    'killing after truncate .rapid-git/index #1': {
-      opens: {
-        'the editor showed the dialog "Git Status Not Available"': statusUnread,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
       },
     },
     'refusing write .rapid-git/index #1': {},
     'killing after write .rapid-git/index #1': {},
-    'refusing metadata .rapid-git/index #1': {},
-    'killing after metadata .rapid-git/index #1': {},
   },
   'image-paste': {
-    'refusing truncate contract/intro/Assets/Images/photo.png #1': {},
-    'killing after truncate contract/intro/Assets/Images/photo.png #1': {
-      whole: {
-        'contract/intro/Assets/Images/photo.png is empty': emptyFile,
-      },
-    },
-    'refusing write contract/intro/Assets/Images/photo.png #1': {
-      whole: {
-        'contract/intro/Assets/Images/photo.png is empty': emptyFile,
-      },
-    },
-    'killing after write contract/intro/Assets/Images/photo.png #1': {
-      'one revision': {
-        'contract/intro/Assets/Images/photo.png from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing metadata contract/intro/Assets/Images/photo.png #1': {
-      'one revision': {
-        'contract/intro/Assets/Images/photo.png from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after metadata contract/intro/Assets/Images/photo.png #1': {
-      'one revision': {
-        'contract/intro/Assets/Images/photo.png from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing listing .rapid-git/objects/56 #1': {},
-    'killing after listing .rapid-git/objects/56 #1': {
-      'one revision': {
-        'contract/intro/Assets/Images/photo.png from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing truncate .rapid-git/objects/56/83d6e129f74d8317f2bee302bbdb9ee69940f9 #1':
-      {},
-    'killing after truncate .rapid-git/objects/56/83d6e129f74d8317f2bee302bbdb9ee69940f9 #1':
-      {
-        'one revision': {
-          'contract/intro/Assets/Images/photo.png from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing write .rapid-git/objects/56/83d6e129f74d8317f2bee302bbdb9ee69940f9 #1':
-      {},
-    'killing after write .rapid-git/objects/56/83d6e129f74d8317f2bee302bbdb9ee69940f9 #1':
-      {
-        'one revision': {
-          'contract/intro/Assets/Images/photo.png from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing metadata .rapid-git/objects/56/83d6e129f74d8317f2bee302bbdb9ee69940f9 #1':
-      {},
-    'killing after metadata .rapid-git/objects/56/83d6e129f74d8317f2bee302bbdb9ee69940f9 #1':
-      {
-        'one revision': {
-          'contract/intro/Assets/Images/photo.png from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing truncate .rapid-git/index #1': {},
-    'killing after truncate .rapid-git/index #1': {
-      opens: {
-        'the editor showed the dialog "Git Status Not Available"': statusUnread,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
-      },
-    },
-    'refusing write .rapid-git/index #1': {},
-    'killing after write .rapid-git/index #1': {},
-    'refusing metadata .rapid-git/index #1': {},
-    'killing after metadata .rapid-git/index #1': {},
-  },
-  'case-rename': {
-    'refusing truncate contract/intro/Assets/Images/.diagram.png.renaming #1':
-      {},
-    'killing after truncate contract/intro/Assets/Images/.diagram.png.renaming #1':
-      {
-        untouched: {
-          'contract/intro/Assets/Images/.diagram.png.renaming is empty':
-            emptyTemporaryLeft,
-        },
-      },
-    'refusing write contract/intro/Assets/Images/.diagram.png.renaming #1': {
-      untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming is empty':
-          emptyTemporaryLeft,
-      },
-    },
-    'killing after write contract/intro/Assets/Images/.diagram.png.renaming #1':
-      {
-        untouched: {
-          'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
-            temporaryLeft,
-        },
-      },
-    'refusing metadata contract/intro/Assets/Images/.diagram.png.renaming #1': {
-      untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
-          temporaryLeft,
-      },
-    },
-    'killing after metadata contract/intro/Assets/Images/.diagram.png.renaming #1':
-      {
-        untouched: {
-          'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
-            temporaryLeft,
-        },
-      },
-    'refusing listing contract/intro/Assets/Images #1': {
-      untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
-          temporaryLeft,
-      },
-    },
+    'refusing listing contract/intro/Assets/Images #1': {},
     'killing after listing contract/intro/Assets/Images #1': {
       'one revision': {
-        'contract/intro/Assets/Images/Diagram.png from before the save, contract/intro/Assets/Images/diagram.png from the save':
-          temporaryOnly,
-      },
-      untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
-          temporaryLeft,
-      },
-    },
-    'refusing truncate contract/intro/Assets/Images/Diagram.png #1': {
-      'one revision': {
-        'contract/intro/Assets/Images/Diagram.png from before the save, contract/intro/Assets/Images/diagram.png from the save':
-          temporaryOnly,
-      },
-      untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
-          temporaryLeft,
-      },
-    },
-    'killing after truncate contract/intro/Assets/Images/Diagram.png #1': {
-      whole: {
-        'contract/intro/Assets/Images/Diagram.png is empty': emptyFile,
-      },
-      untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
-          temporaryLeft,
-      },
-    },
-    'refusing write contract/intro/Assets/Images/Diagram.png #1': {
-      whole: {
-        'contract/intro/Assets/Images/Diagram.png is empty': emptyFile,
-      },
-      untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
-          temporaryLeft,
-      },
-    },
-    'killing after write contract/intro/Assets/Images/Diagram.png #1': {
-      untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
-          temporaryLeft,
-      },
-    },
-    'refusing metadata contract/intro/Assets/Images/Diagram.png #1': {
-      untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
-          temporaryLeft,
-      },
-    },
-    'killing after metadata contract/intro/Assets/Images/Diagram.png #1': {
-      untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
-          temporaryLeft,
-      },
-    },
-    'refusing listing contract/intro/Assets/Images #2': {
-      untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
-          temporaryLeft,
-      },
-    },
-    'killing after listing contract/intro/Assets/Images #2': {},
-  },
-  'slide-delete': {
-    'refusing truncate contract/intro/opening.md #1': {},
-    'killing after truncate contract/intro/opening.md #1': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'refusing write contract/intro/opening.md #1': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'killing after write contract/intro/opening.md #1': {},
-    'refusing metadata contract/intro/opening.md #1': {},
-    'killing after metadata contract/intro/opening.md #1': {},
-    'refusing listing contract/intro #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/intro/closing.md from before the save, the index from the save':
+        'contract/intro/Assets/Images/photo.png from the save, the index from before the save':
           mixedRevisions,
-      },
-      receipt: {
-        'contract/intro/closing.md is at 0f906ee': removalReportedSaved,
-      },
-    },
-    'killing after listing contract/intro #1': {
-      'one revision': {
-        'contract/RC5.yaml from before the save, contract/intro/closing.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing truncate contract/RC5.yaml #1': {
-      'one revision': {
-        'contract/RC5.yaml from before the save, contract/intro/closing.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after truncate contract/RC5.yaml #1': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
-      'one revision': {
-        'contract/intro/closing.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing write contract/RC5.yaml #1': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
-      'one revision': {
-        'contract/intro/closing.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after write contract/RC5.yaml #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing metadata contract/RC5.yaml #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after metadata contract/RC5.yaml #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing listing .rapid-git/objects/24 #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after listing .rapid-git/objects/24 #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing truncate .rapid-git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'killing after truncate .rapid-git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing write .rapid-git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'killing after write .rapid-git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing metadata .rapid-git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'killing after metadata .rapid-git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing truncate .rapid-git/index #1': {},
-    'killing after truncate .rapid-git/index #1': {
-      opens: {
-        'the editor showed the dialog "Git Status Not Available"': statusUnread,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
-      },
-    },
-    'refusing write .rapid-git/index #1': {},
-    'killing after write .rapid-git/index #1': {
-      index: {
-        'an index from neither revision: contract/RC5.yaml staged at 2479cf5':
-          partlyStaged,
-      },
-    },
-    'refusing metadata .rapid-git/index #1': {},
-    'killing after metadata .rapid-git/index #1': {
-      index: {
-        'an index from neither revision: contract/RC5.yaml staged at 2479cf5':
-          partlyStaged,
-      },
-    },
-    'refusing truncate .rapid-git/index #2': {},
-    'killing after truncate .rapid-git/index #2': {
-      opens: {
-        'the editor showed the dialog "Git Status Not Available"': statusUnread,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
-      },
-    },
-    'refusing write .rapid-git/index #2': {},
-    'killing after write .rapid-git/index #2': {},
-    'refusing metadata .rapid-git/index #2': {},
-    'killing after metadata .rapid-git/index #2': {},
-  },
-  commit: {
-    'refusing truncate contract/intro/opening.md #1': {},
-    'killing after truncate contract/intro/opening.md #1': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'refusing write contract/intro/opening.md #1': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'killing after write contract/intro/opening.md #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing metadata contract/intro/opening.md #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after metadata contract/intro/opening.md #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing truncate contract/RC5.yaml #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after truncate contract/RC5.yaml #1': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing write contract/RC5.yaml #1': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after write contract/RC5.yaml #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing metadata contract/RC5.yaml #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after metadata contract/RC5.yaml #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing listing .rapid-git/objects/1d #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after listing .rapid-git/objects/1d #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing truncate .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/intro/opening.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'killing after truncate .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/intro/opening.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing write .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/intro/opening.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'killing after write .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/intro/opening.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing metadata .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/intro/opening.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'killing after metadata .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/intro/opening.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
-    'refusing truncate .rapid-git/index #1': {},
-    'killing after truncate .rapid-git/index #1': {
-      opens: {
-        'the editor showed the dialog "Git Status Not Available"': statusUnread,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
       },
     },
     'refusing write .rapid-git/index #1': {},
     'killing after write .rapid-git/index #1': {},
-    'refusing metadata .rapid-git/index #1': {},
-    'killing after metadata .rapid-git/index #1': {},
-    'refusing truncate .rapid-git/config #1': {},
-    'killing after truncate .rapid-git/config #1': {
-      untouched: {
-        '.rapid-git/config is empty': emptyConfig,
+  },
+  'case-rename': {
+    'refusing listing contract/intro/Assets/Images #1': {},
+    'killing after listing contract/intro/Assets/Images #1': {},
+  },
+  'slide-delete': {
+    'refusing write contract/RC5.yaml #1': {},
+    'killing after write contract/RC5.yaml #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
+          mixedRevisions,
       },
     },
+    'refusing write .rapid-git/index #1': {},
+    'killing after write .rapid-git/index #1': {},
+  },
+  commit: {
+    'refusing write contract/RC5.yaml #1': {},
+    'killing after write contract/RC5.yaml #1': {
+      'one revision': {
+        'contract/intro/opening.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing write .rapid-git/index #1': {},
+    'killing after write .rapid-git/index #1': {},
     'refusing write .rapid-git/config #1': {},
     'killing after write .rapid-git/config #1': {},
-    'refusing metadata .rapid-git/config #1': {},
-    'killing after metadata .rapid-git/config #1': {},
-    'refusing truncate .rapid-git/config #2': {},
-    'killing after truncate .rapid-git/config #2': {
-      untouched: {
-        '.rapid-git/config is empty': emptyConfig,
-      },
-    },
-    'refusing write .rapid-git/config #2': {},
-    'killing after write .rapid-git/config #2': {},
-    'refusing metadata .rapid-git/config #2': {},
-    'killing after metadata .rapid-git/config #2': {},
-    'refusing listing .rapid-git/objects/28 #1': {},
-    'killing after listing .rapid-git/objects/28 #1': {},
-    'refusing truncate .rapid-git/objects/28/ac244026a7b56d1b4a4d3b2d465b0fb74720e3 #1':
-      {},
-    'killing after truncate .rapid-git/objects/28/ac244026a7b56d1b4a4d3b2d465b0fb74720e3 #1':
-      {},
-    'refusing write .rapid-git/objects/28/ac244026a7b56d1b4a4d3b2d465b0fb74720e3 #1':
-      {},
-    'killing after write .rapid-git/objects/28/ac244026a7b56d1b4a4d3b2d465b0fb74720e3 #1':
-      {},
-    'refusing metadata .rapid-git/objects/28/ac244026a7b56d1b4a4d3b2d465b0fb74720e3 #1':
-      {},
-    'killing after metadata .rapid-git/objects/28/ac244026a7b56d1b4a4d3b2d465b0fb74720e3 #1':
-      {},
-    'refusing listing .rapid-git/objects/12 #1': {},
-    'killing after listing .rapid-git/objects/12 #1': {},
-    'refusing truncate .rapid-git/objects/12/1ef7d664a865adb3527999a4e03b12d1790597 #1':
-      {},
-    'killing after truncate .rapid-git/objects/12/1ef7d664a865adb3527999a4e03b12d1790597 #1':
-      {},
-    'refusing write .rapid-git/objects/12/1ef7d664a865adb3527999a4e03b12d1790597 #1':
-      {},
-    'killing after write .rapid-git/objects/12/1ef7d664a865adb3527999a4e03b12d1790597 #1':
-      {},
-    'refusing metadata .rapid-git/objects/12/1ef7d664a865adb3527999a4e03b12d1790597 #1':
-      {},
-    'killing after metadata .rapid-git/objects/12/1ef7d664a865adb3527999a4e03b12d1790597 #1':
-      {},
-    'refusing listing .rapid-git/objects/36 #1': {},
-    'killing after listing .rapid-git/objects/36 #1': {},
-    'refusing truncate .rapid-git/objects/36/ebd48f06d163408ae745dc0b0cdf521fbd71c8 #1':
-      {},
-    'killing after truncate .rapid-git/objects/36/ebd48f06d163408ae745dc0b0cdf521fbd71c8 #1':
-      {},
-    'refusing write .rapid-git/objects/36/ebd48f06d163408ae745dc0b0cdf521fbd71c8 #1':
-      {},
-    'killing after write .rapid-git/objects/36/ebd48f06d163408ae745dc0b0cdf521fbd71c8 #1':
-      {},
-    'refusing metadata .rapid-git/objects/36/ebd48f06d163408ae745dc0b0cdf521fbd71c8 #1':
-      {},
-    'killing after metadata .rapid-git/objects/36/ebd48f06d163408ae745dc0b0cdf521fbd71c8 #1':
-      {},
-    'refusing listing .rapid-git/objects/d1 #1': {},
-    'killing after listing .rapid-git/objects/d1 #1': {},
-    'refusing truncate .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
-      {},
-    'killing after truncate .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
-      {},
-    'refusing write .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
-      {},
-    'killing after write .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
-      {},
-    'refusing metadata .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
-      {},
-    'killing after metadata .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
-      {},
-    'refusing truncate .rapid-git/refs/heads/main #1': {},
-    'killing after truncate .rapid-git/refs/heads/main #1': {
-      git: {
-        'HEAD: refs/heads/main holds "" instead of a commit id': emptyBranch,
-      },
-    },
-    'refusing write .rapid-git/refs/heads/main #1': {},
-    'killing after write .rapid-git/refs/heads/main #1': {},
-    'refusing metadata .rapid-git/refs/heads/main #1': {},
-    'killing after metadata .rapid-git/refs/heads/main #1': {},
+    'refusing listing .rapid-git/objects #1': {},
+    'killing after listing .rapid-git/objects #1': {},
   },
 };
 
@@ -1317,12 +193,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
-    'refusing listing .rapid-git/objects/1d #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
+    'refusing listing .rapid-git/objects/1d #1': {},
     'killing after listing .rapid-git/objects/1d #1': {
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
@@ -1330,12 +201,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     },
     'refusing listing .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/intro/opening.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'killing after listing .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
       {
         'one revision': {
@@ -1344,19 +210,9 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         },
       },
     'refusing write .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/intro/opening.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'refusing commit .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/intro/opening.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'killing after commit .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
       {
         'one revision': {
@@ -1508,12 +364,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
-    'refusing listing .rapid-git/objects/37 #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
+    'refusing listing .rapid-git/objects/37 #1': {},
     'killing after listing .rapid-git/objects/37 #1': {
       'one revision': {
         'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
@@ -1521,12 +372,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     },
     'refusing listing .rapid-git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'killing after listing .rapid-git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca #1':
       {
         'one revision': {
@@ -1534,12 +380,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
       },
-    'refusing listing .rapid-git/objects/1d #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
+    'refusing listing .rapid-git/objects/1d #1': {},
     'killing after listing .rapid-git/objects/1d #1': {
       'one revision': {
         'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
@@ -1547,19 +388,9 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     },
     'refusing write .rapid-git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'refusing commit .rapid-git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'killing after commit .rapid-git/objects/37/4fe9c53f880c75b7ca03cec3c4727ee9c6efca #1':
       {
         'one revision': {
@@ -1568,12 +399,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         },
       },
     'refusing listing .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'killing after listing .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
       {
         'one revision': {
@@ -1582,19 +408,9 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         },
       },
     'refusing write .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'refusing commit .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'killing after commit .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
       {
         'one revision': {
@@ -1756,12 +572,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
-    'refusing listing .rapid-git/objects/bd #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
+    'refusing listing .rapid-git/objects/bd #1': {},
     'killing after listing .rapid-git/objects/bd #1': {
       'one revision': {
         'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
@@ -1769,12 +580,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     },
     'refusing listing .rapid-git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'killing after listing .rapid-git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533 #1':
       {
         'one revision': {
@@ -1782,12 +588,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
       },
-    'refusing listing .rapid-git/objects/c1 #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
+    'refusing listing .rapid-git/objects/c1 #1': {},
     'killing after listing .rapid-git/objects/c1 #1': {
       'one revision': {
         'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
@@ -1795,19 +596,9 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     },
     'refusing write .rapid-git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'refusing commit .rapid-git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'killing after commit .rapid-git/objects/bd/838ad4cac23a1232ff9f75b3f161ea3c40e533 #1':
       {
         'one revision': {
@@ -1816,12 +607,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         },
       },
     'refusing listing .rapid-git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'killing after listing .rapid-git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8 #1':
       {
         'one revision': {
@@ -1830,19 +616,9 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         },
       },
     'refusing write .rapid-git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'refusing commit .rapid-git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'killing after commit .rapid-git/objects/c1/2071833910e3c7535ad380e5e7141d7f4aeef8 #1':
       {
         'one revision': {
@@ -2109,12 +885,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
-    'refusing listing .rapid-git/objects/24 #1': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
+    'refusing listing .rapid-git/objects/24 #1': {},
     'killing after listing .rapid-git/objects/24 #1': {
       'one revision': {
         'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
@@ -2122,12 +893,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     },
     'refusing listing .rapid-git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'killing after listing .rapid-git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2 #1':
       {
         'one revision': {
@@ -2136,19 +902,9 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         },
       },
     'refusing write .rapid-git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'refusing commit .rapid-git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2 #1':
-      {
-        'one revision': {
-          'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'killing after commit .rapid-git/objects/24/79cf59d8f28bdaaa66b416735dc02d30cbe0b2 #1':
       {
         'one revision': {
@@ -2269,12 +1025,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
-    'refusing listing .rapid-git/objects/1d #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
+    'refusing listing .rapid-git/objects/1d #1': {},
     'killing after listing .rapid-git/objects/1d #1': {
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
@@ -2282,12 +1033,7 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     },
     'refusing listing .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/intro/opening.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'killing after listing .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
       {
         'one revision': {
@@ -2296,19 +1042,9 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         },
       },
     'refusing write .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/intro/opening.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'refusing commit .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
-      {
-        'one revision': {
-          'contract/intro/opening.md from the save, the index from before the save':
-            mixedRevisions,
-        },
-      },
+      {},
     'killing after commit .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
       {
         'one revision': {

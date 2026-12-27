@@ -10,10 +10,12 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 //this is syntax theme
 import { okaidia } from 'react-syntax-highlighter/dist/cjs/styles/prism'; //jest doesnt support esm
 
+import { readStyle } from './authorAttributes';
 import { getCleanAttributes } from './ImagePlugin';
 import CollapsibleThing from './CollapsibleThing';
 import CollapsibleTOC, { TOC_LINK_CLICK } from './CollapsibleTOC';
 import MDMuiAlert from './components/MDMuiAlert';
+import { linkVariable } from './rehypeLinkColours';
 
 import EmbeddedQuiz from './EmbeddedQuiz';
 import MarkdownImage from './MarkdownImage';
@@ -35,11 +37,11 @@ import { AuContextProps } from '@rapid-cmi5/cmi5-build-common';
  * @param node
  */
 const extractAttributes = (node: any) => {
-  const attributes: Record<string, string> = {};
+  const attributes: Record<string, string | React.CSSProperties> = {};
   if (node?.properties) {
     for (const [key, value] of Object.entries(node.properties)) {
       if (typeof value === 'string') {
-        attributes[key] = value;
+        attributes[key] = key === 'style' ? readStyle(value) : value;
       }
     }
   }
@@ -57,11 +59,14 @@ export const parseStyleString = (style: string): React.CSSProperties => {
       .filter(Boolean)
       .map((rule) => {
         const [key, value] = rule.split(':');
-        const camelCaseKey = key
-          .trim()
-          .replace(/-([a-z])/g, (_, char) => char.toUpperCase());
+        const name = key.trim();
+        // React sets a CSS variable only under its own name.
+        const reactName =
+          name === linkVariable
+            ? name
+            : name.replace(/-([a-z])/g, (_, char) => char.toUpperCase());
 
-        return [camelCaseKey, value ? value.trim() : ''];
+        return [reactName, value ? value.trim() : ''];
       }),
   );
 };
@@ -228,8 +233,9 @@ export const customMarkdownParser = (
       const { children, className, node, ...rest } = props;
       const match = /language-(\w+)/.exec(className || '');
 
+      // The label of a code tag can hold other elements, which are no text to highlight.
       const isMultiLine =
-        children && children.indexOf('\n') >= 0 ? true : false;
+        typeof children === 'string' && children.includes('\n');
 
       return isMultiLine ? (
         <SyntaxHighlighter

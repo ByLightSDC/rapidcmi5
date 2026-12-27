@@ -1,4 +1,5 @@
 import {
+  CourseData,
   FolderStruct,
   Credentials,
   GitUserConfig,
@@ -21,7 +22,16 @@ export interface ipc {
     projectPath: string,
     courseFolder: string,
     projectName: string,
-  ) => Promise<{ success: boolean; canceled: boolean; filePath?: string }>;
+  ) => Promise<
+    | { success: false; canceled: boolean }
+    | {
+        success: true;
+        canceled: false;
+        filePath: string;
+        courseData: CourseData;
+        warnings: string[];
+      }
+  >;
 }
 
 export interface UserSettingsApi {
