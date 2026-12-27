@@ -287,6 +287,23 @@ export const TableEditor: React.FC<TableEditorProps> = ({
     lexicalTable.focusEmitter.subscribe(setActiveCellWithBoundaries);
   }, [lexicalTable, setActiveCellWithBoundaries]);
 
+  // A table is saved as HTML, and only one that was read from HTML has an empty
+  // list of alignments. Its cells are saved until the author changes the table.
+  // Saving them again when they appear would add steps to the history each time
+  // Undo brings the table back, and Undo could then never get past them.
+  const hasAppeared = useRef(false);
+  const isCellSaved = React.useCallback(
+    () => !hasAppeared.current && mdastNode.align?.length === 0,
+    [mdastNode],
+  );
+  // The effects of the cells run before this one.
+  React.useEffect(() => {
+    hasAppeared.current = true;
+    return () => {
+      hasAppeared.current = false;
+    };
+  }, []);
+
   const addRowToBottom = React.useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
@@ -757,6 +774,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({
                                   colIndex,
                                   lexicalTable,
                                   parentEditor,
+                                  isSaved: isCellSaved,
                                   activeCell: isReadOnly
                                     ? [-1, -1]
                                     : activeCell,
@@ -809,6 +827,8 @@ export interface CellProps {
   textAlign: TextAlign;
   activeCell: [number, number] | null;
   setActiveCell: (cell: [number, number] | null) => void;
+  /** Whether the document already holds the cell in the form that it is saved in. */
+  isSaved: () => boolean;
   focus: boolean;
 }
 
@@ -920,6 +940,7 @@ const CellEditor: React.FC<CellProps> = ({
   colIndex,
   rowIndex,
   textAlign,
+  isSaved,
 }) => {
   const [
     importVisitors,
@@ -1119,12 +1140,10 @@ const CellEditor: React.FC<CellProps> = ({
   }, [focus, editor]);
 
   // Only persist the color that was explicitly set by the user — not computed stripe colors.
-  // The table already holds the color a cell appears with. Writing that one again
-  // would add a step to the history, which Undo could then never get past.
-  const persistedColor = React.useRef(persistedBackgroundColor);
+  // This also saves a cell that was just added and a table that was just inserted
+  // or read from Markdown.
   React.useEffect(() => {
-    if (persistedColor.current === persistedBackgroundColor) return;
-    persistedColor.current = persistedBackgroundColor;
+    if (isSaved()) return;
     changeColor(
       persistedBackgroundColor === 'transparent'
         ? null
