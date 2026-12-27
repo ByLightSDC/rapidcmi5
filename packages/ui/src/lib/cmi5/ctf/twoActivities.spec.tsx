@@ -535,3 +535,108 @@ describe('one CTF activity in a lesson', () => {
     ).not.toBeNull();
   });
 });
+
+describe('a page that changes while it is open', () => {
+  const newStore = () => configureStore({ reducer: { auCTF: ctfReducer } });
+
+  const page = (
+    store: ReturnType<typeof newStore>,
+    auProps: Partial<AuContextProps>,
+    contents: CTFContent[],
+  ) => (
+    <Provider store={store}>
+      <ThemeProvider theme={lightTheme}>
+        {contents.map((content, index) => (
+          <AuCTF
+            key={index}
+            auProps={{ activeTab: 0, ...auProps }}
+            content={content}
+          />
+        ))}
+      </ThemeProvider>
+    </Provider>
+  );
+
+  /** Records every call, and answers a read when the test says so. */
+  const watchedRecord = () => {
+    const reads: ((state: CTFState | null) => void)[] = [];
+    const writes: CTFState[] = [];
+    const submitScore = jest.fn();
+    const setProgress = jest.fn();
+    const auProps = {
+      getActivityCache: () =>
+        new Promise<CTFState | null>((resolve) => reads.push(resolve)),
+      setActivityCache: (_type, state: CTFState) => {
+        writes.push(state);
+      },
+      submitScore,
+      setProgress,
+    } as Partial<AuContextProps>;
+    const answerReads = (state: CTFState | null) =>
+      act(async () => reads.splice(0).forEach((resolve) => resolve(state)));
+    return { writes, submitScore, setProgress, auProps, answerReads };
+  };
+
+  const solve = (title: string) => {
+    activity(title).type('alpha');
+    activity(title).press('Score Answer');
+  };
+
+  const blank = {
+    ctfId: 'flag',
+    slideNumber: 0,
+    currentQuestion: 0,
+    answers: {},
+    grades: {},
+    score: 0,
+    submitted: false,
+  };
+  const draft = { ...blank, answers: { 0: 'draft' } };
+
+  it.each<[string, string, CTFState | null]>([
+    ['a graded answer', 'nothing saved', null],
+    ['a graded answer', 'a saved draft', draft],
+    ['a submitted answer', 'nothing saved', null],
+    ['a submitted answer', 'a saved draft', draft],
+  ])(
+    'keeps %s out of the next lesson that has %s',
+    async (given, _saved, saved) => {
+      const one = watchedRecord();
+      const two = watchedRecord();
+      const view = render(
+        page(newStore(), one.auProps, [ctf('Lesson one', ['alpha'], 'flag')]),
+      );
+      await one.answerReads(null);
+      solve('Lesson one');
+      if (given === 'a submitted answer') {
+        activity('Lesson one').press('Submit Score');
+      }
+
+      view.rerender(
+        page(newStore(), two.auProps, [ctf('Lesson two', ['bravo'], 'flag')]),
+      );
+      await settle();
+      expectUntouched('Lesson two', '0/1');
+      expect(two.writes).toEqual([]);
+
+      await two.answerReads(saved);
+      const submit = activity('Lesson two').getByRole<HTMLButtonElement>(
+        'button',
+        { name: 'Submit Score' },
+      );
+      expect(submit.disabled).toBe(true);
+      expect(activity('Lesson two').field().value).toBe(saved ? 'draft' : '');
+      view.unmount();
+
+      expect(two.writes.length).toBeGreaterThan(0);
+      for (const state of two.writes) expect(state).toEqual(saved ?? blank);
+      expect(two.submitScore).not.toHaveBeenCalled();
+      expect(two.setProgress).not.toHaveBeenCalled();
+      expect(one.writes[one.writes.length - 1]).toMatchObject({
+        answers: { 0: 'alpha' },
+        grades: { 0: 1 },
+        submitted: given === 'a submitted answer',
+      });
+    },
+  );
+});

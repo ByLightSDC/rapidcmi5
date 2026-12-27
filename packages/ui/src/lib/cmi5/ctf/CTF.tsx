@@ -12,7 +12,15 @@ import {
 
 import Grid from '@mui/material/Grid2';
 
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import {
+  type ComponentProps,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import { useStore } from 'react-redux';
 
 import { debugLog } from '../../utility/logger';
 import useCTFGrader from './useCTFGrader';
@@ -73,10 +81,24 @@ const ctfButtonProps = {
 };
 
 /** Capture the Flag Activity
- * @param param0
+ * @param props
  * @returns
  */
-export function AuCTF({
+export function AuCTF(props: ComponentProps<typeof CTFActivity>) {
+  const lesson = useStore();
+  const [shown, setShown] = useState({ lesson, count: 0 });
+  if (shown.lesson !== lesson) setShown({ lesson, count: shown.count + 1 });
+
+  // Another lesson or another activity id starts a new attempt.
+  return (
+    <CTFActivity
+      key={`${shown.count}/${props.content.cmi5QuizId}`}
+      {...props}
+    />
+  );
+}
+
+function CTFActivity({
   auProps,
   content,
   innerSx,
