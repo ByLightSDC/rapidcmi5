@@ -778,6 +778,14 @@ export const displayData: (state: RootState) => string = (state) =>
   state.courseBuilder.displayData; //TO BE REMOVED
 export const courseDataCache = (state: RootState) =>
   state.courseBuilder.courseData;
+export const openSlide = ({
+  courseBuilder,
+}: Pick<RootState, 'courseBuilder'>): SlideType | undefined => {
+  const { courseData, currentBlockIndex, currentAuIndex, currentSlideIndex } =
+    courseBuilder;
+  return courseData?.blocks?.[currentBlockIndex]?.aus?.[currentAuIndex]
+    ?.slides?.[currentSlideIndex];
+};
 export const currentViewMode = (state: RootState) =>
   state.courseBuilder.viewMode;
 export const currentAu = (state: RootState) =>

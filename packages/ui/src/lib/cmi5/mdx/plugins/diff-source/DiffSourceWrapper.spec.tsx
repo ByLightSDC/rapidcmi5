@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { DiffSourceWrapper } from './DiffSourceWrapper';
 
 let mockError: { error: string; source: string } | null = null;
+let mockEditError: string | null = null;
 
 jest.mock('@mdxeditor/editor', () => ({
   Cell: (value: unknown) => () => value,
@@ -14,10 +15,20 @@ jest.mock('@mdxeditor/gurx', () => ({
   useCellValues: (...cells: (() => unknown)[]) => cells.map((cell) => cell()),
 }));
 
+jest.mock('../write-check/vars', () => ({
+  slideTitle$: () => 'Tides',
+  editError$: () => mockEditError,
+}));
+
 jest.mock('./DiffViewer', () => ({ DiffViewer: () => null }));
 jest.mock('./SourceEditor', () => ({ SourceEditor: () => null }));
 
 describe('DiffSourceWrapper', () => {
+  afterEach(() => {
+    mockError = null;
+    mockEditError = null;
+  });
+
   it('hides rich text until the Markdown import error clears', () => {
     const editor = <div>Slide content</div>;
     const { rerender } = render(
@@ -36,5 +47,28 @@ describe('DiffSourceWrapper', () => {
     rerender(<DiffSourceWrapper>{editor}</DiffSourceWrapper>);
     expect(screen.queryByText('Invalid Markdown.')).not.toBeInTheDocument();
     expect(content).toBeVisible();
+  });
+
+  it('names the slide that rich text cannot edit, and points to source mode', () => {
+    mockError = { error: 'Unknown content', source: 'Text' };
+    render(<DiffSourceWrapper>Slide content</DiffSourceWrapper>);
+    const notice = screen.getByRole('status');
+    expect(notice).toHaveTextContent(
+      'The slide "Tides" cannot be edited in rich text.',
+    );
+    expect(notice).toHaveTextContent('source mode with Edit Markdown');
+  });
+
+  it('names the slide whose last changes cannot be saved, and keeps it in view', () => {
+    mockEditError = 'Unknown content';
+    render(
+      <DiffSourceWrapper>
+        <div>Slide content</div>
+      </DiffSourceWrapper>,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'The last changes to the slide "Tides" cannot be saved. Undo them to go on.',
+    );
+    expect(screen.getByText('Slide content')).toBeVisible();
   });
 });

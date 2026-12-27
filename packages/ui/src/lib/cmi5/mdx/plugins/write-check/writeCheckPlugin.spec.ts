@@ -1,0 +1,257 @@
+import { configureStore } from '@reduxjs/toolkit';
+import { waitFor } from '@testing-library/dom';
+import { execFileSync } from 'child_process';
+import type * as Editor from '@mdxeditor/editor';
+import type * as Lexical from 'lexical';
+import type * as React from 'react';
+import type * as ReactDom from 'react-dom/client';
+import type * as ReactRedux from 'react-redux';
+import type * as WriteCheckModule from './index';
+
+type Bundle = typeof Editor &
+  Pick<typeof Lexical, '$createTextNode' | '$getRoot' | '$isTextNode'> &
+  Pick<typeof React, 'createElement' | 'createRef'> &
+  Pick<typeof ReactDom, 'createRoot'> &
+  Pick<typeof ReactRedux, 'Provider'> &
+  Pick<typeof WriteCheckModule, 'writeCheckPlugin'> & {
+    sourcePlugin: typeof Editor.diffSourcePlugin;
+    rc5TablePlugin: typeof Editor.linkPlugin;
+  };
+
+/**
+ * Loads the real MDXEditor, which Jest cannot import and replaces with a mock.
+ * It is bundled in another process because the bundler does not work in jsdom.
+ */
+function loadEditor(): Bundle {
+  const options = {
+    stdin: {
+      contents: `
+        export * from '@mdxeditor/editor';
+        export { $createTextNode, $getRoot, $isTextNode } from 'lexical';
+        export { createElement, createRef } from 'react';
+        export { createRoot } from 'react-dom/client';
+        export { Provider } from 'react-redux';
+        export { diffSourcePlugin as sourcePlugin } from '../diff-source';
+        export { rc5TablePlugin } from '../table';
+        export { writeCheckPlugin } from '.';
+      `,
+      resolveDir: __dirname,
+    },
+    bundle: true,
+    format: 'cjs',
+    platform: 'browser',
+    define: { 'process.env.NODE_ENV': '"test"' },
+    outfile: 'editor.js',
+    write: false,
+  };
+  const script = `
+    const result = require('esbuild').buildSync(${JSON.stringify(options)});
+    const file = result.outputFiles.find(({ path }) => path.endsWith('.js'));
+    process.stdout.write(file.text);
+  `;
+  const code = execFileSync(process.execPath, ['-e', script], {
+    cwd: __dirname,
+    encoding: 'utf8',
+    maxBuffer: 2 ** 28,
+  });
+  const bundle = { exports: {} as Bundle };
+  new Function('module', 'exports', code)(bundle, bundle.exports);
+  return bundle.exports;
+}
+
+let editor: Bundle;
+let unmount: () => void = () => undefined;
+
+beforeAll(() => {
+  editor = loadEditor();
+}, 60_000);
+
+// The editor throws the error of its writer again, and the page only logs it.
+const ignoreWriterError = (event: ErrorEvent) => {
+  if (event.message.includes('The writer failed')) event.preventDefault();
+};
+beforeEach(() => window.addEventListener('error', ignoreWriterError));
+
+afterEach(() => {
+  window.removeEventListener('error', ignoreWriterError);
+  unmount();
+});
+
+// The first slide can take longer than the default second on a busy machine.
+const slowRender = { timeout: 10_000 };
+jest.setTimeout(30_000);
+
+const UNWRITABLE = 'Text that is unwritable';
+const UNREADABLE = 'Text that is unreadable';
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+/** Opens an editor whose writer and reader each fail on purpose for one word. */
+async function openEditor(text: string) {
+  const { createElement, createRef, createRoot } = editor;
+  const ref = createRef<Editor.MDXEditorMethods>();
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  unmount = () => {
+    root.unmount();
+    container.remove();
+  };
+  const failingWriter: Editor.LexicalExportVisitor<Lexical.TextNode, never> = {
+    testLexicalNode: editor.$isTextNode,
+    priority: 1,
+    visitLexicalNode({ lexicalNode, actions }) {
+      if (lexicalNode.getTextContent().includes('unwritable')) {
+        throw new Error('The writer failed');
+      }
+      actions.nextVisitor();
+    },
+  };
+  const failingReader: Editor.MdastImportVisitor<never> = {
+    testNode: 'text',
+    priority: 1,
+    visitNode({ mdastNode, actions }) {
+      if (JSON.stringify(mdastNode).includes('unreadable')) {
+        throw new TypeError('The reader failed');
+      }
+      actions.nextVisitor();
+    },
+  };
+  const checkRef: { current: WriteCheckModule.WriteCheck | null } = {
+    current: null,
+  };
+  const onEditRefused = jest.fn();
+  const failingPlugin = editor.realmPlugin({
+    init(realm) {
+      realm.pub(editor.addExportVisitor$, failingWriter);
+      realm.pub(editor.addImportVisitor$, failingReader);
+    },
+  });
+  const slide = createElement(editor.MDXEditor, {
+    ref,
+    // The slide editor of the app starts empty as well.
+    markdown: '',
+    plugins: [
+      editor.rc5TablePlugin(),
+      failingPlugin(),
+      editor.writeCheckPlugin({
+        slideTitle: 'Tides',
+        checkRef,
+        onEditRefused,
+      }),
+      editor.sourcePlugin(),
+    ],
+  });
+  const store = configureStore({ reducer: () => ({}) });
+  root.render(createElement(editor.Provider, { store, children: slide }));
+  await waitFor(() => {
+    expect(ref.current).not.toBeNull();
+    expect(checkRef.current).not.toBeNull();
+  }, slowRender);
+  await settle();
+
+  const load = async (nextText: string) => {
+    ref.current?.setMarkdown(nextText);
+    await settle();
+  };
+  await load(text);
+
+  const field = () => container.querySelector('[contenteditable=true]');
+  return {
+    onEditRefused,
+    notice: () =>
+      Array.from(container.querySelectorAll('[role=status]'))
+        .map((element) => element.textContent)
+        .join(' '),
+    getMarkdown: () => ref.current?.getMarkdown(),
+    getUnwritablePart: () => checkRef.current?.getUnwritablePart(),
+    load,
+    getShownText: () => field()?.textContent,
+    /** Replaces the text of the slide, as typing does. */
+    async type(text: string) {
+      const element = field() as Element & {
+        __lexicalEditor: Lexical.LexicalEditor;
+      };
+      element.__lexicalEditor.update(() => {
+        const paragraph = editor.$getRoot().getFirstChildOrThrow();
+        (paragraph as Lexical.ElementNode)
+          .clear()
+          .append(editor.$createTextNode(text));
+      });
+      await settle();
+    },
+  };
+}
+
+describe.each([
+  ['written', UNWRITABLE, 'The writer failed'],
+  ['read', UNREADABLE, 'The reader failed'],
+])('a slide that cannot be %s', (_name, text, reason) => {
+  it('gives its own text after another slide was open', async () => {
+    const slide = await openEditor('First slide');
+    await slide.load(text);
+
+    expect(slide.getMarkdown()).toBe(text);
+    expect(slide.getUnwritablePart()).toBe('slide');
+  });
+
+  it('is named in a notice with the reason and source mode', async () => {
+    const slide = await openEditor('First slide');
+    await slide.load(text);
+
+    expect(slide.notice()).toContain(
+      'The slide "Tides" cannot be edited in rich text.',
+    );
+    expect(slide.notice()).toContain(reason);
+    expect(slide.notice()).toContain('source mode');
+  });
+
+  it('leaves the next slide as it is', async () => {
+    const slide = await openEditor(text);
+    await slide.load('Next slide');
+
+    expect(slide.getMarkdown()).toBe('Next slide');
+    expect(slide.getUnwritablePart()).toBeNull();
+    expect(slide.notice()).toBe('');
+
+    await slide.type('Next slide, edited');
+    expect(slide.getMarkdown()).toBe('Next slide, edited');
+  });
+});
+
+describe('an edit that cannot be written', () => {
+  it('is reported and leaves the last good text', async () => {
+    const slide = await openEditor('First slide');
+    expect(slide.onEditRefused).not.toHaveBeenCalled();
+    await slide.type(UNWRITABLE);
+
+    expect(slide.getMarkdown()).toBe('First slide');
+    expect(slide.getUnwritablePart()).toBe('edit');
+    expect(slide.onEditRefused).toHaveBeenCalled();
+    expect(slide.notice()).toContain(
+      'The last changes to the slide "Tides" cannot be saved.',
+    );
+  });
+
+  it('is no longer reported once the text can be written', async () => {
+    const slide = await openEditor('First slide');
+    await slide.type(UNWRITABLE);
+    await slide.type('Good again');
+
+    expect(slide.getMarkdown()).toBe('Good again');
+    expect(slide.getUnwritablePart()).toBeNull();
+    expect(slide.notice()).toBe('');
+  });
+
+  it.each([
+    ['another', 'Next slide'],
+    ['the same', 'First slide'],
+  ])('does not stay when the next slide has %s text', async (_name, text) => {
+    const slide = await openEditor('First slide');
+    await slide.type(UNWRITABLE);
+    await slide.load(text);
+
+    expect(slide.getShownText()).toBe(text);
+    expect(slide.getMarkdown()).toBe(text);
+    expect(slide.getUnwritablePart()).toBeNull();
+    expect(slide.notice()).toBe('');
+  });
+});

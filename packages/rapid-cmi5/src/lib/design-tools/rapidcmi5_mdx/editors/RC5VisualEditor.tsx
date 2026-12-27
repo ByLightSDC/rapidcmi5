@@ -28,7 +28,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector, useStore } from 'react-redux';
 
 import { Box, Typography, useTheme } from '@mui/material';
 
@@ -74,6 +74,8 @@ import {
   StatementDirectiveDescriptor,
   lightTheme,
   darkTheme,
+  WriteCheck,
+  writeCheckPlugin,
 } from '@rapid-cmi5/ui';
 
 import {
@@ -98,7 +100,9 @@ import {
   updateDirtyDisplay,
   updateTeamScenario,
   courseDataCache,
+  openSlide,
 } from '../../../state/store/courseBuilderReducer';
+import type { RootState } from '../../../state/store/store';
 import { currentRepoAccessObjectSel } from '../../../state/store/repoManagerReducer';
 
 import { useAssetUploadHandlers } from '../../../state/course/useUploadFile';
@@ -172,6 +176,23 @@ function SlideEditor() {
   // The text of the last edit since the open slide was loaded or stored.
   const editedTextRef = useRef<string | null>(null);
   const lastFrontmatterRef = useRef<string | null>(null);
+
+  const store = useStore<RootState>();
+  const slideTitle = useSelector(openSlide)?.slideTitle ?? '';
+  // The slide index and the text change one after the other, so a slide counts
+  // as shown only once the text for the editor is its own.
+  const shownSlidePath = useSelector((state: RootState) => {
+    const slide = openSlide(state);
+    // A slide can lack a path, and undefined says here that no slide is shown.
+    return slide && slide.content === displayData(state)
+      ? (slide.filepath ?? '')
+      : undefined;
+  });
+  const isTextLoadedRef = useRef(false);
+  const loadedSlidePathRef = useRef<string | undefined>(undefined);
+
+  const writeCheckRef = useRef<WriteCheck | null>(null);
+  const hasWarnedOfEditRef = useRef(false);
 
   // Store animations per slide (keyed by slide index)
   const slideAnimationsRef = useRef<Map<number, AnimationConfig[]>>(new Map());
@@ -466,6 +487,14 @@ function SlideEditor() {
     } else {
       return initialList.concat(
         draggableBlockPlugin(),
+        writeCheckPlugin({
+          slideTitle,
+          checkRef: writeCheckRef,
+          onEditRefused: () => {
+            hasWarnedOfEditRef.current = false;
+            scheduleDirtyFlag();
+          },
+        }),
         diffSourcePlugin({
           //diffMarkdown: 'placeholder markdown',
           readOnlyDiff: true,
@@ -491,12 +520,15 @@ function SlideEditor() {
     getMarkdownCb,
     setMarkdownCb,
     onAnimationsChangeCb,
+    slideTitle,
+    scheduleDirtyFlag,
   ]);
 
   const onChange = (e: string) => {
     // A crashed editor reports its half loaded text once more, which is no edit.
     if (!ref.current) return;
     editedTextRef.current = e;
+    hasWarnedOfEditRef.current = false;
     // Source edits must replace cached animations before the next save.
     try {
       const frontmatterMatch = e.match(/^---\s*\n([\s\S]*?)\n---/);
@@ -564,6 +596,22 @@ function SlideEditor() {
           editedTextRef.current = null;
           return editedText !== null && editedText !== storedTextRef.current;
         },
+        isOpenSlideLoaded: () =>
+          isTextLoadedRef.current &&
+          loadedSlidePathRef.current ===
+            (openSlide(store.getState())?.filepath ?? ''),
+        getUnwritablePart: () =>
+          writeCheckRef.current?.getUnwritablePart() ?? null,
+        takeRefusedEdit: () => {
+          if (
+            hasWarnedOfEditRef.current ||
+            writeCheckRef.current?.getUnwritablePart() !== 'edit'
+          ) {
+            return false;
+          }
+          hasWarnedOfEditRef.current = true;
+          return true;
+        },
         // A render error unmounts the editor without a new effect here, so the
         // editor is read on each use. Its missing text must not be saved.
         get current() {
@@ -573,6 +621,10 @@ function SlideEditor() {
             ...methods,
             getMarkdown: () => {
               const baseMarkdown = methods.getMarkdown();
+              // The text of a slide that cannot be edited stays as it is.
+              if (writeCheckRef.current?.getUnwritablePart() === 'slide') {
+                return baseMarkdown;
+              }
               const cachedAnims =
                 slideAnimationsRef.current.get(currentSlideIndex) || [];
 
@@ -618,6 +670,7 @@ function SlideEditor() {
     currentSlideIndex,
     markPendingEdit,
     removeEditor,
+    store,
   ]);
 
   /**
@@ -675,6 +728,7 @@ function SlideEditor() {
    */
   useEffect(() => {
     if (ref.current) {
+      isTextLoadedRef.current = typeof content === 'string';
       if (typeof content !== 'string') {
         debugLogError('Attempting to inject non string data into MdxEditor');
         ref.current.setMarkdown('This slide data could not be presented ');
@@ -737,6 +791,7 @@ function SlideEditor() {
             ref.current.setMarkdown(content);
           } catch (error) {
             debugLog('Could not set markdown', error, undefined, 'editor');
+            writeCheckRef.current?.keepText(content, error);
           }
         }
       }
@@ -744,6 +799,13 @@ function SlideEditor() {
       ref.current?.focus();
     }
   }, [content, currentSlideIndex, currentCourse, dispatch]);
+
+  // This follows the load above, so the text in the editor is of this slide.
+  useEffect(() => {
+    if (shownSlidePath !== undefined) {
+      loadedSlidePathRef.current = shownSlidePath;
+    }
+  }, [shownSlidePath]);
 
   /**
    * Note: Animation indicators are now updated by AnimationResolver
