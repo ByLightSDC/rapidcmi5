@@ -1,15 +1,33 @@
-import { Browser, expect, Page, test, TestInfo } from '@playwright/test';
+import {
+  Browser,
+  expect,
+  Locator,
+  Page,
+  test,
+  TestInfo,
+} from '@playwright/test';
 import {
   createFirstCourse,
   openProject,
   readProjectFile,
+  saveFiles,
 } from './support/project';
 
-/** The text of a slide, and what the author does before the edit of Intro. */
-type Slide = { text: string; before?: (page: Page) => Promise<void> };
+type Slide = {
+  text: string;
+  /** The text that the author edits, which is Intro when nothing is named. */
+  edit?: string;
+  /** What the author does before the edit. */
+  before?: (page: Page) => Promise<void>;
+  /**
+   * Shows that the editor has finished with a slide whose text it might not
+   * offer for an edit.
+   */
+  settled?: (page: Page) => Locator;
+};
 
 const intro = 'Intro';
-const editedIntro = 'Intro again';
+const added = ' again';
 
 const around = (block: string) => `${intro}\n\n${block}\n\nOutro`;
 const tip = (...blocks: string[]) =>
@@ -20,6 +38,29 @@ const list = '* one\n* two';
 const code = '```js\nlet a = 1;\n```';
 // The editor drops this line break only when it writes the tip again.
 const brokenLine = 'Low water\\\nat noon';
+const quiz = [
+  ':::quiz',
+  '```json',
+  JSON.stringify({
+    title: 'Lake quiz',
+    cmi5QuizId: 'lake',
+    passingScore: 80,
+    completionRequired: 'passed',
+    moveOnCriteria: 'completed-and-passed',
+    questions: [
+      {
+        question: 'Which lake is in Italy?',
+        type: 'freeResponse',
+        cmi5QuestionId: 'q1',
+        typeAttributes: { correctAnswer: 'Como', grading: 'exact' },
+      },
+    ],
+  }),
+  '```',
+  ':::',
+];
+// The lines of this block end differently from the rest of its slide.
+const unknownBlock = ':::mystery\nKeep me.\n:::';
 
 // Except for the one thing that its case is about, each slide is written as
 // the editor writes it, so that nothing else in it can change.
@@ -37,10 +78,26 @@ const slides = {
   },
   mediaInTip: { text: around(tip('<audio src="clip.mp3" />')) },
   sourceVisit: { text: around(list), before: visitSource },
-  unreadable: { text: around('::mystery{place="bay"}') },
+  unreadable: {
+    text: around('::mystery{place="bay"}'),
+    settled: (page) => paragraph(page, intro).or(refusal(page)),
+  },
+  unreadableInTip: {
+    text: windowsLines(
+      around('::::tip\nInside\n\nUNKNOWN\n::::\n\n:::tip\nHigh water\n:::'),
+    ).replace('UNKNOWN', unknownBlock),
+    edit: 'Inside',
+    // The editor reads the tips in order, so the first one is done by then.
+    settled: (page) => paragraph(page, 'High water'),
+  },
   spelling: { text: around('A _calm_ bay.') },
   comment: { text: around('<!-- Check the times. -->') },
   emptyHeading: { text: around('#') },
+  emptyHeadingAfterHeading: {
+    text: '# Inside\n\n##\n\nOutro',
+    edit: 'Inside',
+  },
+  indentedQuiz: { text: around(quiz.map((line) => `    ${line}`).join('\n')) },
   gap: { text: `${intro}\n\n\n\nOutro` },
   end: { text: `${intro}\n\nOutro\n` },
   footnote: { text: around('See the note.[^1]\n\n[^1]: From the pilot.') },
@@ -79,8 +136,9 @@ const slides = {
 } satisfies Record<string, Slide>;
 type Name = keyof typeof slides;
 
-// Each slide ends in its own name, because Git stores equal files as one
-// object, and a save that stages two of them writes that object twice at once.
+// Each slide ends in its own name, so that no two files are equal. Git stores
+// equal files as one object, and a save that stages them together might write
+// that object twice at the same time.
 const outro = (name: string) => `Outro of ${name}`;
 const named = (name: string, text: string) =>
   text.replace('Outro', outro(name));
@@ -96,6 +154,14 @@ function editor(page: Page) {
   return page.getByRole('textbox', { name: 'editable markdown' }).first();
 }
 
+function paragraph(page: Page, text: string) {
+  return editor(page).getByText(text, { exact: true });
+}
+
+function refusal(page: Page) {
+  return page.getByText(/^Parsing of the following markdown structure failed/);
+}
+
 /** Opens the source view and returns to rich text without a change. */
 async function visitSource(page: Page) {
   await button(page, 'Edit Markdown').click();
@@ -105,7 +171,7 @@ async function visitSource(page: Page) {
 
 /** Puts the caret in the body of the tip without a change. */
 async function visitTip(page: Page) {
-  const line = editor(page).getByText('Inside', { exact: true });
+  const line = paragraph(page, 'Inside');
   await line.click();
   await expect
     .poll(() =>
@@ -190,9 +256,14 @@ async function openSlides(page: Page) {
   await expect(button(page, 'Save Files')).toBeVisible({ timeout: 30_000 });
 }
 
-/** Adds a word to Intro on each slide, after what its author does first. */
+/**
+ * Adds a word on each slide, after what its author does first, and gives the
+ * slides whose text the editor does not offer for an edit.
+ */
 async function editSlides(page: Page) {
-  for (const [index, [name, { before }]] of entries.entries()) {
+  const closed = new Set<string>();
+  for (const [index, [name, slide]] of entries.entries()) {
+    const { edit = intro, before, settled } = slide;
     await page
       .getByTestId('course-tree')
       .getByText(`Slide ${index + 1}`, { exact: true })
@@ -200,51 +271,55 @@ async function editSlides(page: Page) {
     await expect(
       page.getByText(`${index + 1} / ${entries.length}`, { exact: true }),
     ).toBeVisible();
-    const paragraph = editor(page).getByText(intro, { exact: true });
-    const refusal = page.getByText(
-      /^Parsing of the following markdown structure failed/,
-    );
-    await expect(paragraph.or(refusal)).toBeVisible();
-    if (name === 'unreadable' && (await refusal.isVisible())) continue;
+    const target = paragraph(page, edit);
+    if (settled) {
+      await expect(settled(page)).toBeVisible();
+      if (!(await target.isVisible())) {
+        closed.add(name);
+        continue;
+      }
+    }
+    await expect(target).toBeVisible();
     await before?.(page);
-    await paragraph.click();
+    await target.click();
     await page.keyboard.press('End');
-    await page.keyboard.type(editedIntro.slice(intro.length));
-    await expect(
-      editor(page).getByText(editedIntro, { exact: true }),
-    ).toBeVisible();
+    await page.keyboard.type(added);
+    await expect(paragraph(page, edit + added)).toBeVisible();
   }
+  return closed;
 }
 
 async function save(page: Page) {
-  await button(page, 'Save Files').click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  const dialog = await saveFiles(page);
   await expect(dialog).toBeHidden({ timeout: 30_000 });
   await expect(button(page, 'Save Files')).toBeDisabled();
 }
 
-/** The slide with only the edit of the author in it. */
-const edited = (name: Name) =>
-  named(name, slides[name].text).replace(intro, editedIntro);
+const original = (name: Name) => named(name, slides[name].text);
 
-test.describe('a slide whose first paragraph is edited', () => {
+/** The slide with only the edit of the author in it. */
+const edited = (name: Name) => {
+  const { edit = intro }: Slide = slides[name];
+  return original(name).replace(edit, edit + added);
+};
+
+test.describe('a slide with one edited paragraph', () => {
   let page: Page;
   const saved: Record<string, string> = {};
+  let closed: Set<string>;
 
   // Every action and read of these cases happens here, so a failed capture
   // fails the cases instead of counting as their expected failure.
   test.beforeAll(async ({ browser }, testInfo) => {
     page = await newPage(browser, testInfo);
     await openSlides(page);
-    await editSlides(page);
+    closed = await editSlides(page);
     await save(page);
-    for (const [index, [name]] of entries.entries()) {
+    for (const [index, [name, { edit = intro }]] of entries.entries()) {
       saved[name] = await readSlide(page, slideFile(index));
       expect(saved[name], name).toContain(outro(name));
-      if (name !== 'unreadable') {
-        expect(saved[name], name).toContain(editedIntro);
+      if (!closed.has(name)) {
+        expect(saved[name], name).toContain(edit + added);
       }
     }
   });
@@ -268,7 +343,24 @@ test.describe('a slide whose first paragraph is edited', () => {
   test('takes the edit beside a block the editor cannot read', () => {
     // The author cannot edit any text of the slide in rich text.
     test.fail(true, 'One unreadable block keeps the whole slide closed.');
-    expect(saved.unreadable).toBe(edited('unreadable'));
+    expect([...closed]).not.toContain('unreadable');
+  });
+
+  test('keeps a block the editor cannot read', () => {
+    expect(saved.unreadable).toBe(
+      closed.has('unreadable') ? original('unreadable') : edited('unreadable'),
+    );
+  });
+
+  test('takes an edit in a tip that holds a block the editor cannot read', () => {
+    // The author sees an empty tip and cannot edit any of its text.
+    test.fail(true, 'One unreadable block keeps the whole tip closed.');
+    expect([...closed]).not.toContain('unreadableInTip');
+  });
+
+  test('keeps a block in a tip the editor cannot read', () => {
+    // An edited tip may get another spelling, but not the block inside it.
+    expect(saved.unreadableInTip).toContain(unknownBlock);
   });
 
   test('keeps the spelling of an untouched paragraph', () => {
@@ -287,6 +379,20 @@ test.describe('a slide whose first paragraph is edited', () => {
     // The author loses a heading that still waits for its text.
     test.fail(true, 'The empty heading is dropped.');
     expect(saved.emptyHeading).toBe(edited('emptyHeading'));
+  });
+
+  test('keeps an empty heading below an edited heading', () => {
+    // The author loses a heading that still waits for its text.
+    test.fail(true, 'The empty heading is dropped.');
+    expect(saved.emptyHeadingAfterHeading).toBe(
+      edited('emptyHeadingAfterHeading'),
+    );
+  });
+
+  test('keeps the indentation of a quiz', () => {
+    // The author finds every line of an untouched quiz changed.
+    test.fail(true, 'The indentation of the quiz is dropped.');
+    expect(saved.indentedQuiz).toBe(edited('indentedQuiz'));
   });
 
   test('keeps the blank lines between two paragraphs', () => {
