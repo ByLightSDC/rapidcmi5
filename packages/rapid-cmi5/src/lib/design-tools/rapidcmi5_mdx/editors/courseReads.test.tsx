@@ -37,7 +37,10 @@ import {
   discardNotReadMessage,
   discardUncheckedMessage,
 } from '../../../services/course/messages';
-import { SavedCourseHiddenError } from '../../../services/course/authorError';
+import {
+  AuthorError,
+  SavedCourseHiddenError,
+} from '../../../services/course/authorError';
 import { getFailedMergePath } from '../../../services/git/gitMetadata';
 import type { GitFS } from '../../../services/storage/fileSystem';
 import {
@@ -339,6 +342,116 @@ describe('discarding text of a course that cannot be shown', () => {
       expect(isUnsaved()).toBe(false);
     },
   );
+
+  describe('while the editor stays open', () => {
+    const originalEvents = window.electronEvents;
+    const failure = (work: () => Promise<unknown>) =>
+      act(() =>
+        work().then(
+          () => null,
+          (error: unknown) => error,
+        ),
+      );
+    const chooseAgain = () =>
+      failure(async () => git.handleLoadCourse('first'));
+    let saveAsAssistant: () => Promise<unknown>;
+
+    beforeEach(async () => {
+      const handlers = new Map<string, (data: unknown) => unknown>();
+      let answer: { ok?: boolean; error?: string } = {};
+      window.electronEvents = {
+        on: (channel: string, handler: (data: unknown) => unknown) => {
+          handlers.set(channel, handler);
+          return () => undefined;
+        },
+        send: (_channel: string, sent: typeof answer) => (answer = sent),
+      } as never;
+      saveAsAssistant = async () => {
+        await handlers.get('course:saveCourse')?.({ requestId: 'id' });
+        if (!answer.ok) throw new AuthorError(answer.error);
+      };
+      cleanup();
+      newStore();
+      renderEditor();
+      await settle();
+      await run(() => git.handleLoadCourse('first'));
+      await settle();
+      type('typed text');
+      await waitForUnsavedMark();
+    });
+    afterEach(() => {
+      window.electronEvents = originalEvents;
+    });
+
+    const seen: [string, () => Promise<unknown>, RegExp][] = [
+      ['the first discard', () => discard(), /If you discard again/],
+      ['a refused load', chooseAgain, /your changes cannot be saved now/],
+    ];
+    const unsafeCases = [
+      ...cases.map(
+        ([name, , reason, breakCourse]) => [name, reason, breakCourse] as const,
+      ),
+      [
+        'lost its course file',
+        undefined,
+        () => volume.unlinkSync(courseFile),
+      ] as const,
+    ];
+    describe.each(seen)('after %s', (_what, see, told) => {
+      it.each(unsafeCases)(
+        'refuses every save of a course that %s, and closes it with the next discard',
+        async (name, reason, breakCourse) => {
+          await breakCourse();
+          const files = () => volume.toJSON(`${folder}/first`);
+          const before = files();
+          expect(String(await see())).toMatch(told);
+          openSaveDialog();
+
+          for (const save of [
+            () => lessons.saveCourseFile(),
+            saveAsAssistant,
+            async () => git.handleRenameCourse('Renamed'),
+          ]) {
+            const refusal = await failure(save);
+            expect(refusal).toBeInstanceOf(AuthorError);
+            expect((refusal as Error).message).toMatch(
+              name === 'has conflicts'
+                ? /has merge conflicts, so your changes cannot be saved now/
+                : name === 'cannot be checked for conflicts'
+                  ? /could not check .* Its reason: Invalid dircache/
+                  : /could not be read, so your changes cannot be saved now/,
+            );
+          }
+          expect(files()).toEqual(before);
+          expect(volume.existsSync(`${folder}/renamed`)).toBe(false);
+          expect(typedText()).toHaveProperty('value', 'typed text');
+          expect(isUnsaved()).toBe(true);
+
+          expect(await discard(true)).toBeNull();
+          expect(store.getState().courseBuilder.closedMessage).toBe(reason);
+          expect(typedText()).toBeNull();
+        },
+      );
+
+      it('saves again once the course was read without conflicts', async () => {
+        await cases[2][3]();
+        await see();
+        volume.writeFileSync(slidePath, 'resolved');
+        openSaveDialog();
+        expect(await failure(() => lessons.saveCourseFile())).toBeInstanceOf(
+          AuthorError,
+        );
+        expect(savedText()).toBe('resolved');
+
+        await run(() => git.handleStageFile('first/introduction/slide-1.md'));
+        expect(await discard()).toBeNull();
+        await settle();
+
+        expect(shownText()).toBe('resolved');
+        await typeAndSave('next text');
+      });
+    });
+  });
 
   it('opens no course when the files of this one are gone', async () => {
     volume.rmSync(`${folder}/first`, { recursive: true });

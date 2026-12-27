@@ -28,6 +28,17 @@ export const courseUncheckedMessage = (name: string, reason: string) =>
   `The app could not check the course "${name}" for merge conflicts, so it is closed for now. The check changed no file. Its reason: ${reason}. Look at the files of the course in Course Files and at the changes in Version Control. Then choose the course again in the Visual Designer.`;
 export const courseUnreadableMessage = (name: string) =>
   `The course "${name}" could not be read, so it is closed for now. Check its files in Course Files, then choose the course again in the Visual Designer.`;
+const copyThenDiscard =
+  'so your changes cannot be saved now. Copy your new text, then discard your changes.';
+/** Why the course that is still in the editor cannot be saved, by what was found. */
+export const unsafeToSaveMessages = {
+  conflicts: (name: string) =>
+    `The course "${name}" has merge conflicts, ${copyThenDiscard} After that, fix the files of the course in Course Files and stage them in Version Control.`,
+  unchecked: (name: string, reason: string) =>
+    `The app could not check the course "${name}" for merge conflicts, ${copyThenDiscard} The check changed no file. Its reason: ${reason}. After the discard, look at the files of the course in Course Files and at the changes in Version Control.`,
+  unreadable: (name: string) =>
+    `The course "${name}" could not be read, ${copyThenDiscard} After that, check the files of the course in Course Files.`,
+};
 export const outsideCourseMessage = (path: string) =>
   `This save was stopped because "${path}" is outside this course's folder. Copy your new text, then discard your changes.`;
 export const viewedCourseIncompleteMessage = (from: string, to: string) =>

@@ -40,6 +40,9 @@ export type CourseBuilderState = {
   courseSource: CourseSource | null;
   // Why the files of the selected course cannot be shown, while the editor is empty
   closedMessage?: string;
+  // Why a save could replace files that the editor does not know. Only a read
+  // that puts a course in the editor, or closes it, takes this away.
+  unsafeToSaveMessage?: string;
   // Raised each time an action that changed the files put the course in the editor
   courseRevision: number;
   // An action replaces files of the project, so no course can be edited
@@ -223,6 +226,10 @@ export const courseBuilderSlice = createSlice({
       state.courseRevision += 1;
       state.dirtyDisplay = 0;
       state.isLessonMounted = false;
+    },
+    /** Refuses every save until the files were read again without a problem. */
+    markUnsafeToSave: (state, action: PayloadAction<string>) => {
+      state.unsafeToSaveMessage = action.payload;
     },
     setIsChangingFiles: (state, action: PayloadAction<boolean>) => {
       state.isChangingFiles = action.payload;
@@ -657,6 +664,7 @@ function replaceCourse(
   state.courseData = courseData;
   state.courseSource = source;
   state.closedMessage = undefined;
+  state.unsafeToSaveMessage = undefined;
   state.courseOperations = {};
   state.unstagedSavedFiles = [];
   state.pendingMove = undefined;
@@ -803,6 +811,7 @@ function updateLastAuPath(state: CourseBuilderState) {
 export const {
   openCourse,
   closeCourse,
+  markUnsafeToSave,
   reopenCourse,
   raiseCourseRevision,
   setIsChangingFiles,

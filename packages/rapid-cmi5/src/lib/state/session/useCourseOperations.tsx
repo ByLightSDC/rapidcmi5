@@ -17,6 +17,7 @@ import {
   openCourse,
   closeCourse,
   reopenCourse,
+  markUnsafeToSave,
   raiseCourseRevision,
   courseRevision,
   openSlidePath,
@@ -54,6 +55,7 @@ import {
   discardNotReadMessage,
   discardUncheckedMessage,
   slideGoneMessage,
+  unsafeToSaveMessages,
   viewedCourseIncompleteMessage,
   viewedCourseUnchangedMessage,
 } from '../../services/course/messages';
@@ -97,13 +99,15 @@ import {
 type CourseRead =
   | { status: 'read'; courseData: CourseData }
   | ClosedCourse
-  | { status: 'removed' };
+  | { status: 'removed'; unsafeMessage: string };
 
 /** A course that is there, but of which the files cannot be shown. */
 interface ClosedCourse {
   status: 'conflicts' | 'unchecked' | 'unreadable';
   /** Tells the author why the course is closed and what they can do. */
   message: string;
+  /** The same for a course that stays in the editor with the author's text. */
+  unsafeMessage: string;
 }
 
 const isCourseSource = (
@@ -163,13 +167,20 @@ export const useCourseOperations = (
     async (r: RepoAccessObject, basePath: string): Promise<CourseRead> => {
       try {
         if (await gitOperator.hasConflictIn(r, basePath)) {
-          const message = courseConflictsMessage(basePath);
-          return { status: 'conflicts', message };
+          return {
+            status: 'conflicts',
+            message: courseConflictsMessage(basePath),
+            unsafeMessage: unsafeToSaveMessages.conflicts(basePath),
+          };
         }
       } catch (error) {
         debugLogError(`Could not look for conflicts: ${error}`);
-        const message = courseUncheckedMessage(basePath, failureReason(error));
-        return { status: 'unchecked', message };
+        const reason = failureReason(error);
+        return {
+          status: 'unchecked',
+          message: courseUncheckedMessage(basePath, reason),
+          unsafeMessage: unsafeToSaveMessages.unchecked(basePath, reason),
+        };
       }
       const courseData = await getCourseData(r, basePath);
       if (courseData?.blocks?.length) return { status: 'read', courseData };
@@ -177,9 +188,10 @@ export const useCourseOperations = (
         fsInstance.fs,
         join(getRepoPath(r), basePath, RC5_FILENAME),
       ).then(Boolean, () => true);
-      if (!isThere) return { status: 'removed' };
+      const unsafeMessage = unsafeToSaveMessages.unreadable(basePath);
+      if (!isThere) return { status: 'removed', unsafeMessage };
       const message = courseUnreadableMessage(basePath);
-      return { status: 'unreadable', message };
+      return { status: 'unreadable', message, unsafeMessage };
     },
     [fsInstance, getCourseData, gitOperator],
   );
@@ -248,17 +260,24 @@ export const useCourseOperations = (
       const read = async () => {
         const courses = await findAllCourses({ r, fsInstance });
         // The list leaves out what could not be read, so the disk is asked.
-        const course: CourseRead = isWanted()
-          ? await readCourse(r, coursePath)
-          : { status: 'removed' };
+        const course = isWanted() ? await readCourse(r, coursePath) : null;
         return { courses, course };
+      };
+      // The course can stay in the editor after this, where every save of it
+      // would write over files that nobody could look at.
+      const refuseSaves = (message: string) => {
+        const { courseSource } = store.getState().courseBuilder;
+        if (isCourseSource(courseSource, r, coursePath)) {
+          dispatch(markUnsafeToSave(message));
+        }
       };
       try {
         return await readUnchanged(read, ({ courses, course }) => {
-          if (!isWanted()) return { status: 'unwanted' };
+          if (!course || !isWanted()) return { status: 'unwanted' };
           dispatch(setCourseList(courses));
           if (course.status !== 'read') {
             debugLogError(`Could not open ${coursePath}: ${course.status}`);
+            refuseSaves(course.unsafeMessage);
             return course;
           }
 
@@ -283,6 +302,9 @@ export const useCourseOperations = (
           return course;
         });
       } catch (error) {
+        if (isWanted()) {
+          refuseSaves(unsafeToSaveMessages.unreadable(coursePath));
+        }
         throw Error(String(error));
       }
     },
@@ -311,9 +333,13 @@ export const useCourseOperations = (
     const course = await loadCourse(basePath, r);
     if (course.status === 'read') return;
     const { selectedCourse } = store.getState().repoManager.fileState;
-    const canClose = selectedCourse?.basePath === basePath && !hasUnsavedText();
-    if (canClose && 'message' in course) {
-      throw new AuthorError(showWhyClosed(basePath, course));
+    if (selectedCourse?.basePath === basePath) {
+      const { unsafeToSaveMessage } = store.getState().courseBuilder;
+      if (hasUnsavedText()) {
+        if (unsafeToSaveMessage) throw new AuthorError(unsafeToSaveMessage);
+      } else if ('message' in course) {
+        throw new AuthorError(showWhyClosed(basePath, course));
+      }
     }
     throw new AuthorError(
       course.status === 'conflicts' || course.status === 'unchecked'
@@ -351,6 +377,12 @@ export const useCourseOperations = (
     );
   };
 
+  /** Fails when the files hold something that a save of the course would lose. */
+  const assertSafeToSave = () => {
+    const { unsafeToSaveMessage } = store.getState().courseBuilder;
+    if (unsafeToSaveMessage) throw new AuthorError(unsafeToSaveMessage);
+  };
+
   /**
    * Tells whether the load of the selected course also put it in the editor.
    * Another read could then only replace what the author wrote since.
@@ -369,6 +401,7 @@ export const useCourseOperations = (
       ) {
         throw new AuthorError(courseNameInUseMessage);
       }
+      assertSafeToSave();
 
       // The slide on screen always counts as edited. If the course names files
       // outside its folder, the save is refused, but this rename can repair it.
@@ -713,6 +746,7 @@ export const useCourseOperations = (
     if (!isCourseSource(editor.courseSource, r, basePath)) {
       throw new AuthorError(otherCourseOpenMessage);
     }
+    assertSafeToSave();
     if (courseId && courseId !== editor.courseData.courseId) {
       dispatch(updateCourseData({ ...editor.courseData, courseId }));
       editor = store.getState().courseBuilder;
