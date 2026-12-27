@@ -831,6 +831,18 @@ const keepsOpenSlide = isAnyOf(
   updateCourseSlideData,
 );
 
+/** A project can read its open course again, which gives new objects. */
+const isSameFile = (before: CourseBuilderState, after: CourseBuilderState) => {
+  const path = openSlide({ courseBuilder: before })?.filepath;
+  return (
+    !!path &&
+    path === openSlide({ courseBuilder: after })?.filepath &&
+    !!before.courseSource &&
+    before.courseSource.repoPath === after.courseSource?.repoPath &&
+    before.courseSource.basePath === after.courseSource?.basePath
+  );
+};
+
 /**
  * Runs the slice and then marks the open slide. An action that leaves the slide
  * alone keeps its object, wherever the slide is now. The mark only counts up,
@@ -844,6 +856,7 @@ export default function courseBuilderReducer(
   if (!state) return next;
   const isSameSlide =
     keepsOpenSlide(action) ||
+    (openCourse.match(action) && isSameFile(state, next)) ||
     openSlide({ courseBuilder: state }) === openSlide({ courseBuilder: next });
   const mark = (state.openSlideMark ?? 0) + (isSameSlide ? 0 : 1);
   return next.openSlideMark === mark ? next : { ...next, openSlideMark: mark };

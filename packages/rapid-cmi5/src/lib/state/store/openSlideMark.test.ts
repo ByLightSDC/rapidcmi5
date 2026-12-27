@@ -68,6 +68,28 @@ it.each([
   expect(run(action)).toBe(1);
 });
 
+describe('a course that is read again', () => {
+  const read = (basePath: string, filepath: string) => {
+    const courseData = course();
+    courseData.blocks[0].aus[0].slides[1].filepath = filepath;
+    return openCourse({ courseData, source: { repoPath: '/repo', basePath } });
+  };
+
+  beforeEach(() => run(read('tides', 'one.md')));
+
+  it('still has the same slide open when the file is the same', () => {
+    expect(run(read('tides', 'one.md'))).toBe(0);
+  });
+
+  it.each([
+    ['another file', read('tides', 'two.md')],
+    ['no file', read('tides', '')],
+    ['a file with the same path in another course', read('bays', 'one.md')],
+  ])('has another slide open when it has %s there', (_name, action) => {
+    expect(run(action)).toBe(1);
+  });
+});
+
 it('changes when the next slide takes the place of a deleted one', () => {
   run(navigateSlide(0));
   expect(run(deleteSlide({ lessonIndex: 0, slideIndex: 0 }))).toBe(1);

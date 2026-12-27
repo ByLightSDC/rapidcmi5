@@ -227,6 +227,22 @@ it('saves the course that is created after the last one was closed', async () =>
   );
 });
 
+it('keeps what is typed while the open course is read once more', async () => {
+  await createCourse('first');
+  type('typed at once');
+  const { courseData, courseSource } = store.getState().courseBuilder;
+  act(() => {
+    store.dispatch(
+      openCourse({
+        courseData: structuredClone(courseData),
+        source: courseSource && { ...courseSource },
+      }),
+    );
+  });
+
+  expect(lessons.getMarkdownData()).toBe('typed at once');
+});
+
 describe('slides with the same text and no path', () => {
   const shownText = () =>
     screen.getByLabelText<HTMLTextAreaElement>('slide').value;
