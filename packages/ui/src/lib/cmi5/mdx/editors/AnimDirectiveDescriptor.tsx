@@ -21,7 +21,7 @@ import { useUnwrapBlock } from '../plugins/shared/useUnwrapBlock';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { $dfs } from '@lexical/utils';
-import { $getRoot } from 'lexical';
+import { $getRoot, type LexicalEditor } from 'lexical';
 import { visit } from 'unist-util-visit';
 import YAML from 'yaml';
 
@@ -45,6 +45,16 @@ const unreadableSettingsMessage =
   'Another animation on this slide has a setting that is missing or cannot be read, ' +
   'such as its order, so nothing was changed. To correct it, open the source view ' +
   'with Edit Markdown.';
+
+/**
+ * Puts the cursor in an editor before this function returns. The editor would
+ * otherwise do that a moment later, and a change made in between could leave the
+ * cursor out, so that the next words of the author would go nowhere.
+ */
+function focusAtOnce(editor: LexicalEditor) {
+  editor.focus();
+  editor.update(() => undefined, { discrete: true });
+}
 
 /**
  * Checks that the settings of every animation on the slide can be read. The
@@ -368,7 +378,7 @@ export const AnimDirectiveDescriptor: DirectiveDescriptor<ContainerDirective> =
                         e.preventDefault();
                         e.stopPropagation();
                         if (!isLastAnimation) return;
-                        parentEditor.focus();
+                        focusAtOnce(parentEditor);
                         handleRemoveAnimation();
                       }}
                       sx={{ opacity: isLastAnimation ? 1 : 0.3 }}
@@ -637,7 +647,7 @@ export const InlineAnimDirectiveDescriptor: DirectiveDescriptor<TextDirective> =
                       e.preventDefault();
                       e.stopPropagation();
                       if (!isLastAnimation) return;
-                      parentEditor.focus();
+                      focusAtOnce(parentEditor);
                       handleRemoveAnimation();
                     }}
                     sx={{ opacity: isLastAnimation ? 1 : 0.3 }}
