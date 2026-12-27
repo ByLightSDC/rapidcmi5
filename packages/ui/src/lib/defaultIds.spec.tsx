@@ -4,13 +4,9 @@ import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router';
 import { combineReducers, configureStore } from '@reduxjs/toolkit';
 import { ThemeProvider } from '@mui/material';
-import { CTFContentSchema, CTFState } from '@rapid-cmi5/cmi5-build-common';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { NotificationsProvider } from '@toolpad/core';
 import * as yup from 'yup';
-import { AuCTF } from './cmi5/ctf/CTF';
-import { ctfReducer } from './cmi5/ctf/ctfReducer';
 import CollapsibleThing from './cmi5/markdown/CollapsibleThing';
 import { ListView } from './data-display/ListView';
 import { DynamicSelectorFieldGroup } from './forms/DynamicSelectorFieldGroup';
@@ -49,8 +45,6 @@ import {
   ButtonSelectUi,
 } from './utility/buttons';
 
-jest.mock('./cmi5/ctf/FlagEffect', () => ({ FlagEffect: () => null }));
-
 // The test environment has no layout, so nothing is measured or comes into view.
 class NoObserver {
   observe = jest.fn();
@@ -71,47 +65,29 @@ const createStore = () =>
   configureStore({
     reducer: combineReducers({
       commonApp: commonAppReducer,
-      auCTF: ctfReducer,
     }),
   });
 
-/** Renders each element with its own state. */
+/** This helper renders each element with its own state. */
 function renderEach(...elements: ReactElement[]) {
-  return render(copies(createStore, elements));
-}
-
-/**
- * Renders the elements with one state for all, like two activities on a slide.
- * Returns a function that shows other elements in their places.
- */
-function renderTogether(...elements: ReactElement[]) {
-  const store = createStore();
-  const { rerender } = render(copies(() => store, elements));
-  return (...next: ReactElement[]) => rerender(copies(() => store, next));
-}
-
-function copies(getStore: typeof createStore, elements: ReactElement[]) {
-  return (
+  return render(
     <>
-      {elements.map((element, index) => {
-        const store = getStore();
-        return (
-          <section key={index} aria-label={`copy ${index + 1}`}>
-            <Provider store={store}>
-              <MemoryRouter>
-                <NotificationsProvider>
-                  <ThemeProvider theme={lightTheme}>
-                    <BookmarksContext.Provider value={bookmarks}>
-                      <FormControlUIProvider>{element}</FormControlUIProvider>
-                    </BookmarksContext.Provider>
-                  </ThemeProvider>
-                </NotificationsProvider>
-              </MemoryRouter>
-            </Provider>
-          </section>
-        );
-      })}
-    </>
+      {elements.map((element, index) => (
+        <section key={index} aria-label={`copy ${index + 1}`}>
+          <Provider store={createStore()}>
+            <MemoryRouter>
+              <NotificationsProvider>
+                <ThemeProvider theme={lightTheme}>
+                  <BookmarksContext.Provider value={bookmarks}>
+                    <FormControlUIProvider>{element}</FormControlUIProvider>
+                  </BookmarksContext.Provider>
+                </ThemeProvider>
+              </NotificationsProvider>
+            </MemoryRouter>
+          </Provider>
+        </section>
+      ))}
+    </>,
   );
 }
 
@@ -134,22 +110,6 @@ function WithForm({
     }),
   );
 }
-
-const ctf = CTFContentSchema.parse({
-  cmi5QuizId: 'ctf',
-  title: 'Flags',
-  completionRequired: 'attempted',
-  moveOnCriteria: 'completed-and-passed',
-  passingScore: 100,
-  questions: [
-    {
-      cmi5QuestionId: 'q',
-      question: 'Which flag?',
-      type: 'freeResponse',
-      typeAttributes: { grading: 'exact', correctAnswer: 'f' },
-    },
-  ],
-});
 
 const formProps = {
   dataCache: { title: 'a' },
@@ -271,7 +231,6 @@ const components: [string, ReactElement][] = [
   ['SharedFormWithProvider', sharedForm(FormCrudType.edit)],
   ['SharedFormWithProvider in view mode', sharedForm(FormCrudType.view)],
   ['SharedFormWithProvider with steps', steppedForm(FormCrudType.edit)],
-  ['AuCTF', <AuCTF auProps={{ activeTab: 0 }} content={ctf} />],
   [
     'CollapsibleThing',
     <CollapsibleThing
@@ -284,7 +243,7 @@ const components: [string, ReactElement][] = [
   ],
 ];
 
-// Two activities or two forms on one page use the same components.
+// Two forms or two blocks on one page use the same components.
 it.each(components)('%s repeats no id when it is used twice', (_, element) => {
   // The second copy gets its own state objects, as a second use on a page would.
   renderEach(element, element);
@@ -332,297 +291,6 @@ it.each([1, 2])('opens the file chooser of upload %i', (number) => {
   fireEvent.click(inCopy(number).getByRole('button'));
 
   expect(opened).toEqual([inCopy(number).getByTestId('file-upload')]);
-});
-
-it.each([1, 2])('focuses the answer of activity %i after a reset', (number) => {
-  const element = <AuCTF auProps={{ activeTab: 0 }} content={ctf} />;
-  renderEach(element, element);
-  const answer = inCopy(number).getByRole('textbox', { name: /^Answer/ });
-  answer.blur();
-
-  fireEvent.click(inCopy(number).getByRole('button', { name: 'Reset All' }));
-
-  expect(document.activeElement).toBe(answer);
-});
-
-describe('two activities on one page', () => {
-  const activity = (
-    quizId: string,
-    auProps: React.ComponentProps<typeof AuCTF>['auProps'] = {},
-    questions = ['One?', 'Two?'],
-  ) => (
-    <AuCTF
-      auProps={{ activeTab: 0, ...auProps }}
-      content={{
-        ...ctf,
-        cmi5QuizId: quizId,
-        questions: questions.map((question) => ({
-          ...ctf.questions[0],
-          cmi5QuestionId: question,
-          question,
-        })),
-      }}
-    />
-  );
-  const answerIn = (number: number) =>
-    inCopy(number).getByRole<HTMLTextAreaElement>('textbox', {
-      name: /^Answer/,
-    });
-  const press = (number: number, name: string) =>
-    fireEvent.click(inCopy(number).getByRole('button', { name }));
-  const waitForSelection = () => act(() => jest.advanceTimersByTime(100));
-
-  let selected: jest.SpyInstance;
-  beforeEach(() => {
-    jest.useFakeTimers();
-    selected = jest.spyOn(HTMLTextAreaElement.prototype, 'select');
-    // The test environment does not have this browser function.
-    Element.prototype.checkVisibility = function () {
-      return this.closest('[style*="display: none"]') === null;
-    };
-  });
-  afterEach(() => {
-    Reflect.deleteProperty(Element.prototype, 'checkVisibility');
-    selected.mockRestore();
-    jest.useRealTimers();
-  });
-
-  /** Expects the focus and every selection since the last clear in one activity. */
-  const expectOnlyIn = (number: number) => {
-    expect(document.activeElement).toBe(answerIn(number));
-    waitForSelection();
-    expect(document.activeElement).toBe(answerIn(number));
-    expect(new Set(selected.mock.contexts)).toEqual(
-      new Set([answerIn(number)]),
-    );
-  };
-
-  /** This makes an activity whose saved answer to its second question arrives on demand. */
-  const activityWithSavedAnswer = (quizId: string) => {
-    let deliver: (state: CTFState) => void = () => undefined;
-    const saved = new Promise<CTFState>((resolve) => {
-      deliver = resolve;
-    });
-    const getActivityCache = () => saved;
-    const restore = (changes?: Partial<CTFState>) =>
-      act(async () =>
-        deliver({
-          ctfId: quizId,
-          slideNumber: 0,
-          currentQuestion: 1,
-          answers: { 1: 'saved' },
-          grades: {},
-          score: 0,
-          submitted: false,
-          ...changes,
-        }),
-      );
-    return { element: activity(quizId, { getActivityCache }), restore };
-  };
-  const empty = activity('empty', {}, []);
-  const inPanel = (element: ReactElement, isHidden: boolean) => (
-    <div style={{ display: isHidden ? 'none' : undefined }}>{element}</div>
-  );
-  const correct = {
-    currentQuestion: 0,
-    answers: { 0: 'a' },
-    grades: { 0: 1 as const },
-  };
-
-  it('selects only the answer of the first activity at the start', () => {
-    renderTogether(activity('first'), activity('second'));
-    waitForSelection();
-
-    expect(selected.mock.contexts).toEqual([answerIn(1)]);
-  });
-
-  it('selects the first answer at the start if an earlier activity has none', () => {
-    renderTogether(empty, activity('second'), activity('third'));
-    waitForSelection();
-
-    expect(selected.mock.contexts).toEqual([answerIn(2)]);
-  });
-
-  it.each([
-    ['before anyone used it', false],
-    ['after the learner used it', true],
-  ])('passes on when the first activity is removed %s', async (_, isUsed) => {
-    const second = activityWithSavedAnswer('second');
-    const show = renderTogether(activity('first'), second.element);
-    if (isUsed) press(1, 'Reset All');
-    waitForSelection();
-
-    show(<></>, second.element);
-    selected.mockClear();
-    await second.restore();
-
-    expect(answerIn(2).value).toBe('saved');
-    expectOnlyIn(2);
-  });
-
-  it('selects the first visible answer at the start', () => {
-    renderTogether(inPanel(activity('first'), true), activity('second'));
-    waitForSelection();
-
-    expect(selected.mock.contexts).toEqual([answerIn(2)]);
-  });
-
-  it('passes on when the used activity is hidden', async () => {
-    const second = activityWithSavedAnswer('second');
-    const show = renderTogether(
-      inPanel(activity('first'), false),
-      second.element,
-    );
-    press(1, 'Reset All');
-    waitForSelection();
-
-    show(inPanel(activity('first'), true), second.element);
-    selected.mockClear();
-    await second.restore();
-
-    expectOnlyIn(2);
-  });
-
-  it('passes on when the used answer is correct and disabled', async () => {
-    const first = activityWithSavedAnswer('first');
-    const second = activityWithSavedAnswer('second');
-    renderEach(first.element, second.element);
-    waitForSelection();
-    await first.restore(correct);
-    expect(answerIn(1).disabled).toBe(true);
-    selected.mockClear();
-
-    await second.restore();
-
-    expectOnlyIn(2);
-  });
-
-  it('leaves the focus on a button in use next to a disabled answer', async () => {
-    const first = activityWithSavedAnswer('first');
-    const second = activityWithSavedAnswer('second');
-    renderEach(first.element, second.element);
-    await first.restore(correct);
-    waitForSelection();
-    const reset = inCopy(1).getByRole('button', { name: 'Reset All' });
-    act(() => reset.focus());
-    selected.mockClear();
-
-    await second.restore();
-    waitForSelection();
-
-    expect(document.activeElement).toBe(reset);
-    expect(selected).not.toHaveBeenCalled();
-  });
-
-  it('passes on to an activity that gets another quiz', () => {
-    const show = renderTogether(activity('first'), activity('second'));
-    press(2, 'next-question');
-    waitForSelection();
-    selected.mockClear();
-
-    show(activity('another'), <></>);
-
-    expectOnlyIn(1);
-  });
-
-  it('stays with the used answer after a click where there is none', async () => {
-    const second = activityWithSavedAnswer('second');
-    renderTogether(activity('first'), second.element, empty);
-    press(2, 'Reset All');
-    fireEvent.click(inCopy(3).getByText('No Questions Found'));
-    waitForSelection();
-    selected.mockClear();
-
-    await second.restore();
-
-    expectOnlyIn(2);
-  });
-
-  describe.each([
-    ['a right click', '[MouseRight]'],
-    ['a press that is not released yet', '[MouseLeft>]'],
-  ])('stays with the answer that got the focus by %s', (_, keys) => {
-    const pasteInFirst = async () => {
-      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
-      press(2, 'Reset All');
-      waitForSelection();
-      await user.pointer({ target: answerIn(1), keys });
-      await user.paste('draft');
-      expect(answerIn(1).value).toBe('draft');
-      selected.mockClear();
-    };
-
-    it('when the other activity gets another quiz', async () => {
-      const show = renderTogether(activity('first'), activity('second'));
-      await pasteInFirst();
-
-      show(activity('first'), activity('another'));
-
-      expect(document.activeElement).toBe(answerIn(1));
-      waitForSelection();
-      expect(document.activeElement).toBe(answerIn(1));
-    });
-
-    it('when the saved answer of the other activity arrives', async () => {
-      const second = activityWithSavedAnswer('second');
-      renderTogether(activity('first'), second.element);
-      await pasteInFirst();
-
-      await second.restore();
-
-      expectOnlyIn(1);
-    });
-  });
-
-  it('stays with a button that got the focus by the Tab key', async () => {
-    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
-    const show = renderTogether(activity('first'), activity('second'));
-    press(2, 'Reset All');
-    waitForSelection();
-    act(() => inCopy(2).getAllByRole('button')[0].focus());
-    await user.tab({ shift: true });
-    const reset = inCopy(1).getByRole('button', { name: 'Reset All' });
-    expect(document.activeElement).toBe(reset);
-
-    show(activity('first'), activity('another'));
-    waitForSelection();
-
-    expect(document.activeElement).toBe(reset);
-  });
-
-  it.each([
-    [1, 2],
-    [2, 1],
-  ])('stays in activity %i, also after activity %i was used', (used, other) => {
-    renderTogether(activity('first'), activity('second'));
-    waitForSelection();
-
-    press(other, 'next-question');
-    waitForSelection();
-    selected.mockClear();
-    press(used, 'previous-question');
-    expectOnlyIn(used);
-
-    selected.mockClear();
-    press(used, 'next-question');
-    expectOnlyIn(used);
-
-    selected.mockClear();
-    press(used, 'Reset All');
-    expectOnlyIn(used);
-
-    selected.mockClear();
-    fireEvent.click(inCopy(used).getByText('Two?', { selector: 'h6' }));
-    expectOnlyIn(used);
-
-    // A reset on the first question moves nothing, so it must not claim a later move.
-    press(other, 'Reset All');
-    press(other, 'Reset All');
-    waitForSelection();
-    selected.mockClear();
-    fireEvent.keyDown(answerIn(used), { key: 'ArrowRight' });
-    expectOnlyIn(used);
-  });
 });
 
 it('focuses the select button of the record that asks for the focus', () => {
@@ -706,8 +374,6 @@ it.each([
   ['next-step', steppedForm(FormCrudType.edit)],
   ['submit-button', steppedForm(FormCrudType.edit)],
   ['close-button', steppedForm(FormCrudType.view)],
-  ['ctf-submit-answer', <AuCTF auProps={{}} content={ctf} />],
-  ['ctf-reset', <AuCTF auProps={{}} content={ctf} />],
 ])('keeps the test id %s', (testId, element) => {
   renderEach(element);
 

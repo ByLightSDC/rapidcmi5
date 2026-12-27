@@ -13,11 +13,7 @@ import { Stack } from '@mui/material';
 import { ButtonIcon } from '../../utility/buttons';
 import { isInputMethodKey } from '../../utility/keyboard';
 import { useSignalEffect } from '@preact/signals-react';
-import {
-  isAnswerInputEnabled$,
-  mayTakeFocus,
-  shouldCheckAnswer$,
-} from './vars';
+import { isAnswerInputEnabled$, shouldCheckAnswer$ } from './vars';
 
 /**
  * QuestionInput
@@ -27,8 +23,6 @@ import {
 export function QuestionInput({
   answer = '',
   display,
-  hintId,
-  id,
   handleNextQuestion,
   handlePreviousQuestion,
   handleAnswerChange,
@@ -41,8 +35,6 @@ export function QuestionInput({
   handleAnswerChange: (input: AnswerType) => void;
   handleSubmitAnswer: (input: AnswerType) => void;
   display?: CTFDisplay;
-  hintId: string;
-  id: string;
   numQuestions: number;
 }) {
   const [isInputEnabled, setIsInputEnabled] = useState(false);
@@ -77,7 +69,7 @@ export function QuestionInput({
    */
   useEffect(() => {
     const selectTimer = setTimeout(() => {
-      if (inputRef.current && mayTakeFocus(inputRef.current)) {
+      if (inputRef.current) {
         inputRef.current.select();
       }
     }, 100);
@@ -118,11 +110,11 @@ export function QuestionInput({
       </ButtonIcon>
 
       <TextField
-        aria-describedby={hintId}
+        aria-describedby="keyboard-hint"
         inputRef={inputRef}
         sx={{ position: 'relative', maxWidth: '480px', marginRight: '8px' }}
         fullWidth={true}
-        id={id}
+        id="ctf-answer"
         name=""
         margin="dense"
         variant="outlined"
@@ -142,7 +134,6 @@ export function QuestionInput({
           input: {
             readOnly: !isInputEnabled,
           },
-          htmlInput: { 'data-ctf-answer': true },
         }}
         onChange={(event) => {
           handleAnswerChange(event.target.value);

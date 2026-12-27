@@ -12,7 +12,7 @@ import {
 
 import Grid from '@mui/material/Grid2';
 
-import { useCallback, useContext, useEffect, useId, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
 
 import { useDispatch, useSelector } from 'react-redux';
 import { debugLog } from '../../utility/logger';
@@ -65,12 +65,7 @@ import {
 import ScoreLabel from './ScoreLabel';
 import QuestionInput from './QuestionInput';
 import { useSignalEffect } from '@preact/signals-react';
-import {
-  isAnswerInputEnabled$,
-  mayTakeFocus,
-  setUsedActivity,
-  shouldCheckAnswer$,
-} from './vars';
+import { isAnswerInputEnabled$, shouldCheckAnswer$ } from './vars';
 import { FlagEffect } from './FlagEffect';
 import { useToaster } from '../../utility/useToaster';
 import { submitScoreMessage } from './constants';
@@ -155,17 +150,6 @@ export function AuCTF({
   const [isFocused, setIsFocused] = useState(currentQuestionIndex >= 0);
   const [focused, setFocused] = useState<Element | null>(null);
   const focusHelper = useDisplayFocus();
-  const answerId = useId();
-  const hintId = useId();
-  // The activity in use is the one that last got the focus, a click or a key.
-  // The focus also comes by a right click or the Tab key, and a click on a question does not move it.
-  const takeFocus = (event: React.SyntheticEvent) =>
-    setUsedActivity(event.currentTarget);
-  const focusAnswer = () => {
-    if (mayTakeFocus(document.getElementById(answerId))) {
-      focusHelper.focusOnElementById(answerId);
-    }
-  };
   const [isInputEnabled, setIsInputEnabled] = useState(false);
   const displayToaster = useToaster();
 
@@ -284,7 +268,7 @@ export function AuCTF({
   const handleReset = useCallback(() => {
     debugLog('[CTF Activity] reset');
     setIsFocused(true);
-    focusAnswer();
+    focusHelper.focusOnElementById('ctf-answer');
     resetGrader();
     dispatch(resetActivity());
   }, [dispatch, focusHelper, resetGrader, setIsFocused]);
@@ -359,7 +343,7 @@ export function AuCTF({
    * Updates question index ref used in key event handlers
    */
   useEffect(() => {
-    focusAnswer();
+    focusHelper.focusOnElementById('ctf-answer');
   }, [currentQuestionIndex]);
 
   /**
@@ -417,10 +401,8 @@ export function AuCTF({
   return (
     ctfContent.questions && (
       <Box
+        id="ctf-activity"
         className="paper-activity"
-        onFocusCapture={takeFocus}
-        onClickCapture={takeFocus}
-        onKeyDownCapture={takeFocus}
         sx={{
           ...outerSx,
         }}
@@ -516,8 +498,6 @@ export function AuCTF({
                 {ctfContent.questions[currentQuestionIndex].question}
               </div>
               <QuestionInput
-                id={answerId}
-                hintId={hintId}
                 display={ctfContent.display}
                 answer={currentAnswersSel[currentQuestionIndex] || ''}
                 handleAnswerChange={handleAnswerChange}
@@ -548,7 +528,7 @@ export function AuCTF({
                   Submit Score
                 </ButtonMainUi>
                 <ButtonMainUi
-                  data-testid="ctf-submit-answer"
+                  id="ctf-submit-answer"
                   sxProps={{ ...ctfButtonProps, minWidth: 140 }}
                   startIcon={null}
                   disabled={!isInputEnabled}
@@ -559,7 +539,7 @@ export function AuCTF({
                   Score Answer
                 </ButtonMainUi>
                 <ButtonMainUi
-                  data-testid="ctf-reset"
+                  id="ctf-reset"
                   sxProps={{ ...ctfButtonProps, minWidth: 100 }}
                   onClick={handleReset}
                   startIcon={<RestartAltIcon />}
@@ -570,7 +550,7 @@ export function AuCTF({
               <Typography
                 color="text.primary"
                 variant="caption"
-                id={hintId}
+                id="keyboard-hint"
                 sx={{
                   display: 'flex',
                   justifyContent: 'center',
