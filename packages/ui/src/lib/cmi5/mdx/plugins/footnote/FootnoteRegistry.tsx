@@ -16,6 +16,8 @@ import {
   $getRoot,
   $setSelection,
   COMMAND_PRIORITY_HIGH,
+  HISTORIC_TAG,
+  HISTORY_MERGE_TAG,
 } from 'lexical';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { FootnoteDefinitionGroupNode } from './FootnoteDefinitionGroupNode';
@@ -255,53 +257,57 @@ export default function FootnoteRegistry() {
       editor.registerDecoratorListener(
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (decorators: Record<string, any>) => {
-          editor.update(() => {
-            if (checkModal()) {
-              return;
-            }
-
-            //REF console.log('------------------decorators changed', decorators);
-            //console.log('fnDefs.current', fnDefs.current);
-            //console.log('fnRefs.current', fnRefs.current);
-            //console.log('fnRefOrder.current', fnRefOrder.current);
-
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const defs: FootnoteDefinitionNode[] = [];
-            // build list of definitions
-            Object.values(decorators).filter((d: any) => {
-              if (
-                d.props.lexicalNode &&
-                d.props.lexicalNode.getType() === 'fndef'
-              ) {
-                defs.push(d.props.lexicalNode as FootnoteDefinitionNode);
-                return true;
+          // The slide change that calls for this one shares its Undo step.
+          editor.update(
+            () => {
+              if (checkModal()) {
+                return;
               }
-              return undefined;
-            });
 
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            Object.values(decorators).filter((d: any) => {
-              if (
-                d.props.lexicalNode &&
-                d.props.lexicalNode.getType() === 'fnref'
-              ) {
-                const refnode = d.props.lexicalNode as FootnoteReferenceNode;
-                if (!refnode.getIsDefInit()) {
-                  debugLog('create matching def');
-                  // determine reference ordering
-                  updateAddToReferenceOrders(refnode);
-                  // add definition node
-                  updateAddDefinition(refnode, defs);
-                  refnode.setIsDefInit(true);
+              //REF console.log('------------------decorators changed', decorators);
+              //console.log('fnDefs.current', fnDefs.current);
+              //console.log('fnRefs.current', fnRefs.current);
+              //console.log('fnRefOrder.current', fnRefOrder.current);
 
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              const defs: FootnoteDefinitionNode[] = [];
+              // build list of definitions
+              Object.values(decorators).filter((d: any) => {
+                if (
+                  d.props.lexicalNode &&
+                  d.props.lexicalNode.getType() === 'fndef'
+                ) {
+                  defs.push(d.props.lexicalNode as FootnoteDefinitionNode);
                   return true;
                 }
-              }
-              return false;
-            });
+                return undefined;
+              });
 
-            checkRemoveDefinitionGroup();
-          });
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              Object.values(decorators).filter((d: any) => {
+                if (
+                  d.props.lexicalNode &&
+                  d.props.lexicalNode.getType() === 'fnref'
+                ) {
+                  const refnode = d.props.lexicalNode as FootnoteReferenceNode;
+                  if (!refnode.getIsDefInit()) {
+                    debugLog('create matching def');
+                    // determine reference ordering
+                    updateAddToReferenceOrders(refnode);
+                    // add definition node
+                    updateAddDefinition(refnode, defs);
+                    refnode.setIsDefInit(true);
+
+                    return true;
+                  }
+                }
+                return false;
+              });
+
+              checkRemoveDefinitionGroup();
+            },
+            { tag: HISTORY_MERGE_TAG },
+          );
 
           updateFnRefs(fnRefs.current);
           updateFnRefOrder([...fnRefOrder.current]); //spreading ensures use effect picks up change
@@ -321,20 +327,29 @@ export default function FootnoteRegistry() {
     const cleanUpCrudRefListener = rootEditor
       ? rootEditor.registerMutationListener(
           FootnoteReferenceNode,
-          (mutations: any) => {
-            rootEditor.update(() => {
-              //console.log('cleanUpCrudRefListener');
-              for (const [key, mutation] of mutations) {
-                if (mutation === 'destroyed') {
-                  if (key in fnRefs.current) {
-                    updateRemoveDefinition(key);
-                    updateRemoveFromReferenceOrders(key);
-                  } else {
-                    //skip clean up, ref not found
+          (mutations: any, { updateTags }) => {
+            // Undo and Redo bring back the definitions that belong to the slide.
+            const isHistoric = updateTags.has(HISTORIC_TAG);
+            rootEditor.update(
+              () => {
+                //console.log('cleanUpCrudRefListener');
+                for (const [key, mutation] of mutations) {
+                  if (mutation === 'destroyed') {
+                    if (key in fnRefs.current) {
+                      if (isHistoric) {
+                        delete fnDefsByRefs.current[key];
+                      } else {
+                        updateRemoveDefinition(key);
+                      }
+                      updateRemoveFromReferenceOrders(key);
+                    } else {
+                      //skip clean up, ref not found
+                    }
                   }
                 }
-              }
-            });
+              },
+              { tag: HISTORY_MERGE_TAG },
+            );
           },
         )
       : null;

@@ -1,0 +1,237 @@
+import {
+  $isDirectiveNode,
+  activeEditor$,
+  codeBlockEditorDescriptors$,
+  directiveDescriptors$,
+  importVisitors$,
+  jsxComponentDescriptors$,
+  NESTED_EDITOR_UPDATED_COMMAND,
+  rootEditor$,
+  usedLexicalNodes$,
+} from '@mdxeditor/editor';
+import { Realm, useRealm } from '@mdxeditor/gurx';
+import {
+  $copyNode,
+  $getNearestNodeFromDOMNode,
+  $getNodeByKey,
+  $isElementNode,
+  $setSelection,
+  CAN_UNDO_COMMAND,
+  createEditor,
+  getNearestEditorFromDOMNode,
+  HISTORIC_TAG,
+  HISTORY_MERGE_TAG,
+  LexicalEditor,
+  LexicalNode,
+  SKIP_DOM_SELECTION_TAG,
+} from 'lexical';
+import * as Mdast from 'mdast';
+import { useCallback } from 'react';
+import { useToaster } from '../../../../utility/useToaster';
+import { importMdastTreeToLexical } from '../../util/importMarkdownToLexical';
+
+const unreadableMessage =
+  'The content of this block cannot be read here, so nothing was changed. ' +
+  'To change it, open the source view with Edit Markdown.';
+
+/**
+ * Takes the cursor out of the fields inside the blocks of a slide. A field that
+ * disappears with the cursor in it writes to the history of the slide in the
+ * middle of the change that removes it.
+ * @param rootEditor The editor of the slide
+ */
+function leaveFields(rootEditor: LexicalEditor) {
+  const root = rootEditor.getRootElement();
+  const focused = document.activeElement;
+  if (
+    focused instanceof HTMLElement &&
+    focused !== root &&
+    root?.contains(focused)
+  ) {
+    // The field passes on what the author typed when it loses the focus.
+    focused.blur();
+  }
+  root?.querySelectorAll('[contenteditable]').forEach((element) => {
+    const field = getNearestEditorFromDOMNode(element);
+    if (!field || field === rootEditor) return;
+    field.update(() => $setSelection(null), {
+      discrete: true,
+      tag: HISTORIC_TAG,
+    });
+  });
+}
+
+/**
+ * Replaces a node, so that Undo brings the whole slide back, also when the node
+ * is inside another block.
+ * @param realm The realm of the document
+ * @param rootEditor The editor of the slide
+ * @param parentEditor The editor that holds the node
+ * @param key The key of the node
+ * @param $readContent Creates the nodes to put in its place
+ * @param $changeSlide A change to the slide that belongs to the same step
+ */
+function replaceNode(
+  realm: Realm,
+  rootEditor: LexicalEditor,
+  parentEditor: LexicalEditor,
+  key: string,
+  $readContent: () => LexicalNode[],
+  $changeSlide?: () => void,
+) {
+  const $replace = () => {
+    const node = $getNodeByKey(key);
+    if (!node) return;
+    const content = $readContent();
+    content.forEach((child) => node.insertBefore(child));
+    (content.at(-1) ?? node).selectEnd();
+    node.remove();
+  };
+
+  if (parentEditor === rootEditor) {
+    // Undo returns to what was selected last, which can be a field of a block.
+    // With the cursor in the slide it returns to the slide. The page keeps its
+    // own cursor, which could otherwise enter a field of the next block.
+    rootEditor.update(() => $getNodeByKey(key)?.selectNext(), {
+      discrete: true,
+      tag: SKIP_DOM_SELECTION_TAG,
+    });
+    rootEditor.update(
+      () => {
+        $replace();
+        $changeSlide?.();
+      },
+      { discrete: true },
+    );
+  } else {
+    // A block inside another one reaches the slide with this command. The first
+    // one passes on what the author typed, which Undo then brings back as well.
+    const passToSlide = () =>
+      parentEditor.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
+    passToSlide();
+    // The slide records the step, so the editor of the outer block does not.
+    parentEditor.update(
+      () => {
+        $replace();
+        // This editor is about to be replaced by one with the new content.
+        $setSelection(null);
+      },
+      { discrete: true, tag: HISTORIC_TAG },
+    );
+    passToSlide();
+    const element = parentEditor.getRootElement();
+    rootEditor.update(
+      () => {
+        // The fields of a block read its content only when they appear. With a
+        // new key they appear again, now and when Undo returns to the old key.
+        const outer = element && $getNearestNodeFromDOMNode(element);
+        outer?.replace($copyNode(outer));
+        $changeSlide?.();
+      },
+      { discrete: true, tag: HISTORY_MERGE_TAG },
+    );
+  }
+
+  // The editor that had the focus may be gone, so Undo now goes to the slide.
+  realm.getValue(activeEditor$)?.dispatchCommand(CAN_UNDO_COMMAND, true);
+  realm.pub(activeEditor$, rootEditor);
+}
+
+/**
+ * Returns a function that puts the content of a directive in its place. When
+ * the editor cannot read the content, the slide stays as it is and the author is
+ * told so.
+ * @param options.lexicalNode The directive to take apart
+ * @param options.parentEditor The editor that holds the directive
+ * @param options.block Whether the directive holds blocks or text in a sentence
+ * @returns A function that takes an optional change to the slide, such as its
+ * front matter, for the same step. It returns whether the content could be read
+ */
+export function useUnwrapBlock({
+  lexicalNode,
+  parentEditor,
+  block,
+}: {
+  lexicalNode: LexicalNode;
+  parentEditor: LexicalEditor;
+  block: boolean;
+}): ($changeSlide?: () => void) => boolean {
+  const realm = useRealm();
+  const displayToaster = useToaster();
+
+  return useCallback(
+    ($changeSlide) => {
+      const rootEditor = realm.getValue(rootEditor$);
+      if (!rootEditor) return false;
+
+      const key = lexicalNode.getKey();
+      // The node may hold newer text than the one this component last rendered.
+      const getContent = () =>
+        parentEditor.getEditorState().read(() => {
+          const node = $getNodeByKey(key);
+          return $isDirectiveNode(node) ? node.getMdastNode().children : [];
+        });
+
+      const $readContent = (content: Mdast.Node[]) => {
+        const nodes: LexicalNode[] = [];
+        importMdastTreeToLexical({
+          root: { append: (node) => nodes.push(node), getType: () => 'root' },
+          mdastRoot: {
+            type: 'root',
+            children:
+              block && content.length > 0
+                ? (content as Mdast.RootContent[])
+                : [
+                    {
+                      type: 'paragraph',
+                      children: content as Mdast.PhrasingContent[],
+                    },
+                  ],
+          },
+          visitors: realm.getValue(importVisitors$),
+          directiveDescriptors: realm.getValue(directiveDescriptors$),
+          codeBlockEditorDescriptors: realm.getValue(
+            codeBlockEditorDescriptors$,
+          ),
+          jsxComponentDescriptors: realm.getValue(jsxComponentDescriptors$),
+        });
+        return block
+          ? nodes
+          : nodes.flatMap((node) =>
+              $isElementNode(node) ? node.getChildren() : [node],
+            );
+      };
+
+      // A failed update of the slide would leave a step in its history, so the
+      // content is read in an editor of its own first.
+      let readable = true;
+      createEditor({ nodes: realm.getValue(usedLexicalNodes$) }).update(
+        () => {
+          try {
+            $readContent(getContent());
+          } catch {
+            readable = false;
+          }
+        },
+        { discrete: true },
+      );
+      if (!readable) {
+        displayToaster({ message: unreadableMessage, severity: 'warning' });
+        return false;
+      }
+
+      leaveFields(rootEditor);
+      const content = getContent();
+      replaceNode(
+        realm,
+        rootEditor,
+        parentEditor,
+        key,
+        () => $readContent(content),
+        $changeSlide,
+      );
+      return true;
+    },
+    [block, displayToaster, lexicalNode, parentEditor, realm],
+  );
+}

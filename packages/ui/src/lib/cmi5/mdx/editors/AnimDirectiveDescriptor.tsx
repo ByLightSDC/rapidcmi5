@@ -8,24 +8,15 @@ import {
   NestedLexicalEditor,
   useCellValue,
   readOnly$,
-  useLexicalNodeRemove,
-  usePublisher,
-  insertMarkdown$,
   $isFrontmatterNode,
 } from '@mdxeditor/editor';
 import { RC5NestedLexicalEditor } from '../plugins/shared/RC5NestedLexicalEditor';
 import { useNestedFieldCapture } from '../plugins/shared/useNestedFieldCapture';
+import { useUnwrapBlock } from '../plugins/shared/useUnwrapBlock';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import {
-  $createParagraphNode,
-  $createTextNode,
-  $getNodeByKey,
-  $getRoot,
-} from 'lexical';
+import { $getRoot } from 'lexical';
 import YAML from 'yaml';
-import type * as Mdast from 'mdast';
-import { convertMdastToMarkdown } from '../util/conversion';
 
 import type { ContainerDirective, TextDirective } from 'mdast-util-directive';
 import type { MdxJsxTextElement } from 'mdast-util-mdx';
@@ -40,6 +31,39 @@ import {
 import { Box, IconButton, Stack, Tooltip } from '@mui/material';
 import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
 import { debugLog } from '../../../utility/logger';
+
+/**
+ * Takes the settings of an animation out of the front matter of the slide.
+ */
+function $removeAnimationSettings(animId: string) {
+  const firstChild = $getRoot().getFirstChild();
+  if (!$isFrontmatterNode(firstChild)) {
+    console.warn('⚠️ [AnimDirectiveDescriptor] No frontmatter node found');
+    return;
+  }
+  try {
+    const frontmatter = YAML.parse(firstChild.getYaml()) || {};
+    const animations = (frontmatter.animations || [])
+      .filter((anim: { directiveId?: string }) => anim.directiveId !== animId)
+      // Close the gaps in the order.
+      .map((anim: { order?: number }, index: number) => ({
+        ...anim,
+        order: index + 1,
+      }));
+
+    if (animations.length > 0) {
+      frontmatter.animations = animations;
+    } else {
+      delete frontmatter.animations;
+    }
+    firstChild.setYaml(YAML.stringify(frontmatter));
+  } catch (e) {
+    console.error(
+      '❌ [AnimDirectiveDescriptor] Failed to parse/update frontmatter:',
+      e,
+    );
+  }
+}
 
 /**
  * Animation Directive Descriptor
@@ -92,10 +116,6 @@ export const AnimDirectiveDescriptor: DirectiveDescriptor<ContainerDirective> =
       const [isSelected, setIsSelected] = useState(false);
       const isReadOnly = useCellValue(readOnly$);
 
-      // LayoutBox pattern hooks
-      const removeNode = useLexicalNodeRemove();
-      const insertMarkdown = usePublisher(insertMarkdown$);
-
       // NEW ARCHITECTURE: Read order directly from slideAnimations$ cell
       const allAnimations = useCellValue(slideAnimationsForDirectives$);
       const myAnimation = allAnimations.find((a) => a.directiveId === animId);
@@ -142,124 +162,15 @@ export const AnimDirectiveDescriptor: DirectiveDescriptor<ContainerDirective> =
         return () => observer.disconnect();
       }, [animId]);
 
-      /**
-       * UNWRAP DIRECTIVE FIRST, THEN UPDATE FRONTMATTER
-       *
-       * Order of operations:
-       * 1. Unwrap the directive (preserving child content)
-       * 2. THEN remove animation config from frontmatter
-       *
-       * This order is preferred because:
-       * - Orphaned animconfig (directive gone, config remains) is safer than
-       * - Orphaned directive (config gone, directive remains with broken reference)
-       *
-       * The animconfig removal happens after the unwrap completes, ensuring
-       * the directive is fully removed before we clean up the metadata.
-       */
-      const handleRemoveAnimation = useCallback(async () => {
-        const delay = (ms: number) => new Promise((res) => setTimeout(res, ms));
-
-        // Extract ALL children as MDAST (not just first child)
-        // Use convertMdastToMarkdown to handle MDX JSX elements (audio, video, etc.)
-        const childMarkdown =
-          mdastNode.children.length > 0
-            ? mdastNode.children
-                .map((child) =>
-                  convertMdastToMarkdown(child as Mdast.RootContent),
-                )
-                .join('\n\n')
-            : '';
-
-        // Padding ensures the unwrapped block starts on its own line.
-        const paddedChildMarkdown = childMarkdown
-          ? `\n\n${childMarkdown.trim()}\n\n`
-          : '';
-
-        // === STEP 1: UNWRAP DIRECTIVE FIRST ===
-        // Prepare for unwrap by inserting placeholder
-        parentEditor.update(() => {
-          const node = $getNodeByKey(lexicalNode.getKey());
-          if (!node) {
-            console.error(
-              '❌ [AnimDirectiveDescriptor] Could not find directive node',
-            );
-            return;
-          }
-          const placeholder = $createParagraphNode();
-          placeholder.append($createTextNode(''));
-          node.insertBefore(placeholder);
-          placeholder.select();
-        });
-
-        // Wait for cursor to settle
-        await delay(500);
-
-        // Insert the child markdown (with padding to avoid line merging)
-        insertMarkdown(paddedChildMarkdown);
-
-        // Remove the directive node
-        removeNode();
-
-        // === STEP 2: NOW UPDATE FRONTMATTER (after directive is gone) ===
-        // Small delay to let the editor settle after unwrap
-        await delay(100);
-
-        parentEditor.update(() => {
-          const root = $getRoot();
-          const firstChild = root.getFirstChild();
-
-          if (firstChild && $isFrontmatterNode(firstChild)) {
-            const yamlString = firstChild.getYaml();
-
-            try {
-              const frontmatter = YAML.parse(yamlString) || {};
-              const animations = frontmatter.animations || [];
-
-              // Remove all animations that reference this directive
-              const filteredAnimations = animations.filter(
-                (anim: { directiveId?: string }) => anim.directiveId !== animId,
-              );
-
-              // Re-number the order property to close gaps (1, 2, 4, 5 -> 1, 2, 3, 4)
-              const renumberedAnimations = filteredAnimations.map(
-                (anim: { order?: number }, index: number) => ({
-                  ...anim,
-                  order: index + 1,
-                }),
-              );
-
-              // Update frontmatter with filtered and renumbered animations
-              if (renumberedAnimations.length > 0) {
-                frontmatter.animations = renumberedAnimations;
-              } else {
-                // Remove animations key entirely if empty
-                delete frontmatter.animations;
-              }
-
-              const newYaml = YAML.stringify(frontmatter);
-              firstChild.setYaml(newYaml);
-            } catch (e) {
-              console.error(
-                '❌ [AnimDirectiveDescriptor] Failed to parse/update frontmatter:',
-                e,
-              );
-            }
-          } else {
-            console.warn(
-              '⚠️ [AnimDirectiveDescriptor] No frontmatter node found',
-            );
-          }
-        });
-      }, [
-        animId,
-        isLastAnimation,
-        mdastNode,
-        parentEditor,
+      // Clearing the animation keeps its content and removes its settings.
+      const unwrapBlock = useUnwrapBlock({
         lexicalNode,
-        insertMarkdown,
-        removeNode,
-        myAnimation,
-      ]);
+        parentEditor,
+        block: true,
+      });
+      const handleRemoveAnimation = useCallback(() => {
+        unwrapBlock(() => $removeAnimationSettings(animId));
+      }, [animId, unwrapBlock]);
 
       const handleIndicatorClick = useCallback(() => {
         if (clickHandler) {
@@ -355,8 +266,8 @@ export const AnimDirectiveDescriptor: DirectiveDescriptor<ContainerDirective> =
                 animation's portal slot is mounted; otherwise falls back to the
                 inline overlay shown on hover/select. The portaled button blurs
                 the slide editor on click, so we refocus + yield a frame before
-                running handleRemoveAnimation (whose unwrap pipeline depends on
-                insertMarkdown$ being gated on inFocus$). */}
+                running handleRemoveAnimation, which leaves the author in the
+                slide. */}
             {!isReadOnly &&
               deletePortalTarget &&
               createPortal(
@@ -484,10 +395,6 @@ export const InlineAnimDirectiveDescriptor: DirectiveDescriptor<TextDirective> =
       const deletePortalTargets = useCellValue(animDeletePortalTargets$);
       const deletePortalTarget = deletePortalTargets[animId] ?? null;
 
-      // LayoutBox pattern hooks
-      const removeNode = useLexicalNodeRemove();
-      const insertMarkdown = usePublisher(insertMarkdown$);
-
       // NEW ARCHITECTURE: Read order directly from slideAnimations$ cell (matching block descriptor)
       const allAnimations = useCellValue(slideAnimationsForDirectives$);
       const myAnimation = allAnimations.find((a) => a.directiveId === animId);
@@ -532,171 +439,15 @@ export const InlineAnimDirectiveDescriptor: DirectiveDescriptor<TextDirective> =
         return () => observer.disconnect();
       }, [animId]);
 
-      /**
-       * UNWRAP DIRECTIVE FIRST, THEN UPDATE FRONTMATTER (Inline version)
-       *
-       * Order of operations:
-       * 1. Unwrap the inline directive (preserving child content)
-       * 2. THEN remove animation config from frontmatter
-       *
-       * This order is preferred because orphaned animconfig is safer than
-       * orphaned directive with broken reference.
-       */
-      const handleRemoveAnimation = useCallback(async () => {
-        const delay = (ms: number) => new Promise((res) => setTimeout(res, ms));
-
-        debugLog(
-          '🗑️ [InlineAnimDirectiveDescriptor] STARTING UNWRAP (directive first, then animconfig)',
-          { animId, isLastAnimation },
-          undefined,
-          'wrap',
-        );
-
-        // For inline directives: convert children to markdown
-        // Use convertMdastToMarkdown to handle MDX JSX elements (styled text, etc.)
-        const childMarkdown = mdastNode.children
-          .map((child) =>
-            convertMdastToMarkdown(child as Mdast.PhrasingContent),
-          )
-          .join('');
-
-        // Normalize whitespace/newlines coming from mdast -> markdown conversion.
-        // Inline content should not introduce line breaks; collapse them to a
-        // single space and trim.
-        const normalizedInlineMarkdown = childMarkdown
-          .replace(/\s*\n\s*/g, ' ')
-          .replace(/\s{2,}/g, ' ')
-          .trim();
-
-        debugLog(
-          '📝 [InlineAnimDirectiveDescriptor] Extracted inline markdown',
-          { normalizedInlineMarkdown },
-          undefined,
-          'wrap',
-        );
-
-        // === STEP 1: UNWRAP DIRECTIVE FIRST ===
-        // Prepare for unwrap by inserting placeholder
-        parentEditor.update(() => {
-          const node = $getNodeByKey(lexicalNode.getKey());
-          if (!node) {
-            console.error(
-              '❌ [InlineAnimDirectiveDescriptor] Could not find directive node',
-            );
-            return;
-          }
-          const placeholder = $createTextNode('');
-          node.insertBefore(placeholder);
-          placeholder.select();
-        });
-
-        // Wait for cursor to settle
-        await delay(500);
-
-        // Insert the child markdown inline (no padding)
-        insertMarkdown(normalizedInlineMarkdown);
-
-        // Remove the directive node
-        removeNode();
-
-        debugLog(
-          '✅ [InlineAnimDirectiveDescriptor] Directive unwrapped, now removing animconfig...',
-          { animId },
-          undefined,
-          'wrap',
-        );
-
-        // === STEP 2: NOW UPDATE FRONTMATTER (after directive is gone) ===
-        // Small delay to let the editor settle after unwrap
-        await delay(100);
-
-        parentEditor.update(() => {
-          const root = $getRoot();
-          const firstChild = root.getFirstChild();
-
-          if (firstChild && $isFrontmatterNode(firstChild)) {
-            const yamlString = firstChild.getYaml();
-            debugLog(
-              '📄 [InlineAnimDirectiveDescriptor] Current frontmatter YAML',
-              { yamlLength: yamlString.length },
-              undefined,
-              'wrap',
-            );
-
-            try {
-              const frontmatter = YAML.parse(yamlString) || {};
-              const animations = frontmatter.animations || [];
-
-              // Remove all animations that reference this directive
-              const filteredAnimations = animations.filter(
-                (anim: { directiveId?: string }) => anim.directiveId !== animId,
-              );
-
-              // Re-number the order property to close gaps (1, 2, 4, 5 -> 1, 2, 3, 4)
-              const renumberedAnimations = filteredAnimations.map(
-                (anim: { order?: number }, index: number) => ({
-                  ...anim,
-                  order: index + 1,
-                }),
-              );
-
-              debugLog(
-                '🔄 [InlineAnimDirectiveDescriptor] Filtering and renumbering animations',
-                {
-                  before: animations.length,
-                  after: renumberedAnimations.length,
-                  removedDirectiveId: animId,
-                },
-                undefined,
-                'wrap',
-              );
-
-              // Update frontmatter with filtered and renumbered animations
-              if (renumberedAnimations.length > 0) {
-                frontmatter.animations = renumberedAnimations;
-              } else {
-                // Remove animations key entirely if empty
-                delete frontmatter.animations;
-              }
-
-              const newYaml = YAML.stringify(frontmatter);
-              firstChild.setYaml(newYaml);
-              debugLog(
-                '✅ [InlineAnimDirectiveDescriptor] Frontmatter animconfig removed',
-                {},
-                undefined,
-                'wrap',
-              );
-            } catch (e) {
-              console.error(
-                '❌ [InlineAnimDirectiveDescriptor] Failed to parse/update frontmatter:',
-                e,
-              );
-            }
-          } else {
-            console.warn(
-              '⚠️ [InlineAnimDirectiveDescriptor] No frontmatter node found',
-            );
-          }
-        });
-
-        debugLog(
-          '✅ [InlineAnimDirectiveDescriptor] UNWRAP + ANIMCONFIG REMOVAL COMPLETE',
-          { animId },
-          undefined,
-          'wrap',
-        );
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-      }, [
-        animId,
-        isLastAnimation,
-        mdastNode,
-        parentEditor,
+      // Clearing the animation keeps its content and removes its settings.
+      const unwrapBlock = useUnwrapBlock({
         lexicalNode,
-        insertMarkdown,
-        removeNode,
-        myAnimation,
-      ]);
+        parentEditor,
+        block: false,
+      });
+      const handleRemoveAnimation = useCallback(() => {
+        unwrapBlock(() => $removeAnimationSettings(animId));
+      }, [animId, unwrapBlock]);
 
       const handleIndicatorClick = useCallback(() => {
         debugLog(
