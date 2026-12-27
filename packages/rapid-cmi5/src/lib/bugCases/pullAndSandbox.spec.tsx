@@ -85,6 +85,7 @@ jest.mock('../state/session/usePublishActions', () => ({
 let project = { repoName: 'course', fileSystemType: fsType.localFileSystem };
 let dir = getRepoPath(project);
 let gitdir = getGitDirectory(dir);
+const gitFolder = '.rapid-git';
 const author = { name: 'Author', email: 'author@example.com' };
 const remoteUrl = 'https://fixture.test/course.git';
 const slide = 'slide.md';
@@ -1743,6 +1744,14 @@ describe.each([
       await failureOf(async () => git.handleLoadCourse('course')),
     ).toBeNull();
     expect(await failureOf(() => git.handleResolveMerge())).toBeNull();
+    const { commit } = await isomorphicGit.readCommit({
+      ...repo(),
+      oid: await branchTip(),
+    });
+    expect(commit.parent).toHaveLength(2);
+    expect(
+      await isomorphicGit.listFiles({ ...repo(), ref: 'HEAD' }),
+    ).not.toContain(file);
     expect(volume.existsSync(`${dir}/${file}`)).toBe(false);
   });
 
@@ -1761,7 +1770,7 @@ describe.each([
   describe('after a pull with conflicts of which the check fails', () => {
     const message = courseUncheckedMessage(
       'course',
-      fileSystemType === fsType.inBrowser,
+      fileSystemType === fsType.inBrowser ? undefined : gitFolder,
     );
     let conflicts: ReturnType<typeof readProjectFile>;
     const pullConflicts = async () => {
@@ -1829,13 +1838,8 @@ describe.each([
   it('gives a step that ends a Git index that cannot be read', async () => {
     const isInBrowser = fileSystemType === fsType.inBrowser;
     const refusal = new AuthorError(
-      courseUncheckedMessage('course', isInBrowser),
+      courseUncheckedMessage('course', isInBrowser ? undefined : gitFolder),
     );
-    const { steps, others } = isInBrowser
-      ? { steps: 'Delete Project', others: 'git reset' }
-      : { steps: 'git reset', others: 'Delete Project' };
-    expect(refusal.message).toContain(steps);
-    expect(refusal.message).not.toContain(others);
     volume.writeFileSync(`${gitdir}/index`, 'no index');
 
     expect(await failureOf(async () => git.handleLoadCourse('course'))).toEqual(
@@ -1844,6 +1848,9 @@ describe.each([
     expect(editor().closedMessage).toBe(refusal.message);
 
     if (isInBrowser) {
+      expect(refusal.message).toContain(
+        'choose "Delete Project", and "Launch Sandbox"',
+      );
       const text = await git.handleGetFileContents(slides[0]);
       expect(text?.content).toBe('First');
       await run(() => git.handleDeleteCurrentRepo());
@@ -1855,8 +1862,10 @@ describe.each([
       expect(await editAndSave()).toBeNull();
       return;
     }
-    // This is what Git leaves after the file is deleted and the index reset.
-    volume.unlinkSync(`${gitdir}/index`);
+    expect(refusal.message).toContain(`"git --git-dir=${gitFolder} reset"`);
+    const [, file] = refusal.message.match(/delete the file (\S+)/) ?? [];
+    volume.unlinkSync(`${dir}/${file}`);
+    // This is what the named command leaves in the index.
     for (const filepath of await isomorphicGit.listFiles({
       ...repo(),
       ref: 'HEAD',

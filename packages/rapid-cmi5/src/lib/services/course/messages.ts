@@ -26,12 +26,12 @@ export const courseRemovedMessage = (name: string, other?: string) =>
   (other === undefined ? '' : ` The course "${other}" is open now.`);
 export const courseConflictsMessage = (name: string) =>
   `The course "${name}" has merge conflicts, so it is closed for now. Fix its files in Course Files and stage them in Version Control. Then choose the course again in the Visual Designer.`;
-/** @param isInBrowser Whether only the app can reach the files of the project. */
-export const courseUncheckedMessage = (name: string, isInBrowser: boolean) =>
+/** @param gitFolder The Git folder of the project, if the author can reach it. */
+export const courseUncheckedMessage = (name: string, gitFolder?: string) =>
   `The app could not check the course "${name}" for merge conflicts, so it is closed for now. Choose the course again in the Visual Designer. If that does not help, ` +
-  (isInBrowser
-    ? 'first copy the text that you want to keep out of Course Files. Then choose "Delete Project" and create or clone the project again.'
-    : 'delete the file .git/index of the project, run "git reset" in its folder and choose the course again.');
+  (gitFolder
+    ? `delete the file ${gitFolder}/index of the project, run "git --git-dir=${gitFolder} reset" in its folder and choose the course again.`
+    : 'first copy the text that you want to keep out of Course Files. Then choose "Delete Project", and "Launch Sandbox" to start again.');
 export const courseUnreadableMessage = (name: string) =>
   `The course "${name}" could not be read, so it is closed for now. Check its files in Course Files, then choose the course again in the Visual Designer.`;
 export const outsideCourseMessage = (path: string) =>

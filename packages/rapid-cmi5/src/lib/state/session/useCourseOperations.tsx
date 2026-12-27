@@ -13,6 +13,7 @@ import {
   FileState,
   fsType,
 } from '../store/repoManagerReducer';
+import { getGitDirectory } from '../../services/git/gitMetadata';
 import {
   openCourse,
   closeCourse,
@@ -202,12 +203,16 @@ export const useCourseOperations = (
 
   /** Tells the author why a course is closed and what they can do. */
   const closedMessage = useCallback(
-    (basePath: string, status: ClosedStatus) =>
-      closedMessages[status](
+    (basePath: string, status: ClosedStatus) => {
+      const { isElectron } = fsInstance;
+      const isInBrowser =
+        !isElectron &&
+        store.getState().repoManager.fileSystemType === fsType.inBrowser;
+      return closedMessages[status](
         basePath,
-        !fsInstance.isElectron &&
-          store.getState().repoManager.fileSystemType === fsType.inBrowser,
-      ),
+        isInBrowser ? undefined : getGitDirectory('', isElectron),
+      );
+    },
     [fsInstance, store],
   );
 

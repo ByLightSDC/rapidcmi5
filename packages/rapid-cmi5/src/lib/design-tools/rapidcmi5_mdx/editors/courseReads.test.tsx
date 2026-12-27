@@ -375,7 +375,7 @@ describe('discarding text of a course that cannot be shown', () => {
     [
       'cannot be checked for conflicts',
       discardUncheckedMessage,
-      courseUncheckedMessage('first', false),
+      courseUncheckedMessage('first', '.rapid-git'),
       () => volume.writeFileSync(`${folder}/.rapid-git/index`, 'no index'),
     ],
     [
@@ -598,7 +598,7 @@ describe('setting up a project of which a course is selected', () => {
     await openAgain();
 
     expect(store.getState().courseBuilder.closedMessage).toBe(
-      courseUncheckedMessage('first', false),
+      courseUncheckedMessage('first', '.rapid-git'),
     );
   });
 
@@ -620,7 +620,7 @@ describe('setting up a project of which a course is selected', () => {
     await openAgain();
 
     expect(store.getState().courseBuilder.closedMessage).toBe(
-      courseUncheckedMessage('first', false),
+      courseUncheckedMessage('first', '.rapid-git'),
     );
   });
 
