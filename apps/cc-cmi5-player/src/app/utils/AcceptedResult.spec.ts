@@ -738,6 +738,32 @@ describe('the stored result', () => {
     expect(learner.accepted()).toMatchObject({ registration, passed: true });
   });
 
+  it('does not put back older answers when its save lands late', async () => {
+    await learner.end();
+    learner = startLearner('Passed', 0.6);
+    const graded: Lesson = { lake: Completed, shore: Completed };
+    await learner.open(graded);
+    await learner.answer('lake', false);
+    const send = globalThis.fetch;
+    let land = () => undefined as void;
+    globalThis.fetch = async (url, init) => {
+      if (String(init?.body).includes('"accepted"')) {
+        globalThis.fetch = send;
+        await new Promise((resolve) => (land = () => resolve(undefined)));
+      }
+      return send(url, init);
+    };
+    await learner.answer('shore', false);
+    await learner.answer('lake', true);
+    land();
+    await learner.settle();
+    const key = getActivityStatusKey(pathOf('lake'), 'lake');
+    expect(learner.lms.storedProgress()).toMatchObject({
+      progress: { activityStatus: { [key]: { passed: true } } },
+      accepted: { passed: false },
+    });
+  });
+
   it('survives a save that fails', async () => {
     await learner.open(lesson);
     await learner.read('intro');

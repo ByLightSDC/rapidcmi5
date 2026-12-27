@@ -123,6 +123,10 @@ async function saveUnitRecord(isCurrentLoad: () => boolean): Promise<void> {
   const { courseAUProgress } = store.getState().au;
   if (!courseAUProgress || !isCurrentLoad()) return;
   await saveCourseAUProgressToLRS(courseAUProgress);
+  // This save can reach the LMS after a later one and put older answers back.
+  if (store.getState().au.courseAUProgress !== courseAUProgress) {
+    await saveUnitRecord(isCurrentLoad);
+  }
 }
 
 /** Saves a new result of the unit with the progress, for the next launch. */
