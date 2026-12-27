@@ -94,6 +94,10 @@ export function useLaunchInPlayer() {
         const auJson = JSON.stringify(currentLesson, null, 2);
         await writeConfigViaIpc(auJson, playerUrl, configPath);
       } else if (repoAccessObject && currentCourse?.basePath) {
+        const { folder } = await fsInstance.readCourseForPackage(
+          repoAccessObject,
+          currentCourse.basePath,
+        );
         const zipBlob = await fsInstance.withBuildFolder(
           async (buildFolder) => {
             if (rebuildPlayerZip && downloadCmi5Player) {
@@ -119,7 +123,7 @@ export function useLaunchInPlayer() {
           },
         );
         const lessonDirPath = `compiled_course/blocks/${currentLesson.dirPath}`;
-        const courseDirPath = `compiled_course/blocks/${currentCourse.basePath}`;
+        const courseDirPath = `compiled_course/blocks/${folder}`;
 
         setStatusMsg('Uploading to player…');
         await loadLessonViaZip(

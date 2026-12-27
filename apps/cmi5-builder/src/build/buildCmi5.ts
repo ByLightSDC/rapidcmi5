@@ -6,6 +6,7 @@ import {
   generateCmi5Xml,
   generateCourseDist,
   generateCourseJson,
+  moveToFolder,
   RC5_FILENAME,
 } from '@rapid-cmi5/cmi5-build-common';
 import { getFolderStructureBackend } from '../fileSystem/fileSystem';
@@ -16,7 +17,7 @@ import {
   overrideCourseFile,
 } from './courseOverrides';
 import { convertFromMkdocs } from './convertFromMkdocs';
-import { getRecordedFolder, moveToFolder } from './recordedFolder';
+import { getRecordedFolder } from './recordedFolder';
 
 interface CourseFile {
   text: string;
