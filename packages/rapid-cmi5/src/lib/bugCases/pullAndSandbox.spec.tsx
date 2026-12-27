@@ -68,6 +68,7 @@ import courseBuilder, {
 } from '../state/store/courseBuilderReducer';
 import repoManager, { fsType } from '../state/store/repoManagerReducer';
 import {
+  courseNotReadMessage,
   otherCourseOpenMessage,
   unfinishedSaveMessage,
 } from '../state/session/constants';
@@ -1070,6 +1071,26 @@ describe.each([
           : Reflect.apply(writeFile, promises, args),
       );
   };
+  /**
+   * Fails the reads of a file or folder once this holds, as a disk with an
+   * error does. Returns what ends that.
+   */
+  const failReadsOf = (
+    path: string,
+    method: 'readFile' | 'readdir' = 'readFile',
+    isFailing = () => true,
+  ) => {
+    const { promises } = fs.fs;
+    const read = promises[method];
+    const failing = jest
+      .spyOn(promises, method)
+      .mockImplementation((...args: Parameters<typeof read>) =>
+        String(args[0]) === path && isFailing()
+          ? Promise.reject(new Error('The disk failed.'))
+          : Reflect.apply(read, promises, args),
+      );
+    return () => failing.mockRestore();
+  };
   const openSecondSlide = () => run(() => store.dispatch(navigateSlide(1)));
 
   const makeCourse = async (courseTitle: string) => {
@@ -1278,6 +1299,50 @@ describe.each([
     await run(() => git.handleLoadCourse('course'));
     expect(openSlide().content).toBe(incomingText);
   });
+
+  it('closes the course when one of its files could not be read', async () => {
+    commitRemote(slides[0], incomingText);
+    const endFailing = failReadsOf(
+      `${dir}/${slides[0]}`,
+      'readFile',
+      () => readProjectFile(slides[0]) === incomingText,
+    );
+
+    await pull();
+    endFailing();
+
+    expect(editor().closedMessage).toBe(courseUnreadableMessage('course'));
+    expect(
+      await failureOf(() => git.syncCurrentCourseWithGit(editor().courseData)),
+    ).toEqual(new AuthorError(otherCourseOpenMessage));
+    expect(readProjectFile(slides[0])).toBe(incomingText);
+
+    await run(() => git.handleLoadCourse('course'));
+    expect(openSlide().content).toBe(incomingText);
+    expect(await editAndSave()).toBeNull();
+    expect(readProjectFile(slides[0])).toBe(`${incomingText}${added}`);
+  });
+
+  it.each([
+    ['a file', () => slides[0].replace('course/', 'other/'), 'readFile'],
+    ['the folder', () => 'other', 'readdir'],
+  ] as const)(
+    'keeps the open course when %s of the chosen one cannot be read',
+    async (_part, partOf, method) => {
+      const endFailing = failReadsOf(`${dir}/${partOf()}`, method);
+
+      expect(
+        await failureOf(async () => git.handleLoadCourse('other')),
+      ).toEqual(new AuthorError(courseNotReadMessage));
+      endFailing();
+
+      expect(selected()).toBe('course');
+      expect(openSlide()).toMatchObject({
+        filepath: slides[0],
+        content: 'First',
+      });
+    },
+  );
 
   it('refuses a save while the course is read again', async () => {
     commitRemote(slides[0], incomingText);

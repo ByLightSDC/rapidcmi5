@@ -226,13 +226,10 @@ export const useCourseOperations = (
     ): Promise<CourseRead['status'] | 'unwanted'> => {
       const read = async () => {
         const courses = await findAllCourses({ r, fsInstance });
-        const isListed = courses.some(
-          ({ basePath }) => basePath === coursePath,
-        );
-        const course: CourseRead =
-          isListed && isWanted()
-            ? await readCourse(r, coursePath)
-            : { status: 'removed' };
+        // The list leaves out what could not be read, so the disk is asked.
+        const course: CourseRead = isWanted()
+          ? await readCourse(r, coursePath)
+          : { status: 'removed' };
         return { courses, course };
       };
       try {

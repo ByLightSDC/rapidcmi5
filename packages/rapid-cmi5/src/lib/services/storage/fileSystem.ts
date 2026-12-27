@@ -1616,6 +1616,7 @@ export class GitFS {
    *
    * @param dir - The name of the directory where the recursion will begin.
    * @param getContents - If you want the folder structure returned to have the contents of each node.
+   * It then fails when one of them cannot be read.
    * @param zip - If you want the contents of the directories to be zipped up.
    *
    */
@@ -1632,7 +1633,9 @@ export class GitFS {
       for (const item of items) {
         if (isGitMetadataPath(item.toString())) continue;
         const itemPath = `${dir}/${item}`;
-        const stat = await this.fs.promises.stat(itemPath);
+        // A link can name a file that is not there. The rest is still read.
+        const stat = await statIfExists(this.fs, itemPath);
+        if (!stat) continue;
 
         const name = item.toString();
         const id = join(baseBath, name);
@@ -1665,6 +1668,8 @@ export class GitFS {
         childItems.push(node);
       }
     } catch (error) {
+      // Without this, a file that could not be read looks like a deleted one.
+      if (getContents) throw error;
       // Only log unexpected errors (ENOENT is expected when checking if directories exist)
       if (!hasErrorCode(error, 'ENOENT')) {
         console.error(`Error reading directory: ${dir}`, error);

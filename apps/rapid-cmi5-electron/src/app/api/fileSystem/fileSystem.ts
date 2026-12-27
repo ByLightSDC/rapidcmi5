@@ -671,7 +671,8 @@ export class ElectronFsHandler {
         if (n) childItems.push(n);
       }
     } catch (error: any) {
-      if (followLinks) throw error;
+      // Without this, a file that could not be read looks like a deleted one.
+      if (getContents) throw error;
       // Only log unexpected errors (ENOENT is expected when checking if directories exist)
       if (error?.code !== 'ENOENT') {
         console.error(`Error reading directory: ${dir}`, error);

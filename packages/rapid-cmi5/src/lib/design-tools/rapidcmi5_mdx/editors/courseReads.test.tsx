@@ -288,6 +288,23 @@ describe('setting up a project of which a course is selected', () => {
     });
   });
 
+  it('does not take a folder that cannot be listed for a removed course', async () => {
+    const { readdir } = fs.fs.promises;
+    jest
+      .spyOn(fs.fs.promises, 'readdir')
+      .mockImplementation((...args: Parameters<typeof readdir>) =>
+        String(args[0]) === `${folder}/first`
+          ? Promise.reject(new Error('The disk failed.'))
+          : Reflect.apply(readdir, fs.fs.promises, args),
+      );
+
+    await openAgain();
+
+    expect(store.getState().courseBuilder.closedMessage).toBe(
+      courseUnreadableMessage('first'),
+    );
+  });
+
   it('says that the course has conflicts', async () => {
     await new GitOperations(fs).gitCommit(
       repo,
