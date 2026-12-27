@@ -205,6 +205,10 @@ describe('two tables of contents in a quiz question', () => {
       const block = title(name).closest('.MuiAccordion-root');
       expect(block).not.toBeNull();
       expect(block && getComputedStyle(block).position).not.toBe('absolute');
+      const side = () => block && getComputedStyle(block).marginLeft;
+      expect(side()).toBe('auto');
+      fireEvent.click(title(name));
+      expect(side()).toBe('auto');
     }
   });
 });

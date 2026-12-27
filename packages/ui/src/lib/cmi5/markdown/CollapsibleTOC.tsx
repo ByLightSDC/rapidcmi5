@@ -58,7 +58,7 @@ export default function CollapsibleTOC({
         overflow: 'auto',
         width: 'fit-content',
         maxWidth: '320px',
-        margin: '1em 0 1em auto',
+        '&, &.Mui-expanded': { margin: '1em 0 1em auto' },
         backgroundColor: '#21212580',
         borderColor: 'info',
         borderStyle: 'solid',
