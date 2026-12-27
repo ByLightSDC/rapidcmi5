@@ -561,6 +561,28 @@ describe('setting up a project of which a course is selected', () => {
     );
   });
 
+  it('keeps the course closed when such a note leaves a file to look at that cannot be read', async () => {
+    volume.writeFileSync(`${folder}/first/notes.md`, 'Before');
+    const operations = new GitOperations(fs);
+    await operations.gitStageFile(repo, 'first/notes.md');
+    await operations.gitCommit(repo, 'A', 'author@example.com', 'Author');
+    volume.writeFileSync(`${folder}/first/notes.md`, 'After, and longer');
+    await fs.createFile(repo, getFailedMergePath(false), 'failed');
+    // Git could still compare the file, so only the search for marks fails.
+    const read = fs.getFileContent;
+    jest
+      .spyOn(fs, 'getFileContent')
+      .mockImplementation(async (...args) =>
+        args[1] === 'first/notes.md' ? null : read(...args),
+      );
+
+    await openAgain();
+
+    expect(store.getState().courseBuilder.closedMessage).toBe(
+      courseUncheckedMessage('first'),
+    );
+  });
+
   it('says that the course cannot be read', async () => {
     volume.writeFileSync(courseFile, 'blocks: [');
 

@@ -414,12 +414,7 @@ export class GitOperations {
       if (!isInFolder(file.name)) continue;
       const hasMarks = await this.hasConflictMarks(r, file);
       if (hasMarks) return true;
-      // Git takes a file that it cannot read for a deleted one.
-      const isUnread =
-        hasMarks === null ||
-        (file.status === 'deleted_unstaged' &&
-          (await this.gitFs.fileExists(r, file.name)));
-      if (isUnread) throw new Error(`Could not read ${file.name}`);
+      if (hasMarks === null) throw new Error(`Could not read ${file.name}`);
     }
     return false;
   };
