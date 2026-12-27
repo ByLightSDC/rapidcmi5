@@ -11,6 +11,7 @@ import {
   SlideActivityType,
 } from '@rapid-cmi5/cmi5-build-common';
 import { logger } from '../debug';
+import { saveLine } from '../delivery/SaveLine';
 import { cmi5Instance } from '../session/cmi5';
 import {
   CourseAUProgress,
@@ -798,6 +799,7 @@ export function beginCourseAUProgress(
   currentLoad = createProgressLoad(
     progress.courseStructure.slides.map(({ slideGuid }) => slideGuid),
   );
+  saveLine.startLoad();
   return progress;
 }
 
@@ -815,7 +817,11 @@ export function beginGrading(slideGuid: string): () => void {
   const { gradings } = currentLoad;
   const grading = { slideGuid };
   gradings.add(grading);
-  return () => gradings.delete(grading);
+  const endTracking = saveLine.trackGrading();
+  return () => {
+    gradings.delete(grading);
+    endTracking();
+  };
 }
 
 export function isSlideBeingGraded(slideGuid: string): boolean {
@@ -830,6 +836,7 @@ export function isSlideBeingGraded(slideGuid: string): boolean {
  */
 export function markStoredProgressApplied(): void {
   settleRecord(currentLoad, true);
+  saveLine.confirmRead();
 }
 
 /** A recovery changes the percentage in the record without reporting it. */
@@ -886,7 +893,9 @@ async function recoverStoredProgress(
 
   let restored: CourseAUProgress | null;
   try {
-    restored = await getCourseAUProgressFromLRS(activityId);
+    const read = getCourseAUProgressFromLRS(activityId);
+    saveLine.trackRead(read);
+    restored = await read;
   } catch (error) {
     logger.warn(
       'Course progress was not saved because the stored progress is unknown',
@@ -925,6 +934,7 @@ export async function saveCourseAUProgressToLRS(
 ): Promise<void> {
   const xapi = cmi5Instance?.xapi ?? null;
   if (!xapi) {
+    saveLine.failToSend();
     throw new Error('An error occurred, XAPI null after authentication');
   }
 
@@ -970,7 +980,7 @@ async function writeProgressDocument(
     load.store?.getState().au.courseAUProgress ?? givenProgress;
   const { actor, activityId } = cmi5Instance.getLaunchParameters();
   try {
-    await xapi.createState({
+    const write = xapi.createState({
       agent: actor,
       activityId,
       stateId: getCourseProgressStateId(activityId),
@@ -980,6 +990,8 @@ async function writeProgressDocument(
         version: latestProgress.version,
       },
     });
+    saveLine.trackSave(write, JSON.stringify(latestProgress.progress));
+    await write;
   } catch (error) {
     logger.error(
       'Error saving CourseAUProgress to LRS',
