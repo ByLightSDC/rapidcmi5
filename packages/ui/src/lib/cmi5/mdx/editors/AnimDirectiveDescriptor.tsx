@@ -9,7 +9,9 @@ import {
   useCellValue,
   readOnly$,
   $isFrontmatterNode,
+  rootEditor$,
 } from '@mdxeditor/editor';
+import { useRealm } from '@mdxeditor/gurx';
 import { RC5NestedLexicalEditor } from '../plugins/shared/RC5NestedLexicalEditor';
 import { useNestedFieldCapture } from '../plugins/shared/useNestedFieldCapture';
 import { useUnwrapBlock } from '../plugins/shared/useUnwrapBlock';
@@ -31,6 +33,25 @@ import {
 import { Box, IconButton, Stack, Tooltip } from '@mui/material';
 import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
 import { debugLog } from '../../../utility/logger';
+import { useToaster } from '../../../utility/useToaster';
+
+const unreadableOrderMessage =
+  'The order of another animation on this slide is missing or not a number, ' +
+  'so nothing was changed. To correct it, open the source view with Edit Markdown.';
+
+/**
+ * Checks that the other animations of the slide can keep the order in which
+ * they play. An order that is missing or not a number has no place in it.
+ */
+function $canKeepOrder(animId: string): boolean {
+  const firstChild = $getRoot().getFirstChild();
+  if (!$isFrontmatterNode(firstChild)) return true;
+  const animations: ({ directiveId?: string; order?: unknown } | null)[] =
+    YAML.parse(firstChild.getYaml())?.animations ?? [];
+  return animations.every(
+    (anim) => anim?.directiveId === animId || Number.isFinite(anim?.order),
+  );
+}
 
 /**
  * Takes the settings of an animation out of the front matter of the slide.
@@ -43,12 +64,12 @@ function $removeAnimationSettings(animId: string) {
   }
   try {
     const frontmatter = YAML.parse(firstChild.getYaml()) || {};
-    const kept: { order?: number }[] = (frontmatter.animations || []).filter(
+    const kept: { order: number }[] = (frontmatter.animations || []).filter(
       (anim: { directiveId?: string }) => anim.directiveId !== animId,
     );
     // The others keep the order in which they play, which can differ from the
     // order in which they are listed.
-    const played = [...kept].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    const played = [...kept].sort((a, b) => a.order - b.order);
     const animations = kept.map((anim) => ({
       ...anim,
       order: played.indexOf(anim) + 1,
@@ -66,6 +87,31 @@ function $removeAnimationSettings(animId: string) {
       e,
     );
   }
+}
+
+/**
+ * Returns a function that clears an animation, which keeps its content and
+ * removes its settings. The slide stays as it is when the order of the other
+ * animations cannot be read, and the author is told so.
+ * @param animId The ID that the directive and its settings share
+ * @param options The directive to take apart, as for `useUnwrapBlock`
+ */
+function useClearAnimation(
+  animId: string,
+  options: Parameters<typeof useUnwrapBlock>[0],
+) {
+  const realm = useRealm();
+  const displayToaster = useToaster();
+  const unwrapBlock = useUnwrapBlock(options);
+
+  return useCallback(() => {
+    const slide = realm.getValue(rootEditor$)?.getEditorState();
+    if (slide && !slide.read(() => $canKeepOrder(animId))) {
+      displayToaster({ message: unreadableOrderMessage, severity: 'warning' });
+      return;
+    }
+    unwrapBlock(() => $removeAnimationSettings(animId));
+  }, [animId, displayToaster, realm, unwrapBlock]);
 }
 
 /**
@@ -165,15 +211,11 @@ export const AnimDirectiveDescriptor: DirectiveDescriptor<ContainerDirective> =
         return () => observer.disconnect();
       }, [animId]);
 
-      // Clearing the animation keeps its content and removes its settings.
-      const unwrapBlock = useUnwrapBlock({
+      const handleRemoveAnimation = useClearAnimation(animId, {
         lexicalNode,
         parentEditor,
         block: true,
       });
-      const handleRemoveAnimation = useCallback(() => {
-        unwrapBlock(() => $removeAnimationSettings(animId));
-      }, [animId, unwrapBlock]);
 
       const handleIndicatorClick = useCallback(() => {
         if (clickHandler) {
@@ -442,15 +484,11 @@ export const InlineAnimDirectiveDescriptor: DirectiveDescriptor<TextDirective> =
         return () => observer.disconnect();
       }, [animId]);
 
-      // Clearing the animation keeps its content and removes its settings.
-      const unwrapBlock = useUnwrapBlock({
+      const handleRemoveAnimation = useClearAnimation(animId, {
         lexicalNode,
         parentEditor,
         block: false,
       });
-      const handleRemoveAnimation = useCallback(() => {
-        unwrapBlock(() => $removeAnimationSettings(animId));
-      }, [animId, unwrapBlock]);
 
       const handleIndicatorClick = useCallback(() => {
         debugLog(
