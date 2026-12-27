@@ -179,6 +179,62 @@ async function moveOn() {
   await waitFor(() => expect(main()).toContain('Lake Garda'));
 }
 
+describe('The style of a grid', () => {
+  const grid = (style: string) =>
+    `::::gridContainer{style="${style}"}\n:::grid\nLake Como\n:::\n::::`;
+  const drawn = () =>
+    container.querySelector<HTMLElement>('[data-testid="directive-grid"]');
+
+  // A browser refuses a rule under a number, but the test DOM takes it. The test DOM keeps
+  // the names of the rules there, so only the value of the rule below is refused.
+  const styles: object = Object.getPrototypeOf(
+    document.createElement('span').style,
+  );
+  beforeEach(() => {
+    Object.defineProperty(styles, '0', {
+      configurable: true,
+      set(value) {
+        if (value === 'red') throw new TypeError('Indexed property');
+        Object.defineProperty(this, '0', {
+          configurable: true,
+          enumerable: true,
+          writable: true,
+          value,
+        });
+      },
+    });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(styles, '0');
+  });
+
+  // The test DOM also takes a length and then loses rules, so the whole style is compared.
+  ['0: red', 'length: 3', 'parent-rule: red'].forEach((rule) => {
+    it('shows the grid and its other rules beside ' + rule, async () => {
+      await openLesson([grid('margin: 4px; ' + rule + '; color: red')]);
+      await waitFor(() => expect(main()).toContain('Lake Como'));
+      expect(message()).toBeUndefined();
+      expect(drawn()?.getAttribute('style')).toBe(
+        'position: relative; margin: 4px; padding: 0px; box-sizing: border-box; list-style-position: inside; color: red;',
+      );
+    });
+  });
+
+  it('keeps the rules that a grid could already have', async () => {
+    await openLesson([
+      grid('margin: 4px; background-color: red; maxWidth: 90px;'),
+    ]);
+    await waitFor(() => expect(main()).toContain('Lake Como'));
+    expect(drawn()?.style).toMatchObject({
+      position: 'relative',
+      margin: '4px',
+      padding: '0px',
+      backgroundColor: 'red',
+      maxWidth: '90px',
+    });
+  });
+});
+
 describe('Reading a lesson', () => {
   Object.entries({
     missing: undefined,
