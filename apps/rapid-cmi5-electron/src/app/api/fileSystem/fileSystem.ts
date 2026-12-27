@@ -15,7 +15,7 @@ import {
 
 import {
   applyIncoming,
-  clearOldMerge,
+  commitStaged,
   fetchIncoming,
   finishMerge,
   GitRefusedError,
@@ -869,13 +869,10 @@ export class ElectronFsHandler {
   ) {
     const fullPath = await this.getGitProjectPath(p);
 
-    await git.commit({
-      fs: this.gitFs,
-      dir: fullPath,
+    await commitStaged(this.pullProject(fullPath), {
       message,
       author: { name: committerName, email: committerEmail },
     });
-    await clearOldMerge(this.pullProject(fullPath));
   }
 
   async pushRepo(p: string, username: string, password: string) {

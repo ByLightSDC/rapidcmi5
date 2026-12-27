@@ -109,6 +109,20 @@ function refuseWrites(isRefused: (file: string) => boolean) {
   };
 }
 
+/** Refuses to remove a file until it is lifted. */
+function refuseRemoval(file: string) {
+  const { unlink } = fs.promises;
+  const spy = jest
+    .spyOn(fs.promises, 'unlink')
+    .mockImplementation(async (target) => {
+      if (target !== file) return unlink(target);
+      throw Object.assign(new Error('EACCES: permission denied'), {
+        code: 'EACCES',
+      });
+    });
+  return () => spy.mockRestore();
+}
+
 const isObject = (file: string) =>
   file.startsWith(path.join(gitdir, 'objects') + path.sep);
 /** The index, and any file that is written beside it to take its place. */
@@ -223,6 +237,39 @@ it('refuses a merge from an old note and keeps it until a commit succeeds', asyn
     oid: await branchTip(),
   });
   expect(saved.parent).toEqual([before]);
+});
+
+it('reports a commit as done when the note of an old merge stays', async () => {
+  const note = path.join(gitdir, 'failedMerge.txt');
+  jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  fs.writeFileSync(note, 'An old merge');
+  await write(slide, savedText);
+  await handler.gitAdd(project, slide);
+  const allow = refuseRemoval(note);
+
+  expect(await failureOf(commit)).toBeNull();
+
+  const saved = await branchTip();
+  expect(await readBlob(saved, slide)).toBe(savedText);
+  // The author saves again without a change, and then once the note can go.
+  await commit();
+  expect(await branchTip()).toBe(saved);
+  allow();
+  await commit();
+  expect(await branchTip()).toBe(saved);
+  expect(fs.existsSync(note)).toBe(false);
+});
+
+it('commits a permission while the note of an old merge is there', async () => {
+  fs.chmodSync(inProject(slide), 0o755);
+  await handler.gitAdd(project, slide);
+  fs.writeFileSync(path.join(gitdir, 'failedMerge.txt'), 'An old merge');
+  const before = await branchTip();
+
+  await commit();
+
+  expect(await branchTip()).not.toBe(before);
+  expect(gitStatus()).toBe('');
 });
 
 describe('a disk that keeps refusing the index', () => {
@@ -1029,6 +1076,29 @@ describe('pulling on desktop', () => {
       expect(await handler.isInMerge(project)).toBe(false);
       expect(await parentsOfTheBranch()).toEqual([own, merged]);
       expect(await readBlob(await branchTip(), slide)).toBe('Both texts');
+    });
+
+    it('is finished when its own note cannot be removed', async () => {
+      const note = path.join(gitdir, 'MERGE_HEAD');
+      jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+      await resolve();
+      const allow = refuseRemoval(note);
+
+      expect(await finish()).toEqual({ status: 'merged' });
+
+      const joined = await branchTip();
+      expect(await parentsOfTheBranch()).toEqual([own, merged]);
+      expect(await handler.isInMerge(project)).toBe(false);
+      expect(await finish()).toEqual({ status: 'refused', reason: 'noMerge' });
+      // The author saves again without a change, and then with one.
+      await commit();
+      expect(await branchTip()).toBe(joined);
+      allow();
+      await write(slide, savedText);
+      await handler.gitAdd(project, slide);
+      await commit();
+      expect(await parentsOfTheBranch()).toEqual([joined]);
+      expect(fs.existsSync(note)).toBe(false);
     });
 
     it('still does after a fetch brought a later commit', async () => {

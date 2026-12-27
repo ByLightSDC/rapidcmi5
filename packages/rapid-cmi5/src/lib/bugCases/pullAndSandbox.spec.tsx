@@ -131,6 +131,20 @@ const failureOf = async (work: () => Promise<unknown>) => {
   return failure;
 };
 
+/** Refuses to remove a file until it is lifted. */
+const refuseRemoval = (file: string) => {
+  jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const files = (fs.fs as ReturnType<typeof createFsFromVolume>).promises;
+  const { unlink } = files;
+  const spy = jest.spyOn(files, 'unlink').mockImplementation(async (target) => {
+    if (target !== file) return unlink(target);
+    throw Object.assign(new Error('EACCES: permission denied'), {
+      code: 'EACCES',
+    });
+  });
+  return () => spy.mockRestore();
+};
+
 const remoteGit = (...args: string[]) =>
   execFileSync('git', ['-C', remote, ...args], {
     encoding: 'utf8',
@@ -1222,6 +1236,28 @@ describe('finishing a merge', () => {
     expect(await branchTip()).toBe(own);
   });
 
+  it('is finished when its own note cannot be removed', async () => {
+    const note = `${gitdir}/MERGE_HEAD`;
+    const allow = refuseRemoval(note);
+
+    expect(await finish()).toEqual([own, merged]);
+
+    const joined = await branchTip();
+    expect(await operations.isInMerge(project)).toBe(false);
+    await expect(
+      operations.completeMerge(project, author.name, author.email, 'work'),
+    ).rejects.toThrow('There is no merge to finish.');
+    // The author saves again without a change, and then with one.
+    await operations.gitCommit(project, 'Save', author.email, author.name);
+    expect(await branchTip()).toBe(joined);
+    allow();
+    await commitOwn(slide, ownText);
+    const oid = await branchTip();
+    const { commit } = await isomorphicGit.readCommit({ ...repo(), oid });
+    expect(commit.parent).toEqual([joined]);
+    expect(volume.existsSync(note)).toBe(false);
+  });
+
   it('is over when only its note was left behind', async () => {
     await finish();
     volume.writeFileSync(`${gitdir}/MERGE_HEAD`, `${merged}\n`);
@@ -1237,6 +1273,30 @@ describe('opening a project in which an older version left a failed merge', () =
     await fs.createFile(project, getFailedMergePath(), message);
     await openProject();
   };
+
+  it('reports a commit as done when the note stays', async () => {
+    await openWithMarker('An old merge');
+    const note = `${dir}/${getFailedMergePath()}`;
+    const allow = refuseRemoval(note);
+    await fs.createFile(project, slide, 'A later text');
+    await operations.gitStageFile(project, slide);
+    const save = () =>
+      operations.gitCommit(project, 'Save', author.email, author.name);
+
+    await save();
+
+    const saved = await branchTip();
+    expect((await operations.gitCommits(project))[0].commit.message).toBe(
+      'Save\n',
+    );
+    // The author saves again without a change, and then once the note can go.
+    await save();
+    expect(await branchTip()).toBe(saved);
+    allow();
+    await save();
+    expect(await branchTip()).toBe(saved);
+    expect(volume.existsSync(note)).toBe(false);
+  });
 
   describe('without a conflict', () => {
     beforeEach(() =>

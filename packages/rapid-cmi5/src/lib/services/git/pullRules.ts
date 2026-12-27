@@ -60,6 +60,7 @@ type PullGit = Pick<
   | 'readBlob'
   | 'remove'
   | 'resolveRef'
+  | 'STAGE'
   | 'TREE'
   | 'walk'
   | 'writeBlob'
@@ -564,10 +565,60 @@ export async function applyIncoming(
 
 const oldMarker = (gitdir: string) => `${gitdir}/failedMerge.txt`;
 
-/** Clears the old note only when the files that it describes are committed. */
-export async function clearOldMerge({ fs, gitdir }: PullProject) {
-  const marker = oldMarker(gitdir);
-  if (await lstatIfThere(fs, marker)) await fs.promises.unlink(marker);
+/**
+ * Removes the notes of a merge once its files are committed. The commit is
+ * made by then, so a note that cannot be removed only warns. It stays until a
+ * later commit removes it, and it does not open the merge again.
+ */
+async function clearMergeNotes(project: PullProject) {
+  const { fs, gitdir } = project;
+  for (const note of [mergeHead(project), oldMarker(gitdir)])
+    try {
+      if (!(await lstatIfThere(fs, note))) continue;
+      const isOpen =
+        note === mergeHead(project) && (await readOpenMerge(project)).length;
+      if (!isOpen) await fs.promises.unlink(note);
+    } catch (error) {
+      console.warn('Could not remove the note of a finished merge', error);
+    }
+}
+
+/** Whether the index holds the same files as the last commit. */
+async function isAllCommitted({ git, fs, dir, gitdir }: PullProject) {
+  const repo = { fs, dir, gitdir };
+  if (!(await git.resolveRef({ ...repo, ref: 'HEAD' }).catch(() => null)))
+    return false;
+  const changes: unknown = await git.walk({
+    ...repo,
+    trees: [git.TREE({ ref: 'HEAD' }), git.STAGE()],
+    map: async (_file, [head, index]) => {
+      const types = [await head?.type(), await index?.type()];
+      if (types.every((type) => type === 'tree')) return undefined;
+      const isSame =
+        (await head?.oid()) === (await index?.oid()) &&
+        (await head?.mode()) === (await index?.mode());
+      return isSame ? undefined : true;
+    },
+  });
+  return !Array.isArray(changes) || changes.flat(Infinity).length === 0;
+}
+
+/**
+ * Commits the staged files. A note of a merge can be left over from a commit
+ * that holds all of them already. Then only the note is removed, because a
+ * second commit would hold nothing new.
+ */
+export async function commitStaged(
+  project: PullProject,
+  request: { message: string; author: { name: string; email: string } },
+): Promise<void> {
+  const { git, fs, dir, gitdir } = project;
+  const notes = [mergeHead(project), oldMarker(gitdir)];
+  const found = await Promise.all(notes.map((note) => lstatIfThere(fs, note)));
+  const isOver = found.some(Boolean) && (await isAllCommitted(project));
+  // Git still refuses an index with conflicts when it stores no commit.
+  await git.commit({ fs, dir, gitdir, ...request, dryRun: isOver });
+  await clearMergeNotes(project);
 }
 
 /** Commits an open merge with the commits that were merged as its parents. */
@@ -614,7 +665,6 @@ export async function finishMerge(
       files: error.data.filepaths,
     };
   }
-  await fs.promises.unlink(mergeHead(project));
-  await clearOldMerge(project);
+  await clearMergeNotes(project);
   return { status: 'merged' };
 }

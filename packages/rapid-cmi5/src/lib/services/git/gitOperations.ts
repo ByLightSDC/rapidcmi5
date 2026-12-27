@@ -25,7 +25,7 @@ import {
 } from './pullMessages';
 import {
   applyIncoming,
-  clearOldMerge,
+  commitStaged,
   isRefusedCall,
   fetchIncoming,
   finishMerge,
@@ -972,14 +972,10 @@ export class GitOperations {
           committerEmail,
         );
       } else {
-        await git.commit({
-          fs: this.gitFs.getFs(),
-          gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-          dir,
+        await commitStaged(this.pullProject(r), {
           message,
           author: { name: committerName, email: committerEmail },
         });
-        await clearOldMerge(this.pullProject(r));
       }
     } catch (error) {
       debugLog('Could not create commit');
