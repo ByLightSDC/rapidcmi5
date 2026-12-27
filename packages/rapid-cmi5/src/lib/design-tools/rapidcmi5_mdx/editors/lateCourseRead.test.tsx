@@ -18,6 +18,7 @@ import { createFsFromVolume, Volume } from 'memfs';
 import { Provider } from 'react-redux';
 
 import { ElectronEventsBridge } from '../../../app/ElectronEventBridge';
+import { PartialSaveError } from '../../../services/course/partialSaveError';
 import courseBuilder, {
   changeViewMode,
   handleCacheChange,
@@ -34,6 +35,7 @@ import {
   courseUnreadableMessage,
 } from '../../../services/course/messages';
 import { getFailedMergePath } from '../../../services/git/gitMetadata';
+import { AuthorError } from '../../../services/course/authorError';
 import { StorageChangedError } from '../../../services/storage/browserStore';
 import type { GitFS } from '../../../services/storage/fileSystem';
 import {
@@ -454,6 +456,28 @@ describe('while a course that is in the editor is read again', () => {
     },
   );
 
+  it('keeps text typed a moment ago when a slower read found older files', async () => {
+    volume.writeFileSync(slidePath, 'older text');
+    holdReads((count) => count === 1);
+    let opening: Promise<unknown> | undefined;
+    await run(() => {
+      opening = chooseCourse();
+    });
+    await untilHeld();
+    volume.writeFileSync(slidePath, 'saved text');
+    await run(chooseCourse);
+    await settle();
+    expect(shownText()).toBe('saved text');
+    type('typed text');
+    expect(isUnsaved()).toBe(false);
+    await releaseReads();
+    await run(() => opening);
+
+    await waitForUnsavedMark();
+    expect(await failureOfSave()).toBeNull();
+    expect(savedText()).toBe('typed text');
+  });
+
   /** Types while the course is read again, and ends that read. */
   const typeDuringRead = async (
     text: string,
@@ -500,6 +524,53 @@ describe('while a course that is in the editor is read again', () => {
       expect.objectContaining({ ok: true }),
     ]);
     expect(savedText()).toBe('typed text');
+  });
+
+  it('saves without a message when the files changed to the typed text', async () => {
+    volume.writeFileSync(slidePath, 'typed text');
+    await typeDuringRead('typed text');
+
+    expect(await failureOfSave()).toBeNull();
+    expect(savedText()).toBe('typed text');
+  });
+
+  it('never saves over conflicts that came from outside the app', async () => {
+    const conflicts =
+      '<<<<<<< HEAD\nown\n=======\nother\n>>>>>>> origin/work\n';
+    const project = new GitOperations(fs);
+    await project.gitStageFile(repo, 'first/RC5.yaml');
+    await project.gitStageFile(repo, 'first/introduction/slide-1.md');
+    await project.gitCommit(repo, 'First', 'author@example.com', 'Author');
+    await typeDuringRead('typed text', async () => {
+      volume.writeFileSync(slidePath, conflicts);
+      await fs.createFile(repo, getFailedMergePath(false), 'failed');
+    });
+
+    for (let tries = 0; tries < 2; tries += 1) {
+      expect(await failureOfSave()).toEqual(
+        new AuthorError(courseConflictsMessage('first')),
+      );
+      expect(savedText()).toBe(conflicts);
+    }
+    expect(shownText()).toBe('typed text');
+  });
+
+  it('repairs a save that failed halfway without a message about changes', async () => {
+    await typeDuringRead('typed text', async () => {
+      const write = fs.fs.promises.writeFile;
+      jest
+        .spyOn(fs.fs.promises, 'writeFile')
+        .mockImplementation(async (path, ...rest) => {
+          if (path === courseFile) throw new Error('The disk is full.');
+          return write(path, ...rest);
+        });
+      expect(await failureOfSave()).toBeInstanceOf(PartialSaveError);
+      jest.mocked(fs.fs.promises.writeFile).mockRestore();
+      type('last text');
+    });
+
+    expect(await failureOfSave()).toBeNull();
+    expect(savedText()).toBe('last text');
   });
 
   it('tells about a change outside the app before the read has ended', async () => {
