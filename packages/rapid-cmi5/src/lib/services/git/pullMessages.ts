@@ -48,6 +48,8 @@ export function pullFailure(
           return `These files have changes that are not committed: ${nameFiles(outcome.files)}. Nothing was pulled. Commit the changes or undo them, then pull again.`;
         case 'filesInTheWay':
           return `The pull would write over these files, which are not in Git: ${nameFiles(outcome.files)}. Nothing was pulled. Move or commit them, then pull again.`;
+        case 'folderRefuses':
+          return `The folder "${outcome.folder}" does not allow new files, and the pull needs to create one there. Nothing was pulled. Allow this for your account and pull again.`;
         case 'openMerge':
           return openMergeMessage;
         case 'diverged':

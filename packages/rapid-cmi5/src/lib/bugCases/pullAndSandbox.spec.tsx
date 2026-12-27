@@ -1592,6 +1592,17 @@ describe('pulling in the browser', () => {
     expect(readProjectFile(slide)).toBe('The first text');
   });
 
+  it('names the folder that does not allow the new files of a pull', () => {
+    expect(
+      pullFailure(
+        { status: 'refused', reason: 'folderRefuses', folder: 'lesson' },
+        true,
+      ),
+    ).toBe(
+      'The folder "lesson" does not allow new files, and the pull needs to create one there. Nothing was pulled. Allow this for your account and pull again.',
+    );
+  });
+
   it('directs desktop users to the Git repository on disk', () => {
     expect(
       pullFailure({ status: 'refused', reason: 'cannotMerge' }, true),

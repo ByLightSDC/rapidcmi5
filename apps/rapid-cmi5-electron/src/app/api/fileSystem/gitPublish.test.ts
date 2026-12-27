@@ -1321,6 +1321,13 @@ describe('pulling on desktop', () => {
     },
   );
 
+  /** The result of a pull that has to create a file where none may be created. */
+  const refusedBy = (folder: string) => ({
+    status: 'refused',
+    reason: 'folderRefuses',
+    folder,
+  });
+
   /**
    * What makes the app refuse a write or a removal of a pull, with the result
    * or the error that the author is told about.
@@ -1353,7 +1360,17 @@ describe('pulling on desktop', () => {
     [
       'a folder does not allow new files',
       () => fs.chmodSync(inProject('open'), 0o555),
-      { name: 'ReplaceError', code: 'EACCES' },
+      refusedBy('open'),
+    ],
+    [
+      'the folder of the branches does not allow new files',
+      () => fs.chmodSync(path.join(gitdir, 'refs', 'heads'), 0o555),
+      refusedBy('heads'),
+    ],
+    [
+      'the folder of Git does not allow new files',
+      () => fs.chmodSync(gitdir, 0o555),
+      refusedBy('.git'),
     ],
     [
       'a folder does not let its files go',
@@ -1414,6 +1431,9 @@ describe('pulling on desktop', () => {
         for (const folder of ['open', 'closed', 'closed/inner'])
           if (fs.existsSync(inProject(folder)))
             fs.chmodSync(inProject(folder), 0o755);
+        fs.chmodSync(gitdir, 0o755);
+        if (fs.existsSync(path.join(gitdir, 'refs', 'heads')))
+          fs.chmodSync(path.join(gitdir, 'refs', 'heads'), 0o755);
         fs.rmSync(path.join(mockUserData, 'moved'), {
           recursive: true,
           force: true,
@@ -1430,6 +1450,21 @@ describe('pulling on desktop', () => {
         expect(everything()).toEqual(before);
       });
 
+      it('is not claimed when a folder closes after the first change', async () => {
+        const { open } = fs.promises;
+        jest.spyOn(fs.promises, 'open').mockImplementation(async (...args) => {
+          const file = path.relative(dir, String(args[0]));
+          if (!/^(\.\.|\.git)/.test(file))
+            fs.chmodSync(inProject('open'), 0o555);
+          return open(...args);
+        });
+
+        expect(await failureOf(() => pull(true))).toMatchObject({
+          name: 'ReplaceError',
+          code: 'EACCES',
+        });
+      });
+
       it('unless nothing is in its way', async () => {
         expect(await pull(true)).not.toHaveProperty('reason');
         expect(fs.readFileSync(inProject('new/added.md'), 'utf8')).toBe(
@@ -1440,19 +1475,115 @@ describe('pulling on desktop', () => {
     },
   );
 
+  describe('into a project whose Git folders do not allow new files', () => {
+    const closed: string[] = [];
+    const close = (folder: string) => {
+      fs.chmodSync(folder, 0o555);
+      closed.push(folder);
+    };
+    const inGit = (folder: string) => path.join(gitdir, folder);
+    /** What the project holds, and the commits that its branches name. */
+    const state = () => ({
+      files: everything(),
+      branches: execFileSync('git', ['-C', dir, 'for-each-ref'], {
+        encoding: 'utf8',
+      }),
+    });
+
+    afterEach(() => {
+      for (const folder of closed.splice(0)) fs.chmodSync(folder, 0o755);
+    });
+
+    const fetches: [string, () => void, string][] = [
+      [
+        'the folder of the fetched commits',
+        () => close(inGit('objects/pack')),
+        'pack',
+      ],
+      [
+        'the folder in which that folder is missing',
+        () => {
+          // Nothing was fetched yet, so the folder is empty.
+          fs.rmdirSync(inGit('objects/pack'));
+          close(inGit('objects'));
+        },
+        'objects',
+      ],
+      [
+        'the folder of the fetched branches',
+        () => {
+          fs.mkdirSync(inGit('refs/remotes/origin'), { recursive: true });
+          close(inGit('refs/remotes/origin'));
+        },
+        'origin',
+      ],
+    ];
+    describe.each(ways)('while %s fetches', (_name, prepare, remoteFiles) => {
+      it.each(fetches)('changes nothing at %s', async (...refusal) => {
+        const [, refuse, folder] = refusal;
+        await prepare();
+        commitRemoteFiles({ 'added.md': 'added', ...remoteFiles });
+        refuse();
+        const before = state();
+
+        const outcome = await pull(true).catch((error: unknown) => error);
+
+        expect(outcome).toEqual(refusedBy(folder));
+        expect(state()).toEqual(before);
+      });
+    });
+
+    describe.each(ways.slice(1))(
+      'while %s stores its files',
+      (_name, prepare, remoteFiles) => {
+        it.each([
+          ['no new object', true],
+          ['no new folder for an object', false],
+        ])('changes nothing when they take %s', async (_what, isThere) => {
+          await prepare();
+          commitRemoteFiles({ 'added.md': 'new', ...remoteFiles });
+          const incoming = await handler.fetchIncoming(project, 'work', '', '');
+          if ('status' in incoming) throw new Error('Nothing was fetched');
+          // Which objects a merge makes depends on its texts, so all are met.
+          for (let number = 0; number < 256; number++) {
+            const folder = inGit(
+              `objects/${number.toString(16).padStart(2, '0')}`,
+            );
+            if (isThere) fs.mkdirSync(folder, { recursive: true });
+            if (fs.existsSync(folder)) close(folder);
+          }
+          close(inGit('objects'));
+          const before = state();
+
+          const outcome = await handler
+            .applyIncoming(project, incoming, 'work', true)
+            .catch((error: unknown) => error);
+
+          expect(outcome).toEqual({
+            ...refusedBy('objects'),
+            ...(isThere && { folder: expect.stringMatching(/^[0-9a-f]{2}$/) }),
+          });
+          expect(state()).toEqual(before);
+        });
+      },
+    );
+  });
+
   it('changes nothing when a merge with a conflict cannot store a file in Git', async () => {
     await commitOwn(slide, savedText);
     commitRemoteFiles({ [slide]: 'The text of the remote', 'added.md': 'new' });
     const oid = remoteGit('rev-parse', 'HEAD:added.md');
-    const folder = path.join(gitdir, 'objects', oid.slice(0, 2));
+    const name = oid.slice(0, 2);
+    const folder = path.join(gitdir, 'objects', name);
     fs.mkdirSync(folder, { recursive: true });
     fs.chmodSync(folder, 0o555);
     const before = everything();
 
-    const outcome = await failureOf(() => pull(true));
+    const outcome = await pull(true)
+      .catch((error: unknown) => error)
+      .finally(() => fs.chmodSync(folder, 0o755));
 
-    fs.chmodSync(folder, 0o755);
-    expect(outcome).toMatchObject({ name: 'ReplaceError', code: 'EACCES' });
+    expect(outcome).toEqual(refusedBy(name));
     expect(everything()).toEqual(before);
   });
 

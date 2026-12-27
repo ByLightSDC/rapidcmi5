@@ -20,6 +20,8 @@ export type PullOutcome =
       files: string[];
     }
   | { status: 'refused'; reason: 'filesInTheWay'; files: string[] }
+  /** The name of a folder in which the pull may not create a file. */
+  | { status: 'refused'; reason: 'folderRefuses'; folder: string }
   | {
       status: 'refused';
       reason: 'openMerge' | 'diverged' | 'cannotMerge' | 'otherBranch';
@@ -456,6 +458,7 @@ export async function applyIncoming(
     filesOf,
     readStatus,
     canChange,
+    onChange,
     ...rest
   }: Omit<PullProject, 'fs'> & {
     /** The file system for a call that ends with the files of a commit. */
@@ -467,6 +470,11 @@ export async function applyIncoming(
      * before the first change, and can fail with the reason instead.
      */
     canChange?: (plan: PullPlan) => Promise<boolean>;
+    /**
+     * Is told right before the files, the index or the branch can change. A
+     * pull that fails earlier has left all of them as they were.
+     */
+    onChange?: () => void;
   },
   { commit, description }: Incoming,
   { branch, attemptMerge }: { branch: string; attemptMerge: boolean },
@@ -511,6 +519,7 @@ export async function applyIncoming(
     return { status: 'refused', reason: 'cannotMerge' };
 
   if (isBehind) {
+    onChange?.();
     await moveTo(project, branch, commit);
     return { status: 'pulled' };
   }
@@ -535,9 +544,11 @@ export async function applyIncoming(
       await storeIncoming(project, { commit, changes });
       const kept = new Set(ownFiles);
       for (const file of plan.written) kept.delete(file);
+      onChange?.();
       return merge(false, leaveFiles(fs, dir, kept));
     });
     if (!oid) throw new Error('The merge has made no commit.');
+    onChange?.();
     await moveTo({ ...rest, fs: filesOf(oid) }, branch, oid);
     return { status: 'pulled' };
   } catch (error) {
