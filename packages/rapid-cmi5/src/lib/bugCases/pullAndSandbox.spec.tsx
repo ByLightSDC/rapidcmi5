@@ -1759,7 +1759,10 @@ describe.each([
   });
 
   describe('after a pull with conflicts of which the check fails', () => {
-    const message = courseUncheckedMessage('course');
+    const message = courseUncheckedMessage(
+      'course',
+      fileSystemType === fsType.inBrowser,
+    );
     let conflicts: ReturnType<typeof readProjectFile>;
     const pullConflicts = async () => {
       commitRemote(slides[0], incomingText);
@@ -1821,6 +1824,49 @@ describe.each([
       expect(await editAndSave()).toBeNull();
       expect(readProjectFile(slides[0])).toBe(`${ownText}${added}`);
     });
+  });
+
+  it('gives a step that ends a Git index that cannot be read', async () => {
+    const isInBrowser = fileSystemType === fsType.inBrowser;
+    const refusal = new AuthorError(
+      courseUncheckedMessage('course', isInBrowser),
+    );
+    const { steps, others } = isInBrowser
+      ? { steps: 'Delete Project', others: 'git reset' }
+      : { steps: 'git reset', others: 'Delete Project' };
+    expect(refusal.message).toContain(steps);
+    expect(refusal.message).not.toContain(others);
+    volume.writeFileSync(`${gitdir}/index`, 'no index');
+
+    expect(await failureOf(async () => git.handleLoadCourse('course'))).toEqual(
+      refusal,
+    );
+    expect(editor().closedMessage).toBe(refusal.message);
+
+    if (isInBrowser) {
+      const text = await git.handleGetFileContents(slides[0]);
+      expect(text?.content).toBe('First');
+      await run(() => git.handleDeleteCurrentRepo());
+      await run(() => git.openSandbox());
+      await waitFor(() =>
+        expect(editor().courseData.courseTitle).toBe('sandbox'),
+      );
+      expect(editor().closedMessage).toBeUndefined();
+      expect(await editAndSave()).toBeNull();
+      return;
+    }
+    // This is what Git leaves after the file is deleted and the index reset.
+    volume.unlinkSync(`${gitdir}/index`);
+    for (const filepath of await isomorphicGit.listFiles({
+      ...repo(),
+      ref: 'HEAD',
+    }))
+      await isomorphicGit.resetIndex({ ...repo(), filepath });
+    expect(
+      await failureOf(async () => git.handleLoadCourse('course')),
+    ).toBeNull();
+    expect(await editAndSave()).toBeNull();
+    expect(readProjectFile(slides[0])).toBe(`First${added}`);
   });
 
   it('saves nothing over the files of a pull that could not note its merge', async () => {

@@ -11,6 +11,7 @@ import {
   unselectCourse,
   RepoAccessObject,
   FileState,
+  fsType,
 } from '../store/repoManagerReducer';
 import {
   openCourse,
@@ -199,10 +200,21 @@ export const useCourseOperations = (
     [store],
   );
 
+  /** Tells the author why a course is closed and what they can do. */
+  const closedMessage = useCallback(
+    (basePath: string, status: ClosedStatus) =>
+      closedMessages[status](
+        basePath,
+        !fsInstance.isElectron &&
+          store.getState().repoManager.fileSystemType === fsType.inBrowser,
+      ),
+    [fsInstance, store],
+  );
+
   /** Keeps a course selected of which the files cannot be shown. */
   const showWhyClosed = useCallback(
     (basePath: string, status: ClosedStatus) => {
-      const message = closedMessages[status](basePath);
+      const message = closedMessage(basePath, status);
       openedCourse.current = null;
       dispatch(closeCourse(message));
       dispatch(selectCourse({ basePath }));
@@ -215,7 +227,7 @@ export const useCourseOperations = (
       }
       return message;
     },
-    [dispatch, store],
+    [closedMessage, dispatch, store],
   );
 
   /**
@@ -315,7 +327,7 @@ export const useCourseOperations = (
     }
     throw new AuthorError(
       status === 'conflicts' || status === 'unchecked'
-        ? closedMessages[status](basePath)
+        ? closedMessage(basePath, status)
         : courseNotReadMessage,
     );
   };
