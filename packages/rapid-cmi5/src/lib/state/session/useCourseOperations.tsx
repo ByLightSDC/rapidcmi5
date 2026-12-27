@@ -286,6 +286,12 @@ export const useCourseOperations = (
       };
       try {
         return await readUnchanged(read, ({ courses, course }) => {
+          // A quicker read can have opened the course since this one began. Its
+          // files can have changed after that, also if this read is not used.
+          const { courseSource } = store.getState().courseBuilder;
+          if (courseSource && isCourseSource(courseSource, r, coursePath)) {
+            coursesToCompare.add(courseSource);
+          }
           if (!isWanted()) return 'unwanted';
           dispatch(setCourseList(courses));
           if (isEditedSince(before, r, coursePath)) {

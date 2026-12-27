@@ -402,6 +402,39 @@ describe('while a course that is in the editor is read again', () => {
     },
   );
 
+  it.each([
+    ['changed', 'changed outside', new StorageChangedError()],
+    ['did not change', 'saved text', null],
+  ])(
+    'compares a course that another read has opened when its files %s',
+    async (_what, outside, failure) => {
+      const { courseSource } = store.getState().courseBuilder;
+      holdReads((count) => count === 1);
+      let opening: Promise<unknown> | undefined;
+      await run(() => {
+        opening = openProject();
+      });
+      await untilHeld();
+      await waitFor(() =>
+        expect(store.getState().courseBuilder.courseSource).not.toBe(
+          courseSource,
+        ),
+      );
+      type('typed text');
+      await waitForUnsavedMark();
+      volume.writeFileSync(slidePath, outside);
+      await releaseReads();
+      await run(() => opening);
+
+      expect(await failureOfSave()).toEqual(failure);
+      expect(savedText()).toBe(failure ? outside : 'typed text');
+      expect(shownText()).toBe('typed text');
+
+      expect(await failureOfSave()).toBeNull();
+      expect(savedText()).toBe('typed text');
+    },
+  );
+
   it('tells about a change outside the app before the read has ended', async () => {
     volume.writeFileSync(slidePath, 'changed outside');
     holdReads((count) => count === 1);
