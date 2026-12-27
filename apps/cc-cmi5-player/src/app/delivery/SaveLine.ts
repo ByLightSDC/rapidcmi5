@@ -12,7 +12,7 @@ import { notSavedYetNoticeMs, savedAgainNoticeMs } from './policy';
  * - `unordered`: every save is accepted, but an older one was open together with
  *   the newest one, so the LMS can hold either of them.
  * - `waiting`: a save or a grading has no end yet, and it takes long.
- * - `notSaved`: a save failed or was refused.
+ * - `notSaved`: a save failed, was refused, or has an answer that proves nothing.
  * - `notLoaded`: the stored record is not read, so nothing is written.
  * - `sessionEnded`: the LMS has said that the session is over.
  */
@@ -47,6 +47,13 @@ interface Grading extends OpenRequest {
 /** The learner reads about these until a later save is confirmed. */
 const isTroubled = (state: SaveState) =>
   ['waiting', 'notSaved', 'notLoaded', 'sessionEnded'].includes(state);
+
+/**
+ * An LMS answers a write that it has completed with 204. Other answers arrive as
+ * a success too, such as the page of a sign-in that the browser was sent to, or a
+ * 202 for a write that is still to be done. They do not tell that it is stored.
+ */
+const isCompletedWrite = (answer: unknown) => httpStatus(answer) === 204;
 
 /** The LMS did not store a save that it refused with one of these. */
 const isRefusal = (status = 0) =>
@@ -170,7 +177,7 @@ export class SaveLine {
     this.showSaving();
 
     write.then(
-      () => this.settle(save, true),
+      (answer) => this.settle(save, isCompletedWrite(answer)),
       (error) => this.settle(save, false, httpStatus(error)),
     );
   }

@@ -35,6 +35,22 @@ describe('the texts about the progress that the LMS holds', () => {
     },
   );
 
+  it.each(confirmed)('promise completion and scores only: %s', (state) => {
+    textsOf(state).forEach((text) => {
+      expect(text).toMatch(/completion and scores are saved\./);
+      expect(text).toMatch(/may have to enter your answers again/);
+    });
+  });
+
+  it.each(states.filter((state) => statusText[state].toolbar))(
+    'begin with what matters, because a small screen cuts the rest: %s',
+    (state) => {
+      expect(statusText[state].toolbar).toMatch(
+        /^(Progress not confirmed|Saved again)\b/,
+      );
+    },
+  );
+
   it.each(states)('promise no way to save the work: %s', (state) => {
     textsOf(state).forEach((text) =>
       expect(text).not.toMatch(/again to save|try|reload the|open the unit/i),

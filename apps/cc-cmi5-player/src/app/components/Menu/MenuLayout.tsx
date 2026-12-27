@@ -21,6 +21,7 @@ import {
   maxSlideWidth$,
   ApiProviders,
 } from '@rapid-cmi5/ui';
+import { SaveStatusAboveList } from '../SaveStatus';
 import LessonToolbar from './LessonToolbar';
 import SkipLink from './SkipLink';
 import { cmi5Instance } from '../../session/cmi5';
@@ -123,6 +124,7 @@ export default function MenuLayout() {
         anchor="left"
         open={isMenuDrawerOpen}
       >
+        <SaveStatusAboveList />
         <div role="navigation" aria-label="Slides">
           <TabPanel />
         </div>
@@ -140,11 +142,6 @@ export default function MenuLayout() {
               height: '100%',
               width: '100%',
               overflow: 'auto',
-              // A toolbar of more than one row covers neither the start of the
-              // slide nor what is scrolled to.
-              boxSizing: 'border-box',
-              paddingTop: 'var(--toolbar-extra-height, 0px)',
-              scrollPaddingTop: 'var(--toolbar-extra-height, 0px)',
             }}
           >
             {!config.CMI5_SSO_ENABLED ? (

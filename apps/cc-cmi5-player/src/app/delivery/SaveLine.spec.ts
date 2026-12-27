@@ -8,17 +8,18 @@ let states: string[];
 
 /** Starts a request that the test answers. */
 function request() {
-  let accept: () => void = () => undefined;
+  let accept: (answer: unknown) => void = () => undefined;
   let refuse: (status?: number) => void = () => undefined;
-  const promise = new Promise<void>((resolve, reject) => {
+  const promise = new Promise<unknown>((resolve, reject) => {
     accept = resolve;
     refuse = (status) =>
       reject(status ? { response: { status } } : new Error());
   });
   return {
     promise,
-    accept: () => {
-      accept();
+    /** Without a status it is the answer to a completed write. */
+    accept: (answer: unknown = { status: 204 }) => {
+      accept(answer);
       return clock.settle();
     },
     refuse: (status?: number) => {
@@ -102,6 +103,23 @@ describe('a single save', () => {
     },
   );
 
+  it.each([
+    ['a page', { status: 200, data: '<!doctype html>' }],
+    ['a success without a body', { status: 200, data: '' }],
+    ['a write that is still to be done', { status: 202 }],
+    ['an answer without a status', {}],
+    ['no answer at all', null],
+  ])('is not confirmed by %s, also after a warning', async (_name, answer) => {
+    await save().accept(answer);
+    expect(states).toEqual(['saving', 'notSaved']);
+    await save().accept(answer);
+    await clock.advance(600_000);
+    expect(states).toEqual(['saving', 'notSaved']);
+
+    await save().accept();
+    expect(state()).toBe('savedAgain');
+  });
+
   it('that fails right after saving worked again is not covered by that notice', async () => {
     await save().refuse(503);
     await save().accept();
@@ -169,6 +187,14 @@ describe('saves that overlap', () => {
     const older = save();
     await save().accept();
     await older.refuse(status);
+
+    expect(states).toEqual(['saving', 'notSaved']);
+  });
+
+  it('are in doubt when the answer of the older one proves nothing', async () => {
+    const older = save();
+    await save().accept();
+    await older.accept({ status: 202 });
 
     expect(states).toEqual(['saving', 'notSaved']);
   });

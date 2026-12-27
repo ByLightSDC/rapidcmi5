@@ -17,7 +17,7 @@ jest.mock('@rapid-cmi5/ui', () => ({
 
 const sentences = {
   nothingYet: 'You have not finished anything in this visit yet',
-  saved: 'The slides and activities that you have finished are saved.',
+  saved: 'Your completion and scores are saved.',
   saving: 'Saving your lesson progress…',
   test: 'This is a test. Nothing is saved',
   waiting: 'Your latest lesson progress is not confirmed yet.',
@@ -26,6 +26,7 @@ const sentences = {
   sessionEnded: 'Your session has ended',
 };
 const longTimeMs = 600_000;
+const signInPage = '<!doctype html><title>Sign in</title>';
 
 let visit: UnitVisit;
 /** Every sentence that the learner could read, in order. */
@@ -91,7 +92,7 @@ describe('the exit page after the unit is loaded', () => {
     'does not say saved after a rejected save, and sends nothing by itself: %i',
     async (status, expected) => {
       expect(warning()).toBeNull();
-      visit.lms.refuse('save', status);
+      visit.lms.answerAll('save', status);
       await visit.finishSlide(1);
       expect(warning()?.textContent).toBe(
         page().querySelector('p, .MuiAlert-message')?.textContent,
@@ -106,6 +107,35 @@ describe('the exit page after the unit is loaded', () => {
       await visit.finishSlide(2);
       expect(shown).toEqual(['saving', expected, 'saved']);
       expect(visit.storedSlides()).toEqual([1, 2]);
+    },
+  );
+
+  it.each([
+    ['a page, as after a sign-in that has run out', 200, signInPage],
+    ['a success that is still to be done', 202, undefined],
+    ['a success that is not the one for a stored record', 200, undefined],
+    ['an empty object', 200, {}],
+  ])(
+    'does not say saved after an answer that proves nothing: %s',
+    async (_name, status, body) => {
+      visit.lms.answerAll('save', status, body);
+      await visit.finishSlide(1);
+      expect(shown).toEqual(['saving', 'notSaved']);
+      expect(visit.storedSlides()).toEqual([]);
+
+      // A warning stays too, whatever comes next.
+      visit.lms.answerAll('save', 503);
+      await visit.finishSlide(2);
+      visit.lms.answerAll('save', status, body);
+      await visit.finishSlide(3);
+      await visit.wait(longTimeMs);
+      expect(shown).toEqual(['saving', 'notSaved']);
+      expect(visit.storedSlides()).toEqual([]);
+
+      visit.lms.acceptAgain('save');
+      await visit.finishSlide(4);
+      expect(shown).toEqual(['saving', 'notSaved', 'saved']);
+      expect(visit.storedSlides()).toEqual([1, 2, 3, 4]);
     },
   );
 
@@ -146,7 +176,7 @@ describe('the exit page after the unit is loaded', () => {
     const older = visit.lms.hold('save');
     await visit.finishSlide(1);
     await visit.finishSlide(2);
-    await visit.step(() => older.refuse(400));
+    await visit.step(() => older.answer(400));
 
     expect(shown).toEqual(['saving', 'saved']);
     expect(visit.storedSlides()).toEqual([1, 2]);
@@ -208,10 +238,10 @@ describe('the exit page after the unit is loaded', () => {
 
     it.each<[string, (save: Save) => void, string]>([
       ['has no connection', (save) => save.disconnect(), 'notSaved'],
-      ['meets an error of the server', (save) => save.refuse(500), 'notSaved'],
-      ['is one request too many', (save) => save.refuse(429), 'notSaved'],
-      ['is refused', (save) => save.refuse(403), 'notSaved'],
-      ['comes after the session', (save) => save.refuse(401), 'sessionEnded'],
+      ['meets an error of the server', (save) => save.answer(500), 'notSaved'],
+      ['is one request too many', (save) => save.answer(429), 'notSaved'],
+      ['is refused', (save) => save.answer(403), 'notSaved'],
+      ['comes after the session', (save) => save.answer(401), 'sessionEnded'],
     ])('%s', async (_name, endLast, expected) => {
       const older = visit.lms.hold('save');
       const newer = visit.lms.hold('save');
@@ -227,7 +257,7 @@ describe('the exit page after the unit is loaded', () => {
   });
 
   it('keeps the warning on a slide that sends no save, and on the exit page', async () => {
-    visit.lms.refuse('save', 503);
+    visit.lms.answerAll('save', 503);
     await visit.finishSlide(1);
     visit.lms.acceptAgain('save');
     const saves = visit.lms.countSaves();
@@ -255,7 +285,7 @@ describe('the exit page after a slide that is open but not finished', () => {
     expect(visit.isRecordStored()).toBe(false);
     expect(words()).toBe('saved');
     expect(page().textContent).toContain(
-      'What you only opened, or typed but did not submit, may have to be done again.',
+      'You may have to enter your answers again, and repeat what you only opened or did not submit.',
     );
   });
 
@@ -305,7 +335,7 @@ describe('the exit page when the stored record could not be read', () => {
   ])(
     'says that new work is not confirmed until a later save: %i',
     async (status, expected) => {
-      visit.lms.refuse('read', status);
+      visit.lms.answerAll('read', status);
       await visit.openUnit();
       await visit.finishSlide(1);
       const requests = visit.lms.log.length;

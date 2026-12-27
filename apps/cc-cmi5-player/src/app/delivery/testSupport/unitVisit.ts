@@ -262,7 +262,9 @@ export function startVisit({ isTest = false } = {}) {
       await step(lms.disconnectAll);
       // The page keeps one line, so an accepted save brings it back to its start.
       saveLine.startLoad();
-      await step(() => saveLine.trackSave(Promise.resolve(), ''));
+      await step(() =>
+        saveLine.trackSave(Promise.resolve({ status: 204 }), ''),
+      );
       await clock.advance(savedAgainNoticeMs);
       Object.assign(saveLine, { state: 'nothingYet' });
       globalThis.fetch = realFetch;
