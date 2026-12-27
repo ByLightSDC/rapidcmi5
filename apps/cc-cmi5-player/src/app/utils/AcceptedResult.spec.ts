@@ -231,15 +231,13 @@ function startLearner(moveOn: MoveOn, masteryScore?: number) {
       lms.seedProgress(activityId, { ...lms.storedProgress(), accepted }),
     /** Leaves the record as an older player does after a failed retake. */
     lowerRecord: (quizName: string) => {
-      const stored = lms.storedProgress();
-      if (!stored) throw new Error('Nothing is stored');
       const slideGuid = pathOf(quizName);
       const failed = { completed: false, passed: false, failed: true };
-      const { progress } = stored;
+      const { progress } = record();
       const { slideStatus, activityStatus } = progress;
       const key = getActivityStatusKey(slideGuid, quizName);
       lms.seedProgress(activityId, {
-        ...stored,
+        ...lms.storedProgress(),
         progress: {
           ...progress,
           auProgress: 33,
