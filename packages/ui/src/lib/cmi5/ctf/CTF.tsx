@@ -66,8 +66,9 @@ import ScoreLabel from './ScoreLabel';
 import QuestionInput from './QuestionInput';
 import { useSignalEffect } from '@preact/signals-react';
 import {
-  focusedAnswerId$,
   isAnswerInputEnabled$,
+  mayTakeFocus,
+  setUsedAnswer,
   shouldCheckAnswer$,
 } from './vars';
 import { FlagEffect } from './FlagEffect';
@@ -156,11 +157,9 @@ export function AuCTF({
   const focusHelper = useDisplayFocus();
   const answerId = useId();
   const hintId = useId();
-  const takeFocus = () => {
-    focusedAnswerId$.value = answerId;
-  };
+  const takeFocus = () => setUsedAnswer(answerId);
   const focusAnswer = () => {
-    if (focusedAnswerId$.peek() === answerId) {
+    if (mayTakeFocus(answerId)) {
       focusHelper.focusOnElementById(answerId);
     }
   };
@@ -344,21 +343,6 @@ export function AuCTF({
   };
 
   //#region UE
-
-  /**
-   * The first activity takes the focus until the learner uses another one.
-   * This runs before the effects that move the focus.
-   */
-  useEffect(() => {
-    if (focusedAnswerId$.peek() === undefined) {
-      focusedAnswerId$.value = answerId;
-    }
-    return () => {
-      if (focusedAnswerId$.peek() === answerId) {
-        focusedAnswerId$.value = undefined;
-      }
-    };
-  }, [answerId]);
 
   useEffect(() => {
     if (ctfContent?.cmi5QuizId) {

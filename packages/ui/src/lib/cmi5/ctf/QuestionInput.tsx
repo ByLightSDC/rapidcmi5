@@ -14,8 +14,9 @@ import { ButtonIcon } from '../../utility/buttons';
 import { isInputMethodKey } from '../../utility/keyboard';
 import { useSignalEffect } from '@preact/signals-react';
 import {
-  focusedAnswerId$,
+  addAnswer,
   isAnswerInputEnabled$,
+  mayTakeFocus,
   shouldCheckAnswer$,
 } from './vars';
 
@@ -73,11 +74,16 @@ export function QuestionInput({
   }, [updateGrades]);
 
   /**
+   * Only an answer that is on the page can take the focus.
+   */
+  useEffect(() => addAnswer(id), [id]);
+
+  /**
    * Select the answer when the active question changes.
    */
   useEffect(() => {
     const selectTimer = setTimeout(() => {
-      if (inputRef.current && focusedAnswerId$.peek() === id) {
+      if (inputRef.current && mayTakeFocus(id)) {
         inputRef.current.select();
       }
     }, 100);

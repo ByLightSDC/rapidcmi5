@@ -4,7 +4,7 @@ import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router';
 import { combineReducers, configureStore } from '@reduxjs/toolkit';
 import { ThemeProvider } from '@mui/material';
-import { CTFContentSchema } from '@rapid-cmi5/cmi5-build-common';
+import { CTFContentSchema, CTFState } from '@rapid-cmi5/cmi5-build-common';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { NotificationsProvider } from '@toolpad/core';
 import * as yup from 'yup';
@@ -76,20 +76,21 @@ const createStore = () =>
 
 /** Renders each element with its own state. */
 function renderEach(...elements: ReactElement[]) {
-  return renderWithStores(createStore, elements);
+  return render(copies(createStore, elements));
 }
 
-/** Renders the elements with one state for all, like two activities on a slide. */
+/**
+ * Renders the elements with one state for all, like two activities on a slide.
+ * Returns a function that shows other elements in their places.
+ */
 function renderTogether(...elements: ReactElement[]) {
   const store = createStore();
-  return renderWithStores(() => store, elements);
+  const { rerender } = render(copies(() => store, elements));
+  return (...next: ReactElement[]) => rerender(copies(() => store, next));
 }
 
-function renderWithStores(
-  getStore: typeof createStore,
-  elements: ReactElement[],
-) {
-  return render(
+function copies(getStore: typeof createStore, elements: ReactElement[]) {
+  return (
     <>
       {elements.map((element, index) => {
         const store = getStore();
@@ -109,7 +110,7 @@ function renderWithStores(
           </section>
         );
       })}
-    </>,
+    </>
   );
 }
 
@@ -344,13 +345,17 @@ it.each([1, 2])('focuses the answer of activity %i after a reset', (number) => {
 });
 
 describe('two activities that share one state', () => {
-  const activity = (quizId: string) => (
+  const activity = (
+    quizId: string,
+    auProps: React.ComponentProps<typeof AuCTF>['auProps'] = {},
+    questions = ['One?', 'Two?'],
+  ) => (
     <AuCTF
-      auProps={{ activeTab: 0 }}
+      auProps={{ activeTab: 0, ...auProps }}
       content={{
         ...ctf,
         cmi5QuizId: quizId,
-        questions: ['One?', 'Two?'].map((question) => ({
+        questions: questions.map((question) => ({
           ...ctf.questions[0],
           cmi5QuestionId: question,
           question,
@@ -370,7 +375,6 @@ describe('two activities that share one state', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     selected = jest.spyOn(HTMLTextAreaElement.prototype, 'select');
-    renderTogether(activity('first'), activity('second'));
   });
   afterEach(() => {
     selected.mockRestore();
@@ -387,16 +391,89 @@ describe('two activities that share one state', () => {
     );
   };
 
+  /** An activity whose saved answer to its second question arrives on demand. */
+  const activityWithSavedAnswer = (quizId: string) => {
+    let deliver: (state: CTFState) => void = () => undefined;
+    const saved = new Promise<CTFState>((resolve) => {
+      deliver = resolve;
+    });
+    const getActivityCache = () => saved;
+    const restore = () =>
+      act(async () =>
+        deliver({
+          ctfId: quizId,
+          slideNumber: 0,
+          currentQuestion: 1,
+          answers: { 1: 'saved' },
+          grades: {},
+          score: 0,
+          submitted: false,
+        }),
+      );
+    return { element: activity(quizId, { getActivityCache }), restore };
+  };
+  const empty = activity('empty', {}, []);
+
   it('selects only the answer of the first activity at the start', () => {
+    renderTogether(activity('first'), activity('second'));
     waitForSelection();
 
     expect(selected.mock.contexts).toEqual([answerIn(1)]);
+  });
+
+  it('selects the first answer at the start if an earlier activity has none', () => {
+    renderTogether(empty, activity('second'), activity('third'));
+    waitForSelection();
+
+    expect(selected.mock.contexts).toEqual([answerIn(2)]);
+  });
+
+  it.each([
+    ['before anyone used it', false],
+    ['after the learner used it', true],
+  ])('passes on when the first activity is removed %s', async (_, isUsed) => {
+    const second = activityWithSavedAnswer('second');
+    const show = renderTogether(activity('first'), second.element);
+    if (isUsed) press(1, 'Reset All');
+    waitForSelection();
+
+    show(<></>, second.element);
+    selected.mockClear();
+    await second.restore();
+
+    expect(answerIn(2).value).toBe('saved');
+    expectOnlyIn(2);
+  });
+
+  it('passes on to an activity that gets another quiz', () => {
+    const show = renderTogether(activity('first'), activity('second'));
+    press(2, 'next-question');
+    waitForSelection();
+    selected.mockClear();
+
+    show(activity('another'), <></>);
+
+    expectOnlyIn(1);
+  });
+
+  it('stays with the used answer after a click where there is none', async () => {
+    const second = activityWithSavedAnswer('second');
+    renderTogether(activity('first'), second.element, empty);
+    press(2, 'Reset All');
+    fireEvent.click(inCopy(3).getByText('No Questions Found'));
+    waitForSelection();
+    selected.mockClear();
+
+    await second.restore();
+
+    expectOnlyIn(2);
   });
 
   it.each([
     [1, 2],
     [2, 1],
   ])('stays in activity %i, also after activity %i was used', (used, other) => {
+    renderTogether(activity('first'), activity('second'));
     waitForSelection();
 
     press(other, 'next-question');
