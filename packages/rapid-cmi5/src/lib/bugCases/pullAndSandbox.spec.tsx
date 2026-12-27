@@ -23,7 +23,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { Provider } from 'react-redux';
 
 import {
@@ -69,6 +69,33 @@ const author = { name: 'Author', email: 'author@example.com' };
 const remoteUrl = 'https://fixture.test/course.git';
 const slide = 'slide.md';
 const ownText = 'The text of the author';
+
+/**
+ * A folder in memory whose links give the place that they were made with, as a
+ * disk does. The library gives the full path that it worked out from the
+ * folder in which the tests run.
+ */
+class LinkVolume extends Volume {
+  private readonly places = new Map<string, string>();
+
+  override symlink(...args: unknown[]) {
+    const [place, link] = args;
+    const done = args.at(-1) as (error?: Error | null) => void;
+    args[args.length - 1] = (error?: Error | null) => {
+      if (!error) this.places.set(String(link), String(place));
+      done(error);
+    };
+    return Reflect.apply(super.symlink, this, args);
+  }
+
+  override readlink(...args: unknown[]) {
+    const place = this.places.get(String(args[0]));
+    const done = args.at(-1) as (error: unknown, found?: unknown) => void;
+    args[args.length - 1] = (error: unknown, found?: unknown) =>
+      done(error, error ? found : (place ?? found));
+    return Reflect.apply(super.readlink, this, args);
+  }
+}
 
 let volume: InstanceType<typeof Volume>;
 let fs: GitFS;
@@ -204,7 +231,7 @@ beforeEach(() => {
     configurable: true,
     writable: true,
   });
-  volume = new Volume();
+  volume = new LinkVolume();
   fs = createNewFsInstance(false);
   fs.fs = createFsFromVolume(volume);
   operations = new GitOperations(fs);
@@ -294,9 +321,8 @@ describe('pulling into a cloned project', () => {
       symlinkSync(place, join(remote, 'link.md'));
     };
 
-    /** The file that the link names. The folder in memory gives its full path. */
     const linkedFile = () =>
-      basename(String(volume.readlinkSync(`${dir}/link.md`)));
+      fs.getFs().promises.readlink(`${dir}/link.md`, { encoding: 'utf8' });
 
     beforeEach(async () => {
       linkRemote('other.md');
@@ -311,7 +337,7 @@ describe('pulling into a cloned project', () => {
 
       await pull(true);
 
-      expect(linkedFile()).toBe('other.md');
+      expect(await linkedFile()).toBe('other.md');
       expect(readProjectFile('other.md')).toBe('The other text');
       expect(readProjectFile(slide)).toContain(ownText);
       expect(volume.readFileSync(`${gitdir}/MERGE_HEAD`, 'utf8')).toBe(
@@ -328,7 +354,7 @@ describe('pulling into a cloned project', () => {
         message: expect.stringContaining('Nothing was pulled'),
       });
 
-      expect(linkedFile()).toBe('other.md');
+      expect(await linkedFile()).toBe('other.md');
       expect(readProjectFile(slide)).toBe(ownText);
       expect([await branchTip(), readIndex()]).toEqual(before);
       expect(volume.existsSync(`${gitdir}/MERGE_HEAD`)).toBe(false);
@@ -1421,6 +1447,39 @@ describe('a new sandbox', () => {
     expect(commits).toHaveLength(1);
     expect(commits[0].commit.parent).toEqual([]);
     expect(await operations.getCommitsToPushCount(sandbox, 'main')).toBe(1);
+  });
+
+  it('makes the first commit under the name that the author fills in', async () => {
+    await run(() =>
+      git.handleCommit({
+        commitMessage: 'First',
+        authorName: author.name,
+        authorEmail: author.email,
+        branch: 'main',
+      }),
+    );
+
+    const [{ commit }] = await operations.gitCommits(sandbox);
+    expect(commit.author).toMatchObject(author);
+    expect(commit.committer).toMatchObject(author);
+  });
+
+  it('puts no other name on the first commit of an author without one', async () => {
+    const { authorName, authorEmail } = git.currentGitConfig;
+    expect([authorName, authorEmail]).toEqual(['', '']);
+
+    await run(() =>
+      git.handleCommit({
+        commitMessage: 'First',
+        authorName,
+        authorEmail,
+        branch: 'main',
+      }),
+    );
+
+    const [{ commit }] = await operations.gitCommits(sandbox);
+    expect(commit.author).toMatchObject({ name: '', email: '' });
+    expect(commit.committer).toMatchObject({ name: '', email: '' });
   });
 
   it('shows its files as waiting for the first commit', () => {
