@@ -327,18 +327,21 @@ const scenario = (name: string, uuid = '') =>
     '',
   ].join('\n');
 
+// The form is found by its labels, because a search by role computes the style
+// of every element in the page and is slow for the whole editor.
 const classIdField = () =>
-  screen.queryByRole<HTMLInputElement>('textbox', { name: /Class Id/ });
+  screen.queryByLabelText<HTMLInputElement>(/Class Id/, {
+    selector: 'input[type="text"]',
+  });
+const classDeploymentButton = () =>
+  screen.getByLabelText('Select Class Deployment');
 
 /** Waits until the editor shows the scenario form of the open slide. */
-const scenarioForm = () =>
-  waitUntil(() =>
-    screen.getByRole('button', { name: 'Select Class Deployment' }),
-  );
+const scenarioForm = () => waitUntil(classDeploymentButton);
 
 /** Chooses a class deployment in the open scenario form and types its id. */
 const editScenario = async (classId: string) => {
-  await click(screen.getByRole('button', { name: 'Select Class Deployment' }));
+  await click(classDeploymentButton());
   const field = classIdField();
   expect(field).not.toBeNull();
   editor.act(() => {
@@ -526,10 +529,6 @@ describe('deleting work while a scenario edit waits for its autosave', () => {
   describe.each(slideRoutes)(
     'when the author deletes the open slide with %s',
     (_route, remove) => {
-      let isOnDisk: boolean;
-      let nextText: string;
-      let canAdd: boolean;
-
       beforeEach(async () => {
         await openCourse([
           {
@@ -542,6 +541,10 @@ describe('deleting work while a scenario edit waits for its autosave', () => {
         ]);
         await click(screen.getByLabelText('Next Slide'));
         await scenarioForm();
+      });
+
+      // One case checks all outcomes, because each case opens the whole editor.
+      it('removes only that slide and lets the lesson take a new scenario', async () => {
         holdTimers();
         await editScenario('class-a');
         await remove();
@@ -550,21 +553,11 @@ describe('deleting work while a scenario edit waits for its autosave', () => {
         jest.useRealTimers();
         await saveCourse();
         await openActivities();
-        isOnDisk = volume.existsSync(slidePath('intro', 'two'));
-        nextText = readSlide('intro', 'one');
-        canAdd = canInsertScenario();
-      });
-
-      it('removes the slide from disk', () => {
-        expect(isOnDisk).toBe(false);
-      });
-
-      it('leaves the slide that opens next as it was', () => {
-        expect(nextText).toBe('First');
-      });
-
-      it('lets the lesson take a new scenario', () => {
-        expect(canAdd).toBe(true);
+        expect({
+          isOnDisk: volume.existsSync(slidePath('intro', 'two')),
+          nextText: readSlide('intro', 'one'),
+          canAdd: canInsertScenario(),
+        }).toEqual({ isOnDisk: false, nextText: 'First', canAdd: true });
       });
     },
   );
@@ -583,6 +576,9 @@ describe('deleting work while a scenario edit waits for its autosave', () => {
         { name: 'lab', slides: [{ name: 'start', text: 'Lab text' }] },
       ]);
       await scenarioForm();
+    });
+
+    beforeEach(async () => {
       holdTimers();
       await editScenario('class-a');
       await deleteFirstLesson();
@@ -596,12 +592,11 @@ describe('deleting work while a scenario edit waits for its autosave', () => {
       canAdd = canInsertScenario();
     });
 
-    it('removes the lesson from disk', () => {
-      expect(isOnDisk).toBe(false);
-    });
-
-    it('leaves the lesson that opens next as it was', () => {
-      expect(nextText).toBe('Lab text');
+    it('removes only that lesson', () => {
+      expect({ isOnDisk, nextText }).toEqual({
+        isOnDisk: false,
+        nextText: 'Lab text',
+      });
     });
 
     // The next lesson still counts the deleted lesson's scenario, so the
