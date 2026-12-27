@@ -98,11 +98,14 @@ function $removeAnimationSettings(animId: string) {
       (anim: { directiveId?: string }) => anim.directiveId !== animId,
     );
     // The others keep the order in which they play, which can differ from the
-    // order in which they are listed.
-    const played = [...kept].sort((a, b) => a.order - b.order);
-    const animations = kept.map((anim) => ({
+    // order in which they are listed. They are ranked by their place in the list,
+    // because an entry that YAML repeats with an alias is the same object twice.
+    const played = kept
+      .map((_, index) => index)
+      .sort((a, b) => kept[a].order - kept[b].order);
+    const animations = kept.map((anim, index) => ({
       ...anim,
-      order: played.indexOf(anim) + 1,
+      order: played.indexOf(index) + 1,
     }));
 
     if (animations.length > 0) {
