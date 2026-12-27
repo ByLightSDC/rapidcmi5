@@ -1,5 +1,6 @@
 /** @jest-environment ./src/realMarkdownEnvironment.js */
 import '@testing-library/jest-dom';
+import { ThemeProvider } from '@mui/material/styles';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
@@ -9,12 +10,19 @@ import {
   type QuizContent,
 } from '@rapid-cmi5/cmi5-build-common';
 import anime from 'animejs/lib/anime';
+import { lightTheme } from '../../styles/muiTheme';
 import { AuQuiz } from './Quiz';
 
 // The real library plays, and the test sees what it was asked for.
 jest.mock('animejs/lib/anime', () => ({
   __esModule: true,
   default: jest.fn(jest.requireActual<typeof anime>('animejs/lib/anime')),
+}));
+
+// The shared setup puts an empty object in the place of the highlighter.
+jest.mock('react-syntax-highlighter', () => ({
+  __esModule: true,
+  Prism: Reflect.get(globalThis, 'realMarkdown').Highlighter,
 }));
 
 type NamedPlugin = { name: string };
@@ -69,6 +77,19 @@ const previous = 0;
 const next = 1;
 const goTo = (way: number) =>
   fireEvent.click(screen.getAllByTestId('minor-button')[way]);
+
+const answer = () => {
+  fireEvent.change(screen.getByPlaceholderText('Your Answer...'), {
+    target: { value: 'Como' },
+  });
+  // The question itself may hold a button with the same name.
+  const submit = screen.getAllByRole('button', { name: 'Submit' }).at(-1);
+  expect(submit).toBeDefined();
+  if (submit) fireEvent.click(submit);
+  expect(
+    screen.getByRole('button', { name: 'Review Answers' }),
+  ).toBeInTheDocument();
+};
 
 // The test environment has no layout, so nothing is ever in or out of view.
 beforeAll(() => {
@@ -214,15 +235,6 @@ describe('two tables of contents in a quiz question', () => {
 });
 
 describe('an animation in a quiz question', () => {
-  const answer = () => {
-    fireEvent.change(screen.getByRole('textbox'), {
-      target: { value: 'Como' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
-    expect(
-      screen.getByRole('button', { name: 'Review Answers' }),
-    ).toBeInTheDocument();
-  };
   const showLake = (settings: string) =>
     showQuiz(`Which one?\n\n:animate[Lake]{${settings}}`);
   const moved = () => screen.getByText('Lake').style.transform;
@@ -529,8 +541,87 @@ describe('the elements of HTML in a quiz question', () => {
     expect(screen.queryByText('Como')).toBeNull();
   });
 
+  it('keep their text when their name is also one of every object', () => {
+    showQuiz('Which one?\n\n<constructor title="Own">Lake</constructor>');
+    expect(screen.getByTitle('Own')).toHaveTextContent('Lake');
+  });
+
   it('stay when they only have a prefix', () => {
     showQuiz('Which one?\n\n<div><o:p>Lake</o:p></div>');
     expect(screen.getByText('Lake')).toBeInTheDocument();
   });
+});
+
+describe('a form field in the text of a quiz question', () => {
+  it.each(['file', 'FILE', 'File'])(
+    'that takes a file starts empty with the type "%s", and the learner can answer',
+    (type) => {
+      const { container } = showQuiz(
+        `Which lake?\n\n<input type="${type}" title="Map" VALUE="lake.jpg">`,
+      );
+      expect(screen.getByTitle('Map')).toHaveValue('');
+      expect(container.querySelector('input[value]')).toBeNull();
+      answer();
+    },
+  );
+
+  it.each([
+    ['<input title="Own" value="Como">', 'Como'],
+    ['<input type="hidden" title="Own" value="Como">', 'Como'],
+    ['<input type="range" title="Own" value="20">', '20'],
+    ['<textarea title="Own">Como</textarea>', 'Como'],
+    [
+      '<select title="Own" value="b"><option value="a">A</option><option value="b">B</option></select>',
+      'b',
+    ],
+  ])('keeps its first value in %j', (markup, value) => {
+    showQuiz(`Which lake?\n\n${markup}`);
+    expect(screen.getByTitle<HTMLInputElement>('Own').value).toBe(value);
+    answer();
+  });
+
+  // None of these is a field in a drawing or a formula, whatever its name says.
+  it.each([
+    '<svg><select value="a"><option>A</option></select></svg>',
+    '<svg><g><input value="a">A</input></g></svg>',
+    '<math><mi><select value="a"></select></mi></math>',
+    '<math><textarea><mi>x</mi>A</textarea></math>',
+  ])('never stops the lesson in %j', (markup) => {
+    showQuiz(`Which lake?\n\n${markup}`);
+    answer();
+  });
+
+  it('works inside the part of a drawing that is HTML', () => {
+    showQuiz(
+      'Which lake?\n\n<svg><foreignObject><select title="Own" value="b"><option value="a">A</option><option value="b">B</option></select></foreignObject></svg>',
+    );
+    expect(screen.getByTitle('Own')).toHaveValue('b');
+    answer();
+  });
+
+  it('may be an old menu item with a text', () => {
+    showQuiz(
+      'Which lake?\n\n<menu><menuitem title="Own">Como</menuitem></menu>',
+    );
+    expect(screen.getByTitle('Own')).toHaveTextContent('Como');
+    answer();
+  });
+});
+
+// The component behind each of these expects something else than a text.
+it.each([
+  '<button theme="dark">Lake</button>',
+  ':button[Lake]{theme="dark"}',
+  ':button[Lake]{ownerState="dark"}',
+  ':fx[Lake]{getAnnotationObject="x"}',
+  ':fx[Lake]{customElement="1"}',
+  '<code renderer="x">Lake\nPo</code>',
+])('a setting that is no text never stops the lesson in %j', (markup) => {
+  render(
+    <ThemeProvider theme={lightTheme}>
+      <AuQuiz auProps={{}} content={quizOf(`Which one?\n\n${markup}`)} />
+    </ThemeProvider>,
+  );
+  expect(screen.getByText(/Lake/)).toBeInTheDocument();
+  answer();
 });

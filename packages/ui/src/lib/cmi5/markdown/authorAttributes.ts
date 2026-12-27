@@ -1,4 +1,4 @@
-import type { Root } from 'hast';
+import type { Element, Root } from 'hast';
 import type { CSSProperties } from 'react';
 import { defaultUrlTransform } from 'react-markdown';
 import type { Plugin } from 'unified';
@@ -69,7 +69,7 @@ export const readStyle = (text: string): CSSProperties =>
  * element for a component of the parser.
  */
 export const isPlainAttribute = (name: string) =>
-  !/^(?:on.*|srcdoc|is|ref|key|children|innerHTML|outerHTML|dangerouslySetInnerHTML|as|component|LinkComponent|PreTag|CodeTag)$/i.test(
+  !/^(?:on.*|srcdoc|is|ref|key|children|innerHTML|outerHTML|dangerouslySetInnerHTML|as|component|customElement|LinkComponent|PreTag|CodeTag)$/i.test(
     name,
   );
 
@@ -84,6 +84,30 @@ const targetAddress =
 // parser only knows an animation without one.
 const leftOut = /(?:^|:)script$|:animate$/i;
 
+// The components for these tags take an object or a function under these names, no text.
+const noText = new Map([
+  ['button', /^(?:action|theme|ownerState)$/],
+  ['code', /^renderer$/],
+  ['fx', /^getAnnotationObject$/],
+]);
+
+// React stops the page when one of these has content. In HTML only a menu item can have
+// it, and in a drawing or a formula each of them. React looks the name up in an object, so
+// the name "constructor" counts as well.
+const withoutContent =
+  /^(?:area|base|br|col|constructor|embed|hr|img|input|keygen|link|menuitem|meta|param|source|track|wbr)$/;
+
+/**
+ * Renames the choices and text fields of a drawing or a formula. They are no form fields
+ * there, but React sets them as such, which stops the page. HTML inside a drawing stays.
+ */
+const renameFields = (drawing: Element) =>
+  visit(drawing, 'element', (node) => {
+    if (node.tagName === 'foreignObject') return SKIP;
+    if (/^(?:select|textarea)$/.test(node.tagName)) node.tagName = 'span';
+    return undefined;
+  });
+
 /**
  * A rehype plugin that leaves script elements out of a question, keeps the plain attributes
  * of the other elements, and gives them a style that React can set. The style becomes an
@@ -91,17 +115,25 @@ const leftOut = /(?:^|:)script$|:animate$/i;
  * It must be the last plugin, because the others read a style as text.
  */
 export const authorAttributesPlugin: Plugin<[], Root> = () => (tree) => {
-  visit(tree, 'element', ({ tagName, properties }, index, parent) => {
-    if (parent && index !== undefined && leftOut.test(tagName)) {
+  visit(tree, 'element', (node, index, parent) => {
+    if (parent && index !== undefined && leftOut.test(node.tagName)) {
       parent.children.splice(index, 1);
       return [SKIP, index];
     }
+    if (/^(?:svg|math)$/.test(node.tagName)) renameFields(node);
+    if (node.children.length > 0 && withoutContent.test(node.tagName)) {
+      node.tagName = 'span';
+    }
+    const { tagName, properties } = node;
+    // The browser lets nobody but the learner choose a file.
+    const takesFile =
+      tagName === 'input' && /^file$/i.test(String(properties.type));
     for (const [name, value] of Object.entries(properties)) {
       if (
         !isPlainAttribute(name) ||
         (tagName === 'animate' && targetAddress.test(name)) ||
-        // The button of the parser takes an action of its own, which is no text.
-        (tagName === 'button' && name === 'action') ||
+        noText.get(tagName)?.test(name) ||
+        (takesFile && name === 'value') ||
         (typeof value === 'string' &&
           linkAddress.test(name) &&
           defaultUrlTransform(value) !== value)

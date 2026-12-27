@@ -8,7 +8,7 @@ const { TestEnvironment } = require('jest-environment-jsdom');
 module.exports = class extends TestEnvironment {
   async setup() {
     await super.setup();
-    const [markdown, raw, katex, gfm, math, directive, tree, parser] =
+    const [markdown, raw, katex, gfm, math, directive, tree, parser, code] =
       await Promise.all([
         import('react-markdown'),
         import('rehype-raw'),
@@ -18,9 +18,11 @@ module.exports = class extends TestEnvironment {
         import('remark-directive'),
         import('unist-util-visit'),
         import('mdast-util-from-markdown'),
+        import('react-syntax-highlighter'),
       ]);
     this.global.realMarkdown = {
       Markdown: markdown.default,
+      Highlighter: code.Prism,
       plugins: {
         'remark-gfm': gfm.default,
         'remark-math': math.default,
