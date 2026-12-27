@@ -188,3 +188,16 @@ describe.each(making)('a project that is %s', (_how, method, make) => {
     expect(changes()).toEqual(['makeProjectsFolder', 'openProject made']);
   });
 });
+
+it('says that the project was cloned when only the settings write failed', async () => {
+  answers.setGitConfig = () => {
+    throw new Error('Disk full');
+  };
+  await expect(run(() => git.handleCloneRepo(clone))).rejects.toThrow(
+    'The project was cloned, but its settings were not saved.',
+  );
+  expect(await answers.stat('/localFileSystem/made')).toEqual({
+    isDirectory: true,
+  });
+  expect(calls).toContain('addRecentProject made');
+});

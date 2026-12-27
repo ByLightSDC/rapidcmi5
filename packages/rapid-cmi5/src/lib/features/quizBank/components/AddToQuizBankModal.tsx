@@ -2,6 +2,7 @@ import {
   FormControlCheckboxField,
   FormControlUIProvider,
   FormStateType,
+  isInputMethodKey,
   MiniForm,
   ModalDialog,
   useQuizBankApi,
@@ -44,6 +45,10 @@ function TagInput({
     // Enter only adds a tag here, so it never sends the form, even with no tag.
     if (e.key === 'Enter') {
       e.preventDefault();
+    }
+    // A key that an input method uses belongs to the text it composes.
+    if (isInputMethodKey(e.nativeEvent)) {
+      return;
     }
     if ((e.key === 'Enter' || e.key === ',') && tagInput.trim()) {
       e.preventDefault();

@@ -1,5 +1,6 @@
 import type { FileSystem } from '@zenfs/core';
 import { normalize } from 'path-browserify';
+import type { BrowserStore } from './browserStore';
 import type { FileSystemObject } from './fileSystem';
 import {
   StorageNotOwnedError,
@@ -33,13 +34,27 @@ const writtenPaths = new Map<PropertyKey, number[]>([
   ['writeFile', [0]],
 ]);
 
+/** The calls that read the path in their first argument. */
+const readingCalls = new Set<PropertyKey>([
+  'access',
+  'copyFile',
+  'cp',
+  'exists',
+  'lstat',
+  'readFile',
+  'readdir',
+  'readlink',
+  'realpath',
+  'stat',
+]);
+
 const mountPoints: [string, StorageRoot][] = [
   ['/inBrowser', 'browser-store'],
   ['/localFileSystem', 'picked-folders'],
 ];
 
 /** The store that holds a path, or nothing for the build cache and memory. */
-function storeOf(path: unknown): StorageRoot | undefined {
+export function storeOf(path: unknown): StorageRoot | undefined {
   const target = normalize(String(path));
   const mount = mountPoints.find(
     ([point]) => target === point || target.startsWith(`${point}/`),
@@ -62,18 +77,39 @@ function leasesFor(paths: unknown[]): WriterLease[] {
  * Refuses every write to a store that this tab does not own, and keeps the
  * lock until each write has settled. Without this, a write that comes after the
  * store was unmounted would succeed in memory and be lost.
+ * @param projects The open browser projects. A write to them becomes a save of
+ * its own, and a read of them never sees a part of a save.
  */
-export function fenceWrites(fs: FileSystemObject): FileSystemObject {
+export function fenceWrites(
+  fs: FileSystemObject,
+  projects: () => BrowserStore | undefined = () => undefined,
+): FileSystemObject {
   const promises = new Proxy(fs.promises, {
     get(target, method) {
       const original = Reflect.get(target, method);
-      const positions = writtenPaths.get(method);
-      if (!positions || typeof original !== 'function') return original;
+      const written = writtenPaths.get(method);
+      const isRead = readingCalls.has(method);
+      if (!(written || isRead) || typeof original !== 'function') {
+        return original;
+      }
       return async (...args: unknown[]) => {
-        const leases = leasesFor(positions.map((position) => args[position]));
-        const write = Promise.resolve(Reflect.apply(original, target, args));
-        leases.forEach((lease) => lease.track(write));
-        return write;
+        const paths = (written ?? []).map((position) => args[position]);
+        const leases = leasesFor(paths);
+        const store = projects();
+        const run = async () => Reflect.apply(original, target, args);
+        if (store && paths.some((path) => storeOf(path) === 'browser-store')) {
+          const save = store.save(async ({ promises: draft }) =>
+            Reflect.apply(Reflect.get(draft, method), draft, args),
+          );
+          leases.forEach((lease) => lease.track(save));
+          return save;
+        }
+        const call =
+          store && isRead && storeOf(args[0]) === 'browser-store'
+            ? store.read(run)
+            : run();
+        leases.forEach((lease) => lease.track(call));
+        return call;
       };
     },
   });

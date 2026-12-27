@@ -9,6 +9,7 @@ import { workspaceRoot } from '@nx/devkit';
 import {
   completedSaveProblems,
   ContractRun,
+  dialogFailure,
   fixtureAuthor,
   fixtureBranch,
   fixtureFiles,
@@ -85,6 +86,8 @@ const points: Partial<Record<ScenarioId, Record<string, Marks>>> = {
     'refusing write contract/.rc5-tmp-RC5.yaml-* #1': {},
     [`killing after truncate ${slide} #1`]: {},
     [`killing after rename ${slide} to contract/intro/opening.md #1`]: {},
+    // The files are saved and the window says that they are not staged.
+    [`refusing write .git/objects/1d/.rc5-tmp-${object}-* #1`]: {},
     [`killing after write .git/objects/1d/.rc5-tmp-${object}-* #1`]: {},
     'killing after write .git/.rc5-tmp-index-* #1': {},
   },
@@ -253,7 +256,7 @@ async function receipt(window: Page): Promise<SaveReceipt> {
   await expect(saved.or(failed).first()).toBeVisible();
   return (await saved.isVisible())
     ? { state: 'saved', message: await saved.innerText() }
-    : { state: 'failed', message: await failed.innerText() };
+    : dialogFailure(await failed.innerText());
 }
 
 interface AppRun extends ContractRun {

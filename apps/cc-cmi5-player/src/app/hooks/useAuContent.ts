@@ -76,11 +76,24 @@ export const useAuContent = () => {
       }
       const rawContent = await response.json();
       if (isSuperseded()) return;
-      const content = parseAuConfigJson(rawContent);
+      const unreadableSlides = new Set<number>();
+      const slides = rawContent?.slides;
+      const checked = Array.isArray(slides)
+        ? slides.map((slide, index) => {
+            const value = slide?.content;
+            if (value === undefined || typeof value === 'string') return slide;
+            unreadableSlides.add(index);
+            return { ...slide, content: undefined };
+          })
+        : slides;
+      const content = parseAuConfigJson(
+        unreadableSlides.size ? { ...rawContent, slides: checked } : rawContent,
+      );
       dispatch(setAuJson(content));
 
       const initialCourseAUProgress = beginCourseAUProgress({
         auJson: content,
+        unreadableSlides,
         auProgress: 0,
         auViewedSlides: [],
       });

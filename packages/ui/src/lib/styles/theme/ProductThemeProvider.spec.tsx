@@ -1,4 +1,4 @@
-import '@testing-library/jest-dom/extend-expect';
+import '@testing-library/jest-dom';
 import { act, render, screen } from '@testing-library/react';
 import Button from '@mui/material/Button';
 import { createTheme, useTheme } from '@mui/material';

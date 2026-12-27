@@ -9,12 +9,12 @@ import {
 import { RepoAccessObject, RepoState } from '../store/repoManagerReducer';
 import { RootState } from '../store/store';
 import { getRepoAccess } from './GitContext';
-import { getRepoPath, GitFS } from '../../services/storage/fileSystem';
+import { GitFS } from '../../services/storage/fileSystem';
 import { join } from 'path-browserify';
 import {
   CourseAU,
+  CourseData,
   generateBlockId,
-  generateCourseJson,
 } from '@rapid-cmi5/cmi5-build-common';
 
 export const usePublishActions = (
@@ -30,6 +30,7 @@ export const usePublishActions = (
 
   const handleDownloadCmi5Zip = async (
     req: DownloadCmi5Type,
+    reportMissingSlide?: (message: string) => void,
   ): Promise<DownloadCmi5Outcome> => {
     const r = getRepoAccess(repoAccessObject);
     if (!currentBranch || !currentCourse) {
@@ -39,18 +40,7 @@ export const usePublishActions = (
     }
 
     try {
-      const repoPath = getRepoPath(r);
-
-      const folderStructure = await fsInstance.getFolderStructure(
-        join(repoPath, currentCourse.basePath),
-        currentCourse.basePath,
-        true,
-      );
-
-      if (!folderStructure) throw new Error('Course folder was empty');
-
-      const courseData = generateCourseJson(folderStructure);
-
+      let courseData: CourseData;
       if (fsInstance.isElectron) {
         const buildResult = await window.ipc.cmi5Build(
           join(r.fileSystemType, r.repoName),
@@ -62,7 +52,16 @@ export const usePublishActions = (
         if (!buildResult.success) {
           throw new Error('The package could not be built');
         }
+        courseData = buildResult.courseData;
+        for (const warning of buildResult.warnings)
+          reportMissingSlide?.(warning);
       } else {
+        const course = await fsInstance.readCourseForPackage(
+          r,
+          currentCourse.basePath,
+          reportMissingSlide,
+        );
+        courseData = course.courseData;
         if (!downloadCmi5Zip) throw Error('Download cmi5 zip is not defined');
         await fsInstance.withBuildFolder(async (buildFolder) => {
           await fsInstance.downloadCmi5PlayerIfNeeded(
@@ -79,9 +78,6 @@ export const usePublishActions = (
       }
 
       if (isRangeEnabled) {
-        if (!courseData) {
-          throw new Error('Course data was null');
-        }
         const failedAus: Array<{
           au: CourseAU;
           blockId: string;

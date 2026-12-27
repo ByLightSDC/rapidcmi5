@@ -5,6 +5,9 @@ import { withTimeout } from './withTimeout';
 
 const adapters = new WeakMap<object, FileSystemObject>();
 
+// Every save reads through an adapter of its own, so all of them share this time.
+let lastRacyCtime = 0;
+
 const FS_OP_WARN_MS = 5_000;
 const FS_OP_TIMEOUT_MS = 60_000;
 
@@ -27,7 +30,6 @@ export function wrapBrowserGitFs(fs: FileSystemObject): FileSystemObject {
   const cached = adapters.get(fs);
   if (cached) return cached;
 
-  let lastRacyCtime = 0;
   const promises = new Proxy(fs.promises, {
     get(target, method) {
       const original = Reflect.get(target, method);

@@ -1,4 +1,6 @@
 import { CourseData } from '../types';
+import { getLessonFolder } from './lessonFolder';
+import { checkCourseId, NOT_ALLOWED_IN_XML } from './xmlCharacters';
 
 function sanitizeName(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, '_');
@@ -131,17 +133,61 @@ function checkCmi5Ids(courseData: CourseData) {
   }
 }
 
+/**
+ * Writes what XML needs in every place. The course file is not checked, so the
+ * value can be of any type.
+ *
+ * Nothing else is changed, so that a course keeps the same manifest from one
+ * build to the next. A control character is left out, because no XML can hold it
+ * and an invisible character is no reason to refuse a course. Half of a surrogate
+ * pair becomes the replacement character, as it does in every UTF-8 file.
+ */
+function escapeXml(value: unknown): string {
+  return String(value)
+    .replace(/\p{Surrogate}/gu, '\uFFFD')
+    .replace(NOT_ALLOWED_IN_XML, '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;');
+}
+
+/** Writes a value as the text of an element, where "]]>" is not allowed. */
+function toXmlText(value: unknown): string {
+  return escapeXml(value).replace(/]]>/g, ']]&gt;');
+}
+
+/**
+ * Writes a value for an attribute in double quotes. Tabs and line breaks stay as
+ * they are. A parser reads them as spaces, and an LMS may already know the course
+ * by that id.
+ */
+function toXmlAttribute(value: unknown): string {
+  return escapeXml(value).replace(/"/g, '&quot;');
+}
+
+/**
+ * Writes the folder of a lesson for a link. A character that XML cannot hold is
+ * percent encoded instead of left out, so that the link still finds the folder.
+ */
+function toXmlLink(folder: string): string {
+  return toXmlText(
+    String(folder)
+      .replace(/\p{Surrogate}/gu, '\uFFFD')
+      .replace(NOT_ALLOWED_IN_XML, encodeURIComponent),
+  );
+}
+
 export function generateCmi5Xml(courseData: CourseData) {
+  checkCourseId(courseData.courseId);
   checkCmi5Ids(courseData);
 
   let cmi5XmlContent = `<?xml version="1.0" encoding="UTF-8"?>
     <courseStructure xmlns="https://w3id.org/xapi/profiles/cmi5/v1/CourseStructure.xsd">
-        <course id="${courseData.courseId}">
+        <course id="${toXmlAttribute(courseData.courseId)}">
             <title>
-                <langstring lang="en-US">${courseData.courseTitle.replace('_', ' ')}</langstring>
+                <langstring lang="en-US">${toXmlText(courseData.courseTitle.replace('_', ' '))}</langstring>
             </title>
             <description>
-                <langstring lang="en-US">${courseData.courseDescription}</langstring>
+                <langstring lang="en-US">${toXmlText(courseData.courseDescription)}</langstring>
             </description>
         </course>`;
 
@@ -152,13 +198,13 @@ export function generateCmi5Xml(courseData: CourseData) {
     });
 
     cmi5XmlContent += `
-            <block id="${blockId}">
+            <block id="${toXmlAttribute(blockId)}">
                 <title>
-                    <langstring lang="en-US">${block.blockName}</langstring>
+                    <langstring lang="en-US">${toXmlText(block.blockName)}</langstring>
                 </title>
                 <description>
                     <langstring lang="en-US">
-                        ${block.blockDescription}
+                        ${toXmlText(block.blockDescription)}
                     </langstring>
                 </description>`;
 
@@ -182,14 +228,14 @@ export function generateCmi5Xml(courseData: CourseData) {
       }
 
       cmi5XmlContent += `
-                <au id="${auId}" moveOn="${moveOnValue}">
+                <au id="${toXmlAttribute(auId)}" moveOn="${toXmlAttribute(moveOnValue)}">
                     <title>
-                        <langstring lang="en-US">${au.auName}</langstring>
+                        <langstring lang="en-US">${toXmlText(au.auName)}</langstring>
                     </title>
                     <description>
-                        <langstring lang="en-US">${au.auName}</langstring>
+                        <langstring lang="en-US">${toXmlText(au.auName)}</langstring>
                     </description>
-                    <url>compiled_course/blocks/${au.dirPath}/index.html</url>
+                    <url>compiled_course/blocks/${toXmlLink(getLessonFolder(block.blockName, au))}/index.html</url>
                 </au>`;
     }
 
@@ -198,7 +244,6 @@ export function generateCmi5Xml(courseData: CourseData) {
   }
 
   cmi5XmlContent += '</courseStructure>';
-  cmi5XmlContent = cmi5XmlContent.replace(/&/g, '&amp;');
 
   return cmi5XmlContent;
 }
