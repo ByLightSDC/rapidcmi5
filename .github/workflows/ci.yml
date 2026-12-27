@@ -155,12 +155,18 @@ jobs:
             nx-test-${{ runner.os }}-
 
       - name: Test (affected)
+        id: test-affected
         if: github.event_name == 'pull_request'
         run: npx nx affected --target=test --base=origin/${{ github.base_ref }} --head=HEAD --parallel=3 --coverage
 
       - name: Test (all)
+        id: test-all
         if: github.event_name != 'pull_request'
         run: npx nx run-many --target=test --all --parallel=3 --coverage
+
+      - name: Name the failed tests
+        if: failure() && (steps.test-affected.outcome == 'failure' || steps.test-all.outcome == 'failure')
+        run: node scripts/ci/list-failed-tests.mjs
 
   build:
     name: Build
