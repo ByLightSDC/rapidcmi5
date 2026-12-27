@@ -24,7 +24,7 @@ export type SelectorMenuOption = {
 
 /**
  * @interface BrandedSelectorProps
- * @property {string} [id = 'selector'] Id
+ * @property {string} [id] The field generates its own id unless this is set.
  * @property {string || string[]} [defaultValue = ''] Default selected value (use array if multiple select)
  * @property {*} [divProps] Props passed to div
  * @property {boolean} [isFormStyle = true] Whether component should look like form control fields
@@ -79,7 +79,7 @@ export function SelectorMainUi(props: BrandedSelectorProps) {
     errorMessage,
     header,
     icon,
-    id = 'selector',
+    id,
     isFullWidth = true,
     isFormStyle = true,
     infoText = null,
@@ -170,8 +170,8 @@ export function SelectorMainUi(props: BrandedSelectorProps) {
           fullWidth={isFullWidth}
           size="small"
           id={id}
-          data-testid={id}
-          name={id}
+          data-testid={id ?? 'selector'}
+          name={id ?? 'selector'}
           aria-label={label}
           disabled={readOnly}
           label={label}
@@ -408,7 +408,7 @@ export function ComboBoxSelectorUi(props: BrandedComboSelectorProps) {
     >
       {!readOnly ? (
         <Autocomplete
-          id={'combo-box-' + id}
+          id={id === undefined ? undefined : 'combo-box-' + id}
           data-testid={'combo-box-' + id}
           inputValue={inputValue}
           open={isDropdownOpen}

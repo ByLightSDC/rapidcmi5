@@ -27,7 +27,7 @@ import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 export const StepContentEditor: React.FC<
   DirectiveEditorProps<StepContentDirectiveNode>
 > = ({ lexicalNode, mdastNode, parentEditor }) => {
-  const { step } = useContext(StepsContext);
+  const { step, idPrefix } = useContext(StepsContext);
   const muiTheme = useTheme();
   const updateMdastNode = useMdastNodeUpdater();
   const [isPlayback, readOnly] = useCellValues(editorInPlayback$, readOnly$);
@@ -96,8 +96,8 @@ export const StepContentEditor: React.FC<
         padding: 4,
       }}
       role="tabpanel"
-      id={`tabpanel-${tabIndex}`}
-      aria-labelledby={`step-${tabIndex}`}
+      id={`${idPrefix}-tabpanel-${tabIndex}`}
+      aria-labelledby={`${idPrefix}-step-${tabIndex}`}
     >
       {alignmentStyles}
 

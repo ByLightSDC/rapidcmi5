@@ -62,7 +62,8 @@ export function SaveCourseForm({
     handleStageAll,
     isRepoConnectedToRemote,
   } = useContext(GitContext);
-  const { discardLessonChanges, saveCourseFile } = useContext(RC5Context);
+  const { discardLessonChanges, getUnsavedPartMessage, saveCourseFile } =
+    useContext(RC5Context);
 
   const displayToaster = useToaster();
   const dispatch = useDispatch();
@@ -146,6 +147,8 @@ export function SaveCourseForm({
       } else if (superSaveData.shouldAutoCommit) {
         successMessage = 'Files Saved & Committed Locally';
       }
+      // The save clears the list of changed slides that this message needs.
+      const unsavedPartMessage = getUnsavedPartMessage();
       try {
         await waitFor(getFsInstance().runningSaves);
         setSaveProgressMessage('Saving Course Files...');
@@ -197,8 +200,10 @@ export function SaveCourseForm({
         return;
       }
       displayToaster({
-        message: successMessage,
-        severity: 'success',
+        message: unsavedPartMessage
+          ? `${successMessage}. ${unsavedPartMessage}`
+          : successMessage,
+        severity: unsavedPartMessage ? 'warning' : 'success',
       });
     }
 

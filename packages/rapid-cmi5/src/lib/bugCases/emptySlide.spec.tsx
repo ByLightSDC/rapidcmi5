@@ -239,7 +239,8 @@ const openCourse = async (lessonList: Lesson[]) => {
       'course',
     ),
   );
-  editor.act(() => {
+  // The slide is drawn a moment after the editor has its text.
+  await editor.act(async () => {
     store.dispatch(
       editor.courseBuilder.changeViewMode(editor.ViewModeEnum.Designer),
     );

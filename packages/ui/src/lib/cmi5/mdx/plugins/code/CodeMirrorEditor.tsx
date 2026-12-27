@@ -175,7 +175,8 @@ export const CodeMirrorEditor = ({
         <RightMenuContainer sxProps={{ zIndex: 9 }}>
           <SelectorMainUi
             key="select-language"
-            id="select-language"
+            name="select-language"
+            data-testid="select-language"
             defaultValue={language}
             optionsAlt={languageOptions}
             sxProps={{ width: '140px', height: '30px' }}

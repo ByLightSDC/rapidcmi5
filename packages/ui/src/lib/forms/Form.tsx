@@ -130,7 +130,6 @@ export function Form({
             <Grid size={12}>
               {instructions && (
                 <Typography
-                  id="instructions"
                   sx={{ padding: '4px', color: 'text.hint' }}
                   variant="body2"
                 >
@@ -169,7 +168,7 @@ export function Form({
               size={12}
               sx={{ padding: '0px', margin: '0px', width: '100%' }}
             >
-              <Box id="button-container-right">
+              <Box className="button-container-right">
                 {formButtons ? <>{formButtons}</> : null}
               </Box>
             </Grid>
