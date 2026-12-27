@@ -14,7 +14,6 @@ import { Message, MessageType } from '../dialogs/CourseBuilderTypes';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 
 import { GitContext } from '../session/GitContext';
-import type { SavedBy } from '../session/useCourseOperations';
 import { courseNotReadMessage } from '../session/constants';
 import { AuthorError } from '../../services/course/authorError';
 import { assertCourseCanBeEdited } from '../../services/course/exclusiveSave';
@@ -102,7 +101,7 @@ interface IRC5Context {
   deleteLesson: (lessonIndex: number) => void;
   deleteSlide: (lessonIndex: number, slideIndex: number) => void;
   discardLessonChanges: () => Promise<void>;
-  saveCourseFile: (savedBy?: SavedBy) => Promise<string[]>;
+  saveCourseFile: () => Promise<string[]>;
   saveSlide: () => boolean;
   saveMarkdownToCurrentSlide: (markdown: string) => boolean;
   getMarkdownData: () => string | undefined;
@@ -586,7 +585,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     return uuidRegex.test(lastSegment);
   };
 
-  const onSaveCourseFile = async (savedBy?: SavedBy) => {
+  const onSaveCourseFile = async () => {
     // correct old courses without uuid
     const newCourseData: CourseData = {
       ...courseData,
@@ -595,7 +594,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       newCourseData.courseId = `${courseData.courseId ?? ''}/${crypto.randomUUID()}`;
     }
 
-    return await syncCurrentCourseWithGit(newCourseData, savedBy);
+    return await syncCurrentCourseWithGit(newCourseData);
   };
 
   //#region Message Bus

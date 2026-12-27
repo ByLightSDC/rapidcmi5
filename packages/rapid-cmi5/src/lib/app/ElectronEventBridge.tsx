@@ -98,7 +98,7 @@ export const ElectronEventsBridge = () => {
         return;
       }
       try {
-        const changedFiles = await saveCourseFile('assistant');
+        const changedFiles = await saveCourseFile();
         if (data?.requestId) {
           window.electronEvents?.send('course:saveCourse:done', {
             requestId: data.requestId,
