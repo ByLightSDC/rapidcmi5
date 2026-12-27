@@ -69,7 +69,8 @@ const entry = `
           authoring(),
           ...when('math', () => mathPlugin({ mathEditorDescriptors: [MathDescriptor] })),
           ...when('directives', () => directivesPlugin({
-            directiveDescriptors: [FxDirectiveDescriptor, AdmonitionDirectiveDescriptor], escapeUnknownTextDirectives: true,
+            directiveDescriptors: [AdmonitionDirectiveDescriptor, FxDirectiveDescriptor],
+            escapeUnknownTextDirectives: true,
           })),
           ...when('footnote', () => footnotePlugin({
             footnoteDefinitionEditorDescriptors: [FootnoteDefinitionDescriptor],
