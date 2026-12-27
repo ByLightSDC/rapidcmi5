@@ -327,6 +327,12 @@ test('launching the player saves the slide first and stops on invalid YAML', asy
   });
   const dialog = page.getByRole('dialog');
   await replaceSlideMarkdown(page, `${marker}\n`);
+  // Only a development build has the button. The server of this suite is one, so
+  // there the button must exist. A server named by BASE_URL can be another build.
+  test.skip(
+    Boolean(process.env.BASE_URL) && (await launch.count()) === 0,
+    'This build has no button to launch the player.',
+  );
   await launch.click();
   await expect(
     dialog.getByRole('heading', { name: 'Save Changes First?' }),

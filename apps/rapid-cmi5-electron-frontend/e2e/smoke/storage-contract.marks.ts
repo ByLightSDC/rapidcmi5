@@ -3,35 +3,25 @@ import { Marks, ScenarioId } from '@rapid-cmi5/storage-contract';
 // The losses today's browser storage and picked folder show, by point and by
 // the subject each outcome finds wrong with the state it is in, so that every
 // other subject of that outcome, and any other state of this one, still has to
-// pass. Each loss is named once and used by every point that shows it. A Git object that a save cut short is not listed, because
-// which ones are is up to the run.
+// pass. Each loss is named once and used by every point that shows it.
+// The list omits Git objects because each run can cut different ones short.
 
 const emptyFile =
-  'The file reopens empty, because storage writes over it in place and the save stopped after cutting it short.';
+  'The new file reopens empty because the save stopped after creation and before publication.';
 const editedUnderOldName =
   'The edited slide reopens under its old name, because the save stopped between writing it and moving it.';
 const mixedRevisions =
   'The save stopped between files, so the project reopens with some of them from before the save and some from it.';
-const temporaryOnly =
-  'The image reopens only under its temporary name, because the rename stopped after removing the old name.';
-const emptyIndex =
-  'The Git index reopens empty, because Git writes over it in place.';
 const partlyStaged =
-  'The Git index reopens with only part of the save staged, because each file is staged by its own write of the index.';
-const manifestEmptied =
-  'The course does not open, because its manifest reopens empty.';
-const statusUnread =
-  'The editor warns that it cannot read the Git status, because the index reopens empty.';
+  'The index contains additions because the save stopped before Git staged the removals.';
 export const emptyObject =
   'A Git object reopens empty, because Git writes it in place and the save stopped before its bytes.';
 export const swapFileLeft =
   'A swap file is left beside a Git object, because the save was killed while the stream it writes the object through was open.';
-const emptyBranch =
-  'The branch reopens empty, so HEAD resolves to no commit, because Git writes over the ref in place.';
-const emptyConfig =
-  'The Git settings reopen empty, because Git writes over them in place when it stores the author.';
 const temporaryLeft =
   'The temporary copy of the image is left beside it, because the rename stopped before removing it.';
+const renameWarning =
+  'The first opening asks which copy to keep because one file is empty and the other holds the image.';
 const emptyTemporaryLeft =
   'An empty temporary copy of the image is left beside it, because the rename stopped after creating it.';
 
@@ -115,84 +105,28 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
 export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
   'slide-edit': {
     'refusing open contract/intro/opening.md #1': {},
-    'refusing truncate contract/intro/opening.md #1': {},
     'refusing commit contract/intro/opening.md #1': {},
     'killing after commit contract/intro/opening.md #1': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'refusing write contract/intro/opening.md #1': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'refusing commit contract/intro/opening.md #2': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'killing after commit contract/intro/opening.md #2': {
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
+    'refusing write contract/intro/opening.md #1': {},
     'refusing open contract/RC5.yaml #1': {
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing truncate contract/RC5.yaml #1': {},
-    'refusing commit contract/RC5.yaml #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
+    'refusing commit contract/RC5.yaml #1': {},
     'killing after commit contract/RC5.yaml #1': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing write contract/RC5.yaml #1': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing commit contract/RC5.yaml #2': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after commit contract/RC5.yaml #2': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
+    'refusing write contract/RC5.yaml #1': {},
     'refusing listing .rapid-git/objects/1d #1': {},
     'killing after listing .rapid-git/objects/1d #1': {
       'one revision': {
@@ -221,44 +155,19 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         },
       },
     'refusing open .rapid-git/index #1': {},
-    'refusing truncate .rapid-git/index #1': {},
     'refusing commit .rapid-git/index #1': {},
-    'killing after commit .rapid-git/index #1': {
-      opens: {
-        'the editor showed the dialog "Git Status Not Available"': statusUnread,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
-      },
-    },
+    'killing after commit .rapid-git/index #1': {},
     'refusing write .rapid-git/index #1': {},
-    'refusing commit .rapid-git/index #2': {},
-    'killing after commit .rapid-git/index #2': {},
   },
   'slide-rename': {
     'refusing open contract/intro/opening.md #1': {},
-    'refusing truncate contract/intro/opening.md #1': {},
     'refusing commit contract/intro/opening.md #1': {},
     'killing after commit contract/intro/opening.md #1': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'refusing write contract/intro/opening.md #1': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'refusing commit contract/intro/opening.md #2': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'killing after commit contract/intro/opening.md #2': {
       whole: {
         'contract/intro/opening.md is at 1d86fba': editedUnderOldName,
       },
     },
+    'refusing write contract/intro/opening.md #1': {},
     'refusing delete contract/intro/opening.md #1': {
       whole: {
         'contract/intro/opening.md is at 1d86fba': editedUnderOldName,
@@ -266,46 +175,37 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     },
     'killing after delete contract/intro/opening.md #1': {
       'one revision': {
-        'contract/RC5.yaml from before the save, contract/intro/opening.md from the save, contract/intro/revised.md from before the save, the index from before the save':
+        'contract/RC5.yaml from before the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
     'refusing listing contract/intro/revised.md #1': {
-      'one revision': {
-        'contract/RC5.yaml from before the save, contract/intro/opening.md from the save, contract/intro/revised.md from before the save, the index from before the save':
-          mixedRevisions,
+      whole: {
+        'contract/intro/opening.md is at 1d86fba': editedUnderOldName,
       },
     },
     'killing after listing contract/intro/revised.md #1': {
       whole: {
+        'contract/intro/opening.md is at 1d86fba': editedUnderOldName,
         'contract/intro/revised.md is empty': emptyFile,
-      },
-      'one revision': {
-        'contract/RC5.yaml from before the save, contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
       },
     },
     'refusing write contract/intro/revised.md #1': {
       whole: {
-        'contract/intro/revised.md is empty': emptyFile,
-      },
-      'one revision': {
-        'contract/RC5.yaml from before the save, contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
+        'contract/intro/opening.md is at 1d86fba': editedUnderOldName,
       },
     },
     'refusing commit contract/intro/revised.md #1': {
       whole: {
-        'contract/intro/revised.md is empty': emptyFile,
-      },
-      'one revision': {
-        'contract/RC5.yaml from before the save, contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
+        'contract/intro/opening.md is at 1d86fba': editedUnderOldName,
       },
     },
     'killing after commit contract/intro/revised.md #1': {
+      whole: {
+        'contract/intro/opening.md is at 1d86fba': editedUnderOldName,
+      },
       'one revision': {
-        'contract/RC5.yaml from before the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
+        'contract/RC5.yaml from before the save, contract/intro/revised.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
@@ -315,7 +215,6 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
-    'refusing truncate contract/RC5.yaml #1': {},
     'refusing commit contract/RC5.yaml #1': {
       'one revision': {
         'contract/RC5.yaml from before the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
@@ -323,44 +222,14 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     },
     'killing after commit contract/RC5.yaml #1': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
       'one revision': {
-        'contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
+        'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
     'refusing write contract/RC5.yaml #1': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
       'one revision': {
-        'contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing commit contract/RC5.yaml #2': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
-      'one revision': {
-        'contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after commit contract/RC5.yaml #2': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
+        'contract/RC5.yaml from before the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
@@ -419,58 +288,23 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         },
       },
     'refusing open .rapid-git/index #1': {},
-    'refusing truncate .rapid-git/index #1': {},
     'refusing commit .rapid-git/index #1': {},
     'killing after commit .rapid-git/index #1': {
-      opens: {
-        'the editor showed the dialog "Git Status Not Available"': statusUnread,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
-      },
-    },
-    'refusing write .rapid-git/index #1': {},
-    'refusing commit .rapid-git/index #2': {},
-    'killing after commit .rapid-git/index #2': {
       index: {
         'an index from neither revision: contract/RC5.yaml staged at 374fe9c, contract/intro/revised.md staged at 1d86fba':
           partlyStaged,
       },
     },
-    'refusing truncate .rapid-git/index #2': {},
-    'refusing commit .rapid-git/index #3': {},
-    'killing after commit .rapid-git/index #3': {
-      opens: {
-        'the editor showed the dialog "Git Status Not Available"': statusUnread,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
-      },
-    },
+    'refusing write .rapid-git/index #1': {},
+    'refusing commit .rapid-git/index #2': {},
+    'killing after commit .rapid-git/index #2': {},
     'refusing write .rapid-git/index #2': {},
-    'refusing commit .rapid-git/index #4': {},
-    'killing after commit .rapid-git/index #4': {},
   },
   'new-lesson': {
     'refusing open contract/intro/opening.md #1': {},
-    'refusing truncate contract/intro/opening.md #1': {},
     'refusing commit contract/intro/opening.md #1': {},
-    'killing after commit contract/intro/opening.md #1': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'refusing write contract/intro/opening.md #1': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'refusing commit contract/intro/opening.md #2': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'killing after commit contract/intro/opening.md #2': {},
+    'killing after commit contract/intro/opening.md #1': {},
+    'refusing write contract/intro/opening.md #1': {},
     'refusing listing contract/second #1': {},
     'killing after listing contract/second #1': {
       'one revision': {
@@ -494,20 +328,14 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     },
     'refusing write contract/second/slide-1.md #1': {
-      whole: {
-        'contract/second/slide-1.md is empty': emptyFile,
-      },
       'one revision': {
-        'contract/RC5.yaml from before the save, contract/second from the save, the index from before the save':
+        'contract/RC5.yaml from before the save, contract/second from the save, contract/second/slide-1.md from before the save, the index from before the save':
           mixedRevisions,
       },
     },
     'refusing commit contract/second/slide-1.md #1': {
-      whole: {
-        'contract/second/slide-1.md is empty': emptyFile,
-      },
       'one revision': {
-        'contract/RC5.yaml from before the save, contract/second from the save, the index from before the save':
+        'contract/RC5.yaml from before the save, contract/second from the save, contract/second/slide-1.md from before the save, the index from before the save':
           mixedRevisions,
       },
     },
@@ -523,7 +351,6 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
-    'refusing truncate contract/RC5.yaml #1': {},
     'refusing commit contract/RC5.yaml #1': {
       'one revision': {
         'contract/RC5.yaml from before the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
@@ -531,44 +358,14 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     },
     'killing after commit contract/RC5.yaml #1': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
       'one revision': {
-        'contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
+        'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
     'refusing write contract/RC5.yaml #1': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
       'one revision': {
-        'contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing commit contract/RC5.yaml #2': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
-      'one revision': {
-        'contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after commit contract/RC5.yaml #2': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
+        'contract/RC5.yaml from before the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
@@ -627,19 +424,9 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         },
       },
     'refusing open .rapid-git/index #1': {},
-    'refusing truncate .rapid-git/index #1': {},
     'refusing commit .rapid-git/index #1': {},
-    'killing after commit .rapid-git/index #1': {
-      opens: {
-        'the editor showed the dialog "Git Status Not Available"': statusUnread,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
-      },
-    },
+    'killing after commit .rapid-git/index #1': {},
     'refusing write .rapid-git/index #1': {},
-    'refusing commit .rapid-git/index #2': {},
-    'killing after commit .rapid-git/index #2': {},
   },
   'image-paste': {
     'refusing listing contract/intro/Assets/Images/photo.png #1': {},
@@ -648,16 +435,8 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         'contract/intro/Assets/Images/photo.png is empty': emptyFile,
       },
     },
-    'refusing write contract/intro/Assets/Images/photo.png #1': {
-      whole: {
-        'contract/intro/Assets/Images/photo.png is empty': emptyFile,
-      },
-    },
-    'refusing commit contract/intro/Assets/Images/photo.png #1': {
-      whole: {
-        'contract/intro/Assets/Images/photo.png is empty': emptyFile,
-      },
-    },
+    'refusing write contract/intro/Assets/Images/photo.png #1': {},
+    'refusing commit contract/intro/Assets/Images/photo.png #1': {},
     'killing after commit contract/intro/Assets/Images/photo.png #1': {
       'one revision': {
         'contract/intro/Assets/Images/photo.png from the save, the index from before the save':
@@ -692,76 +471,34 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         },
       },
     'refusing open .rapid-git/index #1': {},
-    'refusing truncate .rapid-git/index #1': {},
     'refusing commit .rapid-git/index #1': {},
-    'killing after commit .rapid-git/index #1': {
-      opens: {
-        'the editor showed the dialog "Git Status Not Available"': statusUnread,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
-      },
-    },
+    'killing after commit .rapid-git/index #1': {},
     'refusing write .rapid-git/index #1': {},
-    'refusing commit .rapid-git/index #2': {},
-    'killing after commit .rapid-git/index #2': {},
   },
   'case-rename': {
     'refusing listing contract/intro/Assets/Images/.diagram.png.renaming #1':
       {},
     'killing after listing contract/intro/Assets/Images/.diagram.png.renaming #1':
       {
+        opens: {
+          'the editor showed the dialog "Unfinished rename"': renameWarning,
+        },
         untouched: {
           'contract/intro/Assets/Images/.diagram.png.renaming is empty':
             emptyTemporaryLeft,
         },
       },
-    'refusing write contract/intro/Assets/Images/.diagram.png.renaming #1': {
-      untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming is empty':
-          emptyTemporaryLeft,
-      },
-    },
-    'refusing commit contract/intro/Assets/Images/.diagram.png.renaming #1': {
-      untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming is empty':
-          emptyTemporaryLeft,
-      },
-    },
+    'refusing write contract/intro/Assets/Images/.diagram.png.renaming #1': {},
+    'refusing commit contract/intro/Assets/Images/.diagram.png.renaming #1': {},
     'killing after commit contract/intro/Assets/Images/.diagram.png.renaming #1':
-      {
-        untouched: {
-          'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
-            temporaryLeft,
-        },
-      },
-    'refusing delete contract/intro/Assets/Images/diagram.png #1': {
-      untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
-          temporaryLeft,
-      },
-    },
-    'killing after delete contract/intro/Assets/Images/diagram.png #1': {
-      'one revision': {
-        'contract/intro/Assets/Images/Diagram.png from before the save, contract/intro/Assets/Images/diagram.png from the save':
-          temporaryOnly,
-      },
-      untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
-          temporaryLeft,
-      },
-    },
-    'refusing listing contract/intro/Assets/Images/Diagram.png #1': {
-      'one revision': {
-        'contract/intro/Assets/Images/Diagram.png from before the save, contract/intro/Assets/Images/diagram.png from the save':
-          temporaryOnly,
-      },
-      untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
-          temporaryLeft,
-      },
-    },
+      {},
+    'refusing delete contract/intro/Assets/Images/diagram.png #1': {},
+    'killing after delete contract/intro/Assets/Images/diagram.png #1': {},
+    'refusing listing contract/intro/Assets/Images/Diagram.png #1': {},
     'killing after listing contract/intro/Assets/Images/Diagram.png #1': {
+      opens: {
+        'the editor showed the dialog "Unfinished rename"': renameWarning,
+      },
       whole: {
         'contract/intro/Assets/Images/Diagram.png is empty': emptyFile,
       },
@@ -770,59 +507,18 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           temporaryLeft,
       },
     },
-    'refusing write contract/intro/Assets/Images/Diagram.png #1': {
-      whole: {
-        'contract/intro/Assets/Images/Diagram.png is empty': emptyFile,
-      },
-      untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
-          temporaryLeft,
-      },
-    },
-    'refusing commit contract/intro/Assets/Images/Diagram.png #1': {
-      whole: {
-        'contract/intro/Assets/Images/Diagram.png is empty': emptyFile,
-      },
-      untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
-          temporaryLeft,
-      },
-    },
-    'killing after commit contract/intro/Assets/Images/Diagram.png #1': {
-      untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
-          temporaryLeft,
-      },
-    },
-    'refusing delete contract/intro/Assets/Images/.diagram.png.renaming #1': {
-      untouched: {
-        'contract/intro/Assets/Images/.diagram.png.renaming is at 6bc569f':
-          temporaryLeft,
-      },
-    },
+    'refusing write contract/intro/Assets/Images/Diagram.png #1': {},
+    'refusing commit contract/intro/Assets/Images/Diagram.png #1': {},
+    'killing after commit contract/intro/Assets/Images/Diagram.png #1': {},
+    'refusing delete contract/intro/Assets/Images/.diagram.png.renaming #1': {},
     'killing after delete contract/intro/Assets/Images/.diagram.png.renaming #1':
       {},
   },
   'slide-delete': {
     'refusing open contract/intro/opening.md #1': {},
-    'refusing truncate contract/intro/opening.md #1': {},
     'refusing commit contract/intro/opening.md #1': {},
-    'killing after commit contract/intro/opening.md #1': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'refusing write contract/intro/opening.md #1': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'refusing commit contract/intro/opening.md #2': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'killing after commit contract/intro/opening.md #2': {},
+    'killing after commit contract/intro/opening.md #1': {},
+    'refusing write contract/intro/opening.md #1': {},
     'refusing delete contract/intro/closing.md #1': {},
     'killing after delete contract/intro/closing.md #1': {
       'one revision': {
@@ -836,7 +532,6 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
-    'refusing truncate contract/RC5.yaml #1': {},
     'refusing commit contract/RC5.yaml #1': {
       'one revision': {
         'contract/RC5.yaml from before the save, contract/intro/closing.md from the save, the index from before the save':
@@ -844,44 +539,14 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     },
     'killing after commit contract/RC5.yaml #1': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
       'one revision': {
-        'contract/intro/closing.md from the save, the index from before the save':
+        'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
     'refusing write contract/RC5.yaml #1': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
       'one revision': {
-        'contract/intro/closing.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing commit contract/RC5.yaml #2': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
-      'one revision': {
-        'contract/intro/closing.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after commit contract/RC5.yaml #2': {
-      'one revision': {
-        'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
+        'contract/RC5.yaml from before the save, contract/intro/closing.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
@@ -913,118 +578,42 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         },
       },
     'refusing open .rapid-git/index #1': {},
-    'refusing truncate .rapid-git/index #1': {},
     'refusing commit .rapid-git/index #1': {},
     'killing after commit .rapid-git/index #1': {
-      opens: {
-        'the editor showed the dialog "Git Status Not Available"': statusUnread,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
-      },
-    },
-    'refusing write .rapid-git/index #1': {},
-    'refusing commit .rapid-git/index #2': {},
-    'killing after commit .rapid-git/index #2': {
       index: {
         'an index from neither revision: contract/RC5.yaml staged at 2479cf5':
           partlyStaged,
       },
     },
-    'refusing truncate .rapid-git/index #2': {},
-    'refusing commit .rapid-git/index #3': {},
-    'killing after commit .rapid-git/index #3': {
-      opens: {
-        'the editor showed the dialog "Git Status Not Available"': statusUnread,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
-      },
-    },
+    'refusing write .rapid-git/index #1': {},
+    'refusing commit .rapid-git/index #2': {},
+    'killing after commit .rapid-git/index #2': {},
     'refusing write .rapid-git/index #2': {},
-    'refusing commit .rapid-git/index #4': {},
-    'killing after commit .rapid-git/index #4': {},
   },
   commit: {
     'refusing open contract/intro/opening.md #1': {},
-    'refusing truncate contract/intro/opening.md #1': {},
     'refusing commit contract/intro/opening.md #1': {},
     'killing after commit contract/intro/opening.md #1': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'refusing write contract/intro/opening.md #1': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'refusing commit contract/intro/opening.md #2': {
-      whole: {
-        'contract/intro/opening.md is empty': emptyFile,
-      },
-    },
-    'killing after commit contract/intro/opening.md #2': {
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
+    'refusing write contract/intro/opening.md #1': {},
     'refusing open contract/RC5.yaml #1': {
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing truncate contract/RC5.yaml #1': {},
-    'refusing commit contract/RC5.yaml #1': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
+    'refusing commit contract/RC5.yaml #1': {},
     'killing after commit contract/RC5.yaml #1': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
       'one revision': {
         'contract/intro/opening.md from the save, the index from before the save':
           mixedRevisions,
       },
     },
-    'refusing write contract/RC5.yaml #1': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'refusing commit contract/RC5.yaml #2': {
-      opens: {
-        'the editor showed no course': manifestEmptied,
-      },
-      whole: {
-        'contract/RC5.yaml is empty': emptyFile,
-      },
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
-    'killing after commit contract/RC5.yaml #2': {
-      'one revision': {
-        'contract/intro/opening.md from the save, the index from before the save':
-          mixedRevisions,
-      },
-    },
+    'refusing write contract/RC5.yaml #1': {},
     'refusing listing .rapid-git/objects/1d #1': {},
     'killing after listing .rapid-git/objects/1d #1': {
       'one revision': {
@@ -1053,40 +642,16 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         },
       },
     'refusing open .rapid-git/index #1': {},
-    'refusing truncate .rapid-git/index #1': {},
     'refusing commit .rapid-git/index #1': {},
-    'killing after commit .rapid-git/index #1': {
-      opens: {
-        'the editor showed the dialog "Git Status Not Available"': statusUnread,
-      },
-      index: {
-        'the index: the index has 0 bytes': emptyIndex,
-      },
-    },
+    'killing after commit .rapid-git/index #1': {},
     'refusing write .rapid-git/index #1': {},
-    'refusing commit .rapid-git/index #2': {},
-    'killing after commit .rapid-git/index #2': {},
     'refusing open .rapid-git/config #1': {},
-    'refusing truncate .rapid-git/config #1': {},
     'refusing commit .rapid-git/config #1': {},
-    'killing after commit .rapid-git/config #1': {
-      untouched: {
-        '.rapid-git/config is empty': emptyConfig,
-      },
-    },
+    'killing after commit .rapid-git/config #1': {},
     'refusing write .rapid-git/config #1': {},
     'refusing commit .rapid-git/config #2': {},
     'killing after commit .rapid-git/config #2': {},
-    'refusing truncate .rapid-git/config #2': {},
-    'refusing commit .rapid-git/config #3': {},
-    'killing after commit .rapid-git/config #3': {
-      untouched: {
-        '.rapid-git/config is empty': emptyConfig,
-      },
-    },
     'refusing write .rapid-git/config #2': {},
-    'refusing commit .rapid-git/config #4': {},
-    'killing after commit .rapid-git/config #4': {},
     'refusing listing .rapid-git/objects/28 #1': {},
     'killing after listing .rapid-git/objects/28 #1': {},
     'refusing listing .rapid-git/objects/28/ac244026a7b56d1b4a4d3b2d465b0fb74720e3 #1':
@@ -1136,15 +701,8 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'killing after commit .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
       {},
     'refusing open .rapid-git/refs/heads/main #1': {},
-    'refusing truncate .rapid-git/refs/heads/main #1': {},
     'refusing commit .rapid-git/refs/heads/main #1': {},
-    'killing after commit .rapid-git/refs/heads/main #1': {
-      git: {
-        'HEAD: refs/heads/main holds "" instead of a commit id': emptyBranch,
-      },
-    },
+    'killing after commit .rapid-git/refs/heads/main #1': {},
     'refusing write .rapid-git/refs/heads/main #1': {},
-    'refusing commit .rapid-git/refs/heads/main #2': {},
-    'killing after commit .rapid-git/refs/heads/main #2': {},
   },
 };

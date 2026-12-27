@@ -10,7 +10,7 @@ const leadingZeroRegex = /^([0][0-9]+)$|^([-][0][0-9]+)$/; // don't allow -0n or
 
 /**
  * @interface BrandedTextfieldProps
- * @property {string} [id] Id
+ * @property {string} [id] The field generates its own id unless this is set.
  * @property {string} [defaultValue] Default value
  * @property {string} [infoText] Helper text for field
  * @property {boolean} [isFullWidth] Whether component should stretch to fit parent width
@@ -42,7 +42,7 @@ interface BrandedTextfieldProps extends StandardTextFieldProps {
 export function TextFieldMainUi(props: BrandedTextfieldProps) {
   const {
     defaultValue = '',
-    id = 'field',
+    id,
     inputRef,
     isClearable = true,
     isFullWidth = false,
@@ -110,12 +110,12 @@ export function TextFieldMainUi(props: BrandedTextfieldProps) {
             ...sxInputProps,
           },
           inputProps: {
-            'data-testid': 'field-' + id,
+            'data-testid': 'field-' + (id ?? 'field'),
           },
         }}
-        name={id}
+        name={id ?? 'field'}
         id={id}
-        data-testid={id}
+        data-testid={id ?? 'field'}
         aria-label={label}
         label={label}
         placeholder={placeholder}

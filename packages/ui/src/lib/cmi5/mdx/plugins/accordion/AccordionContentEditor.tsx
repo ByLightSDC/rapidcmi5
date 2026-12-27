@@ -5,7 +5,7 @@ import {
   useCellValues,
   useMdastNodeUpdater,
 } from '@mdxeditor/editor';
-import { useMemo, useState } from 'react';
+import { useId } from 'react';
 
 import { ContainerDirective } from 'mdast-util-directive';
 import { AccordionContentDirectiveNode } from './types';
@@ -35,8 +35,8 @@ import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
  */
 export const AccordionContentEditor: React.FC<
   DirectiveEditorProps<AccordionContentDirectiveNode>
-> = ({ lexicalNode, mdastNode, parentEditor }) => {
-  const [accordionIndex, setAccordionIndex] = useState(-1);
+> = ({ mdastNode }) => {
+  const sectionId = useId();
   const { isFocused, ref: contentRef } = useFocusWithin<HTMLDivElement>();
   const muiTheme = useTheme();
   const updateMdastNode = useMdastNodeUpdater();
@@ -51,20 +51,6 @@ export const AccordionContentEditor: React.FC<
     textAlign,
     'accordion-content',
   );
-
-  /**
-   * determine accordion index for aria labels
-   */
-  useMemo(() => {
-    parentEditor.update(() => {
-      let myChildIndex = -1;
-      const parentKeys = lexicalNode.getParent()?.getChildrenKeys();
-      if (parentKeys) {
-        myChildIndex = parentKeys?.indexOf(lexicalNode.getKey());
-        setAccordionIndex(myChildIndex);
-      }
-    });
-  }, [lexicalNode, parentEditor]);
 
   const handleAlignmentChange = (value: 'left' | 'center' | 'right') => {
     updateMdastNode({
@@ -94,17 +80,16 @@ export const AccordionContentEditor: React.FC<
     >
       <AccordionSummary
         expandIcon={<ExpandMoreIcon color="primary" />}
-        aria-controls={`panel${accordionIndex}-content`}
-        id={`panel${accordionIndex}-header`}
+        aria-controls={`${sectionId}-content`}
+        id={`${sectionId}-header`}
       >
         <Typography sx={{ fontWeight: 'bold' }} component="span">
           {mdastNode.attributes?.title}
         </Typography>
       </AccordionSummary>
       <AccordionDetails
-        id={`panel${accordionIndex}-content`}
         role="region"
-        aria-labelledby={`panel${accordionIndex}-header`}
+        aria-labelledby={`${sectionId}-header`}
         sx={{
           backgroundColor: muiTheme.palette.background.paper,
           position: 'relative',
