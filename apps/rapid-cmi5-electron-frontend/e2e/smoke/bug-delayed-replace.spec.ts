@@ -37,13 +37,13 @@ async function readSlide(page: Page) {
   return saved;
 }
 
-// Stops the page clock so the delayed replacement waits until the test moves it on.
+// Stops the page clock so that a delayed step would wait until the test moves it on.
 // The margin keeps the pause in the future while the page clock still runs.
 async function pauseClock(page: Page) {
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5_000);
 }
 
-// Runs the held replacement, waits until the old block is gone and saves the slide.
+// Lets the page clock run on, waits until the old block is gone and saves the slide.
 async function finishAndSave(page: Page, replaced: () => Promise<void>) {
   await page.clock.runFor(1_000);
   await replaced();
@@ -65,7 +65,7 @@ const grid =
   ':::::gridContainer\n::::grid\nLeft\n::::\n\n::::grid\nRight\n::::\n:::::';
 const added = 'Grid Content Goes Here';
 
-// Applies a third column and holds the replacement before its first step.
+// Applies a third column while the page clock is stopped.
 async function startThreeColumns(page: Page, after: string) {
   await openSlide(page, `Before\n\n${grid}\n\nMiddle\n\n${after}`);
   await page.getByRole('grid', { name: 'Grid layout container' }).hover();
@@ -118,9 +118,6 @@ test('moving the cursor while grid columns apply keeps the grid in place', async
   const saved = await finishThreeColumns(page);
   expect(count(saved, 'gridContainer')).toBe(1);
   const blocks = order(saved, blockOrder);
-
-  // Moving the cursor while a grid layout is applied moves the grid to the cursor.
-  test.fail(true, 'The new grid is inserted at the cursor.');
   expect(blocks).toEqual(['Before', 'gridContainer', 'Middle', 'After']);
 });
 
@@ -132,9 +129,6 @@ test('selecting a word while grid columns apply keeps the word', async ({
   const saved = await finishThreeColumns(page);
   expect(cells(saved)).toEqual(['gridContainer', 'grid', 'grid', 'grid']);
   const paragraphs = order(saved, /Before|Middle|After/g);
-
-  // Selecting text while a grid layout is applied replaces that text with the grid.
-  test.fail(true, 'The new grid replaces the selected text.');
   expect(paragraphs).toEqual(['Before', 'Middle', 'After']);
 });
 
@@ -151,19 +145,13 @@ test('clicking into a table while grid columns apply keeps the grid', async ({
     'After',
   ]);
   const structure = cells(saved);
-
-  // Clicking into a table while a grid layout is applied flattens the grid into the cell.
-  test.fail(
-    true,
-    'The table cell takes the grid text and the grid is removed.',
-  );
   expect(structure).toEqual(['gridContainer', 'grid', 'grid', 'grid']);
 });
 
 const layout = ':::layout\nInside one\n\nInside two\n:::';
 const freedOrder = /Before|Inside one|Inside two|Middle|After/g;
 
-// Clears a layout below a paragraph and holds the move before it starts.
+// Clears a layout below a paragraph while the page clock is stopped.
 async function startClearLayout(page: Page) {
   await openSlide(page, `Before\n\n${layout}\n\nMiddle\n\nAfter`);
   await editor(page).getByText('Inside one', { exact: true }).click();
@@ -208,9 +196,6 @@ test('moving the cursor while a layout clears keeps its content in place', async
   await page.keyboard.press('End');
   const saved = await finishClearLayout(page);
   const pieces = order(saved, freedOrder);
-
-  // Moving the cursor while a layout is cleared moves its content to the cursor.
-  test.fail(true, 'The freed content is inserted at the cursor.');
   expect(pieces).toEqual([
     'Before',
     'Inside one',
