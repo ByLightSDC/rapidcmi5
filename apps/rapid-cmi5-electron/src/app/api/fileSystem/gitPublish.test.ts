@@ -1694,13 +1694,17 @@ describe('pulling on desktop', () => {
           commitRemoteFiles({ 'added.md': 'new', ...remoteFiles });
           const incoming = await handler.fetchIncoming(project, 'work', '', '');
           if ('status' in incoming) throw new Error('Nothing was fetched');
-          // Which objects a merge makes depends on its texts, so all are met.
+          // The names of the objects that a merge makes change with the time of
+          // the commits, so either every folder for them is there or none is.
+          if (!isThere) execFileSync('git', ['-C', dir, 'repack', '-adq']);
           for (let number = 0; number < 256; number++) {
             const folder = inGit(
               `objects/${number.toString(16).padStart(2, '0')}`,
             );
-            if (isThere) fs.mkdirSync(folder, { recursive: true });
-            if (fs.existsSync(folder)) close(folder);
+            if (isThere) {
+              fs.mkdirSync(folder, { recursive: true });
+              close(folder);
+            } else expect(fs.existsSync(folder)).toBe(false);
           }
           close(inGit('objects'));
           const before = state();
