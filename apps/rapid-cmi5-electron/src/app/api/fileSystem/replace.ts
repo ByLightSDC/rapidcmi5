@@ -111,6 +111,8 @@ export interface GitLock {
   published: boolean;
   ownsFile: () => Promise<boolean>;
   failure?: unknown;
+  /** Runs once the new bytes are stored in the lock and before they take their place. */
+  beforePublish?: () => Promise<void>;
 }
 
 const lockOf = (target: string) => target + '.lock';
@@ -504,6 +506,7 @@ async function replaceNow(
     }
     if (options.gitLock && !(await options.gitLock.ownsFile()))
       throw heldLock(target);
+    await options.gitLock?.beforePublish?.();
     await publish(
       temporary,
       target,
@@ -627,6 +630,43 @@ export async function replaceFile(
   options: ReplaceOptions,
 ): Promise<void> {
   await replaceInTurn(target, contentOfBytes(data), options);
+}
+
+/**
+ * Remembers what is in the place of a file before that gets new bytes, and
+ * gives a way to put it back. A text that was saved there since then stays.
+ */
+export async function rememberFile(
+  target: string,
+  next: Uint8Array,
+  onDiskLimit: ReplaceOptions['onDiskLimit'],
+): Promise<() => Promise<void>> {
+  const old = await lstatIfThere(target);
+  const bytes = old?.isFile() ? await fs.promises.readFile(target) : null;
+  // The folders that are missing are made with the file and go with it.
+  const missing: string[] = [];
+  let folder = path.dirname(target);
+  while (!(await lstatIfThere(folder))) {
+    missing.push(folder);
+    folder = path.dirname(folder);
+  }
+  return async () => {
+    const now = await lstatIfThere(target);
+    if (now?.isFile() && (await fs.promises.readFile(target)).equals(next)) {
+      if (!old) await fs.promises.unlink(target);
+      else if (bytes) {
+        if (!bytes.equals(next))
+          await replaceFile(target, bytes, { onDiskLimit });
+        if (now.mode !== old.mode)
+          await fs.promises.chmod(target, Number(old.mode) & 0o777);
+      }
+    }
+    for (const made of missing)
+      await fs.promises.rmdir(made).catch((error: unknown) => {
+        if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(codeOf(error)))
+          throw error;
+      });
+  };
 }
 
 /** Copies a file over another, which holds its old bytes until then. */

@@ -109,6 +109,24 @@ function refuseWrites(isRefused: (file: string) => boolean) {
   };
 }
 
+/** Refuses to move a file to its place, as Windows does while a program has that open. */
+function refuseMove(
+  from: string,
+  meanwhile: () => Promise<unknown> = async () => undefined,
+) {
+  const { rename } = fs.promises;
+  const spy = jest
+    .spyOn(fs.promises, 'rename')
+    .mockImplementation(async (...args) => {
+      if (args[0] !== from) return rename(...args);
+      await meanwhile();
+      throw Object.assign(new Error('EPERM: operation not permitted'), {
+        code: 'EPERM',
+      });
+    });
+  return () => spy.mockRestore();
+}
+
 /** Refuses to remove a file until it is lifted. */
 function refuseRemoval(file: string) {
   const { unlink } = fs.promises;
@@ -590,6 +608,20 @@ describe('reverting a file on desktop', () => {
     ],
   ];
 
+  /** The ways in which the index can refuse a change, and what the author reads. */
+  const indexRefusals: [string, () => () => void, string][] = [
+    [
+      'the new index cannot be written',
+      () => refuseWrites((target) => target === `${index}.lock`),
+      'Could not stage file in project (ENOSPC).',
+    ],
+    [
+      'the new index cannot take its place',
+      () => refuseMove(`${index}.lock`),
+      'Git could not update its list of changes.',
+    ],
+  ];
+
   it.each(changes)('takes back %s', async (_name, change) => {
     await change();
     await write(slide, savedText);
@@ -811,17 +843,77 @@ describe('reverting a file on desktop', () => {
     expect(everything()).toEqual(before);
   });
 
-  it('keeps the text for an index that cannot be written', async () => {
-    await write(file, savedText);
-    const allow = refuseWrites((target) => target === `${index}.lock`);
+  describe.each(changes)('that has %s', (_name, change) => {
+    it.each(indexRefusals)(
+      'leaves the file and the index as they were when %s',
+      async (_refusal, refuse, message) => {
+        await change();
+        const before = everything();
+        const allow = refuse();
+
+        const refusal = await failureOf(() =>
+          handler.revertFileToHEAD(project, file),
+        );
+        allow();
+
+        expect(refusal).toMatchObject({
+          message: expect.stringContaining(message),
+        });
+        expect(everything()).toEqual(before);
+        await handler.revertFileToHEAD(project, file);
+        expect(gitStatus()).toBe('');
+      },
+    );
+  });
+
+  it('gives back the permissions of a script when the index cannot be moved', async () => {
+    fs.chmodSync(inProject(file), 0o750);
+    const before = everything();
+    const allow = refuseMove(`${index}.lock`);
+
     const refusal = await failureOf(() =>
       handler.revertFileToHEAD(project, file),
     );
     allow();
 
-    expect(refusal).toMatchObject({
-      message: 'Could not stage file in project (ENOSPC).',
+    expect(refusal).toMatchObject({ reason: 'indexBusy' });
+    expect(everything()).toEqual(before);
+  });
+
+  it('keeps a text that was saved while the index could not be moved', async () => {
+    await write(file, savedText);
+    const allow = refuseMove(`${index}.lock`, () =>
+      write(file, 'A later text'),
+    );
+
+    const refusal = await failureOf(() =>
+      handler.revertFileToHEAD(project, file),
+    );
+    allow();
+
+    expect(refusal).toMatchObject({ reason: 'indexBusy' });
+    expect(fs.readFileSync(inProject(file), 'utf8')).toBe('A later text');
+  });
+
+  it('says so when the text is taken back and the index is not', async () => {
+    await write(file, savedText);
+    let stays: (() => void) | undefined;
+    const allow = refuseMove(`${index}.lock`, async () => {
+      stays ??= refuseWrites((target) =>
+        target.startsWith(inProject('lesson')),
+      );
     });
+
+    const refusal = await failureOf(() =>
+      handler.revertFileToHEAD(project, file),
+    );
+    stays?.();
+    allow();
+
+    expect(refusal).toMatchObject({
+      message: `"${file}" has the text of the last commit again, but Git could not update its list of changes. Close other programs that use the project and revert the file again.`,
+    });
+    expect(fs.readFileSync(inProject(file), 'utf8')).toBe('The committed text');
   });
 });
 

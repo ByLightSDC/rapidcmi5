@@ -50,6 +50,7 @@ import { ProjectOwner, type ProjectHolder } from './projectOwner';
 import {
   assertNotHeld,
   canReplaceAll,
+  rememberFile,
   ReplaceError,
   replaceFile,
   replaceWithCopy,
@@ -675,9 +676,9 @@ export class ElectronFsHandler {
 
   /**
    * Gives a file the text and the executable permission of the last commit,
-   * also where it was deleted, and stages it as that commit holds it. The index
-   * is locked before the file changes, so that nothing changes while another
-   * Git program holds it.
+   * also where it was deleted, and stages it as that commit holds it. The file
+   * changes once the new index is stored in its lock. The file gets its old
+   * state back when that index cannot take its place.
    */
   async revertFileToHEAD(p: string, filepath: string) {
     assertTexts(p, filepath);
@@ -697,8 +698,9 @@ export class ElectronFsHandler {
     if (mode === '120000') throw linkedFile(filepath);
 
     let notWritten: unknown;
-    const writeFile = async () => {
+    const writeFile = async (attempt: { undo?: () => Promise<void> }) => {
       try {
+        attempt.undo = await rememberFile(full, blob, this.onDiskLimit);
         await fsp.mkdir(path.dirname(full), { recursive: true });
         await replaceFile(full, blob, {
           onDiskLimit: this.onDiskLimit,
@@ -711,18 +713,32 @@ export class ElectronFsHandler {
     };
     try {
       await this.withProjectPath(p, 'stage file in', () =>
-        this.changeIndex(dir, async (fs) => {
-          await writeFile();
-          // The entry of the commit is staged and not the file, because a disk
-          // can lack the permission and the project can ignore the file.
-          await git.updateIndex({
-            fs,
-            dir,
-            filepath,
-            oid,
-            mode: Number.parseInt(String(mode), 8),
-            add: true,
-          });
+        this.changeIndex(dir, async (fs, lock) => {
+          // A second try would take the reverted text for the old one.
+          if (notWritten) throw notWritten;
+          const attempt: { undo?: () => Promise<void> } = {};
+          lock.beforePublish = () => writeFile(attempt);
+          try {
+            // The entry of the commit is staged and not the file, because a disk
+            // can lack the permission and the project can ignore the file.
+            await git.updateIndex({
+              fs,
+              dir,
+              filepath,
+              oid,
+              mode: Number.parseInt(String(mode), 8),
+              add: true,
+            });
+          } catch (error) {
+            if (!lock.published)
+              await attempt.undo?.().catch((reason: unknown) => {
+                console.error('Could not take back a revert', reason);
+                notWritten ??= new Error(
+                  `"${filepath}" has the text of the last commit again, but Git could not update its list of changes. Close other programs that use the project and revert the file again.`,
+                );
+              });
+            throw error;
+          }
         }),
       );
     } catch (error) {
@@ -1078,7 +1094,10 @@ export class ElectronFsHandler {
   /** Changes the index, and says so when it fails because the index is damaged. */
   private async changeIndex(
     dir: string,
-    change: (fs: ReturnType<typeof createGitFs>) => Promise<void>,
+    change: (
+      fs: ReturnType<typeof createGitFs>,
+      lock: GitLock,
+    ) => Promise<void>,
   ) {
     const index = path.join(dir, '.git', 'index');
     // Git retries a refused write once. A failed lock file must be discarded
@@ -1090,7 +1109,10 @@ export class ElectronFsHandler {
         await withGitLock(index, (indexLock) => {
           held = indexLock;
           return withFirstReason(() =>
-            change(createGitFs(this.getRoots, this.onDiskLimit, { indexLock })),
+            change(
+              createGitFs(this.getRoots, this.onDiskLimit, { indexLock }),
+              indexLock,
+            ),
           );
         });
       } catch (error) {
