@@ -116,7 +116,14 @@ export function QuestionInput({
         size="small"
         disabled={!isInputEnabled}
         slotProps={{
-          inputLabel: { shrink: true }, // always put label above box even if empty
+          inputLabel: {
+            shrink: true, // always put label above box even if empty
+            // Another activity on the page can have a field with the same id.
+            onClick: (event: React.MouseEvent) => {
+              event.preventDefault();
+              inputRef.current?.focus();
+            },
+          },
           input: {
             readOnly: !isInputEnabled,
           },

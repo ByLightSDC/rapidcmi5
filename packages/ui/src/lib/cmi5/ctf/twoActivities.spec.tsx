@@ -15,6 +15,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ComponentProps, ReactNode } from 'react';
 import { Provider } from 'react-redux';
 import { lightTheme } from '../../styles/muiTheme';
@@ -155,7 +156,7 @@ const steps = {
   'Score Answer': (title: string) => activity(title).press('Score Answer'),
   Enter: (title: string) => {
     const field = activity(title).field();
-    field.focus();
+    act(() => field.focus());
     fireEvent.keyDown(field, { key: 'Enter', keyCode: 13 });
   },
 };
@@ -293,6 +294,20 @@ describe.each<Layout>(['one slide', 'two tabs'])(
         expect(document.activeElement).toBe(activity('Second').field());
       } finally {
         jest.useRealTimers();
+      }
+    });
+
+    it('put the focus in the field whose label was clicked', async () => {
+      renderBoth(layout);
+
+      for (const title of ['Second', 'First']) {
+        if (layout === 'two tabs') {
+          openTab(title === 'First' ? 'One' : 'Two');
+        }
+        await userEvent.click(
+          activity(title).getByText('Answer', { selector: 'label' }),
+        );
+        expect(document.activeElement).toBe(activity(title).field());
       }
     });
   },
