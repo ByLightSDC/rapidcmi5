@@ -602,7 +602,7 @@ export function MiniForm({
                 {crudType !== FormCrudType.view && shouldDisplaySave ? (
                   <Stack direction="row" spacing={1}>
                     <ButtonModalCancelUi
-                      id="cancel-button"
+                      data-testid="cancel-button"
                       disabled={isSubmitting}
                       onClick={() => {
                         if (reset) {
@@ -616,7 +616,7 @@ export function MiniForm({
                       Cancel
                     </ButtonModalCancelUi>
                     <ButtonLoadingUi
-                      id="submit-button"
+                      data-testid="submit-button"
                       startIcon={<Check />}
                       disabled={
                         !isValid ||
@@ -644,7 +644,7 @@ export function MiniForm({
                       ))}
                     {onClose && (
                       <ButtonModalMainUi
-                        id="close-button"
+                        data-testid="close-button"
                         startIcon={null}
                         type="button"
                         onClick={() => {

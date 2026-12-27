@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable react-hooks/exhaustive-deps */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /* MUI */
 import Box from '@mui/material/Box';
@@ -43,12 +43,14 @@ export function FileUpload({
   isUploading = false,
   percentLoaded = 0,
   sxProps = {},
-  testId = 'file-upload',
+  testId,
   onFileSelected,
   onFolderSelected,
 }: tFileUploadProps) {
   const [fileNames, setFileNames] = useState<string[]>([noFileSelectedMessage]);
   const [selectedFile, setSelectedFile] = useState<File | File[] | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const inputTestId = testId ?? 'file-upload';
 
   useEffect(() => {
     if (dataCache?.length) {
@@ -65,11 +67,11 @@ export function FileUpload({
 
     if (onFileSelected) {
       const file = files[0];
-      onFileSelected(file, true, testId);
+      onFileSelected(file, true, inputTestId);
       setSelectedFile(file);
       setFileNames([file.name]);
     } else if (onFolderSelected) {
-      onFolderSelected(files, true, testId);
+      onFolderSelected(files, true, inputTestId);
       setSelectedFile(files);
       setFileNames(files.map((file) => file.name));
     }
@@ -112,11 +114,7 @@ export function FileUpload({
         {isUploading === true ? (
           <Box display="flex" alignItems="center" sx={{ minWidth: '300px' }}>
             <Box width="100%" mr={1}>
-              <LinearProgress
-                id="import-linear-progress"
-                variant="determinate"
-                value={percentLoaded}
-              />
+              <LinearProgress variant="determinate" value={percentLoaded} />
             </Box>
             <Box minWidth={35}>
               <Typography variant="body2" color="textSecondary">
@@ -131,9 +129,7 @@ export function FileUpload({
                 type={!selectedFile ? 'button' : undefined}
                 disabled={!enabled}
                 startIcon={null}
-                onClick={() =>
-                  document.getElementById(`${testId}-input`)?.click()
-                }
+                onClick={() => inputRef.current?.click()}
               >
                 {buttonTitle}
               </ButtonComponent>
@@ -141,8 +137,9 @@ export function FileUpload({
             <input
               type="file"
               name="file"
-              data-testid={testId}
-              id={`${testId}-input`}
+              ref={inputRef}
+              data-testid={inputTestId}
+              id={testId && `${testId}-input`}
               accept={fileTypes}
               onChange={onFileSelection}
               style={{ display: 'none' }}

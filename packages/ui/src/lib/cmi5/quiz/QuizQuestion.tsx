@@ -36,7 +36,11 @@ export default function AuQuizQuestion({
         Q {currentQuestion + 1} / {numQuestions}
       </Typography>
       <Typography color="text.primary">
-        <MarkdownConvertorQuiz markdown={question.question} />
+        {/* The number changes before the question does, so the key needs both. */}
+        <MarkdownConvertorQuiz
+          key={`${currentQuestion} ${question.question}`}
+          markdown={question.question}
+        />
       </Typography>
       <div
         className="flex flex-col space-y-4 mt-2"
