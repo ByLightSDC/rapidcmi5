@@ -342,7 +342,6 @@ export function UUIDFieldInspector(props: tUUIDFieldInspectorProps) {
               },
             }}
             data-testid={formFieldProps.name}
-            id={formFieldProps.name}
             aria-label={formFieldProps.label}
             label={formFieldProps.label}
             name={formFieldProps.name}

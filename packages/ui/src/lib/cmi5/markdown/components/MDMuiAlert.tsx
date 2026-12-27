@@ -13,6 +13,7 @@ import {
   getAdmonitionIcon,
 } from './AdmonitionStyles';
 import { AdmonitionTypeEnum } from '@rapid-cmi5/cmi5-build-common';
+import { linkOnFill } from '../../../styles/theme/adapters';
 
 export default function MDMuiAlert({
   admonitionType,
@@ -103,11 +104,12 @@ export default function MDMuiAlert({
       color={adColor as AlertColor}
       icon={getAdmonitionIcon(adType)}
       variant="standard"
-      sx={{
+      sx={(theme) => ({
         borderColor: adHexColor || adColor,
         bgcolor: 'background.paper', //need until we implement a custom admonition component
         borderWidth: editorIsFocused ? '4px' : '2px',
-      }}
+        ...linkOnFill(theme.palette.background.paper),
+      })}
       // onClick={handleClick}
       // onFocus={handleFocus}
     >

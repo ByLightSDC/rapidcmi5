@@ -29,6 +29,7 @@ import { currentRepoAccessObjectSel } from '../store/repoManagerReducer';
 import { runExclusiveSave } from '../../services/course/exclusiveSave';
 import { createLesson } from '../../services/course/useCourseOperationsUtils';
 import { getFsInstance } from '../../services/storage/gitFsInstance';
+import { runProjectWork } from '../../services/storage/projectWork';
 
 /**
  * Hook for dealing with course data
@@ -76,7 +77,7 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
 
     // A save that is running can move another lesson to the folder that is chosen
     // here, and the course data below would replace the paths that it changed.
-    await runExclusiveSave(async () => {
+    const create = async () => {
       const blockIndex = courseData.blocks.findIndex(
         (block) => block.blockName === req.blockName,
       );
@@ -111,7 +112,8 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
       dispatch(updateBlockIndex(blockIndex));
       dispatch(setIsLessonMounted(false));
       dispatch(updateDirtyDisplay({ reason: 'created lesson' }));
-    });
+    };
+    await runProjectWork(repoAccessObject, () => runExclusiveSave(create));
   };
 
   /**

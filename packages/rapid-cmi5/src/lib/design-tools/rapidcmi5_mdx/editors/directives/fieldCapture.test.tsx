@@ -40,7 +40,7 @@ function loadEditor(): Bundle {
         import { Provider } from 'react-redux';
         import { ThemeProvider } from '@mui/material/styles';
         import * as ui from '@rapid-cmi5/ui';
-        import { store } from '../../../../../index';
+        import { store } from '../../../../state/store/store';
         import { ActivityDirectiveDescriptor } from './ActivityDirectiveDescriptor';
         import { LayoutBoxDirectiveDescriptor } from './layout-box/LayoutBoxDirectiveDescriptor';
         export { FootnoteReferenceNode } from '../../../../../../../ui/src/lib/cmi5/mdx/plugins/footnote/FootnoteReferenceNode';
@@ -757,5 +757,21 @@ describe('a scenario form when its type changes', () => {
     // Both types are the same kind of block, so nothing reloads the form.
     await select('Class Deployment');
     expectField('defaultClassId', 'class-a');
+  });
+
+  it('keeps the class settings that the file of a team exercise already holds', async () => {
+    await editor.act(async () =>
+      ref.current?.setMarkdown(
+        ':::consoles\n```json\n{"uuid":"","name":"Range","moveOnCriteria":"completed","promptClassId":true,"defaultClassId":"class-b"}\n```\n:::',
+      ),
+    );
+    await wait(0);
+
+    await select('Class Deployment');
+    expectField('defaultClassId', 'class-b');
+    await wait(600);
+    expect(ref.current?.getMarkdown()).toContain(':::scenario');
+    expect(ref.current?.getMarkdown()).toContain('"promptClassId": true');
+    expect(ref.current?.getMarkdown()).toContain('"defaultClassId": "class-b"');
   });
 });

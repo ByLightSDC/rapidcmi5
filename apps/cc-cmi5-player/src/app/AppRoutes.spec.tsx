@@ -1,10 +1,5 @@
-import { ThemeProvider } from '@mui/material';
-import {
-  courseDarkTheme,
-  courseLightTheme,
-  ProductMode,
-  productTokens,
-} from '@rapid-cmi5/ui';
+import { Theme, ThemeProvider } from '@mui/material';
+import { ProductMode, productTokens } from '@rapid-cmi5/ui';
 import { render, screen } from '@testing-library/react';
 import AppRoutes from './AppRoutes';
 
@@ -17,6 +12,11 @@ jest.mock('@rapid-cmi5/ui', () => {
     config: { PLAYER_PUBLIC_PATH: '/course/' },
   };
 });
+
+// The course themes are not part of the public entry, so they come from their file.
+const { courseDarkTheme, courseLightTheme } = jest.requireActual<
+  Record<'courseDarkTheme' | 'courseLightTheme', Theme>
+>('../../../../packages/ui/src/lib/styles/theme/courseThemes');
 
 // The lesson needs a course and an LMS session. Only the frame around it is tested here.
 jest.mock('./session/AuManager', () => ({

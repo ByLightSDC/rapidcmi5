@@ -1,5 +1,6 @@
 import { join, normalize } from 'path-browserify';
 import { StepTimeoutError } from '../storage/withTimeout';
+import { writerLease } from '../storage/writerLock';
 
 export const STANDARD_GIT_DIRECTORY = '.git';
 export const BROWSER_GIT_DIRECTORY = '.rapid-git';
@@ -126,7 +127,7 @@ async function copyDirectory(
 
 /**
  * Keep ownership until the actual copy settles, even if its caller times out.
- * Web Locks also serialize migrations from other tabs of the same origin.
+ * The lock of the picked folders keeps other tabs of the same origin out.
  */
 export function prepareLocalGitDirectory(
   parent: FileSystemDirectoryHandle,
@@ -151,14 +152,10 @@ export function prepareLocalGitDirectory(
     };
     onProgress();
   });
-  const migration = pendingMigration.then(async () => {
-    const copy = () => migrateLocalGitDirectory(parent, onProgress);
-    if (typeof navigator !== 'undefined' && navigator.locks) {
-      await navigator.locks.request('rapid-cmi5:git-metadata-migration', copy);
-    } else {
-      await copy();
-    }
-  });
+  const migration = pendingMigration.then(() =>
+    migrateLocalGitDirectory(parent, onProgress),
+  );
+  writerLease('picked-folders')?.track(migration);
   pendingMigration = migration.catch(() => undefined);
   return Promise.race([migration, stalled]).finally(() => {
     watching = false;
@@ -170,6 +167,15 @@ async function ignoreBrowserGitDirectory(
   directory: FileSystemDirectoryHandle,
   onProgress: () => void,
 ) {
+  const existing = await fileIfExists(directory, '.gitignore');
+  // This runs at every open, which must not write when nothing changes.
+  if (
+    existing &&
+    (await (await existing.getFile()).text()) === BROWSER_GIT_IGNORE
+  ) {
+    onProgress();
+    return;
+  }
   const file = await directory.getFileHandle('.gitignore', { create: true });
   const writable = await file.createWritable();
   try {

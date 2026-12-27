@@ -10,6 +10,8 @@ import {
 } from '@rapid-cmi5/cmi5-build-common';
 import { ApiProviders, commonAppReducer, lightTheme } from '@rapid-cmi5/ui';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { Provider } from 'react-redux';
 import { AddToQuizBankForm } from './AddToQuizBankModal';
 
@@ -28,6 +30,16 @@ const question: QuizQuestion = {
   cmi5QuestionId: 'quiz_q1',
 };
 
+const Dialog = () => {
+  const [isOpen, setIsOpen] = useState(true);
+  return isOpen ? (
+    <AddToQuizBankForm
+      question={question}
+      closeModal={() => setIsOpen(false)}
+    />
+  ) : null;
+};
+
 const openForm = async () => {
   const store = configureStore({ reducer: { commonApp: commonAppReducer } });
   await act(async () => {
@@ -35,7 +47,7 @@ const openForm = async () => {
       <Provider store={store}>
         <ThemeProvider theme={lightTheme}>
           <ApiProviders>
-            <AddToQuizBankForm question={question} closeModal={jest.fn()} />
+            <Dialog />
           </ApiProviders>
         </ThemeProvider>
       </Provider>,
@@ -120,5 +132,154 @@ describe('AddToQuizBankForm tags', () => {
     expect(screen.queryByText(tooManyTags)).toBeNull();
     expect(screen.getByText(tagTooLong)).toBeTruthy();
     expect(addToBank().disabled).toBe(true);
+  });
+});
+
+describe('AddToQuizBankForm keyboard', () => {
+  const originalFetch = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
+  const bank = jest.fn();
+
+  // The network is the only part replaced, so a request here is a question that
+  // reached the bank.
+  beforeEach(() => {
+    bank.mockReset();
+    Object.defineProperty(globalThis, 'fetch', {
+      configurable: true,
+      value: async (_url: string, request: { body: string }) => {
+        bank(JSON.parse(request.body));
+        return {
+          status: 201,
+          headers: new Map([['content-type', 'application/json']]),
+          json: async () => ({}),
+        };
+      },
+    });
+  });
+
+  afterEach(() => {
+    if (originalFetch) {
+      Object.defineProperty(globalThis, 'fetch', originalFetch);
+    } else {
+      Reflect.deleteProperty(globalThis, 'fetch');
+    }
+  });
+
+  it.each([
+    ['is empty', ''],
+    ['holds only spaces', '   '],
+  ])('sends nothing on Enter when the tag field %s', async (_, spaces) => {
+    const user = userEvent.setup();
+    await openForm();
+    expect(addToBank().disabled).toBe(false);
+
+    await user.click(tagInput());
+    await user.keyboard(`${spaces}{Enter}`);
+
+    expect(bank).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it.each([
+    ['Enter', '{Enter}'],
+    ['a comma', ','],
+  ])('adds a tag on %s and sends it with Add to Bank', async (_, key) => {
+    const user = userEvent.setup();
+    await openForm();
+
+    await user.click(tagInput());
+    await user.keyboard(`geography${key}`);
+    expect(screen.getByText('geography')).toBeTruthy();
+    expect(tagInput()).toHaveProperty('value', '');
+    expect(bank).not.toHaveBeenCalled();
+
+    await user.click(addToBank());
+    expect(bank).toHaveBeenCalledTimes(1);
+    expect(bank).toHaveBeenCalledWith(
+      expect.objectContaining({
+        question: question.question,
+        tags: ['geography'],
+      }),
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it.each([
+    ['Enter', 'Enter'],
+    ['a comma', ','],
+  ])('adds no tag on %s while its text is composed', async (_, key) => {
+    const user = userEvent.setup();
+    await openForm();
+    await user.click(tagInput());
+
+    await act(async () => {
+      fireEvent.compositionStart(tagInput());
+      fireEvent.change(tagInput(), { target: { value: 'に' } });
+    });
+    await act(async () => {
+      const isAllowed = fireEvent.keyDown(tagInput(), {
+        key,
+        isComposing: true,
+      });
+      // A browser answers an Enter that the field lets through with a click on
+      // the button that sends the form.
+      if (isAllowed && key === 'Enter') {
+        fireEvent.click(addToBank());
+      }
+    });
+    expect(screen.queryAllByTestId('CancelIcon')).toHaveLength(0);
+    expect(bank).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.change(tagInput(), { target: { value: '日本' } });
+      fireEvent.compositionEnd(tagInput());
+    });
+    await user.keyboard('{Enter}');
+    expect(screen.getAllByTestId('CancelIcon')).toHaveLength(1);
+    expect(screen.getByText('日本')).toBeTruthy();
+    expect(bank).not.toHaveBeenCalled();
+
+    await user.click(addToBank());
+    expect(bank).toHaveBeenCalledTimes(1);
+    expect(bank).toHaveBeenCalledWith(
+      expect.objectContaining({ tags: ['日本'] }),
+    );
+  });
+
+  it('adds no tag on the Enter that Safari sends after the text is composed', async () => {
+    const user = userEvent.setup();
+    await openForm();
+    await user.click(tagInput());
+
+    await act(async () => {
+      fireEvent.compositionStart(tagInput());
+      fireEvent.change(tagInput(), { target: { value: '日本' } });
+      fireEvent.compositionEnd(tagInput());
+    });
+    await act(async () => {
+      fireEvent.keyDown(tagInput(), {
+        key: 'Enter',
+        isComposing: false,
+        keyCode: 229,
+      });
+    });
+    expect(screen.queryAllByTestId('CancelIcon')).toHaveLength(0);
+    expect(tagInput()).toHaveProperty('value', '日本');
+
+    await user.keyboard('{Enter}');
+    expect(screen.getAllByTestId('CancelIcon')).toHaveLength(1);
+    expect(screen.getByText('日本')).toBeTruthy();
+    expect(bank).not.toHaveBeenCalled();
+  });
+
+  it('still sends on Enter in the Public field', async () => {
+    const user = userEvent.setup();
+    await openForm();
+
+    act(() => screen.getByRole('checkbox').focus());
+    await user.keyboard('{Enter}');
+
+    expect(bank).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

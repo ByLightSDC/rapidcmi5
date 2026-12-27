@@ -1,4 +1,8 @@
-import { test as base, type ElectronApplication } from '@playwright/test';
+import {
+  test as base,
+  type ElectronApplication,
+  type Page,
+} from '@playwright/test';
 import { workspaceRoot } from '@nx/devkit';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -61,4 +65,18 @@ export function save(app: ElectronApplication, text: string, window = 0) {
         ),
     { file: `/localFileSystem/${projectId}/a.md`, text, window },
   );
+}
+
+/** Fills in and sends the form for a new project, as an author does. */
+export async function makeProject(window: Page, name: string) {
+  await window.getByTestId('create-repo-button').click();
+  await window.getByText('Git Credentials').click();
+  for (const [field, text] of [
+    ['repoDirName', name],
+    ['repoBranch', 'main'],
+    ['authorName', 'Author'],
+    ['authorEmail', 'author@example.com'],
+  ])
+    await window.getByTestId(`field-${field}`).fill(text);
+  await window.getByTestId('submit-button').click();
 }

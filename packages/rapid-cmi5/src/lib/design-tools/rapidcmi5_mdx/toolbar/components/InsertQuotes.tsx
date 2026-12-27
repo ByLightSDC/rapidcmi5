@@ -33,6 +33,7 @@ import { useState } from 'react';
 import quoteAuthorPlaceholder from './assets/quoteAuthorPlaceholder.png';
 import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
 import { useLessonAssets } from '../../../../state/course/LessonAssetsContext';
+import { AuthorError } from '../../../../services/course/authorError';
 
 const PLACEHOLDER_AVATAR_FILENAME = 'quoteAuthorPlaceholder.png';
 
@@ -114,6 +115,13 @@ export const InsertQuotes = ({ isDrawer }: { isDrawer?: boolean }) => {
         if (!res.ok) {
           throw new Error(`The avatar download failed with ${res.status}`);
         }
+        // A server can also answer a missing file with a page and status 200.
+        // The desktop app reads the picture from a file: address, which
+        // Electron answers with the type image/png.
+        const contentType = res.headers.get('content-type') ?? '';
+        if (!/^image\/[\w.+-]+/i.test(contentType)) {
+          throw new Error('The avatar download is not a picture');
+        }
         finalAvatar = await uploadAsset(
           'image',
           PLACEHOLDER_AVATAR_FILENAME,
@@ -125,7 +133,7 @@ export const InsertQuotes = ({ isDrawer }: { isDrawer?: boolean }) => {
     } catch (error) {
       console.error('Failed to insert quotes', error);
       displayToaster({
-        message: 'Failed to insert quotes. Please try again.',
+        message: `Failed to insert quotes. ${error instanceof AuthorError ? error.message : 'Please try again.'}`,
         severity: 'error',
       });
     }

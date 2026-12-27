@@ -1,18 +1,18 @@
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
-import {
-  courseDarkTheme,
-  courseLightTheme,
-  cssVariables,
-  ProductMode,
-  productTokens,
-} from '@rapid-cmi5/ui';
+import { Theme } from '@mui/material/styles';
+import { cssVariables, ProductMode, productTokens } from '@rapid-cmi5/ui';
 
 // The package entry loads every editor plugin, which Jest cannot parse. The theme
 // files behind it are the real ones.
 jest.mock('@rapid-cmi5/ui', () =>
   jest.requireActual('../../../../../packages/ui/src/lib/styles/theme'),
 );
+
+// The course themes are not part of the public entry, so they come from their file.
+const { courseDarkTheme, courseLightTheme } = jest.requireActual<
+  Record<'courseDarkTheme' | 'courseLightTheme', Theme>
+>('../../../../../packages/ui/src/lib/styles/theme/courseThemes');
 
 const modes: ProductMode[] = ['light', 'dark'];
 const themes = { light: courseLightTheme, dark: courseDarkTheme };

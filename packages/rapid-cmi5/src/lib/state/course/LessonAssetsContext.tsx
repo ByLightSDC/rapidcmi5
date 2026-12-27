@@ -14,6 +14,7 @@ import {
 import { useSelector } from 'react-redux';
 import { getRepoPath, statIfExists } from '../../services/storage/fileSystem';
 import { getFsInstance } from '../../services/storage/gitFsInstance';
+import { runProjectWork } from '../../services/storage/projectWork';
 import { join } from 'path-browserify';
 import { debugLogError } from '@rapid-cmi5/ui';
 import { currentRepoAccessObjectSel } from '../store/repoManagerReducer';
@@ -146,7 +147,7 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
 
       const dir = ASSET_DIRS[type];
       // Serialize uploads so files pasted together cannot claim the same name.
-      const upload = pendingUpload.current.then(async () => {
+      const save = async () => {
         const directory = join(getRepoPath(repo), auPath, dir);
         const name = await findAvailableAssetName(
           fileName,
@@ -173,7 +174,10 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
           throw error;
         }
         return `./${dir}/${name}`;
-      });
+      };
+      const upload = runProjectWork(repo, () =>
+        pendingUpload.current.then(save),
+      );
       pendingUpload.current = upload.then(
         () => undefined,
         () => undefined,

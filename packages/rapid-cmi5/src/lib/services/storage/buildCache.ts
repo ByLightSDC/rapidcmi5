@@ -1,4 +1,5 @@
 import { randomUuid } from '../../shared/randomUuid';
+import { hasWebLocks } from './writerLock';
 
 // Every export or player launch in the browser builds its package in a folder
 // of its own under the editor's cache directory, and holds a Web Lock named for
@@ -32,10 +33,6 @@ function canList(
   directory: FileSystemDirectoryHandle,
 ): directory is ListableDirectory {
   return 'keys' in directory && typeof directory.keys === 'function';
-}
-
-function hasWebLocks() {
-  return typeof navigator !== 'undefined' && Boolean(navigator.locks);
 }
 
 /**

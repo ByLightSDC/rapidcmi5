@@ -3,7 +3,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { GitContextProvider } from '../../state/session/GitContext';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';
-import { setCurrentRepo } from '../../state/store/repoManagerReducer';
+import {
+  LoadingState,
+  setCurrentRepo,
+} from '../../state/store/repoManagerReducer';
 import { store } from '../../state/store/store';
 import SelectProjectHomePage from './SelectProject';
 
@@ -29,6 +32,7 @@ const refused = (
 const theme = createTheme({ gradients: {} } as ThemeOptions);
 const stat = jest.fn();
 const projectLocation = jest.fn();
+const openProject = jest.fn();
 const addRecentProject = jest.fn();
 const removeRecentProject = jest.fn();
 const chooseProject = jest.fn();
@@ -43,6 +47,7 @@ beforeEach(() => {
     path.endsWith('/.git') ? null : { isDirectory: true },
   );
   projectLocation.mockImplementation(async (name: string) => ({ name }));
+  openProject.mockResolvedValue(true);
   const project = {
     id: 'linked',
     name: 'linked',
@@ -57,6 +62,8 @@ beforeEach(() => {
   Reflect.set(window, 'fsApi', {
     stat,
     projectLocation,
+    openProject,
+    closeProject: async () => undefined,
     addRecentProject,
     removeRecentProject,
     chooseProject,
@@ -137,4 +144,21 @@ it('still drops a recent project whose folder is gone', async () => {
 
   expect((await toast()).message).toContain('has been moved or deleted');
   await waitFor(() => expect(screen.queryByText('linked')).toBeNull());
+});
+
+it('keeps a recent project that the author leaves to another app, and says nothing', async () => {
+  stat.mockResolvedValue({ isDirectory: true });
+  openProject.mockResolvedValue(false);
+
+  fireEvent.click(await screen.findByText('linked'));
+
+  await waitFor(() => expect(openProject).toHaveBeenCalledWith('linked'));
+  await waitFor(() =>
+    expect(store.getState().repoManager.loadingState).toBe(LoadingState.loaded),
+  );
+  expect(mockToaster).not.toHaveBeenCalled();
+  expect(screen.queryByText('linked')).not.toBeNull();
+  expect(addRecentProject).not.toHaveBeenCalled();
+  expect(removeRecentProject).not.toHaveBeenCalled();
+  expect(store.getState().repoManager.repoAccessObject).toBeNull();
 });

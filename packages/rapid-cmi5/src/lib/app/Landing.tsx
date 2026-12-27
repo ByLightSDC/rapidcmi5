@@ -45,8 +45,10 @@ import RC5GitEditor from '../design-tools/rapidcmi5_mdx/editors/RC5GitEditor';
 import { GitDrawer } from '../design-tools/rapidcmi5_mdx/drawers/GitDrawer';
 import { dividerColor } from '@rapid-cmi5/ui';
 import SelectProjectHomePage from '../features/projects/SelectProject';
+import StorageLostNotice from '../features/projects/StorageLostNotice';
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { GitContext } from '../state/session/GitContext';
+import { useKeepText } from '../state/session/useKeepText';
 import { RC5Context } from '../state/course/RC5Context';
 
 /**
@@ -62,7 +64,6 @@ import {
   StyleIconTypeEnum,
 } from '../design-tools/rapidcmi5_mdx/styles/styleSvgConstants';
 import { CurrentLessonAssetsContextProvider } from '../state/course/LessonAssetsContext';
-import { CustomTheme } from '../design-tools/rapidcmi5_mdx/styles/createPalette';
 
 enum RepoActionEnum {
   Config,
@@ -83,11 +84,12 @@ export function Landing() {
   useEffect(() => {
     dispatch(changeViewMode(ViewModeEnum.RepoSelector));
   }, [dispatch]);
-  const { currentRepo } = useContext(GitContext);
+  const { currentRepo, storageEnd } = useContext(GitContext);
+  const { copyText, downloadText } = useKeepText();
   const { editorRevision } = useContext(RC5Context);
   const { promptDeleteRepo, promptGitConfig } = useRC5Prompts();
 
-  const theme: CustomTheme = useTheme();
+  const theme = useTheme();
 
   const leftPanelRef = useRef<ImperativePanelHandle>(null);
   const [isLeftPanelCollapsed, setIsLeftPanelCollapsed] = useState(false);
@@ -156,6 +158,13 @@ export function Landing() {
         minHeight: 0,
       }}
     >
+      {storageEnd === 'lost' && (
+        <StorageLostNotice
+          reason="lost"
+          onCopy={copyText}
+          onDownload={downloadText}
+        />
+      )}
       <Stack
         direction="row"
         sx={{
@@ -202,7 +211,6 @@ export function Landing() {
                   padding: 2,
                   margin: 0,
                   flex: 1,
-                  fontFamily: '"IBM Plex Sans", sans-serif',
                   fontWeight: 'bold',
                   fontSize: '16px',
                   letterSpacing: '0.01em',

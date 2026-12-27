@@ -3,6 +3,7 @@ import {
   ContractRun,
   cutShortObjects,
   describeStep,
+  dialogFailure,
   fixtureAuthor,
   fixtureBranch,
   fixtureFiles,
@@ -37,6 +38,7 @@ import path from 'path';
 import { desktopMatrix } from './fileSystem.contract.marks';
 import {
   gitDirectory,
+  ownerRecord,
   readProject,
   readStepLog,
   StepLog,
@@ -61,6 +63,7 @@ const repository = '/localFileSystem/contract-project';
 /** A call the window makes to the handler, by method name and arguments. */
 interface HandlerCall {
   method:
+    | 'openProject'
     | 'readFile'
     | 'writeFile'
     | 'rename'
@@ -85,6 +88,8 @@ interface Request {
 interface Result {
   /** The first call that failed, as the window would show it, or null. */
   failure: string | null;
+  /** This records what the window can say when staging fails after the files were saved. */
+  staging: 'unstaged' | 'staging-uncertain' | null;
 }
 
 /**
@@ -101,12 +106,26 @@ const processSource = (imports: string, target: string) => `
     nameStorageSteps(undefined, steps);
     const target = ${target};
     let failure = null;
-    try {
-      for (const { method, args } of calls) await target[method](...args);
-    } catch (error) {
-      failure = error instanceof Error ? error.message : String(error);
+    let status;
+    let staging = null;
+    for (const { method, args } of calls) {
+      try {
+        const result = await target[method](...args);
+        if (method === 'getStatus') status = result;
+      } catch (error) {
+        failure = error instanceof Error ? error.message : String(error);
+        // The window checks for a partial or completed write before reporting a refusal.
+        if (method === 'getStatus') staging = 'staging-uncertain';
+        if (method === 'gitAdd' || method === 'gitRemove') {
+          const current = await target.getStatus(args[0]).catch(() => null);
+          staging = status && JSON.stringify(current) === JSON.stringify(status)
+            ? 'unstaged'
+            : 'staging-uncertain';
+        }
+        break;
+      }
     }
-    fs.writeFileSync(resultFile, JSON.stringify({ failure }));
+    fs.writeFileSync(resultFile, JSON.stringify({ failure, staging }));
     process.exit(0);
   });
 `;
@@ -200,7 +219,14 @@ async function runProcess(
   const resultFile = path.join(userData, 'result.json');
   for (const file of [log, resultFile]) fs.rmSync(file, { force: true });
   const request: Request = {
-    steps: { root, injection, log, time: saveTime, unique: uniquePart },
+    steps: {
+      root,
+      injection,
+      log,
+      time: saveTime,
+      unique: uniquePart,
+      ignored: ownerRecord,
+    },
     calls,
     resultFile,
   };
@@ -210,11 +236,13 @@ async function runProcess(
     child.send(request);
   });
   const { steps, faults } = readStepLog(log);
-  if (signal) return { steps, faults, failure: null, signal };
+  if (signal) return { steps, faults, failure: null, staging: null, signal };
   if (!fs.existsSync(resultFile))
     throw new Error('The process wrote no result.');
-  const { failure }: Result = JSON.parse(fs.readFileSync(resultFile, 'utf8'));
-  return { steps, faults, failure, signal };
+  const { failure, staging }: Result = JSON.parse(
+    fs.readFileSync(resultFile, 'utf8'),
+  );
+  return { steps, faults, failure, staging, signal };
 }
 
 /** The fixture course committed once by Git in the project folder. */
@@ -328,11 +356,29 @@ function windowCalls(scenario: Scenario): HandlerCall[] {
   return calls;
 }
 
-/** What opening the project asks first: its manifest and its Git status. */
+/** What opening the project asks first: the project itself, its manifest and its Git status. */
 const openingCalls: HandlerCall[] = [
+  { method: 'openProject', args: [path.posix.basename(repository)] },
   { method: 'readFile', args: [at(fixturePaths.manifest)] },
   { method: 'getStatus', args: [repository] },
 ];
+
+/**
+ * What the window tells the author once its calls have ended. Only the Save
+ * Files dialog says that the files could not be staged. A pasted image that
+ * cannot be staged is reported as an upload that failed.
+ */
+function windowReceipt(
+  scenario: Scenario,
+  { failure, staging }: Result,
+): SaveReceipt {
+  if (!failure)
+    return { state: 'saved', message: 'every handler call resolved' };
+  return {
+    state: scenario.id === 'image-paste' ? 'failed' : (staging ?? 'failed'),
+    message: failure,
+  };
+}
 
 interface DesktopRun extends ContractRun {
   faults: StepLog['faults'];
@@ -349,17 +395,13 @@ async function runScenario(
     fs.mkdirSync(root, { recursive: true });
     await seedFixture(root);
     const before = readProject(root);
-    const { steps, faults, failure, signal } = await runProcess(
+    const { steps, faults, signal, ...result } = await runProcess(
       handlerSource,
       userData,
       { root, calls: windowCalls(scenario), injection },
     );
-    const receipt: SaveReceipt | null =
-      signal === 'SIGKILL'
-        ? null
-        : failure
-          ? { state: 'failed', message: failure }
-          : { state: 'saved', message: 'every handler call resolved' };
+    const receipt =
+      signal === 'SIGKILL' ? null : windowReceipt(scenario, result);
     faults.push(...unnamedChanges(before, readProject(root), steps));
     const openings: (string | null)[] = [];
     const reopened = [];
@@ -445,8 +487,7 @@ function describeMatrix(scenario: Scenario, points: Record<string, Marks>) {
       );
       expect(stableReopenProblems(control.reopened)).toEqual([]);
       expect(
-        control.receipt &&
-          receiptProblems(control.receipt, control.reopened, revisions),
+        receiptProblems(scenario, control, revisions, gitDirectory),
       ).toEqual([]);
     });
 
@@ -575,11 +616,118 @@ describe('the checks of the contract', () => {
     ).toEqual([]);
   });
 
+  describe('accept files that wait to be staged', () => {
+    const scenario = scenarios['slide-edit'];
+    const slide = fixturePaths.firstSlide;
+    const mixture = `${slide} from the save, the index from before the save`;
+    let control: DesktopRun;
+    let revisions: Revisions;
+    /** The files of the save with the index from before it. */
+    let waiting: ProjectSnapshot;
+
+    beforeAll(async () => {
+      control = await runScenario(scenario, null);
+      const { before } = control;
+      const after = control.reopened[0];
+      revisions = { before, after };
+      waiting = {
+        ...after,
+        index: before.index,
+        indexBytes: before.indexBytes,
+      };
+    });
+
+    function subjects(
+      outcome: 'one revision' | 'index' | 'receipt',
+      state: SaveReceipt['state'],
+      reopened: ProjectSnapshot,
+    ) {
+      const run: DesktopRun = {
+        ...control,
+        receipt: { state, message: 'told' },
+        reopened: [reopened],
+      };
+      return outcomes[outcome]
+        .problems(scenario, run, revisions, gitDirectory)
+        .map(({ subject }) => subject);
+    }
+
+    test('when the author was told so', () => {
+      expect(subjects('one revision', 'unstaged', waiting)).toEqual([]);
+      expect(subjects('receipt', 'unstaged', waiting)).toEqual([]);
+    });
+
+    test('but not when the author was told something else', () => {
+      expect(subjects('one revision', 'failed', waiting)).toEqual([mixture]);
+      expect(subjects('one revision', 'saved', waiting)).toEqual([mixture]);
+    });
+
+    test('checks saved files but makes no index promise when staging is uncertain', () => {
+      const { state } = dialogFailure(
+        'Your files are saved. Could not confirm which files were staged in Git. Reload the page, then check the Git view before committing.',
+      );
+      expect(subjects('receipt', state, revisions.before)).toEqual([
+        expect.stringContaining(`${slide} is at `),
+      ]);
+      expect(state).toBe('staging-uncertain');
+      expect(
+        windowReceipt(scenario, {
+          failure: 'Status changed',
+          staging: 'staging-uncertain',
+        }).state,
+      ).toBe(state);
+      expect(subjects('receipt', state, waiting)).toEqual([]);
+      expect(subjects('receipt', state, revisions.after)).toEqual([]);
+    });
+
+    test('but not when the complete new index is present', () => {
+      expect(subjects('receipt', 'unstaged', revisions.after)).toEqual([
+        'the original index or HEAD is missing, damaged or changed',
+      ]);
+    });
+
+    test('but not when the index was written again with the same entries', () => {
+      const rewritten = { ...waiting, indexBytes: btoa('other times') };
+      expect(subjects('one revision', 'unstaged', rewritten)).toEqual([
+        mixture,
+      ]);
+    });
+
+    test('but not when HEAD moved', () => {
+      const git = { ...waiting.git, head: 'f'.repeat(40) };
+      expect(subjects('receipt', 'unstaged', { ...waiting, git })).toHaveLength(
+        1,
+      );
+      expect(subjects('one revision', 'unstaged', { ...waiting, git })).toEqual(
+        [mixture],
+      );
+    });
+
+    test('but not when the index is damaged', () => {
+      const damaged = {
+        ...waiting,
+        index: {},
+        indexBytes: '',
+        indexDamage: 'the index has 0 bytes',
+      };
+      expect(subjects('index', 'unstaged', damaged)).toEqual([
+        'the index: the index has 0 bytes',
+      ]);
+    });
+
+    test('but not when a file of the save is still the old one', () => {
+      expect(subjects('receipt', 'unstaged', revisions.before)).toEqual([
+        expect.stringContaining(`${slide} is at `),
+      ]);
+    });
+  });
+
   test('tell a missing, an empty and a damaged file apart at one path', () => {
     const slide = fixturePaths.firstSlide;
     const holding = (entries: ProjectSnapshot['entries']): ProjectSnapshot => ({
       entries,
       index: {},
+      indexBytes: null,
       indexDamage: null,
       git: { head: null, headDamage: null, objects: {}, commit: null },
     });
@@ -640,6 +788,66 @@ describe('the checks of the contract', () => {
       });
     }
 
+    describe('when it removes an object', () => {
+      const temporaryPath = (digit: string) =>
+        `${objectPath(digit).replace(/(?=[^/]+$)/, '.rc5-tmp-')}-*`;
+      const temporary = temporaryPath('b');
+      const made: StorageStep = { action: 'truncate', path: temporary };
+      const removed: StorageStep = { action: 'delete', path: temporary };
+      const moved: StorageStep = {
+        action: 'rename',
+        path: objectPath('b'),
+        from: temporary,
+      };
+      const final = { ...made, path: objectPath('b') };
+      const removals = (how: Injection['how'], ...run: StorageStep[]) =>
+        reachProblems(
+          [slide, made, moved, final],
+          run,
+          { how, step: describeStep(slide), occurrence: 1 },
+          gitDirectory,
+        ).filter((problem) => problem.includes('took delete'));
+
+      test('unless it is a temporary one that a refused save has made', () => {
+        expect(removals('refuse', refused, made, removed)).toEqual([]);
+        expect(removals('refuse', made, refused, removed)).toEqual([]);
+      });
+
+      const cases: [string, Injection['how'], StorageStep[]][] = [
+        ['that it has not made', 'refuse', [refused, removed]],
+        ['before it makes it', 'refuse', [refused, removed, made]],
+        ['before the refusal', 'refuse', [made, removed, refused]],
+        ['after a kill', 'kill', [slide, made, removed]],
+        ['twice', 'refuse', [refused, made, removed, removed]],
+        ['that it has moved', 'refuse', [refused, made, moved, removed]],
+        [
+          'that it was refused to make',
+          'refuse',
+          [refused, { ...made, refused: true }, removed],
+        ],
+        [
+          'that is no temporary one',
+          'refuse',
+          [refused, final, { ...final, action: 'delete' }],
+        ],
+      ];
+      for (const [what, how, run] of cases)
+        test(`an object ${what}`, () =>
+          expect(removals(how, ...run)).toHaveLength(1));
+
+      test('that the control does not make', () => {
+        const other = temporaryPath('c');
+        expect(
+          removals(
+            'refuse',
+            refused,
+            { ...made, path: other },
+            { ...removed, path: other },
+          ),
+        ).toHaveLength(1);
+      });
+    });
+
     test('when it writes an unknown object after a refusal', () => {
       expect(problems('refuse', refused, unknown)).toEqual([
         expect.stringContaining(unknown.path),
@@ -670,6 +878,7 @@ describe('the checks of the contract', () => {
     const after: ProjectSnapshot = {
       entries: { [streaming]: btoa('object') },
       index: {},
+      indexBytes: null,
       indexDamage: null,
       git: { head: null, headDamage: null, objects: {}, commit: null },
     };
@@ -696,8 +905,7 @@ describe('the checks of the contract', () => {
   });
 });
 
-// Later saves replace a file through a temporary one, which the handler does
-// not do yet, so these cases make such calls themselves. They also change the
+// These cases make the calls of a save themselves, and others that change the
 // project in ways the wrapper has no step for.
 describe('the storage steps of a process', () => {
   const file = fixturePaths.firstSlide;
@@ -738,6 +946,15 @@ describe('the storage steps of a process', () => {
         await promises.link(temporary, file + '.new');
         await promises.unlink(temporary);
       },
+      async writeRecord(file) {
+        const name = 'rapidcmi5-owner';
+        const record = path.join(path.dirname(file), '../../.git', name);
+        for (const target of [record, file])
+          await promises.writeFile(
+            path.join(path.dirname(target), '.rc5-tmp-' + name + '-0123456789abcdef'),
+            'new',
+          );
+      },
       append: (file) => promises.appendFile(file, 'more'),
       failToCreate: (file) => promises.writeFile(file, 'new', { flag: 'wx' }),
       copy: (file) => promises.copyFile(file, file + '.copy'),
@@ -745,6 +962,11 @@ describe('the storage steps of a process', () => {
       async writeByNumber(file) {
         const handle = await promises.open(file, 'r+');
         fs.writeSync(handle.fd, 'new');
+        await handle.close();
+      },
+      async changeMode(file) {
+        const handle = await promises.open(file, 'r');
+        await handle.chmod(0o755);
         await handle.close();
       },
       async changeTimes(file) {
@@ -845,6 +1067,24 @@ describe('the storage steps of a process', () => {
     expect(added.faults).toEqual([]);
     expect(failed.names).toEqual([]);
     expect(failed.failure).toContain('EEXIST');
+  });
+
+  test('the record of who has the project open is no step, and a file of its name elsewhere is', async () => {
+    const { names, failure } = await run('writeRecord');
+    const other = `${folder}/.rc5-tmp-rapidcmi5-owner-*`;
+    expect({ names, failure }).toEqual({
+      names: [`truncate ${other}`, `write ${other}`],
+      failure: null,
+    });
+  });
+
+  test('a change of permissions is a step', async () => {
+    const { names, faults, failure } = await run('changeMode');
+    expect({ names, faults, failure }).toEqual({
+      names: [`metadata ${file}`],
+      faults: [],
+      failure: null,
+    });
   });
 
   for (const [method, fault] of [

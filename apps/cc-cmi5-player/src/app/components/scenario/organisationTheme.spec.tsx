@@ -12,8 +12,6 @@ import { Rc5Theme } from '@rapid-cmi5/cmi5-build-common';
 import {
   ButtonMainUi,
   ButtonSelectUi,
-  courseDarkTheme,
-  courseLightTheme,
   CoursePresentationProvider,
   darkTheme,
   lightTheme,
@@ -71,6 +69,11 @@ jest.mock('./hooks/useAutoGraderProgress', () => ({
   scenarioActivityId: () => '',
   useScenarioScore: jest.fn(),
 }));
+
+// The course themes are not part of the public entry, so they come from their file.
+const { courseDarkTheme, courseLightTheme } = jest.requireActual<
+  Record<'courseDarkTheme' | 'courseLightTheme', Theme>
+>('../../../../../../packages/ui/src/lib/styles/theme/courseThemes');
 
 const { hoverOver, parseColour, surfacesBehind, textColour, textContrast } =
   jest.requireActual<{

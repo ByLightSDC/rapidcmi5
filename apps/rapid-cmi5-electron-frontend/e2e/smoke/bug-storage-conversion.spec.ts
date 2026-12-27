@@ -43,7 +43,12 @@ async function interruptConversion(page: Page) {
     const put = store.put;
     store.put = function (value, key) {
       const request = put.call(this, value, key);
-      if (this.name === 'rc5DB' && this.transaction.mode === 'readwrite') {
+      // Records of files have numbers. The editor also counts its tabs here.
+      if (
+        this.name === 'rc5DB' &&
+        this.transaction.mode === 'readwrite' &&
+        typeof key === 'number'
+      ) {
         store.put = put;
         document.documentElement.dataset.abortedRecord = String(key);
         this.transaction.abort();

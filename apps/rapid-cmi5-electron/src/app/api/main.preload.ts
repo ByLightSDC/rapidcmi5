@@ -133,6 +133,9 @@ export const fsApi = {
   removeRecentProject: (id: string) =>
     invokeOwned('fs:removeRecentProject', id),
   addRecentProject: (id: string) => invokeOwned('fs:addRecentProject', id),
+  makeProjectsFolder: () => invokeOwned('fs:makeProjectsFolder'),
+  openProject: (id: string) => invokeOwned('fs:openProject', id),
+  closeProject: () => invokeOwned('fs:closeProject'),
   projectLocation: (id: string) => invokeOwned('fs:projectLocation', id),
   showProjectInFolder: (id: string) =>
     invokeOwned('fs:showProjectInFolder', id),

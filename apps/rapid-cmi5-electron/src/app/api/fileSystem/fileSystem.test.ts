@@ -123,7 +123,8 @@ describe('ElectronFsHandler.stat', () => {
   it.each([
     ['stat', 'inspect', () => handler.stat(manifest)],
     ['readFile', 'read', () => handler.readFile(manifest)],
-    ['writeFile', 'write', () => handler.writeFile(manifest, 'title: course')],
+    // A save writes a temporary file and moves it over the old one.
+    ['rename', 'write', () => handler.writeFile(manifest, 'title: course')],
     ['mkdir', 'create', () => handler.mkdir(manifest)],
     [
       'rename',
@@ -133,11 +134,13 @@ describe('ElectronFsHandler.stat', () => {
   ] as const)(
     'keeps the original %s error in the main process',
     async (method, action, run) => {
+      await handler.writeFile(manifest, 'title: course');
       jest.spyOn(fs.promises, method).mockRejectedValue(hostError);
       await expect(run()).rejects.toMatchObject({
         message: `Could not ${action} course/RC5.yaml (EACCES).`,
       });
-      expect(console.error).toHaveBeenCalledWith(expect.any(String), hostError);
+      const [, logged] = jest.mocked(console.error).mock.calls[0];
+      expect([logged, logged.original]).toContain(hostError);
     },
   );
 

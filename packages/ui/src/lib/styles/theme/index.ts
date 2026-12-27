@@ -1,4 +1,8 @@
 export * from './tokens';
-export * from './adapters';
-export * from './courseThemes';
+export {
+  cssVariables,
+  muiColourOptions,
+  muiOptions,
+  resolveMode,
+} from './adapters';
 export * from './ProductThemeProvider';

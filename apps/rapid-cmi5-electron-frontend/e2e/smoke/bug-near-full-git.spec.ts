@@ -141,10 +141,5 @@ test('every file in a retried commit matches the saved project', async ({
   page,
 }) => {
   const differences = await checkRetry(page);
-  // A retry can report success even though the author cannot recover the slide from Git.
-  test.fail(
-    true,
-    'The committed copy of the slide cannot be read after a retry.',
-  );
   expect(differences).toEqual([]);
 });

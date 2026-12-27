@@ -130,9 +130,12 @@ export default function GitFileStatus({
     modifiedFiles.length > 0 &&
     modifiedFiles.every((file) => stagedStatuses.includes(file.status));
 
-  const showStageError = (isStaging: boolean, name: string) =>
+  const showStageError = (isStaging: boolean, name: string, error: unknown) =>
     displayToaster({
-      message: `Could not ${isStaging ? 'stage' : 'unstage'} ${name}.`,
+      message:
+        error instanceof AuthorError
+          ? error.message
+          : `Could not ${isStaging ? 'stage' : 'unstage'} ${name}.`,
       severity: 'error',
     });
 
@@ -218,12 +221,7 @@ export default function GitFileStatus({
             onChange={(_, value) => {
               const update = value ? handleStageAll : handleUnstageAll;
               update().catch((error) =>
-                error instanceof AuthorError
-                  ? displayToaster({
-                      message: error.message,
-                      severity: 'error',
-                    })
-                  : showStageError(value, 'all files'),
+                showStageError(value, 'all files', error),
               );
             }}
           />
@@ -322,8 +320,8 @@ export default function GitFileStatus({
                           const update = value
                             ? handeleStageFile
                             : handeleUnStageFile;
-                          update(file.name).catch(() =>
-                            showStageError(value, file.name),
+                          update(file.name).catch((error) =>
+                            showStageError(value, file.name, error),
                           );
                         }}
                       />

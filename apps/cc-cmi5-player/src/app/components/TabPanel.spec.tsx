@@ -1,5 +1,4 @@
-import { getContrastRatio, ThemeProvider } from '@mui/material/styles';
-import { courseDarkTheme, courseLightTheme } from '@rapid-cmi5/ui';
+import { getContrastRatio, Theme, ThemeProvider } from '@mui/material/styles';
 import { configureStore } from '@reduxjs/toolkit';
 import { act, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
@@ -20,6 +19,11 @@ jest.mock('@rapid-cmi5/ui', () => {
   };
 });
 
+// The course themes are not part of the public entry, so they come from their file.
+const { courseDarkTheme, courseLightTheme } = jest.requireActual<
+  Record<'courseDarkTheme' | 'courseLightTheme', Theme>
+>('../../../../../packages/ui/src/lib/styles/theme/courseThemes');
+
 const slides = Array.from({ length: 18 }, (_, index) => ({
   ...defaultCourseAuData.slides[0],
   slideTitle: `Page ${index + 1}`,
@@ -29,10 +33,7 @@ const auJson = { ...defaultCourseAuData, slides };
 /** Reports the Exit tab at the end of the list as in or out of view. */
 let reportExitTab: (isIntersecting: boolean) => void;
 
-function renderPanel(
-  theme: typeof courseLightTheme,
-  { activeTab = 0, auProgress = 0 },
-) {
+function renderPanel(theme: Theme, { activeTab = 0, auProgress = 0 }) {
   const courseAUProgress = initializeCourseAUProgress({ auJson });
   courseAUProgress.progress.auProgress = auProgress;
   const store = configureStore({

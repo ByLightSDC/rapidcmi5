@@ -1,4 +1,8 @@
 import { renderHook } from '@testing-library/react';
+import {
+  FolderStruct,
+  readCourseForExport,
+} from '@rapid-cmi5/cmi5-build-common';
 import { usePublishActions } from './usePublishActions';
 import { GitFS } from '../../services/storage/fileSystem';
 import { fsType } from '../store/repoManagerReducer';
@@ -32,18 +36,41 @@ blocks:
 `;
 const cmi5Build = jest.fn();
 
-const exportCourse = () => {
+const file = (id: string, content: string): FolderStruct => ({
+  id,
+  name: id.slice(id.lastIndexOf('/') + 1),
+  isBranch: false,
+  content,
+});
+
+const courseFiles = (yaml: string, lesson: FolderStruct[]) => [
+  file('course/RC5.yaml', yaml),
+  { id: 'course/unit', name: 'unit', isBranch: true, children: lesson },
+];
+
+const savedPackage = (yaml = courseYaml, lesson: FolderStruct[] = []) => {
+  const warnings: string[] = [];
+  const { courseData } = readCourseForExport(
+    courseFiles(yaml, lesson),
+    'course',
+    (message) => warnings.push(message),
+  );
+  return {
+    success: true,
+    canceled: false,
+    filePath: '/downloads/package.zip',
+    courseData,
+    warnings,
+  };
+};
+
+const exportCourse = (reportMissingSlide?: (message: string) => void) => {
   const fs = new GitFS(true);
-  jest.spyOn(fs, 'getFolderStructure').mockResolvedValue([
-    {
-      id: 'course/RC5.yaml',
-      name: 'RC5.yaml',
-      isBranch: false,
-      content: courseYaml,
-    },
-  ]);
   const { result } = renderHook(() => usePublishActions(fs, repo));
-  return result.current.handleDownloadCmi5Zip({ zipName: 'package' });
+  return result.current.handleDownloadCmi5Zip(
+    { zipName: 'package' },
+    reportMissingSlide,
+  );
 };
 
 describe('exporting a package from the desktop app', () => {
@@ -56,6 +83,21 @@ describe('exporting a package from the desktop app', () => {
 
   afterAll(() => {
     window.ipc = originalIpc;
+  });
+
+  it('reports a refused link before attempting to read the course in the window', async () => {
+    const message =
+      'The link "course/unit" leads to a missing file, so the course cannot be exported. Replace the link with the files themselves, or remove it.';
+    cmi5Build.mockRejectedValue(new Error(message));
+    const fs = new GitFS(true);
+    const read = jest.spyOn(fs, 'getFolderStructure').mockResolvedValue([]);
+    const { result } = renderHook(() => usePublishActions(fs, repo));
+
+    await expect(
+      result.current.handleDownloadCmi5Zip({ zipName: 'package' }),
+    ).rejects.toThrow(message);
+    expect(read).not.toHaveBeenCalled();
+    expect(mockProcessAu).not.toHaveBeenCalled();
   });
 
   it('creates no mappings when the save dialog is cancelled', async () => {
@@ -87,11 +129,7 @@ describe('exporting a package from the desktop app', () => {
   });
 
   it('creates one mapping per unit after the package is saved', async () => {
-    cmi5Build.mockResolvedValue({
-      success: true,
-      canceled: false,
-      filePath: '/downloads/package.zip',
-    });
+    cmi5Build.mockResolvedValue(savedPackage());
 
     await expect(exportCourse()).resolves.toBe('completed');
 
@@ -101,5 +139,78 @@ describe('exporting a package from the desktop app', () => {
       expect.objectContaining({ auName: 'Unit' }),
       'https://example.com/course/block',
     );
+  });
+
+  describe('from a course folder with another name than in RC5.yaml', () => {
+    const renamedYaml = courseYaml.replace(
+      'slides: []',
+      `dirPath: recorded/unit
+        slides:
+          - slideTitle: Start
+            filepath: recorded/unit/start.md
+          - slideTitle: End
+            filepath: recorded/unit/end.md`,
+    );
+    const start = file('course/unit/start.md', '# Start');
+
+    it('maps both slide files from a complete copy', async () => {
+      const end = file('course/unit/end.md', '# End');
+      cmi5Build.mockResolvedValue(savedPackage(renamedYaml, [start, end]));
+      await expect(exportCourse()).resolves.toBe('completed');
+      expect(mockProcessAu.mock.calls[0][0].slides).toEqual([
+        {
+          slideTitle: 'Start',
+          filepath: 'recorded/unit/start.md',
+          content: '# Start',
+        },
+        {
+          slideTitle: 'End',
+          filepath: 'recorded/unit/end.md',
+          content: '# End',
+        },
+      ]);
+    });
+
+    it('maps a slide found at its relative path and names the missing slide', async () => {
+      const mixed = renamedYaml.replace(
+        'recorded/unit/start.md',
+        'unit/start.md',
+      );
+      cmi5Build.mockResolvedValue(savedPackage(mixed, [start]));
+      const reportMissingSlide = jest.fn();
+
+      await expect(exportCourse(reportMissingSlide)).resolves.toBe('completed');
+
+      expect(mockProcessAu).toHaveBeenCalledWith(
+        expect.objectContaining({
+          slides: [
+            {
+              slideTitle: 'Start',
+              filepath: 'unit/start.md',
+              content: '# Start',
+            },
+            { slideTitle: 'End', filepath: 'recorded/unit/end.md' },
+          ],
+        }),
+        'https://example.com/course/block',
+      );
+      expect(reportMissingSlide.mock.calls).toEqual([
+        [
+          'The slide file "recorded/unit/end.md" was not found in the course folder. ' +
+            'The slide "End" is empty.',
+        ],
+      ]);
+    });
+
+    it('stops before the package is built when no slide is found', async () => {
+      cmi5Build.mockImplementation(async () => savedPackage(renamedYaml));
+      await expect(exportCourse()).rejects.toThrow(
+        'No slide file was found in the course folder "course", so the course cannot be exported. ' +
+          'Check the slide paths in RC5.yaml.',
+      );
+
+      expect(cmi5Build).toHaveBeenCalledTimes(1);
+      expect(mockProcessAu).not.toHaveBeenCalled();
+    });
   });
 });
