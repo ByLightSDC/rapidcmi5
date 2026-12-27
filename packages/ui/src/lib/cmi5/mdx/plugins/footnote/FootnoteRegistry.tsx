@@ -357,16 +357,16 @@ export default function FootnoteRegistry() {
     const cleanUpCrudDefListener = rootEditor
       ? rootEditor.registerMutationListener(
           FootnoteDefinitionNode,
+          // Reading the editor here would commit the update above too early, and
+          // Undo would then see the two changes in the wrong order.
           (mutations: any) => {
-            rootEditor.read(() => {
-              //console.log('cleanUpCrudDefListener');
-              for (const [key, mutation] of mutations) {
-                //console.log('key ' + key, mutation);
-                if (mutation === 'destroyed') {
-                  delete fnDefs.current[key];
-                }
+            //console.log('cleanUpCrudDefListener');
+            for (const [key, mutation] of mutations) {
+              //console.log('key ' + key, mutation);
+              if (mutation === 'destroyed') {
+                delete fnDefs.current[key];
               }
-            });
+            }
           },
         )
       : null;
@@ -375,14 +375,12 @@ export default function FootnoteRegistry() {
       ? rootEditor.registerMutationListener(
           FootnoteDefinitionGroupNode,
           (mutations: any) => {
-            rootEditor.read(() => {
-              //console.log('cleanUpCrudGroupListener');
-              for (const [key, mutation] of mutations) {
-                if (mutation === 'destroyed') {
-                  groupKey.current = null;
-                }
+            //console.log('cleanUpCrudGroupListener');
+            for (const [key, mutation] of mutations) {
+              if (mutation === 'destroyed') {
+                groupKey.current = null;
               }
-            });
+            }
           },
         )
       : null;
