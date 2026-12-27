@@ -226,14 +226,16 @@ const failureOfSave = async () => {
   return failure;
 };
 const originalEvents = window.electronEvents;
+let electronEvents: { on: jest.Mock; send: jest.Mock };
 /** Saves as the assistant does, and gives the answer that it gets. */
 const saveAsAssistant = async () => {
-  const { on, send } = jest.mocked(window.electronEvents ?? {});
-  const saves = on?.mock.calls.filter(([name]) => name === 'course:saveCourse');
-  const save = saves?.[saves.length - 1][1];
+  const saves = electronEvents.on.mock.calls.filter(
+    ([name]) => name === 'course:saveCourse',
+  );
+  const save = saves[saves.length - 1][1];
   openSaveDialog();
-  await run(() => save?.({ requestId: 'id' }));
-  return send?.mock.lastCall;
+  await run(() => save({ requestId: 'id' }));
+  return electronEvents.send.mock.lastCall;
 };
 const isUnsaved = () => store.getState().courseBuilder.dirtyDisplay > 0;
 const waitForUnsavedMark = () =>
@@ -269,7 +271,8 @@ beforeEach(async () => {
   jest.spyOn(console, 'info').mockImplementation(() => undefined);
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
   jest.spyOn(console, 'warn').mockImplementation(() => undefined);
-  window.electronEvents = { on: jest.fn(), send: jest.fn() };
+  electronEvents = { on: jest.fn(), send: jest.fn() };
+  window.electronEvents = electronEvents;
   volume = new Volume();
   fs = createNewFsInstance(false);
   fs.fs = createFsFromVolume(volume);
@@ -560,9 +563,9 @@ describe('while a course that is in the editor is read again', () => {
       const write = fs.fs.promises.writeFile;
       jest
         .spyOn(fs.fs.promises, 'writeFile')
-        .mockImplementation(async (path, ...rest) => {
-          if (path === courseFile) throw new Error('The disk is full.');
-          return write(path, ...rest);
+        .mockImplementation(async (...args: unknown[]) => {
+          if (args[0] === courseFile) throw new Error('The disk is full.');
+          return Reflect.apply(write, fs.fs.promises, args);
         });
       expect(await failureOfSave()).toBeInstanceOf(PartialSaveError);
       jest.mocked(fs.fs.promises.writeFile).mockRestore();
