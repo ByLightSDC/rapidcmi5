@@ -118,6 +118,7 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { linkDialogPlugin } from '../plugins/link-dialog';
 import { draggableBlockPlugin } from '../plugins/draggable-block';
 import { gutterClickPlugin } from '../plugins/gutter-click/GutterClickPlugin';
+import { slideFocusPlugin } from '../plugins/slide-focus/slideFocusPlugin';
 import { ScenarioContent } from '@rapid-cmi5/cmi5-build-common';
 
 /** The height that is left below the app header and the editor toolbar. */
@@ -454,6 +455,7 @@ function SlideEditor() {
       rc5TablePlugin(),
       thematicBreakPlugin(),
       gutterClickPlugin(),
+      slideFocusPlugin(),
       headingsPlugin({ topOffset: 112 }),
     ];
 
