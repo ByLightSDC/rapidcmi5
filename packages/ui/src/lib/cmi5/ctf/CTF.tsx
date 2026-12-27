@@ -12,14 +12,7 @@ import {
 
 import Grid from '@mui/material/Grid2';
 
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useReducer,
-  useRef,
-  useState,
-} from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 
 import { debugLog } from '../../utility/logger';
 import useCTFGrader from './useCTFGrader';
@@ -43,8 +36,6 @@ import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import ReportIcon from '@mui/icons-material/Report';
 
 import {
-  ctfReducer,
-  ctfSlice,
   getAllCTFAnswers,
   hydrateCTFActivity,
   setCurrentCTFQuestion as setCurrentQuestion,
@@ -53,6 +44,7 @@ import {
   setCurrentCTFAnswer as setCurrentAnswer,
 } from './ctfReducer';
 import { useCTFCache } from './useCTFCache';
+import { useCTFState } from './useCTFState';
 import { Box, Stack } from '@mui/material';
 import { ButtonInfoField, ButtonMainUi } from '../../utility/buttons';
 import {
@@ -105,11 +97,9 @@ export function AuCTF({
     submitScore,
   } = auProps;
   const ctfContent = content;
-  // A slide can hold several activities, so each one keeps its own state.
-  const [activityState, dispatch] = useReducer(
-    ctfReducer,
-    undefined,
-    ctfSlice.getInitialState,
+  const [activityState, dispatch] = useCTFState(
+    activeTab,
+    ctfContent.cmi5QuizId,
   );
   const {
     currentAnswers,
@@ -260,11 +250,11 @@ export function AuCTF({
 
   const handleNextQuestion = useCallback(() => {
     gotoNextAvailable(currentQuestionIndex);
-  }, [currentQuestionIndex]);
+  }, [currentQuestionIndex, dispatch]);
 
   const handlePreviousQuestion = useCallback(() => {
     gotoPrevAvailable(currentQuestionIndex);
-  }, [currentQuestionIndex]);
+  }, [currentQuestionIndex, dispatch]);
 
   /** Focuses the answer of this activity, because another one can be on the page. */
   const focusAnswer = () => answerRef.current?.focus({ preventScroll: true });
@@ -423,7 +413,8 @@ export function AuCTF({
               {ctfContent.title}
             </Typography>
           )}
-          {ctfContent.questions.length > 0 && (
+          {/* A longer activity with the same id can be past the last question. */}
+          {ctfContent.questions[currentQuestionIndex] && (
             <div
               className="w-full prose-xl"
               style={{

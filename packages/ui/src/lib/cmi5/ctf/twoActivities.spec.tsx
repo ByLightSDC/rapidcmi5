@@ -58,9 +58,13 @@ jest.mock('../../colors/ColorSelectionPopover', () => ({
   ColorSelectionPopover: () => null,
 }));
 
-const ctf = (title: string, correctAnswers: string[]): CTFContent =>
+const ctf = (
+  title: string,
+  correctAnswers: string[],
+  cmi5QuizId = title.toLowerCase(),
+): CTFContent =>
   CTFContentSchema.parse({
-    cmi5QuizId: title.toLowerCase(),
+    cmi5QuizId,
     title,
     completionRequired: 'attempted',
     moveOnCriteria: 'completed-and-passed',
@@ -116,12 +120,20 @@ function Tabs({ bodies }: { bodies: [ReactNode, ReactNode] }) {
 
 type Layout = 'one slide' | 'two tabs';
 
-function renderBoth(layout: Layout, auProps: Partial<AuContextProps> = {}) {
-  const bodies: [ReactNode, ReactNode] = [
-    <AuCTF key="1" auProps={{ activeTab: 0, ...auProps }} content={first} />,
-    <AuCTF key="2" auProps={{ activeTab: 0, ...auProps }} content={second} />,
-  ];
-  render(
+function renderBoth(
+  layout: Layout,
+  auProps: Partial<AuContextProps> = {},
+  contents = [first, second],
+) {
+  const [one, two] = contents.map((content) => (
+    <AuCTF
+      key={content.title}
+      auProps={{ activeTab: 0, ...auProps }}
+      content={content}
+    />
+  ));
+  const bodies: [ReactNode, ReactNode] = [one, two];
+  const view = render(
     <Provider store={configureStore({ reducer: { auCTF: ctfReducer } })}>
       <ThemeProvider theme={lightTheme}>
         {layout === 'two tabs' ? <Tabs bodies={bodies} /> : bodies}
@@ -129,6 +141,7 @@ function renderBoth(layout: Layout, auProps: Partial<AuContextProps> = {}) {
     </Provider>,
   );
   if (layout === 'two tabs') openTab('Two');
+  return view;
 }
 
 const openTab = (name: string) =>
@@ -169,6 +182,26 @@ function expectUntouched(title: string, attempted: string) {
   expect(box.queryByText('Wrong')).toBeNull();
   expect(box.field().value).toBe('');
 }
+
+/** Saves progress and scores as the player does, one of each for an id. */
+function learningRecord() {
+  const progress: Record<string, CTFState> = {};
+  const answers: Record<string, unknown> = {};
+  const auProps = {
+    getActivityCache: async (_type, { ctfId }: { ctfId: string }) =>
+      progress[ctfId] ?? null,
+    setActivityCache: (_type, state: CTFState) => {
+      progress[state.ctfId] = state;
+    },
+    submitScore: ({ activityContent, scoreData }) => {
+      answers[(activityContent as CTFContent).cmi5QuizId] = scoreData;
+    },
+  } as Partial<AuContextProps>;
+  return { progress, answers, auProps };
+}
+
+/** Lets the saved progress load. */
+const settle = () => act(async () => undefined);
 
 describe.each<Layout>(['one slide', 'two tabs'])(
   'two CTF activities on %s',
@@ -310,5 +343,84 @@ describe.each<Layout>(['one slide', 'two tabs'])(
         expect(document.activeElement).toBe(activity(title).field());
       }
     });
+
+    it('keep one attempt and one score when they repeat an id', async () => {
+      const { progress, answers, auProps } = learningRecord();
+      const contents = [
+        ctf('First', ['alpha']),
+        ctf('Second', ['bravo'], 'first'),
+      ];
+      const attempt = {
+        answers: { 0: 'alpha' },
+        grades: { 0: 1 },
+        score: 100,
+        submitted: true,
+      };
+      const slide = renderBoth(layout, auProps, contents);
+      await settle();
+
+      activity('First').type('alpha');
+      activity('First').press('Score Answer');
+      activity('First').press('Submit Score');
+
+      const button = (name: string) =>
+        activity('Second').getByRole<HTMLButtonElement>('button', {
+          name,
+          hidden: true,
+        });
+      expect(button('Score Answer').disabled).toBe(true);
+      expect(button('Submit Score').disabled).toBe(true);
+
+      slide.unmount();
+      expect(progress['first']).toMatchObject(attempt);
+
+      renderBoth(layout, auProps, contents);
+      await settle();
+
+      expect(activity('First').field().value).toBe('alpha');
+      expect(activity('First').queryByText('Pass')).not.toBeNull();
+      expect(button('Submit Score').disabled).toBe(true);
+      expect(progress['first']).toMatchObject(attempt);
+      expect(answers).toEqual({ first: { allAnswers: ['alpha'] } });
+    });
+
+    it.each<[string, string[]]>([
+      ['First', ['alpha']],
+      ['Second', ['bravo', 'charlie']],
+    ])(
+      'keep the attempt in the %s when they repeat an id with different question counts',
+      async (title, given) => {
+        const { progress, answers, auProps } = learningRecord();
+        const contents = [first, ctf('Second', ['bravo', 'charlie'], 'first')];
+        const attempt = {
+          answers: { ...given },
+          grades: { ...given.map(() => 1) },
+          score: 100,
+          submitted: true,
+        };
+        const slide = renderBoth(layout, auProps, contents);
+        await settle();
+
+        for (const answer of given) {
+          activity(title).type(answer);
+          activity(title).press('Score Answer');
+        }
+        activity(title).press('Submit Score');
+        slide.unmount();
+        expect(progress['first']).toMatchObject(attempt);
+
+        renderBoth(layout, auProps, contents);
+        await settle();
+
+        expect(activity(title).queryByText('Pass')).not.toBeNull();
+        expect(activity(title).field().value).toBe(given[given.length - 1]);
+        expect(progress['first']).toMatchObject(attempt);
+        expect(answers).toEqual({ first: { allAnswers: given } });
+
+        activity('Second').press('Reset All');
+        expectUntouched('First', '0/1');
+        expectUntouched('Second', '0/2');
+      },
+    );
   },
 );
