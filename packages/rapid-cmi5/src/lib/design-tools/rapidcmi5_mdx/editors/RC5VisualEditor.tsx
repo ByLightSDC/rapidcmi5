@@ -733,7 +733,12 @@ function SlideEditor() {
         debugLogError('Attempting to inject non string data into MdxEditor');
         ref.current.setMarkdown('This slide data could not be presented ');
       } else {
-        if (content !== ref.current.getMarkdown()) {
+        // After an edit that cannot be written, the editor shows more than the
+        // text it gives, and that text can equal the text of the next slide.
+        const isOtherSlide =
+          loadedSlidePathRef.current !==
+          (openSlide(store.getState())?.filepath ?? '');
+        if (content !== ref.current.getMarkdown() || isOtherSlide) {
           debugLog(
             'sees content !== ref.current.getMarkdown()',
             undefined,
@@ -798,7 +803,7 @@ function SlideEditor() {
 
       ref.current?.focus();
     }
-  }, [content, currentSlideIndex, currentCourse, dispatch]);
+  }, [content, currentSlideIndex, currentCourse, dispatch, store]);
 
   // This follows the load above, so the text in the editor is of this slide.
   useEffect(() => {

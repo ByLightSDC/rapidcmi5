@@ -188,6 +188,8 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   const currentBlockIndex = useSelector(currentBlock);
 
   const editorRef = useRef<SlideEditorRef | null>(null);
+  // Slides that count as changed only because they got another title.
+  const onlyRenamedSlidesRef = useRef(new Set<string>());
   const [editorRevision, setEditorRevision] = useState(0);
 
   const lessonSlides = useMemo(() => {
@@ -461,6 +463,9 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       ],
       slideTitle: newName,
     };
+    if (!store.getState().courseBuilder.courseOperations[slide.filepath]) {
+      onlyRenamedSlidesRef.current.add(slide.filepath);
+    }
 
     dispatch(
       updateCourseSlideData({
@@ -576,6 +581,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       return false;
     }
 
+    markTextChanged();
     dispatch(
       saveSlideContent({
         position: currentSlideIndex,
@@ -584,6 +590,11 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       }),
     );
     return true;
+  };
+
+  const markTextChanged = () => {
+    const slide = openSlide(store.getState());
+    if (slide) onlyRenamedSlidesRef.current.delete(slide.filepath);
   };
 
   const getUnsavedPartMessage = () => {
@@ -595,7 +606,8 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       return `The last changes to the slide "${slide.slideTitle}" are not saved.`;
     }
     // Changes made in source mode are saved like those of any other slide.
-    return courseBuilder.courseOperations[slide.filepath]
+    return courseBuilder.courseOperations[slide.filepath] &&
+      !onlyRenamedSlidesRef.current.has(slide.filepath)
       ? undefined
       : `The slide "${slide.slideTitle}" was left as it was, because it cannot be edited in rich text.`;
   };
@@ -609,6 +621,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       return false;
     }
 
+    markTextChanged();
     dispatch(
       saveSlideContent({
         position: currentSlideIndex,

@@ -1,7 +1,12 @@
 import React from 'react';
 import { Alert } from '@mui/material';
 import { useCellValues } from '@mdxeditor/gurx';
-import { markdownProcessingError$, viewMode$ } from '@mdxeditor/editor';
+import {
+  markdown$,
+  markdownProcessingError$,
+  markdownSourceEditorValue$,
+  viewMode$,
+} from '@mdxeditor/editor';
 import { editError$, slideTitle$ } from '../write-check/vars';
 import { DiffViewer } from './DiffViewer';
 import { SourceEditor } from './SourceEditor';
@@ -9,17 +14,22 @@ import { SourceEditor } from './SourceEditor';
 export const DiffSourceWrapper: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
-  const [error, viewMode, slideTitle, editError] = useCellValues(
-    markdownProcessingError$,
-    viewMode$,
-    slideTitle$,
-    editError$,
-  );
+  const [error, viewMode, slideTitle, editError, markdown, sourceText] =
+    useCellValues(
+      markdownProcessingError$,
+      viewMode$,
+      slideTitle$,
+      editError$,
+      markdown$,
+      markdownSourceEditorValue$,
+    );
+  // Changed text of source mode replaces the edit that cannot be saved.
+  const isEditReplaced = viewMode !== 'rich-text' && sourceText !== markdown;
   // keep the RTE always mounted, otherwise the state is lost
   return (
     <div className="mdxeditor-diff-source-wrapper">
       {error ? (
-        <Alert severity="warning" role="status">
+        <Alert severity="warning">
           <p>
             The slide "{slideTitle}" cannot be edited in rich text. Its text is
             kept as it is.
@@ -31,8 +41,8 @@ export const DiffSourceWrapper: React.FC<{ children: React.ReactNode }> = ({
           </p>
         </Alert>
       ) : null}
-      {editError !== null ? (
-        <Alert severity="warning" role="status">
+      {editError !== null && !isEditReplaced ? (
+        <Alert severity="warning">
           <p>
             The last changes to the slide "{slideTitle}" cannot be saved. Undo
             them to go on.

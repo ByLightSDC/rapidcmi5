@@ -113,6 +113,7 @@ let fs: GitFS;
 let markdown: string;
 let hasCrashed: boolean;
 let hasLostEdit: boolean;
+let isUnwritable = false;
 let scheduleMark: () => void;
 let lessons: React.ContextType<typeof RC5Context>;
 let course: ReturnType<typeof useCourseData>;
@@ -159,6 +160,7 @@ const Editor = () => {
       get current() {
         return hasCrashed ? null : methods;
       },
+      getUnwritablePart: () => (isUnwritable ? 'slide' : null),
       takeLostEdit: () => {
         const isLost = hasLostEdit;
         hasLostEdit = false;
@@ -221,6 +223,7 @@ beforeEach(async () => {
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
   hasCrashed = false;
   hasLostEdit = false;
+  isUnwritable = false;
   fs = createNewFsInstance(false);
   fs.fs = createFsFromVolume(new Volume());
   await new GitOperations(fs).initGitRepo(repo);
@@ -708,4 +711,36 @@ describe('deleting the open slide with a scenario that is not stored yet', () =>
       expect(modal().type).toBe('');
     },
   );
+});
+
+describe('a slide that cannot be edited in rich text', () => {
+  const rename = (name: string) =>
+    act(() =>
+      lessons.changeSlideName(name, {
+        ...slides()[0],
+        name: slides()[0].slideTitle,
+        lesson: 0,
+        slide: 0,
+      } as never),
+    );
+  const saveSlide = () => run(() => lessons.saveSlide());
+
+  it('counts as left as it was until its text changes', async () => {
+    isUnwritable = true;
+    const message = expect.stringContaining('was left as it was');
+    expect(lessons.getUnsavedPartMessage()).toEqual(message);
+
+    rename('Tides');
+    await saveSlide();
+    expect(slides()[0].slideTitle).toBe('Tides');
+    expect(lessons.getUnsavedPartMessage()).toEqual(message);
+
+    type('Text from source mode');
+    await saveSlide();
+    expect(slides()[0].content).toBe('Text from source mode');
+    expect(lessons.getUnsavedPartMessage()).toBeUndefined();
+
+    rename('Tides again');
+    expect(lessons.getUnsavedPartMessage()).toBeUndefined();
+  });
 });

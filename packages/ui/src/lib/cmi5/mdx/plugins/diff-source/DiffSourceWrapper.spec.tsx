@@ -7,7 +7,9 @@ let mockEditError: string | null = null;
 
 jest.mock('@mdxeditor/editor', () => ({
   Cell: (value: unknown) => () => value,
+  markdown$: () => 'Text',
   markdownProcessingError$: () => mockError,
+  markdownSourceEditorValue$: () => 'Text',
   viewMode$: () => 'rich-text',
 }));
 
@@ -52,7 +54,7 @@ describe('DiffSourceWrapper', () => {
   it('names the slide that rich text cannot edit, and points to source mode', () => {
     mockError = { error: 'Unknown content', source: 'Text' };
     render(<DiffSourceWrapper>Slide content</DiffSourceWrapper>);
-    const notice = screen.getByRole('status');
+    const notice = screen.getByRole('alert');
     expect(notice).toHaveTextContent(
       'The slide "Tides" cannot be edited in rich text.',
     );
@@ -66,7 +68,7 @@ describe('DiffSourceWrapper', () => {
         <div>Slide content</div>
       </DiffSourceWrapper>,
     );
-    expect(screen.getByRole('status')).toHaveTextContent(
+    expect(screen.getByRole('alert')).toHaveTextContent(
       'The last changes to the slide "Tides" cannot be saved. Undo them to go on.',
     );
     expect(screen.getByText('Slide content')).toBeVisible();

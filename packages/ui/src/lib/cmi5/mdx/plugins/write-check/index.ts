@@ -8,6 +8,7 @@ import {
   markdown$,
   MarkdownParseError,
   markdownProcessingError$,
+  markdownSourceEditorValue$,
   MdastImportVisitor,
   muteChange$,
   NodeRef,
@@ -18,6 +19,7 @@ import {
   ToMarkdownOptions,
   toMarkdownOptions$,
   UnrecognizedMarkdownConstructError,
+  viewMode$,
 } from '@mdxeditor/editor';
 import { $getRoot, RootNode } from 'lexical';
 import * as Mdast from 'mdast';
@@ -135,6 +137,14 @@ export const writeCheckPlugin = realmPlugin<{
       checkRef.current = {
         getUnwritablePart: () => {
           if (realm.getValue(markdownProcessingError$) !== null) return 'slide';
+          // Changed text of source mode replaces the edit in rich text.
+          if (
+            realm.getValue(viewMode$) !== 'rich-text' &&
+            realm.getValue(markdownSourceEditorValue$) !==
+              realm.getValue(markdown$)
+          ) {
+            return null;
+          }
           // Undo and redo skip the transform below, so the content is read now.
           return editor.getEditorState().read($getWriteError) === null
             ? null

@@ -119,8 +119,10 @@ async function openEditor(text: string) {
     current: null,
   };
   const onEditRefused = jest.fn();
+  let editorRealm: Editor.Realm | undefined;
   const failingPlugin = editor.realmPlugin({
     init(realm) {
+      editorRealm = realm;
       realm.pub(editor.addExportVisitor$, failingWriter);
       realm.pub(editor.addImportVisitor$, failingReader);
     },
@@ -158,13 +160,22 @@ async function openEditor(text: string) {
   return {
     onEditRefused,
     notice: () =>
-      Array.from(container.querySelectorAll('[role=status]'))
+      Array.from(container.querySelectorAll('[role=alert]'))
         .map((element) => element.textContent)
         .join(' '),
     getMarkdown: () => ref.current?.getMarkdown(),
     getUnwritablePart: () => checkRef.current?.getUnwritablePart(),
     load,
     getShownText: () => field()?.textContent,
+    async setViewMode(mode: Editor.ViewMode) {
+      editorRealm?.pub(editor.viewMode$, mode);
+      await settle();
+    },
+    /** Changes the text of source mode, as its editor does. */
+    async typeSource(text: string) {
+      editorRealm?.pub(editor.markdownSourceEditorValue$, text);
+      await settle();
+    },
     /** Replaces the text of the slide, as typing does. */
     async type(text: string) {
       const element = field() as Element & {
@@ -251,6 +262,28 @@ describe('an edit that cannot be written', () => {
 
     expect(slide.getShownText()).toBe(text);
     expect(slide.getMarkdown()).toBe(text);
+    expect(slide.getUnwritablePart()).toBeNull();
+    expect(slide.notice()).toBe('');
+  });
+
+  it('is no longer reported once source mode changes the text', async () => {
+    const slide = await openEditor('First slide');
+    await slide.type(UNWRITABLE);
+    await slide.setViewMode('source');
+    expect(slide.getUnwritablePart()).toBe('edit');
+
+    await slide.typeSource('From source');
+    expect(slide.getMarkdown()).toBe('From source');
+    expect(slide.getUnwritablePart()).toBeNull();
+    expect(slide.notice()).toBe('');
+
+    await slide.typeSource('First slide');
+    expect(slide.getUnwritablePart()).toBe('edit');
+    expect(slide.notice()).toContain('cannot be saved');
+
+    await slide.typeSource('From source');
+    await slide.setViewMode('rich-text');
+    expect(slide.getShownText()).toBe('From source');
     expect(slide.getUnwritablePart()).toBeNull();
     expect(slide.notice()).toBe('');
   });
