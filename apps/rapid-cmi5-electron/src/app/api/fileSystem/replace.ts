@@ -115,11 +115,22 @@ export interface GitLock {
 
 const lockOf = (target: string) => target + '.lock';
 
+/**
+ * The refusal of a change while a lock is there. The app cannot know whether a
+ * program outside it still uses the lock, so it never removes one that it finds.
+ */
+function heldLock(target: string) {
+  const parts = lockOf(target).split(path.sep);
+  return new GitRefusedError(
+    'gitHeld',
+    parts.slice(parts.lastIndexOf('.git')).join('/'),
+  );
+}
+
 /** Refuses to go ahead while another Git program holds one of these files. */
 export async function assertNotHeld(targets: string[]): Promise<void> {
   for (const target of targets)
-    if (await lstatIfThere(lockOf(target)))
-      throw new GitRefusedError('gitHeld');
+    if (await lstatIfThere(lockOf(target))) throw heldLock(target);
 }
 
 /** Keeps the lock from the first read until the checked file takes its place. */
@@ -134,7 +145,7 @@ export async function withGitLock<T>(
     .open(name, 'wx+', mode)
     .catch((error: unknown) => {
       const code = codeOf(error);
-      if (code === 'EEXIST') throw new GitRefusedError('gitHeld');
+      if (code === 'EEXIST') throw heldLock(target);
       if (code === 'EPERM' || code === 'EACCES')
         throw refusedByFolder(target, path.dirname(target), error);
       throw error;
@@ -492,7 +503,7 @@ async function replaceNow(
       await file.close();
     }
     if (options.gitLock && !(await options.gitLock.ownsFile()))
-      throw new GitRefusedError('gitHeld');
+      throw heldLock(target);
     await publish(
       temporary,
       target,

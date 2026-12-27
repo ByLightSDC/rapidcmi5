@@ -7,7 +7,7 @@ import type * as Git from 'isomorphic-git';
 /** Why the desktop app left the Git data as it was, with the words for the author. */
 export const gitRefusals = {
   gitHeld:
-    'Another Git program is working on this project, or a lock was left after an interruption. Wait for Git to finish and try again. If the lock remains, check that no Git program is running before removing it.',
+    'Another Git program is working on this project, or an interrupted save left its lock, {file}. Wait for Git to finish and try again. If the lock is still there, close every program that uses Git in this project, delete that file and try again.',
   indexBusy:
     'Git could not update its list of changes. Another program may have it open. Close it there and try again.',
   indexDamaged:
@@ -20,14 +20,26 @@ export type GitRefusal = keyof typeof gitRefusals;
 export interface RefusedCall {
   status: 'refused';
   reason: GitRefusal;
+  /** The lock that is in the way, from the folder of the project. */
+  file?: string;
 }
+
+/** What the author reads about a refused call. */
+export const refusalMessage = ({
+  reason,
+  file = 'a file in .git that ends in .lock',
+}: Pick<RefusedCall, 'reason' | 'file'>) =>
+  gitRefusals[reason].replace('{file}', () => file);
 
 /** Git data that was left as it was. The window gets the reason, and no text to search in. */
 export class GitRefusedError extends Error {
   override name = 'GitRefusedError';
 
-  constructor(readonly reason: GitRefusal) {
-    super(gitRefusals[reason]);
+  constructor(
+    readonly reason: GitRefusal,
+    readonly file?: string,
+  ) {
+    super(refusalMessage({ reason, file }));
   }
 }
 

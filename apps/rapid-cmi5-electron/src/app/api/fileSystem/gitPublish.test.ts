@@ -320,12 +320,13 @@ describe('an index that cannot be read', () => {
   });
 });
 
-/** The refusal of a change while another program holds the project's Git data. */
-const heldMessage = expect.objectContaining({
-  message: expect.stringContaining(
-    'Another Git program is working on this project',
-  ),
-});
+/** The refusal of a change while a lock is on the project's Git data. */
+const heldBy = (file: string) =>
+  expect.objectContaining({
+    message: `Another Git program is working on this project, or an interrupted save left its lock, ${file}. Wait for Git to finish and try again. If the lock is still there, close every program that uses Git in this project, delete that file and try again.`,
+    reason: 'gitHeld',
+    file,
+  });
 
 /**
  * Starts a real Git command that takes a lock and then waits for its input,
@@ -378,7 +379,7 @@ describe('staging while another Git program holds the index', () => {
   });
 
   it('is refused with the reason', () => {
-    expect(refusal).toEqual(heldMessage);
+    expect(refusal).toEqual(heldBy('.git/index.lock'));
   });
 
   it('leaves the index as it was', () => {
@@ -409,7 +410,7 @@ describe('committing while another Git program holds the branch', () => {
   });
 
   it('is refused with the reason', () => {
-    expect(refusal).toEqual(heldMessage);
+    expect(refusal).toEqual(heldBy('.git/refs/heads/work.lock'));
   });
 
   it('leaves the branch as it was', () => {
@@ -431,6 +432,7 @@ it('keeps an existing HEAD lock and leaves HEAD alone', async () => {
   fs.writeFileSync(head + '.lock', 'held');
   await expect(handler.gitCheckout(project, 'other')).rejects.toMatchObject({
     reason: 'gitHeld',
+    file: '.git/HEAD.lock',
   });
   expect(fs.readFileSync(head)).toEqual(before);
   expect(fs.readFileSync(head + '.lock', 'utf8')).toBe('held');
