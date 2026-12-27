@@ -77,12 +77,12 @@ const button = (page: Page, name: string) =>
 const line = (page: Page, text: string) =>
   editor(page).getByText(text, { exact: true });
 
-/** Opens a course whose first slide says Start and whose second has the text. */
-const openCourse = (page: Page, text: string) =>
-  openSlides(page, ['Start', text]);
+/** Opens a course whose first slide says Start, before slides with the texts. */
+const openCourse = (page: Page, ...texts: string[]) =>
+  openSlides(page, ['Start', ...texts]);
 
-async function openSlide(page: Page, number: number, text: string) {
-  await goToSlide(page, number, 2);
+async function openSlide(page: Page, number: number, text: string, count = 2) {
+  await goToSlide(page, number, count);
   await expect(line(page, text)).toBeVisible();
 }
 
@@ -117,45 +117,68 @@ async function editFirstAndSave(page: Page) {
   await save(page);
 }
 
-for (const [name, text] of Object.entries(slides)) {
-  test(`a slide with ${name} is unchanged after a visit`, async ({ page }) => {
-    await openCourse(page, text);
-    await openSlide(page, 2, 'Intro');
-    // The mark for an edit follows after a second, so it is awaited here.
-    await page.waitForTimeout(1_500);
-    await expect(button(page, 'Save Files')).toBeDisabled();
-    // A click in the text is not an edit either.
-    await line(page, 'Intro').click();
-    await page.keyboard.press('End');
-    await openSlide(page, 1, 'Start');
-    await page.waitForTimeout(1_500);
-    await expect(button(page, 'Save Files')).toBeDisabled();
+// The slides share one course, because each new course costs ten seconds.
+const visits = Object.entries(slides).map(([name, text], index) => ({
+  name,
+  text,
+  number: index + 2,
+}));
+const texts = visits.map(({ text }) => text);
+const count = texts.length + 1;
 
-    await typeAfter(page, 'Start');
-    await button(page, 'Save Files').click();
-    const dialog = page.getByRole('dialog');
-    await dialog.getByRole('checkbox').check();
-    await expect(
-      dialog.getByRole('textbox', { name: 'Commit Message' }),
-    ).toHaveValue(`File: ${slidePath(1)}, Operation: Edit`);
-    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(dialog).toBeHidden({ timeout: 30_000 });
-    expect(await readProjectFile(page, slidePath(1))).toBe('Start again');
-    expect(await readProjectFile(page, visited)).toBe(text);
-  });
+test('slides are unchanged after a visit', async ({ page }) => {
+  await openCourse(page, ...texts);
+  for (const { name, number } of visits) {
+    await test.step(name, async () => {
+      await openSlide(page, number, 'Intro', count);
+      // The mark for an edit follows after a second, so it is awaited here.
+      await page.waitForTimeout(1_500);
+      await expect(button(page, 'Save Files')).toBeDisabled();
+      // A click in the text is not an edit either.
+      await line(page, 'Intro').click();
+      await page.keyboard.press('End');
+    });
+  }
+  await openSlide(page, 1, 'Start', count);
+  await page.waitForTimeout(1_500);
+  await expect(button(page, 'Save Files')).toBeDisabled();
 
-  test(`a slide with ${name} is unchanged when it is open during a save`, async ({
-    page,
-  }) => {
-    await openCourse(page, text);
-    await openSlide(page, 1, 'Start');
-    await typeAfter(page, 'Start');
-    await openSlide(page, 2, 'Intro');
-    await save(page);
-    expect(await readProjectFile(page, slidePath(1))).toBe('Start again');
-    expect(await readProjectFile(page, visited)).toBe(text);
-  });
-}
+  await typeAfter(page, 'Start');
+  await button(page, 'Save Files').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('checkbox').check();
+  await expect(
+    dialog.getByRole('textbox', { name: 'Commit Message' }),
+  ).toHaveValue(`File: ${slidePath(1)}, Operation: Edit`);
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  expect(await readProjectFile(page, slidePath(1))).toBe('Start again');
+  for (const { name, text, number } of visits) {
+    expect
+      .soft(await readProjectFile(page, slidePath(number)), name)
+      .toBe(text);
+  }
+});
+
+test('slides are unchanged when they are open during a save', async ({
+  page,
+}) => {
+  await openCourse(page, ...texts);
+  let first = 'Start';
+  for (const { name, text, number } of visits) {
+    await test.step(name, async () => {
+      await openSlide(page, 1, first, count);
+      await typeAfter(page, first, ' on');
+      first += ' on';
+      await openSlide(page, number, 'Intro', count);
+      await save(page);
+      expect(await readProjectFile(page, slidePath(1))).toBe(first);
+      expect
+        .soft(await readProjectFile(page, slidePath(number)), name)
+        .toBe(text);
+    });
+  }
+});
 
 test('a look at the body of a block and at the source is no edit', async ({
   page,
@@ -187,153 +210,184 @@ async function openAnimation(page: Page) {
   await expect(page.getByLabel('Duration (s)')).toBeVisible();
 }
 
-const edits: {
+/** Closes the animation library, which covers the button that opens it. */
+const closeAnimations = (page: Page) =>
+  button(page, 'Close Animation Library').click();
+
+interface Edit {
   name: string;
-  text: string;
   edit: (page: Page) => Promise<void>;
   saved: string | RegExp;
   /** Text that the edit takes out of the file. */
   gone?: string;
-}[] = [
+}
+
+const edits: { slide: string; text: string; list: Edit[] }[] = [
   {
-    name: 'typing in the text',
+    slide: 'a list',
     text: list,
-    edit: (page) => typeAfter(page, 'Intro'),
-    saved: 'Intro again\n\n',
+    list: [
+      {
+        name: 'typing in the text',
+        edit: (page) => typeAfter(page, 'Intro'),
+        saved: 'Intro again\n\n',
+      },
+      {
+        name: 'a pasted picture',
+        edit: async (page) => {
+          await pasteImage(page, 'lake.svg', 'blue');
+          await expect(editor(page).locator('img')).toBeVisible();
+        },
+        // A second picture with the same name gets a number behind its name.
+        saved: /lake(-\d+)?\.svg/,
+      },
+      {
+        name: 'an edit in source mode',
+        edit: async (page) => {
+          await button(page, 'Edit Markdown').click();
+          await page
+            .locator('.cm-content')
+            .first()
+            .fill('Intro\n\n- one\n- three\n\nOutro\n');
+          await button(page, 'Edit Rich Text').click();
+          await expect(editor(page)).toContainText('three');
+        },
+        saved: 'three',
+        gone: 'two',
+      },
+      {
+        name: 'a new animation',
+        edit: async (page) => {
+          await line(page, 'Intro').click({ clickCount: 3 });
+          await button(page, 'Animation Library').click();
+          await button(page, 'Add Animation').click();
+          await expect(
+            page.getByText('1. Animation', { exact: true }),
+          ).toBeVisible();
+          await closeAnimations(page);
+        },
+        saved: /^---\nanimations:\n[^]*directiveId: (anim_\w+)\n[^]*\{#\1\}/,
+      },
+    ],
   },
   {
-    name: 'typing in the body of a block',
+    slide: 'a block',
     text: tip,
-    edit: async (page) => {
-      const body = page.getByRole('textbox', { name: 'Admonition Content' });
-      await body.getByText('Inside', { exact: true }).click();
-      await page.keyboard.press('End');
-      await page.keyboard.type(' again');
-      await expect(body).toHaveText('Inside again');
-      // The block hands its text on when the author leaves its body.
-      await line(page, 'Intro').click();
-    },
-    saved: 'Inside again',
+    list: [
+      {
+        name: 'typing in the body of a block',
+        edit: async (page) => {
+          const body = page.getByRole('textbox', {
+            name: 'Admonition Content',
+          });
+          await body.getByText('Inside', { exact: true }).click();
+          await page.keyboard.press('End');
+          await page.keyboard.type(' again');
+          await expect(body).toHaveText('Inside again');
+          // The block hands its text on when the author leaves its body.
+          await line(page, 'Intro').click();
+        },
+        saved: 'Inside again',
+      },
+      {
+        name: 'a choice in the form of a block',
+        edit: async (page) => {
+          const block = page
+            .locator('[data-lexical-decorator="true"]')
+            .filter({ has: button(page, 'Block Appearance') })
+            .last();
+          await block.hover();
+          await block.getByRole('button', { name: 'Block Appearance' }).click();
+          const dialog = page.getByRole('dialog');
+          await dialog.getByRole('button', { name: 'M', exact: true }).click();
+          await dialog
+            .getByRole('button', { name: 'Apply', exact: true })
+            .click();
+          await expect(dialog).toBeHidden();
+        },
+        saved: /:::tip\{[^}]+\}\nInside/,
+      },
+    ],
   },
   {
-    name: 'a choice in the form of a block',
-    text: tip,
-    edit: async (page) => {
-      const block = page
-        .locator('[data-lexical-decorator="true"]')
-        .filter({ has: button(page, 'Block Appearance') })
-        .last();
-      await block.hover();
-      await block.getByRole('button', { name: 'Block Appearance' }).click();
-      const dialog = page.getByRole('dialog');
-      await dialog.getByRole('button', { name: 'M', exact: true }).click();
-      await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
-      await expect(dialog).toBeHidden();
-    },
-    saved: /:::tip\{[^}]+\}\nInside/,
-  },
-  {
-    name: 'a pasted picture',
-    text: list,
-    edit: async (page) => {
-      await pasteImage(page, 'lake.svg', 'blue');
-      await expect(editor(page).locator('img')).toBeVisible();
-    },
-    saved: 'lake.svg',
-  },
-  {
-    name: 'an edit in source mode',
-    text: list,
-    edit: async (page) => {
-      await button(page, 'Edit Markdown').click();
-      await page
-        .locator('.cm-content')
-        .first()
-        .fill('Intro\n\n- one\n- three\n\nOutro\n');
-      await button(page, 'Edit Rich Text').click();
-      await expect(editor(page)).toContainText('three');
-    },
-    saved: 'three',
-    gone: 'two',
-  },
-  {
-    name: 'an edit of the settings above the text',
+    slide: 'an animation',
     text: animated,
-    edit: async (page) => {
-      await button(page, 'Edit Markdown').click();
-      await page
-        .locator('.cm-content')
-        .first()
-        .fill(animated.replace('"Trip"', '"Voyage"'));
-      await button(page, 'Edit Rich Text').click();
-      await expect(line(page, 'Morning visit')).toBeVisible();
-    },
-    saved: 'Voyage',
-    gone: '"Trip"',
-  },
-  {
-    name: 'a new animation',
-    text: list,
-    edit: async (page) => {
-      await line(page, 'Intro').click({ clickCount: 3 });
-      await button(page, 'Animation Library').click();
-      await button(page, 'Add Animation').click();
-      await expect(
-        page.getByText('1. Animation', { exact: true }),
-      ).toBeVisible();
-    },
-    saved: /^---\nanimations:\n[^]*directiveId: (anim_\w+)\n[^]*\{#\1\}/,
-  },
-  {
-    name: 'a changed animation',
-    text: animated,
-    edit: async (page) => {
-      await openAnimation(page);
-      await page.getByLabel('Duration (s)').fill('3');
-    },
-    saved: 'duration: 3\n',
-  },
-  {
-    name: 'a removed animation',
-    text: animated,
-    edit: async (page) => {
-      await openAnimation(page);
-      // The row still unfolds, so a click could land beside the button.
-      await page
-        .getByLabel('Clear Animation (unwrap content)')
-        .getByRole('button')
-        .press('Enter');
-      await expect(
-        page.getByText('1. Animation', { exact: true }),
-      ).toBeHidden();
-    },
-    saved: 'Morning visit',
-    gone: 'anim_a',
+    list: [
+      {
+        name: 'an edit of the settings above the text',
+        edit: async (page) => {
+          await button(page, 'Edit Markdown').click();
+          await page
+            .locator('.cm-content')
+            .first()
+            .fill(animated.replace('"Trip"', '"Voyage"'));
+          await button(page, 'Edit Rich Text').click();
+          await expect(line(page, 'Morning visit')).toBeVisible();
+        },
+        saved: 'Voyage',
+        gone: '"Trip"',
+      },
+      {
+        name: 'a changed animation',
+        edit: async (page) => {
+          await openAnimation(page);
+          await page.getByLabel('Duration (s)').fill('3');
+          await closeAnimations(page);
+        },
+        saved: 'duration: 3\n',
+      },
+      {
+        name: 'a removed animation',
+        edit: async (page) => {
+          await openAnimation(page);
+          // The row still unfolds, so a click could land beside the button.
+          await page
+            .getByLabel('Clear Animation (unwrap content)')
+            .getByRole('button')
+            .press('Enter');
+          await expect(
+            page.getByText('1. Animation', { exact: true }),
+          ).toBeHidden();
+          await closeAnimations(page);
+        },
+        saved: 'Morning visit',
+        gone: 'anim_a',
+      },
+    ],
   },
 ];
 
-for (const { name, text, edit, saved, gone } of edits) {
-  test(`${name} is saved after the slide is left`, async ({ page }) => {
-    await openCourse(page, text);
-    await openSlide(page, 2, 'Intro');
-    await edit(page);
-    await openSlide(page, 1, 'Start');
-    await save(page);
-    const file = await readProjectFile(page, visited);
-    expect(file).toMatch(saved);
-    if (gone) expect(file).not.toContain(gone);
-    expect(file).toContain('Outro');
+for (const { slide, text, list } of edits) {
+  test(`each edit of a slide with ${slide} is saved`, async ({ page }) => {
+    // Each edit has two slides: one is left before the save, one stays open.
+    const count = 2 * list.length + 1;
+    await openCourse(page, ...Array<string>(count - 1).fill(text));
+    for (const [index, { name, edit, saved, gone }] of list.entries()) {
+      const editSlide = async (number: number) => {
+        await openSlide(page, number, 'Intro', count);
+        expect(await readProjectFile(page, slidePath(number))).toBe(text);
+        await edit(page);
+      };
+      const expectSaved = async (number: number) => {
+        const file = await readProjectFile(page, slidePath(number));
+        expect(file).toMatch(saved);
+        if (gone) expect(file).not.toContain(gone);
+        expect(file).toContain('Outro');
+      };
+      const left = 2 * index + 2;
+      await test.step(`${name}, then leaving the slide`, async () => {
+        await editSlide(left);
+        await openSlide(page, 1, 'Start', count);
+        await save(page);
+        await expectSaved(left);
+      });
+      await test.step(`${name}, with the slide open`, async () => {
+        await editSlide(left + 1);
+        await save(page);
+        await expectSaved(left + 1);
+      });
+    }
     expect(await readProjectFile(page, slidePath(1))).toBe('Start');
-  });
-
-  test(`${name} is saved while the slide is open`, async ({ page }) => {
-    await openCourse(page, text);
-    await openSlide(page, 2, 'Intro');
-    await edit(page);
-    await save(page);
-    const file = await readProjectFile(page, visited);
-    expect(file).toMatch(saved);
-    if (gone) expect(file).not.toContain(gone);
   });
 }
 
