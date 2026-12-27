@@ -72,13 +72,19 @@ async function typeAfter(page: Page, text: string, typed: string) {
 }
 
 /** Makes the writer of the editor fail for every table from now on. */
-const breakTableWriter = (page: Page) =>
-  richText(page).evaluate((element) => {
+async function breakTableWriter(page: Page) {
+  // The editor also throws this error itself, and the development server would
+  // cover the page with it.
+  await page.addStyleTag({
+    content: '#webpack-dev-server-client-overlay { display: none; }',
+  });
+  await richText(page).evaluate((element) => {
     const { _nodes: nodes } = Reflect.get(element, '__lexicalEditor');
     nodes.get('table').klass.prototype.getMdastNode = () => {
       throw new Error('The table cannot be written');
     };
   });
+}
 
 /** Saves and gives the message of the save. */
 async function save(page: Page) {
