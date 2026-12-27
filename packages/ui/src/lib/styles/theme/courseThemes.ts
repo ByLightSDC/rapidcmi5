@@ -18,7 +18,8 @@ import { ProductMode, productTokens } from './tokens';
 const darkActivitySurface = '#131B29';
 
 // The tokens hold no letter spacing, so the heading spacing of the brand kit stays
-// here. The player's rc5-styles.css sets the same values for the headings of a slide.
+// here. The player's rc5-styles.css and the editor's RC5VisualEditor.css set the same
+// values for the headings of a slide.
 const title = { letterSpacing: '-0.048em' };
 const heading = { letterSpacing: '-0.035em' };
 
