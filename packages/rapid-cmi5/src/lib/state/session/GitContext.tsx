@@ -142,6 +142,7 @@ interface IGitContext {
   handleChangeFileSystem: (fsType: fsType) => void;
   handleChangeRepoName: (name: string) => void;
   handleLoadCourse: (coursePath: string) => Promise<void>;
+  handleDiscardChanges: (canClose: boolean) => Promise<void>;
   handlePathExists: (path: string) => Promise<boolean>;
   handleBlobImageFile: (
     r: RepoAccessObject,
@@ -283,6 +284,7 @@ const defaultGitContext: IGitContext = {
   handleCommit: async () => {},
   handleResolveMerge: async () => {},
   handleLoadCourse: async (): Promise<void> => {},
+  handleDiscardChanges: async (): Promise<void> => {},
   handleCheckoutBranch: async () => {},
   handlePull: async (): Promise<void> => {},
   handleDownloadCmi5Zip: async () => 'canceled',
@@ -480,6 +482,7 @@ export const GitContextProvider = (props: tProviderProps) => {
 
   const {
     openChosenCourse,
+    discardChanges,
     rereadOpenCourse,
     showSelectedCourse,
     isCourseInEditor,
@@ -665,6 +668,11 @@ export const GitContextProvider = (props: tProviderProps) => {
     if (hasUnsavedText()) throw new AuthorError(unsavedTextMessage);
   };
 
+  const showNotice = (message: string | null) => {
+    if (!message) return;
+    displayToaster({ message, severity: 'warning', autoHideDuration: 10000 });
+  };
+
   /**
    * Runs an action that replaces files of the project, and reads the open
    * course and file again before anything can be saved. That also follows an
@@ -693,13 +701,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         }
       });
     } finally {
-      if (notice) {
-        displayToaster({
-          message: notice,
-          severity: 'warning',
-          autoHideDuration: 10000,
-        });
-      }
+      showNotice(notice);
     }
   };
 
@@ -721,6 +723,11 @@ export const GitContextProvider = (props: tProviderProps) => {
 
   const handleLoadCourse = async (coursePath: string) => {
     await openChosenCourse(coursePath, getRepoAccess(repoAccessObject));
+  };
+
+  const handleDiscardChanges = async (canClose: boolean) => {
+    const r = getRepoAccess(repoAccessObject);
+    showNotice(await discardChanges(r, canClose));
   };
 
   const attemptGlobalGitConfigOverride = (
@@ -1458,6 +1465,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         handlePushRepo: onOpenProject(handlePushRepo),
         syncCurrentCourseWithGit: onOpenProject(syncCurrentCourseWithGit),
         handleLoadCourse: onOpenProject(handleLoadCourse),
+        handleDiscardChanges: onOpenProject(handleDiscardChanges),
         currentRepo,
         availableRepos,
         handleChangeFileSystem,

@@ -25,14 +25,19 @@ export const courseRemovedMessage = (name: string, other?: string) =>
   `The files of the course "${name}" are no longer in the project, so the course was closed.` +
   (other === undefined ? '' : ` The course "${other}" is open now.`);
 export const courseConflictsMessage = (name: string) =>
-  `The course "${name}" has merge conflicts, so it is closed for now. Fix its files in Course Files. Then stage them and click "Merge Changes" in Version Control. The course then opens again.`;
+  `The course "${name}" has merge conflicts, so it is closed for now. Fix its files in Course Files and stage them in Version Control. Then choose the course again in the Visual Designer.`;
 export const courseUncheckedMessage = (name: string) =>
   `The app could not check the course "${name}" for merge conflicts, so it is closed for now. Choose the course again in the Visual Designer. If that does not help, repair the project in another Git program or clone it again.`;
 export const courseUnreadableMessage = (name: string) =>
-  `The course "${name}" could not be read after its files changed, so it was closed. Correct its files in Course Files, then choose the course again in the Visual Designer.`;
+  `The course "${name}" could not be read, so it is closed for now. Check its files in Course Files, then choose the course again in the Visual Designer.`;
 export const outsideCourseMessage = (path: string) =>
   `This save was stopped because "${path}" is outside this course's folder. Copy your new text, then discard your changes.`;
 export const viewedCourseIncompleteMessage = (from: string, to: string) =>
   `The course couldn't be renamed, and its files may be incomplete. Reload the editor and check the folders "${from}" and "${to}".`;
 export const viewedCourseUnchangedMessage =
   "The course couldn't be renamed. Nothing in it was changed. Try renaming it again.";
+const discardAgainMessage =
+  'so nothing was changed in the editor. If you discard again, your changes are dropped and the course is closed.';
+export const discardConflictsMessage = `The saved course has merge conflicts, ${discardAgainMessage}`;
+export const discardUncheckedMessage = `The saved course could not be checked for merge conflicts, ${discardAgainMessage}`;
+export const discardNotReadMessage = `The saved course could not be read from disk, ${discardAgainMessage}`;

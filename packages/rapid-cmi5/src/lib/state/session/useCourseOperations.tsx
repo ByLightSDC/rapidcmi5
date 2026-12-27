@@ -17,7 +17,6 @@ import {
   closeCourse,
   reopenCourse,
   raiseCourseRevision,
-  courseClosedMessage,
   courseRevision,
   openSlidePath,
   updateCourseData,
@@ -50,6 +49,9 @@ import {
   courseNameInUseMessage,
   courseRemovedMessage,
   courseUnreadableMessage,
+  discardConflictsMessage,
+  discardNotReadMessage,
+  discardUncheckedMessage,
   slideGoneMessage,
   viewedCourseIncompleteMessage,
   viewedCourseUnchangedMessage,
@@ -60,6 +62,7 @@ import {
   GitFS,
   statIfExists,
 } from '../../services/storage/fileSystem';
+import { hasUnsavedText } from '../../services/storage/unsavedText';
 import { warningModalId } from '../dialogs/constants';
 import { defaultCourseData, setModal } from '@rapid-cmi5/ui';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
@@ -75,7 +78,10 @@ import {
   renameCourseInFs,
   slugifyPath,
 } from '../../services/course/useCourseOperationsUtils';
-import { AuthorError } from '../../services/course/authorError';
+import {
+  AuthorError,
+  SavedCourseHiddenError,
+} from '../../services/course/authorError';
 import {
   assertNoExclusiveWork,
   runCourseDeletion,
@@ -296,16 +302,43 @@ export const useCourseOperations = (
     const status = await loadCourse(basePath, r);
     if (status === 'read') return;
     const { selectedCourse } = store.getState().repoManager.fileState;
-    const isClosed =
-      selectedCourse?.basePath === basePath &&
-      courseClosedMessage(store.getState()) !== undefined;
-    if (isClosed && canStayClosed(status)) {
+    const canClose = selectedCourse?.basePath === basePath && !hasUnsavedText();
+    if (canClose && canStayClosed(status)) {
       throw new AuthorError(showWhyClosed(basePath, status));
     }
     throw new AuthorError(
       status === 'conflicts' || status === 'unchecked'
         ? closedMessages[status](basePath)
         : courseNotReadMessage,
+    );
+  };
+
+  /**
+   * Goes back to the saved course. When that cannot be shown, the editor can
+   * hold the only copy of the text, so it is kept until the author agrees.
+   * @param canClose Whether the author agreed to close the course then.
+   * @returns What the author has to know, or null.
+   */
+  const discardChanges = async (
+    r: RepoAccessObject,
+    canClose: boolean,
+  ): Promise<string | null> => {
+    assertCourseCanBeReplaced();
+    const { selectedCourse } = store.getState().repoManager.fileState;
+    if (!selectedCourse) throw new AuthorError(noCourseToSaveMessage);
+    const { basePath } = selectedCourse;
+    const status = await loadCourse(basePath, r).catch((error: unknown) => {
+      debugLogError(`Could not read ${basePath}: ${error}`);
+      return 'unreadable' as const;
+    });
+    if (status === 'read') return null;
+    if (canClose) return await rereadOpenCourse(r);
+    throw new SavedCourseHiddenError(
+      status === 'conflicts'
+        ? discardConflictsMessage
+        : status === 'unchecked'
+          ? discardUncheckedMessage
+          : discardNotReadMessage,
     );
   };
 
@@ -726,6 +759,7 @@ export const useCourseOperations = (
     assertCourseCanBeReplaced,
     loadCourse,
     openChosenCourse,
+    discardChanges,
     rereadOpenCourse,
     showSelectedCourse,
     isCourseInEditor,

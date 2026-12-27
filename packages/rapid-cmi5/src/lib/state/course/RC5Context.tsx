@@ -43,7 +43,6 @@ import {
   validateYamlFrontmatter,
 } from '@rapid-cmi5/ui';
 import {
-  currentCourse,
   currentSlideNum,
   courseDataCache,
   currentAu,
@@ -100,7 +99,8 @@ interface IRC5Context {
   changeCourseTheme: (theme: Rc5Theme) => void;
   deleteLesson: (lessonIndex: number) => void;
   deleteSlide: (lessonIndex: number, slideIndex: number) => void;
-  discardLessonChanges: () => Promise<void>;
+  /** Closes a course that cannot be shown only if the author agreed to that. */
+  discardLessonChanges: (canClose?: boolean) => Promise<void>;
   saveCourseFile: () => Promise<string[]>;
   saveSlide: () => boolean;
   saveMarkdownToCurrentSlide: (markdown: string) => boolean;
@@ -167,11 +167,11 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   const store = useStore<RootState>();
   const {
     handleLoadCourse,
+    handleDiscardChanges,
     syncCurrentCourseWithGit,
     handleRenameCourse,
     storageEnd,
   } = useContext(GitContext);
-  const currentCourseName = useSelector(currentCourse);
   const currentSlideIndex = useSelector(currentSlideNum);
   const courseData = useSelector(courseDataCache);
   const currentAuIndex = useSelector(currentAu);
@@ -463,9 +463,9 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     dispatch(updateDirtyDisplay({ reason: 'change slide name' }));
   };
 
-  const onDiscardLessonChanges = async () => {
+  const onDiscardLessonChanges = async (canClose = false) => {
     // Opening the saved course also drops the pending operations.
-    await handleLoadCourse(currentCourseName);
+    await handleDiscardChanges(canClose);
     // The editor reloads a slide only when its stored text changes, and a
     // discarded edit was never stored, so a new editor shows the saved text.
     setEditorRevision((value) => value + 1);

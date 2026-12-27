@@ -19,6 +19,7 @@ import { Provider } from 'react-redux';
 
 import courseBuilder, {
   changeViewMode,
+  recordSaveProgress,
 } from '../../../state/store/courseBuilderReducer';
 import repoManager, {
   fsType,
@@ -27,13 +28,18 @@ import repoManager, {
   setCurrentRepo,
 } from '../../../state/store/repoManagerReducer';
 import { ViewModeEnum } from '../../../state/dialogs/CourseBuilderTypes';
+import { unfinishedSaveMessage } from '../../../state/session/constants';
 import {
   courseConflictsMessage,
   courseUncheckedMessage,
   courseUnreadableMessage,
+  discardConflictsMessage,
+  discardNotReadMessage,
+  discardUncheckedMessage,
   pullRunningMessage,
   slideNotStoredMessage,
 } from '../../../services/course/messages';
+import { SavedCourseHiddenError } from '../../../services/course/authorError';
 import { runPull } from '../../../services/course/exclusiveSave';
 import { getFailedMergePath } from '../../../services/git/gitMetadata';
 import type { GitFS } from '../../../services/storage/fileSystem';
@@ -95,6 +101,10 @@ jest.mock('@mdxeditor/editor', () => {
     }),
   };
 });
+jest.mock('@rapid-cmi5/ui', () => ({
+  ...jest.requireActual('@rapid-cmi5/ui'),
+  useToaster: () => () => undefined,
+}));
 jest.mock('../toolbar/RapidCmi5Toolbar', () => ({
   RapidCmi5Toolbar: () => null,
 }));
@@ -332,6 +342,119 @@ describe('a save by the assistant', () => {
     expect(isUnsaved()).toBe(true);
     expect(shownText()).not.toBe('typed text');
   });
+});
+
+describe('discarding text of a course that cannot be shown', () => {
+  const discard = (canClose?: boolean) =>
+    act(() =>
+      lessons.discardLessonChanges(canClose).then(
+        () => null,
+        (error: unknown) => error,
+      ),
+    );
+  const typedText = () => screen.queryByLabelText('slide');
+
+  beforeEach(async () => {
+    await createFirstCourse();
+    type('typed text');
+    await waitForUnsavedMark();
+  });
+
+  const cases: [string, string, string, () => unknown][] = [
+    [
+      'cannot be read',
+      discardNotReadMessage,
+      courseUnreadableMessage('first'),
+      () => volume.writeFileSync(courseFile, 'blocks: ['),
+    ],
+    [
+      'cannot be checked for conflicts',
+      discardUncheckedMessage,
+      courseUncheckedMessage('first'),
+      () => volume.writeFileSync(`${folder}/.rapid-git/index`, 'no index'),
+    ],
+    [
+      'has conflicts',
+      discardConflictsMessage,
+      courseConflictsMessage('first'),
+      async () => {
+        const operations = new GitOperations(fs);
+        await operations.gitCommit(repo, 'A', 'author@example.com', 'Author');
+        volume.writeFileSync(
+          slidePath,
+          '<<<<<<< HEAD\nown\n=======\nother\n>>>>>>> origin/work\n',
+        );
+        await fs.createFile(repo, getFailedMergePath(false), 'failed');
+      },
+    ],
+  ];
+  it.each(cases)(
+    'closes a course that %s once the author agrees',
+    async (_name, refusal, reason, breakCourse) => {
+      await breakCourse();
+
+      expect(await discard()).toEqual(new SavedCourseHiddenError(refusal));
+      expect(typedText()).toHaveProperty('value', 'typed text');
+      expect(isUnsaved()).toBe(true);
+
+      expect(await discard(true)).toBeNull();
+      expect(store.getState().courseBuilder.closedMessage).toBe(reason);
+      expect(typedText()).toBeNull();
+      expect(isUnsaved()).toBe(false);
+    },
+  );
+
+  it('opens no course when the files of this one are gone', async () => {
+    volume.rmSync(`${folder}/first`, { recursive: true });
+
+    expect(await discard()).toEqual(
+      new SavedCourseHiddenError(discardNotReadMessage),
+    );
+    expect(await discard(true)).toBeNull();
+
+    expect(store.getState().courseBuilder.courseSource).toBeNull();
+    expect(isUnsaved()).toBe(false);
+  });
+
+  it('keeps the text while the last save is not finished', async () => {
+    act(() => {
+      store.dispatch(
+        recordSaveProgress({ steps: [], changedFiles: ['first/RC5.yaml'] }),
+      );
+    });
+    volume.writeFileSync(courseFile, 'blocks: [');
+
+    expect(await discard(true)).toEqual(new Error(unfinishedSaveMessage));
+
+    expect(isUnsaved()).toBe(true);
+  });
+
+  it('says why when the author chooses the course again', async () => {
+    volume.writeFileSync(courseFile, 'blocks: [');
+    const chooseAgain = () =>
+      act(() => git.handleLoadCourse('first').catch((error: unknown) => error));
+
+    // The assistant can ask for the same, which must not drop the text.
+    await chooseAgain();
+    expect(typedText()).toHaveProperty('value', 'typed text');
+    expect(isUnsaved()).toBe(true);
+
+    await discard(true);
+    expect(await chooseAgain()).toEqual(
+      new Error(courseUnreadableMessage('first')),
+    );
+  });
+});
+
+it('closes the open course when the author chooses it again and it has become unreadable', async () => {
+  await createFirstCourse();
+  volume.writeFileSync(courseFile, 'blocks: [');
+
+  await run(() => git.handleLoadCourse('first').catch(() => undefined));
+
+  expect(store.getState().courseBuilder.closedMessage).toBe(
+    courseUnreadableMessage('first'),
+  );
 });
 
 describe('setting up a project of which a course is selected', () => {
