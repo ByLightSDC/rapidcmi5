@@ -7,7 +7,14 @@ import {
 } from '@mdxeditor/editor';
 import type { BlockContent, DefinitionContent } from 'mdast';
 import { ContainerDirective } from 'mdast-util-directive';
-import { CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  CSSProperties,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 
 import {
   Box,
@@ -78,6 +85,7 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
     ? (resolvedThemeCSS.blockPadding ?? '0px')
     : '32px';
   const [tab, setTab] = useState(0);
+  const idPrefix = useId();
 
   const [formData, setFormData] = useState<Array<TabContentDirectiveNode>>(
     structuredClone(mdastNode.children),
@@ -122,8 +130,8 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
    */
   const a11yProps = (index: number) => {
     return {
-      id: `tab-${index}`,
-      'aria-controls': `tabpanel-${index}`,
+      id: `${idPrefix}-tab-${index}`,
+      'aria-controls': `${idPrefix}-tabpanel-${index}`,
     };
   };
 
@@ -359,7 +367,7 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
             })}
           </Tabs>
 
-          <TabsContext.Provider value={{ tab }}>
+          <TabsContext.Provider value={{ tab, idPrefix }}>
             <NestedLexicalEditor<ContainerDirective>
               block={true}
               getContent={(node) => {
