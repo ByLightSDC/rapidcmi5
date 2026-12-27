@@ -8,7 +8,7 @@ import {
   readFileSync,
   statSync,
 } from 'node:fs';
-import { stripVTControlCharacters } from 'node:util';
+import { inspect, stripVTControlCharacters } from 'node:util';
 
 const MAX_ERROR_LINES = 20;
 const MAX_ERROR_LENGTH = 2000;
@@ -41,10 +41,9 @@ const { startedAt, failedInNx } = readNxRecord();
 
 const indent = (text, by) => text.replace(/^(?=.)/gm, by);
 
-function shorten(error) {
-  const full = stripVTControlCharacters(error ?? 'No error was given.')
-    .replace(FOREIGN_FRAME, '')
-    .trim();
+function shorten(error = 'No error was given.') {
+  const text = typeof error === 'string' ? error : inspect(error);
+  const full = stripVTControlCharacters(text).replace(FOREIGN_FRAME, '').trim();
   const short = full
     .slice(0, MAX_ERROR_LENGTH)
     .split('\n')
@@ -69,21 +68,16 @@ function readEvents(project) {
     });
 }
 
-// Adds the result of one attempt to the failures of a suite.
+// Adds the result of one attempt to the failures of a suite. A retry replaces the
+// attempt before it, but only when one failure can be that attempt. Tests can
+// share a name, and Jest runs a file again when its worker died, so otherwise all
+// failures stay and a test can be listed more than once.
 function addCase(failures, { test, attempt, error }) {
-  const removeFirst = (matches) => {
-    const index = failures.findIndex(
-      (failure) => failure.test === test && matches(failure),
-    );
-    if (index >= 0) failures.splice(index, 1);
-  };
-  // A retry replaces the attempt before it.
-  removeFirst((failure) => failure.attempt === attempt - 1);
-  if (error === undefined) return;
-  // Jest runs a file again when its worker died, and then reports the same
-  // failure again.
-  removeFirst((failure) => failure.error === error);
-  failures.push({ test, attempt, error });
+  const before = failures.filter(
+    (failure) => failure.test === test && failure.attempt === attempt - 1,
+  );
+  if (before.length === 1) failures.splice(failures.indexOf(before[0]), 1);
+  if (error !== undefined) failures.push({ test, attempt, error });
 }
 
 function describeProject(project, failedInNx) {

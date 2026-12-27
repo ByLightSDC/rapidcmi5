@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { inspect } from 'node:util';
 
 // Nx names the project it runs a test target for. Without that name, as in a
 // direct run of Jest or Vitest, nothing is written.
@@ -8,7 +9,16 @@ const root = process.env.NX_WORKSPACE_ROOT ?? process.cwd();
 const folder = join(root, 'test-results');
 const file = join(folder, `${project}.jsonl`);
 
-const text = (error) => error?.stack || error?.message || String(error);
+// A test can throw anything, also an object whose message is not a string.
+function text(error) {
+  try {
+    const value =
+      error?.stack || error?.message || (error ?? 'No error was given.');
+    return typeof value === 'string' ? value : inspect(value);
+  } catch {
+    return 'The error could not be read.';
+  }
+}
 
 /**
  * Writes what happens in a test run to test-results/<project>.jsonl, which
@@ -71,8 +81,7 @@ export default class TestResultsReporter {
   onTestCaseResult(test, jestResult) {
     if (jestResult) {
       const { status, fullName, failureMessages, invocations } = jestResult;
-      const error =
-        status === 'failed' ? (failureMessages[0] ?? '') : undefined;
+      const error = status === 'failed' ? text(failureMessages[0]) : undefined;
       this.#case(test.path, fullName, error, invocations);
     } else if (test.result().state === 'failed') {
       const error = text(test.result().errors[0]);
@@ -98,14 +107,14 @@ export default class TestResultsReporter {
         .filter(({ status }) => status === 'failed')
         .map(({ fullName, failureMessages }) => ({
           test: fullName,
-          error: failureMessages[0],
+          error: text(failureMessages[0]),
         }));
       // An error outside of the tests has no test to be listed under.
       if (result.testExecError) {
         failures.unshift({
-          error: failures.length
-            ? text(result.testExecError)
-            : result.failureMessage,
+          error: text(
+            failures.length ? result.testExecError : result.failureMessage,
+          ),
         });
       }
       return failures;
