@@ -20,6 +20,7 @@ import CourseSelector from '../../course-builder/selectors/CourseSelector';
 import LessonTree from './components/LessonTree';
 import { ErrorBoundary } from '../editors/ErrorBoundary';
 import {
+  courseClosedMessage,
   courseDataCache,
   courseHiddenMessage,
   currentAu,
@@ -65,6 +66,7 @@ export const LessonDrawer = () => {
 
   const courseData = useSelector(courseDataCache);
   const hiddenMessage = useSelector(courseHiddenMessage);
+  const isClosed = useSelector(courseClosedMessage) !== undefined;
   const displayToaster = useToaster();
   const currentBlockIndex = useSelector(currentBlock);
   const currentAuIndex = useSelector(currentAu);
@@ -246,7 +248,9 @@ export const LessonDrawer = () => {
           }}
         >
           <CourseSelector
-            currentCoursePath={currentCourse?.basePath || undefined}
+            // The list ignores a choice of the course that it already shows, and
+            // the author has to be able to choose a closed course again.
+            currentCoursePath={isClosed ? undefined : currentCourse?.basePath}
             currentRepo={currentRepo || undefined}
             availableCourses={availableCourses}
             disabled={!availableCourses || availableCourses?.length === 0}

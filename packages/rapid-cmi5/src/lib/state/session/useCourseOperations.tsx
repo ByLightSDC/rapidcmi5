@@ -206,9 +206,16 @@ export const useCourseOperations = (
       openedCourse.current = null;
       dispatch(closeCourse(message));
       dispatch(selectCourse({ basePath }));
+      // The list leaves out a folder that could not be read, and the author has
+      // to be able to choose the course again.
+      const { availableCourses } = store.getState().repoManager.fileState;
+      if (!availableCourses.some((course) => course.basePath === basePath)) {
+        const closed = { basePath, isUnreadable: true };
+        dispatch(setCourseList([...availableCourses, closed]));
+      }
       return message;
     },
-    [dispatch],
+    [dispatch, store],
   );
 
   /**

@@ -54,6 +54,7 @@ import {
   RC5ContextProvider,
 } from '../../../state/course/RC5Context';
 import { ElectronEventsBridge } from '../../../app/ElectronEventBridge';
+import { LessonDrawer } from '../drawers/LessonDrawer';
 import RC5VisualEditor from './RC5VisualEditor';
 
 // The real text editor does not run in Jest. A text field takes its place with
@@ -108,6 +109,9 @@ jest.mock('@rapid-cmi5/ui', () => ({
 jest.mock('../toolbar/RapidCmi5Toolbar', () => ({
   RapidCmi5Toolbar: () => null,
 }));
+// The library of the lesson tree cannot be loaded in Jest.
+jest.mock('../drawers/components/LessonTree', () => () => null);
+jest.mock('../drawers/components/LessonTreeNode', () => ({}));
 jest.mock('../../../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
 }));
@@ -206,13 +210,14 @@ const waitForUnsavedMark = () =>
     timeout: 3000,
   });
 
-const renderEditor = () => {
+const renderEditor = (drawer?: JSX.Element) => {
   const theme = { ...createTheme(), nav: {}, button: {}, input: {} };
   render(
     <Provider store={store}>
       <ThemeProvider theme={theme}>
         <GitContextProvider>
           <RC5ContextProvider>
+            {drawer}
             <RC5VisualEditor />
             <ElectronEventsBridge />
             <Probe />
@@ -457,6 +462,38 @@ it('closes the open course when the author chooses it again and it has become un
   );
 });
 
+it('opens a repaired course when the author chooses it in the course list', async () => {
+  await createFirstCourse();
+  const good = volume.readFileSync(courseFile, 'utf8');
+  volume.writeFileSync(courseFile, 'blocks: [');
+  cleanup();
+  newStore();
+  store.dispatch(selectCourse({ basePath: 'first' }));
+  renderEditor(<LessonDrawer />);
+  await settle();
+  const list = screen.getByRole<HTMLInputElement>('combobox', {
+    name: 'Course Directory',
+  });
+  const chooseFirst = async () => {
+    fireEvent.mouseDown(list);
+    fireEvent.click(screen.getByRole('option', { name: 'first' }));
+    fireEvent.blur(list);
+    await settle();
+  };
+  const { closedMessage } = store.getState().courseBuilder;
+  expect(closedMessage).toBe(courseUnreadableMessage('first'));
+
+  // The list also takes the choice again after one that came too early.
+  await chooseFirst();
+  expect(store.getState().commonApp.modal.meta?.message).toBe(closedMessage);
+  volume.writeFileSync(courseFile, good);
+  await chooseFirst();
+
+  expect(store.getState().courseBuilder.closedMessage).toBeUndefined();
+  expect(shownText()).toBe(savedText());
+  expect(list.value).toBe('first');
+});
+
 describe('setting up a project of which a course is selected', () => {
   const openAgain = async () => {
     cleanup();
@@ -501,6 +538,10 @@ describe('setting up a project of which a course is selected', () => {
     expect(store.getState().courseBuilder.closedMessage).toBe(
       courseUnreadableMessage('first'),
     );
+    // The author can choose it again once the folder is repaired.
+    expect(
+      store.getState().repoManager.fileState.availableCourses,
+    ).toMatchObject([{ basePath: 'first' }]);
   });
 
   it('says that the course has conflicts', async () => {
