@@ -806,12 +806,13 @@ describe('the desktop sign-in', () => {
     );
     await start();
     expect(screen.getByText('Signing in…')).toBeInTheDocument();
-    api.loginSSO.mockResolvedValue(null);
+    api.loginSSO.mockResolvedValue(signInOf('New'));
     enter('Realm', 'other');
     await press('Apply settings');
     await settingsGone();
     await act(async () => answer(signInOf('Late')));
-    expect(host().userAuth?.token).toBeUndefined();
+    expect(host().userAuth?.token).toBeDefined();
+    expect(host().userAuth?.userName).toBe('new');
   });
 
   describe('that is about to end', () => {
