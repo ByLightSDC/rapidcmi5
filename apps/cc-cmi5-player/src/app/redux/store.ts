@@ -18,7 +18,7 @@ import auReducer from './auReducer';
 import navigationReducer from './navigationReducer';
 import progressNotificationReducer from './progressNotificationReducer';
 import { keycloakUiReducer } from '@rapid-cmi5/keycloak';
-import { commonAppReducer } from '@rapid-cmi5/ui';
+import { commonAppReducer, ctfReducer } from '@rapid-cmi5/ui';
 
 //Config for persisting redux
 //Referenced guide here
@@ -32,6 +32,7 @@ const persistConfig = {
 
 const rootReducer = combineReducers({
   au: auReducer,
+  auCTF: ctfReducer,
   navigation: navigationReducer,
   progressNotification: progressNotificationReducer,
   commonApp: commonAppReducer,
