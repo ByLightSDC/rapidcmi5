@@ -717,11 +717,14 @@ describe('a slide that cannot be edited in rich text', () => {
   const rename = (name: string) =>
     act(() =>
       lessons.changeSlideName(name, {
-        ...slides()[0],
+        id: 'slide-0-0-0',
+        parent: 'lesson-0-0',
+        children: [],
         name: slides()[0].slideTitle,
+        block: 0,
         lesson: 0,
         slide: 0,
-      } as never),
+      }),
     );
   const saveSlide = () => run(() => lessons.saveSlide());
 
