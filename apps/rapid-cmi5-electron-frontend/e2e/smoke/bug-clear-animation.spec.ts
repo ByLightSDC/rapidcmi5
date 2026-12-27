@@ -318,7 +318,45 @@ test('the other animations play in the same order when one is cleared', async ({
   expect(await saved(page)).toEqual(read(slideText));
 });
 
-const inline = (content: string) => `Go to :anim[${content}]{#anim_a} now`;
+const inline = (content: string, name = 'a') =>
+  `Go to :anim[${content}]{#anim_${name}} now`;
+
+for (const { problem, line, last, label } of [
+  { problem: 'has no order', line: '', last: animated('d', 'Tower') },
+  {
+    problem: 'has a word as its order',
+    line: '    order: later\n',
+    last: inline('Tower', 'd'),
+    label: 'Remove Animation (unwrap content)',
+  },
+]) {
+  test(`no animation is cleared while another one ${problem}`, async ({
+    page,
+  }) => {
+    const slideText = slide(
+      ['a', 'b', 'c', 'd'],
+      [
+        'Intro',
+        animated('a', 'Harbour'),
+        animated('b', 'Pier'),
+        animated('c', 'Bridge'),
+        last,
+        'Outro',
+      ],
+      [3, 9, 1, 2],
+    ).replace('    order: 9\n', line);
+    await openSlide(page, slideText);
+    await clearAnimation(page, 2, label);
+    await expect(
+      page.getByText('The order of another animation on this slide is missing'),
+    ).toBeVisible();
+    await expect(animations(page)).toHaveCount(4);
+    // A change would be reported to the slide a moment later.
+    await page.waitForTimeout(1000);
+    await expect(button(page, 'Save Files')).toBeDisabled();
+    expect(await readProjectFile(page, slidePath)).toBe(slideText);
+  });
+}
 
 test('clearing animated text keeps the text in its sentence', async ({
   page,
@@ -609,9 +647,13 @@ for (const { place, blocks, end = [], endAfter = end } of [
 test('Undo returns an animation and its footnote after a save', async ({
   page,
 }) => {
-  const notes = ['Outro', '[^1]: West', '[^2]: East'];
+  const definitions = ['[^1]: West', '[^2]: East'];
   const [lake, bay] = [animated('a', 'Lake[^1]'), animated('b', 'Bay[^2]')];
-  const slideText = slide(['a', 'b'], ['Intro', lake, bay, ...notes], [2, 1]);
+  const slideText = slide(
+    ['a', 'b'],
+    ['Intro', lake, bay, 'Outro', ...definitions],
+    [2, 1],
+  );
   await openSlide(page, slideText);
   for (const { order, kept, blocks } of [
     { order: 2, kept: 'b', blocks: ['Lake[^1]', bay] },
@@ -628,11 +670,13 @@ test('Undo returns an animation and its footnote after a save', async ({
     await outro?.waitForElementState('hidden');
     const { fields, body } = read(await readProjectFile(page, slidePath));
     expect(fields).toEqual(read(slide([kept], [])).fields);
-    const lines = (text: string | null) =>
-      (text ?? '').split('\n').filter(Boolean).sort();
-    expect(lines(body)).toEqual(
-      lines(['Intro', ...blocks, ...notes].join('\n')),
+    // The save can put the definitions in another order.
+    const lines = (body ?? '').split('\n').filter(Boolean);
+    const isDefinition = (line: string) => line.startsWith('[^');
+    expect(lines.filter((line) => !isDefinition(line))).toEqual(
+      ['Intro', ...blocks, 'Outro'].join('\n').split('\n'),
     );
+    expect(lines.filter(isDefinition).sort()).toEqual(definitions);
 
     await undoUntil(
       () => expect(animations(page)).toHaveCount(2, { timeout: 200 }),
