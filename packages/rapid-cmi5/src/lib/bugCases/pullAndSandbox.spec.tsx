@@ -1746,6 +1746,18 @@ describe.each([
     expect(volume.existsSync(`${dir}/${file}`)).toBe(false);
   });
 
+  it('opens a course with a link to a file that is not there', async () => {
+    volume.symlinkSync('missing.md', `${dir}/course/lesson/link.md`);
+
+    expect(
+      await failureOf(async () => git.handleLoadCourse('course')),
+    ).toBeNull();
+
+    expect(editor().closedMessage).toBeUndefined();
+    expect(await editAndSave()).toBeNull();
+    expect(readProjectFile(slides[0])).toBe(`First${added}`);
+  });
+
   describe('after a pull with conflicts of which the check fails', () => {
     const message = courseUncheckedMessage('course');
     let conflicts: ReturnType<typeof readProjectFile>;
