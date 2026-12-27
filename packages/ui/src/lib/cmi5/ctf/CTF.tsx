@@ -68,7 +68,7 @@ import { useSignalEffect } from '@preact/signals-react';
 import {
   isAnswerInputEnabled$,
   mayTakeFocus,
-  setUsedAnswer,
+  setUsedActivity,
   shouldCheckAnswer$,
 } from './vars';
 import { FlagEffect } from './FlagEffect';
@@ -159,9 +159,10 @@ export function AuCTF({
   const hintId = useId();
   // The activity in use is the one that last got the focus, a click or a key.
   // The focus also comes by a right click or the Tab key, and a click on a question does not move it.
-  const takeFocus = () => setUsedAnswer(answerId);
+  const takeFocus = (event: React.SyntheticEvent) =>
+    setUsedActivity(event.currentTarget);
   const focusAnswer = () => {
-    if (mayTakeFocus(answerId)) {
+    if (mayTakeFocus(document.getElementById(answerId))) {
       focusHelper.focusOnElementById(answerId);
     }
   };

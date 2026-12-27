@@ -345,7 +345,7 @@ it.each([1, 2])('focuses the answer of activity %i after a reset', (number) => {
   expect(document.activeElement).toBe(answer);
 });
 
-describe('two activities that share one state', () => {
+describe('two activities on one page', () => {
   const activity = (
     quizId: string,
     auProps: React.ComponentProps<typeof AuCTF>['auProps'] = {},
@@ -376,8 +376,16 @@ describe('two activities that share one state', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     selected = jest.spyOn(HTMLTextAreaElement.prototype, 'select');
+    // The test environment does not have this browser function.
+    Element.prototype.checkVisibility = function () {
+      for (let e: Element | null = this; e; e = e.parentElement) {
+        if (getComputedStyle(e).display === 'none') return false;
+      }
+      return this.isConnected;
+    };
   });
   afterEach(() => {
+    Reflect.deleteProperty(Element.prototype, 'checkVisibility');
     selected.mockRestore();
     jest.useRealTimers();
   });
@@ -392,14 +400,14 @@ describe('two activities that share one state', () => {
     );
   };
 
-  /** An activity whose saved answer to its second question arrives on demand. */
+  /** This makes an activity whose saved answer to its second question arrives on demand. */
   const activityWithSavedAnswer = (quizId: string) => {
     let deliver: (state: CTFState) => void = () => undefined;
     const saved = new Promise<CTFState>((resolve) => {
       deliver = resolve;
     });
     const getActivityCache = () => saved;
-    const restore = () =>
+    const restore = (changes?: Partial<CTFState>) =>
       act(async () =>
         deliver({
           ctfId: quizId,
@@ -409,11 +417,20 @@ describe('two activities that share one state', () => {
           grades: {},
           score: 0,
           submitted: false,
+          ...changes,
         }),
       );
     return { element: activity(quizId, { getActivityCache }), restore };
   };
   const empty = activity('empty', {}, []);
+  const inPanel = (element: ReactElement, isHidden: boolean) => (
+    <div style={{ display: isHidden ? 'none' : undefined }}>{element}</div>
+  );
+  const correct = {
+    currentQuestion: 0,
+    answers: { 0: 'a' },
+    grades: { 0: 1 as const },
+  };
 
   it('selects only the answer of the first activity at the start', () => {
     renderTogether(activity('first'), activity('second'));
@@ -444,6 +461,60 @@ describe('two activities that share one state', () => {
 
     expect(answerIn(2).value).toBe('saved');
     expectOnlyIn(2);
+  });
+
+  it('selects the first visible answer at the start', () => {
+    renderTogether(inPanel(activity('first'), true), activity('second'));
+    waitForSelection();
+
+    expect(selected.mock.contexts).toEqual([answerIn(2)]);
+  });
+
+  it('passes on when the used activity is hidden', async () => {
+    const second = activityWithSavedAnswer('second');
+    const show = renderTogether(
+      inPanel(activity('first'), false),
+      second.element,
+    );
+    press(1, 'Reset All');
+    waitForSelection();
+
+    show(inPanel(activity('first'), true), second.element);
+    selected.mockClear();
+    await second.restore();
+
+    expectOnlyIn(2);
+  });
+
+  it('passes on when the used answer is correct and disabled', async () => {
+    const first = activityWithSavedAnswer('first');
+    const second = activityWithSavedAnswer('second');
+    renderEach(first.element, second.element);
+    waitForSelection();
+    await first.restore(correct);
+    expect(answerIn(1).disabled).toBe(true);
+    selected.mockClear();
+
+    await second.restore();
+
+    expectOnlyIn(2);
+  });
+
+  it('leaves the focus on a button in use next to a disabled answer', async () => {
+    const first = activityWithSavedAnswer('first');
+    const second = activityWithSavedAnswer('second');
+    renderEach(first.element, second.element);
+    await first.restore(correct);
+    waitForSelection();
+    const reset = inCopy(1).getByRole('button', { name: 'Reset All' });
+    act(() => reset.focus());
+    selected.mockClear();
+
+    await second.restore();
+    waitForSelection();
+
+    expect(document.activeElement).toBe(reset);
+    expect(selected).not.toHaveBeenCalled();
   });
 
   it('passes on to an activity that gets another quiz', () => {

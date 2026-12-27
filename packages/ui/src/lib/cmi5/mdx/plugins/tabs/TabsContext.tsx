@@ -10,7 +10,7 @@ export interface iTabsContext {
    */
   tab: number;
   /**
-   * The start of the ids that link each tab of this block to its panel.
+   * This prefix links each tab of this block to its panel.
    */
   idPrefix: string;
 }
@@ -20,6 +20,6 @@ export interface iTabsContext {
  *
  * Provides shared access to:
  * - `tab`: The currently active tab index.
- * - `idPrefix`: The start of the ids of the tabs and their panels.
+ * - `idPrefix`: This prefix links each tab to its panel.
  */
 export const TabsContext = createContext<iTabsContext>({} as iTabsContext);

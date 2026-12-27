@@ -10,7 +10,7 @@ export interface iStepsContext {
    */
   step: number;
   /**
-   * The start of the ids that link each step of this block to its panel.
+   * This prefix links each step of this block to its panel.
    */
   idPrefix: string;
 }
@@ -20,6 +20,6 @@ export interface iStepsContext {
  *
  * Provides shared access to:
  * - `step`: The currently active stepper index.
- * - `idPrefix`: The start of the ids of the steps and their panels.
+ * - `idPrefix`: This prefix links each step to its panel.
  */
 export const StepsContext = createContext<iStepsContext>({} as iStepsContext);

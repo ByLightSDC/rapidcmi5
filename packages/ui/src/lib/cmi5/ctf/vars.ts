@@ -5,30 +5,32 @@ export const shouldCheckAnswer$ = signal(false);
 // whether input is enabled (disabled when graded = success)
 export const isAnswerInputEnabled$ = signal(false);
 
-// Activities that use the same store share the current question, so only one of their answers may take the focus.
-const mountedAnswerIds = new Set<string>();
-let usedAnswerId: string | undefined;
+// Several activities can be on one page and change together, but only one of their answers may take the focus.
+let usedActivity: Element | undefined;
 
-/** Adds an answer that is on the page, and returns the function that removes it. */
-export const addAnswer = (id: string) => {
-  mountedAnswerIds.add(id);
-  return () => {
-    mountedAnswerIds.delete(id);
-    if (usedAnswerId === id) {
-      usedAnswerId = undefined;
-    }
-  };
-};
-
-/** Keeps the focus with the answer that the learner uses, for as long as it is on the page. */
-export const setUsedAnswer = (id: string) => {
-  if (mountedAnswerIds.has(id)) {
-    usedAnswerId = id;
+/** This remembers the activity that the learner used last, if it has an answer. */
+export const setUsedActivity = (activity: Element) => {
+  if (activity.querySelector('[data-ctf-answer]')) {
+    usedActivity = activity;
   }
 };
 
-/** Whether the answer may take the focus. Until the learner uses one, it is the one that was on the page first. */
-export const mayTakeFocus = (id: string) => {
-  const [firstAnswerId] = mountedAnswerIds;
-  return id === (usedAnswerId ?? firstAnswerId);
+/**
+ * The focus goes to the used activity while its answer is visible and enabled, otherwise to the first answer that is.
+ * A button of the used activity keeps the focus from the other activities.
+ */
+export const mayTakeFocus = (answer: Element | null) => {
+  if (usedActivity?.querySelector('button:focus')) {
+    return usedActivity.contains(answer);
+  }
+  // A browser that cannot check the visibility counts every answer as visible.
+  const answers = [
+    ...document.querySelectorAll('[data-ctf-answer]:enabled'),
+  ].filter(
+    (element) =>
+      element.checkVisibility?.({ visibilityProperty: true }) ?? true,
+  );
+  const target =
+    answers.find((element) => usedActivity?.contains(element)) ?? answers[0];
+  return target !== undefined && target === answer;
 };
