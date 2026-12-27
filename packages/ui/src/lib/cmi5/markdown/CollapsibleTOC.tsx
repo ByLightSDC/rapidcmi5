@@ -5,53 +5,29 @@ import {
   AccordionDetails,
 } from '@mui/material';
 import TocIcon from '@mui/icons-material/Toc';
-import { useEffect, useId, useState } from 'react';
-import type { LookupState } from './CollapsibleThing';
+import { useId, useState } from 'react';
 
+/**
+ * A table of contents that opens. Its content stays in the page while it is closed, so
+ * that each block inside keeps its own state.
+ * @param number The place of this one among the tables of contents of the text.
+ */
 export default function CollapsibleTOC({
   children,
-  lookupState,
-  slideNumber,
+  number,
 }: {
   children: any;
-  lookupState: LookupState;
-  slideNumber: number;
+  number: number;
 }) {
-  const [number, setNumber] = useState(1);
   const [isExpanded, setIsExpanded] = useState(false);
   const id = useId();
-
-  const getKey = (own: number) => `toc-${slideNumber}-${own}`;
   const name = number > 1 ? `Table of Contents ${number}` : 'Table of Contents';
-
-  /**
-   * Stores expanded state in look up
-   */
-  const expand = (isOpen: boolean) => {
-    lookupState.current[getKey(number)] = isOpen;
-    setIsExpanded(isOpen);
-  };
-
-  /**
-   * UE takes the next number and initializes expanded state
-   * Resets number counter on unmount
-   */
-  useEffect(() => {
-    const own = (lookupState.current.contents ?? 0) + 1;
-    lookupState.current.contents = own;
-    setNumber(own);
-    setIsExpanded(Boolean(lookupState.current[getKey(own)]));
-
-    return () => {
-      lookupState.current.contents = 0;
-    };
-  }, []);
 
   return (
     <Accordion
       slots={{ heading: 'div' }}
       expanded={isExpanded}
-      onChange={(_event, isOpen) => expand(isOpen)}
+      onChange={(_event, isOpen) => setIsExpanded(isOpen)}
       className="text-sm"
       variant="outlined"
       sx={{
@@ -80,17 +56,20 @@ export default function CollapsibleTOC({
           </Typography>
         )}
       </AccordionSummary>
-      {isExpanded && (
-        <AccordionDetails
-          onClick={({ target }) => {
-            if (target instanceof Element && target.closest('.toc-link')) {
-              expand(false);
-            }
-          }}
-        >
-          {children}
-        </AccordionDetails>
-      )}
+      <AccordionDetails
+        data-toc-content
+        // Hidden content takes no width, and the closed block is as small as its icon.
+        hidden={!isExpanded}
+        onClick={({ target, currentTarget }) => {
+          const link = target instanceof Element && target.closest('.toc-link');
+          // A link belongs to the nearest list around it.
+          if (link && link.closest('[data-toc-content]') === currentTarget) {
+            setIsExpanded(false);
+          }
+        }}
+      >
+        {children}
+      </AccordionDetails>
     </Accordion>
   );
 }

@@ -234,6 +234,63 @@ describe('two tables of contents in a quiz question', () => {
   });
 });
 
+describe('a table of contents inside another one', () => {
+  const outer = 'Table of Contents';
+  const inner = 'Table of Contents 2';
+  const last = 'Table of Contents 3';
+  const link = (lake: string) =>
+    `<a class="toc-link" href="#${lake}">${lake}</a>`;
+  const list = (inside: string) => `<div class="toc-container">${inside}</div>`;
+  beforeEach(() => {
+    showQuiz(
+      `Which lake?\n\n${list(link('Como') + list(link('Garda')))}\n\n${list(link('Iseo'))}`,
+    );
+    fireEvent.click(title(outer));
+  });
+
+  it('stays closed when only the outer one is opened again', () => {
+    expect(isOpen(inner)).toBe('false');
+    fireEvent.click(title(outer));
+    fireEvent.click(title(outer));
+    expect([isOpen(outer), isOpen(inner), isOpen(last)]).toEqual([
+      'true',
+      'false',
+      'false',
+    ]);
+  });
+
+  it('is still open when the learner left it open', () => {
+    fireEvent.click(title(inner));
+    fireEvent.click(title(outer));
+    expect(screen.queryByRole('button', { name: inner })).toBeNull();
+    fireEvent.click(title(outer));
+    expect(isOpen(inner)).toBe('true');
+    expect(isOpen(last)).toBe('false');
+  });
+
+  it('is the only one that closes when the learner follows its link', () => {
+    fireEvent.click(title(inner));
+    fireEvent.click(screen.getByRole('link', { name: 'Garda' }));
+    expect([isOpen(outer), isOpen(inner)]).toEqual(['true', 'false']);
+    fireEvent.click(title(inner));
+    fireEvent.click(screen.getByRole('link', { name: 'Como' }));
+    expect(isOpen(outer)).toBe('false');
+  });
+});
+
+it('a note inside a table of contents opens apart from the note before it', () => {
+  showQuiz(
+    `${collapsible('First', 'One.')}\n<div class="toc-container">\n${collapsible('Second', 'Two.')}\n</div>`,
+  );
+  const contents = 'Table of Contents';
+  fireEvent.click(title('First'));
+  fireEvent.click(title(contents));
+  expect(isOpen('Second')).toBe('false');
+  fireEvent.click(title(contents));
+  fireEvent.click(title(contents));
+  expect([isOpen('First'), isOpen('Second')]).toEqual(['true', 'false']);
+});
+
 describe('an animation in a quiz question', () => {
   const showLake = (settings: string) =>
     showQuiz(`Which one?\n\n:animate[Lake]{${settings}}`);

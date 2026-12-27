@@ -84,6 +84,9 @@ const targetAddress =
 // parser only knows an animation without one.
 const leftOut = /(?:^|:)script$|:animate$/i;
 
+/** The class of a division that is a table of contents. */
+export const tocClass = 'toc-container';
+
 // The components for these tags take an object or a function under these names, no text.
 const noText = new Map([
   ['button', /^(?:action|theme|ownerState)$/],
@@ -112,9 +115,11 @@ const renameFields = (drawing: Element) =>
  * A rehype plugin that leaves script elements out of a question, keeps the plain attributes
  * of the other elements, and gives them a style that React can set. The style becomes an
  * object here, for the elements with a component of the parser as well as for the others.
+ * It also numbers the tables of contents in the order of the text.
  * It must be the last plugin, because the others read a style as text.
  */
 export const authorAttributesPlugin: Plugin<[], Root> = () => (tree) => {
+  let contents = 0;
   visit(tree, 'element', (node, index, parent) => {
     if (parent && index !== undefined && leftOut.test(node.tagName)) {
       parent.children.splice(index, 1);
@@ -140,6 +145,10 @@ export const authorAttributesPlugin: Plugin<[], Root> = () => (tree) => {
       ) {
         delete properties[name];
       }
+    }
+    if (tagName === 'div' && String(properties.className).includes(tocClass)) {
+      contents += 1;
+      properties.contentsNumber = contents;
     }
     const { style } = properties;
     if (typeof style === 'string') {

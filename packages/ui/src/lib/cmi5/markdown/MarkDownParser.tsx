@@ -12,6 +12,7 @@ import { okaidia } from 'react-syntax-highlighter/dist/cjs/styles/prism'; //jest
 
 import CollapsibleThing, { type LookupState } from './CollapsibleThing';
 import CollapsibleTOC from './CollapsibleTOC';
+import { tocClass } from './authorAttributes';
 import MDMuiAlert from './components/MDMuiAlert';
 import { linkVariable } from './rehypeLinkColours';
 
@@ -174,12 +175,9 @@ export const customMarkdownParser = (
           </CollapsibleThing>
         );
       }
-      if (className?.includes('toc-container')) {
+      if (className?.includes(tocClass)) {
         return (
-          <CollapsibleTOC
-            slideNumber={auProps?.activeTab || 0}
-            lookupState={lookupState}
-          >
+          <CollapsibleTOC number={props.contentsNumber}>
             {children}
           </CollapsibleTOC>
         );
