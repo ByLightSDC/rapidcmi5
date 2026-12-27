@@ -79,6 +79,11 @@ function messages(page: Page) {
   return editor(page).getByText('This content cannot be shown or edited here.');
 }
 
+// The box that the author would type in, inside the box of its block.
+function field(page: Page, name: string) {
+  return editor(page).getByLabel(name, { exact: true }).last();
+}
+
 // Edits the first paragraph and returns the slide file after a save.
 async function editIntro(page: Page) {
   await editor(page).getByText('Intro', { exact: true }).click();
@@ -112,11 +117,10 @@ test('leaving the body of a tip keeps a body the editor cannot show', async ({
   page,
 }) => {
   await openSlide(page, slide);
-  await messages(page).click();
-  await editor(page).getByLabel('Admonition Content', { exact: true }).click();
-  await page.keyboard.type('Typed');
+  await field(page, 'Admonition Content').click();
   const saved = await editIntro(page);
   expect(saved).toBe(slide.replace('Intro', 'Intro first'));
+  await expect(messages(page)).toBeVisible();
 });
 
 test('every block with parts keeps a part the editor cannot show', async ({
@@ -124,12 +128,20 @@ test('every block with parts keeps a part the editor cannot show', async ({
 }) => {
   const text = ['Intro', ...blocks].join('\n\n');
   await openSlide(page, text);
-  await expect(messages(page)).toHaveCount(blocks.length);
   await editor(page)
     .getByRole('textbox', { name: 'Accordion sections', exact: true })
     .getByRole('button', { name: 'Visit', exact: true })
     .click();
-  for (const message of await messages(page).all()) await message.click();
+  for (const name of [
+    'Visit step content',
+    'Visit tab content',
+    'Visit content',
+    'Grid cell 1 content',
+    'Quote 1, content',
+    'Statement 1 content',
+  ]) {
+    await field(page, name).click();
+  }
 
   // The other part of the same block still takes an edit.
   for (const block of ['gridContainer', 'quotes', 'statements']) {
@@ -145,4 +157,5 @@ test('every block with parts keeps a part the editor cannot show', async ({
       .replace('Intro', 'Intro first')
       .replace(/Lake (gridContainer|quotes|statements)/g, '$& shore'),
   );
+  await expect(messages(page)).toHaveCount(blocks.length);
 });
