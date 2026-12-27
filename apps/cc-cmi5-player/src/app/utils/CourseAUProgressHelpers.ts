@@ -722,12 +722,12 @@ export function mergeRestoredProgress(
     ).total;
   }
   // A finished unit stays at 100% when content is added, unless the learner still
-  // needs a pass that was held back. The percentage alone does not show that the
-  // unit was finished, because older players could store 100% before that.
+  // needs a pass that was held back. Only a result that the LMS accepted shows that
+  // the unit was finished, because older players could store 100% before that.
   const { passed, completed } = acceptedResult();
   const staysFinished =
     saved.auProgress === 100 &&
-    !!(passed || completed || saved.auCompleted) &&
+    !!(passed || completed) &&
     !isNeededPassHeldBack(merged.courseStructure.moveOn);
   if (staysFinished) merged.sessionProgress = 100;
   merged.progress.auProgress = calculateProgressPercentage(

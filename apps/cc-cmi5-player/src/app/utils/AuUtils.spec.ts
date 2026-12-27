@@ -195,7 +195,7 @@ describe('resumeAU', () => {
       lastUpdated: restored.lastUpdated,
       version: restored.version,
       progress: {
-        auProgress: 100,
+        auProgress: 50,
         auCompleted: false,
         auPassed: false,
         totalProgressSteps: 2,

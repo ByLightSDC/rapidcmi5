@@ -547,14 +547,19 @@ describe('a record of a released player', () => {
     ['v0.28.0', v0280Passed],
     ['the last release', releasePassed],
   ])(
-    'of %s can be passed once more when a quiz is added',
+    'of %s shows an added quiz as open on every opening',
     async (_name, stored) => {
       learner = startLearner('CompletedOrPassed');
       learner.lms.seedProgress(activityId, stored);
-      await expectFinished(longer);
-      // The record that was just saved no longer says that the unit is completed.
-      await learner.open(longer);
-      expect(learner.percent()).toBe(67);
+      await learner.open(lesson);
+      expect(learner.percent()).toBe(100);
+      for (let round = 0; round < 2; round++) {
+        await learner.open(longer);
+        expect(learner.percent()).toBe(67);
+        await learner.read('intro');
+        expect(learner.percent()).toBe(67);
+      }
+      expect(learner.results()).toEqual([]);
       // The player cannot know that the LMS has the pass, so it sends it as before.
       await learner.answer('river', true);
       expect(learner.results()).toEqual(['passed 100%']);
@@ -599,8 +604,13 @@ describe('a record of a released player', () => {
     learner = startLearner('Passed', 0.6);
     learner.lms.seedProgress(activityId, stored);
     const changed: Lesson = { intro: text, tip: Passed, lake: Passed };
-    await learner.open(changed);
-    expect(learner.percent()).toBe(100);
+    for (let round = 0; round < 2; round++) {
+      await learner.open(changed);
+      expect(learner.percent()).toBe(80);
+      await learner.read('intro');
+      expect(learner.percent()).toBe(80);
+    }
+    expect(learner.results()).toEqual([]);
     await learner.answer('tip', true);
     expect(learner.results()).toEqual(['passed 100%']);
     await expectFinished(changed);
@@ -732,7 +742,11 @@ describe('the stored result', () => {
     await learner.finish(lesson);
     learner.results();
     learner.storeAccepted(stored);
-    await expectFinished(longer);
+    for (let round = 0; round < 2; round++) {
+      await learner.open(longer);
+      expect(learner.percent()).toBeLessThan(100);
+      await learner.read('intro');
+    }
     await learner.answer('river', true);
     expect(learner.results()).toEqual(['passed 100%']);
     expect(learner.accepted()).toMatchObject({ registration, passed: true });
