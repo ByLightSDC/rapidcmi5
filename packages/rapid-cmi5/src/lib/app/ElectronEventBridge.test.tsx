@@ -23,6 +23,7 @@ jest.mock('../state/session/GitContext', () => ({
 jest.mock('../state/course/RC5Context', () => ({
   RC5Context: jest.requireActual('react').createContext({
     saveCourseFile: () => mockWrite(),
+    saveSlide: () => true,
     getMarkdownData: () => mockWrite(),
     saveMarkdownToCurrentSlide: (text: string) => mockSaveSlide(text),
     hasEditorCrashed: () => mockHasEditorCrashed(),

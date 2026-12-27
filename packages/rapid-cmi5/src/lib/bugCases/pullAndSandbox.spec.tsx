@@ -1325,8 +1325,12 @@ describe.each([
   });
 
   it.each([
-    ['a file', () => slides[0].replace('course/', 'other/'), 'readFile'],
-    ['the folder', () => 'other', 'readdir'],
+    [
+      'a file',
+      (): string => slides[0].replace('course/', 'other/'),
+      'readFile',
+    ],
+    ['the folder', (): string => 'other', 'readdir'],
   ] as const)(
     'keeps the open course when %s of the chosen one cannot be read',
     async (_part, partOf, method) => {

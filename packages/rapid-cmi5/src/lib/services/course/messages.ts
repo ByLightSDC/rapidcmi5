@@ -19,6 +19,8 @@ export const slideGoneMessage =
   'The slide you were on is no longer in the course.';
 export const slideChangedMessage =
   'The slide has changed since it was read. Read it again before you update it.';
+export const slideNotStoredMessage =
+  'The text of the open slide could not be stored, so nothing was saved. The app shows the author why.';
 export const courseRemovedMessage = (name: string, other?: string) =>
   `The files of the course "${name}" are no longer in the project, so the course was closed.` +
   (other === undefined ? '' : ` The course "${other}" is open now.`);

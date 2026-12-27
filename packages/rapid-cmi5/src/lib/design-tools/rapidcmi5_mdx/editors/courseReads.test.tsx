@@ -31,7 +31,10 @@ import {
   courseConflictsMessage,
   courseUncheckedMessage,
   courseUnreadableMessage,
+  pullRunningMessage,
+  slideNotStoredMessage,
 } from '../../../services/course/messages';
+import { runPull } from '../../../services/course/exclusiveSave';
 import { getFailedMergePath } from '../../../services/git/gitMetadata';
 import type { GitFS } from '../../../services/storage/fileSystem';
 import {
@@ -44,6 +47,7 @@ import {
   RC5Context,
   RC5ContextProvider,
 } from '../../../state/course/RC5Context';
+import { ElectronEventsBridge } from '../../../app/ElectronEventBridge';
 import RC5VisualEditor from './RC5VisualEditor';
 
 // The real text editor does not run in Jest. A text field takes its place with
@@ -200,6 +204,7 @@ const renderEditor = () => {
         <GitContextProvider>
           <RC5ContextProvider>
             <RC5VisualEditor />
+            <ElectronEventsBridge />
             <Probe />
           </RC5ContextProvider>
         </GitContextProvider>
@@ -257,6 +262,75 @@ describe('a new course', () => {
     openSaveDialog();
     await run(() => lessons.saveCourseFile());
     expect(savedText()).toBe('typed text');
+  });
+});
+
+describe('a save by the assistant', () => {
+  const originalEvents = window.electronEvents;
+  const invalid = '---\ntitle: [\n---\ntyped';
+  let answers: Record<string, unknown>[];
+  let askToSave: () => Promise<unknown>;
+
+  beforeEach(async () => {
+    const handlers = new Map<string, (data: unknown) => unknown>();
+    answers = [];
+    window.electronEvents = {
+      on: (channel: string, handler: (data: unknown) => unknown) => {
+        handlers.set(channel, handler);
+        return () => undefined;
+      },
+      send: (_channel: string, answer: Record<string, unknown>) =>
+        answers.push(answer),
+    } as never;
+    askToSave = async () =>
+      handlers.get('course:saveCourse')?.({ requestId: 'id' });
+    cleanup();
+    renderEditor();
+    await settle();
+    await createFirstCourse();
+  });
+  afterEach(() => {
+    window.electronEvents = originalEvents;
+  });
+
+  it.each([
+    ['', settle],
+    [' that is marked as unsaved', waitForUnsavedMark],
+  ])('writes the text of the open slide%s', async (_name, wait) => {
+    type('typed text');
+    await wait();
+    await run(askToSave);
+
+    expect(answers).toEqual([expect.objectContaining({ ok: true })]);
+    expect(savedText()).toBe('typed text');
+    expect(shownText()).toBe('typed text');
+    expect(isUnsaved()).toBe(false);
+  });
+
+  it('is refused while the text of the open slide cannot be stored', async () => {
+    const before = savedText();
+    type(invalid);
+    await waitForUnsavedMark();
+    await run(askToSave);
+
+    expect(answers).toEqual([
+      { requestId: 'id', ok: false, error: slideNotStoredMessage },
+    ]);
+    expect(savedText()).toBe(before);
+    expect(isUnsaved()).toBe(true);
+    expect(screen.getByLabelText('slide')).toHaveProperty('value', invalid);
+  });
+
+  it('is refused while the course is replaced, and keeps the text', async () => {
+    type('typed text');
+    await waitForUnsavedMark();
+    await run(() => runPull(askToSave));
+
+    expect(answers).toEqual([
+      { requestId: 'id', ok: false, error: pullRunningMessage },
+    ]);
+    expect(isUnsaved()).toBe(true);
+    expect(shownText()).not.toBe('typed text');
   });
 });
 

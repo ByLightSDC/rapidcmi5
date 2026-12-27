@@ -10,7 +10,11 @@ import {
   openSlidePath,
 } from '../state/store/courseBuilderReducer';
 import type { RootState } from '../state/store/store';
-import { slideChangedMessage } from '../services/course/messages';
+import {
+  slideChangedMessage,
+  slideNotStoredMessage,
+} from '../services/course/messages';
+import { assertCourseCanBeEdited } from '../services/course/exclusiveSave';
 import { AuthorError } from '../services/course/authorError';
 import { useElectronEvent } from './useElectronEvents';
 import {
@@ -36,6 +40,7 @@ export const ElectronEventsBridge = () => {
   const {
     saveCourseFile,
     saveMarkdownToCurrentSlide,
+    saveSlide,
     getMarkdownData,
     hasEditorCrashed,
   } = useContext(RC5Context);
@@ -98,6 +103,10 @@ export const ElectronEventsBridge = () => {
         return;
       }
       try {
+        // A save clears the unsaved mark, so the text of the open slide has to be
+        // in the course before it.
+        assertCourseCanBeEdited();
+        if (!saveSlide()) throw new AuthorError(slideNotStoredMessage);
         const changedFiles = await saveCourseFile();
         if (data?.requestId) {
           window.electronEvents?.send('course:saveCourse:done', {
