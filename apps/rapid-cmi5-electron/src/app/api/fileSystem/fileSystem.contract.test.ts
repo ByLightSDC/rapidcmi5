@@ -456,9 +456,11 @@ function describeMatrix(scenario: Scenario, points: Record<string, Marks>) {
       control = await runScenario(scenario, null);
       revisions = { before: control.before, after: control.reopened[0] };
       const names = Object.keys(points);
+      // Each run is a process of its own. More of them than cores would only
+      // keep the tests of other projects waiting on a small machine.
       const settled = await settleEach(
         names.map((name) => () => runScenario(scenario, parsePoint(name))),
-        16,
+        Math.min(16, os.availableParallelism()),
       );
       settled.forEach((result, i) =>
         runs.set(
