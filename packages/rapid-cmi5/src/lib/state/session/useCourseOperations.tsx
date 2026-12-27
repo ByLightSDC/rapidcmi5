@@ -92,6 +92,9 @@ type CourseRead =
   | { status: 'read'; courseData: CourseData }
   | { status: 'conflicts' | 'unreadable' | 'removed' };
 
+/** Who asked for a save, and so is told when it is refused. */
+export type SavedBy = 'author' | 'assistant';
+
 /** The editor at the time when a read of a course was asked for. */
 type EditorState = RootState['courseBuilder'];
 
@@ -479,10 +482,12 @@ export const useCourseOperations = (
   /**
    * Saves the course that is in the editor now.
    * @param newCourseData The same course, which can hold a new course ID.
+   * @param savedBy Who gets the error when the save is refused.
    * @returns The changed files, which still have to be staged.
    */
   const syncCurrentCourseWithGit = async (
     newCourseData: CourseData,
+    savedBy: SavedBy = 'author',
   ): Promise<string[]> => {
     const r = getRepoAccess(repoAccessObject);
     if (!currentCourse) {
@@ -494,6 +499,7 @@ export const useCourseOperations = (
         r,
         currentCourse.basePath,
         newCourseData.courseId,
+        savedBy,
       );
 
       await dispatch(recalculateFileTree(r));
@@ -740,9 +746,15 @@ export const useCourseOperations = (
   /**
    * Compares the files of a course that stayed in the editor while they were
    * read. A save that would replace files that changed outside the app fails
-   * once. The author knows about them after that, so the next save is meant.
+   * once for the author, who knows about them after that, so the next save is
+   * meant. The author does not see what the assistant is told, so a save by the
+   * assistant fails until the author knows.
    */
-  const assertFilesAreKnown = async (r: RepoAccessObject, basePath: string) => {
+  const assertFilesAreKnown = async (
+    r: RepoAccessObject,
+    basePath: string,
+    savedBy: SavedBy,
+  ) => {
     const { courseSource } = store.getState().courseBuilder;
     if (!courseSource || !coursesToCompare.has(courseSource)) return;
     // A failed save has changed the files itself, and the next one repairs them.
@@ -752,13 +764,13 @@ export const useCourseOperations = (
     if (files.status === 'conflicts') {
       throw new AuthorError(courseConflictsMessage(basePath));
     }
-    coursesToCompare.delete(courseSource);
     const isKnown =
       files.status === 'read' &&
       [
         savedCourses.get(courseSource),
         store.getState().courseBuilder.courseData,
       ].some((known) => known && isSameCourse(files.courseData, known));
+    if (isKnown || savedBy === 'author') coursesToCompare.delete(courseSource);
     if (!isKnown) throw new StorageChangedError();
   };
 
@@ -769,16 +781,18 @@ export const useCourseOperations = (
    * @param r - The repository that holds the course.
    * @param basePath - The folder of the course.
    * @param courseId - A course ID that replaces the one in the editor.
+   * @param savedBy - Who gets the error when the save is refused.
    */
   const writeEditorCourse = async (
     r: RepoAccessObject,
     basePath: string,
     courseId?: string,
+    savedBy: SavedBy = 'author',
   ): Promise<string[]> => {
     if (
       isCourseSource(store.getState().courseBuilder.courseSource, r, basePath)
     )
-      await assertFilesAreKnown(r, basePath);
+      await assertFilesAreKnown(r, basePath, savedBy);
     let editor = store.getState().courseBuilder;
     if (!isCourseSource(editor.courseSource, r, basePath)) {
       throw new AuthorError(otherCourseOpenMessage);

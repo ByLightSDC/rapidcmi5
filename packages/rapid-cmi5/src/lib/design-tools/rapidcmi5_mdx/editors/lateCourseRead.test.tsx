@@ -17,6 +17,7 @@ import {
 import { createFsFromVolume, Volume } from 'memfs';
 import { Provider } from 'react-redux';
 
+import { ElectronEventsBridge } from '../../../app/ElectronEventBridge';
 import courseBuilder, {
   changeViewMode,
   handleCacheChange,
@@ -219,6 +220,16 @@ const failureOfSave = async () => {
   );
   return failure;
 };
+const originalEvents = window.electronEvents;
+/** Saves as the assistant does, and gives the answer that it gets. */
+const saveAsAssistant = async () => {
+  const { on, send } = jest.mocked(window.electronEvents ?? {});
+  const saves = on?.mock.calls.filter(([name]) => name === 'course:saveCourse');
+  const save = saves?.[saves.length - 1][1];
+  openSaveDialog();
+  await run(() => save?.({ requestId: 'id' }));
+  return send?.mock.lastCall;
+};
 const isUnsaved = () => store.getState().courseBuilder.dirtyDisplay > 0;
 const waitForUnsavedMark = () =>
   waitFor(() => expect(isUnsaved()).toBe(true), {
@@ -233,6 +244,7 @@ const renderEditor = () => {
         <GitContextProvider>
           <RC5ContextProvider>
             <RC5VisualEditor />
+            <ElectronEventsBridge />
             <Probe />
           </RC5ContextProvider>
         </GitContextProvider>
@@ -252,6 +264,7 @@ beforeEach(async () => {
   jest.spyOn(console, 'info').mockImplementation(() => undefined);
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
   jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  window.electronEvents = { on: jest.fn(), send: jest.fn() };
   volume = new Volume();
   fs = createNewFsInstance(false);
   fs.fs = createFsFromVolume(volume);
@@ -262,7 +275,10 @@ beforeEach(async () => {
   await settle();
 });
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  jest.restoreAllMocks();
+  window.electronEvents = originalEvents;
+});
 
 describe('while the files of a new course are still being read', () => {
   // The first read belongs to the creation. The course could be edited during
@@ -434,6 +450,54 @@ describe('while a course that is in the editor is read again', () => {
       expect(savedText()).toBe('typed text');
     },
   );
+
+  /** Types while the course is read again, and ends that read. */
+  const typeDuringRead = async (
+    text: string,
+    meanwhile: () => unknown = () => undefined,
+  ) => {
+    holdReads((count) => count === 1);
+    let opening: Promise<unknown> | undefined;
+    await run(() => {
+      opening = chooseCourse();
+    });
+    await untilHeld();
+    type(text);
+    await waitForUnsavedMark();
+    await meanwhile();
+    await releaseReads();
+    await run(() => opening);
+  };
+
+  it('tells the author about changed files after the assistant was refused', async () => {
+    volume.writeFileSync(slidePath, 'changed outside');
+    await typeDuringRead('typed text');
+
+    const refusal = [
+      'course:saveCourse:done',
+      { requestId: 'id', ok: false, error: new StorageChangedError().message },
+    ];
+    expect(await saveAsAssistant()).toEqual(refusal);
+    expect(await saveAsAssistant()).toEqual(refusal);
+    expect(savedText()).toBe('changed outside');
+
+    expect(await failureOfSave()).toEqual(new StorageChangedError());
+    expect(savedText()).toBe('changed outside');
+
+    // The author was told, so the next save is a decision.
+    expect(await failureOfSave()).toBeNull();
+    expect(savedText()).toBe('typed text');
+  });
+
+  it('lets the assistant save when nothing else changed the files', async () => {
+    await typeDuringRead('typed text');
+
+    expect(await saveAsAssistant()).toEqual([
+      'course:saveCourse:done',
+      expect.objectContaining({ ok: true }),
+    ]);
+    expect(savedText()).toBe('typed text');
+  });
 
   it('tells about a change outside the app before the read has ended', async () => {
     volume.writeFileSync(slidePath, 'changed outside');

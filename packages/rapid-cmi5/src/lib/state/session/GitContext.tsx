@@ -64,7 +64,7 @@ import { sandBoxName, sandBoxSetupName } from '../../services/course/messages';
 import { StagingNotConfirmedError } from '../../services/git/gitErrors';
 import { AuthorError } from '../../services/course/authorError';
 import { FileRenameError } from '../../services/course/partialSaveError';
-import { useCourseOperations } from './useCourseOperations';
+import { useCourseOperations, type SavedBy } from './useCourseOperations';
 import { usePublishActions } from './usePublishActions';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 import { INode } from 'react-accessible-treeview';
@@ -165,7 +165,10 @@ interface IGitContext {
     req: DownloadCmi5Type,
     reportMissingSlide?: (message: string) => void,
   ) => Promise<DownloadCmi5Outcome>;
-  syncCurrentCourseWithGit: (courseData: CourseData) => Promise<string[]>;
+  syncCurrentCourseWithGit: (
+    courseData: CourseData,
+    savedBy?: SavedBy,
+  ) => Promise<string[]>;
   handleCloneRepo: (req: CreateCloneType) => Promise<void>;
   handleDeleteCurrentRepo: () => Promise<void>;
   handleDeleteCourse: (courseName: string) => Promise<void>;
