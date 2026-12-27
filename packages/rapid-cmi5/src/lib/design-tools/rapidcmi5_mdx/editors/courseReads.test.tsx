@@ -14,12 +14,14 @@ import {
   commonAppTransReducer,
   defaultCourseData,
 } from '@rapid-cmi5/ui';
+import { add, commit as commitFiles, statusMatrix } from 'isomorphic-git';
 import { createFsFromVolume, Volume } from 'memfs';
 import { Provider } from 'react-redux';
 
 import courseBuilder, {
   changeViewMode,
   recordSaveProgress,
+  updateDirtyDisplay,
 } from '../../../state/store/courseBuilderReducer';
 import repoManager, {
   fsType,
@@ -36,6 +38,7 @@ import {
   discardConflictsMessage,
   discardNotReadMessage,
   discardUncheckedMessage,
+  unsavedTextMessage,
 } from '../../../services/course/messages';
 import {
   AuthorError,
@@ -676,5 +679,136 @@ describe('setting up a project of which a course is selected', () => {
     expect(store.getState().courseBuilder.closedMessage).toBe(
       courseUnreadableMessage('first'),
     );
+  });
+});
+
+describe('text typed before the assistant saves', () => {
+  const originalEvents = window.electronEvents;
+  const repository = () => ({
+    fs: fs.fs as never,
+    dir: folder,
+    gitdir: `${folder}/.rapid-git`,
+  });
+  const author = { name: 'Author', email: 'author@example.com' };
+  const notes = `${folder}/notes.md`;
+  let commit: string;
+  let answers: { ok?: boolean }[];
+  let saveAsAssistant: () => Promise<void>;
+
+  beforeEach(async () => {
+    const handlers = new Map<string, (data: unknown) => unknown>();
+    answers = [];
+    window.electronEvents = {
+      on: (channel: string, handler: (data: unknown) => unknown) => {
+        handlers.set(channel, handler);
+        return () => undefined;
+      },
+      send: (_channel: string, answer: { ok?: boolean }) =>
+        answers.push(answer),
+    } as never;
+    saveAsAssistant = () =>
+      run(() => handlers.get('course:saveCourse')?.({ requestId: 'id' }));
+    await createFirstCourse();
+    volume.writeFileSync(notes, 'committed');
+    for (const [filepath, , inFolder] of await statusMatrix(repository())) {
+      if (inFolder) await add({ ...repository(), filepath });
+    }
+    commit = await commitFiles({ ...repository(), author, message: 'First' });
+    volume.writeFileSync(notes, 'changed');
+    cleanup();
+    newStore();
+    renderEditor();
+    await settle();
+    await run(() => git.handleLoadCourse('first'));
+    await settle();
+  });
+  afterEach(() => {
+    window.electronEvents = originalEvents;
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    ['a revert', async () => git.handleRevertFile('notes.md')],
+    ['a reset', async () => git.handleGitCommitReset(commit)],
+    [
+      'a pull',
+      () =>
+        git.handlePull({
+          repoUsername: '',
+          repoPassword: '',
+          allowConflicts: false,
+        }),
+    ],
+  ])('stops %s, and the next save writes it', async (_action, replaceFiles) => {
+    const fileBefore = savedText();
+    type('typed text');
+    await waitForUnsavedMark();
+
+    await saveAsAssistant();
+    expect(answers).toEqual([expect.objectContaining({ ok: true })]);
+    expect(savedText()).toBe(fileBefore);
+    // The menu stores the slide before it shows another view.
+    openSaveDialog();
+    act(() => {
+      store.dispatch(changeViewMode(ViewModeEnum.GitEditor));
+    });
+    let failure: unknown;
+    await run(() =>
+      replaceFiles().catch((error: unknown) => {
+        failure = error;
+      }),
+    );
+
+    expect(failure).toEqual(new AuthorError(unsavedTextMessage));
+    expect(volume.readFileSync(notes, 'utf8')).toBe('changed');
+    expect(shownText()).toBe('typed text');
+    expect(screen.getByLabelText('slide')).toHaveProperty(
+      'value',
+      'typed text',
+    );
+
+    openSaveDialog();
+    await run(() => lessons.saveCourseFile());
+    expect(savedText()).toBe('typed text');
+    expect(isUnsaved()).toBe(false);
+  });
+
+  it('keeps the mark over every further save by the assistant', async () => {
+    type('typed text');
+    await waitForUnsavedMark();
+
+    await saveAsAssistant();
+    await saveAsAssistant();
+    expect(isUnsaved()).toBe(true);
+
+    await typeAndSave('typed text');
+    expect(isUnsaved()).toBe(false);
+    await saveAsAssistant();
+    expect(isUnsaved()).toBe(false);
+  });
+
+  describe('when the text editor spells an opened slide differently', () => {
+    // The text editor changes its own text here, which it does not report.
+    beforeEach(() => {
+      (screen.getByLabelText('slide') as HTMLTextAreaElement).value =
+        'another spelling';
+    });
+
+    it('sets no mark', async () => {
+      await saveAsAssistant();
+
+      expect(isUnsaved()).toBe(false);
+      await settle();
+      expect(isUnsaved()).toBe(false);
+    });
+
+    it('clears the mark of another change', async () => {
+      act(() => {
+        store.dispatch(updateDirtyDisplay({ reason: 'change lesson name' }));
+      });
+
+      await saveAsAssistant();
+
+      expect(isUnsaved()).toBe(false);
+    });
   });
 });

@@ -27,7 +27,7 @@ import {
   warningModalId,
 } from '../dialogs/constants';
 import type { ILessonNode } from './lessonNode';
-import { unsavedSlides } from './unsavedSlides';
+import { getOpenSlide, unsavedSlides } from './unsavedSlides';
 import {
   MoveOnCriteriaEnum,
   Operation,
@@ -77,6 +77,8 @@ export interface SlideEditorRef extends RefObject<MDXEditorMethods> {
   markPendingEdit?: () => void;
   /** Forgets an edit that is still waiting, because its slide is deleted. */
   cancelPendingEdit?: () => void;
+  /** Whether the author changed the slide since it was opened or stored. */
+  hasEdit?: () => boolean;
   /** Tells once that the editor crashed with changes that were not stored. */
   takeLostEdit?: () => boolean;
 }
@@ -585,6 +587,20 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     return uuidRegex.test(lastSegment);
   };
 
+  /**
+   * Whether the author typed text that a save of the stored course leaves out.
+   * The text editor can spell a slide differently without an edit, so another
+   * text alone does not count.
+   */
+  const hasTypedText = () => {
+    const text = getMarkdownData();
+    return (
+      text !== undefined &&
+      editorRef.current?.hasEdit?.() === true &&
+      text !== getOpenSlide(store.getState())?.content
+    );
+  };
+
   const onSaveCourseFile = async () => {
     // correct old courses without uuid
     const newCourseData: CourseData = {
@@ -594,7 +610,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       newCourseData.courseId = `${courseData.courseId ?? ''}/${crypto.randomUUID()}`;
     }
 
-    return await syncCurrentCourseWithGit(newCourseData);
+    return await syncCurrentCourseWithGit(newCourseData, hasTypedText);
   };
 
   //#region Message Bus

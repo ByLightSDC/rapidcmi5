@@ -66,6 +66,7 @@ import courseBuilder, {
   changeViewMode,
   navigateSlide,
   saveSlideContent,
+  updateDirtyDisplay,
 } from '../state/store/courseBuilderReducer';
 import repoManager, { fsType } from '../state/store/repoManagerReducer';
 import {
@@ -1497,6 +1498,37 @@ describe.each([
       expect(readProjectFile(slides[0])).toBe(answer);
       expect(editor().dirtyDisplay).toBe(0);
     });
+  });
+
+  it('stops a pull for text typed before a save by the assistant', async () => {
+    commitRemote(slides[0], incomingText);
+    await run(() => {
+      lessons.addEditor({
+        current: { getMarkdown: () => ownText } as never,
+        hasEdit: () => true,
+      });
+      store.dispatch(updateDirtyDisplay({ reason: 'slide edited' }));
+    });
+
+    // The assistant saves without the text on the screen. The menu stores that
+    // text before it shows Version Control.
+    expect(await failureOf(() => lessons.saveCourseFile())).toBeNull();
+    expect(readProjectFile(slides[0])).toBe('First');
+    await run(() => {
+      expect(lessons.saveSlide()).toBe(true);
+    });
+    // A pull refuses changed files, so the author commits that save first.
+    await operations.gitStageFile(project, 'course/RC5.yaml');
+    await operations.gitCommit(project, 'Own', author.email, author.name);
+
+    const failure = await pull();
+    expect(openSlide().content).toBe(ownText);
+    expect(failure).toEqual(new AuthorError(unsavedTextMessage));
+    expect(readProjectFile(slides[0])).toBe('First');
+
+    expect(await failureOf(() => lessons.saveCourseFile())).toBeNull();
+    expect(readProjectFile(slides[0])).toBe(ownText);
+    expect(editor().dirtyDisplay).toBe(0);
   });
 
   it('hides the Designer and refuses the assistant during a pull', async () => {

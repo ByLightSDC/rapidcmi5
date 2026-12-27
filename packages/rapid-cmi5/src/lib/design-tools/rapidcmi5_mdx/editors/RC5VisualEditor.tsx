@@ -562,6 +562,7 @@ function SlideEditor() {
       addEditor({
         markPendingEdit,
         cancelPendingEdit,
+        hasEdit: () => editedTextRef.current !== null,
         takeLostEdit: () => {
           const editedText = editedTextRef.current;
           editedTextRef.current = null;

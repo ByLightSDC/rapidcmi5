@@ -166,7 +166,10 @@ interface IGitContext {
     req: DownloadCmi5Type,
     reportMissingSlide?: (message: string) => void,
   ) => Promise<DownloadCmi5Outcome>;
-  syncCurrentCourseWithGit: (courseData: CourseData) => Promise<string[]>;
+  syncCurrentCourseWithGit: (
+    courseData: CourseData,
+    hasTypedText?: () => boolean,
+  ) => Promise<string[]>;
   handleCloneRepo: (req: CreateCloneType) => Promise<void>;
   handleDeleteCurrentRepo: () => Promise<void>;
   handleDeleteCourse: (courseName: string) => Promise<void>;

@@ -473,10 +473,12 @@ export const useCourseOperations = (
   /**
    * Saves the course that is in the editor now.
    * @param newCourseData The same course, which can hold a new course ID.
+   * @param hasTypedText Whether the open slide has text that is not stored.
    * @returns The changed files, which still have to be staged.
    */
   const syncCurrentCourseWithGit = async (
     newCourseData: CourseData,
+    hasTypedText?: () => boolean,
   ): Promise<string[]> => {
     const r = getRepoAccess(repoAccessObject);
     if (!currentCourse) {
@@ -488,6 +490,7 @@ export const useCourseOperations = (
         r,
         currentCourse.basePath,
         newCourseData.courseId,
+        hasTypedText,
       );
 
       await dispatch(recalculateFileTree(r));
@@ -736,11 +739,14 @@ export const useCourseOperations = (
    * @param r - The repository that holds the course.
    * @param basePath - The folder of the course.
    * @param courseId - A course ID that replaces the one in the editor.
+   * @param hasTypedText - Whether the open slide has text that is not stored.
+   * This save leaves it out, so a course that is marked as unsaved stays so.
    */
   const writeEditorCourse = async (
     r: RepoAccessObject,
     basePath: string,
     courseId?: string,
+    hasTypedText = () => false,
   ): Promise<string[]> => {
     let editor = store.getState().courseBuilder;
     if (!isCourseSource(editor.courseSource, r, basePath)) {
@@ -779,7 +785,7 @@ export const useCourseOperations = (
         dispatch(updateCourseData(courseData));
         dispatch(resetCourseOperations());
         // Typing only raises the counter until the slide is stored.
-        if (current.dirtyDisplay === editor.dirtyDisplay) {
+        if (current.dirtyDisplay === editor.dirtyDisplay && !hasTypedText()) {
           dispatch(updateDirtyDisplay({ counter: 0 }));
         }
       } else {
