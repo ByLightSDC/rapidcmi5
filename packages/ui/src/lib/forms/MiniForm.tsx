@@ -443,11 +443,10 @@ export function MiniForm({
   }, [isDirty]);
 
   /**
-   * Use Effect
    * Resets form when data loads and triggers validation
    * Edits that are not saved yet stay as the author typed them
    */
-  useEffect(() => {
+  const takeInitialData = useCallback(() => {
     if (initialData && !hasEdits.current) {
       reset(initialData);
       setIsLoaded(true);
@@ -457,6 +456,27 @@ export function MiniForm({
       }
     }
   }, [crudType, initialData, reset, trigger]);
+
+  /**
+   * Takes later data before the browser can handle another key. A reset
+   * ignores typing until the next render, and an effect that runs later does
+   * not know of a letter typed since the last one, so either would lose it.
+   */
+  const hasLoaded = useRef(false);
+  useLayoutEffect(() => {
+    if (hasLoaded.current) takeInitialData();
+  }, [takeInitialData]);
+
+  /**
+   * Use Effect
+   * Takes the first data once the effects of the new fields have run, because
+   * they must not change what the form was given
+   */
+  useEffect(() => {
+    if (!initialData || hasLoaded.current) return;
+    hasLoaded.current = true;
+    takeInitialData();
+  }, [initialData, takeInitialData]);
 
   /**
    * Use Effect

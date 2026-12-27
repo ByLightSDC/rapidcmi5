@@ -1,4 +1,5 @@
-import { Search, Clear } from '@mui/icons-material';
+import Search from '@mui/icons-material/Search';
+import Clear from '@mui/icons-material/Clear';
 import { alpha, IconButton, InputAdornment, TextField } from '@mui/material';
 import { useTheme } from '@mui/system';
 
@@ -29,7 +30,6 @@ export default function SearchBar({
         mb: 2,
         flexShrink: 0,
         '& .MuiOutlinedInput-root': {
-          fontFamily: '"IBM Plex Sans", sans-serif',
           fontSize: '0.875rem',
           backgroundColor: alpha(palette.background.paper, 0.5),
           backdropFilter: 'blur(10px)',

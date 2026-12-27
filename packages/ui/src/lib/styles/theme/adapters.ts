@@ -2,7 +2,12 @@
 // no React state, storage, course data or DOM writes.
 import type { Theme, ThemeOptions } from '@mui/material';
 import { decomposeColor, getContrastRatio } from '@mui/system/colorManipulator';
-import type { ProductMode, ProductPreference, ProductTokens } from './tokens';
+import {
+  productTokens,
+  type ProductMode,
+  type ProductPreference,
+  type ProductTokens,
+} from './tokens';
 
 export function resolveMode(
   preference: ProductPreference,
@@ -45,6 +50,7 @@ export function cssVariables(t: ProductTokens, mode: ProductMode) {
     '--rc-warning': c.warning,
     '--rc-ui': t.font.ui,
     '--rc-heading-font': t.font.heading,
+    '--rc-mono': t.font.mono,
     '--rc-heading-weight': String(t.font.headingWeight),
     '--rc-control-radius': `${t.radius.control}px`,
     '--rc-panel-radius': `${t.radius.panel}px`,
@@ -82,7 +88,7 @@ const asText = (value: unknown) =>
   typeof value === 'string' ? value : undefined;
 
 /** Every colour of a solid fill or gradient, or none when one of them cannot be read. */
-function fillColours(fill: string): string[] {
+export function fillColours(fill: string): string[] {
   const colours = fill.match(colourPattern) ?? [];
   const isRead =
     colours.every(isSolidColour) &&
@@ -91,6 +97,39 @@ function fillColours(fill: string): string[] {
       .split(/[\s,()]+/)
       .every((word) => !word || gradientWord.test(word));
   return isRead ? colours : [];
+}
+
+const lowestContrast = (text: string, colours: string[]) =>
+  isSolidColour(text)
+    ? Math.min(...colours.map((colour) => getContrastRatio(text, colour)))
+    : 0;
+
+/** The first text colour that reads at least 4.5:1 on every colour, or else the best one. */
+const mostReadable = (texts: string[], colours: string[]) =>
+  texts.find((text) => lowestContrast(text, colours) >= 4.5) ??
+  texts.reduce((best, text) =>
+    lowestContrast(text, colours) > lowestContrast(best, colours) ? text : best,
+  );
+
+/** The link colour for a surface that shows all of these solid colours. */
+export function linkOnColours(colours: string[]) {
+  const { light, dark } = productTokens.accent;
+  return mostReadable(
+    [light.interactive, dark.interactive, '#FFFFFF', '#000000'],
+    colours,
+  );
+}
+
+/**
+ * The colour of the links on a surface that has a fill of its own, as a CSS variable
+ * for that surface. It is the first link colour of the product that reads at least
+ * 4.5:1 on the fill, or else white or black. The elements inside the surface inherit
+ * it, so a surface inside another one needs a value for its own fill. A fill that is
+ * not one solid colour gets no variable.
+ */
+export function linkOnFill(fill?: string): { '--rc-link-on-fill'?: string } {
+  if (!fill || !isSolidColour(fill)) return {};
+  return { '--rc-link-on-fill': linkOnColours([fill]) };
 }
 
 /**
@@ -124,19 +163,9 @@ function filledButton(
     };
   }
 
-  const lowestContrast = (label: string, colours: string[]) =>
-    isSolidColour(label)
-      ? Math.min(...colours.map((colour) => getContrastRatio(label, colour)))
-      : 0;
   const colours = fillColours(fill);
-  const labels = [primary.contrastText, '#FFFFFF', '#000000'];
   const label = colours.length
-    ? (labels.find((text) => lowestContrast(text, colours) >= 4.5) ??
-      labels.reduce((best, text) =>
-        lowestContrast(text, colours) > lowestContrast(best, colours)
-          ? text
-          : best,
-      ))
+    ? mostReadable([primary.contrastText, '#FFFFFF', '#000000'], colours)
     : c.onFill;
   const hover =
     ownPrimary &&

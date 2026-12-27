@@ -1,5 +1,5 @@
 import { Box, CircularProgress, Typography } from '@mui/material';
-import { CloudDownload } from '@mui/icons-material';
+import CloudDownload from '@mui/icons-material/CloudDownload';
 import { alpha, keyframes, useTheme } from '@mui/system';
 import HourglassBottomIcon from '@mui/icons-material/HourglassBottom';
 import { LoadingState } from '../../../state/store/repoManagerReducer';
@@ -161,7 +161,6 @@ export function CloneLoadingOverlay({
           <Typography
             variant="h6"
             sx={{
-              fontFamily: '"Space Mono", monospace',
               fontWeight: 600,
               mb: 1,
               color: 'white',
@@ -173,7 +172,6 @@ export function CloneLoadingOverlay({
           <Typography
             variant="caption"
             sx={{
-              fontFamily: '"IBM Plex Sans", sans-serif',
               mt: 2,
               display: 'block',
               fontSize: '0.75rem',

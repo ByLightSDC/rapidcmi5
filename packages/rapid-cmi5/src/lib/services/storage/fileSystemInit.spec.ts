@@ -1,10 +1,12 @@
 import { configure } from '@zenfs/core';
-import { IndexedDB, WebAccess } from '@zenfs/dom';
+import { WebAccess } from '@zenfs/dom';
 import { createFsFromVolume, Volume } from 'memfs';
 
+import { BrowserStore } from './browserStore';
 import { GitFS } from './fileSystem';
 import { StepTimeoutError } from './withTimeout';
 import { withBuildLock } from './buildCache';
+import { projectsOn } from './test/browserProjects';
 import { createWebLocks, setWebLocks } from './test/webLocks';
 import { StorageHeldError, writerLockName } from './writerLock';
 
@@ -12,10 +14,12 @@ jest.mock('@zenfs/core', () => ({
   __esModule: true,
   configure: jest.fn(),
   fs: { promises: {}, mount: jest.fn(), umount: jest.fn() },
+  StoreFS: class {},
+  SyncTransaction: class {},
+  Sync: (FileSystem: unknown) => FileSystem,
 }));
 jest.mock('@zenfs/dom', () => ({
   __esModule: true,
-  IndexedDB: { create: jest.fn() },
   WebAccess: { create: jest.fn() },
 }));
 
@@ -57,7 +61,8 @@ const pageLocks = navigator.locks;
 
 describe('GitFS browser start', () => {
   const originalGetDirectory = navigator.storage.getDirectory;
-  const indexedDbMount = { name: 'indexedDb', attributes: new Map() };
+  let projects: BrowserStore;
+  let openProjects: jest.SpiedFunction<typeof BrowserStore.open>;
   const webAccessMount = { name: 'webAccess' };
   let root: FakeDirectory;
   let instances: GitFS[] = [];
@@ -95,7 +100,8 @@ describe('GitFS browser start', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.mocked(configure).mockResolvedValue(undefined);
-    jest.mocked(IndexedDB.create).mockResolvedValue(indexedDbMount as never);
+    projects = projectsOn(() => instances[instances.length - 1].fs);
+    openProjects = jest.spyOn(BrowserStore, 'open').mockResolvedValue(projects);
     jest.mocked(WebAccess.create).mockResolvedValue(webAccessMount as never);
     root = fakeDirectory('', ['host-data']);
     navigator.storage.getDirectory = jest.fn(
@@ -135,17 +141,9 @@ describe('GitFS browser start', () => {
       await root.getDirectoryHandle('rapid-cmi5-cache-v2'),
     );
     expect(await mountedPoints()).toEqual({
-      '/inBrowser': indexedDbMount,
+      '/inBrowser': projects.mount,
       '/gitfs': webAccessMount,
     });
-  });
-
-  it('does not record access times, so projects can be read when the storage is full', async () => {
-    indexedDbMount.attributes.clear();
-
-    await start();
-
-    expect(indexedDbMount.attributes.has('no_atime')).toBe(true);
   });
 
   it('removes only the build folders that no running build holds', async () => {
@@ -204,7 +202,7 @@ describe('GitFS browser start', () => {
     const instance = createInstance();
 
     await expect(instance.init()).rejects.toThrow('still stored and unchanged');
-    expect(IndexedDB.create).not.toHaveBeenCalled();
+    expect(openProjects).not.toHaveBeenCalled();
     expect(root.getDirectoryHandle).not.toHaveBeenCalled();
     expect(await mountedPoints()).toEqual({});
     expect(instance.isBrowserFsLoaded).toBe(false);
@@ -222,7 +220,7 @@ describe('GitFS browser start', () => {
     const instance = createInstance();
 
     await expect(instance.init()).rejects.toBeInstanceOf(StorageHeldError);
-    expect(IndexedDB.create).not.toHaveBeenCalled();
+    expect(openProjects).not.toHaveBeenCalled();
     expect(root.getDirectoryHandle).not.toHaveBeenCalled();
     expect(instance.isBrowserFsLoaded).toBe(false);
 
@@ -233,7 +231,7 @@ describe('GitFS browser start', () => {
   });
 
   describe('when the projects do not open before the deadline', () => {
-    let answer: (mount: unknown) => void;
+    let answer: (projects: BrowserStore) => void;
     let refuse: (error: unknown) => void;
     let instance: GitFS;
 
@@ -245,11 +243,11 @@ describe('GitFS browser start', () => {
     beforeEach(async () => {
       jest.spyOn(console, 'warn').mockImplementation(() => undefined);
       jest.useFakeTimers();
-      jest.mocked(IndexedDB.create).mockReturnValue(
+      openProjects.mockReturnValue(
         new Promise((resolve, reject) => {
-          answer = resolve as typeof answer;
+          answer = resolve;
           refuse = reject;
-        }) as never,
+        }),
       );
       instance = createInstance();
       const opening = expect(instance.init()).rejects.toBeInstanceOf(
@@ -263,7 +261,7 @@ describe('GitFS browser start', () => {
     afterEach(() => {
       jest.useRealTimers();
       jest.mocked(console.warn).mockRestore();
-      answer(indexedDbMount);
+      answer(projects);
     });
 
     it('keeps the lock, because the request can still open them', async () => {
@@ -274,13 +272,13 @@ describe('GitFS browser start', () => {
 
     it('opens them once with the same request on the next attempt', async () => {
       const retry = instance.init();
-      answer(indexedDbMount);
+      answer(projects);
       await retry;
 
-      expect(IndexedDB.create).toHaveBeenCalledTimes(1);
+      expect(openProjects).toHaveBeenCalledTimes(1);
       expect(await mountedPoints()).toHaveProperty(
         '/inBrowser',
-        indexedDbMount,
+        projects.mount,
       );
       expect(instance.isBrowserFsLoaded).toBe(true);
     });
@@ -315,7 +313,7 @@ describe('GitFS browser start', () => {
     async function expectOnlyProjectStorage() {
       const instance = await start();
 
-      expect(await mountedPoints()).toEqual({ '/inBrowser': indexedDbMount });
+      expect(await mountedPoints()).toEqual({ '/inBrowser': projects.mount });
       expect(instance.isBrowserFsLoaded).toBe(true);
       expect(root.removeEntry).not.toHaveBeenCalled();
     }
@@ -358,7 +356,7 @@ describe('GitFS browser start', () => {
           await jest.advanceTimersByTimeAsync(1_000);
         }
 
-        expect(await mountedPoints()).toEqual({ '/inBrowser': indexedDbMount });
+        expect(await mountedPoints()).toEqual({ '/inBrowser': projects.mount });
         expect(instance.isBrowserFsLoaded).toBe(true);
       } finally {
         jest.mocked(console.warn).mockRestore();
@@ -376,16 +374,14 @@ describe('GitFS browser start', () => {
       await start();
 
       expect(await mountedPoints()).toEqual({
-        '/inBrowser': indexedDbMount,
+        '/inBrowser': projects.mount,
         '/gitfs': webAccessMount,
       });
     });
   });
 
   it('rejects when the project storage cannot be mounted, and can be retried', async () => {
-    jest
-      .mocked(IndexedDB.create)
-      .mockRejectedValueOnce(new Error('Storage is blocked'));
+    openProjects.mockRejectedValueOnce(new Error('Storage is blocked'));
     const instance = createInstance();
 
     await expect(instance.init()).rejects.toThrow('Storage is blocked');
@@ -394,7 +390,7 @@ describe('GitFS browser start', () => {
 
     await instance.init();
     expect(instance.isBrowserFsLoaded).toBe(true);
-    expect(await mountedPoints()).toHaveProperty('/inBrowser', indexedDbMount);
+    expect(await mountedPoints()).toHaveProperty('/inBrowser', projects.mount);
   });
 
   it('rejects a second start while the first one is still running', async () => {

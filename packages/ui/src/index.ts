@@ -117,6 +117,7 @@ export {
 export * from './lib/styles/lessonThemeStyles';
 export * from './lib/styles/directiveStyles';
 export * from './lib/styles/theme';
+export type { LegacySections } from './lib/styles/theme/legacy';
 export * from './lib/styles/typography';
 export * from './lib/cmi5/mdx/contexts/PresentationContext';
 export * from './lib/utility/useQueryCache';
@@ -131,6 +132,7 @@ export * from './lib/colors/BackgroundColorTrigger';
 export * from './lib/contexts/ApiContext';
 export * from './lib/utility/date';
 export * from './lib/utility/errors';
+export * from './lib/utility/keyboard';
 export * from './lib/api/scenarios/useRangeApi';
 export * from './lib/api/quizBank/useQuizBankApi';
 export * from './lib/api/codeRunner/useCodeRunnerApi';

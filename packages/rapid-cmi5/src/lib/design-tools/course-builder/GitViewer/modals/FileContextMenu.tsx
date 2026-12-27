@@ -7,7 +7,10 @@ import {
   Box,
   Typography,
 } from '@mui/material';
-import { Check, Close, Delete, Edit } from '@mui/icons-material';
+import Check from '@mui/icons-material/Check';
+import Close from '@mui/icons-material/Close';
+import Delete from '@mui/icons-material/Delete';
+import Edit from '@mui/icons-material/Edit';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 import { INode } from 'react-accessible-treeview';
 
@@ -50,6 +53,12 @@ const FileContextMenu: React.FC<FileContextMenuProps> = ({
 
   const handlePaste = (element: INode<IFlatMetadata>) => {
     onPaste(element);
+    onClose();
+  };
+
+  const handleDelete = (element: INode<IFlatMetadata>) => {
+    onDelete(element);
+    setIsDeleting(false);
     onClose();
   };
 
@@ -134,7 +143,7 @@ const FileContextMenu: React.FC<FileContextMenuProps> = ({
               size="small"
               onClick={(e) => {
                 e.stopPropagation();
-                onDelete(element);
+                handleDelete(element);
               }}
               color="error"
             >

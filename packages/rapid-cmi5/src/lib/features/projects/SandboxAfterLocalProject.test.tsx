@@ -15,7 +15,9 @@ import repoManager, { fsType } from '../../state/store/repoManagerReducer';
 import { ViewModeEnum } from '../../state/dialogs/CourseBuilderTypes';
 import { GitContext, GitContextProvider } from '../../state/session/GitContext';
 import { GitOperations } from '../../services/git/gitOperations';
+import { BrowserStore } from '../../services/storage/browserStore';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';
+import { projectsOn } from '../../services/storage/test/browserProjects';
 import { createNewCourseInFs } from '../../services/course/useCourseOperationsUtils';
 
 jest.mock('../../state/session/usePublishActions', () => ({
@@ -37,7 +39,8 @@ async function openLocalProject(repoName: string) {
   const volume = new Volume();
   const fs = createNewFsInstance(false);
   fs.fs = createFsFromVolume(volume);
-  // The setup file stands in for the browser storage, so this mounts nothing.
+  // This stands in for the browser storage, so opening it mounts nothing.
+  jest.spyOn(BrowserStore, 'open').mockResolvedValue(projectsOn(() => fs.fs));
   fs.isBrowserFsLoaded = false;
   const local = { fileSystemType: fsType.localFileSystem, repoName };
   await new GitOperations(fs).initGitRepo(local);

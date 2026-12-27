@@ -3,9 +3,17 @@ import {
   gitErrorData,
   hasErrorCode,
   hasErrorName,
+  RemoteChangeError,
   stagingFailureMessage,
+  StagingNotConfirmedError,
 } from './gitErrors';
-import { FileStatus, getFileStatus, mapGitStatus } from './StatusMatrix';
+import {
+  FileStatus,
+  getFileStatus,
+  mapGitStatus,
+  stagedStatuses,
+} from './StatusMatrix';
+import { SaveNotConfirmedError } from '../storage/browserStore';
 import { GitFS } from '../storage/fileSystem';
 import {
   getGitDirectory,
@@ -45,6 +53,38 @@ export class GitOperations {
   clearCache() {
     this.cache = {};
   }
+
+  /** Whether browser storage keeps the files of this project. */
+  private savesTogether = (r: RepoAccessObject) =>
+    this.gitFs.savesTogether(getRepoPath(r));
+
+  /**
+   * Runs work that changes a project and its Git data. In browser storage, all
+   * of its changes are stored together or none are. The work must only use the
+   * instances that it is given.
+   */
+  inOneSave = async <T>(
+    r: RepoAccessObject,
+    work: (scoped: GitOperations, files: GitFS) => Promise<T>,
+  ): Promise<T> => {
+    if (!this.savesTogether(r)) return work(this, this.gitFs);
+    const dir = getRepoPath(r);
+    try {
+      return await this.gitFs.runGitWork(dir, async () => {
+        const saved = await this.gitFs.inOneSave(dir, async (files) => {
+          const scoped = new GitOperations(files, this.http);
+          scoped.cache = this.cache;
+          return { result: await work(scoped, files), cache: scoped.cache };
+        });
+        this.cache = saved.cache;
+        return saved.result;
+      });
+    } catch (error) {
+      // The cache can hold an index that was not stored.
+      this.clearCache();
+      throw error;
+    }
+  };
 
   /**
    * Runs a change of the index. A change that fails can stay in the cached
@@ -105,6 +145,19 @@ export class GitOperations {
       throw Error(repoNameInUseMessage);
     }
 
+    const source = {
+      http: this.http,
+      url: repoRemoteUrl,
+      ref: branch,
+      depth: shallowClone ? 1 : undefined,
+      singleBranch: true,
+      onAuth: () => ({ username, password }),
+    };
+    if (this.savesTogether(r)) {
+      await this.cloneInOneSave(r, source);
+      return r;
+    }
+
     try {
       if (this.gitFs.isElectron) {
         await window.fsApi.cloneRepo(
@@ -116,18 +169,15 @@ export class GitOperations {
           password,
         );
       } else {
-        await git.clone({
-          fs: this.gitFs.getFs(),
-          gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-          http: this.http,
-          dir,
-          url: repoRemoteUrl,
-          ref: branch,
-          depth: shallowClone ? 1 : undefined,
-          singleBranch: true,
-          onAuth: () => ({ username, password }),
-          cache: this.cache,
-        });
+        await this.gitFs.runGitWork(dir, () =>
+          git.clone({
+            ...source,
+            fs: this.gitFs.getFs(),
+            gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+            dir,
+            cache: this.cache,
+          }),
+        );
         await this.gitFs.ignoreBrowserGitDirectory(dir);
       }
     } catch (err) {
@@ -147,10 +197,54 @@ export class GitOperations {
 
     return r;
   };
+
+  /**
+   * Clones a project into browser storage. Its history is fetched into memory,
+   * because a server that does not answer must not hold the saves of the author.
+   * One save then stores the project. A clone that fails has stored nothing, so
+   * a folder that is there afterwards was made by another tab and is kept.
+   */
+  private cloneInOneSave = async (
+    r: RepoAccessObject,
+    source: Omit<
+      Parameters<typeof git.clone>[0],
+      'fs' | 'dir' | 'gitdir' | 'noCheckout'
+    >,
+  ): Promise<void> => {
+    const dir = getRepoPath(r);
+    const gitdir = getGitDirectory(dir);
+    await this.gitFs.inMemory(async (memory) => {
+      const fetched = { fs: memory.getFs(), gitdir };
+      await git.clone({ ...source, ...fetched, dir, noCheckout: true });
+      // A project without a commit has no files to check out.
+      const hasCommit = await git.resolveRef({ ...fetched, ref: 'HEAD' }).then(
+        () => true,
+        (error: unknown) => {
+          if (hasErrorCode(error, 'NotFoundError')) return false;
+          throw error;
+        },
+      );
+      await this.inOneSave(r, async (scoped, files) => {
+        if (await files.dirExists(dir)) throw Error(repoNameInUseMessage);
+        await memory.copyTo(files, gitdir);
+        if (hasCommit) {
+          const { cache } = scoped;
+          await git.checkout({ fs: files.getFs(), dir, gitdir, cache });
+        }
+        await files.ignoreBrowserGitDirectory(dir);
+      });
+    });
+  };
+
   initGitRepo = async (
     r: RepoAccessObject,
     defaultBranch = 'main',
   ): Promise<void> => {
+    if (this.savesTogether(r)) {
+      return this.inOneSave(r, (scoped) =>
+        scoped.initGitRepo(r, defaultBranch),
+      );
+    }
     const dir = getRepoPath(r);
 
     try {
@@ -173,20 +267,21 @@ export class GitOperations {
     }
   };
 
+  private readRemotes = async (r: RepoAccessObject) => {
+    const dir = getRepoPath(r);
+    if (this.gitFs.isElectron) return window.fsApi.listRepoRemotes(dir);
+    return git.listRemotes({
+      fs: this.gitFs.getFs(),
+      gitdir: getGitDirectory(dir),
+      dir,
+    });
+  };
+
   listRepoRemotes = async (
     r: RepoAccessObject,
   ): Promise<{ remote: string; url: string }[]> => {
-    const dir = getRepoPath(r);
     try {
-      if (this.gitFs.isElectron) {
-        return await window.fsApi.listRepoRemotes(dir);
-      } else {
-        return await git.listRemotes({
-          fs: this.gitFs.getFs(),
-          gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-          dir,
-        });
-      }
+      return await this.readRemotes(r);
     } catch (error) {
       debugLogError(`Could not list remote repos ${error}`);
       return [];
@@ -197,6 +292,11 @@ export class GitOperations {
     r: RepoAccessObject,
     remoteUrl: string,
   ): Promise<void> => {
+    if (this.savesTogether(r)) {
+      return this.inOneSave(r, (scoped) =>
+        scoped.gitAttachRemoteRepo(r, remoteUrl),
+      );
+    }
     const dir = getRepoPath(r);
     try {
       if (this.gitFs.isElectron) {
@@ -236,25 +336,15 @@ export class GitOperations {
     }
   };
 
-  gitAttemptConflictedMerge = async (
-    r: RepoAccessObject,
+  /**
+   * Merges the fetched branch. A merge that stops with conflicts has written
+   * them to the files for the author, so its error is returned and not thrown.
+   */
+  private mergeWithConflicts = async (
+    dir: string,
     branch: string,
-    username: string,
-    password: string,
-  ): Promise<void> => {
-    const dir = getRepoPath(r);
+  ): Promise<unknown> => {
     try {
-      await git.fetch({
-        fs: this.gitFs.getFs(),
-        gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-        http,
-        dir,
-        ref: branch,
-        singleBranch: true,
-        cache: this.cache,
-        onAuth: () => ({ username, password }),
-      });
-
       await this.changeIndex(() =>
         git.merge({
           fs: this.gitFs.getFs(),
@@ -266,6 +356,38 @@ export class GitOperations {
           abortOnConflict: false,
         }),
       );
+      return undefined;
+    } catch (error) {
+      if (hasErrorName(error, 'MergeConflictError')) return error;
+      throw error;
+    }
+  };
+
+  gitAttemptConflictedMerge = async (
+    r: RepoAccessObject,
+    branch: string,
+    username: string,
+    password: string,
+  ): Promise<void> => {
+    const dir = getRepoPath(r);
+    try {
+      await this.gitFs.runGitWork(dir, () =>
+        git.fetch({
+          fs: this.gitFs.getFs(),
+          gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+          http,
+          dir,
+          ref: branch,
+          singleBranch: true,
+          cache: this.cache,
+          onAuth: () => ({ username, password }),
+        }),
+      );
+
+      const conflict = await this.inOneSave(r, (scoped) =>
+        scoped.mergeWithConflicts(dir, branch),
+      );
+      if (conflict) throw conflict;
     } catch (error) {
       const message = errorMessage(error, 'Merge has failed.');
       try {
@@ -296,7 +418,12 @@ export class GitOperations {
     authorName: string,
     authorEmail: string,
     branch: string,
-  ) => {
+  ): Promise<void> => {
+    if (this.savesTogether(r)) {
+      return this.inOneSave(r, (scoped) =>
+        scoped.completeMerge(r, authorName, authorEmail, branch),
+      );
+    }
     const dir = getRepoPath(r);
 
     await this.removeDeletedNewFiles(r);
@@ -328,17 +455,19 @@ export class GitOperations {
       if (this.gitFs.isElectron) {
         await window.fsApi.pullRepo(dir, branch, username, password);
       } else {
-        await git.pull({
-          fs: this.gitFs.getFs(),
-          gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-          http: this.http,
-          dir,
+        await this.gitFs.runGitWork(dir, () =>
+          git.pull({
+            fs: this.gitFs.getFs(),
+            gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+            http: this.http,
+            dir,
 
-          ref: branch,
-          singleBranch: true,
-          fastForward: true,
-          onAuth: () => ({ username, password }),
-        });
+            ref: branch,
+            singleBranch: true,
+            fastForward: true,
+            onAuth: () => ({ username, password }),
+          }),
+        );
       }
     } catch (error) {
       if (
@@ -502,6 +631,11 @@ export class GitOperations {
     filepaths: string[],
   ): Promise<void> => {
     if (filepaths.length === 0) return;
+    if (this.savesTogether(r)) {
+      return this.inOneSave(r, (scoped) =>
+        scoped.gitRemoveFromIndex(r, filepaths),
+      );
+    }
     const dir = getRepoPath(r);
 
     if (this.gitFs.isElectron) {
@@ -525,6 +659,49 @@ export class GitOperations {
     r: RepoAccessObject,
     files: ModifiedFile[],
   ): Promise<ModifiedFile[]> => {
+    const browserStorage = this.savesTogether(r);
+    const status = async () => {
+      try {
+        return await this.gitRepoStatus(
+          r,
+          files.map((file) => file.name),
+        );
+      } catch {
+        throw new StagingNotConfirmedError(browserStorage);
+      }
+    };
+    try {
+      await this.inOneSave(r, (scoped) => scoped.stageModified(r, files));
+    } catch (error) {
+      if (error instanceof SaveNotConfirmedError) {
+        throw new StagingNotConfirmedError(true);
+      }
+      console.error('Could not stage files: ', error);
+      const reason = stagingFailureMessage(error);
+      // A folder can report an error after replacing the index, or after
+      // staging only some files. Check before saying nothing was staged.
+      if (files.some((file) => stagedStatuses.includes(file.status))) {
+        throw new StagingNotConfirmedError(browserStorage, reason);
+      }
+      if (!browserStorage) {
+        const current = new Map(
+          (await status()).map(({ name, status }) => [name, status]),
+        );
+        if (files.some((file) => current.get(file.name) !== file.status)) {
+          throw new StagingNotConfirmedError(browserStorage, reason);
+        }
+      }
+      throw reason
+        ? new AuthorError(reason)
+        : new Error(`Could not stage files`);
+    }
+    return status();
+  };
+
+  private stageModified = async (
+    r: RepoAccessObject,
+    files: ModifiedFile[],
+  ): Promise<void> => {
     const dir = getRepoPath(r);
 
     const removeStatuses: FileStatus[] = [
@@ -545,43 +722,30 @@ export class GitOperations {
       (f) => !isGitMetadataPath(f.name) && !skipStatuses.includes(f.status),
     );
 
-    try {
-      if (this.gitFs.isElectron) {
-        for (const file of filesToAdd) {
-          await window.fsApi.gitAdd(dir, file.name);
-        }
-      } else {
-        // Browser path with shared cache
-        // Add all files at once (isomorphic-git supports array)
-        if (filesToAdd.length > 0) {
-          await this.changeIndex(() =>
-            git.add({
-              fs: this.gitFs.getFs(),
-              gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-              dir,
-              cache: this.cache,
-              filepath: filesToAdd.map((file) => file.name),
-            }),
-          );
-        }
+    if (this.gitFs.isElectron) {
+      for (const file of filesToAdd) {
+        await window.fsApi.gitAdd(dir, file.name);
       }
-      // A renamed file is added under its new name first. If that fails, its old
-      // name must stay in the index, or the next commit would lose the file.
-      await this.gitRemoveFromIndex(
-        r,
-        filesToRemove.map((file) => file.name),
-      );
-    } catch (error) {
-      console.error('Could not stage files: ', error);
-      const reason = stagingFailureMessage(error);
-      throw reason
-        ? new AuthorError(reason)
-        : new Error(`Could not stage files`);
+    } else {
+      // Browser path with shared cache
+      // Add all files at once (isomorphic-git supports array)
+      if (filesToAdd.length > 0) {
+        await this.changeIndex(() =>
+          git.add({
+            fs: this.gitFs.getFs(),
+            gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+            dir,
+            cache: this.cache,
+            filepath: filesToAdd.map((file) => file.name),
+          }),
+        );
+      }
     }
-
-    return await this.gitRepoStatus(
+    // A renamed file is added under its new name first. If that fails, its old
+    // name must stay in the index, or the next commit would lose the file.
+    await this.gitRemoveFromIndex(
       r,
-      files.map((f) => f.name),
+      filesToRemove.map((file) => file.name),
     );
   };
 
@@ -590,6 +754,11 @@ export class GitOperations {
     files: ModifiedFile[],
   ): Promise<ModifiedFile[]> => {
     if (!files || files.length === 0) return [];
+    if (this.savesTogether(r)) {
+      return this.inOneSave(r, (scoped) =>
+        scoped.gitRemoveAllModified(r, files),
+      );
+    }
 
     const dir = getRepoPath(r);
     const failed: string[] = [];
@@ -628,40 +797,58 @@ export class GitOperations {
     );
   };
 
+  setGitAuthor = async (
+    r: RepoAccessObject,
+    req: Pick<GitConfigType, 'authorName' | 'authorEmail'>,
+  ): Promise<void> => {
+    if (this.savesTogether(r)) {
+      return this.inOneSave(r, (scoped) => scoped.setGitAuthor(r, req));
+    }
+    const dir = getRepoPath(r);
+    if (this.gitFs.isElectron) {
+      await window.fsApi.setGitConfig(dir, 'user.name', req.authorName);
+      await window.fsApi.setGitConfig(dir, 'user.email', req.authorEmail);
+    } else {
+      const repo = {
+        fs: this.gitFs.getFs(),
+        gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+        dir,
+      };
+      await git.setConfig({
+        ...repo,
+        path: 'user.name',
+        value: req.authorName,
+      });
+      await git.setConfig({
+        ...repo,
+        path: 'user.email',
+        value: req.authorEmail,
+      });
+    }
+  };
+
   setGitConfig = async (
     r: RepoAccessObject,
     req: GitConfigType,
   ): Promise<void> => {
-    try {
-      const dir = getRepoPath(r);
-
-      if (this.gitFs.isElectron) {
-        await window.fsApi.setGitConfig(dir, 'user.name', req.authorName);
-        await window.fsApi.setGitConfig(dir, 'user.email', req.authorEmail);
-      } else {
-        await git.setConfig({
-          fs: this.gitFs.getFs(),
-          gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-          dir,
-          path: 'user.name',
-          value: req.authorName,
-        });
-
-        await git.setConfig({
-          fs: this.gitFs.getFs(),
-          gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-          dir,
-          path: 'user.email',
-          value: req.authorEmail,
-        });
+    if (!req.remoteRepoUrl) return this.setGitAuthor(r, req);
+    const changedRemote = await this.inOneSave(r, async (scoped) => {
+      await scoped.setGitAuthor(r, req);
+      try {
+        // Project Settings displays the first remote, whatever its name.
+        const [current] = await scoped.readRemotes(r);
+        if (current) return current.url !== req.remoteRepoUrl;
+        await scoped.gitAttachRemoteRepo(r, req.remoteRepoUrl);
+        return false;
+      } catch {
+        // The underlying error can contain the full remote URL.
+        throw new AuthorError(
+          'Could not save the remote repository URL. Check the project settings.',
+        );
       }
-
-      if (req.remoteRepoUrl !== '') {
-        await this.gitAttachRemoteRepo(r, req.remoteRepoUrl);
-      }
-    } catch (error) {
-      debugLogError(`Error setting config ${error}`);
-    }
+    });
+    // Report an unsupported change only after the author details are stored.
+    if (changedRemote) throw new RemoteChangeError();
   };
 
   getGitConfig = async (r: RepoAccessObject): Promise<GitConfigType> => {
@@ -698,6 +885,9 @@ export class GitOperations {
   };
 
   gitStash = async (r: RepoAccessObject): Promise<void> => {
+    if (this.savesTogether(r)) {
+      return this.inOneSave(r, (scoped) => scoped.gitStash(r));
+    }
     const dir = getRepoPath(r);
 
     if (this.gitFs.isElectron) {
@@ -730,6 +920,9 @@ export class GitOperations {
   };
 
   gitStashPop = async (r: RepoAccessObject): Promise<ModifiedFile[]> => {
+    if (this.savesTogether(r)) {
+      return this.inOneSave(r, (scoped) => scoped.gitStashPop(r));
+    }
     try {
       // there is a bug that requires this due to not being able to delete repos
       const stashFiles = await this.getStashStatus(r);
@@ -762,6 +955,9 @@ export class GitOperations {
   };
 
   gitStashDelete = async (r: RepoAccessObject): Promise<void> => {
+    if (this.savesTogether(r)) {
+      return this.inOneSave(r, (scoped) => scoped.gitStashDelete(r));
+    }
     const dir = getRepoPath(r);
     await git.stash({
       fs: this.gitFs.getFs(),
@@ -828,6 +1024,11 @@ export class GitOperations {
     committerEmail: string,
     committerName: string,
   ): Promise<void> => {
+    if (this.savesTogether(r)) {
+      return this.inOneSave(r, (scoped) =>
+        scoped.gitCommit(r, message, committerEmail, committerName),
+      );
+    }
     const dir = getRepoPath(r);
     try {
       await this.prepareCommit(r);
@@ -864,15 +1065,17 @@ export class GitOperations {
       if (this.gitFs.isElectron) {
         await window.fsApi.pushRepo(dir, username, password);
       } else {
-        await git.push({
-          fs: this.gitFs.getFs(),
-          gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-          http: this.http,
-          dir,
-          force,
-          onAuth: () => ({ username, password }),
-          cache: this.cache,
-        });
+        await this.gitFs.runGitWork(dir, () =>
+          git.push({
+            fs: this.gitFs.getFs(),
+            gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+            http: this.http,
+            dir,
+            force,
+            onAuth: () => ({ username, password }),
+            cache: this.cache,
+          }),
+        );
       }
     } catch (error) {
       if (hasErrorCode(error, 'NotFoundError')) {
@@ -904,7 +1107,10 @@ export class GitOperations {
       throw error;
     }
   };
-  gitCheckout = async (r: RepoAccessObject, branch: string) => {
+  gitCheckout = async (r: RepoAccessObject, branch: string): Promise<void> => {
+    if (this.savesTogether(r)) {
+      return this.inOneSave(r, (scoped) => scoped.gitCheckout(r, branch));
+    }
     const dir = getRepoPath(r);
     if (this.gitFs.isElectron) {
       await window.fsApi.gitCheckout(dir, branch);
@@ -1012,8 +1218,11 @@ export class GitOperations {
     return count;
   }
 
-  async gitStageFile(r: RepoAccessObject, filepath: string) {
+  async gitStageFile(r: RepoAccessObject, filepath: string): Promise<void> {
     if (isGitMetadataPath(filepath)) return;
+    if (this.savesTogether(r)) {
+      return this.inOneSave(r, (scoped) => scoped.gitStageFile(r, filepath));
+    }
     const dir = getRepoPath(r);
 
     const absPath = join(dir, filepath);
@@ -1060,7 +1269,10 @@ export class GitOperations {
     }
   }
 
-  async gitUnStageFile(r: RepoAccessObject, filepath: string) {
+  async gitUnStageFile(r: RepoAccessObject, filepath: string): Promise<void> {
+    if (this.savesTogether(r)) {
+      return this.inOneSave(r, (scoped) => scoped.gitUnStageFile(r, filepath));
+    }
     const dir = getRepoPath(r);
 
     try {
@@ -1087,7 +1299,12 @@ export class GitOperations {
     r: RepoAccessObject,
     currentBranch: string,
     commitHash: string,
-  ) {
+  ): Promise<void> {
+    if (this.savesTogether(r)) {
+      return this.inOneSave(r, (scoped) =>
+        scoped.resetBranch(r, currentBranch, commitHash),
+      );
+    }
     const dir = getRepoPath(r);
 
     try {
@@ -1121,7 +1338,15 @@ export class GitOperations {
     }
   }
 
-  revertFileToHEAD = async (r: RepoAccessObject, filepath: string) => {
+  revertFileToHEAD = async (
+    r: RepoAccessObject,
+    filepath: string,
+  ): Promise<void> => {
+    if (this.savesTogether(r)) {
+      return this.inOneSave(r, (scoped) =>
+        scoped.revertFileToHEAD(r, filepath),
+      );
+    }
     const dir = getRepoPath(r);
     if (this.gitFs.isElectron) {
       await window.fsApi.revertFileToHEAD(dir, filepath);

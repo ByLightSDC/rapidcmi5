@@ -12,36 +12,6 @@ const disabledCss = {
   'code::after': false,
 };
 
-// The product colours, by the name of the variable that holds each one. For example,
-// bg-rc-panel reads --rc-panel. The colours that Tailwind ships stay as they are,
-// because quizzes and other course content use them.
-const productColours = Object.fromEntries(
-  [
-    'canvas',
-    'panel',
-    'outline',
-    'field',
-    'subtle',
-    'heading',
-    'text',
-    'muted',
-    'inactive',
-    'divider',
-    'field-border',
-    'link',
-    'focus',
-    'tint',
-    'selected',
-    'action',
-    'action-text',
-    'action-hover',
-    'action-pressed',
-    'success',
-    'critical',
-    'warning',
-  ].map((role) => [role, `var(--rc-${role})`]),
-);
-
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   content: [
@@ -56,7 +26,6 @@ module.exports = {
   },
   theme: {
     extend: {
-      colors: { rc: productColours },
       animation: {
         wiggle: 'wiggle 2s ease-in-out',
       },
