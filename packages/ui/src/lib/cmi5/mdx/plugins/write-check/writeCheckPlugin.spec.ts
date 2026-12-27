@@ -2,6 +2,8 @@ import { configureStore } from '@reduxjs/toolkit';
 import { waitFor } from '@testing-library/dom';
 import { execFileSync } from 'child_process';
 import type * as Editor from '@mdxeditor/editor';
+import type * as CodeMirror from '@codemirror/commands';
+import type * as CodeMirrorView from '@codemirror/view';
 import type * as Lexical from 'lexical';
 import type * as React from 'react';
 import type * as ReactDom from 'react-dom/client';
@@ -9,7 +11,12 @@ import type * as ReactRedux from 'react-redux';
 import type * as WriteCheckModule from './index';
 
 type Bundle = typeof Editor &
-  Pick<typeof Lexical, '$createTextNode' | '$getRoot' | '$isTextNode'> &
+  Pick<
+    typeof Lexical,
+    '$createTextNode' | '$getRoot' | '$isTextNode' | 'UNDO_COMMAND'
+  > &
+  Pick<typeof CodeMirror, 'undo'> &
+  Pick<typeof CodeMirrorView, 'EditorView'> &
   Pick<typeof React, 'createElement' | 'createRef'> &
   Pick<typeof ReactDom, 'createRoot'> &
   Pick<typeof ReactRedux, 'Provider'> &
@@ -27,7 +34,11 @@ function loadEditor(): Bundle {
     stdin: {
       contents: `
         export * from '@mdxeditor/editor';
-        export { $createTextNode, $getRoot, $isTextNode } from 'lexical';
+        export { undo } from '@codemirror/commands';
+        export { EditorView } from '@codemirror/view';
+        export {
+          $createTextNode, $getRoot, $isTextNode, UNDO_COMMAND
+        } from 'lexical';
         export { createElement, createRef } from 'react';
         export { createRoot } from 'react-dom/client';
         export { Provider } from 'react-redux';
@@ -156,7 +167,18 @@ async function openEditor(text: string) {
   };
   await load(text);
 
-  const field = () => container.querySelector('[contenteditable=true]');
+  type Field = Element & { __lexicalEditor: Lexical.LexicalEditor };
+  const field = () =>
+    container.querySelector<Field>(
+      '[contenteditable=true][data-lexical-editor]',
+    );
+  // Diff view shows the text that can change on the right.
+  const sourceView = () => {
+    const element = Array.from(
+      container.querySelectorAll<HTMLElement>('.cm-editor'),
+    ).pop();
+    return element ? editor.EditorView.findFromDOM(element) : null;
+  };
   return {
     onEditRefused,
     notice: () =>
@@ -166,6 +188,29 @@ async function openEditor(text: string) {
     getMarkdown: () => ref.current?.getMarkdown(),
     getUnwritablePart: () => checkRef.current?.getUnwritablePart(),
     load,
+    /** Loads the text of another slide. */
+    async open(nextText: string) {
+      checkRef.current?.openSlide(nextText);
+      await settle();
+    },
+    /** Types in the editor of source or diff view and gives its new text. */
+    async typeInView(typed: string) {
+      const view = sourceView();
+      view?.dispatch({ changes: { from: 0, insert: typed } });
+      await settle();
+      return view?.state.doc.toString();
+    },
+    getViewText: () => sourceView()?.state.doc.toString(),
+    async undo() {
+      const view = sourceView();
+      if (view) editor.undo(view);
+      else
+        field()?.__lexicalEditor.dispatchCommand(
+          editor.UNDO_COMMAND,
+          undefined,
+        );
+      await settle();
+    },
     getShownText: () => field()?.textContent,
     async setViewMode(mode: Editor.ViewMode) {
       editorRealm?.pub(editor.viewMode$, mode);
@@ -178,10 +223,7 @@ async function openEditor(text: string) {
     },
     /** Replaces the text of the slide, as typing does. */
     async type(text: string) {
-      const element = field() as Element & {
-        __lexicalEditor: Lexical.LexicalEditor;
-      };
-      element.__lexicalEditor.update(() => {
+      field()?.__lexicalEditor.update(() => {
         const paragraph = editor.$getRoot().getFirstChildOrThrow();
         (paragraph as Lexical.ElementNode)
           .clear()
@@ -287,4 +329,56 @@ describe('an edit that cannot be written', () => {
     expect(slide.getUnwritablePart()).toBeNull();
     expect(slide.notice()).toBe('');
   });
+});
+
+// The slide before and the next one have the same text in all of these cases.
+describe.each([
+  ['read and written', 'Harbor'],
+  ['written', UNWRITABLE],
+  ['read', UNREADABLE],
+])('the next slide, whose text can or cannot be %s,', (_name, text) => {
+  const kept = `${text}\n\n`;
+
+  it.each(['source', 'diff'] as const)('has its own %s view', async (mode) => {
+    const slide = await openEditor('First slide');
+    await slide.open(text);
+    await slide.setViewMode(mode);
+    expect(await slide.typeInView('Typed ')).toBe(`Typed ${text}`);
+    expect(slide.getMarkdown()).toBe(`Typed ${text}`);
+
+    await slide.open(text);
+    expect(slide.getViewText()).toBe(text);
+    expect(slide.getMarkdown()).toBe(text);
+    await slide.undo();
+    expect(slide.getViewText()).toBe(text);
+    expect(slide.getMarkdown()).toBe(text);
+  });
+
+  it('gives its own text at once', async () => {
+    const slide = await openEditor('First slide');
+    await slide.open(text);
+    const opened = slide.open(kept);
+    expect(slide.getMarkdown()).toBe(kept);
+    await opened;
+    // Rich text writes a slide without its last line breaks.
+    expect(slide.getMarkdown()).toBe(text === 'Harbor' ? text : kept);
+  });
+});
+
+it('drops the rich text and the undo steps of the slide before', async () => {
+  const slide = await openEditor('First slide');
+  await slide.open('Harbor');
+  await slide.type('Harbor, edited');
+  await slide.undo();
+  expect(slide.getShownText()).toBe('Harbor');
+  await slide.type('Harbor, edited');
+
+  await slide.open('Harbor, edited');
+  await slide.undo();
+  expect(slide.getShownText()).toBe('Harbor, edited');
+  expect(slide.getMarkdown()).toBe('Harbor, edited');
+
+  await slide.type('Harbor again');
+  await slide.undo();
+  expect(slide.getMarkdown()).toBe('Harbor, edited');
 });

@@ -1,10 +1,18 @@
 import { expect, Page, test } from '@playwright/test';
+import { openProject, readProjectFile } from './support/project';
 import {
-  createFirstCourse,
-  openProject,
-  readProjectFile,
-  saveFiles,
-} from './support/project';
+  breakTableWriter,
+  openCourse as openCourseWith,
+  openSlide,
+  readSlides,
+  richText,
+  save,
+  saveButton,
+  slidePath,
+  table,
+  typeAfter,
+  writeFiles,
+} from './support/slides';
 
 // Each test opens a course of three slides whose middle one holds a table. A
 // slide that the editor cannot write as Markdown must keep its file, and must
@@ -12,13 +20,9 @@ import {
 
 const first = 'First text';
 const last = 'Last text';
-const table = (cell: string) => `Bays\n\n| Bay |\n| --- |\n| ${cell} |\n\nEnd`;
-const slidePath = (number: number) => `first/introduction/slide-${number}.md`;
+const openCourse = (page: Page, second: string) =>
+  openCourseWith(page, [first, second, last]);
 
-const saveButton = (page: Page) =>
-  page.getByRole('button', { name: 'Save Files', exact: true });
-const richText = (page: Page) =>
-  page.getByRole('textbox', { name: 'editable markdown' }).first();
 const notice = (page: Page) =>
   page.getByRole('alert').filter({ hasText: 'cannot be edited in rich text' });
 const editNotice = (page: Page) =>
@@ -26,84 +30,6 @@ const editNotice = (page: Page) =>
     .getByRole('alert')
     .filter({ hasText: 'The last changes to the slide "Slide 2"' })
     .filter({ hasText: 'cannot be saved' });
-
-/** Writes the course as an earlier session left it, and opens the project. */
-async function openCourse(page: Page, second: string) {
-  await createFirstCourse(page);
-  const course = await readProjectFile(page, 'first/RC5.yaml');
-  const entry = (number: number) =>
-    `          - slideTitle: Slide ${number}\n            filepath: ${slidePath(number)}\n`;
-  expect(course).toContain(entry(1));
-  const files = {
-    'first/RC5.yaml': (course ?? '').replace(
-      entry(1),
-      () => entry(1) + entry(2) + entry(3),
-    ),
-    [slidePath(1)]: first,
-    [slidePath(2)]: second,
-    [slidePath(3)]: last,
-  };
-  await writeFiles(page, files);
-  await openProject(page);
-  await expect(richText(page)).toHaveText(first);
-  await expect(saveButton(page)).toBeDisabled();
-}
-
-/** Writes files of the project past the app. */
-async function writeFiles(page: Page, files: Record<string, string>) {
-  await page.evaluate(async (files) => {
-    const root = await navigator.storage.getDirectory();
-    for (const [path, text] of Object.entries(files)) {
-      const names = ['local-project', ...path.split('/')];
-      const name = names.pop() ?? '';
-      let folder = root;
-      for (const part of names) folder = await folder.getDirectoryHandle(part);
-      const file = await folder.getFileHandle(name, { create: true });
-      const writer = await file.createWritable();
-      await writer.write(text);
-      await writer.close();
-    }
-  }, files);
-}
-
-async function openSlide(page: Page, number: number) {
-  await page
-    .getByTestId('course-tree')
-    .getByText(`Slide ${number}`, { exact: true })
-    .click();
-  await expect(page.getByText(`${number} / 3`, { exact: true })).toBeVisible();
-}
-
-async function typeAfter(page: Page, text: string, typed: string) {
-  await richText(page).getByText(text, { exact: true }).click();
-  await page.keyboard.press('End');
-  await page.keyboard.type(typed);
-  await expect(richText(page)).toContainText(text + typed);
-}
-
-/**
- * Makes the writer of the editor fail from now on for every table, or only for
- * those on a slide that contains the given text.
- */
-async function breakTableWriter(page: Page, text = '') {
-  // The editor also throws this error itself, and the development server would
-  // cover the page with it.
-  await page.addStyleTag({
-    content: '#webpack-dev-server-client-overlay { display: none; }',
-  });
-  await richText(page).evaluate((element, text) => {
-    const { _nodes: nodes } = Reflect.get(element, '__lexicalEditor');
-    const table = nodes.get('table').klass.prototype;
-    const write = table.getMdastNode;
-    table.getMdastNode = function () {
-      const slide = this.getTopLevelElement().getParent();
-      if (slide.getTextContent().includes(text)) {
-        throw new Error('The table cannot be written');
-      }
-      return write.call(this);
-    };
-  }, text);
-}
 
 /** Types after a text of slide 2 what makes the slide impossible to write. */
 async function makeRefusedEdit(page: Page, text: string) {
@@ -131,21 +57,6 @@ async function editSource(page: Page, shown: string, text: string) {
   await expect(source).toContainText(shown);
   await source.fill(text);
 }
-
-/** Saves and gives the message of the save. */
-async function save(page: Page) {
-  const dialog = await saveFiles(page);
-  await expect(dialog).toBeHidden();
-  const message = page.getByRole('alert').filter({ hasText: 'Files Saved' });
-  await expect(message).toBeVisible();
-  return message;
-}
-
-const readSlides = async (page: Page) => [
-  await readProjectFile(page, slidePath(1)),
-  await readProjectFile(page, slidePath(2)),
-  await readProjectFile(page, slidePath(3)),
-];
 
 for (const { direction, order } of [
   { direction: 'forward', order: [1, 3] },
@@ -227,6 +138,12 @@ test('a save on a slide that cannot be written names it, and source mode edits i
   const field = page.getByRole('menuitem').getByRole('textbox');
   await field.fill('Renamed');
   await field.press('Enter');
+  await expect(
+    page.getByTestId('course-tree').getByText('Renamed', { exact: true }),
+  ).toBeVisible();
+  const menu = page.getByRole('menu');
+  if (await menu.isVisible()) await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
   await expect(await save(page)).toContainText(
     'The slide "Renamed" was left as it was',
   );

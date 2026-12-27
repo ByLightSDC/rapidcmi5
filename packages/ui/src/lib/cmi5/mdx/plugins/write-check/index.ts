@@ -1,3 +1,4 @@
+import { createEmptyHistoryState } from '@lexical/react/LexicalHistoryPlugin.js';
 import {
   addImportVisitor$,
   createRootEditorSubscription$,
@@ -21,10 +22,11 @@ import {
   UnrecognizedMarkdownConstructError,
   viewMode$,
 } from '@mdxeditor/editor';
-import { $getRoot, RootNode } from 'lexical';
+import { $getRoot, CLEAR_HISTORY_COMMAND, RootNode } from 'lexical';
 import * as Mdast from 'mdast';
 import { toMarkdown } from 'mdast-util-to-markdown';
-import { editError$, slideTitle$ } from './vars';
+import { historyState$ } from '../history/vars';
+import { editError$, openedSlides$, slideTitle$ } from './vars';
 
 // The editor exports these cells, but its types leave them out.
 declare module '@mdxeditor/editor' {
@@ -37,6 +39,11 @@ export type UnwritablePart = 'slide' | 'edit' | null;
 
 export interface WriteCheck {
   getUnwritablePart: () => UnwritablePart;
+  /**
+   * Loads the text of another slide. Nothing of the slide before stays, also
+   * when both have the same text or the new text cannot be loaded.
+   */
+  openSlide: (text: string) => void;
   /** Makes the editor hold a text that it failed to load. */
   keepText: (text: string, error: unknown) => void;
 }
@@ -95,6 +102,14 @@ export const writeCheckPlugin = realmPlugin<{
       });
     };
 
+    /** Loads a text that the editor would skip because it last wrote the same. */
+    const forceLoad = (text: string) => {
+      realm.pubIn({ [muteChange$]: true, [markdown$]: `${text}\n.` });
+      realm.pub(setMarkdown$, text);
+      // The load ends later, and until then the editor gives this text.
+      realm.pub(markdown$, text);
+    };
+
     const $getWriteError = () => {
       try {
         const mdast = exportLexicalTreeToMdast({
@@ -124,8 +139,7 @@ export const writeCheckPlugin = realmPlugin<{
         realm.getValue(editError$) !== null &&
         realm.getValue(markdown$).trim() === text.trim()
       ) {
-        realm.pubIn({ [muteChange$]: true, [markdown$]: `${text}\n.` });
-        realm.pub(setMarkdown$, text);
+        forceLoad(text);
       }
     });
     // The editor mutes its changes from the start of a load to its end.
@@ -149,6 +163,17 @@ export const writeCheckPlugin = realmPlugin<{
           return editor.getEditorState().read($getWriteError) === null
             ? null
             : 'edit';
+        },
+        openSlide: (text) => {
+          editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
+          // The editors inside blocks share a history of their own.
+          realm.pub(historyState$, createEmptyHistoryState());
+          realm.pubIn({
+            [editError$]: null,
+            [markdownProcessingError$]: null,
+            [openedSlides$]: realm.getValue(openedSlides$) + 1,
+          });
+          forceLoad(text);
         },
         keepText: (text, error) => {
           keepText(text, reasonOf(error));

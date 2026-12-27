@@ -7,22 +7,30 @@ import {
   markdownSourceEditorValue$,
   viewMode$,
 } from '@mdxeditor/editor';
-import { editError$, slideTitle$ } from '../write-check/vars';
+import { editError$, openedSlides$, slideTitle$ } from '../write-check/vars';
 import { DiffViewer } from './DiffViewer';
 import { SourceEditor } from './SourceEditor';
 
 export const DiffSourceWrapper: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
-  const [error, viewMode, slideTitle, editError, markdown, sourceText] =
-    useCellValues(
-      markdownProcessingError$,
-      viewMode$,
-      slideTitle$,
-      editError$,
-      markdown$,
-      markdownSourceEditorValue$,
-    );
+  const [
+    error,
+    viewMode,
+    slideTitle,
+    editError,
+    markdown,
+    sourceText,
+    openedSlides,
+  ] = useCellValues(
+    markdownProcessingError$,
+    viewMode$,
+    slideTitle$,
+    editError$,
+    markdown$,
+    markdownSourceEditorValue$,
+    openedSlides$,
+  );
   // Changed text of source mode replaces the edit that cannot be saved.
   const isEditReplaced = viewMode !== 'rich-text' && sourceText !== markdown;
   // keep the RTE always mounted, otherwise the state is lost
@@ -58,8 +66,9 @@ export const DiffSourceWrapper: React.FC<{ children: React.ReactNode }> = ({
       >
         {children}
       </div>
-      {viewMode === 'diff' ? <DiffViewer /> : null}
-      {viewMode === 'source' ? <SourceEditor /> : null}
+      {/* Each slide gets a new editor, so no text or undo step stays. */}
+      {viewMode === 'diff' ? <DiffViewer key={openedSlides} /> : null}
+      {viewMode === 'source' ? <SourceEditor key={openedSlides} /> : null}
     </div>
   );
 };

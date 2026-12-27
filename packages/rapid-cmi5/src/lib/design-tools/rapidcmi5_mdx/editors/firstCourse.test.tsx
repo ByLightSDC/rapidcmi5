@@ -19,6 +19,8 @@ import { Provider } from 'react-redux';
 import courseBuilder, {
   changeViewMode,
   openCourse,
+  reorderSlide,
+  updateAuIndex,
 } from '../../../state/store/courseBuilderReducer';
 import repoManager, {
   fsType,
@@ -223,4 +225,74 @@ it('saves the course that is created after the last one was closed', async () =>
   expect(volume.readFileSync(slidePath, 'utf8')).toBe(
     'text of the next course',
   );
+});
+
+describe('slides with the same text and no path', () => {
+  const shownText = () =>
+    screen.getByLabelText<HTMLTextAreaElement>('slide').value;
+  const slides = (lesson: number) =>
+    store
+      .getState()
+      .courseBuilder.courseData.blocks[0].aus[
+        lesson
+      ].slides.map(({ content }) => content);
+
+  beforeEach(async () => {
+    await createCourse('first');
+    const [block] = defaultCourseData.blocks;
+    const slide = { slideTitle: 'Slide', content: 'Harbor', filepath: '' };
+    const lesson = (dirPath: string) => ({
+      ...block.aus[0],
+      dirPath,
+      slides: [{ ...slide }, { ...slide }],
+    });
+    act(() => {
+      store.dispatch(
+        openCourse({
+          courseData: {
+            ...defaultCourseData,
+            courseTitle: 'Tides',
+            blocks: [{ ...block, aus: [lesson('first'), lesson('second')] }],
+          },
+          source: null,
+        }),
+      );
+    });
+  });
+
+  it('shows the first slide of the next lesson without the edit before it', () => {
+    type('Harbor, edited');
+    // A click on the next lesson does both before the editor renders again.
+    act(() => {
+      expect(lessons.saveSlide()).toBe(true);
+      store.dispatch(updateAuIndex(1));
+    });
+
+    expect(shownText()).toBe('Harbor');
+    act(() => {
+      expect(lessons.saveSlide()).toBe(true);
+    });
+    expect(slides(0)).toEqual(['Harbor, edited', 'Harbor']);
+    expect(slides(1)).toEqual(['Harbor', 'Harbor']);
+  });
+
+  it('keeps the text of the open slide when the slide moves', () => {
+    type('Harbor, edited');
+    act(() => {
+      store.dispatch(
+        reorderSlide({
+          currentBlockIndex: 0,
+          currentAuIndex: 0,
+          newAuIndex: 0,
+          currentSlideIndex: 0,
+          newSlideIndex: 1,
+          currentSlideMarkdown: lessons.getMarkdownData(),
+        }),
+      );
+    });
+
+    expect(shownText()).toBe('Harbor, edited');
+    expect(lessons.getMarkdownData()).toBe('Harbor, edited');
+    expect(slides(0)).toEqual(['Harbor', 'Harbor, edited']);
+  });
 });

@@ -20,6 +20,7 @@ jest.mock('@mdxeditor/gurx', () => ({
 jest.mock('../write-check/vars', () => ({
   slideTitle$: () => 'Tides',
   editError$: () => mockEditError,
+  openedSlides$: () => 0,
 }));
 
 jest.mock('./DiffViewer', () => ({ DiffViewer: () => null }));
