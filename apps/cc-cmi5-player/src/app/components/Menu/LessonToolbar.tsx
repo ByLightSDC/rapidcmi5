@@ -6,12 +6,17 @@ import ReorderIcon from '@mui/icons-material/Reorder';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import { alpha, Box, Stack, Switch, Tooltip, useTheme } from '@mui/material';
+import { useLayoutEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { setTheme, themeColor } from '@rapid-cmi5/ui';
 import StudentInfoButton from './StudentInfoButton';
 import AutograderButton from './AutograderButton';
 import BuildInfoButton from './BuildInfoButton';
+import SaveStatus from '../SaveStatus';
 import { TOOLTIP_ENTER_DELAY, TOOLTIP_ENTER_NEXT_DELAY } from './shared';
+
+/** The slide starts below a toolbar of one row, which is at most this high. */
+const oneRowHeight = 40;
 
 interface LessonToolbarProps {
   isMenuDrawerOpen: boolean;
@@ -33,14 +38,35 @@ export default function LessonToolbar({
   const dispatch = useDispatch();
   const currentTheme = useSelector(themeColor);
   const { button, palette } = useTheme();
+  const toolbarRef = useRef<HTMLDivElement>(null);
+
+  // The toolbar floats over the slide. The slide moves down by this height while
+  // the save status needs rows of its own, so that nothing is covered.
+  useLayoutEffect(() => {
+    const toolbar = toolbarRef.current;
+    if (!toolbar) return;
+
+    const { style } = document.documentElement;
+    const observer = new ResizeObserver(() => {
+      const extraHeight = Math.max(0, toolbar.offsetHeight - oneRowHeight);
+      style.setProperty('--toolbar-extra-height', `${extraHeight}px`);
+    });
+    observer.observe(toolbar);
+    return () => {
+      observer.disconnect();
+      style.removeProperty('--toolbar-extra-height');
+    };
+  }, []);
 
   return (
     <Stack
+      ref={toolbarRef}
       role="toolbar"
       aria-label="Lesson Options"
       direction="row"
       sx={{
         position: 'absolute',
+        top: 0,
         zIndex: (theme) => theme.zIndex.appBar + 1,
         // The toolbar floats over the slide. Blur what scrolls underneath so page
         // text does not show through the icons, and draw a line under it.
@@ -49,6 +75,8 @@ export default function LessonToolbar({
         borderBottom: `1px solid ${palette.divider}`,
         width: '100%',
         display: 'flex',
+        // The save status gets a row of its own when it does not fit.
+        flexWrap: 'wrap',
         alignItems: 'center',
       }}
     >
@@ -161,6 +189,7 @@ export default function LessonToolbar({
           flexGrow: 1,
         }}
       />
+      <SaveStatus />
     </Stack>
   );
 }
