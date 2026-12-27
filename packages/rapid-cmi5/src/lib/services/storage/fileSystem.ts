@@ -1,12 +1,12 @@
 import { errorMessage, hasErrorCode } from '../git/gitErrors';
 import {
   FolderStruct,
-  generateCourseJson,
   RC5_FILENAME,
   generateCourseDist,
   FsOperations,
   generateCmi5Xml,
   DirMeta,
+  readCourseForExport,
   sortProjectMetas,
 } from '@rapid-cmi5/cmi5-build-common';
 import JSZip from 'jszip';
@@ -564,6 +564,21 @@ export class GitFS {
     }
   };
 
+  /** Reads a course from the project for a package, see readCourseForExport. */
+  readCourseForPackage = async (
+    r: RepoAccessObject,
+    coursePath: string,
+    reportMissingSlide?: (message: string) => void,
+  ) => {
+    const folderStructure = await this.getFolderStructure(
+      join(getRepoPath(r), coursePath),
+      coursePath,
+      true,
+    );
+    if (!folderStructure) throw new Error('Course folder was empty');
+    return readCourseForExport(folderStructure, coursePath, reportMissingSlide);
+  };
+
   /**
    * Builds the CMI5 course zip and returns the raw Blob without saving to disk.
    * Used by TestInPlayerDialog to ship the zip directly to the player dev server.
@@ -576,18 +591,10 @@ export class GitFS {
     const repoPath = getRepoPath(r);
 
     try {
-      const folderStructure = await this.getFolderStructure(
-        join(repoPath, coursePath),
+      const { courseData, folder } = await this.readCourseForPackage(
+        r,
         coursePath,
-        true,
       );
-
-      if (!folderStructure) throw new Error('Course folder was empty');
-
-      const courseData = generateCourseJson(folderStructure);
-      if (!courseData) {
-        throw new Error('Course data was null');
-      }
 
       const fsOps: FsOperations = {
         readFile: async (path: string, encoding?: string) => {
@@ -632,7 +639,7 @@ export class GitFS {
         fsOps,
         join,
         relative,
-        coursePath,
+        folder,
       );
       const cmi5Xml = generateCmi5Xml(courseData);
       const cmi5Path = path.join(buildFolder, 'cmi5.xml');
