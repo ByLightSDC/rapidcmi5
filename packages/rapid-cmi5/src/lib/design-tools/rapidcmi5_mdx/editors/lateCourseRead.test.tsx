@@ -105,7 +105,9 @@ const folder = '/localFileSystem/training';
 const slidePath = `${folder}/first/introduction/slide-1.md`;
 const courseFile = `${folder}/first/RC5.yaml`;
 
-const createStore = () =>
+type EditorState = ReturnType<typeof courseBuilder>;
+
+const createStore = (editor?: EditorState) =>
   configureStore({
     reducer: {
       commonApp: commonAppReducer,
@@ -114,6 +116,7 @@ const createStore = () =>
       repoManager,
     },
     middleware: (getDefault) => getDefault({ serializableCheck: false }),
+    preloadedState: editor && { courseBuilder: editor },
   });
 
 let store: ReturnType<typeof createStore>;
@@ -252,8 +255,8 @@ const renderEditor = () => {
     </Provider>,
   );
 };
-const newStore = () => {
-  store = createStore();
+const newStore = (editor?: EditorState) => {
+  store = createStore(editor);
   store.dispatch(changeViewMode(ViewModeEnum.Designer));
   store.dispatch(setCurrentFileSystemType(repo.fileSystemType));
   store.dispatch(setCurrentRepo(repo.repoName));
@@ -541,6 +544,52 @@ describe('while a course that is in the editor is read again', () => {
 
     expect(shownText()).toBe('saved text');
   });
+});
+
+describe('opening a project after a restart of the app', () => {
+  /** Starts again with what the app stores of the editor. */
+  const restart = async () => {
+    const { courseBuilder: editor } = store.getState();
+    const stored: Partial<EditorState> = JSON.parse(JSON.stringify(editor));
+    delete stored.dirtyDisplay;
+    delete stored.dirtyReason;
+    delete stored.isChangingFiles;
+    cleanup();
+    newStore({ ...createStore().getState().courseBuilder, ...stored });
+    store.dispatch(setCurrentRepo(null));
+    renderEditor();
+    await settle();
+  };
+  beforeEach(async () => {
+    await createFirstCourse();
+    await typeAndSave('saved text');
+  });
+
+  it.each([
+    ['changed', 'changed outside', new StorageChangedError()],
+    ['did not change', 'saved text', null],
+  ])(
+    'compares the files with those of the last time when they %s',
+    async (_what, outside, failure) => {
+      await restart();
+      volume.writeFileSync(slidePath, outside);
+      holdReads((count) => count !== 2);
+      let opening: Promise<unknown> | undefined;
+      await run(() => {
+        opening = openProject();
+      });
+      await untilHeld(2);
+      type('typed text');
+      await waitForUnsavedMark();
+      await releaseReads();
+      await run(() => opening);
+
+      expect(await failureOfSave()).toEqual(failure);
+      expect(savedText()).toBe(failure ? outside : 'typed text');
+      expect(await failureOfSave()).toBeNull();
+      expect(savedText()).toBe('typed text');
+    },
+  );
 });
 
 describe('setting up a project of which a course is selected', () => {

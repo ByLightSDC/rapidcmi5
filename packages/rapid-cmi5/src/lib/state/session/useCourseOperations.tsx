@@ -275,6 +275,10 @@ export const useCourseOperations = (
         isCourseSource(before.courseSource, r, coursePath)
       ) {
         coursesToCompare.add(before.courseSource);
+        // A course from before a restart matched its files as far as is known.
+        if (!savedCourses.has(before.courseSource)) {
+          savedCourses.set(before.courseSource, before.courseData);
+        }
       }
       const read = async () => {
         const courses = await findAllCourses({ r, fsInstance });
