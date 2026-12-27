@@ -11,9 +11,8 @@ import {
   unselectCourse,
   RepoAccessObject,
   FileState,
-  fsType,
 } from '../store/repoManagerReducer';
-import { getGitDirectory } from '../../services/git/gitMetadata';
+import { failureReason } from '../../services/git/gitErrors';
 import {
   openCourse,
   closeCourse,
@@ -97,17 +96,15 @@ import {
 /** What a read of a course found, with its data or why it cannot be shown. */
 type CourseRead =
   | { status: 'read'; courseData: CourseData }
-  | { status: ClosedStatus | 'removed' };
+  | ClosedCourse
+  | { status: 'removed' };
 
-const closedMessages = {
-  conflicts: courseConflictsMessage,
-  unchecked: courseUncheckedMessage,
-  unreadable: courseUnreadableMessage,
-};
-type ClosedStatus = keyof typeof closedMessages;
-/** Whether the course is there, but its files cannot be shown. */
-const canStayClosed = (status: string): status is ClosedStatus =>
-  status in closedMessages;
+/** A course that is there, but of which the files cannot be shown. */
+interface ClosedCourse {
+  status: 'conflicts' | 'unchecked' | 'unreadable';
+  /** Tells the author why the course is closed and what they can do. */
+  message: string;
+}
 
 const isCourseSource = (
   source: CourseSource | null,
@@ -164,21 +161,25 @@ export const useCourseOperations = (
    */
   const readCourse = useCallback(
     async (r: RepoAccessObject, basePath: string): Promise<CourseRead> => {
-      const hasConflicts = await gitOperator
-        .hasConflictIn(r, basePath)
-        .catch((error: unknown) => {
-          debugLogError(`Could not look for conflicts: ${error}`);
-          return null;
-        });
-      if (hasConflicts === null) return { status: 'unchecked' };
-      if (hasConflicts) return { status: 'conflicts' };
+      try {
+        if (await gitOperator.hasConflictIn(r, basePath)) {
+          const message = courseConflictsMessage(basePath);
+          return { status: 'conflicts', message };
+        }
+      } catch (error) {
+        debugLogError(`Could not look for conflicts: ${error}`);
+        const message = courseUncheckedMessage(basePath, failureReason(error));
+        return { status: 'unchecked', message };
+      }
       const courseData = await getCourseData(r, basePath);
       if (courseData?.blocks?.length) return { status: 'read', courseData };
       const isThere = await statIfExists(
         fsInstance.fs,
         join(getRepoPath(r), basePath, RC5_FILENAME),
       ).then(Boolean, () => true);
-      return { status: isThere ? 'unreadable' : 'removed' };
+      if (!isThere) return { status: 'removed' };
+      const message = courseUnreadableMessage(basePath);
+      return { status: 'unreadable', message };
     },
     [fsInstance, getCourseData, gitOperator],
   );
@@ -201,25 +202,9 @@ export const useCourseOperations = (
     [store],
   );
 
-  /** Tells the author why a course is closed and what they can do. */
-  const closedMessage = useCallback(
-    (basePath: string, status: ClosedStatus) => {
-      const { isElectron } = fsInstance;
-      const isInBrowser =
-        !isElectron &&
-        store.getState().repoManager.fileSystemType === fsType.inBrowser;
-      return closedMessages[status](
-        basePath,
-        isInBrowser ? undefined : getGitDirectory('', isElectron),
-      );
-    },
-    [fsInstance, store],
-  );
-
   /** Keeps a course selected of which the files cannot be shown. */
   const showWhyClosed = useCallback(
-    (basePath: string, status: ClosedStatus) => {
-      const message = closedMessage(basePath, status);
+    (basePath: string, { message }: ClosedCourse) => {
       openedCourse.current = null;
       dispatch(closeCourse(message));
       dispatch(selectCourse({ basePath }));
@@ -232,7 +217,7 @@ export const useCourseOperations = (
       }
       return message;
     },
-    [closedMessage, dispatch, store],
+    [dispatch, store],
   );
 
   /**
@@ -259,7 +244,7 @@ export const useCourseOperations = (
       r: RepoAccessObject,
       isWanted: () => boolean = () => true,
       isAlwaysInEditor = false,
-    ): Promise<CourseRead['status'] | 'unwanted'> => {
+    ): Promise<CourseRead | { status: 'unwanted' }> => {
       const read = async () => {
         const courses = await findAllCourses({ r, fsInstance });
         // The list leaves out what could not be read, so the disk is asked.
@@ -270,11 +255,11 @@ export const useCourseOperations = (
       };
       try {
         return await readUnchanged(read, ({ courses, course }) => {
-          if (!isWanted()) return 'unwanted';
+          if (!isWanted()) return { status: 'unwanted' };
           dispatch(setCourseList(courses));
           if (course.status !== 'read') {
             debugLogError(`Could not open ${coursePath}: ${course.status}`);
-            return course.status;
+            return course;
           }
 
           const { courseData } = course;
@@ -295,7 +280,7 @@ export const useCourseOperations = (
             dispatch(setIsLessonMounted(false));
             dispatch(updateDirtyDisplay({ counter: 0 }));
           }
-          return course.status;
+          return course;
         });
       } catch (error) {
         throw Error(String(error));
@@ -310,11 +295,11 @@ export const useCourseOperations = (
    */
   const showSelectedCourse = useCallback(
     async (r: RepoAccessObject, basePath: string, isWanted: () => boolean) => {
-      const status = await loadCourse(basePath, r, isWanted, true);
-      if (status === 'removed') {
+      const course = await loadCourse(basePath, r, isWanted, true);
+      if (course.status === 'removed') {
         dispatch(openCourse({ courseData: defaultCourseData, source: null }));
-      } else if (canStayClosed(status)) {
-        showWhyClosed(basePath, status);
+      } else if ('message' in course) {
+        showWhyClosed(basePath, course);
       }
     },
     [dispatch, loadCourse, showWhyClosed],
@@ -323,16 +308,16 @@ export const useCourseOperations = (
   /** Opens the course that the author chose, or says why it stays closed. */
   const openChosenCourse = async (basePath: string, r: RepoAccessObject) => {
     assertCourseCanBeReplaced();
-    const status = await loadCourse(basePath, r);
-    if (status === 'read') return;
+    const course = await loadCourse(basePath, r);
+    if (course.status === 'read') return;
     const { selectedCourse } = store.getState().repoManager.fileState;
     const canClose = selectedCourse?.basePath === basePath && !hasUnsavedText();
-    if (canClose && canStayClosed(status)) {
-      throw new AuthorError(showWhyClosed(basePath, status));
+    if (canClose && 'message' in course) {
+      throw new AuthorError(showWhyClosed(basePath, course));
     }
     throw new AuthorError(
-      status === 'conflicts' || status === 'unchecked'
-        ? closedMessage(basePath, status)
+      course.status === 'conflicts' || course.status === 'unchecked'
+        ? course.message
         : courseNotReadMessage,
     );
   };
@@ -351,9 +336,9 @@ export const useCourseOperations = (
     const { selectedCourse } = store.getState().repoManager.fileState;
     if (!selectedCourse) throw new AuthorError(noCourseToSaveMessage);
     const { basePath } = selectedCourse;
-    const status = await loadCourse(basePath, r).catch((error: unknown) => {
+    const { status } = await loadCourse(basePath, r).catch((error: unknown) => {
       debugLogError(`Could not read ${basePath}: ${error}`);
-      return 'unreadable' as const;
+      return { status: 'unreadable' };
     });
     if (status === 'read') return null;
     if (canClose) return await rereadOpenCourse(r);
@@ -447,8 +432,8 @@ export const useCourseOperations = (
       return;
     }
 
-    const status = await loadCourse(firstCourse.basePath, r);
-    if (canStayClosed(status)) showWhyClosed(firstCourse.basePath, status);
+    const course = await loadCourse(firstCourse.basePath, r);
+    if ('message' in course) showWhyClosed(firstCourse.basePath, course);
     // dispatch(recalculateFileTree(r));
   };
 
@@ -607,7 +592,7 @@ export const useCourseOperations = (
       }
       dispatch(raiseCourseRevision());
       if (course.status !== 'removed') {
-        return showWhyClosed(basePath, course.status);
+        return showWhyClosed(basePath, course);
       }
       await openSurvivingCourse(
         r,

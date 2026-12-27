@@ -85,7 +85,6 @@ jest.mock('../state/session/usePublishActions', () => ({
 let project = { repoName: 'course', fileSystemType: fsType.localFileSystem };
 let dir = getRepoPath(project);
 let gitdir = getGitDirectory(dir);
-const gitFolder = '.rapid-git';
 const author = { name: 'Author', email: 'author@example.com' };
 const remoteUrl = 'https://fixture.test/course.git';
 const slide = 'slide.md';
@@ -1768,10 +1767,7 @@ describe.each([
   });
 
   describe('after a pull with conflicts of which the check fails', () => {
-    const message = courseUncheckedMessage(
-      'course',
-      fileSystemType === fsType.inBrowser ? undefined : gitFolder,
-    );
+    const message = courseUncheckedMessage('course', 'The disk failed');
     let conflicts: ReturnType<typeof readProjectFile>;
     const pullConflicts = async () => {
       commitRemote(slides[0], incomingText);
@@ -1835,88 +1831,28 @@ describe.each([
     });
   });
 
-  /** Leaves the index and the merge as "git reset" does. */
-  const resetAll = async () => {
-    for (const filepath of await isomorphicGit.listFiles({
-      ...repo(),
-      ref: 'HEAD',
-    }))
-      await isomorphicGit.resetIndex({ ...repo(), filepath });
-    volume.rmSync(`${gitdir}/MERGE_HEAD`, { force: true });
-  };
-
-  it('gives a step that ends a Git index that cannot be read', async () => {
-    const isInBrowser = fileSystemType === fsType.inBrowser;
-    const refusal = new AuthorError(
-      courseUncheckedMessage('course', isInBrowser ? undefined : gitFolder),
-    );
+  it('says why a course with a Git index that cannot be read is closed, and advises no repair', async () => {
+    const good = volume.readFileSync(`${gitdir}/index`);
     volume.writeFileSync(`${gitdir}/index`, 'no index');
 
-    expect(await failureOf(async () => git.handleLoadCourse('course'))).toEqual(
-      refusal,
-    );
-    expect(editor().closedMessage).toBe(refusal.message);
+    const refusal = await failureOf(async () => git.handleLoadCourse('course'));
 
-    if (isInBrowser) {
-      expect(refusal.message).toContain(
-        'choose "Delete Project", and "Launch Sandbox"',
-      );
-      const text = await git.handleGetFileContents(slides[0]);
-      expect(text?.content).toBe('First');
-      await run(() => git.handleDeleteCurrentRepo());
-      await run(() => git.openSandbox());
-      await waitFor(() =>
-        expect(editor().courseData.courseTitle).toBe('sandbox'),
-      );
-      expect(editor().closedMessage).toBeUndefined();
-      expect(await editAndSave()).toBeNull();
-      return;
-    }
-    expect(refusal.message).toContain(`"git --git-dir=${gitFolder} reset"`);
-    const [, file] = refusal.message.match(/delete the file (\S+)/) ?? [];
-    volume.unlinkSync(`${dir}/${file}`);
-    await resetAll();
+    expect(refusal).toBeInstanceOf(AuthorError);
+    const { message } = refusal as AuthorError;
+    expect(message).toBe(editor().closedMessage);
+    expect(message).toContain(
+      'The check changed no file. Its reason: Invalid dircache magic file number',
+    );
+    expect(message).toContain('in Course Files');
+    expect(message).toContain('in Version Control');
+    expect(message).not.toMatch(/delet|remov|reset|\.rapid-git|\/index/i);
+
+    volume.writeFileSync(`${gitdir}/index`, good);
     expect(
       await failureOf(async () => git.handleLoadCourse('course')),
     ).toBeNull();
     expect(await editAndSave()).toBeNull();
     expect(readProjectFile(slides[0])).toBe(`First${added}`);
-  });
-
-  it('gives steps that start an open merge again after a reset of the index', async () => {
-    const message = courseUncheckedMessage(
-      'course',
-      fileSystemType === fsType.inBrowser ? undefined : gitFolder,
-    );
-    // Nobody can reset the index in browser storage.
-    if (fileSystemType === fsType.inBrowser) {
-      expect(message).not.toContain('merge was open');
-      return;
-    }
-    expect(message).toContain(
-      'If a merge was open, this ends it. Then first remove the conflict marks in Course Files, commit your files in Version Control and pull again.',
-    );
-    commitRemote(slides[0], incomingText);
-    await run(() => commitOwn(slides[0], ownText));
-    expect(await pull(true)).toBeInstanceOf(Error);
-    volume.unlinkSync(`${gitdir}/index`);
-    await resetAll();
-
-    volume.writeFileSync(`${dir}/${slides[0]}`, ownText);
-    await run(() => git.handleStageAll());
-    await run(() =>
-      operations.gitCommit(project, 'Own', author.email, author.name),
-    );
-    expect(await pull(true)).toBeInstanceOf(Error);
-
-    const merged = String(readProjectFile(slides[0]));
-    expect(merged.match(/<<<<<<</g)).toHaveLength(1);
-    expect(merged).toContain(ownText);
-    expect(merged).toContain(incomingText);
-    expect(volume.existsSync(`${gitdir}/MERGE_HEAD`)).toBe(true);
-    expect(await failureOf(async () => git.handleLoadCourse('course'))).toEqual(
-      new AuthorError(courseConflictsMessage('course')),
-    );
   });
 
   it('saves nothing over the files of a pull that could not note its merge', async () => {

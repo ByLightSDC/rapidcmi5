@@ -303,7 +303,10 @@ describe('discarding text of a course that cannot be shown', () => {
     [
       'cannot be checked for conflicts',
       discardUncheckedMessage,
-      courseUncheckedMessage('first', '.rapid-git'),
+      courseUncheckedMessage(
+        'first',
+        'Invalid dircache magic file number: no i',
+      ),
       () => volume.writeFileSync(`${folder}/.rapid-git/index`, 'no index'),
     ],
     [
@@ -526,7 +529,7 @@ describe('setting up a project of which a course is selected', () => {
     await openAgain();
 
     expect(store.getState().courseBuilder.closedMessage).toBe(
-      courseUncheckedMessage('first', '.rapid-git'),
+      courseUncheckedMessage('first', 'The disk failed'),
     );
   });
 
@@ -548,7 +551,7 @@ describe('setting up a project of which a course is selected', () => {
     await openAgain();
 
     expect(store.getState().courseBuilder.closedMessage).toBe(
-      courseUncheckedMessage('first', '.rapid-git'),
+      courseUncheckedMessage('first', 'Could not read first/notes.md'),
     );
   });
 
