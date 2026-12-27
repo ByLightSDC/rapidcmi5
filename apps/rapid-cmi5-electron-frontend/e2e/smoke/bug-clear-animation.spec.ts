@@ -38,6 +38,11 @@ const slide = (names: string[], blocks: string[]) =>
 // The editor has nothing to show the directive in the middle with.
 const unreadable = 'Before\n\n::nope\n\nAfter';
 const readable = 'Morning **visit**\n\n* Bridge\n* Tower';
+// This is how the editor saves a table.
+const table =
+  '<table class="rc5-table"><thead><tr><th>Name</th></tr></thead><tbody><tr>' +
+  '<td><strong>Fort</strong> on the <a href="https://example.com/map">map</a></td>' +
+  '</tr></tbody></table>';
 // The address of the reference link is in a block above, so the link cannot be read alone.
 const address = ':::tip\n[one]: https://example.com/map\n:::';
 
@@ -95,7 +100,8 @@ async function clearAnimation(
     .getByTitle(new RegExp(`\\(Order: ${order}\\)`))
     .click();
   await page
-    .locator('#animation-library')
+    .locator('#animation-library [data-animation-id]')
+    .nth(order - 1)
     .getByLabel(label)
     .getByRole('button')
     .click({ timeout: 15_000 });
@@ -151,14 +157,23 @@ async function saved(page: Page) {
   return read(await readProjectFile(page, slidePath));
 }
 
-test('a block that cannot be read stays when its animation is cleared', async ({
+test('a block that cannot be read stays when an animation is cleared', async ({
   page,
 }) => {
-  const slideText = slide(['a'], ['Intro', animated('a', unreadable), 'Outro']);
+  const rest = ['Intro', animated('a', unreadable), 'Middle'];
+  const slideText = slide(
+    ['a', 'b', 'c'],
+    [...rest, animated('b', readable), animated('c', 'Harbour'), 'Outro'],
+  );
+  const logged: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') logged.push(message.text());
+  });
   await openSlide(page, slideText);
   await append(page, 'Intro', 's');
   await clearAnimation(page, 1);
   await expectKept(page);
+  expect(logged.join('\n')).toContain('The content of a block cannot be read.');
   expect(await saved(page)).toEqual(read(slideText.replace('Intro', 'Intros')));
 
   await undoUntil(
@@ -169,35 +184,7 @@ test('a block that cannot be read stays when its animation is cleared', async ({
     page,
   );
   expect(await saved(page)).toEqual(read(slideText));
-});
 
-test('clearing an animation keeps its content and the other fields', async ({
-  page,
-}) => {
-  const slideText = slide(['a'], ['Intro', animated('a', readable), 'Outro']);
-  await openSlide(page, slideText);
-  await clearTwice(() => clearAnimation(page, 1), animations(page));
-  expect(await saved(page)).toEqual({
-    fields: { title: 'Trip' },
-    body: ['Intro', readable, 'Outro'].join('\n\n'),
-  });
-
-  await undoUntil(
-    () => expect(animations(page)).toHaveCount(1, { timeout: 200 }),
-    page,
-  );
-  expect(await saved(page)).toEqual(read(slideText));
-});
-
-test('clearing one animation leaves a block that cannot be read as it is', async ({
-  page,
-}) => {
-  const rest = ['Intro', animated('a', unreadable), 'Middle'];
-  const slideText = slide(
-    ['a', 'b', 'c'],
-    [...rest, animated('b', readable), animated('c', 'Harbour'), 'Outro'],
-  );
-  await openSlide(page, slideText);
   await clearTwice(() => clearAnimation(page, 2), animations(page));
   expect(await saved(page)).toEqual(
     read(
@@ -207,6 +194,25 @@ test('clearing one animation leaves a block that cannot be read as it is', async
 
   await undoUntil(
     () => expect(animations(page)).toHaveCount(3, { timeout: 200 }),
+    page,
+  );
+  expect(await saved(page)).toEqual(read(slideText));
+});
+
+test('clearing an animation keeps its content and the other fields', async ({
+  page,
+}) => {
+  const content = `${readable}\n\n${table}`;
+  const slideText = slide(['a'], ['Intro', animated('a', content), 'Outro']);
+  await openSlide(page, slideText);
+  await clearTwice(() => clearAnimation(page, 1), animations(page));
+  expect(await saved(page)).toEqual({
+    fields: { title: 'Trip' },
+    body: ['Intro', content, 'Outro'].join('\n\n'),
+  });
+
+  await undoUntil(
+    () => expect(animations(page)).toHaveCount(1, { timeout: 200 }),
     page,
   );
   expect(await saved(page)).toEqual(read(slideText));
@@ -278,52 +284,37 @@ async function chooseEffect(page: Page, name: string) {
   await button(page, 'Apply').click();
 }
 
-test('a text effect that cannot be read stays when it is removed', async ({
-  page,
-}) => {
-  const text = effect('the [map][one]', 'box');
-  await openSlide(page, [address, text, 'Outro'].join('\n\n'));
+test('a text effect that cannot be read keeps its text', async ({ page }) => {
+  const text = 'the [map][one]';
+  const body = [address, effect(text, 'box'), 'Outro last'].join('\n\n');
+  await openSlide(page, body.replace(' last', ''));
   await append(page, 'Outro', ' last');
   await chooseEffect(page, 'None');
   await expect(
     page.getByText('open the source view with Edit Markdown').first(),
   ).toBeVisible();
-  expect((await saved(page)).body).toBe(
-    [address, text, 'Outro last'].join('\n\n'),
-  );
-});
+  expect((await saved(page)).body).toBe(body);
 
-test('a text effect that cannot be read keeps its text in another shape', async ({
-  page,
-}) => {
-  const text = 'the [map][one]';
-  await openSlide(page, [address, effect(text, 'box'), 'Outro'].join('\n\n'));
   await chooseEffect(page, 'Circle');
-  await append(page, 'Outro', ' last');
-  expect((await saved(page)).body).toContain(`Go to :fx[${text}]{`);
+  expect((await saved(page)).body).toBe(body.replace('"box"', '"circle"'));
 });
 
-test('a text effect keeps its text in another shape', async ({ page }) => {
-  const body = (type: string) =>
-    ['Intro', effect('the **map**', type), 'Outro'].join('\n\n');
-  await openSlide(page, body('box'));
-  await chooseEffect(page, 'Circle');
-  expect((await saved(page)).body).toBe(body('circle'));
-
-  const shape = editor(page).getByLabel('Text effect content');
-  await undoUntil(async () => {
-    await expect(shape).toHaveCount(1);
-    await expect(button(page, 'Save Files')).toBeEnabled({ timeout: 200 });
-  }, page);
-  expect((await saved(page)).body).toBe(body('box'));
-});
-
-test('removing a text effect keeps its text in the sentence', async ({
+test('a text effect keeps its text when it is changed or removed', async ({
   page,
 }) => {
   const body = (text: string) => ['Intro', text, 'Outro'].join('\n\n');
-  await openSlide(page, body(effect('the **map**', 'box')));
+  const box = effect('the **map**', 'box');
+  await openSlide(page, body(box));
+  await chooseEffect(page, 'Circle');
+  expect((await saved(page)).body).toBe(body(effect('the **map**', 'circle')));
+
   const effects = editor(page).getByLabel('Text effect content');
+  await undoUntil(async () => {
+    await expect(effects).toHaveCount(1);
+    await expect(button(page, 'Save Files')).toBeEnabled({ timeout: 200 });
+  }, page);
+  expect((await saved(page)).body).toBe(body(box));
+
   await clearTwice(() => chooseEffect(page, 'None'), effects);
   expect((await saved(page)).body).toBe(body('Go to the **map** now'));
 });
@@ -331,7 +322,8 @@ test('removing a text effect keeps its text in the sentence', async ({
 const layout = (content: string) => `:::layout\n${content}\n:::`;
 
 test('clearing a layout box keeps its content', async ({ page }) => {
-  const slideText = ['Intro', layout(readable), 'Outro'].join('\n\n');
+  const content = `${readable}\n\n${table}`;
+  const slideText = ['Intro', layout(content), 'Outro'].join('\n\n');
   await openSlide(page, slideText);
   await append(page, 'Bridge', ' walk');
   await clearTwice(async () => {
@@ -339,7 +331,7 @@ test('clearing a layout box keeps its content', async ({ page }) => {
     await button(page, 'clear').click();
   }, layoutBoxes(page));
   expect((await saved(page)).body).toBe(
-    ['Intro', readable, 'Outro'].join('\n\n').replace('Bridge', 'Bridge walk'),
+    ['Intro', content, 'Outro'].join('\n\n').replace('Bridge', 'Bridge walk'),
   );
 
   await undoUntil(
@@ -350,6 +342,41 @@ test('clearing a layout box keeps its content', async ({ page }) => {
     slideText.replace('Bridge', 'Bridge walk'),
   );
 });
+
+for (const [name, rest] of [
+  ['', ''],
+  [' with a table', `\n\n${table}`],
+]) {
+  test(`Undo returns an animation${name} and the words typed in it to a layout box`, async ({
+    page,
+  }) => {
+    const box = (content: string) => `::::layout\nLake\n\n${content}\n::::`;
+    const slideText = (text: string) =>
+      slide(['a'], ['Intro', box(animated('a', text + rest)), 'Outro']);
+    // The fields inside the box appear again, which adds a step to the history.
+    const undoClear = () =>
+      undoUntil(
+        () => expect(animations(page)).toHaveCount(1, { timeout: 200 }),
+        page,
+      );
+    await openSlide(page, slideText('Harbour'));
+    await append(page, 'Harbour', ' walk');
+    await clearAnimation(page, 1);
+    await expect(animations(page)).toHaveCount(0);
+    await undoClear();
+    await clearAnimation(page, 1);
+    await expect(animations(page)).toHaveCount(0);
+    expect(await saved(page)).toEqual({
+      fields: { title: 'Trip' },
+      body: ['Intro', box(`Harbour walk${rest}`), 'Outro']
+        .join('\n\n')
+        .replace(/::::/g, ':::'),
+    });
+
+    await undoClear();
+    expect(await saved(page)).toEqual(read(slideText('Harbour walk')));
+  });
+}
 
 test('changing the columns of a grid keeps what cannot be read', async ({
   page,
@@ -383,26 +410,27 @@ const indent = (text: string, prefix: string) =>
   text.replace(/\n(?=.)/g, `\n${prefix}`);
 const twoParagraphs = 'Harbour\n\nPier';
 
-for (const { place, before, after, end = [], endAfter = end } of [
+for (const { place, blocks, end = [], endAfter = end } of [
   {
-    place: 'a list',
-    before: `* Lake\n  ${indent(animated('a', twoParagraphs), '  ')}\n* Hill`,
-    after: '* Lake\n\n  Harbour\n\n  Pier\n* Hill',
-  },
-  {
-    place: 'a quote',
-    before: `> Lake\n>\n> ${animated('a', twoParagraphs).replace(/\n/g, '\n> ').replace(/ $/gm, '')}`,
-    after: '> Lake\n>\n> Harbour\n>\n> Pier',
-  },
-  {
-    place: 'a tip',
-    before: '::::tip\nLake\n\n:::anim{#anim_a}\nHarbour\n:::\n::::',
-    after: ':::tip\nLake\n\nHarbour\n:::',
+    place: 'a list, a quote and a tip',
+    blocks: [
+      {
+        before: `* Lake\n  ${indent(animated('a', twoParagraphs), '  ')}\n* Hill`,
+        after: '* Lake\n\n  Harbour\n\n  Pier\n* Hill',
+      },
+      {
+        before: `> Lake\n>\n> ${animated('b', twoParagraphs).replace(/\n/g, '\n> ').replace(/ $/gm, '')}`,
+        after: '> Lake\n>\n> Harbour\n>\n> Pier',
+      },
+      {
+        before: '::::tip\nLake\n\n:::anim{#anim_c}\nHarbour\n:::\n::::',
+        after: ':::tip\nLake\n\nHarbour\n:::',
+      },
+    ],
   },
   {
     place: 'a block with a footnote',
-    before: animated('a', 'Harbour[^1]'),
-    after: 'Harbour[^1]',
+    blocks: [{ before: animated('a', 'Harbour[^1]'), after: 'Harbour[^1]' }],
     end: ['[^1]: Pier'],
     // Every save of a slide with a footnote in its own text adds this space.
     endAfter: ['', '', '[^1]: Pier'],
@@ -411,17 +439,28 @@ for (const { place, before, after, end = [], endAfter = end } of [
   test(`clearing an animation in ${place} keeps its content there`, async ({
     page,
   }) => {
-    const slideText = slide(['a'], ['Intro', before, 'Outro', ...end]);
+    const names = ['a', 'b', 'c'].slice(0, blocks.length);
+    const before = blocks.map((block) => block.before);
+    const slideText = slide(names, ['Intro', ...before, 'Outro', ...end]);
     await openSlide(page, slideText);
-    await clearAnimation(page, 1);
-    await expect(animations(page)).toHaveCount(0);
+    // The animations that are left take the numbers of the cleared ones.
+    for (let left = blocks.length; left > 0; left--) {
+      await clearAnimation(page, 1);
+      await expect(animations(page)).toHaveCount(left - 1);
+    }
     expect(await saved(page)).toEqual({
       fields: { title: 'Trip' },
-      body: ['Intro', after, 'Outro', ...endAfter].join('\n\n'),
+      body: [
+        'Intro',
+        ...blocks.map((block) => block.after),
+        'Outro',
+        ...endAfter,
+      ].join('\n\n'),
     });
 
     await undoUntil(
-      () => expect(animations(page)).toHaveCount(1, { timeout: 200 }),
+      () =>
+        expect(animations(page)).toHaveCount(blocks.length, { timeout: 200 }),
       page,
     );
     expect(await saved(page)).toEqual(read(slideText));
