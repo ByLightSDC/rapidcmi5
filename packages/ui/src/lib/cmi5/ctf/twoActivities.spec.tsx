@@ -489,4 +489,49 @@ describe('one CTF activity in a lesson', () => {
 
     expectUntouched('Lesson two', '0/1');
   });
+
+  it.each<keyof typeof steps>(['Enter', 'Score Answer'])(
+    'goes to question two by %s when a finished attempt is tried again',
+    async (step) => {
+      const { progress, auProps } = learningRecord();
+      const content = ctf('Again', ['alpha', 'bravo'], `again by ${step}`);
+      const slide = await open(content, auProps);
+      activity('Again').press('Again question 2');
+      answerBy(step, 'Again', 'bravo');
+      answerBy(step, 'Again', 'alpha');
+      activity('Again').press('Submit Score');
+      slide.unmount();
+
+      await open(content, auProps);
+      expect(activity('Again').queryByText('Pass')).not.toBeNull();
+      activity('Again').press('Reset All');
+      answerBy(step, 'Again', 'alpha');
+
+      expect(
+        activity('Again').queryByText(/Now answering:\s*Again question 2/),
+      ).not.toBeNull();
+      expect(activity('Again').field().value).toBe('');
+      expect(progress[content.cmi5QuizId].currentQuestion).toBe(1);
+    },
+  );
+
+  it('skips a question that was right in the saved attempt', async () => {
+    const { progress, auProps } = learningRecord();
+    progress['resumed'] = {
+      ctfId: 'resumed',
+      slideNumber: 0,
+      currentQuestion: 0,
+      answers: { 1: 'bravo' },
+      grades: { 1: 1 },
+      score: 0,
+      submitted: false,
+    };
+    await open(ctf('Resumed', ['alpha', 'bravo', 'charlie']), auProps);
+
+    answerBy('Enter', 'Resumed', 'alpha');
+
+    expect(
+      activity('Resumed').queryByText(/Now answering:\s*Resumed question 3/),
+    ).not.toBeNull();
+  });
 });

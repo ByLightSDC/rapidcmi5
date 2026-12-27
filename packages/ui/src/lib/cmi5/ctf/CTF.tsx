@@ -248,13 +248,9 @@ export function AuCTF({
     debugLog('no available question found');
   };
 
-  const handleNextQuestion = useCallback(() => {
-    gotoNextAvailable(currentQuestionIndex);
-  }, [currentQuestionIndex, dispatch]);
+  const handleNextQuestion = () => gotoNextAvailable(currentQuestionIndex);
 
-  const handlePreviousQuestion = useCallback(() => {
-    gotoPrevAvailable(currentQuestionIndex);
-  }, [currentQuestionIndex, dispatch]);
+  const handlePreviousQuestion = () => gotoPrevAvailable(currentQuestionIndex);
 
   /** Focuses the answer of this activity, because another one can be on the page. */
   const focusAnswer = () => answerRef.current?.focus({ preventScroll: true });
