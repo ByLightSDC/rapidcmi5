@@ -13,7 +13,11 @@ import { Stack } from '@mui/material';
 import { ButtonIcon } from '../../utility/buttons';
 import { isInputMethodKey } from '../../utility/keyboard';
 import { useSignalEffect } from '@preact/signals-react';
-import { isAnswerInputEnabled$, shouldCheckAnswer$ } from './vars';
+import {
+  focusedAnswerId$,
+  isAnswerInputEnabled$,
+  shouldCheckAnswer$,
+} from './vars';
 
 /**
  * QuestionInput
@@ -73,13 +77,13 @@ export function QuestionInput({
    */
   useEffect(() => {
     const selectTimer = setTimeout(() => {
-      if (inputRef.current) {
+      if (inputRef.current && focusedAnswerId$.peek() === id) {
         inputRef.current.select();
       }
     }, 100);
 
     return () => clearTimeout(selectTimer);
-  }, [questionIndex]);
+  }, [id, questionIndex]);
 
   /**
    * Listen for check answer/enter button clicked

@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router';
 import { combineReducers, configureStore } from '@reduxjs/toolkit';
 import { ThemeProvider } from '@mui/material';
 import { CTFContentSchema } from '@rapid-cmi5/cmi5-build-common';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { NotificationsProvider } from '@toolpad/core';
 import * as yup from 'yup';
 import { AuCTF } from './cmi5/ctf/CTF';
@@ -66,17 +66,33 @@ const bookmarks = new Proxy(
   { get: () => () => undefined },
 ) as React.ContextType<typeof BookmarksContext>;
 
-/** Renders each element as an activity with its own state, like two on a slide. */
+const createStore = () =>
+  configureStore({
+    reducer: combineReducers({
+      commonApp: commonAppReducer,
+      auCTF: ctfReducer,
+    }),
+  });
+
+/** Renders each element with its own state. */
 function renderEach(...elements: ReactElement[]) {
+  return renderWithStores(createStore, elements);
+}
+
+/** Renders the elements with one state for all, like two activities on a slide. */
+function renderTogether(...elements: ReactElement[]) {
+  const store = createStore();
+  return renderWithStores(() => store, elements);
+}
+
+function renderWithStores(
+  getStore: typeof createStore,
+  elements: ReactElement[],
+) {
   return render(
     <>
       {elements.map((element, index) => {
-        const store = configureStore({
-          reducer: combineReducers({
-            commonApp: commonAppReducer,
-            auCTF: ctfReducer,
-          }),
-        });
+        const store = getStore();
         return (
           <section key={index} aria-label={`copy ${index + 1}`}>
             <Provider store={store}>
@@ -327,6 +343,90 @@ it.each([1, 2])('focuses the answer of activity %i after a reset', (number) => {
   expect(document.activeElement).toBe(answer);
 });
 
+describe('two activities that share one state', () => {
+  const activity = (quizId: string) => (
+    <AuCTF
+      auProps={{ activeTab: 0 }}
+      content={{
+        ...ctf,
+        cmi5QuizId: quizId,
+        questions: ['One?', 'Two?'].map((question) => ({
+          ...ctf.questions[0],
+          cmi5QuestionId: question,
+          question,
+        })),
+      }}
+    />
+  );
+  const answerIn = (number: number) =>
+    inCopy(number).getByRole<HTMLTextAreaElement>('textbox', {
+      name: /^Answer/,
+    });
+  const press = (number: number, name: string) =>
+    fireEvent.click(inCopy(number).getByRole('button', { name }));
+  const waitForSelection = () => act(() => jest.advanceTimersByTime(100));
+
+  let selected: jest.SpyInstance;
+  beforeEach(() => {
+    jest.useFakeTimers();
+    selected = jest.spyOn(HTMLTextAreaElement.prototype, 'select');
+    renderTogether(activity('first'), activity('second'));
+  });
+  afterEach(() => {
+    selected.mockRestore();
+    jest.useRealTimers();
+  });
+
+  /** Expects the focus and every selection since the last clear in one activity. */
+  const expectOnlyIn = (number: number) => {
+    expect(document.activeElement).toBe(answerIn(number));
+    waitForSelection();
+    expect(document.activeElement).toBe(answerIn(number));
+    expect(new Set(selected.mock.contexts)).toEqual(
+      new Set([answerIn(number)]),
+    );
+  };
+
+  it('selects only the answer of the first activity at the start', () => {
+    waitForSelection();
+
+    expect(selected.mock.contexts).toEqual([answerIn(1)]);
+  });
+
+  it.each([
+    [1, 2],
+    [2, 1],
+  ])('stays in activity %i, also after activity %i was used', (used, other) => {
+    waitForSelection();
+
+    press(other, 'next-question');
+    waitForSelection();
+    selected.mockClear();
+    press(used, 'previous-question');
+    expectOnlyIn(used);
+
+    selected.mockClear();
+    press(used, 'next-question');
+    expectOnlyIn(used);
+
+    selected.mockClear();
+    press(used, 'Reset All');
+    expectOnlyIn(used);
+
+    selected.mockClear();
+    fireEvent.click(inCopy(used).getByText('Two?', { selector: 'h6' }));
+    expectOnlyIn(used);
+
+    // A reset on the first question moves nothing, so it must not claim a later move.
+    press(other, 'Reset All');
+    press(other, 'Reset All');
+    waitForSelection();
+    selected.mockClear();
+    fireEvent.keyDown(answerIn(used), { key: 'ArrowRight' });
+    expectOnlyIn(used);
+  });
+});
+
 it('focuses the select button of the record that asks for the focus', () => {
   renderEach(record(), record(true));
 
@@ -456,4 +556,23 @@ it('keeps the ids that callers pass to fields', () => {
     const named = screen.getByTestId(testId);
     expect(named.contains(element) || element.contains(named)).toBe(true);
   }
+});
+
+it('starts the rows of a list anew when its test id changes', () => {
+  const list = (testId: string, name: string) => (
+    <ListView
+      testId={testId}
+      isPerformant={false}
+      items={[{ name }]}
+      renderItem={(item: { name: string }) => (
+        <input aria-label="Name" defaultValue={item.name} />
+      )}
+    />
+  );
+  const { rerender } = render(list('one', 'first'));
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'draft' } });
+
+  rerender(list('two', 'second'));
+
+  expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('second');
 });

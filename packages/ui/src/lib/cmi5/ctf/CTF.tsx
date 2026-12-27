@@ -65,7 +65,11 @@ import {
 import ScoreLabel from './ScoreLabel';
 import QuestionInput from './QuestionInput';
 import { useSignalEffect } from '@preact/signals-react';
-import { isAnswerInputEnabled$, shouldCheckAnswer$ } from './vars';
+import {
+  focusedAnswerId$,
+  isAnswerInputEnabled$,
+  shouldCheckAnswer$,
+} from './vars';
 import { FlagEffect } from './FlagEffect';
 import { useToaster } from '../../utility/useToaster';
 import { submitScoreMessage } from './constants';
@@ -152,6 +156,14 @@ export function AuCTF({
   const focusHelper = useDisplayFocus();
   const answerId = useId();
   const hintId = useId();
+  const takeFocus = () => {
+    focusedAnswerId$.value = answerId;
+  };
+  const focusAnswer = () => {
+    if (focusedAnswerId$.peek() === answerId) {
+      focusHelper.focusOnElementById(answerId);
+    }
+  };
   const [isInputEnabled, setIsInputEnabled] = useState(false);
   const displayToaster = useToaster();
 
@@ -270,7 +282,7 @@ export function AuCTF({
   const handleReset = useCallback(() => {
     debugLog('[CTF Activity] reset');
     setIsFocused(true);
-    focusHelper.focusOnElementById(answerId);
+    focusAnswer();
     resetGrader();
     dispatch(resetActivity());
   }, [dispatch, focusHelper, resetGrader, setIsFocused]);
@@ -333,6 +345,21 @@ export function AuCTF({
 
   //#region UE
 
+  /**
+   * The first activity takes the focus until the learner uses another one.
+   * This runs before the effects that move the focus.
+   */
+  useEffect(() => {
+    if (focusedAnswerId$.peek() === undefined) {
+      focusedAnswerId$.value = answerId;
+    }
+    return () => {
+      if (focusedAnswerId$.peek() === answerId) {
+        focusedAnswerId$.value = undefined;
+      }
+    };
+  }, [answerId]);
+
   useEffect(() => {
     if (ctfContent?.cmi5QuizId) {
       handleReset();
@@ -345,7 +372,7 @@ export function AuCTF({
    * Updates question index ref used in key event handlers
    */
   useEffect(() => {
-    focusHelper.focusOnElementById(answerId);
+    focusAnswer();
   }, [currentQuestionIndex]);
 
   /**
@@ -404,6 +431,8 @@ export function AuCTF({
     ctfContent.questions && (
       <Box
         className="paper-activity"
+        onClickCapture={takeFocus}
+        onKeyDownCapture={takeFocus}
         sx={{
           ...outerSx,
         }}

@@ -237,7 +237,7 @@ export function ListView({
           {/* Reason - If you arent displaying title column, you don't need to separate any elements from list <Divider {...dividerProps} /> */}
           {/* Create Rows starting at index 0 */}
           {items.map((item: any, index) => (
-            <React.Fragment key={index}>
+            <React.Fragment key={(testId ?? 'item_list') + '_' + index}>
               {isPerformant ? (
                 <ListItemPerformant parent={listItemParentRef} index={index}>
                   {getListItem(index, item)}
