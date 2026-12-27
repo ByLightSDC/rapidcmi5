@@ -1633,9 +1633,18 @@ export class GitFS {
       for (const item of items) {
         if (isGitMetadataPath(item.toString())) continue;
         const itemPath = `${dir}/${item}`;
-        // A link can name a file that is not there. The rest is still read.
         const stat = await statIfExists(this.fs, itemPath);
-        if (!stat) continue;
+        if (!stat) {
+          // A link can name a file that is not there. The rest is still read.
+          // Any other entry was there when the folder was listed.
+          if (
+            getContents &&
+            !(await this.fs.promises.lstat(itemPath)).isSymbolicLink()
+          ) {
+            throw new Error(`Could not read ${join(baseBath, String(item))}`);
+          }
+          continue;
+        }
 
         const name = item.toString();
         const id = join(baseBath, name);

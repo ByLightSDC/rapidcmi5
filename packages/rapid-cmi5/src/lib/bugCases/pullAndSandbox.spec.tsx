@@ -1766,6 +1766,52 @@ describe.each([
     expect(readProjectFile(slides[0])).toBe(`First${added}`);
   });
 
+  it.each([
+    ['is gone', false],
+    ['is gone for a moment', true],
+  ])(
+    'closes a course of which a listed slide %s when it is looked up',
+    async (_what, isBackAtOnce) => {
+      const path = `${dir}/${slides[1]}`;
+      const text = readProjectFile(slides[1]);
+      // The folder is listed by then, and the second slide is looked up next.
+      const isRemoved = afterReading(slides[0], 'First', async () =>
+        volume.rmSync(path),
+      );
+      const { promises } = fs.fs;
+      const { lstat } = promises;
+      const lookup = jest
+        .spyOn(promises, 'lstat')
+        .mockImplementation((...args: Parameters<typeof lstat>) => {
+          if (isBackAtOnce && String(args[0]) === path) {
+            volume.writeFileSync(path, text);
+          }
+          return Reflect.apply(lstat, promises, args);
+        });
+
+      expect(
+        await failureOf(async () => git.handleLoadCourse('course')),
+      ).toEqual(new AuthorError(courseUnreadableMessage('course')));
+
+      expect(editor().closedMessage).toBe(courseUnreadableMessage('course'));
+      expect(
+        await failureOf(() =>
+          git.syncCurrentCourseWithGit(editor().courseData),
+        ),
+      ).toBeInstanceOf(AuthorError);
+      lookup.mockRestore();
+      expect(isRemoved()).toBe(true);
+      expect(volume.existsSync(path)).toBe(isBackAtOnce);
+
+      volume.writeFileSync(path, text);
+      expect(
+        await failureOf(async () => git.handleLoadCourse('course')),
+      ).toBeNull();
+      expect(await editAndSave()).toBeNull();
+      expect(readProjectFile(slides[0])).toBe(`First${added}`);
+    },
+  );
+
   describe('after a pull with conflicts of which the check fails', () => {
     const message = courseUncheckedMessage('course', 'The disk failed');
     let conflicts: ReturnType<typeof readProjectFile>;
