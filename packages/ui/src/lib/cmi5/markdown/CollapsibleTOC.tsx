@@ -5,10 +5,8 @@ import {
   AccordionDetails,
 } from '@mui/material';
 import TocIcon from '@mui/icons-material/Toc';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { LookupState } from './CollapsibleThing';
-
-export const TOC_LINK_CLICK = 'tocLinkClick';
 
 export default function CollapsibleTOC({
   children,
@@ -19,71 +17,48 @@ export default function CollapsibleTOC({
   lookupState: LookupState;
   slideNumber: number;
 }) {
-  const [myKey, setMyKey] = useState<string>();
+  const [number, setNumber] = useState(1);
   const [isExpanded, setIsExpanded] = useState(false);
+  const id = useId();
 
-  const key = `toc-${slideNumber}`;
-
-  const top = 12 + (lookupState.current.slideTop ?? 0);
+  const getKey = (own: number) => `toc-${slideNumber}-${own}`;
+  const name = number > 1 ? `Table of Contents ${number}` : 'Table of Contents';
 
   /**
    * Stores expanded state in look up
    */
-  const toggleExpanded = () => {
-    if (myKey) {
-      const isOpen = !lookupState.current[myKey];
-      lookupState.current[myKey] = isOpen;
-      setIsExpanded(isOpen);
-    }
+  const expand = (isOpen: boolean) => {
+    lookupState.current[getKey(number)] = isOpen;
+    setIsExpanded(isOpen);
   };
 
   /**
-   * UE initializes expanded state vars
-   * Resets key counter on unmount
+   * UE takes the next number and initializes expanded state
+   * Resets number counter on unmount
    */
   useEffect(() => {
-    setMyKey(key);
+    const own = (lookupState.current.contents ?? 0) + 1;
+    lookupState.current.contents = own;
+    setNumber(own);
+    setIsExpanded(Boolean(lookupState.current[getKey(own)]));
 
-    if (Object.prototype.hasOwnProperty.call(lookupState.current, key)) {
-      setIsExpanded(Boolean(lookupState.current[key]));
-    } else {
-      lookupState.current[key] = false;
-    }
-  }, []);
-
-  /**
-   * UE to listen for TOC link clicks.
-   * Cleans up event listener properly.
-   */
-  useEffect(() => {
-    // handle a TOC link click
-    const onTocLinkClick = () => {
-      toggleExpanded();
+    return () => {
+      lookupState.current.contents = 0;
     };
-
-    // listen for TOC link clicks
-    window.addEventListener(TOC_LINK_CLICK, onTocLinkClick);
-
-    // clean up the event listener
-    return () => window.removeEventListener(TOC_LINK_CLICK, onTocLinkClick);
-  }, [toggleExpanded]);
+  }, []);
 
   return (
     <Accordion
       slots={{ heading: 'div' }}
       expanded={isExpanded}
-      onChange={toggleExpanded}
+      onChange={(_event, isOpen) => expand(isOpen)}
       className="text-sm"
-      key="TOC"
       variant="outlined"
       sx={{
-        zIndex: (theme) => theme.zIndex.appBar + 2,
-        height: isExpanded ? '90%' : undefined, //fixes inf rendering issue in authoring mode
         overflow: 'auto',
-        position: 'absolute',
-        right: 24,
-        top: top,
+        width: 'fit-content',
         maxWidth: '320px',
+        margin: '1em 0 1em auto',
         backgroundColor: '#21212580',
         borderColor: 'info',
         borderStyle: 'solid',
@@ -92,17 +67,30 @@ export default function CollapsibleTOC({
       }}
     >
       <AccordionSummary
+        id={`${id}-title`}
+        aria-controls={`${id}-content`}
+        aria-label={name}
         expandIcon={
           <TocIcon color="primary" sx={{ padding: '0px', margin: '0px' }} />
         }
       >
         {isExpanded && (
           <Typography align="center" sx={{ width: '100%', marginLeft: '12px' }}>
-            Table of Contents
+            {name}
           </Typography>
         )}
       </AccordionSummary>
-      {isExpanded && <AccordionDetails>{children}</AccordionDetails>}
+      {isExpanded && (
+        <AccordionDetails
+          onClick={({ target }) => {
+            if (target instanceof Element && target.closest('.toc-link')) {
+              expand(false);
+            }
+          }}
+        >
+          {children}
+        </AccordionDetails>
+      )}
     </Accordion>
   );
 }

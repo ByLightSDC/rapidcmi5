@@ -171,6 +171,44 @@ describe('a block that opens in a quiz question', () => {
   });
 });
 
+describe('two tables of contents in a quiz question', () => {
+  const contents = (lake: string) =>
+    `<div class="toc-container"><a class="toc-link" href="#${lake}">${lake}</a></div>`;
+  const first = 'Table of Contents';
+  const second = 'Table of Contents 2';
+  const both = () => [isOpen(first), isOpen(second)];
+  beforeEach(() => {
+    showQuiz(`Which lake?\n\n${contents('Como')}\n\n${contents('Garda')}`);
+  });
+
+  it('open and close apart from each other', async () => {
+    const user = userEvent.setup();
+    expect(both()).toEqual(['false', 'false']);
+    title(first).focus();
+    await user.keyboard('{Enter}');
+    expect(both()).toEqual(['true', 'false']);
+    await user.click(title(second));
+    expect(both()).toEqual(['true', 'true']);
+    await user.click(title(first));
+    expect(both()).toEqual(['false', 'true']);
+  });
+
+  it('close only the one whose link the learner follows', () => {
+    fireEvent.click(title(first));
+    fireEvent.click(title(second));
+    fireEvent.click(screen.getByRole('link', { name: 'Garda' }));
+    expect(both()).toEqual(['true', 'false']);
+  });
+
+  it('take a place of their own in the text', () => {
+    for (const name of [first, second]) {
+      const block = title(name).closest('.MuiAccordion-root');
+      expect(block).not.toBeNull();
+      expect(block && getComputedStyle(block).position).not.toBe('absolute');
+    }
+  });
+});
+
 describe('an animation in a quiz question', () => {
   const answer = () => {
     fireEvent.change(screen.getByRole('textbox'), {

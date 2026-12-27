@@ -30,7 +30,7 @@ import { linkOnFill } from '../../styles/theme/adapters';
 export interface LookupState {
   current: {
     accordions: number;
-    slideTop?: number;
+    contents?: number;
     slideWidth?: string;
     [key: string]: unknown;
   };

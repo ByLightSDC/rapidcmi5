@@ -290,9 +290,7 @@ describe('a colon in a quiz question', () => {
 describe('a tag that the player draws', () => {
   it('is one of the names of the parser', () => {
     expect(Array.from(knownDirectives).sort()).toEqual(
-      Object.keys(
-        customMarkdownParser(undefined, { current: { accordions: 0 } }),
-      ).sort(),
+      Object.keys(customMarkdownParser()).sort(),
     );
   });
 

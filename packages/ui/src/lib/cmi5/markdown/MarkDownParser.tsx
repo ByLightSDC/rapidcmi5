@@ -11,7 +11,7 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { okaidia } from 'react-syntax-highlighter/dist/cjs/styles/prism'; //jest doesnt support esm
 
 import CollapsibleThing, { type LookupState } from './CollapsibleThing';
-import CollapsibleTOC, { TOC_LINK_CLICK } from './CollapsibleTOC';
+import CollapsibleTOC from './CollapsibleTOC';
 import MDMuiAlert from './components/MDMuiAlert';
 import { linkVariable } from './rehypeLinkColours';
 
@@ -47,8 +47,11 @@ const extractAttributes = (node: any) => {
 };
 
 /** The attributes of a table or a column, which have only been passed on beside a style. */
-const styledAttributes = (node: any) =>
-  node.properties.style ? node.properties : undefined;
+const styledAttributes = ({
+  properties,
+}: {
+  properties: Record<string, unknown>;
+}) => (properties['style'] ? properties : undefined);
 
 /**
  * Convert an inline style string into a JS object.
@@ -97,14 +100,7 @@ const parseYoutubeLinks = (
   // if TOC link, don't set target to _blank
   if (props.className === 'toc-link') {
     return (
-      <a
-        {...props}
-        className="toc-link"
-        style={{ textDecoration: 'none' }}
-        onClick={() => {
-          window.dispatchEvent(new Event(TOC_LINK_CLICK));
-        }}
-      />
+      <a {...props} className="toc-link" style={{ textDecoration: 'none' }} />
     );
   }
 
@@ -137,8 +133,8 @@ const parseYoutubeLinks = (
  * @returns
  */
 export const customMarkdownParser = (
-  auProps: AuContextProps | undefined,
-  lookupState: LookupState,
+  auProps?: AuContextProps,
+  lookupState: LookupState = { current: { accordions: 0 } },
 ) => {
   const filter = {
     div: (props: any) => {

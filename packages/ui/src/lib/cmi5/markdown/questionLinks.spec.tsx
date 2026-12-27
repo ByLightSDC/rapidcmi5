@@ -184,9 +184,7 @@ describe('a block that the author painted in a quiz question', () => {
   });
 
   it('reaches the links of a painted division', () => {
-    const { div: Division } = customMarkdownParser(undefined, {
-      current: { accordions: 0 },
-    });
+    const { div: Division } = customMarkdownParser();
     const node = {
       type: 'element',
       properties: { style: 'background-color: #FFFFFF' },
