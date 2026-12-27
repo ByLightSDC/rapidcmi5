@@ -278,6 +278,17 @@ describe('a table of contents inside another one', () => {
   });
 });
 
+it('a text effect in a table of contents waits until the learner can see its text', () => {
+  showQuiz(
+    'Which one?\n\n<div class="toc-container"><fx type="box">Lake</fx></div>',
+  );
+  expect(screen.queryByText('Lake')).not.toBeInTheDocument();
+  fireEvent.click(title('Table of Contents'));
+  expect(screen.getByText('Lake')).toBeVisible();
+  fireEvent.click(title('Table of Contents'));
+  expect(screen.getByText('Lake')).not.toBeVisible();
+});
+
 it('a note inside a table of contents opens apart from the note before it', () => {
   showQuiz(
     `${collapsible('First', 'One.')}\n<div class="toc-container">\n${collapsible('Second', 'Two.')}\n</div>`,
