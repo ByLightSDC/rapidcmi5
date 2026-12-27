@@ -30,7 +30,7 @@ export const courseConflictsMessage = (name: string) =>
 export const courseUncheckedMessage = (name: string, gitFolder?: string) =>
   `The app could not check the course "${name}" for merge conflicts, so it is closed for now. Choose the course again in the Visual Designer. If that does not help, ` +
   (gitFolder
-    ? `delete the file ${gitFolder}/index of the project, run "git --git-dir=${gitFolder} reset" in its folder and choose the course again.`
+    ? `delete the file ${gitFolder}/index of the project, run "git --git-dir=${gitFolder} reset" in its folder and choose the course again. If a merge was open, this ends it. Then first remove the conflict marks in Course Files, commit your files in Version Control and pull again.`
     : 'first copy the text that you want to keep out of Course Files. Then choose "Delete Project", and "Launch Sandbox" to start again.');
 export const courseUnreadableMessage = (name: string) =>
   `The course "${name}" could not be read, so it is closed for now. Check its files in Course Files, then choose the course again in the Visual Designer.`;
