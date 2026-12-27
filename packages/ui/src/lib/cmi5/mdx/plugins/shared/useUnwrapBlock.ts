@@ -42,15 +42,6 @@ const unreadableMessage =
  */
 function leaveFields(rootEditor: LexicalEditor) {
   const root = rootEditor.getRootElement();
-  const focused = document.activeElement;
-  if (
-    focused instanceof HTMLElement &&
-    focused !== root &&
-    root?.contains(focused)
-  ) {
-    // The field passes on what the author typed when it loses the focus.
-    focused.blur();
-  }
   root?.querySelectorAll('[contenteditable]').forEach((element) => {
     const field = getNearestEditorFromDOMNode(element);
     if (!field || field === rootEditor) return;
@@ -59,6 +50,16 @@ function leaveFields(rootEditor: LexicalEditor) {
       tag: HISTORIC_TAG,
     });
   });
+  // The field passes on what the author typed when it loses the focus. With a
+  // selection left in the field around it, that would return the focus.
+  const focused = document.activeElement;
+  if (
+    focused instanceof HTMLElement &&
+    focused !== root &&
+    root?.contains(focused)
+  ) {
+    focused.blur();
+  }
 }
 
 /**
@@ -209,7 +210,8 @@ export function useUnwrapBlock({
         () => {
           try {
             $readContent(getContent());
-          } catch {
+          } catch (error) {
+            console.error('The content of a block cannot be read.', error);
             readable = false;
           }
         },

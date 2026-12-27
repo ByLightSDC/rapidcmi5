@@ -1119,7 +1119,12 @@ const CellEditor: React.FC<CellProps> = ({
   }, [focus, editor]);
 
   // Only persist the color that was explicitly set by the user — not computed stripe colors.
+  // The table already holds the color a cell appears with. Writing that one again
+  // would add a step to the history, which Undo could then never get past.
+  const persistedColor = React.useRef(persistedBackgroundColor);
   React.useEffect(() => {
+    if (persistedColor.current === persistedBackgroundColor) return;
+    persistedColor.current = persistedBackgroundColor;
     changeColor(
       persistedBackgroundColor === 'transparent'
         ? null
