@@ -6,6 +6,7 @@ import { combineReducers, configureStore } from '@reduxjs/toolkit';
 import { ThemeProvider } from '@mui/material';
 import { CTFContentSchema, CTFState } from '@rapid-cmi5/cmi5-build-common';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { NotificationsProvider } from '@toolpad/core';
 import * as yup from 'yup';
 import { AuCTF } from './cmi5/ctf/CTF';
@@ -467,6 +468,58 @@ describe('two activities that share one state', () => {
     await second.restore();
 
     expectOnlyIn(2);
+  });
+
+  describe.each([
+    ['a right click', '[MouseRight]'],
+    ['a press that is not released yet', '[MouseLeft>]'],
+  ])('stays with the answer that got the focus by %s', (_, keys) => {
+    const pasteInFirst = async () => {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      press(2, 'Reset All');
+      waitForSelection();
+      await user.pointer({ target: answerIn(1), keys });
+      await user.paste('draft');
+      expect(answerIn(1).value).toBe('draft');
+      selected.mockClear();
+    };
+
+    it('when the other activity gets another quiz', async () => {
+      const show = renderTogether(activity('first'), activity('second'));
+      await pasteInFirst();
+
+      show(activity('first'), activity('another'));
+
+      expect(document.activeElement).toBe(answerIn(1));
+      waitForSelection();
+      expect(document.activeElement).toBe(answerIn(1));
+    });
+
+    it('when the saved answer of the other activity arrives', async () => {
+      const second = activityWithSavedAnswer('second');
+      renderTogether(activity('first'), second.element);
+      await pasteInFirst();
+
+      await second.restore();
+
+      expectOnlyIn(1);
+    });
+  });
+
+  it('stays with a button that got the focus by the Tab key', async () => {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const show = renderTogether(activity('first'), activity('second'));
+    press(2, 'Reset All');
+    waitForSelection();
+    act(() => inCopy(2).getAllByRole('button')[0].focus());
+    await user.tab({ shift: true });
+    const reset = inCopy(1).getByRole('button', { name: 'Reset All' });
+    expect(document.activeElement).toBe(reset);
+
+    show(activity('first'), activity('another'));
+    waitForSelection();
+
+    expect(document.activeElement).toBe(reset);
   });
 
   it.each([

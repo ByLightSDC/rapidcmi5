@@ -157,6 +157,8 @@ export function AuCTF({
   const focusHelper = useDisplayFocus();
   const answerId = useId();
   const hintId = useId();
+  // The activity in use is the one that last got the focus, a click or a key.
+  // The focus also comes by a right click or the Tab key, and a click on a question does not move it.
   const takeFocus = () => setUsedAnswer(answerId);
   const focusAnswer = () => {
     if (mayTakeFocus(answerId)) {
@@ -415,6 +417,7 @@ export function AuCTF({
     ctfContent.questions && (
       <Box
         className="paper-activity"
+        onFocusCapture={takeFocus}
         onClickCapture={takeFocus}
         onKeyDownCapture={takeFocus}
         sx={{
