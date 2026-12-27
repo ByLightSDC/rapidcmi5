@@ -394,6 +394,8 @@ describe('a passed lesson with added content', () => {
     await learner.open(withSecondQuiz);
     await learner.answer('lake', 'lake', false);
     expect(learner.unit().isDone).toBe(false);
+    // The failed quiz and its slide are two of the four earlier steps.
+    expect(learner.storedUnit().percent).toBe(50);
     await learner.open(withSecondQuiz);
     expect(learner.unit().isDone).toBe(false);
     await learner.answer('lake', 'lake', true);
