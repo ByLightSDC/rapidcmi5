@@ -23,31 +23,51 @@ describe('isInputMethodKey', () => {
 });
 
 describe('ignoreUntilReleased', () => {
-  it('keeps a held key from the page until the next press of a key', () => {
-    const button = document.body.appendChild(document.createElement('button'));
-    const onKey = jest.fn();
-    button.addEventListener('keydown', onKey);
-    const press = (key: string, repeat = false) => {
-      const event = new KeyboardEvent('keydown', {
-        key,
-        repeat,
-        bubbles: true,
-        cancelable: true,
-      });
-      button.dispatchEvent(event);
-      return event;
-    };
-    const first = press('Enter');
+  let button: HTMLElement;
+  const onKey = jest.fn();
+  const send = (type: string, key: string, repeat = false) => {
+    const event = new KeyboardEvent(type, {
+      key,
+      repeat,
+      bubbles: true,
+      cancelable: true,
+    });
+    button.dispatchEvent(event);
+    return event;
+  };
+  /** Tells whether the button gets the press and the browser acts on it. */
+  const isTaken = (key: string, repeat = false) => {
     onKey.mockClear();
+    const { defaultPrevented } = send('keydown', key, repeat);
+    expect(onKey).toHaveBeenCalledTimes(defaultPrevented ? 0 : 1);
+    return !defaultPrevented;
+  };
 
-    ignoreUntilReleased(first);
-    expect(first.defaultPrevented).toBe(true);
-    expect(press('Enter', true).defaultPrevented).toBe(true);
-    expect(press('Enter', true).defaultPrevented).toBe(true);
-    expect(onKey).not.toHaveBeenCalled();
+  beforeEach(() => {
+    button = document.body.appendChild(document.createElement('button'));
+    button.addEventListener('keydown', onKey);
+    ignoreUntilReleased(send('keydown', 'Enter'));
+  });
+  afterEach(() => {
+    send('keyup', 'Enter');
+    button.remove();
+  });
 
-    expect(press('Enter').defaultPrevented).toBe(false);
-    expect(press('Enter', true).defaultPrevented).toBe(false);
-    expect(onKey).toHaveBeenCalledTimes(2);
+  it('ignores a held key, also after another key was pressed and let go', () => {
+    expect(isTaken('Enter', true)).toBe(false);
+    expect(isTaken('Shift')).toBe(true);
+    expect(isTaken('Enter', true)).toBe(false);
+    send('keyup', 'Shift');
+    expect(isTaken('Enter', true)).toBe(false);
+  });
+
+  it('ends when the key is let go', () => {
+    send('keyup', 'Enter');
+    expect(isTaken('Enter', true)).toBe(true);
+  });
+
+  it('ends with a new press if the page missed that the key was let go', () => {
+    expect(isTaken('Enter')).toBe(true);
+    expect(isTaken('Enter', true)).toBe(true);
   });
 });

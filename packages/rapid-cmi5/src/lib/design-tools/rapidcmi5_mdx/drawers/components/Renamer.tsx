@@ -74,6 +74,7 @@ export function Renamer({
             if (e.key === 'Enter') {
               // The options button gets the focus back while the key is still down, and
               // the rest of the key press would click it.
+              e.preventDefault();
               ignoreUntilReleased(e.nativeEvent);
               handleSave();
             }
@@ -83,6 +84,9 @@ export function Renamer({
         <IconButton
           sx={{ '&:focus': { outline: 'none' } }}
           size="small"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') ignoreUntilReleased(e.nativeEvent);
+          }}
           onClick={(e) => {
             e.stopPropagation();
             handleSave();

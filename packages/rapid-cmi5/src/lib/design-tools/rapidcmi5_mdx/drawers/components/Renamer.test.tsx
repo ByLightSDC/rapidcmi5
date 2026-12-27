@@ -68,13 +68,25 @@ it.each([
   expect(document.activeElement).toBe(options);
 });
 
-it('leaves the options menu closed until a held Enter is let go', () => {
-  const { options, field } = startRename();
-  pressEnter(field);
-  pressEnter(options, true);
-  expect(screen.queryByText('Rename Slide')).toBeNull();
+it.each(['the field', 'the check button'])(
+  'leaves the options menu closed until Enter in %s is let go',
+  (place) => {
+    const { options, field } = startRename();
+    const [check] = screen.getAllByRole('button');
+    const target = place === 'the field' ? field : check;
+    act(() => target.focus());
+    pressEnter(target);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(options);
 
-  fireEvent.keyUp(options, { key: 'Enter' });
-  pressEnter(options);
-  expect(screen.getByText('Rename Slide')).toBeTruthy();
-});
+    pressEnter(options, true);
+    expect(screen.queryByText('Rename Slide')).toBeNull();
+    fireEvent.keyDown(options, { key: 'Shift' });
+    pressEnter(options, true);
+    expect(screen.queryByText('Rename Slide')).toBeNull();
+
+    fireEvent.keyUp(options, { key: 'Enter' });
+    pressEnter(options);
+    expect(screen.getByText('Rename Slide')).toBeTruthy();
+  },
+);

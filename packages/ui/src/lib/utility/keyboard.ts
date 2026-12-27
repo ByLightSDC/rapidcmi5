@@ -11,19 +11,32 @@ export function isInputMethodKey(event: KeyboardEvent): boolean {
 }
 
 /**
- * Keeps the rest of a key press away from the element that gets the focus next.
- * A key that is held down is pressed again and again, and a button would take
- * each of these presses as a click. The next press of any key works again.
+ * Keeps the repeated presses of a key that is held down away from the element that
+ * gets the focus next, because a button would take each of them as a click.
+ * It ends when the key is let go. It also ends with a new press of the key, because
+ * the page can miss that the key was let go.
  */
-export function ignoreUntilReleased(event: KeyboardEvent): void {
-  event.preventDefault();
-  const ignoreHeldKey = (next: KeyboardEvent) => {
-    if (next.repeat && next.key === event.key) {
-      next.preventDefault();
-      next.stopImmediatePropagation();
-    } else {
-      window.removeEventListener('keydown', ignoreHeldKey, true);
-    }
-  };
-  window.addEventListener('keydown', ignoreHeldKey, true);
+export function ignoreUntilReleased({ key }: KeyboardEvent): void {
+  const listener = new AbortController();
+  const options = { capture: true, signal: listener.signal };
+  window.addEventListener(
+    'keydown',
+    (next) => {
+      if (next.key !== key) return;
+      if (next.repeat) {
+        next.preventDefault();
+        next.stopImmediatePropagation();
+      } else {
+        listener.abort();
+      }
+    },
+    options,
+  );
+  window.addEventListener(
+    'keyup',
+    (next) => {
+      if (next.key === key) listener.abort();
+    },
+    options,
+  );
 }
