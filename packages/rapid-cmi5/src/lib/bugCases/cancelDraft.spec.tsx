@@ -266,7 +266,8 @@ const openCourse = async (lessonList: Lesson[]) => {
       'course',
     ),
   );
-  editor.act(() => {
+  // The slide is drawn a moment after the editor has its text.
+  await editor.act(async () => {
     store.dispatch(
       editor.courseBuilder.changeViewMode(editor.ViewModeEnum.Designer),
     );
@@ -672,18 +673,9 @@ describe('deleting work while a removed download file waits for its autosave', (
         nextFiles = fileNames('intro', 'one');
       });
 
-      const keepsBothFiles = () =>
+      it('keeps both files in the slide that opens next', () => {
         expect(nextFiles).toEqual(['Worksheet', 'Answers']);
-      if (isSame) {
-        // The removal made on the deleted slide is saved into the slide that
-        // opens next, because the form that holds it stays open on equal text.
-        it.failing(
-          'keeps both files in the slide that opens next',
-          keepsBothFiles,
-        );
-      } else {
-        it('keeps both files in the slide that opens next', keepsBothFiles);
-      }
+      });
     },
   );
 
@@ -719,18 +711,9 @@ describe('deleting work while a removed download file waits for its autosave', (
         nextFiles = fileNames('lab', 'start');
       });
 
-      const keepsBothFiles = () =>
+      it('keeps both files in the lesson that opens next', () => {
         expect(nextFiles).toEqual(['Worksheet', 'Answers']);
-      if (isSame) {
-        // The removal made in the deleted lesson is saved into the lesson that
-        // opens next, because the form that holds it stays open on equal text.
-        it.failing(
-          'keeps both files in the lesson that opens next',
-          keepsBothFiles,
-        );
-      } else {
-        it('keeps both files in the lesson that opens next', keepsBothFiles);
-      }
+      });
     },
   );
 });

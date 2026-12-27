@@ -86,6 +86,7 @@ export * from './plugins/tabs/constants';
 export * from './plugins/tabs/TabContentDirectiveDescriptor';
 export * from './plugins/tabs/TabsDirectiveDescriptor';
 export * from './plugins/toolbar/vars';
+export * from './plugins/write-check';
 
 export * from './state/vars';
 
