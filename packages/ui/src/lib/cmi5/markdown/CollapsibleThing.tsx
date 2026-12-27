@@ -62,7 +62,7 @@ export default function CollapsibleThing({
   const [title, setTitle] = useState<React.ReactNode>('');
   const [content, setContent] = useState<any>(undefined);
   const [myKey, setMyKey] = useState<string>();
-  const blockId = useId();
+  const id = useId();
   // illustrates the issue const [isExpanded, setIsExpanded] = useState(false);
 
   /**
@@ -146,8 +146,8 @@ export default function CollapsibleThing({
       })}
     >
       <AccordionSummary
-        id={`${blockId}-header`}
-        aria-controls={`${blockId}-content`}
+        id={`${id}-title`}
+        aria-controls={`${id}-content`}
         expandIcon={
           adHexColor ? (
             <div style={{ color: adHexColor }}>
