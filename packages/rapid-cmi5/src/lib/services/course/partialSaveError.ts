@@ -1,4 +1,5 @@
 import { AuthorError } from './authorError';
+import type { KeptFileError } from '../storage/folderStore';
 import type { Move, SaveProgress } from './saveProgress';
 
 /**
@@ -20,11 +21,15 @@ export class CourseRenameError extends AuthorError {
     readonly move: Move,
     /** Whether the files are in the folder that they came from. */
     readonly isPutBack: boolean,
+    /** Files that stayed in the new folder. */
+    readonly kept?: KeptFileError,
   ) {
     super(
-      isPutBack
-        ? 'The course could not be renamed. Your text is still in the editor. Save the course before you try again.'
-        : `The course could not be renamed, and its files may be in the folder "${move.to}" now. Your text is still in the editor. Save the course to put the files back in "${move.from}".`,
+      kept
+        ? `The course could not be renamed, and is whole in "${move.from}". ${kept.message}`
+        : isPutBack
+          ? 'The course could not be renamed. Your text is still in the editor. Save the course before you try again.'
+          : `The course could not be renamed, and its files may be in the folder "${move.to}" now. Your text is still in the editor. Save the course to put the files back in "${move.from}".`,
     );
   }
 }

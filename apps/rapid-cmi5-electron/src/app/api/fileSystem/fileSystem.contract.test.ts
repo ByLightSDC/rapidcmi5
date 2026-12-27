@@ -790,6 +790,50 @@ describe('the checks of the contract', () => {
       });
     }
 
+    test('allows cleanup only of the new unpublished object whose stream was refused', () => {
+      const listing: StorageStep = { action: 'listing', path: object.path };
+      const commit: StorageStep = { action: 'commit', path: object.path };
+      const failed = { ...commit, refused: true };
+      const remove: StorageStep = { action: 'delete', path: object.path };
+      const git: ProjectSnapshot['git'] = {
+        head: null,
+        headDamage: null,
+        objects: {},
+        commit: null,
+      };
+      const check = (
+        run: StorageStep[],
+        before: ProjectSnapshot['entries'] = {},
+        entries: ProjectSnapshot['entries'] = {},
+      ) =>
+        reachProblems(
+          [listing, commit],
+          run,
+          { how: 'refuse', step: describeStep(commit), occurrence: 1 },
+          gitDirectory,
+          {
+            before,
+            reopened: [
+              { entries: {}, git },
+              { entries, git },
+            ],
+          },
+        );
+      expect(check([listing, failed, remove])).toEqual([]);
+      expect(
+        check([listing, failed, remove], { [object.path]: 'existing' }),
+      ).not.toEqual([]);
+      expect(
+        check([listing, failed, remove], {}, { [object.path]: '' }),
+      ).not.toEqual([]);
+      expect(check([failed, remove])).not.toEqual([]);
+      expect(
+        check([listing, failed, { ...remove, path: unknown.path }]),
+      ).not.toEqual([]);
+      expect(check([listing, failed, commit, remove])).not.toEqual([]);
+      expect(check([listing, failed, remove, remove])).not.toEqual([]);
+    });
+
     describe('when it removes an object', () => {
       const temporaryPath = (digit: string) =>
         `${objectPath(digit).replace(/(?=[^/]+$)/, '.rc5-tmp-')}-*`;
@@ -903,6 +947,22 @@ describe('the checks of the contract', () => {
       [second.swap]: `${second.swap} is empty`,
     });
     // A browser that closes removes the swap files of its open streams.
+    const cleanup: StorageStep = { action: 'delete', path: streaming };
+    expect(
+      cut('refuse', [
+        { action: 'commit', path: streaming, refused: true },
+        { action: 'listing', path: streaming },
+        cleanup,
+      ]),
+    ).toEqual({
+      [second.object]: begunObjects[second.object],
+    });
+    expect(cut('refuse', [...steps, cleanup])).toEqual({
+      [first.object]: begunObjects[first.object],
+    });
+    expect(cut('refuse', [...steps, { ...cleanup, refused: true }])).toEqual(
+      begunObjects,
+    );
     expect(cut('refuse')).toEqual(begunObjects);
   });
 });
