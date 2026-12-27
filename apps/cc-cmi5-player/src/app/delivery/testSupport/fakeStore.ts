@@ -1,21 +1,23 @@
 import XAPI from '@xapi/xapi';
 
 /** A save or a read of the course progress, or any other request. */
-export type RequestKind = 'save' | 'read' | 'other';
+type RequestKind = 'save' | 'read' | 'other';
 
 /** One statement can be held by its verb, while all others are answered. */
-export type StatementVerb = 'slidePassing';
+type StatementVerb = 'slidePassing';
 
 interface Answer {
   status: number;
+  /** A text is sent as it is, like a page. Everything else is sent as JSON. */
   body?: unknown;
 }
 
 /** One request that the test answers itself. Until then it has no answer. */
-export interface HeldRequest {
+interface HeldRequest {
   hasArrived: () => boolean;
   accept: () => void;
-  refuse: (status: number, body?: unknown) => void;
+  /** Any answer without storing anything, also one that looks like a success. */
+  answer: (status: number, body?: unknown) => void;
   /** The connection ends without an answer, and nothing is stored. */
   disconnect: () => void;
   /** The store accepts the request, but the connection ends before the answer. */
@@ -25,7 +27,8 @@ export interface HeldRequest {
 const PROGRESS_STATE = '/states/courseAUProgress';
 
 const toResponse = ({ status, body }: Answer) => {
-  const text = body === undefined ? '' : JSON.stringify(body);
+  const text =
+    typeof body === 'string' ? body : body ? JSON.stringify(body) : '';
   return {
     ok: status >= 200 && status < 300,
     status,
@@ -45,7 +48,7 @@ export function createFakeStore() {
     kind: RequestKind | StatementVerb;
     take: (run: Handler) => void;
   }> = [];
-  const refusals = new Map<RequestKind, Answer>();
+  const answers = new Map<RequestKind, Answer>();
   const open = new Set<() => void>();
   let openSaves = 0;
 
@@ -106,8 +109,8 @@ export function createFakeStore() {
         held.splice(next, 1)[0].take(handler);
         return;
       }
-      const refusal = refusals.get(kind);
-      if (refusal) handler.answer(refusal);
+      const answer = answers.get(kind);
+      if (answer) handler.answer(answer);
       else handler.accept();
     });
   };
@@ -125,16 +128,16 @@ export function createFakeStore() {
       return {
         hasArrived: () => handler !== undefined,
         accept: () => handler?.accept(),
-        refuse: (status, body) => handler?.answer({ status, body }),
+        answer: (status, body) => handler?.answer({ status, body }),
         disconnect: () => handler?.disconnect(),
         loseAnswer: () => handler?.loseAnswer(),
       };
     },
-    /** Refuses every later request of this kind until it accepts them again. */
-    refuse: (kind: RequestKind, status: number, body?: unknown) => {
-      refusals.set(kind, { status, body });
+    /** Answers every later request of this kind so, and stores nothing. */
+    answerAll: (kind: RequestKind, status: number, body?: unknown) => {
+      answers.set(kind, { status, body });
     },
-    acceptAgain: (kind: RequestKind) => refusals.delete(kind),
+    acceptAgain: (kind: RequestKind) => answers.delete(kind),
     storedProgress: () =>
       [...documents].find(([id]) => id.endsWith(PROGRESS_STATE))?.[1],
     seedProgress: (activityId: string, record: Record<string, unknown>) =>
@@ -144,7 +147,14 @@ export function createFakeStore() {
   };
 }
 
-export type FakeStore = ReturnType<typeof createFakeStore>;
+/** A page is no JSON, and the client of the player hands it over as a text. */
+function parseBody(text: string) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
 
 /** A client that rejects a refused request with its status, like the player's. */
 export const createStoreClient = () =>
@@ -153,9 +163,8 @@ export const createStoreClient = () =>
     adapter: async ({ url, method, data }) => {
       const response = await fetch(url, { method, body: JSON.stringify(data) });
       const text = await response.text();
-      const body = text ? JSON.parse(text) : undefined;
       const { ok, status } = response;
-      const answer = { data: body, status, headers: {} };
+      const answer = { data: parseBody(text), status, headers: {} };
       if (!ok) throw Object.assign(new Error(), { response: answer });
       return answer;
     },

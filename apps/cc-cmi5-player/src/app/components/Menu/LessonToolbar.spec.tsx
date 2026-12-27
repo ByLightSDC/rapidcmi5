@@ -10,6 +10,7 @@ import {
 import { store } from '../../redux/store';
 import { playerLightTheme } from '../../styles/playerTheme';
 import ExitSlide from '../ExitSlide';
+import { SaveStatusAboveList } from '../SaveStatus';
 import LessonToolbar from './LessonToolbar';
 
 // The package entry loads every editor plugin, which Jest cannot parse. The theme
@@ -28,19 +29,20 @@ jest.mock('@rapid-cmi5/ui', () => {
   };
 });
 
-const savedAgain = 'Your finished work is saved.';
+const savedAgain =
+  'Saved again: your completion and scores are saved. You may have to enter your answers again.';
 const waiting =
-  'Your latest progress is not confirmed yet. Waiting for your course to answer.';
+  'Progress not confirmed yet. Waiting for your course to answer.';
 const notSaved =
-  'Your latest progress could not be confirmed. You may have to repeat your last steps.';
+  'Progress not confirmed. You may have to repeat your last steps.';
 const notLoaded =
-  'Your earlier progress is not loaded, so new work is not confirmed. You may have to repeat it.';
+  'Progress not confirmed. Your earlier progress is not loaded, so you may have to repeat new work.';
 const sessionEnded =
-  'Your session has ended, so new work is not confirmed. You may have to repeat your last steps.';
+  'Progress not confirmed. Your session has ended, so you may have to repeat your last steps.';
 const longTimeMs = 600_000;
 
 let visit: UnitVisit;
-/** Each text that a screen reader reads out, once for each change of the region. */
+/** Each text of the live region, once for each change. */
 let announced: string[];
 let observer: MutationObserver;
 
@@ -75,43 +77,10 @@ function openToolbar(options?: Parameters<typeof startVisit>[0]) {
   });
 }
 
-const { ResizeObserver: realResizeObserver } = globalThis;
-const realHeight = Object.getOwnPropertyDescriptor(
-  HTMLElement.prototype,
-  'offsetHeight',
-) as PropertyDescriptor;
-let toolbarHeight: number;
-let measureToolbar: (() => void) | undefined;
-
-// The test page has no layout, so a test gives the toolbar its height.
-beforeEach(() => {
-  toolbarHeight = 39;
-  globalThis.ResizeObserver = class {
-    constructor(private readonly callback: ResizeObserverCallback) {}
-    observe = (element: Element) => {
-      if (element === screen.getByRole('toolbar')) {
-        measureToolbar = () => this.callback([], this);
-      }
-    };
-    unobserve = noop;
-    disconnect = () => {
-      measureToolbar = undefined;
-    };
-  };
-  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
-    configurable: true,
-    get(this: HTMLElement) {
-      return this.getAttribute('role') === 'toolbar' ? toolbarHeight : 0;
-    },
-  });
-});
-
 afterEach(async () => {
   observer.disconnect();
   await visit.end();
   cleanup();
-  globalThis.ResizeObserver = realResizeObserver;
-  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', realHeight);
 });
 
 describe('the save status in the toolbar', () => {
@@ -133,7 +102,7 @@ describe('the save status in the toolbar', () => {
   });
 
   it('announces a failure once, and once that saving works again', async () => {
-    visit.lms.refuse('save', 503);
+    visit.lms.answerAll('save', 503);
     await visit.finishSlide(1);
     await visit.finishSlide(2);
     await visit.wait(longTimeMs);
@@ -145,6 +114,16 @@ describe('the save status in the toolbar', () => {
     expect(visit.isRecordStored()).toBe(true);
     await visit.wait(savedAgainNoticeMs);
     expect(announced).toEqual([notSaved, savedAgain, '']);
+  });
+
+  it('does not take a page for the answer to a save', async () => {
+    visit.lms.answerAll('save', 200, '<!doctype html><title>Sign in</title>');
+    await visit.finishSlide(1);
+    await visit.finishSlide(2);
+    await visit.wait(longTimeMs);
+
+    expect(announced).toEqual([notSaved]);
+    expect(visit.isRecordStored()).toBe(false);
   });
 
   it('tells when a save has no answer', async () => {
@@ -172,7 +151,7 @@ describe('the save status in the toolbar', () => {
   });
 
   it('announces once that the session has ended', async () => {
-    visit.lms.refuse('save', 401);
+    visit.lms.answerAll('save', 401);
     await visit.finishSlide(1);
     await visit.finishSlide(2);
     await visit.wait(longTimeMs);
@@ -182,7 +161,7 @@ describe('the save status in the toolbar', () => {
 
   it('keeps one region, so nothing on the exit page is announced too', async () => {
     const before = region();
-    visit.lms.refuse('save', 400);
+    visit.lms.answerAll('save', 400);
     await visit.finishSlide(1);
 
     expect(region()).toBe(before);
@@ -197,7 +176,7 @@ describe('the save status in the toolbar', () => {
   it('offers no button of its own', async () => {
     const countButtons = () => screen.getAllByRole('button').length;
     const before = countButtons();
-    visit.lms.refuse('save', 503);
+    visit.lms.answerAll('save', 503);
     await visit.finishSlide(1);
 
     expect(region().textContent).toBe(notSaved);
@@ -208,7 +187,7 @@ describe('the save status in the toolbar', () => {
 it('tells that earlier progress is not loaded, until it is', async () => {
   openToolbar();
   visit.seedEarlierVisit(4);
-  visit.lms.refuse('read', 503);
+  visit.lms.answerAll('read', 503);
   await visit.openUnit();
   await visit.finishSlide(1);
   await visit.wait(longTimeMs);
@@ -224,31 +203,22 @@ it('tells that earlier progress is not loaded, until it is', async () => {
   expect(visit.storedSlides()).toEqual([1, 2, 3, 4]);
 });
 
-describe('the space for a toolbar of more than one row', () => {
-  const space = () =>
-    document.documentElement.style.getPropertyValue('--toolbar-extra-height');
+it('repeats the notice above the slide list for the eye only', async () => {
+  openToolbar();
+  render(
+    <ThemeProvider theme={playerLightTheme}>
+      <SaveStatusAboveList />
+    </ThemeProvider>,
+  );
+  const copy = () => screen.queryByTestId('save-status-above-list');
+  await visit.openUnit();
+  expect(copy()).toBeNull();
 
-  it.each([
-    ['nothing for the one row that the slide leaves free', 39, '0px'],
-    ['a second row', 70, '30px'],
-    ['a notice of several lines', 146, '106px'],
-  ])('is %s', async (_name, height, expected) => {
-    openToolbar();
-    toolbarHeight = height;
-    await visit.step(() => measureToolbar?.());
-
-    expect(space()).toBe(expected);
-  });
-
-  it('goes away with the toolbar', async () => {
-    openToolbar();
-    toolbarHeight = 70;
-    await visit.step(() => measureToolbar?.());
-    cleanup();
-
-    expect(space()).toBe('');
-    expect(measureToolbar).toBeUndefined();
-  });
+  visit.lms.answerAll('save', 503);
+  await visit.finishSlide(1);
+  expect(copy()?.textContent).toBe(notSaved);
+  expect(copy()?.getAttribute('aria-hidden')).toBe('true');
+  expect(screen.getAllByRole('status')).toEqual([region()]);
 });
 
 it('stays empty in test mode', async () => {
