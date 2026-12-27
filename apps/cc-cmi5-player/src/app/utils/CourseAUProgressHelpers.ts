@@ -394,7 +394,8 @@ function getGradedRequirement({
  * Tells if the stored record holds a result that is not one of its steps. A
  * learner can answer a quiz that the page shows but the lesson did not ask for.
  * An optional quiz has an entry too and tells nothing. Whether a quiz was
- * optional is read from the record, because the author can have changed it.
+ * optional is read from its grade, because the author can have changed it. The
+ * record does not say it of a quiz without a grade, so the lesson has to.
  */
 function hasUncountedResult(
   { slideActivitiesMeta }: CourseAUProgress,
@@ -408,12 +409,10 @@ function hasUncountedResult(
       ]),
     ),
   );
-  const steps = Object.entries(activityStatus).filter(([key, status]) => {
-    // A slide is only finished without this answer if the quiz was optional.
-    if (!status.completed && slideStatus[status.slideGuid]?.passed)
-      return false;
-    return (getGradedRequirement(status) ?? now.get(key)) !== 'not-applicable';
-  });
+  const steps = Object.entries(activityStatus).filter(
+    ([key, status]) =>
+      (getGradedRequirement(status) ?? now.get(key)) !== 'not-applicable',
+  );
   return Object.keys(slideStatus).length + steps.length > totalProgressSteps;
 }
 
@@ -470,7 +469,6 @@ function findAddedContent(
         // On a finished slide the learner had done what this quiz asked for, or
         // it asked for nothing. A failed grade can also be a later attempt.
         const wasDone =
-          !status.completed ||
           status.meetsCriteria ||
           getGradedRequirement(status) === 'not-applicable';
         return !isFinished || wasDone || isUncounted;

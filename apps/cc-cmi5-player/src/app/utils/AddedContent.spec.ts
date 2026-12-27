@@ -154,6 +154,7 @@ function startLearner(
   const scores: Array<number | undefined> = [];
   const launch: { masteryScore?: number } = {};
   let lesson: Lesson = {};
+  let announced = 0;
   Object.assign(cmi5Instance, {
     xapi: createStoreClient(),
     progress: async () => undefined,
@@ -186,6 +187,13 @@ function startLearner(
     wait: clock.advance,
     /** The unit results that the LMS got since the last call. */
     results: () => sent.splice(0),
+    /** How often the player noted a pass in its own words since the last call. */
+    announcements: () => {
+      const all = lms.log.filter((entry) => entry.endsWith(' auPassed')).length;
+      const added = all - announced;
+      announced = all;
+      return added;
+    },
     open: async (next: Lesson, nextMoveOn = moveOn) => {
       lesson = next;
       moveOn = nextMoveOn;
@@ -418,6 +426,7 @@ describe.each<[MoveOn, string[], string[]]>([
       // The average is 50%, so the LMS did not get the pass.
       expect(learner.storedUnit()).toEqual(credited);
       expect(learner.results()).toEqual(sentAtFirst);
+      learner.announcements();
       await learner.open(after);
       expect(learner.unit()).toEqual(credited);
     });
@@ -473,6 +482,22 @@ describe.each<[MoveOn, string[], string[]]>([
       expect(learner.results()).toEqual([]);
     });
 
+    it('is sent from the next slide when a quiz that is not asked for raises the average', async () => {
+      const shown: Lesson = { ...after, tip: [] };
+      await learner.open(shown);
+      await learner.answer('tip', 'cave', true);
+      expect(learner.results()).toEqual([]);
+      // A slide with a quiz makes no progress by being opened.
+      await learner.read('lake');
+      expect(learner.results()).toEqual([]);
+      await learner.read('intro');
+      expect(learner.results()).toEqual(['passed']);
+      expect(learner.scores).toEqual([0.67]);
+      await learner.read('intro');
+      expect(learner.announcements()).toBe(1);
+      expect(learner.results()).toEqual([]);
+    });
+
     it('is not sent while the average stays too low', async () => {
       learner.launch.masteryScore = 0.9;
       await learner.open(after);
@@ -480,6 +505,19 @@ describe.each<[MoveOn, string[], string[]]>([
       await learner.read('intro');
       expect(learner.storedUnit()).toEqual(credited);
       expect(learner.results()).toEqual([]);
+      expect(learner.announcements()).toBe(0);
+    });
+
+    it('is not sent while an earlier quiz is failed', async () => {
+      await learner.answer('lake', 'lake', false);
+      await learner.answer('shore', 'tide', true);
+      await learner.answer('news', 'river', true);
+      // The average is 67% now, but the unit is not passed.
+      expect(learner.unit().isDone).toBe(false);
+      expect(learner.results()).toEqual([]);
+      expect(learner.announcements()).toBe(0);
+      await learner.answer('lake', 'lake', true);
+      expect(learner.results()).toEqual(sentAfterRetake);
     });
   },
 );
@@ -577,6 +615,44 @@ describe.each<MoveOn>([
       expect(learner.results()).toEqual([]);
     },
   );
+});
+
+describe('a passed lesson with an optional quiz', () => {
+  beforeEach(async () => {
+    learner = startLearner();
+    await learner.finish({ ...first, tip: [] });
+    await learner.open(withFreeQuiz);
+    await learner.read('intro');
+    expect(learner.storedUnit()).toEqual(credited);
+    learner.results();
+  });
+
+  const askForFreeQuiz = async () => {
+    learner.requirements[freeQuiz] = QuizCompletionEnum.Passed;
+    await learner.open(withFreeQuiz);
+    expect(learner.unit()).toEqual(credited);
+    expect(learner.hasCheckMark('tip')).toBe(false);
+    await learner.answer('tip', freeQuiz, true);
+    expect(learner.storedUnit()).toEqual(credited);
+    expect(learner.results()).toEqual([]);
+  };
+
+  it('stays passed when the quiz was never answered and is asked for', () =>
+    askForFreeQuiz());
+
+  it('stays passed when an old failed grade in the quiz has no credit', async () => {
+    await learner.answer('tip', freeQuiz, false);
+    const { activityStatus, ...progress } = learner.stored();
+    const tipId = getActivityStatusKey('tip.md', freeQuiz);
+    const tip = { ...activityStatus[tipId], meetsCriteria: undefined };
+    learner.lms.seedProgress(activityId, {
+      progress: {
+        ...progress,
+        activityStatus: { ...activityStatus, [tipId]: tip },
+      },
+    });
+    await askForFreeQuiz();
+  });
 });
 
 describe('a passed lesson with added content', () => {
@@ -828,14 +904,20 @@ describe('a record that proves no pass', () => {
     expect(learner.results()).toEqual([]);
   });
 
-  it.each<[string, Lesson, Lesson]>([
-    ['a slide is added', first, withSlide],
-    ['nothing changes', withFreeQuiz, withFreeQuiz],
+  it.each<[string, Lesson, Lesson, Lesson]>([
+    ['a slide is added', first, first, withSlide],
+    ['nothing changes', withFreeQuiz, withFreeQuiz, withFreeQuiz],
+    [
+      'an optional quiz stays unanswered',
+      { ...first, tip: [] },
+      withFreeQuiz,
+      withFreeQuiz,
+    ],
   ])(
     'gives nothing for a quiz that failed while it was graded and %s',
-    async (_change, before, after) => {
+    async (_change, finished, before, after) => {
       learner = startLearner();
-      await learner.finish(before);
+      await learner.finish(finished);
       await learner.open(before);
       await learner.read('intro');
       // Another slide saves the record while the grading still waits for the LMS.
@@ -855,28 +937,22 @@ describe('a record that proves no pass', () => {
   );
 
   it.each([
-    ['never answered', undefined],
     ['answered wrong', false],
     ['answered right', true],
   ])(
     'gives nothing for a failed quiz when an optional one that was %s is asked for',
     async (_name, isRight) => {
       learner = startLearner();
+      await learner.finish({ ...first, tip: [] });
       await learner.open(withFreeQuiz);
       await learner.read('intro');
-      await learner.read('end');
-      if (isRight !== undefined) {
-        await learner.answer('tip', freeQuiz, isRight);
-      } else {
-        await learner.read('tip');
-      }
-      await learner.answer('lake', 'lake', true);
-      const isPassed = learner.storedUnit().isDone;
+      await learner.answer('tip', freeQuiz, isRight);
+      expect(learner.storedUnit()).toEqual(credited);
       learner.lms.hold('other');
       const grading = learner.submit('lake', 'lake', false);
       await learner.settle();
       await learner.read('end');
-      expect(learner.storedUnit().isDone).toBe(isPassed);
+      expect(learner.storedUnit()).toEqual(credited);
       expect(learner.quiz('lake', 'lake').passed).toBe(false);
 
       learner.requirements[freeQuiz] = QuizCompletionEnum.Passed;
