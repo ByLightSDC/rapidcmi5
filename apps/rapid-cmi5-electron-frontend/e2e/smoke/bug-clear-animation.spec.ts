@@ -400,6 +400,15 @@ const clearCases: {
     kept: [entry(1, 'b'), entry(2, 'b'), entry(3, 'c')],
   },
   {
+    way: 'one is repeated by a YAML alias',
+    others: [
+      pier.replace('- id', '- &pier\n    id'),
+      entry(2, 'c'),
+      '  - *pier',
+    ],
+    kept: [entry(1, 'b'), entry(2, 'c'), entry(3, 'b')],
+  },
+  {
     way: 'a copy of the block uses it too',
     others: [pier, bridge],
     copy: animated('a', 'Copy'),
