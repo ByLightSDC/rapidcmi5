@@ -552,11 +552,10 @@ export const GitContextProvider = (props: tProviderProps) => {
         return;
       }
 
-      const before = store.getState().courseBuilder;
       const path = coursePath ?? (await getFirstCoursePath(r))?.basePath;
       if (cancelled) return;
       if (path !== undefined) {
-        await showSelectedCourse(r, path, () => !cancelled, before);
+        await showSelectedCourse(r, path, () => !cancelled);
       } else {
         dispatch(openCourse({ courseData: defaultCourseData, source: null }));
       }
@@ -578,7 +577,6 @@ export const GitContextProvider = (props: tProviderProps) => {
     isCourseInEditor,
     repoAccessObject,
     showSelectedCourse,
-    store,
   ]);
 
   const handleDeleteCurrentRepo = async () => {

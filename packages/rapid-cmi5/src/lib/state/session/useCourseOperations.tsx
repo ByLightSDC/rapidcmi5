@@ -95,7 +95,7 @@ type CourseRead =
 /** Who asked for a save, and so is told when it is refused. */
 export type SavedBy = 'author' | 'assistant';
 
-/** The editor at the time when a read of a course was asked for. */
+/** The editor at the time when a read of a course began. */
 type EditorState = RootState['courseBuilder'];
 
 /** What the editor last read or saved of the files of each opened course. */
@@ -259,8 +259,8 @@ export const useCourseOperations = (
    * opened something else in the meantime, and nothing changes.
    * @param isAlwaysInEditor Puts the course in the editor in every view. The
    * project puts the selected course there itself outside of the designer.
-   * @param before The editor when the author asked for the course. An edit since
-   * then keeps the course in the editor, and the result is "kept".
+   * @returns What the read found, or "kept" when the author edited the course
+   * since the read began, so that it stays in the editor.
    */
   const loadCourse = useCallback(
     async (
@@ -268,8 +268,8 @@ export const useCourseOperations = (
       r: RepoAccessObject,
       isWanted: () => boolean = () => true,
       isAlwaysInEditor = false,
-      before: EditorState = store.getState().courseBuilder,
     ): Promise<CourseRead['status'] | 'unwanted' | 'kept'> => {
+      const before = store.getState().courseBuilder;
       if (
         before.courseSource &&
         isCourseSource(before.courseSource, r, coursePath)
@@ -301,20 +301,7 @@ export const useCourseOperations = (
           }
           if (!isWanted()) return 'unwanted';
           dispatch(setCourseList(courses));
-          if (isEditedSince(before, r, coursePath)) {
-            const { courseBuilder, repoManager } = store.getState();
-            const { selectedCourse } = repoManager.fileState;
-            const { courseData } = courseBuilder;
-            // Another selection would show the stored slide in the text field,
-            // without what the author typed since.
-            const selection =
-              selectedCourse?.basePath === coursePath
-                ? selectedCourse
-                : { courseData, basePath: coursePath };
-            openedCourse.current = selection;
-            dispatch(selectCourse(selection));
-            return 'kept';
-          }
+          if (isEditedSince(before, r, coursePath)) return 'kept';
           if (course.status !== 'read') {
             debugLogError(`Could not open ${coursePath}: ${course.status}`);
             return course.status;
@@ -361,13 +348,8 @@ export const useCourseOperations = (
    * its files cannot be shown.
    */
   const showSelectedCourse = useCallback(
-    async (
-      r: RepoAccessObject,
-      basePath: string,
-      isWanted: () => boolean,
-      before: EditorState,
-    ) => {
-      const status = await loadCourse(basePath, r, isWanted, true, before);
+    async (r: RepoAccessObject, basePath: string, isWanted: () => boolean) => {
+      const status = await loadCourse(basePath, r, isWanted, true);
       if (status === 'removed') {
         dispatch(openCourse({ courseData: defaultCourseData, source: null }));
       } else if (status === 'conflicts' || status === 'unreadable') {
@@ -472,14 +454,12 @@ export const useCourseOperations = (
     });
 
   const handleAutoSelectCourse = async (r: RepoAccessObject) => {
-    // The author can already edit the course of the last time.
-    const before = store.getState().courseBuilder;
     const firstCourse = await getFirstCoursePath(r);
     if (!firstCourse) {
       return;
     }
 
-    await loadCourse(firstCourse.basePath, r, undefined, undefined, before);
+    await loadCourse(firstCourse.basePath, r);
     // dispatch(recalculateFileTree(r));
   };
 
