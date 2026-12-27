@@ -4,9 +4,9 @@ import { directiveFromMarkdown } from 'mdast-util-directive';
 import { visit } from 'unist-util-visit';
 import {
   CourseData,
-  desktopDirectiveSchemas,
   isSupportedDirectiveName,
 } from '@rapid-cmi5/cmi5-build-common';
+import { desktopDirectiveSchemas } from '@rapid-cmi5/cmi5-build-common/desktop-directive-schemas';
 
 export interface DirectiveError {
   directiveName: string;

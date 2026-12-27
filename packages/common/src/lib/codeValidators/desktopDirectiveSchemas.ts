@@ -13,7 +13,8 @@ const baseFields = { rc5id: true, ksats: true, moveOnCriteria: true } as const;
  * The schemas that the desktop tools check a block with before they write it.
  * They are the shared schemas, and each entry below is a difference from them.
  * Errors come in the order of the fields, so the picked fields keep the order
- * in which the tools have always reported them.
+ * in which the tools have always reported them. This module has its own export,
+ * because the index would bring it into the player and the web editor.
  */
 export const desktopDirectiveSchemas: Record<DirectiveName, ZodType> = {
   ...directiveSchemas,

@@ -21,6 +21,9 @@
     "baseUrl": ".",
     "paths": {
       "@rapid-cmi5/cmi5-build-common": ["packages/common/src/index.ts"],
+      "@rapid-cmi5/cmi5-build-common/desktop-directive-schemas": [
+        "packages/common/src/lib/codeValidators/desktopDirectiveSchemas.ts"
+      ],
       "@rapid-cmi5/keycloak": ["libs/keycloak/src/index.ts"],
       "@rapid-cmi5/range-api-client": ["libs/range/api-client/src/index.ts"],
       "@rapid-cmi5/range-data-access": ["libs/range/data-access/src/index.ts"],
