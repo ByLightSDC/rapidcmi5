@@ -1,5 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -201,4 +208,27 @@ it('reads a results file with an error that is not text', () => {
   const log = list();
   expect(log).toContain('a.spec.ts > one');
   expect(log).toContain('a.spec.ts > two');
+});
+
+it('ignores results from before the last run and accepts a missing file', () => {
+  const startTime = '2020-01-02T00:00:00Z';
+  mkdirSync(join(root, '.nx/cache'), { recursive: true });
+  writeFileSync(
+    join(root, '.nx/cache/run.json'),
+    JSON.stringify({
+      run: { startTime },
+      tasks: ['old', 'missing'].map((projectName) => ({
+        projectName,
+        status: 1,
+      })),
+    }),
+  );
+  reporter.onRunStart();
+  const old = join(root, 'test-results/old.jsonl');
+  writeFileSync(old, JSON.stringify({ event: 'end', errors: ['Old error'] }));
+  utimesSync(old, new Date('2020-01-01'), new Date('2020-01-01'));
+
+  const log = list();
+  expect(log).not.toContain('Old error');
+  expect(count(log, 'FAILED before the first test')).toBe(2);
 });

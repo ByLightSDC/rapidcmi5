@@ -3,10 +3,12 @@
 // that Nx keeps of its last run, never the output of the tests.
 import {
   appendFileSync,
+  closeSync,
   existsSync,
+  fstatSync,
+  openSync,
   readdirSync,
   readFileSync,
-  statSync,
 } from 'node:fs';
 import { inspect, stripVTControlCharacters } from 'node:util';
 
@@ -52,11 +54,27 @@ function shorten(error = 'No error was given.') {
   return short === full ? full : `${short}\n...`;
 }
 
+// Takes the time and the text from one open file, so both belong to the same file.
+function readResults(project) {
+  let file;
+  try {
+    file = openSync(`test-results/${project}.jsonl`, 'r');
+  } catch (error) {
+    // A project that failed before its first test has no file.
+    if (error.code === 'ENOENT') return '';
+    throw error;
+  }
+  try {
+    // A file from before the last run of Nx says nothing about that run.
+    if (fstatSync(file).mtimeMs < startedAt) return '';
+    return readFileSync(file, 'utf8');
+  } finally {
+    closeSync(file);
+  }
+}
+
 function readEvents(project) {
-  const file = `test-results/${project}.jsonl`;
-  // A file from before the last run of Nx says nothing about that run.
-  if (!existsSync(file) || statSync(file).mtimeMs < startedAt) return [];
-  return readFileSync(file, 'utf8')
+  return readResults(project)
     .split('\n')
     .flatMap((line) => {
       try {
