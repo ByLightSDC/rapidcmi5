@@ -1,4 +1,4 @@
-import '@testing-library/jest-dom/extend-expect';
+import '@testing-library/jest-dom';
 import { ReactElement } from 'react';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
