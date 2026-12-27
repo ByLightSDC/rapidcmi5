@@ -571,6 +571,8 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       }),
     );
     dispatch(updateDisplayText(markdown));
+    // The text editor reports only what the author types, not a text it is given.
+    dispatch(updateDirtyDisplay({ reason: 'slide updated by the assistant' }));
     return true;
   };
 

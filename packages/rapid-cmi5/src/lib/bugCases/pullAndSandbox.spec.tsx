@@ -9,7 +9,7 @@ import {
 } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import type { CourseAU, CourseData } from '@rapid-cmi5/cmi5-build-common';
-import { commonAppReducer } from '@rapid-cmi5/ui';
+import { commonAppReducer, commonAppTransReducer } from '@rapid-cmi5/ui';
 import { NotificationsProvider } from '@toolpad/core';
 import * as isomorphicGit from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
@@ -25,6 +25,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import { Provider } from 'react-redux';
 import YAML from 'yaml';
 
@@ -35,6 +37,7 @@ import {
 import { pullFailure } from '../services/git/pullMessages';
 import { getRepoPath, GitOperations } from '../services/git/gitOperations';
 import RC5GitEditor from '../design-tools/rapidcmi5_mdx/editors/RC5GitEditor';
+import RC5VisualEditor from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
 import { AuthorError } from '../services/course/authorError';
 import {
   courseConflictsMessage,
@@ -188,7 +191,12 @@ const pull = (allowConflicts = false) =>
 
 const openEditor = (inEditor: ReactNode = null) => {
   const store = configureStore({
-    reducer: { commonApp: commonAppReducer, courseBuilder, repoManager },
+    reducer: {
+      commonApp: commonAppReducer,
+      commonAppTrans: commonAppTransReducer,
+      courseBuilder,
+      repoManager,
+    },
     middleware: (getDefault) => getDefault({ serializableCheck: false }),
   });
   render(
@@ -976,11 +984,11 @@ describe.each([
   const incomingText = 'The text of the remote';
   const added = ' and more of the author';
   let slides: string[];
-  let editorRevision: number;
+  let lessons: React.ContextType<typeof RC5Context>;
 
   /** Shows what else of the editor a case looks at. */
   const Editor = () => {
-    editorRevision = useContext(RC5Context).editorRevision;
+    lessons = useContext(RC5Context);
     return null;
   };
   const openCourseProject = async () => {
@@ -1155,12 +1163,12 @@ describe.each([
 
   it('starts the slide editor again, so an undo brings nothing back', async () => {
     commitRemote(slides[0], incomingText);
-    const before = editorRevision;
+    const before = lessons.editorRevision;
 
     expect(await pull()).toBeNull();
 
     expect(openSlide().content).toBe(incomingText);
-    expect(editorRevision).not.toBe(before);
+    expect(lessons.editorRevision).not.toBe(before);
   });
 
   it('puts the text of the remote in the editor in every view', async () => {
@@ -1372,13 +1380,13 @@ describe.each([
         },
         configurable: true,
       });
-      const revision = editorRevision;
+      const revision = lessons.editorRevision;
 
       expect(await pull()).toEqual(new AuthorError(unsavedTextMessage));
 
       expect(await branchTip()).toBe(before);
       expect(readProjectFile(slides[0])).toBe('First');
-      expect(editorRevision).toBe(revision);
+      expect(lessons.editorRevision).toBe(revision);
     });
 
     it('stops a reset', async () => {
@@ -1390,6 +1398,69 @@ describe.each([
 
       expect(readProjectFile(slides[0])).toBe(ownText);
     });
+  });
+
+  describe('with text of the assistant that is not saved', () => {
+    const answer = 'Written by the assistant';
+
+    beforeEach(() =>
+      run(() => {
+        expect(lessons.saveMarkdownToCurrentSlide(answer)).toBe(true);
+      }),
+    );
+
+    it.each([
+      ['a pull', () => pull()],
+      ['a remove', () => failureOf(() => git.handleRemoveFile(slide))],
+    ])('stops %s, and saves the text after that', async (_action, act) => {
+      commitRemote('notes.md', incomingText);
+
+      expect(await act()).toEqual(new AuthorError(unsavedTextMessage));
+
+      expect(readProjectFile(slide)).toBe('The first text');
+      expect(openSlide().content).toBe(answer);
+      expect(
+        await failureOf(() =>
+          git.syncCurrentCourseWithGit(editor().courseData),
+        ),
+      ).toBeNull();
+      expect(readProjectFile(slides[0])).toBe(answer);
+      expect(editor().dirtyDisplay).toBe(0);
+    });
+  });
+
+  it('hides the Designer and refuses the assistant during a pull', async () => {
+    commitRemote(slides[0], incomingText);
+    let refusal: unknown;
+    let shown: string | null = null;
+    const isDone = afterReading(slides[0], incomingText, async () => {
+      const page = document.createElement('div');
+      const root = createRoot(page);
+      // The pull runs inside act, which would show the page only after it.
+      flushSync(() =>
+        root.render(
+          <Provider store={store}>
+            <GitContext.Provider value={git}>
+              <RC5VisualEditor />
+            </GitContext.Provider>
+          </Provider>,
+        ),
+      );
+      shown = page.textContent;
+      root.unmount();
+      try {
+        lessons.saveMarkdownToCurrentSlide(ownText);
+      } catch (error) {
+        refusal = error;
+      }
+    });
+
+    expect(await pull()).toBeNull();
+
+    expect(isDone()).toBe(true);
+    expect(shown).toBe(filesChangingMessage);
+    expect(refusal).toEqual(new AuthorError(pullRunningMessage));
+    expect(openSlide().content).toBe(incomingText);
   });
 
   it('stops a pull while the last save is not finished', async () => {
@@ -1556,6 +1627,15 @@ describe.each([
       expect(readProjectFile(slides[0])).toBe(`${text}${added}`);
     },
   );
+
+  it('does not write the text of a removed slide back in a save', async () => {
+    expect(await failureOf(() => git.handleRemoveFile(slides[0]))).toBeNull();
+    expect(volume.existsSync(`${dir}/${slides[0]}`)).toBe(false);
+
+    expect(await editAndSave()).toBeNull();
+
+    expect(readProjectFile(slides[0])).toBe(added);
+  });
 });
 
 describe('pulling a remote that shares no commit with the project', () => {
