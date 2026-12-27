@@ -27,6 +27,7 @@ import YAML from 'yaml';
 
 import type { ContainerDirective, TextDirective } from 'mdast-util-directive';
 import type { MdxJsxTextElement } from 'mdast-util-mdx';
+import { parseAnimation } from '../animation/parseAnimation';
 import {
   animDirectiveClickHandler$,
   slideAnimationsForDirectives$,
@@ -46,19 +47,19 @@ const unreadableSettingsMessage =
   'with Edit Markdown.';
 
 /**
- * Checks that the settings of every animation on the slide could be read. The
+ * Checks that the settings of every animation on the slide can be read. The
  * editor leaves out those it cannot read, also when they belong to the block
- * that is cleared, and would drop them with the next change.
- * @param readCount The number of animations that the editor could read
+ * that is cleared, and would drop them with the next change. The front matter is
+ * read here, because the list that the editor shows follows it a moment later.
  */
-function $canReadAllSettings(readCount: number): boolean {
+function $canReadAllSettings(): boolean {
   const firstChild = $getRoot().getFirstChild();
   if (!$isFrontmatterNode(firstChild)) return true;
-  const animations: ({ order?: unknown } | null)[] =
+  const animations: unknown =
     YAML.parse(firstChild.getYaml())?.animations ?? [];
   return (
-    animations.length === readCount &&
-    animations.every((anim) => Number.isFinite(anim?.order))
+    Array.isArray(animations) &&
+    animations.every((value) => Number.isFinite(parseAnimation(value)?.order))
   );
 }
 
@@ -139,8 +140,7 @@ function useClearAnimation(
 
   return useCallback(() => {
     const slide = realm.getValue(rootEditor$)?.getEditorState();
-    const readCount = realm.getValue(slideAnimationsForDirectives$).length;
-    if (slide && !slide.read(() => $canReadAllSettings(readCount))) {
+    if (slide && !slide.read($canReadAllSettings)) {
       displayToaster({
         message: unreadableSettingsMessage,
         severity: 'warning',
@@ -347,9 +347,9 @@ export const AnimDirectiveDescriptor: DirectiveDescriptor<ContainerDirective> =
             {/* Delete icon. Rendered into the Animation Drawer row when that
                 animation's portal slot is mounted; otherwise falls back to the
                 inline overlay shown on hover/select. The portaled button blurs
-                the slide editor on click, so we refocus + yield a frame before
-                running handleRemoveAnimation, which leaves the author in the
-                slide. */}
+                the slide editor on click, so we refocus it first, which leaves
+                the author in the slide. The animation is cleared in the click
+                itself, because the slide can be read again a moment later. */}
             {!isReadOnly &&
               deletePortalTarget &&
               createPortal(
@@ -364,14 +364,11 @@ export const AnimDirectiveDescriptor: DirectiveDescriptor<ContainerDirective> =
                     <IconButton
                       size="small"
                       disabled={!isLastAnimation}
-                      onClick={async (e) => {
+                      onClick={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
                         if (!isLastAnimation) return;
                         parentEditor.focus();
-                        await new Promise<void>((resolve) =>
-                          requestAnimationFrame(() => resolve()),
-                        );
                         handleRemoveAnimation();
                       }}
                       sx={{ opacity: isLastAnimation ? 1 : 0.3 }}
@@ -636,14 +633,11 @@ export const InlineAnimDirectiveDescriptor: DirectiveDescriptor<TextDirective> =
                   <IconButton
                     size="small"
                     disabled={!isLastAnimation}
-                    onClick={async (e) => {
+                    onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
                       if (!isLastAnimation) return;
                       parentEditor.focus();
-                      await new Promise<void>((resolve) =>
-                        requestAnimationFrame(() => resolve()),
-                      );
                       handleRemoveAnimation();
                     }}
                     sx={{ opacity: isLastAnimation ? 1 : 0.3 }}

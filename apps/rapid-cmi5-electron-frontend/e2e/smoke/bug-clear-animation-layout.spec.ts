@@ -88,6 +88,31 @@ for (const { name, text, clear } of [
     clear: (page: Page) => clearAnimation(page, 1),
   },
   {
+    name: 'an animation with both clicks in one frame',
+    text: slide(
+      ['a'],
+      ['Intro', animated('a', 'Go to the **map** now'), 'Outro'],
+    ),
+    clear: async (page: Page) => {
+      await editor(page)
+        .getByTitle(/Order: 1/)
+        .click();
+      const remove = page
+        .locator('#animation-library')
+        .getByLabel('Clear Animation (unwrap content)')
+        .locator('button');
+      await expect(remove).toBeVisible();
+      const removeButton = await remove.elementHandle();
+      await page
+        .getByTestId('course-tree')
+        .getByText('Slide 2', { exact: true })
+        .evaluate((next, first) => {
+          if (first instanceof HTMLElement) first.click();
+          if (next instanceof HTMLElement) next.click();
+        }, removeButton);
+    },
+  },
+  {
     name: 'a layout box',
     text: ['Intro', layout('Go to the **map** now'), 'Outro'].join('\n\n'),
     clear: async (page: Page) => {

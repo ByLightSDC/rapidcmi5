@@ -282,6 +282,45 @@ for (const { way, others, text, copy, kept, blocked } of clearCases) {
   });
 }
 
+test('clearing a second animation at once after the first clears both', async ({
+  page,
+}) => {
+  const { fields } = read(slide(['c'], []));
+  await openSlide(
+    page,
+    slide(
+      ['a', 'b', 'c'],
+      [
+        animated('a', 'Harbour'),
+        animated('b', 'Pier'),
+        animated('c', 'Bridge'),
+        'Outro',
+      ],
+    ),
+  );
+  await expect(animations(page)).toHaveCount(3);
+  await editor(page)
+    .getByTitle(/Order: 1/)
+    .click();
+  const buttons = page
+    .locator('#animation-library')
+    .getByLabel('Clear Animation (unwrap content)')
+    .locator('button');
+  await expect(buttons).toHaveCount(3);
+  await expect(buttons.first()).toBeVisible();
+  // Both are clicked before the editor has read the settings without the first.
+  await buttons.evaluateAll((found) => {
+    for (const element of found.slice(0, 2)) {
+      if (element instanceof HTMLElement) element.click();
+    }
+  });
+  await expect(animations(page)).toHaveCount(1);
+  expect(await saved(page)).toEqual({
+    fields,
+    body: `Harbour\n\nPier\n\n${animated('c', 'Bridge')}\n\nOutro`,
+  });
+});
+
 test('clearing animated text keeps the text in its sentence', async ({
   page,
 }) => {
