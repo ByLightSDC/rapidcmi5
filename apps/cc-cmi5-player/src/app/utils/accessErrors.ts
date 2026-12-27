@@ -22,6 +22,9 @@
  * - teamWithIndividual: the lesson is set up for an individual lab, so the team
  *   exercise does not open. The lesson can keep that setup after the block of the
  *   lab was removed.
+ * - noIndividualLab: the lesson has an individual lab but is not set up for one.
+ * - individualWithTeam: the lesson is set up for team sign-on and not for an
+ *   individual lab, so the lab does not start.
  */
 export type ScenarioAccessIssueKind =
   | 'forbidden'
@@ -29,7 +32,9 @@ export type ScenarioAccessIssueKind =
   | 'notAssigned'
   | 'notAvailable'
   | 'noTeamSignOn'
-  | 'teamWithIndividual';
+  | 'teamWithIndividual'
+  | 'noIndividualLab'
+  | 'individualWithTeam';
 
 /** Serializable (kept in Redux), so messages are built at display time. */
 export interface ScenarioAccessIssue {
@@ -119,6 +124,8 @@ export function isScenarioAccessIssue(
       'notAvailable',
       'noTeamSignOn',
       'teamWithIndividual',
+      'noIndividualLab',
+      'individualWithTeam',
     ].includes((value as ScenarioAccessIssue).kind)
   );
 }
