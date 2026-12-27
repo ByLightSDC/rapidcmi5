@@ -364,6 +364,13 @@ export function calculateProgressPercentage(
     progress,
   );
   if (done === total || sessionProgress === 100) return 100;
+  // An older grade can lack its credit in a unit that was passed. The unit then
+  // still counts as finished, or its next record would no longer show the pass.
+  if (
+    courseAUProgress.addedContent?.auPassed &&
+    getAllSlidesStatus(courseAUProgress, 'auPassed').allPassed
+  )
+    return 100;
 
   return Math.min(
     99,
@@ -386,14 +393,32 @@ function findAddedContent(
 
   const slideStatus = saved.slideStatus ?? {};
   const activityStatus = saved.activityStatus ?? {};
-  // A learner can answer a quiz that the lesson shows but does not ask for. Its
-  // result is stored, but it is not one of the steps.
+  // A unit without a move-on rule is stored as passed from the start, so a pass
+  // counts only when the record also shows that the learner finished its slides.
+  const savedSlides = Object.values(slideStatus);
+  const isEarned =
+    savedSlides.length > 0 &&
+    (!auPassed ||
+      saved.auProgress === 100 ||
+      savedSlides.every(({ passed }) => passed));
+  if (!isEarned) return undefined;
+
+  // A learner can answer a quiz that the page shows but the lesson did not ask
+  // for. Its result is stored, but it is not one of the steps. A quiz that the
+  // lesson still does not ask for has such a result too and tells nothing.
+  const optionalResults = Object.entries(slideActivitiesMeta).flatMap(
+    ([slideGuid, activities]) =>
+      Object.entries(activities).filter(
+        ([activityId, { completionRequired }]) =>
+          completionRequired === 'not-applicable' &&
+          getActivityStatus(activityStatus, slideGuid, activityId),
+      ),
+  );
   const hasUncountedResult =
-    Object.keys(slideStatus).length + Object.keys(activityStatus).length >
+    savedSlides.length +
+      Object.keys(activityStatus).length -
+      optionalResults.length >
     saved.totalProgressSteps;
-  // A unit without a move-on rule is passed before its slides are finished, so an
-  // unfinished slide is new only when everything before it was finished.
-  const isEarned = !auPassed || saved.auProgress === 100;
   const added: AddedContent = {
     slides: [],
     activities: [],
@@ -403,7 +428,6 @@ function findAddedContent(
   for (const { slideGuid } of courseStructure.slides) {
     const slide = slideStatus[slideGuid];
     const isFinished = auPassed ? slide?.passed : slide?.completed;
-    const isUnfinished = isEarned && !isFinished;
     const activities = Object.entries(slideActivitiesMeta[slideGuid] ?? {})
       .filter(([activityId, metadata]) => {
         const status = getActivityStatus(activityStatus, slideGuid, activityId);
@@ -411,11 +435,11 @@ function findAddedContent(
         const isMet = auPassed
           ? activityIsPassed(status, metadata)
           : activityIsCompleted(status, metadata);
-        return !isMet && (isUnfinished || hasUncountedResult);
+        return !isMet && (!isFinished || hasUncountedResult);
       })
       .map(([activityId]) => getActivityStatusKey(slideGuid, activityId));
     added.activities.push(...activities);
-    if (!slide || (isUnfinished && !activities.length)) {
+    if (!slide || (!isFinished && !activities.length)) {
       added.slides.push(slideGuid);
     }
   }

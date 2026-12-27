@@ -33,6 +33,8 @@ type Lesson = Record<string, string[]>;
 
 const activityId = 'https://example.com/course';
 const longTimeMs = 60_000;
+/** The one quiz that a lesson shows and does not ask for. */
+const freeQuiz = 'puzzle';
 
 const first: Lesson = { intro: [], lake: ['lake'], end: [] };
 const withSlide: Lesson = { ...first, news: [] };
@@ -40,6 +42,7 @@ const withQuiz: Lesson = { ...first, end: ['river'] };
 const withQuizSlide: Lesson = { ...first, news: ['river'] };
 const withNewId: Lesson = { ...first, lake: ['river'] };
 const withSecondQuiz: Lesson = { ...first, lake: ['lake', 'river'] };
+const withFreeQuiz: Lesson = { ...first, tip: [freeQuiz] };
 
 const auJson = (lesson: Lesson, moveOn: MoveOn): CourseAU => ({
   auName: 'Test unit',
@@ -66,7 +69,7 @@ function beginLesson(lesson: Lesson, moveOn: MoveOn, requirement: string) {
       const type = SlideActivityType.QUIZ;
       blank.slideActivitiesMeta[slideGuid][id] = {
         type,
-        completionRequired: requirement,
+        completionRequired: id === freeQuiz ? 'not-applicable' : requirement,
         passingScore: 80,
       };
       blank.progress.activityStatus[getActivityStatusKey(slideGuid, id)] = {
@@ -76,7 +79,7 @@ function beginLesson(lesson: Lesson, moveOn: MoveOn, requirement: string) {
         completed: false,
         passed: false,
       };
-      blank.progress.totalProgressSteps++;
+      if (id !== freeQuiz) blank.progress.totalProgressSteps++;
     }
   });
   store.dispatch(setCourseAUProgress(blank));
@@ -193,11 +196,16 @@ function startLearner(
         clock.advance(longTimeMs),
       ]);
     },
+    /** Reads every slide and answers every quiz right. */
+    finish: async (next: Lesson) => {
+      await learner.open(next);
+      for (const [name, quizzes] of Object.entries(next)) {
+        await learner.read(name);
+        for (const id of quizzes) await learner.answer(name, id, true);
+      }
+    },
     passFirstLesson: async () => {
-      await learner.open(first);
-      await learner.read('intro');
-      await learner.read('end');
-      await learner.answer('lake', 'lake', true);
+      await learner.finish(first);
       expect(learner.unit()).toEqual(credited);
       expect(learner.results()).toEqual([
         moveOn === 'Completed' ? 'completed' : 'passed',
@@ -425,8 +433,28 @@ describe('a passed lesson with added content', () => {
     expect(learner.results()).toEqual([]);
   });
 
+  it('stays passed when an old grade in the record has no credit', async () => {
+    const { activityStatus, ...progress } = learner.stored();
+    const lakeId = getActivityStatusKey('lake.md', 'lake');
+    const lake = { ...activityStatus[lakeId], meetsCriteria: undefined };
+    learner.lms.seedProgress(activityId, {
+      progress: {
+        ...progress,
+        auProgress: 75,
+        activityStatus: { ...activityStatus, [lakeId]: lake },
+      },
+    });
+    for (let round = 0; round < 2; round++) {
+      await learner.open(withQuizSlide);
+      expect(learner.unit()).toEqual(credited);
+      await learner.read('intro');
+      expect(learner.storedUnit()).toEqual(credited);
+    }
+    expect(learner.results()).toEqual([]);
+  });
+
   it('stays passed when the first read fails and a later one succeeds', async () => {
-    learner.lms.refuse('read', 503);
+    learner.lms.answerAll('read', 503);
     await learner.open(withQuizSlide);
     expect(learner.unit().isDone).toBe(false);
     learner.lms.acceptAgain('read');
@@ -514,25 +542,88 @@ describe('a record that proves no pass', () => {
     expect(learner.results()).toEqual(['passed']);
   });
 
-  it('gives nothing for a failed quiz whose grading did not end', async () => {
-    learner = startLearner();
-    await learner.passFirstLesson();
-    await learner.open(first);
+  it('gives nothing for a failed quiz in a unit without a move-on rule', async () => {
+    const lesson: Lesson = { intro: [], tip: [freeQuiz], lake: ['lake'] };
+    learner = startLearner('NotApplicable');
+    await learner.open(lesson);
+    await learner.answer('lake', 'lake', false);
     await learner.read('intro');
-    // Another slide saves the record while the grading still waits for the LMS.
-    const statement = learner.lms.hold('other');
-    const grading = learner.submit('lake', 'lake', false);
-    await learner.settle();
-    expect(statement.hasArrived()).toBe(true);
-    await learner.read('end');
-    expect(learner.quiz('lake', 'lake').passed).toBe(false);
-    expect(learner.storedUnit()).toEqual(credited);
+    const unfinished = { percent: 25, isDone: true };
+    expect(learner.storedUnit()).toEqual(unfinished);
+    learner.results();
 
-    await learner.open(withSlide);
-    expect(learner.unit().isDone).toBe(false);
-    statement.disconnect();
-    await Promise.all([grading, learner.wait(longTimeMs)]);
+    await learner.open(lesson);
+    expect(learner.unit()).toEqual(unfinished);
+    await learner.read('intro');
+    expect(learner.storedUnit()).toEqual(unfinished);
+
+    await learner.open(lesson, 'CompletedOrPassed');
+    await learner.read('intro');
+    expect(learner.storedUnit()).toEqual({ percent: 25, isDone: false });
+    expect(learner.results()).toEqual([]);
   });
+
+  it('gives nothing for a record without slides', async () => {
+    learner = startLearner();
+    learner.lms.seedProgress(activityId, {
+      progress: {
+        auProgress: 0,
+        auCompleted: true,
+        auPassed: true,
+        totalProgressSteps: 0,
+        slideStatus: {},
+        activityStatus: {},
+      },
+    });
+    await learner.open(first);
+    expect(learner.unit()).toEqual({ percent: 0, isDone: false });
+  });
+
+  it('gives nothing when slides that were never opened get a quiz', async () => {
+    const before: Lesson = { intro: [], lake: [], end: [] };
+    const after: Lesson = { intro: [], lake: ['lake'], end: ['river'] };
+    learner = startLearner('NotApplicable');
+    await learner.open(before);
+    await learner.read('intro');
+    expect(learner.storedUnit()).toEqual({ percent: 33, isDone: true });
+    learner.results();
+
+    await learner.open(after);
+    expect(learner.unit()).toEqual({ percent: 20, isDone: true });
+    await learner.read('intro');
+    expect(learner.storedUnit()).toEqual({ percent: 20, isDone: true });
+
+    await learner.open(after, 'CompletedOrPassed');
+    await learner.read('intro');
+    expect(learner.storedUnit()).toEqual({ percent: 20, isDone: false });
+    expect(learner.results()).toEqual([]);
+  });
+
+  it.each<[string, Lesson, Lesson]>([
+    ['a slide is added', first, withSlide],
+    ['nothing changes', withFreeQuiz, withFreeQuiz],
+  ])(
+    'gives nothing for a quiz that failed while it was graded and %s',
+    async (_change, before, after) => {
+      learner = startLearner();
+      await learner.finish(before);
+      await learner.open(before);
+      await learner.read('intro');
+      // Another slide saves the record while the grading still waits for the LMS.
+      const statement = learner.lms.hold('other');
+      const grading = learner.submit('lake', 'lake', false);
+      await learner.settle();
+      expect(statement.hasArrived()).toBe(true);
+      await learner.read('end');
+      expect(learner.quiz('lake', 'lake').passed).toBe(false);
+      expect(learner.storedUnit()).toEqual(credited);
+
+      await learner.open(after);
+      expect(learner.unit().isDone).toBe(false);
+      statement.disconnect();
+      await Promise.all([grading, learner.wait(longTimeMs)]);
+    },
+  );
 
   it('makes a changed lesson no worse after a failed first read', async () => {
     const before: Lesson = { one: ['one'], end: [], lake: ['lake'] };
@@ -542,7 +633,7 @@ describe('a record that proves no pass', () => {
     await learner.answer('lake', 'lake', true);
     const saves = learner.lms.countSaves();
 
-    learner.lms.refuse('read', 503);
+    learner.lms.answerAll('read', 503);
     await learner.open(after);
     expect(learner.lms.countSaves()).toBe(saves);
     learner.lms.acceptAgain('read');
