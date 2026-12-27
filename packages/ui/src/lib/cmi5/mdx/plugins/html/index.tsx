@@ -7,13 +7,13 @@ import {
   addImportVisitor$,
   addToMarkdownExtension$,
 } from '@mdxeditor/editor';
+import { mdxJsxToMarkdown } from 'mdast-util-mdx-jsx';
 
 import { LexicalIFrameVisitor } from './LexicalIFrameVisitor';
 import { MdastIFrameVisitor } from './MdastIFrameVisitor';
 import { LexicalGenericHtmlVisitor } from './LexicalGenericHtmlVisitor';
 import { MdastGenericHtmlVisitor } from './MdastGenericHtmlVisitor';
 import { createRawHtmlVisitor } from './MdastRawHtmlVisitor';
-import { elementsToMarkdown } from '../table/elementsToMarkdown';
 
 export const htmlPlugin = realmPlugin({
   init(realm) {
@@ -34,7 +34,7 @@ export const htmlPlugin = realmPlugin({
       // their attributes. RC5 does not register MDXEditor's jsxPlugin, so this
       // to-markdown extension is otherwise absent and the export drops all JSX
       // element attributes (e.g. `lang`), emitting only the inner text.
-      [addToMarkdownExtension$]: elementsToMarkdown(),
+      [addToMarkdownExtension$]: mdxJsxToMarkdown(),
     });
   },
 });

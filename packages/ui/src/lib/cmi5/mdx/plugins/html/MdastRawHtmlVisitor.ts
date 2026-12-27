@@ -1,7 +1,16 @@
 import { MdastImportVisitor, syntaxExtensions$ } from '@mdxeditor/editor';
 import { Realm } from '@mdxeditor/gurx';
 import * as Mdast from 'mdast';
+import { visit } from 'unist-util-visit';
 import { convertMarkdownToMdast } from '../../util/conversion';
+import { isJsxElement } from '../table/cellContents';
+
+declare module 'mdast' {
+  interface Data {
+    /** Whether the content was read from the raw HTML that a block holds. */
+    isStoredHtml?: boolean;
+  }
+}
 
 /**
  * Imports raw HTML by reading it as the source of a slide.
@@ -17,13 +26,14 @@ export const createRawHtmlVisitor = (
 ): MdastImportVisitor<Mdast.Html> => ({
   testNode: 'html',
   visitNode({ mdastNode, lexicalParent, actions }) {
-    actions.visitChildren(
-      convertMarkdownToMdast(
-        mdastNode.value,
-        realm.getValue(syntaxExtensions$),
-      ),
-      lexicalParent,
+    const content = convertMarkdownToMdast(
+      mdastNode.value,
+      realm.getValue(syntaxExtensions$),
     );
+    visit(content, (node) => {
+      if (isJsxElement(node)) node.data = { ...node.data, isStoredHtml: true };
+    });
+    actions.visitChildren(content, lexicalParent);
   },
   // The visitors for one element, such as a video, read its raw HTML themselves.
   priority: -100,

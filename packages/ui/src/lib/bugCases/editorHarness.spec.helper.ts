@@ -22,6 +22,8 @@ type Bundle = Pick<
   | '$setSelection'
   | 'FORMAT_TEXT_COMMAND'
   | 'getNearestEditorFromDOMNode'
+  | 'REDO_COMMAND'
+  | 'UNDO_COMMAND'
 > &
   Pick<typeof Selection, '$patchStyleText'> &
   Pick<typeof React, 'act' | 'createRef'> &
@@ -55,6 +57,7 @@ const entry = `
   import { commonAppReducer } from '../redux/commonAppReducer';
   export {
     $getRoot, $isElementNode, $setSelection, FORMAT_TEXT_COMMAND, getNearestEditorFromDOMNode,
+    REDO_COMMAND, UNDO_COMMAND,
   } from 'lexical';
   export { $patchStyleText } from '@lexical/selection';
   export { act, createRef } from 'react';
