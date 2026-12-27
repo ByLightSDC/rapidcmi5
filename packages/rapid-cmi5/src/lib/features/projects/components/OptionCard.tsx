@@ -74,7 +74,6 @@ const OptionCard = ({
               sx={{
                 margin: 0,
                 flex: 1,
-                fontFamily: '"IBM Plex Sans", sans-serif',
                 fontWeight: 500,
                 fontSize: '14px',
                 letterSpacing: '0.01em',
@@ -87,7 +86,6 @@ const OptionCard = ({
             variant="body2"
             sx={{
               fontSize: '0.8rem',
-              fontFamily: '"IBM Plex Sans", sans-serif',
               lineHeight: 1.4,
               pl: 1,
               width: '100%',
