@@ -2,6 +2,7 @@ import { nxViteTsPaths } from '@nx/vite/plugins/nx-tsconfig-paths.plugin';
 import { builtinModules } from 'module';
 import { resolve } from 'path';
 import { defineConfig } from 'vitest/config';
+import { vitestReporters } from './scripts/ci/test-results-reporter.mjs';
 
 // Each of these packages is replaced by one component that shows its children in
 // a paragraph. Only the whole package name counts, so a source file with a
@@ -59,6 +60,7 @@ export default defineConfig({
   server: { fs: { allow: [__dirname] } },
   test: {
     globals: true,
+    reporters: vitestReporters,
     environmentOptions: { jsdom: { url: 'http://localhost/' } },
     // Hooks run in the order they were written, so Testing Library removes the
     // page before a spec takes back what the page still uses.
