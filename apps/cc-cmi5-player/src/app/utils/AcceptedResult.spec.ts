@@ -137,7 +137,7 @@ function startLearner(moveOn: MoveOn, masteryScore?: number) {
   globalThis.fetch = lms.fetch;
   const sent: string[] = [];
   const reported: number[] = [];
-  const lmsRules = { answerPass: accept };
+  const lmsRules = { answerPass: accept, registration };
   let lesson: Lesson = {};
   Object.assign(cmi5Instance, {
     xapi: createStoreClient(),
@@ -156,7 +156,7 @@ function startLearner(moveOn: MoveOn, masteryScore?: number) {
       fetch: 'https://lms.example.com/launch',
       actor: { objectType: 'Agent', mbox: 'mailto:learner@example.com' },
       activityId,
-      registration,
+      registration: lmsRules.registration,
     }),
   });
 
@@ -512,6 +512,84 @@ describe('a pass that was accepted without a completion', () => {
   });
 });
 
+describe.each(allRules)(
+  'a finished lesson with the rule %s in another enrolment',
+  (rule) => {
+    const lesson: Lesson = { intro: text, lake: Passed };
+
+    beforeEach(async () => {
+      learner = startLearner(rule);
+      await learner.finish(lesson);
+      expect(learner.results()).toEqual(firstResults[rule]);
+    });
+
+    const openTwice = async () => {
+      await learner.open(lesson);
+      expect(learner.percent()).toBe(100);
+      const results = learner.results();
+      await learner.open(lesson);
+      await learner.read('intro');
+      expect(learner.results()).toEqual([]);
+      return results;
+    };
+
+    it('gets its result once after an added quiz was removed', async () => {
+      await learner.open({ ...lesson, river: Passed });
+      await learner.read('intro');
+      learner.lmsRules.registration = 'second-enrolment';
+      expect(await openTwice()).toEqual(firstResults[rule]);
+      expect(learner.accepted()).toMatchObject({
+        registration: 'second-enrolment',
+      });
+    });
+
+    it('sends nothing on opening when the lesson did not change', async () => {
+      learner.lmsRules.registration = 'second-enrolment';
+      expect(await openTwice()).toEqual([]);
+    });
+  },
+);
+
+describe.each<[MoveOn, MoveOn]>([
+  ['Passed', 'Completed'],
+  ['Passed', 'CompletedAndPassed'],
+  ['CompletedOrPassed', 'Completed'],
+  ['CompletedOrPassed', 'CompletedAndPassed'],
+])('a passed lesson whose rule %s becomes %s', (before, after) => {
+  const lesson: Lesson = { intro: text, lake: Passed };
+
+  beforeEach(async () => {
+    learner = startLearner(before);
+    await learner.finish(lesson);
+    expect(learner.results()).toEqual(['passed 100%']);
+  });
+
+  it('reports the completion once after an added quiz was removed', async () => {
+    await learner.open({ ...lesson, river: Passed });
+    await learner.read('intro');
+    await learner.open(lesson, after);
+    expect(learner.results()).toEqual(['completed']);
+    await expectFinished(lesson);
+    expect(learner.results()).toEqual([]);
+  });
+
+  it('reports the completion once when a failed quiz is optional', async () => {
+    await learner.open(lesson);
+    await learner.answer('lake', false);
+    const optional: Lesson = { intro: text, lake: NotApplicable };
+    await learner.open(optional, after);
+    expect(learner.results()).toEqual(['completed']);
+    await expectFinished(optional);
+    expect(learner.results()).toEqual([]);
+  });
+
+  it('sends nothing on opening when only the rule changes', async () => {
+    await expectFinished(lesson, after);
+    await expectFinished(lesson);
+    expect(learner.results()).toEqual([]);
+  });
+});
+
 describe('a lesson without a move-on rule', () => {
   const lesson: Lesson = { intro: text, lake: Passed };
 
@@ -523,6 +601,21 @@ describe('a lesson without a move-on rule', () => {
     expect(left).toBeLessThan(100);
     await learner.open(lesson);
     expect(learner.percent()).toBe(left);
+  });
+
+  it('is not reported again when the first enrolment comes back', async () => {
+    learner = startLearner('NotApplicable');
+    await learner.finish(lesson);
+    expect(learner.results()).toEqual(['completed']);
+    learner.lmsRules.registration = 'second-enrolment';
+    await learner.open(lesson);
+    await learner.answer('lake', false);
+    expect(learner.results()).toEqual(['completed']);
+    learner.lmsRules.registration = registration;
+    const optional: Lesson = { intro: text, lake: NotApplicable };
+    await learner.open(optional, 'CompletedOrPassed');
+    expect(learner.percent()).toBe(100);
+    expect(learner.results()).toEqual([]);
   });
 
   it('sends the first pass when the rule becomes Passed', async () => {

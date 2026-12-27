@@ -446,8 +446,14 @@ export function isAUCompletedCheck(
 }
 
 export function isAUPassed(courseAUProgress: CourseAUProgress): boolean {
+  return (
+    isAccepted('auPassed', courseAUProgress.courseStructure.moveOn) ||
+    isAUPassedByMoveOn(courseAUProgress)
+  );
+}
+
+function isAUPassedByMoveOn(courseAUProgress: CourseAUProgress): boolean {
   const moveOn = courseAUProgress.courseStructure.moveOn || DEFAULT_MOVE_ON;
-  if (isAccepted('auPassed', moveOn)) return true;
   const { allCompleted, allPassed } = getAllSlidesStatus(courseAUProgress);
 
   switch (moveOn) {
@@ -1008,22 +1014,28 @@ async function writeProgressDocument(
     load.store?.getState().au.courseAUProgress ?? givenProgress;
   const { actor, activityId } = cmi5Instance.getLaunchParameters();
   const accepted = acceptedToStore();
+  // The stored flags say what the slides show. What the LMS accepted is stored
+  // beside them, because it does not count for another enrolment or for every
+  // rule, and the unit can then still need the result.
+  const { auCompleted, auPassed } = latestProgress.progress;
+  const progress = {
+    ...latestProgress.progress,
+    auCompleted: auCompleted && isAUCompletedByMoveOn(latestProgress),
+    auPassed: auPassed && isAUPassedByMoveOn(latestProgress),
+  };
   try {
     const write = xapi.createState({
       agent: actor,
       activityId,
       stateId: getCourseProgressStateId(activityId),
       state: {
-        progress: latestProgress.progress,
+        progress,
         lastUpdated: latestProgress.lastUpdated,
         version: latestProgress.version,
         ...accepted,
       },
     });
-    saveLine.trackSave(
-      write,
-      JSON.stringify({ ...latestProgress.progress, ...accepted }),
-    );
+    saveLine.trackSave(write, JSON.stringify({ ...progress, ...accepted }));
     await write;
   } catch (error) {
     logger.error(
