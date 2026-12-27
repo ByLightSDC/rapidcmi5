@@ -207,6 +207,27 @@ const openEditor = (inEditor: ReactNode = null) => {
   return store;
 };
 
+/**
+ * Gives the text of a link as it was written, as browser storage does. The
+ * folder in memory gives a full path, which Git takes for a changed link.
+ */
+const keepLinkTexts = ({ promises }: GitFS['fs']) => {
+  const { symlink, readlink } = promises;
+  const texts = new Map<string, string>();
+  jest
+    .spyOn(promises, 'symlink')
+    .mockImplementation(async (...args: Parameters<typeof symlink>) => {
+      await Reflect.apply(symlink, promises, args);
+      texts.set(String(args[1]), String(args[0]));
+    });
+  jest
+    .spyOn(promises, 'readlink')
+    .mockImplementation(async (...args: Parameters<typeof readlink>) => {
+      const fullPath = await Reflect.apply(readlink, promises, args);
+      return texts.get(String(args[0])) ?? fullPath;
+    });
+};
+
 const openProject = async (inEditor: ReactNode = null) => {
   jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(project.repoName);
   store = openEditor(inEditor);
@@ -225,6 +246,7 @@ beforeEach(() => {
   volume = new Volume();
   fs = createNewFsInstance(false);
   fs.fs = createFsFromVolume(volume);
+  keepLinkTexts(fs.fs);
   operations = new GitOperations(fs);
   remote = mkdtempSync(join(tmpdir(), 'rc5-remote-'));
   remoteGit('init', '-b', 'work');
@@ -319,6 +341,18 @@ describe('pulling into a cloned project', () => {
     beforeEach(async () => {
       linkRemote('other.md');
       commitRemote('other.md', 'The other text');
+      // The link always looks just written, so Git compares its text and never
+      // only its times. Otherwise this depends on the millisecond.
+      const { promises } = fs.fs;
+      const { lstat } = promises;
+      jest
+        .spyOn(promises, 'lstat')
+        .mockImplementation(async (...args: Parameters<typeof lstat>) => {
+          const stats = await Reflect.apply(lstat, promises, args);
+          if (String(args[0]) === `${dir}/link.md`)
+            stats.mtimeMs = stats.ctimeMs = Date.now();
+          return stats;
+        });
       await openProject();
       expect(await pull()).toBeNull();
       await commitOwn(slide, ownText);
@@ -327,7 +361,9 @@ describe('pulling into a cloned project', () => {
     it('opens a merge with a conflict and leaves the link and its file', async () => {
       const tip = commitRemote(slide, 'The text of the remote');
 
-      await pull(true);
+      expect(await pull(true)).toMatchObject({
+        message: expect.stringContaining('merge conflicts will be displayed'),
+      });
 
       expect(linkedFile()).toBe('other.md');
       expect(readProjectFile('other.md')).toBe('The other text');
@@ -343,7 +379,7 @@ describe('pulling into a cloned project', () => {
       const before = [await branchTip(), readIndex()];
 
       expect(await pull(true)).toMatchObject({
-        message: expect.stringContaining('Nothing was pulled'),
+        message: expect.stringContaining('The app cannot combine'),
       });
 
       expect(linkedFile()).toBe('other.md');
