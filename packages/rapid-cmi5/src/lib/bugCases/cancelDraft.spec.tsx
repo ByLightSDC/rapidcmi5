@@ -327,21 +327,18 @@ const scenario = (name: string, uuid = '') =>
     '',
   ].join('\n');
 
-// The form is found by its labels, because a search by role computes the style
-// of every element in the page and is slow for the whole editor.
 const classIdField = () =>
-  screen.queryByLabelText<HTMLInputElement>(/Class Id/, {
-    selector: 'input[type="text"]',
-  });
-const classDeploymentButton = () =>
-  screen.getByLabelText('Select Class Deployment');
+  screen.queryByRole<HTMLInputElement>('textbox', { name: /Class Id/ });
 
 /** Waits until the editor shows the scenario form of the open slide. */
-const scenarioForm = () => waitUntil(classDeploymentButton);
+const scenarioForm = () =>
+  waitUntil(() =>
+    screen.getByRole('button', { name: 'Select Class Deployment' }),
+  );
 
 /** Chooses a class deployment in the open scenario form and types its id. */
 const editScenario = async (classId: string) => {
-  await click(classDeploymentButton());
+  await click(screen.getByRole('button', { name: 'Select Class Deployment' }));
   const field = classIdField();
   expect(field).not.toBeNull();
   editor.act(() => {
