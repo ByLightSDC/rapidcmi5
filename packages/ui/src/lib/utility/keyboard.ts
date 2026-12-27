@@ -11,18 +11,28 @@ export function isInputMethodKey(event: KeyboardEvent): boolean {
 }
 
 /**
+ * Tells whether two events come from the same physical key. A keyboard can have two
+ * Enter keys, and only the code tells them apart. Some events have no usable code,
+ * and then the key itself is compared.
+ */
+function isSameKey(a: KeyboardEvent, b: KeyboardEvent): boolean {
+  const hasCode = [a, b].every(({ code }) => code && code !== 'Unidentified');
+  return hasCode ? a.code === b.code : a.key === b.key;
+}
+
+/**
  * Keeps the repeated presses of a key that is held down away from the element that
  * gets the focus next, because a button would take each of them as a click.
  * It ends when the key is let go. It also ends with a new press of the key, because
  * the page can miss that the key was let go.
  */
-export function ignoreUntilReleased({ key }: KeyboardEvent): void {
+export function ignoreUntilReleased(event: KeyboardEvent): void {
   const listener = new AbortController();
   const options = { capture: true, signal: listener.signal };
   window.addEventListener(
     'keydown',
     (next) => {
-      if (next.key !== key) return;
+      if (!isSameKey(next, event)) return;
       if (next.repeat) {
         next.preventDefault();
         next.stopImmediatePropagation();
@@ -35,7 +45,7 @@ export function ignoreUntilReleased({ key }: KeyboardEvent): void {
   window.addEventListener(
     'keyup',
     (next) => {
-      if (next.key === key) listener.abort();
+      if (isSameKey(next, event)) listener.abort();
     },
     options,
   );

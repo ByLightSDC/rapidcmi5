@@ -25,9 +25,10 @@ describe('isInputMethodKey', () => {
 describe('ignoreUntilReleased', () => {
   let button: HTMLElement;
   const onKey = jest.fn();
-  const send = (type: string, key: string, repeat = false) => {
+  const send = (type: string, key: string, repeat = false, code = key) => {
     const event = new KeyboardEvent(type, {
       key,
+      code,
       repeat,
       bubbles: true,
       cancelable: true,
@@ -36,9 +37,9 @@ describe('ignoreUntilReleased', () => {
     return event;
   };
   /** Tells whether the button gets the press and the browser acts on it. */
-  const isTaken = (key: string, repeat = false) => {
+  const isTaken = (key: string, repeat = false, code = key) => {
     onKey.mockClear();
-    const { defaultPrevented } = send('keydown', key, repeat);
+    const { defaultPrevented } = send('keydown', key, repeat, code);
     expect(onKey).toHaveBeenCalledTimes(defaultPrevented ? 0 : 1);
     return !defaultPrevented;
   };
@@ -70,4 +71,29 @@ describe('ignoreUntilReleased', () => {
     expect(isTaken('Enter')).toBe(true);
     expect(isTaken('Enter', true)).toBe(true);
   });
+
+  it.each(['keyup', 'keydown'])(
+    'still ignores a held key after a %s of the other Enter key',
+    (type) => {
+      send(type, 'Enter', false, 'NumpadEnter');
+      expect(isTaken('Enter', true)).toBe(false);
+
+      expect(isTaken('Enter')).toBe(true);
+      expect(isTaken('Enter', true)).toBe(true);
+    },
+  );
+
+  it.each(['', 'Unidentified'])(
+    'compares the key if the physical key is given as "%s"',
+    (code) => {
+      expect(isTaken('Enter', true, code)).toBe(false);
+      expect(isTaken('Shift', false, code)).toBe(true);
+      expect(isTaken('Enter', true, code)).toBe(false);
+      send('keyup', 'Enter', false, code);
+      expect(isTaken('Enter', true, code)).toBe(true);
+
+      ignoreUntilReleased(send('keydown', 'Enter', false, code));
+      expect(isTaken('Enter', true)).toBe(false);
+    },
+  );
 });
