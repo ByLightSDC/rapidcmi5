@@ -8,10 +8,7 @@ import PaletteIcon from '@mui/icons-material/Palette';
 import { Box, Divider, IconButton, Tooltip, useTheme } from '@mui/material';
 import { useGutterRight } from '../shared/useGutterRight';
 import { useFocusWithin } from '../shared/useFocusWithin';
-import {
-  holdsMdast,
-  useNestedFieldCapture,
-} from '../shared/useNestedFieldCapture';
+import { useNestedFieldCapture } from '../shared/useNestedFieldCapture';
 import {
   useScopedAlignmentStyles,
   TextAlign,
@@ -21,7 +18,6 @@ import DeleteIconButton from '../../components/DeleteIconButton';
 import InsertLineReturnButton from '../../components/InsertLineReturnButton';
 import {
   $createParagraphNode,
-  $getNodeByKey,
   $getRoot,
   BLUR_COMMAND,
   COMMAND_PRIORITY_CRITICAL,
@@ -59,7 +55,6 @@ import classNames from 'classnames';
 //import styles from '../../styles/ui.module.css';
 //replace above with
 import styles from './styles/table.module.css';
-import { visit } from 'unist-util-visit';
 import { v4 as uuidv4 } from 'uuid';
 
 import {
@@ -88,6 +83,7 @@ import { useCellValues } from '@mdxeditor/gurx';
 import ColorPickerButton from './ColorPickerButton';
 import { TableStyleDialog } from './TableStyleDialog';
 import { cellContentsForEditor, cellContentsFromBlocks } from './cellContents';
+import { holdsTableElements } from './holdsTableElements';
 import { editorInPlayback$ } from '../../state/vars';
 
 // helper to extract background color
@@ -175,18 +171,6 @@ const AlignToTailwindClassMap = {
   center: styles['centeredCell'],
   left: styles['leftAlignedCell'],
   right: styles['rightAlignedCell'],
-};
-
-/** Checks whether a block holds a table as elements instead of its saved form. */
-const hasTableElement = (block: Mdast.Nodes): boolean => {
-  let found = false;
-  visit(block, (node) => {
-    found ||=
-      (node.type === 'mdxJsxFlowElement' ||
-        node.type === 'mdxJsxTextElement') &&
-      node.name === 'table';
-  });
-  return found;
 };
 
 export interface TableEditorProps {
@@ -328,16 +312,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({
   // the saved form, so nothing is added to the history when Undo brings it back.
   const block = React.useContext(NestedEditorsContext);
   React.useEffect(() => {
-    if (!block) return;
-    const holdsElements = block.parentEditor.getEditorState().read(() => {
-      const node = $getNodeByKey(block.lexicalNode.getKey());
-      return (
-        node !== null &&
-        holdsMdast(node) &&
-        hasTableElement(node.getMdastNode())
-      );
-    });
-    if (holdsElements) {
+    if (block && holdsTableElements(block.parentEditor, block.lexicalNode)) {
       parentEditor.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
     }
   }, []);
