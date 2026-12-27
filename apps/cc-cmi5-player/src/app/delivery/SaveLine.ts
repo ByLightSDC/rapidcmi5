@@ -1,4 +1,5 @@
 import { httpStatus } from '../utils/httpStatus';
+import { isSameAddress } from './isSameAddress';
 import { notSavedYetNoticeMs, savedAgainNoticeMs } from './policy';
 
 /**
@@ -48,12 +49,30 @@ interface Grading extends OpenRequest {
 const isTroubled = (state: SaveState) =>
   ['waiting', 'notSaved', 'notLoaded', 'sessionEnded'].includes(state);
 
+/** An answer as the client of the player hands it over. */
+interface StoreAnswer {
+  config?: { url?: string };
+  request?: { responseURL?: string };
+}
+
 /**
- * An LMS answers a write that it has completed with 204. Other answers arrive as
- * a success too, such as the page of a sign-in that the browser was sent to, or a
- * 202 for a write that is still to be done. They do not tell that it is stored.
+ * An LMS answers a write that it has completed with 204, from the address that
+ * the write was sent to. Other answers arrive as a success too, such as a 202 for
+ * a write that is still to be done. The browser also follows a redirect, and then
+ * it can ask for the new address without sending the work there. The answer does
+ * not tell if it did, so it is no proof that the work is stored.
  */
-const isCompletedWrite = (answer: unknown) => httpStatus(answer) === 204;
+const isCompletedWrite = (answer: unknown, baseAddress: string) => {
+  const { config, request } = (answer ?? {}) as StoreAnswer;
+  const askedAddress = config?.url;
+  const finalAddress = request?.responseURL;
+  return (
+    httpStatus(answer) === 204 &&
+    !!askedAddress &&
+    !!finalAddress &&
+    isSameAddress(askedAddress, finalAddress, baseAddress)
+  );
+};
 
 /** The LMS did not store a save that it refused with one of these. */
 const isRefusal = (status = 0) =>
@@ -176,8 +195,10 @@ export class SaveLine {
     this.canBeReplaced = false;
     this.showSaving();
 
+    // The player can move to another address before the answer comes.
+    const { baseURI } = document;
     write.then(
-      (answer) => this.settle(save, isCompletedWrite(answer)),
+      (answer) => this.settle(save, isCompletedWrite(answer, baseURI)),
       (error) => this.settle(save, false, httpStatus(error)),
     );
   }

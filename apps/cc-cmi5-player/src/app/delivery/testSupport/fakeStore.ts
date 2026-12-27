@@ -10,6 +10,8 @@ interface Answer {
   status: number;
   /** A text is sent as it is, like a page. Everything else is sent as JSON. */
   body?: unknown;
+  /** Where the browser was sent to for this answer, if not to the asked address. */
+  address?: string;
 }
 
 /** One request that the test answers itself. Until then it has no answer. */
@@ -25,13 +27,15 @@ interface HeldRequest {
 }
 
 const PROGRESS_STATE = '/states/courseAUProgress';
+const otherAddress = 'https://lms.example.com/start';
 
-const toResponse = ({ status, body }: Answer) => {
+const toResponse = ({ status, body, address }: Answer, url: string) => {
   const text =
     typeof body === 'string' ? body : body ? JSON.stringify(body) : '';
   return {
     ok: status >= 200 && status < 300,
     status,
+    url: address ?? url,
     text: async () => text,
   } as Response;
 };
@@ -91,8 +95,9 @@ export function createFakeStore() {
         finish();
       };
       const handler: Handler = {
-        accept: () => end(() => resolve(toResponse(apply(method, id, data)))),
-        answer: (answer) => end(() => resolve(toResponse(answer))),
+        accept: () =>
+          end(() => resolve(toResponse(apply(method, id, data), url.href))),
+        answer: (answer) => end(() => resolve(toResponse(answer, url.href))),
         disconnect: () => end(() => reject(new TypeError('Failed to fetch'))),
         loseAnswer: () =>
           end(() => {
@@ -137,6 +142,13 @@ export function createFakeStore() {
     answerAll: (kind: RequestKind, status: number, body?: unknown) => {
       answers.set(kind, { status, body });
     },
+    /**
+     * Sends every later request of this kind on to another address, which only
+     * tells that it has nothing to show. Nothing is stored.
+     */
+    redirectAll: (kind: RequestKind) => {
+      answers.set(kind, { status: 204, address: otherAddress });
+    },
     acceptAgain: (kind: RequestKind) => answers.delete(kind),
     storedProgress: () =>
       [...documents].find(([id]) => id.endsWith(PROGRESS_STATE))?.[1],
@@ -156,7 +168,10 @@ function parseBody(text: string) {
   }
 }
 
-/** A client that rejects a refused request with its status, like the player's. */
+/**
+ * A client that rejects a refused request with its status, and tells for each
+ * answer which address was asked and which one answered, like the player's.
+ */
 export const createStoreClient = () =>
   new XAPI({
     endpoint: 'https://lms.example.com/xapi/',
@@ -164,7 +179,13 @@ export const createStoreClient = () =>
       const response = await fetch(url, { method, body: JSON.stringify(data) });
       const text = await response.text();
       const { ok, status } = response;
-      const answer = { data: parseBody(text), status, headers: {} };
+      const answer = {
+        data: parseBody(text),
+        status,
+        headers: {},
+        config: { url },
+        request: { responseURL: response.url },
+      };
       if (!ok) throw Object.assign(new Error(), { response: answer });
       return answer;
     },

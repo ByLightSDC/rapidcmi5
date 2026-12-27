@@ -6,6 +6,20 @@ let clock: FakeClock;
 let line: SaveLine;
 let states: string[];
 
+const saveAddress =
+  'https://lms.example.com/xapi/activities/state?activityId=lakes&stateId=progress';
+
+/** What the client hands over for an answer to a request of the asked address. */
+const answerFrom = (
+  finalAddress?: string,
+  askedAddress: string | undefined = saveAddress,
+  status = 204,
+) => ({
+  status,
+  config: { url: askedAddress },
+  request: { responseURL: finalAddress },
+});
+
 /** Starts a request that the test answers. */
 function request() {
   let accept: (answer: unknown) => void = () => undefined;
@@ -18,7 +32,7 @@ function request() {
   return {
     promise,
     /** Without a status it is the answer to a completed write. */
-    accept: (answer: unknown = { status: 204 }) => {
+    accept: (answer: unknown = answerFrom(saveAddress)) => {
       accept(answer);
       return clock.settle();
     },
@@ -104,9 +118,27 @@ describe('a single save', () => {
   );
 
   it.each([
-    ['a page', { status: 200, data: '<!doctype html>' }],
-    ['a success without a body', { status: 200, data: '' }],
-    ['a write that is still to be done', { status: 202 }],
+    ['a page or an empty success', answerFrom(saveAddress, saveAddress, 200)],
+    [
+      'a write that is still to be done',
+      answerFrom(saveAddress, saveAddress, 202),
+    ],
+    ['another path', answerFrom('https://lms.example.com/start')],
+    ['another host', answerFrom(saveAddress.replace('lms.', 'login.'))],
+    ['another port', answerFrom(saveAddress.replace('.com', '.com:8443'))],
+    ['another scheme', answerFrom(saveAddress.replace('https', 'http'))],
+    ['another query', answerFrom(saveAddress.replace('lakes', 'rivers'))],
+    ['a longer query', answerFrom(`${saveAddress}&next=1`)],
+    [
+      'a path with an escaped slash',
+      answerFrom(saveAddress.replace('i/a', 'i%2Fa')),
+    ],
+    ['an address that is not told', answerFrom(undefined)],
+    ['an address that is empty', answerFrom('')],
+    [
+      'a client that does not tell the asked address',
+      { ...answerFrom(saveAddress), config: {} },
+    ],
     ['an answer without a status', {}],
     ['no answer at all', null],
   ])('is not confirmed by %s, also after a warning', async (_name, answer) => {
@@ -118,6 +150,115 @@ describe('a single save', () => {
 
     await save().accept();
     expect(state()).toBe('savedAgain');
+  });
+
+  it.each([
+    [
+      'relative to the site',
+      '/xapi/state?a=1',
+      'http://localhost/xapi/state?a=1',
+    ],
+    [
+      'relative to the page',
+      'xapi/state?a=1',
+      'http://localhost/unit/xapi/state?a=1',
+    ],
+    [
+      'relative to the scheme',
+      '//localhost/xapi?a=1',
+      'http://localhost/xapi?a=1',
+    ],
+    [
+      'with dots',
+      'http://localhost/a/../xapi?a=1',
+      'http://localhost/xapi?a=1',
+    ],
+    [
+      'with the default port',
+      'https://lms.example.com:443/xapi?a=1',
+      'https://lms.example.com/xapi?a=1',
+    ],
+    [
+      'in capitals',
+      'https://LMS.Example.com/xapi?a=1',
+      'https://lms.example.com/xapi?a=1',
+    ],
+    [
+      'with a fragment',
+      'https://lms.example.com/xapi?a=1#top',
+      'https://lms.example.com/xapi?a=1',
+    ],
+    [
+      'with a name',
+      'https://name@lms.example.com/xapi?a=1',
+      'https://lms.example.com/xapi?a=1',
+    ],
+    [
+      'with escapes that are not needed',
+      '/%78api/%7Elakes?a=%31',
+      'http://localhost/xapi/~lakes?a=1',
+    ],
+    [
+      'with escapes in small letters',
+      '/x%c3%a9?a=%c3%a9',
+      'http://localhost/x%C3%A9?a=%C3%A9',
+    ],
+    [
+      'with other letters',
+      '/xé?a=é ü',
+      'http://localhost/x%C3%A9?a=%C3%A9%20%C3%BC',
+    ],
+    ['with a space as a plus', '/xapi?a=b+c', 'http://localhost/xapi?a=b%20c'],
+    [
+      'with quotes in the query',
+      "/xapi?a='(b)'",
+      'http://localhost/xapi?a=%27%28b%29%27',
+    ],
+    [
+      'with an escape that is broken',
+      '/100%/%zz?a=%',
+      'http://localhost/100%/%zz?a=%25',
+    ],
+    [
+      'with the query in another order',
+      '/xapi?b=2&a=1&c',
+      'http://localhost/xapi?a=1&b=2&c=',
+    ],
+  ])(
+    'is confirmed by its own address, also after a warning: %s',
+    async (_name, askedAddress, finalAddress) => {
+      window.history.replaceState(null, '', '/unit/index.html');
+      const answer = answerFrom(finalAddress, askedAddress);
+      await save().accept(answer);
+      expect(states).toEqual(['saving', 'saved']);
+
+      await save().refuse(503);
+      await save().accept(answer);
+      expect(state()).toBe('savedAgain');
+      window.history.replaceState(null, '', '/');
+    },
+  );
+
+  it('is confirmed by its own address when the player has moved since', async () => {
+    window.history.replaceState(null, '', '/unit/index.html');
+    const write = save();
+    window.history.replaceState(null, '', '/');
+    await write.accept(
+      answerFrom('http://localhost/unit/xapi?a=1', 'xapi?a=1'),
+    );
+    expect(states).toEqual(['saving', 'saved']);
+  });
+
+  it('is confirmed by the https address that a secure page asks instead', async () => {
+    const base = document.createElement('base');
+    base.href = 'https://course.example.com/unit/';
+    document.head.append(base);
+    const write = save();
+    base.remove();
+    await write.accept(
+      answerFrom(saveAddress, saveAddress.replace('https', 'http')),
+    );
+    expect(states).toEqual(['saving', 'saved']);
   });
 
   it('that fails right after saving worked again is not covered by that notice', async () => {
@@ -194,7 +335,7 @@ describe('saves that overlap', () => {
   it('are in doubt when the answer of the older one proves nothing', async () => {
     const older = save();
     await save().accept();
-    await older.accept({ status: 202 });
+    await older.accept(answerFrom(saveAddress, saveAddress, 202));
 
     expect(states).toEqual(['saving', 'notSaved']);
   });
