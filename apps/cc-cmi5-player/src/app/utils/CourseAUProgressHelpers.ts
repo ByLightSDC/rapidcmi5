@@ -4,6 +4,7 @@ import { directive } from 'micromark-extension-directive';
 import { EXIT, SKIP, visit } from 'unist-util-visit';
 import { httpStatus } from './httpStatus';
 import {
+  ActivityScore,
   CourseAU,
   getValidDirectiveMap,
   isSupportedDirectiveName,
@@ -18,12 +19,14 @@ import {
   CourseAUProgress,
   CourseAUProgressInit,
   CourseStructure,
+  ProgressTracking,
   SlideActivityMetadata,
   SlideIdentifier,
   SlideStatus,
 } from '../types/CourseAUProgress';
 import { SlideChangedStatus } from '../types/SlideState';
 import { getActivityStatus, getActivityStatusKey } from './ActivityStatusKey';
+import { calculateAverageScores } from './UnitScore';
 
 type ActivityMetadataMap = Record<string, SlideActivityMetadata>;
 type ActivityDirectiveData = {
@@ -378,6 +381,42 @@ export function calculateProgressPercentage(
   );
 }
 
+/** Reads what a stored grade says about the quiz as it was at that time. */
+function getGradedRequirement({
+  metadata,
+}: SlideActivityStatus): string | undefined {
+  const graded = metadata?.originalData as Partial<ActivityScore> | undefined;
+  const content = graded?.activityContent as ActivityDirectiveData | undefined;
+  return content?.completionRequired || content?.moveOnCriteria;
+}
+
+/**
+ * Tells if the stored record holds a result that is not one of its steps. A
+ * learner can answer a quiz that the page shows but the lesson did not ask for.
+ * An optional quiz has an entry too and tells nothing. Whether a quiz was
+ * optional is read from the record, because the author can have changed it.
+ */
+function hasUncountedResult(
+  { slideActivitiesMeta }: CourseAUProgress,
+  { slideStatus, activityStatus, totalProgressSteps }: ProgressTracking,
+): boolean {
+  const now = new Map(
+    Object.entries(slideActivitiesMeta).flatMap(([slideGuid, activities]) =>
+      Object.entries(activities).map(([activityId, metadata]) => [
+        getActivityStatusKey(slideGuid, activityId),
+        metadata.completionRequired,
+      ]),
+    ),
+  );
+  const steps = Object.entries(activityStatus).filter(([key, status]) => {
+    // A slide is only finished without this answer if the quiz was optional.
+    if (!status.completed && slideStatus[status.slideGuid]?.passed)
+      return false;
+    return (getGradedRequirement(status) ?? now.get(key)) !== 'not-applicable';
+  });
+  return Object.keys(slideStatus).length + steps.length > totalProgressSteps;
+}
+
 /**
  * Finds the content that a finished lesson got later. The stored record has an
  * entry for all that the lesson asked for when it was saved. A record that was
@@ -385,9 +424,10 @@ export function calculateProgressPercentage(
  * that the unit is finished while this content is not.
  */
 function findAddedContent(
-  { courseStructure, slideActivitiesMeta }: CourseAUProgress,
+  unit: CourseAUProgress,
   saved: CourseAUProgress['progress'],
 ): AddedContent | undefined {
+  const { courseStructure, slideActivitiesMeta } = unit;
   const { auCompleted, auPassed } = saved;
   if (!auCompleted && !auPassed) return undefined;
 
@@ -403,27 +443,18 @@ function findAddedContent(
       savedSlides.every(({ passed }) => passed));
   if (!isEarned) return undefined;
 
-  // A learner can answer a quiz that the page shows but the lesson did not ask
-  // for. Its result is stored, but it is not one of the steps. A quiz that the
-  // lesson still does not ask for has such a result too and tells nothing.
-  const optionalResults = Object.entries(slideActivitiesMeta).flatMap(
-    ([slideGuid, activities]) =>
-      Object.entries(activities).filter(
-        ([activityId, { completionRequired }]) =>
-          completionRequired === 'not-applicable' &&
-          getActivityStatus(activityStatus, slideGuid, activityId),
-      ),
-  );
-  const hasUncountedResult =
-    savedSlides.length +
-      Object.keys(activityStatus).length -
-      optionalResults.length >
-    saved.totalProgressSteps;
+  const isUncounted = hasUncountedResult(unit, {
+    ...saved,
+    slideStatus,
+    activityStatus,
+  });
   const added: AddedContent = {
     slides: [],
     activities: [],
     auCompleted,
     auPassed,
+    unscored: [],
+    score: null,
   };
   for (const { slideGuid } of courseStructure.slides) {
     const slide = slideStatus[slideGuid];
@@ -435,15 +466,36 @@ function findAddedContent(
         const isMet = auPassed
           ? activityIsPassed(status, metadata)
           : activityIsCompleted(status, metadata);
-        return !isMet && (!isFinished || hasUncountedResult);
+        if (isMet) return false;
+        // On a finished slide the learner had done what this quiz asked for, or
+        // it asked for nothing. A failed grade can also be a later attempt.
+        const wasDone =
+          !status.completed ||
+          status.meetsCriteria ||
+          getGradedRequirement(status) === 'not-applicable';
+        return !isFinished || wasDone || isUncounted;
       })
       .map(([activityId]) => getActivityStatusKey(slideGuid, activityId));
     added.activities.push(...activities);
+    if (auPassed) {
+      // A stored grade on a finished slide is older than the new lesson, so it
+      // already had a part in the pass.
+      added.unscored.push(
+        ...activities.filter(
+          (key) => !isFinished || !activityStatus[key]?.completed,
+        ),
+      );
+    }
     if (!slide || (!isFinished && !activities.length)) {
       added.slides.push(slideGuid);
     }
   }
-  return added.slides.length || added.activities.length ? added : undefined;
+  if (!added.slides.length && !added.activities.length) return undefined;
+  added.score = calculateAverageScores({
+    addedContent: added,
+    progress: { ...saved, activityStatus },
+  });
+  return added;
 }
 
 /** The part of the unit that decides about the credit the learner has earned. */

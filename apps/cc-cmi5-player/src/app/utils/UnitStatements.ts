@@ -127,7 +127,7 @@ function sendOnce(verb: UnitVerb, prepare: PrepareAttempt): Promise<boolean> {
  * not sent as failed, because that would be final for the session while the
  * learner can still try again.
  */
-function meetsMasteryScore(score: UnitScore): boolean {
+export function meetsMasteryScore(score: UnitScore): boolean {
   const { masteryScore } = getLaunchRules();
   if (masteryScore === undefined) return true;
   if (score?.scaled !== undefined && score.scaled >= masteryScore) return true;

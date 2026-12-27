@@ -9,6 +9,7 @@ import {
   ActivityType,
   CourseAU,
   KSATElementType,
+  SlideActivityScore,
   SlideActivityStatus,
 } from '@rapid-cmi5/cmi5-build-common';
 
@@ -85,6 +86,8 @@ export interface AddedContent {
   activities: string[]; // The key of each new activity in activityStatus
   auCompleted: boolean; // The stored record said that the unit was completed
   auPassed: boolean; // The stored record said that the unit was passed
+  unscored: string[]; // The new activities that had no part in the stored pass
+  score: SlideActivityScore | null; // The average score of the stored pass
 }
 
 // Main CourseAUProgress object
