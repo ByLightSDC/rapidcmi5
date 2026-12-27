@@ -831,12 +831,20 @@ const keepsOpenSlide = isAnyOf(
   updateCourseSlideData,
 );
 
-/** A project can read its open course again, which gives new objects. */
-const isSameFile = (before: CourseBuilderState, after: CourseBuilderState) => {
-  const path = openSlide({ courseBuilder: before })?.filepath;
+/**
+ * A project can read its open course again, which gives new objects. A new text
+ * in the file of the open slide still has to be loaded in full.
+ */
+const isUnchangedFile = (
+  before: CourseBuilderState,
+  after: CourseBuilderState,
+) => {
+  const slide = openSlide({ courseBuilder: before });
+  const nextSlide = openSlide({ courseBuilder: after });
   return (
-    !!path &&
-    path === openSlide({ courseBuilder: after })?.filepath &&
+    !!slide?.filepath &&
+    slide.filepath === nextSlide?.filepath &&
+    slide.content === nextSlide.content &&
     !!before.courseSource &&
     before.courseSource.repoPath === after.courseSource?.repoPath &&
     before.courseSource.basePath === after.courseSource?.basePath
@@ -856,7 +864,7 @@ export default function courseBuilderReducer(
   if (!state) return next;
   const isSameSlide =
     keepsOpenSlide(action) ||
-    (openCourse.match(action) && isSameFile(state, next)) ||
+    (openCourse.match(action) && isUnchangedFile(state, next)) ||
     openSlide({ courseBuilder: state }) === openSlide({ courseBuilder: next });
   const mark = (state.openSlideMark ?? 0) + (isSameSlide ? 0 : 1);
   return next.openSlideMark === mark ? next : { ...next, openSlideMark: mark };
