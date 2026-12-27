@@ -570,9 +570,6 @@ export async function clearOldMerge({ fs, gitdir }: PullProject) {
   if (await lstatIfThere(fs, marker)) await fs.promises.unlink(marker);
 }
 
-/** Git's name of a folder without files. */
-const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
-
 /** The files that are not staged since a merge found conflicts in them. */
 async function findUnmerged(project: PullProject): Promise<string[]> {
   const { git, fs, dir, gitdir } = project;
@@ -590,7 +587,7 @@ async function findUnmerged(project: PullProject): Promise<string[]> {
       message: 'Check',
       ref: 'HEAD',
       parent: [],
-      tree: EMPTY_TREE,
+      tree: emptyTree,
       dryRun: true,
       noUpdateBranch: true,
     });
@@ -599,6 +596,37 @@ async function findUnmerged(project: PullProject): Promise<string[]> {
     if (!(error instanceof git.Errors.UnmergedPathsError)) throw error;
     return error.data.filepaths;
   }
+}
+
+/**
+ * Shows each file that waits for the author after a merge as not staged. Git
+ * compares it with one of the versions that were merged, so a file that the
+ * author put back to that version would look settled and leave the list.
+ */
+export async function markUnmerged(
+  project: PullProject,
+  rows: StatusRow[],
+): Promise<StatusRow[]> {
+  const unmerged = new Set(await findUnmerged(project));
+  return rows.map((row) => {
+    const [file, head, disk, index] = row;
+    return unmerged.has(file) && disk === index ? [file, head, disk, 3] : row;
+  });
+}
+
+type FileStatus = Awaited<ReturnType<typeof Git.status>>;
+
+/** Does the same for the status of one file, where a star means not staged. */
+export async function markUnmergedFile(
+  project: PullProject,
+  file: string,
+  status: FileStatus,
+): Promise<FileStatus> {
+  const isSettled =
+    status === 'unmodified' || status === 'modified' || status === 'added';
+  if (!isSettled || !(await findUnmerged(project)).includes(file))
+    return status;
+  return `*${status}`;
 }
 
 /**
@@ -623,13 +651,23 @@ async function findUnresolved(
  * leaves files with conflicts too, so those are found without the note.
  * @param readStatus Compares files of the last commit, the disk and the index.
  */
-export const findConflicts = async (
+export async function findConflicts(
   project: PullProject,
   readStatus: () => Promise<StatusRow[]>,
-): Promise<string[]> =>
-  (await readOpenMerge(project)).length
-    ? findUnresolved(project, readStatus)
-    : findUnmerged(project);
+): Promise<string[]> {
+  const files = (await readOpenMerge(project)).length
+    ? await findUnresolved(project, readStatus)
+    : await findUnmerged(project);
+  if (!files.length) return files;
+  // The list of changes hides a file that is neither in the last commit nor on
+  // the disk, and the next commit leaves it out, so nothing waits for it.
+  const gone = new Set(
+    (await readStatus())
+      .filter(([, head, disk]) => !head && !disk)
+      .map(([file]) => file),
+  );
+  return files.filter((file) => !gone.has(file));
+}
 
 /** Commits an open merge with the commits that were merged as its parents. */
 export async function finishMerge(

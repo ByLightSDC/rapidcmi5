@@ -1654,6 +1654,98 @@ describe.each([
     });
   });
 
+  describe('after a pull that left conflicts in a slide that both sides added', () => {
+    const file = 'course/lesson/added.md';
+    const listed = () =>
+      git.modifiedFiles.filter(({ name }) => name === file).length;
+
+    beforeEach(async () => {
+      commitRemote(file, incomingText);
+      await run(() => commitOwn(file, ownText));
+      expect(await pull(true)).toBeInstanceOf(Error);
+      expect(readProjectFile(file)).toContain('<<<<<<<');
+    });
+
+    it.each([
+      ['their own version', ownText],
+      ['the version of the remote', incomingText],
+      ['both texts', `${ownText}\n${incomingText}`],
+    ])('lists it until the author has staged %s', async (_kept, text) => {
+      await run(() => git.handleUpdateFile(file, text));
+      expect(listed()).toBe(1);
+      expect(git.canStage).toBe(true);
+      await run(() => git.handleReadStatus());
+      expect(listed()).toBe(1);
+      expect(
+        await failureOf(async () => git.handleLoadCourse('course')),
+      ).toEqual(new AuthorError(courseConflictsMessage('course')));
+
+      expect(await failureOf(() => git.handleStageAll(true))).toBeNull();
+      expect(git.canStage).toBe(false);
+      expect(
+        await failureOf(async () => git.handleLoadCourse('course')),
+      ).toBeNull();
+      expect(await failureOf(() => git.handleResolveMerge())).toBeNull();
+
+      expect(await editAndSave()).toBeNull();
+      expect(readProjectFile(slides[0])).toBe(`First${added}`);
+      expect(readProjectFile(file)).toBe(text);
+    });
+
+    it('lists their own version until its row is staged', async () => {
+      await run(() => git.handleUpdateFile(file, ownText));
+      await run(() => git.handleStageFile(file));
+
+      expect(listed()).toBe(0);
+      await run(() => git.handleReadStatus());
+      expect(listed()).toBe(0);
+      expect(
+        await failureOf(async () => git.handleLoadCourse('course')),
+      ).toBeNull();
+    });
+  });
+
+  it('lists a slide with the text from before both changes until it is staged', async () => {
+    commitRemote(slides[0], incomingText);
+    await run(() => commitOwn(slides[0], ownText));
+    expect(await pull(true)).toBeInstanceOf(Error);
+
+    await run(() => git.handleUpdateFile(slides[0], 'First'));
+    expect(git.canStage).toBe(true);
+    await run(() => git.handleReadStatus());
+    expect(git.canStage).toBe(true);
+
+    expect(await failureOf(() => git.handleStageAll(true))).toBeNull();
+    expect(
+      await failureOf(async () => git.handleLoadCourse('course')),
+    ).toBeNull();
+  });
+
+  it('opens the course once the author deletes a file again that the remote changed', async () => {
+    const file = 'course/lesson/extra.md';
+    commitRemote(file, 'Base');
+    expect(await pull()).toBeNull();
+    commitRemote(file, incomingText);
+    await run(() => git.handleRemoveFile(file));
+    await run(() => git.handleStageAll(true));
+    await run(() =>
+      operations.gitCommit(project, 'Own', author.email, author.name),
+    );
+    expect(await pull(true)).toBeInstanceOf(Error);
+    expect(await failureOf(async () => git.handleLoadCourse('course'))).toEqual(
+      new AuthorError(courseConflictsMessage('course')),
+    );
+
+    expect(await failureOf(() => git.handleRemoveFile(file))).toBeNull();
+
+    expect(git.canStage).toBe(false);
+    expect(
+      await failureOf(async () => git.handleLoadCourse('course')),
+    ).toBeNull();
+    expect(await failureOf(() => git.handleResolveMerge())).toBeNull();
+    expect(volume.existsSync(`${dir}/${file}`)).toBe(false);
+  });
+
   describe('after a pull with conflicts of which the check fails', () => {
     const message = courseUncheckedMessage('course');
     let conflicts: ReturnType<typeof readProjectFile>;

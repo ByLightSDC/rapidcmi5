@@ -19,6 +19,8 @@ import {
   fetchIncoming,
   findConflicts,
   finishMerge,
+  markUnmerged,
+  markUnmergedFile,
   GitRefusedError,
   type MergeOutcome,
   type Incoming,
@@ -828,8 +830,11 @@ export class ElectronFsHandler {
   async getStatus(p: string): Promise<any[]> {
     // Reading the status must not write the index, so its stat cache is left
     // as it is.
-    return this.withProjectPath(p, 'read status for', (dir) =>
-      git.statusMatrix({ fs: this.gitFs, dir, refresh: false }),
+    return this.withProjectPath(p, 'read status for', async (dir) =>
+      markUnmerged(
+        this.pullProject(dir),
+        await git.statusMatrix({ fs: this.gitFs, dir, refresh: false }),
+      ),
     );
   }
 
@@ -1054,8 +1059,12 @@ export class ElectronFsHandler {
   }
 
   async gitResolveFile(p: string, filepath: string) {
-    return this.withProjectPath(p, 'read file status for', (dir) =>
-      git.status({ fs, dir, filepath, refresh: false }),
+    return this.withProjectPath(p, 'read file status for', async (dir) =>
+      markUnmergedFile(
+        this.pullProject(dir),
+        filepath,
+        await git.status({ fs, dir, filepath, refresh: false }),
+      ),
     );
   }
 

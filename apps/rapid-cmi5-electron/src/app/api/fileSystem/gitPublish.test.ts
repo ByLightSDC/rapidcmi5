@@ -1000,6 +1000,41 @@ describe('pulling on desktop', () => {
     ]);
   });
 
+  it('does not wait for a file that the author deletes again after the pull', async () => {
+    const extra = 'extra.md';
+    commitRemote(extra, 'Base');
+    expect(await pull()).toEqual({ status: 'pulled' });
+    commitRemote(extra, 'Remote text');
+    fs.unlinkSync(path.join(dir, extra));
+    await handler.gitRemove(project, extra);
+    await commit();
+    expect(await pull(true)).toMatchObject({ status: 'conflicts' });
+    expect(await handler.findUnresolved(project)).toEqual([extra]);
+
+    fs.unlinkSync(path.join(dir, extra));
+
+    expect(await handler.findUnresolved(project)).toEqual([]);
+  });
+
+  it('shows a file that both sides added as changed until it is staged', async () => {
+    const added = 'added.md';
+    const rowOf = async () =>
+      (await handler.getStatus(project)).find(([file]) => file === added);
+    commitRemote(added, 'Remote text');
+    await write(added, savedText);
+    await handler.gitAdd(project, added);
+    await commit();
+    expect(await pull(true)).toMatchObject({ status: 'conflicts' });
+    await write(added, savedText);
+
+    expect(await rowOf()).toEqual([added, 1, 1, 3]);
+    expect(await handler.gitResolveFile(project, added)).toBe('*unmodified');
+
+    await handler.gitAdd(project, added);
+    expect(await rowOf()).toEqual([added, 1, 1, 1]);
+    expect(await handler.gitResolveFile(project, added)).toBe('unmodified');
+  });
+
   describe('that stops at a conflict', () => {
     let own: string;
     let merged: string;

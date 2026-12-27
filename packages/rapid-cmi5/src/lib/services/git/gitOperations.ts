@@ -35,6 +35,8 @@ import {
   findConflicts,
   finishMerge,
   type Incoming,
+  markUnmerged,
+  markUnmergedFile,
   type PullOutcome,
   readOpenMerge,
   stageTogether,
@@ -552,6 +554,8 @@ export class GitOperations {
     }
 
     if (!status) throw new Error('Could not read repository status');
+    if (!this.gitFs.isElectron)
+      status = await markUnmerged(this.pullProject(r), status);
 
     return status.filter(([file]) => !isGitMetadataPath(file));
   };
@@ -615,14 +619,12 @@ export class GitOperations {
     if (this.gitFs.isElectron) {
       status = await window.fsApi.gitResolveFile(dir, filepath);
     } else {
-      status = await git.status({
-        fs: this.gitFs.getFs(),
-        gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-        dir,
+      const project = this.pullProject(r);
+      status = await markUnmergedFile(
+        project,
         filepath,
-        cache: {},
-        refresh: false,
-      });
+        await git.status({ ...project, filepath, cache: {}, refresh: false }),
+      );
     }
 
     const res: ModifiedFile = {
