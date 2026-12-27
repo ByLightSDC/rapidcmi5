@@ -25,21 +25,27 @@ const entry = (order: number, name: string) =>
 const animated = (name: string, content: string) =>
   `:::anim{#anim_${name}}\n${content}\n:::`;
 
+const trip = (entries: string[], blocks: string[]) =>
+  [
+    '---',
+    'title: Trip',
+    'animations:',
+    ...entries,
+    '---',
+    '',
+    blocks.join('\n\n'),
+  ].join('\n');
+
 /** The animations play in the order they are listed, unless other numbers are given. */
 const slide = (
   names: string[],
   blocks: string[],
   orders = names.map((_, index) => index + 1),
 ) =>
-  [
-    '---',
-    'title: Trip',
-    'animations:',
-    ...names.map((name, index) => entry(orders[index], name)),
-    '---',
-    '',
-    blocks.join('\n\n'),
-  ].join('\n');
+  trip(
+    names.map((name, index) => entry(orders[index], name)),
+    blocks,
+  );
 
 // The editor has nothing to show the directive in the middle with.
 const unreadable = 'Before\n\n::nope\n\nAfter';
@@ -321,38 +327,131 @@ test('the other animations play in the same order when one is cleared', async ({
 const inline = (content: string, name = 'a') =>
   `Go to :anim[${content}]{#anim_${name}} now`;
 
-for (const { problem, line, last, label } of [
-  { problem: 'has no order', line: '', last: animated('d', 'Tower') },
+// The animation of Harbour is cleared in each case. The others are named by what is
+// special about them, and "kept" holds the settings that stay. Without it the slide
+// stays as it is, and "blocked" says that the button is off instead of a message.
+const harbour = entry(1, 'a');
+const pier = entry(2, 'b');
+const bridge = entry(3, 'c');
+const sameBlock = pier.replace('anim_b', 'anim_a');
+const otherBlocks = [animated('b', 'Pier'), animated('c', 'Bridge')];
+const clearCases: {
+  way: string;
+  others: string[];
+  text?: boolean;
+  copy?: string;
+  kept?: string[];
+  blocked?: boolean;
+}[] = [
   {
-    problem: 'has a word as its order',
-    line: '    order: later\n',
-    last: inline('Tower', 'd'),
-    label: 'Remove Animation (unwrap content)',
+    way: 'one for the same block has no order',
+    others: [sameBlock.replace('    order: 2\n', ''), bridge],
   },
-]) {
-  test(`no animation is cleared while another one ${problem}`, async ({
-    page,
-  }) => {
-    const slideText = slide(
-      ['a', 'b', 'c', 'd'],
-      [
-        'Intro',
-        animated('a', 'Harbour'),
-        animated('b', 'Pier'),
-        animated('c', 'Bridge'),
-        last,
-        'Outro',
-      ],
-      [3, 9, 1, 2],
-    ).replace('    order: 9\n', line);
+  {
+    way: 'one for the same text has a word as its order',
+    others: [sameBlock.replace('order: 2', 'order: later'), bridge],
+    text: true,
+  },
+  {
+    way: 'one for the same block has no duration',
+    others: [sameBlock.replace('    duration: 1\n', ''), bridge],
+  },
+  {
+    way: 'one for the same block can be read',
+    others: [sameBlock, bridge],
+    blocked: true,
+  },
+  {
+    way: 'one for another block has no order',
+    others: [pier.replace('    order: 2\n', ''), bridge],
+  },
+  {
+    way: 'one for another block has a word as its order',
+    others: [pier.replace('order: 2', 'order: later'), bridge],
+    text: true,
+  },
+  {
+    way: 'one for another block has no duration',
+    others: [pier.replace('    duration: 1\n', ''), bridge],
+  },
+  {
+    way: 'one names no block',
+    others: [pier.replace('    directiveId: anim_b\n', ''), bridge],
+  },
+  { way: 'an item of the list is empty', others: ['  -', bridge] },
+  {
+    way: 'one names a block that is gone',
+    others: [pier.replace('anim_b', 'anim_gone'), bridge],
+    kept: [entry(1, 'b').replace('anim_b', 'anim_gone'), entry(2, 'c')],
+  },
+  {
+    way: 'their orders are negative',
+    others: [entry(-2, 'b'), entry(-3, 'c')],
+    kept: [entry(2, 'b'), entry(1, 'c')],
+  },
+  {
+    way: 'their orders are the same',
+    others: [entry(1, 'b'), entry(1, 'c')],
+    kept: [entry(1, 'b'), entry(2, 'c')],
+  },
+  {
+    way: 'one is listed twice',
+    others: [pier, pier, bridge],
+    kept: [entry(1, 'b'), entry(2, 'b'), entry(3, 'c')],
+  },
+  {
+    way: 'a copy of the block uses it too',
+    others: [pier, bridge],
+    copy: animated('a', 'Copy'),
+    kept: [harbour, pier, bridge],
+  },
+  {
+    way: 'a copy inside another block uses it too',
+    others: [pier, bridge],
+    copy: `::::tip\n${animated('a', 'Copy')}\n::::`,
+    kept: [harbour, pier, bridge],
+  },
+];
+
+for (const { way, others, text, copy, kept, blocked } of clearCases) {
+  const result = kept ? 'keeps the others' : 'changes nothing';
+  test(`clearing an animation ${result} when ${way}`, async ({ page }) => {
+    const rest = [...otherBlocks, ...(copy ? [copy] : []), 'Outro'];
+    const slideText = trip(
+      [harbour, ...others],
+      ['Intro', text ? inline('Harbour') : animated('a', 'Harbour'), ...rest],
+    );
     await openSlide(page, slideText);
-    await clearAnimation(page, 2, label);
-    await expect(
-      page.getByText('The order of another animation on this slide is missing'),
-    ).toBeVisible();
-    await expect(animations(page)).toHaveCount(4);
+    const count = await animations(page).count();
+    await editor(page)
+      .getByTitle(/Animation: anim_a/)
+      .first()
+      .click();
+    const library = page.locator('#animation-library');
+    if (blocked) {
+      // The library folds the rows of both, so the button is there but hidden.
+      const remove = library.getByLabel('Remove Animation').locator('button');
+      await expect(remove.first()).toBeDisabled();
+      return;
+    }
+    await library
+      .getByLabel(/\(unwrap content\)/)
+      .getByRole('button')
+      .first()
+      .click({ timeout: 15_000 });
     // A change would be reported to the slide a moment later.
     await page.waitForTimeout(1000);
+    if (kept) {
+      await expect(animations(page)).toHaveCount(count - 1);
+      expect(await saved(page)).toEqual(
+        read(trip(kept, ['Intro', 'Harbour', ...rest])),
+      );
+      return;
+    }
+    await expect(animations(page)).toHaveCount(count);
+    await expect(
+      page.getByText('Another animation on this slide has a setting'),
+    ).toBeVisible();
     await expect(button(page, 'Save Files')).toBeDisabled();
     expect(await readProjectFile(page, slidePath)).toBe(slideText);
   });
