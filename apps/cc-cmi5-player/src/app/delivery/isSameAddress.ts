@@ -9,8 +9,8 @@ const normalizeEscapes = (path: string) =>
 
 const normalize = (address: string, baseAddress: string) => {
   const url = new URL(address, baseAddress);
-  // A secure page sends nothing without encryption. If the browser lets it ask an
-  // http address at all, it asks the https address instead.
+  // A secure page sends nothing to another computer without encryption. If the
+  // browser lets it ask an http address there, it asks the https address instead.
   if (new URL(baseAddress).protocol === 'https:' && url.protocol === 'http:') {
     url.protocol = 'https:';
   }
