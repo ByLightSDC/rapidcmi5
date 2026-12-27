@@ -614,6 +614,9 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       return false;
     }
 
+    // A text that the slide already has is nothing to save.
+    if (markdown === openSlide(store.getState())?.content) return true;
+
     markTextChanged();
     dispatch(
       saveSlideContent({
@@ -623,6 +626,8 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       }),
     );
     dispatch(updateDisplayText(markdown));
+    // The text editor reports only what the author types, not a text it is given.
+    dispatch(updateDirtyDisplay({ reason: 'slide updated by the assistant' }));
     return true;
   };
 

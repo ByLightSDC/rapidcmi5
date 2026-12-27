@@ -18,7 +18,6 @@ import { Provider } from 'react-redux';
 
 import courseBuilder, {
   changeViewMode,
-  isDisplayDirty,
   openCourse,
   reorderSlide,
   updateAuIndex,
@@ -180,6 +179,7 @@ const leaveSlide = () => {
   return canLeave;
 };
 const operations = () => store.getState().courseBuilder.courseOperations;
+const dirtyDisplay = () => store.getState().courseBuilder.dirtyDisplay;
 /** Closes the course as the project does when no course is left in its folder. */
 const closeCourse = (courseName: string) => {
   volume.rmSync(`/inBrowser/training/${courseName}`, { recursive: true });
@@ -374,7 +374,7 @@ describe('a slide whose file the editor would write in another way', () => {
     cleanUp('* one\n* two\n* three\n');
     expect(leaveSlide()).toBe(true);
     expect(operations()).toEqual({});
-    expect(isDisplayDirty(store.getState())).toBe(false);
+    expect(dirtyDisplay()).toBe(0);
   });
 
   it('is no change after a click and a clean up that came before it', () => {
@@ -437,5 +437,62 @@ describe('a slide whose file the editor would write in another way', () => {
       expect(leaveSlide()).toBe(true);
       expect(modalType()).toBe('');
     });
+  });
+});
+
+describe('a slide that the assistant replaces', () => {
+  const replace = (text: string) => {
+    let isAccepted: boolean | undefined;
+    act(() => {
+      isAccepted = lessons.saveMarkdownToCurrentSlide(text);
+    });
+    return isAccepted;
+  };
+
+  beforeEach(openList);
+
+  it('is unsaved until the next save, which writes the new text', async () => {
+    expect(replace('- three\n')).toBe(true);
+    expect(dirtyDisplay()).toBeGreaterThan(0);
+    expect(leaveSlide()).toBe(true);
+    expect(dirtyDisplay()).toBeGreaterThan(0);
+
+    await run(() => lessons.saveCourseFile());
+    expect(readSlide()).toBe('- three\n');
+    expect(dirtyDisplay()).toBe(0);
+  });
+
+  it('is unsaved after each of two new texts, also when the second is the first text of the slide', () => {
+    act(() => {
+      lessons.saveMarkdownToCurrentSlide('- three\n');
+      lessons.saveMarkdownToCurrentSlide(list);
+    });
+
+    expect(lessons.getMarkdownData()).toBe(list);
+    expect(dirtyDisplay()).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['is refused', '---\ntitle: [\n---\nText', false],
+    ['is the same as before', list, true],
+  ])('is no change when the text %s', async (_reason, text, isAccepted) => {
+    expect(replace(text)).toBe(isAccepted);
+    expect(leaveSlide()).toBe(true);
+
+    expect(lessons.getMarkdownData()).toBe(list);
+    expect(operations()).toEqual({});
+    expect(dirtyDisplay()).toBe(0);
+    await run(() => lessons.saveCourseFile());
+    expect(readSlide()).toBe(list);
+  });
+
+  it('keeps what the author typed when the assistant gives that text back', async () => {
+    type('* typed\n');
+    expect(replace('* typed\n')).toBe(true);
+    expect(leaveSlide()).toBe(true);
+    expect(dirtyDisplay()).toBeGreaterThan(0);
+
+    await run(() => lessons.saveCourseFile());
+    expect(readSlide()).toBe('* typed\n');
   });
 });
