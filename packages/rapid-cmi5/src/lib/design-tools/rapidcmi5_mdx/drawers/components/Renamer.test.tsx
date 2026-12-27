@@ -47,15 +47,16 @@ function startRename() {
 
 // A browser sends the rest of an Enter press to the element that has the focus
 // by then, and a button takes that as a click.
-function pressEnter(field: HTMLElement) {
-  if (fireEvent.keyDown(field, { key: 'Enter' }) && document.activeElement)
+function pressEnter(target: HTMLElement, repeat = false) {
+  const isTaken = !fireEvent.keyDown(target, { key: 'Enter', repeat });
+  if (!isTaken && document.activeElement)
     fireEvent.click(document.activeElement);
 }
 
 afterEach(() => jest.clearAllMocks());
 
 it.each([
-  ['Enter', pressEnter],
+  ['Enter', (field: HTMLElement) => pressEnter(field)],
   ['the check button', () => fireEvent.click(screen.getByTestId('CheckIcon'))],
 ])('saves with %s and leaves the options menu closed', (_, confirm) => {
   const { options, field } = startRename();
@@ -65,4 +66,15 @@ it.each([
   expect(save).toHaveBeenCalledWith('Revised', slide);
   expect(screen.queryByText('Rename Slide')).toBeNull();
   expect(document.activeElement).toBe(options);
+});
+
+it('leaves the options menu closed until a held Enter is let go', () => {
+  const { options, field } = startRename();
+  pressEnter(field);
+  pressEnter(options, true);
+  expect(screen.queryByText('Rename Slide')).toBeNull();
+
+  fireEvent.keyUp(options, { key: 'Enter' });
+  pressEnter(options);
+  expect(screen.getByText('Rename Slide')).toBeTruthy();
 });

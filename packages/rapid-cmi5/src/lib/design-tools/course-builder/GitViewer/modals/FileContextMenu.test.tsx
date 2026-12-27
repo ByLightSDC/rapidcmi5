@@ -33,9 +33,13 @@ it('does not press the button that opened the menu when Enter ends a rename', ()
   fireEvent.change(field, { target: { value: 'charts' } });
 
   // A browser sends the rest of an Enter press to the element that has the focus
-  // by then, and a button takes that as a click.
-  if (fireEvent.keyDown(field, { key: 'Enter' }) && document.activeElement)
-    fireEvent.click(document.activeElement);
+  // by then, and a button takes that as a click. A held key sends more of them.
+  for (const repeat of [false, true]) {
+    const target = repeat ? button : field;
+    const isTaken = !fireEvent.keyDown(target, { key: 'Enter', repeat });
+    if (!isTaken && document.activeElement)
+      fireEvent.click(document.activeElement);
+  }
 
   expect(rename).toHaveBeenCalledWith('charts', folder);
   expect(document.activeElement).toBe(button);

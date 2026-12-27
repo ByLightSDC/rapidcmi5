@@ -13,6 +13,7 @@ import Delete from '@mui/icons-material/Delete';
 import Edit from '@mui/icons-material/Edit';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 import { INode } from 'react-accessible-treeview';
+import { ignoreUntilReleased } from '@rapid-cmi5/ui';
 
 import ContentPasteIcon from '@mui/icons-material/ContentPaste';
 import ContentPasteGoIcon from '@mui/icons-material/ContentPasteGo';
@@ -90,7 +91,7 @@ const FileContextMenu: React.FC<FileContextMenuProps> = ({
               if (e.key === 'Enter') {
                 // The button that opened the menu can get the focus back while the key is
                 // still down, and the rest of the key press would click it.
-                e.preventDefault();
+                ignoreUntilReleased(e.nativeEvent);
                 handleRenameSubmit();
               }
             }}
