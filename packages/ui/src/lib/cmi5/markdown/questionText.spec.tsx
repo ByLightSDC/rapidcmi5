@@ -18,6 +18,8 @@ import {
 import { remarkKeyboardPlugin } from './KeyboardPlugin';
 import { customMarkdownParser } from './MarkDownParser';
 
+type NamedPlugin = { name: string };
+
 // The converter passes a stand-in with the name of the package for each plugin, and gets
 // the real one here. So the plugins and their order are those of the product code.
 jest.mock('react-markdown', () => {
@@ -25,15 +27,17 @@ jest.mock('react-markdown', () => {
     globalThis,
     'realMarkdown',
   );
-  const real = (plugin: { name: string }) =>
-    typeof plugin === 'function' ? plugin : plugins[plugin.name];
+  const real = (plugin: NamedPlugin | [NamedPlugin, unknown]): unknown => {
+    if (Array.isArray(plugin)) return [real(plugin[0]), plugin[1]];
+    return typeof plugin === 'function' ? plugin : plugins[plugin.name];
+  };
   return {
     __esModule: true,
     Cell: jest.fn(),
     Action: jest.fn(),
     Signal: jest.fn(),
     ...helpers,
-    default: (props: Record<string, { name: string }[]>) =>
+    default: (props: Record<string, NamedPlugin[]>) =>
       Markdown({
         ...props,
         remarkPlugins: props['remarkPlugins'].map(real),

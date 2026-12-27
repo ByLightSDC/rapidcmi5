@@ -30,7 +30,6 @@ export default function SearchBar({
         mb: 2,
         flexShrink: 0,
         '& .MuiOutlinedInput-root': {
-          fontFamily: '"IBM Plex Sans", sans-serif',
           fontSize: '0.875rem',
           backgroundColor: alpha(palette.background.paper, 0.5),
           backdropFilter: 'blur(10px)',
