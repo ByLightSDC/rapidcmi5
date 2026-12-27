@@ -58,7 +58,7 @@ const record = () => {
 };
 
 /** Gives the slides their quizzes, because the test setup reads no Markdown. */
-function beginLesson(lesson: Lesson, moveOn: MoveOn) {
+function beginLesson(lesson: Lesson, moveOn: MoveOn, requirement: string) {
   const blank = beginCourseAUProgress({ auJson: auJson(lesson, moveOn) });
   Object.entries(lesson).forEach(([name, quizzes], slideIndex) => {
     const slideGuid = `${name}.md`;
@@ -66,7 +66,7 @@ function beginLesson(lesson: Lesson, moveOn: MoveOn) {
       const type = SlideActivityType.QUIZ;
       blank.slideActivitiesMeta[slideGuid][id] = {
         type,
-        completionRequired: 'passed',
+        completionRequired: requirement,
         passingScore: 80,
       };
       blank.progress.activityStatus[getActivityStatusKey(slideGuid, id)] = {
@@ -98,7 +98,10 @@ const quizContent = (cmi5QuizId: string) => ({
 });
 
 /** One learner and one LMS. Each launch loads the lesson as it is at that time. */
-function startLearner(moveOn: MoveOn = 'CompletedOrPassed') {
+function startLearner(
+  moveOn: MoveOn = 'CompletedOrPassed',
+  requirement = 'passed',
+) {
   localStorage.setItem(
     'cmi5-player-logging-config',
     JSON.stringify({ enabled: false }),
@@ -146,7 +149,7 @@ function startLearner(moveOn: MoveOn = 'CompletedOrPassed') {
       lesson = next;
       moveOn = nextMoveOn;
       store.dispatch(setActiveTab(0));
-      beginLesson(lesson, moveOn);
+      beginLesson(lesson, moveOn, requirement);
       await resumeAU(store.dispatch, { current: false }, auJson(next, moveOn));
       await clock.settle();
     },
@@ -433,6 +436,49 @@ describe('a passed lesson with added content', () => {
     await learner.answer('news', 'river', true);
     expect(learner.storedUnit()).toEqual(credited);
     expect(learner.results()).toEqual([]);
+  });
+});
+
+describe('a lesson that is completed but not passed', () => {
+  it.each([
+    ['a slide is added', withSlide],
+    ['a slide and a second quiz are added', { ...withSecondQuiz, news: [] }],
+  ])('stays completed when %s', async (_change, lesson) => {
+    learner = startLearner('CompletedOrPassed', 'completed-or-passed');
+    await learner.open(first);
+    await learner.read('intro');
+    await learner.read('end');
+    await learner.answer('lake', 'lake', false);
+    expect(learner.stored()).toMatchObject({
+      auCompleted: true,
+      auPassed: false,
+    });
+    expect(learner.results()).toEqual(['completed']);
+
+    const { auProgress } = learner.stored();
+    for (let round = 0; round < 3; round++) {
+      await learner.open(lesson);
+      await learner.read('intro');
+      expect(learner.stored()).toMatchObject({
+        auProgress,
+        auCompleted: true,
+        auPassed: false,
+      });
+    }
+    expect(learner.hasCheckMark('news')).toBe(false);
+    expect(learner.results()).toEqual([]);
+  });
+
+  it('is passed only with the added content when a pass is asked for', async () => {
+    learner = startLearner('Completed');
+    await learner.passFirstLesson();
+    await learner.open(withSlide, 'CompletedOrPassed');
+    await learner.read('intro');
+    expect(learner.stored().auPassed).toBe(false);
+    expect(learner.results()).toEqual([]);
+    await learner.read('news');
+    expect(learner.stored().auPassed).toBe(true);
+    expect(learner.results()).toEqual(['passed']);
   });
 });
 

@@ -391,6 +391,9 @@ function findAddedContent(
   const hasUncountedResult =
     Object.keys(slideStatus).length + Object.keys(activityStatus).length >
     saved.totalProgressSteps;
+  // A unit without a move-on rule is passed before its slides are finished, so an
+  // unfinished slide is new only when everything before it was finished.
+  const isEarned = !auPassed || saved.auProgress === 100;
   const added: AddedContent = {
     slides: [],
     activities: [],
@@ -399,14 +402,15 @@ function findAddedContent(
   };
   for (const { slideGuid } of courseStructure.slides) {
     const slide = slideStatus[slideGuid];
-    const isUnfinished = !slide?.passed && saved.auProgress === 100;
+    const isFinished = auPassed ? slide?.passed : slide?.completed;
+    const isUnfinished = isEarned && !isFinished;
     const activities = Object.entries(slideActivitiesMeta[slideGuid] ?? {})
       .filter(([activityId, metadata]) => {
         const status = getActivityStatus(activityStatus, slideGuid, activityId);
         if (!slide || !status) return true;
-        const isMet =
-          activityIsCompleted(status, metadata) &&
-          activityIsPassed(status, metadata);
+        const isMet = auPassed
+          ? activityIsPassed(status, metadata)
+          : activityIsCompleted(status, metadata);
         return !isMet && (isUnfinished || hasUncountedResult);
       })
       .map(([activityId]) => getActivityStatusKey(slideGuid, activityId));
