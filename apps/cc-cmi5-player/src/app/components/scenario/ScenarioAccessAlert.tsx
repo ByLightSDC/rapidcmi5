@@ -48,6 +48,18 @@ export function getScenarioAccessMessage(issue: ScenarioAccessIssue): {
         body: 'This lesson is set up for an individual lab, and individual labs and team exercises cannot run in the same lesson yet. You can still use the rest of the lesson. Contact your instructor to have the setup of the lesson checked.',
         severity: 'warning',
       };
+    case 'noIndividualLab':
+      return {
+        title: `Lab${named} can't run in this lesson`,
+        body: 'This lesson is not set up for an individual lab, so the lab will not start here. You can still use the rest of the lesson. Contact your instructor to have the lesson corrected.',
+        severity: 'warning',
+      };
+    case 'individualWithTeam':
+      return {
+        title: `Lab${named} can't run in this lesson`,
+        body: 'This lesson is set up for team sign-on and not for an individual lab, and individual labs and team exercises cannot run in the same lesson yet. You can still use the rest of the lesson. Contact your instructor to have the setup of the lesson checked.',
+        severity: 'warning',
+      };
   }
 }
 
