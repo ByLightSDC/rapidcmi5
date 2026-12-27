@@ -93,6 +93,22 @@ it('saves to the right one of two folders with the same name', async () => {
   expect(second.folder.text('lesson/a.md')).toBe('second');
 });
 
+it('stages slides with equal text that were saved together', async () => {
+  const { r } = await project();
+  const operations = new GitOperations(instance);
+  const names = Array.from({ length: 8 }, (_, index) => `slide-${index}.md`);
+
+  // Git keeps equal files as one object, so all slides write the same file.
+  for (const text of ['first', 'second', 'third']) {
+    for (const name of names) await instance.createFile(r, name, text);
+    const staged = await operations.gitAddAllModified(
+      r,
+      await operations.gitRepoStatus(r, names),
+    );
+    expect(staged).toEqual(names.map((name) => ({ name, status: 'added' })));
+  }
+});
+
 it('keeps the place of a project that is opened again', async () => {
   const { folder, r } = await project();
   expect(await open(folder)).toEqual(r);
