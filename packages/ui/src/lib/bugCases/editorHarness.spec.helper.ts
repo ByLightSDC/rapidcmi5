@@ -5,6 +5,7 @@ import type * as Editor from '@mdxeditor/editor';
 import type * as Lexical from 'lexical';
 import type * as React from 'react';
 import type * as ReactDom from 'react-dom/client';
+import type * as FxCommands from '../cmi5/mdx/plugins/fx/vars';
 
 /** The plugins that only some of the specs load, by their name in the entry. */
 type OptionalPlugin =
@@ -25,7 +26,8 @@ type Bundle = Pick<
 > &
   Pick<typeof Selection, '$patchStyleText'> &
   Pick<typeof React, 'act' | 'createRef'> &
-  Pick<typeof ReactDom, 'createRoot'> & {
+  Pick<typeof ReactDom, 'createRoot'> &
+  Pick<typeof FxCommands, 'CHANGE_TEXT_FX'> & {
     slide: (
       ref: React.RefObject<Editor.MDXEditorMethods>,
       markdown: string,
@@ -57,6 +59,7 @@ const entry = `
   } from 'lexical';
   export { $patchStyleText } from '@lexical/selection';
   export { act, createRef } from 'react';
+  export { CHANGE_TEXT_FX } from '../cmi5/mdx/plugins/fx/vars';
   export { createRoot } from 'react-dom/client';
 
   const authoring = realmPlugin({ init: realm => realm.pub(editorInPlayback$, false) });

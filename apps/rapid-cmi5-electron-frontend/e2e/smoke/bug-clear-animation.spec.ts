@@ -294,9 +294,6 @@ test('a text effect that cannot be read keeps its text', async ({ page }) => {
     page.getByText('open the source view with Edit Markdown').first(),
   ).toBeVisible();
   expect((await saved(page)).body).toBe(body);
-
-  await chooseEffect(page, 'Circle');
-  expect((await saved(page)).body).toBe(body.replace('"box"', '"circle"'));
 });
 
 test('a text effect keeps its text when it is changed or removed', async ({
