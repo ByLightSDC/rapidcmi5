@@ -76,6 +76,17 @@ export interface ProgressTracking {
   };
 }
 
+/**
+ * What a lesson got after the learner had finished it. The credit in the stored
+ * record was earned without this content.
+ */
+export interface AddedContent {
+  slides: string[]; // The slideGuid of each slide that is new as a whole
+  activities: string[]; // The key of each new activity in activityStatus
+  auCompleted: boolean; // The stored record said that the unit was completed
+  auPassed: boolean; // The stored record said that the unit was passed
+}
+
 // Main CourseAUProgress object
 export interface CourseAUProgress {
   // Course structure (from auJson)
@@ -90,6 +101,9 @@ export interface CourseAUProgress {
 
   // Progress tracking (consolidated from scattered fields)
   progress: ProgressTracking;
+
+  // Found again at each restore, and not part of the stored record
+  addedContent?: AddedContent;
 
   // Metadata
   lastUpdated: string;

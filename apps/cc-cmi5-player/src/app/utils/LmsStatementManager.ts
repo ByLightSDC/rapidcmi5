@@ -436,9 +436,15 @@ export function sendAuPassedVerb(
 function calculateAverageScores(
   courseAUProgress: CourseAUProgress,
 ): SlideActivityScore | null {
-  const scores = Object.values(courseAUProgress.progress.activityStatus)
-    .filter((status) => status.completed && status.score)
-    .map((status) => status.score as SlideActivityScore);
+  const { addedContent, progress } = courseAUProgress;
+  // A pass that needs no added activity takes no score from it either.
+  const added = addedContent?.auPassed ? addedContent.activities : [];
+  const scores = Object.entries(progress.activityStatus)
+    .filter(
+      ([key, status]) =>
+        status.completed && status.score && !added.includes(key),
+    )
+    .map(([, status]) => status.score as SlideActivityScore);
 
   if (!scores.length) return null;
 

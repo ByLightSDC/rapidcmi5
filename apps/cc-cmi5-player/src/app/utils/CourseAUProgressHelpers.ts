@@ -14,6 +14,7 @@ import { logger } from '../debug';
 import { saveLine } from '../delivery/SaveLine';
 import { cmi5Instance } from '../session/cmi5';
 import {
+  AddedContent,
   CourseAUProgress,
   CourseAUProgressInit,
   CourseStructure,
@@ -353,14 +354,15 @@ export function calculateProgressPercentage(
   courseAUProgress: CourseAUProgress,
   sessionProgress = 0,
 ): number {
-  const { courseStructure, slideActivitiesMeta, progress } = courseAUProgress;
+  if (!courseAUProgress.courseStructure.slides.length) return 0;
+  const { courseStructure, slideActivitiesMeta, progress } =
+    withoutAddedContent(courseAUProgress);
   // Saved totals can omit required activities from the current unit.
   const { total, done } = countProgressSteps(
     courseStructure.slides,
     slideActivitiesMeta,
     progress,
   );
-  if (!total) return 0;
   if (done === total || sessionProgress === 100) return 100;
 
   return Math.min(
@@ -369,12 +371,103 @@ export function calculateProgressPercentage(
   );
 }
 
-function getAllSlidesStatus(courseAUProgress: CourseAUProgress): {
+/**
+ * Finds the content that a finished lesson got later. The stored record has an
+ * entry for all that the lesson asked for when it was saved. A record that was
+ * saved after the change has entries for the new content too, but then it says
+ * that the unit is finished while this content is not.
+ */
+function findAddedContent(
+  { courseStructure, slideActivitiesMeta }: CourseAUProgress,
+  saved: CourseAUProgress['progress'],
+): AddedContent | undefined {
+  const { auCompleted, auPassed } = saved;
+  if (!auCompleted && !auPassed) return undefined;
+
+  const slideStatus = saved.slideStatus ?? {};
+  const activityStatus = saved.activityStatus ?? {};
+  // A learner can answer a quiz that the lesson shows but does not ask for. Its
+  // result is stored, but it is not one of the steps.
+  const hasUncountedResult =
+    Object.keys(slideStatus).length + Object.keys(activityStatus).length >
+    saved.totalProgressSteps;
+  const added: AddedContent = {
+    slides: [],
+    activities: [],
+    auCompleted,
+    auPassed,
+  };
+  for (const { slideGuid } of courseStructure.slides) {
+    const slide = slideStatus[slideGuid];
+    const isUnfinished = !slide?.passed && saved.auProgress === 100;
+    const activities = Object.entries(slideActivitiesMeta[slideGuid] ?? {})
+      .filter(([activityId, metadata]) => {
+        const status = getActivityStatus(activityStatus, slideGuid, activityId);
+        if (!slide || !status) return true;
+        const isMet =
+          activityIsCompleted(status, metadata) &&
+          activityIsPassed(status, metadata);
+        return !isMet && (isUnfinished || hasUncountedResult);
+      })
+      .map(([activityId]) => getActivityStatusKey(slideGuid, activityId));
+    added.activities.push(...activities);
+    if (!slide || (isUnfinished && !activities.length)) {
+      added.slides.push(slideGuid);
+    }
+  }
+  return added.slides.length || added.activities.length ? added : undefined;
+}
+
+/** The part of the unit that decides about the credit the learner has earned. */
+function withoutAddedContent(unit: CourseAUProgress): CourseAUProgress {
+  const { addedContent, courseStructure, progress } = unit;
+  if (!addedContent) return unit;
+
+  const slides = courseStructure.slides.filter(
+    ({ slideGuid }) => !addedContent.slides.includes(slideGuid),
+  );
+  const slideActivitiesMeta: CourseAUProgress['slideActivitiesMeta'] = {};
+  const slideStatus = { ...progress.slideStatus };
+  for (const { slideGuid } of slides) {
+    const activities = unit.slideActivitiesMeta[slideGuid] ?? {};
+    const earlier = Object.entries(activities).filter(
+      ([activityId]) =>
+        !addedContent.activities.includes(
+          getActivityStatusKey(slideGuid, activityId),
+        ),
+    );
+    slideActivitiesMeta[slideGuid] = activities;
+    if (earlier.length === Object.keys(activities).length) continue;
+    slideActivitiesMeta[slideGuid] = Object.fromEntries(earlier);
+    slideStatus[slideGuid] = {
+      ...slideStatus[slideGuid],
+      ...summarizeSlideActivities(
+        unit,
+        slideGuid,
+        slideActivitiesMeta[slideGuid],
+      ),
+    };
+  }
+  return {
+    ...unit,
+    courseStructure: { ...courseStructure, slides },
+    slideActivitiesMeta,
+    progress: { ...progress, slideStatus },
+  };
+}
+
+function getAllSlidesStatus(
+  courseAUProgress: CourseAUProgress,
+  credit: 'auCompleted' | 'auPassed',
+): {
   allCompleted: boolean;
   allPassed: boolean;
 } {
-  const { slides } = courseAUProgress.courseStructure;
-  const { slideStatus } = courseAUProgress.progress;
+  const unit = courseAUProgress.addedContent?.[credit]
+    ? withoutAddedContent(courseAUProgress)
+    : courseAUProgress;
+  const { slides } = unit.courseStructure;
+  const { slideStatus } = unit.progress;
   return {
     allCompleted: slides.every(
       ({ slideGuid }) => slideStatus[slideGuid]?.completed,
@@ -389,7 +482,10 @@ export function isAUCompletedByMoveOn(
   if (courseAUProgress.courseStructure.totalSlides === 0) return true;
 
   const moveOn = courseAUProgress.courseStructure.moveOn || DEFAULT_MOVE_ON;
-  const { allCompleted, allPassed } = getAllSlidesStatus(courseAUProgress);
+  const { allCompleted, allPassed } = getAllSlidesStatus(
+    courseAUProgress,
+    'auCompleted',
+  );
 
   return meetsMoveOn(moveOn, allCompleted, allPassed);
 }
@@ -435,7 +531,10 @@ export function isAUCompletedCheck(
 
 export function isAUPassed(courseAUProgress: CourseAUProgress): boolean {
   const moveOn = courseAUProgress.courseStructure.moveOn || DEFAULT_MOVE_ON;
-  const { allCompleted, allPassed } = getAllSlidesStatus(courseAUProgress);
+  const { allCompleted, allPassed } = getAllSlidesStatus(
+    courseAUProgress,
+    'auPassed',
+  );
 
   switch (moveOn) {
     case 'Completed':
@@ -684,6 +783,7 @@ export function mergeRestoredProgress(
         ]),
       ]),
     },
+    addedContent: findAddedContent(currentProgress, saved),
     lastUpdated: restoredProgress.lastUpdated || new Date().toISOString(),
     version: restoredProgress.version || currentProgress.version,
   };
