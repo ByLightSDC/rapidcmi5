@@ -102,6 +102,16 @@ describe('a single save', () => {
     },
   );
 
+  it('that fails right after saving worked again is not covered by that notice', async () => {
+    await save().refuse(503);
+    await save().accept();
+    expect(state()).toBe('savedAgain');
+
+    await save().refuse(503);
+    await clock.advance(600_000);
+    expect(state()).toBe('notSaved');
+  });
+
   it('that could not start is not confirmed by an older one', async () => {
     const older = save();
     line.failToSend();
@@ -151,10 +161,22 @@ describe('saves that overlap', () => {
     expect(states).toEqual(['saving', 'saved']);
   });
 
-  it('are in doubt when the older one ends without an answer', async () => {
+  it.each([
+    ['without an answer', undefined],
+    ['with an answer that leaves it open', 408],
+    ['with an error of the server', 503],
+  ])('are in doubt when the older one ends %s', async (_name, status) => {
     const older = save();
     await save().accept();
-    await older.refuse();
+    await older.refuse(status);
+
+    expect(states).toEqual(['saving', 'notSaved']);
+  });
+
+  it('are not confirmed when both fail', async () => {
+    const older = save();
+    await save().refuse(503);
+    await older.refuse(413);
 
     expect(states).toEqual(['saving', 'notSaved']);
   });
@@ -284,6 +306,16 @@ describe('loading the unit again', () => {
 
     await save().accept();
     expect(state()).toBe('savedAgain');
+  });
+
+  it('tells that a grading was cut off, also while a save is open', async () => {
+    line.trackGrading();
+    const older = save();
+    line.startLoad();
+    expect(state()).toBe('notSaved');
+
+    await older.accept();
+    expect(state()).toBe('notSaved');
   });
 
   it('ignores a read of the earlier load', async () => {

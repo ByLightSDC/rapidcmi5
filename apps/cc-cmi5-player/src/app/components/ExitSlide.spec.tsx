@@ -33,6 +33,7 @@ let shown: string[];
 let observer: MutationObserver;
 
 const page = () => screen.getByTestId('player-exit-slide');
+const warning = () => page().querySelector('.MuiAlert-standardWarning');
 const words = () =>
   Object.entries(sentences)
     .filter(([, sentence]) => page().textContent?.includes(sentence))
@@ -89,8 +90,12 @@ describe('the exit page after the unit is loaded', () => {
   ])(
     'does not say saved after a rejected save, and sends nothing by itself: %i',
     async (status, expected) => {
+      expect(warning()).toBeNull();
       visit.lms.refuse('save', status);
       await visit.finishSlide(1);
+      expect(warning()?.textContent).toBe(
+        page().querySelector('p, .MuiAlert-message')?.textContent,
+      );
       const requests = visit.lms.log.length;
       await visit.wait(longTimeMs);
       expect(shown).toEqual(['saving', expected]);
@@ -168,6 +173,20 @@ describe('the exit page after the unit is loaded', () => {
     await visit.step(() => endGrading());
     expect(shown).toEqual(['saving', 'saved']);
     expect(visit.isRecordStored()).toBe(true);
+  });
+
+  it('does not say saved when the unit is loaded again during a grading', async () => {
+    let endGrading: () => void = () => undefined;
+    await visit.step(() => {
+      endGrading = visit.startGrading(1);
+    });
+    await visit.openUnit();
+    expect(words()).toBe('notSaved');
+
+    // The grading belongs to the earlier load, so nothing waits for its end.
+    await visit.finishSlide(2);
+    await visit.step(() => endGrading());
+    expect(shown).toEqual(['saving', 'notSaved', 'saved']);
   });
 
   it('does not say saved before the slide of a solved exercise is credited', async () => {
