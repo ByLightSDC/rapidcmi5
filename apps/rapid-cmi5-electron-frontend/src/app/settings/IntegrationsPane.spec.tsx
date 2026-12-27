@@ -816,8 +816,11 @@ describe('the desktop sign-in', () => {
 
   describe('that is about to end', () => {
     beforeEach(() => jest.useFakeTimers());
+    // The open menu looks at the focus every 50 ms, so the time passes in one step.
     const pass = (seconds: number) =>
-      act(() => jest.advanceTimersByTimeAsync(seconds * 1000));
+      act(async () => {
+        jest.advanceTimersByTime(seconds * 1000);
+      });
 
     it('is renewed without a window', async () => {
       const { api, data } = createDesktop();
@@ -825,6 +828,8 @@ describe('the desktop sign-in', () => {
       api.loginSSO.mockResolvedValue(signInOf('Ada', 300));
       api.renewSSO.mockImplementation(async () => signInOf('Renewed', 300));
       launch();
+      // The sign-in is there before the time passes.
+      await settle();
       await pass(200);
       expect(api.renewSSO).not.toHaveBeenCalled();
       await pass(50);
@@ -841,6 +846,8 @@ describe('the desktop sign-in', () => {
       api.loginSSO.mockResolvedValue(signInOf('Ada', 300));
       api.renewSSO.mockRejectedValue(new Error('invalid_grant'));
       launch();
+      // The sign-in is there before the time passes.
+      await settle();
       await pass(250);
       expect(api.renewSSO).toHaveBeenCalledTimes(1);
       expect(host().userAuth?.token).toBeDefined();
