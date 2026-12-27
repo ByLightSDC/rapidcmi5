@@ -11,9 +11,10 @@ import {
 import anime from 'animejs/lib/anime';
 import { AuQuiz } from './Quiz';
 
+// The real library plays, and the test sees what it was asked for.
 jest.mock('animejs/lib/anime', () => ({
   __esModule: true,
-  default: jest.fn(() => ({ finished: Promise.resolve() })),
+  default: jest.fn(jest.requireActual<typeof anime>('animejs/lib/anime')),
 }));
 
 type NamedPlugin = { name: string };
@@ -167,6 +168,82 @@ describe('a block that opens in a quiz question', () => {
   it('may be a table of contents', () => {
     showQuiz('Which lake?\n\n<div class="toc-container"><p>Lakes</p></div>');
     expect(screen.getByRole('textbox')).toBeInTheDocument();
+  });
+});
+
+describe('an animation in a quiz question', () => {
+  const answer = () => {
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: 'Como' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(
+      screen.getByRole('button', { name: 'Review Answers' }),
+    ).toBeInTheDocument();
+  };
+  const showLake = (settings: string) =>
+    showQuiz(`Which one?\n\n:animate[Lake]{${settings}}`);
+  const moved = () => screen.getByText('Lake').style.transform;
+
+  const play = jest.mocked(anime).getMockImplementation();
+
+  beforeEach(() => {
+    jest.mocked(anime).mockClear().mockImplementation(play);
+  });
+
+  it.each([
+    'linear',
+    'easeOutElastic(1, .5)',
+    'cubicBezier(.5, .05, .1, .3)',
+    'spring(1, 80, 10, 0)',
+  ])('plays with the easing "%s", and the learner can answer', (easing) => {
+    showLake(`translateX="50" easing="${easing}"`);
+    expect(anime).toHaveBeenCalledWith(expect.objectContaining({ easing }));
+    expect(moved()).toBe('translateX(0px)');
+    answer();
+  });
+
+  it.each([
+    'easing="ease-in"',
+    'easing="linear, linear"',
+    'easing="cubicBezier(2, 0, 0, 1)"',
+    'easing=""',
+    'keyframes="50"',
+  ])('stays still with %s, and the learner can answer', (setting) => {
+    showLake(`translateX="50" ${setting}`);
+    expect(moved()).toBe('');
+    answer();
+  });
+
+  // The library looks for the end of such a spring without ever finding it.
+  it.each(['spring(mass, 80)', ' spring(a), linear', 'spring()(a)'])(
+    'does not hand the easing "%s" to the library',
+    (easing) => {
+      jest.mocked(anime).mockImplementation(() => {
+        throw new Error('This would never end.');
+      });
+      showLake(`translateX="50" easing="${easing}"`);
+      expect(anime).not.toHaveBeenCalled();
+      answer();
+    },
+  );
+
+  it('goes on to its end when a text stands where the library calls a function', async () => {
+    showLake(
+      'translateX="50" duration="20" begin="1s" update="x" complete="y"',
+    );
+    await waitFor(() => expect(moved()).toBe('translateX(50px)'));
+    answer();
+  });
+
+  it('still reads a list of values', () => {
+    showLake('translateX="10, 50" color="rgb(1, 2, 3)"');
+    expect(anime).toHaveBeenCalledWith(
+      expect.objectContaining({
+        translateX: ['10', '50'],
+        color: 'rgb(1, 2, 3)',
+      }),
+    );
   });
 });
 

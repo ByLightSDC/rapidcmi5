@@ -5,6 +5,25 @@ import anime from 'animejs/lib/anime';
 import { SlideEvent } from '../constants/SlideEvents';
 import { useItemVisibleInBounds } from '../../../hooks/useItemVisibleInBounds';
 
+// A comma between two values, but not one in the brackets of an easing or a colour.
+const betweenValues = /,(?![^()]*\))/;
+
+// The library calls these while it plays, and an attribute is only a text.
+const callback =
+  /^(?:update|begin|complete|change|loopBegin|loopComplete|changeBegin|changeComplete)$/;
+
+/**
+ * Whether the library would look for ever for the end of a spring, which it does when a
+ * number of the spring cannot be read. It takes the first brackets of the text, as here.
+ */
+const isEndlessSpring = (easing: string) => {
+  const [, numbers = '0'] = /\(([^)]+)\)/.exec(easing) ?? [];
+  return (
+    easing.startsWith('spring') &&
+    numbers.split(',').some((number) => isNaN(parseFloat(number)))
+  );
+};
+
 /**
  * A component that allows for an element in markdown to be animated.
  *
@@ -31,18 +50,18 @@ export default function MDAnimation(props: any) {
   }
 
   const processRestProps = (rest: any) => {
-    const processedRest = {};
+    const processedRest: Record<string, unknown> = {};
     for (const key in rest) {
-      if (Object.hasOwnProperty.call(rest, key)) {
+      if (Object.hasOwnProperty.call(rest, key) && !callback.test(key)) {
         const value = rest[key];
-        if (typeof value === 'string' && value.includes(',')) {
-          (processedRest as any)[key] = value
-            .split(',')
+        if (typeof value === 'string' && betweenValues.test(value)) {
+          processedRest[key] = value
+            .split(betweenValues)
             .map((item) => item.trim());
         } else if (typeof value === 'string' && value === 'true') {
-          (processedRest as any)[key] = true; // handle booleans
+          processedRest[key] = true; // handle booleans
         } else {
-          (processedRest as any)[key] = value;
+          processedRest[key] = value;
         }
       }
     }
@@ -79,10 +98,18 @@ export default function MDAnimation(props: any) {
   // play the animation for this component
   const playAnimation = () => {
     // console.log('****** ', processedProps);
-    anime({
-      targets: targets,
-      ...processedProps,
-    }).finished.then(() => {
+    if (isEndlessSpring(String(processedProps['easing']))) return;
+    let animation: anime.AnimeInstance;
+    try {
+      animation = anime({
+        targets: targets,
+        ...processedProps,
+      });
+    } catch {
+      // The library cannot use these settings, so the content stays as it is.
+      return;
+    }
+    animation.finished.then(() => {
       // console.log('animation complete', id);
       window.dispatchEvent(
         new CustomEvent(SlideEvent.AnimationComplete, { detail: { tag: tag } }),
