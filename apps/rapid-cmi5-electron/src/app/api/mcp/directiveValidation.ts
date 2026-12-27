@@ -6,7 +6,8 @@ import {
   CourseData,
   isSupportedDirectiveName,
 } from '@rapid-cmi5/cmi5-build-common';
-import { desktopDirectiveSchemas } from '@rapid-cmi5/cmi5-build-common/desktop-directive-schemas';
+
+import { desktopDirectiveSchemas } from './desktopDirectiveSchemas';
 
 export interface DirectiveError {
   directiveName: string;

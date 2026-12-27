@@ -24,10 +24,6 @@
       "types": "./src/index.d.ts",
       "default": "./src/index.js"
     },
-    "./desktop-directive-schemas": {
-      "types": "./src/lib/codeValidators/desktopDirectiveSchemas.d.ts",
-      "default": "./src/lib/codeValidators/desktopDirectiveSchemas.js"
-    },
     "./package.json": "./package.json"
   },
   "peerDependencies": {
