@@ -402,6 +402,8 @@ test('a text effect keeps its text when it is changed or removed', async ({
   expect((await saved(page)).body).toBe(body('Go to the **map** now'));
 });
 
+const layout = (content: string) => `:::layout\n${content}\n:::`;
+
 for (const { name, text, clear } of [
   {
     name: 'a text effect',
@@ -415,6 +417,14 @@ for (const { name, text, clear } of [
       ['Intro', animated('a', 'Go to the **map** now'), 'Outro'],
     ),
     clear: (page: Page) => clearAnimation(page, 1),
+  },
+  {
+    name: 'a layout box',
+    text: ['Intro', layout('Go to the **map** now'), 'Outro'].join('\n\n'),
+    clear: async (page: Page) => {
+      await layoutBoxes(page).getByText('map').click();
+      await button(page, 'clear').click();
+    },
   },
 ]) {
   test(`removing ${name} is saved when the next slide is opened at once`, async ({
@@ -439,8 +449,6 @@ for (const { name, text, clear } of [
     expect(await readProjectFile(page, nextSlidePath)).toBe(nextText);
   });
 }
-
-const layout = (content: string) => `:::layout\n${content}\n:::`;
 
 test('clearing a layout box keeps its content', async ({ page }) => {
   const content = `${readable}\n\n${table}`;
