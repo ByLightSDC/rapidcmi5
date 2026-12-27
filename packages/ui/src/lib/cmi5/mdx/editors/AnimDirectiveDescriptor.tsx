@@ -43,13 +43,16 @@ function $removeAnimationSettings(animId: string) {
   }
   try {
     const frontmatter = YAML.parse(firstChild.getYaml()) || {};
-    const animations = (frontmatter.animations || [])
-      .filter((anim: { directiveId?: string }) => anim.directiveId !== animId)
-      // Close the gaps in the order.
-      .map((anim: { order?: number }, index: number) => ({
-        ...anim,
-        order: index + 1,
-      }));
+    const kept: { order?: number }[] = (frontmatter.animations || []).filter(
+      (anim: { directiveId?: string }) => anim.directiveId !== animId,
+    );
+    // The others keep the order in which they play, which can differ from the
+    // order in which they are listed.
+    const played = [...kept].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    const animations = kept.map((anim) => ({
+      ...anim,
+      order: played.indexOf(anim) + 1,
+    }));
 
     if (animations.length > 0) {
       frontmatter.animations = animations;
