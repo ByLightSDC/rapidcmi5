@@ -87,7 +87,12 @@ const FileContextMenu: React.FC<FileContextMenuProps> = ({
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => {
               e.stopPropagation();
-              if (e.key === 'Enter') handleRenameSubmit();
+              if (e.key === 'Enter') {
+                // The button that opened the menu can get the focus back while the key is
+                // still down, and the rest of the key press would click it.
+                e.preventDefault();
+                handleRenameSubmit();
+              }
             }}
             autoFocus
           />
