@@ -139,6 +139,24 @@ describe('the exit page after the unit is loaded', () => {
     },
   );
 
+  it('does not say saved after an answer from another address', async () => {
+    visit.lms.redirectAll('save');
+    await visit.finishSlide(1);
+    expect(shown).toEqual(['saving', 'notSaved']);
+    expect(visit.storedSlides()).toEqual([]);
+
+    // A warning stays too.
+    await visit.finishSlide(2);
+    await visit.wait(longTimeMs);
+    expect(shown).toEqual(['saving', 'notSaved']);
+    expect(visit.storedSlides()).toEqual([]);
+
+    visit.lms.acceptAgain('save');
+    await visit.finishSlide(3);
+    expect(shown).toEqual(['saving', 'notSaved', 'saved']);
+    expect(visit.storedSlides()).toEqual([1, 2, 3]);
+  });
+
   it('says that a save without an answer is not confirmed', async () => {
     const save = visit.lms.hold('save');
     await visit.finishSlide(1);
