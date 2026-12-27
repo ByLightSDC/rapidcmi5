@@ -22,6 +22,21 @@ const press = (part: string) =>
     },
   );
 
+// The table is saved as HTML in the spelling of the editor, whichever way it was
+// read. A slide must not change its spelling because its table was only shown.
+describe('a table inside a block that is only shown', () => {
+  it.each([
+    ['an empty cell', '<tr><td></td></tr>'],
+    ['a sign that HTML escapes', '<tr><td>1 &#x3C; 2 &#x26; 3</td></tr>'],
+    ['a style of a cell', '<tr><td style="text-align: right">Como</td></tr>'],
+  ])('keeps the spelling of %s', async (_, row) => {
+    const markdown = slide('', row);
+    expect(
+      await withSlide(markdown, async ({ getMarkdown }) => getMarkdown()),
+    ).toBe(markdown);
+  });
+});
+
 // A new cell is saved when it appears, because the buttons change only the table.
 describe('a table inside a block', () => {
   it('saves an added row', async () => {
