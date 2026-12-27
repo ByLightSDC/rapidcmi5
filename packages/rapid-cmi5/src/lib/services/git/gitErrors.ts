@@ -32,7 +32,7 @@ export function errorMessage(error: unknown, fallback = 'Unknown error') {
 export function failureReason(error: unknown): string {
   const [reason] = errorMessage(error, '')
     .replace(/^Error invoking remote method '[^']*': /, '')
-    .replace(/^.*and this error message: /s, '')
+    .replace(/^.*this error message: /s, '')
     .replace(/^(?:\w*Error: )+/, '')
     .split(/\n|(?<![\w.])(?:[a-z]:)?[\\/]/i);
   return (
