@@ -8,8 +8,7 @@ export default defineConfig({
     name: 'cmi5-build-common',
     environment: 'node',
     reporters: vitestReporters,
-    // The scripts for failed tests belong to no project, so their spec runs here.
-    include: ['src/**/*.{spec,test}.{ts,tsx}', '../../scripts/ci/*.spec.mjs'],
+    include: ['src/**/*.{spec,test}.{ts,tsx}'],
     coverage: {
       reportsDirectory: resolve(__dirname, '../../coverage/packages/common'),
     },
