@@ -80,19 +80,19 @@ const courses = new Map<Page, string>();
 // worker can share one course, which takes longer to create than most cases do.
 export const test = base.extend<object, { coursePage: Page }>({
   coursePage: [
-    async ({ browser }, use, { project }) => {
+    async ({ browser }, provide, { project }) => {
       const page = await browser.newPage(project.use);
       await createFirstCourse(page);
       expect(await readProjectFile(page, slidePath)).not.toBeNull();
       const course = await readProjectFile(page, coursePath);
       expect(course).not.toBeNull();
       courses.set(page, course ?? '');
-      await use(page);
+      await provide(page);
       await page.close();
     },
     { scope: 'worker' },
   ],
-  page: ({ coursePage }, use) => use(coursePage),
+  page: ({ coursePage }, provide) => provide(coursePage),
 });
 
 // The slides are written to the project folder as another tool would, then opened.
