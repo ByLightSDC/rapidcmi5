@@ -311,6 +311,22 @@ describe('a file that is not the same in both folders', () => {
     expect(await ending(openAgain())).toEqual({ c: texts });
   });
 
+  it('is named when a course that was only viewed was not renamed', async () => {
+    // The course was copied in the file tree, so it still names its old folder.
+    folder.put(
+      'c/RC5.yaml',
+      folder.text('c/RC5.yaml').replaceAll('c/lesson', 'old/lesson'),
+    );
+    await ending(operations().loadCourse('c', r));
+    damage('d/lesson/a.md');
+    const message = await errorOf(renames.course());
+    expect(message).toContain('is whole in "c"');
+    expect(message).toContain('"d/lesson/a.md": kept');
+    expect(folder.text('d/lesson/a.md')).toBe('damaged');
+    expect(folder.text('c/lesson/a.md')).toBe(texts[0]);
+    expect(store.getState().courseBuilder.pendingMove).toBeUndefined();
+  });
+
   it('is named when a lesson was not renamed, and the course can be saved', async () => {
     damage('c/other/a.md');
     const message = await errorOf(renames.lesson());

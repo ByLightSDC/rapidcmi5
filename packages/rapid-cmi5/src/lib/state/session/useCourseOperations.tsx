@@ -21,6 +21,7 @@ import {
   resetCourseOperations,
   recordSaveProgress,
   hasUnfinishedSave,
+  CourseSource,
 } from '../store/courseBuilderReducer';
 
 import { AppDispatch, RootState } from '../store/store';
@@ -36,7 +37,11 @@ import {
   otherCourseOpenMessage,
   unfinishedSaveMessage,
 } from './constants';
-import { courseNameInUseMessage } from '../../services/course/messages';
+import {
+  courseNameInUseMessage,
+  viewedCourseIncompleteMessage,
+  viewedCourseUnchangedMessage,
+} from '../../services/course/messages';
 import { join } from 'path-browserify';
 import {
   getRepoPath,
@@ -51,6 +56,7 @@ import {
   computeCourseFromJsonFs,
   createCourseInFs,
   findAllCourses,
+  findPathOutsideCourse,
   flattenSlides,
   getCourseDataInFs,
   renameCourseInFs,
@@ -70,6 +76,12 @@ import {
   KeptFileError,
   StalledMoveError,
 } from '../../services/storage/folderStore';
+
+const isCourseSource = (
+  source: CourseSource | null,
+  r: RepoAccessObject,
+  basePath: string,
+) => source?.repoPath === getRepoPath(r) && source.basePath === basePath;
 
 export const useCourseOperations = (
   fsInstance: GitFS,
@@ -191,9 +203,16 @@ export const useCourseOperations = (
         throw new AuthorError(courseNameInUseMessage);
       }
 
-      await writeEditorCourse(r, currentCourse.basePath);
+      // The slide on screen always counts as edited. If the course names files
+      // outside its folder, the save is refused, but this rename can repair it.
+      const { courseSource, dirtyDisplay, ...editor } =
+        store.getState().courseBuilder;
+      const isOnlyViewed =
+        dirtyDisplay === 0 &&
+        isCourseSource(courseSource, r, currentCourse.basePath) &&
+        findPathOutsideCourse(currentCourse.basePath, editor) !== undefined;
+      if (!isOnlyViewed) await writeEditorCourse(r, currentCourse.basePath);
 
-      const { courseSource } = store.getState().courseBuilder;
       try {
         await renameCourseInFs({
           r,
@@ -202,6 +221,17 @@ export const useCourseOperations = (
           oldCoursePath: currentCourse.basePath,
         });
       } catch (err) {
+        // Every save of this course is refused, so recording an unfinished save
+        // would leave the author with no way out.
+        if (isOnlyViewed && err instanceof CourseRenameError) {
+          // This message names the files that were kept, and asks for no save.
+          if (err.kept) throw err;
+          const { from, to } = err.move;
+          throw new AuthorError(viewedCourseIncompleteMessage(from, to));
+        }
+        if (isOnlyViewed && !(err instanceof AuthorError)) {
+          throw new AuthorError(viewedCourseUnchangedMessage);
+        }
         const editor = store.getState().courseBuilder;
         if (err instanceof StalledMoveError || err instanceof KeptFileError) {
           // The course has moved, and only something of the old folder is left.
@@ -444,10 +474,7 @@ export const useCourseOperations = (
     courseId?: string,
   ): Promise<string[]> => {
     let editor = store.getState().courseBuilder;
-    if (
-      editor.courseSource?.repoPath !== getRepoPath(r) ||
-      editor.courseSource.basePath !== basePath
-    ) {
+    if (!isCourseSource(editor.courseSource, r, basePath)) {
       throw new AuthorError(otherCourseOpenMessage);
     }
     if (courseId && courseId !== editor.courseData.courseId) {

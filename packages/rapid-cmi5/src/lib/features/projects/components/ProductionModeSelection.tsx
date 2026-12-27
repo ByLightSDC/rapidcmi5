@@ -1,4 +1,5 @@
-import { CreateNewFolder, FolderOpen } from '@mui/icons-material';
+import CreateNewFolder from '@mui/icons-material/CreateNewFolder';
+import FolderOpen from '@mui/icons-material/FolderOpen';
 import { List, alpha, useTheme } from '@mui/material';
 import {
   getSvgStyleIcon,

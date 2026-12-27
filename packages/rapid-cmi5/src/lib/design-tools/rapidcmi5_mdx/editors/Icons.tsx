@@ -1,4 +1,5 @@
-import { DeleteForever, LocalActivity } from '@mui/icons-material';
+import DeleteForever from '@mui/icons-material/DeleteForever';
+import LocalActivity from '@mui/icons-material/LocalActivity';
 import SettingsIcon from '@mui/icons-material/Settings';
 
 export enum RapidIconKey {

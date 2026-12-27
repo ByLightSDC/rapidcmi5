@@ -1,10 +1,8 @@
 import { Typography, Button } from '@mui/material';
 import { alpha, Box, useTheme } from '@mui/system';
-import {
-  Science as SandboxIcon,
-  ArrowForward,
-  Info,
-} from '@mui/icons-material';
+import SandboxIcon from '@mui/icons-material/Science';
+import ArrowForward from '@mui/icons-material/ArrowForward';
+import Info from '@mui/icons-material/Info';
 import { GlassCard } from './GlassCard';
 
 export default function SandBoxSelection({
@@ -27,7 +25,6 @@ export default function SandBoxSelection({
         variant="body1"
         sx={{
           mb: 1,
-          fontFamily: '"IBM Plex Sans", sans-serif',
           fontSize: '14px',
         }}
       >
@@ -42,7 +39,6 @@ export default function SandBoxSelection({
           endIcon={!isLaunching ? <ArrowForward sx={{ mt: 0.5 }} /> : undefined}
           sx={{
             background: `linear-gradient(135deg, ${palette.primary.main} 0%, ${alpha(palette.primary.main, 0.9)} 100%)`,
-            fontFamily: '"Space Mono", monospace',
             fontWeight: 600,
             textTransform: 'none',
             fontSize: '1rem',
@@ -83,7 +79,6 @@ export default function SandBoxSelection({
             variant="body2"
             sx={{
               fontSize: '0.875rem',
-              fontFamily: '"IBM Plex Sans", sans-serif',
             }}
           >
             Sandbox content is stored in browser memory only and will not be

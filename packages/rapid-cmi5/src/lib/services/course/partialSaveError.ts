@@ -22,7 +22,7 @@ export class CourseRenameError extends AuthorError {
     /** Whether the files are in the folder that they came from. */
     readonly isPutBack: boolean,
     /** Files that stayed in the new folder. */
-    kept?: KeptFileError,
+    readonly kept?: KeptFileError,
   ) {
     super(
       kept

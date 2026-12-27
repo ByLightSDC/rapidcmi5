@@ -15,7 +15,7 @@ import {
   SlideType,
   parseCourseDataYaml,
 } from '@rapid-cmi5/cmi5-build-common';
-import { courseNameInUseMessage } from './messages';
+import { courseNameInUseMessage, outsideCourseMessage } from './messages';
 import {
   GitFS,
   MAX_FS_SLUG_LENGTH,
@@ -31,6 +31,7 @@ import {
   EditorCourse,
   isInside,
   Move,
+  movedPath,
   PendingMove,
   SaveProgress,
   SaveStep,
@@ -548,6 +549,48 @@ const pathsInUse = (courseData: CourseData) =>
   ]);
 
 /**
+ * Tells whether a path stays in the course folder on every system. A backslash
+ * separates folders on Windows, and is part of a name everywhere else.
+ */
+const staysInCourse = (coursePath: string, path: string) => {
+  // The file helpers resolve the parts between slashes before Windows does.
+  const onWindows = (name: string) => join('.', name).replace(/\\/g, '/');
+  return (
+    isInside(coursePath, path) &&
+    isInside(onWindows(coursePath), onWindows(path))
+  );
+};
+
+/**
+ * Finds a path of the course, or of its pending work, that is not in its folder.
+ * A course that was copied or renamed in the file tree still names its old folder.
+ */
+export const findPathOutsideCourse = (
+  coursePath: string,
+  { courseData, courseOperations }: EditorCourse,
+) =>
+  [...pathsInUse(courseData), ...Object.keys(courseOperations)].find(
+    (path) => !staysInCourse(coursePath, path),
+  );
+
+/**
+ * Refuses a save that would change files of another course. Call this before
+ * anything is written, so that the author can still discard the changes.
+ */
+async function assertStaysInCourse(coursePath: string, run: SaveRun) {
+  const path = findPathOutsideCourse(coursePath, run.editor);
+  if (path !== undefined) throw new AuthorError(outsideCourseMessage(path));
+
+  // A lesson that has the course folder as its own would move out of it.
+  for (const au of run.editor.courseData.blocks.flatMap(({ aus }) => aus)) {
+    const lessonPath = await chooseLessonPath(au, run);
+    if (!staysInCourse(coursePath, lessonPath)) {
+      throw new AuthorError(outsideCourseMessage(normalize(lessonPath)));
+    }
+  }
+}
+
+/**
  * Gives every slide its own file. Two new slides can get the same file name,
  * because neither of them is on disk when the second name is chosen.
  */
@@ -685,20 +728,24 @@ async function moveAndRecord(run: SaveRun, move: Move) {
   recordMove(run, move);
 }
 
+/** Gives the folder that fits the name of a lesson, beside its current one. */
+const chooseLessonPath = (au: CourseAU, run: SaveRun) =>
+  createUniquePath({
+    name: slugifyPath(au.auName),
+    basePath: dirname(au.dirPath),
+    repoPath: run.repo,
+    isFile: false,
+    overWriteName: au.dirPath,
+    takenPaths: pathsInUse(run.editor.courseData),
+    fsInstance: run.fsInstance,
+  });
+
 /**
  * Update paths based on whats in course file
  */
 export async function updateAUPath(au: CourseAU, run: SaveRun): Promise<void> {
   const oldDirPath = au.dirPath;
-  const newDirPath = await createUniquePath({
-    name: slugifyPath(au.auName),
-    basePath: dirname(oldDirPath),
-    repoPath: run.repo,
-    isFile: false,
-    overWriteName: oldDirPath,
-    takenPaths: pathsInUse(run.editor.courseData),
-    fsInstance: run.fsInstance,
-  });
+  const newDirPath = await chooseLessonPath(au, run);
 
   if (newDirPath !== oldDirPath) {
     await moveAndRecord(run, { from: oldDirPath, to: newDirPath });
@@ -874,6 +921,7 @@ export interface ComputeCourseJsonOptions extends FsContextOptions {
  * @param repoName - The name of the directory where the repo exists.
  * @param course - The CourseData object which you wish to seed the file system from.
  *
+ * @throws {AuthorError} When the save would leave the course folder. Nothing is changed.
  * @throws {PartialSaveError} When a step fails. The error holds the state on disk, from
  * which the next attempt has to continue.
  */
@@ -1042,6 +1090,7 @@ const writeCourseFiles = async (
     fsInstance,
     progress,
   };
+  await assertStaysInCourse(course.basePath, run);
 
   // If there are no course operations, then we are not updating any files, only things such as ordering
   try {
@@ -1279,7 +1328,6 @@ export interface RenameCourseInFsOptions extends FsContextOptions {
  * Renames a course directory and updates all internal paths in the course structure.
  * This includes:
  * - Renaming the course directory itself
- * - Updating all block paths
  * - Updating all AU directory paths
  * - Updating all slide file paths
  * - Updating the RC5.yaml metadata
@@ -1334,26 +1382,20 @@ export const renameCourseInFs = async ({
   // Update the course title in metadata
   courseData.courseTitle = newCourseTitle;
 
-  // Update all block and AU paths in the course data
+  // Only the course folder changes. The folders below it stay as they are on disk.
+  // A copied or moved course can still name its earlier folder. Such a path keeps
+  // only the last folder of the lesson and the name of the file.
+  const moveToNewFolder = (path: string) =>
+    movedPath({ from: oldCoursePath, to: cleanedCourseName }, path);
   for (const block of courseData.blocks) {
-    // Update block name to use new course path
-    block.blockName = cleanedCourseName;
-
     for (const au of block.aus) {
-      // Get the AU's relative path within the old course
-      const auRelativePath = basename(au.dirPath);
+      const shortPath = join(cleanedCourseName, basename(au.dirPath));
+      au.dirPath = moveToNewFolder(au.dirPath) ?? shortPath;
 
-      // Build new AU path under new course name
-      const newAuPath = join(cleanedCourseName, auRelativePath);
-      au.dirPath = newAuPath;
-
-      // Update all slide paths
       for (const slide of au.slides) {
-        // Get the slide's filename
-        const slideFilename = basename(slide.filepath);
-
-        // Build new slide path under new AU path
-        slide.filepath = join(newAuPath, slideFilename);
+        slide.filepath =
+          moveToNewFolder(slide.filepath) ??
+          join(shortPath, basename(slide.filepath));
       }
     }
   }

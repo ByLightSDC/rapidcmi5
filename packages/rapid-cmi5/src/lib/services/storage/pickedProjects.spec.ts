@@ -367,6 +367,7 @@ describe('deleting a lesson after reopening', () => {
 
   it('checks the folder before any removal even when all slides exist', async () => {
     folder.put('c/one/a.md', 'original');
+    folder.put('c/notes.md', 'text');
     const before = folder.text('c/RC5.yaml');
     data.blocks[0].aus.shift();
     folder.beforeRead = (call, path) => {
@@ -374,9 +375,9 @@ describe('deleting a lesson after reopening', () => {
         throw new DOMException('Refused', 'NotReadableError');
     };
     await expect(
-      save({ 'a.md': Operation.Delete, 'c/one': Operation.Delete }),
+      save({ 'c/notes.md': Operation.Delete, 'c/one': Operation.Delete }),
     ).rejects.toThrow('c/one');
-    expect(folder.text('a.md')).toBe('text');
+    expect(folder.text('c/notes.md')).toBe('text');
     expect(folder.text('c/one/a.md')).toBe('original');
     expect(folder.text('c/RC5.yaml')).toBe(before);
   });
