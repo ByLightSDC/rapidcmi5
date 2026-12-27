@@ -195,9 +195,9 @@ describe('resumeAU', () => {
       lastUpdated: restored.lastUpdated,
       version: restored.version,
       progress: {
-        auProgress: 50,
-        auCompleted: false,
-        auPassed: false,
+        auProgress: 100,
+        auCompleted: true,
+        auPassed: true,
         totalProgressSteps: 2,
         slideStatus: {
           'first.md': restored.progress.slideStatus['first.md'],
