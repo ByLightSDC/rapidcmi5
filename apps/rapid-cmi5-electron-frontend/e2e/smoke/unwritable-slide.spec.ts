@@ -23,7 +23,7 @@ const notice = (page: Page) =>
   page.getByRole('status').filter({ hasText: 'cannot be edited in rich text' });
 
 /** Writes the course as an earlier session left it, and opens the project. */
-async function openCourse(page: Page, cell: string) {
+async function openCourse(page: Page, second: string) {
   await createFirstCourse(page);
   const course = await readProjectFile(page, 'first/RC5.yaml');
   const entry = (number: number) =>
@@ -35,7 +35,7 @@ async function openCourse(page: Page, cell: string) {
       () => entry(1) + entry(2) + entry(3),
     ),
     [slidePath(1)]: first,
-    [slidePath(2)]: table(cell),
+    [slidePath(2)]: second,
     [slidePath(3)]: last,
   };
   await page.evaluate(async (files) => {
@@ -95,31 +95,17 @@ const readSlides = async (page: Page) => [
   await readProjectFile(page, slidePath(3)),
 ];
 
-for (const { name, order, cell, isBroken } of [
-  {
-    name: 'a highlight in a text effect in a table cell',
-    order: [1, 3],
-    cell: ':fx[==Depth==]',
-    isBroken: false,
-  },
-  {
-    name: 'a table that the editor cannot write, on the way forward',
-    order: [1, 3],
-    cell: 'Depth',
-    isBroken: true,
-  },
-  {
-    name: 'a table that the editor cannot write, on the way back',
-    order: [3, 1],
-    cell: 'Depth',
-    isBroken: true,
-  },
+for (const { direction, order } of [
+  { direction: 'forward', order: [1, 3] },
+  { direction: 'back', order: [3, 1] },
 ]) {
-  test(`${name}, keeps its slide while the others save`, async ({ page }) => {
+  test(`a slide that cannot be written, on the way ${direction}, keeps its text while the others save`, async ({
+    page,
+  }) => {
     const texts = ['', first, '', last];
     const [before, after] = order;
-    await openCourse(page, cell);
-    if (isBroken) await breakTableWriter(page);
+    await openCourse(page, table('Depth'));
+    await breakTableWriter(page);
 
     await openSlide(page, before);
     await typeAfter(page, texts[before], ' before');
@@ -134,17 +120,41 @@ for (const { name, order, cell, isBroken } of [
     await typeAfter(page, texts[after], ' after');
     await save(page);
 
-    const saved = [first, table(cell), last];
+    const saved = [first, table('Depth'), last];
     saved[before - 1] += ' before';
     saved[after - 1] += ' after';
     expect(await readSlides(page)).toEqual(saved);
   });
 }
 
+test('a highlight and a footnote in the text effects of a table cell are edited and saved', async ({
+  page,
+}) => {
+  const effects = [':fx[==Depth==]', ':fx[Tide[^1]]'];
+  const note = '[^1]: Twice a day';
+  await openCourse(page, `${table(effects.join(' '))}\n\n${note}`);
+  await openSlide(page, 2);
+  await typeAfter(page, 'End', ' more');
+  await save(page);
+
+  await openSlide(page, 3);
+  await expect(richText(page)).toHaveText(last);
+  await openSlide(page, 2);
+  await expect(richText(page)).toContainText('End more');
+  await expect(richText(page)).toContainText('Depth');
+  await expect(notice(page)).toBeHidden();
+
+  const [before, saved, after] = await readSlides(page);
+  expect([before, after]).toEqual([first, last]);
+  for (const text of [...effects, 'End more', note]) {
+    expect(saved).toContain(text);
+  }
+});
+
 test('a save on a slide that cannot be written names it, and source mode edits it', async ({
   page,
 }) => {
-  await openCourse(page, 'Depth');
+  await openCourse(page, table('Depth'));
   await breakTableWriter(page);
   await typeAfter(page, first, ' more');
   await openSlide(page, 2);
@@ -174,7 +184,7 @@ test('a save on a slide that cannot be written names it, and source mode edits i
 test('an edit that cannot be written is named, and the slide keeps its last good text', async ({
   page,
 }) => {
-  await openCourse(page, 'Depth');
+  await openCourse(page, table('Depth'));
   await openSlide(page, 2);
   await typeAfter(page, 'End', ' good');
   await expect(saveButton(page)).toBeEnabled();

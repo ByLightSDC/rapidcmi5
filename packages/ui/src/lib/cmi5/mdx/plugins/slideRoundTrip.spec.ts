@@ -11,6 +11,7 @@ type Bundle = typeof Editor &
   Pick<typeof React, 'Component' | 'createElement' | 'createRef'> &
   Pick<typeof ReactDom, 'createRoot'> &
   Pick<typeof ReactRedux, 'Provider'> & {
+    cellToHastOptions: typeof import('./table/cellContents').cellToHastOptions;
     frontmatterCheckPlugin: typeof import('./frontmatter').frontmatterCheckPlugin;
     htmlPlugin: typeof Editor.linkPlugin;
     mathPlugin: typeof import('./math').mathPlugin;
@@ -31,6 +32,7 @@ function loadEditor(): Bundle {
         export { Component, createElement, createRef } from 'react';
         export { createRoot } from 'react-dom/client';
         export { Provider } from 'react-redux';
+        export { cellToHastOptions } from './table/cellContents';
         export { frontmatterCheckPlugin } from './frontmatter';
         export { htmlPlugin } from './html';
         export { mathPlugin } from './math';
@@ -447,6 +449,9 @@ describe('styled text in a table cell', () => {
       'a :fx[nginx\\:latest \\*x\\*]{type=glow} b',
     ],
     ['a :anim[hello]{id=a1} b', 'a :anim[hello]{#a1} b'],
+    ['a :fx[==hello==] b', 'a :fx[==hello==] b'],
+    ['a :anim[**==hello==**]{id=a1} b', 'a :anim[**==hello==**]{#a1} b'],
+    ['a :foo[==hello==] b', 'a :foo[==hello==] b'],
     ['<p>para text</p>', 'para text'],
     ['a <div>text</div>', 'a text'],
     ['a<script>hidden</script>b', 'ab'],
@@ -474,6 +479,22 @@ describe('styled text in a table cell', () => {
       );
     }
     expect(result.textAfter).toBe(result.textBefore);
+  });
+
+  it('writes a footnote inside a text effect', () => {
+    const { textDirective } = editor.cellToHastOptions.handlers ?? {};
+    const effect = {
+      type: 'textDirective',
+      name: 'fx',
+      children: [
+        { type: 'text', value: 'b' },
+        { type: 'footnoteReference', identifier: '1', label: '1' },
+      ],
+    };
+    expect(textDirective({} as never, effect, undefined)).toEqual({
+      type: 'raw',
+      value: ':fx[b[^1]]',
+    });
   });
 
   it.each([
