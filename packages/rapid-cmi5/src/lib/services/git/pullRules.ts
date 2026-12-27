@@ -570,37 +570,66 @@ export async function clearOldMerge({ fs, gitdir }: PullProject) {
   if (await lstatIfThere(fs, marker)) await fs.promises.unlink(marker);
 }
 
-/**
- * The files that an open merge cannot be finished with. The commit holds the
- * staged files, so it would leave out what the author changed after staging
- * them. A file that Git does not know can stay.
- * @param readStatus Compares files of the last commit, the disk and the index.
- */
-export async function findUnresolved(
-  { git, fs, dir, gitdir }: PullProject,
-  readStatus: () => Promise<StatusRow[]>,
-): Promise<string[]> {
-  const files = (await readStatus())
-    .filter(([, head, disk, index]) => (head || index) && disk !== index)
-    .map(([file]) => file);
+/** Git's name of a folder without files. */
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+
+/** The files that are not staged since a merge found conflicts in them. */
+async function findUnmerged(project: PullProject): Promise<string[]> {
+  const { git, fs, dir, gitdir } = project;
+  const index = `${gitdir}/index`;
+  if (!(await lstatIfThere(fs, index))) return [];
+  // Git takes an index that it cannot read for an empty one.
+  await fs.promises.readFile(index, { encoding: 'utf8' });
   try {
-    // This writes nothing. It is refused with the files that are not staged
-    // since the merge, of which one can look like it did before both changes.
+    // This writes nothing. It is refused with the files that are not staged.
     await git.commit({
       fs,
       dir,
       gitdir,
       author: { name: 'Check', email: '' },
       message: 'Check',
+      ref: 'HEAD',
+      parent: [],
+      tree: EMPTY_TREE,
       dryRun: true,
       noUpdateBranch: true,
     });
+    return [];
   } catch (error) {
     if (!(error instanceof git.Errors.UnmergedPathsError)) throw error;
-    files.push(...error.data.filepaths);
+    return error.data.filepaths;
   }
-  return [...new Set(files)];
 }
+
+/**
+ * The files that an open merge cannot be finished with. The commit holds the
+ * staged files, so it would leave out what the author changed after staging
+ * them. A file that Git does not know can stay.
+ * @param readStatus Compares files of the last commit, the disk and the index.
+ */
+async function findUnresolved(
+  project: PullProject,
+  readStatus: () => Promise<StatusRow[]>,
+): Promise<string[]> {
+  const files = (await readStatus())
+    .filter(([, head, disk, index]) => (head || index) && disk !== index)
+    .map(([file]) => file);
+  // One of these can look like it did before both changes.
+  return [...new Set([...files, ...(await findUnmerged(project))])];
+}
+
+/**
+ * The files that an open merge waits for. A pull that could not note its merge
+ * leaves files with conflicts too, so those are found without the note.
+ * @param readStatus Compares files of the last commit, the disk and the index.
+ */
+export const findConflicts = async (
+  project: PullProject,
+  readStatus: () => Promise<StatusRow[]>,
+): Promise<string[]> =>
+  (await readOpenMerge(project)).length
+    ? findUnresolved(project, readStatus)
+    : findUnmerged(project);
 
 /** Commits an open merge with the commits that were merged as its parents. */
 export async function finishMerge(

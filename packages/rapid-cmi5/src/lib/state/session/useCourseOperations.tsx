@@ -46,6 +46,7 @@ import {
 } from './constants';
 import {
   courseConflictsMessage,
+  courseUncheckedMessage,
   courseNameInUseMessage,
   courseRemovedMessage,
   courseUnreadableMessage,
@@ -88,12 +89,17 @@ import {
 /** What a read of a course found, with its data or why it cannot be shown. */
 type CourseRead =
   | { status: 'read'; courseData: CourseData }
-  | { status: 'conflicts' | 'unreadable' | 'removed' };
+  | { status: ClosedStatus | 'removed' };
 
 const closedMessages = {
   conflicts: courseConflictsMessage,
+  unchecked: courseUncheckedMessage,
   unreadable: courseUnreadableMessage,
 };
+type ClosedStatus = keyof typeof closedMessages;
+/** Whether the course is there, but its files cannot be shown. */
+const canStayClosed = (status: string): status is ClosedStatus =>
+  status in closedMessages;
 
 const isCourseSource = (
   source: CourseSource | null,
@@ -145,18 +151,18 @@ export const useCourseOperations = (
 
   /**
    * Reads a course for the editor. A save would replace the conflicts in a file
-   * with the text of the editor, so a course that has any is not shown.
+   * with the text of the editor, so a course that has any, or of which that is
+   * not known, is not shown.
    */
   const readCourse = useCallback(
     async (r: RepoAccessObject, basePath: string): Promise<CourseRead> => {
       const hasConflicts = await gitOperator
         .hasConflictIn(r, basePath)
         .catch((error: unknown) => {
-          // A project can be edited without its Git data. The author is told
-          // about that where the Git status is read.
           debugLogError(`Could not look for conflicts: ${error}`);
-          return false;
+          return null;
         });
+      if (hasConflicts === null) return { status: 'unchecked' };
       if (hasConflicts) return { status: 'conflicts' };
       const courseData = await getCourseData(r, basePath);
       if (courseData?.blocks?.length) return { status: 'read', courseData };
@@ -189,7 +195,7 @@ export const useCourseOperations = (
 
   /** Keeps a course selected of which the files cannot be shown. */
   const showWhyClosed = useCallback(
-    (basePath: string, status: keyof typeof closedMessages) => {
+    (basePath: string, status: ClosedStatus) => {
       const message = closedMessages[status](basePath);
       openedCourse.current = null;
       dispatch(closeCourse(message));
@@ -277,7 +283,7 @@ export const useCourseOperations = (
       const status = await loadCourse(basePath, r, isWanted, true);
       if (status === 'removed') {
         dispatch(openCourse({ courseData: defaultCourseData, source: null }));
-      } else if (status === 'conflicts' || status === 'unreadable') {
+      } else if (canStayClosed(status)) {
         showWhyClosed(basePath, status);
       }
     },
@@ -293,12 +299,12 @@ export const useCourseOperations = (
     const isClosed =
       selectedCourse?.basePath === basePath &&
       courseClosedMessage(store.getState()) !== undefined;
-    if (isClosed && (status === 'conflicts' || status === 'unreadable')) {
+    if (isClosed && canStayClosed(status)) {
       throw new AuthorError(showWhyClosed(basePath, status));
     }
     throw new AuthorError(
-      status === 'conflicts'
-        ? courseConflictsMessage(basePath)
+      status === 'conflicts' || status === 'unchecked'
+        ? closedMessages[status](basePath)
         : courseNotReadMessage,
     );
   };
@@ -384,7 +390,8 @@ export const useCourseOperations = (
       return;
     }
 
-    await loadCourse(firstCourse.basePath, r);
+    const status = await loadCourse(firstCourse.basePath, r);
+    if (canStayClosed(status)) showWhyClosed(firstCourse.basePath, status);
     // dispatch(recalculateFileTree(r));
   };
 

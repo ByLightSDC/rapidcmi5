@@ -29,6 +29,7 @@ import repoManager, {
 import { ViewModeEnum } from '../../../state/dialogs/CourseBuilderTypes';
 import {
   courseConflictsMessage,
+  courseUncheckedMessage,
   courseUnreadableMessage,
 } from '../../../services/course/messages';
 import { getFailedMergePath } from '../../../services/git/gitMetadata';
@@ -322,6 +323,44 @@ describe('setting up a project of which a course is selected', () => {
 
     expect(store.getState().courseBuilder.closedMessage).toBe(
       courseConflictsMessage('first'),
+    );
+  });
+
+  it.each([
+    ['the note of an older failed merge', '.rapid-git/failedMerge.txt'],
+    ['a changed file next to such a note', 'first/notes.md'],
+  ])('keeps the course closed when %s cannot be read', async (_what, file) => {
+    const path = `${folder}/${file}`;
+    volume.writeFileSync(`${folder}/first/notes.md`, 'Before');
+    await new GitOperations(fs).gitStageFile(repo, 'first/notes.md');
+    await new GitOperations(fs).gitCommit(
+      repo,
+      'First',
+      'author@example.com',
+      'Author',
+    );
+    volume.writeFileSync(`${folder}/first/notes.md`, 'After, and longer');
+    await fs.createFile(repo, getFailedMergePath(false), 'failed');
+    const { promises } = fs.fs;
+    const { readFile, stat } = promises;
+    const failure = () => Promise.reject(new Error('The disk failed.'));
+    const isFailing = ([name]: unknown[]) => String(name) === path;
+    jest
+      .spyOn(promises, 'readFile')
+      .mockImplementation((...args: Parameters<typeof readFile>) =>
+        isFailing(args) ? failure() : Reflect.apply(readFile, promises, args),
+      );
+    if (file.endsWith('.txt'))
+      jest
+        .spyOn(promises, 'stat')
+        .mockImplementation((...args: Parameters<typeof stat>) =>
+          isFailing(args) ? failure() : Reflect.apply(stat, promises, args),
+        );
+
+    await openAgain();
+
+    expect(store.getState().courseBuilder.closedMessage).toBe(
+      courseUncheckedMessage('first'),
     );
   });
 

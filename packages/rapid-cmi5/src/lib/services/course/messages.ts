@@ -24,6 +24,8 @@ export const courseRemovedMessage = (name: string, other?: string) =>
   (other === undefined ? '' : ` The course "${other}" is open now.`);
 export const courseConflictsMessage = (name: string) =>
   `The course "${name}" has merge conflicts, so it is closed for now. Fix its files in Course Files. Then stage them and click "Merge Changes" in Version Control. The course then opens again.`;
+export const courseUncheckedMessage = (name: string) =>
+  `The app could not check the course "${name}" for merge conflicts, so it is closed for now. Choose the course again in the Visual Designer. If that does not help, repair the project in another Git program or clone it again.`;
 export const courseUnreadableMessage = (name: string) =>
   `The course "${name}" could not be read after its files changed, so it was closed. Correct its files in Course Files, then choose the course again in the Visual Designer.`;
 export const outsideCourseMessage = (path: string) =>

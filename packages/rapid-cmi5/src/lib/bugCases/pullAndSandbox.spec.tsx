@@ -41,6 +41,7 @@ import RC5VisualEditor from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEdit
 import { AuthorError } from '../services/course/authorError';
 import {
   courseConflictsMessage,
+  courseUncheckedMessage,
   courseRemovedMessage,
   courseUnreadableMessage,
   filesChangingMessage,
@@ -1647,6 +1648,87 @@ describe.each([
         `${file === slides[0] ? own : 'First'}${added}`,
       );
     });
+  });
+
+  describe('after a pull with conflicts of which the check fails', () => {
+    const message = courseUncheckedMessage('course');
+    let conflicts: ReturnType<typeof readProjectFile>;
+    const pullConflicts = async () => {
+      commitRemote(slides[0], incomingText);
+      await run(() => commitOwn(slides[0], ownText));
+      expect(await pull(true)).toBeInstanceOf(Error);
+      conflicts = readProjectFile(slides[0]);
+      expect(conflicts).toContain('<<<<<<<');
+    };
+
+    it.each(['MERGE_HEAD', 'index'])(
+      'keeps the course closed while %s cannot be read',
+      async (name) => {
+        let isPulled = false;
+        const endFailure = failReadsOf(
+          `${gitdir}/${name}`,
+          'readFile',
+          // The pull needs the index before it has written the conflicts.
+          () => {
+            isPulled ||= String(readProjectFile(slides[0])).includes('<<<<<<<');
+            return isPulled && volume.existsSync(`${gitdir}/MERGE_HEAD`);
+          },
+        );
+        await pullConflicts();
+
+        expect(editor().closedMessage).toBe(message);
+        expect(
+          await failureOf(() =>
+            git.syncCurrentCourseWithGit(editor().courseData),
+          ),
+        ).toEqual(new AuthorError(otherCourseOpenMessage));
+        expect(readProjectFile(slides[0])).toBe(conflicts);
+
+        expect(
+          await failureOf(async () => git.handleLoadCourse('course')),
+        ).toEqual(new AuthorError(message));
+        endFailure();
+        expect(
+          await failureOf(async () => git.handleLoadCourse('course')),
+        ).toEqual(new AuthorError(courseConflictsMessage('course')));
+      },
+    );
+
+    it('keeps the course closed when nothing notes the merge', async () => {
+      await pullConflicts();
+      volume.unlinkSync(`${gitdir}/MERGE_HEAD`);
+
+      const refusal = new AuthorError(courseConflictsMessage('course'));
+      expect(
+        await failureOf(async () => git.handleLoadCourse('course')),
+      ).toEqual(refusal);
+      cleanup();
+      await openCourseProject();
+      await run(() => store.dispatch(changeViewMode(ViewModeEnum.Designer)));
+      expect(editor().closedMessage).toBe(refusal.message);
+
+      await run(() => git.handleUpdateFile(slides[0], ownText));
+      await run(() => git.handleStageFile(slides[0]));
+      await run(() => git.handleLoadCourse('course'));
+      expect(await editAndSave()).toBeNull();
+      expect(readProjectFile(slides[0])).toBe(`${ownText}${added}`);
+    });
+  });
+
+  it('saves nothing over the files of a pull that could not note its merge', async () => {
+    commitRemote(slides[0], incomingText);
+    await run(() => commitOwn(slides[0], ownText));
+    const failure = failWritesOf(`${gitdir}/MERGE_HEAD`);
+    expect(await pull(true)).toBeInstanceOf(Error);
+    failure.mockRestore();
+    const pulled = readProjectFile(slides[0]);
+
+    expect(pulled).toContain('<<<<<<<');
+    expect(editor().closedMessage).toBe(courseConflictsMessage('course'));
+
+    expect(await editAndSave().catch((error: unknown) => error)).not.toBeNull();
+
+    expect(readProjectFile(slides[0])).toBe(pulled);
   });
 
   const actions: [string, string, () => Promise<unknown>][] = [

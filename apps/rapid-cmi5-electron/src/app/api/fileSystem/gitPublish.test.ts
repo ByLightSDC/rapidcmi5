@@ -1035,6 +1035,25 @@ describe('pulling on desktop', () => {
       expect(await handler.findUnresolved(project)).toEqual([]);
     });
 
+    it('still names the file when nothing notes the merge', async () => {
+      fs.unlinkSync(path.join(gitdir, 'MERGE_HEAD'));
+
+      expect(await handler.findUnresolved(project)).toEqual([slide]);
+      await resolve();
+      expect(await handler.findUnresolved(project)).toEqual([]);
+    });
+
+    it.each(['MERGE_HEAD', 'index'])(
+      'names no file when %s cannot be read',
+      async (name) => {
+        const file = path.join(gitdir, name);
+        fs.unlinkSync(file);
+        fs.mkdirSync(file);
+
+        await expect(handler.findUnresolved(project)).rejects.toThrow();
+      },
+    );
+
     it('joins the two commits that were merged', async () => {
       await resolve();
 
