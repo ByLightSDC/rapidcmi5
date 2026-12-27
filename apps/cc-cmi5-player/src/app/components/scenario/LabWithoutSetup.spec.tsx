@@ -1,0 +1,383 @@
+import type { ContextType, ReactNode } from 'react';
+import { Provider } from 'react-redux';
+import { configureStore } from '@reduxjs/toolkit';
+import { render, screen } from '@testing-library/react';
+import auReducer, { initialState } from '../../redux/auReducer';
+import { defaultCourseAuData } from '../../session/constants';
+import {
+  isScenarioAccessIssue,
+  type ScenarioAccessIssue,
+} from '../../utils/accessErrors';
+import {
+  TeamScenarioContext,
+  type iTeamScenarioContext,
+} from '../team-consoles/TeamScenarioContext';
+import TeamScenarioExercise from '../team-consoles/TeamScenarioExercise';
+import ScenarioAccessAlert from './ScenarioAccessAlert';
+import ScenarioConsoles from './ScenarioConsoles';
+import { ScenarioUpdatesContext } from './ScenarioUpdatesContext';
+
+// The shared test setup cannot load these modules, or they draw parts that no case here reads.
+jest.mock('@rapid-cmi5/ui', () => {
+  const Button = ({ children }: { children: ReactNode }) => (
+    <button>{children}</button>
+  );
+  return {
+    ButtonMainUi: Button,
+    ButtonMinorUi: Button,
+    OverflowTypography: () => null,
+    TabMainUi: jest.requireActual('@mui/material').Tab,
+    maxFormWidths: {},
+    useCoursePresentation: () => ({}),
+    useLessonThemeStyles: () => ({}),
+  };
+});
+jest.mock('@rapid-cmi5/keycloak', () => ({}));
+jest.mock('../../session/AuManager', () => ({
+  AuManagerContext: jest.requireActual('react').createContext({}),
+}));
+jest.mock('../../hooks/useCMI5Session', () => ({ numRetries: 5 }));
+jest.mock('../../utils/LmsStatementManager', () => ({}));
+jest.mock('../../debug', () => ({
+  debugLog: () => null,
+  debugLogError: () => null,
+  logger: { debug: () => null, warn: () => null },
+}));
+jest.mock('../CourseModals', () => ({ classChangeModalId: 'class' }));
+jest.mock('./ScenarioConsoleTab', () => ({ routeDelim: '/' }));
+jest.mock('./console/ConsoleContext', () => ({
+  ConsoleProvider: ({ children }: { children: ReactNode }) => children,
+  ScenarioActivityIdContext: jest.requireActual('react').createContext(''),
+}));
+jest.mock('./console/ConsolesDisplay', () => ({
+  __esModule: true,
+  default: ({ children }: { children: ReactNode }) => children,
+}));
+jest.mock('./IndividualGraders', () => ({
+  useIndividualGraders: () => ({ autoGraders: [] }),
+}));
+jest.mock('./hooks/useAutoGraderProgress', () => ({
+  scenarioActivityId: () => '',
+  useScenarioScore: () => undefined,
+}));
+jest.mock('./ScenarioProgress', () => ({
+  __esModule: true,
+  default: () => null,
+}));
+jest.mock('./TimeClock', () => ({ __esModule: true, default: () => null }));
+jest.mock('./list-views/RangeResources', () => ({
+  __esModule: true,
+  default: ({ title = 'Machines' }: { title?: string }) => <p>{title}</p>,
+}));
+jest.mock('../team-consoles/list-views/RangeResources', () => ({
+  __esModule: true,
+  default: () => null,
+}));
+jest.mock('../team-consoles/queries/TeamVMUpdates', () => ({
+  __esModule: true,
+  default: () => null,
+}));
+jest.mock('../team-consoles/queries/TeamContainerUpdates', () => ({
+  __esModule: true,
+  default: () => null,
+}));
+jest.mock('../team-consoles/queries/TeamConsoleUpdates', () => ({
+  __esModule: true,
+  default: () => null,
+}));
+
+type LessonSetup = Partial<typeof defaultCourseAuData>;
+type PlayerState = Partial<typeof initialState>;
+
+function renderSlide(
+  lesson: LessonSetup,
+  {
+    state,
+    isTestMode = false,
+    children,
+    Lesson = ({ children: slide }) => slide,
+  }: {
+    state?: PlayerState;
+    isTestMode?: boolean;
+    children?: ReactNode;
+    Lesson?: (props: { children: ReactNode }) => ReactNode;
+  } = {},
+) {
+  const auJson = { ...defaultCourseAuData, ...lesson };
+  const store = configureStore({
+    reducer: { au: auReducer },
+    preloadedState: { au: { ...initialState, ...state, auJson } },
+  });
+  render(
+    <Provider store={store}>
+      <Lesson>
+        <p>The rest of the slide</p>
+        <ScenarioConsoles
+          auProps={{ isTestMode }}
+          content={{ uuid: 'own-lab', name: 'Own lab' }}
+        />
+        {children}
+      </Lesson>
+    </Provider>,
+  );
+}
+
+const notSetUp = /This lesson is not set up for an individual lab/;
+const teamSetup =
+  /set up for team sign-on and not for an individual lab, and individual labs and team exercises cannot run in the same lesson yet/;
+
+function expectReason(text: string | null, reason: RegExp) {
+  expect(text).toContain('Lab "Own lab" can\'t run in this lesson');
+  expect(text).toMatch(reason);
+  expect(text).toContain('You can still use the rest of the lesson');
+  expect(text).toContain('Contact your instructor');
+  expect(text).not.toMatch(/reload|session|failed|try again/i);
+}
+
+describe('the reason a lesson cannot run an individual lab', () => {
+  const cases: [ScenarioAccessIssue['kind'], RegExp][] = [
+    ['noIndividualLab', notSetUp],
+    ['individualWithTeam', teamSetup],
+  ];
+  it.each(cases)('is told to the learner for %s', (kind, reason) => {
+    const issue = { kind, scenarioName: 'Own lab' };
+    render(<ScenarioAccessAlert issue={issue} />);
+
+    expectReason(screen.getByRole('alert').textContent, reason);
+    expect(isScenarioAccessIssue(issue)).toBe(true);
+  });
+});
+
+describe('a lab in a lesson without the setup for one', () => {
+  it.each<[string, LessonSetup, RegExp]>([
+    ['no setup', {}, notSetUp],
+    [
+      'fields that are missing',
+      { rangeosScenarioUUID: undefined, rangeosScenarioName: undefined },
+      notSetUp,
+    ],
+    ['team sign-on switched off', { teamSSOEnabled: false }, notSetUp],
+    ['the setup for team sign-on only', { teamSSOEnabled: true }, teamSetup],
+  ])('says at once that it cannot run, with %s', (_case, lesson, reason) => {
+    renderSlide(lesson);
+
+    expectReason(screen.getByRole('alert').textContent, reason);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByText('The rest of the slide')).toBeTruthy();
+  });
+
+  it('says the same in test mode', () => {
+    renderSlide({}, { isTestMode: true });
+
+    expectReason(screen.getByRole('alert').textContent, notSetUp);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+});
+
+describe.each<[string, LessonSetup]>([
+  ['by id', { rangeosScenarioUUID: 'own-lab' }],
+  ['by name', { rangeosScenarioName: 'Own lab' }],
+  [
+    'with a class',
+    {
+      rangeosScenarioUUID: 'own-lab',
+      rangeosScenarioName: 'Own lab',
+      promptClassId: true,
+    },
+  ],
+  [
+    'beside team sign-on',
+    { rangeosScenarioName: 'Own lab', teamSSOEnabled: true },
+  ],
+])('a lab in a lesson set up for it %s', (_setup, lesson) => {
+  const loading = 'Loading the scenario...';
+  it.each<[string, string, PlayerState]>([
+    ['is not connected yet', loading, {}],
+    [
+      'is connected and has no answer yet',
+      loading,
+      { isConfigInitialized: true, isSessionInitialized: true },
+    ],
+    [
+      'waits for a retry',
+      loading,
+      { isRangeDataRetryPending: true, rangeDataAttempts: 2 },
+    ],
+    [
+      'waits for a retry after an error',
+      loading,
+      {
+        isRangeDataRetryPending: true,
+        rangeDataAttempts: 2,
+        rangeDataError: 'An error. Retrying... 2/5',
+      },
+    ],
+    [
+      'waits for the last retry',
+      'An error. Retrying... 5/5',
+      {
+        isRangeDataRetryPending: true,
+        rangeDataAttempts: 5,
+        rangeDataError: 'An error. Retrying... 5/5',
+      },
+    ],
+    [
+      'waits for the accounts of its consoles',
+      'Retrying... 2/5',
+      { rangeConsoleDataAttempts: 2 },
+    ],
+  ])('keeps its text while it %s', (_case, text, state) => {
+    renderSlide(lesson, { state });
+
+    expect(screen.getByRole('status').textContent).toBe(text);
+    expect(screen.getByRole('progressbar')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps its text in test mode', () => {
+    renderSlide(lesson, { isTestMode: true });
+
+    expect(screen.getByRole('status').textContent).toBe(loading);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each<[string, RegExp, PlayerState]>([
+    [
+      'an access problem',
+      /You don't have access to this scenario "Own lab"/,
+      { scenarioAccessIssue: { kind: 'forbidden' } },
+    ],
+    ['a final error', /^No lab.*Try Again/, { rangeDataError: 'No lab' }],
+    [
+      'an error of its consoles',
+      /^No accounts.*Try Again/,
+      { rangeConsoleDataError: 'No accounts' },
+    ],
+  ])('keeps the message of %s', (_case, message, state) => {
+    renderSlide(lesson, { state });
+
+    expect(screen.getByRole('alert').textContent).toMatch(message);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('opens when the lab is there', () => {
+    renderSlide(lesson, {
+      Lesson: ({ children }) => (
+        <ScenarioUpdatesContext.Provider value={openLab}>
+          {children}
+        </ScenarioUpdatesContext.Provider>
+      ),
+    });
+
+    expect(screen.getByText('Machines')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+});
+
+describe('a lesson with a lab and a team exercise', () => {
+  const teamBlock = (
+    <TeamScenarioExercise
+      auProps={{}}
+      content={{ uuid: 'team-lab', name: 'Team lab' }}
+    />
+  );
+
+  it('opens the exercise and gives the reason for the lab with team sign-on', async () => {
+    renderSlide(
+      { teamSSOEnabled: true },
+      {
+        children: teamBlock,
+        Lesson: ({ children }) => (
+          <TeamScenarioContext.Provider value={openExercise}>
+            {children}
+          </TeamScenarioContext.Provider>
+        ),
+      },
+    );
+
+    expect(await screen.findByTestId('team-scenario-ready')).toBeTruthy();
+    expectReason(screen.getByRole('alert').textContent, teamSetup);
+  });
+
+  it('gives a reason in each block without any setup', () => {
+    renderSlide({}, { children: teamBlock });
+
+    expect(screen.getAllByRole('alert')).toHaveLength(2);
+    expectReason(
+      screen.getByTestId('scenario-access-alert').textContent,
+      notSetUp,
+    );
+    expect(
+      screen.getByTestId('team-scenario-access-alert').textContent,
+    ).toMatch(/needs team sign-on, and this lesson is not set up for it/);
+  });
+
+  it('loads the lab and gives the reason for the exercise with the setup of the lab', () => {
+    renderSlide(
+      { rangeosScenarioUUID: 'own-lab', teamSSOEnabled: true },
+      { children: teamBlock },
+    );
+
+    expect(screen.getByRole('status')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Team exercise "Team lab" can\'t open in this lesson',
+    );
+  });
+});
+
+// A made-up lab and a made-up exercise that are already open, so the blocks draw
+// without a service.
+const openLab: ContextType<typeof ScenarioUpdatesContext> = {
+  accessRevision: 0,
+  isContextInitialized: true,
+  isEnabled: true,
+  initializationChange: 0,
+  consoleStatusChangeCounter: 0,
+  containerStatusChangeCounter: 0,
+  scenarioStatusChangeCounter: 0,
+  vmStatusChangeCounter: 0,
+  blockingErrorMsg: '',
+  getConsolesByOwner: () => [],
+  getLastAddTimeByTopic: () => 0,
+  getUpdate: () => undefined,
+  getUpdates: () => ({}),
+  rangeId: 'example',
+  scenarioId: 'open-lab',
+  setErrorMsg: () => undefined,
+  setInitialized: () => undefined,
+  setUpdate: () => undefined,
+  setUpdates: () => undefined,
+  addListener: () => undefined,
+  removeListener: () => undefined,
+};
+
+const openExercise: iTeamScenarioContext = {
+  isContextInitialized: true,
+  isEnabled: true,
+  addListener: () => undefined,
+  getAutogradersPercentComplete: () => 0,
+  getConsolesByOwner: () => [],
+  getInitialized: () => true,
+  getUpdates: () => ({}),
+  getScenario: () => ({
+    deployedScenarioId: 'open-exercise',
+    scenarioId: 'team-lab',
+    scenarioName: 'Team lab',
+    rangeId: 'example',
+    initialized: {},
+    updates: {},
+    updatesByTopic: {},
+    ownedConsoles: {},
+  }),
+  loadScenario: async () => undefined,
+  registerExercise: () => () => undefined,
+  removeListener: () => undefined,
+  setUpdate: () => undefined,
+  setUpdates: () => undefined,
+  autoGraderStatusChangeCounter: 0,
+  consoleStatusChangeCounter: 0,
+  containerStatusChangeCounter: 0,
+  scenarioStatusChangeCounter: 0,
+  vmStatusChangeCounter: 0,
+};
