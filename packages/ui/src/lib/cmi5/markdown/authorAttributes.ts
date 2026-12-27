@@ -132,7 +132,7 @@ export const authorAttributesPlugin: Plugin<[], Root> = () => (tree) => {
     const { tagName, properties } = node;
     // The browser lets nobody but the learner choose a file.
     const takesFile =
-      tagName === 'input' && /^file$/i.test(String(properties.type));
+      tagName === 'input' && /^file$/i.test(String(properties['type']));
     for (const [name, value] of Object.entries(properties)) {
       if (
         !isPlainAttribute(name) ||
@@ -146,9 +146,12 @@ export const authorAttributesPlugin: Plugin<[], Root> = () => (tree) => {
         delete properties[name];
       }
     }
-    if (tagName === 'div' && String(properties.className).includes(tocClass)) {
+    if (
+      tagName === 'div' &&
+      String(properties['className']).includes(tocClass)
+    ) {
       contents += 1;
-      properties.contentsNumber = contents;
+      properties['contentsNumber'] = contents;
     }
     const { style } = properties;
     if (typeof style === 'string') {
