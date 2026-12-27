@@ -90,7 +90,7 @@ for (const { direction, order } of [
   });
 }
 
-test('a highlight and a footnote in the text effects of a table cell are edited and saved', async ({
+test('an edit elsewhere on the slide keeps a highlight and a footnote in the text effects of a table cell', async ({
   page,
 }) => {
   const effects = [':fx[==Depth==]', ':fx[Tide[^1]]'];
