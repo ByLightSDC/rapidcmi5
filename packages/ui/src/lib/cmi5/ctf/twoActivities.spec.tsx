@@ -639,4 +639,75 @@ describe('a page that changes while it is open', () => {
       });
     },
   );
+
+  describe.each([
+    ['the same id', 'flag'],
+    ['an empty id', ''],
+  ])('and gets a second activity with %s', (_case, id) => {
+    const contents = [
+      ctf('First', ['alpha'], id),
+      ctf('Joined', ['alpha'], id),
+    ];
+    const attempt = {
+      ctfId: id,
+      answers: { 0: 'alpha' },
+      grades: { 0: 1 },
+      score: 100,
+      submitted: true,
+    };
+
+    const openWithSubmission = async (
+      record: ReturnType<typeof watchedRecord>,
+      auProps = record.auProps,
+    ) => {
+      const store = newStore();
+      const view = render(page(store, auProps, [contents[0]]));
+      await record.answerReads(null);
+      solve('First');
+      activity('First').press('Submit Score');
+      record.writes.length = 0;
+      const show = (count: number) =>
+        view.rerender(page(store, auProps, contents.slice(0, count)));
+      return { view, show };
+    };
+
+    it.each(['can be read', 'cannot be read'])(
+      'keeps the submitted attempt in both when saved progress %s',
+      async (reading) => {
+        const record = watchedRecord();
+        const { view, show } = await openWithSubmission(record, {
+          ...record.auProps,
+          ...(reading === 'cannot be read' && { getActivityCache: null }),
+        });
+
+        show(2);
+        await settle();
+        for (const title of ['First', 'Joined']) {
+          expect(activity(title).field().value).toBe('alpha');
+          expect(activity(title).queryByText('Pass')).not.toBeNull();
+        }
+
+        await record.answerReads(null);
+        view.unmount();
+        expect(record.writes.length).toBeGreaterThan(0);
+        for (const state of record.writes) expect(state).toMatchObject(attempt);
+        expect(record.submitScore).toHaveBeenCalledTimes(1);
+        expect(record.setProgress).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('keeps the submitted attempt when the second leaves before saved progress loads', async () => {
+      const record = watchedRecord();
+      const { view, show } = await openWithSubmission(record);
+
+      show(2);
+      show(1);
+      await record.answerReads(null);
+
+      expect(activity('First').queryByText('Pass')).not.toBeNull();
+      view.unmount();
+      expect(record.writes.length).toBeGreaterThan(0);
+      for (const state of record.writes) expect(state).toMatchObject(attempt);
+    });
+  });
 });

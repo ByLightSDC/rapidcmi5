@@ -346,12 +346,6 @@ function CTFActivity({
 
   //#region UE
 
-  useEffect(() => {
-    // Activities that repeat an id start together, also when the id is empty.
-    handleReset();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ctfContent?.cmi5QuizId]);
-
   /**
    * UI triggers focus on input element when question index changes
    * Updates question index ref used in key event handlers

@@ -1,12 +1,19 @@
 import type { UnknownAction } from '@reduxjs/toolkit';
-import { useCallback, useEffect, useReducer } from 'react';
+import {
+  type MutableRefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useStore } from 'react-redux';
-import { ctfReducer, ctfSlice } from './ctfReducer';
+import { type CTFActivityState, ctfReducer, ctfSlice } from './ctfReducer';
 
 type ShownActivity = {
   lesson: unknown;
   key: string;
-  dispatch: (action: UnknownAction) => void;
+  latest: MutableRefObject<CTFActivityState>;
+  show: (state: CTFActivityState) => void;
 };
 
 const shownActivities = new Set<ShownActivity>();
@@ -20,24 +27,37 @@ export function useCTFState(activeTab: number | undefined, ctfId: string) {
   // Each lesson on a page has its own store.
   const lesson = useStore();
   const key = `${activeTab}/${ctfId}`;
-  const [state, dispatch] = useReducer(ctfReducer, ctfSlice.getInitialState());
+  const [state, show] = useState(ctfSlice.getInitialState);
+  const latest = useRef(state);
+
+  const getCopies = useCallback(
+    () =>
+      [...shownActivities].filter(
+        (activity) => activity.lesson === lesson && activity.key === key,
+      ),
+    [lesson, key],
+  );
 
   useEffect(() => {
-    const activity = { lesson, key, dispatch };
+    // An activity that joins takes over the attempt that is already shown.
+    const [copy] = getCopies();
+    if (copy) show((latest.current = copy.latest.current));
+
+    const activity = { lesson, key, latest, show };
     shownActivities.add(activity);
     return () => {
       shownActivities.delete(activity);
     };
-  }, [lesson, key]);
+  }, [getCopies, lesson, key]);
 
   const dispatchToAll = useCallback(
     (action: UnknownAction) =>
-      shownActivities.forEach((activity) => {
-        if (activity.lesson === lesson && activity.key === key) {
-          activity.dispatch(action);
-        }
-      }),
-    [lesson, key],
+      getCopies().forEach((copy) =>
+        copy.show(
+          (copy.latest.current = ctfReducer(copy.latest.current, action)),
+        ),
+      ),
+    [getCopies],
   );
 
   return [state, dispatchToAll] as const;
