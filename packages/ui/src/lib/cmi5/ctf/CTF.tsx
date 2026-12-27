@@ -329,9 +329,8 @@ export function AuCTF({
   //#region UE
 
   useEffect(() => {
-    if (ctfContent?.cmi5QuizId) {
-      handleReset();
-    }
+    // Activities that repeat an id start together, also when the id is empty.
+    handleReset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctfContent?.cmi5QuizId]);
 

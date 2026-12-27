@@ -344,11 +344,14 @@ describe.each<Layout>(['one slide', 'two tabs'])(
       }
     });
 
-    it('keep one attempt and one score when they repeat an id', async () => {
+    it.each([
+      ['repeat an id', 'first'],
+      ['both have an empty id', ''],
+    ])('keep one attempt and one score when they %s', async (_case, id) => {
       const { progress, answers, auProps } = learningRecord();
       const contents = [
-        ctf('First', ['alpha']),
-        ctf('Second', ['bravo'], 'first'),
+        ctf('First', ['alpha'], id),
+        ctf('Second', ['bravo'], id),
       ];
       const attempt = {
         answers: { 0: 'alpha' },
@@ -372,7 +375,7 @@ describe.each<Layout>(['one slide', 'two tabs'])(
       expect(button('Submit Score').disabled).toBe(true);
 
       slide.unmount();
-      expect(progress['first']).toMatchObject(attempt);
+      expect(progress[id]).toMatchObject(attempt);
 
       renderBoth(layout, auProps, contents);
       await settle();
@@ -380,8 +383,8 @@ describe.each<Layout>(['one slide', 'two tabs'])(
       expect(activity('First').field().value).toBe('alpha');
       expect(activity('First').queryByText('Pass')).not.toBeNull();
       expect(button('Submit Score').disabled).toBe(true);
-      expect(progress['first']).toMatchObject(attempt);
-      expect(answers).toEqual({ first: { allAnswers: ['alpha'] } });
+      expect(progress[id]).toMatchObject(attempt);
+      expect(answers).toEqual({ [id]: { allAnswers: ['alpha'] } });
     });
 
     it.each<[string, string[]]>([
@@ -424,3 +427,66 @@ describe.each<Layout>(['one slide', 'two tabs'])(
     );
   },
 );
+
+describe('one CTF activity in a lesson', () => {
+  const open = async (
+    content: CTFContent,
+    auProps: Partial<AuContextProps>,
+  ) => {
+    const lesson = renderBoth('one slide', auProps, [content]);
+    await settle();
+    return lesson;
+  };
+
+  const answerBy = (step: keyof typeof steps, title: string, value: string) => {
+    activity(title).type(value);
+    steps[step](title);
+  };
+
+  it('keeps its attempt when another lesson on the page has the same id', async () => {
+    const one = learningRecord();
+    const other = learningRecord();
+
+    const lesson = await open(
+      ctf('Lesson one', ['alpha'], 'flag'),
+      one.auProps,
+    );
+    answerBy('Enter', 'Lesson one', 'alpha');
+    activity('Lesson one').press('Submit Score');
+    const attempt = one.progress['flag'];
+    expect(attempt).toMatchObject({ answers: { 0: 'alpha' }, score: 100 });
+
+    const otherLesson = await open(
+      ctf('Lesson two', ['bravo'], 'flag'),
+      other.auProps,
+    );
+    expectUntouched('Lesson two', '0/1');
+    answerBy('Enter', 'Lesson two', 'wrong');
+    activity('Lesson two').press('Submit Score');
+
+    expect(activity('Lesson one').field().value).toBe('alpha');
+    expect(activity('Lesson one').queryByText('Pass')).not.toBeNull();
+    otherLesson.unmount();
+    lesson.unmount();
+    expect(one.progress['flag']).toEqual(attempt);
+    expect(other.progress['flag']).toMatchObject({
+      answers: { 0: 'wrong' },
+      score: 0,
+      submitted: true,
+    });
+  });
+
+  it('opens blank with an empty id after another lesson was closed', async () => {
+    const lesson = await open(
+      ctf('Lesson one', ['alpha'], ''),
+      learningRecord().auProps,
+    );
+    answerBy('Enter', 'Lesson one', 'alpha');
+    activity('Lesson one').press('Submit Score');
+    lesson.unmount();
+
+    await open(ctf('Lesson two', ['bravo'], ''), learningRecord().auProps);
+
+    expectUntouched('Lesson two', '0/1');
+  });
+});
