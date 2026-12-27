@@ -13,11 +13,16 @@ import {
 } from '@mdxeditor/editor';
 import { useRealm } from '@mdxeditor/gurx';
 import { RC5NestedLexicalEditor } from '../plugins/shared/RC5NestedLexicalEditor';
-import { useNestedFieldCapture } from '../plugins/shared/useNestedFieldCapture';
+import {
+  holdsMdast,
+  useNestedFieldCapture,
+} from '../plugins/shared/useNestedFieldCapture';
 import { useUnwrapBlock } from '../plugins/shared/useUnwrapBlock';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import { $dfs } from '@lexical/utils';
 import { $getRoot } from 'lexical';
+import { visit } from 'unist-util-visit';
 import YAML from 'yaml';
 
 import type { ContainerDirective, TextDirective } from 'mdast-util-directive';
@@ -35,28 +40,53 @@ import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
 import { debugLog } from '../../../utility/logger';
 import { useToaster } from '../../../utility/useToaster';
 
-const unreadableOrderMessage =
-  'The order of another animation on this slide is missing or not a number, ' +
-  'so nothing was changed. To correct it, open the source view with Edit Markdown.';
+const unreadableSettingsMessage =
+  'Another animation on this slide has a setting that is missing or cannot be read, ' +
+  'such as its order, so nothing was changed. To correct it, open the source view ' +
+  'with Edit Markdown.';
 
 /**
- * Checks that the other animations of the slide can keep the order in which
- * they play. An order that is missing or not a number has no place in it.
+ * Checks that the settings of every animation on the slide could be read. The
+ * editor leaves out those it cannot read, also when they belong to the block
+ * that is cleared, and would drop them with the next change.
+ * @param readCount The number of animations that the editor could read
  */
-function $canKeepOrder(animId: string): boolean {
+function $canReadAllSettings(readCount: number): boolean {
   const firstChild = $getRoot().getFirstChild();
   if (!$isFrontmatterNode(firstChild)) return true;
-  const animations: ({ directiveId?: string; order?: unknown } | null)[] =
+  const animations: ({ order?: unknown } | null)[] =
     YAML.parse(firstChild.getYaml())?.animations ?? [];
-  return animations.every(
-    (anim) => anim?.directiveId === animId || Number.isFinite(anim?.order),
+  return (
+    animations.length === readCount &&
+    animations.every((anim) => Number.isFinite(anim?.order))
   );
 }
 
 /**
- * Takes the settings of an animation out of the front matter of the slide.
+ * Checks whether a block of the slide uses an animation, also inside another
+ * block. A copied block shares the animation with the first one.
+ */
+function $isAnimationUsed(animId: string): boolean {
+  let used = false;
+  $dfs().forEach(({ node }) => {
+    if (!holdsMdast(node)) return;
+    visit(node.getMdastNode(), (child) => {
+      used ||=
+        (child.type === 'containerDirective' ||
+          child.type === 'textDirective') &&
+        child.name === 'anim' &&
+        child.attributes?.['id'] === animId;
+    });
+  });
+  return used;
+}
+
+/**
+ * Takes the settings of an animation out of the front matter of the slide, unless
+ * another block still uses them.
  */
 function $removeAnimationSettings(animId: string) {
+  if ($isAnimationUsed(animId)) return;
   const firstChild = $getRoot().getFirstChild();
   if (!$isFrontmatterNode(firstChild)) {
     console.warn('⚠️ [AnimDirectiveDescriptor] No frontmatter node found');
@@ -91,8 +121,8 @@ function $removeAnimationSettings(animId: string) {
 
 /**
  * Returns a function that clears an animation, which keeps its content and
- * removes its settings. The slide stays as it is when the order of the other
- * animations cannot be read, and the author is told so.
+ * removes its settings. The slide stays as it is when the settings of another
+ * animation cannot be read, and the author is told so.
  * @param animId The ID that the directive and its settings share
  * @param options The directive to take apart, as for `useUnwrapBlock`
  */
@@ -106,8 +136,12 @@ function useClearAnimation(
 
   return useCallback(() => {
     const slide = realm.getValue(rootEditor$)?.getEditorState();
-    if (slide && !slide.read(() => $canKeepOrder(animId))) {
-      displayToaster({ message: unreadableOrderMessage, severity: 'warning' });
+    const readCount = realm.getValue(slideAnimationsForDirectives$).length;
+    if (slide && !slide.read(() => $canReadAllSettings(readCount))) {
+      displayToaster({
+        message: unreadableSettingsMessage,
+        severity: 'warning',
+      });
       return;
     }
     unwrapBlock(() => $removeAnimationSettings(animId));
