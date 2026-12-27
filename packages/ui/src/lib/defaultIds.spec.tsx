@@ -378,10 +378,7 @@ describe('two activities on one page', () => {
     selected = jest.spyOn(HTMLTextAreaElement.prototype, 'select');
     // The test environment does not have this browser function.
     Element.prototype.checkVisibility = function () {
-      for (let e: Element | null = this; e; e = e.parentElement) {
-        if (getComputedStyle(e).display === 'none') return false;
-      }
-      return this.isConnected;
+      return this.closest('[style*="display: none"]') === null;
     };
   });
   afterEach(() => {

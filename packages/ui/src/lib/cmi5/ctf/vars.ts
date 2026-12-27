@@ -24,9 +24,9 @@ export const mayTakeFocus = (answer: Element | null) => {
     return usedActivity.contains(answer);
   }
   // A browser that cannot check the visibility counts every answer as visible.
-  const answers = [
-    ...document.querySelectorAll('[data-ctf-answer]:enabled'),
-  ].filter(
+  const answers = Array.from(
+    document.querySelectorAll('[data-ctf-answer]:enabled'),
+  ).filter(
     (element) =>
       element.checkVisibility?.({ visibilityProperty: true }) ?? true,
   );
