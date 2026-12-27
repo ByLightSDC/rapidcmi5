@@ -1,6 +1,7 @@
 import { useContext, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
+  auJsonSel,
   isRangeDataRetryPendingSel,
   rangeConsoleDataAttemptsSel,
   rangeConsoleDataErrorSel,
@@ -109,6 +110,22 @@ function ScenarioConsoles({
 
   const { scenarioId } = useContext(ScenarioUpdatesContext);
 
+  const isWaiting =
+    !accessIssue &&
+    (!rangeDataError || isRangeDataRetryPending) &&
+    !rangeConsoleDataError &&
+    (!scenarioId || isCredentialRetryPending);
+  // The player starts a lab only for a lesson that names one in its setup. The
+  // setup is loaded before the lesson is drawn, so without it none will come.
+  const { rangeosScenarioUUID, rangeosScenarioName, teamSSOEnabled } =
+    useSelector(auJsonSel);
+  const cannotRun =
+    isWaiting &&
+    !isRangeDataRetryPending &&
+    !isCredentialRetryPending &&
+    !rangeosScenarioUUID &&
+    !rangeosScenarioName;
+
   /* Lesson Theme */
   const { rc5Theme } = useCoursePresentation();
   const { outerActivitySxWithConstrainedWidth } = useLessonThemeStyles(
@@ -162,27 +179,33 @@ function ScenarioConsoles({
           />
         )}
 
-        {!accessIssue &&
-          (!rangeDataError || isRangeDataRetryPending) &&
-          !rangeConsoleDataError &&
-          (!scenarioId || isCredentialRetryPending) && (
-            // A spinner beside the words shows that work is going on; role
-            // "status" has a screen reader announce it.
-            <Box
-              role="status"
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 1.5,
-                paddingTop: '6px',
-              }}
-            >
-              <CircularProgress size={16} thickness={5} />
-              <Typography color="text.secondary" variant="body2">
-                {loadingMessage}
-              </Typography>
-            </Box>
-          )}
+        {cannotRun && (
+          <ScenarioAccessAlert
+            issue={{
+              kind: teamSSOEnabled ? 'individualWithTeam' : 'noIndividualLab',
+              scenarioName: content.name,
+            }}
+          />
+        )}
+
+        {isWaiting && !cannotRun && (
+          // A spinner beside the words shows that work is going on; role
+          // "status" has a screen reader announce it.
+          <Box
+            role="status"
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 1.5,
+              paddingTop: '6px',
+            }}
+          >
+            <CircularProgress size={16} thickness={5} />
+            <Typography color="text.secondary" variant="body2">
+              {loadingMessage}
+            </Typography>
+          </Box>
+        )}
 
         {!accessIssue && rangeDataError && !isRangeDataRetryPending && (
           <Alert

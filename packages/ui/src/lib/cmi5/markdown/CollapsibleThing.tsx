@@ -21,6 +21,7 @@ import {
   getAdmonitionIcon,
 } from './components/AdmonitionStyles';
 import { AdmonitionTypeEnum } from '@rapid-cmi5/cmi5-build-common';
+import { linkOnFill } from '../../styles/theme/adapters';
 
 /**
  * Admonition
@@ -136,12 +137,13 @@ export default function CollapsibleThing({
       onChange={handleAccordionChange}
       style={{ margin: '1em 0' }}
       variant="outlined"
-      sx={{
+      sx={(theme) => ({
         borderColor: adHexColor || adColor,
         borderStyle: 'solid',
         borderRadius: 2,
         borderWidth: '1px',
-      }}
+        ...linkOnFill(theme.palette.background.paper),
+      })}
     >
       <AccordionSummary
         id={`${blockId}-header`}

@@ -897,21 +897,13 @@ ipcMain.handle(
     projectName: string,
   ) => {
     const coursePath = nodePath.join(projectPath, courseFolder);
-    const folderStruct = await getFsHandler().getFolderStructure(
-      coursePath,
-      coursePath,
-      true,
-      true,
-    );
-    const coursePathAbsolute = resolveSafe(coursePath, false);
-
-    const tempPath = await builder.buildZip(
-      coursePathAbsolute,
-      folderStruct,
+    const { tempPath, courseData, warnings } = await builder.buildZip(
+      resolveSafe(coursePath, false),
+      () => getFsHandler().getExportTree(coursePath),
       projectName,
       courseFolder,
+      resolveSafe(projectPath, false),
     );
-    if (tempPath === null) return { success: false, canceled: false };
 
     try {
       const { filePath, canceled } = await dialog.showSaveDialog({
@@ -931,7 +923,7 @@ ipcMain.handle(
       );
       shell.showItemInFolder(filePath);
 
-      return { success: true, canceled: false, filePath };
+      return { success: true, canceled: false, filePath, courseData, warnings };
     } finally {
       await fs.promises.rm(tempPath, { force: true }).catch((err) => {
         console.warn('Failed to remove temp build file:', err);

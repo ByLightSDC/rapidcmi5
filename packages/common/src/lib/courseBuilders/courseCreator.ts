@@ -14,7 +14,14 @@ export interface FolderStruct {
   isBranch: boolean;
 }
 
-export const generateCourseJson = (folderStructure: FolderStruct[]) => {
+/**
+ * Reads the course of a folder with the text of its slides. A slide without a
+ * file does not stop this, so each one is reported with a sentence to show.
+ */
+export const generateCourseJson = (
+  folderStructure: FolderStruct[],
+  reportMissingSlide?: (message: string) => void,
+) => {
   // We are just doing one block for now
 
   const metaFile = folderStructure.find((node) => node.name === RC5_FILENAME);
@@ -46,7 +53,7 @@ export const generateCourseJson = (folderStructure: FolderStruct[]) => {
   const courseData = YAML.parse(content) as CourseData;
 
   if (courseData.rc5Version === undefined) courseData.rc5Version = RC5_VERSION;
-  return generateCourseFromNav(folderStructure, courseData);
+  return generateCourseFromNav(folderStructure, courseData, reportMissingSlide);
 };
 
 function contentToString(content: unknown): string {
@@ -68,11 +75,13 @@ function contentToString(content: unknown): string {
  * generate au json from files
  * @param folderStructure
  * @param courseData
+ * @param reportMissingSlide receives a sentence for each slide without a file
  * @returns
  */
 export function generateCourseFromNav(
   folderStructure: FolderStruct[],
   courseData: CourseData,
+  reportMissingSlide: (message: string) => void = console.warn,
 ) {
   try {
     // make a flat tree to easily search files
@@ -101,7 +110,7 @@ export function generateCourseFromNav(
           if (file) {
             slide.content = contentToString(file.content);
           } else {
-            console.warn(
+            reportMissingSlide(
               (hasPath
                 ? `The slide file "${slide.filepath}" was not found in the course folder. `
                 : 'A slide in RC5.yaml has no file path. ') +
