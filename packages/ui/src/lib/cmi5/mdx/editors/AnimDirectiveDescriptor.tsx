@@ -10,6 +10,7 @@ import {
   readOnly$,
   $isFrontmatterNode,
   rootEditor$,
+  syntaxExtensions$,
 } from '@mdxeditor/editor';
 import { useRealm } from '@mdxeditor/gurx';
 import { RC5NestedLexicalEditor } from '../plugins/shared/RC5NestedLexicalEditor';
@@ -25,9 +26,11 @@ import { $getRoot, type LexicalEditor } from 'lexical';
 import { visit } from 'unist-util-visit';
 import YAML from 'yaml';
 
+import type * as Mdast from 'mdast';
 import type { ContainerDirective, TextDirective } from 'mdast-util-directive';
 import type { MdxJsxTextElement } from 'mdast-util-mdx';
 import { parseAnimation } from '../animation/parseAnimation';
+import { convertMarkdownToMdast } from '../util/conversion';
 import {
   animDirectiveClickHandler$,
   slideAnimationsForDirectives$,
@@ -73,20 +76,44 @@ function $canReadAllSettings(): boolean {
   );
 }
 
+type SyntaxExtensions = Parameters<typeof convertMarkdownToMdast>[1];
+
+/**
+ * Returns the content of a table or a sized image that a block holds as raw HTML,
+ * or nothing when it cannot be read.
+ */
+function readRawHtml(html: string, syntaxExtensions: SyntaxExtensions) {
+  try {
+    return convertMarkdownToMdast(html, syntaxExtensions);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Checks whether a block of the slide uses an animation, also inside another
- * block. A copied block shares the animation with the first one.
+ * block or in a table there. A copied block shares the animation with the first
+ * one. Content that cannot be read counts as a use, so that no settings are lost.
  */
-function $isAnimationUsed(animId: string): boolean {
+function $isAnimationUsed(
+  animId: string,
+  syntaxExtensions: SyntaxExtensions,
+): boolean {
   let used = false;
+  const check = (child: Mdast.Nodes) => {
+    used ||=
+      (child.type === 'containerDirective' || child.type === 'textDirective') &&
+      child.name === 'anim' &&
+      child.attributes?.['id'] === animId;
+  };
   $dfs().forEach(({ node }) => {
     if (!holdsMdast(node)) return;
     visit(node.getMdastNode(), (child) => {
-      used ||=
-        (child.type === 'containerDirective' ||
-          child.type === 'textDirective') &&
-        child.name === 'anim' &&
-        child.attributes?.['id'] === animId;
+      check(child);
+      if (used || child.type !== 'html') return;
+      const content = readRawHtml(child.value, syntaxExtensions);
+      if (content) visit(content, check);
+      else used = true;
     });
   });
   return used;
@@ -96,8 +123,11 @@ function $isAnimationUsed(animId: string): boolean {
  * Takes the settings of an animation out of the front matter of the slide, unless
  * another block still uses them.
  */
-function $removeAnimationSettings(animId: string) {
-  if ($isAnimationUsed(animId)) return;
+function $removeAnimationSettings(
+  animId: string,
+  syntaxExtensions: SyntaxExtensions,
+) {
+  if ($isAnimationUsed(animId, syntaxExtensions)) return;
   const firstChild = $getRoot().getFirstChild();
   if (!$isFrontmatterNode(firstChild)) {
     console.warn('⚠️ [AnimDirectiveDescriptor] No frontmatter node found');
@@ -157,7 +187,9 @@ function useClearAnimation(
       });
       return;
     }
-    unwrapBlock(() => $removeAnimationSettings(animId));
+    unwrapBlock(() =>
+      $removeAnimationSettings(animId, realm.getValue(syntaxExtensions$)),
+    );
   }, [animId, displayToaster, realm, unwrapBlock]);
 }
 

@@ -156,6 +156,8 @@ const clearCases: {
   others: string[];
   text?: boolean;
   copy?: string;
+  /** The words of a block that the author clicks and leaves before the clearing. */
+  visited?: string;
   kept?: string[];
   blocked?: boolean;
 }[] = [
@@ -242,9 +244,17 @@ const clearCases: {
     copy: `:::tip\n${table.replace('Name', ':anim[Copy]{#anim_a}')}\n:::`,
     kept: [harbour, pier, bridge],
   },
+  {
+    way: 'a copy in a table inside a block that was clicked uses it too',
+    others: [pier, bridge],
+    copy: `:::tip\nLake\n\n${table.replace('Name', ':anim[Copy]{#anim_a}')}\n:::`,
+    visited: 'Lake',
+    kept: [harbour, pier, bridge],
+  },
 ];
 
-for (const { way, others, text, copy, kept, blocked } of clearCases) {
+for (const testCase of clearCases) {
+  const { way, others, text, copy, visited, kept, blocked } = testCase;
   const result = kept ? 'keeps the others' : 'changes nothing';
   test(`clearing an animation ${result} when ${way}`, async ({ page }) => {
     const rest = [...otherBlocks, ...(copy ? [copy] : []), 'Outro'];
@@ -254,6 +264,10 @@ for (const { way, others, text, copy, kept, blocked } of clearCases) {
     );
     await openSlide(page, slideText);
     const count = await animations(page).count();
+    if (visited) {
+      await editor(page).getByText(visited, { exact: true }).click();
+      await editor(page).getByText('Outro', { exact: true }).click();
+    }
     await editor(page)
       .getByTitle(/Animation: anim_a/)
       .first()
