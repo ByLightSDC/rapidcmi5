@@ -236,6 +236,12 @@ const clearCases: {
     copy: `::::tip\n${animated('a', 'Copy')}\n::::`,
     kept: [harbour, pier, bridge],
   },
+  {
+    way: 'a copy in a table inside another block uses it too',
+    others: [pier, bridge],
+    copy: `:::tip\n${table.replace('Name', ':anim[Copy]{#anim_a}')}\n:::`,
+    kept: [harbour, pier, bridge],
+  },
 ];
 
 for (const { way, others, text, copy, kept, blocked } of clearCases) {

@@ -59,7 +59,6 @@ import { v4 as uuidv4 } from 'uuid';
 
 import {
   NESTED_EDITOR_UPDATED_COMMAND,
-  NestedEditorsContext,
   Separator,
   codeBlockEditorDescriptors$,
   directiveDescriptors$,
@@ -83,7 +82,6 @@ import { useCellValues } from '@mdxeditor/gurx';
 import ColorPickerButton from './ColorPickerButton';
 import { TableStyleDialog } from './TableStyleDialog';
 import { cellContentsForEditor, cellContentsFromBlocks } from './cellContents';
-import { holdsTableElements } from './holdsTableElements';
 import { editorInPlayback$ } from '../../state/vars';
 
 // helper to extract background color
@@ -304,17 +302,6 @@ export const TableEditor: React.FC<TableEditorProps> = ({
     return () => {
       hasAppeared.current = false;
     };
-  }, []);
-
-  // A block that was read with a table in it holds the elements of the table, and
-  // those are saved in another spelling than the table itself, such as `<td />`
-  // for an empty cell. The block takes over the table once. Afterwards it holds
-  // the saved form, so nothing is added to the history when Undo brings it back.
-  const block = React.useContext(NestedEditorsContext);
-  React.useEffect(() => {
-    if (block && holdsTableElements(block.parentEditor, block.lexicalNode)) {
-      parentEditor.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
-    }
   }, []);
 
   const addRowToBottom = React.useCallback(

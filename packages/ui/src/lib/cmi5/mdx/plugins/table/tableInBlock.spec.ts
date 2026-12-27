@@ -1,4 +1,6 @@
 import {
+  edit,
+  EDITABLE,
   editor,
   setUpEditor,
   withSlide,
@@ -29,11 +31,33 @@ describe('a table inside a block that is only shown', () => {
     ['an empty cell', '<tr><td></td></tr>'],
     ['a sign that HTML escapes', '<tr><td>1 &#x3C; 2 &#x26; 3</td></tr>'],
     ['a style of a cell', '<tr><td style="text-align: right">Como</td></tr>'],
+    ['left alignment', '<tr><td style="text-align: left">Como</td></tr>'],
+    [
+      'an address with a sign that HTML escapes',
+      '<tr><td><a href="https://example.com/?a=1&#x26;b=2">Como</a></td></tr>',
+    ],
   ])('keeps the spelling of %s', async (_, row) => {
     const markdown = slide('', row);
     expect(
       await withSlide(markdown, async ({ getMarkdown }) => getMarkdown()),
     ).toBe(markdown);
+  });
+
+  it('keeps its caption when the text below the block is changed', async () => {
+    const block = slide('', '<tr><td>Como</td></tr>').replace(
+      '<thead>',
+      '<caption>Trail names</caption><thead>',
+    );
+    const saved = await withSlide(
+      `${block}\n\nBring water`,
+      async ({ container, getMarkdown }) => {
+        await edit(container.querySelector(EDITABLE), () => {
+          editor.$getRoot().selectEnd().insertText(' and maps');
+        });
+        return getMarkdown();
+      },
+    );
+    expect(saved).toBe(`${block}\n\nBring water and maps`);
   });
 });
 
