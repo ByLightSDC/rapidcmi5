@@ -75,6 +75,8 @@ import {
   slugifyPath,
 } from '../../services/course/useCourseOperationsUtils';
 import { AuthorError } from '../../services/course/authorError';
+import { isSameCourse } from '../../services/course/courseFiles';
+import { StorageChangedError } from '../../services/storage/browserStore';
 import {
   assertNoExclusiveWork,
   runCourseDeletion,
@@ -89,6 +91,17 @@ import {
 type CourseRead =
   | { status: 'read'; courseData: CourseData }
   | { status: 'conflicts' | 'unreadable' | 'removed' };
+
+/** The editor at the time when a read of a course was asked for. */
+type EditorState = RootState['courseBuilder'];
+
+/** What the editor last read or saved of the files of each opened course. */
+const savedCourses = new WeakMap<CourseSource, CourseData>();
+/**
+ * The courses that stayed in the editor while their files were read. The files
+ * can be newer, so they are compared once before the next save replaces them.
+ */
+const coursesToCompare = new WeakSet<CourseSource>();
 
 const closedMessages = {
   conflicts: courseConflictsMessage,
@@ -187,6 +200,33 @@ export const useCourseOperations = (
     [store],
   );
 
+  /** Remembers that the files of the open course match this data. */
+  const rememberFiles = useCallback(
+    (courseData: CourseData) => {
+      const { courseSource } = store.getState().courseBuilder;
+      if (courseSource) savedCourses.set(courseSource, courseData);
+    },
+    [store],
+  );
+
+  /**
+   * Tells whether the course is in the editor with work that is newer than the
+   * read of its files, which must then not replace it. A scenario that is looked
+   * up makes new objects without an edit, so the contents are compared.
+   */
+  const isEditedSince = useCallback(
+    (before: EditorState, r: RepoAccessObject, basePath: string) => {
+      const now = store.getState().courseBuilder;
+      return (
+        isCourseSource(now.courseSource, r, basePath) &&
+        (now.courseSource !== before.courseSource ||
+          now.dirtyDisplay !== before.dirtyDisplay ||
+          !isSameCourse(now.courseData, before.courseData))
+      );
+    },
+    [store],
+  );
+
   /** Keeps a course selected of which the files cannot be shown. */
   const showWhyClosed = useCallback(
     (basePath: string, status: keyof typeof closedMessages) => {
@@ -216,6 +256,8 @@ export const useCourseOperations = (
    * opened something else in the meantime, and nothing changes.
    * @param isAlwaysInEditor Puts the course in the editor in every view. The
    * project puts the selected course there itself outside of the designer.
+   * @param before The editor when the author asked for the course. An edit since
+   * then keeps the course in the editor, and the result is "kept".
    */
   const loadCourse = useCallback(
     async (
@@ -223,7 +265,14 @@ export const useCourseOperations = (
       r: RepoAccessObject,
       isWanted: () => boolean = () => true,
       isAlwaysInEditor = false,
-    ): Promise<CourseRead['status'] | 'unwanted'> => {
+      before: EditorState = store.getState().courseBuilder,
+    ): Promise<CourseRead['status'] | 'unwanted' | 'kept'> => {
+      if (
+        before.courseSource &&
+        isCourseSource(before.courseSource, r, coursePath)
+      ) {
+        coursesToCompare.add(before.courseSource);
+      }
       const read = async () => {
         const courses = await findAllCourses({ r, fsInstance });
         const isListed = courses.some(
@@ -239,6 +288,20 @@ export const useCourseOperations = (
         return await readUnchanged(read, ({ courses, course }) => {
           if (!isWanted()) return 'unwanted';
           dispatch(setCourseList(courses));
+          if (isEditedSince(before, r, coursePath)) {
+            const { courseBuilder, repoManager } = store.getState();
+            const { selectedCourse } = repoManager.fileState;
+            const { courseData } = courseBuilder;
+            // Another selection would show the stored slide in the text field,
+            // without what the author typed since.
+            const selection =
+              selectedCourse?.basePath === coursePath
+                ? selectedCourse
+                : { courseData, basePath: coursePath };
+            openedCourse.current = selection;
+            dispatch(selectCourse(selection));
+            return 'kept';
+          }
           if (course.status !== 'read') {
             debugLogError(`Could not open ${coursePath}: ${course.status}`);
             return course.status;
@@ -259,6 +322,7 @@ export const useCourseOperations = (
                 source: { repoPath: getRepoPath(r), basePath: coursePath },
               }),
             );
+            rememberFiles(courseData);
             dispatch(setIsLessonMounted(false));
             dispatch(updateDirtyDisplay({ counter: 0 }));
           }
@@ -268,7 +332,15 @@ export const useCourseOperations = (
         throw Error(String(error));
       }
     },
-    [dispatch, fsInstance, readCourse, readUnchanged, store],
+    [
+      dispatch,
+      fsInstance,
+      isEditedSince,
+      readCourse,
+      readUnchanged,
+      rememberFiles,
+      store,
+    ],
   );
 
   /**
@@ -276,36 +348,27 @@ export const useCourseOperations = (
    * its files cannot be shown.
    */
   const showSelectedCourse = useCallback(
-    async (r: RepoAccessObject, basePath: string, isWanted: () => boolean) => {
-      await loadCourse(basePath, r, isWanted);
-      if (!isWanted()) return;
-      await readUnchanged(
-        () => readCourse(r, basePath),
-        (course) => {
-          if (!isWanted()) return;
-          if (course.status === 'read' || course.status === 'removed') {
-            dispatch(
-              openCourse(
-                course.status === 'read'
-                  ? {
-                      courseData: course.courseData,
-                      source: { repoPath: getRepoPath(r), basePath },
-                    }
-                  : { courseData: defaultCourseData, source: null },
-              ),
-            );
-          } else showWhyClosed(basePath, course.status);
-        },
-      );
+    async (
+      r: RepoAccessObject,
+      basePath: string,
+      isWanted: () => boolean,
+      before: EditorState,
+    ) => {
+      const status = await loadCourse(basePath, r, isWanted, true, before);
+      if (status === 'removed') {
+        dispatch(openCourse({ courseData: defaultCourseData, source: null }));
+      } else if (status === 'conflicts' || status === 'unreadable') {
+        showWhyClosed(basePath, status);
+      }
     },
-    [dispatch, loadCourse, readCourse, readUnchanged, showWhyClosed],
+    [dispatch, loadCourse, showWhyClosed],
   );
 
   /** Opens the course that the author chose, or says why it stays closed. */
   const openChosenCourse = async (basePath: string, r: RepoAccessObject) => {
     assertCourseCanBeReplaced();
     const status = await loadCourse(basePath, r);
-    if (status === 'read') return;
+    if (status === 'read' || status === 'kept') return;
     const { selectedCourse } = store.getState().repoManager.fileState;
     const isClosed =
       selectedCourse?.basePath === basePath &&
@@ -396,12 +459,14 @@ export const useCourseOperations = (
     });
 
   const handleAutoSelectCourse = async (r: RepoAccessObject) => {
+    // The author can already edit the course of the last time.
+    const before = store.getState().courseBuilder;
     const firstCourse = await getFirstCoursePath(r);
     if (!firstCourse) {
       return;
     }
 
-    await loadCourse(firstCourse.basePath, r);
+    await loadCourse(firstCourse.basePath, r, undefined, undefined, before);
     // dispatch(recalculateFileTree(r));
   };
 
@@ -448,6 +513,11 @@ export const useCourseOperations = (
       courseAu: firstAuName,
     });
 
+    // The files are the ones that were just written, so nothing has to read them
+    // again. The author can already type in the new course by then.
+    if (viewMode === ViewModeEnum.Designer && course.courseData) {
+      openedCourse.current = course;
+    }
     dispatch(selectCourse(course));
     dispatch(pushCourseList(course));
     void dispatch(recalculateFileTree(r));
@@ -464,7 +534,9 @@ export const useCourseOperations = (
           source: { repoPath: getRepoPath(r), basePath: course.basePath },
         }),
       );
+      rememberFiles(course.courseData);
       dispatch(setIsLessonMounted(false));
+      dispatch(updateDirtyDisplay({ counter: 0 }));
     }
 
     return course;
@@ -548,6 +620,7 @@ export const useCourseOperations = (
         openedCourse.current = opened;
         dispatch(selectCourse(opened));
         dispatch(reopenCourse({ courseData: course.courseData, source }));
+        rememberFiles(course.courseData);
         return isInEditor && openSlidePath(store.getState()) !== slide
           ? slideGoneMessage
           : null;
@@ -659,6 +732,31 @@ export const useCourseOperations = (
   };
 
   /**
+   * Compares the files of a course that stayed in the editor while they were
+   * read. A save that would replace files that changed outside the app fails
+   * once. The author knows about them after that, so the next save is meant.
+   */
+  const assertFilesAreKnown = async (r: RepoAccessObject, basePath: string) => {
+    const { courseSource } = store.getState().courseBuilder;
+    if (!courseSource || !coursesToCompare.has(courseSource)) return;
+    // A failed save has changed the files itself, and the next one repairs them.
+    if (hasUnfinishedSave(store.getState())) return;
+
+    const files = await readCourse(r, basePath);
+    if (files.status === 'conflicts') {
+      throw new AuthorError(courseConflictsMessage(basePath));
+    }
+    coursesToCompare.delete(courseSource);
+    const isKnown =
+      files.status === 'read' &&
+      [
+        savedCourses.get(courseSource),
+        store.getState().courseBuilder.courseData,
+      ].some((known) => known && isSameCourse(files.courseData, known));
+    if (!isKnown) throw new StorageChangedError();
+  };
+
+  /**
    * Writes the course in the editor to the file system. It reads the store and
    * not the rendered values, which can be older than the last save.
    *
@@ -671,6 +769,10 @@ export const useCourseOperations = (
     basePath: string,
     courseId?: string,
   ): Promise<string[]> => {
+    if (
+      isCourseSource(store.getState().courseBuilder.courseSource, r, basePath)
+    )
+      await assertFilesAreKnown(r, basePath);
     let editor = store.getState().courseBuilder;
     if (!isCourseSource(editor.courseSource, r, basePath)) {
       throw new AuthorError(otherCourseOpenMessage);
@@ -697,6 +799,8 @@ export const useCourseOperations = (
         },
       );
 
+      if (editor.courseSource)
+        savedCourses.set(editor.courseSource, courseData);
       const current = store.getState().courseBuilder;
       if (!isStillOpen()) return changedFiles;
       if (
