@@ -1,19 +1,14 @@
 import { AnswerType, CTFDisplay } from '@rapid-cmi5/cmi5-build-common';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useSelector } from 'react-redux';
+import { RefObject, useCallback, useEffect, useState } from 'react';
 import { TextField } from '@mui/material';
 
 /* Icons */
 import ArrowBackIosIcon from '@mui/icons-material/ArrowBackIos';
 import ArrowForwardIosIcon from '@mui/icons-material/ArrowForwardIos';
 
-import { getCurrentQuestion, getCTFGrades as getGrades } from './ctfReducer';
-
 import { Stack } from '@mui/material';
 import { ButtonIcon } from '../../utility/buttons';
 import { isInputMethodKey } from '../../utility/keyboard';
-import { useSignalEffect } from '@preact/signals-react';
-import { isAnswerInputEnabled$, shouldCheckAnswer$ } from './vars';
 
 /**
  * QuestionInput
@@ -22,25 +17,28 @@ import { isAnswerInputEnabled$, shouldCheckAnswer$ } from './vars';
  */
 export function QuestionInput({
   answer = '',
+  answerRef: inputRef,
+  currentGrades,
   display,
   handleNextQuestion,
   handlePreviousQuestion,
   handleAnswerChange,
   handleSubmitAnswer,
   numQuestions = -1,
+  questionIndex,
 }: {
   answer?: AnswerType;
+  answerRef: RefObject<HTMLInputElement>;
+  currentGrades: Record<string, 0 | 1>;
   handleNextQuestion: () => void;
   handlePreviousQuestion: () => void;
   handleAnswerChange: (input: AnswerType) => void;
   handleSubmitAnswer: (input: AnswerType) => void;
   display?: CTFDisplay;
   numQuestions: number;
+  questionIndex: number;
 }) {
   const [isInputEnabled, setIsInputEnabled] = useState(false);
-  const currentGrades = useSelector(getGrades);
-  const questionIndex = useSelector(getCurrentQuestion);
-  const inputRef = useRef<HTMLInputElement>(null);
 
   /**
    * Update grades
@@ -50,10 +48,8 @@ export function QuestionInput({
     if (Object.prototype.hasOwnProperty.call(currentGrades, questionIndex)) {
       grade = currentGrades[questionIndex];
       setIsInputEnabled(grade !== 1); //dont let them write over correct
-      isAnswerInputEnabled$.value = grade !== 1;
     } else {
       setIsInputEnabled(true);
-      isAnswerInputEnabled$.value = true;
     }
   }, [currentGrades, questionIndex]);
 
@@ -75,17 +71,7 @@ export function QuestionInput({
     }, 100);
 
     return () => clearTimeout(selectTimer);
-  }, [questionIndex]);
-
-  /**
-   * Listen for check answer/enter button clicked
-   */
-  useSignalEffect(() => {
-    if (shouldCheckAnswer$.value) {
-      handleSubmitAnswer(answer);
-      shouldCheckAnswer$.value = false;
-    }
-  });
+  }, [inputRef, questionIndex]);
 
   return (
     <Stack

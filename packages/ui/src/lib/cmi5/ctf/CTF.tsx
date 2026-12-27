@@ -12,11 +12,16 @@ import {
 
 import Grid from '@mui/material/Grid2';
 
-import { useCallback, useContext, useEffect, useState } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
 
-import { useDispatch, useSelector } from 'react-redux';
 import { debugLog } from '../../utility/logger';
-import { useDisplayFocus } from '../../hooks/useDisplayFocus';
 import useCTFGrader from './useCTFGrader';
 
 import {
@@ -38,17 +43,14 @@ import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import ReportIcon from '@mui/icons-material/Report';
 
 import {
-  getCTFGrades as getGrades,
-  getCTFSubmitted as getSubmitted,
-  getCTFScore as getScore,
+  ctfReducer,
+  ctfSlice,
+  getAllCTFAnswers,
   hydrateCTFActivity,
   setCurrentCTFQuestion as setCurrentQuestion,
   resetCTFActivity as resetActivity,
   setCTFScore as setScore,
   setCurrentCTFAnswer as setCurrentAnswer,
-  getAllCTFAnswers as getAllAnswers,
-  currentAnswers,
-  getCurrentQuestion,
 } from './ctfReducer';
 import { useCTFCache } from './useCTFCache';
 import { Box, Stack } from '@mui/material';
@@ -64,8 +66,6 @@ import {
 
 import ScoreLabel from './ScoreLabel';
 import QuestionInput from './QuestionInput';
-import { useSignalEffect } from '@preact/signals-react';
-import { isAnswerInputEnabled$, shouldCheckAnswer$ } from './vars';
 import { FlagEffect } from './FlagEffect';
 import { useToaster } from '../../utility/useToaster';
 import { submitScoreMessage } from './constants';
@@ -105,15 +105,20 @@ export function AuCTF({
     submitScore,
   } = auProps;
   const ctfContent = content;
-  const dispatch = useDispatch();
-  const currentAnswersSel = useSelector(currentAnswers);
-
-  //grader
-  const currentGrades = useSelector(getGrades);
-  const currentQuestionIndex = useSelector(getCurrentQuestion);
-  const allAnswers = useSelector(getAllAnswers);
-  const hasSubmitted = useSelector(getSubmitted);
-  const savedScore = useSelector(getScore);
+  // A slide can hold several activities, so each one keeps its own state.
+  const [activityState, dispatch] = useReducer(
+    ctfReducer,
+    undefined,
+    ctfSlice.getInitialState,
+  );
+  const {
+    currentAnswers,
+    currentGrades,
+    currentQuestion: currentQuestionIndex,
+    score: savedScore,
+    submitted: hasSubmitted,
+  } = activityState;
+  const currentAnswer = currentAnswers[currentQuestionIndex] || '';
 
   const hydrateCache = useCallback(
     (state: CTFState) => {
@@ -124,7 +129,7 @@ export function AuCTF({
 
   useCTFCache({
     activeTab,
-    answers: currentAnswersSel,
+    answers: currentAnswers,
     ctfId: ctfContent.cmi5QuizId,
     currentQuestion: currentQuestionIndex,
     grades: currentGrades,
@@ -145,12 +150,11 @@ export function AuCTF({
     setAccuracy,
     setNumAttempted,
     setNumCorrect,
-  } = useCTFGrader(ctfContent);
+  } = useCTFGrader(ctfContent, dispatch);
 
   const [isFocused, setIsFocused] = useState(currentQuestionIndex >= 0);
   const [focused, setFocused] = useState<Element | null>(null);
-  const focusHelper = useDisplayFocus();
-  const [isInputEnabled, setIsInputEnabled] = useState(false);
+  const answerRef = useRef<HTMLInputElement>(null);
   const displayToaster = useToaster();
 
   /* Constants */
@@ -262,16 +266,19 @@ export function AuCTF({
     gotoPrevAvailable(currentQuestionIndex);
   }, [currentQuestionIndex]);
 
+  /** Focuses the answer of this activity, because another one can be on the page. */
+  const focusAnswer = () => answerRef.current?.focus({ preventScroll: true });
+
   /**
    * Reset Activity
    */
   const handleReset = useCallback(() => {
     debugLog('[CTF Activity] reset');
     setIsFocused(true);
-    focusHelper.focusOnElementById('ctf-answer');
+    focusAnswer();
     resetGrader();
     dispatch(resetActivity());
-  }, [dispatch, focusHelper, resetGrader, setIsFocused]);
+  }, [dispatch, resetGrader, setIsFocused]);
 
   /**
    * Selection Question
@@ -317,7 +324,7 @@ export function AuCTF({
       const scoreData: ActivityScore = {
         activityType: RC5ActivityTypeEnum.ctf,
         activityContent: content,
-        scoreData: { allAnswers: allAnswers },
+        scoreData: { allAnswers: getAllCTFAnswers({ auCTF: activityState }) },
       };
 
       submitScore(scoreData);
@@ -343,7 +350,7 @@ export function AuCTF({
    * Updates question index ref used in key event handlers
    */
   useEffect(() => {
-    focusHelper.focusOnElementById('ctf-answer');
+    focusAnswer();
   }, [currentQuestionIndex]);
 
   /**
@@ -390,13 +397,6 @@ export function AuCTF({
       }}
     />
   );
-
-  /**
-   * Listen for input enabled
-   */
-  useSignalEffect(() => {
-    setIsInputEnabled(isAnswerInputEnabled$.value);
-  });
 
   return (
     ctfContent.questions && (
@@ -499,7 +499,10 @@ export function AuCTF({
               </div>
               <QuestionInput
                 display={ctfContent.display}
-                answer={currentAnswersSel[currentQuestionIndex] || ''}
+                answer={currentAnswer}
+                answerRef={answerRef}
+                currentGrades={currentGrades}
+                questionIndex={currentQuestionIndex}
                 handleAnswerChange={handleAnswerChange}
                 handleNextQuestion={handleNextQuestion}
                 handlePreviousQuestion={handlePreviousQuestion}
@@ -531,10 +534,8 @@ export function AuCTF({
                   id="ctf-submit-answer"
                   sxProps={{ ...ctfButtonProps, minWidth: 140 }}
                   startIcon={null}
-                  disabled={!isInputEnabled}
-                  onClick={() => {
-                    shouldCheckAnswer$.value = true;
-                  }}
+                  disabled={currentGrades[currentQuestionIndex] === 1}
+                  onClick={() => handleSubmitAnswer(currentAnswer)}
                 >
                   Score Answer
                 </ButtonMainUi>
