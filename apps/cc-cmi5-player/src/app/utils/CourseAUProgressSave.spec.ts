@@ -695,7 +695,8 @@ describe('when the first read succeeds', () => {
         ONE,
       );
 
-      expect(saved()).toHaveLength(1);
+      // The second save holds the result that the LMS accepted.
+      expect(saved()).toHaveLength(2);
       expect(lastSaved().progress.auPassed).toBe(true);
       expect(mockCmi5.pass).toHaveBeenCalledTimes(1);
     });
@@ -2200,8 +2201,9 @@ describe('when writes of the progress are slow', () => {
         saves[0][answer]();
         await settle();
 
-        // The last save is requested at once, and nothing waits for it.
-        expect(saves).toHaveLength(2);
+        // The last save is requested at once, and nothing waits for it. The one
+        // after it holds the result that the LMS accepted.
+        expect(saves).toHaveLength(3);
         expect(lastSaved().progress.auPassed).toBe(true);
         expectUnitReportedOnce();
       },
@@ -2804,7 +2806,8 @@ describe('when the stored record decides about the unit', () => {
       await settle();
 
       await player.submitQuiz(QUIZ_B, 10);
-      expect(player.progress().progress.auPassed).toBe(false);
+      // A pass that the LMS accepted stays.
+      expect(player.progress().progress.auPassed).toBe(true);
       await player.submitQuiz(QUIZ_B, 100);
       await settle();
 

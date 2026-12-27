@@ -3,7 +3,15 @@ import type { ResultScore } from '@xapi/xapi';
 
 import { logger } from '../debug';
 import { cmi5Instance } from '../session/cmi5';
-import { trackProgressLoad } from './CourseAUProgressHelpers';
+import {
+  acceptedResult,
+  type KnownResult,
+  rememberResult,
+} from './AcceptedResult';
+import {
+  saveCourseAUProgressToLRS,
+  trackProgressLoad,
+} from './CourseAUProgressHelpers';
 import { httpStatus } from './httpStatus';
 
 type UnitVerb = 'completed' | 'passed';
@@ -109,14 +117,41 @@ async function sendWithRetry(
   }
 }
 
+async function saveUnitRecord(isCurrentLoad: () => boolean): Promise<void> {
+  // The store imports modules that import this one, so it is loaded on demand.
+  const { store } = await import('../redux/store');
+  const { courseAUProgress } = store.getState().au;
+  if (!courseAUProgress || !isCurrentLoad()) return;
+  await saveCourseAUProgressToLRS(courseAUProgress);
+}
+
+/** Saves a new result of the unit with the progress, for the next launch. */
+function recordResult({ isCurrentLoad }: UnitReport, result: KnownResult) {
+  // After another load the result belongs to a record that is no longer held.
+  if (!isCurrentLoad() || !rememberResult(result)) return;
+  saveUnitRecord(isCurrentLoad).catch((error) =>
+    // The next save of the progress holds the result as well.
+    logger.warn(
+      'The unit result was not saved with the progress',
+      { status: httpStatus(error) },
+      'lms',
+    ),
+  );
+}
+
 /**
  * Sends the statement unless the LMS has it or it is on its way. One that the
  * LMS never accepted does not count, so a later event can send it again.
  */
-function sendOnce(verb: UnitVerb, prepare: PrepareAttempt): Promise<boolean> {
+function sendOnce(
+  verb: UnitVerb,
+  prepare: PrepareAttempt,
+  readResult: () => KnownResult,
+): Promise<boolean> {
   const report = getUnitReport();
   report[verb] ??= sendWithRetry(verb, prepare).then((isAccepted) => {
     if (!isAccepted) report[verb] = undefined;
+    else recordResult(report, readResult());
     return isAccepted;
   });
   return report[verb];
@@ -127,7 +162,7 @@ function sendOnce(verb: UnitVerb, prepare: PrepareAttempt): Promise<boolean> {
  * not sent as failed, because that would be final for the session while the
  * learner can still try again.
  */
-export function meetsMasteryScore(score: UnitScore): boolean {
+function meetsMasteryScore(score: UnitScore): boolean {
   const { masteryScore } = getLaunchRules();
   if (masteryScore === undefined) return true;
   if (score?.scaled !== undefined && score.scaled >= masteryScore) return true;
@@ -145,7 +180,12 @@ export function meetsMasteryScore(score: UnitScore): boolean {
 /** Resolves to whether the LMS accepted the statement. */
 export async function sendUnitCompleted(): Promise<boolean> {
   if (!isNormalLaunch()) return false;
-  return sendOnce('completed', async () => () => cmi5Instance.complete());
+  if (acceptedResult().completed) return true;
+  return sendOnce(
+    'completed',
+    async () => () => cmi5Instance.complete(),
+    () => ({ completed: true }),
+  );
 }
 
 /**
@@ -158,26 +198,37 @@ export async function sendUnitPassed(
   readGrade: ReadGrade,
 ): Promise<boolean> {
   if (!isNormalLaunch()) return false;
+  if (acceptedResult().passed) return true;
   const report = getUnitReport();
   if (report.passed) return report.passed;
-  if (!meetsMasteryScore(score)) return false;
+  if (!meetsMasteryScore(score)) {
+    recordResult(report, { passed: false });
+    return false;
+  }
 
   let grade: UnitGrade = { isPassed: true, score };
-  return sendOnce('passed', async (attempt) => {
-    if (attempt > 0) {
-      // After another load the store holds the record of that load.
-      if (report.isCurrentLoad()) grade = (await readGrade()) ?? grade;
-      if (!grade.isPassed) {
-        logger.info(
-          'Passed is not sent again because the unit is no longer passed',
-          undefined,
-          'lms',
-        );
-        return null;
+  return sendOnce(
+    'passed',
+    async (attempt) => {
+      if (attempt > 0) {
+        // After another load the store holds the record of that load.
+        if (report.isCurrentLoad()) grade = (await readGrade()) ?? grade;
+        if (!grade.isPassed) {
+          logger.info(
+            'Passed is not sent again because the unit is no longer passed',
+            undefined,
+            'lms',
+          );
+          return null;
+        }
+        if (!meetsMasteryScore(grade.score)) {
+          recordResult(report, { passed: false });
+          return null;
+        }
       }
-      if (!meetsMasteryScore(grade.score)) return null;
-    }
-    const result = grade.score as ResultScore | null;
-    return () => (result ? cmi5Instance.pass(result) : cmi5Instance.pass());
-  });
+      const result = grade.score as ResultScore | null;
+      return () => (result ? cmi5Instance.pass(result) : cmi5Instance.pass());
+    },
+    () => ({ passed: true, score: grade.score?.scaled }),
+  );
 }

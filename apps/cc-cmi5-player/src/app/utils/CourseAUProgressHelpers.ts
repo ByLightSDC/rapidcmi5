@@ -4,7 +4,6 @@ import { directive } from 'micromark-extension-directive';
 import { EXIT, SKIP, visit } from 'unist-util-visit';
 import { httpStatus } from './httpStatus';
 import {
-  ActivityScore,
   CourseAU,
   getValidDirectiveMap,
   isSupportedDirectiveName,
@@ -15,18 +14,22 @@ import { logger } from '../debug';
 import { saveLine } from '../delivery/SaveLine';
 import { cmi5Instance } from '../session/cmi5';
 import {
-  AddedContent,
   CourseAUProgress,
   CourseAUProgressInit,
   CourseStructure,
-  ProgressTracking,
   SlideActivityMetadata,
   SlideIdentifier,
   SlideStatus,
 } from '../types/CourseAUProgress';
 import { SlideChangedStatus } from '../types/SlideState';
+import {
+  acceptedResult,
+  acceptedToStore,
+  isAccepted,
+  isNeededPassHeldBack,
+  restoreAcceptedResult,
+} from './AcceptedResult';
 import { getActivityStatus, getActivityStatusKey } from './ActivityStatusKey';
-import { calculateAverageScores } from './UnitScore';
 
 type ActivityMetadataMap = Record<string, SlideActivityMetadata>;
 type ActivityDirectiveData = {
@@ -357,23 +360,17 @@ export function calculateProgressPercentage(
   courseAUProgress: CourseAUProgress,
   sessionProgress = 0,
 ): number {
-  if (!courseAUProgress.courseStructure.slides.length) return 0;
-  const { courseStructure, slideActivitiesMeta, progress } =
-    withoutAddedContent(courseAUProgress);
+  const { courseStructure, slideActivitiesMeta, progress } = courseAUProgress;
   // Saved totals can omit required activities from the current unit.
   const { total, done } = countProgressSteps(
     courseStructure.slides,
     slideActivitiesMeta,
     progress,
   );
-  if (done === total || sessionProgress === 100) return 100;
-  // An older grade can lack its credit in a unit that was passed. The unit then
-  // still counts as finished, or its next record would no longer show the pass.
-  if (
-    courseAUProgress.addedContent?.auPassed &&
-    getAllSlidesStatus(courseAUProgress, 'auPassed').allPassed
-  )
+  if (!total) return 0;
+  if (done === total || sessionProgress === 100 || acceptedResult().passed) {
     return 100;
+  }
 
   return Math.min(
     99,
@@ -381,171 +378,12 @@ export function calculateProgressPercentage(
   );
 }
 
-/** Reads what a stored grade says about the quiz as it was at that time. */
-function getGradedRequirement({
-  metadata,
-}: SlideActivityStatus): string | undefined {
-  const graded = metadata?.originalData as Partial<ActivityScore> | undefined;
-  const content = graded?.activityContent as ActivityDirectiveData | undefined;
-  return content?.completionRequired || content?.moveOnCriteria;
-}
-
-/**
- * Tells if the stored record holds a result that is not one of its steps. A
- * learner can answer a quiz that the page shows but the lesson did not ask for.
- * An optional quiz has an entry too and tells nothing. Whether a quiz was
- * optional is read from its grade, because the author can have changed it. The
- * record does not say it of a quiz without a grade, so the lesson has to.
- */
-function hasUncountedResult(
-  { slideActivitiesMeta }: CourseAUProgress,
-  { slideStatus, activityStatus, totalProgressSteps }: ProgressTracking,
-): boolean {
-  const now = new Map(
-    Object.entries(slideActivitiesMeta).flatMap(([slideGuid, activities]) =>
-      Object.entries(activities).map(([activityId, metadata]) => [
-        getActivityStatusKey(slideGuid, activityId),
-        metadata.completionRequired,
-      ]),
-    ),
-  );
-  const steps = Object.entries(activityStatus).filter(
-    ([key, status]) =>
-      (getGradedRequirement(status) ?? now.get(key)) !== 'not-applicable',
-  );
-  return Object.keys(slideStatus).length + steps.length > totalProgressSteps;
-}
-
-/**
- * Finds the content that a finished lesson got later. The stored record has an
- * entry for all that the lesson asked for when it was saved. A record that was
- * saved after the change has entries for the new content too, but then it says
- * that the unit is finished while this content is not.
- */
-function findAddedContent(
-  unit: CourseAUProgress,
-  saved: CourseAUProgress['progress'],
-): AddedContent | undefined {
-  const { courseStructure, slideActivitiesMeta } = unit;
-  const { auCompleted, auPassed } = saved;
-  if (!auCompleted && !auPassed) return undefined;
-
-  const slideStatus = saved.slideStatus ?? {};
-  const activityStatus = saved.activityStatus ?? {};
-  // A unit without a move-on rule is stored as passed from the start, so a pass
-  // counts only when the record also shows that the learner finished its slides.
-  const savedSlides = Object.values(slideStatus);
-  const isEarned =
-    savedSlides.length > 0 &&
-    (!auPassed ||
-      saved.auProgress === 100 ||
-      savedSlides.every(({ passed }) => passed));
-  if (!isEarned) return undefined;
-
-  const isUncounted = hasUncountedResult(unit, {
-    ...saved,
-    slideStatus,
-    activityStatus,
-  });
-  const added: AddedContent = {
-    slides: [],
-    activities: [],
-    auCompleted,
-    auPassed,
-    unscored: [],
-    score: null,
-  };
-  for (const { slideGuid } of courseStructure.slides) {
-    const slide = slideStatus[slideGuid];
-    const isFinished = auPassed ? slide?.passed : slide?.completed;
-    const activities = Object.entries(slideActivitiesMeta[slideGuid] ?? {})
-      .filter(([activityId, metadata]) => {
-        const status = getActivityStatus(activityStatus, slideGuid, activityId);
-        if (!slide || !status) return true;
-        const isMet = auPassed
-          ? activityIsPassed(status, metadata)
-          : activityIsCompleted(status, metadata);
-        if (isMet) return false;
-        // On a finished slide the learner had done what this quiz asked for, or
-        // it asked for nothing. A failed grade can also be a later attempt.
-        const wasDone =
-          status.meetsCriteria ||
-          getGradedRequirement(status) === 'not-applicable';
-        return !isFinished || wasDone || isUncounted;
-      })
-      .map(([activityId]) => getActivityStatusKey(slideGuid, activityId));
-    added.activities.push(...activities);
-    if (auPassed) {
-      // A stored grade on a finished slide is older than the new lesson, so it
-      // already had a part in the pass.
-      added.unscored.push(
-        ...activities.filter(
-          (key) => !isFinished || !activityStatus[key]?.completed,
-        ),
-      );
-    }
-    if (!slide || (!isFinished && !activities.length)) {
-      added.slides.push(slideGuid);
-    }
-  }
-  if (!added.slides.length && !added.activities.length) return undefined;
-  added.score = calculateAverageScores({
-    addedContent: added,
-    progress: { ...saved, activityStatus },
-  });
-  return added;
-}
-
-/** The part of the unit that decides about the credit the learner has earned. */
-function withoutAddedContent(unit: CourseAUProgress): CourseAUProgress {
-  const { addedContent, courseStructure, progress } = unit;
-  if (!addedContent) return unit;
-
-  const slides = courseStructure.slides.filter(
-    ({ slideGuid }) => !addedContent.slides.includes(slideGuid),
-  );
-  const slideActivitiesMeta: CourseAUProgress['slideActivitiesMeta'] = {};
-  const slideStatus = { ...progress.slideStatus };
-  for (const { slideGuid } of slides) {
-    const activities = unit.slideActivitiesMeta[slideGuid] ?? {};
-    const earlier = Object.entries(activities).filter(
-      ([activityId]) =>
-        !addedContent.activities.includes(
-          getActivityStatusKey(slideGuid, activityId),
-        ),
-    );
-    slideActivitiesMeta[slideGuid] = activities;
-    if (earlier.length === Object.keys(activities).length) continue;
-    slideActivitiesMeta[slideGuid] = Object.fromEntries(earlier);
-    slideStatus[slideGuid] = {
-      ...slideStatus[slideGuid],
-      ...summarizeSlideActivities(
-        unit,
-        slideGuid,
-        slideActivitiesMeta[slideGuid],
-      ),
-    };
-  }
-  return {
-    ...unit,
-    courseStructure: { ...courseStructure, slides },
-    slideActivitiesMeta,
-    progress: { ...progress, slideStatus },
-  };
-}
-
-function getAllSlidesStatus(
-  courseAUProgress: CourseAUProgress,
-  credit: 'auCompleted' | 'auPassed',
-): {
+function getAllSlidesStatus(courseAUProgress: CourseAUProgress): {
   allCompleted: boolean;
   allPassed: boolean;
 } {
-  const unit = courseAUProgress.addedContent?.[credit]
-    ? withoutAddedContent(courseAUProgress)
-    : courseAUProgress;
-  const { slides } = unit.courseStructure;
-  const { slideStatus } = unit.progress;
+  const { slides } = courseAUProgress.courseStructure;
+  const { slideStatus } = courseAUProgress.progress;
   return {
     allCompleted: slides.every(
       ({ slideGuid }) => slideStatus[slideGuid]?.completed,
@@ -560,10 +398,7 @@ export function isAUCompletedByMoveOn(
   if (courseAUProgress.courseStructure.totalSlides === 0) return true;
 
   const moveOn = courseAUProgress.courseStructure.moveOn || DEFAULT_MOVE_ON;
-  const { allCompleted, allPassed } = getAllSlidesStatus(
-    courseAUProgress,
-    'auCompleted',
-  );
+  const { allCompleted, allPassed } = getAllSlidesStatus(courseAUProgress);
 
   return meetsMoveOn(moveOn, allCompleted, allPassed);
 }
@@ -604,15 +439,16 @@ export function getFirstIncompleteSlideIndex(
 export function isAUCompletedCheck(
   courseAUProgress: CourseAUProgress,
 ): boolean {
-  return isAUCompletedByMoveOn(courseAUProgress);
+  return (
+    isAccepted('auCompleted', courseAUProgress.courseStructure.moveOn) ||
+    isAUCompletedByMoveOn(courseAUProgress)
+  );
 }
 
 export function isAUPassed(courseAUProgress: CourseAUProgress): boolean {
   const moveOn = courseAUProgress.courseStructure.moveOn || DEFAULT_MOVE_ON;
-  const { allCompleted, allPassed } = getAllSlidesStatus(
-    courseAUProgress,
-    'auPassed',
-  );
+  if (isAccepted('auPassed', moveOn)) return true;
+  const { allCompleted, allPassed } = getAllSlidesStatus(courseAUProgress);
 
   switch (moveOn) {
     case 'Completed':
@@ -828,6 +664,9 @@ function mergeActivityStatus(
     : { ...session, ...stored, slideIndex: session.slideIndex };
 }
 
+/** The session maximum is kept outside the saved progress. */
+export type SessionAU = CourseAUProgress & { sessionProgress?: number };
+
 /** Merging the same stored record again leaves the progress unchanged. */
 export function mergeRestoredProgress(
   currentProgress: CourseAUProgress,
@@ -843,7 +682,7 @@ export function mergeRestoredProgress(
       !current.activityStatus[key] &&
       key.startsWith(getActivityStatusKey(status.slideGuid, '')),
   );
-  const merged: CourseAUProgress = {
+  const merged: SessionAU = {
     ...currentProgress,
     progress: {
       ...current,
@@ -861,7 +700,6 @@ export function mergeRestoredProgress(
         ]),
       ]),
     },
-    addedContent: findAddedContent(currentProgress, saved),
     lastUpdated: restoredProgress.lastUpdated || new Date().toISOString(),
     version: restoredProgress.version || currentProgress.version,
   };
@@ -883,7 +721,19 @@ export function mergeRestoredProgress(
       merged.progress,
     ).total;
   }
-  merged.progress.auProgress = calculateProgressPercentage(merged);
+  // A finished unit stays at 100% when content is added, unless the learner still
+  // needs a pass that was held back. The percentage alone does not show that the
+  // unit was finished, because older players could store 100% before that.
+  const { passed, completed } = acceptedResult();
+  const staysFinished =
+    saved.auProgress === 100 &&
+    !!(passed || completed || saved.auCompleted) &&
+    !isNeededPassHeldBack(merged.courseStructure.moveOn);
+  if (staysFinished) merged.sessionProgress = 100;
+  merged.progress.auProgress = calculateProgressPercentage(
+    merged,
+    staysFinished ? 100 : 0,
+  );
   merged.progress.auCompleted = isAUCompletedCheck(merged);
   merged.progress.auPassed = isAUPassed(merged);
   return merged;
@@ -1157,6 +1007,7 @@ async function writeProgressDocument(
   const latestProgress =
     load.store?.getState().au.courseAUProgress ?? givenProgress;
   const { actor, activityId } = cmi5Instance.getLaunchParameters();
+  const accepted = acceptedToStore();
   try {
     const write = xapi.createState({
       agent: actor,
@@ -1166,9 +1017,13 @@ async function writeProgressDocument(
         progress: latestProgress.progress,
         lastUpdated: latestProgress.lastUpdated,
         version: latestProgress.version,
+        ...accepted,
       },
     });
-    saveLine.trackSave(write, JSON.stringify(latestProgress.progress));
+    saveLine.trackSave(
+      write,
+      JSON.stringify({ ...latestProgress.progress, ...accepted }),
+    );
     await write;
   } catch (error) {
     logger.error(
@@ -1310,6 +1165,7 @@ async function readStoredProgress(
   if (!isProgressRecord(data, load.slideGuids)) {
     throw new Error('The LRS response is not a course progress record');
   }
+  if (load === currentLoad) restoreAcceptedResult(data);
   return data;
 }
 

@@ -21,6 +21,7 @@ import { RootState } from '../redux/store';
 import { cmi5Instance } from '../session/cmi5';
 import { CourseAUProgress, SlideStatus } from '../types/CourseAUProgress';
 import { SlideChangedStatus } from '../types/SlideState';
+import { isAccepted } from './AcceptedResult';
 import { shouldReportAuProgress } from './AuProgressTransition';
 import {
   calculateQuizScore,
@@ -38,6 +39,7 @@ import {
   markProgressReported,
   rememberFinishedSlide,
   saveCourseAUProgressToLRS,
+  type SessionAU,
   takeFinishedSlides,
   updateSlideStatus,
 } from './CourseAUProgressHelpers';
@@ -48,13 +50,7 @@ import {
   buildUnitResult,
   getActivityTitle,
 } from './ProgressNotifications';
-import { calculateAverageScores } from './UnitScore';
-import {
-  meetsMasteryScore,
-  sendUnitCompleted,
-  sendUnitPassed,
-  UnitGrade,
-} from './UnitStatements';
+import { sendUnitCompleted, sendUnitPassed, UnitGrade } from './UnitStatements';
 
 export type SlideEventType =
   | 'navigation'
@@ -439,6 +435,33 @@ export function sendAuPassedVerb(
   );
 }
 
+function calculateAverageScores(
+  courseAUProgress: CourseAUProgress,
+): SlideActivityScore | null {
+  const scores = Object.values(courseAUProgress.progress.activityStatus)
+    .filter((status) => status.completed && status.score)
+    .map((status) => status.score as SlideActivityScore);
+
+  if (!scores.length) return null;
+
+  const total = scores.reduce<{ raw: number; min: number; max: number }>(
+    (sum, score) => ({
+      raw: sum.raw + score.raw,
+      min: sum.min + score.min,
+      max: sum.max + score.max,
+    }),
+    { raw: 0, min: 0, max: 0 },
+  );
+
+  const raw = Math.round(total.raw / scores.length);
+  const min = Math.round(total.min / scores.length);
+  const max = Math.round(total.max / scores.length);
+
+  // scaled is derived rather than averaged separately, so the emitted
+  // ResultScore cannot contradict itself.
+  return { raw, min, max, scaled: max > 0 ? raw / max : 0 };
+}
+
 function getAuSnapshot(courseAUProgress: CourseAUProgress): AuSnapshot {
   return {
     progress: courseAUProgress.progress.auProgress,
@@ -446,9 +469,6 @@ function getAuSnapshot(courseAUProgress: CourseAUProgress): AuSnapshot {
     passed: courseAUProgress.progress.auPassed,
   };
 }
-
-// Keep the session maximum outside the saved progress so old inflated values can recover.
-type SessionAU = CourseAUProgress & { sessionProgress?: number };
 
 function updateAuStatus(courseAUProgress: SessionAU): void {
   courseAUProgress.sessionProgress = calculateProgressPercentage(
@@ -459,22 +479,6 @@ function updateAuStatus(courseAUProgress: SessionAU): void {
   courseAUProgress.progress.auCompleted = isAUCompletedCheck(courseAUProgress);
   courseAUProgress.progress.auPassed = isAUPassed(courseAUProgress);
   courseAUProgress.lastUpdated = new Date().toISOString();
-}
-
-/**
- * Tells if the unit now reaches the mastery score that its stored pass did not
- * reach. The record says passed all the time, so no change of it reports that.
- * The new score is kept, because the pass has to be sent only once.
- */
-function takeWithheldPass(courseAUProgress: CourseAUProgress): boolean {
-  const { addedContent, progress } = courseAUProgress;
-  if (!addedContent?.auPassed || !progress.auPassed) return false;
-  if (meetsMasteryScore(addedContent.score)) return false;
-
-  const score = calculateAverageScores(courseAUProgress);
-  if (!meetsMasteryScore(score)) return false;
-  courseAUProgress.addedContent = { ...addedContent, score };
-  return true;
 }
 
 function logAsyncError(promise: Promise<unknown>, message: string): void {
@@ -588,7 +592,8 @@ async function handleAuLMSProgress(
 /**
  * Reports a unit that only the merged record finishes. Removing an unfinished
  * slide can do that, and so can the stored and the session progress together.
- * What either record finished by itself has already been reported.
+ * What either record finished by itself has already been reported, and so has
+ * what the LMS accepted before an older player lowered the stored record.
  * Returns true when it reports the unit, which also saves the record.
  */
 export function reportResumedCompletion(
@@ -598,6 +603,7 @@ export function reportResumedCompletion(
 ): boolean {
   const isNew = (flag: 'auCompleted' | 'auPassed') =>
     merged.progress[flag] &&
+    !isAccepted(flag, merged.courseStructure.moveOn) &&
     !restored.progress[flag] &&
     !session.progress[flag];
   const completed = isNew('auCompleted');
@@ -838,7 +844,6 @@ async function updateSlideProgress(
     const changes = getSlideChangedStatus(updatedProgress, slideGuid);
     if (makeProgress || !wasCompleted) updateAuStatus(updatedProgress);
     else updatedProgress.lastUpdated = new Date().toISOString();
-    const isPassDue = makeProgress && takeWithheldPass(updatedProgress);
 
     dispatch(setCourseAUProgress(updatedProgress));
     dispatch(setAuProgress(updatedProgress.progress.auProgress));
@@ -865,17 +870,6 @@ async function updateSlideProgress(
           currentAu.progress,
           currentAu.completed,
           currentAu.passed,
-          updatedProgress,
-        ),
-        'Error reporting AU progress',
-      );
-    } else if (isPassDue) {
-      logAsyncError(
-        handleAuLMSProgress(
-          makeProgress,
-          currentAu.progress,
-          false,
-          true,
           updatedProgress,
         ),
         'Error reporting AU progress',
@@ -1135,7 +1129,6 @@ export async function handleActivityScoring(
     ensureSlideStatus(updatedProgress, slideGuid);
     getSlideChangedStatus(updatedProgress, slideGuid);
     updateAuStatus(updatedProgress);
-    const isPassDue = takeWithheldPass(updatedProgress);
     saveUpdatedProgress(updatedProgress, dispatch);
 
     try {
@@ -1166,14 +1159,6 @@ export async function handleActivityScoring(
         currentAu.progress,
         currentAu.completed,
         currentAu.passed,
-        updatedProgress,
-      );
-    } else if (isPassDue) {
-      await handleAuLMSProgress(
-        true,
-        currentAu.progress,
-        false,
-        true,
         updatedProgress,
       );
     } else if (isProgressUnreported(currentAu.progress)) {

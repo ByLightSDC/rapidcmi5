@@ -9,7 +9,6 @@ import {
   ActivityType,
   CourseAU,
   KSATElementType,
-  SlideActivityScore,
   SlideActivityStatus,
 } from '@rapid-cmi5/cmi5-build-common';
 
@@ -78,16 +77,19 @@ export interface ProgressTracking {
 }
 
 /**
- * What a lesson got after the learner had finished it. The credit in the stored
- * record was earned without this content.
+ * What the LMS accepted for the unit in this enrolment. A part that is missing
+ * says that nothing is known, which is all that older players leave behind.
  */
-export interface AddedContent {
-  slides: string[]; // The slideGuid of each slide that is new as a whole
-  activities: string[]; // The key of each new activity in activityStatus
-  auCompleted: boolean; // The stored record said that the unit was completed
-  auPassed: boolean; // The stored record said that the unit was passed
-  unscored: string[]; // The new activities that had no part in the stored pass
-  score: SlideActivityScore | null; // The average score of the stored pass
+export interface AcceptedResult {
+  registration: string;
+  /**
+   * True once the LMS accepted the pass. False only when the player held the
+   * pass back because of the mastery score, never when sending it failed.
+   */
+  passed?: boolean | null;
+  /** The scaled score of the accepted pass. */
+  score?: number | null;
+  completed?: boolean | null;
 }
 
 // Main CourseAUProgress object
@@ -105,8 +107,8 @@ export interface CourseAUProgress {
   // Progress tracking (consolidated from scattered fields)
   progress: ProgressTracking;
 
-  // Found again at each restore, and not part of the stored record
-  addedContent?: AddedContent;
+  // Only the stored record has this
+  accepted?: AcceptedResult;
 
   // Metadata
   lastUpdated: string;
