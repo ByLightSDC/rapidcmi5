@@ -13,8 +13,8 @@ const text = (error) => error?.stack || error?.message || String(error);
 /**
  * Writes what happens in a test run to test-results/<project>.jsonl, which
  * list-failed-tests.mjs reads. Jest and Vitest both use this class, and each
- * calls the methods it knows. Every event is on disk before the run goes on, so
- * the file also tells how far a run came that died.
+ * calls the methods it knows. An event is written as soon as the runner reports
+ * it, so the file also tells how far a run came that died.
  */
 export default class TestResultsReporter {
   #endedModules = new Set();
@@ -44,12 +44,40 @@ export default class TestResultsReporter {
     this.#write(() => ({ event: 'suite-begin', suite: relative(root, path) }));
   }
 
-  #suiteEnd(path, listFailures) {
+  // A failure counts only while its suite has no complete list of its own. An
+  // attempt without an error takes back the failure of the attempt before it.
+  #case(path, test, error, attempt = 1) {
+    if (error === undefined && attempt === 1) return;
+    this.#write(() => ({
+      event: 'case',
+      suite: relative(root, path),
+      test,
+      attempt,
+      error,
+    }));
+  }
+
+  #suiteEnd(path, complete, listFailures) {
     this.#write(() => ({
       event: 'suite-end',
       suite: relative(root, path),
+      complete,
       failures: listFailures(),
     }));
+  }
+
+  // Jest reports each attempt of a test, with its file as the first argument.
+  // Vitest reports a test once, after its last attempt.
+  onTestCaseResult(test, jestResult) {
+    if (jestResult) {
+      const { status, fullName, failureMessages, invocations } = jestResult;
+      const error =
+        status === 'failed' ? (failureMessages[0] ?? '') : undefined;
+      this.#case(test.path, fullName, error, invocations);
+    } else if (test.result().state === 'failed') {
+      const error = text(test.result().errors[0]);
+      this.#case(test.module.moduleId, test.fullName, error);
+    }
   }
 
   // Jest
@@ -63,7 +91,9 @@ export default class TestResultsReporter {
   }
 
   onTestFileResult(test, result) {
-    this.#suiteEnd(test.path, () => {
+    // The list is empty when the worker of the file died.
+    const complete = result.testResults.length > 0;
+    this.#suiteEnd(test.path, complete, () => {
       const failures = result.testResults
         .filter(({ status }) => status === 'failed')
         .map(({ fullName, failureMessages }) => ({
@@ -96,9 +126,15 @@ export default class TestResultsReporter {
     this.#suiteBegin(module.moduleId);
   }
 
+  onTestSuiteResult(suite) {
+    for (const error of suite.errors()) {
+      this.#case(suite.module.moduleId, suite.fullName, text(error));
+    }
+  }
+
   onTestModuleEnd(module) {
     this.#endedModules.add(module.moduleId);
-    this.#suiteEnd(module.moduleId, () => [
+    this.#suiteEnd(module.moduleId, true, () => [
       ...module.errors().map((error) => ({ error: text(error) })),
       ...[...module.children.allSuites()].flatMap((suite) =>
         suite
