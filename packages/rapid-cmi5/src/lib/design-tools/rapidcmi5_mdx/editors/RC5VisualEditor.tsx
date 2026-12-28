@@ -117,7 +117,7 @@ import { LayoutBoxDirectiveDescriptor } from './directives/layout-box/LayoutBoxD
 import { CoursePresentationProvider } from '@rapid-cmi5/ui';
 
 import { RC5Context } from '../../../state/course/RC5Context';
-import { RapidCmi5Toolbar } from '../toolbar/RapidCmi5Toolbar';
+import { RapidCmi5Toolbar, SlideFields } from '../toolbar/RapidCmi5Toolbar';
 import { ErrorBoundary } from './ErrorBoundary';
 import { linkDialogPlugin } from '../plugins/link-dialog';
 import { draggableBlockPlugin } from '../plugins/draggable-block';
@@ -137,7 +137,7 @@ const useEditorHeight = () => {
  */
 function SlideEditor() {
   const ref = React.useRef<MDXEditorMethods>(null);
-  const flushFieldsRef = useRef<() => void>(null);
+  const slideFieldsRef = useRef<SlideFields>(null);
   const dispatch = useDispatch();
   const { addEditor, removeEditor } = useContext(RC5Context);
 
@@ -507,7 +507,7 @@ function SlideEditor() {
         toolbarPlugin({
           toolbarClassName: 'mdxeditor-editor-toolbar',
           toolbarContents: () => (
-            <RapidCmi5Toolbar flushFieldsRef={flushFieldsRef} />
+            <RapidCmi5Toolbar slideFieldsRef={slideFieldsRef} />
           ),
         }),
       );
@@ -594,7 +594,8 @@ function SlideEditor() {
     // A crashed editor stays registered, so that it is not taken for no editor.
     if (ref.current || hasCrashedRef.current) {
       addEditor({
-        flushPendingFields: () => flushFieldsRef.current?.(),
+        flushPendingFields: () => slideFieldsRef.current?.flush(),
+        hasUnsavedField: () => slideFieldsRef.current?.hasUnsaved() ?? false,
         markPendingEdit,
         cancelPendingEdit,
         takeLostEdit: () => {

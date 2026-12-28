@@ -63,6 +63,7 @@ export {
   flushPendingAutoSaves,
   flushPendingFields,
   getFieldDrafts,
+  hasOpenFieldDraft,
   takeFieldDrafts,
   useFieldAttachment,
   useFieldVerifier,

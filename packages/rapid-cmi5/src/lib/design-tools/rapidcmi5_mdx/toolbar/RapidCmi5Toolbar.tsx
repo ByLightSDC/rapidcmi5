@@ -46,6 +46,7 @@ import {
   debugLog,
   flushPendingFields,
   getFieldDrafts,
+  hasOpenFieldDraft,
   useCoursePresentation,
 } from '@rapid-cmi5/ui';
 
@@ -83,6 +84,14 @@ import { InsertQuotes } from './components/InsertQuotes';
 import { InsertStatements } from './components/InsertStatements';
 import { useRC5Prompts } from '../../../state/dialogs/useRC5Prompts';
 
+/** What the page asks of the fields of the open slide before leaving it. */
+export type SlideFields = {
+  /** Writes waiting changes into the slide. */
+  flush: () => void;
+  /** Tells whether an open field has a change that the slide does not hold. */
+  hasUnsaved: () => boolean;
+};
+
 /**
  * A toolbar component that includes all toolbar components.
  * Notice that some of the buttons will work only if you have the corresponding plugin enabled, so you should use it only for testing purposes.
@@ -90,9 +99,9 @@ import { useRC5Prompts } from '../../../state/dialogs/useRC5Prompts';
  * @group Toolbar Components
  */
 export const RapidCmi5Toolbar = ({
-  flushFieldsRef,
+  slideFieldsRef,
 }: {
-  flushFieldsRef?: React.Ref<() => void>;
+  slideFieldsRef?: React.Ref<SlideFields>;
 }) => {
   const changeViewMode = usePublisher(viewMode$);
   const { getMarkdownData, saveSlide } = useContext(RC5Context);
@@ -119,7 +128,14 @@ export const RapidCmi5Toolbar = ({
   const flushFields = useCallback(() => {
     if (viewMode === 'rich-text' && !hasImportError) flushPendingFields(editor);
   }, [editor, hasImportError, viewMode]);
-  useImperativeHandle(flushFieldsRef, () => flushFields, [flushFields]);
+  useImperativeHandle(
+    slideFieldsRef,
+    () => ({
+      flush: flushFields,
+      hasUnsaved: () => hasOpenFieldDraft(editor),
+    }),
+    [editor, flushFields],
+  );
 
   const t = useTranslation();
   const theme = useTheme();

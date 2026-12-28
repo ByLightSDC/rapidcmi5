@@ -16,6 +16,7 @@ import { Alert } from '@mui/material';
 import * as yup from 'yup';
 
 import { UseFormReturn } from 'react-hook-form';
+import { MessageType } from '../../../../state/dialogs/CourseBuilderTypes';
 import { SuperSaveFormType } from '../../../../state/dialogs/CourseBuilderApiTypes';
 
 import {
@@ -38,6 +39,13 @@ import {
   updateDirtyDisplay,
 } from '../../../../state/store/courseBuilderReducer';
 
+/** What the author can go on to after a save that closes the open slide. */
+const leavingActions: unknown[] = [
+  MessageType.navigate,
+  MessageType.changeCourse,
+  MessageType.createCourse,
+];
+
 export function SaveCourseForm({
   defaultData,
   modalId = saveCourseFileModalId,
@@ -53,6 +61,7 @@ export function SaveCourseForm({
     modalId: string,
     buttonAction: number,
     data?: SuperSaveFormType,
+    shouldStay?: boolean,
   ) => void;
 }) {
   const {
@@ -62,8 +71,12 @@ export function SaveCourseForm({
     handleStageAll,
     isRepoConnectedToRemote,
   } = useContext(GitContext);
-  const { discardLessonChanges, getUnsavedPartMessage, saveCourseFile } =
-    useContext(RC5Context);
+  const {
+    discardLessonChanges,
+    getUnsavedPartMessage,
+    hasUnsavedField,
+    saveCourseFile,
+  } = useContext(RC5Context);
 
   const displayToaster = useToaster();
   const dispatch = useDispatch();
@@ -114,6 +127,7 @@ export function SaveCourseForm({
   };
 
   const handleSaveFileActions = async (whichButton: number) => {
+    let shouldStay = false;
     setIsSaving(false);
     if (whichButton === 0) {
       setIsSaving(true);
@@ -199,15 +213,22 @@ export function SaveCourseForm({
         setIsSaving(false);
         return;
       }
+      // The field closes with the slide, and its text would go with it.
+      shouldStay =
+        leavingActions.includes(modalObj.meta?.notify) && hasUnsavedField();
+      const warning = [
+        unsavedPartMessage,
+        shouldStay && 'A field on the slide has a change that is not saved.',
+      ]
+        .filter(Boolean)
+        .join(' ');
       displayToaster({
-        message: unsavedPartMessage
-          ? `${successMessage}. ${unsavedPartMessage}`
-          : successMessage,
-        severity: unsavedPartMessage ? 'warning' : 'success',
+        message: warning ? `${successMessage}. ${warning}` : successMessage,
+        severity: warning ? 'warning' : 'success',
       });
     }
 
-    handleModalAction(modalId, 2, superSaveData);
+    handleModalAction(modalId, 2, superSaveData, shouldStay);
   };
 
   const validationSchema = yup.object().shape({

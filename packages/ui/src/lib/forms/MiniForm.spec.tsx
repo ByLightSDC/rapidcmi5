@@ -223,6 +223,17 @@ describe('MiniForm autosave', () => {
     expect(getFieldDrafts(editor)).toEqual([]);
   });
 
+  it('confirms a written edit before the form renders again', async () => {
+    renderForm(doAction, true, dataCache, undefined, 'quiz');
+    await settle();
+    await change('title', 'First');
+    expect(getFieldDrafts(editor)).toHaveLength(1);
+    act(() => {
+      flushPendingFields(editor);
+      expect(getFieldDrafts(editor)).toEqual([]);
+    });
+  });
+
   it('keeps a failed edit and its reason until a new edit succeeds', async () => {
     doAction.mockRejectedValueOnce(new Error('Cannot save'));
     renderForm(doAction, true, dataCache, undefined, 'quiz');

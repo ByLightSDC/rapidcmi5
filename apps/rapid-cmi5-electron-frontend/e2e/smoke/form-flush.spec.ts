@@ -35,23 +35,25 @@ const markdown = (page: Page) =>
   page.getByRole('button', { name: 'Edit Markdown' });
 const source = (page: Page) => page.locator('.cm-content');
 
+const block = (name: 'quiz' | 'download') =>
+  [
+    ':::' + name,
+    '```json',
+    JSON.stringify(name === 'quiz' ? quiz : download),
+    '```',
+    ':::',
+  ].join('\n');
+
 /** The new block enables Save Files before the row is removed. */
-async function removeRow(page: Page, name: 'quiz' | 'download') {
+async function removeRow(
+  page: Page,
+  name: 'quiz' | 'download',
+  place = (content: string) => content,
+) {
   await page.clock.install();
   await createFirstCourse(page, 'work');
   await markdown(page).click();
-  const data = name === 'quiz' ? quiz : download;
-  await source(page).fill(
-    [
-      'Intro',
-      '',
-      ':::' + name,
-      '```json',
-      JSON.stringify(data),
-      '```',
-      ':::',
-    ].join('\n'),
-  );
+  await source(page).fill('Intro\n\n' + place(block(name)));
   await page.getByRole('button', { name: 'Edit Rich Text' }).click();
   if (name === 'quiz') await page.getByTestId('array-expand').first().click();
   const row = page.locator(
@@ -129,4 +131,77 @@ test('one Undo after Save Files restores the removed option in Markdown', async 
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await markdown(page).click();
   await expect(source(page)).toContainText('Blue');
+});
+
+/** Reads what the slide editor holds, which leaves its Undo steps alone. */
+const slideState = (page: Page) =>
+  page
+    .locator('.mdxeditor-root-contenteditable [contenteditable=true]')
+    .first()
+    .evaluate((element) =>
+      JSON.stringify(Reflect.get(element, '__lexicalEditor').getEditorState()),
+    );
+
+const inTab = (content: string) =>
+  `:::::tabs\n::::tabContent{title="Visit"}\n${content}\n::::\n:::::`;
+const inLayoutBox = (content: string) => `::::layout\n${content}\n::::`;
+
+// These are the Undo steps after the form has saved by itself. A save right
+// after the removal must not add to them.
+for (const [name, place, steps] of [
+  ['a tab', inTab, 3],
+  ['a layout box', inLayoutBox, 3],
+] as const) {
+  for (const isWaiting of [true, false]) {
+    const when = isWaiting ? 'right after' : 'well after';
+    test(`Save Files ${when} removing a download in ${name} keeps the Undo steps`, async ({
+      page,
+    }) => {
+      await removeRow(page, 'download', place);
+      if (!isWaiting) await page.clock.runFor(2_000);
+      const text = await save(page);
+      expect(text).toContain('Worksheet');
+      expect(text).not.toContain('Answers');
+
+      let undone = 0;
+      while (undone < 8 && !(await slideState(page)).includes('Answers')) {
+        await page.getByRole('button', { name: 'Undo', exact: true }).click();
+        undone += 1;
+      }
+      expect(undone).toBe(steps);
+      await markdown(page).click();
+      await expect(source(page)).toContainText('Answers');
+    });
+  }
+}
+
+test('Save on the way to Course Files stays while a field has text its block refuses', async ({
+  page,
+}) => {
+  await removeRow(
+    page,
+    'download',
+    (content) =>
+      `::::quotes\n:::quoteContent{author="Alex"}\nLake\n:::\n::::\n\n${content}`,
+  );
+  const author = page.getByLabel('Author Name');
+  await author.click();
+  await author.press('End');
+  await author.press('Enter');
+  await page.keyboard.type('Second line');
+  await page.getByTestId('code-editor-button').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Save Changes First?');
+  await page.clock.resume();
+  await dialog.getByRole('checkbox').uncheck();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Files Saved' }),
+  ).toContainText('A field on the slide has a change that is not saved.');
+  await expect(author).toContainText('Second line');
+  await expect(markdown(page)).toBeVisible();
+  const text = await readProjectFile(page, slidePath(1));
+  expect(text).not.toContain('Answers');
+  expect(text).not.toContain('Second line');
 });

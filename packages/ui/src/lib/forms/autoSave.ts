@@ -79,6 +79,8 @@ export type FieldConnection = {
   change: (values: unknown) => void;
   /** Records that the values this connection changed were saved. */
   clean: () => void;
+  /** Records that a save passed the current values on before it returned. */
+  written: () => void;
   disconnect: () => void;
 };
 
@@ -98,6 +100,7 @@ export class FieldAttachment {
   /** Counts the changes, so that a capture sees whether the author typed meanwhile. */
   private revision = 0;
   private flushedRevision = 0;
+  private writtenRevision = 0;
   /** Set when a capture gave up on this field, until a new change or capture. */
   private stalled = false;
   private readonly connections = new Map<FieldConnection, Settle>();
@@ -132,6 +135,9 @@ export class FieldAttachment {
         this.saved = true;
         this.confirmSaved();
       },
+      written: () => {
+        if (this.owner === connection) this.writtenRevision = this.revision;
+      },
       disconnect: () => {
         this.connections.delete(connection);
         this.release();
@@ -152,17 +158,22 @@ export class FieldAttachment {
     };
   }
 
+  /** Tells whether an open form or editor still shows a pending draft. */
+  hasOpenDraft(): boolean {
+    return Boolean(
+      this.pendingDraft() && this.owner && this.connections.has(this.owner),
+    );
+  }
+
   /** Removes and returns the draft once no open form or editor can save it. */
   take(): FieldDraft | undefined {
     const draft = this.pendingDraft();
-    if (!draft || (this.owner && this.connections.has(this.owner))) {
-      return undefined;
-    }
+    if (!draft || this.hasOpenDraft()) return undefined;
     this.forget();
     return draft;
   }
 
-  /** Starts the current change once, even if the form confirms it on a later render. */
+  /** Starts the current change once and confirms it if the block took it at once. */
   flush(signal: AbortSignal): boolean {
     if (!this.draft || this.saved || this.flushedRevision === this.revision) {
       return false;
@@ -178,6 +189,11 @@ export class FieldAttachment {
         this.draft = { ...this.draft, error: reasonOf(error) };
       }
     });
+    // The field can close before it is drawn again and confirms this itself.
+    if (this.draft && this.writtenRevision === revision) {
+      this.saved = true;
+      this.confirmSaved();
+    }
     return true;
   }
 
@@ -333,6 +349,16 @@ export function useFieldVerifier(verifier: FieldVerifier): void {
 export function getFieldDrafts(editor: object): FieldDraft[] {
   return [...(scopes.get(editor)?.values() ?? [])].flatMap(
     (field) => field.pendingDraft() ?? [],
+  );
+}
+
+/**
+ * Tells whether the author sees a field under the editor with a change that
+ * the editor does not hold, such as text that its block refuses.
+ */
+export function hasOpenFieldDraft(editor: object): boolean {
+  return [...(scopes.get(editor)?.values() ?? [])].some((field) =>
+    field.hasOpenDraft(),
   );
 }
 
