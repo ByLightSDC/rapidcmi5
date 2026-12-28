@@ -35,7 +35,9 @@ function baseOptions() {
     setAllAnswers: jest.fn(),
     setCurrentQuestion: jest.fn(),
     readyToPersist: { current: false },
+    answeredOn: { current: undefined },
     setIsLoading: jest.fn(),
+    setKeepsStored: jest.fn(),
     questions: [question(), question()],
   };
 }
@@ -112,6 +114,22 @@ describe('useHydrateQuiz', () => {
     await waitFor(() => expect(mockDebugLogError).toHaveBeenCalled());
     expect(options.readyToPersist.current).toBe(false);
     expect(options.setIsLoading).toHaveBeenCalledWith(false);
+  });
+
+  it('says that stored answers are kept, until the next slide is read', async () => {
+    const options = baseOptions();
+    options.getActivityCache.mockRejectedValueOnce(new Error('offline'));
+    const { rerender } = renderHook(
+      ({ activeTab }) => useHydrateQuiz({ ...options, activeTab }),
+      { initialProps: { activeTab: 2 } },
+    );
+    await waitFor(() =>
+      expect(options.setKeepsStored).toHaveBeenLastCalledWith(true),
+    );
+
+    options.getActivityCache.mockReturnValue(new Promise(() => undefined));
+    rerender({ activeTab: 3 });
+    expect(options.setKeepsStored).toHaveBeenLastCalledWith(false);
   });
 
   it('does not update state after unmount', async () => {

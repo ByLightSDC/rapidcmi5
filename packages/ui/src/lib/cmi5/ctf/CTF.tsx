@@ -51,6 +51,7 @@ import {
   setCTFScore as setScore,
   setCurrentCTFAnswer as setCurrentAnswer,
 } from './ctfReducer';
+import { SavedAnswersNotice } from '../SavedAnswersNotice';
 import { useCTFCache } from './useCTFCache';
 import { useCTFState } from './useCTFState';
 import { Box, Stack } from '@mui/material';
@@ -139,7 +140,7 @@ function CTFActivity({
     [dispatch],
   );
 
-  useCTFCache({
+  const { keepsStored } = useCTFCache({
     activeTab,
     answers: currentAnswers,
     ctfId: ctfContent.cmi5QuizId,
@@ -433,6 +434,7 @@ function CTFActivity({
                 flexDirection: 'column',
               }}
             >
+              {keepsStored && <SavedAnswersNotice />}
               <Stack
                 direction="row"
                 spacing={4}

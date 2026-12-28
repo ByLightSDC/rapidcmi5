@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -569,6 +570,86 @@ describe('an answer typed before the quiz is connected', () => {
     view.unmount();
 
     expect(saved).toEqual([['Garda', 'Iseo']]);
+  });
+
+  describe('when the stored ones cannot be shown', () => {
+    const lakes = quizOf([plain('Name the lake.'), plain('Name another.')]);
+    const refused = async () => {
+      throw new Error('offline');
+    };
+    const longer = async (): Promise<QuizState> => ({
+      quizId: 'lakes',
+      slideNumber: 1,
+      answers: ['Garda', 'Iseo', 'Orta'],
+      currentQuestion: 0,
+    });
+    let saved: Partial<QuizState>[];
+    const draw = (load?: GetActivityCacheHandler, tab = 1, content = lakes) => (
+      <AuQuiz
+        auProps={{
+          activeTab: tab,
+          isAuthenticated: true,
+          ...(load && {
+            getActivityCache: load,
+            setActivityCache: (_type, state) => {
+              saved.push(state as QuizState);
+            },
+          }),
+        }}
+        content={content}
+      />
+    );
+    const wait = (time: number) =>
+      act(async () => {
+        jest.advanceTimersByTime(time);
+      });
+
+    beforeEach(() => {
+      saved = [];
+      jest.useFakeTimers();
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it.each<[string, string, GetActivityCacheHandler]>([
+      ['before the quiz is connected', 'is refused', refused],
+      ['after the read', 'is refused', refused],
+      ['before the quiz is connected', 'brings a longer record', longer],
+      ['after the read', 'brings a longer record', longer],
+    ])(
+      'is saved after five seconds and on leaving, typed %s that %s',
+      async (order, _name, load) => {
+        const isEarly = order !== 'after the read';
+        const view = render(draw());
+        if (isEarly) type('Como');
+        view.rerender(draw(load));
+        await wait(0);
+        if (!isEarly) type('Como');
+        await wait(4_999);
+        expect(saved).toEqual([]);
+
+        const answers = ['Como', null];
+        const state = { quizId: 'lakes', slideNumber: 1, answers };
+        await wait(1);
+        await wait(20_000);
+        expect(saved).toEqual([state]);
+        view.unmount();
+        expect(saved).toEqual([state, { ...state, currentQuestion: 0 }]);
+      },
+    );
+
+    it.each<[string, number, QuizContent]>([
+      ['another slide', 2, lakes],
+      ['other questions', 1, quizOf([plain('Name a third lake.')])],
+    ])('is not saved for %s', async (_name, tab, content) => {
+      const view = render(draw());
+      type('Como');
+      view.rerender(draw(refused, tab, content));
+      await wait(10_000);
+      view.unmount();
+      expect(saved).toEqual([]);
+    });
   });
 });
 

@@ -28,6 +28,7 @@ import {
 import type { State } from '../types/SlideState';
 import { httpStatus } from './httpStatus';
 import { checkForDevMode } from './DevMode';
+import { isMissingDocument } from './isMissingDocument';
 
 type ActivityQuestion = QuizQuestion | CTFQuestion;
 type InteractionContent = {
@@ -633,7 +634,18 @@ function ctfProgressStateId(activityId: string, state: CTFStateKey): string {
   return `${activityId}${CTF_PROGRESS_STATE_PATH}/${state.slideNumber}/${encodeURIComponent(state.ctfId)}`;
 }
 
-export async function getCTFProgress(state: CTFStateKey): Promise<CTFState> {
+interface ReadOptions {
+  /**
+   * Rejects when it is unknown what is stored. Without it, such a read looks like
+   * an activity that was never answered.
+   */
+  rejectFailure?: boolean;
+}
+
+export async function getCTFProgress(
+  state: CTFStateKey,
+  { rejectFailure = false }: ReadOptions = {},
+): Promise<CTFState> {
   const xapi = cmi5Instance.xapi;
   if (!xapi) {
     logger.error(
@@ -660,6 +672,9 @@ export async function getCTFProgress(state: CTFStateKey): Promise<CTFState> {
       activityId,
       stateId: ctfProgressStateId(activityId, state),
     }) as AxiosPromise<CTFState>);
+    if (rejectFailure && !isRecord(result?.data)) {
+      throw new Error('Invalid CTF progress document');
+    }
     return result?.data ?? initialState;
   } catch (error) {
     logger.warn(
@@ -667,6 +682,7 @@ export async function getCTFProgress(state: CTFStateKey): Promise<CTFState> {
       { status: httpStatus(error) },
       'auManager',
     );
+    if (rejectFailure && !isMissingDocument(error)) throw error;
     return initialState;
   }
 }
@@ -708,14 +724,6 @@ function restoreAnswer(
     return answer;
   }
   return Object.assign([] as string[], answer);
-}
-
-interface ReadOptions {
-  /**
-   * Rejects when it is unknown what is stored. Without it, such a read looks like
-   * a quiz that was never answered.
-   */
-  rejectFailure?: boolean;
 }
 
 export async function getQuizProgress(
@@ -768,7 +776,7 @@ export async function getQuizProgress(
       { status: httpStatus(error) },
       'auManager',
     );
-    if (rejectFailure && httpStatus(error) !== 404) throw error;
+    if (rejectFailure && !isMissingDocument(error)) throw error;
     return { ...quizState, currentQuestion: (await place) ?? 0, answers: [] };
   }
 }

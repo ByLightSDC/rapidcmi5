@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { debounce } from 'lodash';
 import { RC5ActivityTypeEnum } from '@rapid-cmi5/cmi5-build-common';
 import type {
@@ -50,6 +50,17 @@ function isValidCTFState(
   );
 }
 
+/** Says that nothing is stored, or an attempt without any answer. */
+function holdsNoAnswer(state: unknown): boolean {
+  if (!state) return true;
+  const { answers } = state as Partial<CTFState>;
+  return (
+    !!answers &&
+    typeof answers === 'object' &&
+    Object.keys(answers).length === 0
+  );
+}
+
 function toCTFState(snapshot: CacheSnapshot): CTFState | null {
   if (snapshot.activeTab === undefined) return null;
 
@@ -64,7 +75,28 @@ function toCTFState(snapshot: CacheSnapshot): CTFState | null {
   };
 }
 
-export function useCTFCache(options: UseCTFCacheOptions): void {
+/** Attempts whose stored answers could not be shown since the page was loaded. */
+const failedReads = new Set<string>();
+
+/** A read that has ended. */
+type EndedRead = {
+  key: string;
+  /** Without a handler nothing was read. */
+  hadCache: boolean;
+  /** The activity shows what is stored, or no answer is stored. */
+  isKnown: boolean;
+  /** Saving goes on at the times that began while the read was open. */
+  keepsTimes: boolean;
+};
+
+/**
+ * Loads and saves an attempt. Stored answers that could not be read, or that do not
+ * fit the questions, are kept until the learner answers or resets.
+ */
+export function useCTFCache(options: UseCTFCacheOptions): {
+  /** Stored answers are kept that the activity does not show. */
+  keepsStored: boolean;
+} {
   const {
     activeTab,
     ctfId,
@@ -74,19 +106,62 @@ export function useCTFCache(options: UseCTFCacheOptions): void {
     setActivityCache,
   } = options;
   const cacheKey = activeTab === undefined ? null : `${activeTab}/${ctfId}`;
-  const [hydratedKey, setHydratedKey] = useState<string | null>(null);
+  const hasCache = !!getActivityCache;
+  const [endedRead, setEndedRead] = useState<EndedRead | null>(null);
   const pendingAnswerSave = useRef<ReturnType<typeof debounce> | null>(null);
-  const hydratedKeyRef = useRef<string | null>(hydratedKey);
-  hydratedKeyRef.current = hydratedKey;
   const latest = useRef<CacheSnapshot>(options);
   latest.current = options;
 
+  // Every answer, score and reset makes a new object, and a change of question does not.
+  const opened = useRef({ key: cacheKey, answers: options.answers });
+  const isSaveDue = useRef(false);
+  if (opened.current.key !== cacheKey) {
+    opened.current = { key: cacheKey, answers: options.answers };
+  }
+  const hasActed = options.answers !== opened.current.answers;
+  const acted = useRef(hasActed);
+  acted.current = hasActed;
+
+  const hasEnded = cacheKey !== null && endedRead?.key === cacheKey;
+  const keepsStored = hasEnded && !endedRead.isKnown && !hasActed;
+  // The effects look this up, because the first letter of an answer must not save it
+  // before the five seconds are over.
+  const canSave = useRef(false);
+  canSave.current =
+    hasEnded &&
+    (hasActed || (endedRead.isKnown && endedRead.hadCache === hasCache));
+  // After a failed read, what the learner enters during the next one is saved at the
+  // usual times, but not before that read has ended or the learner leaves.
+  const isAnsweredInRetry = useRef(false);
+  isAnsweredInRetry.current =
+    !hasEnded && hasActed && cacheKey !== null && failedReads.has(cacheKey);
+  const saveCycle = endedRead?.keepsTimes ? null : endedRead;
+
+  const write = useCallback(() => {
+    const state = toCTFState(latest.current);
+    if (state) {
+      latest.current.setActivityCache?.(RC5ActivityTypeEnum.ctf, state);
+    }
+  }, []);
+  const save = useCallback(() => {
+    if (canSave.current) write();
+    else isSaveDue.current = true;
+  }, [write]);
+  const failedKey = useRef<string | null>(null);
+
   useEffect(() => {
-    setHydratedKey(null);
+    const key = `${activeTab}/${ctfId}`;
+    // The lesson passes a new handler whenever it is drawn. After a failed read
+    // another one could put the stored answers over those of the learner.
+    if (failedKey.current === key) return;
+    failedKey.current = null;
+    setEndedRead(null);
     if (activeTab === undefined) return;
 
     let cancelled = false;
     const load = async () => {
+      let isKnown = false;
+      let isHydrated = false;
       try {
         const progress = getActivityCache
           ? await getActivityCache(RC5ActivityTypeEnum.ctf, {
@@ -95,16 +170,40 @@ export function useCTFCache(options: UseCTFCacheOptions): void {
             })
           : null;
 
-        if (
-          !cancelled &&
-          isValidCTFState(progress, ctfId, activeTab, questionCount)
-        ) {
+        if (cancelled) return;
+        const isEmpty = holdsNoAnswer(progress);
+        const isShown = isValidCTFState(
+          progress,
+          ctfId,
+          activeTab,
+          questionCount,
+        );
+        // What was entered during the read stays when the record is empty, and after a
+        // failed read also when it holds answers.
+        const keepsEntered =
+          isAnsweredInRetry.current || (isEmpty && acted.current);
+        if (isShown && !keepsEntered) {
           hydrate(progress);
+          isHydrated = true;
         }
+        isKnown = isShown || isEmpty;
       } catch (error) {
         if (!cancelled) debugLogError(`Could not get CTF state: ${error}`);
       } finally {
-        if (!cancelled) setHydratedKey(`${activeTab}/${ctfId}`);
+        if (!cancelled) {
+          const keepsTimes = !isHydrated && isAnsweredInRetry.current;
+          if (!isKnown) failedKey.current = key;
+          // While the learner's own answers stay, a lesson that is drawn again must not
+          // show the stored ones either.
+          if (!isKnown || keepsTimes) failedReads.add(key);
+          else if (getActivityCache) failedReads.delete(key);
+          setEndedRead({
+            key,
+            hadCache: !!getActivityCache,
+            isKnown,
+            keepsTimes,
+          });
+        }
       }
     };
 
@@ -115,12 +214,10 @@ export function useCTFCache(options: UseCTFCacheOptions): void {
   }, [activeTab, ctfId, getActivityCache, hydrate, questionCount]);
 
   useEffect(() => {
-    if (!setActivityCache || !cacheKey || hydratedKey !== cacheKey) return;
+    if (!setActivityCache) return;
+    if (!canSave.current && !isAnsweredInRetry.current) return;
 
-    const saveAnswers = debounce(() => {
-      const state = toCTFState(latest.current);
-      if (state) setActivityCache(RC5ActivityTypeEnum.ctf, state);
-    }, 5000);
+    const saveAnswers = debounce(save, 5000);
 
     pendingAnswerSave.current = saveAnswers;
     saveAnswers();
@@ -130,18 +227,19 @@ export function useCTFCache(options: UseCTFCacheOptions): void {
         pendingAnswerSave.current = null;
       }
     };
-  }, [cacheKey, hydratedKey, options.answers, setActivityCache]);
+  }, [cacheKey, save, saveCycle, options.answers, setActivityCache]);
 
   useEffect(() => {
-    if (!setActivityCache || !cacheKey || hydratedKey !== cacheKey) return;
+    if (!setActivityCache) return;
+    if (!canSave.current && !isAnsweredInRetry.current) return;
 
     pendingAnswerSave.current?.cancel();
     pendingAnswerSave.current = null;
-    const state = toCTFState(latest.current);
-    if (state) setActivityCache(RC5ActivityTypeEnum.ctf, state);
+    save();
   }, [
     cacheKey,
-    hydratedKey,
+    save,
+    saveCycle,
     options.currentQuestion,
     options.grades,
     options.score,
@@ -150,17 +248,15 @@ export function useCTFCache(options: UseCTFCacheOptions): void {
   ]);
 
   useEffect(() => {
+    if (endedRead?.keepsTimes && isSaveDue.current) save();
+  }, [endedRead, save]);
+
+  useEffect(() => {
     return () => {
       pendingAnswerSave.current?.cancel();
-      const snapshot = latest.current;
-      const state = toCTFState(snapshot);
-      if (
-        state &&
-        snapshot.setActivityCache &&
-        hydratedKeyRef.current === `${state.slideNumber}/${state.ctfId}`
-      ) {
-        snapshot.setActivityCache(RC5ActivityTypeEnum.ctf, state);
-      }
+      if (canSave.current || isAnsweredInRetry.current) write();
     };
-  }, []);
+  }, [write]);
+
+  return { keepsStored };
 }

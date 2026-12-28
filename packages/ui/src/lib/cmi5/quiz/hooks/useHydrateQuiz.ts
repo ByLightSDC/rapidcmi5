@@ -9,7 +9,7 @@ import type {
   QuizQuestion,
   QuizState,
 } from '@rapid-cmi5/cmi5-build-common';
-import type { MutableRefObject } from 'react';
+import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { debugLogError } from '../../../utility/logger';
 
 type UseHydrateQuizOptions = {
@@ -17,10 +17,14 @@ type UseHydrateQuizOptions = {
   getActivityCache?: GetActivityCacheHandler | null;
   quizId: string;
   activeTab?: number;
-  setAllAnswers: (answers: AnswerType[]) => void;
+  setAllAnswers: Dispatch<SetStateAction<AnswerType[]>>;
   setCurrentQuestion: (question: number) => void;
   readyToPersist: MutableRefObject<boolean>;
+  /** The slide on which the learner has answered the quiz. */
+  answeredOn: MutableRefObject<number | undefined>;
   setIsLoading: (loading: boolean) => void;
+  /** Told whether stored answers are kept that the quiz does not show. */
+  setKeepsStored: (keepsStored: boolean) => void;
   questions: QuizQuestion[];
 };
 
@@ -87,7 +91,9 @@ export function useHydrateQuiz({
   setAllAnswers,
   setCurrentQuestion,
   readyToPersist,
+  answeredOn,
   setIsLoading,
+  setKeepsStored,
   questions,
 }: UseHydrateQuizOptions): void {
   // The lesson passes a new handler whenever it is drawn. The open read goes on,
@@ -107,6 +113,7 @@ export function useHydrateQuiz({
 
     let cancelled = false;
     readyToPersist.current = false;
+    setKeepsStored(false);
 
     const hydrate = async () => {
       try {
@@ -132,7 +139,16 @@ export function useHydrateQuiz({
       } catch (error) {
         if (!cancelled) debugLogError(`Could not get quiz state: ${error}`);
       } finally {
-        if (!cancelled) setIsLoading(false);
+        if (!cancelled) {
+          // An answer that was given before the quiz was connected counts like one that
+          // follows the failed read. The new array starts the five seconds of its save.
+          if (!readyToPersist.current && answeredOn.current === activeTab) {
+            readyToPersist.current = true;
+            setAllAnswers((answers) => [...answers]);
+          }
+          setKeepsStored(!readyToPersist.current);
+          setIsLoading(false);
+        }
       }
     };
 
@@ -142,6 +158,7 @@ export function useHydrateQuiz({
     };
   }, [
     activeTab,
+    answeredOn,
     hasCache,
     questions,
     quizId,
@@ -150,5 +167,6 @@ export function useHydrateQuiz({
     setAllAnswers,
     setCurrentQuestion,
     setIsLoading,
+    setKeepsStored,
   ]);
 }
