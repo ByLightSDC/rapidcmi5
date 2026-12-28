@@ -75,11 +75,23 @@ export function RapidCmi5Wrapper() {
   const quizBankURL = ssoConfig.quizBankApiUrl;
   const rangeURL = ssoConfig.rangeRestApiUrl;
 
-  /** Keeps the first author that a new or cloned project gets, and no later one. */
+  const signInName = parsedUserToken?.name?.toLowerCase();
+  const signInEmail = parsedUserToken?.email?.toLowerCase();
+
+  /**
+   * Keeps the first author that a new or cloned project gets, and no later one.
+   * A name or email that the sign-in filled in is not the author's own choice.
+   */
   const handleOverrideGlobalGitConfig = async (config?: GitUserConfig) => {
     // The shown name can come from the sign-in, so the saved one decides.
     const hasSavedAuthor = !!(gitUser.authorName || gitUser.authorEmail);
     if (!config || hasSavedAuthor || reads.gitUser.state !== 'loaded') return;
+    if (
+      config.authorName === signInName ||
+      config.authorEmail === signInEmail
+    ) {
+      return;
+    }
     try {
       await setGitUser(config);
     } catch (error) {
@@ -91,10 +103,8 @@ export function RapidCmi5Wrapper() {
   };
 
   // Git global config overrides the keycloak name and email
-  const userFullName =
-    gitUser.authorName || parsedUserToken?.name?.toLowerCase() || '';
-  const userEmail =
-    gitUser.authorEmail || parsedUserToken?.email?.toLowerCase() || '';
+  const userFullName = gitUser.authorName || signInName || '';
+  const userEmail = gitUser.authorEmail || signInEmail || '';
 
   return (
     <>
@@ -105,7 +115,7 @@ export function RapidCmi5Wrapper() {
           userEmail: userEmail,
           userName: userFullName,
           gitAccounts: gitAccounts.accounts,
-          apiUser: parsedUserToken?.email?.toLowerCase(),
+          apiUser: signInEmail,
         }}
         downloadCmi5Player={async () => {
           const response = await fetch('/assets/cc-cmi5-player.zip');

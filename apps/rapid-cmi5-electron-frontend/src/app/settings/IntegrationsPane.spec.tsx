@@ -353,6 +353,25 @@ describe('the commit author', () => {
       expect(data.author).toEqual(other);
     });
 
+    it.each([
+      ['name and mail', { authorName: 'ada', authorEmail: 'ada@example.com' }],
+      ['mail', { authorName: 'Grace', authorEmail: 'ada@example.com' }],
+      ['name', { authorName: 'ada', authorEmail: 'grace@example.com' }],
+    ])('is not saved with the %s of the sign-in', async (_label, filled) => {
+      const { api, data } = createDesktop();
+      data.signIn = settings;
+      api.loginSSO.mockResolvedValue(signInOf('Ada', 3600, 'Ada@example.com'));
+      launch();
+      await waitFor(() =>
+        expect(host().userAuth).toMatchObject({
+          userName: 'ada',
+          userEmail: 'ada@example.com',
+        }),
+      );
+      await act(async () => host().handleOverrideGlobalGitConfig?.(filled));
+      expect(data.author).toBeNull();
+    });
+
     it('is not saved while the saved one could not be read', async () => {
       const { api } = createDesktop();
       api.getGitUserConfig.mockRejectedValue(new Error('Locked'));
