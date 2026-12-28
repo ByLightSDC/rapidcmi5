@@ -101,11 +101,11 @@ function isLinkConflict(error: unknown) {
 }
 
 /**
- * Opens the browser storage on the main branch of a project. Both branches
+ * Opens the browser storage on the work branch of a project. Both branches
  * have their own README and link `shortcut` to a file that does not exist:
- * main to `missing-main` and the feature branch to `featureLink`.
+ * work to `missing-main` and the feature branch to `featureLink`.
  */
-async function projectOnMain(featureLink: string) {
+async function projectOnWork(featureLink: string) {
   const gitFs = new GitFS(false);
   await gitFs.init();
   const operations = new GitOperations(gitFs);
@@ -119,8 +119,7 @@ async function projectOnMain(featureLink: string) {
     await git.add({ ...repo, filepath: ['README.md', 'shortcut'] });
   };
 
-  await gitFs.createDirRecursive(dir);
-  await operations.initGitRepo(project);
+  await operations.initGitRepo(project, 'work');
   await writeBranchFiles('Main course', 'missing-main');
   await git.commit({ ...repo, author, message: 'Start the course' });
   await git.branch({ ...repo, ref: 'feature' });
@@ -133,7 +132,7 @@ async function projectOnMain(featureLink: string) {
   });
   await writeBranchFiles('Main course', 'missing-main');
 
-  // The feature branch records its own link, and main is clean.
+  // The feature branch records its own link, and work is clean.
   const { blob } = await git.readBlob({
     ...repo,
     oid: await git.resolveRef({ ...repo, ref: 'feature' }),
@@ -141,16 +140,16 @@ async function projectOnMain(featureLink: string) {
   });
   expect(new TextDecoder().decode(blob)).toBe(featureLink);
   expect(await files.readlink(link)).toBe('missing-main');
-  expect(await operations.getCurrentGitBranch(project)).toBe('main');
+  expect(await operations.getCurrentGitBranch(project)).toBe('work');
   expect(await operations.gitRepoStatus(project)).toEqual([]);
   return { operations, files, link };
 }
 
 describe('switching between branches with the same broken link', () => {
-  let prepared: Awaited<ReturnType<typeof projectOnMain>>;
+  let prepared: Awaited<ReturnType<typeof projectOnWork>>;
 
   beforeEach(async () => {
-    prepared = await projectOnMain('missing-main');
+    prepared = await projectOnWork('missing-main');
   });
 
   it('switches to the other branch', async () => {
@@ -174,7 +173,7 @@ describe('switching between branches with different broken links', () => {
   let linkText: string;
 
   beforeEach(async () => {
-    const { operations, files, link } = await projectOnMain('missing-feature');
+    const { operations, files, link } = await projectOnWork('missing-feature');
     expectedErrors.push(
       ([first, second]) =>
         first === '[isomorphic-git checkout] task rejected:' &&
