@@ -2,8 +2,8 @@ import {
   CourseAU,
   CourseData,
   createAuMappingName,
-  generateAuId,
   generateBlockId,
+  getLessonId,
 } from '@rapid-cmi5/cmi5-build-common';
 import { AxiosRequestConfig, isAxiosError } from 'axios';
 
@@ -75,10 +75,7 @@ export class AuMappingService {
             courseId: courseData.courseId,
             blockName: block.blockName,
           });
-          auId = generateAuId({
-            blockId: blockId,
-            auName: au.auName,
-          });
+          auId = getLessonId({ blockId, au });
         }
 
         if (!au.rangeosScenarioUUID && !au.rangeosScenarioName) {

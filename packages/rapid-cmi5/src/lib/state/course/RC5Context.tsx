@@ -16,7 +16,11 @@ import { useDispatch, useSelector, useStore } from 'react-redux';
 import { GitContext } from '../session/GitContext';
 import { courseNotReadMessage } from '../session/constants';
 import { AuthorError } from '../../services/course/authorError';
-import { assertCourseCanBeEdited } from '../../services/course/exclusiveSave';
+import {
+  assertCourseCanBeEdited,
+  isExclusiveWorkRunning,
+} from '../../services/course/exclusiveSave';
+import { renameLesson } from '../../services/course/lessonIds';
 import { useAskBeforeUnload } from '../../services/storage/useAskBeforeUnload';
 import { registerUnsavedText } from '../../services/storage/unsavedText';
 
@@ -449,17 +453,23 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       return;
     }
 
-    const au: CourseAU = {
-      ...courseData.blocks[currentBlockIndex].aus[lessonIndex],
-      auName: newName,
-    };
-
+    // The rendered course can be older than the text that was just stored.
+    const editor = store.getState().courseBuilder;
+    const { dirPath } =
+      editor.courseData.blocks[currentBlockIndex].aus[lessonIndex];
+    // A save that is running writes the lesson with the name it had before.
+    const isNew =
+      !isExclusiveWorkRunning() && !!editor.newLessons?.includes(dirPath);
     dispatch(
-      updateCourseAuData({
-        au,
-        blockIndex: currentBlockIndex,
-        lessonIndex,
-      }),
+      updateCourseData(
+        renameLesson(
+          editor.courseData,
+          currentBlockIndex,
+          lessonIndex,
+          newName,
+          isNew,
+        ),
+      ),
     );
     dispatch(updateDirtyDisplay({ reason: 'change lesson name' }));
   };

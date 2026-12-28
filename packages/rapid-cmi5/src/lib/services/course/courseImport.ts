@@ -8,6 +8,7 @@ import { basename, dirname, join } from 'path-browserify';
 import YAML from 'yaml';
 import { AuthorError } from './authorError';
 import { staysInCourse } from './coursePaths';
+import { startNewIds } from './lessonIds';
 import { importRefusedMessage } from './messages';
 import { movedPath } from './saveProgress';
 
@@ -130,7 +131,7 @@ export async function updateCourseData(
     }
   }
 
-  return encoder.encode(stringifyCourseDataYaml(courseData));
+  return encoder.encode(stringifyCourseDataYaml(startNewIds(courseData)));
 }
 
 /**

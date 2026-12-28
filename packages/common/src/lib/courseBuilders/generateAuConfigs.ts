@@ -1,5 +1,9 @@
 import { CourseData } from '../types';
-import { generateBlockId, generateAuId } from './generateCmi5Xml';
+import {
+  checkLessonIds,
+  generateBlockId,
+  getLessonId,
+} from './generateCmi5Xml';
 import {
   checkOutputFolders,
   getLessonFolder,
@@ -105,9 +109,7 @@ export async function generateCourseDist(
     pathJoin,
     pathRelative,
   });
-
-  // Clean the previous output if any
-  await fs.deleteFolder(outputPath, { recursive: true, force: true });
+  checkLessonIds(courseData);
 
   const finalOutputPath = outputBaseFolder
     ? pathJoin(outputPath, outputBaseFolder)
@@ -121,7 +123,7 @@ export async function generateCourseDist(
           blockName: block.blockName,
         });
 
-        const auId = generateAuId({ blockId: blockId, auName: au.auName });
+        const auId = getLessonId({ blockId, au });
         return {
           id: auId,
           competencies: {
@@ -152,6 +154,9 @@ export async function generateCourseDist(
     },
     id: courseData.courseId,
   } as UccCourse;
+
+  // Clean the previous output if any
+  await fs.deleteFolder(outputPath, { recursive: true, force: true });
 
   const uccJsonPath = pathJoin(distPath, 'UCC_Schema.json');
 

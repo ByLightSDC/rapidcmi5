@@ -1,4 +1,5 @@
-import { CourseData } from '../types';
+import { CourseAU, CourseData } from '../types';
+import { RC5_FILENAME } from './courseParser';
 import { getLessonFolder } from './lessonFolder';
 import { checkCourseId, NOT_ALLOWED_IN_XML } from './xmlCharacters';
 
@@ -22,14 +23,44 @@ export function generateAuId(params: {
   return `${params.blockId}/${sanitizedAuName}`;
 }
 
+/** The last two parts of an id, in the characters that the names can give. */
+const KEPT_ID = /^[a-z0-9_]*\/[a-z0-9_]*$/;
+
+/**
+ * Returns the id of a lesson. A renamed lesson keeps the id it had before, and
+ * every other lesson gets its id from its names.
+ *
+ * @throws When the lesson has a keptId that cannot be the end of an id, because
+ * another id would take the credit of its learners away without a word.
+ */
+export function getLessonId(params: {
+  blockId: string;
+  au: Pick<CourseAU, 'auName' | 'keptId'>;
+}): string {
+  const { blockId, au } = params;
+  if (au.keptId === undefined) {
+    return generateAuId({ blockId, auName: au.auName });
+  }
+  if (typeof au.keptId !== 'string' || !KEPT_ID.test(au.keptId)) {
+    throw new Error(
+      `The keptId "${au.keptId}" of the lesson "${au.auName}" in ${RC5_FILENAME} is not allowed. ` +
+        'It must be the last two parts of the old id, such as "net/intro". Correct it. ' +
+        'If you remove the line, the lesson gets a new id and learners lose their credit for it.',
+    );
+  }
+  // The name of a block never puts a slash into its id, so the id of the course
+  // is everything before the last one.
+  return `${blockId.slice(0, blockId.lastIndexOf('/'))}/${au.keptId}`;
+}
+
 export interface Cmi5IdCollision {
   kind: 'block' | 'unit';
   id: string;
-  /** The original names that produce the id, in course order. */
+  /** The names of the blocks or units that have the id, in course order. */
   names: string[];
 }
 
-/** Returns every block id and unit id that more than one name produces. */
+/** Returns every id that more than one block or more than one unit has. */
 export function findCmi5IdCollisions(
   courseData: CourseData,
 ): Cmi5IdCollision[] {
@@ -51,8 +82,8 @@ export function findCmi5IdCollisions(
     });
     addName(blockNamesById, blockId, blockName);
 
-    for (const { auName } of aus) {
-      addName(auNamesById, generateAuId({ blockId, auName }), auName);
+    for (const au of aus) {
+      addName(auNamesById, getLessonId({ blockId, au }), au.auName);
     }
   }
 
@@ -74,42 +105,77 @@ function quoteNames(names: string[]): string {
   return names.map((name) => `"${name}"`).join(' and ');
 }
 
-/**
- * Names the units that share an id. Units of different blocks collide only
- * when their blocks share an id, so each of those is named with its block.
- */
-function describeUnitCollision(
-  { id, names }: Cmi5IdCollision,
-  { courseId, blocks }: CourseData,
-): string {
-  const namesByBlock = blocks
+/** Lists the units that have an id, by the block that holds them. */
+function findUnits(id: string, { courseId, blocks }: CourseData) {
+  return blocks
     .map(({ blockName, aus }) => {
       const blockId = generateBlockId({ courseId, blockName });
       return {
         blockName,
-        auNames: aus
-          .map(({ auName }) => auName)
-          .filter((auName) => generateAuId({ blockId, auName }) === id),
+        aus: aus.filter((au) => getLessonId({ blockId, au }) === id),
       };
     })
-    .filter(({ auNames }) => auNames.length > 0);
+    .filter(({ aus }) => aus.length > 0);
+}
 
-  if (namesByBlock.length === 1) return `lessons ${quoteNames(names)}`;
+/**
+ * Names the units that share an id. Units of different blocks are named with
+ * their block, because they can have the same name.
+ */
+function describeUnitCollision(
+  { id, names }: Cmi5IdCollision,
+  courseData: CourseData,
+): string {
+  const unitsByBlock = findUnits(id, courseData);
+  if (unitsByBlock.length === 1) return `lessons ${quoteNames(names)}`;
 
-  const lessons = namesByBlock.flatMap(({ blockName, auNames }) =>
-    auNames.map((auName) => `"${auName}" in block "${blockName}"`),
+  const lessons = unitsByBlock.flatMap(({ blockName, aus }) =>
+    aus.map(({ auName }) => `"${auName}" in block "${blockName}"`),
   );
   return `lessons ${lessons.join(' and ')}`;
 }
 
 /**
  * Throws when two units share an id, because they would share one record of
- * progress and credit. Blocks that share an id only cause a warning.
+ * progress and credit.
  */
-function checkCmi5Ids(courseData: CourseData) {
-  const collisions = findCmi5IdCollisions(courseData);
-  const blockCollisions = collisions.filter(({ kind }) => kind === 'block');
-  const unitCollisions = collisions.filter(({ kind }) => kind === 'unit');
+export function checkLessonIds(courseData: CourseData) {
+  const unitCollisions = findCmi5IdCollisions(courseData).filter(
+    ({ kind }) => kind === 'unit',
+  );
+
+  for (const collision of unitCollisions) {
+    const units = findUnits(collision.id, courseData);
+    const lessons = units.flatMap(({ aus }) => aus);
+    const keptId = lessons.find((au) => au.keptId !== undefined)?.keptId;
+    if (keptId === undefined) continue;
+    const withoutLine = lessons.filter((au) => au.keptId === undefined);
+    // Without its line, such a lesson would still have the id. The builder does not
+    // check a course before this, so a name can be a number.
+    const withLineAndName = units.flatMap(({ blockName, aus }) => {
+      const blockId = generateBlockId({
+        courseId: courseData.courseId,
+        blockName,
+      });
+      return aus.filter(
+        ({ keptId: line, auName }) =>
+          line !== undefined &&
+          generateAuId({ blockId, auName: String(auName) }) === collision.id,
+      );
+    });
+    throw new Error(
+      `The course cannot be built because the ${describeUnitCollision(collision, courseData)} have the same cmi5 id, "${keptId}". ` +
+        'Only the author knows which of them learners have taken. ' +
+        `To keep the credit of that lesson, remove the line "keptId: ${keptId}" in ${RC5_FILENAME} from every other one. ` +
+        (withoutLine.length > 0
+          ? `Where there is no such line, as in ${quoteNames(withoutLine.map(({ auName }) => auName))}, change the name in ${RC5_FILENAME} instead. A rename in the editor keeps the id. `
+          : '') +
+        (withLineAndName.length > 0
+          ? `The name of ${quoteNames(withLineAndName.map(({ auName }) => auName))} gives the same id, so change it in ${RC5_FILENAME} too when you remove its line. `
+          : '') +
+        'A lesson that is changed like this gets a new id and starts without credit.',
+    );
+  }
 
   if (unitCollisions.length > 0) {
     const lessons = unitCollisions
@@ -121,7 +187,15 @@ function checkCmi5Ids(courseData: CourseData) {
         'Capital letters, spaces and punctuation do not make a name different.',
     );
   }
+}
 
+/** Checks the ids of a course. Blocks that share an id only cause a warning. */
+function checkCmi5Ids(courseData: CourseData) {
+  checkLessonIds(courseData);
+
+  const blockCollisions = findCmi5IdCollisions(courseData).filter(
+    ({ kind }) => kind === 'block',
+  );
   if (blockCollisions.length > 0) {
     const blocks = blockCollisions
       .map(({ names }) => `blocks ${quoteNames(names)}`)
@@ -209,7 +283,7 @@ export function generateCmi5Xml(courseData: CourseData) {
                 </description>`;
 
     for (const au of block.aus) {
-      const auId = generateAuId({ blockId, auName: au.auName });
+      const auId = getLessonId({ blockId, au });
 
       // Map moveOnCriteria (lowercase) to CMI5 spec format
       // Or use legacy moveOn field if moveOnCriteria is not set

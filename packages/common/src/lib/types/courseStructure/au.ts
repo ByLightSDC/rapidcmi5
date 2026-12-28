@@ -5,6 +5,17 @@ import { MoveOnCriteriaEnum } from '../activities/baseActivity';
 
 export const CourseAuSchema = z.object({
   auName: z.string().describe('Human-readable AU/lesson name.'),
+  // An author can delete the value and leave the rest of the line, which must not
+  // hide the course.
+  keptId: z
+    .preprocess(
+      (value) => (value === null || value === '' ? undefined : value),
+      z.string().optional(),
+    )
+    .optional()
+    .describe(
+      'Written by the editor when a lesson is renamed. Keep it when a course moves with its courseId, and leave it out of a new course.',
+    ),
   assetsPath: z.string().optional(),
   description: z.string().optional(),
   promptClassId: z.boolean().optional(),

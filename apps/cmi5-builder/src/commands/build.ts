@@ -73,7 +73,7 @@ export function registerBuild(program: Command): void {
             ? options.generateTf
             : path.join(process.cwd(), 'cmi5-output', 'au_mapping.tf.json'),
         );
-        generateTfJson(courseData, tfJsonPath);
+        await generateTfJson(courseData, tfJsonPath);
       }
 
       if (options.applyAuMappings) {

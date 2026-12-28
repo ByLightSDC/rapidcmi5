@@ -32,6 +32,7 @@ import { GitFS, rethrowStall, statIfExists } from '../storage/fileSystem';
 import { KeptFileError, StalledMoveError } from '../storage/folderStore';
 import { nameInUse, UnfinishedProjectError } from '../storage/reserveRoot';
 import { AuthorError } from './authorError';
+import { startNewIds, withOwnId } from './lessonIds';
 import { runExclusiveSave } from './exclusiveSave';
 import { CourseRenameError, PartialSaveError } from './partialSaveError';
 import {
@@ -914,7 +915,10 @@ export const createLesson = async ({
   const targetBlock = courseData.blocks[blockIndex];
 
   // Create a new aus array with the new lesson appended
-  const updatedAus = [...targetBlock.aus, theNewLesson];
+  const updatedAus = [
+    ...targetBlock.aus,
+    withOwnId(courseData, targetBlock.blockName, theNewLesson),
+  ];
 
   // Create a new block with updated aus
   const updatedBlock = {
@@ -1435,18 +1439,22 @@ const writeNewCourse = async (
   const isIdInUse = courseFiles.some(
     ({ rc5Meta }) => rc5Meta?.courseId === course.courseId,
   );
-  course.courseId = isIdInUse
-    ? newCourseId(course.courseId)
-    : withUuid(course.courseId);
+  const givenId = course.courseId;
+  course.courseId = isIdInUse ? newCourseId(givenId) : withUuid(givenId);
   course.rc5Version = RC5_VERSION;
   Object.assign(course, origin);
   course.buildTime = new Date().toISOString();
 
-  // update the file system
+  // An LMS still has the credit for a course that keeps its id, so its lessons
+  // keep their ids too. Any other course starts without a kept id.
   await fsInstance.createFile(
     r,
     `${courseSlug}/${RC5_FILENAME}`,
-    stringifyCourseDataYaml(stripSlideContent(course)),
+    stringifyCourseDataYaml(
+      stripSlideContent(
+        course.courseId === givenId ? course : startNewIds(course),
+      ),
+    ),
   );
   return course.courseId;
 };

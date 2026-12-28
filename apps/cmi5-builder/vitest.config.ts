@@ -10,6 +10,10 @@ export default defineConfig({
         __dirname,
         '../../packages/common/src/index.ts',
       ),
+      '@rapid-cmi5/range-api-client': resolve(
+        __dirname,
+        '../../libs/range/api-client/src/index.ts',
+      ),
     },
   },
   test: {

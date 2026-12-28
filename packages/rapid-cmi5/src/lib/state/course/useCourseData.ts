@@ -1,6 +1,7 @@
 import { debugLog, debugLogError, defaultTheme } from '@rapid-cmi5/ui';
 import {
   addCourseOperation,
+  addNewLesson,
   courseClosedMessage,
   courseDataCache,
   currentAu,
@@ -109,6 +110,9 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
         }),
       );
 
+      dispatch(
+        addNewLesson(newCourseData.blocks[blockIndex].aus[newAuIndex].dirPath),
+      );
       dispatch(updateCourseData(newCourseData));
       dispatch(updateAuIndex(newAuIndex));
       dispatch(updateBlockIndex(blockIndex));

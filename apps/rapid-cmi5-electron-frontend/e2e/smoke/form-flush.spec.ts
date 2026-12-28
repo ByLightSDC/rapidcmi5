@@ -6,7 +6,7 @@ import {
   readProjectFile,
 } from './support/project';
 import { field, stored } from './support/quiz';
-import { saveButton, slidePath, writeFiles } from './support/slides';
+import { moveToEnd, saveButton, slidePath, writeFiles } from './support/slides';
 
 const quiz = {
   cmi5QuizId: 'colours',
@@ -219,7 +219,7 @@ const quoteBefore = (content: string) =>
 
 async function typeSecondLine(page: Page) {
   await authorName(page).click();
-  await authorName(page).press('End');
+  await moveToEnd(authorName(page));
   await authorName(page).press('Enter');
   await page.keyboard.type('Second line');
   await expect(authorName(page)).toContainText('Second line');
@@ -291,7 +291,7 @@ for (const end of ['corrected', 'discarded'] as const) {
     await expect(authorName(page)).toContainText('Second line');
     if (end === 'corrected') {
       await authorName(page).getByText('Second line').click();
-      await page.keyboard.press('End');
+      await moveToEnd(authorName(page));
       for (let left = 'Second line'.length; left > 0; left -= 1) {
         await page.keyboard.press('Backspace');
       }

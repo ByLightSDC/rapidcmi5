@@ -70,6 +70,8 @@ export type CourseBuilderState = {
   pendingMove?: PendingMove;
   // Whether the last save was refused as a whole, so the text is only in this tab
   isSaveRefused?: boolean;
+  // The folders of the lessons that are not in the course file yet
+  newLessons?: string[];
   courseData: CourseData;
   currentRepo: string;
   currentCourse: string;
@@ -291,6 +293,13 @@ export const courseBuilderSlice = createSlice({
     /** Notes that an action has changed the files, for what was read before. */
     raiseCourseRevision: (state) => {
       state.courseRevision += 1;
+    },
+    addNewLesson: (state, action: PayloadAction<string>) => {
+      state.newLessons = [...(state.newLessons ?? []), action.payload];
+    },
+    /** Call this once the course file can hold every lesson of the editor. */
+    clearNewLessons: (state) => {
+      state.newLessons = [];
     },
     resetCourseOperations: (state) => {
       state.courseOperations = {};
@@ -544,7 +553,12 @@ export const courseBuilderSlice = createSlice({
         lessonIndex,
         1,
       );
-      if (removedAu) dropFolderOperations(state, removedAu.dirPath);
+      if (!removedAu) return;
+      dropFolderOperations(state, removedAu.dirPath);
+      // A save can move another lesson into this folder.
+      state.newLessons = state.newLessons?.filter(
+        (folder) => folder !== removedAu.dirPath,
+      );
     },
     updateDirtyDisplay: (state, action: PayloadAction<tDirtyState>) => {
       state.dirtyReason = action.payload.reason || '';
@@ -743,6 +757,7 @@ function replaceCourse(
   state.courseSource = source;
   state.closedMessage = undefined;
   state.unsafeToSaveMessage = undefined;
+  state.newLessons = [];
   state.courseOperations = {};
   state.editedSlides = [];
   state.unstagedSavedFiles = [];
@@ -884,6 +899,8 @@ function updateLastAuPath(state: CourseBuilderState) {
 // Export actions to dispatch from components
 export const {
   openCourse,
+  addNewLesson,
+  clearNewLessons,
   closeCourse,
   markUnsafeToSave,
   reopenCourse,

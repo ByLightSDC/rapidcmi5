@@ -1,4 +1,4 @@
-import { expect, Page } from '@playwright/test';
+import { expect, Locator, Page } from '@playwright/test';
 import {
   createFirstCourse,
   openProject,
@@ -91,6 +91,26 @@ export async function typeAfter(page: Page, text: string, typed: string) {
   await page.keyboard.press('End');
   await page.keyboard.type(typed);
   await expect(richText(page)).toContainText(text + typed);
+}
+
+/**
+ * Puts the caret at the end of its line in a rich text field. Enter and
+ * Backspace act where the editor holds the caret, which follows the caret of
+ * the page a moment later, so this waits for the one of the editor.
+ */
+export async function moveToEnd(field: Locator) {
+  await expect
+    .poll(async () => {
+      await field.press('End');
+      return field.evaluate((element) => {
+        const state = Reflect.get(element, '__lexicalEditor').getEditorState();
+        return state.read(() => {
+          const caret = state._selection?.focus;
+          return caret && caret.offset === caret.getNode().getTextContentSize();
+        });
+      });
+    })
+    .toBe(true);
 }
 
 /**

@@ -30,6 +30,7 @@ import {
   setIsLessonMounted,
   updateDirtyDisplay,
   currentViewMode,
+  clearNewLessons,
   clearEditedSlides,
   resetCourseOperations,
   restoreEditedSlides,
@@ -1061,6 +1062,7 @@ export const useCourseOperations = (
 
       const current = store.getState().courseBuilder;
       if (!isStillOpen()) return changedFiles;
+      dispatch(clearNewLessons());
       dispatch(setMatchedSlides(matchedSlides));
       if (keptSlides?.length)
         displayToaster({
@@ -1088,6 +1090,12 @@ export const useCourseOperations = (
       debugLogError(
         `Could not compute from course object to directory structure, ${err}`,
       );
+      // Unless it is certain that the course file was not written, its lessons can
+      // be exported, so each of them has to keep its id from now on.
+      const isCourseFileKept =
+        err instanceof PartialSaveError &&
+        !err.progress.changedFiles.includes(`${basePath}/${RC5_FILENAME}`);
+      if (!isCourseFileKept && isStillOpen()) dispatch(clearNewLessons());
       if (isStillOpen()) dispatch(restoreEditedSlides(editedSlides));
       // A failed save can be retried from the state that it left on disk.
       if (err instanceof PartialSaveError && isStillOpen()) {

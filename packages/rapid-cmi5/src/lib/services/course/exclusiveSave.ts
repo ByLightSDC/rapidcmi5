@@ -31,6 +31,9 @@ export const assertNoExclusiveWork = () => {
   if (runningMessage) throw new AuthorError(runningMessage);
 };
 
+/** Tells whether other work that writes or replaces the course is running. */
+export const isExclusiveWorkRunning = () => runningMessage !== null;
+
 const assertNoFilesChange = () => {
   if (
     runningMessage === pullRunningMessage ||
