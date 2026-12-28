@@ -49,7 +49,7 @@ jest.mock('../environments/environment', () => ({
 }));
 jest.mock('./api/claude/cli', () => ({}));
 jest.mock('./api/codex/cli', () => ({}));
-jest.mock('./api/mcp/main', () => ({}));
+jest.mock('./api/mcp/toolService', () => ({}));
 jest.mock('./api/cmi5Builder/build', () => ({
   cmi5Builder: jest.fn(),
   getAssetPath: () => mockUserData,

@@ -1,4 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
+import { openRecent, startNewProject } from '../screens';
 
 async function createProject(page: Page) {
   await page.addInitScript(() => {
@@ -7,7 +8,7 @@ async function createProject(page: Page) {
     });
   });
   await page.goto('/');
-  await page.getByTestId('create-repo-button').click();
+  await startNewProject(page);
   await page.getByTestId('field-repoDirName').fill('workshop');
   const dialog = page.getByRole('dialog');
   await dialog.getByTestId('view-expand').click();
@@ -66,10 +67,7 @@ async function saveFirstCourse(page: Page) {
 test('reopening a project names the course being edited', async ({ page }) => {
   await saveFirstCourse(page);
   await page.reload();
-  await page
-    .getByTestId('recent-projects-card')
-    .getByRole('button', { name: /^workshop/ })
-    .click();
+  await openRecent(page, 'workshop');
   await expect(editor(page)).toContainText('Map reading');
   await expect(directory(page)).toHaveValue('maps');
 });

@@ -41,7 +41,7 @@ import {
   reserveRoot,
   UnfinishedProjectError,
 } from './reserveRoot';
-import { set, get, keys, getMany, del } from 'idb-keyval';
+import { set, get, keys, getMany, delMany } from 'idb-keyval';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import { DirEntry, electronFs } from './ElectronFsApi';
 import { AuthorError } from '../course/authorError';
@@ -70,6 +70,7 @@ import {
   isCaseRename,
   readTemporaryNames,
   saveTemporaryNames,
+  temporaryNamesKey,
   TemporaryName,
 } from './temporaryNames';
 import { StepTimeoutError, withTimeout, withTimeoutOr } from './withTimeout';
@@ -100,6 +101,21 @@ import {
 
 // Bounds for browser storage calls that have been seen to stall indefinitely.
 const IDB_TIMEOUT_MS = 10_000;
+
+/**
+ * Gives the answer of the browser's list of projects. A browser that stops the
+ * request reports it as an abort, or with no error at all, and that must not
+ * look like a choice of the author to cancel.
+ */
+const listAnswer = <T>(request: Promise<T>): Promise<T> =>
+  request.catch((error: unknown) => {
+    if (error && !hasErrorName(error, 'AbortError')) throw error;
+    console.error('The browser stopped a request to its projects:', error);
+    throw new AuthorError(
+      'The browser could not use its list of projects. Try again.',
+    );
+  });
+
 const FS_STEP_TIMEOUT_MS = 15_000;
 // A healthy saved handle answers in milliseconds. Since Chrome 158, handles
 // restored from IndexedDB can hang forever on every call (queryPermission,
@@ -1008,7 +1024,8 @@ export class GitFS {
     let opened = false;
     try {
       await this.setDirHandle(folder, id, root, async (sameId) => {
-        const names = sameId && mounted ? await readTemporaryNames(sameId) : [];
+        const names =
+          sameId && mounted ? await listAnswer(readTemporaryNames(sameId)) : [];
         const warnings =
           sameId && names.length
             ? await this.removeLeftCopies(root, folder, sameId, names)
@@ -1048,8 +1065,10 @@ export class GitFS {
     if (this.isElectron) {
       await window.fsApi.removeRecentProject(id);
     } else {
-      await del('courses/' + id);
-      await saveTemporaryNames(id, []);
+      // One transaction removes both records or none, so a project that stays
+      // listed can still be opened. It has no time limit, because it could
+      // still remove them after a failure was reported.
+      await listAnswer(delMany(['courses/' + id, temporaryNamesKey(id)]));
     }
   }
 
@@ -1311,8 +1330,11 @@ export class GitFS {
     if (this.isElectron) {
       try {
         return await window.fsApi.getRecentProjects();
-      } catch {
-        return [];
+      } catch (error) {
+        console.error('Could not read the recent projects:', error);
+        throw new AuthorError(
+          'RapidCMI5 could not read its list. Your projects are not affected.',
+        );
       }
     } else {
       const dirMetas = await this.readRecentMetas();
@@ -1352,27 +1374,33 @@ export class GitFS {
   };
 
   private readRecentMetas = async (): Promise<(DirMeta | undefined)[]> => {
-    const allKeys = await withTimeout(
-      'listing recent projects (IndexedDB)',
-      keys(),
-      IDB_TIMEOUT_MS,
+    const allKeys = await listAnswer(
+      withTimeout(
+        'listing recent projects (IndexedDB)',
+        keys(),
+        IDB_TIMEOUT_MS,
+      ),
     );
     const matchingKeys = allKeys.filter(
       (key): key is string =>
         typeof key === 'string' && key.startsWith('courses/'),
     );
-    return withTimeout(
-      'loading recent projects (IndexedDB)',
-      getMany<DirMeta>(matchingKeys),
-      IDB_TIMEOUT_MS,
+    return listAnswer(
+      withTimeout(
+        'loading recent projects (IndexedDB)',
+        getMany<DirMeta>(matchingKeys),
+        IDB_TIMEOUT_MS,
+      ),
     );
   };
 
   private readRecentProject = (id: string) =>
-    withTimeout(
-      'loading recent project (IndexedDB)',
-      get<DirMeta>('courses/' + id),
-      IDB_TIMEOUT_MS,
+    listAnswer(
+      withTimeout(
+        'loading recent project (IndexedDB)',
+        get<DirMeta>('courses/' + id),
+        IDB_TIMEOUT_MS,
+      ),
     );
 
   /** The folder of a recent project, once the author can write it again. */
