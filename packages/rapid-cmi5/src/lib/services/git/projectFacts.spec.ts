@@ -103,7 +103,11 @@ it('checks the first commit and an absent tracking ref independently', async () 
   const first = await commit('First', 1);
   expect(await operations.gitFacts(repo)).toMatchObject({
     committed: { kind: 'known', value: first },
-    unpushed: { kind: 'unknown', code: 'neverPushed' },
+    unpushed: {
+      kind: 'unknown',
+      code: 'noPushConfirmed',
+      reason: expect.any(String),
+    },
   });
 });
 
@@ -222,9 +226,51 @@ it('gives the reason of a refused push as one short line of text', () => {
   expect(refusal('hook\u001b\n\u202edeclined ')).toBe(
     'The remote refused the push: hook declined',
   );
-  expect(refusal('x'.repeat(500))).toHaveLength(230);
+  expect(refusal('too long '.repeat(60))).toHaveLength(230);
   expect(refusal('')).toBe('The remote refused the push.');
   expect(pushRefusal({ ok: false, error: 'disk full', refs: {} })).toBe(
-    'The remote refused the push: disk full',
+    'The remote refused the push.',
   );
+});
+
+it.each([
+  ['https://ann:hidden@example.com/a', 'https://example.com/a'],
+  ['https://ann:hid/den?x@example.com/a', 'https://[removed]'],
+  ['https://hidden@example.com/a?b=hidden#hidden', 'https://example.com/a'],
+  ['https://example.com/a?to=b@hidden', 'https://[removed]'],
+  ['ann:hidden@example.com', 'example.com'],
+  ['example.com/a?sig=hidden', 'example.com/a'],
+  ['Authorization: Digest a="hidden", b="hidden"', 'Authorization: [removed]'],
+  ['Bearer hidden was sent', 'Bearer [removed] was sent'],
+  ['basic hidden', 'basic [removed]'],
+  ['bearer token hidden', 'bearer [removed]'],
+  ['access_token=hidden', 'access_token=[removed]'],
+  ['{"token":"hidden hidden","a":1}', '{"token":[removed],"a":1}'],
+  ['token hidden-1 is unknown', 'token [removed] is unknown'],
+  ['password = hidden', 'password = [removed]'],
+  ['sent hidden0hidden0hidden0hidden', 'sent [removed]'],
+  [
+    'x'.repeat(180) + ' https://ann:' + 'hidden'.repeat(9) + '@a.b',
+    '[removed] https://a.b',
+  ],
+])('removes what can be a credential from the refusal %s', (error, shown) => {
+  expect(
+    pushRefusal({
+      ok: true,
+      refs: { 'refs/heads/main': { ok: false, error } },
+    }),
+  ).toBe('The remote refused the push: ' + shown);
+});
+
+it.each([
+  'Commits on refs/heads/main-branch-protected need a review.',
+  'Your token expired, ask an owner of the project.',
+  'See https://example.com/rules/branches: two reviews are missing.',
+])('keeps the ordinary refusal %s', (error) => {
+  expect(
+    pushRefusal({
+      ok: true,
+      refs: { 'refs/heads/main': { ok: false, error } },
+    }),
+  ).toBe('The remote refused the push: ' + error);
 });

@@ -43,7 +43,7 @@ export const NavViewMenu = ({
   const viewMode = useSelector(currentViewMode);
   const {
     isRepoConnectedToRemote,
-    isNeverPushed,
+    noPushConfirmed,
     handleNavToDesigner,
     storageEnd,
     unpushedCommits,
@@ -92,7 +92,7 @@ export const NavViewMenu = ({
    * Indicates files changed, files staged, and unpushed commits
    */
   const gitBadgeIndicator = useMemo(() => {
-    const count = isNeverPushed ? '↑' : unpushedCommits;
+    const count = noPushConfirmed ? '↑' : unpushedCommits;
     if (isRepoConnectedToRemote === null || count === null) {
       return <Typography aria-label="Couldn't check Git status">?</Typography>;
     }
@@ -126,7 +126,7 @@ export const NavViewMenu = ({
         )}
       </Stack>
     );
-  }, [isRepoConnectedToRemote, isNeverPushed, unpushedCommits]);
+  }, [isRepoConnectedToRemote, noPushConfirmed, unpushedCommits]);
 
   /**
    * Ensure tooltip is hiding before transition starts
@@ -256,8 +256,8 @@ export const NavViewMenu = ({
             arrow
             placement="right"
             title={
-              isNeverPushed
-                ? 'Version Control. Not pushed yet.'
+              noPushConfirmed
+                ? 'Version Control. No push confirmed yet.'
                 : isRepoConnectedToRemote === null || unpushedCommits === null
                   ? "Couldn't check Git status. Open Version Control to try again."
                   : isRepoConnectedToRemote

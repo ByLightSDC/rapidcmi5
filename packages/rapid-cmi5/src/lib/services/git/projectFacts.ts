@@ -5,8 +5,8 @@ export type Fact<T> =
   | {
       kind: 'unknown';
       reason: string;
-      /** The remote branch has never been seen, so no check has failed. */
-      code?: 'neverPushed';
+      /** Nothing here shows the remote branch, which may still hold a push. */
+      code?: 'noPushConfirmed';
     };
 
 export interface ProjectFacts {
@@ -24,7 +24,10 @@ export const known = <T>(value: T, at = Date.now()): Fact<T> => ({
   at,
 });
 
-export const unknown = (reason: string, code?: 'neverPushed'): Fact<never> => ({
+export const unknown = (
+  reason: string,
+  code?: 'noPushConfirmed',
+): Fact<never> => ({
   kind: 'unknown',
   reason,
   code,
@@ -174,8 +177,8 @@ export async function readGitFacts(project: Project): Promise<GitFacts> {
       const tracking = await tip(project, facts.trackingRef);
       if (!tracking) {
         facts.unpushed = unknown(
-          'This branch has not been pushed yet.',
-          'neverPushed',
+          'No push of this branch has been confirmed yet.',
+          'noPushConfirmed',
         );
       } else {
         facts.tracking = tracking;
@@ -200,12 +203,53 @@ export interface PushReceipt {
   trackingSaved: boolean;
 }
 
+const removed = '[removed]';
+
+/** Keeps the address of a URL without its user information and query. */
+function withoutUrlSecrets(word: string) {
+  const start = word.indexOf('://');
+  const scheme = start < 0 ? '' : word.slice(0, start + 3);
+  let address = word.slice(scheme.length);
+  const user = address.slice(0, Math.max(address.lastIndexOf('@'), 0));
+  if (scheme ? user : user.includes(':')) {
+    // This can be a password or a query, so the end of the host is not known.
+    if (/[?#]/.test(user)) return scheme + removed;
+    address = address.slice(user.length + 1);
+  }
+  const query = scheme || address.includes('=') ? address.search(/[?#]/) : -1;
+  return scheme + (query < 0 ? address : address.slice(0, query));
+}
+
+/** Removes what can be a credential. An ordinary word that looks like one goes too. */
+function withoutSecrets(text: string) {
+  return (
+    text
+      .split(' ')
+      .map(withoutUrlSecrets)
+      .join(' ')
+      // The value of this header can have several parts, so the rest goes.
+      .replace(/(authorization[\\"']* ?[:=]).*/i, `$1 ${removed}`)
+      .replace(
+        /((?:bearer|basic|token|password|secret|key)[\\"']* ?[:=] ?|(?:bearer|basic) )(?:(?:bearer|basic|token) )*(?:"[^"]*"?|'[^']*'?|\S+)/gi,
+        `$1${removed}`,
+      )
+      // Without a separator, a plain word after "token" is part of a sentence.
+      .replace(/((?:[Tt]oken|TOKEN) )(?=\S*[0-9A-Z_-])\S+/g, `$1${removed}`)
+      .replace(/\w[\w+/=~.%-]{19,}/g, (run) =>
+        /[0-9]|[a-z][A-Z]|[A-Za-z]{20}/.test(run) ? removed : run,
+      )
+  );
+}
+
 /** Says why the remote refused a push, in one short line of plain text. */
 export function pushRefusal(result?: Partial<Git.PushResult>) {
   const refused = Object.values(result?.refs ?? {}).find(({ ok }) => !ok);
-  const reason = (refused?.error || result?.error || '')
-    .replace(/[\p{C}\s]+/gu, ' ')
-    .trim();
+  const reason = withoutSecrets(
+    (refused?.error ?? '')
+      .replace(/\p{Cf}/gu, '')
+      .replace(/[\p{C}\s]+/gu, ' ')
+      .trim(),
+  );
   if (!reason) return 'The remote refused the push.';
   const text = reason.length > 200 ? reason.slice(0, 200) + '…' : reason;
   return 'The remote refused the push: ' + text;

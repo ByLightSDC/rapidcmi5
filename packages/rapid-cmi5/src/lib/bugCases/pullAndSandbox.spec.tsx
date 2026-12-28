@@ -214,7 +214,7 @@ const pull = (allowConflicts = false) =>
     git.handlePull({ repoUsername: '', repoPassword: '', allowConflicts }),
   );
 
-const openEditor = () => {
+const openEditor = (rail?: React.ReactNode) => {
   const store = configureStore({
     reducer: { commonApp: commonAppReducer, courseBuilder, repoManager },
     middleware: (getDefault) => getDefault({ serializableCheck: false }),
@@ -226,6 +226,7 @@ const openEditor = () => {
           <>
             <Probe />
             <RC5GitEditor />
+            {rail}
           </>
         </GitContextProvider>
       </NotificationsProvider>
@@ -234,9 +235,9 @@ const openEditor = () => {
   return store;
 };
 
-const openProject = async () => {
+const openProject = async (rail?: React.ReactNode) => {
   jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(project);
-  store = openEditor();
+  store = openEditor(rail);
   await run(() => git.openLocalRepo());
 };
 
@@ -1490,7 +1491,7 @@ describe('what the Git view says about the remote', () => {
     failureOf(() => git.handlePushRepo({ ...credentials, force: false }));
   const pushButton = () =>
     screen.getByRole('button', { name: 'Push to Remote' });
-  const useBlankRemote = () => {
+  const emptyRemote = () => {
     rmSync(remote, { recursive: true });
     mkdirSync(remote);
     remoteGit('init', '--bare', '-b', 'work');
@@ -1506,8 +1507,9 @@ describe('what the Git view says about the remote', () => {
       false,
     );
 
-  it('says that a new remote waits for its first push', async () => {
-    useBlankRemote();
+  /** Opens a project with one commit whose remote is new and empty. */
+  const openNewProject = async () => {
+    emptyRemote();
     await operations.initGitRepo(project, 'work');
     await operations.setGitConfig(project, {
       authorName: author.name,
@@ -1515,32 +1517,64 @@ describe('what the Git view says about the remote', () => {
       remoteRepoUrl: remoteUrl,
     });
     await commitOwn(slide, ownText);
-    await openProject();
-    render(
-      <Provider store={store}>
-        <ThemeProvider theme={lightTheme}>
-          <GitContext.Provider value={git}>
-            <NavViewMenu />
-          </GitContext.Provider>
-        </ThemeProvider>
-      </Provider>,
+    await openProject(
+      <ThemeProvider theme={lightTheme}>
+        <NavViewMenu />
+      </ThemeProvider>,
     );
-
+  };
+  const expectNoPushConfirmed = () => {
     expect(screen.queryByText(/Couldn't check Git status/)).toBeNull();
     expect(screen.queryByLabelText(/Couldn't check Git status/)).toBeNull();
-    expect(screen.getByText('Not pushed yet')).toBeTruthy();
+    expect(screen.getByText('No push confirmed yet')).toBeTruthy();
     expect(
-      screen.getByLabelText('Version Control. Not pushed yet.'),
+      screen.getByLabelText('Version Control. No push confirmed yet.'),
     ).toBeTruthy();
     expect(pushButton()).toHaveProperty('disabled', false);
     expect(git.readProjectFacts().unpushed).toMatchObject({
       kind: 'unknown',
-      code: 'neverPushed',
+      code: 'noPushConfirmed',
+      reason: 'No push of this branch has been confirmed yet.',
     });
+  };
+
+  it('says that no push to a new remote is confirmed yet', async () => {
+    await openNewProject();
+
+    expectNoPushConfirmed();
 
     expect(await push()).toBeNull();
     expect(remoteGit('rev-parse', 'work')).toBe(await branchTip());
-    expect(git.isNeverPushed).toBe(false);
+    expect(git.noPushConfirmed).toBe(false);
+    expect(git.unpushedCommits).toBe(0);
+  });
+
+  it('claims no more than it knows when the reply to the first push is lost', async () => {
+    await openNewProject();
+    Object.defineProperty(globalThis, 'fetch', {
+      value: async (...args: Parameters<typeof serveRemote>) => {
+        const reply = await serveRemote(...args);
+        if (args[1]?.body) throw new TypeError('Failed to fetch');
+        return reply;
+      },
+      configurable: true,
+    });
+
+    expect(await push()).toMatchObject({
+      message: expect.stringContaining("Couldn't confirm the push"),
+    });
+    expect(remoteGit('rev-parse', 'work')).toBe(await branchTip());
+    expectNoPushConfirmed();
+    await run(() => git.handleReadStatus());
+    expectNoPushConfirmed();
+
+    Object.defineProperty(globalThis, 'fetch', {
+      value: serveRemote,
+      configurable: true,
+    });
+    expect(await push()).toBeNull();
+    expect(screen.queryByLabelText(/No push confirmed yet/)).toBeNull();
+    expect(git.noPushConfirmed).toBe(false);
     expect(git.unpushedCommits).toBe(0);
   });
 
@@ -1553,6 +1587,51 @@ describe('what the Git view says about the remote', () => {
       message: 'The remote refused the push: branch is currently checked out',
     });
     expect(git.unpushedCommits).toBe(1);
+  });
+
+  it.each([
+    [
+      'the reason of a hook',
+      'unpack ok',
+      'Changes to this branch need a review.',
+      'The remote refused the push: Changes to this branch need a review.',
+    ],
+    [
+      'a reason without its credentials',
+      'unpack ok',
+      'See https://ann:hidden@example.com/a?access_token=hidden with Bearer hidden',
+      'The remote refused the push: See https://example.com/a with Bearer [removed]',
+    ],
+    [
+      'no text of a failed unpack',
+      'unpack https://ann:hidden@example.com/a?access_token=hidden Bearer hidden',
+      '',
+      'The remote refused the push.',
+    ],
+  ])('shows %s', async (_name, unpack, reason, message) => {
+    await cloneProject();
+    await commitOwn(slide, ownText);
+    await openProject();
+    const line = (text: string) =>
+      (Buffer.byteLength(text) + 4).toString(16).padStart(4, '0') + text;
+    const report = [unpack, ...(reason ? [`ng refs/heads/work ${reason}`] : [])]
+      .map((text) => line(`${text}\n`))
+      .join('');
+    const answer = Buffer.from(`${line(`\u0001${report}0000`)}0000`);
+    Object.defineProperty(globalThis, 'fetch', {
+      value: async (...args: Parameters<typeof serveRemote>) => {
+        const reply = await serveRemote(...args);
+        return args[1]?.body
+          ? {
+              ...reply,
+              arrayBuffer: async () => Uint8Array.from(answer).buffer,
+            }
+          : reply;
+      },
+      configurable: true,
+    });
+
+    expect(await push()).toMatchObject({ message });
   });
 
   it('allows a push while the remote branch cannot be compared', async () => {
@@ -1595,7 +1674,7 @@ describe('what the Git view says about the remote', () => {
   it('does not call the project pushed after a pull from an emptied remote', async () => {
     await cloneProject();
     await openProject();
-    useBlankRemote();
+    emptyRemote();
 
     expect(await pull()).toBeNull();
 

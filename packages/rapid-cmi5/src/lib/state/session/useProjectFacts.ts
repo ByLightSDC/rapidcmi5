@@ -179,15 +179,15 @@ export function useProjectFacts(
   };
 
   const { committed, remote, unpushed } = facts;
-  const isNeverPushed =
-    unpushed.kind === 'unknown' && unpushed.code === 'neverPushed';
+  const noPushConfirmed =
+    unpushed.kind === 'unknown' && unpushed.code === 'noPushConfirmed';
   return {
     readProjectFacts,
     recordSave,
     resetFacts,
     resolvePushStatus,
     isRepoConnectedToRemote: remote.kind === 'known' ? remote.value : null,
-    isNeverPushed,
+    noPushConfirmed,
     // A count that is not known does not mean that nothing waits.
     canPush:
       unpushed.kind === 'known'
@@ -197,7 +197,7 @@ export function useProjectFacts(
     checkError:
       remote.kind === 'unknown'
         ? remote.reason
-        : unpushed.kind === 'unknown' && !isNeverPushed
+        : unpushed.kind === 'unknown' && !noPushConfirmed
           ? unpushed.reason
           : null,
   };

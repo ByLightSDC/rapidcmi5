@@ -138,7 +138,7 @@ interface IGitContext {
   isGitLoaded: boolean;
   unpushedCommits: number | null;
   isRepoConnectedToRemote: boolean | null;
-  isNeverPushed: boolean;
+  noPushConfirmed: boolean;
   checkError: string | null;
   readProjectFacts: () => ProjectFacts;
   currentGitConfig: GitConfigType;
@@ -281,7 +281,7 @@ const defaultGitContext: IGitContext = {
   isGitLoaded: false,
   unpushedCommits: null,
   isRepoConnectedToRemote: null,
-  isNeverPushed: false,
+  noPushConfirmed: false,
   checkError: null,
   readProjectFacts: emptyProjectFacts,
   currentGitConfig: {} as GitConfigType,
@@ -487,7 +487,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     canPush,
     unpushedCommits,
     isRepoConnectedToRemote,
-    isNeverPushed,
+    noPushConfirmed,
     isInMerge,
     hasOlderMerge,
     markStatusStale,
@@ -1469,7 +1469,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         isInMerge,
         hasOlderMerge,
         isRepoConnectedToRemote,
-        isNeverPushed,
+        noPushConfirmed,
         canStage,
         currentGitConfig,
         canCommit,
