@@ -1,5 +1,6 @@
 import type { Dirent } from 'fs';
 import { createFsFromVolume, vol } from 'memfs';
+import { dirname } from 'path';
 
 import { fsType, RepoAccessObject } from './repository';
 import { GitFS } from './fileSystem';
@@ -27,11 +28,13 @@ const desktopApi = {
   mkdir: (path: string, recursive: boolean) => disk.mkdir(path, { recursive }),
   readFile: jest.fn((path: string) => disk.readFile(path)),
   writeFile: (path: string, data: Uint8Array) => disk.writeFile(path, data),
-  copyFile: async (src: string, dest: string) =>
-    disk.writeFile(dest, await disk.readFile(src)),
+  copyFile: async (src: string, dest: string) => {
+    await disk.mkdir(dirname(dest), { recursive: true });
+    await disk.writeFile(dest, await disk.readFile(src));
+  },
 };
 
-describe.each(['browser', 'desktop'])('copyToDir with a folder (%s)', (app) => {
+describe.each(['browser', 'desktop'])('copyToDir (%s)', (app) => {
   let instance: GitFS;
   const r: RepoAccessObject = {
     fileSystemType: fsType.inBrowser,
@@ -72,6 +75,16 @@ describe.each(['browser', 'desktop'])('copyToDir with a folder (%s)', (app) => {
 
     expect(await read('dest/assets/img.png')).toEqual(Array.from(image));
     expect(await read('dest/assets/sub/a.md')).toEqual(Array.from(text));
+  });
+
+  it('copies one file byte for byte into a new folder', async () => {
+    desktopApi.readFile.mockClear();
+    await instance.copyToDir(r, 'assets/img.png', 'dest/new');
+    // The desktop app copies a file of any size on disk.
+    if (app === 'desktop') expect(desktopApi.readFile).not.toHaveBeenCalled();
+
+    expect(await read('dest/new/img.png')).toEqual(Array.from(image));
+    expect(await read('assets/img.png')).toEqual(Array.from(image));
   });
 
   it('copies the content without the folder itself', async () => {
@@ -151,5 +164,51 @@ describe.each(['browser', 'desktop'])('copyToDir with a folder (%s)', (app) => {
 
     expect(await read('assets/img.png')).toEqual(Array.from(image));
     expect(await read('assets/sub/a.md')).toEqual(Array.from(text));
+  });
+});
+
+describe('copyToDir with a link (desktop)', () => {
+  const r: RepoAccessObject = {
+    fileSystemType: fsType.localFileSystem,
+    repoName: 'repo',
+  };
+  const repoPath = '/localFileSystem/repo';
+  const everything = () => vol.toJSON();
+
+  beforeEach(() => {
+    vol.reset();
+    vol.fromJSON({
+      '/elsewhere/note.md': 'a note',
+      '/elsewhere/sub/deep.md': 'a deep note',
+      [`${repoPath}/assets/a.md`]: 'text',
+      [`${repoPath}/dest/kept.md`]: 'kept',
+    });
+    vol.symlinkSync('/elsewhere/note.md', `${repoPath}/assets/linked.md`);
+    vol.symlinkSync('/elsewhere', `${repoPath}/assets/linked`);
+    vol.symlinkSync('/removed.md', `${repoPath}/assets/broken.md`);
+    Object.assign(window, { fsApi: desktopApi });
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(window, 'fsApi');
+  });
+
+  it.each([
+    ['a linked file', 'assets/linked.md', 'assets/linked.md'],
+    ['a linked folder', 'assets/linked', 'assets/linked'],
+    ['a link to nothing', 'assets/broken.md', 'assets/broken.md'],
+    ['a file in a linked folder', 'assets/linked/note.md', 'assets/linked'],
+    ['a folder in a linked folder', 'assets/linked/sub', 'assets/linked'],
+  ])('refuses %s by name and writes nothing', async (_name, source, link) => {
+    const before = everything();
+
+    await expect(
+      createNewFsInstance().copyToDir(r, source, 'dest/new'),
+    ).rejects.toThrow(
+      `"${link}" is a link to another place, so it cannot be copied. Nothing was changed.`,
+    );
+
+    expect(everything()).toEqual(before);
+    expect(vol.existsSync(`${repoPath}/dest/new`)).toBe(false);
   });
 });

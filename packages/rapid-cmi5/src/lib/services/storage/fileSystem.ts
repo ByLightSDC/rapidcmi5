@@ -1927,6 +1927,7 @@ export class GitFS {
     const absSrcPath = path.join(repoPath, srcPath);
     const absDestDirPath = path.join(repoPath, destDirPath);
 
+    if (this.isElectron) await this.assertNoLink(repoPath, absSrcPath);
     const stat = await this.fs.promises.stat(absSrcPath);
     if (stat.isFile() || includeTopLevelFolder) {
       await this.assertFreeTarget(
@@ -2162,6 +2163,24 @@ export class GitFS {
   }
 
   /**
+   * Refuses to copy a link, or what is reached through one, because the files
+   * behind it can be outside the project. A folder lists a link as neither a
+   * file nor a directory.
+   */
+  private async assertNoLink(repoPath: string, source: string) {
+    let current = repoPath;
+    for (const part of relative(repoPath, source).split('/')) {
+      const entries = await this.listEntries(current);
+      const entry = entries.find(({ name }) => name === part);
+      current = join(current, part);
+      if (entry && !entry.isFile && !entry.isDirectory)
+        throw new AuthorError(
+          `"${relative(repoPath, current)}" is a link to another place, so it cannot be copied. Nothing was changed.`,
+        );
+    }
+  }
+
+  /**
    * Copies the raw bytes of every regular file in a folder, without git
    * metadata. Links and other special entries are left out.
    */
@@ -2210,6 +2229,12 @@ export class GitFS {
 
     const destPath = path.join(destDirPath, fileName);
     await this.assertShownName(destPath);
+    if (this.isElectron) {
+      // The desktop app copies on disk and makes the folder, so a large file
+      // is never loaded here.
+      await window.fsApi.copyFile(srcPath, destPath);
+      return;
+    }
     const content = await this.fs.promises.readFile(srcPath);
     await this.createDirRecursive(destDirPath); // Ensure destination dir exists
     await this.fs.promises.writeFile(destPath, content);
