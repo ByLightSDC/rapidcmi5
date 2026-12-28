@@ -17,6 +17,8 @@ import {
   slugifyPath,
 } from './useCourseOperationsUtils';
 
+import { checkMerge } from '../git/mergeCheck';
+import { review } from '../git/mergeReview';
 import { GitFS } from '../storage/fileSystem';
 import { createNewFsInstance } from '../storage/gitFsInstance';
 import {
@@ -1052,4 +1054,47 @@ describe('Course Operations', () => {
       });
     });
   });
+});
+
+// A pull takes a value that the app fills in for no change of the author. When this fails,
+// the app fills in a new one. Add it to the lists in courseComparison.ts and mergeCheck.ts.
+it('fills in no value that a pull would take for an edit', async () => {
+  const { instance, r } = await setupTestContext();
+  const slides = [{ slideTitle: 'Swan', filepath: 'birds/water/swan.md' }];
+  const aus = [{ auName: 'Water', dirPath: 'birds/water', slides }];
+  const old = {
+    courseTitle: 'Birds',
+    courseId: 'https://birds',
+    blocks: [{ blockName: 'First', aus }],
+  };
+  const root = '/inBrowser/repo/';
+  memfs.mkdirSync(root + 'birds/water', { recursive: true });
+  memfs.writeFileSync(root + 'birds/RC5.yaml', YAML.stringify(old));
+  memfs.writeFileSync(root + slides[0].filepath, '# Swan');
+
+  const files = { r, fsInstance: instance };
+  const courseData = await getCourseDataInFs({ ...files, coursePath: 'birds' });
+  if (!courseData) throw new Error('Failed to read the course.');
+  await computeCourseFromJsonFs({
+    ...{ ...files, courseOperationsSet: {} },
+    course: { basePath: 'birds', courseData },
+  });
+  const saved = String(memfs.readFileSync(root + 'birds/RC5.yaml', 'utf8'));
+  expect(saved).toContain('ksats: []');
+
+  // These four have real values, so they stay changes of the side that saved.
+  const { buildTime, rc5Version, gitBranch, remoteGitUrl } = YAML.parse(saved);
+  const origin = { buildTime, rc5Version, gitBranch, remoteGitUrl };
+  const encode = (text: string) => new TextEncoder().encode(text);
+  const version = (text: string) =>
+    new Map([
+      ['birds/RC5.yaml', encode(text)],
+      [slides[0].filepath, encode('# Swan')],
+    ]);
+  const base = version(YAML.stringify({ ...old, ...origin }));
+  const sources = { base, mine: version(saved), theirs: base };
+  expect(checkMerge({ files: sources, result: base, choices: [] })).toEqual([]);
+  const commits = { base: 'a', mine: 'b', theirs: 'c' };
+  const { items, combined } = review({ commits, files: sources }, []);
+  expect({ items, combined }).toEqual({ items: [], combined: [] });
 });

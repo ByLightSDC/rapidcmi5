@@ -5,7 +5,7 @@ import * as git from 'isomorphic-git';
 import { createFsFromVolume, Volume } from 'memfs';
 import * as YAML from 'yaml';
 import { outline, manifest } from './courseComparison';
-import type { Decision } from './mergeReview';
+import type { Decision, ReviewItem, Sources } from './mergeReview';
 import { compileFunction } from 'node:vm';
 
 // The editor test setup substitutes the Markdown parser. Bundle the actual save validators.
@@ -171,30 +171,7 @@ const quiz = (id: string, ...items: string[]) =>
   ].join('\r\n');
 const q = question('q1', 'One');
 
-it('replaces only the chosen question in its own quiz including feedback and the key', async () => {
-  const slide = (one: string, two: string) =>
-    '\ufeff# Title  \r\n' + quiz('A', q) + '\r\n' + quiz('B', one, two);
-  const original = question('q2', 'Two');
-  const mine = question('q1', 'My "prompt"');
-  const other = question('q1', 'One', 'new');
-  const extra = '  trailing text';
-  const r = await history(
-    course({ a: slide(q, original) }),
-    course({ a: slide(mine, original) }),
-    course({ a: slide(other, original) + extra }),
-  );
-  expect(r.items).toMatchObject([
-    { kind: 'question', mine: { text: mine }, theirs: { text: other } },
-  ]);
-  expect(r.choose('mine')?.get(file('a'))).toEqual(
-    bytes(slide(mine, original) + extra),
-  );
-  expect(r.choose('theirs')?.get(file('a'))).toEqual(
-    bytes(slide(other, original) + extra),
-  );
-});
-
-it('keeps questions together when both sides also edited other parts', async () => {
+it('asks about the whole slide when both sides changed its quiz', async () => {
   const v = (a: string, b: string, c: string) =>
     course({ a: quiz('A', a, b, c) });
   const m = question('q1', 'mine');
@@ -321,11 +298,11 @@ it('moves a slide once across lessons and asks about competing destinations', as
       [0, 1, 2].map((i) => (i === n ? ['a'] : [])),
     );
   const r = await history(place(0), place(1), place(2));
-  expect(r.items.map((i) => i.kind)).toEqual(['slide']);
-  expect(r.items[0]).toMatchObject({
-    mine: { title: 'a', lesson: 'Lesson 1' },
-    theirs: { title: 'a', lesson: 'Lesson 2' },
-  });
+  // All three lessons are one question, because the slide can be in one of them only.
+  expect(r.items).toMatchObject([
+    { kind: 'lesson', title: 'Lesson 0, Lesson 1, Lesson 2' },
+  ]);
+  expect(r.choose('mine')?.get(path)).toEqual(bytes(place(1)[path]));
   expect(r.choose('theirs')?.get(path)).toEqual(bytes(place(2)[path]));
   const single = await history(place(0), place(1), place(0));
   expect(single.target?.get(path)).toEqual(bytes(place(1)[path]));
@@ -446,7 +423,10 @@ function rename(name: string, add = false) {
 
 it('applies one decision to a renamed lesson and all its file paths', async () => {
   const r = await history(rename('before'), rename('own'), rename('other'));
-  expect(r.items).toMatchObject([{ kind: 'field' }]);
+  expect(r.items).toMatchObject([{ kind: 'lesson', title: 'own' }]);
+  expect(r.choose('mine')?.get(path)).toEqual(bytes(rename('own')[path]));
+  expect(r.choose('mine')?.get('course/other/a.md')).toBeNull();
+  expect(r.choose('theirs')?.get('course/own/a.md')).toBeNull();
   expect(r.choose('theirs')?.get(path)).toEqual(bytes(rename('other')[path]));
   expect(r.choose('theirs')?.get('course/other/a.md')).toEqual(bytes('one'));
 });
@@ -457,7 +437,10 @@ it('restores the lesson when keeping an edited slide after a lesson removal', as
     course({}, {}, []),
     course({ a: 'edit' }),
   );
-  expect(r.items).toMatchObject([{ kind: 'removal' }]);
+  expect(r.items).toMatchObject([
+    { kind: 'lesson', mine: null, options: ['mine', 'theirs'] },
+  ]);
+  expect(r.items[0].slides).toMatchObject([{ title: 'a', change: 'edited' }]);
   expect(r.choose('theirs')?.get(file('a'))).toEqual(bytes('edit'));
   expect(decode(r.choose('theirs')?.get(path))).toContain('Lesson 0');
 });
@@ -511,13 +494,146 @@ it('keeps the original for an unchanged course and records slide order separatel
   expect(r.target?.get(path)).toEqual(bytes(after[path]));
 });
 
-it('stops before a renamed slide can replace another file', async () => {
-  await expect(
-    history(course({ a: 'base' }), course({ b: 'base' }), {
-      ...course({ a: 'base' }),
-      [file('b')]: 'notes',
-    }),
-  ).rejects.toThrow('Conflicting slide path');
+const wayOn =
+  'Your project is as it was before the pull. ' +
+  'End the pull to keep everything as it was. ' +
+  'The changes can be merged in Source Control.';
+
+it('gives a renamed slide a free name beside another file', async () => {
+  const notes = { ...course({ a: 'base' }), [file('b')]: 'notes' };
+  await eachWay(
+    course({ a: 'base' }),
+    course({ b: 'base' }),
+    notes,
+    (result, r) => {
+      expect(r.items).toEqual([]);
+      const files = result();
+      expect(files).toMatchObject({
+        [file('b')]: 'notes',
+        [file('b-2')]: 'base',
+      });
+      expect(files[file('a')]).toBeUndefined();
+      expect(JSON.stringify(files[path])).toContain(file('b-2'));
+    },
+  );
+});
+
+it('keeps two new slides whose names differ only in capitals', async () => {
+  const add = (name: string) => course({ a: 'a', [name]: name });
+  const r = await history(course({ a: 'a' }), add('Crow'), add('crow'));
+  expect(r).toMatchObject({ items: [], refusals: [] });
+  expect(r.target?.get(file('Crow'))).toEqual(bytes('Crow'));
+  expect(r.target?.get(file('crow'))).toBeNull();
+  expect(r.target?.get(file('crow-2'))).toEqual(bytes('crow'));
+});
+
+it('asks once about files that some disks cannot hold side by side', async () => {
+  const pic = (name: string) => ({ ['course/' + name]: name });
+  for (const name of ['pic', 'pic/one'])
+    await eachWay(
+      course({}),
+      { ...course({}), ...pic('Pic') },
+      { ...course({}), ...pic(name) },
+      (result, r) => {
+        expect(kinds(r)).toEqual(['file']);
+        expect(r.items[0].options).toEqual(['mine', 'theirs']);
+        expect(result('mine')).toEqual(tree({ ...course({}), ...pic('Pic') }));
+        expect(result('theirs')).toEqual(tree({ ...course({}), ...pic(name) }));
+      },
+    );
+});
+
+/** Hides a change of theirs from the merge. Only the last check still sees it. */
+function overlook({ commits, files }: Sources, name: string): Sources {
+  const theirs = new Map(files.theirs);
+  const old = files.base.get(name);
+  if (old) theirs.set(name, old);
+  let reads = 0;
+  return {
+    commits,
+    get files() {
+      return reads++ === 0 ? files : { ...files, theirs };
+    },
+  };
+}
+
+it('gives the refusals of the last check instead of a target', async () => {
+  const v = (text: string) => ({ ...course({ a: 'a' }), notes: text });
+  const { sources } = await history(v('old'), v('old'), v('new'));
+  expect(review(sources, []).target).not.toBeNull();
+  const r = review(overlook(sources, 'notes'), []);
+  expect(r.target).toBeNull();
+  expect(r.refusals).toEqual([
+    {
+      path: 'notes',
+      title: 'notes',
+      lesson: undefined,
+      course: undefined,
+      message: `"notes" would be lost. ${wayOn}`,
+    },
+  ]);
+});
+
+it('checks only a result that has all answers', async () => {
+  const v = (a: string, b: string) => course({ a, b });
+  const { sources } = await history(
+    v('a', 'b'),
+    v('own', 'b'),
+    v('other', 'new'),
+  );
+  const start = review(overlook(sources, file('b')), []);
+  expect(kinds(start)).toEqual(['slide']);
+  expect(start.refusals).toEqual([]);
+  const answers = [{ id: start.items[0].id, choice: 'mine' as const }];
+  const end = review(overlook(sources, file('b')), answers);
+  expect(end.target).toBeNull();
+  expect(end.refusals).toMatchObject([{ path: file('b') }]);
+  // The question stays, because another answer can bring a result.
+  expect(kinds(end)).toEqual(['slide']);
+});
+
+it('refuses a project that the merge cannot read and keeps the error', async () => {
+  const r = await history(course({ a: 'a' }), course({ a: 'b' }), course({}));
+  const broken = new Map(r.sources.files.mine);
+  const error = new Error('unreadable');
+  broken.get = () => {
+    throw error;
+  };
+  const files = { ...r.sources.files, mine: broken };
+  const { target, refusals } = review({ ...r.sources, files }, []);
+  expect(target).toBeNull();
+  expect(refusals).toMatchObject([
+    { message: '"The project" could not be merged. ' + wayOn, cause: error },
+  ]);
+});
+
+const [early, late] = ['2026-01-01T09:00:00.000Z', '2026-01-01T10:00:00.000Z'];
+for (const [name, base, own, other, expected] of [
+  ['the later time', 'x', early, late, late],
+  ['the later time of another zone', 'x', '2026-01-01T09:30:00-01:00', late, 0],
+  ['a time before a value that is no time', 'x', early, 'soon', early],
+  ['a time before a removed value', 'x', early, undefined, early],
+  ['a time before a number', 'x', '1970-01-01T00:00:00Z', 5, 0],
+  ['the only change, also when it is earlier', late, early, late, early],
+] as const)
+  it('takes ' + name + ' as the build time of the course', async () => {
+    const v = (buildTime: unknown) => course({ a: 'a' }, { buildTime });
+    await eachWay(v(base), v(own), v(other), (result, r) => {
+      expect(r).toMatchObject({ items: [], refusals: [] });
+      expect(result()[path]).toMatchObject({ buildTime: expected || own });
+    });
+  });
+
+it('takes the incoming build time when neither side has a time', async () => {
+  const v = (buildTime: unknown) => course({ a: 'a' }, { buildTime });
+  for (const [own, other] of [
+    ['one', 'two'],
+    [2, 1],
+  ]) {
+    const r = await history(v('x'), v(own), v(other));
+    expect(r).toMatchObject({ items: [], refusals: [] });
+    expect(r.target?.get(path)).toEqual(bytes(v(other)[path]));
+  }
 });
 
 for (const prompts of ['BA', 'BC', 'BB', 'XY']) {
@@ -547,20 +663,28 @@ it('merges two lessons that share a YAML theme alias', async () => {
   expect((await history(v(0), v(1), v(2))).items).toEqual([]);
 });
 
-for (const add of [true, false])
-  it(
-    'reviews a shared rename destination with ' +
-      (add ? 'an addition' : 'an edit'),
-    async () => {
-      const r = await history(
-        course({ a: 'a' }),
-        course({ b: 'a' }),
-        course(add ? { a: 'a', b: 'new' } : { b: 'new' }),
-      );
-      expect(r.items.map((i) => i.kind)).toEqual(['slide']);
-      expect(r.choose('both')?.get(file('b-2'))).toEqual(bytes('new'));
+it('keeps a new slide beside another one that was renamed to its place', async () => {
+  const own = course({ b: 'a' });
+  const texts = (files: Record<string, unknown>) =>
+    Object.entries(files)
+      .flatMap(([name, text]) => (name === path ? [] : [text]))
+      .sort();
+  await eachWay(
+    course({ a: 'a' }),
+    own,
+    course({ a: 'a', b: 'new' }),
+    (result, r) => {
+      expect(r.items).toEqual([]);
+      expect(texts(result())).toEqual(['a', 'new']);
     },
   );
+  // Without the first slide on the other side, its removal is the question.
+  await eachWay(course({ a: 'a' }), own, course({ b: 'new' }), (result, r) => {
+    expect(kinds(r)).toEqual(['removal']);
+    expect(texts(result('mine'))).toEqual(['a', 'new']);
+    expect(texts(result('theirs'))).toEqual(['new']);
+  });
+});
 
 it('lists and unlists an existing file without deleting it', async () => {
   const listed = course({ a: 'a' });
@@ -583,7 +707,7 @@ for (const add of [false, true])
       const keep = add ? course({ a: 'a', b: 'b' }) : course({ a: 'a' });
       if (!add) keep[path] = keep[path].replace('Lesson 0', 'Renamed');
       const r = await history(course({ a: 'a' }), keep, course({}, {}, []));
-      expect(r.items).toMatchObject([{ kind: 'removal' }]);
+      expect(r.items).toMatchObject([{ kind: 'lesson', theirs: null }]);
       expect(r.choose('mine')?.get(file('a'))).toEqual(bytes('a'));
       expect(r.choose('mine')?.get(path)).toEqual(bytes(keep[path]));
       expect(r.choose('theirs')?.get(file('a'))).toBeNull();
@@ -608,8 +732,8 @@ for (const [name, other] of Object.entries(examples)) {
   });
 }
 
-it('uses the chosen slides to set and list the lesson scenario', async () => {
-  const v = (name: string) => {
+it('takes a lesson as one piece when both sides changed its scenario', async () => {
+  const v = (name: string): Record<string, string> => {
     const ksats = [{ title: name }];
     const json = JSON.stringify({ name, uuid: name, promptClass: true, ksats });
     const block = '\n```json\n' + json + '\n```\n:::';
@@ -621,17 +745,12 @@ it('uses the chosen slides to set and list the lesson scenario', async () => {
     return f;
   };
   const r = await history(v('base'), v('own'), v('other'));
-  const result = review(r.sources, [{ id: r.items[0].id, choice: 'theirs' }]);
-  const lesson = YAML.parse(decode(result.target?.get(path))).blocks[0].aus[0];
-  expect(lesson).toMatchObject({
-    rangeosScenarioName: 'other',
-    rangeosScenarioUUID: 'other',
-    promptClassId: true,
-    teamSSOEnabled: true,
-    ksats: [{ title: 'other' }],
-  });
-  expect(result.combined).toContainEqual(
-    expect.objectContaining({ kind: 'lesson', change: 'field' }),
+  // The save works these values out from all slides, so they fit no mix of slides.
+  expect(r.items).toMatchObject([{ kind: 'lesson', title: 'Lesson 0' }]);
+  expect(r.choose('mine')?.get(path)).toEqual(bytes(v('own')[path]));
+  expect(r.choose('theirs')?.get(path)).toEqual(bytes(v('other')[path]));
+  expect(r.choose('theirs')?.get(file('a'))).toEqual(
+    bytes(v('other')[file('a')]),
   );
 });
 
@@ -687,11 +806,33 @@ it('reviews leftover files separately when both remove the course', async () => 
   expect(r.choose('theirs')?.get('course/new')).toEqual(bytes('new'));
 });
 
-it('moves added slides and pictures into a renamed lesson', async () => {
+it('keeps a renamed lesson and the additions to the old one as two lessons', async () => {
   const r = await history(rename('old'), rename('new'), rename('old', true));
-  expect(r.target?.get('course/new/img/pic')).toEqual(bytes('picture'));
-  expect(r.target?.get('course/new/c.md')).toEqual(bytes('three'));
-  expect(decode(r.target?.get(path))).toContain('course/new/c.md');
+  expect(r.items).toMatchObject([
+    { kind: 'lesson', title: 'new', options: ['mine', 'theirs', 'both'] },
+  ]);
+  const covers = (name: string, ...more: string[]) =>
+    expect.arrayContaining(
+      ['', '/a.md', '/b.md', '/img/existing', ...more].map(
+        (end) => 'course/' + name + end,
+      ),
+    );
+  expect(r.items[0].covers).toEqual({
+    mine: covers('new'),
+    theirs: covers('old', '/c.md', '/img/pic'),
+  });
+  expect(r.choose('mine')?.get('course/new/a.md')).toEqual(bytes('one'));
+  expect(r.choose('mine')?.get('course/old/c.md')).toBeNull();
+  const both = r.choose('both');
+  expect(both?.get('course/new/b.md')).toEqual(bytes('two'));
+  expect(both?.get('course/old/b.md')).toEqual(bytes('two'));
+  expect(both?.get('course/old/c.md')).toEqual(bytes('three'));
+  expect(both?.get('course/old/img/pic')).toEqual(bytes('picture'));
+  const [{ aus }] = YAML.parse(decode(both?.get(path))).blocks;
+  expect(aus).toMatchObject([
+    { auName: 'new', dirPath: 'course/new', slides: [{}, {}] },
+    { auName: 'old (2)', dirPath: 'course/old', slides: [{}, {}, {}] },
+  ]);
 });
 
 it('reserves independent quiz ids across multiple copies', async () => {
@@ -754,145 +895,362 @@ async function eachWay(
     check(result, r, swap);
   }
 }
+const broken = 'blocks: [';
 const tree = (files: Files) =>
   Object.fromEntries(
     Object.entries(files).map(([name, data]) => {
       const value = typeof data === 'string' ? data : decode(data);
-      return [name, manifest(name) ? YAML.parse(value) : value];
+      const isRead = manifest(name) && value !== broken;
+      return [name, isRead ? YAML.parse(value) : value];
     }),
   );
+type Listed = { slideTitle: string; filepath: string };
+const slidesOf = (files: Record<string, unknown>) =>
+  YAML.parse(JSON.stringify(files[path])).blocks.flatMap(
+    ({ aus }: { aus: { slides: Listed[] }[] }) =>
+      aus.flatMap((au) => au.slides),
+  ) as Listed[];
+const withoutId = (text: string) =>
+  text.replace(/("cmi5QuizId": )"[^"]*"/, '$1');
 const kinds = (r: { items: { kind: string }[] }) => r.items.map((i) => i.kind);
 
-it('keeps an edit to a slide that was moved out of a removed lesson', async () => {
-  await eachWay(
-    lessons({ L: { S: 'old', T: 't' }, K: { X: 'x' } }),
+const pictures = { 'course/N/pic': 'X', 'course/L/pic': 'Y' };
+const one = { L: { S: 's' } };
+const two = { L: { S: 's', T: 't' }, K: { X: 'x' } };
+for (const [name, base, own, other, canKeepBoth] of [
+  [
+    'a removed lesson whose slide was moved out and edited',
+    lessons(two),
     lessons({ L: { S: 'edit', T: 't' }, K: { X: 'x' } }),
-    lessons({ K: { X: 'x', S: 'old' } }),
-    (result, r) => {
-      expect(kinds(r)).toEqual(['removal']);
-      expect(result('theirs')).toEqual(
-        tree(lessons({ K: { X: 'x', S: 'edit' } })),
-      );
-      expect(result('mine')).toEqual(
-        tree(lessons({ L: { T: 't' }, K: { X: 'x', S: 'edit' } })),
-      );
-    },
-  );
-});
-
-it('leaves a slide in its lesson when the lesson it was moved to is removed', async () => {
-  await eachWay(
+    lessons({ K: { X: 'x', S: 's' } }),
+    true,
+  ],
+  [
+    'a slide edited on one side and moved into a removed lesson on the other',
     lessons({ L: { S: 's' }, K: { X: 'x', A: 'a' } }),
     lessons({ K: { X: 'x', A: 'edit' } }),
     lessons({ L: { S: 's', A: 'a' }, K: { X: 'x' } }),
-    (result, r) => {
-      expect(kinds(r)).toEqual(['removal']);
-      expect(result('mine')).toEqual(
-        tree(lessons({ K: { X: 'x', A: 'edit' } })),
-      );
-    },
-  );
-});
-
-for (const text of ['old', 'edit'])
-  it(
-    'keeps a slide with ' + text + ' text when both of its lessons are removed',
-    async () => {
-      const mine = lessons({ L: { S: text } });
-      await eachWay(
-        lessons({ L: { S: 'old' }, K: { X: 'x' } }),
-        mine,
-        lessons({ K: { X: 'x', S: 'old' } }),
-        (result, r, swap) => {
-          const choices = r.items.map((i) => {
-            expect(i.kind).toBe('removal');
-            return i.title === 'K' ? 'mine' : 'theirs';
-          });
-          expect(result(...choices)).toEqual(tree(mine));
-          const { combined } = review(
-            r.sources,
-            r.items.map(({ id }, i) => ({ id, choice: swap(choices[i]) })),
-          );
-          expect(combined).not.toContainEqual(
-            expect.objectContaining({ title: 'L', change: 'removed' }),
-          );
-        },
-      );
-    },
-  );
-
-it('puts both versions of a slide in the lesson that is left', async () => {
-  const text = (name: string, id = 'A') => name + '\n' + quiz(id, q);
-  await eachWay(
-    lessons({ L: { S: text('old') }, K: { X: 'x' } }),
-    lessons({ L: { S: text('own') }, K: { X: 'x' } }),
-    lessons({ K: { X: 'x', S: text('other') } }),
-    (result, r, swap) => {
-      expect(kinds(r)).toEqual(['removal', 'slide']);
-      const names =
-        swap('mine') === 'mine' ? ['own', 'other'] : ['other', 'own'];
-      const S = text(names[0]);
-      const copy = text(names[1], 'A-2');
-      expect(result('theirs', 'both')).toEqual(
-        tree(lessons({ K: { X: 'x', S, 'S (2)': copy } })),
-      );
-    },
-  );
-});
-
-it('gives a slide a free name when its renamed lesson has that file', async () => {
-  await eachWay(
-    lessons({ L: { S: 's' } }),
+    true,
+  ],
+  [
+    'two lessons that are each removed on one side',
+    lessons({ L: { S: 's' }, K: { X: 'x' } }),
+    lessons({ L: { S: 'edit' } }),
+    lessons({ K: { X: 'x', S: 's' } }),
+    true,
+  ],
+  [
+    'a slide edited on both sides and moved out of a removed lesson',
+    lessons({ L: { S: quiz('A', q) }, K: { X: 'x' } }),
+    lessons({ L: { S: 'own' + quiz('A', q) }, K: { X: 'x' } }),
+    lessons({ K: { X: 'x', S: 'other' + quiz('A', q) } }),
+    true,
+  ],
+  [
+    'a slide moved and edited in one sitting beside an edit',
+    lessons(two),
+    lessons({ L: { T: 't' }, K: { X: 'x', S: 'edit' } }),
+    lessons({ L: { S: 's', T: 'edit' }, K: { X: 'x' } }),
+    true,
+  ],
+  [
+    'a renamed lesson with one new slide name on both sides',
+    lessons(one),
     lessons({ N: { S: 's', Summary: 'own' } }),
     lessons({ L: { S: 's', Summary: 'other' } }),
-    (result, r) => {
-      expect(r.items).toEqual([]);
-      const files = result();
-      expect(files).toMatchObject({
-        'course/N/Summary.md': 'own',
-        'course/N/Summary-2.md': 'other',
-      });
-      expect(Object.keys(files)).toHaveLength(4);
-      const { slides } = YAML.parse(decode(r.target?.get(path))).blocks[0]
-        .aus[0];
-      expect(
-        slides.map((s: { filepath: string }) => s.filepath).sort(),
-      ).toEqual(
-        ['S', 'Summary', 'Summary-2']
-          .map((n) => 'course/N/' + n + '.md')
+    true,
+  ],
+  [
+    'a renamed lesson with a new picture on the other side',
+    lessons(one),
+    lessons({ N: { S: 's' } }, { 'course/N/pic': 'own' }),
+    lessons(one, { 'course/L/pic': 'other' }),
+    true,
+  ],
+  [
+    'a renamed lesson that left a picture in its old folder',
+    lessons(one),
+    lessons({ N: { S: 's' } }, pictures),
+    lessons(one, { 'course/L/pic': 'Z' }),
+    false,
+  ],
+  [
+    'a slide with an equal new name in a renamed lesson',
+    lessons({ L: { S: 's', T: 't' } }),
+    lessons({ L: { Summary: 's', T: 't' } }),
+    lessons({ N: { Summary: 's', T: 't' } }),
+    true,
+  ],
+  [
+    'a slide moved out while the other side made a slide equal to one beside it',
+    lessons(two),
+    lessons({ L: { T: 't' }, K: { X: 'x', S: 's' } }),
+    lessons({ L: { S: 's', T: 't', 'T (2)': 't' }, K: { X: 'x' } }),
+    false,
+  ],
+  [
+    'a slide moved out beside pictures whose names differ only in capitals',
+    lessons(two),
+    lessons({ L: { T: 't' }, K: { X: 'x', S: 's' } }),
+    lessons(two, { 'course/L/pic': 'one', 'course/L/Pic': 'two' }),
+    false,
+  ],
+  [
+    'a slide that was moved on one side and copied on the other',
+    lessons(two),
+    lessons({ L: { S: 's', T: 't' }, K: { X: 'x', C: 's' } }),
+    lessons({ L: { T: 't' }, K: { X: 'x', C: 's' } }),
+    false,
+  ],
+  [
+    'a renamed lesson on the folder of a new one',
+    lessons(one),
+    lessons({ N: { S: 's' } }),
+    lessons({ ...one, N: { New: 'new' } }),
+    true,
+  ],
+] as const)
+  it('asks once about ' + name, async () => {
+    await eachWay(base, own, other, (result, r) => {
+      expect(kinds(r)).toEqual(['lesson']);
+      expect(result('mine')).toEqual(tree(own));
+      expect(result('theirs')).toEqual(tree(other));
+      expect(r.items[0].options.includes('both')).toBe(canKeepBoth);
+      if (!canKeepBoth) return;
+      const files = result('both');
+      const listed = slidesOf(files);
+      // Every slide of both versions is there, each with a file and a quiz id of its own.
+      expect(new Set(listed.map((slide) => slide.filepath)).size).toBe(
+        listed.length,
+      );
+      const all = listed.map(({ filepath }) => String(files[filepath]));
+      expect(all.map(withoutId).sort()).toEqual(
+        [own, other]
+          .flatMap((v) =>
+            slidesOf(tree(v)).map((slide) => String(v[slide.filepath])),
+          )
+          .map(withoutId)
           .sort(),
       );
+      const ids = all.flatMap(
+        (text) => text.match(/"cmi5QuizId": "[^"]*"/g) ?? [],
+      );
+      expect(new Set(ids).size).toBe(ids.length);
+    });
+  });
+
+it('merges an edit into a lesson that only got a new title', async () => {
+  const v = (title: string, text: string) => {
+    const files = lessons({ L: { S: text } });
+    files[path] = String(files[path]).replace('auName: L', 'auName: ' + title);
+    return files;
+  };
+  await eachWay(
+    v('L', 's'),
+    v('New title', 's'),
+    v('L', 'edit'),
+    (result, r) => {
+      expect(r.items).toEqual([]);
+      expect(result()).toEqual(tree(v('New title', 'edit')));
     },
   );
 });
 
-it('shares an equal picture in a renamed lesson and asks about a different one', async () => {
-  const base = lessons({ L: { S: 's' } });
-  const own = lessons({ N: { S: 's' } }, { 'course/N/pic': 'own' });
-  const other = (pic: string) =>
-    lessons({ L: { S: 's' } }, { 'course/L/pic': pic });
-  await eachWay(base, own, other('own'), (result, r) => {
-    expect(r.items).toEqual([]);
-    expect(result()).toEqual(tree(own));
-    expect(r.combined.filter((c) => c.kind === 'file')).toMatchObject([
-      { path: 'course/N/pic', change: 'added', side: 'both' },
+it('takes a course as one piece when an empty block has the new name of another', async () => {
+  const v = (...blocks: [name: string, aus: unknown[]][]) => ({
+    [path]: YAML.stringify({
+      courseTitle: 'Birds',
+      blocks: blocks.map(([blockName, aus]) => ({ blockName, aus })),
+    }),
+  });
+  const L = [{ auName: 'L', dirPath: 'course/L', slides: [] }];
+  const own = v(['Part', []], ['Second', L]);
+  const other = v(['Part', L]);
+  await eachWay(v(['Second', L]), own, other, (result, r) => {
+    expect(kinds(r)).toEqual(['course']);
+    expect(result('mine')).toEqual(tree(own));
+    expect(result('theirs')).toEqual(tree(other));
+  });
+  // Blocks that hold lessons can be told apart, so there is no question.
+  const K = [{ auName: 'K', dirPath: 'course/K', slides: [] }];
+  const full = v(['Part', K], ['Second', L]);
+  await eachWay(v(['Second', L]), full, other, (result, r) => {
+    expect(r).toMatchObject({ items: [], refusals: [] });
+    expect(result()).toEqual(tree(v(['Part', K], ['Part', L])));
+  });
+});
+
+it('takes a course as one piece when a file has the name of a folder except for capitals', async () => {
+  const v = (names: string[], more: Files = {}) => ({
+    [path]: course(Object.fromEntries(names.map((name) => [name, ''])))[path],
+    ...Object.fromEntries(names.map((name) => [file(name), name])),
+    ...more,
+  });
+  const own = v(['a', 'Extra.md/b']);
+  const slide = v(['a', 'extra']);
+  const loose = { [file('extra')]: 'loose' };
+  const pair: Files = v(['a', 'Extra.md/b'], loose);
+  pair[file('Extra.md/b')] = 'another text';
+  for (const other of [slide, v(['a'], loose), pair])
+    await eachWay(v(['a']), own, other, (result, r) => {
+      expect(kinds(r)).toEqual(['course']);
+      expect(result('mine')).toEqual(tree(own));
+      expect(result('theirs')).toEqual(tree(other));
+    });
+});
+
+it('takes a course as one piece when a new file has the name of a removed lesson folder', async () => {
+  const L = { auName: 'L', dirPath: 'course/L', slides: [] };
+  const v = (aus: unknown[], more: Files = {}) => ({
+    [path]: YAML.stringify({
+      courseTitle: 'Birds',
+      blocks: [{ blockName: 'First', aus }],
+    }),
+    ...more,
+  });
+  const own = v([L], { 'course/L/pic': 'pic' });
+  const other = v([], { 'course/l': 'loose' });
+  await eachWay(v([L]), own, other, (result, r) => {
+    expect(kinds(r)).toEqual(['course']);
+    expect(result('mine')).toEqual(tree(own));
+    expect(result('theirs')).toEqual(tree(other));
+  });
+});
+
+it('asks about a renamed slide that the other side removed when a new one is equal to it', async () => {
+  const v = (...groups: string[][]) =>
+    course(
+      Object.fromEntries(groups.flat().map((name) => [name, 'same'])),
+      {},
+      groups,
+    );
+  for (const own of [v(['new'], ['b', 'more']), v(['new', 'more'], ['b'])])
+    await eachWay(v(['a'], ['b']), own, v([], ['b']), (result, r) => {
+      expect(kinds(r)).toEqual(['removal']);
+      expect(Object.keys(result('mine'))).toContain(file('new'));
+      expect(Object.keys(result('theirs'))).not.toContain(file('new'));
+      expect(Object.keys(result('theirs'))).toContain(file('more'));
+    });
+});
+
+it('puts a new slide before another one that both sides added after it', async () => {
+  const v = (...names: string[]) =>
+    course(Object.fromEntries(names.map((name) => [name, name])));
+  await eachWay(v('a'), v('n', 'a'), v('m', 'n', 'a'), (result, r) => {
+    expect(r).toMatchObject({ items: [], refusals: [] });
+    expect(slidesOf(result()).map((slide) => slide.slideTitle)).toEqual([
+      ...['m', 'n', 'a'],
     ]);
   });
-  await eachWay(base, own, other('other'), (result, r) => {
-    expect(kinds(r)).toEqual(['file']);
-    expect(result('mine')).toEqual(tree(own));
-    expect(result('theirs')).toEqual(tree({ ...own, 'course/N/pic': 'other' }));
+});
+
+it('takes the values of a new slide with it when it is chosen', async () => {
+  const own = course({ a: 'a', n: 'one' });
+  const other = course({ a: 'a', n: 'two' });
+  own[path] = own[path].replace(/unknown: true(?!.*unknown)/s, 'unknown: 2');
+  other[path] = other[path].replace(/\n +unknown: true(?!.*unknown)/s, '');
+  await eachWay(course({ a: 'a' }), own, other, (result, r) => {
+    expect(kinds(r)).toEqual(['slide']);
+    expect(slidesOf(result('mine'))[1]).toHaveProperty('unknown', 2);
+    expect(slidesOf(result('theirs'))[1]).not.toHaveProperty('unknown');
   });
-  const used = { 'course/N/pic': 'own' };
-  await eachWay(
-    { ...base, ...used },
-    own,
-    { ...other('other'), ...used },
-    (result, r) => {
-      expect(kinds(r)).toEqual(['file']);
-      expect(result('mine')).toEqual(tree(own));
-    },
-  );
+});
+
+it('takes a course as one piece when each side removed the block that has a lesson for the other', async () => {
+  const [K, L, M] = ['K', 'L', 'M'].map((auName) => ({
+    ...{ auName, dirPath: 'course/' + auName, slides: [] },
+  }));
+  const v = (blocks: Record<string, unknown[]>) => ({
+    [path]: YAML.stringify({
+      courseTitle: 'Birds',
+      blocks: Object.entries(blocks).map(([blockName, aus]) => ({
+        ...{ blockName, aus },
+      })),
+    }),
+  });
+  const own = v({ Second: [M, L] });
+  const other = v({ First: [{ ...K, auName: 'New' }, L] });
+  await eachWay(v({ First: [K, L], Second: [M] }), own, other, (result, r) => {
+    expect(kinds(r)).toEqual(['course']);
+    expect(result('mine')).toEqual(tree(own));
+    expect(result('theirs')).toEqual(tree(other));
+  });
+});
+
+it('takes a course as one piece when two blocks with one new name hold the same lesson', async () => {
+  const [K, L] = ['K', 'L'].map((auName) => ({
+    ...{ auName, dirPath: 'course/' + auName, slides: [] },
+  }));
+  const v = (...blocks: [name: string, aus: unknown[]][]) => ({
+    [path]: YAML.stringify({
+      courseTitle: 'Birds',
+      blocks: blocks.map(([blockName, aus]) => ({ blockName, aus })),
+    }),
+  });
+  const own = v(['Part', [L]], ['First', [K]]);
+  const other = v(['Part', [K, L]]);
+  await eachWay(v(['First', [K, L]]), own, other, (result, r) => {
+    expect(kinds(r)).toEqual(['course']);
+    expect(result('mine')).toEqual(tree(own));
+    expect(result('theirs')).toEqual(tree(other));
+  });
+});
+
+it('gives a slide the file that was there before when both sides changed it', async () => {
+  const loose = { 'course/L/Draft.md': 'draft' };
+  const own = lessons({ L: { S: 'draft' } });
+  own['course/L/Draft.md'] = 'draft';
+  delete own['course/L/S.md'];
+  own[path] = String(own[path]).replace('L/S.md', 'L/Draft.md');
+  const other = lessons({ L: { S: 's' } }, loose);
+  other['course/L/New.md'] = 's';
+  delete other['course/L/S.md'];
+  other[path] = String(other[path]).replace('L/S.md', 'L/New.md');
+  await eachWay(lessons({ L: { S: 's' } }, loose), own, other, (result, r) => {
+    expect(r.items).toEqual([]);
+    expect(result()).toEqual(tree(own));
+  });
+});
+
+it('keeps one file that each side made a slide of another lesson', async () => {
+  const v = (title: string, first: string[], second: string[]) => ({
+    ...course({ a: 'a', b: 'b' }, {}, [first, second]),
+    [file('draft')]: 'draft',
+    [path]: course({ a: '', b: '', draft: '' }, {}, [first, second])[
+      path
+    ].replace('Lesson 0', title),
+  });
+  const base = v('Lesson 0', ['a'], ['b']);
+  const own = v('Renamed', ['a'], ['b', 'draft']);
+  const other = v('Lesson 0', ['a', 'draft'], ['b']);
+  await eachWay(base, own, other, (result, r) => {
+    expect(r).toMatchObject({ items: [], refusals: [] });
+    const files = result();
+    expect(files).toMatchObject({
+      [file('draft')]: 'draft',
+      [file('draft-2')]: 'draft',
+    });
+    // The slide in the lesson that nobody renamed keeps the file, whichever side made it.
+    expect(slidesOf(files).map((slide) => slide.filepath)).toEqual(
+      ['a', 'draft-2', 'b', 'draft'].map(file),
+    );
+  });
+});
+
+it('takes a course that nobody can read as one piece', async () => {
+  const own = { ...course({ a: 'own' }), [path]: 'blocks: [' };
+  const other = course({ a: 'other', b: 'b' });
+  await eachWay(course({ a: 'a' }), own, other, (result, r) => {
+    expect(r.items).toMatchObject([
+      { kind: 'course', warning: expect.stringMatching(/cannot be read/) },
+    ]);
+    expect(result('theirs')).toEqual(tree(other));
+    const side =
+      r.sources.files.mine.get(path)?.length === 9 ? 'mine' : 'theirs';
+    expect(r.choose(side)?.get(file('a')) ?? bytes('own')).toEqual(
+      bytes('own'),
+    );
+  });
 });
 
 it('leaves two different pictures of one side where they are', async () => {
@@ -903,19 +1261,6 @@ it('leaves two different pictures of one side where they are', async () => {
     expect(r.items).toEqual([]);
     expect(result()).toEqual(tree(own));
   });
-});
-
-it('joins equal new names of a slide when one side renamed the lesson', async () => {
-  const other = lessons({ N: { Summary: 's', T: 't' } });
-  await eachWay(
-    lessons({ L: { S: 's', T: 't' } }),
-    lessons({ L: { Summary: 's', T: 't' } }),
-    other,
-    (result, r) => {
-      expect(r.items).toEqual([]);
-      expect(result()).toEqual(tree(other));
-    },
-  );
 });
 
 it('keeps the lab of a lesson when one side edits a slide without one', async () => {
@@ -959,32 +1304,28 @@ it('removes an untouched lesson without a question after a new course title', as
   );
 });
 
-for (const text of ['s', 'edit'])
-  it(
-    'keeps a slide with text ' + text + ' next to a chosen new slide',
-    async () => {
-      const other = lessons({ L: { S: text, Summary: 'new' } });
-      await eachWay(
-        lessons({ L: { S: 's' } }),
-        lessons({ L: { Summary: 's' } }),
-        other,
-        (result, r, swap) => {
-          const at = r.items.findIndex((i) => i.kind === 'slide');
-          const { items, target } = review(r.sources, [
-            { id: r.items[at].id, choice: swap('theirs') },
-          ]);
-          expect(kinds({ items })).toEqual(['slide']);
-          expect(target?.get('course/L/S.md') === null).toBe(false);
-          if (text === 'edit') return;
-          expect(result('theirs')).toEqual(tree(other));
-          expect(result('mine')).toEqual(
-            tree(lessons({ L: { Summary: 's' } })),
-          );
-          expect(result('both')['course/L/S.md']).toBeUndefined();
-        },
-      );
-    },
-  );
+for (const [text, loose] of [
+  ['s', {}],
+  ['edit', {}],
+  ['s', { 'course/L/Summary.md': 's' }],
+] as const)
+  it(`keeps a slide with text ${text} beside a new slide on its new name, ${Object.keys(loose).length} files there before`, async () => {
+    await eachWay(
+      lessons({ L: { S: 's' } }, loose),
+      lessons({ L: { Summary: 's' } }),
+      lessons({ L: { S: text, Summary: 'new' } }),
+      (result, r) => {
+        expect(r.items).toEqual([]);
+        const files = result();
+        expect(
+          slidesOf(files)
+            .map((slide) => files[slide.filepath])
+            .sort(),
+        ).toEqual([text, 'new'].sort());
+        expect(files['course/L/S.md']).toBeUndefined();
+      },
+    );
+  });
 
 it('asks once about a file that both sides list as a slide', async () => {
   const loose = { ...course({}), [file('a')]: 'old' };
@@ -1016,3 +1357,792 @@ it('asks once about a file that both sides list as a slide', async () => {
       },
     );
 });
+
+it('lists the slides that go with a removed lesson and what was done to them', async () => {
+  await eachWay(
+    lessons({ L: { A: 'a', B: 'b', C: 'c' }, K: { X: 'x' } }),
+    // A new folder of the lesson moves every file, and that is no edit.
+    lessons({ N: { A: 'a', B: 'edit', C: 'c', D: 'd' }, K: { X: 'x' } }),
+    lessons({ K: { X: 'x', C: 'c' } }),
+    (result, r) => {
+      const where = { kind: 'slide', course: 'Birds', lesson: 'N' };
+      expect(r.items).toEqual([
+        expect.objectContaining({
+          kind: 'lesson',
+          title: 'N, K',
+          slides: [
+            { ...where, title: 'A', path: 'course/N/A.md', change: undefined },
+            { ...where, title: 'B', path: 'course/N/B.md', change: 'edited' },
+            { ...where, title: 'D', path: 'course/N/D.md', change: 'added' },
+          ],
+        }),
+      ]);
+      expect(result('theirs')).toEqual(
+        tree(lessons({ K: { X: 'x', C: 'c' } })),
+      );
+    },
+  );
+});
+
+it('lists the slides of every lesson that goes with a removed block', async () => {
+  const v = (name: string, text: string) => {
+    const files = lessons({ L: { A: 'a' }, K: { X: text } });
+    const { blocks, ...course } = YAML.parse(String(files[path]));
+    const kept = { blockName: 'Kept', aus: [] };
+    const rest = { ...blocks[0], blockName: name, description: text };
+    files[path] = YAML.stringify({ ...course, blocks: [kept, rest] });
+    return files;
+  };
+  const gone = {
+    [path]: YAML.stringify({
+      courseTitle: 'Birds',
+      blocks: [{ blockName: 'Kept', aus: [] }],
+    }),
+  };
+  await eachWay(v('First', 'x'), v('First', 'edit'), gone, (result, r) => {
+    expect(r.items).toMatchObject([
+      {
+        kind: 'removal',
+        title: 'First',
+        slides: [
+          { title: 'A', lesson: 'L', change: undefined },
+          { title: 'X', lesson: 'K', change: 'edited' },
+        ],
+      },
+    ]);
+    expect(result('mine')).toEqual(tree(v('First', 'edit')));
+    expect(result('theirs')).toEqual(tree(gone));
+  });
+});
+
+for (const [name, before, after, later] of [
+  ['date', '2026-01-01', '2027-06-30', '2028-01-01'],
+  ['tagged date', '!!timestamp 2026-01-01', '!!timestamp 2027-06-30', 'soon'],
+  ['set', '!!set {a}', '!!set {b}', '!!set {c}'],
+  ['ordered map', '!!omap [a: 1]', '!!omap [a: 2]', '!!omap [a: 3]'],
+])
+  it(`asks about a course with a value that is a ${name}`, async () => {
+    const v = (title: string, due: string) => ({
+      ...lessons({ L: { S: 's' } }),
+      [path]:
+        `%YAML 1.1\n---\ndue: ${due}\n` +
+        String(lessons({ L: { S: 's' } }, {}, title)[path]),
+    });
+    const own = v('Birds', after);
+    for (const other of [v('Owls', before), v('Birds', later)])
+      await eachWay(v('Birds', before), own, other, (result, r) => {
+        expect(kinds(r)).toEqual(['course']);
+        expect(result('mine')).toEqual(tree(own));
+        expect(result('theirs')).toEqual(tree(other));
+      });
+    // A change of one side needs no question, and the file stays as it was written.
+    await eachWay(v('Birds', before), own, v('Birds', before), (result, r) => {
+      expect(r.items).toEqual([]);
+      expect(result()).toEqual(tree(own));
+    });
+  });
+
+/** A course with several blocks. */
+function blocks(groups: Record<string, Lessons>) {
+  const files: Files = {};
+  const list = Object.entries(groups).map(([blockName, group]) => {
+    const { [path]: text, ...slides } = lessons(group);
+    Object.assign(files, slides);
+    return { blockName, aus: YAML.parse(String(text)).blocks[0].aus };
+  });
+  files[path] = YAML.stringify({ courseTitle: 'Birds', blocks: list });
+  return files;
+}
+const [ownIntro, otherIntro] = [
+  { Intro: { Mine: 'mine' } },
+  { Intro: { Other: 'other' } },
+];
+for (const [name, base, own, other] of [
+  [
+    'a new lesson in a new block',
+    blocks({ B: {}, D: one }),
+    blocks({ C: ownIntro, D: one }),
+    blocks({ B: otherIntro, D: one }),
+  ],
+  [
+    'a new lesson beside one that was there',
+    blocks({ B: { K: { X: 'x' } }, D: one }),
+    blocks({ C: ownIntro, D: one }),
+    blocks({ B: { K: { X: 'x' }, ...otherIntro }, D: one }),
+  ],
+  [
+    'a new lesson in a block that was there',
+    blocks({ B: {}, D: one }),
+    blocks({ D: { ...one, ...ownIntro } }),
+    blocks({ B: otherIntro, D: one }),
+  ],
+] as const)
+  it(`takes a course as one piece when the folder of ${name} is used in a removed block`, async () => {
+    await eachWay(base, own, other, (result, r) => {
+      expect(kinds(r)).toEqual(['course']);
+      expect(removable(r)).toEqual(expect.arrayContaining(['Mine', 'Other']));
+      expect(result('mine')).toEqual(tree(own));
+      expect(result('theirs')).toEqual(tree(other));
+    });
+  });
+
+/** Puts the course and all its files into another folder. */
+const inFolder = (folder: string, files: Files): Files =>
+  Object.fromEntries(
+    Object.entries(files).map(([name, text]) => [
+      name.replace('course/', folder),
+      String(text).replaceAll('course/', folder),
+    ]),
+  );
+for (const [upper, lower] of [
+  ['', 'other/'],
+  ['x/', 'x/sub/'],
+  ['x/', 'x/Sub/'],
+]) {
+  const [top, low] = [upper, lower].map((folder) => `${folder}RC5.yaml`);
+  const v = (text: string, more: Files = {}, value = 'Other') => ({
+    ...inFolder(upper, lessons({ L: { S: text } }, {}, 'Root')),
+    ...inFolder(lower, lessons({ K: { X: 'x' } }, {}, value)),
+    ...more,
+  });
+  const lowerEdit = {
+    [`${lower}K/X.md`]: 'edit',
+    [`${lower}K/pic`]: 'new',
+  };
+  const base = v('s');
+  const gone = inFolder(lower, lessons({ K: { X: 'x' } }, {}, 'Other'));
+
+  it(`leaves ${low} alone when ${top} is removed`, async () => {
+    const own = v('s', lowerEdit, 'New');
+    const { [low]: text } = own;
+    await eachWay(base, own, gone, (result, r) => {
+      expect(r).toMatchObject({ items: [], refusals: [] });
+      expect(result()).toEqual(tree({ ...gone, ...lowerEdit, [low]: text }));
+    });
+  });
+  for (const isRemoved of [true, false])
+    it(`asks about ${top} without ${low} when it is ${isRemoved ? 'removed' : 'broken'}`, async () => {
+      const own = v('edit', lowerEdit, 'New');
+      const { [low]: text } = own;
+      const other: Files = isRemoved ? gone : { ...base, [top]: broken };
+      await eachWay(base, own, other, (result, r) => {
+        expect(kinds(r)).toEqual(['course']);
+        expect(JSON.stringify(r.items[0].covers)).not.toContain(low);
+        expect(result('mine')).toEqual(tree(own));
+        expect(result('theirs')).toEqual(
+          tree({ ...other, ...lowerEdit, [low]: text }),
+        );
+      });
+    });
+}
+
+it('leaves the files of a lesson in the folder of another one alone', async () => {
+  const v = (text: string, more = {}) =>
+    lessons({ One: { S: text }, 'One/Two': { T: 't' } }, more);
+  const gone = lessons({ 'One/Two': { T: 't' } });
+  const pic = { 'course/One/Two/pic': 'new' };
+  await eachWay(v('s'), v('s', pic), gone, (result, r) => {
+    expect(r).toMatchObject({ items: [], refusals: [] });
+    expect(result()).toEqual(tree({ ...gone, ...pic }));
+  });
+  await eachWay(v('s'), v('edit', pic), gone, (result, r) => {
+    expect(r.items).toMatchObject([{ kind: 'lesson', title: 'One' }]);
+    expect(result('mine')).toEqual(tree(v('edit', pic)));
+    expect(result('theirs')).toEqual(tree({ ...gone, ...pic }));
+  });
+});
+
+const apart = [['a'], ['b']];
+for (const [name, base, own, other] of [
+  [
+    'edited',
+    course({ a: 'A', b: 'B' }),
+    course({ a: 'B' }),
+    course({ a: 'edit', b: 'B' }),
+  ],
+  [
+    'removed',
+    course({ a: 'A', b: 'B' }),
+    course({ a: 'B' }),
+    course({ b: 'B' }),
+  ],
+  [
+    'edited in another lesson',
+    course({ a: 'A', b: 'B' }, {}, apart),
+    course({ a: 'B' }, {}, [['a'], []]),
+    course({ a: 'edit', b: 'B' }, {}, apart),
+  ],
+] as const)
+  it(`asks about the lesson when a slide has the file name of one that the other side ${name}`, async () => {
+    await eachWay(base, own, other, (result, r) => {
+      expect(kinds(r)).toEqual(['lesson']);
+      expect(removable(r)).toContain('b');
+      expect(result('mine')).toEqual(tree(own));
+      expect(result('theirs')).toEqual(tree(other));
+    });
+    await eachWay(base, own, base, (result, r) => {
+      expect(r.items).toEqual([]);
+      expect(result()).toEqual(tree(own));
+    });
+  });
+
+it('does not take a new slide for one whose text got another file name', async () => {
+  const base = lessons({ W: { Swan: 'A' }, D: { Owl: 'B' }, N: {} });
+  const own = lessons({ W: {}, D: { Owl: 'B' }, N: { Swan: 'A' } });
+  const other = Object.fromEntries(
+    Object.entries(
+      lessons({ W: { Swan: 'A' }, D: {}, N: { Swan: 'new' } }),
+    ).map((entry) =>
+      entry.map((part) =>
+        String(part).replace('course/W/Swan.md', 'course/D/Owl.md'),
+      ),
+    ),
+  );
+  await eachWay(base, own, other, (result, r) => {
+    expect(kinds(r)).toEqual(['lesson']);
+    expect(result('mine')).toEqual(tree(own));
+    expect(result('theirs')).toEqual(tree(other));
+  });
+});
+
+it('asks about one slide when the text of another one was copied into it', async () => {
+  const own = course({ a: 'B', b: 'B' });
+  const other = course({ a: 'edit', b: 'B' });
+  await eachWay(course({ a: 'A', b: 'B' }), own, other, (result, r) => {
+    expect(kinds(r)).toEqual(['slide']);
+    expect(result('mine')).toEqual(tree(own));
+    expect(result('theirs')).toEqual(tree(other));
+  });
+});
+
+const sampleCases: [string, Record<string, string>, Record<string, string>][] =
+  [
+    ['one side makes a new one', {}, { 'new/': 'New' }],
+    ['each side makes a new one', { 'my/': 'My' }, { 'new/': 'New' }],
+    ['one side gives it a new folder', {}, { 'moved/': 'Sample' }],
+  ];
+for (const [name, mine, theirs] of sampleCases)
+  it(`needs no question when the sample course is gone and ${name}`, async () => {
+    const v = (courses: Record<string, string>) =>
+      Object.assign(
+        { notes: 'notes' },
+        ...Object.entries(courses).map(([folder, title]) =>
+          inFolder(folder, lessons({ L: { 'Slide 1': 's' } }, {}, title)),
+        ),
+      );
+    const [own, other] = [v(mine), v(theirs)];
+    await eachWay(v({ 'sample/': 'Sample' }), own, other, (result, r) => {
+      expect(r).toMatchObject({ items: [], refusals: [] });
+      expect(result()).toEqual(tree({ ...own, ...other }));
+    });
+  });
+
+it('keeps both when a title ends in a number in brackets', async () => {
+  const v = (text: string) => lessons({ L: { 'a (2)': text } });
+  await eachWay(v('s'), v('own'), v('other'), (result) => {
+    const titles = slidesOf(result('both')).map((s) => s.slideTitle);
+    expect(titles).toEqual(['a (2)', 'a (2) (2)']);
+  });
+  const unit = 'Unit (2024)';
+  const own = lessons({ [unit]: { S: 'edit' } });
+  const other = { ...lessons({ [unit]: {}, K: { S: 's' } }) };
+  await eachWay(lessons({ [unit]: { S: 's' }, K: {} }), own, other, (_, r) => {
+    expect(r.items[0].options).toContain('both');
+    expect(r.choose('both')).not.toBeNull();
+  });
+});
+
+/** The titles that the questions list, each a slide or lesson that an answer can remove. */
+const removable = (r: { items: ReviewItem[] }) =>
+  r.items.flatMap((item) => (item.slides ?? []).map((s) => s.title));
+
+it('merges an edit into a slide that was renamed to the place of an unlisted file', async () => {
+  const v = (S: string) => ({ ...lessons({ L: { S } }), [file('x')]: 'x' });
+  const { 'course/L/S.md': _moved, ...other } = v('s');
+  other[path] = String(other[path]).replace('course/L/S.md', file('x'));
+  other[file('x')] = 's';
+  await eachWay(v('s'), v('edit'), other, (result, r) => {
+    expect(r).toMatchObject({ items: [], refusals: [] });
+    expect(result()).toEqual(tree({ ...other, [file('x')]: 'edit' }));
+  });
+});
+
+describe('names each lesson and slide that an answer can remove', () => {
+  it('lists an edited slide that got the file of another one', async () => {
+    const rename = (files: Files, from: string, to: string) =>
+      Object.fromEntries(
+        Object.entries(files).map((entry) =>
+          entry.map((part) => String(part).replaceAll(from, to)),
+        ),
+      );
+    const own = lessons({ W: { Swan: 'A' }, D: {} });
+    const other = lessons({ W: {}, D: { Quiz: 'edit' } });
+    await eachWay(
+      lessons({ W: { Swan: 'A' }, D: { Quiz: 'B' } }),
+      rename(own, 'course/W', 'course/Lake'),
+      rename(other, 'course/D/Quiz.md', 'course/W/Swan.md'),
+      (_, r) => {
+        expect(kinds(r)).toEqual(['lesson']);
+        expect(r.items[0].slides).toContainEqual(
+          expect.objectContaining({ title: 'Quiz', change: 'edited' }),
+        );
+      },
+    );
+  });
+  const v = (S: string) => lessons({ L: { S, T: 't' } });
+  it('in a question about a slide', async () => {
+    await eachWay(v('s'), v('own'), v('other'), (_, r) => {
+      expect(r.items).toMatchObject([
+        { kind: 'slide', title: 'S', lesson: 'L', course: 'Birds' },
+      ]);
+    });
+    await eachWay(v('s'), v('own'), lessons({ L: { T: 't' } }), (_, r) => {
+      expect(r.items).toMatchObject([
+        { kind: 'removal', title: 'S', lesson: 'L', course: 'Birds' },
+      ]);
+    });
+  });
+  it('in a question about a lesson', async () => {
+    // Both have the lesson, and each has a slide in it that the other one lacks.
+    const own = lessons({ N: { S: 's', Mine: 'mine' } });
+    const other = lessons({ L: { S: 's', Other: 'other' } });
+    await eachWay(lessons(one), own, other, (_, r) => {
+      expect(r.items).toMatchObject([{ kind: 'lesson' }]);
+      expect(removable(r).sort()).toEqual(['Mine', 'Other']);
+    });
+    // Two new lessons in one folder are two lessons, also when their slides share a name.
+    const titled = (title: string, text: string) => {
+      const files = lessons({ ...one, N: { 'Slide 1': text } });
+      files[path] = String(files[path]).replace(
+        'auName: N',
+        'auName: ' + title,
+      );
+      return files;
+    };
+    const [first, second] = [titled('First', 'own'), titled('Second', 'other')];
+    for (const [a, b] of [
+      [first, second],
+      [
+        { ...first, 'course/N/pic': '1' },
+        { ...second, 'course/N/pic': '2' },
+      ],
+    ])
+      await eachWay(lessons(one), a, b, (_, r) => {
+        const text = JSON.stringify(
+          r.items.map(({ covers: _covers, id: _id, ...item }) => item),
+        );
+        for (const title of ['First', 'Second']) expect(text).toContain(title);
+      });
+  });
+  it('in a question about a lesson with a new slide that has an old title', async () => {
+    const own = lessons({ N: { 'Slide 1': 'new' } });
+    const other = lessons({ L: { 'Slide 1': 'edit' } });
+    const base = lessons({ L: { 'Slide 1': 's' } });
+    await eachWay(base, own, other, (_, r) => {
+      expect(r.items).toMatchObject([{ kind: 'lesson' }]);
+      const listed = r.items[0].slides?.map((slide) => slide.path);
+      expect(listed).toEqual(['course/N/Slide 1.md']);
+    });
+  });
+  it('in a question about a removed block', async () => {
+    const base = blocks({ B: { L: { S: 's' }, Empty: {} }, D: {} });
+    const own = blocks({ B: { L: { S: 'edit' }, Empty: {} }, D: {} });
+    await eachWay(base, own, blocks({ D: {} }), (_, r) => {
+      expect(r.items).toMatchObject([
+        {
+          kind: 'removal',
+          title: 'B',
+          slides: [
+            { kind: 'slide', title: 'S', lesson: 'L', change: 'edited' },
+            { kind: 'lesson', title: 'Empty', change: undefined },
+          ],
+        },
+      ]);
+    });
+    // A slide of the block was moved to a new lesson elsewhere, which goes with it.
+    const moved = blocks({ B: { L: {} }, D: { New: { Mine: 'm', S: 's' } } });
+    const start = blocks({ B: { L: { S: 's' } }, D: {} });
+    await eachWay(start, moved, blocks({ D: {} }), (_, r) => {
+      expect(r.items).toMatchObject([{ kind: 'removal', title: 'B' }]);
+      expect(removable(r).sort()).toEqual(['L', 'Mine', 'S']);
+    });
+  });
+  it('in a question about a course', async () => {
+    const own = { ...lessons({ L: { S: 's', Mine: 'm' } }), [path]: broken };
+    const other = lessons({ L: { S: 'edit' }, Empty: {} });
+    await eachWay(lessons(one), own, other, (_, r) => {
+      expect(r.items).toMatchObject([{ kind: 'course', title: 'Birds' }]);
+      // The slides of a course that cannot be read have no title, so their files are listed.
+      expect(removable(r).sort()).toEqual(['Empty', 'S', 'course/L/Mine.md']);
+    });
+  });
+  it('in a question about a course whose slides are only listed by one side', async () => {
+    const v = (title: string, ...names: string[]) => {
+      const files = lessons({ L: { S: 's', T: 't' } });
+      const { blocks } = YAML.parse(String(files[path]));
+      const [{ aus }] = blocks;
+      const slides = aus[0].slides.filter((s: Listed) =>
+        names.includes(s.slideTitle),
+      );
+      aus[0].slides = slides;
+      files[path] =
+        `courseTitle: ${title}\ndue: !!set {a}\n` + YAML.stringify({ blocks });
+      return files;
+    };
+    await eachWay(
+      v('Birds', 'S'),
+      v('Birds', 'S', 'T'),
+      v('Owls', 'S'),
+      (_, r) => {
+        expect(r.items).toMatchObject([{ kind: 'course' }]);
+        expect(removable(r)).toEqual(['course/L/T.md']);
+      },
+    );
+    // Two new slides on one path are two, so both are listed.
+    const add = (text: string) => ({
+      ...v('Birds', 'S', 'T'),
+      ...{ 'course/L/T.md': text },
+    });
+    const { 'course/L/T.md': _added, ...base } = v('Birds', 'S');
+    await eachWay(base, add('own'), add('other'), (_, r) => {
+      expect(removable(r)).toEqual(['course/L/T.md', 'course/L/T.md']);
+    });
+  });
+  it('and lists nothing where an answer removes none', async () => {
+    const value = (author: string, ...names: string[]) => ({
+      ...course({ a: 'a', b: 'b', c: 'c' }, { author }, [names]),
+      pic: author,
+    });
+    const own = value('own', 'b', 'a', 'c');
+    const other = value('other', 'a', 'c', 'b');
+    await eachWay(value('x', 'a', 'b', 'c'), own, other, (result, r) => {
+      expect(kinds(r).sort()).toEqual(['field', 'file', 'order']);
+      expect(removable(r)).toEqual([]);
+      for (const choice of ['mine', 'theirs'] as const)
+        expect(slidesOf(result(choice, choice, choice))).toHaveLength(3);
+    });
+  });
+});
+
+it('goes on when a new slide has the title of one whose text got another file name', async () => {
+  const base = lessons({ W: { Swan: 'A', T: 't' }, D: { Owl: 'B' } });
+  const other = Object.fromEntries(
+    Object.entries(
+      lessons({ N: { Swan: 'new' }, W: { S: 'A', T: 't' }, D: {} }),
+    ).map((entry) =>
+      entry.map((part) =>
+        part
+          .toString()
+          .replace('slideTitle: S\n', 'slideTitle: Swan\n')
+          .replace('course/W/S.md', 'course/D/Owl.md'),
+      ),
+    ),
+  );
+  await eachWay(base, lessons({ D: { Owl: 'B' } }), other, (result, r) => {
+    expect(kinds(r)).toEqual(['lesson']);
+    expect(result('theirs')).toEqual(tree(other));
+    expect(result('mine')).toEqual(
+      tree(lessons({ N: { Swan: 'new' }, D: { Owl: 'B' } })),
+    );
+  });
+});
+
+it('takes no new slide for a removed one when two have its title', async () => {
+  const same = (files: Files) => ({
+    ...files,
+    [path]: String(files[path]).replace('slideTitle: S2', 'slideTitle: Swan'),
+  });
+  const own = same(lessons({ Sea: { Swan: 'new' }, N: { S2: 'draft' } }));
+  const kept = { W: { Swan: 'A' }, N: {} };
+  const other = lessons({ ...kept, Sea: { Rook: 'other' } });
+  await eachWay(lessons(kept), own, other, (result, r) => {
+    expect(r).toMatchObject({ items: [], refusals: [] });
+    expect(Object.keys(result()).sort()).toEqual([
+      'course/N/S2.md',
+      path,
+      'course/Sea/Rook.md',
+      'course/Sea/Swan.md',
+    ]);
+  });
+});
+
+it('finds a renamed block by the lesson that it still has', async () => {
+  const at = (lesson: string, ...titles: string[]) => ({
+    ...{ auName: lesson, dirPath: 'course/' + lesson },
+    slides: titles.map((title) => ({
+      slideTitle: title,
+      filepath: `course/${lesson}/${title}.md`,
+    })),
+  });
+  const v = (blocks: Record<string, ReturnType<typeof at>[]>): Files => {
+    const list = Object.entries(blocks);
+    const slides = list.flatMap(([, aus]) => aus.flatMap((au) => au.slides));
+    return {
+      [path]: YAML.stringify({
+        courseTitle: 'Birds',
+        blocks: list.map(([blockName, aus]) => ({ blockName, aus })),
+      }),
+      ...Object.fromEntries(slides.map((s) => [s.filepath, s.filepath])),
+    };
+  };
+  const first = [at('Water', 'Swan', 'Duck')];
+  const own = v({ Start: [at('Night'), at('Sea', 'Swan')] });
+  const other = v({ First: first, Second: [at('Sea', 'Jay'), at('Night')] });
+  await eachWay(
+    v({ First: first, Second: [at('Night')] }),
+    own,
+    other,
+    (result, r) => {
+      expect(kinds(r)).toEqual(['lesson']);
+      const has = (choice: Decision['choice'], name: string) =>
+        expect(Object.keys(result(choice))).toContain(name);
+      has('mine', 'course/Sea/Swan.md');
+      has('theirs', 'course/Sea/Jay.md');
+    },
+  );
+  // A block that was split in two is neither of them, also when one got more of it.
+  const [water, sky, woods] = [
+    at('Water', 'S'),
+    at('Sky', 'C'),
+    at('Woods', 'O'),
+  ];
+  const rest = { Second: [at('Night')] };
+  for (const more of [[], [sky]])
+    await eachWay(
+      v({ First: [water, ...more, woods], ...rest }),
+      v({ Third: [water, ...more], Start: [woods], ...rest }),
+      v(rest),
+      (result, r) => {
+        const all = r.items.map(() => 'mine' as const);
+        expect(Object.keys(result(...all))).toContain('course/Water/S.md');
+        const none = r.items.map(() => 'theirs' as const);
+        expect(Object.keys(result(...none))).toEqual([path]);
+      },
+    );
+});
+
+describe('empty values that the app adds to an older course', () => {
+  type Values = Record<string, unknown>;
+  /** Changes the values of all lessons and slides in the course file. */
+  function set(files: Files, inLesson: Values, inSlide: Values = {}): Files {
+    const { courseTitle, blocks } = YAML.parse(String(files[path]));
+    for (const { aus } of blocks)
+      for (const au of aus) {
+        Object.assign(au, inLesson);
+        for (const slide of au.slides) Object.assign(slide, inSlide);
+      }
+    return { ...files, [path]: YAML.stringify({ courseTitle, blocks }) };
+  }
+  const saved = (files: Files) =>
+    set(files, { ksats: [], teamSSOEnabled: false }, { content: '' });
+  const old = (T = 't') => lessons({ L: { S: 's', T }, W: { U: 'u' } });
+
+  it('asks nothing when one side only saved and the other changed a slide', async () => {
+    await eachWay(old(), saved(old()), old('edit'), (result, r) => {
+      expect(r).toMatchObject({ items: [], refusals: [] });
+      expect(r.combined).toMatchObject([{ change: 'edited', title: 'T' }]);
+      expect(result()).toEqual(tree(saved(old('edit'))));
+    });
+  });
+  it('asks only about the slide that both sides changed', async () => {
+    await eachWay(old(), saved(old('own')), old('other'), (result, r) => {
+      expect(kinds(r)).toEqual(['slide']);
+      expect(result('mine')).toEqual(tree(saved(old('own'))));
+      expect(result('theirs')).toEqual(tree(saved(old('other'))));
+    });
+  });
+  it('removes a lesson that the other side only saved', async () => {
+    const own = lessons({ L: { S: 's', T: 't' } });
+    await eachWay(old(), own, saved(old()), (result, r) => {
+      expect(r).toMatchObject({ items: [], refusals: [] });
+      expect(result()).toEqual(tree(saved(own)));
+    });
+  });
+  it.each([
+    [{ ksats: [{ title: 'Birds' }] }, {}],
+    [{ teamSSOEnabled: true }, {}],
+    [{}, { content: 'text' }],
+  ])('keeps the real value of one side: %j %j', async (inLesson, inSlide) => {
+    const real = (files: Files) => set(files, inLesson, inSlide);
+    const own = real(saved(old()));
+    for (const other of [old('edit'), saved(old('edit'))])
+      await eachWay(old(), own, other, (result, r) => {
+        expect(r).toMatchObject({ items: [], refusals: [] });
+        expect(result()).toEqual(tree(real(saved(old('edit')))));
+      });
+    // A side without the value changed nothing when the value was empty before.
+    await eachWay(saved(old()), real(old()), old(), (result, r) => {
+      expect(r).toMatchObject({ items: [], refusals: [] });
+      expect(result()[path]).toMatchObject(tree(real(old()))[path] as object);
+    });
+  });
+  it('keeps missing and empty apart for every other value', async () => {
+    for (const value of [{ description: '' }, { content: '' }, { moveOn: [] }])
+      await eachWay(
+        old(),
+        set(old(), value),
+        set(old(), Object.fromEntries(Object.keys(value).map((k) => [k, 'x']))),
+        (_, r) => expect(kinds(r)).toEqual(['field', 'field']),
+      );
+  });
+});
+
+const three = {
+  Water: { 'Slide 1': 'w' },
+  Land: { 'Slide 1': 'l' },
+};
+const keep = { Keep: { 'Slide 1': 'k' } };
+const [first, second] = ['One', 'Two'].map((name) => ({
+  [name]: { 'Slide 1': 'new ' + name },
+}));
+/** Gives the lessons "Land" and "Water" one title. Their folders tell them apart. */
+const titled = (files: Files) => ({
+  ...files,
+  [path]: String(files[path]).replace(
+    /auName: (Water|Land|One)$/gm,
+    'auName: Unit',
+  ),
+});
+const pairs = (...lists: string[][]) =>
+  lessons(
+    Object.fromEntries(
+      lists.map((list, i) => [
+        'Lesson ' + i,
+        Object.fromEntries(list.map((title) => [title, title + i])),
+      ]),
+    ),
+  );
+for (const [name, base, own, other, merged] of [
+  [
+    'both removed two lessons and one side added one',
+    lessons({ ...three, ...keep }),
+    lessons(keep),
+    lessons({ ...keep, ...first }),
+    lessons({ ...keep, ...first }),
+  ],
+  [
+    'one side removed two lessons and added one, and the other removed one of them',
+    lessons({ ...three, ...keep }),
+    lessons({ ...keep, ...first }),
+    lessons({ Land: three.Land, ...keep }),
+    lessons({ ...keep, ...first }),
+  ],
+  [
+    'both removed a block with two lessons and one side added a lesson elsewhere',
+    blocks({ B: three, D: keep }),
+    blocks({ D: keep }),
+    blocks({ D: { ...keep, ...first } }),
+    blocks({ D: { ...keep, ...first } }),
+  ],
+  [
+    'both removed two lessons and each side added one',
+    lessons({ ...three, ...keep }),
+    lessons({ ...keep, ...second }),
+    lessons({ ...keep, ...first }),
+    { ...lessons({ ...keep, ...first }), ...lessons({ ...keep, ...second }) },
+  ],
+  [
+    'both removed a slide from two lessons and one side added one with its title',
+    pairs(['Slide 1', 'Slide 2'], ['Slide 1', 'Slide 2'], ['Slide 1']),
+    pairs(['Slide 1'], ['Slide 1'], ['Slide 1']),
+    pairs(['Slide 1'], ['Slide 1'], ['Slide 1', 'Slide 2']),
+    pairs(['Slide 1'], ['Slide 1'], ['Slide 1', 'Slide 2']),
+  ],
+  [
+    'both removed a slide and one side added one with its title and a number',
+    pairs(['Slide 1', 'Slide 2']),
+    pairs(['Slide 2']),
+    pairs(['Slide 2', 'Slide 1 (2)']),
+    pairs(['Slide 2', 'Slide 1 (2)']),
+  ],
+  [
+    'both removed two lessons with one title and one side added a third',
+    titled(lessons({ ...three, ...keep })),
+    lessons(keep),
+    titled(lessons({ ...keep, ...first })),
+    titled(lessons({ ...keep, ...first })),
+  ],
+] as const)
+  it(`needs no question when ${name}`, async () => {
+    await eachWay(base, own, other, (result, r) => {
+      expect(r).toMatchObject({ items: [], refusals: [] });
+      const { [path]: _course, ...files } = result();
+      const { [path]: _merged, ...expected } = tree(merged);
+      expect(files).toEqual(expected);
+      expect(
+        slidesOf(result())
+          .map((slide) => slide.filepath)
+          .sort(),
+      ).toEqual(Object.keys(expected).sort());
+    });
+  });
+
+it('tells a slide with a new file from a new one with its title and a number', async () => {
+  const v = (title: string, name: string, text: string, more: Files = {}) => {
+    const { [path]: course, ...files } = lessons({
+      L: { [name]: text, ...(more['a (2)'] && { 'a (2)': 'two' }) },
+    });
+    return {
+      ...files,
+      [path]: String(course).replace(
+        `slideTitle: ${name}\n`,
+        `slideTitle: ${title}\n`,
+      ),
+    };
+  };
+  const own = v('a', 'other', 'edit', { 'a (2)': 'two' });
+  await eachWay(v('a', 'a', 's'), own, v('b', 'a', 's'), (result, r) => {
+    expect(r).toMatchObject({ items: [], refusals: [] });
+    expect(slidesOf(result()).map((s) => [s.slideTitle, s.filepath])).toEqual([
+      ['b', 'course/L/other.md'],
+      ['a (2)', 'course/L/a-2.md'],
+    ]);
+    expect(result()).toMatchObject({ 'course/L/other.md': 'edit' });
+  });
+});
+
+// A folder in capitals comes before the course file, and any other one after it.
+describe.each(['one', 'One'])(
+  'a course below the folder %s of a lesson',
+  (top) => {
+    const folder = `course/${top}/deep/`;
+    const deep = (text: string, more: Files = {}, title = 'Deep') => ({
+      ...inFolder(folder, lessons({ L: { D: text } }, {}, title)),
+      ...more,
+    });
+    const v = (text: string | undefined, low: Files, name = top) => ({
+      ...lessons({ ...(text && { [name]: { S: text } }), ...keep }),
+      ...low,
+    });
+    const low = deep('d');
+    for (const [name, edits] of [
+      ['an edited slide', deep('edit')],
+      ['a new picture', deep('d', { [folder + 'L/pic']: 'new' })],
+      ['a new value', deep('d', {}, 'New')],
+      [
+        'a new slide',
+        inFolder(folder, lessons({ L: { D: 'd', New: 'new' } }, {}, 'Deep')),
+      ],
+    ] as const)
+      for (const [change, other] of [
+        ['removed', v(undefined, low)],
+        ['gave another folder', v('s', low, 'Uno')],
+      ] as const) {
+        it(`keeps ${name} there when the other side ${change} the lesson`, async () => {
+          const { [path]: course, ...files } = other;
+          const kept = { ...files, ...edits, [path]: course };
+          await eachWay(v('s', low), v('edit', edits), other, (result, r) => {
+            expect(kinds(r)).toEqual(['lesson']);
+            expect(JSON.stringify(r.items[0].covers)).not.toContain(folder);
+            expect(result('mine')).toEqual(tree(v('edit', edits)));
+            expect(result('theirs')).toEqual(tree(kept));
+          });
+          // Nothing in the lesson itself was changed, so there is nothing to ask.
+          await eachWay(v('s', low), v('s', edits), other, (result, r) => {
+            expect(r).toMatchObject({ items: [], refusals: [] });
+            expect(result()).toEqual(tree(kept));
+          });
+        });
+      }
+  },
+);
