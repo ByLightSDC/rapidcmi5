@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './support/test';
 import { createFirstCourse } from './support/project';
 
 // A block set to full width on a course with a narrow content column reaches

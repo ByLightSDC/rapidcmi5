@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './support/test';
 import { openSettingsSection } from '../screens';
 import { openProject, readProjectFile } from './support/project';
 import {

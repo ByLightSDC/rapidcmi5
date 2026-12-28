@@ -1,4 +1,4 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './support/test';
 import { openTutorial, showTool } from '../screens';
 
 // Every test gets a fresh browser context, so each one starts from an empty
@@ -212,62 +212,69 @@ test('a slide whose frontmatter cannot be read is kept and can be repaired', asy
   await expect(warning).toBeHidden();
 });
 
-test('a crash of the slide editor does not empty the slide', async ({
-  page,
-}) => {
-  await replaceSlideMarkdown(page, `${marker}\n`);
-  await saveWithoutCommit(page, /slide-1\.md, Operation: Edit/);
-
-  // This test needs a block that still crashes the editor. Text that is not in
-  // a step crashes the steps block in rich text, so if that block is repaired,
-  // another block that crashes has to take its place here.
-  // The edit has to count as unsaved first, so that leaving the slide offers to
-  // save it.
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
-  await page.locator('.cm-content').first().fill('::::steps\ntext\n::::\n');
-  await expect(saveButton(page)).toBeEnabled();
-  await page
-    .getByRole('button', { name: 'Edit Rich Text', exact: true })
-    .click();
-  await expect(page.getByText('Editor failed to load')).toBeVisible();
-  // The dev server covers the page with its own report of the crash.
-  await page.addStyleTag({
-    content: '#webpack-dev-server-client-overlay { display: none; }',
+test.describe(() => {
+  // The crash that this case needs reaches the page as an error.
+  test.use({
+    expectedPageErrors: ['Cannot convert undefined or null to object'],
   });
 
-  await showTool(page, 'files');
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText(
-    'since you last saved or left it are lost',
-  );
-  await dialog.getByRole('button', { name: 'Ok', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  test('a crash of the slide editor does not empty the slide', async ({
+    page,
+  }) => {
+    await replaceSlideMarkdown(page, `${marker}\n`);
+    await saveWithoutCommit(page, /slide-1\.md, Operation: Edit/);
 
-  await showTool(page, 'files');
-  await dialog.getByRole('checkbox').uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await showTool(page, 'design');
-  await expect(slideEditor(page)).toContainText(marker);
+    // This test needs a block that still crashes the editor. Text that is not in
+    // a step crashes the steps block in rich text, so if that block is repaired,
+    // another block that crashes has to take its place here.
+    // The edit has to count as unsaved first, so that leaving the slide offers to
+    // save it.
+    await page
+      .getByRole('button', { name: 'Edit Markdown', exact: true })
+      .click();
+    await page.locator('.cm-content').first().fill('::::steps\ntext\n::::\n');
+    await expect(saveButton(page)).toBeEnabled();
+    await page
+      .getByRole('button', { name: 'Edit Rich Text', exact: true })
+      .click();
+    await expect(page.getByText('Editor failed to load')).toBeVisible();
+    // The dev server covers the page with its own report of the crash.
+    await page.addStyleTag({
+      content: '#webpack-dev-server-client-overlay { display: none; }',
+    });
 
-  // The same crash loses nothing once the text is saved, so nothing is asked.
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
-  await page.locator('.cm-content').first().fill('::::steps\ntext\n::::\n');
-  await expect(saveButton(page)).toBeEnabled();
-  await saveButton(page).click();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await page
-    .getByRole('button', { name: 'Edit Rich Text', exact: true })
-    .click();
-  await expect(page.getByText('Editor failed to load')).toBeVisible();
-  await showTool(page, 'files');
-  await expect(page.getByText('Editor failed to load')).toBeHidden();
-  await expect(dialog).toBeHidden();
+    await showTool(page, 'files');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText(
+      'since you last saved or left it are lost',
+    );
+    await dialog.getByRole('button', { name: 'Ok', exact: true }).click();
+    await expect(dialog).toBeHidden();
+
+    await showTool(page, 'files');
+    await dialog.getByRole('checkbox').uncheck();
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await showTool(page, 'design');
+    await expect(slideEditor(page)).toContainText(marker);
+
+    // The same crash loses nothing once the text is saved, so nothing is asked.
+    await page
+      .getByRole('button', { name: 'Edit Markdown', exact: true })
+      .click();
+    await page.locator('.cm-content').first().fill('::::steps\ntext\n::::\n');
+    await expect(saveButton(page)).toBeEnabled();
+    await saveButton(page).click();
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await page
+      .getByRole('button', { name: 'Edit Rich Text', exact: true })
+      .click();
+    await expect(page.getByText('Editor failed to load')).toBeVisible();
+    await showTool(page, 'files');
+    await expect(page.getByText('Editor failed to load')).toBeHidden();
+    await expect(dialog).toBeHidden();
+  });
 });
 
 /**

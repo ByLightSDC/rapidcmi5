@@ -1,4 +1,11 @@
-import { Browser, expect, Page, test, TestInfo } from '@playwright/test';
+import {
+  Browser,
+  expect,
+  failOnPageError,
+  Page,
+  test,
+  TestInfo,
+} from './support/test';
 import {
   createFirstCourse,
   openProject,
@@ -64,9 +71,11 @@ async function reopen(page: Page) {
 
 // Opens a page with the project's browser options for a capture that
 // several cases share.
-function newPage(browser: Browser, testInfo: TestInfo) {
+async function newPage(browser: Browser, testInfo: TestInfo) {
   const { baseURL, viewport } = testInfo.project.use;
-  return browser.newPage({ baseURL, viewport });
+  const page = await browser.newPage({ baseURL, viewport });
+  failOnPageError(page.context());
+  return page;
 }
 
 // Lists the links that the editor shows, grouped under the marker paragraph

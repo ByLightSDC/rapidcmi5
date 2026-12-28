@@ -4,10 +4,11 @@ import {
   BrowserContext,
   chromium,
   expect as playwrightExpect,
+  failOnPageError,
   Page,
   test,
   TestInfo,
-} from '@playwright/test';
+} from './support/test';
 import { workspaceRoot } from '@nx/devkit';
 import { build } from 'esbuild';
 import git from 'isomorphic-git';
@@ -834,11 +835,13 @@ async function withProfile<T>(
   profile: string,
   baseURL: string,
   act: (context: BrowserContext) => Promise<T>,
+  expectedPageErrors: string[] = [],
 ) {
   const context = await chromium.launchPersistentContext(profile, {
     baseURL,
     viewport: { width: 1440, height: 1000 },
   });
+  failOnPageError(context, expectedPageErrors);
   // Every action of a run has a limit of its own, so that a run that hangs
   // fails alone instead of using up the time of its scenario.
   context.setDefaultTimeout(hungAfter);
@@ -1404,6 +1407,8 @@ test('an opening whose lessons cannot be shown is not a clean one', async () => 
         await browserStorage.seed(context, encodeFiles(files));
         return browserStorage.open(await context.newPage());
       },
+      // The tree reports its two equal ids as an error in the page.
+      ['Multiple TreeView nodes have the same ID'],
     );
     expect(opening).toContain(
       "The lessons in this course couldn't be displayed",

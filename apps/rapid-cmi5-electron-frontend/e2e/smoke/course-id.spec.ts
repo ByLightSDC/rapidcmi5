@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './support/test';
 import JSZip from 'jszip';
 import { readFile } from 'node:fs/promises';
 import { openTutorial } from '../screens';

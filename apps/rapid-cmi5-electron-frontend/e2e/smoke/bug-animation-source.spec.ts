@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './support/test';
 import { load } from 'js-yaml';
 import {
   createFirstCourse,

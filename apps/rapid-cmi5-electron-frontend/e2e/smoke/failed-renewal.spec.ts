@@ -1,4 +1,4 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './support/test';
 import { openTutorial, startNewProject, tutorialButton } from '../screens';
 import { readProjectFile, saveFiles } from './support/project';
 

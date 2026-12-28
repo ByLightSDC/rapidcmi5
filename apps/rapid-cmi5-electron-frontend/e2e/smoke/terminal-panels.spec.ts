@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './support/test';
 import { build } from 'esbuild';
 
 // The panels open only in the desktop app, so the real components are loaded

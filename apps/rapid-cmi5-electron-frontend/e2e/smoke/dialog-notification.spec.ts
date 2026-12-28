@@ -1,4 +1,4 @@
-import { expect, Locator, Page, test } from '@playwright/test';
+import { expect, Locator, Page, test } from './support/test';
 import { createFirstCourse } from './support/project';
 
 const photo = 'face.png';

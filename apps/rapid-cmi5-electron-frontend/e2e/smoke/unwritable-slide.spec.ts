@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './support/test';
 import { openProject, readProjectFile } from './support/project';
 import {
   breakTableWriter,
@@ -17,6 +17,9 @@ import {
 // Each test opens a course of three slides whose middle one holds a table. A
 // slide that the editor cannot write as Markdown must keep its file, and must
 // not get the text of the slide that was open before.
+
+// The broken table writer of these cases throws where nothing catches it.
+test.use({ expectedPageErrors: ['The table cannot be written'] });
 
 const first = 'First text';
 const last = 'Last text';

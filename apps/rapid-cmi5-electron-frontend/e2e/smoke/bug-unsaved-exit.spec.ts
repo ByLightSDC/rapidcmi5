@@ -1,4 +1,4 @@
-import { test, expect, Dialog, Page } from '@playwright/test';
+import { test, expect, Dialog, Page } from './support/test';
 import { openTutorial } from '../screens';
 import { moveToEnd, openCourse, openSlide, save } from './support/slides';
 

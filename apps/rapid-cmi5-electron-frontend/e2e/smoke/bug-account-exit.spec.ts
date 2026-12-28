@@ -1,4 +1,4 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './support/test';
 import { openSettingsItem, openTutorial } from '../screens';
 
 // A fresh browser context starts from an empty sandbox. The page clock only

@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './support/test';
 import { randomBytes } from 'node:crypto';
 import { build } from 'esbuild';
 import { openTutorial } from '../screens';

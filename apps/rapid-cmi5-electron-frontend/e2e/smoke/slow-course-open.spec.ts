@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './support/test';
 import { join } from 'node:path';
 import { createGitRemote } from '../git-remote';
 import { showTool, startClone } from '../screens';

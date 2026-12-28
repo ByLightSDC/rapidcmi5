@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './support/test';
 import * as git from 'isomorphic-git';
 import { createFsFromVolume, Volume } from 'memfs';
 import {

@@ -1,4 +1,4 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './support/test';
 import { openRecent, showTool, startNewProject } from '../screens';
 
 // The folder of the author stands in the private file system of the browser. It

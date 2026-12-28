@@ -77,7 +77,11 @@ class FakeSocket {
   }
 }
 
-type LoginAnswer = { ok: boolean; status?: number; json: () => Promise<unknown> };
+type LoginAnswer = {
+  ok: boolean;
+  status?: number;
+  json: () => Promise<unknown>;
+};
 const granted: LoginAnswer = {
   ok: true,
   json: async () => ({ authToken: 'token' }),

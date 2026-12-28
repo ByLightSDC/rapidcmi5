@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './support/test';
 import { block, openBlock } from './support/quiz';
 import { richText, saveButton } from './support/slides';
 

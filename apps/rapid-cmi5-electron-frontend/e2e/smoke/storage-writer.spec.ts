@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { BrowserContext, expect, Page, test } from '@playwright/test';
+import { BrowserContext, expect, Page, test } from './support/test';
 import {
   askOtherTab,
   chooseProject,

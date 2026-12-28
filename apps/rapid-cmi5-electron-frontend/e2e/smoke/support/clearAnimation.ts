@@ -1,4 +1,4 @@
-import { expect, Locator, Page, test as base } from '@playwright/test';
+import { expect, failOnPageError, Locator, Page, test as base } from './test';
 import { load } from 'js-yaml';
 import { createFirstCourse, openProject, readProjectFile } from './project';
 
@@ -82,6 +82,7 @@ export const test = base.extend<object, { coursePage: Page }>({
   coursePage: [
     async ({ browser }, provide, { project }) => {
       const page = await browser.newPage(project.use);
+      failOnPageError(page.context());
       await createFirstCourse(page);
       expect(await readProjectFile(page, slidePath)).not.toBeNull();
       const course = await readProjectFile(page, coursePath);

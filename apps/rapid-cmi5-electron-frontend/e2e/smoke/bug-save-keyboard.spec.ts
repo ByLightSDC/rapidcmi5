@@ -1,4 +1,4 @@
-import { expect, Locator, Page, test } from '@playwright/test';
+import { expect, Locator, Page, test } from './support/test';
 import { inflateSync } from 'node:zlib';
 import { readProjectFile, submitCourse } from './support/project';
 import { startNewProject } from '../screens';

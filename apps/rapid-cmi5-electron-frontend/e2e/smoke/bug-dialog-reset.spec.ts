@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './support/test';
 import { openTutorial, showTool, startNewProject } from '../screens';
 
 async function enterAddress(page: Page, address: string) {

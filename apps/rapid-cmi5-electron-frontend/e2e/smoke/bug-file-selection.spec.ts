@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './support/test';
 import { load } from 'js-yaml';
 import {
   chooseInProjectMenu,
@@ -272,8 +272,15 @@ async function changeFile(page: Page, saved: boolean) {
   return line.innerText();
 }
 
-test('a saved edit survives changing files', async ({ page }) => {
-  expect(await changeFile(page, true)).toBe(draft);
+test.describe('changing files', () => {
+  // The text editor can still be placing its pinned lines for the long file when
+  // the shorter one replaces its text. It then raises this error, which changes
+  // nothing that an author sees.
+  test.use({ expectedPageErrors: ['Illegal value for lineNumber'] });
+
+  test('a saved edit survives changing files', async ({ page }) => {
+    expect(await changeFile(page, true)).toBe(draft);
+  });
 });
 
 test('an author can keep an unsaved edit when changing files', async ({
