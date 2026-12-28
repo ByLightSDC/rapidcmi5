@@ -156,11 +156,13 @@ const readCourseOrigin = async ({
  *
  * Call this with the lock of a save, and only around the work that writes to
  * the folder. Otherwise a course that gets this name in the meantime is removed.
+ * A caller that has just seen that the folder is not there says so with isFree.
  */
 const removeNewFolderOnError = async <T>(
   { r, fsInstance }: FsContextOptions,
   folder: string,
   create: (fsInstance: GitFS) => Promise<T>,
+  isFree = false,
 ): Promise<T> => {
   const repoPath = getRepoPath(r);
   if (fsInstance.savesTogether(repoPath)) {
@@ -172,7 +174,7 @@ const removeNewFolderOnError = async <T>(
   const exists = () =>
     // A folder that cannot be checked could hold the work of the author.
     statIfExists(fsInstance.fs, fullPath).then(Boolean, () => true);
-  const isNew = isInside(repoPath, fullPath) && !(await exists());
+  const isNew = isInside(repoPath, fullPath) && (isFree || !(await exists()));
 
   try {
     return await create(fsInstance);
@@ -1282,29 +1284,46 @@ interface CreateNewCourseFSOptions extends FsContextOptions {
   course: CourseData;
 }
 
-// Some disks hold one entry for names that differ in case or in Unicode form.
+/**
+ * Some disks hold one entry for names that differ in case or in Unicode form.
+ * Upper case also makes some other letters equal, such as "ß" and "ss", so a
+ * name can be refused that the disk would keep apart.
+ */
 const foldName = (name: string) => name.normalize().toUpperCase().normalize();
 
-/** Fails when the project has an entry of that name, also one without a course. */
+/**
+ * Fails when the project shows an entry of that name, also one without a
+ * course, and when the project or the place of the folder cannot be read.
+ * This does not reserve the name. Another program can still take it afterwards.
+ */
 const assertNameIsFree = async (
   { r, fsInstance }: FsContextOptions,
   name: string,
 ) => {
+  const repoPath = getRepoPath(r);
+  const refuseUnread = (error: unknown) => {
+    debugLogError(`Could not read the project, ${error}`);
+    throw new AuthorError(projectNotListedMessage);
+  };
   const entries = await fsInstance.fs.promises
-    .readdir(getRepoPath(r))
-    .catch((error: unknown) => {
-      debugLogError(`Could not list the project, ${error}`);
-      throw new AuthorError(projectNotListedMessage);
-    });
+    .readdir(repoPath)
+    .catch(refuseUnread);
   const taken = entries
     .map(String)
     .find((entry) => foldName(entry) === foldName(name));
   if (taken) throw new AuthorError(nameInProjectMessage(taken));
+
+  const place = join(repoPath, name);
+  if (await statIfExists(fsInstance.fs, place).catch(refuseUnread)) {
+    throw new AuthorError(nameInProjectMessage(name));
+  }
 };
 
 /**
  * Creates a course for a desktop client, with the same lock as the editor.
- * The client cannot ask the author, so it never writes to an existing folder.
+ * The client cannot ask the author, so a name that is seen to be in use is
+ * refused. On a disk, a folder that another program makes after that check can
+ * still be written to, and is removed when the creation fails.
  */
 export const createNewCourseFS = async (options: CreateNewCourseFSOptions) =>
   runExclusiveSave(async () => {
@@ -1313,14 +1332,18 @@ export const createNewCourseFS = async (options: CreateNewCourseFSOptions) =>
     // Without a name the files would go to the top of the project.
     if (!folder) throw new AuthorError(courseTitleMissingMessage);
     return options.fsInstance.inOneSave(getRepoPath(r), async (fsInstance) => {
-      // This comes before the look at the folder that decides about a removal,
-      // so a folder that another program makes in between is never removed.
       await assertNameIsFree({ r, fsInstance }, folder);
-      return removeNewFolderOnError({ r, fsInstance }, folder, async (files) =>
-        writeNewCourse(
-          { course, r, fsInstance: files },
-          await readCourseOrigin({ r, fsInstance: files }),
-        ),
+      return removeNewFolderOnError(
+        { r, fsInstance },
+        folder,
+        async (files) =>
+          writeNewCourse(
+            { course, r, fsInstance: files },
+            await readCourseOrigin({ r, fsInstance: files }),
+          ),
+        // A second look could fail, and a failed creation would then leave a
+        // folder that blocks the next try.
+        true,
       );
     });
   });

@@ -293,6 +293,11 @@ describe.each([
     await expectRefusal('training', inUse('Training'));
   });
 
+  it('leaves a name as it is when letters of the title fold to it', async () => {
+    await project.put('straße/notes.txt', 'My notes');
+    await expectRefusal('Strasse', inUse('straße'));
+  });
+
   it('needs a title, also when a course is at the top of the project', async () => {
     await project.put('RC5.yaml', 'courseTitle: My course\n');
     await project.put('intro/start.md', '# My draft');
@@ -347,6 +352,47 @@ it('refuses a course when the picked folder cannot be listed', async () => {
   expect(project.folder.files()).toContain('other/RC5.yaml');
 });
 
+it('keeps a course that the picked folder shows after the listing', async () => {
+  const project = await pickedProject();
+  opened = project;
+  const { before } = project.folder;
+  project.folder.before = (call, path) => {
+    if (path === 'training' && !project.folder.root.has('training'))
+      project.folder.put('training/RC5.yaml', 'courseTitle: Training\n');
+    return before(call, path);
+  };
+
+  expect(await refusalOf(create(project, 'Training'))).toBe(inUse('training'));
+  expect(
+    project.folder.files().filter((path) => !path.startsWith('.')),
+  ).toEqual(['training/RC5.yaml']);
+  expect(project.folder.text('training/RC5.yaml')).toBe(
+    'courseTitle: Training\n',
+  );
+});
+
+it('refuses a course when its place in the picked folder cannot be inspected', async () => {
+  const project = await pickedProject();
+  opened = project;
+  const before = await project.contents();
+  const allow = project.folder.before;
+  let isRefused = false;
+  project.folder.before = (call, path) => {
+    if (path === 'training' && !isRefused) {
+      isRefused = true;
+      throw new DOMException('Refused', 'NotReadableError');
+    }
+    return allow(call, path);
+  };
+
+  expect(await refusalOf(create(project, 'Training'))).toBe(unreadable);
+  expect(isRefused).toBe(true);
+  expect(await project.contents()).toEqual(before);
+
+  await create(project, 'Training');
+  expect(project.folder.files()).toContain('training/RC5.yaml');
+});
+
 describe('On the disk of the desktop app', () => {
   let project: Awaited<ReturnType<typeof desktopProject>>;
 
@@ -364,6 +410,73 @@ describe('On the disk of the desktop app', () => {
     expect(await refusalOf(create(project, 'Training'))).toBe(unreadable);
     expect(await refusalOf(create(project, 'Other'))).toBe(unreadable);
     expect(await project.contents()).toEqual(before);
+  });
+
+  it('refuses a course when its place cannot be inspected', async () => {
+    const before = await project.contents();
+    const { stat } = project.api;
+    const place = `${project.root}/training`;
+    let looks = 0;
+    jest.spyOn(project.api, 'stat').mockImplementation(async (path) => {
+      if (path === place && ++looks === 1)
+        throw new Error(`EACCES: permission denied, stat '${path}'`);
+      return stat(path);
+    });
+
+    expect(await refusalOf(create(project, 'Training'))).toBe(unreadable);
+    expect(looks).toBe(1);
+    expect(await project.contents()).toEqual(before);
+
+    await create(project, 'Training');
+    expect(Object.keys(await project.contents())).toContain(
+      `${place}/RC5.yaml`,
+    );
+  });
+
+  it('leaves nothing of a failed creation when a later look fails', async () => {
+    const before = await project.contents();
+    const { stat, writeFile } = project.api;
+    const place = `${project.root}/training`;
+    let looks = 0;
+    jest.spyOn(project.api, 'stat').mockImplementation(async (path) => {
+      if (path === place && ++looks === 2)
+        throw new Error(`EACCES: permission denied, stat '${path}'`);
+      return stat(path);
+    });
+    jest
+      .spyOn(project.api, 'writeFile')
+      .mockImplementationOnce(async () => {
+        throw new Error('EIO: write');
+      })
+      .mockImplementation(writeFile);
+
+    await expect(create(project, 'Training')).rejects.toThrow('EIO');
+    expect(looks).toBeGreaterThan(1);
+    expect(await project.contents()).toEqual(before);
+    await create(project, 'Training');
+    expect(Object.keys(await project.contents())).toContain(
+      `${place}/RC5.yaml`,
+    );
+  });
+
+  it('keeps a course that another program makes after the listing', async () => {
+    const { readdir } = project.api;
+    jest.spyOn(project.api, 'readdir').mockImplementationOnce(async (path) => {
+      const names = await readdir(path);
+      await project.put('training/RC5.yaml', 'courseTitle: Training\n');
+      return names;
+    });
+
+    expect(await refusalOf(create(project, 'Training'))).toBe(
+      inUse('training'),
+    );
+    expect(Object.keys(await project.contents())).toEqual([
+      `${project.root}/training`,
+      `${project.root}/training/RC5.yaml`,
+    ]);
+    expect(
+      project.volume.readFileSync(`${project.root}/training/RC5.yaml`, 'utf8'),
+    ).toBe('courseTitle: Training\n');
   });
 
   it('leaves a link that leads nowhere as it is', async () => {
