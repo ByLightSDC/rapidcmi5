@@ -516,6 +516,28 @@ it('never renews the last person when the next sign-in cannot be renewed or kept
   expect(mockRenew).not.toHaveBeenCalled();
 });
 
+it('never renews the last person when the renewal of the next one is refused', async () => {
+  await signInAs('ann');
+  collectErrors();
+  jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  mockCanWrite = false;
+  mockRevoke.mockRejectedValue(new Error('unreachable'));
+  await signOut(notKept);
+  await signInAs('ben');
+  // The service would still renew the sign-in that is left in the settings.
+  expect(storedToken()).toBe('ann refresh');
+  mockRenew.mockImplementation(async (token: string) => {
+    if (token === 'ben refresh') throw new Error('The session has ended');
+    return tokensOf('ann');
+  });
+
+  // The settings cannot forget the refused sign-in either, so this Login fails.
+  await expect(signIn(false, colours)).rejects.toThrow('EACCES');
+  await signInAs('ben');
+
+  expect(mockRenew.mock.calls).toEqual([['ben refresh']]);
+});
+
 describe('on a computer without a password store', () => {
   beforeEach(() => {
     mockIsSafe = false;

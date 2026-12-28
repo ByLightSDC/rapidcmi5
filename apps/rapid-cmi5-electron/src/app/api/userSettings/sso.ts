@@ -377,7 +377,8 @@ async function loginWithRefreshOrRedirect(
         'Refresh token failed, falling back to redirect login:',
         err,
       );
-      sessionRefreshToken = undefined;
+      // The disk can still hold an older sign-in when it refuses the delete.
+      sessionRefreshToken = null;
       store.delete('refreshToken');
     }
   }
