@@ -1,3 +1,4 @@
+import { isRefusedCall, refusalMessage } from './gitIndex';
 import { AuthorError } from '../course/authorError';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -18,6 +19,7 @@ export function gitErrorData(error: unknown): Record<string, unknown> {
 
 export function errorMessage(error: unknown, fallback = 'Unknown error') {
   if (typeof error === 'string' && error) return error;
+  if (isRefusedCall(error)) return refusalMessage(error);
   return isRecord(error) && typeof error.message === 'string' && error.message
     ? error.message
     : fallback;
@@ -26,10 +28,11 @@ export function errorMessage(error: unknown, fallback = 'Unknown error') {
 // Electron passes only the text of an error to the window, after the name of
 // the call. The desktop app writes the texts of these calls for the author.
 const stagingFailure =
-  /^Error invoking remote method 'fs:git(?:Add|Remove)': Error: (.+)$/s;
+  /^Error invoking remote method 'fs:git(?:Add|Remove|Stage)': Error: (.+)$/s;
 
-/** What the desktop app says about a file that it could not stage, or null for any other error. */
+/** What the desktop app says about files that it could not stage, or null for any other error. */
 export function stagingFailureMessage(error: unknown): string | null {
+  if (isRefusedCall(error)) return refusalMessage(error);
   return stagingFailure.exec(errorMessage(error, ''))?.[1] ?? null;
 }
 

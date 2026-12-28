@@ -1,6 +1,7 @@
 import { expect, Page, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { openTutorial, tutorialButton } from '../screens';
 
 // The editor converts a project that an older version stored when it first
 // opens the sandbox. These tests interrupt that conversion in the browser's own
@@ -14,9 +15,6 @@ const safe = 'Your projects are safe.';
 /** Splits a message into its trimmed sentences and the label before a colon. */
 const sentences = (message: string) =>
   message.split(/(?<=[.!?:])\s+/).map((sentence) => sentence.trim());
-
-const launchButton = (page: Page) =>
-  page.getByRole('button', { name: 'Launch Sandbox' });
 
 /**
  * Restores the older project, aborts the first write of the next launch, which
@@ -56,7 +54,7 @@ async function interruptConversion(page: Page) {
       return request;
     };
   });
-  await launchButton(page).click();
+  await openTutorial(page);
   // Record 1 holds the listing of the top folder, which the fixture stores as JSON.
   await expect(page.locator('html')).toHaveAttribute(
     'data-aborted-record',
@@ -64,7 +62,7 @@ async function interruptConversion(page: Page) {
   );
   const message = page.getByRole('alert');
   await expect(message).toBeVisible({ timeout: 30_000 });
-  await expect(launchButton(page)).toBeEnabled();
+  await expect(tutorialButton(page)).toBeEnabled();
   return message.innerText();
 }
 
@@ -73,7 +71,7 @@ test('an interrupted conversion can be retried and opens the older project', asy
 }) => {
   await interruptConversion(page);
 
-  await launchButton(page).click();
+  await openTutorial(page);
   await expect(
     page.getByRole('button', { name: 'Save Files', exact: true }),
   ).toBeVisible({ timeout: 30_000 });

@@ -7,6 +7,7 @@ import {
   waitForModalToClose,
   selectRecentRepo,
 } from '../e2e-utils.';
+import { pickFolder, startNewProject, toRecentProjects } from '../screens';
 
 async function markdownFiles(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -106,7 +107,7 @@ test('create local project, save a slide, and reopen recent project after Chrome
   let page = localFolder.page;
   await localFolder.selectFolder(localFolder.folder);
   const repoName = 'local-fs-regression';
-  await page.getByTestId('create-repo-button').click();
+  await startNewProject(page);
   await page.getByTestId('field-repoDirName').fill(repoName);
   await page.getByTestId('field-repoBranch').fill('main');
   const author = page.getByTestId('field-authorName');
@@ -181,14 +182,14 @@ test('create local project, save a slide, and reopen recent project after Chrome
   expect(await readFile(savedPath!, 'utf8')).toContain(marker);
 
   // Also exercise explicit folder selection with the same on-disk project.
-  await page.getByTestId('repo-selection-button').click();
+  await toRecentProjects(page);
   const externalMarker = 'Content changed by another local editor';
   await writeFile(
     savedPath!,
     (await readFile(savedPath!, 'utf8')).replace(marker, externalMarker),
   );
   await localFolder.selectFolder(repoPath);
-  await page.getByTestId('open-repo-button').click();
+  await pickFolder(page);
   await selectFirstTreeNodeInDesigner(page);
   await expect(page.locator('[contenteditable="true"]').first()).toContainText(
     externalMarker,

@@ -1,15 +1,16 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Provider, useSelector } from 'react-redux';
-import { ThemeProvider } from '@mui/material';
 import {
   getValidDirectiveMap,
   RC5ActivityTypeEnum,
 } from '@rapid-cmi5/cmi5-build-common';
+import { CoursePresentationProvider } from '@rapid-cmi5/ui';
 import {
   handleActivityScoring,
   handleSlideEngaged,
 } from '../utils/LmsStatementManager';
+import MenuLayout from '../components/Menu/MenuLayout';
 import RC5Player from '../components/player/RC5Player';
 import { useAuContent } from '../hooks/useAuContent';
 import { auJsonSel, setCourseAUProgress } from '../redux/auReducer';
@@ -17,7 +18,6 @@ import { activeTabSel, setActiveTab } from '../redux/navigationReducer';
 import { store } from '../redux/store';
 import { cmi5Instance } from '../session/cmi5';
 import { AuManagerContext } from '../session/AuManager';
-import { playerLightTheme } from '../styles/playerTheme';
 import type { CourseAUProgress } from '../types/CourseAUProgress';
 import {
   calculateProgressPercentage,
@@ -147,9 +147,17 @@ export async function studyFirstSlide(answer?: string) {
   }
 }
 
+/** Changes the token that the lesson was opened with. */
+export function setToken(token: string) {
+  Object.assign(cmi5Instance, { getAuthToken: () => token });
+}
+
+export { MenuLayout };
+
 export function mount(
   container: HTMLElement,
   saved?: CourseAUProgress | 'pending' | 'test',
+  Page: () => JSX.Element | null = RC5Player,
 ) {
   store.dispatch(setActiveTab(0));
   function Lesson() {
@@ -189,16 +197,16 @@ export function mount(
           isTestMode: saved === 'test',
         }}
       >
-        <RC5Player />
+        <Page />
       </AuManagerContext.Provider>
     );
   }
   const root = createRoot(container);
   root.render(
     <Provider store={store}>
-      <ThemeProvider theme={playerLightTheme}>
+      <CoursePresentationProvider themeMode="light">
         <Lesson />
-      </ThemeProvider>
+      </CoursePresentationProvider>
     </Provider>,
   );
   return () => root.unmount();

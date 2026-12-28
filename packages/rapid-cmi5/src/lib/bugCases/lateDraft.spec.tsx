@@ -231,7 +231,8 @@ const openCourse = async (lessonList: Lesson[]) => {
       'course',
     ),
   );
-  editor.act(() => {
+  // The slide is drawn a moment after the editor has its text.
+  await editor.act(async () => {
     store.dispatch(
       editor.courseBuilder.changeViewMode(editor.ViewModeEnum.Designer),
     );
@@ -240,8 +241,7 @@ const openCourse = async (lessonList: Lesson[]) => {
     expect(lessons.getMarkdownData()).toBe(firstText(lessonList)),
   );
 };
-const firstText = (lessonList: Lesson[]) =>
-  lessonList[0].slides[0].text.replace(/\n$/, '');
+const firstText = (lessonList: Lesson[]) => lessonList[0].slides[0].text;
 
 /** Lets the editor apply the work that a click queued, as a browser does before the next event. */
 const settle = () =>

@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
+import repoManager from '../../../../state/store/repoManagerReducer';
 import { Provider } from 'react-redux';
 import { createTheme, ThemeProvider } from '@mui/material';
 import courseBuilder, {
@@ -31,7 +32,12 @@ jest.mock('@rapid-cmi5/ui', () => ({
 }));
 
 const explanation = /Discard is not available/;
-const createStore = () => configureStore({ reducer: { courseBuilder } });
+const createStore = () => {
+  const store = configureStore({ reducer: { courseBuilder, repoManager } });
+  store.dispatch(setCurrentFileSystemType(fsType.inBrowser));
+  store.dispatch(setCurrentRepo('project'));
+  return store;
+};
 
 const renderForm = (
   store: ComponentProps<typeof Provider>['store'],
@@ -167,6 +173,63 @@ it('says that a save waits for other work on the project', async () => {
   expect(handleModalAction).toHaveBeenCalled();
 });
 
+it.each(['project', 'other'])(
+  'lets the author leave after the files are saved while Git is busy with %s',
+  async (name) => {
+    const fs = createNewFsInstance(false);
+    jest.spyOn(fs, 'savesTogether').mockReturnValue(true);
+    let release: () => void = () => undefined;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const remote = fs.runGitWork(`/inBrowser/${name}`, () => pending);
+    const handleStageAll = jest.fn().mockResolvedValue(undefined);
+    const saveCourseFile = jest.fn().mockResolvedValue(['slide.md']);
+    const { handleCloseModal } = renderForm(createStore(), jest.fn(), {
+      handleStageAll,
+      saveCourseFile,
+    });
+    try {
+      await save();
+      expect(
+        screen.getByText(/Your files are saved.*Git is still busy/i),
+      ).toBeTruthy();
+      const cancel = screen.getByRole('button', { name: 'Cancel' });
+      expect(cancel).toHaveProperty('disabled', false);
+      fireEvent.click(cancel);
+      expect(handleCloseModal).toHaveBeenCalled();
+    } finally {
+      await act(async () => {
+        release();
+        await remote;
+      });
+    }
+    expect(handleStageAll).not.toHaveBeenCalled();
+  },
+);
+
+it('does not wait for browser storage when saving a picked folder', async () => {
+  const store = createStore();
+  store.dispatch(setCurrentFileSystemType(fsType.localFileSystem));
+  store.dispatch(setCurrentRepo('picked'));
+  const fs = createNewFsInstance(false);
+  let release: () => void = () => undefined;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  jest.spyOn(fs, 'runningSaves', 'get').mockReturnValue(pending);
+  const { handleModalAction } = renderForm(store, jest.fn(), {
+    handleStageAll: jest.fn().mockResolvedValue(undefined),
+    saveCourseFile: jest.fn().mockResolvedValue(['slide.md']),
+  });
+  try {
+    await save();
+    expect(handleModalAction).toHaveBeenCalled();
+  } finally {
+    await act(async () => release());
+  }
+});
+
 it('names the slide that the save left as it was', async () => {
   let message: string | undefined = 'The slide "Tides" was left as it was.';
   const actions = {
@@ -292,16 +355,16 @@ it('stages the files of the first attempt when the save is repeated', async () =
 it('shows the reason that the desktop app gives when it cannot stage a file', async () => {
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
   const slide = 'course/slide.md';
-  const gitAdd = jest
+  const gitStage = jest
     .fn()
     .mockRejectedValue(
       new Error(
-        "Error invoking remote method 'fs:gitAdd': Error: Could not stage file in project (EBUSY). Another program may have it open.",
+        "Error invoking remote method 'fs:gitStage': Error: Could not stage file in project (EBUSY). Another program may have it open.",
       ),
     );
   Reflect.set(window, 'fsApi', {
     getStatus: async () => [[slide, 1, 2, 1]],
-    gitAdd,
+    gitStage,
   });
   createNewFsInstance(true);
   appStore.dispatch(setCurrentFileSystemType(fsType.localFileSystem));
@@ -315,12 +378,43 @@ it('shows the reason that the desktop app gives when it cannot stage a file', as
 
   await save();
 
-  expect(gitAdd).toHaveBeenCalledWith('/localFileSystem/project', slide);
+  expect(gitStage).toHaveBeenCalledWith(
+    '/localFileSystem/project',
+    [slide],
+    [],
+  );
   expect(
     screen.getByText(
       'Your files are saved, but not staged in Git. Could not stage file in project (EBUSY). Another program may have it open. Choose Save to stage them again.',
     ),
   ).toBeTruthy();
+  expect(handleModalAction).not.toHaveBeenCalled();
+});
+
+it('distinguishes a saved course from a busy Git index', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  const slide = 'course/slide.md';
+  Reflect.set(window, 'fsApi', {
+    getStatus: async () => [[slide, 1, 2, 1]],
+    gitStage: async () =>
+      Promise.reject({ status: 'refused', reason: 'indexBusy' }),
+  });
+  createNewFsInstance(true);
+  appStore.dispatch(setCurrentFileSystemType(fsType.localFileSystem));
+  appStore.dispatch(setCurrentRepo('project'));
+  const { handleModalAction } = renderForm(
+    appStore,
+    jest.fn(),
+    { saveCourseFile: jest.fn().mockResolvedValue([slide]) },
+    GitContextProvider,
+  );
+  await save();
+  expect(
+    screen.getByText(
+      /Your files are saved.*Git.*list of changes.*another program.*Choose Save/i,
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByText(/was not saved/)).toBeNull();
   expect(handleModalAction).not.toHaveBeenCalled();
 });
 
@@ -332,7 +426,7 @@ it('does not call a saved index unstaged when the status read fails', async () =
       if (staged) throw new Error('Cannot read status');
       return [[slide, 1, 2, 1]];
     },
-    gitAdd: async () => {
+    gitStage: async () => {
       staged = true;
     },
   });
