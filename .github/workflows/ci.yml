@@ -314,6 +314,20 @@ jobs:
             xvfb-run --auto-servernum npx playwright test --config apps/rapid-cmi5-electron-frontend/playwright.config.ts --project electron
           '
 
+      # These specs start the app on profiles of their own and need no keyring. The step
+      # takes every spec in the folder of the app but two. The storage contract takes
+      # minutes on its own. The older copy of the suite above starts the app without
+      # a display, so it cannot pass here. The config builds the main process before the
+      # first spec, from the Nx cache that the step above filled.
+      - name: Run the specs of the desktop main process
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: dist/.playwright/apps/rapid-cmi5-electron/playwright-report
+        run: >-
+          xvfb-run --auto-servernum npx playwright test
+          --config apps/rapid-cmi5-electron/playwright.config.ts
+          --grep-invert '(storage-contract-main|electron-e2e)\.spec\.ts'
+          --retries 0 --trace retain-on-failure --reporter list,html
+
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
@@ -322,6 +336,8 @@ jobs:
           path: |
             dist/.playwright/apps/rapid-cmi5-electron-frontend/playwright-report
             dist/.playwright/apps/rapid-cmi5-electron-frontend/test-output
+            dist/.playwright/apps/rapid-cmi5-electron/playwright-report
+            dist/.playwright/apps/rapid-cmi5-electron/test-output
           retention-days: 7
 
   # The editor smoke specs are split by file across two runners, so that the suite
