@@ -5,6 +5,7 @@ import { addZoomKeys } from './zoomKeys';
 
 /** Holds the zoom level as Chromium does, as a logarithm of the factor. */
 class MockWebContents extends EventEmitter {
+  setWindowOpenHandler = jest.fn();
   private level = 0;
   getZoomFactor() {
     return 1.2 ** this.level;

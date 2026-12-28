@@ -1,4 +1,8 @@
-import { DynamicModal, useQuizBankApi } from '@rapid-cmi5/ui';
+import {
+  DynamicModal,
+  useQuizBankApi,
+  useQuizBankClient,
+} from '@rapid-cmi5/ui';
 import QuestionCard from './QuestionCard';
 import {
   QuestionBankApi,
@@ -19,9 +23,12 @@ export function QuizBankSearchForm({
 }: QuizBankSearchFormProps) {
   const { userAuth } = useRapidCmi5Opts();
   const { searchQuestions, deleteQuestion } = useQuizBankApi();
+  const { session } = useQuizBankClient();
 
   return (
     <DynamicModal<QuestionBankApi>
+      // Search, page and selection belong to one person at one service.
+      key={session}
       open={true}
       onClose={closeModal}
       title="Quiz Bank Search"
