@@ -14,6 +14,7 @@ import {
   commonAppTransReducer,
   defaultCourseData,
 } from '@rapid-cmi5/ui';
+import { NotificationsProvider } from '@toolpad/core';
 import { parseCourseDataYaml } from '@rapid-cmi5/cmi5-build-common';
 import { add, commit as commitFiles, statusMatrix } from 'isomorphic-git';
 import { createFsFromVolume, Volume } from 'memfs';
@@ -30,10 +31,14 @@ import repoManager, {
   setCurrentFileSystemType,
   setCurrentRepo,
 } from '../../../state/store/repoManagerReducer';
-import { ViewModeEnum } from '../../../state/dialogs/CourseBuilderTypes';
+import {
+  MessageType,
+  ViewModeEnum,
+} from '../../../state/dialogs/CourseBuilderTypes';
 import { unfinishedSaveMessage } from '../../../state/session/constants';
 import {
   courseConflictsMessage,
+  courseKeptOpenMessage,
   courseUncheckedMessage,
   courseUnreadableMessage,
   discardConflictsMessage,
@@ -106,10 +111,6 @@ jest.mock('@mdxeditor/editor', () => {
     }),
   };
 });
-jest.mock('@rapid-cmi5/ui', () => ({
-  ...jest.requireActual('@rapid-cmi5/ui'),
-  useToaster: () => () => undefined,
-}));
 jest.mock('../toolbar/RapidCmi5Toolbar', () => ({
   RapidCmi5Toolbar: () => null,
 }));
@@ -287,14 +288,16 @@ const renderEditor = (drawer?: JSX.Element) => {
   render(
     <Provider store={store}>
       <ThemeProvider theme={theme}>
-        <GitContextProvider>
-          <RC5ContextProvider>
-            {drawer}
-            <RC5VisualEditor />
-            <ElectronEventsBridge />
-            <Probe />
-          </RC5ContextProvider>
-        </GitContextProvider>
+        <NotificationsProvider>
+          <GitContextProvider>
+            <RC5ContextProvider>
+              {drawer}
+              <RC5VisualEditor />
+              <ElectronEventsBridge />
+              <Probe />
+            </RC5ContextProvider>
+          </GitContextProvider>
+        </NotificationsProvider>
       </ThemeProvider>
     </Provider>,
   );
@@ -969,5 +972,212 @@ describe('text typed before the assistant saves', () => {
 
       expect(isUnsaved()).toBe(false);
     });
+  });
+});
+
+describe('text typed while another course opens', () => {
+  const slideOf = (course: string) =>
+    `${folder}/${course}/introduction/slide-1.md`;
+  const list = () =>
+    screen.getByRole<HTMLInputElement>('combobox', {
+      name: 'Course Directory',
+    });
+  const choose = async (course: string) => {
+    fireEvent.mouseDown(list());
+    fireEvent.click(screen.getByRole('option', { name: course }));
+    fireEvent.blur(list());
+    await waitForFiles();
+  };
+  const notices = () =>
+    screen.queryAllByRole('alert').map(({ textContent }) => textContent);
+  const modal = () => store.getState().commonApp.modal;
+  const typedText = () =>
+    screen.getByLabelText<HTMLTextAreaElement>('slide').value;
+
+  /** The slides of which the next read is held, with what holds it. */
+  let holds: Map<string, () => Promise<void>>;
+  /**
+   * Holds what the next read of the slide of a course found, as a slow disk
+   * does, until the test releases it.
+   */
+  const holdSlide = (course: string) => {
+    let end: (error?: Error) => void = () => undefined;
+    let isHeld = false;
+    const released = new Promise<void>((resolve, reject) => {
+      end = (error) => (error ? reject(error) : resolve());
+    });
+    holds.set(slideOf(course), () => {
+      isHeld = true;
+      return released;
+    });
+    return {
+      isHeld: () => isHeld,
+      release: async (error?: Error) => {
+        await run(() => end(error));
+        await waitForFiles();
+      },
+    };
+  };
+  /** Chooses a course of which the read does not end yet. */
+  const chooseSlow = async (course: string) => {
+    const read = holdSlide(course);
+    await choose(course);
+    await waitFor(() => expect(read.isHeld()).toBe(true));
+    return read;
+  };
+  const expectFirstWith = (text: string) => {
+    expect(list().value).toBe('first');
+    expect(typedText()).toBe(text);
+  };
+  const saveSlideAndCourse = async () => {
+    openSaveDialog();
+    await run(() => lessons.saveCourseFile());
+    expect(isUnsaved()).toBe(false);
+  };
+
+  beforeEach(async () => {
+    holds = new Map();
+    const { promises } = fs.fs;
+    const { readFile } = promises;
+    jest
+      .spyOn(promises, 'readFile')
+      .mockImplementation(async (...args: Parameters<typeof readFile>) => {
+        const found = await Reflect.apply(readFile, promises, args);
+        const path = String(args[0]);
+        const hold = holds.get(path);
+        holds.delete(path);
+        await hold?.();
+        return found;
+      });
+    const create = (courseName: string) =>
+      git.handleCreateCourse({
+        courseName,
+        courseDescription: '',
+        courseId: `https://example.com/${courseName}`,
+        firstAuName: 'Introduction',
+      });
+    for (const courseName of ['second', 'third', 'first']) {
+      await run(() => create(courseName));
+      volume.writeFileSync(slideOf(courseName), `Welcome to ${courseName}`);
+    }
+    cleanup();
+    newStore();
+    store.dispatch(selectCourse({ basePath: 'first' }));
+    renderEditor(<LessonDrawer />);
+    await waitFor(() => expectFirstWith('Welcome to first'));
+    await waitForFiles();
+  });
+
+  it('keeps an edit that is less than a second old, and says why', async () => {
+    const second = await chooseSlow('second');
+    type('typed text');
+    expect(isUnsaved()).toBe(false);
+    await second.release();
+
+    expectFirstWith('typed text');
+    expect(isUnsaved()).toBe(true);
+    expect(notices()).toEqual([courseKeptOpenMessage('second')]);
+    expect(modal().type).toBe('');
+
+    await saveSlideAndCourse();
+    expect(savedText()).toBe('typed text');
+    await choose('second');
+    expect(list().value).toBe('second');
+    expect(typedText()).toBe('Welcome to second');
+  });
+
+  it('keeps another change to the course, such as a new lesson name', async () => {
+    const second = await chooseSlow('second');
+    act(() => {
+      store.dispatch(updateDirtyDisplay({ reason: 'change lesson name' }));
+    });
+    await second.release();
+
+    expectFirstWith('Welcome to first');
+    expect(notices()).toEqual([courseKeptOpenMessage('second')]);
+  });
+
+  it('keeps the text typed after each of two choices', async () => {
+    const second = await chooseSlow('second');
+    type('typed text');
+    await choose('third');
+    // The list asks what to do with the text before it opens the next course.
+    expect(modal().meta).toMatchObject({
+      title: 'Save Changes First?',
+      notify: MessageType.changeCourse,
+      coursePath: 'third',
+    });
+    await saveSlideAndCourse();
+    const third = holdSlide('third');
+    await run(() => {
+      lessons.sendMessage({
+        type: MessageType.changeCourse,
+        meta: { coursePath: 'third' },
+      });
+    });
+    await waitForFiles();
+    expect(third.isHeld()).toBe(true);
+    type('more text');
+    await second.release();
+    expectFirstWith('more text');
+    expect(notices()).toEqual([]);
+    await third.release();
+
+    expectFirstWith('more text');
+    expect(notices()).toEqual([courseKeptOpenMessage('third')]);
+    expect(savedText()).toBe('typed text');
+  });
+
+  it('keeps the text when the read of the other course fails', async () => {
+    const second = await chooseSlow('second');
+    type('typed text');
+    await second.release(new Error('The disk failed.'));
+
+    expectFirstWith('typed text');
+    expect(notices()).toEqual([courseKeptOpenMessage('second')]);
+    expect(modal().type).toBe('');
+  });
+
+  it('keeps the text of a course that was created in the meantime', async () => {
+    const second = await chooseSlow('second');
+    await run(() =>
+      git.handleCreateCourse({
+        courseName: 'fourth',
+        courseDescription: '',
+        courseId: 'https://example.com/fourth',
+        firstAuName: 'Introduction',
+      }),
+    );
+    await waitForFiles();
+    type('typed text');
+    await second.release();
+
+    expect(list().value).toBe('fourth');
+    expect(typedText()).toBe('typed text');
+    await saveSlideAndCourse();
+    expect(volume.readFileSync(slideOf('fourth'), 'utf8')).toBe('typed text');
+    expect(volume.readFileSync(slideOf('second'), 'utf8')).toBe(
+      'Welcome to second',
+    );
+  });
+
+  it('opens the course at once when its read ends in another view', async () => {
+    const second = await chooseSlow('second');
+    act(() => {
+      store.dispatch(changeViewMode(ViewModeEnum.CodeEditor));
+    });
+    const again = holdSlide('second');
+    await second.release();
+    act(() => {
+      store.dispatch(changeViewMode(ViewModeEnum.Designer));
+    });
+    await waitForFiles();
+    type('typed text');
+    await again.release();
+
+    expect(list().value).toBe('second');
+    expect(typedText()).toBe('typed text');
+    await saveSlideAndCourse();
+    expect(volume.readFileSync(slideOf('second'), 'utf8')).toBe('typed text');
   });
 });

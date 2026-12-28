@@ -803,7 +803,8 @@ export const GitContextProvider = (props: tProviderProps) => {
   };
 
   const handleLoadCourse = async (coursePath: string) => {
-    await openChosenCourse(coursePath, getRepoAccess(repoAccessObject));
+    const r = getRepoAccess(repoAccessObject);
+    showNotice(await openChosenCourse(coursePath, r));
   };
 
   const handleDiscardChanges = async (canClose: boolean) => {

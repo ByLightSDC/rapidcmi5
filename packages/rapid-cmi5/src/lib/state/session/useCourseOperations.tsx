@@ -52,6 +52,7 @@ import {
   courseUncheckedMessage,
   courseNameInUseMessage,
   courseRemovedMessage,
+  courseKeptOpenMessage,
   courseUnreadableMessage,
   discardConflictsMessage,
   discardNotReadMessage,
@@ -107,6 +108,11 @@ import {
 // Counts the courses that were asked for, also by the assistant, which has its
 // own instance of this hook. A slow read must not replace a later choice.
 let newestChoice = 0;
+
+// The saves in Project Files that are still being written, and how many were
+// started. A slow read of a course can hold the text from before such a save.
+const runningFileSaves = new Set<Promise<void>>();
+let fileSaveCount = 0;
 
 /** What a read of a course found, with its data or why it cannot be shown. */
 type CourseRead =
@@ -218,7 +224,8 @@ export const useCourseOperations = (
 
   /**
    * Reads files and uses the result at once. It reads them again when an action
-   * changed the project in the meantime, because a part can be from before it.
+   * or a save in Project Files changed the project in the meantime, because a
+   * part can be from before it.
    */
   const readUnchanged = useCallback(
     async <Read, Result>(
@@ -226,9 +233,17 @@ export const useCourseOperations = (
       use: (result: Read) => Result,
     ): Promise<Result> => {
       for (;;) {
+        // Another save can start while this waits.
+        while (runningFileSaves.size)
+          await Promise.allSettled(runningFileSaves);
+        const saveCount = fileSaveCount;
         const revision = courseRevision(store.getState());
         const result = await read();
-        if (courseRevision(store.getState()) === revision) return use(result);
+        if (
+          fileSaveCount === saveCount &&
+          courseRevision(store.getState()) === revision
+        )
+          return use(result);
       }
     },
     [store],
@@ -278,7 +293,7 @@ export const useCourseOperations = (
   /**
    * Opens a course from disk, and tells what the read of it found.
    * @param isWanted Is asked after each read. If it returns false, the author
-   * opened something else in the meantime, and nothing changes. Without it, the
+   * did something else in the meantime, and nothing changes. Without it, the
    * course is a new choice, which a later choice replaces.
    * @param isAlwaysInEditor Puts the course in the editor in every view. The
    * project puts the selected course there itself outside of the designer.
@@ -359,11 +374,35 @@ export const useCourseOperations = (
     [dispatch, loadCourse, showWhyClosed],
   );
 
-  /** Opens the course that the author chose, or says why it stays closed. */
-  const openChosenCourse = async (basePath: string, r: RepoAccessObject) => {
+  /**
+   * Opens the course that the author chose, or fails with the reason why it
+   * stays closed. The open course stays when the author changed it since then.
+   * @returns What the author has to know, or null.
+   */
+  const openChosenCourse = async (
+    basePath: string,
+    r: RepoAccessObject,
+  ): Promise<string | null> => {
     assertCourseCanBeReplaced();
-    const course = await loadCourse(basePath, r);
-    if (course.status === 'read' || course.status === 'unwanted') return;
+    const isNewestChoice = chooseCourse();
+    // This also marks an edit of which the mark would follow a moment later. Text
+    // in an open field of a block has no mark until the author leaves the field.
+    const countEdits = () =>
+      hasUnsavedSlides()
+        ? Math.max(store.getState().courseBuilder.dirtyDisplay, 1)
+        : 0;
+    const editsBefore = countEdits();
+    const isWanted = () => {
+      const edits = countEdits();
+      return isNewestChoice() && (edits === 0 || edits === editsBefore);
+    };
+    // The course goes to the editor in every view. Otherwise the author could go
+    // back to the old one and type there while the project reads this one again.
+    const course = await loadCourse(basePath, r, isWanted, true);
+    if (course.status === 'read') return null;
+    if (course.status === 'unwanted') {
+      return isNewestChoice() ? courseKeptOpenMessage(basePath) : null;
+    }
     const { selectedCourse } = store.getState().repoManager.fileState;
     if (selectedCourse?.basePath === basePath) {
       const { unsafeToSaveMessage } = store.getState().courseBuilder;
@@ -703,7 +742,10 @@ export const useCourseOperations = (
     text: string,
   ): Promise<string | null> => {
     const write = async () => {
-      await fsInstance.updateFile(r, path, text);
+      const save = fsInstance.updateFile(r, path, text);
+      fileSaveCount += 1;
+      runningFileSaves.add(save);
+      await save.finally(() => runningFileSaves.delete(save));
       const { repoAccessObject, fileState } = store.getState().repoManager;
       if (repoAccessObject === r && fileState.selectedFile === path)
         dispatch(setFileContent({ content: text, type: fileState.fileType }));
