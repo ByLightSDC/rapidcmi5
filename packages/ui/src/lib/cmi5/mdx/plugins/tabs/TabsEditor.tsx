@@ -501,12 +501,9 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
       {isConfiguring && (
         <BlockEditDialog
           title="Edit Tabs"
-          name="tabs"
+          block={mdastNode}
           lexicalNode={lexicalNode}
           parentEditor={parentEditor}
-          style={mdastNode.attributes?.style}
-          backgroundColor={backgroundColor}
-          contentWidth={contentWidth}
           sections={formData}
           onClose={() => setIsConfiguring(false)}
         >
