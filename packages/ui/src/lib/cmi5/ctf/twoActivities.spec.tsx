@@ -116,7 +116,7 @@ function Tabs({ bodies }: { bodies: [ReactNode, ReactNode] }) {
       attributes: {},
       children: titles.map(tabContent),
     },
-    lexicalNode: {},
+    lexicalNode: { getKey: () => 'tabs' },
     parentEditor: {},
   } as unknown as DirectiveEditorProps<never>;
   return <TabsEditor {...props} />;

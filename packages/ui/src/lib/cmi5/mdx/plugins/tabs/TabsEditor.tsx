@@ -18,38 +18,24 @@ import {
 import {
   Box,
   IconButton,
-  List,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
-  Paper,
-  Stack,
   SxProps,
   Tab,
   Tabs,
   Tooltip,
-  TypographyOwnProps,
   useTheme,
 } from '@mui/material';
 
 /** Icons */
-import AddIcon from '@mui/icons-material/Add';
 import DeleteIconButton from '../../components/DeleteIconButton';
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
-import MoreVertIcon from '@mui/icons-material/MoreVert';
 import PaletteIcon from '@mui/icons-material/Palette';
-import EditIcon from '@mui/icons-material/Edit';
 import InsertLineReturnButton from '../../components/InsertLineReturnButton';
 
-import { TextFieldMainUi } from '../../../../inputs/textfields/textfields';
 import { TabsContext } from './TabsContext';
-import { TabContentDirectiveNode, TabDirectiveNode } from './types';
+import { TabDirectiveNode } from './types';
 
 import { DEFAULT_TAB } from './constants';
-import { ButtonMinorUi, ButtonOptions } from '../../../../utility/buttons';
 import { parseStyleString } from '../../../markdown/MarkDownParser';
 import { editorInPlayback$ } from '../../state/vars';
-import { BlockEditDialog } from '../shared/BlockEditDialog';
 import { useCoursePresentation } from '../../contexts/PresentationContext';
 import {
   resolveLessonThemeCSS,
@@ -65,6 +51,14 @@ import { DIRECTIVE_INNER_BOX_SHADOW } from '../../constants/directiveLayout';
 import { BackgroundColorTrigger } from '../../../../colors/BackgroundColorTrigger';
 import { useBackgroundColors } from '../../../../hooks/useBackgroundColors';
 import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
+import { SectionBar } from '../shared/SectionBar';
+import { useButtonKeys } from '../shared/useButtonKeys';
+import { useOpenSection } from '../shared/useSections';
+
+/** Tells a tab from other content that the source of a slide can put between tabs. */
+const isTab = (item: BlockContent | DefinitionContent) =>
+  (item.type === 'containerDirective' || item.type === 'leafDirective') &&
+  item.name === 'tabContent';
 
 /**
  * Tabs Editor for tabs directive
@@ -84,13 +78,13 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
   const blockPadding = resolvedThemeCSS
     ? (resolvedThemeCSS.blockPadding ?? '0px')
     : '32px';
-  const [tab, setTab] = useState(0);
+  const [openTab, setOpenTab] = useOpenSection({ lexicalNode, parentEditor });
+  const tabCount = mdastNode.children.length;
+  // The open tab can also be deleted as a part of the text around it.
+  const tab = Math.min(openTab, Math.max(tabCount - 1, 0));
   const idPrefix = useId();
+  const tabsRef = useButtonKeys<HTMLDivElement>();
 
-  const [formData, setFormData] = useState<Array<TabContentDirectiveNode>>(
-    structuredClone(mdastNode.children),
-  );
-  const [isConfiguring, setIsConfiguring] = useState(false);
   const [sxProps, setSxProps] = useState<SxProps>({});
 
   const {
@@ -136,72 +130,6 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
   };
 
   /**
-   * Safely retrieves the value of a specific attribute from a node's attributes object.
-   */
-  const getAttributeValue = (
-    nodeAttributes: Record<string, string | null | undefined>,
-    attributeName: string,
-  ) => {
-    if (attributeName in nodeAttributes) {
-      return nodeAttributes[attributeName];
-    }
-    return undefined;
-  };
-
-  /**
-   * Inserts new tab before tab index
-   */
-  const handleAddTabBefore = useCallback(
-    (index: number) => {
-      const newTabContentNode = structuredClone(DEFAULT_TAB);
-      const children = [...formData];
-      children.splice(index, 0, newTabContentNode);
-      setFormData(children);
-    },
-    [formData],
-  );
-
-  /**
-   * Inserts new tab after tab index
-   */
-  const handleAddTabAfter = useCallback(
-    (index: number) => {
-      const newTabContentNode = structuredClone(DEFAULT_TAB);
-      const children = [...formData];
-      if (index + 1 >= formData.length) {
-        children.push(newTabContentNode);
-      } else {
-        children.splice(index + 1, 0, newTabContentNode);
-      }
-
-      setFormData(children);
-    },
-    [formData],
-  );
-
-  /**
-   * Adds a tab to the end
-   */
-  const handleAddTab = useCallback(() => {
-    const children = [...formData];
-    const newTabContentNode = structuredClone(DEFAULT_TAB);
-    children.push(newTabContentNode);
-    setFormData(children);
-  }, [formData]);
-
-  /**
-   * Removes tab at tab index
-   */
-  const handleRemoveTab = useCallback(
-    (index: number) => {
-      const children = [...formData];
-      children.splice(index, 1);
-      setFormData(children);
-    },
-    [formData],
-  );
-
-  /**
    * Clears the background color
    */
   const handleClearColor = useCallback(() => {
@@ -222,40 +150,14 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
    * Handle Change Tab
    */
   const handleTabChange = (event: React.SyntheticEvent, newValue: number) => {
-    setTab(newValue);
+    setOpenTab(newValue);
   };
 
-  /**
-   * Updates tab title text
-   */
-  const handleUpdateTabText = useCallback(
-    (index: number, text: string) => {
-      const children = [...formData];
-      children[index].attributes['title'] = text;
-      setFormData(children);
-    },
-    [formData],
-  );
-
-  /**
-   * list item props for Tab Options
-   */
-  const listItemProps: TypographyOwnProps = {
-    color: 'primary',
-    fontSize: 'small',
-    fontWeight: 'lighter',
-    textTransform: 'none',
-  };
-
-  /**
-   * Turns editing on
-   */
-  const handleConfigure = useCallback(() => {
-    // Load a fresh copy so the dialog starts from the current bodies and
-    // Cancel can discard its edits.
-    setFormData(structuredClone(mdastNode.children));
-    setIsConfiguring(true);
-  }, [mdastNode]);
+  const focusOpenTab = useCallback(() => {
+    tabsRef.current
+      ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+      ?.focus();
+  }, [tabsRef]);
 
   /**
    * Syncs style and backgroundColor from mdastNode on change
@@ -338,34 +240,45 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
       >
         {/* Inner content box — at L/None width, paddingRight reserves space for the inside-positioned buttons */}
         <Box sx={{ width: '100%', ...innerSx }}>
-          <Tabs
-            variant="fullWidth"
-            sx={{ width: '100%' }}
-            value={tab}
-            onChange={handleTabChange}
-            aria-label="Content Tabs"
-            textColor="secondary"
-            indicatorColor="primary"
-          >
-            {mdastNode.children.map((item, index) => {
-              if (
-                (item.type === 'containerDirective' ||
-                  item.type === 'leafDirective') &&
-                item.name === 'tabContent'
-              ) {
-                return (
+          <Box ref={tabsRef}>
+            <Tabs
+              variant="fullWidth"
+              sx={{ width: '100%' }}
+              value={tab}
+              onChange={handleTabChange}
+              aria-label="Content Tabs"
+              textColor="secondary"
+              indicatorColor="primary"
+            >
+              {mdastNode.children.map((item, index) =>
+                isTab(item) ? (
                   <Tab
                     sx={{ borderRadius: 0 }}
-                    label={item.attributes?.title}
+                    label={
+                      item.attributes?.title || (isPlayback ? '' : 'Untitled')
+                    }
                     {...a11yProps(index)}
                     key={index}
                   />
-                );
-              }
-
-              return null;
-            })}
-          </Tabs>
+                ) : null,
+              )}
+            </Tabs>
+            {!isPlayback &&
+              !readOnly &&
+              tabCount > 0 &&
+              mdastNode.children.every(isTab) && (
+                <SectionBar
+                  lexicalNode={lexicalNode}
+                  parentEditor={parentEditor}
+                  noun="tab"
+                  index={tab}
+                  count={tabCount}
+                  name={mdastNode.children[tab].attributes?.title ?? ''}
+                  newSection={DEFAULT_TAB}
+                  focusSection={focusOpenTab}
+                />
+              )}
+          </Box>
 
           <TabsContext.Provider value={{ tab, idPrefix }}>
             <RC5NestedLexicalEditor<ContainerDirective>
@@ -397,11 +310,6 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
               right: menuRight,
             }}
           >
-            <Tooltip title="Edit Tabs Settings">
-              <IconButton onClick={handleConfigure}>
-                <EditIcon />
-              </IconButton>
-            </Tooltip>
             <Tooltip title="Block Appearance">
               <IconButton
                 onClick={() => setBlockAppearanceOpen(true)}
@@ -498,178 +406,6 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
           );
         }}
       />
-
-      {isConfiguring && (
-        <BlockEditDialog
-          title="Edit Tabs"
-          block={mdastNode}
-          lexicalNode={lexicalNode}
-          parentEditor={parentEditor}
-          sections={formData}
-          onClose={() => setIsConfiguring(false)}
-        >
-          <Paper
-            variant="outlined"
-            sx={{
-              p: 2,
-            }}
-          >
-            <Stack direction="column">
-              <>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'flex-start',
-                    width: '100%',
-                  }}
-                >
-                  <ButtonMinorUi startIcon={<AddIcon />} onClick={handleAddTab}>
-                    Add Tab
-                  </ButtonMinorUi>
-                </div>
-                {formData.map(
-                  (
-                    tabContent: BlockContent | DefinitionContent,
-                    index: number,
-                  ) => {
-                    if (
-                      tabContent.type === 'containerDirective' &&
-                      tabContent.attributes &&
-                      Object.keys(tabContent.attributes)
-                    ) {
-                      const theTitle = getAttributeValue(
-                        tabContent.attributes,
-                        'title',
-                      );
-
-                      return (
-                        <Stack direction="row" key={index}>
-                          <TextFieldMainUi
-                            value={theTitle}
-                            onChange={(textValue: string) => {
-                              handleUpdateTabText(index, textValue);
-                            }}
-                          />
-                          <ButtonOptions
-                            optionButton={(
-                              handleClick:
-                                | React.MouseEventHandler<HTMLButtonElement>
-                                | undefined,
-                              tooltip: string,
-                            ) => {
-                              return (
-                                <IconButton
-                                  aria-label="tab options"
-                                  sx={{
-                                    color: 'primary',
-                                    maxHeight: '30px',
-                                    marginTop: '12px',
-                                  }}
-                                  onClick={handleClick}
-                                >
-                                  <MoreVertIcon
-                                    fontSize="inherit"
-                                    color="inherit"
-                                  />
-                                </IconButton>
-                              );
-                            }}
-                            closeOnClick={true}
-                          >
-                            <List
-                              sx={{
-                                backgroundColor: (theme: any) =>
-                                  `${theme.nav.fill}`,
-                                color: (theme: any) => `${theme.nav.icon}`,
-                                display: 'flex',
-                                flexDirection: 'column',
-                                width: '100%',
-                                height: 'auto',
-                              }}
-                              component="nav"
-                            >
-                              <ListItemButton
-                                sx={{
-                                  height: 30,
-                                }}
-                                onClick={(event) => {
-                                  handleAddTabBefore(index);
-                                }}
-                              >
-                                <ListItemIcon
-                                  sx={{
-                                    padding: '0px',
-                                    margin: '0px',
-                                    marginRight: '2px',
-                                    minWidth: '0px',
-                                  }}
-                                >
-                                  <AddIcon />
-                                </ListItemIcon>
-                                <ListItemText
-                                  primary="Insert Tab Before"
-                                  slotProps={{ primary: listItemProps }}
-                                />
-                              </ListItemButton>
-                              <ListItemButton
-                                sx={{
-                                  height: 30,
-                                }}
-                                onClick={(event) => {
-                                  handleAddTabAfter(index);
-                                }}
-                              >
-                                <ListItemIcon
-                                  sx={{
-                                    padding: '0px',
-                                    margin: '0px',
-                                    marginRight: '2px',
-                                    minWidth: '0px',
-                                  }}
-                                >
-                                  <AddIcon />
-                                </ListItemIcon>
-                                <ListItemText
-                                  primary="Insert Tab After"
-                                  slotProps={{ primary: listItemProps }}
-                                />
-                              </ListItemButton>
-                              <ListItemButton
-                                sx={{
-                                  height: 30,
-                                }}
-                                onClick={(event) => {
-                                  handleRemoveTab(index);
-                                }}
-                              >
-                                <ListItemIcon
-                                  sx={{
-                                    padding: '0px',
-                                    margin: '0px',
-                                    marginRight: '2px',
-                                    minWidth: '0px',
-                                  }}
-                                >
-                                  <DeleteOutlineIcon />
-                                </ListItemIcon>
-                                <ListItemText
-                                  primary="Remove Tab"
-                                  slotProps={{ primary: listItemProps }}
-                                />
-                              </ListItemButton>
-                            </List>
-                          </ButtonOptions>
-                        </Stack>
-                      );
-                    }
-                    return null;
-                  },
-                )}
-              </>
-            </Stack>
-          </Paper>
-        </BlockEditDialog>
-      )}
     </>
   );
 };
