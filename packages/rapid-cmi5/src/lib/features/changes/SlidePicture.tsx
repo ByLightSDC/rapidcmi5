@@ -53,8 +53,15 @@ export function SlidePicture(props: PictureProps) {
   const { slide, src, alt } = props;
   const path = picturePath(slide.path, src);
   const mime = formats.get(src.split('.').pop()?.toLowerCase() ?? '');
+  // The comparison never asks for these, so they are not reported as missing.
   if (!path || !mime)
-    return <Caption state="Picture unavailable" alt={alt} src={src} />;
+    return (
+      <Caption
+        state="Picture not shown in this comparison"
+        alt={alt}
+        src={src}
+      />
+    );
   return (
     <LocalPicture
       key={JSON.stringify([slide.version, path])}

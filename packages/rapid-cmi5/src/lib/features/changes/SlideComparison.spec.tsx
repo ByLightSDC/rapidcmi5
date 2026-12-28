@@ -269,7 +269,7 @@ it('keeps markup, remote media, links and paths outside the lesson inactive', ()
       }}
     />,
   );
-  expect(before().textContent).toContain('Picture unavailable');
+  expect(before().textContent).toContain('Picture not shown');
   expect(current().querySelector('pre')?.textContent).toBe(active);
   expect(
     view.container.querySelector(
@@ -403,18 +403,27 @@ it('marks a very long rewrite without comparing every pair of lines', () => {
   expect(runs.map((run) => run.lines)).toEqual([0, 30000, 0]);
 });
 
+const notShown = 'Picture not shown in this comparison';
 it.each([
-  ['https://a.example/bird.png', 'https://b.example/bird.png'],
-  ['./swan.svg', './wren.svg'],
-  ['./missing-swan.png', './missing-wren.png'],
-  ['data:image/png;base64,AAAA', 'data:image/png;base64,BBBB'],
-])('shows the text and address of a picture not drawn, %s', async (a, b) => {
+  ['https://a.example/bird.png', 'https://b.example/bird.png', notShown],
+  ['./swan.svg', './wren.svg', notShown],
+  ['./missing-swan.png', './missing-wren.png', 'Picture unavailable'],
+  ['data:image/png;base64,AAAA', 'data:image/png;base64,BBBB', notShown],
+])('says why and which picture is not drawn, %s', async (a, b, state) => {
   const picture = (src: string) => '<img alt="Bird" src="' + src + '" />';
   render(compare(picture(a), picture(b), async () => null));
-  await waitFor(() =>
-    expect(drawn(current())).toBe('Picture unavailable · Bird · ' + b),
-  );
-  expect(drawn(before())).toBe('Picture unavailable · Bird · ' + a);
+  await waitFor(() => expect(drawn(current())).toBe(state + ' · Bird · ' + b));
+  expect(drawn(before())).toBe(state + ' · Bird · ' + a);
+});
+
+it('does not present an unchanged SVG picture as missing or changed', () => {
+  const text = '![Bird](./swan.svg)';
+  render(compare(text, text));
+  for (const region of [before(), current()]) {
+    expect(drawn(region)).toBe(notShown + ' · Bird · ./swan.svg');
+    expect(marked(region)).toEqual([]);
+    expect(disclosure(region).open).toBe(false);
+  }
 });
 
 it('reads Markdown pictures by the address the author wrote', async () => {
