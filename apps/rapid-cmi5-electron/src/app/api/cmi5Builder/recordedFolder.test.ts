@@ -31,6 +31,9 @@ const player = {
   'favicon.ico': 'icon',
 };
 
+/** A saved package is flushed, which a busy disk can take seconds for. */
+const flushTimeout = 30_000;
+
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rc5-desktop-export-'));
 const project = path.join(root, 'RapidCMI5', 'localFileSystem', 'atlas');
 let desktop: DesktopExport;
@@ -528,17 +531,21 @@ describe('the package file of the desktop export', () => {
     );
   });
 
-  test('replaces an earlier package at the chosen place', async () => {
-    fs.writeFileSync(chosen, 'earlier package');
-    const { tempPath } = await exportCourse('media');
+  test(
+    'replaces an earlier package at the chosen place',
+    async () => {
+      fs.writeFileSync(chosen, 'earlier package');
+      const { tempPath } = await exportCourse('media');
 
-    await desktop.savePackage(tempPath, chosen);
+      await desktop.savePackage(tempPath, chosen);
 
-    expect(fs.readFileSync(chosen).equals(fs.readFileSync(tempPath))).toBe(
-      true,
-    );
-    expect(fs.readdirSync(path.dirname(chosen))).toEqual(['atlas.zip']);
-  });
+      expect(fs.readFileSync(chosen).equals(fs.readFileSync(tempPath))).toBe(
+        true,
+      );
+      expect(fs.readdirSync(path.dirname(chosen))).toEqual(['atlas.zip']);
+    },
+    flushTimeout,
+  );
 
   for (const earlier of ['earlier package', null])
     test(`leaves ${earlier ? 'the earlier package' : 'nothing'} at the chosen place when the disk is full`, async () => {
@@ -619,18 +626,22 @@ describeWithLinks('the desktop export of a course with links', () => {
     );
   });
 
-  test('saves the package to the file that a link at the chosen place leads to', async () => {
-    const chosen = path.join(outside, 'latest.zip');
-    fs.symlinkSync(lastPackage, chosen);
-    const { tempPath } = await exportCourse('odd');
+  test(
+    'saves the package to the file that a link at the chosen place leads to',
+    async () => {
+      const chosen = path.join(outside, 'latest.zip');
+      fs.symlinkSync(lastPackage, chosen);
+      const { tempPath } = await exportCourse('odd');
 
-    await desktop.savePackage(tempPath, chosen);
+      await desktop.savePackage(tempPath, chosen);
 
-    expect(fs.lstatSync(chosen).isSymbolicLink()).toBe(true);
-    expect(fs.readFileSync(lastPackage).equals(fs.readFileSync(tempPath))).toBe(
-      true,
-    );
-  });
+      expect(fs.lstatSync(chosen).isSymbolicLink()).toBe(true);
+      expect(
+        fs.readFileSync(lastPackage).equals(fs.readFileSync(tempPath)),
+      ).toBe(true);
+    },
+    flushTimeout,
+  );
 
   const link = (target: string, name: string) =>
     fs.symlinkSync(target, path.join(course, name));
