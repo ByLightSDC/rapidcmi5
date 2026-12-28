@@ -127,7 +127,8 @@ describe('pasting into a committed folder', () => {
     });
   });
 
-  it('reports a paste that stops halfway and shows what was written', async () => {
+  /** Pastes a folder of two files, the second of which cannot be written. */
+  const pasteHalfway = async () => {
     await run(() => fs.createFile(repo, 'media/images/photo.svg', '<svg/>'));
     const write = fs.fs.promises.writeFile;
     jest
@@ -147,6 +148,11 @@ describe('pasting into a committed folder', () => {
 
     await run(() => menu.onCopy(node('media/images', 'images')));
     await run(() => menu.onPaste(node('course/intro', 'intro')));
+  };
+  const copy = 'course/intro/images/logo.svg';
+
+  it('reports a paste that stops halfway and keeps no part of it', async () => {
+    await pasteHalfway();
 
     expect(mockToast).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -154,7 +160,26 @@ describe('pasting into a committed folder', () => {
         message: expect.stringContaining('images'),
       }),
     );
-    const copy = 'course/intro/images/logo.svg';
+    expect(volume.existsSync(`${disk}course/intro/images`)).toBe(false);
+    expect(treePaths()).toContain('course/intro/slide-1.md');
+    expect(treePaths()).not.toContain('course/intro/images');
+    expect(git.modifiedFiles.map(({ name }) => name)).not.toContain(copy);
+  });
+
+  it('shows the part of a paste that could not be removed', async () => {
+    jest
+      .spyOn(fs.fs.promises, 'unlink')
+      .mockRejectedValue(new Error('Disk busy'));
+    await pasteHalfway();
+
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'error',
+        message: expect.stringContaining(
+          'a part of the copy is left in "course/intro/images"',
+        ),
+      }),
+    );
     expect(treePaths()).toContain(copy);
     expect(git.modifiedFiles).toContainEqual({
       name: copy,

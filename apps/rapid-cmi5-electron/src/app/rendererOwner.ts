@@ -11,8 +11,9 @@ import {
 import { ownerChannel } from './constants';
 
 // Only the page that the app's own window shows now may work on the project
-// files, send requests and start programs. Each page asks for a number before its own code runs, and sends it
-// with every call. Asking is what retires the page before it, because a new
+// files and the settings, send requests, start programs and answer an
+// assistant. Each page asks for a number before its own code runs, and sends
+// it with every call. Asking is what retires the page before it, because a new
 // page asks and a navigation that is cancelled leaves the old page in use.
 
 interface OwnWindow {
@@ -62,6 +63,27 @@ ipcMain.on(ownerChannel, (event) => {
   event.returnValue = giveNumber(event);
 });
 
+/** Whether a message comes from the page in use, by the number it was sent with. */
+const isPageInUse = (
+  event: IpcMainEvent | IpcMainInvokeEvent,
+  number: unknown,
+) => pageOf(event) !== null && owner !== null && number === owner;
+
+/**
+ * Hears an event of the page in use. The page's number comes first, as in a
+ * call, and an event of any other page is left out.
+ * @returns What stops listening.
+ */
+export function onOwned(channel: string, run: (data: unknown) => void) {
+  const listener = (event: IpcMainEvent, number: unknown, data: unknown) => {
+    if (isPageInUse(event, number)) run(data);
+  };
+  ipcMain.on(channel, listener);
+  return () => {
+    ipcMain.removeListener(channel, listener);
+  };
+}
+
 /**
  * Handles a call of the window that only the page in use may make. The page's
  * number comes first. A refusal is returned as data, so that the window knows
@@ -72,7 +94,7 @@ export function handleOwned<Args extends unknown[]>(
   run: (event: IpcMainInvokeEvent, ...args: Args) => unknown,
 ) {
   ipcMain.handle(channel, async (event, number: unknown, ...args: Args) => {
-    if (!pageOf(event) || owner === null || number !== owner)
+    if (!isPageInUse(event, number))
       throw new Error(
         'This page of the app is no longer in use, so the app did not do what it asked for.',
       );

@@ -78,12 +78,9 @@ module.exports = composePlugins(withNx(), withReact(), (config) => {
     devServer: {
       client: {
         overlay: {
-          runtimeErrors: (error) => {
-            if (error.message.includes('ResizeObserver')) {
-              return false;
-            }
-            return true;
-          },
+          // The desktop window runs no text as code. A filter function here is
+          // sent as text, and the page would then lose its live reload.
+          runtimeErrors: false,
         },
       },
       proxy: [

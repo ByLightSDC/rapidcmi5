@@ -125,6 +125,34 @@ describe('ElectronFsHandler.stat', () => {
     );
   });
 
+  it('replaces no file with a copy that has to be new', async () => {
+    await handler.writeFile('taken/a.md', 'text');
+    await handler.writeFile('taken/b.md', 'of another program');
+
+    await expect(
+      handler.copyFile('taken/a.md', 'taken/b.md', false, true),
+    ).rejects.toThrow('A file with this name was created at the same moment');
+
+    expect(String(await handler.readFile('taken/b.md'))).toBe(
+      'of another program',
+    );
+    await handler.copyFile('taken/a.md', 'taken/c.md', false, true);
+    expect(String(await handler.readFile('taken/c.md'))).toBe('text');
+  });
+
+  it('removes a folder only while nothing is in it', async () => {
+    await handler.writeFile('full/sub/a.md', 'text');
+
+    await expect(handler.removeEmptyFolder('full')).rejects.toThrow(
+      'Could not remove',
+    );
+    expect(String(await handler.readFile('full/sub/a.md'))).toBe('text');
+
+    await handler.rm('full/sub/a.md');
+    await handler.removeEmptyFolder('full/sub');
+    expect(await handler.readdir('full')).toEqual([]);
+  });
+
   // Windows has no such permissions.
   const itWithModes = process.platform === 'win32' ? it.skip : it;
   const fullPath = (file: string) => path.join(mockUserData, 'RapidCMI5', file);

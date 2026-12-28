@@ -1,7 +1,7 @@
 import SquirrelEvents from './app/events/squirrel.events';
 import ElectronEvents from './app/events/electron.events';
 import UpdateEvents from './app/events/update.events';
-import { BrowserWindow, dialog, ipcMain, net, shell } from 'electron';
+import { BrowserWindow, dialog, shell } from 'electron';
 import App from './app/app';
 import { checkPlayerAddress } from './app/editorLinks';
 import path, * as nodePath from 'path'; // Renamed to avoid conflicts
@@ -12,6 +12,7 @@ import {
 } from './app/api/fileSystem/fileSystem';
 
 import type { ProjectHolder } from './app/api/fileSystem/projectOwner';
+import { replaceFile } from './app/api/fileSystem/replace';
 import { app } from 'electron';
 import { cmi5Builder, savePackage } from './app/api/cmi5Builder/build';
 import fs from 'fs';
@@ -36,6 +37,7 @@ import {
   addCert,
   removeCert,
 } from './app/api/userSettings/certManager';
+import { requestFromService, type PageRequest } from './app/api/serviceRequest';
 import { removeRecentProject } from './app/api/userSettings/recentProjects';
 import {
   inputToSession,
@@ -777,9 +779,15 @@ handleOwned('fs:gitFacts', (_e, repoPath: string) =>
 // File System Operations (continued)
 handleOwned(
   'fs:copyFile',
-  async (_e, src: string, dest: string, isOrdinary: boolean) => {
+  async (
+    _e,
+    src: string,
+    dest: string,
+    isOrdinary: boolean,
+    isNew: boolean,
+  ) => {
     try {
-      return await getFsHandler().copyFile(src, dest, isOrdinary);
+      return await getFsHandler().copyFile(src, dest, isOrdinary, isNew);
     } catch (error) {
       console.error('Error copying file:', error);
       throw error;
@@ -795,6 +803,10 @@ handleOwned('fs:rm', async (_e, filePath: string, recursive: boolean) => {
     throw error;
   }
 });
+
+handleOwned('fs:removeEmptyFolder', (_e, folder: string) =>
+  getFsHandler().removeEmptyFolder(folder),
+);
 
 handleOwned('fs:mkdir', async (_e, dirPath: string, recursive: boolean) => {
   try {
@@ -843,24 +855,24 @@ handleOwned(
   },
 );
 
-ipcMain.handle('userSettingsApi:getSSOConfig', () => {
+handleOwned('userSettingsApi:getSSOConfig', () => {
   return store.get('ssoConfig');
 });
 
-ipcMain.handle('userSettingsApi:setSSOConfig', (_e, config: unknown) =>
+handleOwned('userSettingsApi:setSSOConfig', (_e, config: unknown) =>
   saveSSOConfig(config),
 );
 
 // The sign-in window takes its colours from the product tokens in both appearances.
 const signInColours = signInColoursFrom(productTokens);
 
-ipcMain.handle('userSettingsApi:loginSSO', (_e, byItself: unknown) =>
+handleOwned('userSettingsApi:loginSSO', (_e, byItself: unknown) =>
   signIn(byItself === true, signInColours),
 );
 
-ipcMain.handle('userSettingsApi:renewSSO', () => renewSignIn());
+handleOwned('userSettingsApi:renewSSO', () => renewSignIn());
 
-ipcMain.handle('userSettingsApi:logoutSSO', () =>
+handleOwned('userSettingsApi:logoutSSO', () =>
   signOut(() =>
     showWarning(
       'Sign out',
@@ -869,78 +881,52 @@ ipcMain.handle('userSettingsApi:logoutSSO', () =>
   ),
 );
 
-ipcMain.handle('userSettingsApi:getGitAccounts', () => readGitAccounts());
+handleOwned('userSettingsApi:getGitAccounts', () => readGitAccounts());
 
-ipcMain.handle('userSettingsApi:saveGitAccount', (_e, account: unknown) =>
+handleOwned('userSettingsApi:saveGitAccount', (_e, account: unknown) =>
   saveGitAccount(account),
 );
 
-ipcMain.handle('userSettingsApi:bindGitAccount', (_e, server: unknown) =>
+handleOwned('userSettingsApi:bindGitAccount', (_e, server: unknown) =>
   bindGitAccount(server),
 );
 
-ipcMain.handle('userSettingsApi:removeGitAccount', (_e, origin: unknown) =>
+handleOwned('userSettingsApi:removeGitAccount', (_e, origin: unknown) =>
   removeGitAccount(origin),
 );
 
-ipcMain.handle('userSettingsApi:setGitUserConfig', (_e, author: unknown) =>
+handleOwned('userSettingsApi:setGitUserConfig', (_e, author: unknown) =>
   saveGitAuthor(author),
 );
 
-ipcMain.handle('userSettingsApi:getGitUserConfig', () => {
+handleOwned('userSettingsApi:getGitUserConfig', () => {
   return store.get('gitUserConfig') ?? null;
 });
 
 // Cert Manager
-ipcMain.handle('userSettingsApi:listCerts', () => {
+handleOwned('userSettingsApi:listCerts', () => {
   return listCerts();
 });
 
-ipcMain.handle(
+handleOwned(
   'userSettingsApi:readCert',
   (_e, filename: string, contents: string) => readCert(filename, contents),
 );
 
-ipcMain.handle(
+handleOwned(
   'userSettingsApi:addCert',
   (_e, filename: string, contents: string) => addCert(filename, contents),
 );
 
-ipcMain.handle('userSettingsApi:removeCert', (_e, id: string) =>
-  removeCert(id),
-);
+handleOwned('userSettingsApi:removeCert', (_e, id: string) => removeCert(id));
 
 // Handle frontend API calls to not deal with CORS errors due to electron running on localhost
 // This should likely be solved in keycloak, but to deal with servers where we do not control keycloak
 // we must instead proxy through
 // main.ts
 
-interface PageRequest {
-  url: string;
-  method?: string;
-  headers?: Record<string, string>;
-  body?: string;
-}
-
-handleOwned(
-  'api:request',
-  async (_event, { url, method, headers, body }: PageRequest) => {
-    const address = new URL(url);
-    if (!['http:', 'https:'].includes(address.protocol))
-      throw new Error(
-        'The app sends requests only to HTTP and HTTPS addresses.',
-      );
-    const response = await net.fetch(address.href, { method, headers, body });
-    const responseHeaders: Record<string, string> = {};
-    response.headers.forEach((value, key) => {
-      responseHeaders[key] = value;
-    });
-    return {
-      status: response.status,
-      headers: responseHeaders,
-      body: await response.text(),
-    };
-  },
+handleOwned('api:request', (_event, request: PageRequest) =>
+  requestFromService(request),
 );
 
 /** Where the player reads the lesson, in the repository that a development app runs in. */
@@ -959,7 +945,10 @@ handleOwned(
       await fs.promises.mkdir(nodePath.dirname(playerLesson), {
         recursive: true,
       });
-      await fs.promises.writeFile(playerLesson, auJson, 'utf-8');
+      await replaceFile(playerLesson, auJson, {
+        onDiskLimit: (limit) =>
+          console.warn(`The disk of the player does not support: ${limit}`),
+      });
       return { success: true };
     } catch (err: any) {
       console.error('cmi5:testInPlayer failed', err);

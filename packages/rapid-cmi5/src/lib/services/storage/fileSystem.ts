@@ -169,6 +169,16 @@ export type FolderStructWithMtime = FolderStruct & {
 // to the live operation until the browser answers its removal.
 const pendingRemovals = new Set<string>();
 
+/** What a paste made. A file has the state in which the paste left it. */
+interface PastedEntry {
+  path: string;
+  fileState?: string;
+}
+
+/** Differs once a file was written again. */
+const stateOf = (stat: { size: unknown; mtimeMs: unknown; ctimeMs: unknown }) =>
+  [stat.size, stat.mtimeMs, stat.ctimeMs].join();
+
 export type OpenedRepo = RepoAccessObject & { recentWarning?: string };
 
 type OpenPickedProject = (
@@ -2071,7 +2081,8 @@ export class GitFS {
     const absSrcPath = path.join(repoPath, srcPath);
     const absDestDirPath = path.join(repoPath, destDirPath);
 
-    if (this.isElectron) await this.assertNoLink(repoPath, absSrcPath);
+    if (this.isElectron)
+      await this.assertNoLink(repoPath, absSrcPath, 'copied');
     const stat = await this.fs.promises.stat(absSrcPath);
     if (stat.isFile() || includeTopLevelFolder) {
       await this.assertFreeTarget(
@@ -2086,10 +2097,18 @@ export class GitFS {
       const folderName = absSrcPath.split('/').pop();
       if (!folderName) return;
 
-      const targetPath = includeTopLevelFolder
-        ? path.join(absDestDirPath, folderName)
-        : absDestDirPath;
-      await this.copyFolderContent(absSrcPath, targetPath);
+      if (!includeTopLevelFolder) {
+        await this.copyFolderContent(absSrcPath, absDestDirPath);
+        return;
+      }
+      const targetPath = path.join(absDestDirPath, folderName);
+      const made: PastedEntry[] = [];
+      try {
+        await this.copyFolderContent(absSrcPath, targetPath, made);
+      } catch (error) {
+        await this.removePartialCopy(repoPath, targetPath, made, error);
+        throw error;
+      }
     } else {
       throw new Error(`Unknown file type for: ${absSrcPath}`);
     }
@@ -2321,28 +2340,100 @@ export class GitFS {
   }
 
   /**
-   * Refuses to copy a link, or what is reached through one, because the files
-   * behind it can be outside the project. A folder lists a link as neither a
-   * file nor a directory.
+   * Refuses to copy or rename a link, or what is reached through one, because
+   * the files behind it can be outside the project. A folder lists a link as
+   * neither a file nor a directory.
    */
-  private async assertNoLink(repoPath: string, source: string) {
+  private async assertNoLink(
+    repoPath: string,
+    source: string,
+    action: 'copied' | 'renamed',
+  ) {
+    const check = (entry: DirEntry, path: string) => {
+      if (!entry.isFile && !entry.isDirectory)
+        throw new AuthorError(
+          `"${relative(repoPath, path)}" is a link to another place, so it cannot be ${action}. Nothing was changed.`,
+        );
+    };
     let current = repoPath;
+    let isFolder = false;
     for (const part of relative(repoPath, source).split('/')) {
       const entries = await this.listEntries(current);
       const entry = entries.find(({ name }) => name === part);
       current = join(current, part);
-      if (entry && !entry.isFile && !entry.isDirectory)
-        throw new AuthorError(
-          `"${relative(repoPath, current)}" is a link to another place, so it cannot be copied. Nothing was changed.`,
-        );
+      if (entry) check(entry, current);
+      isFolder = Boolean(entry?.isDirectory);
     }
+    if (action === 'copied' || !isFolder) return;
+
+    // A copy leaves the links in a folder out. A rename removes the folder in
+    // the end, so there each link in it would be lost.
+    const folders = [source];
+    for (const folder of folders) {
+      for (const entry of await this.listEntries(folder)) {
+        const path = join(folder, entry.name);
+        check(entry, path);
+        if (entry.isDirectory) folders.push(path);
+      }
+    }
+  }
+
+  /**
+   * Removes what a failed paste made, so that no half folder stays. A file that
+   * someone else added or changed meanwhile stays, with the folders it is in.
+   * @param made What the paste made, in that order.
+   */
+  private async removePartialCopy(
+    repoPath: string,
+    folder: string,
+    made: PastedEntry[],
+    reason: unknown,
+  ) {
+    if (made.length === 0) return;
+    for (const { path, fileState } of [...made].reverse()) {
+      try {
+        if (fileState === undefined) await this.removeEmptyFolder(path);
+        else {
+          const now = await statIfExists(this.fs, path);
+          if (now && stateOf(now) === fileState)
+            await this.fs.promises.unlink(path);
+        }
+      } catch (error) {
+        console.error(`Could not remove the copied ${path}:`, error);
+        // Each further call would wait for the same disk again.
+        if (
+          error instanceof StalledWriteError ||
+          error instanceof StalledReadError
+        )
+          break;
+      }
+    }
+    // A folder that cannot be looked at is not known to be gone.
+    const isLeft = await statIfExists(this.fs, folder).catch(() => true);
+    if (!isLeft) return;
+    console.error(`Could not copy to ${folder}:`, reason);
+    throw new AuthorError(
+      `"${basename(folder)}" could not be copied, and a part of the copy is left in "${relative(repoPath, folder)}". Another program may have saved files there, so look at them before you delete that folder.`,
+    );
+  }
+
+  private async removeEmptyFolder(folder: string) {
+    // The folder removal of the desktop file system also removes what is inside.
+    if (this.isElectron) await window.fsApi.removeEmptyFolder(folder);
+    else await this.fs.promises.rmdir(folder);
   }
 
   /**
    * Copies the raw bytes of every regular file in a folder, without git
    * metadata. Links and other special entries are left out.
+   * @param made Gets each folder and file as it is made. With it, the copy only
+   * uses names that are free, and stops at one that is taken.
    */
-  private async copyFolderContent(src: string, dest: string) {
+  private async copyFolderContent(
+    src: string,
+    dest: string,
+    made?: PastedEntry[],
+  ) {
     // A folder pasted where it already is has nothing to copy.
     if (src === dest) return;
 
@@ -2366,18 +2457,33 @@ export class GitFS {
     // to be copied. The deepest files go first so that each is read in time.
     if (dest.startsWith(`${src}/`)) files.reverse();
 
+    if (made) await this.createDirRecursive(dirname(dest));
     for (const folder of folders) {
-      await this.createDirRecursive(join(dest, folder));
+      const to = join(dest, folder);
+      if (!made) {
+        await this.createDirRecursive(to);
+        continue;
+      }
+      try {
+        await fs.mkdir(to);
+      } catch (error) {
+        await this.assertFreeTarget(join(src, folder), to);
+        throw error;
+      }
+      made.push({ path: to });
     }
     for (const file of files) {
       const from = join(src, file);
       const to = join(dest, file);
       if (this.isElectron) {
         // The desktop app copies on disk, so a large file is never loaded here.
-        await window.fsApi.copyFile(from, to);
+        await window.fsApi.copyFile(from, to, false, Boolean(made));
       } else {
-        await fs.writeFile(to, await fs.readFile(from));
+        const content = await fs.readFile(from);
+        if (made) await this.assertFreeTarget(from, to);
+        await fs.writeFile(to, content);
       }
+      if (made) made.push({ path: to, fileState: stateOf(await fs.stat(to)) });
     }
   }
 
@@ -2391,11 +2497,12 @@ export class GitFS {
       // The desktop app copies on disk and makes the folder, so a large file
       // is never loaded here. The copy is an ordinary new file, so that the
       // author can edit it also when its source is read only.
-      await window.fsApi.copyFile(srcPath, destPath, true);
+      await window.fsApi.copyFile(srcPath, destPath, true, true);
       return;
     }
     const content = await this.fs.promises.readFile(srcPath);
     await this.createDirRecursive(destDirPath); // Ensure destination dir exists
+    await this.assertFreeTarget(srcPath, destPath);
     await this.fs.promises.writeFile(destPath, content);
   };
 
@@ -3015,6 +3122,8 @@ export class GitFS {
 
       const fullNewPath = join('/', parentDir, newName);
 
+      if (this.isElectron)
+        await this.assertNoLink(repoPath, fullOldPath, 'renamed');
       // Ensure the old file/folder exists
       const stat = await this.fs.promises.stat(fullOldPath);
       await this.assertFreeTarget(fullOldPath, fullNewPath);

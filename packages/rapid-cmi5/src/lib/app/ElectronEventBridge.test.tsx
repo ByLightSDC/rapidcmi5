@@ -20,9 +20,6 @@ jest.mock('../state/store/courseBuilderReducer', () => ({
 }));
 jest.mock('@rapid-cmi5/ui', () => ({ useToaster: () => mockToast }));
 jest.mock('../state/store/repoManagerReducer', () => ({ fsType: {} }));
-jest.mock('../state/session/GitContext', () => ({
-  GitContext: jest.requireActual('react').createContext({}),
-}));
 jest.mock('../state/course/RC5Context', () => ({
   RC5Context: jest.requireActual('react').createContext({
     saveCourseFile: () => mockWrite(),

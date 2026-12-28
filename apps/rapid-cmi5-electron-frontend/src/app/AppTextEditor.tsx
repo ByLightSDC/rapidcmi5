@@ -22,6 +22,11 @@ function loadEditor() {
   // Both Code Runner fields share the same loader, including during a remount.
   if (loading) return loading;
   const vs = new URL('assets/vs', document.baseURI).href;
+  // The editor would start its workers from text, which the content policy of
+  // the page refuses.
+  window.MonacoEnvironment = {
+    getWorkerUrl: () => vs + '/base/worker/workerMain.js',
+  };
   const attempt = new Promise<Monaco>((resolve, reject) => {
     const start = () => {
       const amd = window.require;

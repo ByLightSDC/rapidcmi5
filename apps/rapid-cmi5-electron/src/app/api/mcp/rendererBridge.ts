@@ -1,5 +1,7 @@
 import { randomUUID } from 'crypto';
-import { ipcMain, type BrowserWindow, type IpcMainEvent } from 'electron';
+import type { BrowserWindow } from 'electron';
+import type { PageAnswer, PageTask } from '../../constants';
+import { onOwned } from '../../rendererOwner';
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 
@@ -10,8 +12,8 @@ export interface RendererReply {
 }
 
 export interface RendererRequestOptions {
-  sendChannel: string;
-  replyChannel: string;
+  sendChannel: PageTask;
+  replyChannel: PageAnswer;
   payload?: Record<string, unknown>;
   timeoutMs?: number;
 }
@@ -27,28 +29,32 @@ export function requestFromRenderer<T extends RendererReply>(
     timeoutMs = DEFAULT_TIMEOUT_MS,
   } = options;
   const requestId = randomUUID();
+  const isReply = (data: unknown): data is T =>
+    typeof data === 'object' &&
+    data !== null &&
+    'requestId' in data &&
+    data.requestId === requestId;
 
   return new Promise<T>((resolve, reject) => {
     const timeout = setTimeout(() => {
-      ipcMain.removeListener(replyChannel, onReply);
+      stopListening();
       reject(new Error(`Timed out waiting for ${replyChannel}`));
     }, timeoutMs);
 
-    const onReply = (_event: IpcMainEvent, reply: T) => {
-      if (reply.requestId !== requestId) {
+    const stopListening = onOwned(replyChannel, (reply) => {
+      if (!isReply(reply)) {
         return;
       }
       clearTimeout(timeout);
-      ipcMain.removeListener(replyChannel, onReply);
+      stopListening();
       resolve(reply);
-    };
-    ipcMain.on(replyChannel, onReply);
+    });
 
     try {
       win.webContents.send(sendChannel, { requestId, ...payload });
     } catch (err) {
       clearTimeout(timeout);
-      ipcMain.removeListener(replyChannel, onReply);
+      stopListening();
       reject(err instanceof Error ? err : new Error(String(err)));
     }
   });

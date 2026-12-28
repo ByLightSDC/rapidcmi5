@@ -63,10 +63,6 @@ jest.mock('./api/userSettings/recentProjects', () => ({
   addRecentProject: jest.fn(),
   removeRecentProject: (id: string) => mockRemoveRecentProject(id),
 }));
-jest.mock('./events/electron.events', () => ({
-  __esModule: true,
-  default: { bootstrapElectronEvents: jest.fn() },
-}));
 jest.mock('./events/update.events', () => ({
   __esModule: true,
   default: { initAutoUpdateService: jest.fn() },
@@ -141,16 +137,14 @@ test('the page in use saves', async () => {
   expect(fs.readFileSync(file, 'utf8')).toBe('new');
 });
 
-/** Every channel that main.ts handles, outside the settings. */
-const pageChannels = () =>
-  [...mockHandlers.keys()].filter(
-    (name) => !name.startsWith('userSettingsApi:'),
-  );
-
-test('the channels of main.ts cover the files, requests and programs', () => {
-  expect(pageChannels()).toEqual(
+test('the channels cover the files, settings, requests and programs', () => {
+  expect([...mockHandlers.keys()]).toEqual(
     expect.arrayContaining([
       'fs:writeFile',
+      'get-app-version',
+      'userSettingsApi:getGitAccounts',
+      'userSettingsApi:setSSOConfig',
+      'userSettingsApi:addCert',
       'api:request',
       'cmi5Build',
       'cmi5:testInPlayer',
@@ -164,11 +158,11 @@ test('the channels of main.ts cover the files, requests and programs', () => {
   );
 });
 
-test('every channel that main.ts handles, outside the settings, is closed to the page before a reload', async () => {
+test('every channel is closed to the page before a reload', async () => {
   const before = ask(page(contents));
   ask(page(contents));
 
-  for (const channel of pageChannels())
+  for (const channel of mockHandlers.keys())
     await expect(
       call(page(contents), channel, before, 'repo/a.md', 'new'),
     ).rejects.toThrow(notInUse);
@@ -176,14 +170,24 @@ test('every channel that main.ts handles, outside the settings, is closed to the
   expect(mockRemoveRecentProject).not.toHaveBeenCalled();
 });
 
-test('every channel that main.ts handles, outside the settings, is closed to another window', async () => {
+test('every channel is closed to another window', async () => {
   const number = ask(page(contents));
 
-  for (const channel of pageChannels())
+  for (const channel of mockHandlers.keys())
     await expect(
       call(page(createContents()), channel, number, 'repo/a.md', 'new'),
     ).rejects.toThrow(notInUse);
   expect(fs.readFileSync(file, 'utf8')).toBe('old');
+});
+
+test('the page in use reads the version of the app', async () => {
+  await expect(
+    call(page(contents), 'get-app-version', ask(page(contents))),
+  ).resolves.toBe('0.0.0');
+});
+
+test('only the question for the number of the page has a listener', () => {
+  expect([...mockListeners.keys()]).toEqual([ownerChannel]);
 });
 
 test('the refusal does not name what the page asked for', async () => {
@@ -346,4 +350,47 @@ describe('a project named by its folder', () => {
       ).rejects.toThrow(reason);
       expect(mockShow).not.toHaveBeenCalled();
     });
+});
+
+test('a lesson for the player that is written only in part leaves the last one', async () => {
+  const lesson = 'apps/cc-cmi5-player/src/test/au/config.json';
+  const folder = fs.mkdtempSync(path.join(mockUserData, 'repository-'));
+  const start = process.cwd();
+  process.chdir(folder);
+  try {
+    const number = ask(page(contents));
+    const test = (text: string) =>
+      call(
+        page(contents),
+        'cmi5:testInPlayer',
+        number,
+        text,
+        'http://localhost:4310/',
+      );
+    expect(await test('the last lesson')).toEqual({ success: true });
+
+    // Both ways to write a file stop halfway, as they do on a full disk.
+    const opened = await fs.promises.open(file);
+    const handle: typeof opened = Object.getPrototypeOf(opened);
+    await opened.close();
+    const { writeFile } = fs.promises;
+    jest.spyOn(fs.promises, 'writeFile').mockImplementation(async (target) => {
+      await writeFile(target, 'the n');
+      throw new Error('The disk is full.');
+    });
+    jest.spyOn(handle, 'writeFile').mockImplementation(async function (
+      this: typeof opened,
+    ) {
+      await this.write('the n');
+      throw new Error('The disk is full.');
+    });
+    expect(await test('the next lesson')).toEqual({
+      success: false,
+      error: 'Could not write "config.json".',
+    });
+    expect(fs.readFileSync(lesson, 'utf8')).toBe('the last lesson');
+    expect(fs.readdirSync(path.dirname(lesson))).toEqual(['config.json']);
+  } finally {
+    process.chdir(start);
+  }
 });

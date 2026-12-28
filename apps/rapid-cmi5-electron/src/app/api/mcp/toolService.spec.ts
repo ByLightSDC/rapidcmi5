@@ -8,6 +8,9 @@ import type { ToolAccess } from './toolService';
 
 // Every case calls the real service over the network of this computer.
 
+// The bundle below takes this, because Electron is not part of it.
+jest.mock('electron', () => ({ ipcMain: { on: jest.fn() } }));
+
 type Bundle = typeof import('./toolService') & typeof import('./transport');
 type Ready = Extract<ToolAccess, { tools: 'ready' }>;
 

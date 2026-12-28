@@ -7,7 +7,12 @@ import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { electronTestArgs, electronTestEnv } from '../e2e-utils.';
+import {
+  createRepo,
+  electronTestArgs,
+  electronTestEnv,
+  selectRecentRepo,
+} from '../e2e-utils.';
 
 const test = base.extend<{ app: ElectronApplication }>({
   app: async ({ playwright }, runTest, info) => {
@@ -191,15 +196,23 @@ test('the lesson for the player leaves every other file as it is', async ({
   expect(readFileSync(playerLesson(), 'utf8')).toBe('{"auName":"Now"}');
 });
 
-test('the app sends requests only to web addresses', async ({ app }) => {
-  await captureLinks(app);
-  const note = test.info().outputPath('note.txt');
-  writeFileSync(note, 'a private note');
-  const file = pathToFileURL(note).href;
-  const server = createServer((request, response) => {
-    if (request.url === '/moved')
-      response.writeHead(302, { location: file }).end();
-    else response.end('answered');
+interface ServedFile {
+  type: string;
+  body: Buffer | string;
+}
+
+/** Starts a server that keeps what it is asked for and passes "/to/" on. */
+async function startServer(files: Record<string, ServedFile> = {}) {
+  const asked: (string | undefined)[] = [];
+  const server = createServer(({ url }, response) => {
+    asked.push(url);
+    const file = files[url?.slice(1) ?? ''];
+    const [, next] = url?.split('/to/') ?? [];
+    response.setHeader('access-control-allow-origin', '*');
+    if (file) response.setHeader('content-type', file.type);
+    if (next)
+      response.writeHead(302, { location: decodeURIComponent(next) }).end();
+    else response.end(file?.body ?? 'answered');
   });
   await new Promise<void>((done) =>
     server.listen(0, '127.0.0.1', () => done()),
@@ -207,25 +220,229 @@ test('the app sends requests only to web addresses', async ({ app }) => {
   const bound = server.address();
   if (!bound || typeof bound === 'string')
     throw new Error('The server has no port.');
-  const site = `http://127.0.0.1:${bound.port}`;
+  return {
+    asked,
+    site: `http://127.0.0.1:${bound.port}`,
+    close: () => {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+}
+
+/** Saves the address of the service in the settings, as the page does. */
+const saveService = (app: ElectronApplication, rangeRestApiUrl: string) =>
+  callFromPage(
+    app,
+    `userSettingsApi.setSSOConfig(${JSON.stringify({
+      ssoEnabled: false,
+      keycloakUrl: '',
+      redirectUrl: '',
+      rangeRestApiUrl,
+      quizBankApiUrl: '',
+      keycloakRealm: '',
+      keycloakClientId: '',
+      keycloakScope: '',
+    })})`,
+  );
+
+test('desktop API requests go to the saved service origins', async ({
+  app,
+}) => {
+  await captureLinks(app);
+  const note = test.info().outputPath('note.txt');
+  writeFileSync(note, 'a private note');
+  const file = pathToFileURL(note).href;
+  const service = await startServer();
+  const other = await startServer();
   const send = (url: string) =>
     callFromPage(app, `electronAPI.fetch(${JSON.stringify({ url })})`);
+  const passOn = (next: string) =>
+    `${service.site}/to/${encodeURIComponent(next)}`;
+  const refusal = `${other.site} is not one of them.`;
   try {
-    expect(await send(`${site}/`)).toMatchObject({
-      status: 200,
-      body: 'answered',
+    expect(await send(`${service.site}/`)).toContain(
+      `${service.site} is not one of them.`,
+    );
+    expect(service.asked).toEqual([]);
+
+    expect(await saveService(app, `${service.site}/api`)).toEqual({
+      saved: true,
     });
+    const answered = { status: 200, body: 'answered' };
+    expect(await send(`${service.site}/v1`)).toMatchObject(answered);
+    expect(await send(passOn(`${service.site}/v2`))).toMatchObject(answered);
+    expect(service.asked.at(-1)).toBe('/v2');
+
+    expect(await send(`${other.site}/`)).toContain(refusal);
+    expect(await send(passOn(`${other.site}/`))).toContain(refusal);
+    expect(other.asked).toEqual([]);
+
     for (const address of [file, 'data:text/plain,text', 'about:blank'])
       expect(await send(address)).toContain(
         'The app sends requests only to HTTP and HTTPS addresses.',
       );
-    expect(JSON.stringify(await send(`${site}/moved`))).not.toContain(
-      'a private note',
-    );
+    expect(typeof (await send(passOn(file)))).toBe('string');
   } finally {
-    server.closeAllConnections();
-    server.close();
+    service.close();
+    other.close();
   }
+});
+
+test('the page runs no script from another server and no text as code', async ({
+  app,
+}) => {
+  const { page } = await captureLinks(app);
+  const other = await startServer({
+    'run.js': { type: 'text/javascript', body: 'document.title = "changed";' },
+  });
+  const title = await page.title();
+  const answers = await page.evaluate(async (site) => {
+    const run = (script: HTMLScriptElement) =>
+      new Promise((resolve) => {
+        script.onload = () => resolve('loaded');
+        script.onerror = () => resolve('refused');
+        document.head.append(script);
+        if (!script.src) resolve('added');
+      });
+    const outside = document.createElement('script');
+    outside.src = `${site}/run.js`;
+    const inline = document.createElement('script');
+    inline.textContent = 'document.title = "changed";';
+    const picture = document.createElement('img');
+    picture.setAttribute('onerror', 'document.title = "changed"');
+    const failed = new Promise((resolve) =>
+      picture.addEventListener('error', resolve),
+    );
+    picture.src = 'data:image/png,none';
+    await failed;
+    let evaluated: unknown;
+    try {
+      evaluated = new Function('return "ran"')();
+    } catch (error) {
+      evaluated = error instanceof Error && error.name;
+    }
+    return {
+      outside: await run(outside),
+      inline: await run(inline),
+      evaluated,
+    };
+  }, other.site);
+  other.close();
+
+  expect(answers).toEqual({
+    outside: 'refused',
+    inline: 'added',
+    evaluated: 'EvalError',
+  });
+  expect(other.asked).toEqual([]);
+  expect(await page.title()).toBe(title);
+});
+
+/** A second of silence as a WAV file. */
+function silence() {
+  const samples = 8000;
+  const header = Buffer.alloc(44);
+  header.write('RIFF');
+  header.writeUInt32LE(36 + samples, 4);
+  header.write('WAVEfmt ', 8);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(samples, 24);
+  header.writeUInt32LE(samples, 28);
+  header.writeUInt16LE(1, 32);
+  header.writeUInt16LE(8, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(samples, 40);
+  return Buffer.concat([header, Buffer.alloc(samples, 128)]);
+}
+
+test('a slide shows its pictures, media, frames and diagram', async ({
+  app,
+}) => {
+  const page = await app.firstWindow();
+  await page.waitForLoadState();
+  const media: Record<string, ServedFile> = {
+    'a.png': {
+      type: 'image/png',
+      body: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        'base64',
+      ),
+    },
+    'a.wav': { type: 'audio/wav', body: silence() },
+    'a.vtt': {
+      type: 'text/vtt',
+      body: 'WEBVTT\n\n00:00.000 --> 00:01.000\nSpoken words\n',
+    },
+  };
+  const frame = {
+    type: 'text/html',
+    body: '<body><script>document.body.append("frame at work")</script>',
+  };
+  const { site, close } = await startServer({ ...media, frame });
+  await page
+    .context()
+    .route('https://www.youtube.com/**', (route) =>
+      route.fulfill({ contentType: frame.type, body: frame.body }),
+    );
+
+  await createRepo(page, 'e2e-slide', 'main', 'test', 'test@example.com');
+  const lesson = join(
+    test.info().outputPath('profile'),
+    'RapidCMI5Test/localFileSystem/e2e-slide/introduction/introduction',
+  );
+  mkdirSync(join(lesson, 'Assets'));
+  for (const [name, { body }] of Object.entries(media))
+    writeFileSync(join(lesson, 'Assets', name), body);
+  writeFileSync(
+    join(lesson, 'slide-1.md'),
+    [
+      '# Everything',
+      ...['./Assets', site].flatMap((from) => [
+        `![Picture](${from}/a.png)`,
+        `<audio src="${from}/a.wav" controls="true" data-caption-src="${from}/a.vtt"></audio>`,
+        `<video src="${from}/a.wav" controls="true"></video>`,
+      ]),
+      '::youtube{#lake}',
+      `<iframe src="${site}/frame"></iframe>`,
+      `<iframe src="${site}/frame" sandbox="allow-scripts"></iframe>`,
+      '```mermaid\ngraph TD\n  A[Start] --> B[Finish]\n```',
+      '',
+    ].join('\n\n'),
+  );
+  await page.reload();
+  const refused = await page.evaluateHandle(() => {
+    const loads: string[] = [];
+    document.addEventListener('securitypolicyviolation', (event) =>
+      loads.push(`${event.effectiveDirective} ${event.blockedURI}`),
+    );
+    return loads;
+  });
+  await selectRecentRepo(page, 'e2e-slide');
+
+  const loaded = () =>
+    page.evaluate(() => ({
+      pictures: [...document.images].map(({ naturalWidth }) => naturalWidth),
+      media: [
+        ...document.querySelectorAll<HTMLMediaElement>('audio, video'),
+      ].map(({ duration }) => duration),
+    }));
+  await expect.poll(loaded).toEqual({ pictures: [1, 1], media: [1, 1, 1, 1] });
+  for (const transcript of [1, 2]) {
+    await page.getByText('Show transcript').first().click();
+    await expect(page.getByText('Spoken words')).toHaveCount(transcript);
+  }
+  const frames = page.locator('iframe');
+  await expect(frames).toHaveCount(3);
+  for (const each of await frames.all())
+    await expect(each.contentFrame().getByText('frame at work')).toBeAttached();
+  const diagram = page.locator('[data-mermaid-status]');
+  await diagram.scrollIntoViewIfNeeded();
+  await expect(diagram).toHaveAttribute('data-mermaid-status', 'rendered');
+  expect(await refused.jsonValue()).toEqual([]);
+  close();
 });
 
 test('a player address must be a web link', async ({ app }) => {

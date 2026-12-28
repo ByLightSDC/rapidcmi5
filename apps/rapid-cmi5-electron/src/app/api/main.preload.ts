@@ -4,7 +4,7 @@ import type {
   SSOConfig,
 } from '@rapid-cmi5/cmi5-build-common';
 import { contextBridge, ipcRenderer } from 'electron';
-import { ownerChannel } from '../constants';
+import { ownerChannel, pageTasks } from '../constants';
 import type {
   ApplyRequest,
   Decision,
@@ -30,7 +30,7 @@ const invokeOwned = async (channel: string, ...args: unknown[]) => {
 };
 
 contextBridge.exposeInMainWorld('electron', {
-  getAppVersion: () => ipcRenderer.invoke('get-app-version'),
+  getAppVersion: () => invokeOwned('get-app-version'),
   platform: process.platform,
 });
 
@@ -75,10 +75,12 @@ export const fsApi = {
   readFile: (path: string) => invokeOwned('fs:readFile', path),
   stat: (path: string) => invokeOwned('fs:stat', path),
   exists: (path: string) => invokeOwned('fs:exists', path),
-  copyFile: (src: string, dest: string, isOrdinary = false) =>
-    invokeOwned('fs:copyFile', src, dest, isOrdinary),
+  copyFile: (src: string, dest: string, isOrdinary = false, isNew = false) =>
+    invokeOwned('fs:copyFile', src, dest, isOrdinary, isNew),
   rm: (path: string, recursive = false) =>
     invokeOwned('fs:rm', path, recursive),
+  removeEmptyFolder: (path: string) =>
+    invokeOwned('fs:removeEmptyFolder', path),
   rename: (oldpath: string, newpath: string) =>
     invokeOwned('fs:rename', oldpath, newpath),
   mkdir: (path: string, recursive = false) =>
@@ -238,30 +240,28 @@ contextBridge.exposeInMainWorld('fsApi', fsApi);
 
 export const userSettingsApi = {
   setSSOConfig: (data: SSOConfig) =>
-    ipcRenderer.invoke('userSettingsApi:setSSOConfig', data),
-  getSSOConfig: () => ipcRenderer.invoke('userSettingsApi:getSSOConfig'),
+    invokeOwned('userSettingsApi:setSSOConfig', data),
+  getSSOConfig: () => invokeOwned('userSettingsApi:getSSOConfig'),
   setGitUserConfig: (data: GitUserConfig) =>
-    ipcRenderer.invoke('userSettingsApi:setGitUserConfig', data),
-  getGitUserConfig: () =>
-    ipcRenderer.invoke('userSettingsApi:getGitUserConfig'),
+    invokeOwned('userSettingsApi:setGitUserConfig', data),
+  getGitUserConfig: () => invokeOwned('userSettingsApi:getGitUserConfig'),
   loginSSO: (byItself?: boolean) =>
-    ipcRenderer.invoke('userSettingsApi:loginSSO', byItself),
-  renewSSO: () => ipcRenderer.invoke('userSettingsApi:renewSSO'),
-  logoutSSO: () => ipcRenderer.invoke('userSettingsApi:logoutSSO'),
-  getGitAccounts: () => ipcRenderer.invoke('userSettingsApi:getGitAccounts'),
+    invokeOwned('userSettingsApi:loginSSO', byItself),
+  renewSSO: () => invokeOwned('userSettingsApi:renewSSO'),
+  logoutSSO: () => invokeOwned('userSettingsApi:logoutSSO'),
+  getGitAccounts: () => invokeOwned('userSettingsApi:getGitAccounts'),
   saveGitAccount: (account: GitAccount) =>
-    ipcRenderer.invoke('userSettingsApi:saveGitAccount', account),
+    invokeOwned('userSettingsApi:saveGitAccount', account),
   bindGitAccount: (server: string) =>
-    ipcRenderer.invoke('userSettingsApi:bindGitAccount', server),
+    invokeOwned('userSettingsApi:bindGitAccount', server),
   removeGitAccount: (origin: string | null) =>
-    ipcRenderer.invoke('userSettingsApi:removeGitAccount', origin),
-  listCerts: () => ipcRenderer.invoke('userSettingsApi:listCerts'),
+    invokeOwned('userSettingsApi:removeGitAccount', origin),
+  listCerts: () => invokeOwned('userSettingsApi:listCerts'),
   readCert: (filename: string, contents: string) =>
-    ipcRenderer.invoke('userSettingsApi:readCert', filename, contents),
+    invokeOwned('userSettingsApi:readCert', filename, contents),
   addCert: (filename: string, contents: string) =>
-    ipcRenderer.invoke('userSettingsApi:addCert', filename, contents),
-  removeCert: (id: string) =>
-    ipcRenderer.invoke('userSettingsApi:removeCert', id),
+    invokeOwned('userSettingsApi:addCert', filename, contents),
+  removeCert: (id: string) => invokeOwned('userSettingsApi:removeCert', id),
 };
 
 contextBridge.exposeInMainWorld('userSettingsApi', userSettingsApi);
@@ -393,13 +393,26 @@ export const terminalApi = {
 
 contextBridge.exposeInMainWorld('terminalApi', terminalApi);
 
+const heardEvents = new Set<string>(pageTasks);
+const sentEvents = new Set<string>(pageTasks.map((task) => `${task}:done`));
+
+/** Refuses an event that the page does not use. */
+const checkEvent = (events: Set<string>, channel: string) => {
+  if (!events.has(channel))
+    throw new Error(`The app has no event "${channel}".`);
+};
+
 export const electronEvents = {
   on: <T>(channel: string, handler: (data: T) => void) => {
+    checkEvent(heardEvents, channel);
     const listener = (_e: unknown, data: T) => handler(data);
     ipcRenderer.on(channel, listener);
     return () => ipcRenderer.removeListener(channel, listener);
   },
-  send: <T>(channel: string, data: T) => ipcRenderer.send(channel, data),
+  send: <T>(channel: string, data: T) => {
+    checkEvent(sentEvents, channel);
+    ipcRenderer.send(channel, owner, data);
+  },
 };
 
 contextBridge.exposeInMainWorld('electronEvents', electronEvents);

@@ -28,19 +28,52 @@ const mockApp = {
   requestSingleInstanceLock: () => false,
   whenReady: () => new Promise(() => undefined),
 };
-/** Answers for a file as Electron does, and sends everything else over the network. */
-const mockFetch = async (address: string, init?: RequestInit) =>
-  address.startsWith('file:')
-    ? new Response(fs.readFileSync(new URL(address), 'utf8'))
-    : fetch(address, init);
+interface Sent {
+  url: string;
+  method?: string;
+  headers?: Record<string, string>;
+}
+/** Sends a request over the network, and asks about a redirect as Electron does. */
+class MockRequest extends EventEmitter {
+  private next?: string;
+  private sent?: http.ClientRequest;
+  constructor(private options: Sent) {
+    super();
+  }
+  followRedirect() {
+    if (!this.next) throw new Error('There is no redirect to follow.');
+    this.options = { ...this.options, url: this.next };
+    this.next = undefined;
+    this.end();
+  }
+  abort() {
+    this.sent?.destroy();
+  }
+  end(body?: string) {
+    const { url, method, headers } = this.options;
+    this.sent = http.request(url, { method, headers }, (response) => {
+      const { statusCode = 0, headers: answered } = response;
+      if (!answered.location) return this.emit('response', response);
+      this.next = new URL(answered.location, url).href;
+      return this.emit('redirect', statusCode, method, this.next, {});
+    });
+    this.sent.on('error', (error) => this.emit('error', error));
+    // Node counts the bytes itself only for some of the methods.
+    if (body) this.sent.setHeader('content-length', Buffer.byteLength(body));
+    this.sent.end(body);
+  }
+}
+/** The addresses of the services in the settings. */
+let mockSaved: {
+  rangeRestApiUrl?: string | null;
+  quizBankApiUrl?: string;
+} | null;
 
 jest.mock('electron', () => ({
   app: mockApp,
   dialog: {},
   shell: {},
-  net: {
-    fetch: (address: string, init?: RequestInit) => mockFetch(address, init),
-  },
+  net: { request: (options: Sent) => new MockRequest(options) },
   ipcMain: {
     handle: (channel: string, run: Handler) => mockHandlers.set(channel, run),
     on: (channel: string, run: Listener) => mockListeners.set(channel, run),
@@ -61,7 +94,9 @@ jest.mock('./api/cmi5Builder/build', () => ({
 jest.mock('./api/userSettings/certManager', () => ({
   applyCustomCerts: jest.fn(),
 }));
-jest.mock('./api/userSettings/sso', () => ({}));
+jest.mock('./api/userSettings/sso', () => ({
+  store: { get: () => mockSaved },
+}));
 jest.mock('./api/userSettings/recentProjects', () => ({
   recentProjectsStore: { get: () => [] },
 }));
@@ -217,17 +252,28 @@ describe('the lesson for the player', () => {
 });
 
 describe('a request of the page', () => {
-  const asked: { method?: string; key?: string; body: string }[] = [];
-  let server: http.Server;
-  let address: string;
-
-  beforeAll(async () => {
-    server = http.createServer(async (request, response) => {
+  interface Asked {
+    path?: string;
+    method?: string;
+    key?: string;
+    body: string;
+  }
+  /** A server that passes a request for "/to/" on to the address after it. */
+  async function startServer() {
+    const asked: Asked[] = [];
+    const server = http.createServer(async (request, response) => {
       let body = '';
       for await (const part of request) body += part;
-      const key = request.headers['x-key'];
-      asked.push({ method: request.method, key: String(key), body });
-      response.setHeader('x-answer', 'yes').writeHead(201).end('done');
+      const { url: path = '', method, headers } = request;
+      asked.push({ path, method, key: String(headers['x-key']), body });
+      const [, next] = path.split('/to/');
+      if (next)
+        response.writeHead(302, { location: decodeURIComponent(next) }).end();
+      else
+        response
+          .setHeader('x-answer', ['yes', 'again'])
+          .writeHead(201)
+          .end(`done é`);
     });
     await new Promise<void>((resolve) =>
       server.listen(0, '127.0.0.1', () => resolve()),
@@ -235,27 +281,130 @@ describe('a request of the page', () => {
     const bound = server.address();
     if (!bound || typeof bound === 'string')
       throw new Error('The server has no port.');
-    address = `http://127.0.0.1:${bound.port}/course`;
+    return { server, asked, site: `http://127.0.0.1:${bound.port}` };
+  }
+  let service: Awaited<ReturnType<typeof startServer>>;
+  let quizBank: typeof service;
+  let other: typeof service;
+  const send = (url: string) => call('api:request', { url });
+  const refusal = (site: string) =>
+    `The app sends requests only to the service addresses in Settings, and ${site} is not one of them.`;
+
+  beforeAll(async () => {
+    [service, quizBank, other] = await Promise.all([
+      startServer(),
+      startServer(),
+      startServer(),
+    ]);
+  });
+
+  beforeEach(() => {
+    for (const { asked } of [service, quizBank, other]) asked.length = 0;
+    mockSaved = {
+      rangeRestApiUrl: `${service.site}/api/`,
+      quizBankApiUrl: quizBank.site,
+    };
   });
 
   afterAll(() => {
-    server.close();
+    for (const { server } of [service, quizBank, other]) server.close();
   });
 
-  test('to a web address is sent and answered', async () => {
-    await expect(
-      call('api:request', {
-        url: address,
-        method: 'PUT',
-        headers: { 'x-key': 'k' },
-        body: 'text',
-      }),
-    ).resolves.toMatchObject({
+  test.each(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])(
+    'to a service in the settings is sent and answered with %s',
+    async (method) => {
+      const body = method === 'GET' ? undefined : '{"a":"é"}';
+
+      await expect(
+        call('api:request', {
+          url: `${service.site}/api/v1/course?x=1`,
+          method,
+          headers: { 'x-key': 'k' },
+          body,
+        }),
+      ).resolves.toMatchObject({
+        status: 201,
+        headers: { 'x-answer': 'yes, again' },
+        body: 'done é',
+      });
+      expect(service.asked).toEqual([
+        { path: '/api/v1/course?x=1', method, key: 'k', body: body ?? '' },
+      ]);
+    },
+  );
+
+  test('goes to each of the services', async () => {
+    await expect(send(`${quizBank.site}/v1`)).resolves.toMatchObject({
       status: 201,
-      headers: { 'x-answer': 'yes' },
-      body: 'done',
     });
-    expect(asked).toEqual([{ method: 'PUT', key: 'k', body: 'text' }]);
+  });
+
+  test('to another address is refused by its name and not sent', async () => {
+    await expect(send(`${other.site}/v1?key=k`)).rejects.toThrow(
+      refusal(other.site),
+    );
+    expect(other.asked).toEqual([]);
+  });
+
+  test.each([
+    [
+      'follows a longer name',
+      (site: string) => `${site.replace('0.1', '0.1.example.com')}/v1`,
+    ],
+    ['is in the name of a user', (site: string) => `${site}@127.0.0.2/v1`],
+    [
+      'is asked with HTTPS',
+      (site: string) => `${site.replace('http', 'https')}/v1`,
+    ],
+  ])('is refused when the saved port %s', async (_name, address) => {
+    await expect(send(address(service.site))).rejects.toThrow(
+      'is not one of them.',
+    );
+    expect(service.asked).toEqual([]);
+  });
+
+  test.each([
+    ['no settings', null],
+    ['no addresses', { rangeRestApiUrl: null, quizBankApiUrl: '' }],
+    ['no address that can be read', { rangeRestApiUrl: 'service' }],
+  ])('is refused with %s', async (_name, saved) => {
+    mockSaved = saved;
+
+    await expect(send(service.site)).rejects.toThrow(refusal(service.site));
+    expect(service.asked).toEqual([]);
+  });
+
+  const passOn = (...sites: string[]) =>
+    sites.reduceRight((next, site) => `${site}/to/${encodeURIComponent(next)}`);
+
+  test('is passed on between the services', async () => {
+    const last = `${service.site}/v1`;
+
+    await expect(
+      send(passOn(service.site, quizBank.site, last)),
+    ).resolves.toMatchObject({ status: 201, body: 'done é' });
+    expect(service.asked).toHaveLength(2);
+    expect(quizBank.asked).toHaveLength(1);
+  });
+
+  test('is not passed on to another address, also not by the second service', async () => {
+    const last = `${other.site}/v1`;
+
+    await expect(send(passOn(service.site, last))).rejects.toThrow(
+      refusal(other.site),
+    );
+    await expect(
+      send(passOn(service.site, quizBank.site, last)),
+    ).rejects.toThrow(refusal(other.site));
+    expect(other.asked).toEqual([]);
+  });
+
+  test('says when the service does not answer', async () => {
+    const gone = await startServer();
+    await new Promise((resolve) => gone.server.close(resolve));
+    mockSaved = { rangeRestApiUrl: gone.site };
+
+    await expect(send(gone.site)).rejects.toThrow('ECONNREFUSED');
   });
 
   test.each([
@@ -264,12 +413,7 @@ describe('a request of the page', () => {
     ['data', 'data:text/plain,'],
     ['another protocol', 'ftp://example.com'],
   ])('to %s is refused', async (_name, start) => {
-    const note = path.join(elsewhere, 'note.txt');
-    fs.writeFileSync(note, 'a note');
-
-    await expect(
-      call('api:request', { url: `${start}${note}` }),
-    ).rejects.toThrow(
+    await expect(send(`${start}/note.txt`)).rejects.toThrow(
       'The app sends requests only to HTTP and HTTPS addresses.',
     );
   });

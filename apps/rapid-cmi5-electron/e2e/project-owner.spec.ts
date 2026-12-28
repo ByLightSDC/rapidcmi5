@@ -126,14 +126,29 @@ test('another window cannot save, and the page in use still can', async ({
   expect(saved(profile)).toBe('second');
 });
 
-test('another window cannot send requests, export or start programs', async ({
+test('another window cannot use settings or requests, export or start programs', async ({
   profile,
 }) => {
   const server = await startServer('answered');
   try {
     const app = await profile.launch();
+    const service = `http://127.0.0.1:${server.port}`;
+    const signIn = JSON.stringify({
+      ssoEnabled: false,
+      keycloakUrl: '',
+      redirectUrl: '',
+      rangeRestApiUrl: service,
+      quizBankApiUrl: '',
+      keycloakRealm: '',
+      keycloakClientId: '',
+      keycloakScope: '',
+    });
     const calls = [
-      `electronAPI.fetch({ url: 'http://127.0.0.1:${server.port}/' })`,
+      'userSettingsApi.getSSOConfig()',
+      `userSettingsApi.setSSOConfig(${signIn})`,
+      'userSettingsApi.getGitAccounts()',
+      'userSettingsApi.listCerts()',
+      `electronAPI.fetch({ url: '${service}/' })`,
       `ipc.testInPlayer('{}', 'http://localhost:4201/index.html')`,
       `ipc.cmi5Build('/localFileSystem/${projectId}', 'course', 'name')`,
       ...['claudeApi', 'codexApi', 'terminalApi'].flatMap((api) => [
@@ -162,17 +177,28 @@ test('another window cannot send requests, export or start programs', async ({
 
     for (const answer of answers) expect(answer).toContain('no longer in use');
     const own = await app.firstWindow();
-    const { status } = await own.evaluate(
-      (url) =>
-        // The preload script of the app adds this member to the page.
-        (
-          window as unknown as {
-            electronAPI: { fetch(o: object): Promise<{ status: number }> };
-          }
-        ).electronAPI.fetch({ url }),
-      `http://127.0.0.1:${server.port}/`,
+    const ownAnswers = await own.evaluate(
+      async ({ url, signIn }) => {
+        // The preload script of the app adds these members to the page.
+        const { electronAPI, userSettingsApi } = window as unknown as {
+          electronAPI: { fetch(o: object): Promise<{ status: number }> };
+          userSettingsApi: {
+            getSSOConfig(): Promise<unknown>;
+            setSSOConfig(config: unknown): Promise<unknown>;
+          };
+        };
+        const before = await userSettingsApi.getSSOConfig();
+        const saved = await userSettingsApi.setSSOConfig(JSON.parse(signIn));
+        const { status } = await electronAPI.fetch({ url });
+        return { before, saved, status };
+      },
+      { url: `${service}/`, signIn },
     );
-    expect(status).toBe(200);
+    expect(ownAnswers).toEqual({
+      before: null,
+      saved: { saved: true },
+      status: 200,
+    });
   } finally {
     server.close();
   }

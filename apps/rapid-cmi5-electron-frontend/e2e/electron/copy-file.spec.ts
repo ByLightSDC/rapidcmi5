@@ -48,34 +48,6 @@ async function choose(window: Page, name: string, item: string) {
   await window.getByRole('menuitem', { name: item }).click();
 }
 
-/**
- * Loads the code editor from the installed package, because the Files view
- * waits for it and the page would otherwise fetch it from the network.
- */
-async function loadCodeEditor(window: Page) {
-  await window.route('**/vs/**', (route) =>
-    route.fulfill({
-      path: join(
-        'node_modules/monaco-editor/min/vs',
-        new URL(route.request().url()).pathname.split('/vs/')[1],
-      ),
-    }),
-  );
-  await window.addScriptTag({ url: '/vs/loader.js' });
-  await window.addScriptTag({
-    content: `
-    require.config({ paths: { vs: '/vs' } });
-    require(['vs/editor/editor.main'], () => {
-      document.documentElement.dataset.codeEditor = 'ready';
-    });
-  `,
-  });
-  await expect(window.locator('html')).toHaveAttribute(
-    'data-code-editor',
-    'ready',
-  );
-}
-
 /** Makes a project with the files that prepare adds, and shows them in the tree. */
 async function openFiles(
   app: ElectronApplication,
@@ -91,7 +63,6 @@ async function openFiles(
 
   // The tree shows the files that are there when the project opens.
   await window.reload();
-  await loadCodeEditor(window);
   await selectRecentRepo(window, project);
   await showTool(window, 'files');
   return { window, folder };

@@ -1576,6 +1576,27 @@ describe('files that a save is still writing', () => {
     expect(folder.text('course/lesson/a.md.crswap')).toBe('part');
   });
 
+  it('are no reason to remove a file that came into a paste that failed', async () => {
+    folder.put('course/lesson/b.md', 'more text');
+    await instance.fs.promises.mkdir(`${getRepoPath(r)}/other`);
+    folder.before = (call, path) => {
+      if (call !== 'createWritable' || path !== 'course/other/lesson/b.md')
+        return;
+      folder.put('course/other/lesson/work.md', 'of another program');
+      throw new DOMException('Refused', 'NoModificationAllowedError');
+    };
+
+    await expect(instance.copyToDir(r, 'lesson', 'other')).rejects.toThrow(
+      'a part of the copy is left in "other/lesson"',
+    );
+    expect(
+      folder.files().filter((file) => file.startsWith('course/other')),
+    ).toEqual(['course/other/lesson/work.md']);
+    expect(folder.text('course/other/lesson/work.md')).toBe(
+      'of another program',
+    );
+  });
+
   it('are told from a file of the author with a similar name', async () => {
     folder.put('course/lesson/.rc5-tmp-notes', 'of the author');
     expect(await names()).toContain('lesson/.rc5-tmp-notes');
