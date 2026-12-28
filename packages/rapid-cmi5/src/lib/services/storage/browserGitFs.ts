@@ -2,32 +2,17 @@ import type { Stats } from '@zenfs/core';
 import * as git from 'isomorphic-git';
 import type { FileSystemObject } from './fileSystem';
 import { hasErrorCode } from '../git/gitErrors';
-import { isBrowserLocalPath, isGitMetadataPath } from '../git/gitMetadata';
+import { isGitMetadataPath } from '../git/gitMetadata';
 import { isDamagedObject } from '../git/gitIndex';
-import { withTimeout } from './withTimeout';
 
 const adapters = new WeakMap<object, FileSystemObject>();
 
 // Every save reads through an adapter of its own, so all of them share this time.
 let lastRacyCtime = 0;
 
-const FS_OP_WARN_MS = 5_000;
-const FS_OP_TIMEOUT_MS = 60_000;
-
-function watchFsOp<T>(label: string, op: Promise<T>): Promise<T> {
-  const warn = setTimeout(
-    () => console.warn(`[rc5] git fs op still pending after 5s: ${label}`),
-    FS_OP_WARN_MS,
-  );
-  return withTimeout(`git fs op: ${label}`, op, FS_OP_TIMEOUT_MS).finally(() =>
-    clearTimeout(warn),
-  );
-}
-
 /**
  * Hide Git metadata from working-tree directory listings in browser storage
- * and local folders. Time out Git operations on browser-mounted local folders
- * so stalled File System Access handles produce useful errors.
+ * and local folders.
  */
 export function wrapBrowserGitFs(fs: FileSystemObject): FileSystemObject {
   const cached = adapters.get(fs);
@@ -96,9 +81,7 @@ export function wrapBrowserGitFs(fs: FileSystemObject): FileSystemObject {
               entries.filter((entry) => !isGitMetadataPath(String(entry))),
           );
         }
-        return isBrowserLocalPath(filepath) && result instanceof Promise
-          ? watchFsOp(`${String(method)} ${filepath}`, result)
-          : result;
+        return result;
       };
     },
   });

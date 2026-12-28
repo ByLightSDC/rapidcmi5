@@ -42,7 +42,11 @@ const createStore = () => {
 const renderForm = (
   store: ComponentProps<typeof Provider>['store'],
   discardLessonChanges: () => Promise<void>,
-  actions: { handleStageAll?: jest.Mock; saveCourseFile?: jest.Mock } = {},
+  actions: {
+    handleStageAll?: jest.Mock;
+    saveCourseFile?: jest.Mock;
+    getUnsavedPartMessage?: () => string | undefined;
+  } = {},
   GitProvider = ({ children }: ComponentProps<typeof GitContextProvider>) => (
     <GitContext.Provider
       value={{ isRepoConnectedToRemote: false, ...actions } as never}
@@ -60,7 +64,13 @@ const renderForm = (
       >
         <GitProvider>
           <RC5Context.Provider
-            value={{ discardLessonChanges, ...actions } as never}
+            value={
+              {
+                discardLessonChanges,
+                getUnsavedPartMessage: () => undefined,
+                ...actions,
+              } as never
+            }
           >
             <SaveCourseForm
               defaultData={{ commit: { commitMessage: 'message' } } as never}
@@ -232,6 +242,32 @@ it('does not wait for browser storage when saving a picked folder', async () => 
   } finally {
     await act(async () => release());
   }
+it('names the slide that the save left as it was', async () => {
+  let message: string | undefined = 'The slide "Tides" was left as it was.';
+  const actions = {
+    handleStageAll: jest.fn().mockResolvedValue(undefined),
+    // The save clears the state that the message is read from.
+    saveCourseFile: jest.fn(async () => {
+      message = undefined;
+      return [];
+    }),
+    getUnsavedPartMessage: () => message,
+  };
+  renderForm(createStore(), jest.fn(), actions);
+
+  await save();
+  expect(mockToast).toHaveBeenLastCalledWith({
+    message: expect.stringMatching(
+      /^Files Saved.*\. The slide "Tides" was left as it was\.$/,
+    ),
+    severity: 'warning',
+  });
+
+  await save();
+  expect(mockToast).toHaveBeenLastCalledWith({
+    message: expect.not.stringContaining('Tides'),
+    severity: 'success',
+  });
 });
 
 it('shows why the changes could not be discarded and keeps them', async () => {

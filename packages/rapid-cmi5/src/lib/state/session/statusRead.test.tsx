@@ -109,7 +109,7 @@ beforeEach(async () => {
     await operations.gitRepoStatus(repo),
   );
   await operations.gitCommit(repo, 'First', 'author@example.com', 'Author');
-  jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(repo.repoName);
+  jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(repo);
 
   store = createStore();
   render(

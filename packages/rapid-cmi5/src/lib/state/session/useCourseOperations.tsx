@@ -67,7 +67,7 @@ import {
 } from '../../services/storage/fileSystem';
 import { hasUnsavedText } from '../../services/storage/unsavedText';
 import { warningModalId } from '../dialogs/constants';
-import { defaultCourseData, setModal } from '@rapid-cmi5/ui';
+import { defaultCourseData, setModal, useToaster } from '@rapid-cmi5/ui';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import { getRepoAccess } from './GitContext';
 import { useGitOperator } from './useGitOperator';
@@ -94,6 +94,11 @@ import {
   CourseRenameError,
   PartialSaveError,
 } from '../../services/course/partialSaveError';
+import {
+  KeptFileError,
+  StalledMoveError,
+  StalledReadError,
+} from '../../services/storage/folderStore';
 
 /** What a read of a course found, with its data or why it cannot be shown. */
 type CourseRead =
@@ -125,6 +130,7 @@ export const useCourseOperations = (
   const currentCourse = fileState?.selectedCourse;
 
   const dispatch = useDispatch<AppDispatch>();
+  const displayToaster = useToaster();
   const viewMode = useSelector(currentViewMode);
   const store = useStore<RootState>();
   const gitOperator = useGitOperator(fsInstance, repoAccessObject);
@@ -424,6 +430,8 @@ export const useCourseOperations = (
         // Every save of this course is refused, so recording an unfinished save
         // would leave the author with no way out.
         if (isOnlyViewed && err instanceof CourseRenameError) {
+          // This message names the files that were kept, and asks for no save.
+          if (err.kept) throw err;
           const { from, to } = err.move;
           throw new AuthorError(viewedCourseIncompleteMessage(from, to));
         }
@@ -431,7 +439,10 @@ export const useCourseOperations = (
           throw new AuthorError(viewedCourseUnchangedMessage);
         }
         const editor = store.getState().courseBuilder;
-        if (
+        if (err instanceof StalledMoveError || err instanceof KeptFileError) {
+          // The course has moved, and only something of the old folder is left.
+          dispatch(renameCurrentCourse(newCourseName));
+        } else if (
           err instanceof CourseRenameError &&
           editor.courseSource === courseSource
         ) {
@@ -599,7 +610,21 @@ export const useCourseOperations = (
           return null;
         },
       );
-      const course = selection && (await readCourse(r, selection.basePath));
+      // The files may already have changed when a picked folder stops answering.
+      const course =
+        selection &&
+        (await readCourse(r, selection.basePath).catch(
+          (error: unknown): ClosedCourse => {
+            if (!(error instanceof StalledReadError)) throw error;
+            return {
+              status: 'unreadable',
+              message: `${courseUnreadableMessage(selection.basePath)} ${error.message}`,
+              unsafeMessage: unsafeToSaveMessages.unreadable(
+                selection.basePath,
+              ),
+            };
+          },
+        ));
       if (!isProjectOpen()) return null;
       // A course that was being opened before the action can appear meanwhile.
       if (selected() !== selection) continue;
@@ -764,19 +789,24 @@ export const useCourseOperations = (
 
     // If there are no course operations, then we are not updating any files, only things such as ordering
     try {
-      const { changedFiles, courseData, steps } = await computeCourseFromJsonFs(
-        {
+      const { changedFiles, courseData, steps, keptSlides } =
+        await computeCourseFromJsonFs({
           r,
           fsInstance,
           course: { basePath, courseData: editor.courseData },
           courseOperationsSet: editor.courseOperations,
           earlierChangedFiles: editor.unstagedSavedFiles,
           pendingMove: editor.pendingMove,
-        },
-      );
+        });
 
       const current = store.getState().courseBuilder;
       if (!isStillOpen()) return changedFiles;
+      if (keptSlides?.length)
+        displayToaster({
+          message: `The lesson is deleted. Its folder has slides that the course doesn't list, so they were kept: ${keptSlides.join(', ')}.`,
+          severity: 'info',
+          autoHideDuration: 10000,
+        });
       if (
         current.courseData === editor.courseData &&
         current.courseOperations === editor.courseOperations

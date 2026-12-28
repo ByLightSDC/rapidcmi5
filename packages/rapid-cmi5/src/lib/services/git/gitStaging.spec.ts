@@ -166,11 +166,17 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
       fs.writeFileSync(dir + '/' + filepath, 'first');
       await git.add({ fs, dir, gitdir, filepath });
       window.fsApi.gitCommit = async () => {
-        return Promise.reject({ status: 'refused', reason: 'gitHeld' });
+        return Promise.reject({
+          status: 'refused',
+          reason: 'gitHeld',
+          file: '.git/index.lock',
+        });
       };
       await expect(
         operations.gitCommit(repo, 'First', 'author@example.com', 'Author'),
-      ).rejects.toThrow(gitRefusals.gitHeld);
+      ).rejects.toThrow(
+        /its lock, \.git\/index\.lock\. Wait for Git to finish and try again\.$/,
+      );
       expect(await git.listBranches({ fs, dir, gitdir })).toEqual([]);
     });
 

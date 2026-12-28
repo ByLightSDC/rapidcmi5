@@ -183,7 +183,6 @@ export function ModalDialog(props: ModalDialogProps) {
       <Box
         sx={{ backgroundColor: 'background.default' }}
         className={'contentBox'}
-        id="content"
         //  solves issue where actions inside dialog content propogate to page behind dialog
         onClick={(event: any) => {
           if (shouldBlockInteraction) {

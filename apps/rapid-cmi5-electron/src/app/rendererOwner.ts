@@ -80,7 +80,8 @@ export function handleOwned<Args extends unknown[]>(
       return await run(event, ...args);
     } catch (error) {
       if (!(error instanceof GitRefusedError)) throw error;
-      const refused: RefusedCall = { status: 'refused', reason: error.reason };
+      const { reason, file } = error;
+      const refused: RefusedCall = { status: 'refused', reason, file };
       return refused;
     }
   });

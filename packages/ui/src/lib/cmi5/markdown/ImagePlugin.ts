@@ -72,25 +72,6 @@ const unescapeHex = (input: string) => {
 };
 
 /**
- * Replaces style attributes and refeeds them back into node
- * @param nodeProperties
- * @returns
- */
-export const getCleanAttributes = (nodeProperties: any) => {
-  let theAttributes = {};
-  if (nodeProperties.style) {
-    if (typeof nodeProperties.style === 'string') {
-      const inlineAttributes = `{: style="${nodeProperties.style}"}`;
-      theAttributes = parseAttributeList(inlineAttributes);
-      const clean = { ...nodeProperties };
-      delete clean['style'];
-      return { ...clean, ...theAttributes };
-    }
-  }
-  return undefined;
-};
-
-/**
  * Supports syntax to defining attributes on an Img Tag
  * Inspired by https://python-markdown.github.io/extensions/attr_list/
  * Working Example ![](https://picsum.photos/200){: style="height:300px;"}

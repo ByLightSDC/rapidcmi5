@@ -754,7 +754,6 @@ export function FormFieldArray({
                   >
                     <span>
                       <IconButton
-                        id="list-view-button"
                         aria-label="list-view"
                         color="inherit"
                         disabled={isListView}
@@ -790,7 +789,6 @@ export function FormFieldArray({
                   >
                     <span>
                       <IconButton
-                        id="single-item-view-button"
                         aria-label="single-item-view"
                         color="inherit"
                         disabled={!isListView}
@@ -816,7 +814,7 @@ export function FormFieldArray({
                 >
                   <span>
                     <ButtonModalMinorUi
-                      id="reorder-button"
+                      data-testid="reorder-button"
                       aria-label="Reorder"
                       disabled={isDeleteAllDisabled}
                       size="large"
@@ -856,7 +854,7 @@ export function FormFieldArray({
                 >
                   <span>
                     <ButtonModalMinorUi
-                      id="delete-all-button"
+                      data-testid="delete-all-button"
                       aria-label="Delete All"
                       disabled={isDeleteAllDisabled}
                       size="small"
@@ -937,7 +935,6 @@ export function FormFieldArray({
                   {isListView && isReOrderingEnabled ? (
                     <>
                       <Box
-                        id={fieldKey}
                         // key={fieldKey}
                         data-testid={`${arrayFieldName}_${index}`}
                         sx={{
@@ -1009,7 +1006,6 @@ export function FormFieldArray({
                       {shouldRender && (
                         <>
                           <Box
-                            id={fieldKey}
                             key={fieldKey}
                             data-testid={`${arrayFieldName}_${index}`}
                             sx={{

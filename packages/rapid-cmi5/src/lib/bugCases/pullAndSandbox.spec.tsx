@@ -24,7 +24,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { Provider } from 'react-redux';
@@ -54,6 +54,7 @@ import {
 import { createNewCourseFS } from '../services/course/useCourseOperationsUtils';
 import { BrowserStore } from '../services/storage/browserStore';
 import { GitFS } from '../services/storage/fileSystem';
+import { StalledReadError } from '../services/storage/folderStore';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
 import { projectsOn } from '../services/storage/test/browserProjects';
 import { GitContext, GitContextProvider } from '../state/session/GitContext';
@@ -91,6 +92,33 @@ const remoteUrl = 'https://fixture.test/course.git';
 const slide = 'slide.md';
 const ownText = 'The text of the author';
 
+/**
+ * A folder in memory whose links give the place that they were made with, as a
+ * disk does. The library gives the full path that it worked out from the
+ * folder in which the tests run.
+ */
+class LinkVolume extends Volume {
+  private readonly places = new Map<string, string>();
+
+  override symlink(...args: unknown[]) {
+    const [place, link] = args;
+    const done = args.at(-1) as (error?: Error | null) => void;
+    args[args.length - 1] = (error?: Error | null) => {
+      if (!error) this.places.set(String(link), String(place));
+      done(error);
+    };
+    return Reflect.apply(super.symlink, this, args);
+  }
+
+  override readlink(...args: unknown[]) {
+    const place = this.places.get(String(args[0]));
+    const done = args.at(-1) as (error: unknown, found?: unknown) => void;
+    args[args.length - 1] = (error: unknown, found?: unknown) =>
+      done(error, error ? found : (place ?? found));
+    return Reflect.apply(super.readlink, this, args);
+  }
+}
+
 let volume: InstanceType<typeof Volume>;
 let fs: GitFS;
 let operations: GitOperations;
@@ -123,6 +151,20 @@ const failureOf = async (work: () => Promise<unknown>) => {
     }),
   );
   return failure;
+};
+
+/** Refuses to remove a file until it is lifted. */
+const refuseRemoval = (file: string) => {
+  jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const files = (fs.fs as ReturnType<typeof createFsFromVolume>).promises;
+  const { unlink } = files;
+  const spy = jest.spyOn(files, 'unlink').mockImplementation(async (target) => {
+    if (target !== file) return unlink(target);
+    throw Object.assign(new Error('EACCES: permission denied'), {
+      code: 'EACCES',
+    });
+  });
+  return () => spy.mockRestore();
 };
 
 const remoteGit = (...args: string[]) =>
@@ -218,29 +260,8 @@ const openEditor = (inEditor: ReactNode = null) => {
   return store;
 };
 
-/**
- * Gives the text of a link as it was written, as browser storage does. The
- * folder in memory gives a full path, which Git takes for a changed link.
- */
-const keepLinkTexts = ({ promises }: GitFS['fs']) => {
-  const { symlink, readlink } = promises;
-  const texts = new Map<string, string>();
-  jest
-    .spyOn(promises, 'symlink')
-    .mockImplementation(async (...args: Parameters<typeof symlink>) => {
-      await Reflect.apply(symlink, promises, args);
-      texts.set(String(args[1]), String(args[0]));
-    });
-  jest
-    .spyOn(promises, 'readlink')
-    .mockImplementation(async (...args: Parameters<typeof readlink>) => {
-      const fullPath = await Reflect.apply(readlink, promises, args);
-      return texts.get(String(args[0])) ?? fullPath;
-    });
-};
-
 const openProject = async (inEditor: ReactNode = null) => {
-  jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(project.repoName);
+  jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(project);
   store = openEditor(inEditor);
   await run(() => git.openLocalRepo());
 };
@@ -254,10 +275,9 @@ beforeEach(() => {
     configurable: true,
     writable: true,
   });
-  volume = new Volume();
+  volume = new LinkVolume();
   fs = createNewFsInstance(false);
   fs.fs = createFsFromVolume(volume);
-  keepLinkTexts(fs.fs);
   operations = new GitOperations(fs);
   remote = mkdtempSync(join(tmpdir(), 'rc5-remote-'));
   remoteGit('init', '-b', 'work');
@@ -345,9 +365,8 @@ describe('pulling into a cloned project', () => {
       symlinkSync(place, join(remote, 'link.md'));
     };
 
-    /** The file that the link names. The folder in memory gives its full path. */
     const linkedFile = () =>
-      basename(String(volume.readlinkSync(`${dir}/link.md`)));
+      fs.getFs().promises.readlink(`${dir}/link.md`, { encoding: 'utf8' });
 
     beforeEach(async () => {
       linkRemote('other.md');
@@ -376,7 +395,7 @@ describe('pulling into a cloned project', () => {
         message: expect.stringContaining('merge conflicts will be displayed'),
       });
 
-      expect(linkedFile()).toBe('other.md');
+      expect(await linkedFile()).toBe('other.md');
       expect(readProjectFile('other.md')).toBe('The other text');
       expect(readProjectFile(slide)).toContain(ownText);
       expect(volume.readFileSync(`${gitdir}/MERGE_HEAD`, 'utf8')).toBe(
@@ -393,7 +412,7 @@ describe('pulling into a cloned project', () => {
         message: expect.stringContaining('The app cannot combine'),
       });
 
-      expect(linkedFile()).toBe('other.md');
+      expect(await linkedFile()).toBe('other.md');
       expect(readProjectFile(slide)).toBe(ownText);
       expect([await branchTip(), readIndex()]).toEqual(before);
       expect(volume.existsSync(`${gitdir}/MERGE_HEAD`)).toBe(false);
@@ -1081,6 +1100,7 @@ describe.each([
     path: string,
     method: 'readFile' | 'readdir' = 'readFile',
     isFailing = () => true,
+    error = new Error('The disk failed.'),
   ) => {
     const { promises } = fs.fs;
     const read = promises[method];
@@ -1088,7 +1108,7 @@ describe.each([
       .spyOn(promises, method)
       .mockImplementation((...args: Parameters<typeof read>) =>
         String(args[0]) === path && isFailing()
-          ? Promise.reject(new Error('The disk failed.'))
+          ? Promise.reject(error)
           : Reflect.apply(read, promises, args),
       );
     return () => failing.mockRestore();
@@ -1301,6 +1321,31 @@ describe.each([
     await run(() => git.handleLoadCourse('course'));
     expect(openSlide().content).toBe(incomingText);
   });
+
+  if (fileSystemType === fsType.localFileSystem) {
+    it('closes the course when the picked folder stalls during the reread', async () => {
+      const stale = editor().courseData;
+      commitRemote(slides[0], incomingText);
+      const stalled = new StalledReadError(slides[0]);
+      const resume = failReadsOf(
+        `${dir}/${slides[0]}`,
+        'readFile',
+        () => readProjectFile(slides[0]) === incomingText,
+        stalled,
+      );
+
+      await pull();
+      resume();
+
+      expect(editor().closedMessage).toContain(stalled.message);
+      expect(
+        await failureOf(() => git.syncCurrentCourseWithGit(stale)),
+      ).toEqual(new AuthorError(otherCourseOpenMessage));
+      expect(readProjectFile(slides[0])).toBe(incomingText);
+      await run(() => git.handleLoadCourse('course'));
+      expect(openSlide().content).toBe(incomingText);
+    });
+  }
 
   it('closes the course when one of its files could not be read', async () => {
     commitRemote(slides[0], incomingText);
@@ -1806,12 +1851,25 @@ describe.each([
     async (_what, isBackAtOnce) => {
       const path = `${dir}/${slides[1]}`;
       const text = readProjectFile(slides[1]);
-      // The folder is listed by then, and the second slide is looked up next.
-      const isRemoved = afterReading(slides[0], 'First', async () =>
-        volume.rmSync(path),
+      // Discovery reads the manifest before the course is read in full.
+      const manifest = 'course/RC5.yaml';
+      const discovered = afterReading(
+        manifest,
+        String(readProjectFile(manifest)),
+        async () => undefined,
       );
       const { promises } = fs.fs;
-      const { lstat } = promises;
+      const { stat, lstat } = promises;
+      let removed = false;
+      const remove = jest
+        .spyOn(promises, 'stat')
+        .mockImplementation((...args: Parameters<typeof stat>) => {
+          if (!removed && discovered() && String(args[0]) === path) {
+            volume.rmSync(path);
+            removed = true;
+          }
+          return Reflect.apply(stat, promises, args);
+        });
       const lookup = jest
         .spyOn(promises, 'lstat')
         .mockImplementation((...args: Parameters<typeof lstat>) => {
@@ -1832,7 +1890,8 @@ describe.each([
         ),
       ).toBeInstanceOf(AuthorError);
       lookup.mockRestore();
-      expect(isRemoved()).toBe(true);
+      remove.mockRestore();
+      expect(removed).toBe(true);
       expect(volume.existsSync(path)).toBe(isBackAtOnce);
 
       volume.writeFileSync(path, text);
@@ -2298,6 +2357,28 @@ describe('finishing a merge', () => {
     expect(await branchTip()).toBe(own);
   });
 
+  it('is finished when its own note cannot be removed', async () => {
+    const note = `${gitdir}/MERGE_HEAD`;
+    const allow = refuseRemoval(note);
+
+    expect(await finish()).toEqual([own, merged]);
+
+    const joined = await branchTip();
+    expect(await operations.isInMerge(project)).toBe(false);
+    await expect(
+      operations.completeMerge(project, author.name, author.email, 'work'),
+    ).rejects.toThrow('There is no merge to finish.');
+    // The author saves again without a change, and then with one.
+    await operations.gitCommit(project, 'Save', author.email, author.name);
+    expect(await branchTip()).toBe(joined);
+    allow();
+    await commitOwn(slide, ownText);
+    const oid = await branchTip();
+    const { commit } = await isomorphicGit.readCommit({ ...repo(), oid });
+    expect(commit.parent).toEqual([joined]);
+    expect(volume.existsSync(note)).toBe(false);
+  });
+
   it('is over when only its note was left behind', async () => {
     await finish();
     volume.writeFileSync(`${gitdir}/MERGE_HEAD`, `${merged}\n`);
@@ -2313,6 +2394,30 @@ describe('opening a project in which an older version left a failed merge', () =
     await fs.createFile(project, getFailedMergePath(), message);
     await openProject();
   };
+
+  it('reports a commit as done when the note stays', async () => {
+    await openWithMarker('An old merge');
+    const note = `${dir}/${getFailedMergePath()}`;
+    const allow = refuseRemoval(note);
+    await fs.createFile(project, slide, 'A later text');
+    await operations.gitStageFile(project, slide);
+    const save = () =>
+      operations.gitCommit(project, 'Save', author.email, author.name);
+
+    await save();
+
+    const saved = await branchTip();
+    expect((await operations.gitCommits(project))[0].commit.message).toBe(
+      'Save\n',
+    );
+    // The author saves again without a change, and then once the note can go.
+    await save();
+    expect(await branchTip()).toBe(saved);
+    allow();
+    await save();
+    expect(await branchTip()).toBe(saved);
+    expect(volume.existsSync(note)).toBe(false);
+  });
 
   describe('without a conflict', () => {
     beforeEach(() =>
@@ -2523,6 +2628,39 @@ describe('a new sandbox', () => {
     expect(commits).toHaveLength(1);
     expect(commits[0].commit.parent).toEqual([]);
     expect(await operations.getCommitsToPushCount(sandbox, 'main')).toBe(1);
+  });
+
+  it('makes the first commit under the name that the author fills in', async () => {
+    await run(() =>
+      git.handleCommit({
+        commitMessage: 'First',
+        authorName: author.name,
+        authorEmail: author.email,
+        branch: 'main',
+      }),
+    );
+
+    const [{ commit }] = await operations.gitCommits(sandbox);
+    expect(commit.author).toMatchObject(author);
+    expect(commit.committer).toMatchObject(author);
+  });
+
+  it('puts no other name on the first commit of an author without one', async () => {
+    const { authorName, authorEmail } = git.currentGitConfig;
+    expect([authorName, authorEmail]).toEqual(['', '']);
+
+    await run(() =>
+      git.handleCommit({
+        commitMessage: 'First',
+        authorName,
+        authorEmail,
+        branch: 'main',
+      }),
+    );
+
+    const [{ commit }] = await operations.gitCommits(sandbox);
+    expect(commit.author).toMatchObject({ name: '', email: '' });
+    expect(commit.committer).toMatchObject({ name: '', email: '' });
   });
 
   it('shows its files as waiting for the first commit', () => {

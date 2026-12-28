@@ -91,7 +91,7 @@ beforeEach(async () => {
     await operations.gitRepoStatus(repo),
   );
   await operations.gitCommit(repo, 'First', 'author@example.com', 'Author');
-  jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(repo.repoName);
+  jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(repo);
 
   store = createStore();
   render(
@@ -180,10 +180,12 @@ describe('renaming in the file tree', () => {
     expect(git.modifiedFiles).toEqual([]);
   });
 
-  it('reports a folder rename that stops halfway and shows both folders', async () => {
-    jest
-      .spyOn(fs.fs.promises, 'rmdir')
-      .mockRejectedValue(new Error('Disk busy'));
+  it('undoes a folder rename that cannot remove the old folder', async () => {
+    const removeFolder = fs.fs.promises.rmdir.bind(fs.fs.promises);
+    jest.spyOn(fs.fs.promises, 'rmdir').mockImplementation(async (path) => {
+      if (String(path).includes('/media')) throw new Error('Disk busy');
+      await removeFolder(String(path));
+    });
 
     await expect(
       run(() => git.handleRenameFile('media', 'assets', true)),
@@ -191,11 +193,9 @@ describe('renaming in the file tree', () => {
     // A rejected act leaves the last state update unrendered.
     await run(() => undefined);
 
-    expect(treePaths()).toContain('assets/images/logo.svg');
-    expect(git.modifiedFiles).toContainEqual({
-      name: 'assets/images/logo.svg',
-      status: 'untracked',
-    });
+    expect(treePaths()).toContain('media/images/logo.svg');
+    expect(treePaths()).not.toContain('assets');
+    expect(git.modifiedFiles).toEqual([]);
   });
 
   it.each([
@@ -212,9 +212,7 @@ describe('renaming in the file tree', () => {
   });
 
   it('reports a folder that cannot be deleted', async () => {
-    jest
-      .spyOn(fs.fs.promises, 'rmdir')
-      .mockRejectedValue(new Error('Disk busy'));
+    jest.spyOn(fs.fs.promises, 'rm').mockRejectedValue(new Error('Disk busy'));
 
     await expect(
       run(() => git.handleDeleteFile('media', true)),
@@ -355,13 +353,32 @@ describe('renaming to another case only', () => {
     },
   );
 
-  it('says where the files are when the second step fails', async () => {
+  it('gives the old name back when only the second step fails', async () => {
     await run(() => git.openLocalRepo());
     const write = fs.fs.promises.writeFile;
     jest
       .spyOn(fs.fs.promises, 'writeFile')
       .mockImplementation(async (...args: unknown[]) => {
         if (args[0] === `${disk}Notes.txt`) throw new Error('Disk full');
+        return Reflect.apply(write, fs.fs.promises, args);
+      });
+
+    await expect(
+      run(() => git.handleRenameFile('notes.txt', 'Notes.txt', false)),
+    ).rejects.toThrow('Disk full');
+    expect(String(volume.readFileSync(`${disk}notes.txt`))).toBe('notes');
+    expect(entries()).not.toContain('.notes.txt.renaming');
+  });
+
+  it('says where the files are when the second step fails', async () => {
+    await run(() => git.openLocalRepo());
+    const write = fs.fs.promises.writeFile;
+    jest
+      .spyOn(fs.fs.promises, 'writeFile')
+      .mockImplementation(async (...args: unknown[]) => {
+        // The old name cannot be given back either.
+        if (/^notes.txt$/i.test(String(args[0]).slice(disk.length)))
+          throw new Error('Disk full');
         return Reflect.apply(write, fs.fs.promises, args);
       });
 
@@ -384,39 +401,47 @@ describe('renaming to another case only', () => {
     });
   });
 
+  it('leaves only the old file when that one cannot be removed', async () => {
+    await run(() => git.openLocalRepo());
+    jest.spyOn(fs.fs.promises, 'rm').mockRejectedValue(new Error('Disk busy'));
+    mockToast.mockClear();
+
+    await run(() => menu.onRename('Notes.txt', treeNode('notes.txt')));
+
+    expect(mockToast).toHaveBeenCalledTimes(1);
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'error',
+        message: expect.not.stringContaining('.renaming'),
+      }),
+    );
+    expect(String(volume.readFileSync(`${disk}notes.txt`))).toBe('notes');
+    expect(treePaths()).toContain('notes.txt');
+    expect(treePaths()).not.toContain('.notes.txt.renaming');
+    expect(git.modifiedFiles).toEqual([]);
+  });
+
   it.each([
     {
-      what: 'a file cannot be removed',
-      path: 'notes.txt',
-      newName: 'Notes.txt',
-      isBranch: false,
-      method: 'rm' as const,
-      failing: 'notes.txt',
-      copy: '.notes.txt.renaming',
-    },
-    {
-      what: 'a folder is only partly removed',
+      what: 'only partly removed',
       path: 'media',
       newName: 'Media',
-      isBranch: true,
       method: 'rmdir' as const,
       failing: 'media/images',
-      copy: '.media.renaming/images/logo.svg',
     },
     {
-      what: 'a folder in a folder is only partly copied',
+      what: 'only partly copied',
       path: 'media/images',
       newName: 'Images',
-      isBranch: true,
       method: 'writeFile' as const,
       failing: 'media/.images.renaming/photo.svg',
-      copy: 'media/.images.renaming/logo.svg',
     },
   ])(
-    'says where the files are when $what in the first step',
-    async ({ path, newName, isBranch, method, failing, copy }) => {
+    'puts a folder back that is $what in the first step',
+    async ({ path, newName, method, failing }) => {
       await run(() => fs.createFile(repo, 'media/images/photo.svg', '<svg/>'));
       await run(() => git.openLocalRepo());
+      const before = projectFiles();
       const original: unknown = fs.fs.promises[method];
       if (typeof original !== 'function') throw Error(`No ${method}`);
       jest
@@ -425,24 +450,19 @@ describe('renaming to another case only', () => {
           if (args[0] === disk + failing) throw new Error('Disk busy');
           return Reflect.apply(original, fs.fs.promises, args);
         });
-      const node = treeNode(path, isBranch);
-
       mockToast.mockClear();
-      await run(() => menu.onRename(newName, node));
 
+      await run(() => menu.onRename(newName, treeNode(path, true)));
+
+      expect(projectFiles()).toEqual(before);
+      expect(treePaths()).toContain('media/images/photo.svg');
       expect(mockToast).toHaveBeenCalledTimes(1);
       expect(mockToast).toHaveBeenCalledWith(
         expect.objectContaining({
           severity: 'error',
-          message: `Renaming to "${newName}" stopped halfway. Check "${node.name}" and ".${node.name}.renaming" for the files.`,
+          message: expect.not.stringContaining('.renaming'),
         }),
       );
-      expect(volume.existsSync(disk + copy)).toBe(true);
-      expect(treePaths()).toContain(copy);
-      expect(git.modifiedFiles).toContainEqual({
-        name: copy,
-        status: 'untracked',
-      });
     },
   );
 
@@ -462,9 +482,15 @@ describe('renaming to another case only', () => {
     });
 
     it('still says where the files are after a failed rename', async () => {
+      const write = fs.fs.promises.writeFile;
       jest
-        .spyOn(fs.fs.promises, 'rm')
-        .mockRejectedValue(new Error('Disk busy'));
+        .spyOn(fs.fs.promises, 'writeFile')
+        .mockImplementation(async (...args: unknown[]) => {
+          // The old name cannot be given back either.
+          if (/^notes.txt$/i.test(String(args[0]).slice(disk.length)))
+            throw new Error('Disk full');
+          return Reflect.apply(write, fs.fs.promises, args);
+        });
 
       await run(() => menu.onRename('Notes.txt', treeNode('notes.txt')));
 
@@ -473,7 +499,7 @@ describe('renaming to another case only', () => {
         expect.objectContaining({
           severity: 'error',
           message:
-            'Renaming to "Notes.txt" stopped halfway. Check "notes.txt" and ".notes.txt.renaming" for the files.',
+            'Renaming to "Notes.txt" stopped halfway. Check "Notes.txt" and ".notes.txt.renaming" for the files.',
         }),
       );
       expect(treePaths()).toContain('.notes.txt.renaming');

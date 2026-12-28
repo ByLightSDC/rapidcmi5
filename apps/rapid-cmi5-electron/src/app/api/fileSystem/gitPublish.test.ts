@@ -109,6 +109,38 @@ function refuseWrites(isRefused: (file: string) => boolean) {
   };
 }
 
+/** Refuses to move a file to its place, as Windows does while a program has that open. */
+function refuseMove(
+  from: string,
+  meanwhile: () => Promise<unknown> = async () => undefined,
+) {
+  const { rename } = fs.promises;
+  const spy = jest
+    .spyOn(fs.promises, 'rename')
+    .mockImplementation(async (...args) => {
+      if (args[0] !== from) return rename(...args);
+      await meanwhile();
+      throw Object.assign(new Error('EPERM: operation not permitted'), {
+        code: 'EPERM',
+      });
+    });
+  return () => spy.mockRestore();
+}
+
+/** Refuses to remove a file until it is lifted. */
+function refuseRemoval(file: string) {
+  const { unlink } = fs.promises;
+  const spy = jest
+    .spyOn(fs.promises, 'unlink')
+    .mockImplementation(async (target) => {
+      if (target !== file) return unlink(target);
+      throw Object.assign(new Error('EACCES: permission denied'), {
+        code: 'EACCES',
+      });
+    });
+  return () => spy.mockRestore();
+}
+
 const isObject = (file: string) =>
   file.startsWith(path.join(gitdir, 'objects') + path.sep);
 /** The index, and any file that is written beside it to take its place. */
@@ -225,6 +257,39 @@ it('refuses a merge from an old note and keeps it until a commit succeeds', asyn
   expect(saved.parent).toEqual([before]);
 });
 
+it('reports a commit as done when the note of an old merge stays', async () => {
+  const note = path.join(gitdir, 'failedMerge.txt');
+  jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  fs.writeFileSync(note, 'An old merge');
+  await write(slide, savedText);
+  await handler.gitAdd(project, slide);
+  const allow = refuseRemoval(note);
+
+  expect(await failureOf(commit)).toBeNull();
+
+  const saved = await branchTip();
+  expect(await readBlob(saved, slide)).toBe(savedText);
+  // The author saves again without a change, and then once the note can go.
+  await commit();
+  expect(await branchTip()).toBe(saved);
+  allow();
+  await commit();
+  expect(await branchTip()).toBe(saved);
+  expect(fs.existsSync(note)).toBe(false);
+});
+
+it('commits a permission while the note of an old merge is there', async () => {
+  fs.chmodSync(inProject(slide), 0o755);
+  await handler.gitAdd(project, slide);
+  fs.writeFileSync(path.join(gitdir, 'failedMerge.txt'), 'An old merge');
+  const before = await branchTip();
+
+  await commit();
+
+  expect(await branchTip()).not.toBe(before);
+  expect(gitStatus()).toBe('');
+});
+
 describe('a disk that keeps refusing the index', () => {
   let before: Buffer;
   let refusal: unknown;
@@ -273,12 +338,13 @@ describe('an index that cannot be read', () => {
   });
 });
 
-/** The refusal of a change while another program holds the project's Git data. */
-const heldMessage = expect.objectContaining({
-  message: expect.stringContaining(
-    'Another Git program is working on this project',
-  ),
-});
+/** The refusal of a change while a lock is on the project's Git data. */
+const heldBy = (file: string) =>
+  expect.objectContaining({
+    message: `Another Git program is working on this project, or an interrupted save left its lock, ${file}. Wait for Git to finish and try again.`,
+    reason: 'gitHeld',
+    file,
+  });
 
 /**
  * Starts a real Git command that takes a lock and then waits for its input,
@@ -331,7 +397,7 @@ describe('staging while another Git program holds the index', () => {
   });
 
   it('is refused with the reason', () => {
-    expect(refusal).toEqual(heldMessage);
+    expect(refusal).toEqual(heldBy('.git/index.lock'));
   });
 
   it('leaves the index as it was', () => {
@@ -362,7 +428,7 @@ describe('committing while another Git program holds the branch', () => {
   });
 
   it('is refused with the reason', () => {
-    expect(refusal).toEqual(heldMessage);
+    expect(refusal).toEqual(heldBy('.git/refs/heads/work.lock'));
   });
 
   it('leaves the branch as it was', () => {
@@ -384,6 +450,7 @@ it('keeps an existing HEAD lock and leaves HEAD alone', async () => {
   fs.writeFileSync(head + '.lock', 'held');
   await expect(handler.gitCheckout(project, 'other')).rejects.toMatchObject({
     reason: 'gitHeld',
+    file: '.git/HEAD.lock',
   });
   expect(fs.readFileSync(head)).toEqual(before);
   expect(fs.readFileSync(head + '.lock', 'utf8')).toBe('held');
@@ -538,6 +605,20 @@ describe('reverting a file on desktop', () => {
         fs.rmSync(inProject(file));
         await handler.gitRemove(project, file);
       },
+    ],
+  ];
+
+  /** The ways in which the index can refuse a change, and what the author reads. */
+  const indexRefusals: [string, () => () => void, string][] = [
+    [
+      'the new index cannot be written',
+      () => refuseWrites((target) => target === `${index}.lock`),
+      'Could not stage file in project (ENOSPC).',
+    ],
+    [
+      'the new index cannot take its place',
+      () => refuseMove(`${index}.lock`),
+      'Git could not update its list of changes.',
     ],
   ];
 
@@ -762,17 +843,77 @@ describe('reverting a file on desktop', () => {
     expect(everything()).toEqual(before);
   });
 
-  it('keeps the text for an index that cannot be written', async () => {
-    await write(file, savedText);
-    const allow = refuseWrites((target) => target === `${index}.lock`);
+  describe.each(changes)('that has %s', (_name, change) => {
+    it.each(indexRefusals)(
+      'leaves the file and the index as they were when %s',
+      async (_refusal, refuse, message) => {
+        await change();
+        const before = everything();
+        const allow = refuse();
+
+        const refusal = await failureOf(() =>
+          handler.revertFileToHEAD(project, file),
+        );
+        allow();
+
+        expect(refusal).toMatchObject({
+          message: expect.stringContaining(message),
+        });
+        expect(everything()).toEqual(before);
+        await handler.revertFileToHEAD(project, file);
+        expect(gitStatus()).toBe('');
+      },
+    );
+  });
+
+  it('gives back the permissions of a script when the index cannot be moved', async () => {
+    fs.chmodSync(inProject(file), 0o750);
+    const before = everything();
+    const allow = refuseMove(`${index}.lock`);
+
     const refusal = await failureOf(() =>
       handler.revertFileToHEAD(project, file),
     );
     allow();
 
-    expect(refusal).toMatchObject({
-      message: 'Could not stage file in project (ENOSPC).',
+    expect(refusal).toMatchObject({ reason: 'indexBusy' });
+    expect(everything()).toEqual(before);
+  });
+
+  it('keeps a text that was saved while the index could not be moved', async () => {
+    await write(file, savedText);
+    const allow = refuseMove(`${index}.lock`, () =>
+      write(file, 'A later text'),
+    );
+
+    const refusal = await failureOf(() =>
+      handler.revertFileToHEAD(project, file),
+    );
+    allow();
+
+    expect(refusal).toMatchObject({ reason: 'indexBusy' });
+    expect(fs.readFileSync(inProject(file), 'utf8')).toBe('A later text');
+  });
+
+  it('says so when the text is taken back and the index is not', async () => {
+    await write(file, savedText);
+    let stays: (() => void) | undefined;
+    const allow = refuseMove(`${index}.lock`, async () => {
+      stays ??= refuseWrites((target) =>
+        target.startsWith(inProject('lesson')),
+      );
     });
+
+    const refusal = await failureOf(() =>
+      handler.revertFileToHEAD(project, file),
+    );
+    stays?.();
+    allow();
+
+    expect(refusal).toMatchObject({
+      message: `"${file}" has the text of the last commit again, but Git could not update its list of changes. Close other programs that use the project and revert the file again.`,
+    });
+    expect(fs.readFileSync(inProject(file), 'utf8')).toBe('The committed text');
   });
 });
 
@@ -1097,6 +1238,29 @@ describe('pulling on desktop', () => {
       expect(await handler.isInMerge(project)).toBe(false);
       expect(await parentsOfTheBranch()).toEqual([own, merged]);
       expect(await readBlob(await branchTip(), slide)).toBe('Both texts');
+    });
+
+    it('is finished when its own note cannot be removed', async () => {
+      const note = path.join(gitdir, 'MERGE_HEAD');
+      jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+      await resolve();
+      const allow = refuseRemoval(note);
+
+      expect(await finish()).toEqual({ status: 'merged' });
+
+      const joined = await branchTip();
+      expect(await parentsOfTheBranch()).toEqual([own, merged]);
+      expect(await handler.isInMerge(project)).toBe(false);
+      expect(await finish()).toEqual({ status: 'refused', reason: 'noMerge' });
+      // The author saves again without a change, and then with one.
+      await commit();
+      expect(await branchTip()).toBe(joined);
+      allow();
+      await write(slide, savedText);
+      await handler.gitAdd(project, slide);
+      await commit();
+      expect(await parentsOfTheBranch()).toEqual([joined]);
+      expect(fs.existsSync(note)).toBe(false);
     });
 
     it('still does after a fetch brought a later commit', async () => {
@@ -1598,13 +1762,17 @@ describe('pulling on desktop', () => {
           commitRemoteFiles({ 'added.md': 'new', ...remoteFiles });
           const incoming = await handler.fetchIncoming(project, 'work', '', '');
           if ('status' in incoming) throw new Error('Nothing was fetched');
-          // Which objects a merge makes depends on its texts, so all are met.
+          // The names of the objects that a merge makes change with the time of
+          // the commits, so either every folder for them is there or none is.
+          if (!isThere) execFileSync('git', ['-C', dir, 'repack', '-adq']);
           for (let number = 0; number < 256; number++) {
             const folder = inGit(
               `objects/${number.toString(16).padStart(2, '0')}`,
             );
-            if (isThere) fs.mkdirSync(folder, { recursive: true });
-            if (fs.existsSync(folder)) close(folder);
+            if (isThere) {
+              fs.mkdirSync(folder, { recursive: true });
+              close(folder);
+            } else expect(fs.existsSync(folder)).toBe(false);
           }
           close(inGit('objects'));
           const before = state();

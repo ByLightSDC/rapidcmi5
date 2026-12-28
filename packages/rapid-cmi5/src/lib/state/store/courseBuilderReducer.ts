@@ -5,7 +5,12 @@ import {
   CourseAU,
   ScenarioContent,
 } from '@rapid-cmi5/cmi5-build-common';
-import { createSlice, PayloadAction } from '@reduxjs/toolkit';
+import {
+  createSlice,
+  isAnyOf,
+  PayloadAction,
+  UnknownAction,
+} from '@reduxjs/toolkit';
 import { RootState } from './store';
 import { defaultCourseData, resetPersistance } from '@rapid-cmi5/ui';
 import { filesChangingMessage } from '../../services/course/messages';
@@ -58,6 +63,12 @@ export type CourseBuilderState = {
   currentRepo: string;
   currentCourse: string;
   currentSlideIndex: number;
+  /**
+   * Changes each time another slide is opened. Two slides can have the same
+   * text, the same place in their lessons and no path, so only this mark tells
+   * the editor whether the text it holds is of the open slide.
+   */
+  openSlideMark: number;
   dirtyDisplay: number;
   dirtyReason: string;
   gitViewCurrentTab: number;
@@ -110,6 +121,7 @@ export const initialStateCourseBuilder: CourseBuilderState = {
   courseOperations: {},
   unstagedSavedFiles: [],
   currentSlideIndex: 0,
+  openSlideMark: 0,
   currentRepo: '',
   currentCourse: '',
   courseData: defaultCourseData,
@@ -891,6 +903,18 @@ export const displayData: (state: RootState) => string = (state) =>
   state.courseBuilder.displayData; //TO BE REMOVED
 export const courseDataCache = (state: RootState) =>
   state.courseBuilder.courseData;
+export const openSlide = ({
+  courseBuilder,
+}: {
+  courseBuilder: CourseBuilderState;
+}): SlideType | undefined => {
+  const { courseData, currentBlockIndex, currentAuIndex, currentSlideIndex } =
+    courseBuilder;
+  return courseData?.blocks?.[currentBlockIndex]?.aus?.[currentAuIndex]
+    ?.slides?.[currentSlideIndex];
+};
+export const openSlideMark = (state: RootState) =>
+  state.courseBuilder.openSlideMark;
 export const currentViewMode = (state: RootState) =>
   state.courseBuilder.viewMode;
 export const currentAu = (state: RootState) =>
@@ -909,4 +933,52 @@ export const isDisplayDirty = (state: RootState) =>
   state.courseBuilder.dirtyDisplay > 0 ? true : false;
 export const repoFolderChange = (state: RootState) =>
   state.courseBuilder.repoFolderChange;
-export default courseBuilderSlice.reducer;
+
+/** The actions that change the open slide or its place, but open no other. */
+const keepsOpenSlide = isAnyOf(
+  recordSaveProgress,
+  reorderSlide,
+  saveSlideContent,
+  updateCourseAuData,
+  updateCourseData,
+  updateCourseSlideData,
+);
+
+/**
+ * A project can read its open course again, which gives new objects. A new text
+ * in the file of the open slide still has to be loaded in full.
+ */
+const isUnchangedFile = (
+  before: CourseBuilderState,
+  after: CourseBuilderState,
+) => {
+  const slide = openSlide({ courseBuilder: before });
+  const nextSlide = openSlide({ courseBuilder: after });
+  return (
+    !!slide?.filepath &&
+    slide.filepath === nextSlide?.filepath &&
+    slide.content === nextSlide.content &&
+    !!before.courseSource &&
+    before.courseSource.repoPath === after.courseSource?.repoPath &&
+    before.courseSource.basePath === after.courseSource?.basePath
+  );
+};
+
+/**
+ * Runs the slice and then marks the open slide. An action that leaves the slide
+ * alone keeps its object, wherever the slide is now. The mark only counts up,
+ * also when the rest of the state starts again.
+ */
+export default function courseBuilderReducer(
+  state: CourseBuilderState | undefined,
+  action: UnknownAction,
+): CourseBuilderState {
+  const next = courseBuilderSlice.reducer(state, action);
+  if (!state) return next;
+  const isSameSlide =
+    keepsOpenSlide(action) ||
+    (openCourse.match(action) && isUnchangedFile(state, next)) ||
+    openSlide({ courseBuilder: state }) === openSlide({ courseBuilder: next });
+  const mark = (state.openSlideMark ?? 0) + (isSameSlide ? 0 : 1);
+  return next.openSlideMark === mark ? next : { ...next, openSlideMark: mark };
+}

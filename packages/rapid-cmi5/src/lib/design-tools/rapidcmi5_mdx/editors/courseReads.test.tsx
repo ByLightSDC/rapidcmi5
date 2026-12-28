@@ -245,7 +245,7 @@ beforeEach(async () => {
   volume = new Volume();
   fs = createNewFsInstance(false);
   fs.fs = createFsFromVolume(volume);
-  jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(repo.repoName);
+  jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(repo);
   await new GitOperations(fs).initGitRepo(repo, 'work');
   newStore();
   renderEditor();
