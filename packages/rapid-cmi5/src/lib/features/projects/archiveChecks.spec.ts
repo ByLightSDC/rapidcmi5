@@ -277,6 +277,7 @@ describe('unsafe names', () => {
     ['an empty segment', 'Network essentials//a.md'],
     ['a single dot', 'Network essentials/./a.md'],
     ['a parent folder with a space at the end', 'Network essentials/.. /a.md'],
+    ['a folder of dots only', 'Network essentials/.../a.md'],
     [
       'a parent folder with an invisible character',
       'Network essentials/.\u200b./a',

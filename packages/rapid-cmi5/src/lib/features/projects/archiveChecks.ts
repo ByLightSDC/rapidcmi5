@@ -3,12 +3,19 @@ import {
   parseCourseDataYaml,
   RC5_FILENAME,
 } from '@rapid-cmi5/cmi5-build-common';
-import { basename, dirname, join, normalize } from 'path-browserify';
+import { basename, dirname, join } from 'path-browserify';
 import {
   COMPILED_COURSE_PREFIX,
   isExcludedAuFile,
   resolveCourseZipPaths,
 } from '../../services/course/courseImport';
+import {
+  createClashCheck,
+  hostName,
+  isInCourseFolder,
+  staysBelow,
+  staysInside,
+} from '../../services/storage/archivePaths';
 
 // Every check here runs before anything is written. The archive is read by this
 // file alone, so the names that are checked are the names that are used later.
@@ -248,38 +255,19 @@ async function listEntries(
 }
 
 /**
- * The name a host may give a file on disk. Windows and macOS ignore case, macOS
- * also ignores how an accent is encoded and some invisible characters, and
- * Windows drops dots and spaces at the end.
- */
-function hostName(segment: string) {
-  return segment
-    .replace(/\p{Default_Ignorable_Code_Point}/gu, '')
-    .toUpperCase()
-    .toLowerCase()
-    .normalize('NFC')
-    .replace(/[. ]+$/, '');
-}
-
-/**
- * A colon starts a drive letter or a hidden stream on Windows, and a backslash
- * separates folders there. Control characters are refused on every host.
+ * A colon starts a drive letter or a hidden stream on Windows. Control
+ * characters are refused on every host.
  */
 function isForbidden(character: string) {
-  return (
-    character < ' ' ||
-    character === '\u007f' ||
-    character === '\\' ||
-    character === ':'
-  );
+  return character < ' ' || character === '\u007f' || character === ':';
 }
 
 /** Refuses a name that could leave the new folder. An absolute path has an empty first segment. */
 function checkName(entry: ZipEntry) {
   if (
+    !staysBelow(entry.name) ||
     Array.from(entry.name).some(isForbidden) ||
-    // This also covers `.`, `..` and an empty segment.
-    entry.segments.some((segment) => hostName(segment) === '')
+    entry.segments.some((segment) => segment === '' || segment === '.')
   ) {
     refuse({ kind: 'unsafe-name', entry: entry.name });
   }
@@ -303,34 +291,15 @@ function checkType(entry: ZipEntry) {
 /** A path, with the name of the entry it comes from. */
 type NamedPath = Pick<ZipEntry, 'name' | 'segments' | 'isDirectory'>;
 
-interface NameNode {
-  spelling: string;
-  isFile: boolean;
-  children: Map<string, NameNode>;
-}
-
 /** Refuses two paths that would be one file or one folder on some host. */
 function checkUniqueNames(entries: NamedPath[]) {
-  const top = new Map<string, NameNode>();
+  const clashes = createClashCheck();
   const names = new Set<string>();
   for (const entry of entries) {
-    if (names.has(entry.name)) {
+    if (names.has(entry.name) || clashes(entry.segments, entry.isDirectory)) {
       refuse({ kind: 'unsafe-name', entry: entry.name });
     }
     names.add(entry.name);
-    let siblings = top;
-    entry.segments.forEach((segment, index) => {
-      const isLast = index === entry.segments.length - 1;
-      const isFile = isLast && !entry.isDirectory;
-      const key = hostName(segment);
-      const known = siblings.get(key);
-      if (known && (known.spelling !== segment || known.isFile || isFile)) {
-        refuse({ kind: 'unsafe-name', entry: entry.name });
-      }
-      const node = known ?? { spelling: segment, isFile, children: new Map() };
-      siblings.set(key, node);
-      siblings = node.children;
-    });
   }
 }
 
@@ -543,14 +512,6 @@ function checkRef(path: string, content: Uint8Array) {
   if (!isRef) refuse({ kind: 'damaged', entry: path });
 }
 
-/** Whether a path from course metadata stays inside a folder on every host. */
-function staysInside(path: string) {
-  // A colon after the first letters is a drive letter or the scheme of a URL.
-  if (/^[a-z][a-z0-9+.-]*:/i.test(path)) return false;
-  const resolved = normalize(path.replace(/\\/g, '/'));
-  return !resolved.startsWith('/') && resolved.split('/')[0] !== '..';
-}
-
 /** Every path that a course file can hold. */
 function coursePaths(course: CourseData): string[] {
   const { logo } = course.courseTheme ?? {};
@@ -703,11 +664,6 @@ export async function checkBackup(
     courses,
     unreadableCourses,
   };
-}
-
-/** Whether a mapped path is the course folder or something below it. */
-function isInCourseFolder(path: string, courseFolder: string) {
-  return staysInside(path) && `${path}/`.startsWith(`${courseFolder}/`);
 }
 
 /**

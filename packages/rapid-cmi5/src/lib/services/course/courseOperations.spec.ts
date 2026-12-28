@@ -747,7 +747,7 @@ describe('Course Operations', () => {
     it.each(['test', 'My Course'])(
       'should leave no folder when an entry of the zip cannot be written (%s)',
       async (courseTitle) => {
-        failToWrite(`${courseTitle}/intro/slide-1.md`);
+        failToWrite(`${slugifyPath(courseTitle)}/intro/slide-1.md`);
 
         await expect(importZip(courseTitle)).rejects.toThrow(
           'Could not complete the course import process',
@@ -766,13 +766,15 @@ describe('Course Operations', () => {
       },
     );
 
-    it('should keep a complete course in a folder that is named after the title', async () => {
-      await expect(importZip('My Course')).rejects.toThrow(
-        'Course Data Could Not Be Created',
-      );
+    it('should import a title with spaces into the folder of its slug', async () => {
+      const course = await importZip('My Course');
+      expect(course).toMatchObject({
+        basePath: 'my-course',
+        courseData: { courseTitle: 'My Course' },
+      });
       expect(
         await findAllCourses({ r: ctx.r, fsInstance: ctx.instance }),
-      ).toEqual([{ basePath: 'My Course' }]);
+      ).toEqual([{ basePath: 'my-course' }]);
     });
 
     it('should leave no folder when a slide of a desktop client cannot be written', async () => {
@@ -959,7 +961,7 @@ describe('Course Operations', () => {
         expect(exists('test/notes.txt')).toBe(true);
       });
 
-      it('should not remove the folder of the slug when the zip is written elsewhere', async () => {
+      it('should not remove a folder of the title that appears during an import', async () => {
         const pause = createPause();
         const { createFile } = ctx.instance;
         jest
@@ -970,11 +972,11 @@ describe('Course Operations', () => {
           });
         const error = errorOf(importZip('My Course'));
         await pause.reached;
-        await createFile(ctx.r, 'my-course/notes.txt', 'My notes');
+        await createFile(ctx.r, 'My Course/notes.txt', 'My notes');
         pause.resume();
 
         expect((await error)?.message).toContain('Could not complete');
-        expect(listRepo()).toEqual(['my-course']);
+        expect(listRepo()).toEqual(['My Course']);
       });
 
       it.each([

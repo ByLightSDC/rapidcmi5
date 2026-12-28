@@ -6,6 +6,13 @@ export const sandBoxName = 'sandbox';
 export const sandBoxSetupName = '.sandbox-setup';
 export const courseNameInUseMessage =
   'This course name is already in use for this repository';
+export const courseFolderInUseMessage = (folder: string) =>
+  `${courseNameInUseMessage}. The project has "${folder}" already, and it was not changed. Give the course another name.`;
+export const courseNameMissingMessage =
+  'Give the course a name with letters or numbers.';
+/** Why nothing of a course package was written, with the entry that is the reason. */
+export const importRefusedMessage = (entry: string, reason: string) =>
+  `The course was not imported, because "${entry}" in the ZIP file ${reason}.`;
 export const courseTitleMissingMessage = 'The course needs a title.';
 export const nameInProjectMessage = (name: string) =>
   `"${name}" already exists in this project. Choose another name.`;

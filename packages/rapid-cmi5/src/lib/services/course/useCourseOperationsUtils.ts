@@ -17,20 +17,20 @@ import {
   parseCourseDataYamlForEditor,
   stringifyCourseDataYaml,
 } from '@rapid-cmi5/cmi5-build-common';
+import { ImportedCourse } from './courseImport';
+import { slugifyPath, staysInCourse } from './coursePaths';
 import {
+  courseFolderInUseMessage,
   courseNameInUseMessage,
+  courseNameMissingMessage,
   courseTitleMissingMessage,
   nameInProjectMessage,
   outsideCourseMessage,
   projectNotListedMessage,
 } from './messages';
-import {
-  GitFS,
-  MAX_FS_SLUG_LENGTH,
-  rethrowStall,
-  statIfExists,
-} from '../storage/fileSystem';
+import { GitFS, rethrowStall, statIfExists } from '../storage/fileSystem';
 import { KeptFileError, StalledMoveError } from '../storage/folderStore';
+import { nameInUse, UnfinishedProjectError } from '../storage/reserveRoot';
 import { AuthorError } from './authorError';
 import { runExclusiveSave } from './exclusiveSave';
 import { CourseRenameError, PartialSaveError } from './partialSaveError';
@@ -61,8 +61,9 @@ import { basename, dirname, join, normalize } from 'path-browserify';
 import JSZip from 'jszip';
 import { errorMessage } from '../git/gitErrors';
 import { getRepoPath, GitOperations } from '../git/gitOperations';
-import slug from 'slug';
 import { newCourseId, withUuid } from '../../shared/courseId';
+
+export { slugifyPath };
 
 export interface FsContextOptions {
   r: RepoAccessObject;
@@ -108,7 +109,7 @@ export const getCourseDataInFs = async ({
   }
 };
 
-const courseNotCreatedMessage = 'Course Data Could Not Be Created';
+const courseNotCreatedMessage = 'Course Data Could Not Be Created.';
 
 /** Fails when the folder already holds a course, also one of another tab. */
 const assertNoCourseIn = async (
@@ -182,6 +183,49 @@ const removeNewFolderOnError = async <T>(
     return await create(fsInstance);
   } catch (error) {
     if (isNew && (await exists())) await fsInstance.deleteDir(r, folder);
+    throw error;
+  }
+};
+
+/**
+ * Imports a course into a new folder and reads it back. If that fails, only a
+ * folder that this import made is removed. Call this with the lock of a save.
+ */
+const importCourse = async (
+  { r, fsInstance }: FsContextOptions,
+  zip: JSZip,
+  course: ImportedCourse,
+): Promise<CourseData> => {
+  const repoPath = getRepoPath(r);
+  let isMade = false;
+  const work = async (files: GitFS) => {
+    await files.importCmi5CourseZip(zip, r, course, () => {
+      isMade = true;
+    });
+    const courseData = await getCourseDataInFs({
+      r,
+      fsInstance: files,
+      coursePath: course.folder,
+    });
+    if (!courseData) throw Error(courseNotCreatedMessage);
+    return courseData;
+  };
+  // Browser storage keeps nothing of work that failed.
+  if (fsInstance.savesTogether(repoPath)) {
+    return fsInstance.inOneSave(repoPath, work);
+  }
+
+  try {
+    return await work(fsInstance);
+  } catch (error) {
+    if (!isMade) throw error;
+    await fsInstance.deleteDir(r, course.folder);
+    const remains = await statIfExists(
+      fsInstance.fs,
+      join(repoPath, course.folder),
+    ).then(Boolean, () => true);
+    // The rest would refuse the next try, so the author has to know about it.
+    if (remains) throw new UnfinishedProjectError(course.folder, error);
     throw error;
   }
 };
@@ -326,7 +370,9 @@ const writeCourse = async ({
   const coursePath = slugifyPath(courseTitle);
 
   if (availableCourses.find((course) => course.basePath === coursePath)) {
-    throw Error(courseNameInUseMessage);
+    throw zipFile
+      ? new AuthorError(courseFolderInUseMessage(coursePath))
+      : Error(courseNameInUseMessage);
   }
 
   if (!zipFile) {
@@ -350,39 +396,21 @@ const writeCourse = async ({
     );
   }
 
+  // A name of dots has a folder name too, but nobody would find the course by it.
+  if (!coursePath || /^[\s.]*$/.test(courseTitle)) {
+    throw new AuthorError(courseNameMissingMessage);
+  }
+
   const arrayBuffer = await zipFile.arrayBuffer();
 
   const zip = await JSZip.loadAsync(arrayBuffer);
 
-  // The import names its folder after the title, not after the course path.
-  const courseData = await removeNewFolderOnError(
-    { r, fsInstance },
-    courseTitle,
-    async (files) => {
-      await assertNoCourseIn({ r, fsInstance: files }, courseTitle);
-      await files.importCmi5CourseZip(
-        zip,
-        r,
-        courseTitle,
-        courseDescription,
-        courseId,
-      );
-
-      const data = await getCourseDataInFs({
-        r,
-        fsInstance: files,
-        coursePath,
-      });
-      const metaPath = join(courseTitle, RC5_FILENAME);
-      if (!data && !(await readRC5Meta(r, files, metaPath))) {
-        throw Error(courseNotCreatedMessage);
-      }
-      return data;
-    },
-  );
-  // The course is complete here, but it is not in the folder of its path. It is
-  // kept, because the author finds it when the project is opened again.
-  if (!courseData) throw Error(courseNotCreatedMessage);
+  const courseData = await importCourse({ r, fsInstance }, zip, {
+    folder: coursePath,
+    title: courseTitle,
+    id: courseId,
+    description: courseDescription,
+  });
 
   const course: Course = { basePath: coursePath, courseData };
   return course;
@@ -514,10 +542,6 @@ export function flattenSlides(courseData: CourseData): SlideType[] {
   return slides;
 }
 
-export const slugifyPath = (path: string) => {
-  return slug(path).slice(0, MAX_FS_SLUG_LENGTH);
-};
-
 /** What a move reports when the new files are complete, but old ones are left. */
 type Leftover = StalledMoveError | KeptFileError;
 
@@ -567,19 +591,6 @@ const pathsInUse = (courseData: CourseData) =>
     ...courseData.blocks.flatMap((block) => block.aus.map((au) => au.dirPath)),
     ...flattenSlides(courseData).map((slide) => slide.filepath),
   ]);
-
-/**
- * Tells whether a path stays in the course folder on every system. A backslash
- * separates folders on Windows, and is part of a name everywhere else.
- */
-const staysInCourse = (coursePath: string, path: string) => {
-  // The file helpers resolve the parts between slashes before Windows does.
-  const onWindows = (name: string) => join('.', name).replace(/\\/g, '/');
-  return (
-    isInside(coursePath, path) &&
-    isInside(onWindows(coursePath), onWindows(path))
-  );
-};
 
 /**
  * Finds a path of the course, or of its pending work, that is not in its folder.
@@ -1331,13 +1342,6 @@ interface CreateNewCourseFSOptions extends FsContextOptions {
 }
 
 /**
- * Some disks hold one entry for names that differ in case or in Unicode form.
- * Upper case also makes some other letters equal, such as "ß" and "ss", so a
- * name can be refused that the disk would keep apart.
- */
-const foldName = (name: string) => name.normalize().toUpperCase().normalize();
-
-/**
  * Fails when the project shows an entry of that name, also one without a
  * course, and when the project or the place of the folder cannot be read.
  * This does not reserve the name. Another program can still take it afterwards.
@@ -1354,10 +1358,8 @@ const assertNameIsFree = async (
   const entries = await fsInstance.fs.promises
     .readdir(repoPath)
     .catch(refuseUnread);
-  const taken = entries
-    .map(String)
-    .find((entry) => foldName(entry) === foldName(name));
-  if (taken) throw new AuthorError(nameInProjectMessage(taken));
+  const taken = nameInUse(entries, name);
+  if (taken !== undefined) throw new AuthorError(nameInProjectMessage(taken));
 
   const place = join(repoPath, name);
   if (await statIfExists(fsInstance.fs, place).catch(refuseUnread)) {

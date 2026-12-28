@@ -59,7 +59,8 @@ export class TestFolder {
   private clock = 1000;
 
   /** Runs before each call, and refuses it by throwing or holds it by waiting. */
-  before: (call: Call, path: string) => unknown = () => undefined;
+  before: (call: Call, path: string, isCreation?: boolean) => unknown = () =>
+    undefined;
   /** Runs before a file, a part of its content or the names in a folder are read. */
   beforeRead: (call: 'getFile' | 'part' | 'keys', path: string) => unknown =
     () => undefined;
@@ -81,13 +82,13 @@ export class TestFolder {
     const started = new Promise<void>((resolve) => (reach = resolve));
     const { before } = this;
     let isPaused = false;
-    this.before = async (made, at) => {
+    this.before = async (made, at, isCreation) => {
       if (!isPaused && made === call && at === path && matches()) {
         isPaused = true;
         reach();
         await waiting;
       }
-      return before(made, at);
+      return before(made, at, isCreation);
     };
     return { started, resume };
   }
@@ -201,7 +202,7 @@ export class TestFolder {
       },
       getDirectoryHandle: async (name, options) => {
         checkName(name);
-        await this.before('getDirectoryHandle', child(name));
+        await this.before('getDirectoryHandle', child(name), !!options?.create);
         const folder = this.folder(path);
         if (!folder.has(this.key(folder, name)) && options?.create)
           folder.set(name, new Map());
@@ -211,7 +212,7 @@ export class TestFolder {
       },
       getFileHandle: async (name, options) => {
         checkName(name);
-        await this.before('getFileHandle', child(name));
+        await this.before('getFileHandle', child(name), !!options?.create);
         const folder = this.folder(path);
         if (!folder.has(this.key(folder, name)) && options?.create)
           this.put(child(name), '');
@@ -220,7 +221,7 @@ export class TestFolder {
         return this.fileHandle(child(name));
       },
       removeEntry: async (name, options) => {
-        await this.before('removeEntry', child(name));
+        await this.before('removeEntry', child(name), false);
         const folder = this.folder(path);
         const key = this.key(folder, name);
         const entry = folder.get(key);
@@ -285,7 +286,7 @@ export class TestFolder {
       },
       createWritable: async (options) => {
         this.writerOptions = options;
-        await this.before('createWritable', path);
+        await this.before('createWritable', path, false);
         if (this.writers.has(path))
           throw new DOMException('In use', 'NoModificationAllowedError');
         this.writers.add(path);
@@ -295,11 +296,11 @@ export class TestFolder {
             const bytes = await contentOf(data);
             // A write that is refused can have stored a part.
             const last = written.push(bytes.slice(0, 1)) - 1;
-            await this.before('write', path);
+            await this.before('write', path, false);
             written[last] = bytes;
           },
           close: async () => {
-            await this.before('close', path);
+            await this.before('close', path, false);
             this.writers.delete(path);
             this.put(path, Buffer.concat(written));
             await this.afterClose(path);

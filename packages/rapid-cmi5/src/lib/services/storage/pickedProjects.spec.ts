@@ -1691,13 +1691,12 @@ describe('files that a save is still writing', () => {
     course?.file('lesson/author.crswap', 'of the author');
     const before = folder.files();
     await expect(
-      instance.importCmi5CourseZip(
-        zip,
-        r,
-        'safety',
-        '',
-        'https://example.com/safety',
-      ),
+      instance.importCmi5CourseZip(zip, r, {
+        folder: 'safety',
+        title: 'safety',
+        id: 'https://example.com/safety',
+        description: '',
+      }),
     ).rejects.toThrow(hiddenName('safety/lesson/author.crswap'));
     expect(folder.files()).toEqual(before);
     expect(await instance.dirExists(getRepoPath(r) + '/safety')).toBe(false);
