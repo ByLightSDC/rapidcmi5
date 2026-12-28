@@ -37,6 +37,7 @@ interface Contact {
   at: number;
   trackingSaved: boolean;
   isPush: boolean;
+  address?: string;
 }
 
 export function useProjectFacts(
@@ -141,12 +142,16 @@ export function useProjectFacts(
         oid,
         trackingSaved: receipt?.trackingSaved ?? true,
         isPush: !!receipt,
+        address: receipt?.address,
       };
     }
+    // A push proves nothing about another address, or about one that is not clear.
     const last =
       contact.current?.branch === branch &&
       contact.current?.trackingRef === trackingRef &&
-      (contact.current?.isPush || !result.separatePushRemote)
+      (contact.current?.isPush
+        ? !!result.pushAddress && contact.current.address === result.pushAddress
+        : !result.separatePushRemote)
         ? contact.current
         : null;
     let pushed: ProjectFacts['pushed'] = noContact;

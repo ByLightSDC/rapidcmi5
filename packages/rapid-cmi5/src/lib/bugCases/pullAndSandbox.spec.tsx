@@ -2909,6 +2909,46 @@ describe('what the Git view says about the remote', () => {
     expectUnknown();
   });
 
+  it.each([
+    ['another address', 'https://fixture.test/other.git', null],
+    ['an unclear address', 'https://fixture.test/review.git?to=other', null],
+    ['a user name', 'https://author@fixture.test/review.git', 0],
+  ])(
+    'keeps a push as proof only for its own address: %s',
+    async (_name, value, count) => {
+      const setPushAddress = (address: string) =>
+        isomorphicGit.setConfig({
+          ...repo(),
+          path: 'remote.origin.pushurl',
+          value: address,
+        });
+      remoteGit('config', 'receive.denyCurrentBranch', 'ignore');
+      const before = remoteGit('rev-parse', 'work');
+      await cloneProject();
+      await setPushAddress('https://fixture.test/review.git');
+      await commitOwn(slide, ownText);
+      await openProject();
+      expect(await push()).toBeNull();
+      expect(remoteGit('rev-parse', 'work')).toBe(await branchTip());
+      expect(git.unpushedCommits).toBe(0);
+
+      // The address that a pull reads never got the commit.
+      remoteGit('update-ref', 'refs/heads/work', before);
+      await setPushAddress(value);
+      const expectCount = () => {
+        expect(git.unpushedCommits).toBe(count);
+        expect(git.readProjectFacts().pushed.kind).toBe(
+          count === null ? 'unknown' : 'known',
+        );
+        expect(pushButton()).toHaveProperty('disabled', count === 0);
+      };
+      await run(() => git.handleReadStatus());
+      expectCount();
+      expect(await pull()).toBeNull();
+      expectCount();
+    },
+  );
+
   it('keeps the time of a fetch whose commits were not taken over', async () => {
     await cloneProject();
     await commitOwn(slide, ownText);

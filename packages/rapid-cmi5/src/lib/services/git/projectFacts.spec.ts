@@ -230,6 +230,26 @@ it.each([
   },
 );
 
+it.each([
+  ['https://example.com/a.git', 'https://example.com/a.git'],
+  ['https://someone@example.com/a.git', 'https://example.com/a.git'],
+  ['https://someone:word@example.com/a.git', 'https://example.com/a.git'],
+  ['someone@example.com:a.git', 'example.com:a.git'],
+  ['https://someone:wo/rd@example.com/a.git', undefined],
+  ['https://someone:wo@rd@example.com/a.git', undefined],
+  ['https://example.com/a.git?key=word', undefined],
+])(
+  'gives the push address of %s without credentials',
+  async (value, expected) => {
+    const { project, operations, commit } = await history();
+    await commit('Base', 1);
+    await git.setConfig({ ...project, path: 'remote.origin.pushurl', value });
+    const facts = await operations.gitFacts(repo);
+    expect(facts.pushAddress).toBe(expected);
+    expect(JSON.stringify(facts)).not.toMatch(/someone|word|rd@/);
+  },
+);
+
 it('claims no count when the project has no origin to push to', async () => {
   const { project, operations, commit } = await history();
   const base = await commit('Base', 1);
