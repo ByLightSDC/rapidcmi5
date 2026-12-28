@@ -432,10 +432,13 @@ describe('the package file of the desktop export', () => {
           new Promise<unknown[]>((resolve) =>
             write(...args, (...results: unknown[]) => resolve(results)),
           );
-        Promise.resolve(run(written)).then(
-          (results) => done(...(results as unknown[])),
-          (error) => done(error),
-        );
+        // A real disk answers later, and never while it is being asked.
+        Promise.resolve(written)
+          .then(run)
+          .then(
+            (results) => done(...(results as unknown[])),
+            (error) => done(error),
+          );
       }) as never);
     }
   }
