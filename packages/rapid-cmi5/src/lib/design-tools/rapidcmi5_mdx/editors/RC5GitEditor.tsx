@@ -1,4 +1,5 @@
 import { useContext } from 'react';
+import { olderMergeMessage } from '../../../services/git/pullMessages';
 import { errorMessage } from '../../../services/git/gitErrors';
 import { useDispatch, useSelector } from 'react-redux';
 import { AppDispatch } from '../../../state/store/store';
@@ -8,7 +9,7 @@ import {
 } from '../../../state/store/repoManagerReducer';
 
 /* MUI */
-import { Badge, Box, Divider, Typography } from '@mui/material';
+import { Alert, Badge, Box, Divider, Typography } from '@mui/material';
 import { Stack } from '@mui/system';
 
 /* Icons **/
@@ -55,6 +56,7 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
     handleGetDiff,
     handleResolveMerge,
     isInMerge,
+    hasOlderMerge,
     handleNavToFile,
     currentRepo,
     isFsLoaded,
@@ -170,7 +172,7 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
                       ),
                     )
                   }
-                  disabled={!canCommit || !isFsLoaded}
+                  disabled={isStatusStale || !isFsLoaded}
                   startIcon={<AddIcon />}
                 >
                   Merge Changes
@@ -236,6 +238,9 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
             </ButtonMinorUi>
           </Stack>
 
+          {hasOlderMerge && (
+            <Alert severity="warning">{olderMergeMessage}</Alert>
+          )}
           {currentTab === 0 && (
             <GitFileStatus
               modifiedFiles={modifiedFiles}

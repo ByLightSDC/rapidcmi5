@@ -419,12 +419,9 @@ export const AccordionEditor: React.FC<
       {isConfiguring && (
         <BlockEditDialog
           title="Edit Accordion"
-          name="accordion"
+          block={mdastNode}
           lexicalNode={lexicalNode}
           parentEditor={parentEditor}
-          style={mdastNode.attributes?.style}
-          backgroundColor={backgroundColor}
-          contentWidth={contentWidth}
           sections={formData}
           onClose={() => setIsConfiguring(false)}
         >

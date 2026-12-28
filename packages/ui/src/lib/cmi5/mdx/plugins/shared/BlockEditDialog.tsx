@@ -11,22 +11,16 @@ import { convertMdastToMarkdown } from '../../util/conversion';
 
 interface BlockEditDialogProps
   extends Pick<DirectiveEditorProps, 'lexicalNode' | 'parentEditor'> {
-  name: 'accordion' | 'tabs' | 'steps';
+  block: ContainerDirective;
   title: string;
-  style?: string;
-  backgroundColor?: string;
-  contentWidth?: string;
   sections: ContainerDirective[];
   onClose: () => void;
   children: ReactElement;
 }
 
 export function BlockEditDialog({
-  name,
+  block,
   title,
-  style,
-  backgroundColor,
-  contentWidth,
   sections,
   lexicalNode,
   parentEditor,
@@ -41,24 +35,15 @@ export function BlockEditDialog({
       return;
     }
 
-    const block: ContainerDirective = {
-      type: 'containerDirective',
-      name,
-      attributes: {
-        ...(name === 'steps' && { color: 'transparent' }),
-        ...(style && { style }),
-        ...(backgroundColor && { backgroundColor }),
-        ...(contentWidth && { contentWidth }),
-      },
-      children: sections,
-    };
+    // The dialog edits only the sections, so everything else on the block stays.
+    const edited: ContainerDirective = { ...block, children: sections };
     try {
       // Check that the draft can be saved before changing the slide.
-      convertMdastToMarkdown(block, [gfmFootnoteToMarkdown()]);
+      convertMdastToMarkdown(edited, [gfmFootnoteToMarkdown()]);
       // A fresh node reloads the nested editor without reparsing the block in isolation.
       parentEditor.update(
         () => {
-          lexicalNode.replace($createDirectiveNode(block));
+          lexicalNode.replace($createDirectiveNode(edited));
         },
         { discrete: true },
       );
