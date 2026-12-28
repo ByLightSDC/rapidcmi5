@@ -75,6 +75,26 @@ const choices: QuizContent = {
   ],
 };
 
+/** A question with a text and one with four rows to match. */
+const lakeAndMatch: QuizContent = {
+  ...quizWith('match', 2),
+  questions: quizWith('match', 2).questions.map((question, index) =>
+    index === 1
+      ? {
+          ...question,
+          type: QuestionResponse.Matching,
+          typeAttributes: {
+            ...question.typeAttributes,
+            matching: ['Como', 'Garda', 'Iseo', 'Orta'].map((response) => ({
+              option: `Near ${response}`,
+              response,
+            })),
+          },
+        }
+      : question,
+  ),
+};
+
 /** A question with a text and one with a number. */
 const lakeAndHeight: QuizContent = {
   ...quizWith('heights', 2),
@@ -640,6 +660,22 @@ describe('the stored answers of a quiz', () => {
     },
   );
 
+  it.each<[string, unknown]>([
+    ['a list', ['', '', null, 'Orta']],
+    ['rows by number', { 0: '', 1: '', 3: 'Orta' }],
+  ])(
+    'keep every row of a match that was stored with a gap as %s',
+    async (_name, record) => {
+      keep(['Como', record], 0, 'match');
+      await show([lakeAndMatch]);
+      expect(screen.queryByText(/left to answer$/)).toBeNull();
+      await show(null);
+      expect(stored('match')).toEqual({
+        answers: ['Como', ['', '', '', 'Orta']],
+      });
+    },
+  );
+
   it('are not needed to come back to the question where the learner was', async () => {
     const place = () => screen.getByText(/^Q \d+ \/ \d+$/).textContent;
     await show([three]);
@@ -677,13 +713,40 @@ describe('the stored answers of a quiz', () => {
     expect(fields()).toEqual(['']);
   });
 
-  it('are written with the question number when the learner only typed', async () => {
+  it('are written alone after five seconds, and with the question number when the quiz is left', async () => {
     isLive = false;
     await show([lake]);
     await type('Garda');
     await clock.advance(5_000);
     expect(stored()).toEqual({ answers: ['Garda'] });
+    expect(lms.writes).toEqual([answersOf('lake')]);
+    await show(null);
     expect(lms.documents.get(placeOf('lake'))).toEqual({ currentQuestion: 0 });
+  });
+
+  it('come back at the newest question when the saves of an unchanged quiz cross', async () => {
+    isLive = false;
+    keep(['Garda', 'Iseo', null], 0, 'three');
+    await show([three]);
+    lms.holdsWrites = true;
+    await clock.advance(5_000);
+    await step('on');
+    await show(null);
+    const answers = answersOf('three');
+    const place = placeOf('three');
+    await letGo(answers);
+    await letGo(place);
+    await letGo(place);
+    await letGo(place);
+    await letGo(answers);
+    await letGo(answers);
+    expect(lms.held).toEqual([]);
+
+    lms.holdsWrites = false;
+    forgetPage();
+    await show([three]);
+    expect(fields()).toEqual(['Iseo']);
+    expect(lms.documents.get(place)).toEqual({ currentQuestion: 1 });
   });
 
   it('are emptied when the learner resets the quiz', async () => {
