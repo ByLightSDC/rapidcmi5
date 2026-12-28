@@ -4,7 +4,13 @@ import {
   openProject,
   readProjectFile,
 } from './support/project';
-import { richText, save, slidePath, writeFiles } from './support/slides';
+import {
+  richText,
+  save,
+  slidePath,
+  typeAfter,
+  writeFiles,
+} from './support/slides';
 
 const question = (text: string) => ({
   title: text,
@@ -63,9 +69,9 @@ async function edit(page: Page, name: string, value: string) {
 async function savedBlock(page: Page) {
   await save(page);
   const text = (await readProjectFile(page, slidePath(1))) ?? '';
-  const [, opening, json] =
-    /^(:::.*)\n```json\n([\s\S]*?)\n```/m.exec(text) ?? [];
-  return { opening, content: JSON.parse(json) };
+  const [raw, json] =
+    /^:::\w.*\n```json\n([\s\S]*?)\n```\n:::$/m.exec(text) ?? [];
+  return { raw, content: JSON.parse(json) };
 }
 
 for (const name of ['quiz', 'ctf']) {
@@ -83,14 +89,46 @@ for (const name of ['quiz', 'ctf']) {
     await expect(field(page, 'title')).toHaveValue('Lakes');
 
     await edit(page, 'passingScore', '70');
-    expect(await savedBlock(page)).toEqual({
-      opening: `:::${name}{#q1 data-note="keep"}`,
-      content: {
+    // The saved text is the same as when only the score was ever edited.
+    expect((await savedBlock(page)).raw).toBe(
+      block(name, {
         ...quiz,
         passingScore: 70,
         questions: [{ ...quiz.questions[0], cmi5QuestionId: 'lakes_q1' }],
-      },
-    });
+      }),
+    );
+  });
+}
+
+for (const [action, act] of [
+  ['opened', async (page: Page) => field(page, 'title').click()],
+  [
+    'given a score out of range and undone',
+    async (page: Page) => {
+      await field(page, 'passingScore').fill('101');
+      // The form saves by itself in this time.
+      await page.waitForTimeout(1_000);
+      await undo(page);
+      await expect(field(page, 'passingScore')).toHaveValue('80');
+    },
+  ],
+] as const) {
+  test(`a quiz saved as a paragraph keeps its text when ${action}`, async ({
+    page,
+  }) => {
+    const { rc5id, ...content } = quiz;
+    const text = `:::quiz{#q1}\n${JSON.stringify({
+      ...content,
+      questions: [{ ...quiz.questions[0], cmi5QuestionId: 'my-own-id' }],
+    })}\n:::`;
+    await openBlock(page, text);
+    await expect(field(page, 'title')).toHaveValue('Lakes');
+    await act(page);
+    await typeAfter(page, 'Intro', '!');
+    await save(page);
+    expect(await readProjectFile(page, slidePath(1))).toBe(
+      `Intro!\n\n${text}\n\nOutro\n`,
+    );
   });
 }
 

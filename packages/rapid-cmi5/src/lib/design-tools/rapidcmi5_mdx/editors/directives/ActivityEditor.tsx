@@ -115,6 +115,13 @@ const parseActivityText = (
 };
 
 /**
+ * The form values behind each content that a save wrote. A form can close and
+ * leave values that the block refused, and this tells which save they belong
+ * to, also after the block was deleted and restored.
+ */
+const savedValues = new WeakMap<object, unknown>();
+
+/**
  * MDX Editor for Activities
  * @param param0 <ActivityDirectiveNode>
  * @returns
@@ -218,6 +225,8 @@ export const ActivityEditor: React.FC<
       lang: 'json',
       value: updatedJson,
     };
+    const draft = field?.pendingDraft();
+    if (draft) savedValues.set(updatedCodeBlock, draft.values);
 
     updateMdastNode({
       ...mdastNode,
@@ -246,8 +255,10 @@ export const ActivityEditor: React.FC<
       if (!$isDirectiveNode(node) || !node.isAttached()) {
         return 'The block was removed before its change was saved.';
       }
-      const [child] = node.getMdastNode().children;
-      return child?.type === 'code' && child.value === writtenText.current
+      const text = getActivityText(
+        (node.getMdastNode() as ActivityDirectiveNode).children,
+      );
+      return text !== undefined && text === writtenText.current
         ? undefined
         : 'The block does not hold the saved change.';
     });
@@ -285,6 +296,19 @@ export const ActivityEditor: React.FC<
               )
             : undefined;
           if (text === writtenText.current || text === previousText) return;
+        } else if (field && $isDirectiveNode(previous)) {
+          // Undo took back the save of values that the block refused. Their
+          // form may have closed, and then no other form can settle them.
+          const [undone] = previous.getMdastNode().children;
+          const [current] = node.getMdastNode().children;
+          if (
+            undone &&
+            undone !== current &&
+            savedValues.has(undone) &&
+            savedValues.get(undone) === field.pendingDraft()?.values
+          ) {
+            field.take();
+          }
         }
         const content = parseActivityText(text);
         if (!content) return;
@@ -292,7 +316,7 @@ export const ActivityEditor: React.FC<
         setFromJson(content);
       },
     );
-  }, [followsHistory, nodeKey, parentEditor]);
+  }, [field, followsHistory, nodeKey, parentEditor]);
 
   /**
    * Saves text that still waits in the form before Undo or Redo runs, so that
