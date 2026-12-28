@@ -1,4 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
+import { openTutorial, startNewProject, tutorialButton } from '../screens';
 import { readProjectFile, saveFiles } from './support/project';
 
 // The web app signs in with its real sign-in client. Only the answers of the
@@ -118,11 +119,11 @@ const button = (page: Page, name: string) =>
 
 async function signIn(page: Page) {
   await signInPage(page).click();
-  await expect(button(page, 'Launch Sandbox')).toBeVisible();
+  await expect(tutorialButton(page)).toBeVisible();
 }
 
 async function openSandbox(page: Page) {
-  await button(page, 'Launch Sandbox').click();
+  await openTutorial(page);
   await expect(button(page, 'Save Files')).toBeVisible({ timeout: 60_000 });
 }
 
@@ -183,7 +184,7 @@ const storedAuthor = (page: Page) =>
   page.evaluate(() => localStorage.getItem('rapidcmi5.gitUser'));
 
 async function openAuthorFields(page: Page) {
-  await page.getByTestId('create-repo-button').click();
+  await startNewProject(page);
   await page.getByRole('dialog').getByTestId('view-expand').click();
   return {
     name: page.getByTestId('field-authorName'),
