@@ -24,9 +24,18 @@ export type StoredQuestion = Partial<Omit<QuizQuestion, 'typeAttributes'>> & {
   };
 };
 
-/** Returns the entries of a stored list, or none when it is not a list. */
-export const listOf = <T>(list: T[] | null | undefined): T[] =>
-  Array.isArray(list) ? list : [];
+/** Returns whether a stored value is an object with fields. */
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Returns the entries of a stored list. A single entry counts as a list. */
+export const listOf = <T>(list: T[] | T | null | undefined): T[] => {
+  if (Array.isArray(list)) return list;
+  return isRecord(list) ? [list] : [];
+};
+
+const hasText = (value: unknown): boolean =>
+  typeof value === 'string' && value.trim() !== '';
 
 /**
  * Returns whether a graded multiple-choice question cannot be answered
@@ -65,14 +74,14 @@ export const isCompleteQuestion = (
   stored: StoredQuestion,
 ): stored is QuizQuestion => {
   const { question, type, typeAttributes } = stored;
-  if (!question?.trim() || !type) return false;
+  if (!hasText(question) || !type) return false;
   switch (type) {
     case QuestionResponse.MultipleChoice:
     case QuestionResponse.SelectAll: {
       const options = listOf(typeAttributes?.options);
       return (
         options.length > 0 &&
-        options.every((option) => option?.text?.trim()) &&
+        options.every((option) => hasText(option?.text)) &&
         options.some((option) => option?.correct)
       );
     }
@@ -82,7 +91,7 @@ export const isCompleteQuestion = (
       const pairs = listOf(typeAttributes?.matching);
       return (
         pairs.length > 0 &&
-        pairs.every((pair) => pair?.option?.trim() && pair?.response?.trim())
+        pairs.every((pair) => hasText(pair?.option) && hasText(pair?.response))
       );
     }
     default:
@@ -94,8 +103,12 @@ export const isCompleteQuestion = (
 const fillEntries = <T>(
   list: (T | null)[] | undefined,
   empty: T,
-): (T | null)[] =>
-  Array.isArray(list) ? list.map((entry) => entry ?? empty) : list || [];
+): (T | null)[] => {
+  const entries = listOf(list);
+  return entries.length > 0
+    ? entries.map((entry) => entry ?? empty)
+    : list || [];
+};
 
 /**
  * Fills in what a question of its type needs, in the order in which older
@@ -104,7 +117,9 @@ const fillEntries = <T>(
  */
 export const completeQuestion = (question: StoredQuestion): StoredQuestion => {
   const { type } = question;
-  const typeAttributes = question.typeAttributes ?? {};
+  const typeAttributes = isRecord(question.typeAttributes)
+    ? question.typeAttributes
+    : {};
   switch (type) {
     case QuestionResponse.MultipleChoice:
     case QuestionResponse.SelectAll:

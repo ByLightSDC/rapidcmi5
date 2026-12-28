@@ -38,6 +38,7 @@ import { getQuestionProblems } from './quizQuestionProblems';
 import {
   completeQuestion,
   isCompleteQuestion,
+  isRecord,
   StoredQuestion,
 } from './quizQuestionRules';
 
@@ -93,18 +94,17 @@ export function QuizQuestionCard({
     }
   };
 
-  const isPastEnd = current > last;
+  const focused = useRef<Element | null>(null);
   useLayoutEffect(() => {
-    // Undo took the open question away. Its fields go too, so the focus moves
-    // to the number of the question that is shown instead.
-    const focused = document.activeElement;
-    if (
-      isPastEnd &&
-      (focused === document.body || card.current?.contains(focused))
-    ) {
-      focusOn('question-number', 'add-question');
+    // Undo can take away the field with the focus. The focus then moves to the
+    // number of the question, so that the next key still reaches the slide.
+    if (focused.current && !focused.current.isConnected) {
+      focused.current = null;
+      if (document.activeElement === document.body) {
+        focusOn('question-number', 'add-question');
+      }
     }
-  }, [isPastEnd, last]);
+  });
 
   const readQuestions = () => toQuestions(getValues('questions'));
   const writeQuestions = (list: StoredQuestion[]) =>
@@ -163,6 +163,12 @@ export function QuizQuestionCard({
     else focusOn('move-later', 'move-earlier');
   };
 
+  const closeRemoveAll = (isConfirmed: boolean) => {
+    flushSync(() => setIsRemovingAll(false));
+    if (isConfirmed) saveAtOnce(() => writeQuestions([]));
+    focusOn('more-question-actions', 'add-question');
+  };
+
   const isFull = questions.length >= MAX_ENTRIES;
   const position = `Question ${shown + 1} of ${questions.length}`;
 
@@ -171,6 +177,12 @@ export function QuizQuestionCard({
       ref={card}
       role="group"
       aria-label="Questions"
+      onFocus={({ target }) => {
+        focused.current = target;
+      }}
+      onBlur={() => {
+        focused.current = null;
+      }}
       sx={{
         border: 1,
         borderColor: 'divider',
@@ -265,7 +277,6 @@ export function QuizQuestionCard({
             </ButtonModalMinorUi>
             {onSearchBank && (
               <ButtonModalMinorUi
-                aria-label="search-question-bank"
                 id="search-question-bank-button"
                 size="small"
                 onClick={onSearchBank}
@@ -314,6 +325,7 @@ export function QuizQuestionCard({
 
       <Menu
         open={openMenu?.name === 'jump'}
+        MenuListProps={{ 'aria-label': 'Questions' }}
         anchorEl={openMenu?.anchor}
         onClose={() => setOpenMenu(undefined)}
         transitionDuration={0}
@@ -322,6 +334,7 @@ export function QuizQuestionCard({
           <MenuItem
             key={index}
             selected={index === shown}
+            aria-current={index === shown}
             onClick={() => {
               flushSync(() => setOpenMenu(undefined));
               open(index, questionField(index), 'question-number');
@@ -343,6 +356,7 @@ export function QuizQuestionCard({
       </Menu>
       <Menu
         open={openMenu?.name === 'more'}
+        MenuListProps={{ 'aria-label': 'More question actions' }}
         anchorEl={openMenu?.anchor}
         onClose={() => setOpenMenu(undefined)}
         transitionDuration={0}
@@ -375,14 +389,15 @@ export function QuizQuestionCard({
         <ModalDialog
           testId="prompt-delete"
           buttons={['Cancel', 'Delete']}
-          dialogProps={{ open: true }}
+          dialogProps={{
+            open: true,
+            onClose: () => closeRemoveAll(false),
+          }}
           message="Delete all of the entries?"
           title="Delete All"
-          handleAction={(buttonIndex: number) => {
-            flushSync(() => setIsRemovingAll(false));
-            if (buttonIndex === 1) saveAtOnce(() => writeQuestions([]));
-            focusOn('more-question-actions', 'add-question');
-          }}
+          handleAction={(buttonIndex: number) =>
+            closeRemoveAll(buttonIndex === 1)
+          }
           maxWidth="xs"
         />
       )}
@@ -400,6 +415,6 @@ const hiddenText = {
   whiteSpace: 'nowrap',
 };
 
-/** Returns the stored questions. An empty entry counts as an empty question. */
+/** Returns the stored questions. An entry without fields is no question. */
 const toQuestions = (stored: unknown): StoredQuestion[] =>
-  Array.isArray(stored) ? stored.map((entry) => entry ?? {}) : [];
+  Array.isArray(stored) ? stored.filter(isRecord) : [];

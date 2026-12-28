@@ -55,6 +55,22 @@ describe('completeQuestion', () => {
     expect(completeQuestion(question)).toEqual(question);
   });
 
+  it.each([
+    ['options', 'multipleChoice', { text: 'Keep', correct: true, note: 'n' }],
+    ['matching', 'matching', { option: 'Keep', response: 'Yes', note: 'n' }],
+  ])(
+    'keeps a single entry of %s that is not in a list',
+    (list, type, entry) => {
+      const stored = JSON.stringify({
+        type,
+        typeAttributes: { [list]: entry },
+      });
+      expect(completeQuestion(JSON.parse(stored)).typeAttributes).toEqual({
+        [list]: [entry],
+      });
+    },
+  );
+
   it('keeps an answer that no learner could match', () => {
     const question = {
       type: QuestionResponse.TrueFalse,

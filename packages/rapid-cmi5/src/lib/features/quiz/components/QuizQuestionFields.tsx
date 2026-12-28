@@ -135,7 +135,7 @@ function CardList({
         {title}
       </Box>
       {error && (
-        <FormHelperText error id={errorId}>
+        <FormHelperText error id={errorId} role="alert">
           {error}
         </FormHelperText>
       )}

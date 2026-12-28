@@ -147,6 +147,50 @@ test('the whole card with the keyboard', async ({ page }) => {
   );
 });
 
+test('keys on the controls of the card do not change the slide', async ({
+  page,
+}) => {
+  await openBlock(page, quiz(question('A')));
+  const slideText = await richText(page).locator('> p').allTextContents();
+  // Nothing in the form is edited before the first key.
+  await richText(page).getByText('Intro', { exact: true }).click();
+
+  await button(page, 'Add question').focus();
+  await page.keyboard.press('Enter');
+  await expect(position(page)).toHaveText('Question 2 of 2');
+
+  await richText(page).getByText('Intro', { exact: true }).click();
+  await card(page).getByRole('combobox', { name: 'Question Type' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('listbox')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('listbox')).toBeHidden();
+
+  await richText(page).getByText('Intro', { exact: true }).click();
+  await button(page, 'Remove question 2').focus();
+  await page.keyboard.press('ControlOrMeta+Backspace');
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('Backspace');
+
+  expect(await richText(page).locator('> p').allTextContents()).toEqual(
+    slideText,
+  );
+  await expect(position(page)).toHaveText('Question 2 of 2');
+});
+
+test('Escape closes the question about removing everything', async ({
+  page,
+}) => {
+  await openBlock(page, quiz(question('A')));
+  await button(page, 'More question actions').click();
+  await page.getByRole('menuitem', { name: 'Remove all questions' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  expect(await focused(page)).toBe('more-question-actions');
+  expect(await brief(page)).toBe('A');
+});
+
 test('an arrow key does not change a true or false answer', async ({
   page,
 }) => {
@@ -195,6 +239,11 @@ const steps: [string, (page: Page) => Promise<void>, string[]][] = [
       await page.getByRole('button', { name: 'Delete', exact: true }).click();
     },
     [''],
+  ],
+  [
+    'an added option',
+    (page) => button(page, 'Add option').click(),
+    ['A:multipleChoice[x*,y,z,] B C'],
   ],
   [
     'two quick marks',

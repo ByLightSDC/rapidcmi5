@@ -53,6 +53,7 @@ import QuizBankSearchForm from '../../quizBank/components/SearchQuizBankModal';
 import { QuizQuestionCard } from './QuizQuestionCard';
 import { QuizQuestionsFieldGroup } from './QuizQuestionsFieldGroup';
 import { questionSchema } from './quizQuestionProblems';
+import { isRecord } from './quizQuestionRules';
 
 const MIN_PASSING_SCORE = 0;
 const MAX_PASSING_SCORE = 100;
@@ -166,22 +167,30 @@ export const QuizForm = ({
   useEffect(() => {
     const element = form.current;
     if (!element) return;
-    // The slide acts on keys while the focus is in a text field of this form.
-    // Enter splits a paragraph and Tab indents it. The slide listens on an
-    // element around the form, below React.
+    // The slide acts on keys while the focus is in this form. Enter splits a
+    // paragraph, also from a button, and Tab indents it. The slide listens on
+    // an element around the form, below React.
     const keepKey = (event: KeyboardEvent) => {
       const { target, key } = event;
-      const isLine = target instanceof HTMLInputElement;
-      if (key !== 'Tab') {
-        if (!isLine && !(target instanceof HTMLTextAreaElement)) return;
-        const isShortcut = event.ctrlKey || event.metaKey;
-        // The slide does Undo and Redo for the form. It ignores characters, and
-        // the number field checks them.
-        if (isShortcut ? /^[yz]$/i.test(key) : key.length === 1) return;
-        // Enter would submit the form.
-        if (isLine && key === 'Enter') event.preventDefault();
-      }
+      if (!(target instanceof HTMLElement)) return;
+      const isShortcut = event.ctrlKey || event.metaKey;
+      // The slide does Undo and Redo for the form. It ignores characters, and
+      // the number field checks them.
+      if (isShortcut ? /^[yz]$/i.test(key) : key.length === 1) return;
+      const isSelect = target.getAttribute('role') === 'combobox';
+      // The arrows open a select and do nothing in the slide.
+      if (isSelect && !isShortcut && /^Arrow(Up|Down)$/.test(key)) return;
       event.stopPropagation();
+      if (key !== 'Enter') return;
+      // Enter in a line of text would submit the form.
+      if (target instanceof HTMLInputElement) event.preventDefault();
+      if (isSelect) {
+        // Space opens a select as Enter does, and the slide ignores it.
+        event.preventDefault();
+        target.dispatchEvent(
+          new KeyboardEvent('keydown', { key: ' ', bubbles: true }),
+        );
+      }
     };
     element.addEventListener('keydown', keepKey);
     return () => element.removeEventListener('keydown', keepKey);
@@ -192,10 +201,13 @@ export const QuizForm = ({
     if (data && !data.questions) {
       data.questions = [];
     }
-    if (data?.questions.length > 0) {
+    if (Array.isArray(data?.questions)) {
       const idPrefix = `${data.cmi5QuizId}_q`;
       data.questions.forEach((question, index) => {
-        question.cmi5QuestionId = `${idPrefix}${index + 1}`;
+        // JSON that was edited by hand can hold entries that are no question.
+        if (isRecord(question)) {
+          question.cmi5QuestionId = `${idPrefix}${index + 1}`;
+        }
       });
     }
 

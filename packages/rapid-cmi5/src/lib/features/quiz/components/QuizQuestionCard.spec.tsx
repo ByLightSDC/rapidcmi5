@@ -580,6 +580,89 @@ describe('a stored true or false answer', () => {
 });
 
 describe('other stored values', () => {
+  it('stay in the questions that an edit does not touch', async () => {
+    const others = [
+      question('A', 'trueFalse', { correctAnswer: false }),
+      question('', 'matching', { matching: [null] }),
+      question('C', 'multipleChoice', { options: [null] }),
+    ];
+    await openQuestions(...others, question('D'));
+    await jumpTo('Question 1 of 4', '4. D');
+    await type('questions[3].question', 'Changed');
+
+    const saved = JSON.parse(await savedQuestions());
+    expect(saved[3].question).toBe('Changed');
+    expect(saved.slice(0, 3)).toEqual(
+      others.map((other, index) => ({
+        ...other,
+        cmi5QuestionId: `lakes_q${index + 1}`,
+      })),
+    );
+  });
+
+  it.each([
+    [
+      'Add option',
+      'multipleChoice',
+      'options',
+      { text: 'Keep', correct: true, note: 'n' },
+      { text: '', correct: false },
+    ],
+    [
+      'Add pair',
+      'matching',
+      'matching',
+      { option: 'Keep', response: 'Yes', note: 'n' },
+      { option: '', response: '' },
+    ],
+  ])(
+    '%s keeps an entry that is not in a list',
+    async (add, kind, list, entry, added) => {
+      await openQuestions(question('A', kind, { [list]: entry }));
+      await press(add);
+      expect(
+        JSON.parse(await savedQuestions())[0].typeAttributes[list],
+      ).toEqual([entry, added]);
+    },
+  );
+
+  it('leaves an empty question out, as the release does', async () => {
+    await openQuestions(question('A'), null, question('B'));
+    expect(button('Question 1 of 2')).toBeTruthy();
+
+    await type('title', 'New');
+    expect(JSON.parse(await savedQuestions())[1]).toBeNull();
+
+    onSave.mockClear();
+    await press('Add question');
+    expect(
+      JSON.parse(await savedQuestions()).map(
+        (saved: ReturnType<typeof question>) => [
+          saved.question,
+          saved.cmi5QuestionId,
+        ],
+      ),
+    ).toEqual([
+      ['A', 'lakes_q1'],
+      ['B', 'lakes_q2'],
+      ['', 'lakes_q3'],
+    ]);
+  });
+
+  it.each([
+    question('A', 'number', { correctAnswer: 42 }),
+    { ...question('A'), question: 42 },
+    question('A', 'multipleChoice', { options: [{ text: 42, correct: true }] }),
+    question('A', 'matching', { matching: [{ option: 'a', response: 42 }] }),
+  ])(
+    'opens with the bank and a number in place of a text %#',
+    async (stored) => {
+      mockIsBankEnabled = true;
+      await openQuestions(stored);
+      expect(button('Question 1 of 1')).toBeTruthy();
+    },
+  );
+
   it('stores a number as text only once it is typed', async () => {
     await openQuestions(question('A', 'number', { correctAnswer: 42 }));
     const answer = 'questions[0].typeAttributes.correctAnswer';
@@ -698,7 +781,7 @@ describe('the menu of the card', () => {
     ]);
     await openQuestions(question('A'));
 
-    await press('search-question-bank');
+    await press('Quiz Bank');
     await press('Use the chosen');
 
     const saved = JSON.parse(await savedQuestions());
