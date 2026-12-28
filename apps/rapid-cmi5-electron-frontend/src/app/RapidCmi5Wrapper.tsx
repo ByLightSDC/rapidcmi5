@@ -9,20 +9,17 @@ import {
 import {
   appHeaderVisible,
   breadCrumbVisible,
-  modal,
-  setModal,
   themeColor,
   useToaster,
 } from '@rapid-cmi5/ui';
-import { useContext, useEffect, useMemo, useState } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useContext, useMemo, useState } from 'react';
+import { useSelector } from 'react-redux';
 import { UserConfigContext } from './contexts/UserConfigContext';
 import { AuthContext } from './contexts/AuthContext';
 import { detectIsElectron } from './utils/appType';
 import { useAppUi } from './contexts/AppUiContext';
 import { SettingsDialog } from './settings/SettingsDialog';
 import { reasonOf } from './settings/settingsChecks';
-import { openIntegrationsModalId } from './settings/openIntegrations';
 import { useAppearance } from './styles/ShellThemeProvider';
 
 export function RapidCmi5Wrapper() {
@@ -31,7 +28,6 @@ export function RapidCmi5Wrapper() {
   const { token, parsedUserToken } = useContext(AuthContext);
   const { gitUser, gitAccounts, ssoConfig, setGitUser, reads } =
     useContext(UserConfigContext);
-  const dispatch = useDispatch();
   const displayToaster = useToaster();
   const {
     openAiPanel,
@@ -59,13 +55,6 @@ export function RapidCmi5Wrapper() {
     }),
     [],
   );
-  // The user menu is not below this component, so it asks through the store.
-  const { type: openModalId } = useSelector(modal);
-  useEffect(() => {
-    if (openModalId !== openIntegrationsModalId) return;
-    dispatch(setModal({ type: '', id: null, name: null }));
-    settings.open('integrations');
-  }, [dispatch, openModalId, settings]);
 
   const [project, setProject] = useState<OpenProject | null>(null);
   const [editorActions, setEditorActions] = useState<EditorActions | null>(

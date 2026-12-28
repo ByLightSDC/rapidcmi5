@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { openSettingsItem } from '../screens';
+import { openSettingsSection } from '../screens';
 import { openProject, readProjectFile } from './support/project';
 import {
   openCourse,
@@ -13,7 +13,7 @@ import {
 // pushed to. The spec holds that read, as a slow disk does.
 
 async function addGitAccount(page: Page) {
-  await openSettingsItem(page, 'Git Config');
+  await openSettingsSection(page, 'Integrations');
   await page.getByRole('button', { name: 'Add Git account' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add Git account' });
   await dialog.getByLabel('Server address').fill('https://git.example.com');

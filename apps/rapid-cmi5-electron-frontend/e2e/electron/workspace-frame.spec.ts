@@ -1,0 +1,192 @@
+import {
+  ElectronApplication,
+  expect,
+  Page,
+  test as base,
+} from '@playwright/test';
+import { createRepo, electronTestArgs, electronTestEnv } from '../e2e-utils.';
+import {
+  openSettingsItem,
+  showTool,
+  toolButton,
+  toRecentProjects,
+} from '../screens';
+
+// What only the desktop app has around an open project: the terminal, the path
+// of the project, and the settings of the computer. The main process answers
+// here with made up values, so no shell starts and no file of the app changes.
+
+const test = base.extend<{ app: ElectronApplication; page: Page }>({
+  app: async ({ playwright }, use) => {
+    const app = await playwright._electron.launch({
+      args: [
+        `--user-data-dir=${test.info().outputPath('profile')}`,
+        ...electronTestArgs(),
+      ],
+      env: electronTestEnv(),
+    });
+    await use(app);
+    await app.close();
+  },
+  page: async ({ app }, use) => {
+    const page = await app.firstWindow();
+    await expect(page.getByTestId('create-repo-button')).toBeVisible({
+      timeout: 60_000,
+    });
+    await use(page);
+  },
+});
+
+const newProject = (page: Page) =>
+  createRepo(page, 'desk-project', 'main', 'test', 'test@example.com');
+
+test('one terminal session lasts while the author moves through the project', async ({
+  app,
+  page,
+}) => {
+  const starts = await app.evaluateHandle(({ ipcMain }) => {
+    const sessions: string[] = [];
+    ipcMain.removeHandler('terminal:start');
+    ipcMain.handle('terminal:start', ({ sender }) => {
+      const sessionId = `session-${sessions.length + 1}`;
+      sessions.push(sessionId);
+      setTimeout(
+        () =>
+          sender.send('terminal:data', {
+            sessionId,
+            stream: 'stdout',
+            data: 'Still running',
+          }),
+        500,
+      );
+      return { sessionId };
+    });
+    ipcMain.removeHandler('terminal:resize');
+    ipcMain.handle('terminal:resize', () => undefined);
+    return sessions;
+  });
+  const output = page.locator('.xterm-screen');
+  await page.getByRole('button', { name: 'Terminal' }).click();
+  await expect(output).toContainText('Still running');
+  // A development build starts a second session at once and ends the first.
+  const started = await starts.jsonValue();
+
+  await newProject(page);
+  await expect(output).toContainText('Still running');
+  for (const tool of ['files', 'git', 'design'] as const) {
+    await showTool(page, tool);
+    await expect(toolButton(page, tool)).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(output).toContainText('Still running');
+  }
+  await toRecentProjects(page);
+  await expect(page.getByTestId('recent-projects-card')).toBeVisible();
+  await expect(output).toContainText('Still running');
+  expect(await starts.jsonValue()).toEqual(started);
+});
+
+test('the project says that it is on this computer, and in which folder', async ({
+  page,
+}) => {
+  await newProject(page);
+  await page.getByRole('button', { name: /^On this computer/ }).click();
+  const popover = page.getByRole('dialog');
+  await expect(popover).toContainText(/localFileSystem.desk-project/);
+  // The popover tells where the project is. It knows nothing of unsaved text.
+  await expect(popover).not.toContainText(/saved/i);
+});
+
+test('cfg.json can be opened again after a failed read, and keeps its change', async ({
+  app,
+  page,
+}) => {
+  await app.evaluate(({ ipcMain }) => {
+    let content = JSON.stringify({ theme: 'plain' });
+    let reads = 0;
+    ipcMain.removeHandler('fs:readPlayerConfig');
+    ipcMain.handle('fs:readPlayerConfig', () => {
+      reads += 1;
+      if (reads === 1) throw new Error('The file is busy');
+      return JSON.parse(content);
+    });
+    ipcMain.removeHandler('fs:writePlayerConfig');
+    ipcMain.handle('fs:writePlayerConfig', (_event, _call, config) => {
+      content = JSON.stringify(config);
+    });
+  });
+  await openSettingsItem(page, 'Edit cfg.json');
+  const settings = page.getByTestId('settings-dialog');
+  await expect(settings.getByRole('alert')).toContainText(
+    'cfg.json could not be read',
+  );
+  const edit = settings.getByRole('button', { name: 'Edit cfg.json' });
+  await expect(edit).toBeFocused();
+
+  await edit.press('Enter');
+  const text = page.getByRole('dialog').getByRole('textbox', { name: /JSON/ });
+  await expect(text).toHaveValue(/plain/);
+  await text.fill('{"theme":"bright"}');
+  const answer = (name: string) =>
+    page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
+  await answer('Save');
+  await answer('Cancel');
+  await expect(text).toBeHidden();
+  await openSettingsItem(page, 'Edit cfg.json');
+  await expect(text).toHaveValue(/bright/);
+});
+
+test('the course outline stays when AI Tools opens in the default window', async ({
+  app,
+  page,
+}) => {
+  // AI Tools starts an assistant, which this case does not need.
+  await app.evaluate(({ ipcMain }) => {
+    for (const agent of ['claude', 'codex']) {
+      ipcMain.removeHandler(`${agent}:start`);
+      ipcMain.handle(`${agent}:start`, () => ({ sessionId: 'none' }));
+      for (const call of ['input', 'resize', 'stop']) {
+        ipcMain.removeHandler(`${agent}:${call}`);
+        ipcMain.handle(`${agent}:${call}`, () => undefined);
+      }
+    }
+  });
+  // The app opens its window at this size.
+  const width = await app.evaluate(
+    ({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds().width,
+  );
+  expect(width).toBe(1280);
+  await newProject(page);
+  const outline = page.getByRole('heading', {
+    name: 'Course outline',
+    exact: true,
+  });
+  await expect(outline).toBeVisible();
+  await page.getByRole('button', { name: 'AI Tools' }).click();
+  await expect(page.getByRole('button', { name: 'AI Tools' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  // The side panel stands beside the editor only while its handle is there.
+  await expect(
+    page.getByRole('separator', { name: 'Resize side panel' }),
+  ).toBeVisible();
+  await expect(outline).toBeVisible();
+});
+
+for (const item of ['TLS Certificates', 'Clear Data']) {
+  test(`${item} opens from Settings and gives the focus back`, async ({
+    page,
+  }) => {
+    await openSettingsItem(page, item);
+    await expect(page.getByTestId('settings-dialog')).toBeHidden();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: /^(Cancel|Close)$/ }).click();
+    await expect(dialog).toBeHidden();
+    await expect(
+      page.getByRole('button', { name: 'Settings', exact: true }),
+    ).toBeFocused();
+  });
+}

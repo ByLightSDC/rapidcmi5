@@ -176,7 +176,7 @@ for (const [name, place, steps] of [
   }
 }
 
-test('Save on the way to Course Files stays while a field has text its block refuses', async ({
+test('Save on the way to Project Files stays while a field has text its block refuses', async ({
   page,
 }) => {
   await removeRow(

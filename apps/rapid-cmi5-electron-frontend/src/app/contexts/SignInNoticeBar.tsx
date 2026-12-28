@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import type { SignInNotice, SignInProblem } from '@rapid-cmi5/keycloak';
@@ -22,22 +22,6 @@ export function SignInNoticeBar({
   signIn,
 }: SignInNotice) {
   const [question, setQuestion] = useState<{ text: string; yes: string }>();
-  const bar = useRef<HTMLDivElement>(null);
-
-  // The editor sizes its parts from the window, so it has to know what is left.
-  useLayoutEffect(() => {
-    const element = bar.current;
-    if (!element) return undefined;
-    const page = document.documentElement.style;
-    const observer = new ResizeObserver(() =>
-      page.setProperty('--host-notice-height', `${element.offsetHeight}px`),
-    );
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-      page.removeProperty('--host-notice-height');
-    };
-  }, []);
 
   /** Leaves the page at once only when nothing can be lost by it. */
   const askOrSignIn = () => {
@@ -62,7 +46,6 @@ export function SignInNoticeBar({
   return (
     <>
       <Alert
-        ref={bar}
         square
         severity="warning"
         sx={{ flexShrink: 0, alignItems: 'center' }}

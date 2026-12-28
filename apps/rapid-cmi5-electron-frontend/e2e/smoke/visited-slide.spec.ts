@@ -1,4 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
+import { toRecentProjects } from '../screens';
 import {
   createFirstCourse,
   pasteImage,
@@ -597,7 +598,7 @@ test('a slide that the assistant replaces is unsaved until it is saved', async (
       await expect(editor(page)).toContainText('shore');
       await expect.soft(button(page, 'Save Files')).toBeEnabled();
 
-      await button(page, 'repo-selection-button').click();
+      await toRecentProjects(page);
       const dialog = page.getByRole('dialog');
       await expect(
         dialog.getByRole('heading', { name: 'Save Changes First?' }),

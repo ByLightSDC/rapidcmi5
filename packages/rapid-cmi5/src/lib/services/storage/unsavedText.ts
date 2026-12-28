@@ -15,7 +15,7 @@ export interface UnsavedTextSource {
   isUnsaved: () => boolean;
   /** The text of the open document and of every other changed one. */
   texts: () => UnsavedText[];
-  /** What can be done with the text of a file that is open in Course Files. */
+  /** What can be done with the text of a file that is open in Project Files. */
   file?: {
     save: () => Promise<void>;
     discard: () => void;

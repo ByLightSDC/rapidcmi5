@@ -3,7 +3,9 @@
  */
 
 .mdxeditor {
-  height: inherit;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
 
 /* makes accordion nested content dark */
@@ -66,7 +68,8 @@ a:where(:visited) {
 
 .mdxeditor-diff-source-wrapper {
   overflow-y: auto;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
 }
 
 .mdxeditor-root-contenteditable {

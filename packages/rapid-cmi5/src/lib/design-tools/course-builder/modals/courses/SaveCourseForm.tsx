@@ -201,7 +201,7 @@ export function SaveCourseForm({
         const browserProject =
           !fs.isElectron && repo?.fileSystemType === fsType.inBrowser;
         if (browserProject) await waitFor(fs.runningSaves);
-        setSaveProgressMessage('Saving Course Files...');
+        setSaveProgressMessage('Saving Project Files...');
 
         const changedFiles = await saveCourseFile();
         step = 'stage';

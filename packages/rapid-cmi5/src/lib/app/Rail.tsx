@@ -10,7 +10,27 @@ import type { WorkspaceTool, WorkspaceToolId } from './workspaceTools';
 export type GitIndicator =
   | { kind: 'connected'; unpushed: number }
   | { kind: 'no-remote' }
+  | { kind: 'no-push-confirmed' }
   | { kind: 'unavailable' };
+
+/** An unknown count is never shown as nothing to push. */
+export function gitIndicator({
+  isRepoConnectedToRemote,
+  noPushConfirmed,
+  unpushedCommits,
+}: {
+  /** Null while it is not known. */
+  isRepoConnectedToRemote: boolean | null;
+  noPushConfirmed: boolean;
+  /** Null while it is not known. */
+  unpushedCommits: number | null;
+}): GitIndicator {
+  if (isRepoConnectedToRemote === null) return { kind: 'unavailable' };
+  if (!isRepoConnectedToRemote) return { kind: 'no-remote' };
+  if (noPushConfirmed) return { kind: 'no-push-confirmed' };
+  if (unpushedCommits === null) return { kind: 'unavailable' };
+  return { kind: 'connected', unpushed: unpushedCommits };
+}
 
 interface RailProps {
   tools: WorkspaceTool[];
@@ -38,11 +58,16 @@ function sourceControl(git: GitIndicator) {
         hint: 'Source Control. This project has no remote. Add one in Project settings.',
         badge: '!',
       };
+    case 'no-push-confirmed':
+      return {
+        label: 'Source Control, no push confirmed yet',
+        badge: '↑',
+      };
     case 'unavailable':
       return {
         label: 'Source Control, status unavailable',
-        hint: 'Source Control. Status unavailable.',
-        badge: '!',
+        hint: "Couldn't check Git status. Open Source Control to try again.",
+        badge: '?',
       };
     case 'connected':
       if (git.unpushed <= 0) return { label: 'Source Control' };

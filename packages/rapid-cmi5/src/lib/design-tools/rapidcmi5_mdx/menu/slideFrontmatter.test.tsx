@@ -52,6 +52,7 @@ import {
 import { useCourseData } from '../../../state/course/useCourseData';
 import { LessonDrawer } from '../drawers/LessonDrawer';
 import { useDebouncedDirtyFlag } from '../editors/useDebouncedDirtyFlag';
+import { useLeaveStep } from '../../../app/leaveStep';
 import RC5Modals from '../../../app/RC5Modals';
 import {
   saveCourseFileBeforeModalId,
@@ -59,7 +60,6 @@ import {
   warningModalId,
 } from '../../../state/dialogs/constants';
 import { SaveSlideButton } from '../toolbar/components/SaveSlideButton';
-import { NavViewMenu } from './NavViewMenu';
 import { SlideMenu } from './SlideMenu';
 
 jest.mock('@rapid-cmi5/ui', () => ({
@@ -171,6 +171,25 @@ const Editor = () => {
   return null;
 };
 
+/** Stands for the controls of the frame that leave the slide. */
+const Exits = () => {
+  const leave = useLeaveStep();
+  const views = [
+    ViewModeEnum.RepoSelector,
+    ViewModeEnum.CodeEditor,
+    ViewModeEnum.GitEditor,
+  ];
+  return (
+    <>
+      {views.map((view) => (
+        <button key={view} onClick={() => leave(view)}>
+          {`Go to ${view}`}
+        </button>
+      ))}
+    </>
+  );
+};
+
 const editor = () => store.getState().courseBuilder;
 const modal = () => store.getState().commonApp.modal;
 const slides = () => editor().courseData.blocks[0].aus[0].slides;
@@ -245,7 +264,7 @@ beforeEach(async () => {
           <RC5ContextProvider>
             <Editor />
             <SlideMenu />
-            <NavViewMenu />
+            <Exits />
             <GitLoaded>
               <SaveSlideButton />
             </GitLoaded>
@@ -306,9 +325,9 @@ describe('a slide with invalid frontmatter', () => {
     ['Create Lesson', 0, () => click('create new lesson')],
     ['Publish', 0, () => click('publish course')],
     ['another course', 0, () => clickText('Open beta')],
-    ['All Projects', 0, () => click('repo-selection-button')],
-    ['Course Files', 0, () => click('select-files')],
-    ['Git', 0, () => click('select-git')],
+    ['All Projects', 0, () => clickText('Go to Repo Selector')],
+    ['Project Files', 0, () => clickText('Go to Code Editor')],
+    ['Git', 0, () => clickText('Go to Git Editor')],
     ['deleting another slide', 1, () => clickTree('Delete Slide')],
     [
       'reordering slides',
@@ -536,7 +555,7 @@ describe('a project whose storage was lost', () => {
       await run(() => fs.acquireStore('browser-store'));
       type(text);
       await run(() => writerLease('browser-store')?.lose());
-      await click('repo-selection-button');
+      await clickText('Go to Repo Selector');
 
       expect(modal().type).toBe('');
       expect(editor().viewMode).toBe(ViewModeEnum.RepoSelector);
@@ -552,7 +571,7 @@ describe('a slide whose editor has crashed', () => {
     hasCrashed = true;
     hasLostEdit = true;
     const before = editor();
-    await click('Course Files');
+    await clickText('Go to Code Editor');
 
     expect(modal()).toMatchObject({
       type: warningModalId,
@@ -566,7 +585,7 @@ describe('a slide whose editor has crashed', () => {
     expect(editor()).toStrictEqual(before);
 
     await clickText('Ok');
-    await click('Course Files');
+    await clickText('Go to Code Editor');
 
     expect(modal().type).toBe(saveCourseFileModalId);
     expect(slides()[0].content).toBe('text of alpha');
@@ -589,7 +608,7 @@ describe('a slide that is left within a second of typing', () => {
     ['another course', () => clickText('Open beta')],
     ['Create Course', () => click('create new course')],
     ['Publish', () => click('publish course')],
-    ['Git', () => click('select-git')],
+    ['Git', () => clickText('Go to Git Editor')],
   ])('asks to save first on %s', async (_name, leave) => {
     typeJustNow('typed text');
     expect(editor().dirtyDisplay).toBe(0);
@@ -647,7 +666,7 @@ describe('a slide that is left within a second of typing', () => {
     typeJustNow('typed text');
     hasCrashed = true;
     hasLostEdit = true;
-    await click('select-git');
+    await clickText('Go to Git Editor');
 
     expect(modal().meta?.title).toBe('Changes Not Saved');
     expect(slides()[0].content).toBe('text of alpha');

@@ -13,11 +13,11 @@ export interface MoreSettingsPaneProps {
   /** Whether Settings is open. It is still drawn for a moment after it closed. */
   open: boolean;
   isDesktop: boolean;
-  /** Closes Settings, which lies above the other dialogs, and opens one of them. */
+  /** Closes Settings and opens one of the other dialogs. */
   onOpenDialog: (type: string, playerConfig?: Record<string, unknown>) => void;
 }
 
-/** The items of the gear menu that have no section of their own yet. */
+/** The settings that have no section of their own yet. */
 export function MoreSettingsPane({
   open,
   isDesktop,
@@ -60,7 +60,12 @@ export function MoreSettingsPane({
     <Stack sx={{ gap: 'var(--rc-row)', alignItems: 'flex-start' }}>
       {isDesktop && (
         <>
-          <ButtonMinorUi onClick={openPlayerConfig} disabled={isReading}>
+          {/* A disabled button would lose the focus, and a second click does nothing. */}
+          <ButtonMinorUi
+            onClick={openPlayerConfig}
+            aria-disabled={isReading}
+            sxProps={isReading ? { color: 'text.disabled' } : {}}
+          >
             {isReading ? 'Reading cfg.json…' : 'Edit cfg.json'}
           </ButtonMinorUi>
           {readFailed && (

@@ -222,8 +222,6 @@ function SettingsWindow({
         }),
         ...(reducedMotion && { transitionDuration: 0 }),
         sx: {
-          // The panel of AI Tools lies above the usual dialogs and would cover the buttons.
-          zIndex: 'tooltip',
           // The theme sizes a dialog of this width by its content, so it would
           // change its width with the section.
           '& .MuiDialog-paper': {
@@ -373,7 +371,6 @@ function AddressReview({
         open: true,
         fullWidth: true,
         'aria-labelledby': titleId,
-        sx: { zIndex: 'tooltip' },
         onClose: (_event, reason) => {
           if (reason === 'escapeKeyDown') onCancel();
         },
@@ -446,8 +443,6 @@ function Sections({
             label="Settings section"
             defaultValue={current.title}
             options={sections.map(({ title }) => title)}
-            // The menu has to open above the raised dialog.
-            SelectProps={{ MenuProps: { sx: { zIndex: 'tooltip' } } }}
             onSelect={(title) => {
               const chosen = sections.find((entry) => entry.title === title);
               if (chosen) onSelect(chosen.id);

@@ -23,7 +23,7 @@ import type * as GitOps from '../services/git/gitOperations';
 import type * as CourseOps from '../services/course/useCourseOperationsUtils';
 import type * as Lessons from '../state/course/RC5Context';
 import type * as CourseHooks from '../state/course/useCourseData';
-import type * as Navigation from '../design-tools/rapidcmi5_mdx/menu/NavViewMenu';
+import type * as LeaveStep from '../app/leaveStep';
 import type * as Drawer from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
 import type * as Assets from '../state/course/LessonAssetsContext';
 import type * as Unsaved from '../services/storage/unsavedText';
@@ -52,7 +52,7 @@ type Bundle = Pick<typeof React, 'act' | 'createElement' | 'useContext'> &
   Pick<typeof CourseOps, 'createNewCourseInFs'> &
   Pick<typeof Lessons, 'RC5Context' | 'RC5ContextProvider'> &
   Pick<typeof CourseHooks, 'useCourseData'> &
-  Pick<typeof Navigation, 'NavViewMenu'> &
+  Pick<typeof LeaveStep, 'useLeaveStep'> &
   Pick<typeof Drawer, 'LessonDrawer'> &
   Pick<typeof Unsaved, 'hasUnsavedText'> &
   Pick<
@@ -88,7 +88,7 @@ const entry = `
   export { RC5Context, RC5ContextProvider } from '../state/course/RC5Context';
   export { useCourseData } from '../state/course/useCourseData';
   export { default as RC5VisualEditor } from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
-  export { NavViewMenu } from '../design-tools/rapidcmi5_mdx/menu/NavViewMenu';
+  export { useLeaveStep } from '../app/leaveStep';
   export { LessonDrawer } from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
   export { default as RC5Modals } from '../app/RC5Modals';
   export { CurrentLessonAssetsContextProvider } from '../state/course/LessonAssetsContext';
@@ -367,6 +367,23 @@ async function saveFiles() {
   await run(() => lessons.saveCourseFile());
 }
 
+/** Leaves the slide as the tools and the menu of the frame do. */
+function LeaveButtons() {
+  const leave = app.useLeaveStep();
+  const button = (label: string, view: Types.ViewModeEnum) =>
+    app.createElement('button', {
+      'aria-label': label,
+      onClick: () => leave(view),
+    });
+  return app.createElement(
+    'nav',
+    null,
+    button('Project Files', app.ViewModeEnum.CodeEditor),
+    button('Source Control', app.ViewModeEnum.GitEditor),
+    button('Recent projects', app.ViewModeEnum.RepoSelector),
+  );
+}
+
 /** Opens the middle slide with the given content. */
 async function openSlideWith(content: string, anotherCourse = false) {
   Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
@@ -396,7 +413,7 @@ async function openSlideWith(content: string, anotherCourse = false) {
       null,
       h(Probe),
       h(app.RC5Modals),
-      h(app.NavViewMenu),
+      h(LeaveButtons),
       h(app.LessonDrawer),
       h(
         GitLoaded,
@@ -645,7 +662,7 @@ describe('the text of the editor while the next slide opens', () => {
   }, 30_000);
 });
 
-it.each(['All Projects', 'another course'])(
+it.each(['Recent projects', 'another course'])(
   'asks to save before opening %s when the only edit is a removal',
   async (target) => {
     await openFormsSlide(target === 'another course');
@@ -653,8 +670,8 @@ it.each(['All Projects', 'another course'])(
     startFakeClock();
     await edits.download.remove();
     edits.download.removed();
-    if (target === 'All Projects') {
-      await clickLabel('repo-selection-button');
+    if (target === 'Recent projects') {
+      await clickLabel('Recent projects');
     } else {
       await chooseAnotherCourse();
     }
@@ -943,10 +960,10 @@ const unsavedField = 'A field on the slide has a change that is not saved.';
 const leaveFieldModalId = 'leaveFieldModalId';
 
 describe.each([
-  ['Course Files', 'select-files', 'CodeEditor'],
-  ['Git', 'select-git', 'GitEditor'],
-  ['All Projects', 'repo-selection-button', 'RepoSelector'],
-] as const)('Save in the question on the way to %s', (_name, label, view) => {
+  ['Project Files', 'CodeEditor'],
+  ['Source Control', 'GitEditor'],
+  ['Recent projects', 'RepoSelector'],
+] as const)('Save in the question on the way to %s', (label, view) => {
   it('stays on the slide while a field has text its block refuses', async () => {
     await openSlideWith([quote, block('download', downloads)].join('\n\n'));
     await waitUntil(() => find('[name="files[1].name"]'));
@@ -1011,18 +1028,18 @@ async function chooseAnotherCourse() {
 
 describe.each([
   [
-    'Course Files',
-    () => clickLabel('select-files'),
+    'Project Files',
+    () => clickLabel('Project Files'),
     () => expect(editor().viewMode).toBe(app.ViewModeEnum.CodeEditor),
   ],
   [
-    'Git',
-    () => clickLabel('select-git'),
+    'Source Control',
+    () => clickLabel('Source Control'),
     () => expect(editor().viewMode).toBe(app.ViewModeEnum.GitEditor),
   ],
   [
-    'All Projects',
-    () => clickLabel('repo-selection-button'),
+    'Recent projects',
+    () => clickLabel('Recent projects'),
     () => expect(editor().viewMode).toBe(app.ViewModeEnum.RepoSelector),
   ],
   [
@@ -1078,7 +1095,7 @@ const loseStorage = async () => {
 describe.each([
   ['a saved course', async () => undefined],
   ['a course with changes', renameDownload],
-])('All Projects after the storage of %s was lost', (_name, prepare) => {
+])('Recent projects after the storage of %s was lost', (_name, prepare) => {
   const openLost = async (change?: () => Promise<void>) => {
     await openSlideWith([quote, block('download', downloads)].join('\n\n'));
     await waitUntil(() => find('[name="files[1].name"]'));
@@ -1090,7 +1107,7 @@ describe.each([
   it('asks about a field whose text its block refuses', async () => {
     await openLost(() => typeIn('Author Name', 'Second line', true));
 
-    await clickLabel('repo-selection-button');
+    await clickLabel('Recent projects');
     expect(store.getState().commonApp.modal.type).toBe(leaveFieldModalId);
     await answerFieldQuestion('Stay');
     expect(editor().viewMode).toBe(app.ViewModeEnum.Designer);
@@ -1099,14 +1116,14 @@ describe.each([
     );
     expect(app.hasUnsavedText()).toBe(true);
 
-    await clickLabel('repo-selection-button');
+    await clickLabel('Recent projects');
     await answerFieldQuestion('Leave without saving');
     expect(editor().viewMode).toBe(app.ViewModeEnum.RepoSelector);
   }, 30_000);
 
   it('opens Projects at once when no field holds refused text', async () => {
     await openLost();
-    await clickLabel('repo-selection-button');
+    await clickLabel('Recent projects');
     expect(editor().viewMode).toBe(app.ViewModeEnum.RepoSelector);
     expect(store.getState().commonApp.modal.type).toBe('');
   }, 30_000);

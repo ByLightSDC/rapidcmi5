@@ -46,7 +46,6 @@ import {
 import { pullFailure } from '../services/git/pullMessages';
 import { getRepoPath, GitOperations } from '../services/git/gitOperations';
 import RC5GitEditor from '../design-tools/rapidcmi5_mdx/editors/RC5GitEditor';
-import { NavViewMenu } from '../design-tools/rapidcmi5_mdx/menu/NavViewMenu';
 import RC5VisualEditor from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
 import { AuthorError } from '../services/course/authorError';
 import {
@@ -70,6 +69,9 @@ import { createNewFsInstance } from '../services/storage/gitFsInstance';
 import { projectsOn } from '../services/storage/test/browserProjects';
 import { GitContext, GitContextProvider } from '../state/session/GitContext';
 import { ElectronEventsBridge } from '../app/ElectronEventBridge';
+import { gitIndicator, Rail } from '../app/Rail';
+import { useFixtureHost } from '../app/test/hostFixture';
+import { availableTools } from '../app/workspaceTools';
 import PullForm from '../design-tools/course-builder/modals/git/PullForm';
 import { RC5Context, RC5ContextProvider } from '../state/course/RC5Context';
 import { gitPullModalId } from '../state/dialogs/constants';
@@ -1281,7 +1283,7 @@ describe.each([
     expect(openSlide().content).toBe(incomingText);
   });
 
-  it('shows the new text of the file that is open in Course Files', async () => {
+  it('shows the new text of the file that is open in Project Files', async () => {
     await run(() => git.handleNavToFile(slides[0]));
     commitRemote(slides[0], incomingText);
 
@@ -1575,7 +1577,7 @@ describe.each([
       expect(readProjectFile(other())).toBe(`${text}${added}`);
     };
 
-    it('shows only the text of a save in Course Files', async () => {
+    it('shows only the text of a save in Project Files', async () => {
       const isDone = afterReading(other(), 'First', () =>
         git.handleUpdateFile(other(), ownText),
       );
@@ -1585,7 +1587,7 @@ describe.each([
       expect(isDone()).toBe(true);
     });
 
-    it('waits for a save in Course Files that is still being written', async () => {
+    it('waits for a save in Project Files that is still being written', async () => {
       const { promises } = fs.fs;
       const { writeFile } = promises;
       let write: () => void = () => undefined;
@@ -1673,7 +1675,7 @@ describe.each([
     });
   });
 
-  it('refuses a change in Course Files while a reset replaces the files', async () => {
+  it('refuses a change in Project Files while a reset replaces the files', async () => {
     const target = await branchTip();
     await run(() => commitOwn(slides[0], ownText));
     await run(() => git.handleLoadCourse('course'));
@@ -2241,7 +2243,7 @@ describe.each([
     expect(message).toContain(
       'The check changed no file. Its reason: Invalid dircache magic file number',
     );
-    expect(message).toContain('in Course Files');
+    expect(message).toContain('in Project Files');
     expect(message).toContain('in Version Control');
     expect(message).not.toMatch(/delet|remov|reset|\.rapid-git|\/index/i);
 
@@ -2891,6 +2893,21 @@ describe('what the Git view says about the remote', () => {
       false,
     );
 
+  /** The rail of the frame, with what it says about the open project. */
+  const ToolRail = () => (
+    <Rail
+      tools={availableTools(
+        ['source-control'],
+        useFixtureHost({ desktop: false }),
+      )}
+      isPressed={() => false}
+      onTool={() => undefined}
+      onSettings={() => undefined}
+      git={gitIndicator(useContext(GitContext))}
+      aiThinking={false}
+    />
+  );
+
   /** Opens a project with one commit whose remote is new and empty. */
   const openNewProject = async () => {
     emptyRemote();
@@ -2903,16 +2920,16 @@ describe('what the Git view says about the remote', () => {
     await commitOwn(slide, ownText);
     await openProject(
       <ThemeProvider theme={lightTheme}>
-        <NavViewMenu />
+        <ToolRail />
       </ThemeProvider>,
     );
   };
   const expectNoPushConfirmed = () => {
     expect(screen.queryByText(/Couldn't check Git status/)).toBeNull();
-    expect(screen.queryByLabelText(/Couldn't check Git status/)).toBeNull();
+    expect(screen.queryByLabelText(/status unavailable/)).toBeNull();
     expect(screen.getByText('No push confirmed yet')).toBeTruthy();
     expect(
-      screen.getByLabelText('Version Control. No push confirmed yet.'),
+      screen.getByLabelText('Source Control, no push confirmed yet'),
     ).toBeTruthy();
     expect(pushButton()).toHaveProperty('disabled', false);
     expect(git.readProjectFacts().unpushed).toMatchObject({
@@ -2957,7 +2974,7 @@ describe('what the Git view says about the remote', () => {
       configurable: true,
     });
     expect(await push()).toBeNull();
-    expect(screen.queryByLabelText(/No push confirmed yet/)).toBeNull();
+    expect(screen.queryByLabelText(/No push confirmed yet/i)).toBeNull();
     expect(git.noPushConfirmed).toBe(false);
     expect(git.unpushedCommits).toBe(0);
   });
