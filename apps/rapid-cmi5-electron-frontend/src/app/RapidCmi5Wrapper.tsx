@@ -60,12 +60,23 @@ export function RapidCmi5Wrapper() {
   const quizBankURL = ssoConfig?.quizBankApiUrl;
   const rangeURL = ssoConfig?.rangeRestApiUrl;
 
+  const signInName: string = parsedUserToken?.['name']?.toLowerCase() ?? '';
+  const signInEmail: string = parsedUserToken?.['email']?.toLowerCase() ?? '';
+
   const handleOverrideGlobalGitConfig = (
     config?: GitUserConfig,
     creds?: Credentials,
+    typedFields: (keyof GitUserConfig)[] = [],
   ) => {
     if (config) {
-      setGitUser(config);
+      // The general default outlives the sign-in, so it takes only what a
+      // person typed and not what the sign-in filled in.
+      const keep = (field: keyof GitUserConfig) =>
+        typedFields.includes(field) ? config[field] : (gitUser?.[field] ?? '');
+      setGitUser({
+        authorName: keep('authorName'),
+        authorEmail: keep('authorEmail'),
+      });
     }
     if (setGitCredentials && creds) {
       setGitCredentials(creds);
@@ -73,10 +84,8 @@ export function RapidCmi5Wrapper() {
   };
 
   // Git global config overrides the keycloak name and email
-  const userFullName =
-    gitUser?.authorName || parsedUserToken?.name?.toLowerCase() || '';
-  const userEmail =
-    gitUser?.authorEmail || parsedUserToken?.email?.toLowerCase() || '';
+  const userFullName = gitUser?.authorName || signInName;
+  const userEmail = gitUser?.authorEmail || signInEmail;
 
   return (
     <>
@@ -87,7 +96,7 @@ export function RapidCmi5Wrapper() {
           userEmail: userEmail,
           userName: userFullName,
           gitCredentials,
-          apiUser: parsedUserToken?.email?.toLowerCase(),
+          apiUser: signInEmail || undefined,
         }}
         downloadCmi5Player={async () => {
           const response = await fetch('/assets/cc-cmi5-player.zip');
