@@ -5,7 +5,6 @@ import { BrowserWindow, dialog, ipcMain, net, shell } from 'electron';
 import App from './app/app';
 import { checkPlayerAddress } from './app/editorLinks';
 import path, * as nodePath from 'path'; // Renamed to avoid conflicts
-import { pipeline } from 'stream/promises';
 import {
   ElectronFsHandler,
   getRapidBase,
@@ -14,7 +13,7 @@ import {
 
 import type { ProjectHolder } from './app/api/fileSystem/projectOwner';
 import { app } from 'electron';
-import { cmi5Builder } from './app/api/cmi5Builder/build';
+import { cmi5Builder, savePackage } from './app/api/cmi5Builder/build';
 import fs from 'fs';
 import {
   Credentials,
@@ -24,12 +23,9 @@ import {
 import {
   decryptCredentials,
   encryptCredentials,
-  decryptToken,
-  encryptToken,
-  logoutSSO,
+  signIn,
+  signOut,
   store,
-  loginWithRefreshOrRedirect,
-  loginSSORedirect,
 } from './app/api/userSettings/sso';
 import { signInColoursFrom } from './app/api/userSettings/loginPortal';
 import { productTokens } from '@rapid-cmi5/ui/tokens';
@@ -771,38 +767,13 @@ ipcMain.handle('userSettingsApi:setSSOConfig', (_e, config: SSOConfig) => {
 // The sign-in window takes its colours from the product tokens in both appearances.
 const signInColours = signInColoursFrom(productTokens);
 
-ipcMain.handle('userSettingsApi:loginSSO', async (_e, refresh = true) => {
-  if (refresh) {
-    const enc = store.get('refreshToken');
-    const storedRefreshToken = enc ? decryptToken(enc) : null;
-    const tokens = await loginWithRefreshOrRedirect(
-      storedRefreshToken,
-      signInColours,
-    );
-    store.set('refreshToken', encryptToken(tokens.refresh_token));
-    return tokens;
-  } else {
-    const tokens = await loginSSORedirect(signInColours);
-    return tokens;
-  }
-});
+ipcMain.handle(
+  'userSettingsApi:loginSSO',
+  (_e, refresh = true, chosen = false) =>
+    signIn(refresh, signInColours, chosen === true),
+);
 
-ipcMain.handle('userSettingsApi:logoutSSO', async () => {
-  const enc = store.get('refreshToken');
-  const refreshToken = enc ? decryptToken(enc) : null;
-
-  if (refreshToken) {
-    try {
-      await logoutSSO(refreshToken);
-    } catch (err) {
-      console.error('SSO logout failed:', err);
-    }
-  }
-
-  // Clean up stored tokens regardless of whether the server logout succeeded
-  store.delete('refreshToken');
-  store.delete('ssoCredentials');
-});
+ipcMain.handle('userSettingsApi:logoutSSO', () => signOut());
 
 ipcMain.handle(
   'userSettingsApi:setGitCredentials',
@@ -931,11 +902,7 @@ ipcMain.handle(
         return { success: false, canceled: true };
       }
 
-      await fs.promises.mkdir(nodePath.dirname(filePath), { recursive: true });
-      await pipeline(
-        fs.createReadStream(tempPath),
-        fs.createWriteStream(filePath),
-      );
+      await savePackage(tempPath, filePath);
       shell.showItemInFolder(filePath);
 
       return { success: true, canceled: false, filePath, courseData, warnings };

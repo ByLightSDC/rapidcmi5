@@ -302,6 +302,8 @@ beforeEach(() => {
     writable: true,
   });
   volume = new LinkVolume();
+  volume.mkdirSync('/localFileSystem');
+  volume.mkdirSync('/inBrowser');
   fs = createNewFsInstance(false);
   fs.fs = createFsFromVolume(volume);
   operations = new GitOperations(fs);
@@ -2891,6 +2893,31 @@ describe('what the Git view says about the remote', () => {
     expect(git.readProjectFacts().pushed).toMatchObject({ kind: 'unknown' });
   });
 
+  it('does not take a pull as contact with a separate push address', async () => {
+    await cloneProject();
+    await openProject();
+    expect(await pull()).toBeNull();
+    expect(git.readProjectFacts().pushed).toMatchObject({ value: true });
+
+    await isomorphicGit.setConfig({
+      ...repo(),
+      path: 'remote.origin.pushurl',
+      value: 'https://fixture.test/review.git',
+    });
+    const expectUnknown = () => {
+      expect(git.readProjectFacts()).toMatchObject({
+        unpushed: { kind: 'unknown' },
+        pushed: { kind: 'unknown' },
+      });
+      expect(screen.queryByText(/Couldn't check Git status/)).toBeNull();
+      expect(pushButton()).toHaveProperty('disabled', false);
+    };
+    await run(() => git.handleReadStatus());
+    expectUnknown();
+    expect(await pull()).toBeNull();
+    expectUnknown();
+  });
+
   it('keeps the time of a fetch whose commits were not taken over', async () => {
     await cloneProject();
     await commitOwn(slide, ownText);
@@ -2907,6 +2934,58 @@ describe('what the Git view says about the remote', () => {
     expect(pushed.kind === 'known' && pushed.at).toBeGreaterThanOrEqual(before);
   });
 });
+
+it('keeps a folder in the way of the sandbox and names it', async () => {
+  jest.spyOn(BrowserStore, 'open').mockResolvedValue(projectsOn(() => fs.fs));
+  volume.mkdirSync('/inBrowser/Sandbox');
+  volume.writeFileSync('/inBrowser/Sandbox/lesson.md', 'Original');
+  const before = volume.toJSON();
+  openEditor();
+  expect(await failureOf(() => git.openSandbox())).toMatchObject({
+    message: expect.stringContaining('"Sandbox"'),
+  });
+  expect(volume.toJSON()).toEqual(before);
+});
+
+// An older version could leave its setup folder behind when it was stopped.
+const leftGitData = {
+  '.rapid-git/.gitignore': '*\n',
+  '.rapid-git/HEAD': 'ref: refs/heads/old\n',
+};
+it.each([
+  ['an empty one', {}],
+  ['one with only Git data', leftGitData],
+  ['one with half a course', { ...leftGitData, 'sandbox/RC5.yaml': 'Half' }],
+])(
+  'makes the sandbox beside a left setup folder: %s',
+  async (_which, content) => {
+    jest.spyOn(BrowserStore, 'open').mockResolvedValue(projectsOn(() => fs.fs));
+    const setup = '/inBrowser/.sandbox-setup';
+    volume.mkdirSync(setup);
+    volume.fromJSON(content, setup);
+    const left = volume.toJSON(setup);
+    openEditor();
+
+    await run(() => git.openSandbox());
+
+    const sandbox = {
+      repoName: sandBoxName,
+      fileSystemType: fsType.inBrowser,
+    };
+    const sandboxDir = getRepoPath(sandbox);
+    expect(await operations.getCurrentGitBranch(sandbox)).toBe('main');
+    expect(
+      volume.readFileSync(`${sandboxDir}/sandbox/RC5.yaml`, 'utf8'),
+    ).toContain('https://sandbox');
+    expect(volume.toJSON(setup)).toEqual(left);
+
+    volume.writeFileSync(`${sandboxDir}/notes.md`, 'My text');
+    await run(() => git.openSandbox());
+    expect(volume.readFileSync(`${sandboxDir}/notes.md`, 'utf8')).toBe(
+      'My text',
+    );
+  },
+);
 
 describe('a new sandbox', () => {
   const sandbox = { repoName: sandBoxName, fileSystemType: fsType.inBrowser };

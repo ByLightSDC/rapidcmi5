@@ -16,6 +16,7 @@ import { Alert } from '@mui/material';
 import * as yup from 'yup';
 
 import { UseFormReturn } from 'react-hook-form';
+import { MessageType } from '../../../../state/dialogs/CourseBuilderTypes';
 import { SuperSaveFormType } from '../../../../state/dialogs/CourseBuilderApiTypes';
 
 import {
@@ -30,6 +31,7 @@ import { SavedCourseHiddenError } from '../../../../services/course/authorError'
 import { getFsInstance } from '../../../../services/storage/gitFsInstance';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { GitContext } from '../../../../state/session/GitContext';
+import { statusNotReadAfterSaveMessage } from '../../../../state/session/constants';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   errorMessage,
@@ -42,6 +44,13 @@ import {
   hasUnfinishedSave,
   updateDirtyDisplay,
 } from '../../../../state/store/courseBuilderReducer';
+
+/** What the author can go on to after a save that closes the open slide. */
+const leavingActions: unknown[] = [
+  MessageType.navigate,
+  MessageType.changeCourse,
+  MessageType.createCourse,
+];
 
 export function SaveCourseForm({
   defaultData,
@@ -58,6 +67,7 @@ export function SaveCourseForm({
     modalId: string,
     buttonAction: number,
     data?: SuperSaveFormType,
+    shouldStay?: boolean,
   ) => void;
 }) {
   const {
@@ -68,8 +78,12 @@ export function SaveCourseForm({
     isRepoConnectedToRemote,
     checkError,
   } = useContext(GitContext);
-  const { discardLessonChanges, getUnsavedPartMessage, saveCourseFile } =
-    useContext(RC5Context);
+  const {
+    discardLessonChanges,
+    getUnsavedPartMessage,
+    hasUnsavedField,
+    saveCourseFile,
+  } = useContext(RC5Context);
 
   const displayToaster = useToaster();
   const dispatch = useDispatch();
@@ -132,6 +146,7 @@ export function SaveCourseForm({
   const handleSaveFileActions = async (whichButton: number) => {
     if (isSaving) return;
     setSaveError(null);
+    let shouldStay = false;
     if (whichButton === 0) {
       setIsSaving(true);
       try {
@@ -155,6 +170,8 @@ export function SaveCourseForm({
       const push = superSaveData.shouldAutoPush && isRepoConnectedToRemote;
       let step: 'save' | 'stage' | 'commit' | 'push' = 'save';
       let successMessage = 'Files Saved Locally';
+      // The steps after which the Git status could not be read.
+      const unreadAfter = new Set<string>();
       // The save clears the list of changed slides that this message needs.
       const unsavedPartMessage = getUnsavedPartMessage();
       try {
@@ -199,6 +216,7 @@ export function SaveCourseForm({
             commitForm.commitMessage || hadChangeList.current
               ? commitForm
               : { ...commitForm, commitMessage: 'Save course' },
+            () => unreadAfter.add('commit'),
           );
           successMessage = 'Files Saved & Committed Locally';
         }
@@ -206,7 +224,9 @@ export function SaveCourseForm({
         if (push) {
           step = 'push';
           setSaveProgressMessage('Pushing to Remote...');
-          await handlePushRepo(superSaveData.push);
+          await handlePushRepo(superSaveData.push, () =>
+            unreadAfter.add('push'),
+          );
           successMessage = commit
             ? 'Files Saved, Committed & Pushed to Remote'
             : 'Files Saved Locally. Only earlier commits were pushed. These edits are not committed';
@@ -234,6 +254,7 @@ export function SaveCourseForm({
             commit &&
             'Commit did not run.',
           step !== 'push' && push && 'Push did not run.',
+          unreadAfter.size > 0 && statusNotReadAfterSaveMessage,
           step !== 'save' && unsavedPartMessage,
         ]
           .filter(Boolean)
@@ -244,16 +265,24 @@ export function SaveCourseForm({
       } finally {
         setIsSaving(false);
       }
+      // The field closes with the slide, and its text would go with it.
+      shouldStay =
+        leavingActions.includes(modalObj.meta?.notify) && hasUnsavedField();
+      const warning = [
+        // A later step that read the status makes an earlier failure obsolete.
+        unreadAfter.has(step) && statusNotReadAfterSaveMessage,
+        unsavedPartMessage,
+        shouldStay && 'A field on the slide has a change that is not saved.',
+      ]
+        .filter(Boolean)
+        .join(' ');
       displayToaster({
-        message: unsavedPartMessage
-          ? `${successMessage}. ${unsavedPartMessage}`
-          : successMessage,
-        severity:
-          unsavedPartMessage || (push && !commit) ? 'warning' : 'success',
+        message: warning ? `${successMessage}. ${warning}` : successMessage,
+        severity: warning || (push && !commit) ? 'warning' : 'success',
       });
     }
 
-    handleModalAction(modalId, 2, superSaveData);
+    handleModalAction(modalId, 2, superSaveData, shouldStay);
   };
 
   const validationSchema = yup.object().shape({

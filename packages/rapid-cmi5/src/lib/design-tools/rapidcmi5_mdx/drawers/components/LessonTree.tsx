@@ -441,7 +441,7 @@ function LessonTree({
           sx={{
             minHeight: 0, // IMPORTANT for overflow in flex children
             overflow: 'auto',
-            height: `calc(100vh - ${isAppHeaderShowing ? 220 : 186}px)`,
+            height: `calc(100vh - var(--host-notice-height, 0px) - ${isAppHeaderShowing ? 220 : 186}px)`,
           }}
         >
           {/* only show the tree when there is data to show to prevent errors while in process of switching repos - tree not yet filled in */}
