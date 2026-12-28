@@ -1,4 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
+import { showTool } from '../screens';
 import { createFirstCourse, readProjectFile } from './support/project';
 import { saveButton, slidePath } from './support/slides';
 
@@ -189,7 +190,7 @@ test('Save on the way to Course Files stays while a field has text its block ref
   await author.press('End');
   await author.press('Enter');
   await page.keyboard.type('Second line');
-  await page.getByTestId('code-editor-button').click();
+  await showTool(page, 'files');
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('Save Changes First?');
   await page.clock.resume();
