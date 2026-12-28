@@ -4,8 +4,6 @@ import Button from '@mui/material/Button';
 import { useTheme } from '@mui/material';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import { generateLessonThemeStyleTag } from '../../../styles/lessonThemeStyles';
-import { lightTheme } from '../../../styles/muiTheme';
-import { darkTheme } from '../../../styles/muiThemeDark';
 import { ProductThemeProvider } from '../../../styles/theme/ProductThemeProvider';
 import { productTokens } from '../../../styles/theme/tokens';
 import { CoursePresentationProvider } from './PresentationContext';
@@ -45,8 +43,6 @@ describe('CoursePresentationProvider inside ProductThemeProvider', () => {
           </style>
           <CoursePresentationProvider
             themeMode="light"
-            baseLightTheme={lightTheme}
-            baseDarkTheme={darkTheme}
             courseTheme={courseTheme}
           >
             <PrimaryProbe label="course" />

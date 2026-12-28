@@ -225,7 +225,15 @@ export interface ClaudeErrorPayload {
   message: string;
 }
 
-export type CodexStartOptions = ClaudeStartOptions;
+/** The page chooses only the size, because Codex gets a password. */
+export type CodexStartOptions = Pick<ClaudeStartOptions, 'cols' | 'rows'>;
+export interface CodexStarted {
+  sessionId: string;
+  /** Whether Codex has the tools of the app. */
+  tools: 'ready' | 'unavailable';
+  /** Why it has none, in sentences for the author. */
+  problem?: string;
+}
 export type CodexDataPayload = ClaudeDataPayload;
 export type CodexExitPayload = ClaudeExitPayload;
 export type CodexErrorPayload = ClaudeErrorPayload;
@@ -262,7 +270,7 @@ export const claudeApi = {
 contextBridge.exposeInMainWorld('claudeApi', claudeApi);
 
 export const codexApi = {
-  start: (opts: CodexStartOptions = {}): Promise<{ sessionId: string }> =>
+  start: (opts: CodexStartOptions = {}): Promise<CodexStarted> =>
     ipcRenderer.invoke('codex:start', opts),
   input: (sessionId: string, data: string): Promise<void> =>
     ipcRenderer.invoke('codex:input', sessionId, data),
