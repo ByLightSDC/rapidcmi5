@@ -59,6 +59,7 @@ import {
   sandBoxName,
   saveRunningMessage,
   slideGoneMessage,
+  unsavedFileMessage,
   unsavedTextMessage,
 } from '../services/course/messages';
 import { createNewCourseFS } from '../services/course/useCourseOperationsUtils';
@@ -86,9 +87,28 @@ import {
   unfinishedSaveMessage,
 } from '../state/session/constants';
 import { registerUnsavedText } from '../services/storage/unsavedText';
+import ViewFile from '../design-tools/course-builder/GitViewer/Components/SelectedRepo/ViewFile';
 
 jest.mock('../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
+}));
+
+jest.mock('monaco-editor', () => ({}));
+// The code editor cannot be drawn here, so a text field takes its place.
+jest.mock('@monaco-editor/react', () => ({
+  Editor: ({
+    value,
+    onChange,
+  }: {
+    value: string;
+    onChange: (text: string) => void;
+  }) => (
+    <textarea
+      aria-label="open file"
+      value={value}
+      onChange={({ target }) => onChange(target.value)}
+    />
+  ),
 }));
 
 // The author works in the real session on a folder in memory. The remote is a
@@ -1029,6 +1049,7 @@ describe.each([
     const inEditor = (
       <RC5ContextProvider>
         <Editor />
+        <ViewFile />
         <ElectronEventsBridge />
       </RC5ContextProvider>
     );
@@ -1601,6 +1622,33 @@ describe.each([
 
       expect(readProjectFile(slides[0])).toBe(ownText);
     });
+  });
+
+  it.each([
+    ['a pull', () => pull()],
+    ['a revert', () => failureOf(async () => git.handleRevertFile(slides[1]))],
+    [
+      'a reset',
+      async () => {
+        const [, first] = await isomorphicGit.log({ ...repo(), depth: 2 });
+        return failureOf(() => git.handleGitCommitReset(first.oid));
+      },
+    ],
+  ])('stops %s while the open file has unsaved text', async (_action, act) => {
+    await run(() => git.handleNavToFile(slides[0]));
+    await run(() => fs.updateFile(project, slides[1], ownText));
+    const field = screen.getByLabelText('open file');
+    expect(field).toHaveProperty('value', 'First');
+    fireEvent.change(field, { target: { value: 'Typed in the file' } });
+    commitRemote(slides[0], incomingText);
+    const before = await branchTip();
+
+    expect(await act()).toEqual(new AuthorError(unsavedFileMessage));
+
+    expect(field).toHaveProperty('value', 'Typed in the file');
+    expect(await branchTip()).toBe(before);
+    expect(readProjectFile(slides[0])).toBe('First');
+    expect(readProjectFile(slides[1])).toBe(ownText);
   });
 
   describe('with text of the assistant that is not saved', () => {

@@ -2,6 +2,7 @@ import '@mdxeditor/editor/style.css';
 
 /**MUI */
 import {
+  Alert,
   alpha,
   Box,
   Divider,
@@ -30,11 +31,13 @@ import {
   PanelGroup,
   PanelResizeHandle,
 } from 'react-resizable-panels';
+import { FileStepProvider, useFileStep } from './leaveStep';
 import { NavViewMenu } from '../design-tools/rapidcmi5_mdx/menu/NavViewMenu';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   changeViewMode,
   currentViewMode,
+  courseHiddenMessage,
 } from '../state/store/courseBuilderReducer';
 import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
 
@@ -78,6 +81,16 @@ enum RepoActionEnum {
  * @returns
  */
 export function Landing() {
+  return (
+    <FileStepProvider>
+      <Editor />
+    </FileStepProvider>
+  );
+}
+
+function Editor() {
+  const ask = useFileStep();
+  const hiddenMessage = useSelector(courseHiddenMessage);
   const viewMode = useSelector(currentViewMode);
   const themedDividerColor = useSelector(dividerColor);
 
@@ -86,6 +99,7 @@ export function Landing() {
     dispatch(changeViewMode(ViewModeEnum.RepoSelector));
   }, [dispatch]);
   const {
+    currentCourse,
     currentRepo,
     storageEnd,
     folderTrouble,
@@ -93,7 +107,10 @@ export function Landing() {
     restoreAccess,
   } = useContext(GitContext);
   const { copyText, downloadText } = useKeepText();
-  const { editorRevision } = useContext(RC5Context);
+  const { editorRevision, lessonSlides } = useContext(RC5Context);
+  // Text typed without a slide would have no file to go to.
+  const hasNoSlide =
+    !!currentCourse && !hiddenMessage && lessonSlides.length === 0;
   const { promptDeleteRepo, promptGitConfig } = useRC5Prompts();
 
   const theme = useTheme();
@@ -132,14 +149,14 @@ export function Landing() {
     },
   ];
 
-  const onRepoContextAction = (whichAction: number) => {
+  const onRepoContextAction = async (whichAction: number) => {
     if (!currentRepo) {
       return;
     }
 
     switch (whichAction) {
       case RepoActionEnum.Delete:
-        promptDeleteRepo(currentRepo);
+        if (await ask()) promptDeleteRepo(currentRepo);
         break;
       case RepoActionEnum.Config:
         promptGitConfig();
@@ -320,7 +337,13 @@ export function Landing() {
             }}
           />
           <Panel>
-            {viewMode === ViewModeEnum.Designer && (
+            {viewMode === ViewModeEnum.Designer && hasNoSlide && (
+              <Alert severity="info">
+                There is no slide to edit. Add a slide, choose one in another
+                lesson or course, or check RC5.yaml in Course Files.
+              </Alert>
+            )}
+            {viewMode === ViewModeEnum.Designer && !hasNoSlide && (
               // Only the visual editor uses current lesson asset context
               <CurrentLessonAssetsContextProvider>
                 <RC5VisualEditor key={editorRevision} />

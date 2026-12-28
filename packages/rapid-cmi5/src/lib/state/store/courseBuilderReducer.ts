@@ -228,7 +228,7 @@ export const courseBuilderSlice = createSlice({
         places.findIndex(([auIndex]) => auIndex !== -1),
         0,
       );
-      const [auIndex, slideIndex] = places[blockIndex];
+      const [auIndex, slideIndex] = places[blockIndex] ?? [0, 0];
       replaceCourse(state, courseData, source);
       state.currentBlockIndex = blockIndex;
       state.currentAuIndex = Math.max(auIndex, 0);
@@ -706,8 +706,10 @@ function getAuIndexFromCache(
   course: string,
 ): number {
   const lastAuPath = state.repoCache[repo].courses[course].lastAuPath;
-  return state.courseData.blocks[state.currentBlockIndex].aus.findIndex(
-    (au) => au?.dirPath === lastAuPath,
+  return (
+    state.courseData.blocks[state.currentBlockIndex]?.aus.findIndex(
+      (au) => au?.dirPath === lastAuPath,
+    ) ?? -1
   );
 }
 
@@ -729,15 +731,14 @@ function setDefaultCache(
   repo: string,
   course: string,
 ) {
-  const firstSlide = state.courseData.blocks[0].aus[0]?.slides[0];
-  const firstAu = state.courseData.blocks[0].aus[0];
+  const firstAu = state.courseData.blocks[0]?.aus[0];
 
   state.currentBlockIndex = 0;
   state.currentAuIndex = 0;
   state.currentSlideIndex = 0;
 
   state.repoCache[repo].courses[course] = {
-    lastSlidePath: firstSlide?.filepath ?? '',
+    lastSlidePath: firstAu?.slides[0]?.filepath ?? '',
     lastAuPath: firstAu?.dirPath ?? '',
     currentBlockIndex: 0,
   };
@@ -750,7 +751,7 @@ function updateLastSlideAndAuPath(state: CourseBuilderState) {
     state.repoCache[state.currentRepo].courses[state.currentCourse]
   ) {
     const currentBlock = state.courseData.blocks[state.currentBlockIndex];
-    const currentAu = currentBlock.aus[state.currentAuIndex];
+    const currentAu = currentBlock?.aus[state.currentAuIndex];
     const currentSlide = currentAu?.slides[state.currentSlideIndex];
 
     state.repoCache[state.currentRepo].courses[state.currentCourse] = {

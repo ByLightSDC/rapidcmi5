@@ -25,6 +25,8 @@ export const filesChangingMessage =
   'Files of the project are being changed. Try again when this has finished.';
 export const unsavedTextMessage =
   'You have unsaved changes. Save or discard them in the Visual Designer, then try again.';
+export const unsavedFileMessage =
+  'The open file has unsaved changes. Save or discard them in Course Files, then try again.';
 export const slideGoneMessage =
   'The slide you were on is no longer in the course.';
 export const slideChangedMessage =
