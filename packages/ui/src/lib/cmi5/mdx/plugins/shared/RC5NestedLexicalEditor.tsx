@@ -254,6 +254,15 @@ export const RC5NestedLexicalEditor = function <
       return state.read(() => JSON.stringify($exportRoot()));
     }
 
+    function forgetLoadedIfChanged(state: EditorState) {
+      if (
+        loaded.current &&
+        describe(loaded.current.state) !== describe(state)
+      ) {
+        loaded.current = undefined;
+      }
+    }
+
     /**
      * Handles delete & backspace key events occuring in nested lexical editor content
      * Blocks the event from bubbling if the content is empty
@@ -280,6 +289,8 @@ export const RC5NestedLexicalEditor = function <
 
     function updateParentNode() {
       const shown = readContent();
+      // The focus can leave during an update, before its listener runs.
+      forgetLoadedIfChanged(editor.getEditorState());
       const stored = loaded.current && structuredClone(loaded.current.content);
       updateMdastNode(track(structuredClone(mdastNode), shown, stored));
     }
@@ -289,12 +300,7 @@ export const RC5NestedLexicalEditor = function <
         ({ editorState, dirtyElements, dirtyLeaves }) => {
           // A moved cursor changes nothing.
           if (dirtyElements.size === 0 && dirtyLeaves.size === 0) return;
-          if (
-            loaded.current &&
-            describe(loaded.current.state) !== describe(editorState)
-          ) {
-            loaded.current = undefined;
-          }
+          forgetLoadedIfChanged(editorState);
         },
       ),
       editor.registerCommand(
