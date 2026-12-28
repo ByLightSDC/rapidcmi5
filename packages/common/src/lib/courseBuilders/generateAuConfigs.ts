@@ -7,7 +7,7 @@ import {
 } from './lessonFolder';
 import { checkCourseId } from './xmlCharacters';
 
-export { sanitizeName };
+export { getLessonFolder, sanitizeName };
 
 // Utility to localize NX build pathing in index.html
 function localizeNxBuildPathing(content: string, relativePath: string): string {

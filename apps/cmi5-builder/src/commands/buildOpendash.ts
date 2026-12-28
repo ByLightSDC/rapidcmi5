@@ -38,16 +38,19 @@ export function registerBuildOpendash(program: Command): void {
       const outputPath = path.resolve(distPath);
 
       let overrideData;
-      console.log('use real ', options.useRealAuid);
 
       if (options.courseMeta) {
         try {
           const fileContents = await fs.readFile(options.courseMeta, 'utf8');
           overrideData = YAML.parse(fileContents) as CourseMeta;
-          console.log('📄 Loaded override YAML:', overrideData);
-        } catch (err) {
-          console.error('❌ Failed to load override file:', err);
-          process.exit(1);
+        } catch (error) {
+          const reason =
+            error instanceof Error && 'code' in error
+              ? error.code
+              : 'Invalid YAML';
+          throw new Error(
+            `Failed to load override file "${options.courseMeta}": ${reason}`,
+          );
         }
       }
       const courseData = await buildCmi5(

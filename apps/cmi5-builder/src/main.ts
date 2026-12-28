@@ -20,4 +20,7 @@ registerBuild(program);
 registerBuildOpendash(program);
 registerBuildMoodle(program);
 
-program.parse(process.argv);
+program.parseAsync(process.argv).catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : 'Build failed');
+  process.exitCode = 1;
+});

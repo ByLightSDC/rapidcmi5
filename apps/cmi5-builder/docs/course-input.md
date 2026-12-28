@@ -45,6 +45,14 @@ Omit `--convert` when the course directory already contains `RC5.yaml` and its r
 npm run cmi5-builder:run -- --args="build ./my-rc5-course ./dist/apps/cc-cmi5-player --zip ./cmi5.zip"
 ```
 
+The package includes `RC5.yaml`, slide files, and the `Assets` folder of each listed lesson, including unused uploads. Keep only files intended for learners in these folders. Hidden entries and links in `Assets` that lead outside the course are omitted.
+
+The builder packs more when it cannot tell which files a lesson needs. It packs the whole lesson folder, without hidden files, when the lesson has no `dirPath`, a slide path is missing or matches several files, or the saved text of a missing slide is not text. It packs the whole course folder, without hidden files, when the lesson folder is not in the course folder or a slide links to an HTML page of the course, because that page can load files from anywhere in it. Drafts and unlisted lessons are then packed too.
+
+The player resolves local links from the lesson page, even for slides in subfolders. The builder includes referenced files outside `Assets` too.
+
+Light and dark theme logos, including those set with `--course-meta`, are resolved from each lesson page. A logo that is missing or lies outside the course folder is left out with a warning. A missing local reference produces a warning naming the slide and path. The builder reports how many input files it left out. Review those warnings before distributing the package.
+
 The course directory can have any name. The output uses the course folder that the paths in `RC5.yaml` start with. A slide file that is missing causes a warning: a slide with text saved in `RC5.yaml` keeps that text, and a slide without it is empty. The build stops before it changes the output when:
 
 - The course has slides, but none of them has a file path, or none of the files is found in its lesson folder.
@@ -53,4 +61,4 @@ The course directory can have any name. The output uses the course folder that t
 - A lesson path has only spaces.
 - The course folder holds a link to a missing file, a link that leads back into the course itself, or a link to the output of the build or a folder around it.
 
-Links in a course are followed, also when they lead outside the course folder, so build only courses that you trust. The output holds a copy of what each link points to.
+Build only courses that you trust. Except in `Assets` and for theme logos, the builder follows file system links, including those that lead outside the course folder, and copies their contents.

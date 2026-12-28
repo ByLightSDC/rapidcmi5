@@ -15,6 +15,7 @@ import {
 } from '@rapid-cmi5/range-api-client';
 
 import path from 'path';
+import { httpFailure } from './httpFailure';
 
 type Scenario = { scenarioName?: string; scenarioUUID?: string };
 
@@ -100,15 +101,19 @@ export class AuMappingService {
           return;
         }
 
-        await this.resolveAuMapping(
-          auId,
-          scenarioUUID,
-          createAuMappingName(
-            courseData.courseTitle,
-            block.blockName,
-            au.auName,
-          ),
-        );
+        try {
+          await this.resolveAuMapping(
+            auId,
+            scenarioUUID,
+            createAuMappingName(
+              courseData.courseTitle,
+              block.blockName,
+              au.auName,
+            ),
+          );
+        } catch (error) {
+          throw httpFailure(`Could not map lesson ${au.auName}`, error);
+        }
       }
     }
   }
@@ -128,10 +133,9 @@ export class AuMappingService {
         if (!res.data.uuid) return;
 
         return scenario.scenarioUUID;
-      } catch (error) {
+      } catch {
         console.log(
           'Could not find scenario based on UUID, will try using name instead',
-          error,
         );
       }
       // now ensure that his actually exists, if not fall back on the scenario name
@@ -189,8 +193,7 @@ export class AuMappingService {
       if (isAxiosError(error) && error.response?.status === 404) {
         console.log('mapping does not exist');
       } else {
-        console.log('General error: ', error);
-        return;
+        throw error;
       }
     }
 

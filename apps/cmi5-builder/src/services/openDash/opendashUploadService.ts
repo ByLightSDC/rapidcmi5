@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { v4 as uuidv4 } from 'uuid';
+import { httpFailure } from '../httpFailure';
 import { AuMappingService } from '../auMappingService';
 import { CourseData } from '@rapid-cmi5/cmi5-build-common';
 import FormData from 'form-data';
@@ -117,67 +117,62 @@ export class OpendashUploadService {
     }
   }
 
-  private async checkJobStatus(
-    jobId: string,
-    queueName: string,
-    maxRetries = 5,
-    delay = 2000,
-  ) {
-    for (let attempts = 0; attempts < maxRetries; attempts++) {
+  private async checkJobStatus(jobId: string, queueName: string) {
+    const deadline = Date.now() + 10 * 60 * 1000;
+    const url = `${this.baseUrl}/service-arch-api/jobs/${encodeURIComponent(queueName)}/${encodeURIComponent(jobId)}`;
+    while (Date.now() < deadline) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
       try {
-        const res = await axios.get(
-          `${this.baseUrl}/service-arch-api/jobs/${queueName}/${jobId}`,
-          { headers: this.headers },
-        );
-
-        const { progress = 0, state } = res.data ?? {};
-        if (state === 'failed') {
-          throw new Error(`Job ${jobId} in queue "${queueName}" failed.`);
-        }
-
-        if (progress >= 100 || state === 'completed') {
-          console.log('✅ Job completed!');
+        const res = await axios.get(url, {
+          headers: this.headers,
+          signal: AbortSignal.timeout(Math.min(30000, remaining)),
+        });
+        const { state, progress } = res.data ?? {};
+        if (state === 'failed') throw new Error('Import job failed');
+        if (state === 'completed' || (!state && progress === 100)) {
           return res.data;
         }
-
-        await new Promise((r) => setTimeout(r, delay));
-      } catch (err: any) {
-        if (err.code === 'ECONNRESET') {
-          console.warn(`Retrying (${jobId}): ECONNRESET`);
-          continue;
+      } catch (error) {
+        if (!axios.isAxiosError(error)) throw error;
+        const status = error.response?.status;
+        if (status && status !== 404 && status < 500) {
+          throw httpFailure('Could not check import status', error);
         }
-        if (err.status === 404) {
-          console.warn(`Retrying Job not found: ${jobId}`);
-          continue;
-        }
-        throw new Error(
-          `Failed to check job status for ${jobId}: ${err.message}`,
-        );
       }
+      const delay = Math.min(2000, deadline - Date.now());
+      if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
     }
     throw new Error(
-      `Job ${jobId} did not complete after ${maxRetries} attempts`,
+      'The import may still finish. Check the course in OpenDash before trying again.',
     );
   }
 
-  private async uploadNewOpendash(zipPath: string) {
-    await this.uploadCmi5(zipPath);
-
-    console.log('Successfully uploaded course');
-  }
-
   private async uploadCmi5(zipPath: string) {
-    try {
-      const url = `${this.baseUrl}/service-arch-api/v2/lms/courses/import/cmi5`;
-      const form = new FormData();
-      form.append('file', fs.createReadStream(zipPath));
-      form.append('overwrite', 'false');
-      await axios.post(url, form, {
+    const url = `${this.baseUrl}/service-arch-api/v2/lms/courses/import/cmi5`;
+    const form = new FormData();
+    form.append('file', fs.createReadStream(zipPath));
+    form.append('overwrite', 'false');
+    const response = await axios
+      .post(url, form, {
         headers: { ...this.headers, ...form.getHeaders() },
+      })
+      .catch((error: unknown) => {
+        throw httpFailure('Course upload failed', error);
       });
-    } catch (error) {
-      new Error(`Error uploading file to opendash failed. ${error}`);
+
+    const { id, queueName, state } = response.data ?? {};
+    if (state === 'failed') throw new Error('Import job failed');
+    if (queueName !== undefined || response.status === 202) {
+      if (
+        typeof queueName !== 'string' ||
+        !queueName ||
+        !((typeof id === 'string' && id) || typeof id === 'number')
+      )
+        throw new Error('Import job details are incomplete');
+      await this.checkJobStatus(String(id), queueName);
     }
+    console.log('Successfully uploaded course');
   }
 
   public async uploadCourse(
@@ -190,20 +185,14 @@ export class OpendashUploadService {
     try {
       const allCourses = await this.getAllCourses(courseData.courseTitle);
       existingCourse = allCourses?.data?.find(
-        (c: any) => c.name === courseData.courseTitle,
+        (course: { name: string }) => course.name === courseData.courseTitle,
       );
     } catch (error) {
-      console.error(
-        'Could not get courses',
-        this.jwt,
-        this.baseUrl,
-        courseData.courseTitle,
-      );
-      return;
+      throw httpFailure('Could not get courses', error);
     }
 
     if (existingCourse) {
-      console.log('Course already exists:', existingCourse.identifier);
+      console.log('Course already exists');
       if (applyAuMappings) {
         if (this.useRealAuid) {
           await auMappingService.resolveAllAus(courseData, this.baseUrl);
@@ -218,7 +207,7 @@ export class OpendashUploadService {
       return;
     }
 
-    this.uploadNewOpendash(zipPath);
+    await this.uploadCmi5(zipPath);
     if (applyAuMappings) {
       await auMappingService.resolveAllAus(courseData, this.baseUrl);
     }

@@ -87,7 +87,7 @@ export function registerBuild(program: Command): void {
             baseUrl: endpoint,
             jwt,
           });
-          auMappingService.resolveAllAus(courseData);
+          await auMappingService.resolveAllAus(courseData);
         } else {
           console.log('❌  No JWT was provided');
         }
