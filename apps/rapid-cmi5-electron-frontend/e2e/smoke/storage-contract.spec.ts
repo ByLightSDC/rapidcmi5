@@ -919,38 +919,6 @@ function savedWith(
 const editFirstSlide = (page: Page, scenario: Scenario) =>
   editOpenSlide(page, scenario.written[fixturePaths.firstSlide]);
 
-/**
- * Loads the code editor from the installed package, because the Files view
- * waits for it and the page would otherwise fetch it from the network.
- */
-async function loadCodeEditor(page: Page) {
-  const installed = join(
-    require.resolve('monaco-editor/package.json'),
-    '../min/vs',
-  );
-  await page.context().route('**/vs/**', (route) =>
-    route.fulfill({
-      path: join(
-        installed,
-        new URL(route.request().url()).pathname.split('/vs/')[1],
-      ),
-    }),
-  );
-  await page.addScriptTag({ url: '/vs/loader.js' });
-  await page.addScriptTag({
-    content: `
-    require.config({ paths: { vs: '/vs' } });
-    require(['vs/editor/editor.main'], () => {
-      document.documentElement.dataset.codeEditor = 'ready';
-    });
-  `,
-  });
-  await expect(page.locator('html')).toHaveAttribute(
-    'data-code-editor',
-    'ready',
-  );
-}
-
 const pastedName = fixturePaths.pastedImage.split('/').pop() ?? '';
 const renamedImage = fixturePaths.imageRenamed.split('/').pop() ?? '';
 const originalImage = fixturePaths.image.split('/').pop() ?? '';
@@ -1022,7 +990,6 @@ const drivers: Record<ScenarioId, Driver> = {
   'case-rename': {
     async prepare(page) {
       await expect(slideItem(page, 'Opening')).toBeVisible();
-      await loadCodeEditor(page);
       await showTool(page, 'files');
       const tree = page.getByRole('tree');
       for (const folder of fixturePaths.image.split('/').slice(0, -1))

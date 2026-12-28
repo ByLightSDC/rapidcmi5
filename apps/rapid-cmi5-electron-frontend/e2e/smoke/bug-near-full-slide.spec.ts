@@ -1,6 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
-import { join } from 'node:path';
 import { openTutorial, showTool } from '../screens';
 
 async function launchSandbox(page: Page) {
@@ -160,17 +159,6 @@ async function openFiles(page: Page) {
 }
 
 async function removeSpareFile(page: Page, space: 'near' | 'full') {
-  // Serve the file viewer's scripts from the installed editor so this test
-  // does not depend on a public server being reachable.
-  await page.route('**/vs/**', async (route) => {
-    const file = new URL(route.request().url()).pathname.split('/vs/')[1];
-    if (!/^(loader\.js|editor\/editor\.main\.(js|css))$/.test(file)) {
-      return route.abort();
-    }
-    return route.fulfill({
-      path: join('node_modules/monaco-editor/min/vs', file),
-    });
-  });
   const { tree, folder } = await openFiles(page);
   await folder.evaluate((element) => {
     const dataTransfer = new DataTransfer();

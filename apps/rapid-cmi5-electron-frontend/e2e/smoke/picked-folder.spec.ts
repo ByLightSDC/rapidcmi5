@@ -1,6 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
 import { settleOpening } from '@rapid-cmi5/storage-contract';
-import { join } from 'node:path';
 import {
   chooseProject,
   courseDirectory,
@@ -270,15 +269,6 @@ test('a project with an unfinished rename opens when the browser stores no recor
       return new Promise(() => undefined);
     };
   });
-  // The Files view waits for the code editor, which must not need the network.
-  await page.route('**/vs/**', (route) =>
-    route.fulfill({
-      path: join(
-        'node_modules/monaco-editor/min/vs',
-        new URL(route.request().url()).pathname.split('/vs/')[1],
-      ),
-    }),
-  );
   await showTool(page, 'files');
   await page
     .getByRole('tree')

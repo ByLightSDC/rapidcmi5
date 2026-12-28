@@ -1,5 +1,4 @@
 import { expect, Page, test } from '@playwright/test';
-import { join } from 'node:path';
 import { openTutorial, showTool, startNewProject } from '../screens';
 
 async function enterAddress(page: Page, address: string) {
@@ -38,15 +37,6 @@ async function typeDuringImport(page: Page, refresh: 'before' | 'during') {
   await expect(
     page.getByRole('button', { name: 'Save Files', exact: true }),
   ).toBeVisible({ timeout: 30_000 });
-  await page.route('**/vs/**', async (route) => {
-    const file = new URL(route.request().url()).pathname.split('/vs/')[1];
-    if (!/^(loader\.js|editor\/editor\.main\.(js|css))$/.test(file)) {
-      return route.abort();
-    }
-    return route.fulfill({
-      path: join('node_modules/monaco-editor/min/vs', file),
-    });
-  });
   await showTool(page, 'files');
   const folder = page.getByRole('tree').getByText('sandbox', { exact: true });
   // Files are imported in order. Reading the next file means the first tree refresh has finished.

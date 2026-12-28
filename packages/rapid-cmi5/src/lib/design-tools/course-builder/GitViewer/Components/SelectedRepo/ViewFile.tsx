@@ -1,6 +1,5 @@
 import { useDispatch, useSelector } from 'react-redux';
-import * as monaco from 'monaco-editor';
-import { Editor } from '@monaco-editor/react';
+import type * as monaco from 'monaco-editor';
 import { useCallback, useState, useEffect, useRef, useContext } from 'react';
 import { Box, Typography } from '@mui/material';
 import {
@@ -12,7 +11,7 @@ import { RootState, AppDispatch } from '../../../../../state/store/store';
 import { useAskBeforeUnload } from '../../../../../services/storage/useAskBeforeUnload';
 import { useFileStep } from '../../../../../app/leaveStep';
 import { registerUnsavedText } from '../../../../../services/storage/unsavedText';
-import { ButtonModalCancelUi } from '@rapid-cmi5/ui';
+import { ButtonModalCancelUi, TextEditorContext } from '@rapid-cmi5/ui';
 
 /* Icons */
 import { Stack, useTheme } from '@mui/system';
@@ -38,6 +37,7 @@ function OpenFile({ fileState }: Pick<RepoState, 'fileState'>) {
   );
   const { handleUpdateFile } = useContext(GitContext);
 
+  const Editor = useContext(TextEditorContext);
   const dispatch = useDispatch<AppDispatch>();
   const theme = useTheme();
   const [monacoEditorTheme, setMonacoEditorTheme] = useState(
@@ -93,37 +93,39 @@ function OpenFile({ fileState }: Pick<RepoState, 'fileState'>) {
   }, [theme]);
 
   useEffect(() => {
-    if (!editorRef) return;
+    if (!editorRef || !monacoRef) return;
     const blocks = parseConflictBlocksFromModel(editorContent);
     const decos: monaco.editor.IModelDeltaDecoration[] = [];
 
     for (const b of blocks) {
       if (b.right_start && b.right_end) {
         decos.push({
-          range: new monaco.Range(b.right_start, 1, b.right_end + 1, 1),
+          range: new monacoRef.Range(b.right_start, 1, b.right_end + 1, 1),
           options: {
             isWholeLine: true,
             className: 'mergeRight',
             stickiness:
-              monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+              monacoRef.editor.TrackedRangeStickiness
+                .NeverGrowsWhenTypingAtEdges,
           },
         });
       }
       if (b.left_start && b.left_end) {
         decos.push({
-          range: new monaco.Range(b.left_start - 1, 1, b.left_end, 1),
+          range: new monacoRef.Range(b.left_start - 1, 1, b.left_end, 1),
           options: {
             isWholeLine: true,
             className: 'mergeLeft',
             stickiness:
-              monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+              monacoRef.editor.TrackedRangeStickiness
+                .NeverGrowsWhenTypingAtEdges,
           },
         });
       }
     }
 
     decorationsRef.current?.set(decos);
-  }, [editorRef, editorContent]);
+  }, [editorRef, editorContent, monacoRef]);
 
   useAskBeforeUnload(isSavable);
   useEffect(() => {

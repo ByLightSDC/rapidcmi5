@@ -1,4 +1,6 @@
 import * as ReactDOM from 'react-dom/client';
+import { TextEditorContext } from '@rapid-cmi5/ui';
+import { AppTextEditor } from './app/AppTextEditor';
 import AppWrapper from './app/AppWrapper';
 import { fsApi, ipc } from '@rapid-cmi5/react-editor';
 
@@ -34,5 +36,9 @@ enableMocking().then(() => {
   const root = ReactDOM.createRoot(
     document.getElementById('root') as HTMLElement,
   );
-  root.render(<AppWrapper />);
+  root.render(
+    <TextEditorContext.Provider value={AppTextEditor}>
+      <AppWrapper />
+    </TextEditorContext.Provider>,
+  );
 });

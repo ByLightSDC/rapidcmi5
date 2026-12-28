@@ -1,8 +1,21 @@
-import { Editor } from '@monaco-editor/react';
-import * as monaco from 'monaco-editor';
+import {
+  Editor as DefaultEditor,
+  type EditorProps,
+} from '@monaco-editor/react';
 import Box from '@mui/material/Box';
 import { useTheme } from '@mui/system';
-import { useEffect, useRef } from 'react';
+import { createContext, useContext, type ComponentType } from 'react';
+
+export type TextEditorProps = Pick<
+  EditorProps,
+  'height' | 'language' | 'theme' | 'value' | 'options' | 'onMount'
+> & {
+  onChange?: (value: string | undefined) => void;
+  onBlur?: () => void;
+};
+
+export const TextEditorContext =
+  createContext<ComponentType<TextEditorProps>>(DefaultEditor);
 
 export const runtimeToMonacoLanguage: Record<string, string> = {
   nodejs: 'javascript',
@@ -71,16 +84,8 @@ export function MonacoEditor({
 }: tMonacoEditorProps) {
   const theme = useTheme();
   const monacoTheme = theme.palette.mode === 'light' ? 'light' : 'vs-dark';
-  const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
-
+  const Editor = useContext(TextEditorContext);
   const resolvedLanguage = resolveMonacoLanguage(language);
-
-  useEffect(() => {
-    const model = editorRef.current?.getModel();
-    if (model) {
-      monaco.editor.setModelLanguage(model, resolvedLanguage);
-    }
-  }, [resolvedLanguage]);
 
   return (
     <Box
@@ -111,8 +116,8 @@ export function MonacoEditor({
           tabSize: 2,
         }}
         onChange={onChange}
+        onBlur={onBlur}
         onMount={(editor) => {
-          editorRef.current = editor;
           if (onBlur) {
             editor.onDidBlurEditorWidget(onBlur);
           }
