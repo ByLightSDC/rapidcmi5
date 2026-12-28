@@ -278,6 +278,7 @@ test('A review that the app was killed in goes on after the next start', async (
   // A start in test mode empties the folder of the projects, so the project
   // waits beside it as it was left.
   const aside = path.join(dir, '../../..', `${projectName}-killed`);
+  fs.rmSync(aside, { recursive: true, force: true });
   fs.renameSync(dir, aside);
   app = await electron.launch({
     args: electronTestArgs(),

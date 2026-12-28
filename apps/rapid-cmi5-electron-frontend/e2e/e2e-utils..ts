@@ -8,7 +8,8 @@ export const PUBLIC_TEST_REPO =
 // display and its authority file are passed on when set. Without them the
 // window cannot open on a virtual screen such as xvfb-run in CI. The session
 // bus and the desktop name are passed on too, because safe storage finds the
-// keyring through them.
+// keyring through them. A run that sets XDG_CONFIG_HOME keeps its projects apart
+// from another run on the same computer.
 export function electronTestEnv(): Record<string, string> {
   const env: Record<string, string> = { ELECTRON_IS_TEST: 'true' };
   for (const name of [
@@ -16,6 +17,7 @@ export function electronTestEnv(): Record<string, string> {
     'XAUTHORITY',
     'DBUS_SESSION_BUS_ADDRESS',
     'XDG_CURRENT_DESKTOP',
+    'XDG_CONFIG_HOME',
   ]) {
     const value = process.env[name];
     if (value) {
