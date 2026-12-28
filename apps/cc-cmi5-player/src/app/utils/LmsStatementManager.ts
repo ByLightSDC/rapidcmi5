@@ -21,6 +21,7 @@ import { RootState } from '../redux/store';
 import { cmi5Instance } from '../session/cmi5';
 import { CourseAUProgress, SlideStatus } from '../types/CourseAUProgress';
 import { SlideChangedStatus } from '../types/SlideState';
+import { isAccepted } from './AcceptedResult';
 import { shouldReportAuProgress } from './AuProgressTransition';
 import {
   calculateQuizScore,
@@ -38,6 +39,7 @@ import {
   markProgressReported,
   rememberFinishedSlide,
   saveCourseAUProgressToLRS,
+  type SessionAU,
   takeFinishedSlides,
   updateSlideStatus,
 } from './CourseAUProgressHelpers';
@@ -468,9 +470,6 @@ function getAuSnapshot(courseAUProgress: CourseAUProgress): AuSnapshot {
   };
 }
 
-// Keep the session maximum outside the saved progress so old inflated values can recover.
-type SessionAU = CourseAUProgress & { sessionProgress?: number };
-
 function updateAuStatus(courseAUProgress: SessionAU): void {
   courseAUProgress.sessionProgress = calculateProgressPercentage(
     courseAUProgress,
@@ -593,7 +592,8 @@ async function handleAuLMSProgress(
 /**
  * Reports a unit that only the merged record finishes. Removing an unfinished
  * slide can do that, and so can the stored and the session progress together.
- * What either record finished by itself has already been reported.
+ * What either record finished by itself has already been reported, and so has
+ * what the LMS accepted before an older player lowered the stored record.
  * Returns true when it reports the unit, which also saves the record.
  */
 export function reportResumedCompletion(
@@ -603,6 +603,7 @@ export function reportResumedCompletion(
 ): boolean {
   const isNew = (flag: 'auCompleted' | 'auPassed') =>
     merged.progress[flag] &&
+    !isAccepted(flag, merged.courseStructure.moveOn) &&
     !restored.progress[flag] &&
     !session.progress[flag];
   const completed = isNew('auCompleted');

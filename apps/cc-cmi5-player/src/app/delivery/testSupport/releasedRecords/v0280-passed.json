@@ -1,0 +1,90 @@
+{
+  "progress": {
+    "auProgress": 100,
+    "auCompleted": true,
+    "auPassed": true,
+    "totalProgressSteps": 4,
+    "slideStatus": {
+      "course/lakes/intro.md": {
+        "viewed": true,
+        "audioCompleted": false,
+        "scrolledToBottom": false,
+        "dwellCompleted": true,
+        "completed": true,
+        "passed": true,
+        "failed": false
+      },
+      "course/lakes/lake.md": {
+        "viewed": true,
+        "audioCompleted": false,
+        "scrolledToBottom": false,
+        "dwellCompleted": false,
+        "completed": true,
+        "passed": true,
+        "failed": false
+      },
+      "course/lakes/end.md": {
+        "viewed": true,
+        "audioCompleted": false,
+        "scrolledToBottom": false,
+        "dwellCompleted": true,
+        "completed": true,
+        "passed": true,
+        "failed": false
+      }
+    },
+    "activityStatus": {
+      "course%2Flakes%2Flake.md::lake": {
+        "type": "quiz",
+        "slideIndex": 1,
+        "slideGuid": "course/lakes/lake.md",
+        "completed": true,
+        "passed": true,
+        "score": {
+          "raw": 100,
+          "min": 0,
+          "max": 100,
+          "scaled": 1
+        },
+        "metadata": {
+          "originalData": {
+            "activityType": "Quiz",
+            "activityContent": {
+              "title": "Lake quiz",
+              "cmi5QuizId": "lake",
+              "passingScore": 80,
+              "completionRequired": "passed",
+              "moveOnCriteria": "completed-and-passed",
+              "rc5id": "r-lake",
+              "questions": [
+                {
+                  "question": "Which lake is in Italy?",
+                  "type": "freeResponse",
+                  "cmi5QuestionId": "q1",
+                  "typeAttributes": {
+                    "correctAnswer": "Como",
+                    "grading": "exact"
+                  }
+                }
+              ]
+            },
+            "scoreData": {
+              "allAnswers": ["Como"]
+            }
+          },
+          "calculatedScore": {
+            "raw": 100,
+            "min": 0,
+            "max": 100,
+            "scaled": 1
+          }
+        },
+        "completedAt": "2026-12-27T21:40:56.854Z",
+        "meetsCriteria": true,
+        "passedAt": "2026-12-27T21:40:56.854Z"
+      }
+    }
+  },
+  "lastUpdated": "2026-12-27T21:41:02.923Z",
+  "version": "1.0.0"
+}

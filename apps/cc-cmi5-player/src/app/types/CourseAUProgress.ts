@@ -76,8 +76,18 @@ export interface ProgressTracking {
   };
 }
 
+/**
+ * What is known about the result of the unit, with the registration and the fact
+ * in the name. An LMS merges a save into the stored record by its top level, so
+ * a save that does not know a fact, or belongs to another enrolment, leaves it
+ * as it is.
+ */
+export type AcceptedFacts = Partial<
+  Record<`accepted/${string}/${string}`, unknown>
+>;
+
 // Main CourseAUProgress object
-export interface CourseAUProgress {
+export interface CourseAUProgress extends AcceptedFacts {
   // Course structure (from auJson)
   courseStructure: CourseStructure;
 
