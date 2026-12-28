@@ -5,6 +5,7 @@ import {
   openProject,
   readProjectFile,
 } from './support/project';
+import { field, stored } from './support/quiz';
 import { saveButton, slidePath, writeFiles } from './support/slides';
 
 const quiz = {
@@ -49,8 +50,11 @@ const block = (name: 'quiz' | 'download') =>
     ':::',
   ].join('\n');
 
-/** The new block enables Save Files before the row is removed. */
-async function removeRow(
+/**
+ * Opens a new block, which enables Save Files, and stops the clock, so that no
+ * form writes by itself.
+ */
+async function openWithStoppedClock(
   page: Page,
   name: 'quiz' | 'download',
   place = (content: string) => content,
@@ -65,10 +69,18 @@ async function removeRow(
       ? '[name="questions[0].typeAttributes.options[1].text"]'
       : '[name="files[1].name"]',
   );
-  const removed = name === 'quiz' ? 'Blue' : 'Answers';
-  await expect(row).toHaveValue(removed);
+  await expect(row).toHaveValue(name === 'quiz' ? 'Blue' : 'Answers');
   await expect(saveButton(page)).toBeEnabled();
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
+  return row;
+}
+
+async function removeRow(
+  page: Page,
+  name: 'quiz' | 'download',
+  place?: (content: string) => string,
+) {
+  const row = await openWithStoppedClock(page, name, place);
   await (
     name === 'quiz'
       ? page.getByRole('button', { name: 'Remove option 2' })
@@ -78,9 +90,8 @@ async function removeRow(
   else await expect(row).toHaveCount(0);
 }
 
-async function save(page: Page, keyboard = false) {
-  if (keyboard) await saveButton(page).press('Enter');
-  else await saveButton(page).click();
+async function save(page: Page, press = () => saveButton(page).click()) {
+  await press();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await page.clock.resume();
@@ -98,9 +109,27 @@ test('Save Files by keyboard keeps a removed quiz option out of the file', async
   page,
 }) => {
   await removeRow(page, 'quiz');
-  const text = await save(page, true);
+  const text = await save(page, () => saveButton(page).press('Enter'));
   expect(text).toContain('Green');
   expect(text).not.toContain('Blue');
+  await expect(saveButton(page)).toBeDisabled();
+});
+
+test('Save Files right after typing in a question saves the text', async ({
+  page,
+}) => {
+  await openWithStoppedClock(page, 'quiz');
+  const question = field(page, 'questions[0].question');
+  await question.press('End');
+  await page.keyboard.type(' Say why.');
+  await expect(question).toHaveValue('Which colour? Say why.');
+  // The form has not written the text to the slide by itself.
+  expect((await stored(page)).questions[0].question).toBe('Which colour?');
+
+  // Assistive technology can press a button without moving the focus, so the
+  // form does not notice that the author leaves it.
+  const text = await save(page, () => saveButton(page).dispatchEvent('click'));
+  expect(text).toContain('"question": "Which colour? Say why."');
   await expect(saveButton(page)).toBeDisabled();
 });
 

@@ -6,11 +6,15 @@ import { ThemeProvider } from '@mui/material';
 import {
   RC5ActivityTypeEnum,
   type AnswerType,
+  type CTFContent,
   type QuizContent,
+  type QuizVarations,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
+  AuCTF,
   AuQuiz,
   commonAppReducer,
+  ctfReducer,
   FormCrudType,
   lightTheme,
 } from '@rapid-cmi5/ui';
@@ -56,7 +60,7 @@ const choice = question('choice', 'multipleChoice', {
   ],
 });
 /** The quiz as the slide holds it, whose JSON can be anything. */
-const quiz = (questions: object[]): QuizContent =>
+const quiz = (questions: unknown[]): QuizContent =>
   JSON.parse(
     JSON.stringify({
       cmi5QuizId: 'lakes',
@@ -68,7 +72,9 @@ const quiz = (questions: object[]): QuizContent =>
   );
 
 const show = (element: ReactElement) => {
-  const store = configureStore({ reducer: { commonApp: commonAppReducer } });
+  const store = configureStore({
+    reducer: { commonApp: commonAppReducer, auCTF: ctfReducer },
+  });
   return act(async () => {
     render(
       <Provider store={store}>
@@ -82,21 +88,32 @@ const press = (name: string) =>
     fireEvent.click(screen.getByRole('button', { name }));
   });
 
-/** Presses the button in the form of the quiz and returns what it saved. */
-async function edit(content: QuizContent, name: string) {
+const type = (name: string, value: string) =>
+  act(async () => {
+    fireEvent.change(screen.getByTestId(`field-${name}`), {
+      target: { value },
+    });
+  });
+
+/** Changes the quiz in its form and returns the content that it saved. */
+async function edit(
+  content: QuizContent,
+  change: () => Promise<void>,
+  activityType: QuizVarations = RC5ActivityTypeEnum.quiz,
+) {
   const onSave = jest.fn();
   await show(
     <QuizForm
-      activityType={RC5ActivityTypeEnum.quiz}
+      activityType={activityType}
       crudType={FormCrudType.edit}
       defaultFormData={content}
       onSave={onSave}
     />,
   );
-  await press(name);
+  await change();
   await waitFor(() => expect(onSave).toHaveBeenCalled(), { timeout: 3000 });
   cleanup();
-  return quiz(onSave.mock.lastCall?.[1].questions);
+  return JSON.parse(JSON.stringify(onSave.mock.lastCall?.[1]));
 }
 
 /** Opens the quiz with a stored attempt and submits it when that is possible. */
@@ -140,8 +157,195 @@ it.each([
     expect(await resume(quiz(questions), answers)).toContain('score: 100%');
     cleanup();
 
-    const edited = await edit(quiz(questions), button);
+    const edited = await edit(quiz(questions), () => press(button));
 
     expect(await resume(edited, answers)).toContain(result);
   },
 );
+
+describe('a stored CTF attempt', () => {
+  const ctf = ['A', 'B', 'C'].map((name) =>
+    question(name, 'freeResponse', { correctAnswer: name.toLowerCase() }),
+  );
+  // The page of these tests cannot draw, and no result needs the picture.
+  const pen: CanvasRenderingContext2D = new Proxy(Object.create(null), {
+    get: () => () => pen,
+  });
+  const drawing = jest.spyOn(HTMLCanvasElement.prototype, 'getContext');
+  beforeEach(() => {
+    drawing.mockReturnValue(pen);
+  });
+  afterAll(() => drawing.mockRestore());
+
+  type Attempt = {
+    answers: Record<string, string>;
+    grades: Record<string, 0 | 1>;
+  };
+
+  /** The attempt that the release stored: A is right and B is wrong. */
+  const attempt: Attempt = {
+    answers: { 0: 'a', 1: 'x' },
+    grades: { 0: 1, 1: 0 },
+  };
+
+  /**
+   * Opens the CTF with a stored attempt whose learner stands at the given
+   * place, and returns what the learner sees there.
+   */
+  async function play(
+    content: QuizContent,
+    currentQuestion: number,
+    stored = attempt,
+  ) {
+    const shown: CTFContent = JSON.parse(JSON.stringify(content));
+    await show(
+      <AuCTF
+        content={shown}
+        auProps={{
+          activeTab: 1,
+          isAuthenticated: true,
+          getActivityCache: async () => ({
+            ctfId: 'lakes',
+            slideNumber: 1,
+            currentQuestion,
+            score: 0,
+            submitted: false,
+            ...stored,
+          }),
+          setActivityCache: async () => undefined,
+          submitScore: () => undefined,
+        }}
+      />,
+    );
+    const text = document.querySelector('#ctf-activity')?.textContent ?? '';
+    const answer = screen.getByRole<HTMLTextAreaElement>('textbox');
+    return {
+      totals: /Attempted:.*Score:[\d.]+%/.exec(text)?.[0],
+      prompt: /Now answering:(\w)/.exec(text)?.[1],
+      answer: answer.value,
+      // A right answer cannot be written again.
+      isRight: answer.disabled,
+    };
+  }
+
+  // The results are those of the version before the card for the same edits,
+  // also where a moved question meets the answer to another one.
+  it.each([
+    ['Add question', 2, 'Attempted:2/4Flags:1Score:25%', 'C', '', false],
+    ['Add question', 0, 'Attempted:2/4Flags:1Score:25%', 'A', 'a', true],
+    ['Remove question 1', 2, 'Attempted:0/2Flags:0Score:0%', 'B', '', false],
+    ['Remove question 1', 0, 'Attempted:2/2Flags:1Score:50%', 'B', 'a', true],
+    [
+      'Move question 1 later',
+      0,
+      'Attempted:2/3Flags:1Score:33.3%',
+      'B',
+      'a',
+      true,
+    ],
+    [
+      'Move question 1 later',
+      1,
+      'Attempted:2/3Flags:1Score:33.3%',
+      'A',
+      'x',
+      false,
+    ],
+  ])(
+    'meets the same questions as before after %s with the learner at %s',
+    async (button, place, totals, prompt, answer, isRight) => {
+      expect(await play(quiz(ctf), 1)).toEqual({
+        totals: 'Attempted:2/3Flags:1Score:33.3%',
+        prompt: 'B',
+        answer: 'x',
+        isRight: false,
+      });
+      cleanup();
+
+      const edited = await edit(
+        quiz(ctf),
+        () => press(button),
+        RC5ActivityTypeEnum.ctf,
+      );
+
+      expect(await play(edited, place)).toEqual({
+        totals,
+        prompt,
+        answer,
+        isRight,
+      });
+    },
+  );
+
+  it('keeps its place behind a stored row that is no question', async () => {
+    const [a, b, c] = ctf;
+    const content = quiz([a, ['bad', 'row'], b, c]);
+    const stored: Attempt = {
+      answers: { 0: 'a', 2: 'b' },
+      grades: { 0: 1, 2: 1 },
+    };
+    const before = await play(content, 2, stored);
+    expect(before).toEqual({
+      totals: 'Attempted:2/4Flags:2Score:50%',
+      prompt: 'B',
+      answer: 'b',
+      isRight: true,
+    });
+    cleanup();
+
+    const edited = await edit(
+      content,
+      () => type('questions[0].question', 'New?'),
+      RC5ActivityTypeEnum.ctf,
+    );
+
+    expect(await play(edited, 2, stored)).toEqual(before);
+  });
+
+  it('keeps its place behind an empty row when other questions move', async () => {
+    const [a, b, c] = ctf;
+    const content = quiz([a, '', b, c]);
+    const stored: Attempt = {
+      answers: { 0: 'a', 2: 'b', 3: 'x' },
+      grades: { 0: 1, 2: 1, 3: 0 },
+    };
+    const before = await play(content, 3, stored);
+    expect(before).toMatchObject({ prompt: 'C', answer: 'x', isRight: false });
+    cleanup();
+
+    const edited = await edit(
+      content,
+      () => press('Move question 1 later'),
+      RC5ActivityTypeEnum.ctf,
+    );
+
+    const saved: unknown[] = edited.questions;
+    expect(saved).toEqual([
+      '',
+      expect.objectContaining({ question: 'B' }),
+      expect.objectContaining({ question: 'A' }),
+      expect.objectContaining({ question: 'C' }),
+    ]);
+    expect(await play(edited, 3, stored)).toMatchObject({
+      prompt: 'C',
+      answer: 'x',
+      isRight: false,
+    });
+  });
+
+  it('is not found under a new activity id', async () => {
+    const renamed = await edit(
+      quiz(ctf),
+      () => type('cmi5QuizId', 'seas'),
+      RC5ActivityTypeEnum.ctf,
+    );
+
+    expect(renamed.cmi5QuizId).toBe('seas');
+    expect(await play(renamed, 1)).toEqual({
+      totals: 'Attempted:0/3Flags:0Score:0%',
+      prompt: 'A',
+      answer: '',
+      isRight: false,
+    });
+  });
+});

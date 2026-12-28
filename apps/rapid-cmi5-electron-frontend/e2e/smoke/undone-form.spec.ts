@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { readProjectFile } from './support/project';
-import { block, field, openBlock, stored } from './support/quiz';
+import { block, field, openBlock, openSettings, stored } from './support/quiz';
 import {
   richText,
   save,
@@ -49,6 +49,7 @@ for (const name of ['quiz', 'ctf']) {
     page,
   }) => {
     await openBlock(page, block(name, quiz));
+    await openSettings(page);
     await edit(page, 'title', 'Rivers');
     await richText(page).getByText('Intro', { exact: true }).click();
     await undo(page);
@@ -93,6 +94,7 @@ for (const [action, act] of [
       questions: [{ ...quiz.questions[0], cmi5QuestionId: 'my-own-id' }],
     }).replace('[', '\\[')}\n:::`;
     await openBlock(page, text);
+    await openSettings(page);
     await expect(field(page, 'title')).toHaveValue('Lakes');
     await act(page);
     await typeAfter(page, 'Intro', '!');
@@ -108,6 +110,7 @@ for (const name of ['quiz', 'ctf']) {
     page,
   }) => {
     await openBlock(page, block(name, quiz));
+    await openSettings(page);
     const score = field(page, 'passingScore');
     const message = page.getByText('There is a maximum value of 100');
     const narrow = richText(page).locator('[data-block-override="true"]');
@@ -146,6 +149,7 @@ test('Undo right after typing takes back only the typed text', async ({
   page,
 }) => {
   await openBlock(page, block('quiz', quiz));
+  await openSettings(page);
   await edit(page, 'title', 'Rivers');
   await field(page, 'title').press('End');
   await page.keyboard.type(' and seas');
@@ -167,6 +171,7 @@ for (const way of ['Save Files', 'a switch to Markdown'] as const) {
     page,
   }) => {
     await openBlock(page, block('quiz', quiz));
+    await openSettings(page);
     // Save Files turns on a moment after the first edit of the slide.
     await typeAfter(page, 'Intro', '!');
     await expect(saveButton(page)).toBeEnabled();
@@ -201,6 +206,7 @@ for (const way of ['Save Files', 'a switch to Markdown'] as const) {
 
 test('typing after Undo at once keeps every letter', async ({ page }) => {
   await openBlock(page, block('quiz', quiz));
+  await openSettings(page);
   await field(page, 'title').press('End');
   await page.keyboard.type(' X');
   await undo(page);
@@ -276,6 +282,7 @@ test('a quiz inside a tab follows Undo in its field', async ({ page }) => {
     page,
     `:::::tabs\n::::tabContent{title="Visit"}\n${block('quiz', quiz)}\n::::\n:::::`,
   );
+  await openSettings(page);
   const title = field(page, 'title');
   await title.fill('Rivers');
   await page.waitForTimeout(1_000);

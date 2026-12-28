@@ -29,6 +29,7 @@ import { getQuestionProblems } from './quizQuestionProblems';
 import {
   completeQuestion,
   DEFAULT_MATCHING_QUESTION,
+  fieldsOf,
   listOf,
   readTrueFalse,
   StoredOption,
@@ -184,6 +185,8 @@ interface QuizQuestionFieldsProps {
   /** The place of the question in the form, such as questions[0]. */
   name: string;
   question: StoredQuestion;
+  /** A CTF asks for text only, so its types are neither shown nor changed. */
+  isCtf: boolean;
   readOnly: boolean;
   editQuestion: EditQuestion;
   focusOn: (...names: string[]) => void;
@@ -191,7 +194,7 @@ interface QuizQuestionFieldsProps {
 
 /** The text, type and answers of the question that the card shows. */
 export function QuizQuestionFields(props: QuizQuestionFieldsProps) {
-  const { name, question, readOnly, editQuestion } = props;
+  const { name, question, isCtf, readOnly, editQuestion } = props;
   const { type, typeAttributes } = question;
   const problems = getQuestionProblems(question);
   const isMatching = type === QuestionResponse.Matching;
@@ -200,7 +203,7 @@ export function QuizQuestionFields(props: QuizQuestionFieldsProps) {
     editQuestion(
       (stored) => ({
         ...stored,
-        typeAttributes: { ...stored.typeAttributes, ...change },
+        typeAttributes: { ...fieldsOf(stored.typeAttributes), ...change },
       }),
       isSavedAtOnce,
     );
@@ -217,7 +220,7 @@ export function QuizQuestionFields(props: QuizQuestionFieldsProps) {
         typeAttributes:
           newType === QuestionResponse.TrueFalse
             ? {
-                ...attributes,
+                ...fieldsOf(attributes),
                 correctAnswer:
                   readTrueFalse(attributes?.correctAnswer) ?? 'True',
               }
@@ -236,23 +239,25 @@ export function QuizQuestionFields(props: QuizQuestionFieldsProps) {
       <Box
         sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'start', gap: 1 }}
       >
-        <CardSelect
-          name={`${name}.type`}
-          label="Question Type"
-          value={type}
-          choices={responseOptions}
-          onChoose={chooseType}
-          disabled={readOnly}
-          error={Boolean(problems['type'])}
-          helperText={problems['type']}
-        />
+        {!isCtf && (
+          <CardSelect
+            name={`${name}.type`}
+            label="Question Type"
+            value={type}
+            choices={responseOptions}
+            onChoose={chooseType}
+            disabled={readOnly}
+            error={Boolean(problems['type'])}
+            helperText={problems['type']}
+          />
+        )}
         <CardSelect
           name={`${name}.typeAttributes.grading`}
           label="Response Type"
           value={typeAttributes?.grading}
           choices={gradingOptions}
           onChoose={chooseGrading}
-          disabled={readOnly || isMatching}
+          disabled={readOnly || isCtf || isMatching}
           error={Boolean(problems['typeAttributes.grading'])}
           helperText={problems['typeAttributes.grading']}
         />
@@ -362,7 +367,7 @@ function QuestionOptions({
       (stored) => ({
         ...stored,
         typeAttributes: {
-          ...stored.typeAttributes,
+          ...fieldsOf(stored.typeAttributes),
           options: change(listOf(stored.typeAttributes?.options)),
         },
       }),
@@ -373,9 +378,11 @@ function QuestionOptions({
     editOptions(
       (stored) =>
         stored.map((option, index) => {
-          if (index === marked) return { ...option, correct };
+          if (index === marked) return { ...fieldsOf(option), correct };
           // A multiple choice has one answer, so a new mark takes the others.
-          return isSingle && correct ? { ...option, correct: false } : option;
+          return isSingle && correct && !Array.isArray(option)
+            ? { ...option, correct: false }
+            : option;
         }),
       true,
     );
@@ -383,7 +390,7 @@ function QuestionOptions({
   return (
     <CardList title="Options *" error={problems['typeAttributes.options']}>
       {options.map((option, index) => (
-        <Box key={index} sx={rowStyle}>
+        <Box key={index} sx={{ ...rowStyle, flexWrap: 'wrap' }}>
           <Checkbox
             name={`${list}[${index}].correct`}
             inputProps={{ 'aria-label': `Option ${index + 1} is correct` }}
@@ -395,45 +402,51 @@ function QuestionOptions({
               checkedIcon: <RadioButtonCheckedIcon />,
             })}
           />
-          <CardField
-            name={`${list}[${index}].text`}
-            label={`Option ${index + 1}`}
-            placeholder="Enter Option"
-            value={option?.text}
-            multiline
-            required
-            disabled={readOnly}
-            error={Boolean(textProblem(index))}
-            helperText={textProblem(index)}
-            onChange={({ target }) =>
-              editOptions(
-                (stored) =>
-                  stored.map((entry, place) =>
-                    place === index ? { ...entry, text: target.value } : entry,
-                  ),
-                false,
-              )
-            }
-          />
-          {!readOnly && (
-            <CardButton
-              label={`Remove option ${index + 1}`}
-              name={`remove-option-${index + 1}`}
-              onClick={() => {
+          {/* On a narrow screen the text goes below its circle. */}
+          <Box sx={{ ...rowStyle, flex: '1 1 12rem', minWidth: 0 }}>
+            <CardField
+              name={`${list}[${index}].text`}
+              label={`Option ${index + 1}`}
+              placeholder="Enter Option"
+              value={option?.text}
+              multiline
+              required
+              disabled={readOnly}
+              error={Boolean(textProblem(index))}
+              helperText={textProblem(index)}
+              onChange={({ target }) =>
                 editOptions(
-                  (stored) => stored.filter((_entry, place) => place !== index),
-                  true,
-                );
-                focusOn(
-                  `${list}[${index}].text`,
-                  `${list}[${index - 1}].text`,
-                  'add-option',
-                );
-              }}
-            >
-              <DeleteIcon fontSize="small" />
-            </CardButton>
-          )}
+                  (stored) =>
+                    stored.map((entry, place) =>
+                      place === index
+                        ? { ...fieldsOf(entry), text: target.value }
+                        : entry,
+                    ),
+                  false,
+                )
+              }
+            />
+            {!readOnly && (
+              <CardButton
+                label={`Remove option ${index + 1}`}
+                name={`remove-option-${index + 1}`}
+                onClick={() => {
+                  editOptions(
+                    (stored) =>
+                      stored.filter((_entry, place) => place !== index),
+                    true,
+                  );
+                  focusOn(
+                    `${list}[${index}].text`,
+                    `${list}[${index - 1}].text`,
+                    'add-option',
+                  );
+                }}
+              >
+                <DeleteIcon fontSize="small" />
+              </CardButton>
+            )}
+          </Box>
         </Box>
       ))}
       {!readOnly && (
@@ -480,7 +493,7 @@ function QuestionPairs({
       (stored) => ({
         ...stored,
         typeAttributes: {
-          ...stored.typeAttributes,
+          ...fieldsOf(stored.typeAttributes),
           matching: change(listOf(stored.typeAttributes?.matching)),
         },
       }),
@@ -515,7 +528,7 @@ function QuestionPairs({
                     (stored) =>
                       stored.map((entry, place) =>
                         place === index
-                          ? { ...entry, [field]: target.value }
+                          ? { ...fieldsOf(entry), [field]: target.value }
                           : entry,
                       ),
                     false,

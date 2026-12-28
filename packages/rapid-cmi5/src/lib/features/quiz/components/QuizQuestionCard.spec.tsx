@@ -6,6 +6,7 @@ import { ThemeProvider } from '@mui/material';
 import {
   MoveOnCriteriaEnum,
   QuestionResponse,
+  QuizVarations,
   RC5ActivityTypeEnum,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
@@ -72,30 +73,39 @@ const quiz = (questions: unknown) => ({
 
 const onSave = jest.fn();
 
-const open = async (content: object, crudType = FormCrudType.edit) => {
+const open = async (
+  content: object,
+  crudType = FormCrudType.edit,
+  activityType: QuizVarations = RC5ActivityTypeEnum.quiz,
+) => {
   const store = configureStore({ reducer: { commonApp: commonAppReducer } });
-  await act(async () => {
-    render(
-      <Provider store={store}>
-        <ThemeProvider theme={lightTheme}>
-          <QuizForm
-            activityType={RC5ActivityTypeEnum.quiz}
-            crudType={crudType}
-            defaultFormData={{
-              ...defaultQuizContent,
-              title: undefined,
-              cmi5QuizId: '',
-              passingScore: 0,
-              moveOnCriteria: MoveOnCriteriaEnum.Passed,
-              ...content,
-            }}
-            onSave={onSave}
-          />
-        </ThemeProvider>
-      </Provider>,
-    );
-  });
+  const show = (shown: object) => (
+    <Provider store={store}>
+      <ThemeProvider theme={lightTheme}>
+        <QuizForm
+          activityType={activityType}
+          crudType={crudType}
+          defaultFormData={{
+            ...defaultQuizContent,
+            title: undefined,
+            cmi5QuizId: '',
+            passingScore: 0,
+            moveOnCriteria: MoveOnCriteriaEnum.Passed,
+            ...shown,
+          }}
+          onSave={onSave}
+        />
+      </ThemeProvider>
+    </Provider>
+  );
+  const view = await act(async () => render(show(content)));
+  // The block gives its form the older content again, as Undo does.
+  return (older: object) =>
+    act(async () => {
+      view.rerender(show(older));
+    });
 };
+
 const openQuestions = (...questions: unknown[]) => open(quiz(questions));
 
 /** The questions of the next save, as the text that the slide would hold. */
@@ -626,6 +636,122 @@ describe('other stored values', () => {
     },
   );
 
+  it.each([
+    ['multipleChoice', 'options', 'text'],
+    ['matching', 'matching', 'option'],
+  ])(
+    'does not split a text in the list of a %s question',
+    async (kind, list, part) => {
+      await openQuestions(question('A', kind, { [list]: ['One', 5] }));
+      await type(`questions[0].typeAttributes.${list}[0].${part}`, 'Two');
+
+      expect(
+        JSON.parse(await savedQuestions())[0].typeAttributes[list],
+      ).toEqual([{ [part]: 'Two' }, {}]);
+    },
+  );
+
+  // The saved text of these cases was recorded from the version before the card.
+  it.each([
+    ['multipleChoice', 'options', '{"text":"One","correct":true}'],
+    ['selectAll', 'options', '{"text":"One","correct":true}'],
+    ['matching', 'matching', '{"option":"l","response":"r"}'],
+  ])(
+    'keeps a list among the entries of a %s question when its text changes',
+    async (kind, list, entry) => {
+      const entries = `[["Two","Other"],${entry},[],[["Deep"],{"a":1}]]`;
+      await openQuestions(question('A', kind, { [list]: JSON.parse(entries) }));
+      await type('questions[0].question', 'New?');
+
+      expect(await savedQuestions()).toBe(
+        `[{"question":"New?","type":"${kind}","typeAttributes":{"correctAnswer":"a","grading":"exact","${list}":${entries}},"cmi5QuestionId":"lakes_q1","note":"A"}]`,
+      );
+    },
+  );
+
+  it.each(['multipleChoice', 'selectAll', 'matching', 'freeResponse'])(
+    'keeps a list in place of the attributes of a %s question',
+    async (kind) => {
+      await openQuestions({ ...question('A', kind), typeAttributes: ['x'] });
+      await type('questions[0].question', 'New?');
+
+      expect(await savedQuestions()).toBe(
+        `[{"question":"New?","type":"${kind}","typeAttributes":["x"],"cmi5QuestionId":"lakes_q1","note":"A"}]`,
+      );
+    },
+  );
+
+  it('writes an answer in place of attributes that are a list', async () => {
+    await openQuestions({ ...question('A'), typeAttributes: ['x'] });
+    await type('questions[0].typeAttributes.correctAnswer', 'como');
+
+    expect(JSON.parse(await savedQuestions())[0].typeAttributes).toEqual({
+      correctAnswer: 'como',
+    });
+  });
+
+  it.each([
+    ['multipleChoice', 'options', 'text'],
+    ['matching', 'matching', 'option'],
+  ])(
+    'replaces a list among the entries of a %s question only by a text for it',
+    async (kind, list, part) => {
+      const nested = ['Two', 'Other'];
+      await openQuestions(question('A', kind, { [list]: [nested, nested] }));
+      await type(`questions[0].typeAttributes.${list}[1].${part}`, 'New');
+
+      expect(
+        JSON.parse(await savedQuestions())[0].typeAttributes[list],
+      ).toEqual([nested, { [part]: 'New' }]);
+    },
+  );
+
+  it('keeps a list among the options when another option is marked', async () => {
+    const nested = ['Two', 'Other'];
+    await openQuestions(
+      question('A', 'multipleChoice', {
+        options: [nested, ...options(true, false)],
+      }),
+    );
+    await mark('checkbox', 'Option 3 is correct');
+
+    expect(
+      JSON.parse(await savedQuestions())[0].typeAttributes.options,
+    ).toEqual([nested, ...options(false, true)]);
+  });
+
+  it('replaces a list among the options only by a mark for it', async () => {
+    const nested = ['Two', 'Other'];
+    await openQuestions(
+      question('A', 'selectAll', { options: [nested, nested] }),
+    );
+    await mark('checkbox', 'Option 2 is correct');
+
+    expect(
+      JSON.parse(await savedQuestions())[0].typeAttributes.options,
+    ).toEqual([nested, { correct: true }]);
+  });
+
+  it.each([
+    ['multipleChoice', 'options', () => press('Add option')],
+    ['matching', 'matching', () => press('Add pair')],
+    [
+      'freeResponse',
+      'correctAnswer',
+      () => choose('Question Type', 'True False'),
+    ],
+  ])(
+    'writes only fields in place of the attributes of a %s question',
+    async (kind, written, change) => {
+      await openQuestions({ ...question('A', kind), typeAttributes: ['x'] });
+      await change();
+
+      expect(
+        Object.keys(JSON.parse(await savedQuestions())[0].typeAttributes),
+      ).toEqual([written]);
+    },
+  );
+
   it('leaves an empty question out, as the release does', async () => {
     await openQuestions(question('A'), null, question('B'));
     expect(button('Question 1 of 2')).toBeTruthy();
@@ -826,10 +952,201 @@ it('offers no change of a quiz that is read only', async () => {
   expect(enabledFields()).toEqual([]);
 });
 
-it('says what a new activity id does to the attempts of learners', async () => {
-  await openQuestions(question('A'));
+it('moves the focus when Undo turns the button that has it off', async () => {
+  const goBack = await open(quiz([question(''), question('A')]));
+  act(() => button('Move question 1 later').focus());
 
-  expect(
-    screen.getByText("Changing this id starts learners' attempts again."),
-  ).toBeTruthy();
+  await goBack(quiz([question('A')]));
+
+  // A button that is off gets no keys, so Redo would not reach the slide.
+  expect(button('Move question 1 later').disabled).toBe(true);
+  expect(focused()).toBe('question-number');
+});
+
+// The expected text of these cases was recorded from the version before the
+// card, with the same edit.
+describe('a CTF', () => {
+  const openCtf = (questions: unknown, crudType = FormCrudType.edit) =>
+    open(quiz(questions), crudType, RC5ActivityTypeEnum.ctf);
+  /** A question of the list abc as the slide holds it after a save. */
+  const text = (name: string, place: number, change = '') =>
+    `{"question":"${change || name}","type":"freeResponse","typeAttributes":{"correctAnswer":"${name.toLowerCase()}","grading":"exact"},"cmi5QuestionId":"lakes_q${place}","note":"${name}"}`;
+  const added = (place: number) =>
+    `{"question":"","type":"freeResponse","typeAttributes":{"correctAnswer":"","grading":"exact"},"cmi5QuestionId":"lakes_q${place}"}`;
+
+  it.each([
+    ['Add question', [text('A', 1), text('B', 2), text('C', 3), added(4)]],
+    ['Remove question 1', [text('B', 1), text('C', 2)]],
+    ['Move question 1 later', [text('B', 1), text('A', 2), text('C', 3)]],
+  ])('%s writes what the release wrote', async (name, expected) => {
+    await openCtf(abc);
+    await press(name);
+    expect(await savedQuestions()).toBe(`[${expected.join()}]`);
+  });
+
+  // An attempt finds its answers and grades by the place of the question.
+  describe('with a stored row that is no question', () => {
+    const row = ['bad', 'row'];
+    const kept = JSON.stringify(row);
+
+    it.each([
+      [
+        'Add question',
+        [text('A', 1), kept, text('B', 3), text('C', 4), added(5)],
+      ],
+      ['Remove question 1', [kept, text('B', 2), text('C', 3)]],
+      [
+        'Move question 1 later',
+        [kept, text('B', 2), text('A', 3), text('C', 4)],
+      ],
+    ])('%s writes what the release wrote', async (name, expected) => {
+      await openCtf([abc[0], row, abc[1], abc[2]]);
+      await press(name);
+      expect(await savedQuestions()).toBe(`[${expected.join()}]`);
+    });
+
+    it('moves a question over the row in both directions', async () => {
+      await openCtf([abc[0], row, abc[1]]);
+      await press('Next question');
+      await press('Move question 2 earlier');
+      expect(await savedQuestions()).toBe(
+        `[${[text('B', 1), text('A', 2), kept].join()}]`,
+      );
+      expect(field('questions[0].question').value).toBe('B');
+    });
+
+    it.each([[row], [[]], ['bad'], [5], [null], ['']])(
+      'keeps %j in its place when a text changes',
+      async (stored) => {
+        await openCtf([abc[0], stored, abc[1], abc[2]]);
+        await type('questions[0].question', 'New?');
+        const first = text('A', 1, 'New?');
+        const written = JSON.stringify(stored);
+        expect(await savedQuestions()).toBe(
+          `[${[first, written, text('B', 3), text('C', 4)].join()}]`,
+        );
+
+        onSave.mockClear();
+        await press('Next question');
+        await type('questions[1].question', 'Newer?');
+        expect(await savedQuestions()).toBe(
+          `[${[first, written, text('B', 3, 'Newer?'), text('C', 4)].join()}]`,
+        );
+      },
+    );
+
+    it('removes the question that is open', async () => {
+      await openCtf([row, abc[0], abc[1]]);
+      await press('Next question');
+      await press('Remove question 2');
+      expect(await savedQuestions()).toBe(`[${kept},${text('A', 2)}]`);
+    });
+  });
+
+  it('writes a new text and answer as the release did', async () => {
+    await openCtf([question('A')]);
+    await type('questions[0].question', 'New?');
+    expect(await savedQuestions()).toBe(`[${text('A', 1, 'New?')}]`);
+
+    onSave.mockClear();
+    await type('questions[0].typeAttributes.correctAnswer', '42');
+    expect(await savedQuestions()).toBe(
+      `[${text('A', 1, 'New?').replace('"a"', '"42"')}]`,
+    );
+  });
+
+  it.each([[[]], [null], [undefined]])(
+    'gets its first question when the list is %j',
+    async (questions) => {
+      await openCtf(questions);
+      await press('Add question');
+      expect(await savedQuestions()).toBe(`[${added(1)}]`);
+    },
+  );
+
+  it('shows no type and a fixed response type', async () => {
+    await openCtf([question('A')]);
+
+    expect(
+      screen.queryByRole('combobox', { name: 'Question Type' }),
+    ).toBeNull();
+    expect(
+      screen
+        .getByRole('combobox', { name: 'Response Type' })
+        .getAttribute('aria-disabled'),
+    ).toBe('true');
+  });
+
+  it('keeps a stored choice question and response type', async () => {
+    const choice = question('A', 'multipleChoice', {
+      options: options(true, false),
+    });
+    await openCtf([choice, question('B', 'freeResponse', { grading: 'none' })]);
+    await type('questions[0].typeAttributes.options[1].text', 'New');
+    await press('Next question');
+    await type('questions[1].question', 'Changed');
+
+    expect(JSON.parse(await savedQuestions())).toEqual([
+      {
+        ...choice,
+        typeAttributes: {
+          ...choice.typeAttributes,
+          options: [
+            { text: 'o0', correct: true },
+            { text: 'New', correct: false },
+          ],
+        },
+        cmi5QuestionId: 'lakes_q1',
+      },
+      {
+        ...question('B', 'freeResponse', { grading: 'none' }),
+        question: 'Changed',
+        cmi5QuestionId: 'lakes_q2',
+      },
+    ]);
+  });
+
+  it('gets questions of the bank at the end', async () => {
+    mockIsBankEnabled = true;
+    mockBankAnswer.mockReturnValue([
+      {
+        uuid: 'made-up',
+        quizQuestion: {
+          question: 'From the bank',
+          type: QuestionResponse.FreeResponse,
+          typeAttributes: { correctAnswer: 'x', grading: 'exact' },
+        },
+      },
+    ]);
+    await openCtf([question('A')]);
+    await press('Quiz Bank');
+    await press('Use the chosen');
+
+    expect(JSON.parse(await savedQuestions())).toMatchObject([
+      { question: 'A', cmi5QuestionId: 'lakes_q1' },
+      { cmi5QuestionId: 'lakes_q2' },
+    ]);
+  });
+
+  it('names itself when it is full', async () => {
+    await openCtf(
+      Array.from({ length: 50 }, (_entry, index) => question(`Q${index}`)),
+    );
+
+    expect(button('Add question').disabled).toBe(true);
+    expect(
+      screen.getByText('A CTF can have at most 50 questions.'),
+    ).toBeTruthy();
+  });
+
+  it('offers no change when it is read only', async () => {
+    await openCtf([question('A')], FormCrudType.view);
+
+    expect(field('questions[0].question').disabled).toBe(true);
+    expect(field('questions[0].typeAttributes.correctAnswer').disabled).toBe(
+      true,
+    );
+    expect(screen.queryByRole('button', { name: 'Add question' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
+  });
 });

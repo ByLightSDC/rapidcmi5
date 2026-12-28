@@ -30,3 +30,10 @@ export const stored = (page: Page) =>
 
 export const field = (page: Page, name: string) =>
   page.getByTestId(`field-${name}`).first();
+
+/** Opens the settings, which are closed until one of them has an error. */
+export async function openSettings(page: Page) {
+  const toggle = page.getByRole('button', { name: /^(Quiz|CTF) settings$/ });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+}

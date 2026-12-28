@@ -4,9 +4,11 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { ThemeProvider } from '@mui/material';
 import {
+  MoveOnCriteriaEnum,
   QuestionGrading,
   QuestionResponse,
   QuizContent,
+  QuizVarations,
   RC5ActivityTypeEnum,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
@@ -49,7 +51,13 @@ const optionsQuestion = (correct: boolean, overrides = {}, text = 'Two') => ({
   cmi5QuestionId: 'quiz_q1',
 });
 
-const openQuiz = async (content: QuizContent) => {
+const openQuiz = async (
+  content: QuizContent,
+  {
+    activityType = RC5ActivityTypeEnum.quiz,
+    crudType = FormCrudType.edit,
+  }: { activityType?: QuizVarations; crudType?: FormCrudType } = {},
+) => {
   const onSave = jest.fn();
   const store = configureStore({ reducer: { commonApp: commonAppReducer } });
   await act(async () => {
@@ -57,8 +65,8 @@ const openQuiz = async (content: QuizContent) => {
       <Provider store={store}>
         <ThemeProvider theme={lightTheme}>
           <QuizForm
-            activityType={RC5ActivityTypeEnum.quiz}
-            crudType={FormCrudType.edit}
+            activityType={activityType}
+            crudType={crudType}
             defaultFormData={content}
             onSave={onSave}
           />
@@ -307,4 +315,172 @@ describe('QuizForm question list', () => {
 
     expect(addQuestion().disabled).toBe(false);
   });
+});
+
+describe.each<[QuizVarations, string]>([
+  [RC5ActivityTypeEnum.quiz, 'Quiz settings'],
+  [RC5ActivityTypeEnum.ctf, 'CTF settings'],
+])('the settings of a %s', (activityType, name) => {
+  const openStored = (overrides = {}, crudType = FormCrudType.edit) =>
+    openQuiz(
+      {
+        ...defaultQuizContent,
+        cmi5QuizId: 'lakes',
+        moveOnCriteria: MoveOnCriteriaEnum.Passed,
+        questions: [optionsQuestion(true)],
+        ...overrides,
+      },
+      { activityType, crudType },
+    );
+  const toggle = () => screen.getByRole('button', { name });
+  const isOpen = () => toggle().getAttribute('aria-expanded') === 'true';
+  /** Hidden fields have no role, so nobody can reach them. */
+  const reachable = () =>
+    [
+      ...screen.queryAllByRole('textbox'),
+      ...screen.queryAllByRole('spinbutton'),
+    ]
+      .map((element) => element.getAttribute('name'))
+      .filter((field) => !field?.startsWith('questions'));
+  const press = (element: HTMLElement) =>
+    act(async () => {
+      fireEvent.click(element);
+    });
+
+  it('are closed at first and hold the fields and the help', async () => {
+    await openStored();
+    const help = { name: /LRS Statements/ };
+    expect(isOpen()).toBe(false);
+    expect(reachable()).toEqual([]);
+    expect(screen.queryByRole('button', help)).toBeNull();
+
+    await press(toggle());
+    expect(isOpen()).toBe(true);
+    expect(reachable()).toEqual(['cmi5QuizId', 'title', 'passingScore']);
+    expect(
+      screen.getByRole('combobox', { name: /Move On Criteria/ }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Changing this id starts learners' attempts again."),
+    ).toBeTruthy();
+    const region = document.getElementById(
+      toggle().getAttribute('aria-controls') ?? '',
+    );
+    expect(region?.contains(screen.getByRole('button', help))).toBe(true);
+  });
+
+  it.each([
+    ['cmi5QuizId', 'seas', { cmi5QuizId: 'seas' }],
+    ['cmi5QuizId', '', { cmi5QuizId: '' }],
+    ['passingScore', '70', { passingScore: 70 }],
+    ['title', 'Rivers', { title: 'Rivers' }],
+    ['title', '', { title: '' }],
+  ])('write %s as "%s" as before', async (field, value, change) => {
+    const onSave = await openStored({ title: 'Lakes', passingScore: 80 });
+    const questionId = `${field === 'cmi5QuizId' ? value : 'lakes'}_q1`;
+
+    await press(toggle());
+    await typeInto(field, value);
+    await waitFor(() => expect(onSave).toHaveBeenCalled(), { timeout: 3000 });
+
+    expect(lastStored(onSave)).toMatchObject({
+      cmi5QuizId: 'lakes',
+      title: 'Lakes',
+      passingScore: 80,
+      questions: [{ cmi5QuestionId: questionId }],
+      ...change,
+    });
+  });
+
+  it('write the criteria together with what completes the activity', async () => {
+    const onSave = await openStored();
+    await press(toggle());
+    await act(async () => {
+      fireEvent.mouseDown(
+        screen.getByRole('combobox', { name: /Move On Criteria/ }),
+      );
+    });
+    await press(screen.getByRole('option', { name: 'Completed And Passed' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalled(), { timeout: 3000 });
+
+    expect(lastStored(onSave)).toMatchObject({
+      moveOnCriteria: 'completed-and-passed',
+      completionRequired: 'completed-and-passed',
+    });
+  });
+
+  it('open by themselves for a refused score and stay open with it', async () => {
+    const onSave = await openStored({ passingScore: 80 });
+    await press(toggle());
+    await typeInto('passingScore', '101');
+    await press(toggle());
+    expect(isOpen()).toBe(true);
+    expect(toggle().getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByText('There is a maximum value of 100')).toBeTruthy();
+    await editTitleAndAutoSave(onSave);
+    expect(isOpen()).toBe(true);
+    expect(lastStored(onSave).passingScore).toBe(80);
+
+    // The author can still be in the field when the score is right again.
+    await typeInto('passingScore', '70');
+    expect(isOpen()).toBe(true);
+    await press(toggle());
+    expect(isOpen()).toBe(false);
+
+    // The fields stay in the form, so an error in a closed one is noticed.
+    await typeInto('passingScore', '-1');
+    expect(isOpen()).toBe(true);
+  });
+
+  it.each([{ passingScore: 101 }, { moveOnCriteria: 'sometimes' }])(
+    'are open from the start when the slide holds %j',
+    async (refused) => {
+      await openStored(refused);
+
+      expect(isOpen()).toBe(true);
+      expect(reachable()).toContain('passingScore');
+    },
+  );
+
+  it('can be read but not changed in a read only form', async () => {
+    await openStored({}, FormCrudType.view);
+    await press(toggle());
+
+    expect(reachable()).toHaveLength(4);
+    for (const name of reachable()) {
+      expect(screen.getByTestId(`field-${name}`)).toHaveProperty(
+        'disabled',
+        true,
+      );
+    }
+  });
+});
+
+it('lets Escape close the tip of a button but keeps it in a field', async () => {
+  await renderQuiz({ questions: [optionsQuestion(true)] });
+  // The tip listens on the page, outside of the form.
+  const onKey = jest.fn();
+  document.addEventListener('keydown', onKey);
+  try {
+    fireEvent.keyDown(screen.getByTestId('field-title'), { key: 'Escape' });
+    expect(onKey).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Add question' }), {
+      key: 'Escape',
+    });
+    expect(onKey).toHaveBeenCalledTimes(1);
+  } finally {
+    document.removeEventListener('keydown', onKey);
+  }
+});
+
+it('closes the open tip of a button with Escape', async () => {
+  await renderQuiz({ questions: [optionsQuestion(true)] });
+  fireEvent.click(screen.getByRole('button', { name: 'Quiz settings' }));
+  const details = screen.getByRole('button', { name: 'Toggle LRS details' });
+  fireEvent.mouseOver(details);
+  expect(await screen.findByRole('tooltip')).toBeTruthy();
+
+  fireEvent.keyDown(details, { key: 'Escape' });
+
+  await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
 });

@@ -1,5 +1,4 @@
-import SearchIcon from '@mui/icons-material/Search';
-import { Box, MenuItem, SxProps } from '@mui/material';
+import { Box, SxProps } from '@mui/material';
 import { UseFormReturn } from 'react-hook-form';
 
 /* MUI */
@@ -13,7 +12,6 @@ import {
   CTFContent,
   QuizCompletionEnum,
   MoveOnCriteriaEnum,
-  moveOnCriteriaOptions,
   QuizQuestion,
   QuestionBankApi,
   convertFromApi,
@@ -25,18 +23,11 @@ import {
   REQUIRED_ERROR,
   REQUIRED_ENTRY,
   SPECIFY_AT_LEAST_ONE_ERROR,
-  defaultQuestion,
   FieldCaptureContext,
-  FormControlIntegerField,
-  FormControlSelectField,
-  FormControlTextField,
   FormControlUIProvider,
   FormCrudType,
-  FormFieldArray,
   FormStateType,
   MiniForm,
-  tFormFieldRendererProps,
-  ButtonModalMinorUi,
   debugLogError,
   useFieldVerifier,
   useQuizBankApi,
@@ -44,16 +35,12 @@ import {
 
 import { useContext, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { featureFlagShouldShowKSATs } from '../../../featureFlags';
-import { toTitleCase } from '../../../shared/forms/formUtils';
-import LrsHeaderWithDetails from '../../../shared/forms/LrsStatementHelper';
-import { KSATsFieldGroup } from '../../ksats/components/KSATsFieldGroup';
 import AddToQuizBankForm from '../../quizBank/components/AddToQuizBankModal';
 import QuizBankSearchForm from '../../quizBank/components/SearchQuizBankModal';
 import { QuizQuestionCard } from './QuizQuestionCard';
-import { QuizQuestionsFieldGroup } from './QuizQuestionsFieldGroup';
 import { questionSchema } from './quizQuestionProblems';
 import { isRecord } from './quizQuestionRules';
+import { QuizSettings } from './QuizSettings';
 
 const passingScoreName = () => 'Passing %';
 const MIN_PASSING_SCORE = 0;
@@ -101,6 +88,8 @@ export const QuizForm = ({
     data: QuizContent | CTFContent,
   ) => void;
 }) => {
+  const isCtf = activityType === RC5ActivityTypeEnum.ctf;
+  const formTitle = isCtf ? 'CTF' : 'Quiz';
   const [isSearchBankOpen, setIsSearchBankOpen] = useState(false);
   const [bankQuestion, setBankQuestion] = useState<QuizQuestion | null>(null);
   const { isQuizBankEnabled } = useQuizBankApi();
@@ -181,6 +170,11 @@ export const QuizForm = ({
       const isSelect = target.getAttribute('role') === 'combobox';
       // The arrows open a select and do nothing in the slide.
       if (isSelect && !isShortcut && /^Arrow(Up|Down)$/.test(key)) return;
+      const isText =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement;
+      // Escape closes the tooltip of a button, which listens on the page.
+      if (key === 'Escape' && !isText) return;
       event.stopPropagation();
       if (key !== 'Enter') return;
       // Enter in a line of text would submit the form.
@@ -242,31 +236,13 @@ export const QuizForm = ({
     formMethods: UseFormReturn,
     formState: FormStateType,
   ): JSX.Element => {
-    const { control, getValues, setValue } = formMethods;
+    const { getValues, setValue } = formMethods;
     const { errors } = formState;
     // An autosave clears the form errors, so the range is checked again here to
     // keep the author informed that the score in the field is not saved.
     const passingScoreError =
       errors?.passingScore?.message ??
       getPassingScoreRangeError(getValues('passingScore'));
-    // The list disables Add while it gets errors of its rows only, so those are
-    // left out here and an author can add questions while another is unfinished.
-    const questionListErrors =
-      Array.isArray(errors?.questions) && !errors.questions.root
-        ? undefined
-        : errors;
-
-    /**
-     * Renumbers the question ids based on reordering
-     */
-    const handleReorderQuestions = () => {
-      const questions: (QuizContent | CTFContent)['questions'] =
-        getValues('questions');
-      questions.forEach((_question, index) => {
-        setValue(`questions[${index}].cmi5QuestionId`, `q${index + 1}`);
-      });
-    };
-
     const mapBankQuestionToFormQuestion = (
       question: QuestionBankApi,
       index: number,
@@ -290,72 +266,24 @@ export const QuizForm = ({
         }),
       );
 
-      const addQuestions = () =>
+      saveAtOnce(() =>
         setValue('questions', updatedQuestions, {
           shouldDirty: true,
           shouldValidate: true,
-        });
-      if (activityType === RC5ActivityTypeEnum.quiz) saveAtOnce(addQuestions);
-      else addQuestions();
+        }),
+      );
 
       setIsSearchBankOpen(false);
     };
     return (
       <>
-        <Grid size={{ xs: 12, sm: 3 }}>
-          <FormControlTextField
-            control={control}
-            placeholder="Activity Id"
-            name={'cmi5QuizId'}
-            label="Activity Id"
-            error={Boolean(errors?.cmi5QuizId)}
-            helperText={
-              errors?.cmi5QuizId?.message ??
-              "Changing this id starts learners' attempts again."
-            }
-            readOnly={crudType === FormCrudType.view}
-            required
-          />
-        </Grid>
-
-        <Grid size={{ xs: 12, sm: 4 }}>
-          <FormControlIntegerField
-            {...formMethods}
-            control={control}
-            error={Boolean(passingScoreError)}
-            helperText={passingScoreError}
-            name={'passingScore'}
-            label={passingScoreName()}
-            readOnly={crudType === FormCrudType.view}
-            required
-          />
-        </Grid>
-        <Grid size={{ xs: 12, sm: 4 }}>
-          <FormControlSelectField
-            control={control}
-            name={'moveOnCriteria'}
-            required
-            label="Move On Criteria"
-            error={Boolean(errors?.moveOnCriteria)}
-            helperText={errors?.moveOnCriteria?.message}
-            readOnly={crudType === FormCrudType.view}
-          >
-            {moveOnCriteriaOptions.map((item) => (
-              <MenuItem key={item} value={item}>
-                {toTitleCase(item)}
-              </MenuItem>
-            ))}
-          </FormControlSelectField>
-        </Grid>
-        <Grid size={{ xs: 12, sm: 11 }}>
-          <FormControlTextField
-            control={control}
-            placeholder="Title"
-            name={'title'}
-            label="Title"
-            error={Boolean(errors?.title)}
-            helperText={errors?.title?.message}
-            readOnly={crudType === FormCrudType.view}
+        <Grid size={12}>
+          <QuizSettings
+            crudType={crudType}
+            errors={errors}
+            formMethods={formMethods}
+            passingScoreError={passingScoreError}
+            title={`${formTitle} settings`}
           />
         </Grid>
 
@@ -372,86 +300,17 @@ export const QuizForm = ({
             activityType={activityType}
           />
         )}
-        <Grid
-          size={
-            activityType === RC5ActivityTypeEnum.quiz ? { xs: 12, sm: 11 } : 12
-          }
-        >
-          {activityType === RC5ActivityTypeEnum.quiz ? (
-            <QuizQuestionCard
-              formMethods={formMethods}
-              readOnly={crudType === FormCrudType.view}
-              saveAtOnce={saveAtOnce}
-              onAddToBank={isQuizBankEnabled ? setBankQuestion : undefined}
-              onSearchBank={
-                isQuizBankEnabled ? () => setIsSearchBankOpen(true) : undefined
-              }
-            />
-          ) : (
-            <FormFieldArray
-              errors={questionListErrors}
-              allowReOrder={true}
-              allowSingleItemView={true}
-              arrayFieldName={`questions`}
-              additionalButtons={
-                isQuizBankEnabled
-                  ? [
-                      <ButtonModalMinorUi
-                        aria-label="search-question-bank"
-                        id="search-question-bank-button"
-                        size="small"
-                        onClick={() => setIsSearchBankOpen(true)}
-                        startIcon={<SearchIcon fontSize="small" />}
-                      >
-                        Quiz Bank
-                      </ButtonModalMinorUi>,
-                    ]
-                  : []
-              }
-              arrayRenderItem={(props: tFormFieldRendererProps) => {
-                return (
-                  <QuizQuestionsFieldGroup
-                    crudType={crudType}
-                    formProps={{
-                      ...props,
-                      // The list gets no errors of single questions, so the
-                      // errors of each question are passed on here.
-                      indexedErrors: errors?.questions?.[props.rowIndex ?? 0],
-                    }}
-                    activityType={activityType}
-                    onAddToBank={
-                      isQuizBankEnabled ? (q) => setBankQuestion(q) : undefined
-                    }
-                  />
-                );
-              }}
-              defaultValues={{
-                ...defaultQuestion,
-                cmi5QuestionId: `q${getValues('questions')?.length + 1 || 1}`,
-              }}
-              defaultIsExpanded={false}
-              defaultSingleItemView={true}
-              deleteTooltip="Delete Question"
-              expandId={`questions`}
-              isExpandable={true}
-              title="Questions"
-              formMethods={formMethods}
-              onReorderEntry={handleReorderQuestions}
-            />
-          )}
-        </Grid>
-        {featureFlagShouldShowKSATs && (
-          <Grid size={11.5}>
-            <KSATsFieldGroup
-              formMethods={formMethods}
-              crudType={crudType}
-              //#REF scopedKsatsFieldName={scopedKsatsFieldName}
-            />
-          </Grid>
-        )}
-
-        <Grid size={11}>
-          <LrsHeaderWithDetails activityType={RC5ActivityTypeEnum.quiz} />
+        <Grid size={{ xs: 12, sm: 11 }}>
+          <QuizQuestionCard
+            formMethods={formMethods}
+            isCtf={isCtf}
+            readOnly={crudType === FormCrudType.view}
+            saveAtOnce={saveAtOnce}
+            onAddToBank={isQuizBankEnabled ? setBankQuestion : undefined}
+            onSearchBank={
+              isQuizBankEnabled ? () => setIsSearchBankOpen(true) : undefined
+            }
+          />
         </Grid>
       </>
     );
@@ -468,7 +327,7 @@ export const QuizForm = ({
           dataCache={defaultFormData}
           titleEndChildren={deleteButton}
           doAction={onSaveAction}
-          formTitle={activityType === RC5ActivityTypeEnum.quiz ? 'Quiz' : 'CTF'}
+          formTitle={formTitle}
           formWidth={null}
           formSxProps={{ width: '100%', flexGrow: 1, ...innerSx, margin: 0 }}
           getFormFields={getFormFields}
