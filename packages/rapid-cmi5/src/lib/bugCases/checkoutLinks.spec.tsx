@@ -195,19 +195,15 @@ describe('switching between branches with different broken links', () => {
     linkText = String(await files.readlink(link));
   });
 
-  // Switching to a branch whose broken link points elsewhere is refused, and
-  // the author is told it failed.
-  it.failing('accepts the switch', () => {
+  it('accepts the switch', () => {
     expect(refusal).toBeUndefined();
   });
 
-  // After the refused switch the author is still on the old branch.
-  it.failing('ends on the other branch', () => {
+  it('ends on the other branch', () => {
     expect(branch).toBe('feature');
   });
 
-  // After the refused switch the link still points where the old branch had it.
-  it.failing('shows the link of the other branch', () => {
+  it('shows the link of the other branch', () => {
     expect(linkText).toBe('missing-feature');
   });
 });

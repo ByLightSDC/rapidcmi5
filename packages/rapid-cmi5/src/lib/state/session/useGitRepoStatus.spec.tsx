@@ -19,10 +19,29 @@ const mockGitOperator = {
   gitRemoveAllModified: jest.fn().mockResolvedValue([]),
   listRepoRemotes: jest.fn(),
   gitCommits: jest.fn(),
+  isBeforeFirstCommit: jest.fn().mockResolvedValue(true),
   gitListStash: jest.fn().mockResolvedValue([]),
   getStashStatus: jest.fn().mockResolvedValue(undefined),
 };
 const repo = { repoName: 'course', fileSystemType: fsType.localFileSystem };
+const person = {
+  name: 'Author',
+  email: 'author@example.com',
+  timestamp: 0,
+  timezoneOffset: 0,
+};
+/** Stash actions need a commit to go back to. */
+const firstCommit = {
+  oid: 'first',
+  payload: '',
+  commit: {
+    message: 'First',
+    tree: 'tree',
+    parent: [],
+    author: person,
+    committer: person,
+  },
+};
 
 describe('staging status updates', () => {
   beforeEach(() => jest.clearAllMocks());
@@ -85,9 +104,7 @@ describe('staging status updates', () => {
     const { result } = renderHook(() =>
       useGitRepoStatus(repo, true, {} as GitFS),
     );
-    await act(async () => {
-      // An empty act lets the pending effects settle.
-    });
+    await act(async () => result.current.setGitRepoCommits([firstCommit]));
     mockGitOperator.gitListStash.mockClear();
     mockGitOperator.getStashStatus.mockClear();
     await act(async () => {
@@ -129,6 +146,7 @@ describe('staging status updates', () => {
     const { result } = renderHook(() =>
       useGitRepoStatus(repo, true, {} as GitFS),
     );
+    await act(async () => result.current.setGitRepoCommits([firstCommit]));
     await waitFor(() => expect(result.current.canPop).toBe(true));
 
     mockGitOperator.gitListStash.mockRejectedValueOnce(
