@@ -1,16 +1,15 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import type { Consoles } from './support/consoles';
 import {
-  clickPicture,
   consoleButton,
   consoleWindow,
   expectConnected,
-  moveAside,
   openConsole,
+  picture,
   pictureShade,
+  press,
   pressKey,
 } from './support/consoleWindow';
-import { machine } from './support/labs';
 import type { Lms } from './support/lms';
 import { expect, test } from './support/test';
 
@@ -55,11 +54,14 @@ test('a console keeps its connection on other slides', async ({
   await expect(
     page.getByRole('heading', { name: 'Second slide' }),
   ).toBeVisible();
+  // A new slide takes the focus a moment after it is shown.
+  await expect(page.locator('#main-content')).toBeFocused();
   await pressKey(window, 'a');
   await expect.poll(() => consoles.connections[0].keys).toEqual(pressedA);
 
   await page.getByRole('button', { name: 'Previous Slide' }).click();
   await expect(consoleButton(page, 'Workstation')).toBeVisible();
+  await expect(page.locator('#main-content')).toBeFocused();
   await pressKey(window, 'a');
   await expect
     .poll(() => consoles.connections[0].keys)
@@ -73,7 +75,7 @@ test('each machine has its own connection', async ({
   openLesson,
 }) => {
   await openLesson();
-  await moveAside(await openConsole(page, 'Workstation'));
+  await openConsole(page, 'Workstation');
   const second = await openConsole(page, 'Database');
   await pressKey(second, 'a');
 
@@ -85,6 +87,27 @@ test('each machine has its own connection', async ({
     ['Workstation', true],
     ['Database', true],
   ]);
+});
+
+test('a docked console that is shown again takes the keys without a click', async ({
+  page,
+  consoles,
+  openLesson,
+}) => {
+  await openLesson();
+  await openConsole(page, 'Workstation');
+  await openConsole(page, 'Database');
+  const keys = () => consoles.connections.map((one) => one.keys);
+
+  await consoleButton(page, 'Workstation').click();
+  await expect(consoleWindow(page, 'Workstation')).toBeVisible();
+  await page.keyboard.press('a');
+  await expect.poll(keys).toEqual([pressedA, []]);
+
+  await consoleButton(page, 'Database').click();
+  await expect(consoleWindow(page, 'Database')).toBeVisible();
+  await page.keyboard.press('a');
+  await expect.poll(keys).toEqual([pressedA, pressedA]);
 });
 
 test('opening an open console again changes nothing', async ({
@@ -113,7 +136,7 @@ test('closing a console ends its connection, and each opening is reported', asyn
   await openLesson();
   const window = await openConsole(page, 'Workstation');
   await expectOpenings(lms, 1);
-  await window.getByRole('button', { name: 'Close' }).click();
+  await press(window, 'Close console');
   await expect(window).toBeHidden();
   await expect.poll(() => consoles.connections[0].isOpen).toBe(false);
 
@@ -135,65 +158,69 @@ test('loading the lesson again ends the connection', async ({
   await expect(consoleWindow(page, 'Workstation')).toBeHidden();
 });
 
-function windowWidth(window: Locator) {
-  return window
-    .locator('[id^="display-"]')
-    .evaluate((display) => display.clientWidth);
-}
+test('a double click opens one console', async ({
+  page,
+  lms,
+  consoles,
+  openLesson,
+}) => {
+  await openLesson();
+  await consoleButton(page, 'Workstation').dblclick();
+  await expectConnected(consoleWindow(page, 'Workstation'));
+  await expectOpenings(lms, 1);
+  expect(consoles.connections).toHaveLength(1);
+  expect(consoles.logins).toHaveLength(1);
+});
 
-for (const { picture, canResize } of [
-  { picture: 'a fixed picture', canResize: false },
-  { picture: 'a picture that can resize', canResize: true },
-]) {
-  test(`full screen and back keeps the connection of ${picture}`, async ({
-    page,
-    lms,
-    labs,
-    consoles,
-    openLesson,
-  }) => {
-    await page.clock.install();
-    labs.list[0].machines = [machine('Workstation', { canResize })];
-    await openLesson();
-    const window = await openConsole(page, 'Workstation');
-    await expectOpenings(lms, 1);
-    await expect
-      .poll(() => lms.requests)
-      .toContainEqual(expect.stringMatching(/^POST .*Progress$/));
-    const before = lms.requests.length;
-    const width = await windowWidth(window);
-    const toggle = window.getByRole('button', { name: 'Fullscreen Toggle' });
-
-    await toggle.click();
-    await expect.poll(() => windowWidth(window)).toBeGreaterThan(width);
-    await toggle.click();
-    await expect.poll(() => windowWidth(window)).toBe(width);
-    await pressKey(window, 'a');
-    await expect.poll(() => consoles.connections[0].keys).toEqual(pressedA);
-    expect(consoles.connections).toHaveLength(1);
-
-    // Only the next opening reaches the LMS, also after the player's timers ran.
-    await page.clock.runFor(10_000);
-    await window.getByRole('button', { name: 'Close' }).click();
-    await openConsole(page, 'Workstation');
-    await expectOpenings(lms, 2);
-    expect(lms.requests.slice(before)).toEqual(['POST /lrs/statements ']);
-  });
-}
-
-test('a login without an answer leaves the window connecting', async ({
+test('a slow login can be tried again, and its late answer opens nothing', async ({
   page,
   consoles,
   openLesson,
 }) => {
+  await page.clock.install();
   consoles.holdLogins = true;
   await openLesson();
   await consoleButton(page, 'Workstation').click();
-  await expect.poll(() => consoles.logins).toHaveLength(1);
-  await expect(consoleWindow(page, 'Workstation')).toContainText(
-    'Connecting...',
+  const window = consoleWindow(page, 'Workstation');
+  await expect(window.getByRole('heading', { level: 3 })).toHaveText(
+    'Connecting',
   );
-  expect(consoles.connections).toEqual([]);
+  await expect.poll(() => consoles.logins).toHaveLength(1);
+  await page.clock.runFor(21_000);
+  await expect(window.getByRole('heading', { level: 3 })).toHaveText(
+    'Still connecting',
+  );
+
+  consoles.holdLogins = false;
+  await window.getByRole('button', { name: 'Reconnect' }).dblclick();
+  await expectConnected(window);
+  await consoles.answerHeldLogins();
+  await pressKey(window, 'a');
+  await expect.poll(() => consoles.connections[0].keys).toEqual(pressedA);
+  expect(consoles.connections).toHaveLength(1);
+  expect(consoles.logins).toHaveLength(2);
+});
+
+test('a refused login is tried again only by Reconnect', async ({
+  page,
+  consoles,
+  openLesson,
+}) => {
+  await page.clock.install();
+  consoles.refuseLogins = true;
+  await openLesson();
+  await consoleButton(page, 'Workstation').click();
+  const window = consoleWindow(page, 'Workstation');
+  await expect(window).toContainText('The login did not work.');
+  await page.clock.runFor(60_000);
+  await expect(window.getByRole('status')).toHaveText('Disconnected');
+  expect(consoles.logins).toHaveLength(1);
+
+  consoles.refuseLogins = false;
+  await press(window, 'Reconnect');
+  await expectConnected(window);
+  expect(consoles.logins).toHaveLength(2);
+  expect(consoles.connections).toHaveLength(1);
 });
 
 test('a lost console tries three times and then waits', async ({
@@ -206,65 +233,107 @@ test('a lost console tries three times and then waits', async ({
   const window = await openConsole(page, 'Workstation');
   consoles.refuseConnections = true;
   await consoles.connections[0].lose();
+  // The server gave no text, so only the kind of error is told.
+  await expect(window).not.toContainText('undefined');
   for (let attempt = 1; attempt <= 3; attempt += 1) {
-    await expect(window).toContainText(`Retry attempt ${attempt} of 3`);
+    await expect(window).toContainText(`Try ${attempt} of 3.`);
     await page.clock.runFor(11_000);
     await expect.poll(() => consoles.connections.length).toBe(attempt + 1);
   }
-  await expect(
-    window.getByRole('button', { name: 'Retry Again' }),
-  ).toBeVisible();
+  await expect(window.getByRole('status')).toHaveText('Disconnected');
   await page.clock.runFor(60_000);
   expect(consoles.connections).toHaveLength(4);
+
+  consoles.refuseConnections = false;
+  await press(window, 'Reconnect');
+  await expectConnected(window);
+  await consoles.connections[4].lose();
+  await expect(window).toContainText('Try 1 of 3.');
+});
+
+test('a try that succeeds leaves the focus in the lesson', async ({
+  page,
+  consoles,
+  openLesson,
+}) => {
+  await page.clock.install();
+  await openLesson();
+  const window = await openConsole(page, 'Workstation');
+  await consoles.connections[0].lose();
+  await expect(window).toContainText('Try 1 of 3.');
+  const next = page.getByRole('button', { name: 'Next Slide' });
+  await next.focus();
+  await page.clock.runFor(11_000);
+  await expectConnected(window);
+  await expect(next).toBeFocused();
 });
 
 /** Opens a console, loses its connection and gets the picture back. */
 async function openAndRetry(page: Page, consoles: Consoles) {
   const window = await openConsole(page, 'Workstation');
   await consoles.connections[0].lose();
-  await window.getByRole('button', { name: 'Retry Now' }).click();
+  await press(window, 'Reconnect now');
   await expect.poll(() => consoles.connections.length).toBe(2);
   const [, connection] = consoles.connections;
   await expect.poll(() => pictureShade(window)).toBe(connection.shade);
   return { window, connection };
 }
 
-test('Retry Now brings the picture back on a new connection', async ({
+test('Reconnect brings the picture back on a new connection', async ({
   page,
   consoles,
   openLesson,
 }) => {
   await openLesson();
   const { window, connection } = await openAndRetry(page, consoles);
-  await expect(window.getByRole('alert')).toBeHidden();
+  await expect(window.getByRole('status')).toHaveText('Connected');
   expect(connection.isOpen).toBe(true);
   expect(consoles.connections[0].isOpen).toBe(false);
 });
 
-test('a key reaches the machine after Retry Now', async ({
+test('a key reaches the machine after Reconnect', async ({
   page,
   consoles,
   openLesson,
 }) => {
   await openLesson();
-  const { window, connection } = await openAndRetry(page, consoles);
-  await pressKey(window, 'a');
-  // The learner sees the machine again but cannot type in it.
-  test.fail(true, 'No key reaches the machine after a retry.');
+  const { connection } = await openAndRetry(page, consoles);
+  // The console has the focus again without a click.
+  await page.keyboard.press('a');
   await expect.poll(() => connection.keys).toEqual(pressedA);
 });
 
-test('a click reaches the machine after Retry Now', async ({
+test('a click reaches the machine after Reconnect', async ({
   page,
   consoles,
   openLesson,
 }) => {
   await openLesson();
   const { window, connection } = await openAndRetry(page, consoles);
-  await clickPicture(window);
-  // The learner sees the machine again but cannot click in it.
-  test.fail(true, 'No click reaches the machine after a retry.');
+  await picture(window).click();
   await expect.poll(() => connection.buttons).toEqual([true, false]);
+});
+
+test('Reconnect leaves nothing of the login in the page', async ({
+  page,
+  consoles,
+  openLesson,
+}) => {
+  const log: string[] = [];
+  page.on('console', (message) => log.push(message.text()));
+  await openLesson();
+  await openAndRetry(page, consoles);
+  const stored = await page.evaluate(() =>
+    JSON.stringify([
+      { ...localStorage },
+      { ...sessionStorage },
+      history.state,
+      document.cookie,
+    ]),
+  );
+  for (const place of [page.url(), stored, log.join()]) {
+    expect(place).not.toContain('made-up-login');
+  }
 });
 
 test('the window says when the server ends the session', async ({
@@ -272,12 +341,18 @@ test('the window says when the server ends the session', async ({
   consoles,
   openLesson,
 }) => {
+  await page.clock.install();
   await openLesson();
   const window = await openConsole(page, 'Workstation');
   await consoles.connections[0].end();
-  // The last picture stays, so the learner works in a console that is gone.
-  test.fail(true, 'Nothing tells the learner that the session ended.');
-  await expect(window).toContainText(/disconnected|ended/i);
+  await expect(window).toContainText('Console disconnected');
+  await page.clock.runFor(60_000);
+  expect(consoles.connections).toHaveLength(1);
+
+  await press(window, 'Reconnect');
+  await expectConnected(window);
+  await pressKey(window, 'a');
+  await expect.poll(() => consoles.connections[1].keys).toEqual(pressedA);
 });
 
 test('a new tab takes the console over', async ({
@@ -290,8 +365,9 @@ test('a new tab takes the console over', async ({
   await openLesson();
   const window = await openConsole(page, 'Workstation');
   const opened = context.waitForEvent('page');
-  await window.getByRole('button', { name: 'Open in New Tab' }).click();
-  const tab = consoleWindow(await opened);
+  await press(window, 'Console options');
+  await press(window, 'Open in new tab');
+  const tab = (await opened).locator('body');
   await expectConnected(tab);
   await pressKey(tab, 'a');
 
@@ -309,22 +385,22 @@ test('a new tab takes the console over', async ({
 
 test('the console stays when the browser blocks the new tab', async ({
   page,
+  consoles,
   openLesson,
 }) => {
   await openLesson();
   const window = await openConsole(page, 'Workstation');
   await page.evaluate(() => {
-    globalThis.open = () => {
-      console.info('The tab was blocked.');
-      return null;
-    };
+    globalThis.open = () => null;
   });
-  const blocked = page.waitForEvent('console', (message) =>
-    message.text().includes('The tab was blocked.'),
-  );
-  await window.getByRole('button', { name: 'Open in New Tab' }).click();
-  await blocked;
-  // The learner has neither the tab nor the window.
-  test.fail(true, 'The console closes before the tab is known to open.');
-  await expect(window).toBeVisible();
+  await press(window, 'Console options');
+  await press(window, 'Open in new tab');
+  await expect(
+    page.getByText(
+      'Your browser blocked the new tab. The console is still here.',
+    ),
+  ).toBeVisible();
+  await pressKey(window, 'a');
+  await expect.poll(() => consoles.connections[0].keys).toEqual(pressedA);
+  expect(consoles.connections).toHaveLength(1);
 });

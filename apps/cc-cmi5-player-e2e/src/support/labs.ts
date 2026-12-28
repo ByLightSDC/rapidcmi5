@@ -215,7 +215,7 @@ export class Labs {
     if (path.startsWith('/v1/cmi5/registration/')) {
       const accounts = this.list.map(({ name }) => ({
         username: 'learner',
-        password: 'made-up',
+        password: 'made-up-login',
         scenarioUUID: name,
       }));
       return route.fulfill({ json: accounts });

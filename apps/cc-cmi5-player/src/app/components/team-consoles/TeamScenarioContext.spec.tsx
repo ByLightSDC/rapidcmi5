@@ -27,10 +27,6 @@ jest.mock('../scenario/ScenarioConsoleTab', () => ({ routeDelim: '/' }));
 jest.mock('../scenario/console/ConsoleContext', () => ({
   ConsoleProvider: ({ children }: { children: ReactNode }) => children,
 }));
-jest.mock('../scenario/console/ConsolesDisplay', () => ({
-  __esModule: true,
-  default: ({ children }: { children: ReactNode }) => children,
-}));
 
 it('shares discovery and scores early completions against the full catalog', async () => {
   // The jsdom test window lacks the browser structuredClone API.

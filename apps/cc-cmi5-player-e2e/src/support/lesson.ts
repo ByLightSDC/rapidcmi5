@@ -4,6 +4,8 @@ export interface Lesson {
   kind: 'individual' | 'team';
   /** The names of the lab blocks on the first slide. The other two hold only text. */
   labs: string[];
+  /** Stands above the lab blocks. */
+  text: string;
   /** False leaves the block on the slide without the setup that the lesson needs for it. */
   isSetUp: boolean;
   asksForClass: boolean;
@@ -12,6 +14,7 @@ export interface Lesson {
 const usualLesson: Lesson = {
   kind: 'individual',
   labs: ['Practice lab'],
+  text: '',
   isSetUp: true,
   asksForClass: false,
 };
@@ -40,7 +43,7 @@ export async function serveLesson(
   const lesson = { ...usualLesson, ...changes };
   const blocks = lesson.labs.map((name) => labBlock(name, lesson));
   const slides = [
-    `# Labs\n\n${blocks.join('\n\n')}`,
+    ['# Labs', lesson.text, ...blocks].join('\n\n'),
     '# Second slide',
     '# Third slide',
   ].map((content, index) => ({

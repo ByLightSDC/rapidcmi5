@@ -69,6 +69,10 @@ beforeEach(() => {
   document.getElementById = Document.prototype.getElementById;
 });
 
+afterEach(() => {
+  jest.useRealTimers();
+});
+
 describe('the header', () => {
   const always = ['Autograders, 2 of 5 done', 'Console options'];
   const [tasks, options] = always;
@@ -478,6 +482,53 @@ describe('the keyboard', () => {
     act(() => ref.current?.focusConsole());
     expect(focused).toBe(1);
   });
+});
+
+describe('the options and the open tasks', () => {
+  it('close before the window goes to another place', async () => {
+    const { asked } = demo();
+    fireEvent.click(button('Console options'));
+    // A click by script leaves the pointer and the focus where they are.
+    fireEvent.click(button('Expand console'));
+    expect(asked).toEqual(['view full']);
+    expect(
+      screen.queryByRole('group', { name: 'Console options' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('give way to a console that is hidden behind the tasks', () => {
+    const handle = createRef<LabFrameHandle>();
+    // A very low window hides the console while the tasks are open.
+    const focusDisplay = () => {
+      if (!screen.queryByRole('region', { name: 'Autograders' })) {
+        button('Machine display').focus();
+      }
+    };
+    render(
+      frame({
+        ref: handle,
+        onFocusConsole: focusDisplay,
+        tasks: { done: 0, total: 1, list: 'Find the file' },
+      }),
+    );
+    fireEvent.click(button('Autograders, 0 of 1 done'));
+    act(() => handle.current?.focusConsole());
+    expect(button('Machine display')).toHaveFocus();
+  });
+});
+
+it('the demo stops every try to reconnect when it goes away', () => {
+  jest.useFakeTimers();
+  const { unmount } = render(<LabDemo />);
+  const before = jest.getTimerCount();
+  for (const name of ['Workstation 01', 'Web service']) {
+    fireEvent.click(button(name));
+    fireEvent.click(button('Lose the connection'));
+    fireEvent.click(button('Reconnect'));
+  }
+  expect(jest.getTimerCount()).toBe(before + 2);
+  unmount();
+  expect(jest.getTimerCount()).toBeLessThanOrEqual(before);
 });
 
 describe('a floating window', () => {

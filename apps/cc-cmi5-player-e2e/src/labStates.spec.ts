@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import {
   consoleButton,
-  consoleWindow,
+  expectConnected,
   openConsole,
 } from './support/consoleWindow';
 import type { Labs } from './support/labs';
@@ -173,7 +173,7 @@ test('an open console stays when its lab stops', async ({
   openLesson,
 }) => {
   await openLesson();
-  await openConsole(page, 'Workstation');
+  const window = await openConsole(page, 'Workstation');
   await labs.setLabStatus('Practice lab', 'Stopped');
   await labs.setMachineStatus('Workstation', 'Stopped');
 
@@ -182,8 +182,16 @@ test('an open console stays when its lab stops', async ({
     'Stopped',
   );
   await expect(consoleButton(page, 'Workstation')).toBeDisabled();
-  await expect(consoleWindow(page, 'Workstation')).toBeVisible();
+  await expectConnected(window);
   expect(consoles.connections[0].isOpen).toBe(true);
+
+  // Once it drops there is nothing left to connect to.
+  await page.clock.install();
+  await consoles.connections[0].lose();
+  await expect(window).toContainText('This lab has ended');
+  await page.clock.runFor(60_000);
+  await expect(window.getByRole('button', { name: 'Reconnect' })).toBeHidden();
+  expect(consoles.connections).toHaveLength(1);
 });
 
 test('each task is saved once, when it is passed', async ({

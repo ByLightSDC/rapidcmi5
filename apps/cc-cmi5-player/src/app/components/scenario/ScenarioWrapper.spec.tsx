@@ -18,10 +18,6 @@ jest.mock('./ScenarioUpdatesContext', () => ({
 jest.mock('./console/ConsoleContext', () => ({
   ConsoleProvider: ({ children }: any) => children,
 }));
-jest.mock('./console/ConsolesDisplay', () => ({
-  __esModule: true,
-  default: ({ children }: any) => children,
-}));
 jest.mock('./ScenarioAccessCheck', () => () => null);
 
 it('starts scenario updates before console credentials and follows a replacement deployment', () => {

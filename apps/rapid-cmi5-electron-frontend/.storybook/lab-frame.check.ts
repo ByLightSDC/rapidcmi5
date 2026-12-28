@@ -85,26 +85,31 @@ for (const mode of ['light', 'dark']) {
   }
 }
 
-test.describe('with a touch screen', () => {
-  test.use({
-    viewport: { width: 320, height: 568 },
-    hasTouch: true,
-    isMobile: true,
-  });
+for (const [story, width, height] of [
+  ['narrow', 320, 568],
+  ['floating', 1024, 768],
+  // In a low window the bars are lower, but not what a finger has to hit.
+  ['floating', 1024, 500],
+] as const) {
+  test.describe(`with a touch screen, ${story} at ${width} by ${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
 
-  test('every control is large enough and fits', async ({ page }) => {
-    await openStory(page, 'narrow');
-    await button(page, 'Console options').click();
-    for (const control of await frame(page).getByRole('button').all()) {
-      const box = await control.boundingBox();
-      const name = await control.innerText();
-      expect(box?.width, `${name}, width`).toBeGreaterThanOrEqual(44);
-      expect(box?.height, `${name}, height`).toBeGreaterThanOrEqual(44);
-    }
-    await page.keyboard.press('Escape');
-    expect(await misplaced(page)).toEqual([]);
+    test('every control is large enough and fits', async ({ page }) => {
+      await openStory(page, story);
+      await button(page, 'Console options').click();
+      for (const control of await frame(page).getByRole('button').all()) {
+        const box = await control.boundingBox();
+        const name =
+          (await control.getAttribute('aria-label')) ??
+          (await control.innerText());
+        expect(box?.width, `${name}, width`).toBeGreaterThanOrEqual(44);
+        expect(box?.height, `${name}, height`).toBeGreaterThanOrEqual(44);
+      }
+      await page.keyboard.press('Escape');
+      expect(await misplaced(page)).toEqual([]);
+    });
   });
-});
+}
 
 test.describe('a floating window', () => {
   test.beforeEach(async ({ page }) => {
@@ -152,6 +157,32 @@ test.describe('a floating window', () => {
     await page.mouse.up();
     expect(await boxOf(page)).toEqual({ ...before, width: 372, height: 340 });
     expect(await misplaced(page)).toEqual([]);
+  });
+
+  test('follows the first finger while a second one is down', async ({
+    page,
+  }) => {
+    const before = await boxOf(page);
+    const header = page.getByRole('heading', { level: 2 });
+    await page.mouse.move(before.x + 120, before.y + 26);
+    await page.mouse.down();
+    await page.mouse.move(before.x + 100, before.y + 26);
+    const second = { pointerId: 9, button: 0, buttons: 1, bubbles: true };
+    await header.dispatchEvent('pointerdown', second);
+    await page.mouse.move(before.x + 90, before.y + 26);
+    expect(await boxOf(page)).toEqual({ ...before, x: before.x - 30 });
+    await header.dispatchEvent('lostpointercapture', second);
+    await page.mouse.move(before.x + 80, before.y + 26);
+    expect(await boxOf(page)).toEqual({ ...before, x: before.x - 40 });
+    await page.mouse.up();
+    await page.mouse.move(before.x + 20, before.y + 26);
+    expect(await boxOf(page)).toEqual({ ...before, x: before.x - 40 });
+
+    // The next drag starts anew.
+    await page.mouse.down();
+    await page.mouse.move(before.x + 30, before.y + 26);
+    await page.mouse.up();
+    expect(await boxOf(page)).toEqual({ ...before, x: before.x - 30 });
   });
 
   test('ends a drag that the page getting narrow cuts off', async ({
@@ -263,6 +294,15 @@ test('gives the tasks a view of their own in a very low window', async ({
   await button(page, 'Autograders').press('Enter');
   await display.focus();
   await expect(display).toBeFocused();
+
+  // A caller that asks for the console gets it, although the tasks hide it.
+  await button(page, 'Autograders').press('Enter');
+  await expect(tasks).toBeVisible();
+  await page
+    .getByRole('button', { name: 'Open console', includeHidden: true })
+    .evaluate((control) => control.click());
+  await expect(display).toBeFocused();
+  await expect(tasks).toBeHidden();
 });
 
 test('keeps the machine in use on screen when the window gets very low', async ({

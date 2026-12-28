@@ -12,15 +12,20 @@ export function consoleButton(page: Page, machine: string) {
     .getByTestId('scenario-console-button');
 }
 
-/** The console window of a machine. In a tab of its own a console has no name. */
-export function consoleWindow(page: Page, machine?: string) {
-  return page
-    .getByTestId('scenario-console-popup')
-    .filter({ hasText: machine });
+/** The window that shows the console of a machine. */
+export function consoleWindow(page: Page, machine: string) {
+  return page.getByRole('region', { name: `${machine} console` });
 }
 
-export async function expectConnected(window: Locator) {
-  await expect(window).toHaveAttribute('data-connected', 'true');
+/** The picture that a window or a page shows. The other open ones are hidden. */
+export function picture(place: Locator) {
+  return place.locator('[id^="display-"]').filter({ visible: true });
+}
+
+export async function expectConnected(place: Locator) {
+  await expect(
+    place.getByTestId('scenario-console-popup').filter({ visible: true }),
+  ).toHaveAttribute('data-connected', 'true');
 }
 
 /** Opens the console of a machine and waits until it is connected. */
@@ -31,35 +36,29 @@ export async function openConsole(page: Page, machine: string) {
   return window;
 }
 
-/** Drags a window down by its title, away from the buttons of the lab block. */
-export async function moveAside(window: Locator) {
-  const { mouse } = window.page();
-  await window.locator('#draggable-dialog-title').hover();
-  await mouse.down();
-  await mouse.move(720, 900, { steps: 5 });
-  await mouse.up();
-}
-
-export async function clickPicture(window: Locator) {
-  await window.locator('[id^="display-"]').click();
+/** Presses a button in the header of a window. */
+export async function press(window: Locator, name: string) {
+  await window.getByRole('button', { name, exact: true }).click();
 }
 
 /** Clicks into the picture, which gives it the keyboard, and presses a key. */
-export async function pressKey(window: Locator, key: string) {
-  await clickPicture(window);
-  await window.page().keyboard.press(key);
+export async function pressKey(place: Locator, key: string) {
+  await picture(place).click();
+  await place.page().keyboard.press(key);
 }
 
 /** The shade in the middle of the picture, which differs for each connection. */
 export function pictureShade(window: Locator) {
-  return window.locator('canvas').evaluateAll((canvases) => {
-    const shades = canvases.map((canvas) => {
-      if (!(canvas instanceof HTMLCanvasElement)) return 0;
-      const drawing = canvas.getContext('2d');
-      const { width, height } = canvas;
-      if (!drawing || !width || !height) return 0;
-      return drawing.getImageData(width / 2, height / 2, 1, 1).data[0];
+  return picture(window)
+    .locator('canvas')
+    .evaluateAll((canvases) => {
+      const shades = canvases.map((canvas) => {
+        if (!(canvas instanceof HTMLCanvasElement)) return 0;
+        const drawing = canvas.getContext('2d');
+        const { width, height } = canvas;
+        if (!drawing || !width || !height) return 0;
+        return drawing.getImageData(width / 2, height / 2, 1, 1).data[0];
+      });
+      return Math.max(...shades);
     });
-    return Math.max(...shades);
-  });
 }

@@ -179,12 +179,6 @@ jest.mock('../components/scenario/console/ConsoleContext', () => ({
     </>
   ),
 }));
-jest.mock(
-  '../components/scenario/console/ConsolesDisplay',
-  () =>
-    ({ children }: any) =>
-      children,
-);
 jest.mock('../components/scenario/ScenarioUpdatesContext', () => ({
   ScenarioUpdatesContextProvider: ({ children, scenarioIdSel }: any) => (
     <>

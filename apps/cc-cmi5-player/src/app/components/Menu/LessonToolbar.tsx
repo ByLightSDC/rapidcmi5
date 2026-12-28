@@ -49,6 +49,7 @@ export default function LessonToolbar({
         backdropFilter: 'blur(8px)',
         borderBottom: `1px solid ${palette.divider}`,
         width: '100%',
+        containerType: 'inline-size',
         display: 'flex',
         alignItems: 'center',
       }}

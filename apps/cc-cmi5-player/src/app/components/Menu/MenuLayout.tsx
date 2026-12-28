@@ -1,7 +1,14 @@
 import { DRAWER_WIDTH } from '../ContentLayout';
 import TabPanel from '../TabPanel';
 import Drawer from '@mui/material/Drawer';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import { Box, useTheme } from '@mui/material';
 import { auJsonSel } from '../../redux/auReducer';
@@ -10,6 +17,8 @@ import { useDispatch, useSelector } from 'react-redux';
 import RC5Player from '../player/RC5Player';
 import ExitSlide from '../ExitSlide';
 import { IndividualGraderProvider } from '../scenario/IndividualGraders';
+import { LabDockContext } from '../scenario/lab/LabDock';
+import { LabWindows } from '../scenario/lab/LabWindows';
 import ScenarioWrapper from '../scenario/ScenarioWrapper';
 import { TeamScenarioContextProvider } from '../team-consoles/TeamScenarioContext';
 import { useCMI5Session } from '../../hooks/useCMI5Session';
@@ -21,10 +30,15 @@ import {
   maxSlideWidth$,
   ApiProviders,
 } from '@rapid-cmi5/ui';
-import { SaveStatusAboveList } from '../SaveStatus';
+import { SaveStatusAbove } from '../SaveStatus';
 import LessonToolbar from './LessonToolbar';
 import SkipLink from './SkipLink';
 import { cmi5Instance } from '../../session/cmi5';
+
+const dockDivider = 'lab-dock-divider';
+
+/** The dock begins as low as the slide, which stands below the lesson toolbar. */
+const TOOLBAR_HEIGHT = 41;
 
 export default function MenuLayout() {
   const [isMenuDrawerOpen, setIsMenuDrawerOpen] = useState(true);
@@ -38,6 +52,23 @@ export default function MenuLayout() {
   const muiTheme = useTheme();
   const { palette } = muiTheme;
   const slideRef = useRef<HTMLDivElement>(null);
+  const skipLinkRef = useRef<HTMLDivElement>(null);
+  const slideListRef = useRef<HTMLDivElement>(null);
+  const [dockSlot, setDockSlot] = useState<HTMLElement | null>(null);
+  const [isDockWanted, setIsDockWanted] = useState(false);
+  const setCovered = useCallback((covered: boolean) => {
+    // The dock is left out, because a window in it can fill the screen.
+    [
+      skipLinkRef.current,
+      slideListRef.current,
+      slideRef.current,
+      document.getElementById(dockDivider),
+    ].forEach((part) => part?.toggleAttribute('inert', covered));
+  }, []);
+  const labDock = useMemo(
+    () => ({ slot: dockSlot, setWanted: setIsDockWanted, setCovered }),
+    [dockSlot, setCovered],
+  );
 
   useCMI5Session();
 
@@ -98,6 +129,7 @@ export default function MenuLayout() {
         onSplitOff={handleSplitOff}
       />
       {isExitSlide ? <ExitSlide /> : <RC5Player />}
+      <LabWindows />
     </>
   );
 
@@ -108,8 +140,11 @@ export default function MenuLayout() {
       codeRunnerUrl={config.DEVOPS_API_URL}
       cmi5Enabled={true}
     >
-      <SkipLink />
+      <div ref={skipLinkRef}>
+        <SkipLink />
+      </div>
       <Drawer
+        ref={slideListRef}
         sx={{
           width: isMenuDrawerOpen ? DRAWER_WIDTH : 0,
           flexShrink: 0,
@@ -124,14 +159,22 @@ export default function MenuLayout() {
         anchor="left"
         open={isMenuDrawerOpen}
       >
-        <SaveStatusAboveList />
+        <SaveStatusAbove place="list" />
         <div role="navigation" aria-label="Slides">
           <TabPanel />
         </div>
       </Drawer>
 
-      <PanelGroup direction="horizontal">
-        <Panel defaultSize={45} minSize={5}>
+      {/* The lesson toolbar is as wide as this group. */}
+      <PanelGroup direction="horizontal" style={{ position: 'relative' }}>
+        <Panel
+          id="slide"
+          order={1}
+          defaultSize={isDockWanted ? 55 : 45}
+          minSize={5}
+          // The toolbar and the outline of the slide stay beside a docked console.
+          style={isDockWanted ? { position: 'relative' } : undefined}
+        >
           <Box
             data-testid="player-slide-content"
             ref={slideRef}
@@ -144,23 +187,55 @@ export default function MenuLayout() {
               overflow: 'auto',
             }}
           >
-            {!config.CMI5_SSO_ENABLED ? (
-              <ScenarioWrapper>
-                <IndividualGraderProvider>{lesson}</IndividualGraderProvider>
-              </ScenarioWrapper>
-            ) : (
-              <TeamScenarioContextProvider isEnabled={true}>
-                <IndividualGraderProvider>{lesson}</IndividualGraderProvider>
-              </TeamScenarioContextProvider>
-            )}
+            <LabDockContext.Provider value={labDock}>
+              {!config.CMI5_SSO_ENABLED ? (
+                <ScenarioWrapper>
+                  <IndividualGraderProvider>{lesson}</IndividualGraderProvider>
+                </ScenarioWrapper>
+              ) : (
+                <TeamScenarioContextProvider isEnabled={true}>
+                  <IndividualGraderProvider>{lesson}</IndividualGraderProvider>
+                </TeamScenarioContextProvider>
+              )}
+            </LabDockContext.Provider>
           </Box>
         </Panel>
-        {isSplitPanelShown && (
+        {isDockWanted && (
+          <>
+            <PanelResizeHandle
+              id={dockDivider}
+              aria-label="Resize the console and the lesson"
+              // A mouse can hit the first pixels of the console beside it.
+              hitAreaMargins={{ fine: 0, coarse: 15 }}
+              style={{ width: 6, backgroundColor: themedDividerColor }}
+            />
+            <Panel
+              id="lab"
+              order={2}
+              defaultSize={45}
+              minSize={35}
+              maxSize={60}
+              style={{ position: 'relative' }}
+            >
+              <SaveStatusAbove place="dock" />
+              <Box
+                ref={setDockSlot}
+                sx={{
+                  boxSizing: 'border-box',
+                  height: '100%',
+                  paddingTop: `${TOOLBAR_HEIGHT}px`,
+                  backgroundColor: 'background.paper',
+                }}
+              />
+            </Panel>
+          </>
+        )}
+        {isSplitPanelShown && !isDockWanted && (
           <>
             <PanelResizeHandle
               style={{ width: 4, backgroundColor: themedDividerColor }}
             />
-            <Panel />
+            <Panel id="split" order={2} />
           </>
         )}
       </PanelGroup>

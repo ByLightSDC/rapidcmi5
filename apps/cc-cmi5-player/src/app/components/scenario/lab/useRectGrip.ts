@@ -59,7 +59,8 @@ export function useRectGrip(
   return {
     drag: {
       onPointerDown: (event: PointerEvent<HTMLElement>) => {
-        if (event.button !== 0) return;
+        // A second finger does not take over what the first one is moving.
+        if (event.button !== 0 || start.current) return;
         start.current = {
           pointer: event.pointerId,
           x: event.clientX,
@@ -81,8 +82,8 @@ export function useRectGrip(
           ),
         );
       },
-      onLostPointerCapture: () => {
-        start.current = null;
+      onLostPointerCapture: (event: PointerEvent<HTMLElement>) => {
+        if (event.pointerId === start.current?.pointer) start.current = null;
       },
     },
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {

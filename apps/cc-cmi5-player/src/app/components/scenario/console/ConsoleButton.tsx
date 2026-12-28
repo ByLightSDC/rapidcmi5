@@ -6,7 +6,7 @@
 import TerminalIcon from '@mui/icons-material/Terminal';
 
 import { useContext, useEffect } from 'react';
-import { ScenarioActivityIdContext } from './ConsoleContext';
+import { ScenarioActivityIdContext, type ConsoleKind } from './ConsoleContext';
 import {
   DeployedRangeConsole,
   DeployedRangeConsoleStatusEnum,
@@ -35,6 +35,7 @@ type tProps = {
     overrideRangeId?: string,
     overrideScenarioId?: string,
     activityId?: string,
+    kind?: ConsoleKind,
   ) => void;
   isConsoleReady: (status?: DeployedRangeConsoleStatusEnum) => boolean;
   rangeOSConsole: Partial<DeployedRangeConsole>;
@@ -108,6 +109,7 @@ export function ConsoleButton(props: tProps) {
         overrideRangeId,
         overrideScenarioId,
         activityId,
+        rangeOSConsole.rangeContainer ? 'container' : 'machine',
       );
     }
   };
@@ -126,6 +128,7 @@ export function ConsoleButton(props: tProps) {
     <ButtonMinorUi
       id={`console-button`}
       data-testid="scenario-console-button"
+      data-console-id={details?.connectionId}
       startIcon={
         <TerminalIcon
           sx={{

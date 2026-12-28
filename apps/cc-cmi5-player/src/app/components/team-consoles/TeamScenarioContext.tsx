@@ -35,7 +35,6 @@ import {
   ScenarioContent,
 } from '@rapid-cmi5/cmi5-build-common';
 import { ConsoleProvider } from '../scenario/console/ConsoleContext';
-import ConsolesDisplay from '../scenario/console/ConsolesDisplay';
 import {
   classifyAccessError,
   ScenarioAccessIssue,
@@ -837,7 +836,7 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
           }
         }}
       >
-        <ConsolesDisplay>{children}</ConsolesDisplay>
+        {children}
       </ConsoleProvider>
       )
     </TeamScenarioContext.Provider>

@@ -505,7 +505,7 @@ function RC5Player() {
           id="full screen"
           style={{
             backgroundColor: '#000000',
-            position: 'absolute',
+            position: 'fixed',
             zIndex: 9999,
             width: '100vw',
             height: '100vh',

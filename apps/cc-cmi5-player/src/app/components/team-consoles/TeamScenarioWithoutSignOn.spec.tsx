@@ -53,10 +53,6 @@ jest.mock('../scenario/ScenarioConsoleTab', () => ({ routeDelim: '/' }));
 jest.mock('../scenario/console/ConsoleContext', () => ({
   ConsoleProvider: ({ children }: { children: ReactNode }) => children,
 }));
-jest.mock('../scenario/console/ConsolesDisplay', () => ({
-  __esModule: true,
-  default: ({ children }: { children: ReactNode }) => children,
-}));
 
 // A made-up exercise that is already open, so the block draws without a service.
 const openExercise: iTeamScenarioContext = {
