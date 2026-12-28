@@ -69,7 +69,7 @@ const noAccounts: SavedGitAccounts = {
 const noSignIn: SSOConfig = {
   keycloakClientId: '',
   keycloakRealm: '',
-  keycloakScope: '',
+  keycloakScope: 'profile',
   keycloakUrl: '',
   rangeRestApiUrl: '',
   quizBankApiUrl: '',

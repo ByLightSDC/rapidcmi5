@@ -718,6 +718,17 @@ describe('the desktop sign-in', () => {
     expect(data.signIn).toEqual({ ...settings, keycloakRealm: 'other' });
   });
 
+  it('takes a file without a scope and asks for the profile then', async () => {
+    const { data } = createDesktop();
+    await start();
+    const { keycloakScope: _none, ...file } = settings;
+    await importFile(JSON.stringify(file));
+    await press('Apply settings');
+    await press('Use addresses');
+    await settingsGone();
+    expect(data.signIn).toEqual({ ...settings, keycloakScope: 'profile' });
+  });
+
   it.each([
     ['no JSON', 'realm=x', /not valid JSON/],
     ['an array', '[]', /one JSON object/],
