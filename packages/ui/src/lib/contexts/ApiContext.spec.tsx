@@ -174,6 +174,15 @@ const signedOut = { ...addresses, token: undefined };
 const otherPerson = { ...addresses, token: ben };
 const last = () => requests[requests.length - 1];
 
+/** Answers the first and the second request of a run, which then ends well. */
+async function finish(run: Promise<void>, first: Request) {
+  const sent = requests.length;
+  await first.answer(200, {});
+  await waitFor(() => expect(requests).toHaveLength(sent + 1));
+  await last().answer(200, {});
+  await expect(run).resolves.toBeUndefined();
+}
+
 const changes: [string, SignIn, SignIn][] = [
   ['the token is renewed', signedIn, { ...addresses, token: adaRenewed }],
   ['somebody signs in', signedOut, signedIn],
@@ -243,44 +252,56 @@ describe('The next request after a change', () => {
     async (_name, before, after, url, sent) => {
       const change = mount(before, <Calls />);
       // An older request is still open while the sign-in changes.
-      api.createAuMapping('unit', 'scenario');
+      const older = api.createAuMapping('unit', 'scenario');
       await waitFor(() => expect(requests).toHaveLength(1));
 
       change(after);
-      api.createAuMapping('unit', 'scenario');
+      const newer = api.createAuMapping('unit', 'scenario');
       await waitFor(() => expect(requests).toHaveLength(2));
 
-      expect(last().url).toBe(`${url}/v1/cmi5/auMapping/unit`);
-      expect(last().authorization).toBe(sent);
+      const [first, second] = requests;
+      expect(second.url).toBe(`${url}/v1/cmi5/auMapping/unit`);
+      expect(second.authorization).toBe(sent);
+      await finish(older, first);
+      await finish(newer, second);
     },
   );
 
   it('follows the same rules through the desktop app', async () => {
-    const received: { url: string; authorization?: string }[] = [];
     Object.assign(window, {
       electronAPI: {
         fetch: async (request: {
           url: string;
+          method: string;
           headers: Record<string, string>;
         }) => {
-          received.push({ url: request.url, ...request.headers });
-          return new Promise(() => undefined);
+          const { url, method, headers } = request;
+          const { status, body } = await open(url, method, headers);
+          return {
+            status,
+            headers: { 'content-type': json },
+            body: JSON.stringify(body),
+          };
         },
       },
     });
     try {
       const change = mount({ ...signedIn, isElectron: true }, <Calls />);
-      api.createAuMapping('unit', 'scenario');
+      const runs = [api.createAuMapping('unit', 'scenario')];
       change({ ...addresses, token: adaRenewed, isElectron: true });
-      api.createAuMapping('unit', 'scenario');
+      runs.push(api.createAuMapping('unit', 'scenario'));
       change({ ...signedOut, isElectron: true });
-      api.createAuMapping('unit', 'scenario');
-      await waitFor(() => expect(received).toHaveLength(3));
-      expect(received.map(({ authorization }) => authorization)).toEqual([
+      runs.push(api.createAuMapping('unit', 'scenario'));
+      await waitFor(() => expect(requests).toHaveLength(3));
+      const firsts = [...requests];
+      expect(firsts.map(({ authorization }) => authorization)).toEqual([
         bearer(ada),
         bearer(adaRenewed),
         undefined,
       ]);
+      for (const [index, run] of runs.entries()) {
+        await finish(run, firsts[index]);
+      }
     } finally {
       Reflect.deleteProperty(window, 'electronAPI');
     }
@@ -328,22 +349,27 @@ describe('A run of several requests', () => {
   });
 
   it('ends at the address and with the token it had there', async () => {
-    const { second } = await runAcross([
+    const { run, second } = await runAcross([
       { ...otherAddresses, token: ada },
       { ...otherAddresses, token: adaRenewed },
     ]);
     expect(second.url).toBe(`${addresses.rangeUrl}/v1/cmi5/auMapping/unit`);
     expect(second.authorization).toBe(`Bearer ${ada}`);
+    await second.answer(200, {});
+    await expect(run).resolves.toBeUndefined();
   });
 
   it('sends no token of the next person when it began signed out', async () => {
     const change = mount(signedOut, <Calls />);
-    api.createAuMapping('unit', 'scenario');
+    const run = api.createAuMapping('unit', 'scenario');
     await waitFor(() => expect(requests).toHaveLength(1));
     change(signedIn);
     await requests[0].answer(200, {});
     await waitFor(() => expect(requests).toHaveLength(2));
     expect(requests[1].authorization).toBeUndefined();
+    const refused = expect(run).rejects.toEqual({ message: 'Not signed in' });
+    await requests[1].answer(401, { message: 'Not signed in' });
+    await refused;
   });
 });
 
@@ -389,6 +415,10 @@ describe('Lists when the sign-in changes', () => {
       change(after);
 
       expect(screen.queryByText('Private entry')).toBeNull();
+      await waitFor(() => expect(requests).toHaveLength(2));
+      await last().answer(200, page(['New entry']));
+      expect(await screen.findByText('New entry')).toBeInTheDocument();
+      expect(screen.queryByText('Private entry')).toBeNull();
     },
   );
 
@@ -405,6 +435,11 @@ describe('Lists when the sign-in changes', () => {
       change(otherPerson);
 
       expect(screen.queryByText('Private entry')).toBeNull();
+      await waitFor(() => expect(requests).toHaveLength(3));
+      await requests[1].answer(200, page(['Late entry'], 2));
+      await requests[2].answer(200, page(['New entry'], 2));
+      expect(await screen.findByText('New entry')).toBeInTheDocument();
+      expect(screen.queryByText('Late entry')).toBeNull();
     },
   );
 
