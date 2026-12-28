@@ -2,7 +2,7 @@ import http, { type IncomingMessage, type ServerResponse } from 'http';
 import type { AddressInfo } from 'net';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { createHash, randomUUID, timingSafeEqual } from 'crypto';
+import { randomUUID, timingSafeEqual } from 'crypto';
 import { TOOLS_HOST } from './toolAccess';
 
 const MCP_ENDPOINT = '/mcp';
@@ -168,10 +168,17 @@ function isAllowed(req: IncomingMessage, password: string): boolean {
   );
 }
 
-/** Compares two texts in a time that does not depend on where they differ. */
+/**
+ * Compares two texts in a time that does not depend on where they differ. It
+ * can show whether they are equally long, and the length of the password is
+ * public.
+ */
 function isSameText(one: string, other: string): boolean {
-  const digest = (text: string) => createHash('sha256').update(text).digest();
-  return timingSafeEqual(digest(one), digest(other));
+  const bytes = Buffer.from(one);
+  const otherBytes = Buffer.from(other);
+  return (
+    bytes.length === otherBytes.length && timingSafeEqual(bytes, otherBytes)
+  );
 }
 
 function sendJsonRpcError(

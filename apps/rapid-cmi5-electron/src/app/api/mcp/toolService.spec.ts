@@ -163,6 +163,14 @@ describe('refuses', () => {
   const callers: [string, () => http.OutgoingHttpHeaders][] = [
     ['a program without the password', () => ({})],
     ['a wrong password', () => ({ Authorization: 'Bearer wrong' })],
+    [
+      'the password with one letter less',
+      () => ({ Authorization: `Bearer ${password.slice(0, -1)}` }),
+    ],
+    [
+      'the password with one letter more',
+      () => ({ Authorization: `Bearer ${password}a` }),
+    ],
     ['an empty password', () => ({ Authorization: 'Bearer ' })],
     ['the password without its scheme', () => ({ Authorization: password })],
     [
