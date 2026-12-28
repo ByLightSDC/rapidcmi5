@@ -43,7 +43,7 @@ import {
   getFailedMergePath,
   getGitDirectory,
 } from '../services/git/gitMetadata';
-import { pullFailure } from '../services/git/pullMessages';
+import { openReviewMessage, pullFailure } from '../services/git/pullMessages';
 import { getRepoPath, GitOperations } from '../services/git/gitOperations';
 import RC5GitEditor from '../design-tools/rapidcmi5_mdx/editors/RC5GitEditor';
 import RC5VisualEditor from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
@@ -58,6 +58,7 @@ import {
   sandBoxName,
   saveRunningMessage,
   slideGoneMessage,
+  unsavedInReviewMessage,
   unsavedFileMessage,
   unsavedTextMessage,
 } from '../services/course/messages';
@@ -891,26 +892,25 @@ describe('pulling into a cloned project', () => {
     });
   });
 
-  describe('with commits on both sides', () => {
+  describe('with one file that both sides changed', () => {
     let before: string;
-    let refusal: unknown;
 
     beforeEach(async () => {
-      commitRemote('remote.md', 'remote');
+      commitRemote(slide, 'The text of the remote');
       await commitOwn(slide, ownText);
       before = await branchTip();
       await openProject();
-      refusal = await pull();
+      expect(await pull()).toBeNull();
     });
 
-    it('names the option that merges', () => {
-      expect(refusal).toMatchObject({
-        message: expect.stringContaining('Attempt Merge with Conflicts'),
-      });
-    });
-
-    it('leaves the branch as it was', async () => {
+    it('opens Changes and leaves the branch and the file as they were', async () => {
+      expect(store.getState().courseBuilder.viewMode).toBe(
+        ViewModeEnum.Changes,
+      );
+      expect(git.pullReview).toMatchObject({ status: 'open' });
       expect(await branchTip()).toBe(before);
+      expect(readProjectFile(slide)).toBe(ownText);
+      expect(git.isInMerge).toBe(false);
     });
   });
 
@@ -1216,6 +1216,8 @@ describe.each([
     await makeCourse('Other');
     await openCourseProject();
     expect(await pull()).toBeNull();
+    // Only one message is on the screen at a time.
+    fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
     await run(() => store.dispatch(changeViewMode(ViewModeEnum.Designer)));
     await run(() => git.handleLoadCourse('course'));
   });
@@ -1263,6 +1265,84 @@ describe.each([
     await editAndSave();
 
     expect(readProjectFile(slides[0])).toBe(conflicts);
+  });
+
+  it('refuses a save during a review, and shows the result once it is applied', async () => {
+    commitRemote(slides[0], incomingText);
+    await run(() => commitOwn(slides[0], ownText));
+    expect(await pull()).toBeNull();
+    expect(editor().viewMode).toBe(ViewModeEnum.Changes);
+    const { pullReview } = git;
+    if (pullReview.status !== 'open') throw new Error('No review is open');
+
+    const closeWindow = () =>
+      window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    expect(closeWindow()).toBe(true);
+
+    // The editor marks its text as unsaved with the first key.
+    await run(() => store.dispatch(updateDirtyDisplay({ reason: 'slide' })));
+    // Changes shows no text of the slide, but closing the window asks about it.
+    expect(closeWindow()).toBe(false);
+    expect(await editAndSave()).toEqual(new AuthorError(openReviewMessage));
+    expect(openSlide().content).toContain(added);
+    expect(readProjectFile(slides[0])).toBe(ownText);
+    const { commits, items } = pullReview;
+    const decisions = items.map(({ id }) => ({
+      id,
+      choice: 'theirs' as const,
+    }));
+    const applyAll = () =>
+      failureOf(() => git.handleApplyReview({ commits, decisions, author }));
+    expect(await applyAll()).toEqual(new AuthorError(unsavedInReviewMessage));
+
+    await run(() => store.dispatch(updateDirtyDisplay({ counter: 0 })));
+    await run(() => git.handleLoadCourse('course'));
+    expect(await applyAll()).toBeNull();
+
+    expect(readProjectFile(slides[0])).toBe(incomingText);
+    expect(openSlide().content).toBe(incomingText);
+    expect(git.pullReview.status).toBe('none');
+    expect(await editAndSave()).toBeNull();
+  });
+
+  it('says what a review did also when the project cannot be read again', async () => {
+    commitRemote(slides[0], incomingText);
+    await run(() => commitOwn(slides[0], ownText));
+    expect(await pull()).toBeNull();
+    const { pullReview } = git;
+    if (pullReview.status !== 'open') throw new Error('No review is open');
+    const { commits, items } = pullReview;
+    const decisions = items.map(({ id }) => ({
+      id,
+      choice: 'theirs' as const,
+    }));
+    const status = jest
+      .spyOn(fs, 'getFolderStructureWithMtime')
+      .mockRejectedValue(new Error('Not readable'));
+
+    // Apply was stopped, and the author wrote something else since.
+    const note = `${gitdir}/rapid-review.json`;
+    const { oid } = await isomorphicGit.hashBlob({
+      object: Buffer.from(incomingText),
+    });
+    const begun = {
+      ...JSON.parse(String(volume.readFileSync(note))),
+      applying: { decisions, files: { [slides[0]]: oid } },
+    };
+    volume.writeFileSync(note, JSON.stringify(begun));
+    volume.writeFileSync(`${dir}/${slides[0]}`, 'By hand');
+    expect(await failureOf(() => git.handlePutBackReview())).toBeNull();
+    expect(readProjectFile(slides[0])).toBe('By hand');
+    expect(
+      await screen.findByText(/stay as they are: course\/.*\.md/),
+    ).toBeTruthy();
+
+    volume.writeFileSync(`${dir}/${slides[0]}`, ownText);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    const request = { commits, decisions, author };
+    expect(await failureOf(() => git.handleApplyReview(request))).toBeNull();
+    expect(await screen.findByText(/applied and committed/)).toBeTruthy();
+    expect(status).toHaveBeenCalled();
   });
 
   it('starts the slide editor again, so an undo brings nothing back', async () => {
@@ -2807,9 +2887,7 @@ describe('opening a merge that an older version left at conflicts', () => {
     expect(screen.queryByText('Merge Changes')).toBeNull();
     expect(screen.queryByText('Commit Changes')).not.toBeNull();
     expect(
-      screen.queryByText(
-        /older version.*commit your files.*pull again.*Attempt Merge with Conflicts/i,
-      ),
+      screen.queryByText(/older version.*commit your files.*pull again/i),
     ).not.toBeNull();
   });
 
@@ -3157,12 +3235,11 @@ describe('what the Git view says about the remote', () => {
     await cloneProject();
     await commitOwn(slide, ownText);
     await openProject();
-    commitRemote('remote.md', 'remote');
+    commitRemote(slide, 'The text of the remote');
     const before = Date.now();
 
-    expect(await pull()).toMatchObject({
-      message: expect.stringContaining('nothing was pulled'),
-    });
+    expect(await pull()).toBeNull();
+    expect(git.pullReview.status).toBe('open');
 
     const { pushed } = git.readProjectFacts();
     expect(pushed).toMatchObject({ kind: 'known', value: false });

@@ -2,6 +2,7 @@ import { useContext, useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import { debugLogError } from '@rapid-cmi5/ui';
 import { FileDrawer } from '../design-tools/rapidcmi5_mdx/drawers/FileDrawer';
 import { GitDrawer } from '../design-tools/rapidcmi5_mdx/drawers/GitDrawer';
@@ -12,6 +13,10 @@ import RC5VisualEditor from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEdit
 import { ChangesScreen } from '../features/changes/ChangesScreen';
 import FolderTroubleNotice from '../features/projects/FolderTroubleNotice';
 import StorageLostNotice from '../features/projects/StorageLostNotice';
+import {
+  openReviewMessage,
+  outdatedReviewMessage,
+} from '../services/git/pullMessages';
 import { detectIsElectron } from '../services/storage/gitFsInstance';
 import { fsType, getRepoPath } from '../services/storage/repository';
 import { hasUnsavedText } from '../services/storage/unsavedText';
@@ -103,6 +108,7 @@ export function ProjectWorkspace({
     restoreAccess,
     isRepoConnectedToRemote,
     noPushConfirmed,
+    pullReview,
     unpushedCommits,
   } = useContext(GitContext);
   const repo = useSelector(currentRepoAccessObjectSel);
@@ -121,6 +127,11 @@ export function ProjectWorkspace({
     setWanted(undefined);
     setPanelOpen(true);
   }
+
+  const showTool = (tool: PanelTool) => {
+    setWanted(tool);
+    return leave(viewOf[tool]);
+  };
 
   const panels: Record<PanelTool, JSX.Element | null> = {
     outline: <LessonDrawer />,
@@ -172,6 +183,24 @@ export function ProjectWorkspace({
             onDownload={downloadText}
           />
         )}
+        {pullReview.status !== 'none' && activeTool !== 'changes' && (
+          <Alert
+            severity="warning"
+            action={
+              <Button
+                size="small"
+                color="inherit"
+                onClick={() => showTool('changes')}
+              >
+                Open Changes
+              </Button>
+            }
+          >
+            {pullReview.status === 'outdated' && !pullReview.isHalfway
+              ? outdatedReviewMessage
+              : openReviewMessage}
+          </Alert>
+        )}
       </Box>
       <Box sx={{ flex: 1, minHeight: 0 }}>
         <WorkspaceFrame
@@ -198,10 +227,7 @@ export function ProjectWorkspace({
           })}
           activeTool={activeTool}
           panelOpen={panelOpen}
-          onShowTool={(tool) => {
-            setWanted(tool);
-            return leave(viewOf[tool]);
-          }}
+          onShowTool={showTool}
           onHidePanel={() => {
             setWanted(undefined);
             setPanelOpen(false);

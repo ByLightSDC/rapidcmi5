@@ -820,8 +820,11 @@ describe('Discard while a scenario edit waits for its autosave', () => {
       await settleUntil(() => write.isReached);
       holdTimers();
       await editScenario('class-a');
-      await expect(lessons.discardLessonChanges()).rejects.toThrow(
-        'The course is already being saved. Try again when the save has finished.',
+      // The page draws again after an action, also after one that was refused.
+      await editor.act(() =>
+        expect(lessons.discardLessonChanges()).rejects.toThrow(
+          'The course is already being saved. Try again when the save has finished.',
+        ),
       );
       await passAutosaveDelays();
       jest.useRealTimers();

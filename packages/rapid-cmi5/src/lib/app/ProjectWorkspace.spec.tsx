@@ -139,6 +139,17 @@ const refusedField = {
   saveSlide: (staysOpen = false) => staysOpen,
 };
 
+/** A pull that waits in Changes, so nothing can be saved. */
+const pullReview: Git['pullReview'] = {
+  status: 'open',
+  commits: { base: 'a', mine: 'b', theirs: 'c' },
+  items: [],
+  combined: [],
+  refusals: [],
+  isReady: false,
+  isCommitted: false,
+};
+
 const course = { basePath: 'maps' };
 const browserRepo = { repoName: 'network', fileSystemType: fsType.inBrowser };
 
@@ -248,6 +259,23 @@ describe('the tools of the frame', () => {
     expect(screen.getByText('Slide')).toBeInTheDocument();
     expect(control('Course outline')).toHaveAttribute('aria-pressed', 'true');
     expect(control('Project Files')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('lead from a waiting pull to Changes with the text of the slide', async () => {
+    const refresh = open({ git: { pullReview } });
+    act(isDirty);
+
+    // Nothing can be saved during a review, so no dialog offers it.
+    await press(control('Open Changes'));
+    expect(dialog().type).toBe('');
+    expect(view()).toBe(ViewModeEnum.Changes);
+    expect(screen.queryByRole('button', { name: 'Open Changes' })).toBeNull();
+
+    await press(control('Course outline'));
+    refresh({ git: { pullReview }, slides: refusedField });
+    await press(control('Open Changes'));
+    expect(dialog().type).toBe(leaveFieldModalId);
+    expect(view()).toBe(ViewModeEnum.Designer);
   });
 
   it('do not move from a slide that cannot be captured', async () => {
@@ -374,6 +402,59 @@ it.each<[string, () => Promise<void>]>([
     }
   },
 );
+
+describe('text of a slide that waits behind Changes during a review', () => {
+  let actions: EditorActions | null;
+  const openChanges = async () => {
+    open({
+      git: { pullReview },
+      host: { onEditorActionsChange: (next) => (actions = next) },
+    });
+    act(isDirty);
+    await press(control('Open Changes'));
+    expect(view()).toBe(ViewModeEnum.Changes);
+  };
+  const isUnsaved = () => store.getState().courseBuilder.dirtyDisplay > 0;
+
+  it.each<[string, () => Promise<void>]>([
+    ['Recent projects', () => press(control('Recent projects'))],
+    ['Recent projects in the menu', () => choose('Recent projects')],
+    ['Close project in the menu', () => choose('Close project')],
+  ])('is asked about by %s', async (_name, leave) => {
+    await openChanges();
+
+    await leave();
+    expect(dialog().type).toBe(saveCourseFileModalId);
+    await answerQuestion();
+    expect(view()).toBe(ViewModeEnum.Changes);
+    expect(isUnsaved()).toBe(true);
+
+    await leave();
+    await answerQuestion(ViewModeEnum.RepoSelector);
+    expect(screen.getByText('Start screen')).toBeInTheDocument();
+  });
+
+  it('is asked about when the host closes the project', async () => {
+    await openChanges();
+    let closing: ReturnType<EditorActions['closeProject']> | undefined;
+    await act(async () => {
+      closing = actions?.closeProject();
+    });
+    expect(dialog().type).toBe(saveCourseFileModalId);
+    await answerQuestion();
+    expect(await closing).toMatchObject({ closed: false });
+    expect(isUnsaved()).toBe(true);
+  });
+
+  it('stays until the author confirms that the project is deleted', async () => {
+    await openChanges();
+    await choose('Delete project…');
+    await waitFor(() => expect(dialog().type).toBe(deleteRepoModalId));
+    await answerQuestion();
+    expect(view()).toBe(ViewModeEnum.Changes);
+    expect(isUnsaved()).toBe(true);
+  });
+});
 
 describe('closing the project for the host', () => {
   let actions: EditorActions | null;

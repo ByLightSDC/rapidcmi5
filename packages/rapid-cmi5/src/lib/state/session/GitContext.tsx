@@ -60,6 +60,17 @@ import type { ModifiedFile } from '../../services/git/types';
 import { ReadCommitResult } from 'isomorphic-git';
 import { sandboxIntro } from '../../services/course/sandboxIntro';
 import type { ProjectFacts } from '../../services/git/projectFacts';
+import {
+  applyFailure,
+  notPutBackMessage,
+  notStagedMessage,
+} from '../../services/git/pullMessages';
+import type {
+  ApplyRequest,
+  Decision,
+  ReviewState,
+} from '../../services/git/pullReview';
+import type { PullOutcome } from '../../services/git/pullRules';
 import type { ProjectChanges } from '../../services/git/projectChanges';
 import { emptyProjectFacts } from './useProjectFacts';
 import { useGitRepoStatus } from './useGitRepoStatus';
@@ -80,12 +91,15 @@ import {
 } from '../../services/storage/reserveRoot';
 import {
   runFilesChange,
+  assertNoOpenReview,
   runPull,
+  runReviewStep,
   runUpload,
 } from '../../services/course/exclusiveSave';
 import {
   sandBoxName,
   sandboxBlockedMessage,
+  unsavedInReviewMessage,
   unsavedFileMessage,
   unsavedTextMessage,
 } from '../../services/course/messages';
@@ -285,6 +299,13 @@ interface IGitContext {
   modifiedFiles: ModifiedFile[];
   stashFiles: ModifiedFile[];
   isInMerge: boolean;
+  /** What the last read of the status found of a pull that waits for decisions. */
+  pullReview: ReviewState;
+  handleReadReview: (decisions: readonly Decision[]) => Promise<ReviewState>;
+  handleApplyReview: (request: Required<ApplyRequest>) => Promise<void>;
+  /** Returns the files that hold neither version and stay as they are. */
+  handlePutBackReview: () => Promise<void>;
+  handleEndReview: () => Promise<void>;
   hasOlderMerge: boolean;
   numStaged: number;
   handleGetCourseData: (coursePath: string) => Promise<CourseData>;
@@ -395,6 +416,11 @@ const defaultGitContext: IGitContext = {
   modifiedFiles: [],
   isElectron: false,
   isInMerge: false,
+  pullReview: { status: 'none' },
+  handleReadReview: async () => ({ status: 'none' }),
+  handleApplyReview: async () => {},
+  handlePutBackReview: async () => undefined,
+  handleEndReview: async () => {},
   hasOlderMerge: false,
   stashFiles: [],
   handleStageFile: async () => {},
@@ -581,6 +607,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     isRepoConnectedToRemote,
     noPushConfirmed,
     isInMerge,
+    pullReview,
     hasOlderMerge,
     markStatusStale,
     resetRepoStatus,
@@ -802,6 +829,8 @@ export const GitContextProvider = (props: tProviderProps) => {
     if (hasUnfinishedSave(store.getState())) {
       throw new AuthorError(unfinishedSaveMessage);
     }
+    if (hasUnsavedText() && pullReview.status !== 'none')
+      throw new AuthorError(unsavedInReviewMessage);
     if (unsavedFile()) throw new AuthorError(unsavedFileMessage);
     if (hasUnsavedText()) throw new AuthorError(unsavedTextMessage);
   };
@@ -846,7 +875,7 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleRevertFile = async (filepath: string) => {
     const r = getRepoAccess(repoAccessObject);
 
-    await changeFiles(r, () => revertFile(filepath));
+    await changeFiles(r, () => revertFile(filepath), runReviewStep);
     await resolveFile(r, filepath);
   };
 
@@ -1191,8 +1220,9 @@ export const GitContextProvider = (props: tProviderProps) => {
     assertNothingUnsaved();
     const target = await confirmDestination('pull', req);
     let contact: { at: number; fetched: string } | undefined;
+    let outcome: PullOutcome | undefined;
     try {
-      await pullRepo(
+      outcome = await pullRepo(
         req,
         target,
         (change) => changeFiles(r, change, runPull),
@@ -1205,6 +1235,73 @@ export const GitContextProvider = (props: tProviderProps) => {
       await resolveGitRepoStatus(r);
       await resolvePushStatus(r, contact);
     }
+    if (outcome?.status === 'review')
+      dispatch(changeViewMode(ViewModeEnum.Changes));
+    else
+      displayToaster({ message: 'Pulled Successfully', severity: 'success' });
+  };
+
+  // The effect that reads the review again gets the same function each time.
+  const handleReadReview = useCallback(
+    async (decisions: readonly Decision[]) =>
+      gitOperator.readPullReview(getRepoAccess(repoAccessObject), decisions),
+    [gitOperator, repoAccessObject],
+  );
+
+  const changeInReview = async <T,>(
+    r: RepoAccessObject,
+    change: () => Promise<T>,
+  ): Promise<T> => {
+    try {
+      return await change();
+    } finally {
+      // What the change did has to reach the author also when this fails.
+      try {
+        await resolveGitRepoStatus(r);
+        await resolvePushStatus(r);
+      } catch (error) {
+        debugLogError(`Could not read the project again: ${error}`);
+      }
+    }
+  };
+
+  /** Shows a warning until the author closes it, also on another screen. */
+  const warnUntilClosed = (message: string) =>
+    displayToaster({
+      message,
+      severity: 'warning',
+      autoHideDuration: 2 ** 31 - 1,
+    });
+
+  const handleApplyReview = async (request: Required<ApplyRequest>) => {
+    const r = getRepoAccess(repoAccessObject);
+    const outcome = await changeInReview(r, () =>
+      changeFiles(r, () => gitOperator.applyReview(r, request), runReviewStep),
+    );
+    const failure = applyFailure(outcome, isElectron);
+    if (failure) throw new AuthorError(failure);
+    const notStaged = 'notStaged' in outcome && outcome.notStaged;
+    if (notStaged) return warnUntilClosed(notStagedMessage(notStaged));
+    displayToaster({
+      message: 'Your decisions are applied and committed. Push to share them.',
+      severity: 'success',
+    });
+  };
+
+  const handlePutBackReview = async () => {
+    const r = getRepoAccess(repoAccessObject);
+    const files = await changeInReview(r, () =>
+      changeFiles(r, () => gitOperator.putBackReview(r), runReviewStep),
+    );
+    if (files.length) warnUntilClosed(notPutBackMessage(files));
+  };
+
+  // This changes no file, so text that is not saved can stay in the editor.
+  const handleEndReview = async () => {
+    const r = getRepoAccess(repoAccessObject);
+    await changeInReview(r, () =>
+      runReviewStep(() => gitOperator.endReview(r)),
+    );
   };
 
   const handlePushRepo = async (
@@ -1524,6 +1621,7 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleGitStashChanges = async () => {
     const r = getRepoAccess(repoAccessObject);
 
+    assertNoOpenReview();
     await stashChanges();
     await resolveGitRepoStatus(r);
     void dispatch(recalculateFileTree(r));
@@ -1747,6 +1845,11 @@ export const GitContextProvider = (props: tProviderProps) => {
         isFsLoaded,
         isGitLoaded,
         isInMerge,
+        pullReview,
+        handleReadReview,
+        handleApplyReview: onOpenProject(handleApplyReview),
+        handlePutBackReview: onOpenProject(handlePutBackReview),
+        handleEndReview: onOpenProject(handleEndReview),
         hasOlderMerge,
         isRepoConnectedToRemote,
         noPushConfirmed,

@@ -1,6 +1,7 @@
 import type * as Git from 'isomorphic-git';
 import { withTimeout } from '../storage/withTimeout';
 import { stageTogether } from './gitIndex';
+import type { PulledCommits } from './pullNote';
 
 export * from './gitIndex';
 export { readGitFacts, pushBranch, pushRefusal } from './projectFacts';
@@ -14,6 +15,8 @@ export { makeGitProject } from '../storage/reserveRoot';
 export type PullOutcome =
   | { status: 'pulled' }
   | { status: 'upToDate' }
+  /** Both sides changed the same files, and the author decides in Changes. */
+  | { status: 'review' }
   /** The merge waits for the author to resolve these files. */
   | { status: 'conflicts'; files: string[] }
   /** Files that the pull could have mixed with, or written over. */
@@ -27,8 +30,18 @@ export type PullOutcome =
   | { status: 'refused'; reason: 'folderRefuses'; folder: string }
   | {
       status: 'refused';
-      reason: 'openMerge' | 'diverged' | 'cannotMerge' | 'otherBranch';
+      reason:
+        | 'openMerge'
+        | 'openReview'
+        | 'cannotMerge'
+        | 'otherBranch'
+        /** The branch has another commit than the one that was compared. */
+        | 'otherCommit';
     }
+  /** The review cannot compare both sides, but Source Control can merge them. */
+  | { status: 'refused'; reason: 'cannotReview' }
+  /** The check of the merge found that something would be lost. */
+  | { status: 'refused'; reason: 'check'; messages: string[] }
   | { status: 'signInRefused'; code: 401 | 403 }
   | { status: 'notFound' };
 
@@ -40,7 +53,9 @@ export type MergeOutcome =
 
 type PullFs = Git.PromiseFsClient & {
   promises: {
-    lstat: (path: string) => Promise<{ isDirectory: () => boolean }>;
+    lstat: (
+      path: string,
+    ) => Promise<{ isDirectory: () => boolean; isFile: () => boolean }>;
     readdir: (path: string) => Promise<unknown[]>;
     readFile: (path: string, options: { encoding: 'utf8' }) => Promise<unknown>;
     writeFile: (path: string, data: string) => Promise<unknown>;
@@ -62,6 +77,7 @@ type PullGit = Pick<
   | 'listFiles'
   | 'merge'
   | 'readBlob'
+  | 'readCommit'
   | 'remove'
   | 'resolveRef'
   | 'STAGE'
@@ -306,28 +322,10 @@ async function endWithChanges<T>(
   }
 }
 
-/**
- * Gives a project the files of a commit and then moves its branch there. When
- * the files cannot be written, the branch still tells what the author has, so
- * the next commit does not take the work of the remote out again.
- */
-async function moveTo(project: PullProject, branch: string, commit: string) {
-  const { git, fs, dir, gitdir } = project;
-  await endWithChanges(project, (files) =>
-    git.checkout({ fs: files, dir, gitdir, ref: commit, noUpdateHead: true }),
-  );
-  await git.writeRef({
-    fs,
-    dir,
-    gitdir,
-    ref: `refs/heads/${branch}`,
-    value: commit,
-    force: true,
-  });
-}
-
 /** The changes no commit holds, including files kept only in the index. */
-function pendingChanges(rows: StatusRow[]): PullOutcome | null {
+export function pendingChanges(
+  rows: StatusRow[],
+): Extract<PullOutcome, { files: string[] }> | null {
   const deleted: string[] = [];
   const changed: string[] = [];
   for (const [file, head, disk, index] of rows) {
@@ -357,7 +355,7 @@ export const foldersOf = (file: string) =>
  * The disk is read for this, because the status leaves out the files that are
  * ignored.
  */
-async function findFilesInTheWay(
+export async function findFilesInTheWay(
   { fs, dir }: PullProject,
   tracked: Set<string>,
   incoming: string[],
@@ -511,12 +509,63 @@ function planOf(ownFiles: string[], changes: Change[]): PullPlan {
       removed.push(file);
     }
   }
-  // A folder goes with its last file.
-  const folders = new Set([...left].flatMap(foldersOf));
-  const emptied = removed
-    .flatMap(foldersOf)
-    .filter((folder) => !folders.has(folder));
+  const emptied = emptiedFolders(removed, left);
   return { written, named: [...new Set([...named, ...removed, ...emptied])] };
+}
+
+/** The folders that go with their last file. */
+export function emptiedFolders(removed: string[], left: Iterable<string>) {
+  const folders = new Set([...left].flatMap(foldersOf));
+  return [...new Set(removed.flatMap(foldersOf))].filter(
+    (folder) => !folders.has(folder),
+  );
+}
+
+/** A merge in which both sides changed some of the files. */
+export interface BothSides {
+  commits: PulledCommits;
+  /** Whether Source Control can merge the changes. */
+  canResolve: boolean;
+}
+
+/**
+ * Keeps both texts whole, because joined lines can make a third one that nobody wrote.
+ * @param marked Gets every text that is written this way.
+ */
+const keepApart =
+  (marked: Set<string>): Git.MergeDriverCallback =>
+  ({ branches, contents }) => {
+    const [mine, theirs] = contents
+      .slice(1)
+      .map((text) => (!text || text.endsWith('\n') ? text : `${text}\n`));
+    const mergedText = `<<<<<<< ${branches[1]}\n${mine}=======\n${theirs}>>>>>>> ${branches[2]}\n`;
+    marked.add(mergedText);
+    return { cleanMerge: false, mergedText };
+  };
+
+/** The files that hold no text in a commit, so that no marker can go in. */
+async function findBinary(
+  { git, fs, dir, gitdir }: PullProject,
+  commit: string,
+  files: string[],
+): Promise<string[]> {
+  const found: string[] = [];
+  for (const file of files) {
+    const { blob } = await git.readBlob({
+      fs,
+      dir,
+      gitdir,
+      oid: commit,
+      filepath: file,
+    });
+    try {
+      if (new TextDecoder('utf-8', { fatal: true }).decode(blob).includes('\0'))
+        found.push(file);
+    } catch {
+      found.push(file);
+    }
+  }
+  return found;
 }
 
 /**
@@ -602,6 +651,9 @@ export async function applyIncoming(
     readStatus,
     canChange,
     onChange,
+    combine,
+    settle = async (files) => files,
+    holdBranch,
     ...rest
   }: Omit<PullProject, 'fs'> & {
     /** The file system for a call that ends with the files of a commit. */
@@ -618,9 +670,25 @@ export async function applyIncoming(
      * pull that fails earlier has left all of them as they were.
      */
     onChange?: () => void;
+    /**
+     * Is asked when both sides changed a file. It ends the pull, or gives null
+     * for a merge that waits in Source Control.
+     */
+    combine: (both: BothSides) => Promise<PullOutcome | null>;
+    /**
+     * Ends conflicts that need no author, before the merge counts as open.
+     * @param marked The texts with markers that the merge wrote.
+     * @returns The files that are left to the author.
+     */
+    settle?: (files: string[], marked: Set<string>) => Promise<string[]>;
+    /** Runs work while no other program can change a branch or open another one. */
+    holdBranch?: (
+      ref: string,
+      work: (fs: PullFs) => Promise<void>,
+    ) => Promise<void>;
   },
   { commit, description }: Incoming,
-  { branch, attemptMerge }: { branch: string; attemptMerge: boolean },
+  { branch }: { branch: string },
 ): Promise<PullOutcome> {
   const project = { ...rest, fs: filesOf(commit) };
   const { git, fs, dir, gitdir } = project;
@@ -643,8 +711,6 @@ export async function applyIncoming(
   const isBehind = !own || bases.includes(own);
   if (!isBehind && bases.length !== 1)
     return { status: 'refused', reason: 'cannotMerge' };
-  if (!isBehind && !attemptMerge)
-    return { status: 'refused', reason: 'diverged' };
   const ownFiles = own ? await git.listFiles({ ...repo, ref: own }) : [];
   const incoming = await git.listFiles({ ...repo, ref: commit });
   if (swapsFileAndFolder(ownFiles, incoming))
@@ -657,15 +723,62 @@ export async function applyIncoming(
     base: isBehind ? (own ?? emptyTree) : bases[0],
     commit,
   });
+  if (changes.some(joinsLinks))
+    return { status: 'refused', reason: 'cannotMerge' };
+  const changedByBoth = isBehind
+    ? []
+    : changes.filter((change) => !isOnlyTheirs(change));
+  if (own && changedByBoth.length) {
+    const outcome = await combine({
+      commits: { base: bases[0], mine: own, theirs: commit },
+      canResolve: !changes.some(isLostAtConflict),
+    });
+    if (outcome) return outcome;
+  }
   const plan = planOf(ownFiles, changes);
-  if (changes.some(joinsLinks) || (canChange && !(await canChange(plan))))
+  if (canChange && !(await canChange(plan)))
     return { status: 'refused', reason: 'cannotMerge' };
 
-  if (isBehind) {
+  const isOther = async () =>
+    (await tipOf(project, ref)) !== own ||
+    (await git.currentBranch(repo)) !== branch;
+  const otherCommit = { status: 'refused', reason: 'otherCommit' } as const;
+  /** What another program did in the project since it was compared. */
+  const findNews = async (): Promise<PullOutcome | null> =>
+    (await isOther()) ? otherCommit : pendingChanges(await readStatus());
+  /**
+   * Gives the project the files of a commit and then moves its branch there. When
+   * the files cannot be written, the branch still tells what the author has, so
+   * the next commit does not take the work of the remote out again. A commit that
+   * another program makes meanwhile stays on the branch.
+   */
+  const moveTo = async (next: string): Promise<PullOutcome> => {
+    const news = await findNews();
+    if (news) return news;
     onChange?.();
-    await moveTo(project, branch, commit);
-    return { status: 'pulled' };
-  }
+    const files = { ...repo, fs: filesOf(next) };
+    await endWithChanges({ ...project, fs: files.fs }, (watched) =>
+      git.checkout({ ...files, fs: watched, ref: next, noUpdateHead: true }),
+    );
+    let outcome: PullOutcome = { status: 'pulled' };
+    // The lock is only held now, because an app that is killed leaves it behind.
+    const hold = holdBranch ?? ((_ref, work) => work(files.fs));
+    await hold(ref, async (held) => {
+      if (await isOther()) outcome = otherCommit;
+      else
+        await git.writeRef({
+          ...repo,
+          fs: held,
+          ref,
+          value: next,
+          force: true,
+        });
+    });
+    return outcome;
+  };
+  if (isBehind) return moveTo(commit);
+  const marked = new Set<string>();
+  let news: PullOutcome | null = null;
   const merge = (abortOnConflict: boolean, files = fs) =>
     endWithChanges({ ...project, fs: files }, (watched) =>
       git.merge({
@@ -676,6 +789,7 @@ export async function applyIncoming(
         message: `Merge ${description}`,
         noUpdateBranch: true,
         abortOnConflict,
+        mergeDriver: keepApart(marked),
       }),
     );
   try {
@@ -689,21 +803,33 @@ export async function applyIncoming(
       await storeIncoming(project, { commit, changes });
       const kept = new Set(ownFiles);
       for (const file of plan.written) kept.delete(file);
+      // A file that Git could merge is staged, so the disk needs it too.
+      const names = changedByBoth.flatMap(({ file, ours, theirs }) =>
+        ours && theirs && error.data.filepaths.includes(file) ? [file] : [],
+      );
+      for (const side of [own ?? emptyTree, commit])
+        for (const file of await findBinary(project, side, names))
+          kept.add(file);
+      news = await findNews();
+      if (news) throw error;
       onChange?.();
       return merge(false, leaveFiles(fs, dir, kept));
     });
     if (!oid) throw new Error('The merge has made no commit.');
-    onChange?.();
-    await moveTo({ ...rest, fs: filesOf(oid) }, branch, oid);
-    return { status: 'pulled' };
+    return await moveTo(oid);
   } catch (error) {
+    if (news) return news;
     if (error instanceof git.Errors.MergeNotSupportedError)
       return { status: 'refused', reason: 'cannotMerge' };
     if (!(error instanceof git.Errors.MergeConflictError)) throw error;
     await stageIncoming(project, changes);
-    // The merge is only open once all of it is there to be finished.
-    await fs.promises.writeFile(mergeHead(project), `${commit}\n`);
-    return { status: 'conflicts', files: error.data.filepaths };
+    try {
+      const files = await settle(error.data.filepaths, marked);
+      return { status: 'conflicts', files };
+    } finally {
+      // The merge is only open once all of it is there to be finished.
+      await fs.promises.writeFile(mergeHead(project), `${commit}\n`);
+    }
   }
 }
 

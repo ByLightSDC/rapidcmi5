@@ -157,11 +157,11 @@
     "attemptMerge": false,
     "httpStatus": 200,
     "outcome": {
-      "status": "refused",
-      "reason": "diverged"
+      "status": "pulled"
     },
-    "branch": "same",
+    "branch": "merged",
     "files": {
+      "remote.md": "remote",
       "slide.md": "The text of the author"
     }
   },
@@ -202,11 +202,12 @@
     "attemptMerge": true,
     "httpStatus": 200,
     "outcome": {
-      "status": "pulled"
+      "status": "conflicts",
+      "files": ["lines.md"]
     },
-    "branch": "merged",
+    "branch": "same",
     "files": {
-      "lines.md": "first of the remote\nmiddle\nlast of the author\n"
+      "lines.md": "<<<<<<< work\nfirst\nmiddle\nlast of the author\n=======\nfirst of the remote\nmiddle\nlast\n>>>>>>> "
     }
   },
   {
@@ -222,8 +223,7 @@
     "attemptMerge": false,
     "httpStatus": 200,
     "outcome": {
-      "status": "refused",
-      "reason": "diverged"
+      "status": "review"
     },
     "branch": "same",
     "files": {
@@ -252,16 +252,13 @@
     }
   },
   {
-    "name": "a conflict in one file beside a clean merge in another",
-    "shared": {
-      "lines.md": "first\nmiddle\nlast\n"
-    },
+    "name": "a conflict in one file beside changes to others",
     "remote": {
-      "lines.md": "first of the remote\nmiddle\nlast\n",
+      "remote.md": "remote",
       "slide.md": "The text of the remote"
     },
     "committed": {
-      "lines.md": "first\nmiddle\nlast of the author\n",
+      "own.md": "The text of the author",
       "slide.md": "The text of the author"
     },
     "changed": {},
@@ -274,7 +271,8 @@
     },
     "branch": "same",
     "files": {
-      "lines.md": "first of the remote\nmiddle\nlast of the author\n",
+      "remote.md": "remote",
+      "own.md": "The text of the author",
       "slide.md": "<<<<<<<"
     }
   },
@@ -352,6 +350,93 @@
     "branch": "same",
     "files": {
       "slide.md": "The first text"
+    }
+  },
+  {
+    "name": "different slides that both sides saved",
+    "shared": {
+      "course/start/one.md": "# One\n",
+      "course/start/two.md": "# Two\n",
+      "course/RC5.yaml": "courseTitle: Birds\ncourseId: https://example.com/birds\nbuildTime: 2026-01-01T00:00:00.000Z\nblocks:\n  - blockName: birds\n    aus:\n      - auName: Start\n        dirPath: course/start\n        slides:\n          - slideTitle: One\n            filepath: course/start/one.md\n          - slideTitle: Two\n            filepath: course/start/two.md\n"
+    },
+    "remote": {
+      "course/start/one.md": "# One\n\nRemote\n",
+      "course/RC5.yaml": "courseTitle: Birds\ncourseId: https://example.com/birds\nbuildTime: 2026-01-03T00:00:00.000Z\nblocks:\n  - blockName: birds\n    aus:\n      - auName: Start\n        dirPath: course/start\n        slides:\n          - slideTitle: One\n            filepath: course/start/one.md\n          - slideTitle: Two\n            filepath: course/start/two.md\n"
+    },
+    "committed": {
+      "course/start/two.md": "# Two\n\nAuthor\n",
+      "course/RC5.yaml": "courseTitle: Birds\ncourseId: https://example.com/birds\nbuildTime: 2026-01-02T00:00:00.000Z\nblocks:\n  - blockName: birds\n    aus:\n      - auName: Start\n        dirPath: course/start\n        slides:\n          - slideTitle: One\n            filepath: course/start/one.md\n          - slideTitle: Two\n            filepath: course/start/two.md\n"
+    },
+    "changed": {},
+    "staged": {},
+    "attemptMerge": false,
+    "httpStatus": 200,
+    "outcome": {
+      "status": "pulled"
+    },
+    "branch": "merged",
+    "files": {
+      "course/start/one.md": "# One\n\nRemote\n",
+      "course/start/two.md": "# Two\n\nAuthor\n",
+      "course/RC5.yaml": "buildTime: 2026-01-03"
+    }
+  },
+  {
+    "name": "different slides that both sides saved and the merge option",
+    "shared": {
+      "course/start/one.md": "# One\n",
+      "course/start/two.md": "# Two\n",
+      "course/RC5.yaml": "courseTitle: Birds\ncourseId: https://example.com/birds\nbuildTime: 2026-01-01T00:00:00.000Z\nblocks:\n  - blockName: birds\n    aus:\n      - auName: Start\n        dirPath: course/start\n        slides:\n          - slideTitle: One\n            filepath: course/start/one.md\n          - slideTitle: Two\n            filepath: course/start/two.md\n"
+    },
+    "remote": {
+      "course/start/one.md": "# One\n\nRemote\n",
+      "course/RC5.yaml": "courseTitle: Birds\ncourseId: https://example.com/birds\nbuildTime: 2026-01-03T00:00:00.000Z\nblocks:\n  - blockName: birds\n    aus:\n      - auName: Start\n        dirPath: course/start\n        slides:\n          - slideTitle: One\n            filepath: course/start/one.md\n          - slideTitle: Two\n            filepath: course/start/two.md\n"
+    },
+    "committed": {
+      "course/start/two.md": "# Two\n\nAuthor\n",
+      "course/RC5.yaml": "courseTitle: Birds\ncourseId: https://example.com/birds\nbuildTime: 2026-01-02T00:00:00.000Z\nblocks:\n  - blockName: birds\n    aus:\n      - auName: Start\n        dirPath: course/start\n        slides:\n          - slideTitle: One\n            filepath: course/start/one.md\n          - slideTitle: Two\n            filepath: course/start/two.md\n"
+    },
+    "changed": {},
+    "staged": {},
+    "attemptMerge": true,
+    "httpStatus": 200,
+    "outcome": {
+      "status": "pulled"
+    },
+    "branch": "merged",
+    "files": {
+      "course/start/one.md": "# One\n\nRemote\n",
+      "course/start/two.md": "# Two\n\nAuthor\n",
+      "course/RC5.yaml": "buildTime: 2026-01-03"
+    }
+  },
+  {
+    "name": "one slide that both sides saved and the merge option",
+    "shared": {
+      "course/start/one.md": "# One\n",
+      "course/start/two.md": "# Two\n",
+      "course/RC5.yaml": "courseTitle: Birds\ncourseId: https://example.com/birds\nbuildTime: 2026-01-01T00:00:00.000Z\nblocks:\n  - blockName: birds\n    aus:\n      - auName: Start\n        dirPath: course/start\n        slides:\n          - slideTitle: One\n            filepath: course/start/one.md\n          - slideTitle: Two\n            filepath: course/start/two.md\n"
+    },
+    "remote": {
+      "course/start/one.md": "# One\n\nRemote\n",
+      "course/RC5.yaml": "courseTitle: Birds\ncourseId: https://example.com/birds\nbuildTime: 2026-01-03T00:00:00.000Z\nblocks:\n  - blockName: birds\n    aus:\n      - auName: Start\n        dirPath: course/start\n        slides:\n          - slideTitle: One\n            filepath: course/start/one.md\n          - slideTitle: Two\n            filepath: course/start/two.md\n"
+    },
+    "committed": {
+      "course/start/one.md": "# One\n\nAuthor\n",
+      "course/RC5.yaml": "courseTitle: Birds\ncourseId: https://example.com/birds\nbuildTime: 2026-01-02T00:00:00.000Z\nblocks:\n  - blockName: birds\n    aus:\n      - auName: Start\n        dirPath: course/start\n        slides:\n          - slideTitle: One\n            filepath: course/start/one.md\n          - slideTitle: Two\n            filepath: course/start/two.md\n"
+    },
+    "changed": {},
+    "staged": {},
+    "attemptMerge": true,
+    "httpStatus": 200,
+    "outcome": {
+      "status": "conflicts",
+      "files": ["course/start/one.md"]
+    },
+    "branch": "same",
+    "files": {
+      "course/start/one.md": "<<<<<<<",
+      "course/RC5.yaml": "buildTime: 2026-01-03"
     }
   }
 ]

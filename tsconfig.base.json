@@ -28,6 +28,9 @@
       "@rapid-cmi5/react-editor/commit-rules": [
         "packages/rapid-cmi5/src/lib/services/git/commitRules.ts"
       ],
+      "@rapid-cmi5/react-editor/pull-review": [
+        "packages/rapid-cmi5/src/lib/services/git/pullReview.ts"
+      ],
       "@rapid-cmi5/react-editor/pull-rules": [
         "packages/rapid-cmi5/src/lib/services/git/pullRules.ts"
       ],

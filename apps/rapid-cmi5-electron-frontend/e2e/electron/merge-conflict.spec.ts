@@ -21,7 +21,7 @@ import {
   waitForModalToClose,
 } from '../e2e-utils.';
 import { createGitRemote, type GitRemote } from '../git-remote';
-import { showTool } from '../screens';
+import { openRecent, showTool } from '../screens';
 
 // The whole way of a conflict on desktop, from the pull to Merge Changes. The
 // calls cross the real bridge between the window and the main process, because
@@ -153,7 +153,7 @@ test('A conflict is shown after a pull and finished with Merge Changes', async (
   await navigateToGitEditor(window);
   const dialog = await openPullDialog(window);
   await dialog
-    .getByRole('checkbox', { name: 'Attempt Merge with Conflicts' })
+    .getByRole('checkbox', { name: 'Resolve conflicts in Source Control' })
     .check();
   await dialog.getByTestId('submit-button').click();
   await expect(
@@ -237,4 +237,66 @@ test('A save after a pull keeps what the remote changed in the open course', asy
 
   expect(readFile(slide)).toContain('The text of the remote and of the author');
   expect(readFile(courseFile)).toContain('courseTitle: Remote title');
+});
+
+test('A review that the app was killed in goes on after the next start', async () => {
+  const { window, dir } = await openLinkedProject();
+  const names = Array.from({ length: 400 }, (_, index) => `new/${index}.md`);
+  const theirs = remote.commit({
+    [notes]: 'The text of the remote\n',
+    ...Object.fromEntries(names.map((name) => [name, `# ${name}\n`])),
+  });
+  const own = await commitInApp(window, dir, 'The text of the author\n');
+  await navigateToGitEditor(window);
+  const dialog = await openPullDialog(window);
+  await dialog.getByTestId('submit-button').click();
+  await expect(dialog).toBeHidden();
+  expect(fs.existsSync(path.join(dir, 'new'))).toBe(false);
+
+  await window.getByRole('button', { name: 'Changes', exact: true }).click();
+  await window.getByRole('button', { name: 'Review 1 decision' }).click();
+  await window.getByRole('radio', { name: 'Use theirs' }).check();
+  await window.getByRole('button', { name: 'Next' }).click();
+  const apply = window.getByRole('button', { name: 'Apply' });
+  await expect(apply).toBeEnabled();
+  const written = () =>
+    names.filter((name) => fs.existsSync(path.join(dir, name)));
+  await apply.click();
+  await expect
+    .poll(() => written().length, { intervals: [2] })
+    .toBeGreaterThan(5);
+  const killed = new Promise((resolve) => app?.process().once('exit', resolve));
+  app?.process().kill('SIGKILL');
+  await killed;
+  expect(written().length).toBeLessThan(names.length);
+  expect(await git.resolveRef({ fs, dir, ref: 'HEAD' })).toBe(own);
+  const read = (name: string) => fs.readFileSync(path.join(dir, name), 'utf8');
+  expect(read(notes)).toBe('The text of the author\n');
+
+  // A start in test mode empties the folder of the projects, so the project
+  // waits beside it as it was left.
+  const aside = path.join(dir, '../../..', `${projectName}-killed`);
+  fs.renameSync(dir, aside);
+  app = await electron.launch({
+    args: electronTestArgs(),
+    env: electronTestEnv(),
+  });
+  const next = await app.firstWindow();
+  await callApp(next, 'getRecentProjects');
+  fs.mkdirSync(path.dirname(dir), { recursive: true });
+  fs.renameSync(aside, dir);
+  await next.reload();
+  await openRecent(next, projectName);
+  await next.getByRole('button', { name: 'Changes', exact: true }).click();
+  await expect(next.getByText(/^Not finished/)).toBeVisible();
+  await next.getByRole('button', { name: 'Apply again' }).click();
+  // A busy computer needs a while for all of the files.
+  await expect(next.getByText(/^Not finished/)).toBeHidden({ timeout: 30_000 });
+
+  const [{ commit }] = await git.log({ fs, dir, depth: 1 });
+  expect(commit.parent).toEqual([own, theirs]);
+  expect(read(notes)).toBe('The text of the remote\n');
+  expect(names.map(read)).toEqual(names.map((name) => `# ${name}\n`));
+  const rows = await git.statusMatrix({ fs, dir });
+  expect(rows.filter(([, ...states]) => states.join() !== '1,1,1')).toEqual([]);
 });

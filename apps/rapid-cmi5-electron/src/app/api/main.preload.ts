@@ -5,6 +5,10 @@ import type {
 } from '@rapid-cmi5/cmi5-build-common';
 import { contextBridge, ipcRenderer } from 'electron';
 import { ownerChannel } from '../constants';
+import type {
+  ApplyRequest,
+  Decision,
+} from '@rapid-cmi5/react-editor/pull-review';
 import {
   isRefusedCall,
   type Incoming,
@@ -193,6 +197,17 @@ export const fsApi = {
     branch: string,
     attemptMerge: boolean,
   ) => invokeOwned('fs:applyIncoming', dir, incoming, branch, attemptMerge),
+  readPullReview: (dir: string, decisions: readonly Decision[]) =>
+    invokeOwned('fs:readPullReview', dir, decisions),
+  applyReview: (
+    dir: string,
+    commits: ApplyRequest['commits'],
+    decisions: readonly Decision[],
+    name: string,
+    email: string,
+  ) => invokeOwned('fs:applyReview', dir, commits, decisions, name, email),
+  putBackReview: (dir: string) => invokeOwned('fs:putBackReview', dir),
+  endReview: (dir: string) => invokeOwned('fs:endReview', dir),
   isInMerge: (dir: string) => invokeOwned('fs:isInMerge', dir),
   findUnresolved: (dir: string) => invokeOwned('fs:findUnresolved', dir),
   completeMerge: (

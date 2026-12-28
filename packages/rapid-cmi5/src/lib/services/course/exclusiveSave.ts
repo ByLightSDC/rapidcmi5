@@ -5,24 +5,44 @@ import {
   saveRunningMessage,
 } from './messages';
 import { AuthorError } from './authorError';
+import { openReviewMessage } from '../git/pullMessages';
 import { runStorageWork } from '../storage/writerLock';
 
 // Why other work is refused now, or null when nothing is running.
 let runningMessage: string | null = null;
 const runningUploads = new Set<Promise<unknown>>();
+let isReviewOpen = false;
+
+/** Tells whether a pull of the open project waits for decisions. */
+export const setReviewOpen = (isOpen: boolean) => {
+  isReviewOpen = isOpen;
+};
+
+/**
+ * Fails while a pull waits for decisions, because the review would write over
+ * a change or refuse to go on. Reading and typing stay possible.
+ */
+export const assertNoOpenReview = () => {
+  if (isReviewOpen) throw new AuthorError(openReviewMessage);
+};
 
 /** Fails while a save, a course deletion or a pull is running. */
 export const assertNoExclusiveWork = () => {
   if (runningMessage) throw new AuthorError(runningMessage);
 };
 
-/** Fails while an action replaces files of the project. */
-export const assertFilesCanBeWritten = () => {
+const assertNoFilesChange = () => {
   if (
     runningMessage === pullRunningMessage ||
     runningMessage === filesChangingMessage
   )
     assertNoExclusiveWork();
+};
+
+/** Fails while an action replaces files of the project, or a review waits. */
+export const assertFilesCanBeWritten = () => {
+  assertNoFilesChange();
+  assertNoOpenReview();
 };
 
 /**
@@ -31,7 +51,7 @@ export const assertFilesCanBeWritten = () => {
  */
 export const assertCourseCanBeEdited = () => {
   if (runningMessage === courseDeletionRunningMessage) assertNoExclusiveWork();
-  assertFilesCanBeWritten();
+  assertNoFilesChange();
 };
 
 const runExclusively = async <T>(
@@ -52,12 +72,16 @@ const runExclusively = async <T>(
  * course rename all write the same files, so only one of them runs at a time.
  * Another one is refused, because it would work with paths that are changing.
  */
-export const runExclusiveSave = <T>(work: () => Promise<T>) =>
-  runExclusively(work, saveRunningMessage);
+export const runExclusiveSave = async <T>(work: () => Promise<T>) => {
+  assertNoOpenReview();
+  return runExclusively(work, saveRunningMessage);
+};
 
 /** Deletes a course, and refuses every course action until this has settled. */
-export const runCourseDeletion = <T>(work: () => Promise<T>) =>
-  runExclusively(work, courseDeletionRunningMessage);
+export const runCourseDeletion = async <T>(work: () => Promise<T>) => {
+  assertNoOpenReview();
+  return runExclusively(work, courseDeletionRunningMessage);
+};
 
 const replaceFiles = async <T>(
   work: () => Promise<T>,
@@ -77,7 +101,13 @@ export const runPull = <T>(work: () => Promise<T>) =>
   replaceFiles(work, pullRunningMessage);
 
 /** Runs another action that replaces files of the project, as a pull does. */
-export const runFilesChange = <T>(work: () => Promise<T>) =>
+export const runFilesChange = async <T>(work: () => Promise<T>) => {
+  assertNoOpenReview();
+  return runReviewStep(work);
+};
+
+/** Runs an action that replaces files and is also needed to finish a review. */
+export const runReviewStep = <T>(work: () => Promise<T>) =>
   replaceFiles(work, filesChangingMessage);
 
 /**

@@ -636,6 +636,36 @@ it('takes the incoming build time when neither side has a time', async () => {
   }
 });
 
+for (const [name, own, other] of [
+  ['the higher last number', '0.27.10', '0.27.9'],
+  ['the higher middle number', '0.28.0', '0.9.7'],
+  ['the higher first number', '1.0.0', '0.28.3'],
+])
+  it('takes the app version with ' + name, async () => {
+    const v = (rc5Version: string) => course({ a: 'a' }, { rc5Version });
+    await eachWay(v('0.0.1'), v(own), v(other), (result, r) => {
+      expect(r).toMatchObject({ items: [], refusals: [] });
+      expect(result()[path]).toMatchObject({ rc5Version: own });
+    });
+  });
+
+for (const other of ['0.28', '1.0.0-beta', '01.0.0', 'new', 2, undefined])
+  it('asks when one app version is ' + other, async () => {
+    const v = (rc5Version: unknown) => course({ a: 'a' }, { rc5Version });
+    await eachWay(v('0.0.1'), v('0.27.0'), v(other), (_result, r) => {
+      expect(r).toMatchObject({ target: null, refusals: [] });
+      expect(r.items).toMatchObject([
+        { kind: 'field', title: expect.stringContaining('rc5Version') },
+      ]);
+    });
+  });
+
+it('asks about a field with the name of the app version elsewhere', async () => {
+  const v = (rc5Version: string) => course({ a: 'a' }, { x: { rc5Version } });
+  const r = await history(v('0.0.1'), v('0.27.0'), v('0.28.0'));
+  expect(r.items).toHaveLength(1);
+});
+
 for (const prompts of ['BA', 'BC', 'BB', 'XY']) {
   it('reviews the whole quiz after AB becomes ' + prompts, async () => {
     const v = (...names: string[]) =>

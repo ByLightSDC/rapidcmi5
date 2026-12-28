@@ -1,7 +1,32 @@
 import * as exclusive from './exclusiveSave';
 import { pullRunningMessage } from './messages';
+import { openReviewMessage } from '../git/pullMessages';
 
 const unanswered = new Promise<never>(() => undefined);
+
+describe('while a pull waits for decisions', () => {
+  beforeEach(() => exclusive.setReviewOpen(true));
+  afterEach(() => exclusive.setReviewOpen(false));
+  const done = async () => 'done';
+
+  it.each([
+    ['a save', () => exclusive.runExclusiveSave(done)],
+    ['a course deletion', () => exclusive.runCourseDeletion(done)],
+    ['a reset', () => exclusive.runFilesChange(done)],
+    [
+      'a write in Course Files',
+      async () => exclusive.assertFilesCanBeWritten(),
+    ],
+  ])('refuses %s', async (_name, work) => {
+    await expect(work()).rejects.toThrow(openReviewMessage);
+  });
+
+  it('lets the author type, pull again and finish the review', async () => {
+    expect(() => exclusive.assertCourseCanBeEdited()).not.toThrow();
+    await expect(exclusive.runPull(done)).resolves.toBe('done');
+    await expect(exclusive.runReviewStep(done)).resolves.toBe('done');
+  });
+});
 
 it('lets saves go on while a pull waits for an upload that does not end', async () => {
   void exclusive.runUpload(() => unanswered);

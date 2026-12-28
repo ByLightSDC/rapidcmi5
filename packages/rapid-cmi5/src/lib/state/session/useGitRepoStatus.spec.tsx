@@ -3,6 +3,7 @@ import { useGitRepoStatus } from './useGitRepoStatus';
 import { GitFS } from '../../services/storage/fileSystem';
 import { GitOperations } from '../../services/git/gitOperations';
 import { fsType } from '../store/repoManagerReducer';
+import { assertNoOpenReview } from '../../services/course/exclusiveSave';
 
 jest.mock('react-redux', () => ({
   useSelector: () => ({ currentBranch: 'main' }),
@@ -19,6 +20,7 @@ const mockGitOperator = {
   gitRemoveAllModified: jest.fn().mockResolvedValue([]),
   gitFacts: jest.fn(),
   gitCommits: jest.fn(),
+  readPullReview: jest.fn().mockResolvedValue({ status: 'none' }),
   gitListStash: jest.fn().mockResolvedValue([]),
   getStashStatus: jest.fn().mockResolvedValue(undefined),
 };
@@ -257,5 +259,25 @@ describe('staging status updates', () => {
       { name: 'old.md', status: 'modified' },
     ]);
     expect(result.current.canStage).toBe(true);
+  });
+
+  it('holds saves back while a review of the open project waits', async () => {
+    const fs = {} as GitFS;
+    const { result } = renderHook(() => useGitRepoStatus(repo, false, fs));
+    mockGitOperator.gitCommits.mockResolvedValue([]);
+    mockGitOperator.gitRepoStatus.mockResolvedValue([]);
+    mockGitOperator.readPullReview.mockResolvedValueOnce({
+      status: 'unreadable',
+      reason: 'note',
+    });
+    await act(async () => {
+      await result.current.resolveGitRepoStatus(repo).catch(() => undefined);
+    });
+    expect(result.current.pullReview.status).toBe('unreadable');
+    expect(assertNoOpenReview).toThrow('A pull is waiting');
+
+    await act(() => result.current.resetRepoStatus());
+    expect(result.current.pullReview.status).toBe('none');
+    expect(assertNoOpenReview).not.toThrow();
   });
 });

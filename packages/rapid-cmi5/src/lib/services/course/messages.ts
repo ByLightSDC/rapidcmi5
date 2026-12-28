@@ -32,6 +32,8 @@ export const filesChangingMessage =
   'Files of the project are being changed. Try again when this has finished.';
 export const unsavedTextMessage =
   'You have unsaved changes. Save or discard them in the Visual Designer, then try again.';
+export const unsavedInReviewMessage =
+  'You have unsaved changes, and nothing can be saved while a pull waits for your decisions. Copy your new text, discard the changes in the Visual Designer or in Project Files, then try again.';
 export const unsavedFileMessage =
   'The open file has unsaved changes. Save or discard them in Project Files, then try again.';
 export const slideGoneMessage =

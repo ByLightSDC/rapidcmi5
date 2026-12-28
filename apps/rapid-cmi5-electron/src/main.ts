@@ -339,6 +339,30 @@ handleOwned(
   },
 );
 
+handleOwned('fs:readPullReview', (_e, repoPath: string, decisions: unknown) =>
+  getFsHandler().readPullReview(repoPath, decisions),
+);
+
+handleOwned(
+  'fs:applyReview',
+  (
+    _e,
+    repoPath: string,
+    commits: unknown,
+    decisions: unknown,
+    name: string,
+    email: string,
+  ) => getFsHandler().applyReview(repoPath, commits, decisions, name, email),
+);
+
+handleOwned('fs:putBackReview', (_e, repoPath: string) =>
+  getFsHandler().putBackReview(repoPath),
+);
+
+handleOwned('fs:endReview', (_e, repoPath: string) =>
+  getFsHandler().endReview(repoPath),
+);
+
 handleOwned('fs:isInMerge', async (_e, repoPath: string) => {
   try {
     return await getFsHandler().isInMerge(repoPath);

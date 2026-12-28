@@ -57,7 +57,6 @@ import {
   signInRefusedMessages,
 } from './pullMessages';
 import {
-  applyIncoming,
   isRefusedCall,
   fetchIncoming,
   findConflicts,
@@ -72,6 +71,18 @@ import {
   stageTogether,
   type StatusRow,
 } from './pullRules';
+import {
+  type ApplyOutcome,
+  type ApplyRequest,
+  applyReview,
+  type Decision,
+  endReview,
+  pullIncoming,
+  putBack,
+  readPullReview,
+  type ReviewProject,
+  type ReviewState,
+} from './pullReview';
 import {
   describeChanges,
   fileRow,
@@ -404,6 +415,57 @@ export class GitOperations {
     };
   };
 
+  private reviewProject = (r: RepoAccessObject): ReviewProject => ({
+    ...this.commitProject(r),
+    git,
+    fs: this.gitFs.getFs(),
+    readStatus: () => this.readStatusRows(r),
+  });
+
+  /** Says what the author has to decide after a pull. */
+  readPullReview = async (
+    r: RepoAccessObject,
+    decisions: readonly Decision[],
+  ): Promise<ReviewState> =>
+    this.gitFs.isElectron
+      ? window.fsApi.readPullReview(getRepoPath(r), decisions)
+      : readPullReview(this.reviewProject(r), decisions);
+
+  /** Writes and commits what the decisions make of both versions. */
+  applyReview = async (
+    r: RepoAccessObject,
+    { commits, decisions, author }: Required<ApplyRequest>,
+  ): Promise<ApplyOutcome> => {
+    const { name, email } = author;
+    if (this.gitFs.isElectron)
+      return window.fsApi.applyReview(
+        getRepoPath(r),
+        commits,
+        decisions,
+        name,
+        email,
+      );
+    try {
+      return await this.inOneSave(r, (scoped) =>
+        applyReview(scoped.reviewProject(r), { commits, decisions, author }),
+      );
+    } finally {
+      this.clearCache();
+    }
+  };
+
+  /** Takes back the files of a review that was not applied to its end. */
+  putBackReview = async (r: RepoAccessObject): Promise<string[]> =>
+    this.gitFs.isElectron
+      ? window.fsApi.putBackReview(getRepoPath(r))
+      : this.inOneSave(r, (scoped) => putBack(scoped.reviewProject(r)));
+
+  /** Ends a pull that waits for decisions, and changes no file. */
+  endReview = async (r: RepoAccessObject): Promise<void> =>
+    this.gitFs.isElectron
+      ? window.fsApi.endReview(getRepoPath(r))
+      : this.inOneSave(r, (scoped) => endReview(scoped.reviewProject(r)));
+
   /**
    * Whether a merge waits for the author to finish it. The desktop window
    * cannot tell a missing file of Git from one it could not read, so its main
@@ -540,13 +602,9 @@ export class GitOperations {
   ): Promise<PullOutcome> => {
     try {
       return await this.inOneSave(r, (scoped) => {
-        const { fs, ...project } = scoped.pullProject(r);
-        return applyIncoming(
-          {
-            ...project,
-            filesOf: () => fs,
-            readStatus: () => scoped.readStatusRows(r),
-          },
+        const project = scoped.reviewProject(r);
+        return pullIncoming(
+          { ...project, filesOf: () => project.fs },
           incoming,
           { branch, attemptMerge },
         );

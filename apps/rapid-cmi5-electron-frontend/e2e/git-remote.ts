@@ -26,16 +26,20 @@ export function createGitRemote() {
     return git('rev-parse', 'HEAD');
   };
 
-  /** Answers a request that reads the repository, as a Git server does. */
-  const answer = (url: string, body: Buffer | null) => {
+  /** Answers a request as a Git server does. A push is refused unless allowed. */
+  const answer = (url: string, body: Buffer | null, canPush = false) => {
     const { pathname, searchParams } = new URL(url, 'http://127.0.0.1');
     const isListing = pathname.endsWith('/info/refs');
     const service = searchParams.get('service') ?? path.basename(pathname);
-    if (service !== 'git-upload-pack') return null;
+    if (
+      service !== 'git-upload-pack' &&
+      !(canPush && service === 'git-receive-pack')
+    )
+      return null;
     const output = execFileSync(
       'git',
       [
-        'upload-pack',
+        service.slice('git-'.length),
         '--stateless-rpc',
         ...(isListing ? ['--advertise-refs'] : []),
         dir,
@@ -46,7 +50,9 @@ export function createGitRemote() {
       contentType: `application/x-${service}-${isListing ? 'advertisement' : 'result'}`,
       body: isListing
         ? Buffer.concat([
-            Buffer.from('001e# service=git-upload-pack\n0000'),
+            Buffer.from(
+              `${(service.length + 15).toString(16).padStart(4, '0')}# service=${service}\n0000`,
+            ),
             output,
           ])
         : output,

@@ -50,6 +50,7 @@ import {
   setOpeningSlide,
 } from '../../state/store/courseBuilderReducer';
 import type { RootState } from '../../state/store/store';
+import { PullReview } from './PullReview';
 import { SlideComparison } from './SlideComparison';
 
 const changeNames: Record<ChangeKind, string> = {
@@ -304,6 +305,7 @@ export function ChangesScreen() {
     isFsLoaded,
     isInMerge,
     isRepoConnectedToRemote,
+    pullReview,
     readChanges,
     readProjectFacts,
     storageEnd,
@@ -421,7 +423,12 @@ export function ChangesScreen() {
       )
     : 0;
   const isBlocked = isReading || isLost || !isFsLoaded;
-  const isPullOff = isBlocked || !!mergeMessage || !isRepoConnectedToRemote;
+  // A review that is over does not stop the next pull.
+  const isInReview =
+    pullReview.status !== 'none' &&
+    (pullReview.status !== 'outdated' || pullReview.isHalfway);
+  const isPullOff =
+    isBlocked || isInReview || !!mergeMessage || !isRepoConnectedToRemote;
   const status = isOpeningSlide
     ? 'Opening the slide'
     : isReading
@@ -476,7 +483,12 @@ export function ChangesScreen() {
             Check again
           </Action>
           <Action
-            isOff={isBlocked || !!mergeMessage || !result?.reviewed.files.size}
+            isOff={
+              isBlocked ||
+              isInReview ||
+              !!mergeMessage ||
+              !result?.reviewed.files.size
+            }
             onClick={() => result && promptCommit(result.reviewed)}
           >
             Commit
@@ -492,6 +504,7 @@ export function ChangesScreen() {
           </Action>
         </Stack>
 
+        <PullReview isOff={isLost || !isFsLoaded} />
         {facts && <Facts facts={facts} />}
         {!isElectron && fileSystem === fsType.localFileSystem && (
           <Typography variant="body2" color="text.secondary">

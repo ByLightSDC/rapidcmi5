@@ -507,6 +507,21 @@ describe('the course file', () => {
     const result = set({ serial: 12345678901234567168n });
     expect(refused({ mine, result })).toEqual(['Birds']);
   });
+  it('takes only the newer app version, and only of two that it can read', () => {
+    const v = (rc5Version: unknown) => set({ rc5Version });
+    const [older, newer] = [v('0.9.0'), v('0.28.0')];
+    for (const [mine, theirs] of [
+      [older, newer],
+      [newer, older],
+    ]) {
+      expect(check({ mine, theirs, result: newer })).toEqual([]);
+      expect(refused({ mine, theirs, result: older })).toEqual(['Birds']);
+      expect(refused({ mine, theirs, result: v('1.0.0') })).toEqual(['Birds']);
+    }
+    const unread = { mine: newer, theirs: v('next') };
+    for (const result of [newer, v('next')])
+      expect(refused({ ...unread, result })).toEqual(['Birds']);
+  });
   it('takes the choice about exactly this value', () => {
     const mine = set({ author: 'Robin', site: 'a' });
     const theirs = set({ author: 'Jay', site: 'b' });
@@ -1166,6 +1181,9 @@ const edits: Record<string, (p: Project, pick: Draw) => void> = {
   },
   'set build time'(p, pick) {
     p.course.buildTime = `2020-01-01T00:00:0${pick(9)}Z`;
+  },
+  'set app version'(p, pick) {
+    p.course.rc5Version = ['0.9.0', '0.27.1', '0.28.0', 'next'][pick(4)];
   },
   'add file'(p, pick) {
     const names = [
