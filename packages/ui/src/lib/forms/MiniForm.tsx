@@ -230,6 +230,7 @@ export function MiniForm({
 
   const inFlight = useRef(new Set<Promise<void>>());
   const currentSave = useRef<Promise<void>>();
+  const connection = useRef<FieldConnection>();
   const autoSave = useCallback(() => {
     const action = latestAction.current;
     if (!action) return;
@@ -252,6 +253,7 @@ export function MiniForm({
     setIsSubmitting(false);
     if (!save) {
       markSaved();
+      connection.current?.written();
       return;
     }
 
@@ -341,7 +343,6 @@ export function MiniForm({
    * Connects an autosaved form to the field of the block around it. The
    * connection lasts as long as the form, so that its draft stays its own.
    */
-  const connection = useRef<FieldConnection>();
   useLayoutEffect(() => {
     if (!shouldAutoSave || !field) return;
     const connected = field.connect((signal) => latestSettle.current(signal));

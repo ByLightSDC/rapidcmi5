@@ -30,6 +30,7 @@ import {
   cancelPendingAutoSaves,
   captureFields,
   flushPendingAutoSaves,
+  flushPendingFields,
   getFieldDrafts,
   useFieldAttachment,
   useHasFieldDrafts,
@@ -200,6 +201,59 @@ describe('MiniForm autosave', () => {
         error: 'Save failed',
       },
     ]);
+  });
+
+  it('writes each edit once and only for the editor being saved', async () => {
+    const titles: string[] = [];
+    doAction.mockImplementation(({ title }) => {
+      titles.push(title);
+    });
+    renderForm(doAction, true, dataCache, undefined, 'quiz');
+    await settle();
+    await change('title', 'First');
+    act(() => flushPendingFields({}));
+    expect(titles).toEqual([]);
+    act(() => {
+      flushPendingFields(editor);
+      flushPendingFields(editor);
+      expect(titles).toEqual(['First']);
+    });
+    await change('title', 'Second');
+    act(() => flushPendingFields(editor));
+    await advance(1000);
+    expect(titles).toEqual(['First', 'Second']);
+    expect(getFieldDrafts(editor)).toEqual([]);
+  });
+
+  it('confirms a written edit before the form renders again', async () => {
+    renderForm(doAction, true, dataCache, undefined, 'quiz');
+    await settle();
+    await change('title', 'First');
+    expect(getFieldDrafts(editor)).toHaveLength(1);
+    act(() => {
+      flushPendingFields(editor);
+      expect(getFieldDrafts(editor)).toEqual([]);
+    });
+  });
+
+  it('keeps a failed edit and its reason until a new edit succeeds', async () => {
+    doAction.mockRejectedValueOnce(new Error('Cannot save'));
+    renderForm(doAction, true, dataCache, undefined, 'quiz');
+    await settle();
+    await change('title', 'First');
+    await act(async () => flushPendingFields(editor));
+    expect(screen.getByText('Cannot save')).toBeTruthy();
+    expect(getFieldDrafts(editor)).toEqual([
+      {
+        key: 'quiz',
+        values: { ...dataCache, title: 'First' },
+        error: 'Cannot save',
+      },
+    ]);
+    await change('title', 'Second');
+    await act(async () => flushPendingFields(editor));
+    expect(screen.queryByText('Cannot save')).toBeNull();
+    expect(getFieldDrafts(editor)).toEqual([]);
   });
 
   it('reports a synchronous failure to the flush of the old export', async () => {
