@@ -49,7 +49,7 @@ function Editor() {
       }}
     >
       <StartHeader {...host} />
-      <Box sx={{ flex: 1, minHeight: 0 }}>
+      <Box data-skip-target tabIndex={-1} sx={{ flex: 1, minHeight: 0 }}>
         <SelectProjectHomePage />
       </Box>
     </Box>

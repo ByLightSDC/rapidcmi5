@@ -574,6 +574,7 @@ export function WorkspaceFrame({
             <Panel id="workspace-editing-area" order={2}>
               <Box
                 id={editorId}
+                data-skip-target
                 role="region"
                 aria-label="Editor"
                 tabIndex={-1}

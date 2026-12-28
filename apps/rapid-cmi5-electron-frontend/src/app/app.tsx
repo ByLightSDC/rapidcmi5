@@ -90,7 +90,11 @@ function AppWorkspace() {
         onClick={(event) => {
           // The app has its own addresses, so the link moves focus without changing the address.
           event.preventDefault();
-          document.getElementById(mainId)?.focus();
+          // The header stands inside the main part, so a screen marks what follows its header.
+          const target =
+            document.querySelector<HTMLElement>('[data-skip-target]') ??
+            document.getElementById(mainId);
+          target?.focus();
         }}
       >
         Skip to main content
