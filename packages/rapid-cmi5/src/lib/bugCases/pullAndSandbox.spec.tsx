@@ -1201,7 +1201,7 @@ describe.each([
   it('checks what is pushed after the course was read again', async () => {
     commitRemote(slides[0], incomingText);
     const { gitFacts } = GitOperations.prototype;
-    const shown: [string, boolean][] = [];
+    const shown: unknown[] = [];
     jest
       .spyOn(GitOperations.prototype, 'gitFacts')
       .mockImplementation(function (this: GitOperations, r) {
