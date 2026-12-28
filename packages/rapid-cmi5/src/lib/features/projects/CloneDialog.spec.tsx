@@ -86,6 +86,7 @@ function setup(changed: Partial<CloneDialogProps> = {}) {
     onRetry: jest.fn(async () => ({ kind: 'done' as const })),
     onStop: jest.fn(),
     onOpenGitAccount: jest.fn(),
+    offerRememberSignIn: true,
     onClose: jest.fn(),
     ...changed,
   };
@@ -1040,5 +1041,130 @@ describe('Clone dialog, closing', () => {
     if (container) await user.click(container);
     expect(container).toBeInTheDocument();
     expect(props.onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('Clone dialog, what a host can leave out', () => {
+  const onlyFolders = { kind: 'web' as const, canPickFolder: true };
+  const noChoice = () => {
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByText(/In this browser only/)).toBeNull();
+  };
+
+  it('offers browser storage when the host says what it means', () => {
+    setup();
+    expect(place(/In this browser only/)).toHaveAccessibleName(
+      /Kept only in this browser/,
+    );
+  });
+
+  it('names the folder in one sentence without browser storage', async () => {
+    const { props, user } = setup({ host: onlyFolders });
+    noChoice();
+    expect(
+      screen.getByText(/You choose the folder after you press Clone/),
+    ).toBeVisible();
+    await clone(user);
+    expect(requestOf(props, 0).place).toBe('folder');
+  });
+
+  it('cannot clone without a folder picker and browser storage', async () => {
+    const { props, user } = setup({
+      host: { kind: 'web', canPickFolder: false },
+    });
+    noChoice();
+    expect(
+      screen.getByText(/This browser cannot save to a folder/),
+    ).toBeVisible();
+    expect(button('Clone')).toBeDisabled();
+    await clone(user);
+    expect(props.onClone).not.toHaveBeenCalled();
+  });
+
+  it('keeps the picked folder in the sentence and can drop it', async () => {
+    const onClone = answers(signInAsked, { kind: 'done' });
+    const { user } = setup({ host: onlyFolders, onClone });
+    await clone(user);
+    const sentence = await screen.findByText('You chose Documents.');
+    await user.click(button('Choose another folder'));
+    expect(sentence).toHaveTextContent('You choose the folder');
+    await waitFor(() => expect(sentence).toHaveFocus());
+    await fill(user, userField(), 'ann');
+    await fill(user, accessField(), marker);
+    await user.click(button('Clone'));
+    expect(requestOf({ onClone }, 1).usePickedFolder).toBe(false);
+  });
+
+  it('shows a failure of a place that is only a sentence as a message', async () => {
+    const { user } = setup({
+      host: onlyFolders,
+      onClone: answers({
+        kind: 'failed',
+        reason: 'other',
+        field: 'place',
+        message: 'The folder could not be written.',
+      }),
+    });
+    await clone(user);
+    expect(await focusedAlert()).toHaveTextContent(
+      'The folder could not be written.',
+    );
+  });
+
+  it.each([
+    ['offers', jest.fn(), 1],
+    ['has no', undefined, 0],
+  ])(
+    '%s Cancel while it runs, as the host can stop or not',
+    async (_name, onStop, shown) => {
+      const held = heldCall();
+      const { user } = setup({ onStop, onClone: held.call });
+      await clone(user);
+      expect(screen.queryAllByRole('button', { name: 'Cancel' })).toHaveLength(
+        shown,
+      );
+      await held.answer({
+        kind: 'failed',
+        reason: 'other',
+        message: 'The disk is full.',
+      });
+      expect(button('Cancel')).toBeEnabled();
+    },
+  );
+
+  it.each([
+    ['offers', jest.fn(), 1],
+    ['has no', undefined, 0],
+  ])(
+    '%s way to the Git account settings, as the host has them or not',
+    async (_name, onOpenGitAccount, shown) => {
+      const { user } = setup({ onOpenGitAccount });
+      await user.click(advanced());
+      expect(
+        screen.queryAllByRole('button', { name: 'Open Git account settings' }),
+      ).toHaveLength(shown);
+    },
+  );
+
+  it('offers to remember a sign-in when the host can keep one', async () => {
+    const { user } = setup();
+    await user.click(advanced());
+    expect(remember()).toBeInTheDocument();
+  });
+
+  it('takes a sign-in for this clone only when the host cannot keep one', async () => {
+    const { props, user } = setup({ offerRememberSignIn: undefined });
+    await enterUrl(user);
+    await user.click(advanced());
+    expect(
+      screen.queryByRole('checkbox', { name: 'Remember for this server' }),
+    ).toBeNull();
+    await fill(user, userField(), 'ann');
+    await fill(user, accessField(), marker);
+    await user.click(button('Clone'));
+    expect(requestOf(props, 0).signIn).toMatchObject({
+      user: 'ann',
+      remember: false,
+    });
   });
 });

@@ -111,6 +111,7 @@ function setup(changed: Partial<NewProjectDialogProps> = {}) {
     onOpenAsItIs: jest.fn(async () => ({ kind: 'done' as const })),
     onStop: jest.fn(),
     onOpenGitAccount: jest.fn(),
+    offerRememberSignIn: true,
     onClose: jest.fn(),
     ...changed,
   };
@@ -896,5 +897,192 @@ describe('New project dialog, closing', () => {
     if (container) await user.click(container);
     expect(container).toBeInTheDocument();
     expect(props.onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('New project dialog, what a host can leave out', () => {
+  const onlyFolders = { kind: 'web' as const, canPickFolder: true };
+  const browserChoice = () =>
+    screen.queryByRole('radio', { name: /In this browser only/ });
+  const folderSentence =
+    'You choose the folder after you press Create. The browser asks for permission again in a new session.';
+
+  it('offers browser storage when the host says what it means', () => {
+    setup();
+    expect(browserChoice()).toHaveAccessibleName(/Kept only in this browser/);
+  });
+
+  it('names the folder in one sentence without browser storage', async () => {
+    const { props, user } = setup({ host: onlyFolders });
+    expect(screen.queryByRole('radio', { name: /folder/ })).toBeNull();
+    expect(browserChoice()).toBeNull();
+    expect(screen.getByText(folderSentence)).toBeVisible();
+    await fill(user, nameField(), 'My Course');
+    await user.click(button('Create'));
+    expect(jest.mocked(props.onCreate).mock.calls[0][0].place).toBe('folder');
+  });
+
+  it('cannot create without a folder picker and browser storage', async () => {
+    const { props, user } = setup({
+      host: { kind: 'web', canPickFolder: false },
+    });
+    expect(
+      screen.getByText(/This browser cannot save to a folder/),
+    ).toBeVisible();
+    expect(button('Create')).toBeDisabled();
+    await fill(user, nameField(), 'My Course');
+    await user.keyboard('{Enter}');
+    expect(props.onCreate).not.toHaveBeenCalled();
+  });
+
+  it('shows a failure of a place that is only a sentence as a message', async () => {
+    const { user } = setup({
+      host: onlyFolders,
+      onCreate: jest.fn(async () => ({
+        kind: 'failed' as const,
+        field: 'place' as const,
+        message: 'The folder could not be written.',
+      })),
+    });
+    await fill(user, nameField(), 'My Course');
+    await user.click(button('Create'));
+    expect(await failureAlert()).toHaveTextContent(
+      'The folder could not be written.',
+    );
+  });
+
+  it('offers a course package when the host can check one', async () => {
+    const { user } = setup();
+    await user.click(advanced());
+    expect(
+      screen.getByRole('radiogroup', { name: 'Start from' }),
+    ).toBeVisible();
+  });
+
+  it('starts blank when the host cannot check a package', async () => {
+    const { props, user } = setup({ onChoosePackage: undefined });
+    await user.click(advanced());
+    expect(screen.queryByRole('radiogroup', { name: 'Start from' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Course package' })).toBeNull();
+    await fill(user, nameField(), 'My Course');
+    await user.click(button('Create'));
+    expect(jest.mocked(props.onCreate).mock.calls[0][0].start.kind).toBe(
+      'blank',
+    );
+  });
+
+  it.each([
+    ['offers', jest.fn(), 1],
+    ['has no', undefined, 0],
+  ])(
+    '%s Cancel while it runs, as the host can stop or not',
+    async (_name, onStop, shown) => {
+      const held = heldCall();
+      const { user } = setup({ onStop, onCreate: held.call });
+      await fill(user, nameField(), 'My Course');
+      await user.click(button('Create'));
+      expect(screen.queryAllByRole('button', { name: 'Cancel' })).toHaveLength(
+        shown,
+      );
+      await held.answer({ kind: 'failed', message: 'The disk is full.' });
+      expect(button('Cancel')).toBeEnabled();
+    },
+  );
+
+  it.each([
+    ['offers', jest.fn(), 1],
+    ['has no', undefined, 0],
+  ])(
+    '%s way to the Git account settings, as the host has them or not',
+    async (_name, onOpenGitAccount, shown) => {
+      const { user } = setup({ onOpenGitAccount });
+      await user.click(advanced());
+      expect(
+        screen.queryAllByRole('button', { name: 'Open Git account settings' }),
+      ).toHaveLength(shown);
+    },
+  );
+
+  it('asks for a sign-in when the host can keep one', async () => {
+    const { user } = setup();
+    await user.click(advanced());
+    expect(field(/User name/)).toBeVisible();
+    expect(accessField()).toBeVisible();
+    expect(remember('Remember for this server')).toBeInTheDocument();
+  });
+
+  it('asks for no sign-in when the host cannot keep one', async () => {
+    const { props, user } = setup({ offerRememberSignIn: undefined });
+    await user.click(advanced());
+    expect(screen.queryByRole('textbox', { name: /User name/ })).toBeNull();
+    expect(screen.queryByLabelText(/Personal access token/)).toBeNull();
+    expect(
+      screen.queryByRole('checkbox', { name: 'Remember for this server' }),
+    ).toBeNull();
+    await fill(user, nameField(), 'My Course');
+    await fill(user, field(/Remote URL/), 'https://example.com/course.git');
+    await user.click(button('Create'));
+    expect(jest.mocked(props.onCreate).mock.calls[0][0].remote).toEqual({
+      url: 'https://example.com/course.git',
+      signIn: undefined,
+    });
+  });
+
+  it('shows a failure of a sign-in it did not ask for as a message', async () => {
+    const { user } = setup({
+      offerRememberSignIn: undefined,
+      onCreate: jest.fn(async () => ({
+        kind: 'failed' as const,
+        field: 'remotePassword' as const,
+        message: 'The sign-in could not be kept.',
+      })),
+    });
+    await fill(user, nameField(), 'My Course');
+    await user.click(button('Create'));
+    expect(await failureAlert()).toHaveTextContent(
+      'The sign-in could not be kept.',
+    );
+  });
+
+  it('requires a commit author while the host asks for one', async () => {
+    const { props, user } = setup({ requireCommitAuthor: true });
+    await fill(user, nameField(), 'My Course');
+    await user.click(button('Create'));
+    expect(advanced()).toHaveAttribute('aria-expanded', 'true');
+    expect(field(/Author name/)).toBeRequired();
+    expect(field(/Author name/)).toHaveAccessibleDescription(
+      'Enter your name.',
+    );
+    expect(field(/Author email/)).toHaveAccessibleDescription(
+      'Enter your email.',
+    );
+    await waitFor(() => expect(field(/Author name/)).toHaveFocus());
+    expect(
+      screen.getByText('Git keeps a name and an email with every commit.'),
+    ).toBeVisible();
+    await fill(user, field(/Author name/), 'Ann');
+    await fill(user, field(/Author email/), 'ann');
+    await user.click(button('Create'));
+    expect(field(/Author email/)).toHaveAccessibleDescription(
+      'Enter an email address such as name@example.com.',
+    );
+    expect(props.onCreate).not.toHaveBeenCalled();
+    await fill(user, field(/Author email/), '@example.com');
+    await user.click(button('Create'));
+    expect(jest.mocked(props.onCreate).mock.calls[0][0].author).toEqual({
+      name: 'Ann',
+      email: 'ann@example.com',
+      remember: false,
+    });
+  });
+
+  it('keeps the commit author optional while the host does not ask', async () => {
+    const { props, user } = setup();
+    await user.click(advanced());
+    expect(field(/Author name/)).not.toBeRequired();
+    expect(field(/Author email/)).not.toBeRequired();
+    await fill(user, nameField(), 'My Course');
+    await user.click(button('Create'));
+    expect(jest.mocked(props.onCreate).mock.calls[0][0].author).toBeUndefined();
   });
 });

@@ -121,9 +121,18 @@ export interface CloneDialogProps {
     signIn: CloneSignIn | undefined,
     onProgress: (progress: CloneProgress) => void,
   ) => Promise<CloneOutcome>;
-  /** Asks the running clone to stop. Its outcome says what was received. */
-  onStop: () => void;
-  onOpenGitAccount: () => void;
+  /**
+   * Asks the running clone to stop. Its outcome says what was received.
+   * Without it a running clone cannot be cancelled.
+   */
+  onStop?: () => void;
+  /** Without it the dialog offers no way to the Git account settings. */
+  onOpenGitAccount?: () => void;
+  /**
+   * Set when the app can keep a sign-in. Without it a typed sign-in serves only
+   * this clone.
+   */
+  offerRememberSignIn?: boolean;
   /** Called after a cancel and after the project opened. */
   onClose: () => void;
 }
@@ -210,11 +219,19 @@ function OpenCloneDialog({
   onRetry,
   onStop,
   onOpenGitAccount,
+  offerRememberSignIn = false,
   onClose,
 }: Omit<CloneDialogProps, 'open'>) {
   const idPrefix = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const browserSentence =
+    host.kind === 'web' ? host.browserSentence : undefined;
+  const canPickFolder = host.kind === 'web' && host.canPickFolder;
+  // A browser without a folder picker and without browser storage has nowhere
+  // to keep a project.
+  const hasNoPlace =
+    host.kind === 'web' && !canPickFolder && browserSentence === undefined;
 
   const [values, setValues] = useState<CloneValues>({
     url: '',
@@ -222,7 +239,7 @@ function OpenCloneDialog({
     place:
       host.kind === 'desktop'
         ? 'desktop'
-        : host.canPickFolder
+        : canPickFolder || browserSentence === undefined
           ? 'folder'
           : 'browser',
     branch: '',
@@ -317,7 +334,7 @@ function OpenCloneDialog({
     if (created) {
       return created.missing === 'files' && field.startsWith('signIn');
     }
-    return field !== 'place' || host.kind === 'web';
+    return field !== 'place' || browserSentence !== undefined;
   };
 
   const problems: CloneProblems = submitted ? problemsOf(values) : {};
@@ -514,7 +531,7 @@ function OpenCloneDialog({
   const stop = () => {
     setWork((known) => known && { ...known, stopping: true });
     moveFocus('status');
-    onStop();
+    onStop?.();
   };
 
   const textField = (
@@ -603,6 +620,28 @@ function OpenCloneDialog({
       ? { done: progress.done, total: progress.total }
       : undefined;
 
+  const folderText = !canPickFolder
+    ? 'This browser cannot save to a folder. Use Chrome, Edge or the desktop app for that.'
+    : pickedFolder
+      ? `You chose ${hostText(pickedFolder, sentTokens)}.`
+      : 'You choose the folder after you press Clone. The browser asks for permission again in a new session.';
+  const anotherFolder = pickedFolder && values.place === 'folder' && (
+    <Box>
+      <Button
+        type="button"
+        variant="text"
+        disabled={locked}
+        onClick={() => {
+          setPickedFolder(undefined);
+          // The button goes away, so the focus needs a new place.
+          moveFocus('place');
+        }}
+      >
+        Choose another folder
+      </Button>
+    </Box>
+  );
+
   const mainText = () => {
     if (work) return workingText;
     if (partial) {
@@ -672,6 +711,18 @@ function OpenCloneDialog({
                   ? `Saved in your RapidCMI5 folder as ${folderName}.`
                   : 'Saved in your RapidCMI5 folder.'}
               </Typography>
+            ) : browserSentence === undefined ? (
+              <Box>
+                <Typography
+                  color="text.secondary"
+                  tabIndex={-1}
+                  data-focus="place"
+                  sx={focusRingSx}
+                >
+                  {folderText}
+                </Typography>
+                {anotherFolder}
+              </Box>
             ) : (
               <FormControl
                 required
@@ -697,38 +748,17 @@ function OpenCloneDialog({
                   <Choice
                     value="folder"
                     title="In a folder on this computer"
-                    text={
-                      !host.canPickFolder
-                        ? 'This browser cannot save to a folder. Use Chrome, Edge or the desktop app for that.'
-                        : pickedFolder
-                          ? `You chose ${hostText(pickedFolder, sentTokens)}.`
-                          : 'You choose the folder after you press Clone. The browser asks for permission again in a new session.'
-                    }
-                    disabled={locked || !host.canPickFolder}
+                    text={folderText}
+                    disabled={locked || !canPickFolder}
                   />
                   <Choice
                     value="browser"
                     title="In this browser only"
-                    text={host.browserSentence}
+                    text={browserSentence}
                     disabled={locked}
                   />
                 </RadioGroup>
-                {pickedFolder && values.place === 'folder' && (
-                  <Box>
-                    <Button
-                      type="button"
-                      variant="text"
-                      disabled={locked}
-                      onClick={() => {
-                        setPickedFolder(undefined);
-                        // The button goes away, so the focus needs a new place.
-                        moveFocus('place');
-                      }}
-                    >
-                      Choose another folder
-                    </Button>
-                  </Box>
-                )}
+                {anotherFolder}
                 {problems.place && (
                   <FormHelperText id={placeProblemId}>
                     {problems.place}
@@ -792,15 +822,17 @@ function OpenCloneDialog({
                     type: 'password',
                   },
                 )}
-                <FormControlLabel
-                  control={<Checkbox />}
-                  label="Remember for this server"
-                  checked={values.rememberSignIn}
-                  disabled={signInLocked || !canRememberSignIn(values)}
-                  onChange={(_event, rememberSignIn) =>
-                    change({ ...values, rememberSignIn })
-                  }
-                />
+                {offerRememberSignIn && (
+                  <FormControlLabel
+                    control={<Checkbox />}
+                    label="Remember for this server"
+                    checked={values.rememberSignIn}
+                    disabled={signInLocked || !canRememberSignIn(values)}
+                    onChange={(_event, rememberSignIn) =>
+                      change({ ...values, rememberSignIn })
+                    }
+                  />
+                )}
                 <Box>
                   <Button
                     type="button"
@@ -842,16 +874,18 @@ function OpenCloneDialog({
                     change({ ...values, rememberAuthor })
                   }
                 />
-                <Box>
-                  <Button
-                    type="button"
-                    variant="text"
-                    disabled={locked}
-                    onClick={onOpenGitAccount}
-                  >
-                    Open Git account settings
-                  </Button>
-                </Box>
+                {onOpenGitAccount && (
+                  <Box>
+                    <Button
+                      type="button"
+                      variant="text"
+                      disabled={locked}
+                      onClick={onOpenGitAccount}
+                    >
+                      Open Git account settings
+                    </Button>
+                  </Box>
+                )}
 
                 <Typography variant="h6" component="h3">
                   History
@@ -940,17 +974,19 @@ function OpenCloneDialog({
               spacing={1}
               sx={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}
             >
-              <ButtonModalCancelUi
-                disabled={work?.stopping}
-                onClick={work ? stop : onClose}
-              >
-                {partial && !work ? 'Close' : 'Cancel'}
-              </ButtonModalCancelUi>
+              {(!work || onStop) && (
+                <ButtonModalCancelUi
+                  disabled={work?.stopping}
+                  onClick={work ? stop : onClose}
+                >
+                  {partial && !work ? 'Close' : 'Cancel'}
+                </ButtonModalCancelUi>
+              )}
               <ButtonModalMainUi
                 type="submit"
                 data-focus="main"
                 startIcon={undefined}
-                disabled={Boolean(work)}
+                disabled={Boolean(work) || hasNoPlace}
                 aria-describedby={hasAlert ? messageId : undefined}
                 sx={{ px: 2 }}
               >
