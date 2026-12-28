@@ -334,6 +334,8 @@ function OpenNewProjectDialog({
       packageFile: undefined,
     }));
   }
+  // The answer to the question would create, so it goes with the last place.
+  if (hasNoPlace && askingCourseId) setAskingCourseId(false);
   const notZip = Boolean(
     packageFile && !packageFile.name.toLowerCase().endsWith('.zip'),
   );
@@ -511,7 +513,7 @@ function OpenNewProjectDialog({
 
   const answerCourseId = (useNewId: boolean) => {
     setAskingCourseId(false);
-    if (!useNewId || !packageFile) return;
+    if (!useNewId || !packageFile || hasNoPlace) return;
     const request: NewProjectRequest = {
       ...newProjectRequest(values, checks),
       start: { kind: 'package', file: packageFile, courseId: 'new' },

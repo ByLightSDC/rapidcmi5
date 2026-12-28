@@ -1284,4 +1284,18 @@ describe('Clone dialog, what a host takes away while it is open', () => {
     await user.click(button('Clone'));
     expect(requestOf(props, 0).place).toBe('browser');
   });
+
+  it('forgets the picked folder once there is no place', async () => {
+    const onClone = answers(signInAsked, { kind: 'done' });
+    const { user, update } = setup({ onClone, host: onlyFolders });
+    await enterUrl(user);
+    await user.click(button('Clone'));
+    await screen.findByText('This server asks you to sign in.');
+    update({ host: { kind: 'web', canPickFolder: false } });
+    update({ host: onlyFolders });
+    await fill(user, userField(), 'ann');
+    await fill(user, accessField(), marker);
+    await user.click(button('Clone'));
+    expect(requestOf({ onClone }, 1).usePickedFolder).toBe(false);
+  });
 });

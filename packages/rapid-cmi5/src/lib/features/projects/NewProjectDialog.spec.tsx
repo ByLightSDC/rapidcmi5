@@ -1238,4 +1238,22 @@ describe('New project dialog, what a host takes away while it is open', () => {
     await user.click(button('Create'));
     expect(jest.mocked(props.onCreate).mock.calls[0][0].place).toBe('browser');
   });
+
+  it('drops the course ID question once there is no place', async () => {
+    const view = setup({ host: { ...bothPlaces, canPickFolder: false } });
+    const { props, user, update } = view;
+    await fill(user, nameField(), 'My Course');
+    await user.click(advanced());
+    await choosePackage(view);
+    update({ packageResult: ready });
+    await user.click(button('Create'));
+    const answer = button('Use a new course ID');
+    update({
+      packageResult: ready,
+      host: { kind: 'web', canPickFolder: false },
+    });
+    fireEvent.click(answer);
+    expect(props.onCreate).not.toHaveBeenCalled();
+    expect(question()).not.toBeInTheDocument();
+  });
 });

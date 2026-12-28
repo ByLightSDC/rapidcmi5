@@ -310,6 +310,8 @@ function OpenCloneDialog({
     setPickedFolder(undefined);
     setValues((current) => ({ ...current, place }));
   }
+  // Without any place, the folder picked before cannot be used any more.
+  if (hasNoPlace && pickedFolder !== undefined) setPickedFolder(undefined);
   if (!offerRememberSignIn && values.rememberSignIn) {
     setValues((current) => ({ ...current, rememberSignIn: false }));
   }
