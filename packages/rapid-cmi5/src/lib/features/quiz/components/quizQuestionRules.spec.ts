@@ -71,6 +71,15 @@ describe('completeQuestion', () => {
     },
   );
 
+  it.each([
+    '{"type":"multipleChoice","question":"A","typeAttributes":{"options":[["One"],[]]}}',
+    '{"type":"matching","question":"A","typeAttributes":{"matching":[["One"],[]]}}',
+    '{"type":"matching","question":"A","typeAttributes":["One"]}',
+    '{"type":"trueFalse","question":"A","typeAttributes":["One"]}',
+  ])('keeps the lists in %s', (stored) => {
+    expect(JSON.stringify(completeQuestion(JSON.parse(stored)))).toBe(stored);
+  });
+
   it('keeps an answer that no learner could match', () => {
     const question = {
       type: QuestionResponse.TrueFalse,

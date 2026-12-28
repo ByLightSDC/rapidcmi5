@@ -44,6 +44,7 @@ import {
 
 interface QuizQuestionCardProps {
   formMethods: UseFormReturn;
+  isCtf: boolean;
   readOnly: boolean;
   /** Runs a change of the form and saves it at once, as one step of Undo. */
   saveAtOnce: (change: () => void) => void;
@@ -52,11 +53,13 @@ interface QuizQuestionCardProps {
 }
 
 /**
- * Writes the questions of a quiz in the slide, one at a time. The card reads
- * the questions from the form and keeps no copy of them, so it follows Undo.
+ * Writes the questions of a quiz or CTF in the slide, one at a time. The card
+ * reads the questions from the form and keeps no copy of them, so it follows
+ * Undo.
  */
 export function QuizQuestionCard({
   formMethods,
+  isCtf,
   readOnly,
   saveAtOnce,
   onAddToBank,
@@ -64,7 +67,7 @@ export function QuizQuestionCard({
 }: QuizQuestionCardProps) {
   const { control, getValues, setValue } = formMethods;
   const stored: unknown = useWatch({ control, name: 'questions' });
-  const questions = toQuestions(stored);
+  const questions = toRows(stored).filter(isQuestion);
   const last = questions.length - 1;
 
   // The number stays when Undo or a removal makes the list shorter, so that
@@ -96,30 +99,45 @@ export function QuizQuestionCard({
 
   const focused = useRef<Element | null>(null);
   useLayoutEffect(() => {
-    // Undo can take away the field with the focus. The focus then moves to the
-    // number of the question, so that the next key still reaches the slide.
-    if (focused.current && !focused.current.isConnected) {
-      focused.current = null;
-      if (document.activeElement === document.body) {
-        focusOn('question-number', 'add-question');
-      }
+    // Undo can take away the field with the focus, or turn the button with the
+    // focus off. The focus then moves to the number of the question, so that
+    // the next key still reaches the slide.
+    const element = focused.current;
+    if (!element || (element.isConnected && !element.matches(':disabled'))) {
+      return;
+    }
+    focused.current = null;
+    // The browser takes the focus from a button that is off only later.
+    if ([document.body, element].includes(document.activeElement ?? element)) {
+      focusOn('question-number', 'add-question');
     }
   });
 
-  const readQuestions = () => toQuestions(getValues('questions'));
-  const writeQuestions = (list: StoredQuestion[]) =>
-    setValue('questions', list, { shouldDirty: true });
+  // The player finds the answers and grades of an attempt by the place of the
+  // question in the stored list. A row that is no question is not shown, but it
+  // keeps its place, so that the questions behind it keep theirs.
+  const readRows = () => toRows(getValues('questions'));
+  // Adding or removing a question leaves out the empty rows, as older versions
+  // do. Moving one keeps them, so that the other questions keep their places.
+  const readFilledRows = () => readRows().filter(Boolean);
+  const writeRows = (rows: unknown[]) =>
+    setValue('questions', rows, { shouldDirty: true });
 
   const editQuestion = (
     change: (question: StoredQuestion) => StoredQuestion,
     isSavedAtOnce: boolean,
   ) => {
-    const write = () =>
-      writeQuestions(
-        readQuestions().map((entry, index) =>
-          index === shown ? change(completeQuestion(entry)) : entry,
+    const write = () => {
+      const rows = readRows();
+      const place = placesOf(rows)[shown];
+      writeRows(
+        rows.map((row, index) =>
+          index === place && isQuestion(row)
+            ? change(completeQuestion(row))
+            : row,
         ),
       );
+    };
     if (isSavedAtOnce) saveAtOnce(write);
     else write();
   };
@@ -131,22 +149,23 @@ export function QuizQuestionCard({
   const questionField = (index: number) => `questions[${index}].question`;
 
   const addQuestion = () => {
-    const list = readQuestions();
+    const rows = readFilledRows();
+    const added = placesOf(rows).length;
     saveAtOnce(() => {
-      writeQuestions([
-        ...list,
-        { ...defaultQuestion, cmi5QuestionId: `q${list.length + 1}` },
+      writeRows([
+        ...rows,
+        { ...defaultQuestion, cmi5QuestionId: `q${rows.length + 1}` },
       ]);
-      setCurrent(list.length);
+      setCurrent(added);
     });
-    focusOn(questionField(list.length));
+    focusOn(questionField(added));
   };
 
   const removeQuestion = () => {
     saveAtOnce(() => {
-      writeQuestions(
-        readQuestions().filter((_entry, index) => index !== shown),
-      );
+      const rows = readFilledRows();
+      const place = placesOf(rows)[shown];
+      writeRows(rows.filter((_row, index) => index !== place));
       setCurrent(shown);
     });
     focusOn(questionField(shown), questionField(shown - 1), 'add-question');
@@ -154,9 +173,10 @@ export function QuizQuestionCard({
 
   const moveQuestion = (to: number) => {
     saveAtOnce(() => {
-      const list = [...readQuestions()];
-      list.splice(to, 0, ...list.splice(shown, 1));
-      writeQuestions(list);
+      const rows = [...readRows()];
+      const places = placesOf(rows);
+      rows.splice(places[to], 0, ...rows.splice(places[shown], 1));
+      writeRows(rows);
       setCurrent(to);
     });
     if (to < shown) focusOn('move-earlier', 'move-later');
@@ -165,7 +185,7 @@ export function QuizQuestionCard({
 
   const closeRemoveAll = (isConfirmed: boolean) => {
     flushSync(() => setIsRemovingAll(false));
-    if (isConfirmed) saveAtOnce(() => writeQuestions([]));
+    if (isConfirmed) saveAtOnce(() => writeRows([]));
     focusOn('more-question-actions', 'add-question');
   };
 
@@ -303,7 +323,7 @@ export function QuizQuestionCard({
       </Box>
       {isFull && !readOnly && (
         <FormHelperText>
-          A quiz can have at most {MAX_ENTRIES} questions.
+          A {isCtf ? 'CTF' : 'quiz'} can have at most {MAX_ENTRIES} questions.
         </FormHelperText>
       )}
 
@@ -312,6 +332,7 @@ export function QuizQuestionCard({
           key={shown}
           name={`questions[${shown}]`}
           question={question}
+          isCtf={isCtf}
           readOnly={readOnly}
           editQuestion={editQuestion}
           focusOn={focusOn}
@@ -415,6 +436,13 @@ const hiddenText = {
   whiteSpace: 'nowrap',
 };
 
-/** Returns the stored questions. An entry without fields is no question. */
-const toQuestions = (stored: unknown): StoredQuestion[] =>
-  Array.isArray(stored) ? stored.filter(isRecord) : [];
+/** Returns the rows of the stored list, which can hold anything. */
+const toRows = (stored: unknown): unknown[] =>
+  Array.isArray(stored) ? stored : [];
+
+/** Returns whether a stored row is a question. One without fields is not. */
+const isQuestion = (row: unknown): row is StoredQuestion => isRecord(row);
+
+/** Returns the places of the questions among the stored rows. */
+const placesOf = (rows: unknown[]): number[] =>
+  rows.flatMap((row, place) => (isQuestion(row) ? [place] : []));

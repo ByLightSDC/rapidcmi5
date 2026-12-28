@@ -1,6 +1,6 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Locator, Page, test } from '@playwright/test';
 import { readProjectFile } from './support/project';
-import { block, field, openBlock, stored } from './support/quiz';
+import { block, field, openBlock, openSettings, stored } from './support/quiz';
 import { richText, save, saveButton, slidePath } from './support/slides';
 
 const question = (text: string, type = 'freeResponse', attributes = {}) => ({
@@ -14,8 +14,8 @@ const options = [
   { text: 'y', correct: false },
   { text: 'z', correct: false },
 ];
-const quiz = (...questions: object[]) =>
-  block('quiz', {
+const activity = (name: string, ...questions: object[]) =>
+  block(name, {
     cmi5QuizId: 'lakes',
     title: 'Lakes',
     passingScore: 80,
@@ -24,6 +24,8 @@ const quiz = (...questions: object[]) =>
     questions,
     rc5id: 'fixed',
   });
+const quiz = (...questions: object[]) => activity('quiz', ...questions);
+const ctf = (...questions: object[]) => activity('ctf', ...questions);
 
 const card = (page: Page) => page.getByRole('group', { name: 'Questions' });
 const button = (page: Page, name: string | RegExp) =>
@@ -52,7 +54,8 @@ const focused = (page: Page) =>
     const [labelId = ''] =
       element?.getAttribute('aria-labelledby')?.split(' ') ?? [];
     const label = document.getElementById(labelId)?.firstChild?.textContent;
-    return element?.getAttribute('name') ?? label;
+    const name = element?.getAttribute('name') ?? label;
+    return name ?? element?.getAttribute('aria-label');
   });
 
 test('the whole card with the keyboard', async ({ page }) => {
@@ -60,17 +63,25 @@ test('the whole card with the keyboard', async ({ page }) => {
   const slideText = await richText(page).locator('> p').allTextContents();
   // The slide keeps this cursor while the focus is in the form.
   await richText(page).getByText('Intro', { exact: true }).click();
-  await field(page, 'cmi5QuizId').click();
+  await page.getByRole('button', { name: 'Quiz settings' }).focus();
+  // The next stop is behind the closed settings.
+  await page.keyboard.press('Tab');
+  expect(await focused(page)).toBe('question-number');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  await expect(field(page, 'title')).toBeVisible();
 
   const names = [];
-  for (let index = 0; index < 13; index++) {
+  for (let index = 0; index < 15; index++) {
     await page.keyboard.press('Tab');
     names.push(await focused(page));
   }
   expect(names).toEqual([
+    'cmi5QuizId',
     'passingScore',
     'Move On Criteria',
     'title',
+    'Toggle LRS details',
     'question-number',
     'next-question',
     'move-later',
@@ -142,6 +153,34 @@ test('the whole card with the keyboard', async ({ page }) => {
   expect(await focused(page)).toBe('questions[1].question');
   await expect.poll(() => brief(page)).toBe('C:multipleChoice[x,y*] A\n1');
 
+  expect(await richText(page).locator('> p').allTextContents()).toEqual(
+    slideText,
+  );
+});
+
+test('a CTF with the keyboard, back and forth with Undo', async ({ page }) => {
+  await openBlock(page, ctf(question('A'), question('B')));
+  const slideText = await richText(page).locator('> p').allTextContents();
+  await richText(page).getByText('Intro', { exact: true }).click();
+  await button(page, 'Add question').focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => brief(page)).toBe('A B ');
+  await button(page, 'Move question 3 earlier').focus();
+  await page.keyboard.press('Space');
+  await expect.poll(() => brief(page)).toBe('A  B');
+  await button(page, 'Remove question 2').focus();
+  await page.keyboard.press('Enter');
+  const states = ['A B', 'A B ', 'A  B', 'A B'];
+  await expect.poll(() => brief(page)).toBe('A B');
+
+  for (const state of states.slice(0, -1).reverse()) {
+    await undo(page);
+    await expect.poll(() => brief(page)).toBe(state);
+  }
+  for (const state of states.slice(1)) {
+    await redo(page);
+    await expect.poll(() => brief(page)).toBe(state);
+  }
   expect(await richText(page).locator('> p').allTextContents()).toEqual(
     slideText,
   );
@@ -332,6 +371,23 @@ test('looking at the quiz in every view leaves nothing to save', async ({
   expect(rest).toEqual(others);
 });
 
+/** The names of the controls that stand out of the element they are in. */
+const outside = (container: Locator) =>
+  container.evaluate((element) => {
+    const edge = element.getBoundingClientRect();
+    const controls = element.querySelectorAll('button, input, textarea');
+    return Array.from(controls)
+      .map((control) => ({
+        name: control.getAttribute('name'),
+        box: control.getBoundingClientRect(),
+      }))
+      .filter(
+        ({ box }) =>
+          box.width > 1 && (box.left < edge.left || box.right > edge.right),
+      )
+      .map((control) => control.name);
+  });
+
 test('the card fits a screen of 390 pixels', async ({ page }) => {
   await openBlock(
     page,
@@ -341,23 +397,21 @@ test('the card fits a screen of 390 pixels', async ({ page }) => {
     .getByRole('button', { name: 'Course outline', exact: true })
     .click();
   await page.setViewportSize({ width: 390, height: 844 });
+  await openSettings(page);
+  const id = await page
+    .getByRole('button', { name: 'Quiz settings' })
+    .getAttribute('aria-controls');
+  expect(await outside(page.locator(`[id="${id}"]`))).toEqual([]);
+  // The text of an option stands below its circle and has room for words.
+  await expect
+    .poll(async () => {
+      const text = field(page, 'questions[0].typeAttributes.options[0].text');
+      return (await text.boundingBox())?.width;
+    })
+    .toBeGreaterThanOrEqual(100);
   for (const name of ['Add option', 'Add pair']) {
     await expect(button(page, name)).toBeVisible();
-    const outside = await card(page).evaluate((element) => {
-      const edge = element.getBoundingClientRect();
-      const controls = element.querySelectorAll('button, input, textarea');
-      return Array.from(controls)
-        .map((control) => ({
-          name: control.getAttribute('name'),
-          box: control.getBoundingClientRect(),
-        }))
-        .filter(
-          ({ box }) =>
-            box.width > 1 && (box.left < edge.left || box.right > edge.right),
-        )
-        .map((control) => control.name);
-    });
-    expect(outside).toEqual([]);
+    expect(await outside(card(page))).toEqual([]);
     const edge = await card(page).boundingBox();
     expect((edge?.x ?? 0) + (edge?.width ?? 0)).toBeLessThanOrEqual(390);
     await button(page, /^Question \d of 3$/).click();

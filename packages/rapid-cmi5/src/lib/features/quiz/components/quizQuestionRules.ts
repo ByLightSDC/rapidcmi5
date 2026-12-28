@@ -28,6 +28,14 @@ export type StoredQuestion = Partial<Omit<QuizQuestion, 'typeAttributes'>> & {
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/**
+ * Returns the fields of a stored value for an edit of one of them. A value
+ * without fields, such as a list, has none to keep.
+ */
+export const fieldsOf = <T extends object>(
+  value: T | null | undefined,
+): Partial<T> => (isRecord(value) ? value : {});
+
 /** Returns the entries of a stored list. A single entry counts as a list. */
 export const listOf = <T>(list: T[] | T | null | undefined): T[] => {
   if (Array.isArray(list)) return list;
@@ -99,14 +107,24 @@ export const isCompleteQuestion = (
   }
 };
 
-/** Fills the empty entries of a list. Anything else that is stored stays. */
-const fillEntries = <T>(
+/**
+ * Fills the empty entries of a list. An entry that is a text or a number has
+ * no fields to keep, so it starts without any, as in older versions. An entry
+ * that is a list itself stays as it is.
+ */
+const fillEntries = <T extends object>(
   list: (T | null)[] | undefined,
   empty: T,
-): (T | null)[] => {
+): (Partial<T> | null)[] => {
   const entries = listOf(list);
   return entries.length > 0
-    ? entries.map((entry) => entry ?? empty)
+    ? entries.map((entry) =>
+        isRecord(entry) || Array.isArray(entry)
+          ? entry
+          : entry == null
+            ? empty
+            : {},
+      )
     : list || [];
 };
 
@@ -117,9 +135,10 @@ const fillEntries = <T>(
  */
 export const completeQuestion = (question: StoredQuestion): StoredQuestion => {
   const { type } = question;
-  const typeAttributes = isRecord(question.typeAttributes)
-    ? question.typeAttributes
-    : {};
+  const typeAttributes = fieldsOf(question.typeAttributes);
+  // A list in place of the attributes has no fields to fill in, so it stays.
+  const isList = Array.isArray(question.typeAttributes);
+  if (isList && type !== QuestionResponse.Matching) return question;
   switch (type) {
     case QuestionResponse.MultipleChoice:
     case QuestionResponse.SelectAll:
@@ -141,13 +160,15 @@ export const completeQuestion = (question: StoredQuestion): StoredQuestion => {
           question.question === ''
             ? DEFAULT_MATCHING_QUESTION
             : question.question,
-        typeAttributes: {
-          ...typeAttributes,
-          matching: fillEntries(typeAttributes.matching, {
-            option: null,
-            response: null,
-          }),
-        },
+        typeAttributes: isList
+          ? question.typeAttributes
+          : {
+              ...typeAttributes,
+              matching: fillEntries(typeAttributes.matching, {
+                option: null,
+                response: null,
+              }),
+            },
       };
     case QuestionResponse.TrueFalse: {
       const correctAnswer = readTrueFalse(typeAttributes.correctAnswer);
