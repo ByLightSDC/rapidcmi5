@@ -18,6 +18,7 @@ import { Provider } from 'react-redux';
 import YAML from 'yaml';
 
 import CreateCourseForm from '../../design-tools/course-builder/modals/courses/CreateCourseForm';
+import { nameInProjectMessage } from '../../services/course/messages';
 import {
   createNewCourseFS,
   findAllCourses,
@@ -414,6 +415,30 @@ describe('a new course', () => {
     await expectSaveKeepsId('one');
     await expectSaveKeepsId('two');
   });
+
+  it.each([
+    ['the same request again', 'Field Work', 'Field Work'],
+    ['another title with the same folder name', 'Field Work', 'Field: work!'],
+  ])(
+    'leaves every file as it is when a desktop client sends %s',
+    async (_name, first, second) => {
+      const send = (title: string) =>
+        createNewCourseFS({
+          course: { ...makeCourse(), courseTitle: title },
+          r: repo,
+          fsInstance: fs,
+        });
+      await send(first);
+      const before = volume.toJSON();
+      expect(savedId('field-work')).toMatch(ownId);
+
+      await expect(send(second)).rejects.toThrow(
+        nameInProjectMessage('field-work'),
+      );
+
+      expect(volume.toJSON()).toEqual(before);
+    },
+  );
 
   it('does not share the id that a desktop client copied from another course', async () => {
     const copied = `${oldId}/0b5c1f8e-4a9e-4a57-9a7e-2f1d3c4b5a69`;
