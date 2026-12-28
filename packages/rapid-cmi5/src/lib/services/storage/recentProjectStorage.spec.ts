@@ -48,6 +48,31 @@ function abortOn(method: 'get' | 'delete', stopped: string) {
   });
 }
 
+/** Keeps a write to the list going, so that every later one waits for it. */
+async function holdWrite() {
+  let isHeld = true;
+  let begin: () => void = () => undefined;
+  const begun = new Promise<void>((resolve) => (begin = resolve));
+  const write = saved.createStore('keyval-store', 'keyval')(
+    'readwrite',
+    (store) =>
+      new Promise<void>((resolve) => {
+        store.transaction.oncomplete = () => resolve();
+        // A transaction lives for as long as its requests lead to new ones.
+        const goOn = () => {
+          begin();
+          if (isHeld) store.get(shortcut).onsuccess = goOn;
+        };
+        goOn();
+      }),
+  );
+  await begun;
+  return () => {
+    isHeld = false;
+    return write;
+  };
+}
+
 beforeAll(() => {
   nodeGlobal.indexedDB = new fakeIndexedDb.IDBFactory();
 });
@@ -92,6 +117,27 @@ describe('removing a recent project in the browser', () => {
       expect(ending).toBeInstanceOf(AuthorError);
     },
   );
+
+  it('has not ended while an earlier write keeps it waiting', async () => {
+    const release = await holdWrite();
+    jest.useFakeTimers();
+    try {
+      let ending = 'pending';
+      const removal = new GitFS(false).removeRecentProject('one').then(
+        () => (ending = 'removed'),
+        () => (ending = 'failed'),
+      );
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(ending).toBe('pending');
+      await release();
+      await removal;
+      expect(ending).toBe('removed');
+      expect(await saved.keys()).toEqual([]);
+    } finally {
+      await release();
+      jest.useRealTimers();
+    }
+  });
 });
 
 describe('opening a recent project in the browser', () => {

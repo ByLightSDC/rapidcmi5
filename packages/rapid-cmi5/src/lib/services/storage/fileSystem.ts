@@ -1052,14 +1052,9 @@ export class GitFS {
       await window.fsApi.removeRecentProject(id);
     } else {
       // One transaction removes both records or none, so a project that stays
-      // listed can still be opened.
-      await listAnswer(
-        withTimeout(
-          'removing recent project (IndexedDB)',
-          delMany(['courses/' + id, temporaryNamesKey(id)]),
-          IDB_TIMEOUT_MS,
-        ),
-      );
+      // listed can still be opened. It has no time limit, because it could
+      // still remove them after a failure was reported.
+      await listAnswer(delMany(['courses/' + id, temporaryNamesKey(id)]));
     }
   }
 
