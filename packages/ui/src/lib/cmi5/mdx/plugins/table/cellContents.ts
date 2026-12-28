@@ -92,16 +92,19 @@ function cellText(value: string): ElementContent[] {
     );
 }
 
+/** Escapes the text of code or a formula, which would be read as Markdown. */
+const escapeText = (node: ElementContent): ElementContent[] => {
+  if (node.type === 'text') return cellText(node.value);
+  return node.type === 'element'
+    ? [{ ...node, children: node.children.flatMap(escapeText) }]
+    : [node];
+};
+
 const cellHandlers: Record<string, Handler> = {
   paragraph: (state, node: Mdast.Paragraph) => state.all(node),
   text: (_, node: Mdast.Text) => cellText(node.value),
-  inlineCode: (state, node: Mdast.InlineCode) => {
-    const code = defaultHandlers.inlineCode(state, node);
-    code.children = code.children.flatMap((child) =>
-      child.type === 'text' ? cellText(child.value) : [child],
-    );
-    return code;
-  },
+  inlineCode: (state, node: Mdast.InlineCode) =>
+    escapeText(defaultHandlers.inlineCode(state, node)),
   textDirective: (state, node: TextDirective, parent) =>
     isEffect(node)
       ? // Special characters of the label are only escaped inside a paragraph.
@@ -126,7 +129,8 @@ export const cellToHastOptions: Options = {
   handlers: cellHandlers,
   unknownHandler: (state, node: Mdast.Nodes) =>
     'value' in node
-      ? state.applyData(node, { type: 'text', value: node.value })
+      ? // A formula has no handler of its own, and its value is not escaped yet.
+        escapeText(state.applyData(node, { type: 'text', value: node.value }))
       : state.all(node),
 };
 
