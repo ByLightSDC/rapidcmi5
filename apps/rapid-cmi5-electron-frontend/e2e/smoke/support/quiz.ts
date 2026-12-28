@@ -1,4 +1,4 @@
-import { expect, Page } from '@playwright/test';
+import { expect, Locator, Page } from '@playwright/test';
 import { createFirstCourse, openProject } from './project';
 import { richText, slidePath, writeFiles } from './slides';
 
@@ -32,8 +32,8 @@ export const field = (page: Page, name: string) =>
   page.getByTestId(`field-${name}`).first();
 
 /** Opens the settings, which are closed until one of them has an error. */
-export async function openSettings(page: Page) {
-  const toggle = page.getByRole('button', { name: /^(Quiz|CTF) settings$/ });
+export async function openSettings(within: Page | Locator) {
+  const toggle = within.getByRole('button', { name: /^(Quiz|CTF) settings$/ });
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 }

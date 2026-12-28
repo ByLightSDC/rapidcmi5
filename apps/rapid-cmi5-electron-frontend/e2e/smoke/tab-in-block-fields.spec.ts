@@ -1,5 +1,5 @@
 import { expect, Page, test } from './support/test';
-import { block, openBlock } from './support/quiz';
+import { block, openBlock, openSettings } from './support/quiz';
 import { richText, saveButton } from './support/slides';
 
 const quiz = {
@@ -51,6 +51,7 @@ const forms = [
     'passingScore',
     'Move On Criteria',
     'title',
+    'Toggle LRS details',
     'question-number',
     'remove-question',
     'add-question',
@@ -59,20 +60,20 @@ const forms = [
     'Response Type',
     'questions[0].question',
     'questions[0].typeAttributes.correctAnswer',
-    'Toggle LRS details',
   ],
+  // A CTF asks for text only, so its types are neither shown nor changed.
   [
     'cmi5QuizId',
     'passingScore',
     'Move On Criteria',
     'title',
-    'Add',
-    'Reorder',
-    'Delete All',
+    'Toggle LRS details',
+    'question-number',
+    'remove-question',
+    'add-question',
+    'more-question-actions',
     'questions[0].question',
     'questions[0].typeAttributes.correctAnswer',
-    'delete button 0',
-    'Toggle LRS details',
   ],
   [
     'files[0].name',
@@ -138,8 +139,9 @@ test('Tab and Shift+Tab go through the forms of the blocks', async ({
   );
   const blocks = richText(page).locator('> [data-lexical-decorator="true"]');
   await expect(blocks).toHaveCount(forms.length + 1);
-  // The list of questions of a CTF starts closed, and so does the video field.
-  await blocks.nth(1).getByTestId('array-expand').click();
+  // The settings of a quiz and a CTF start closed, and so does the video field.
+  await openSettings(blocks.nth(0));
+  await openSettings(blocks.nth(1));
   await blocks.nth(5).getByRole('button', { name: 'Edit video ID' }).click();
   const before = await slideState(page);
 
