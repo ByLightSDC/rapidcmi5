@@ -244,8 +244,6 @@ test('width chosen for blocks inside a grid is saved', async ({ page }) => {
     attribute(opening(saved, block.name), 'contentWidth'),
   );
 
-  // A width chosen for a block inside a grid is not saved with the slide.
-  test.fail(true, 'Nested width changes never reach the slide.');
   expect(widths).toEqual(['medium', 'medium', 'medium']);
 });
 
@@ -260,8 +258,6 @@ test('background chosen for blocks inside a grid is saved', async ({
     attribute(opening(saved, block.name), 'backgroundColor'),
   );
 
-  // A background chosen for a block inside a grid is not saved with the slide.
-  test.fail(true, 'Nested background changes never reach the slide.');
   expect(colors).toEqual(['#0076ba', '#0076ba', '#0076ba']);
 });
 
