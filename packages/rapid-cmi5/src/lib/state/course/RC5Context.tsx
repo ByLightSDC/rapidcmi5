@@ -16,7 +16,7 @@ import { useDispatch, useSelector, useStore } from 'react-redux';
 import { GitContext } from '../session/GitContext';
 import { courseNotReadMessage } from '../session/constants';
 import { AuthorError } from '../../services/course/authorError';
-import { assertNoCourseDeletion } from '../../services/course/exclusiveSave';
+import { assertCourseCanBeEdited } from '../../services/course/exclusiveSave';
 import { registerUnsavedText } from '../../services/storage/unsavedText';
 
 import {
@@ -27,13 +27,12 @@ import {
   warningModalId,
 } from '../dialogs/constants';
 import type { ILessonNode } from './lessonNode';
-import { unsavedSlides } from './unsavedSlides';
+import { getOpenSlide, unsavedSlides } from './unsavedSlides';
 import {
   MoveOnCriteriaEnum,
   Operation,
   CourseAU,
   Rc5Theme,
-  CourseData,
   SlideType,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
@@ -44,7 +43,6 @@ import {
   validateYamlFrontmatter,
 } from '@rapid-cmi5/ui';
 import {
-  currentCourse,
   currentSlideNum,
   courseDataCache,
   currentAu,
@@ -64,9 +62,11 @@ import {
   setIsLessonMounted,
   changeViewMode,
   isDisplayDirty,
+  courseRevision,
   openSlide,
 } from '../store/courseBuilderReducer';
 import type { RootState } from '../store/store';
+import { newCourseId } from '../../shared/courseId';
 
 interface tProviderProps {
   isEnabled?: boolean;
@@ -79,6 +79,8 @@ export interface SlideEditorRef extends RefObject<MDXEditorMethods> {
   markPendingEdit?: () => void;
   /** Forgets an edit that is still waiting, because its slide is deleted. */
   cancelPendingEdit?: () => void;
+  /** Whether the author changed the slide since it was opened or stored. */
+  hasEdit?: () => boolean;
   /** Tells once that the editor crashed with changes that were not stored. */
   takeLostEdit?: () => boolean;
   /** Tells whether the text in the editor is the text of the open slide. */
@@ -107,7 +109,8 @@ interface IRC5Context {
   changeCourseTheme: (theme: Rc5Theme) => void;
   deleteLesson: (lessonIndex: number) => void;
   deleteSlide: (lessonIndex: number, slideIndex: number) => void;
-  discardLessonChanges: () => Promise<void>;
+  /** Closes a course that cannot be shown only if the author agreed to that. */
+  discardLessonChanges: (canClose?: boolean) => Promise<void>;
   saveCourseFile: () => Promise<string[]>;
   saveSlide: () => boolean;
   saveMarkdownToCurrentSlide: (markdown: string) => boolean;
@@ -177,11 +180,11 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   const store = useStore<RootState>();
   const {
     handleLoadCourse,
+    handleDiscardChanges,
     syncCurrentCourseWithGit,
     handleRenameCourse,
     storageEnd,
   } = useContext(GitContext);
-  const currentCourseName = useSelector(currentCourse);
   const currentSlideIndex = useSelector(currentSlideNum);
   const courseData = useSelector(courseDataCache);
   const currentAuIndex = useSelector(currentAu);
@@ -190,7 +193,9 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   const editorRef = useRef<SlideEditorRef | null>(null);
   // Slides that count as changed only because they got another title.
   const onlyRenamedSlidesRef = useRef(new Set<string>());
-  const [editorRevision, setEditorRevision] = useState(0);
+  const [discardCount, setEditorRevision] = useState(0);
+  // A course that was read again needs a new editor, without the old undo steps.
+  const editorRevision = discardCount + useSelector(courseRevision);
 
   const lessonSlides = useMemo(() => {
     //defensive
@@ -478,9 +483,9 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     dispatch(updateDirtyDisplay({ reason: 'change slide name' }));
   };
 
-  const onDiscardLessonChanges = async () => {
+  const onDiscardLessonChanges = async (canClose = false) => {
     // Opening the saved course also drops the pending operations.
-    await handleLoadCourse(currentCourseName);
+    await handleDiscardChanges(canClose);
     // The editor reloads a slide only when its stored text changes, and a
     // discarded edit was never stored, so a new editor shows the saved text.
     setEditorRevision((value) => value + 1);
@@ -606,7 +611,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   };
 
   const saveMarkdownToCurrentSlide = (markdown: string) => {
-    assertNoCourseDeletion();
+    assertCourseCanBeEdited();
     const validationResult = validateYamlFrontmatter(markdown);
 
     if (!validationResult.isValid) {
@@ -631,25 +636,32 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     return true;
   };
 
-  const containsUuid = (str: string): boolean => {
-    const lastSegment = str.split('/').pop() ?? '';
-
-    const uuidRegex =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-    return uuidRegex.test(lastSegment);
+  /**
+   * Whether the author typed text that a save of the stored course leaves out.
+   * The text editor can spell a slide differently without an edit, so another
+   * text alone does not count.
+   */
+  const hasTypedText = () => {
+    const text = getMarkdownData();
+    return (
+      text !== undefined &&
+      editorRef.current?.hasEdit?.() === true &&
+      text !== getOpenSlide(store.getState())?.content
+    );
   };
 
   const onSaveCourseFile = async () => {
-    // correct old courses without uuid
-    const newCourseData: CourseData = {
-      ...courseData,
-    };
-    if (!containsUuid(courseData.courseId)) {
-      newCourseData.courseId = `${courseData.courseId ?? ''}/${crypto.randomUUID()}`;
-    }
-
-    return await syncCurrentCourseWithGit(newCourseData);
+    // The rendered course can be older than the last save, which can have
+    // given the course its id.
+    const { courseData } = store.getState().courseBuilder;
+    // A learning platform can take a course with another id for a new course,
+    // so an id is never changed. Only a missing or empty one is replaced.
+    return await syncCurrentCourseWithGit(
+      courseData.courseId?.trim()
+        ? courseData
+        : { ...courseData, courseId: newCourseId('') },
+      hasTypedText,
+    );
   };
 
   //#region Message Bus

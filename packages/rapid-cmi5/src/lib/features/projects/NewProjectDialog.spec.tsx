@@ -104,7 +104,7 @@ function setup(changed: Partial<NewProjectDialogProps> = {}) {
       browserSentence: 'Kept only in this browser.',
     },
     checks,
-    suggestedCourseId: 'https://course/1',
+    suggestedCourseId: 'https://course/0b5c1f8e-4a9e-4a57-9a7e-2f1d3c4b5a69',
     onChoosePackage: jest.fn(),
     onCreate: jest.fn(async () => ({ kind: 'done' as const })),
     onRetry: jest.fn(async () => ({ kind: 'done' as const })),
@@ -162,7 +162,7 @@ describe('New project dialog, what it asks', () => {
         place: 'folder',
         start: {
           kind: 'blank',
-          courseId: 'https://course/1',
+          courseId: 'https://course/0b5c1f8e-4a9e-4a57-9a7e-2f1d3c4b5a69',
           lessonName: 'Lesson 1',
         },
         courseName: 'My Course',
@@ -866,7 +866,7 @@ describe('New project dialog, closing', () => {
           open={open}
           host={{ kind: 'desktop' }}
           checks={checks}
-          suggestedCourseId="https://course/1"
+          suggestedCourseId="https://course/0b5c1f8e-4a9e-4a57-9a7e-2f1d3c4b5a69"
           onChoosePackage={() => undefined}
           onCreate={never}
           onRetry={never}

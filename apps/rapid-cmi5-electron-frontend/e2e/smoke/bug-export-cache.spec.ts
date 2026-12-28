@@ -43,8 +43,12 @@ const player = {
 const lesson = 'compiled_course/blocks/sandbox/intro';
 const completeArchive = {
   ...player,
-  'UCC_Schema.json': expect.stringContaining('"https://sandbox/sandbox/intro"'),
-  'cmi5.xml': expect.stringContaining('<course id="https://sandbox">'),
+  'UCC_Schema.json': expect.stringMatching(
+    /"https:\/\/sandbox\/[\da-f-]{36}\/sandbox\/intro"/,
+  ),
+  'cmi5.xml': expect.stringMatching(
+    /<course id="https:\/\/sandbox\/[\da-f-]{36}">/,
+  ),
   'compiled_course/blocks/sandbox/RC5.yaml': expect.stringContaining(
     'filepath: sandbox/intro/slide-1.md',
   ),

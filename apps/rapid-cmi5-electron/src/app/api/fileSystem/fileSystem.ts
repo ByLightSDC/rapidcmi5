@@ -17,7 +17,10 @@ import {
   applyIncoming,
   commitStaged,
   fetchIncoming,
+  findConflicts,
   finishMerge,
+  markUnmerged,
+  markUnmergedFile,
   GitRefusedError,
   type MergeOutcome,
   type Incoming,
@@ -676,7 +679,8 @@ export class ElectronFsHandler {
         if (n) childItems.push(n);
       }
     } catch (error: any) {
-      if (followLinks) throw error;
+      // Without this, a file that could not be read looks like a deleted one.
+      if (getContents) throw error;
       // Only log unexpected errors (ENOENT is expected when checking if directories exist)
       if (error?.code !== 'ENOENT') {
         console.error(`Error reading directory: ${dir}`, error);
@@ -847,8 +851,11 @@ export class ElectronFsHandler {
   async getStatus(p: string): Promise<any[]> {
     // Reading the status must not write the index, so its stat cache is left
     // as it is.
-    return this.withProjectPath(p, 'read status for', (dir) =>
-      git.statusMatrix({ fs: this.gitFs, dir, refresh: false }),
+    return this.withProjectPath(p, 'read status for', async (dir) =>
+      markUnmerged(
+        this.pullProject(dir),
+        await git.statusMatrix({ fs: this.gitFs, dir, refresh: false }),
+      ),
     );
   }
 
@@ -1026,6 +1033,12 @@ export class ElectronFsHandler {
     return (await readOpenMerge(project)).length > 0;
   }
 
+  /** The files that have to be fixed and staged before a merge is finished. */
+  async findUnresolved(p: string): Promise<string[]> {
+    const project = this.pullProject(await this.getGitProjectPath(p));
+    return findConflicts(project, () => this.getStatus(p));
+  }
+
   /** Commits the merge that a pull left open. */
   async completeMerge(
     p: string,
@@ -1064,8 +1077,12 @@ export class ElectronFsHandler {
   }
 
   async gitResolveFile(p: string, filepath: string) {
-    return this.withProjectPath(p, 'read file status for', (dir) =>
-      git.status({ fs, dir, filepath, refresh: false }),
+    return this.withProjectPath(p, 'read file status for', async (dir) =>
+      markUnmergedFile(
+        this.pullProject(dir),
+        filepath,
+        await git.status({ fs, dir, filepath, refresh: false }),
+      ),
     );
   }
 

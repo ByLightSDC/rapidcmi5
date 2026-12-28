@@ -15,7 +15,10 @@ import { RC5Context } from '../state/course/RC5Context';
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { Alert, Box, TextField, Typography } from '@mui/material';
 import { GitContext } from '../state/session/GitContext';
-import { AuthorError } from '../services/course/authorError';
+import {
+  AuthorError,
+  SavedCourseHiddenError,
+} from '../services/course/authorError';
 import { useRapidCmi5Opts } from '../state/session/RapidCmi5OptsContext';
 
 import { RootState } from '../state/store/store';
@@ -156,7 +159,7 @@ export default function RC5Modals() {
 
     setIsDiscarding(true);
     try {
-      await discardLessonChanges();
+      await discardLessonChanges(modalObj.meta?.canCloseCourse === true);
       dispatch(updateDirtyDisplay({ counter: 0 }));
       handleCloseModal();
     } catch (error) {
@@ -168,6 +171,9 @@ export default function RC5Modals() {
           name: null,
           meta: {
             title: 'Cannot Discard Changes',
+            // The same button then closes the course.
+            canDiscardCourse: error instanceof SavedCourseHiddenError,
+            canCloseCourse: error instanceof SavedCourseHiddenError,
             message:
               error instanceof AuthorError
                 ? error.message

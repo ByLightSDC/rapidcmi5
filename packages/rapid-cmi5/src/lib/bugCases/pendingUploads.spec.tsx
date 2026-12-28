@@ -726,17 +726,11 @@ describe('in a slide of a saved course', () => {
         }
       }, 30_000);
 
-      const isLinked = () =>
+      it('is linked once in the saved slide', () => {
         expect(downloads.slice(1)).toEqual([
           { name: guide.name, path: guide.name, type: guide.type },
         ]);
-
-      if (end === 'after the save') {
-        it('is linked once in the saved slide', isLinked);
-      } else {
-        // A download that arrives behind the save dialog is left out of the saved slide, and Save Files is then disabled.
-        it.failing('is linked once in the saved slide', isLinked);
-      }
+      });
     },
   );
 
