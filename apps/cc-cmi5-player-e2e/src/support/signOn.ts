@@ -4,7 +4,10 @@ import type { BrowserContext, Route } from '@playwright/test';
 export class SignOn {
   private nonce: string | null = null;
 
-  constructor(private readonly unexpected: string[]) {}
+  constructor(
+    private readonly unexpected: string[],
+    private readonly playerOrigin: string,
+  ) {}
 
   async serve(context: BrowserContext) {
     await context.route('https://sign-on.example.com/**', (route) =>
@@ -14,13 +17,17 @@ export class SignOn {
 
   private answer(route: Route) {
     const url = new URL(route.request().url());
-    if (url.pathname.endsWith('/auth')) {
+    const returnTo = url.searchParams.get('redirect_uri') ?? '';
+    // The browser follows a redirect past every route, so it may only lead to the player.
+    const isPlayer =
+      URL.canParse(returnTo) && new URL(returnTo).origin === this.playerOrigin;
+    if (url.pathname.endsWith('/auth') && isPlayer) {
       this.nonce = url.searchParams.get('nonce');
       const result = new URLSearchParams({
         state: url.searchParams.get('state') ?? '',
         code: 'made-up',
       });
-      const location = `${url.searchParams.get('redirect_uri')}#${result}`;
+      const location = `${returnTo}#${result}`;
       return route.fulfill({ status: 302, headers: { location } });
     }
     if (url.pathname.endsWith('/token')) {

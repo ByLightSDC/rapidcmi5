@@ -6,6 +6,7 @@ import { Lms } from './lms';
 import { SignOn } from './signOn';
 
 interface Fixtures {
+  playerOrigin: string;
   /** Requests that no made-up server knows. Each one is stopped and fails the test. */
   unexpected: string[];
   lms: Lms;
@@ -16,14 +17,17 @@ interface Fixtures {
 }
 
 export const test = base.extend<Fixtures>({
+  playerOrigin: async ({ baseURL }, use) => {
+    if (!baseURL) throw new Error('The player needs a base URL.');
+    await use(new URL(baseURL).origin);
+  },
   unexpected: [
-    async ({ context, baseURL }, use) => {
-      if (!baseURL) throw new Error('The player needs a base URL.');
-      const { host } = new URL(baseURL);
+    async ({ context, playerOrigin }, use, testInfo) => {
+      const socketOrigin = playerOrigin.replace('http', 'ws');
       const unexpected: string[] = [];
       // A route that is added later comes first, so these see only what is left over.
       await context.route(
-        (url) => url.host !== host,
+        (url) => url.origin !== playerOrigin,
         (route) => {
           const request = route.request();
           unexpected.push(`${request.method()} ${request.url()}`);
@@ -31,7 +35,7 @@ export const test = base.extend<Fixtures>({
         },
       );
       await context.routeWebSocket(
-        (url) => url.host !== host,
+        (url) => url.origin !== socketOrigin,
         (socket) => {
           unexpected.push(`Socket ${socket.url()}`);
           return socket.close();
@@ -39,6 +43,8 @@ export const test = base.extend<Fixtures>({
       );
       await use(unexpected);
       if (unexpected.length) {
+        // A case that is marked as an expected failure must fail here as well.
+        testInfo.expectedStatus = 'passed';
         throw new Error(`Unexpected requests:\n${unexpected.join('\n')}`);
       }
     },
@@ -65,8 +71,8 @@ export const test = base.extend<Fixtures>({
     },
     { auto: true },
   ],
-  openLesson: async ({ page, context, unexpected, lms }, use) => {
-    await new SignOn(unexpected).serve(context);
+  openLesson: async ({ page, context, playerOrigin, unexpected, lms }, use) => {
+    await new SignOn(unexpected, playerOrigin).serve(context);
     await use(async (lesson = {}) => {
       await serveLesson(context, lesson);
       await page.goto(`index.html?${lms.launch}`);
