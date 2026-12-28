@@ -7,7 +7,7 @@ export const sandBoxSetupName = '.sandbox-setup';
 export const courseNameInUseMessage =
   'This course name is already in use for this repository';
 export const repoNameInUseMessage =
-  'The directory name chosen is already in use.';
+  'The directory name chosen is already in use. If that folder holds a course without Git, create a project with another name, copy the course into it and open that project again.';
 export const sandboxBlockedMessage = (folder: string) =>
   `The folder "${folder}" is in the way of the sandbox.`;
 export const courseDeletionRunningMessage =

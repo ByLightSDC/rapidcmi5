@@ -169,6 +169,16 @@ describe('a new project in a picked folder', () => {
     expect(parent.text(parent.files()[0])).toBe('Original');
   });
 
+  it('says how a course folder without Git becomes a project', async () => {
+    const parent = new TestFolder('projects');
+    parent.put('course/first/RC5.yaml', 'courseTitle: First');
+    await expect(make(parent)).rejects.toThrow(
+      'The directory name chosen is already in use. If that folder holds a course without Git, create a project with another name, copy the course into it and open that project again.',
+    );
+    expect(parent.files()).toEqual(['course/first/RC5.yaml']);
+    expect(parent.text('course/first/RC5.yaml')).toBe('courseTitle: First');
+  });
+
   it('leaves the folder alone when it cannot finish listing projects', async () => {
     const parent = new TestFolder('projects');
     parent.put('course/lesson.md', 'Original');
