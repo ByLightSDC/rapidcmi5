@@ -8,7 +8,6 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
-import { compareText } from './compareText';
 import type { SlideComparisonProps } from './SlideComparison';
 
 // The editor test preset replaces Markdown with a paragraph. Bundle the installed parser
@@ -363,6 +362,12 @@ it('names different line breaks without marking every line', () => {
     'View slide text · 1 line differs · line breaks differ',
   );
   expect(marked(current()).join('').trim()).toBe('D');
+  for (const changed of ['C\nB\n', 'A\nC\n']) {
+    view.rerender(compare('A\nB', changed));
+    expect(label(before())).toBe(
+      'View slide text · 1 line differs · line breaks differ',
+    );
+  }
   view.rerender(compare('A', 'A\n'));
   expect(label(before())).toBe('View slide text · line breaks differ');
   expect(disclosure(before()).open).toBe(true);
@@ -393,14 +398,23 @@ it('opens the text again when the next slide differs', () => {
   expect(disclosure(before()).open).toBe(true);
 });
 
-it('marks a very long rewrite without comparing every pair of lines', () => {
-  const lines = (word: string) =>
-    Array.from({ length: 30000 }, (_, index) => word + index).join('\n');
-  const { runs } = compareText(
-    'Same\n' + lines('a') + '\nEnd',
-    'Same\n' + lines('b') + '\nEnd',
-  );
-  expect(runs.map((run) => run.lines)).toEqual([0, 30000, 0]);
+it.each([
+  [2000, 'View slide text · 2 lines differ', 2],
+  [2001, 'Slide text differs · detailed comparison unavailable', 0],
+])('compares %i lines with two edits', (length, summary, marks) => {
+  const lines = Array.from({ length }, (_, index) => 'Bird ' + index);
+  const text = lines.join('\n');
+  const changed = ['Wren', ...lines.slice(1, -1), 'Swift'].join('\n');
+  render(compare(text, changed));
+  for (const [region, source] of [
+    [before(), text],
+    [current(), changed],
+  ] as const) {
+    expect(label(region)).toBe(summary);
+    expect(marked(region)).toHaveLength(marks);
+    expect(disclosure(region).open).toBe(true);
+    expect(disclosure(region).querySelector('pre')?.textContent).toBe(source);
+  }
 });
 
 const notShown = 'Picture not shown in this comparison';
@@ -503,7 +517,13 @@ it('shows the passing score and which questions are ungraded', () => {
   expect(drawn(before())).toContain('Passing score · 80%');
   expect(drawn(before())).not.toContain('Ungraded');
   expect(drawn(current())).toContain('Passing score · 65%');
-  expect(current().querySelectorAll('article li em')).toHaveLength(1);
+  const ungraded = Array.from(current().querySelectorAll('article li')).filter(
+    (item) => item.textContent?.includes('Ungraded'),
+  );
+  expect(ungraded).toHaveLength(1);
+  expect(ungraded[0].textContent).toContain(
+    'Name the sense a kiwi hunts with.',
+  );
 });
 
 it('shows the text of a slide that cannot be drawn', () => {

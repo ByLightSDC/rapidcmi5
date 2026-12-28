@@ -70,27 +70,31 @@ function Slide({
 
 interface SlideTextProps {
   side: 'left' | 'right';
-  runs: readonly TextRun[];
-  /** What differs from the other version, or nothing when the texts are equal. */
-  differences: readonly string[];
+  source: string;
+  summary: string;
+  differs: boolean;
+  /** Nothing when the texts are too long to say which lines differ. */
+  runs?: readonly TextRun[];
 }
 
-function SlideText({ side, runs, differences }: SlideTextProps) {
+function SlideText({ side, source, summary, differs, runs }: SlideTextProps) {
   return (
-    <details open={differences.length > 0}>
-      <summary>{['View slide text', ...differences].join(' · ')}</summary>
+    <details open={differs}>
+      <summary>{summary}</summary>
       <pre>
-        {runs.map(({ lines, ...run }, index) => {
-          const text = run[side];
-          if (!lines) return text;
-          if (text) return <mark key={index}>{text}</mark>;
-          return (
-            <em key={index}>
-              {lines === 1 ? '1 line' : lines + ' lines'} only in the other
-              version
-            </em>
-          );
-        })}
+        {!runs
+          ? source
+          : runs.map(({ lines, ...run }, index) => {
+              const text = run[side];
+              if (!lines) return text;
+              if (text) return <mark key={index}>{text}</mark>;
+              return (
+                <em key={index}>
+                  {lines === 1 ? '1 line' : lines + ' lines'} only in the other
+                  version
+                </em>
+              );
+            })}
       </pre>
     </details>
   );
@@ -104,7 +108,7 @@ function Side({
   ...text
 }: ComparisonSide &
   Pick<SlideComparisonProps, 'readFile'> &
-  SlideTextProps & { textKey: string }) {
+  Omit<SlideTextProps, 'source'> & { textKey: string }) {
   const empty = !slide?.text.trim();
   return (
     <Paper
@@ -140,8 +144,8 @@ function Side({
       ) : (
         <Slide slide={slide} readFile={readFile} />
       )}
-      {slide && (!empty || text.differences.length > 0) && (
-        <SlideText key={textKey} {...text} />
+      {slide && (!empty || text.differs) && (
+        <SlideText key={textKey} source={slide.text} {...text} />
       )}
     </Paper>
   );
@@ -156,20 +160,27 @@ export function SlideComparison({
   const rightText = right.slide?.text;
   const text = useMemo(() => {
     // A slide that only one version has is new or removed as a whole.
-    const { lines, lineBreaks, runs } = compareText(
+    const compared = compareText(
       leftText ?? rightText ?? '',
       rightText ?? leftText ?? '',
     );
-    const differences: string[] = [];
-    if (lines)
-      differences.push(
-        lines === 1 ? '1 line differs' : lines + ' lines differ',
-      );
-    if (lineBreaks) differences.push('line breaks differ');
     // Another pair of texts opens again after the reader closed the last one.
+    const textKey = JSON.stringify([leftText, rightText]);
+    if (!compared)
+      return {
+        textKey,
+        differs: true,
+        summary: 'Slide text differs · detailed comparison unavailable',
+      };
+    const { lines, lineBreaks, runs } = compared;
+    const summary = ['View slide text'];
+    if (lines)
+      summary.push(lines === 1 ? '1 line differs' : lines + ' lines differ');
+    if (lineBreaks) summary.push('line breaks differ');
     return {
-      textKey: JSON.stringify([leftText, rightText]),
-      differences,
+      textKey,
+      differs: summary.length > 1,
+      summary: summary.join(' · '),
       runs,
     };
   }, [leftText, rightText]);
