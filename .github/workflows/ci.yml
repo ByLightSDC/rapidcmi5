@@ -325,7 +325,7 @@ jobs:
         run: >-
           xvfb-run --auto-servernum npx playwright test
           --config apps/rapid-cmi5-electron/playwright.config.ts
-          --grep-invert '(storage-contract-main|electron-e2e)\.spec\.ts'
+          --grep-invert '^\s*electron (storage-contract-main|electron-e2e)\.spec\.ts '
           --retries 0 --trace retain-on-failure --reporter list,html
 
       - name: Upload the Playwright report
