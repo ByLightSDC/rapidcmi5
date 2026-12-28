@@ -14,6 +14,7 @@ import {
 import { useSelector } from 'react-redux';
 import { getRepoPath, statIfExists } from '../../services/storage/fileSystem';
 import { getFsInstance } from '../../services/storage/gitFsInstance';
+import { runUpload } from '../../services/course/exclusiveSave';
 import { runProjectWork } from '../../services/storage/projectWork';
 import { join } from 'path-browserify';
 import { debugLogError } from '@rapid-cmi5/ui';
@@ -176,7 +177,7 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
         return `./${dir}/${name}`;
       };
       const upload = runProjectWork(repo, () =>
-        pendingUpload.current.then(save),
+        runUpload(() => pendingUpload.current.then(save)),
       );
       pendingUpload.current = upload.then(
         () => undefined,

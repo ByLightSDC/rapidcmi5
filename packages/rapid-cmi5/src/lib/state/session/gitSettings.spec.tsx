@@ -52,6 +52,7 @@ describe.each(['picked folder', 'desktop'])('Git settings in a %s', (host) => {
         gitAddRemote: (dir: string, url: string) =>
           git.addRemote({ fs, dir, remote: 'origin', url }),
         getStatus: (dir: string) => git.statusMatrix({ fs, dir }),
+        isInMerge: async () => false,
         gitCommit: (
           dir: string,
           message: string,
