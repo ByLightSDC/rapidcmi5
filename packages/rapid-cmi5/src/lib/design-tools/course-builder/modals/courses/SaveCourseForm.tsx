@@ -264,6 +264,7 @@ export function SaveCourseForm({
             commitForm.commitMessage || hadChangeList.current
               ? commitForm
               : { ...commitForm, commitMessage: 'Save course' },
+            'save',
             () => unreadAfter.add('commit'),
           );
           successMessage = 'Files Saved & Committed Locally';

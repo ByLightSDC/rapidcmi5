@@ -833,15 +833,15 @@ describe('the project files of the app', () => {
     of: string,
     kill: Fault['kill'],
   ) {
+    const isUnfinished = of.endsWith('.lock') && kill !== 'after';
+    const names: string[] = [];
     // Staging takes the lock before it starts writing objects.
-    if (
-      (of.endsWith('.lock') && kill !== 'after') ||
-      (change === stage && of === 'objects')
-    ) {
-      const lock =
-        change === stage
-          ? path.join(dir, '.git', 'index.lock')
-          : path.join(dir, '.git', 'refs', 'heads', of);
+    if (change === stage && (isUnfinished || of === 'objects'))
+      names.push('index.lock');
+    // A commit holds HEAD, like Git does, for as long as it writes the branch.
+    if (change === commit && of.endsWith('.lock')) names.push('HEAD.lock');
+    if (change === commit && isUnfinished) names.push(`refs/heads/${of}`);
+    for (const lock of names.map((name) => path.join(dir, '.git', name))) {
       const bytes = fs.readFileSync(lock);
       const name = path.relative(dir, lock).split(path.sep).join('/');
       const { message } = (await run([change])).errors[0] ?? {};

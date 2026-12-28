@@ -481,6 +481,7 @@ export function unnamedChanges(
 /** The files that a save replaces through Git's own lock files. */
 const lockedFiles = [
   `${gitDirectory}/index`,
+  `${gitDirectory}/HEAD`,
   `${gitDirectory}/refs/heads/main`,
 ];
 
@@ -502,15 +503,16 @@ export function changedLocks(
 
 /**
  * The revisions that a killed save is held to when nothing else may change or
- * appear. Git locks survive a kill, so the old revision also gets each lock
- * the save still held. Each reopen must keep exactly the bytes of the
- * unfinished write, and every other entry is checked as usual.
+ * appear. Git locks survive a kill, so each revision also gets the locks that
+ * the save still held. The one on HEAD is held until the branch is stored. Each
+ * reopen must keep exactly the bytes of the unfinished write, and every other
+ * entry is checked as usual.
  */
 export function allowKeptLocks(
   { reopened, steps }: ContractRun,
   revisions: Revisions,
 ): Revisions {
-  const entries = { ...revisions.before.entries };
+  const kept: ProjectSnapshot['entries'] = {};
   for (const file of lockedFiles) {
     const lock = `${file}.lock`;
     const held = steps.some(
@@ -519,7 +521,10 @@ export function allowKeptLocks(
     const moved = steps.some(
       ({ action, from }) => action === 'rename' && from === lock,
     );
-    if (!held || moved) continue;
+    const released = steps.some(
+      ({ action, path }) => action === 'delete' && path === lock,
+    );
+    if (!held || moved || released) continue;
     const wrote = steps.some(
       ({ action, path }) => action === 'write' && path === lock,
     );
@@ -534,8 +539,15 @@ export function allowKeptLocks(
         throw new Error(
           `The index lock holds ${JSON.stringify(index)} instead of ${JSON.stringify(whole)}.`,
         );
-      entries[lock] = bytes;
-    } else entries[lock] = wrote ? revisions.after.entries[file] : '';
+      kept[lock] = bytes;
+    } else kept[lock] = wrote ? revisions.after.entries[file] : '';
   }
-  return { ...revisions, before: { ...revisions.before, entries } };
+  const withKept = (revision: ProjectSnapshot) => ({
+    ...revision,
+    entries: { ...revision.entries, ...kept },
+  });
+  return {
+    before: withKept(revisions.before),
+    after: withKept(revisions.after),
+  };
 }

@@ -137,7 +137,18 @@ export const fsApi = {
     message: string,
     committerName: string,
     committerEmail: string,
-  ) => invokeOwned('fs:gitCommit', dir, message, committerName, committerEmail),
+    from: string,
+    branch?: string,
+  ) =>
+    invokeOwned(
+      'fs:gitCommit',
+      dir,
+      message,
+      committerName,
+      committerEmail,
+      from,
+      branch,
+    ),
   pushRepo: (
     dir: string,
     username: string,
@@ -167,7 +178,8 @@ export const fsApi = {
     authorName: string,
     authorEmail: string,
   ) => invokeOwned('fs:completeMerge', dir, branch, authorName, authorEmail),
-  getStatus: (path: string) => invokeOwned('fs:getStatus', path),
+  getStatus: (path: string, written?: string[]) =>
+    invokeOwned('fs:getStatus', path, written),
   getStashStatus: (path: string) => invokeOwned('fs:getStashStatus', path),
   chooseProject: () => invokeOwned('fs:chooseProject'),
   getRecentProjects: () => invokeOwned('fs:getRecentProjects'),

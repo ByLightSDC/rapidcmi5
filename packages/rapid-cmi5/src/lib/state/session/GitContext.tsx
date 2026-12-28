@@ -30,8 +30,10 @@ import {
 import {
   DestinationChangeError,
   errorMessage,
+  SlideChangedError,
   StagingNotConfirmedError,
 } from '../../services/git/gitErrors';
+import type { CommitPlace } from '../../services/git/commitRules';
 import type { GitConfigType } from '../../services/git/types';
 import {
   holdTypedAccount,
@@ -89,7 +91,10 @@ import {
   hasUnsavedText,
   unsavedFile,
 } from '../../services/storage/unsavedText';
-import { AuthorError } from '../../services/course/authorError';
+import {
+  AuthorError,
+  CommitRefusedError,
+} from '../../services/course/authorError';
 import { FileRenameError } from '../../services/course/partialSaveError';
 import { useCourseOperations } from './useCourseOperations';
 import { usePublishActions } from './usePublishActions';
@@ -219,6 +224,7 @@ interface IGitContext {
   /** A caller with its own notice passes a function for a status not read. */
   handleCommit: (
     req: CreateCommitType,
+    from?: CommitPlace,
     onStatusUnread?: () => void,
   ) => Promise<void>;
   handleCheckoutBranch: (branch: string) => Promise<void>;
@@ -679,6 +685,15 @@ export const GitContextProvider = (props: tProviderProps) => {
     await resolvePushStatus(r);
   };
 
+  /**
+   * Reads the list again when a file has changed since it was read. A read that
+   * fails marks the list as out of date.
+   */
+  const readStatusAfterRefusal = (r: RepoAccessObject) =>
+    resolveGitRepoStatus(r).catch((error: unknown) => {
+      debugLogError(`Could not read the status again: ${error}`);
+    });
+
   const handleStageAll = async (useCache = false, changedFiles?: string[]) => {
     try {
       const r = getRepoAccess(repoAccessObject);
@@ -688,14 +703,16 @@ export const GitContextProvider = (props: tProviderProps) => {
       // this helper for functions that require real time data
       const filesForStaging: ModifiedFile[] = useCache
         ? modifiedFiles
-        : await gitOperator.gitRepoStatus(r, changedFiles).catch((error) => {
-            throw new StagingNotConfirmedError(
-              r.fileSystemType === fsType.inBrowser,
-              error instanceof AuthorError
-                ? error.message
-                : 'Could not stage all files.',
-            );
-          });
+        : await gitOperator
+            .gitRepoStatus(r, changedFiles, changedFiles)
+            .catch((error) => {
+              throw new StagingNotConfirmedError(
+                r.fileSystemType === fsType.inBrowser,
+                error instanceof AuthorError
+                  ? error.message
+                  : 'Could not stage all files.',
+              );
+            });
 
       // The author did not choose these files one by one, so a slide that the
       // save did not write must still have the text that the save found.
@@ -716,6 +733,9 @@ export const GitContextProvider = (props: tProviderProps) => {
       debugLogError('Failed to stage all files' + error);
       if (error instanceof StagingNotConfirmedError && repoAccessObject)
         markStatusStale(repoAccessObject);
+      // The files are written, and the next save can leave some of them out.
+      if (error instanceof SlideChangedError && repoAccessObject)
+        await readStatusAfterRefusal(repoAccessObject);
       if (error instanceof AuthorError) throw error;
       throw Error('Could not stage all files.');
     }
@@ -1415,6 +1435,7 @@ export const GitContextProvider = (props: tProviderProps) => {
 
   const handleCommit = async (
     req: CreateCommitType,
+    from?: CommitPlace,
     onStatusUnread = () =>
       displayToaster({
         message: statusNotReadAfterCommitMessage,
@@ -1422,7 +1443,12 @@ export const GitContextProvider = (props: tProviderProps) => {
       }),
   ) => {
     const r = getRepoAccess(repoAccessObject);
-    await commit(req);
+    try {
+      await commit(req, from);
+    } catch (error) {
+      if (error instanceof CommitRefusedError) await readStatusAfterRefusal(r);
+      throw error;
+    }
     // The commit is made, so a status that cannot be read only warns. The
     // list stays out of date, and its actions stay off, until a read succeeds.
     try {

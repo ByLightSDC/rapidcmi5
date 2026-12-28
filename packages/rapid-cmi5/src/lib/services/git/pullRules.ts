@@ -72,7 +72,12 @@ type PullGit = Pick<
 >;
 
 /** A file, and how the last commit, the disk and the index hold it. */
-type StatusRow = [file: string, head: number, disk: number, index: number];
+export type StatusRow = [
+  file: string,
+  head: number,
+  disk: number,
+  index: number,
+];
 
 /** A project with the Git and the file system of its host. */
 export interface PullProject {
@@ -175,7 +180,7 @@ const isMissing = (error: unknown) =>
   (error.code === 'ENOENT' || error.code === 'ENOTDIR');
 
 /** What is at a path, or null when nothing is. */
-async function lstatIfThere(fs: PullFs, path: string) {
+export async function lstatIfThere(fs: PullFs, path: string) {
   try {
     return await fs.promises.lstat(path);
   } catch (error) {
@@ -188,7 +193,7 @@ async function lstatIfThere(fs: PullFs, path: string) {
 const namesIn = async (fs: PullFs, folder: string) =>
   (await fs.promises.readdir(folder)).map(String);
 
-const mergeHead = ({ gitdir }: PullProject) => `${gitdir}/MERGE_HEAD`;
+export const mergeHead = ({ gitdir }: PullProject) => `${gitdir}/MERGE_HEAD`;
 
 /**
  * The commits that an open merge brings in, or none when no merge is open. Git
@@ -331,8 +336,8 @@ function pendingChanges(rows: StatusRow[]): PullOutcome | null {
     if (head === 0 && disk === 0) deleted.push(file);
     else changed.push(file);
   }
-  // The list of changes hides deleted additions. A checkout would drop
-  // their staged copies even when the incoming commit changes other files.
+  // A checkout would drop the staged copies of deleted additions even when the
+  // incoming commit changes other files.
   if (deleted.length)
     return { status: 'refused', reason: 'deletedAdditions', files: deleted };
   if (changed.length)
@@ -341,7 +346,7 @@ function pendingChanges(rows: StatusRow[]): PullOutcome | null {
 }
 
 /** The folders above a file, from the top. */
-const foldersOf = (file: string) =>
+export const foldersOf = (file: string) =>
   file
     .split('/')
     .slice(0, -1)
@@ -445,7 +450,7 @@ export interface PullPlan {
 }
 
 /** The name of a commit without files, which Git knows without storing it. */
-const emptyTree = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+export const emptyTree = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 
 /** Finds what the remote has changed and the author does not have yet. */
 const findChanges = (
@@ -574,7 +579,7 @@ async function stageIncoming(project: PullProject, changes: Change[]) {
 }
 
 /** The commit of a branch, or null when it has none yet. */
-async function tipOf(
+export async function tipOf(
   { git, fs, dir, gitdir }: PullProject,
   ref: string,
 ): Promise<string | null> {
@@ -702,14 +707,14 @@ export async function applyIncoming(
   }
 }
 
-const oldMarker = (gitdir: string) => `${gitdir}/failedMerge.txt`;
+export const oldMarker = (gitdir: string) => `${gitdir}/failedMerge.txt`;
 
 /**
  * Removes the notes of a merge once its files are committed. The commit is
  * made by then, so a note that cannot be removed only warns. It stays until a
  * later commit removes it, and it does not open the merge again.
  */
-async function clearMergeNotes(project: PullProject) {
+export async function clearMergeNotes(project: PullProject) {
   const { fs, gitdir } = project;
   for (const note of [mergeHead(project), oldMarker(gitdir)])
     try {
@@ -722,46 +727,8 @@ async function clearMergeNotes(project: PullProject) {
     }
 }
 
-/** Whether the index holds the same files as the last commit. */
-async function isAllCommitted({ git, fs, dir, gitdir }: PullProject) {
-  const repo = { fs, dir, gitdir };
-  if (!(await git.resolveRef({ ...repo, ref: 'HEAD' }).catch(() => null)))
-    return false;
-  const changes: unknown = await git.walk({
-    ...repo,
-    trees: [git.TREE({ ref: 'HEAD' }), git.STAGE()],
-    map: async (_file, [head, index]) => {
-      const types = [await head?.type(), await index?.type()];
-      if (types.every((type) => type === 'tree')) return undefined;
-      const isSame =
-        (await head?.oid()) === (await index?.oid()) &&
-        (await head?.mode()) === (await index?.mode());
-      return isSame ? undefined : true;
-    },
-  });
-  return !Array.isArray(changes) || changes.flat(Infinity).length === 0;
-}
-
-/**
- * Commits the staged files. A note of a merge can be left over from a commit
- * that holds all of them already. Then only the note is removed, because a
- * second commit would hold nothing new.
- */
-export async function commitStaged(
-  project: PullProject,
-  request: { message: string; author: { name: string; email: string } },
-): Promise<void> {
-  const { git, fs, dir, gitdir } = project;
-  const notes = [mergeHead(project), oldMarker(gitdir)];
-  const found = await Promise.all(notes.map((note) => lstatIfThere(fs, note)));
-  const isOver = found.some(Boolean) && (await isAllCommitted(project));
-  // Git still refuses an index with conflicts when it stores no commit.
-  await git.commit({ fs, dir, gitdir, ...request, dryRun: isOver });
-  await clearMergeNotes(project);
-}
-
 /** The files that are not staged since a merge found conflicts in them. */
-async function findUnmerged(project: PullProject): Promise<string[]> {
+export async function findUnmerged(project: PullProject): Promise<string[]> {
   const { git, fs, dir, gitdir } = project;
   const index = `${gitdir}/index`;
   if (!(await lstatIfThere(fs, index))) return [];
@@ -804,7 +771,7 @@ export async function markUnmerged(
   });
 }
 
-type FileStatus = Awaited<ReturnType<typeof Git.status>>;
+export type FileStatus = Awaited<ReturnType<typeof Git.status>>;
 
 /** Does the same for the status of one file, where a star means not staged. */
 export async function markUnmergedFile(
@@ -849,8 +816,8 @@ export async function findConflicts(
     ? await findUnresolved(project, readStatus)
     : await findUnmerged(project);
   if (!files.length) return files;
-  // The list of changes hides a file that is neither in the last commit nor on
-  // the disk, and the next commit leaves it out, so nothing waits for it.
+  // A commit leaves out a file that is neither in the last commit nor on the
+  // disk, so nothing waits for it.
   const gone = new Set(
     (await readStatus())
       .filter(([, head, disk]) => !head && !disk)

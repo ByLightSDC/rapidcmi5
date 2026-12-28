@@ -119,6 +119,127 @@ describe('reading the status on desktop', () => {
     },
   );
 
+  /** Gives Git one time for every edit, as a disk that stores whole seconds. */
+  const hideTimes = () => {
+    const { lstat } = fs.promises;
+    jest.spyOn(fs.promises, 'lstat').mockImplementation(async (...args) => {
+      const stats = await lstat(...args);
+      const time = { mtime: later, ctime: later };
+      const milliseconds = { mtimeMs: +later, ctimeMs: +later };
+      return Object.assign(stats, time, milliseconds);
+    });
+  };
+
+  describe('after an edit that kept the size and the time', () => {
+    beforeEach(hideTimes);
+
+    it('shows the staged text as changed', async () => {
+      write('notes.txt', 'text 1');
+      await handler.gitAdd(project, 'notes.txt');
+      expect(await readStatus()).toEqual([['notes.txt', 1, 2, 2]]);
+
+      write('notes.txt', 'text 2');
+      expect(await readStatus()).toEqual([['notes.txt', 1, 2, 3]]);
+      expect(await handler.gitResolveFile(project, 'notes.txt')).toBe(
+        '*modified',
+      );
+    });
+
+    it('finds a written file only when it is asked for it', async () => {
+      write('notes.txt', 'notes');
+      await handler.gitAdd(project, 'notes.txt');
+      write('notes.txt', 'NOTES');
+
+      expect(await readStatus()).toEqual([]);
+      expect(await handler.getStatus(project, ['notes.txt'])).toContainEqual([
+        'notes.txt',
+        1,
+        2,
+        1,
+      ]);
+    });
+  });
+
+  describe('of a staged file that was compared before', () => {
+    const notes = path.join(dir, 'notes.txt');
+    /** Counts how often the text of the file is read from the disk. */
+    const countReads = () => {
+      const read = jest.spyOn(fs.promises, 'readFile');
+      return () => read.mock.calls.filter(([file]) => file === notes).length;
+    };
+    /** Lets the clock pass the moment in which two edits can look the same. */
+    const wait = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      jest.spyOn(Date, 'now').mockReturnValue(+later + 60_000);
+    };
+    const status = () => handler.getStatus(project);
+
+    beforeEach(async () => {
+      hideTimes();
+      write('notes.txt', 'text 1');
+      fs.utimesSync(notes, later, later);
+      await handler.gitAdd(project, 'notes.txt');
+    });
+
+    it('does not read its text again while it is as it was', async () => {
+      await wait();
+      const reads = countReads();
+      expect(await status()).toContainEqual(['notes.txt', 1, 2, 2]);
+      expect(reads()).toBe(1);
+
+      expect(await status()).toContainEqual(['notes.txt', 1, 2, 2]);
+      expect(reads()).toBe(1);
+    });
+
+    it.each([
+      ['an edit in place', () => fs.writeFileSync(notes, 'text 2')],
+      [
+        'another file in its place',
+        () => {
+          fs.writeFileSync(`${notes}.new`, 'text 2');
+          fs.renameSync(`${notes}.new`, notes);
+        },
+      ],
+    ])(
+      'finds %s that kept the size and the time of the text',
+      async (_name, edit) => {
+        await wait();
+        await status();
+        edit();
+        fs.utimesSync(notes, later, later);
+
+        expect(await status()).toContainEqual(['notes.txt', 1, 2, 3]);
+        expect(await handler.gitResolveFile(project, 'notes.txt')).toBe(
+          '*modified',
+        );
+      },
+    );
+
+    it('reads its text again right after an edit', async () => {
+      const reads = countReads();
+      await status();
+      await status();
+      expect(reads()).toBe(2);
+    });
+
+    it('reads its text again after the line ends of the project changed', async () => {
+      await wait();
+      await status();
+      const reads = countReads();
+      await git.setConfig({ fs, dir, path: 'core.autocrlf', value: 'true' });
+      await status();
+      expect(reads()).toBe(1);
+    });
+
+    it('is read again by a commit', async () => {
+      await wait();
+      await status();
+      const reads = countReads();
+      await handler.gitCommit(project, 'Next', 'Author', 'author@example.com');
+      expect(reads()).toBe(1);
+    });
+  });
+
   it('reads the status when the index cannot be written', async () => {
     remove('notes.txt');
     fs.utimesSync(path.join(dir, 'kept.txt'), later, later);

@@ -82,10 +82,10 @@ export async function isDamagedObject(
 }
 
 /** Whether a value is bytes, also when another realm of the page made them. */
-const isBytes = (value: unknown): value is Uint8Array =>
+export const isBytes = (value: unknown): value is Uint8Array =>
   ArrayBuffer.isView(value) && 'subarray' in value;
 
-const isSame = (one: Uint8Array | undefined, other: Uint8Array) =>
+export const isSame = (one: Uint8Array | undefined, other: Uint8Array) =>
   one?.length === other.length && one.every((byte, at) => byte === other[at]);
 
 /**

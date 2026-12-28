@@ -537,8 +537,9 @@ it.each([
   async (_name, isUnreadAfterCommit, isUnreadAfterPush, isWarning) => {
     mockToast.mockClear();
     const step = (isUnread: boolean) =>
-      jest.fn(async (_request: unknown, onStatusUnread?: () => void) => {
-        if (isUnread) onStatusUnread?.();
+      jest.fn(async (_request: unknown, ...rest: unknown[]) => {
+        const onStatusUnread = rest.at(-1);
+        if (isUnread && typeof onStatusUnread === 'function') onStatusUnread();
       });
     const shouldAutoPush = isUnreadAfterPush || !isWarning;
     renderForm(
@@ -766,6 +767,7 @@ describe('a choice made right before Save, without leaving the form first', () =
 
     expect(handleCommit).toHaveBeenCalledWith(
       expect.objectContaining({ commitMessage: 'Whole message' }),
+      'save',
       expect.any(Function),
     );
     expect(handlePushRepo).not.toHaveBeenCalled();

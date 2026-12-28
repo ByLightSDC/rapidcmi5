@@ -16,6 +16,7 @@ import { GitFS } from '../services/storage/fileSystem';
 import { fsType } from '../services/storage/repository';
 import {
   PROJECT_DATABASE,
+  SaveNotConfirmedError,
   StorageChangedError,
   WRITER_RECORD,
 } from '../services/storage/browserStore';
@@ -1004,4 +1005,39 @@ it('asks for a reload before checking Git when staging cannot be confirmed', asy
   );
   interrupted.mockRestore();
   cold.mockRestore();
+});
+
+describe('a commit that the browser cannot confirm at once', () => {
+  const messages = async () =>
+    (await operations.gitCommits(repo)).map(({ commit }) => commit.message);
+  const commit = (message: string) =>
+    operations.gitCommit(repo, message, author.email, author.name);
+
+  beforeEach(async () => {
+    await storage.createFile(repo, 'notes.md', 'one');
+    await operations.gitStageFile(repo, 'notes.md');
+    await commit('First');
+    await storage.updateFile(repo, 'notes.md', 'second');
+    await operations.gitStageFile(repo, 'notes.md');
+  });
+
+  it('counts as done when a second read finds it', async () => {
+    const interrupted = interruptConfirmation();
+    await commit('Second');
+    interrupted.mockRestore();
+    await reload();
+    expect(await messages()).toEqual(['Second\n', 'First\n']);
+  });
+
+  it('is reported as not confirmed, and is there once after a reload', async () => {
+    const interrupted = interruptConfirmation();
+    const cold = jest.spyOn(records, 'getAll').mockImplementation(() => {
+      throw new Error('Unavailable');
+    });
+    await expect(commit('Second')).rejects.toThrow(SaveNotConfirmedError);
+    interrupted.mockRestore();
+    cold.mockRestore();
+    await reload();
+    expect(await messages()).toEqual(['Second\n', 'First\n']);
+  });
 });

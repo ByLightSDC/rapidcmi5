@@ -1419,6 +1419,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
       {},
     'refusing sync .git/objects/d1 #1': {},
     'killing after sync .git/objects/d1 #1': {},
+    'refusing truncate .git/HEAD.lock #1': {},
+    'killing after truncate .git/HEAD.lock #1': {},
     'refusing truncate .git/refs/heads/main.lock #1': {},
     'killing after truncate .git/refs/heads/main.lock #1': {},
     'refusing write .git/refs/heads/main.lock #1': {},
@@ -1430,5 +1432,7 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
       {},
     'refusing sync .git/refs/heads #1': {},
     'killing after sync .git/refs/heads #1': {},
+    'refusing delete .git/HEAD.lock #1': {},
+    'killing after delete .git/HEAD.lock #1': {},
   },
 };

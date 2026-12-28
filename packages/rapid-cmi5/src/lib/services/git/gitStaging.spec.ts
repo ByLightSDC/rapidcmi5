@@ -6,6 +6,12 @@ import { AuthorError } from '../course/authorError';
 import { GitFS } from '../storage/fileSystem';
 import { getGitDirectory } from './gitMetadata';
 import { getRepoPath, GitOperations } from './gitOperations';
+import {
+  commitFiles,
+  type CommitPlace,
+  markOtherText,
+  markOtherTextOf,
+} from './commitRules';
 import { SlideChangedError } from './gitErrors';
 import { GitRefusedError, gitRefusals, stageTogether } from './gitIndex';
 import { readOpenMerge } from './pullRules';
@@ -35,9 +41,20 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
       window.fsApi = {
         setGitConfig: (dir: string, path: string, value: string) =>
           git.setConfig({ fs, dir, path, value }),
-        getStatus: (dir: string) => git.statusMatrix({ fs, dir }),
-        gitResolveFile: (dir: string, filepath: string) =>
-          git.status({ fs, dir, filepath }),
+        getStatus: async (dir: string, written?: string[]) =>
+          markOtherText(
+            { git, fs, dir, gitdir },
+            await git.statusMatrix({ fs, dir }),
+            written,
+          ),
+        gitResolveFile: async (dir: string, filepath: string) =>
+          markOtherTextOf(
+            { git, fs, dir, gitdir },
+            filepath,
+            await git.status({ fs, dir, filepath }),
+          ),
+        gitResetIndex: (dir: string, filepath: string) =>
+          git.resetIndex({ fs, dir, filepath }),
         // The main process gives the window a refusal as a plain value.
         gitStage: (
           dir: string,
@@ -60,9 +77,13 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
           message: string,
           name: string,
           email: string,
-        ) => {
-          await git.commit({ fs, dir, message, author: { name, email } });
-        },
+          from: CommitPlace,
+          branch?: string,
+        ) =>
+          commitFiles(
+            { git, fs, dir, gitdir },
+            { from, message, branch, author: { name, email } },
+          ),
       } as fsApi;
     }
     fs.mkdirSync(dir + '/lesson', { recursive: true });
@@ -227,14 +248,156 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
     ]);
   });
 
+  describe('with a committed file', () => {
+    const author = { name: 'Author', email: 'author@example.com' };
+    const slide = `${dir}/${filepath}`;
+    const commit = (from?: CommitPlace) =>
+      operations.gitCommit(repo, 'Next', author.email, author.name, from);
+    const committed = async () => {
+      const project = { fs, dir, gitdir };
+      const oid = await git.resolveRef({ ...project, ref: 'HEAD' });
+      return git.readBlob({ ...project, oid, filepath }).then(
+        ({ blob }) => new TextDecoder().decode(blob),
+        () => null,
+      );
+    };
+
+    beforeEach(async () => {
+      // Every edit of a test falls into the same moment, as one right after
+      // another does on a disk that stores whole seconds.
+      const { lstat } = fs.promises;
+      const time = new Date('2026-01-01T00:00:00Z');
+      jest
+        .spyOn(fs.promises, 'lstat')
+        .mockImplementation(async (...args: Parameters<typeof lstat>) =>
+          Object.assign(await Reflect.apply(lstat, fs.promises, args), {
+            mtime: time,
+            ctime: time,
+            mtimeMs: time.getTime(),
+            ctimeMs: time.getTime(),
+          }),
+        );
+      fs.writeFileSync(slide, 'text 1');
+      await git.add({ fs, dir, gitdir, filepath });
+      await git.commit({ fs, dir, gitdir, author, message: 'First' });
+    });
+
+    it.each([undefined, 'save'] as const)(
+      'shows a staged text that was edited since, and refuses to commit it from %s',
+      async (from) => {
+        fs.writeFileSync(slide, 'text 2');
+        await git.add({ fs, dir, gitdir, filepath });
+        fs.writeFileSync(slide, 'text 3');
+
+        const row = { name: filepath, status: 'staged_with_changes' };
+        expect(await operations.gitRepoStatus(repo)).toEqual([row]);
+        await expect(commit(from)).rejects.toThrow(
+          `The staged content of ${filepath} differs from the file on disk. Tick its row to stage it before committing.`,
+        );
+        expect(await committed()).toBe('text 1');
+
+        await operations.gitAddAllModified(
+          repo,
+          await operations.gitRepoStatus(repo),
+        );
+        expect(await operations.gitResolveFile(repo, filepath)).toEqual({
+          name: filepath,
+          status: 'staged',
+        });
+        await commit(from);
+        expect(await committed()).toBe('text 3');
+      },
+    );
+
+    it('shows one edited file as not staged when it is looked up alone', async () => {
+      fs.writeFileSync(slide, 'text 2');
+      await git.add({ fs, dir, gitdir, filepath });
+      fs.writeFileSync(slide, 'text 3');
+
+      expect(await operations.gitResolveFile(repo, filepath)).toEqual({
+        name: filepath,
+        status: 'modified',
+      });
+    });
+
+    it('stages a text that was just written', async () => {
+      fs.writeFileSync(slide, 'text 2');
+      const written = [filepath];
+
+      const changes = await operations.gitRepoStatus(repo, written, written);
+      expect(changes).toEqual([{ name: filepath, status: 'modified' }]);
+      await operations.gitAddAllModified(repo, changes);
+      await commit('save');
+      expect(await committed()).toBe('text 2');
+    });
+
+    it('refuses a commit on another branch than the one shown', async () => {
+      fs.writeFileSync(slide, 'text 2');
+      await git.add({ fs, dir, gitdir, filepath });
+      await git.branch({ fs, dir, gitdir, ref: 'other', checkout: true });
+      const commitOn = (branch: string) =>
+        operations.gitCommit(
+          repo,
+          'Next',
+          author.email,
+          author.name,
+          'sourceControl',
+          branch,
+        );
+
+      await expect(commitOn('main')).rejects.toThrow(
+        'The project is on another branch now, so nothing was changed.',
+      );
+      expect(await committed()).toBe('text 1');
+
+      await commitOn('other');
+      expect(await committed()).toBe('text 2');
+    });
+
+    it('lists only the files that it is asked for', async () => {
+      fs.writeFileSync(slide, 'a longer text');
+      fs.writeFileSync(`${slide}x`, 'other');
+      fs.mkdirSync(`${dir}/lesson-2`);
+      fs.writeFileSync(`${dir}/lesson-2/slide.md`, 'other');
+      const list = async (files?: string[]) =>
+        (await operations.gitRepoStatus(repo, files)).map(({ name }) => name);
+
+      expect(await list([filepath])).toEqual([filepath]);
+      expect(await list(['lesson'])).toEqual([filepath, `${filepath}x`]);
+      expect(await list([])).toEqual([]);
+      expect(await list()).toHaveLength(3);
+      expect(await list(['.'])).toHaveLength(3);
+      expect(await list([''])).toHaveLength(3);
+    });
+
+    it('keeps a file from a save that is only staged as deleted', async () => {
+      await git.remove({ fs, dir, gitdir, filepath });
+
+      await expect(commit('save')).rejects.toThrow(
+        `Staged as deleted, but still in the project: ${filepath}. Nothing was committed. To keep these files, untick their rows in Source Control. To delete them, leave the rows ticked. Then commit there.`,
+      );
+
+      await operations.gitUnStageFile(repo, filepath);
+      expect(await operations.gitRepoStatus(repo)).toEqual([]);
+      await git.remove({ fs, dir, gitdir, filepath });
+      await commit();
+      expect(await committed()).toBeNull();
+    });
+  });
+
   // Electron passes only the text of an error to the window, so Git cannot tell
   // there that a file is missing.
   if (desktop)
-    it('asks the main process about an open merge', async () => {
+    it('shows what the main process says about an open merge', async () => {
       jest
         .spyOn(fs.promises, 'readFile')
         .mockRejectedValue(new Error('ENOENT'));
       window.fsApi.isInMerge = async (project) => project === dir;
+
+      window.fsApi.gitCommit = async () => ({
+        status: 'refused',
+        reason: 'openMerge',
+      });
 
       expect(await operations.isInMerge(repo)).toBe(true);
       await expect(

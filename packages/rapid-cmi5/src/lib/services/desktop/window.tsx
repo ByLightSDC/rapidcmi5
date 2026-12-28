@@ -12,6 +12,7 @@ import {
   CertInfo,
   DirMeta,
 } from '@rapid-cmi5/cmi5-build-common';
+import type { CommitOutcome, CommitPlace } from '../git/commitRules';
 import type {
   Incoming,
   MergeOutcome,
@@ -163,7 +164,7 @@ export interface fsApi {
   rename: (oldpath: string, newpath: string) => Promise<void>;
   mkdir: (path: string, recursive?: boolean) => Promise<void>;
   readdir: (path: string) => Promise<DirEntry[]>;
-  getStatus: (path: string) => Promise<StatusRow[]>;
+  getStatus: (path: string, written?: string[]) => Promise<StatusRow[]>;
   getStashStatus: (path: string) => Promise<ModifiedFile[]>;
   gitInitRepo: (dir: string, defaultBranch: string) => Promise<void>;
   gitLog: (dir: string) => Promise<ReadCommitResult[]>;
@@ -181,7 +182,9 @@ export interface fsApi {
     message: string,
     committerName: string,
     committerEmail: string,
-  ) => Promise<void>;
+    from: CommitPlace,
+    branch?: string,
+  ) => Promise<CommitOutcome>;
   gitResetIndex: (dir: string, relFilePath: string) => Promise<void>;
   gitResolveFile: (
     dir: string,
