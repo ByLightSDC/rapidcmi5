@@ -16,7 +16,7 @@ interface SignInService {
   answer: Answer;
   person: string;
   /** What happens at the first sign-in. */
-  start: 'works' | 'denied' | 'unreachable';
+  start: 'works' | 'denied' | 'unreachable' | 'incomplete';
   renewals: number;
 }
 
@@ -65,7 +65,8 @@ async function signInService(
     const form = new URLSearchParams(request.postData() ?? '');
     const isRenewal = form.get('grant_type') === 'refresh_token';
     if (isRenewal) state.renewals += 1;
-    const answer = isRenewal ? state.answer : 'renews';
+    const first = state.start === 'incomplete' ? 'incomplete' : 'renews';
+    const answer = isRenewal ? state.answer : first;
     if (
       answer === 'unreachable' ||
       (!isRenewal && state.start === 'unreachable')
@@ -158,6 +159,23 @@ async function endOfLessonList(page: Page) {
   const box = await list.boundingBox();
   if (!box) throw new Error('The lesson list is not shown.');
   return box.y + box.height;
+}
+
+/** Makes the browser refuse to store what the sign-in client needs later. */
+async function fillStorage(page: Page) {
+  const free = await page.evaluateHandle(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith('kc-callback-')) {
+        throw new DOMException('The storage is full.', 'QuotaExceededError');
+      }
+      setItem.call(this, key, value);
+    };
+    return () => {
+      Storage.prototype.setItem = setItem;
+    };
+  });
+  return () => free.evaluate((restore) => restore());
 }
 
 /** The author that new projects propose, as this browser keeps it. */
@@ -365,6 +383,101 @@ test('an open form follows the sign-in until an author is typed', async ({
   );
 });
 
+test('a first sign-in that stays incomplete signs nobody in later', async ({
+  page,
+}) => {
+  const state = await signInService(page, 'incomplete');
+  await page.clock.install();
+  await page.goto('/');
+  await signIn(page);
+  await expect(notice(page)).toContainText('You are not signed in.');
+
+  await page.clock.fastForward('05:01');
+  const author = await openAuthorFields(page);
+  await expect(author.name).toHaveValue('');
+  await expect(page.getByText('You are not signed in.')).toBeVisible();
+  expect(state.renewals).toBe(0);
+  await button(page, 'Cancel').click();
+
+  state.start = 'works';
+  await button(page, 'Sign in').click();
+  await signIn(page);
+  await expect(notice(page)).toBeHidden();
+});
+
+test('a sign-in page that cannot be opened is reported and can be tried again', async ({
+  page,
+}) => {
+  const state = await openWithUnsavedText(page);
+  state.answer = 'refuses';
+  await endSignIn(page, state);
+  const freeStorage = await fillStorage(page);
+
+  await button(page, 'Sign in').click();
+  await button(page, 'Sign in without saving').click();
+
+  await expect(notice(page)).toContainText(
+    'The sign-in page could not be opened.',
+  );
+  await expect(slideEditor(page)).toContainText(typed);
+
+  await freeStorage();
+  await button(page, 'Sign in').click();
+  await button(page, 'Sign in without saving').click();
+  await expect(signInPage(page)).toBeVisible();
+});
+
+test('the app opens and says so when the first sign-in page cannot be opened', async ({
+  page,
+}) => {
+  await signInService(page);
+  await page.addInitScript(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith('kc-callback-')) {
+        throw new DOMException('The storage is full.', 'QuotaExceededError');
+      }
+      setItem.call(this, key, value);
+    };
+  });
+  await page.goto('/');
+
+  await expect(notice(page)).toContainText('You are not signed in.');
+  await expect(notice(page)).toContainText(
+    'The sign-in page could not be opened.',
+  );
+  await openSandbox(page);
+});
+
+test('signing in asks first while the service may be down', async ({
+  page,
+}) => {
+  const state = await openWithUnsavedText(page);
+  await expect(await saveFiles(page)).toBeHidden();
+  state.answer = 'unreachable';
+  await endSignIn(page, state);
+  await expect(notice(page)).toContainText(
+    'Your sign-in could not be renewed.',
+  );
+
+  await button(page, 'Sign in').click();
+  const question = page.getByRole('dialog');
+  await expect(question).toContainText('The sign-in service may be down.');
+  await expect(question).not.toContainText('Text that is not saved');
+  await button(page, 'Cancel').click();
+  await expect(question).toBeHidden();
+  await slideEditor(page).click();
+  await page.keyboard.press('Control+End');
+  await typeOn(page);
+
+  // With text that is not saved, one question names both consequences.
+  await button(page, 'Sign in').click();
+  await expect(question).toContainText('The sign-in service may be down.');
+  await expect(question).toContainText('Text that is not saved is lost');
+  await button(page, 'Sign in without saving').click();
+  await expect(signInPage(page)).toBeVisible();
+});
+
 for (const start of ['denied', 'unreachable'] as const) {
   test(`the app can be used without a sign-in when the first one is ${start}`, async ({
     page,
@@ -379,6 +492,12 @@ for (const start of ['denied', 'unreachable'] as const) {
 
     state.start = 'works';
     await button(page, 'Sign in').click();
+    if (start === 'unreachable') {
+      await expect(page.getByRole('dialog')).toContainText(
+        'The sign-in service may be down.',
+      );
+      await button(page, 'Open sign-in page').click();
+    }
     await signIn(page);
     await expect(notice(page)).toBeHidden();
   });

@@ -1,4 +1,4 @@
-import { ReactNode, useCallback, useEffect, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import Keycloak from 'keycloak-js';
 import { useDispatch } from 'react-redux';
 import { readAuth } from './read-auth';
@@ -20,6 +20,10 @@ export type SignInProblem = 'notRenewed' | 'signedOut' | 'notSignedIn';
 
 export interface SignInNotice {
   problem: SignInProblem;
+  /** The last request failed, so the sign-in page may not open either. */
+  serviceMayBeDown: boolean;
+  /** The browser could not leave for the sign-in page. */
+  signInFailed: boolean;
   /** Asks for a renewal now. */
   tryAgain: () => void;
   /** Leaves the page for the sign-in page. */
@@ -47,18 +51,35 @@ export function OpenSession(props: OpenSessionProps) {
   const [status, setStatus] = useState<'starting' | 'fine' | SignInProblem>(
     'starting',
   );
+  const [startFailed, setStartFailed] = useState(false);
+  const [signInFailed, setSignInFailed] = useState(false);
+  const mounted = useRef(false);
 
   const takeOver = useCallback(() => {
     dispatch(setAuth(readAuth(keycloak, clientId)));
     dispatch(setAuthToken(keycloak.token));
     dispatch(setAuthIdToken(keycloak.idToken));
     dispatch(setIsAuthenticated(true));
+    setSignInFailed(false);
     setStatus('fine');
   }, [clientId, dispatch, keycloak]);
 
+  const signIn = useCallback(async () => {
+    setSignInFailed(false);
+    try {
+      // This ends only with a failure, because the page is left otherwise.
+      await keycloak.login();
+    } catch {
+      setSignInFailed(true);
+    }
+  }, [keycloak]);
+
   const renew = useCallback(async () => {
+    // The client keeps its own timer, which outlives this component.
+    if (!mounted.current) return;
     // The client sends one request at a time and shares its answer.
     const renewed = await keycloak.updateToken(-1).catch(() => false);
+    if (!mounted.current) return;
     if (renewed && keycloak.idToken) {
       takeOver();
     } else if (keycloak.refreshToken) {
@@ -74,6 +95,13 @@ export function OpenSession(props: OpenSessionProps) {
   }, [dispatch, keycloak, takeOver]);
 
   useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
     // The client starts once, and strict mode runs this effect twice.
     if (keycloak.didInitialize) return;
     const start = async () => {
@@ -84,15 +112,26 @@ export function OpenSession(props: OpenSessionProps) {
           checkLoginIframe: false,
           pkceMethod: 'S256',
         });
-        if (!signedIn) await keycloak.login();
-        else if (keycloak.idToken) takeOver();
-        else setStatus('notSignedIn');
-      } catch {
-        setStatus('notSignedIn');
+        if (!mounted.current) return;
+        if (signedIn && keycloak.idToken) {
+          takeOver();
+          return;
+        }
+        if (signedIn) {
+          // Nobody is signed in with an incomplete answer, so the client must
+          // not renew it later.
+          keycloak.clearToken();
+        } else {
+          await signIn();
+        }
+      } catch (error) {
+        // The client throws a plain object only when the service itself refuses.
+        setStartFailed(error instanceof Error);
       }
+      setStatus('notSignedIn');
     };
     start();
-  }, [keycloak, renew, takeOver]);
+  }, [keycloak, renew, signIn, takeOver]);
 
   useEffect(() => {
     if (status !== 'notRenewed') return undefined;
@@ -121,8 +160,12 @@ export function OpenSession(props: OpenSessionProps) {
         status !== 'fine' &&
         renderNotice({
           problem: status,
+          serviceMayBeDown:
+            status === 'notRenewed' ||
+            (status === 'notSignedIn' && startFailed),
+          signInFailed,
           tryAgain: renew,
-          signIn: () => keycloak.login(),
+          signIn,
         })}
       {children}
     </>
