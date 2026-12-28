@@ -6,7 +6,7 @@ import { once } from 'events';
 import * as fs from 'fs';
 import { IncomingMessage, request } from 'http';
 import { tmpdir } from 'os';
-import { dirname, join, resolve, sep } from 'path';
+import { dirname, join, resolve } from 'path';
 import { Provider } from 'react-redux';
 import { text } from 'stream/consumers';
 import { testInPlayerModalId } from '../../../../../state/dialogs/constants';
@@ -96,19 +96,17 @@ describe('Test in player on desktop', () => {
     const earlier = { auName: 'Earlier lesson' };
     await ask('/test-config', JSON.stringify(earlier));
 
-    const copy = join(checkout, player) + sep;
-    const launches: { file: string; playerUrl: string }[] = [];
+    const launches: unknown[][] = [];
     window.open = () => null;
     window.ipc = {
       cmi5Build: () => Promise.reject(new Error('This spec builds nothing.')),
-      // The desktop app resolves the path against the folder it runs in, writes
-      // the file and opens the player. This one writes only inside the copy.
-      testInPlayer: async (auJson, playerUrl, configPath) => {
-        const file = resolve(checkout, configPath);
-        launches.push({ file, playerUrl });
-        if (!file.startsWith(copy)) return { success: false };
+      // The desktop app puts the lesson here in the folder it runs in. It gets
+      // the lesson and the address from the dialog, and never a path.
+      testInPlayer: async (...sent) => {
+        launches.push(sent);
+        const file = join(checkout, player, 'src/test/au/config.json');
         fs.mkdirSync(dirname(file), { recursive: true });
-        fs.writeFileSync(file, auJson);
+        fs.writeFileSync(file, sent[0]);
         return { success: true };
       },
     };
@@ -139,9 +137,7 @@ describe('Test in player on desktop', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Launch' }));
     await waitFor(() =>
-      expect(launches).toEqual([
-        { file: expect.stringContaining(copy), playerUrl: page.value },
-      ]),
+      expect(launches).toEqual([[expect.any(String), page.value]]),
     );
     expect(JSON.parse(await ask(config))).toEqual(lesson);
   });

@@ -1,8 +1,8 @@
-import { expect, type Page } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { test, type Profile } from './app-profile';
+import { runInTerminal, test, type Profile } from './app-profile';
 
 // A program with the name of Codex stands in for it. It takes the address and
 // the name of the variable from its start options, as Codex does, asks the tool
@@ -42,20 +42,6 @@ function install({ folder }: Profile) {
     read,
     env: { HOME: folder, SHELL: '/bin/bash' },
   };
-}
-
-/** Runs a program as the Terminal panel does. */
-function runInTerminal(window: Page, commandLine: string[]) {
-  return window.evaluate(
-    ([command, ...args]) =>
-      // The preload script of the app adds this member to the page.
-      (
-        window as unknown as {
-          terminalApi: { start(options: object): Promise<object> };
-        }
-      ).terminalApi.start({ command, args }),
-    commandLine,
-  );
 }
 
 test('Codex in AI Tools uses the tools, and the same program elsewhere does not', async ({
@@ -105,6 +91,38 @@ test('Codex in AI Tools uses the tools, and the same program elsewhere does not'
   await expect
     .poll(() => read(terminal))
     .toMatchObject({ status: 403, hasPassword: false });
+});
+
+test('Claude starts in the folder of the projects, whatever else is asked for', async ({
+  profile,
+}) => {
+  test.skip(process.platform === 'win32', shellNeeded);
+  const { env } = install(profile);
+  const report = path.join(profile.folder, 'claude.txt');
+  fs.writeFileSync(
+    path.join(profile.folder, 'programs', 'claude'),
+    `#!/bin/sh\necho "claude [$*] in $PWD" > '${report}'\n`,
+    { mode: 0o755 },
+  );
+  const other = path.join(profile.folder, 'other.txt');
+  const app = await profile.launch(env);
+  const window = await app.firstWindow();
+
+  await window.evaluate(
+    (options) =>
+      // The preload script of the app adds this member to the page.
+      (
+        window as unknown as {
+          claudeApi: { start(options: object): Promise<object> };
+        }
+      ).claudeApi.start(options),
+    { command: '/usr/bin/touch', args: [other], cwd: profile.folder },
+  );
+
+  await expect
+    .poll(() => (fs.existsSync(report) ? fs.readFileSync(report, 'utf8') : ''))
+    .toBe(`claude [] in ${profile.projects}\n`);
+  expect(fs.existsSync(other)).toBe(false);
 });
 
 test('Codex waits until the folder of the projects is ready', async ({

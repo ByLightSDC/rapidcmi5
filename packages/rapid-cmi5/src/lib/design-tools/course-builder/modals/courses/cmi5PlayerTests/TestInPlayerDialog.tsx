@@ -42,8 +42,6 @@ import {
 import { ScenarioSelectionModal } from '../../../../../features/scenarios/components/modals/ScenarioSelectionModal';
 
 const DEFAULT_PLAYER_URL = `http://localhost:4201${config.PLAYER_PUBLIC_PATH}index.html`;
-// Electron IPC fallback: path relative to repo root
-const DEFAULT_CONFIG_PATH = 'apps/cc-cmi5-player/src/test/au/config.json';
 
 const ENV_LMS_API_BASE = process.env['NX_PUBLIC_CPT_PLAYER_URL'];
 const ENV_LMS_COURSE_ID = process.env['NX_PUBLIC_CPT_COURSE_ID'];
@@ -64,7 +62,6 @@ export function TestInPlayerDialog() {
   const { userAuth } = useRapidCmi5Opts();
 
   const [playerUrl, setPlayerUrl] = useState(DEFAULT_PLAYER_URL);
-  const [configPath, setConfigPath] = useState(DEFAULT_CONFIG_PATH);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [rebuildPlayerZip, setRebuildPlayerZip] = useState(false);
   const [useRealLaunchLink, setUseRealLaunchLink] = useState(false);
@@ -99,7 +96,6 @@ export function TestInPlayerDialog() {
       currentLesson,
       hasIpc,
       playerUrl,
-      configPath,
       rebuildPlayerZip,
       repoAccessObject,
       currentCourse,
@@ -200,16 +196,6 @@ export function TestInPlayerDialog() {
                 fullWidth
                 helperText="URL of the running cc-cmi5-player dev server"
               />
-              {hasIpc && (
-                <TextField
-                  label="Config destination path"
-                  value={configPath}
-                  onChange={(e) => setConfigPath(e.target.value)}
-                  size="small"
-                  fullWidth
-                  helperText="Electron only — path relative to repo root"
-                />
-              )}
               <FormControlLabel
                 control={
                   <Switch

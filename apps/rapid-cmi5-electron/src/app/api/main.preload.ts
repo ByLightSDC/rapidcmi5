@@ -10,14 +10,13 @@ import {
   type Incoming,
 } from '@rapid-cmi5/react-editor/pull-rules';
 
-// This page works on the project files with the number it gets here, before its
-// own code runs. The page that asks next retires this one, as a reload does.
+// This page calls the main process with the number it gets here, before its own
+// code runs. The page that asks next retires this one, as a reload does.
 const owner: number | null = ipcRenderer.sendSync(ownerChannel);
 
 /**
- * Calls the main process to work on the project files. A refused call is
- * rejected with plain data, because the fields of an error do not reach the
- * page.
+ * Calls the main process as the page in use. A refused call is rejected with
+ * plain data, because the fields of an error do not reach the page.
  */
 const invokeOwned = async (channel: string, ...args: unknown[]) => {
   const result = await ipcRenderer.invoke(channel, owner, ...args);
@@ -36,7 +35,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     method?: string;
     headers?: Record<string, string>;
     body?: string;
-  }) => ipcRenderer.invoke('api:request', opts),
+  }) => invokeOwned('api:request', opts),
 });
 
 export const ipc = {
@@ -46,15 +45,15 @@ export const ipc = {
     projectName: string,
     createAuMappings: boolean,
   ) =>
-    ipcRenderer.invoke(
+    invokeOwned(
       'cmi5Build',
       projectPath,
       courseFolder,
       projectName,
       createAuMappings,
     ),
-  testInPlayer: (auJson: string, playerUrl: string, configDestPath: string) =>
-    ipcRenderer.invoke('cmi5:testInPlayer', auJson, playerUrl, configDestPath),
+  testInPlayer: (auJson: string, playerUrl: string) =>
+    invokeOwned('cmi5:testInPlayer', auJson, playerUrl),
 };
 
 contextBridge.exposeInMainWorld('ipc', ipc);
@@ -200,10 +199,8 @@ export const userSettingsApi = {
 
 contextBridge.exposeInMainWorld('userSettingsApi', userSettingsApi);
 
-export interface ClaudeStartOptions {
-  cwd?: string;
-  args?: string[];
-  command?: string;
+/** The page chooses only the size of a program, and never which one starts. */
+export interface PanelSize {
   cols?: number;
   rows?: number;
 }
@@ -225,8 +222,6 @@ export interface ClaudeErrorPayload {
   message: string;
 }
 
-/** The page chooses only the size, because Codex gets a password. */
-export type CodexStartOptions = Pick<ClaudeStartOptions, 'cols' | 'rows'>;
 export interface CodexStarted {
   sessionId: string;
   /** Whether Codex has the tools of the app. */
@@ -239,14 +234,14 @@ export type CodexExitPayload = ClaudeExitPayload;
 export type CodexErrorPayload = ClaudeErrorPayload;
 
 export const claudeApi = {
-  start: (opts: ClaudeStartOptions = {}): Promise<{ sessionId: string }> =>
-    ipcRenderer.invoke('claude:start', opts),
+  start: (opts: PanelSize = {}): Promise<{ sessionId: string }> =>
+    invokeOwned('claude:start', opts),
   input: (sessionId: string, data: string): Promise<void> =>
-    ipcRenderer.invoke('claude:input', sessionId, data),
+    invokeOwned('claude:input', sessionId, data),
   resize: (sessionId: string, cols: number, rows: number): Promise<void> =>
-    ipcRenderer.invoke('claude:resize', sessionId, cols, rows),
+    invokeOwned('claude:resize', sessionId, cols, rows),
   stop: (sessionId: string): Promise<void> =>
-    ipcRenderer.invoke('claude:stop', sessionId),
+    invokeOwned('claude:stop', sessionId),
   onData: (handler: (payload: ClaudeDataPayload) => void) => {
     const listener = (_e: unknown, payload: ClaudeDataPayload) =>
       handler(payload);
@@ -270,14 +265,14 @@ export const claudeApi = {
 contextBridge.exposeInMainWorld('claudeApi', claudeApi);
 
 export const codexApi = {
-  start: (opts: CodexStartOptions = {}): Promise<CodexStarted> =>
-    ipcRenderer.invoke('codex:start', opts),
+  start: (opts: PanelSize = {}): Promise<CodexStarted> =>
+    invokeOwned('codex:start', opts),
   input: (sessionId: string, data: string): Promise<void> =>
-    ipcRenderer.invoke('codex:input', sessionId, data),
+    invokeOwned('codex:input', sessionId, data),
   resize: (sessionId: string, cols: number, rows: number): Promise<void> =>
-    ipcRenderer.invoke('codex:resize', sessionId, cols, rows),
+    invokeOwned('codex:resize', sessionId, cols, rows),
   stop: (sessionId: string): Promise<void> =>
-    ipcRenderer.invoke('codex:stop', sessionId),
+    invokeOwned('codex:stop', sessionId),
   onData: (handler: (payload: CodexDataPayload) => void) => {
     const listener = (_e: unknown, payload: CodexDataPayload) =>
       handler(payload);
@@ -301,14 +296,14 @@ export const codexApi = {
 contextBridge.exposeInMainWorld('codexApi', codexApi);
 
 export const terminalApi = {
-  start: (opts: ClaudeStartOptions = {}): Promise<{ sessionId: string }> =>
-    ipcRenderer.invoke('terminal:start', opts),
+  start: (opts: PanelSize = {}): Promise<{ sessionId: string }> =>
+    invokeOwned('terminal:start', opts),
   input: (sessionId: string, data: string): Promise<void> =>
-    ipcRenderer.invoke('terminal:input', sessionId, data),
+    invokeOwned('terminal:input', sessionId, data),
   resize: (sessionId: string, cols: number, rows: number): Promise<void> =>
-    ipcRenderer.invoke('terminal:resize', sessionId, cols, rows),
+    invokeOwned('terminal:resize', sessionId, cols, rows),
   stop: (sessionId: string): Promise<void> =>
-    ipcRenderer.invoke('terminal:stop', sessionId),
+    invokeOwned('terminal:stop', sessionId),
   onData: (handler: (payload: ClaudeDataPayload) => void) => {
     const listener = (_e: unknown, payload: ClaudeDataPayload) =>
       handler(payload);

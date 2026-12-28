@@ -74,6 +74,24 @@ export function save(app: ElectronApplication, text: string, window = 0) {
   );
 }
 
+/** Starts the shell of the Terminal from the page and types a command into it. */
+export function runInTerminal(window: Page, commandLine: string[]) {
+  const typed = commandLine
+    .map((part) => `'${part.replaceAll("'", `'\\''`)}'`)
+    .join(' ');
+  return window.evaluate(async (typed) => {
+    // The preload script of the app adds this member to the page.
+    const { terminalApi } = window as unknown as {
+      terminalApi: {
+        start(): Promise<{ sessionId: string }>;
+        input(sessionId: string, data: string): Promise<void>;
+      };
+    };
+    const { sessionId } = await terminalApi.start();
+    await terminalApi.input(sessionId, `${typed}\r`);
+  }, typed);
+}
+
 /** Fills in and sends the form for a new project, as an author does. */
 export async function makeProject(window: Page, name: string) {
   await window.getByTestId('create-repo-button').click();

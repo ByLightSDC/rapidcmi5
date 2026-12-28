@@ -91,7 +91,6 @@ it.each([
           currentLesson: lesson,
           hasIpc: false,
           playerUrl: 'http://localhost/',
-          configPath: '',
           rebuildPlayerZip: false,
           repoAccessObject: {
             repoName: 'atlas',

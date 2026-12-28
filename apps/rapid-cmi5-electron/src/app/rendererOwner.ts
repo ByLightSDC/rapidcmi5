@@ -11,7 +11,7 @@ import {
 import { ownerChannel } from './constants';
 
 // Only the page that the app's own window shows now may work on the project
-// files. Each page asks for a number before its own code runs, and sends it
+// files, send requests and start programs. Each page asks for a number before its own code runs, and sends it
 // with every call. Asking is what retires the page before it, because a new
 // page asks and a navigation that is cancelled leaves the old page in use.
 
@@ -74,7 +74,7 @@ export function handleOwned<Args extends unknown[]>(
   ipcMain.handle(channel, async (event, number: unknown, ...args: Args) => {
     if (!pageOf(event) || owner === null || number !== owner)
       throw new Error(
-        'This page of the app is no longer in use, so it cannot work on the project files.',
+        'This page of the app is no longer in use, so the app did not do what it asked for.',
       );
     try {
       return await run(event, ...args);

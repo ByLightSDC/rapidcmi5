@@ -17,7 +17,6 @@ export interface ipc {
   testInPlayer: (
     auJson: string,
     playerUrl: string,
-    configDestPath: string,
   ) => Promise<{ success: boolean; error?: string }>;
   cmi5Build: (
     projectPath: string,
@@ -52,9 +51,6 @@ export interface UserSettingsApi {
 }
 
 export interface PtyStartOptions {
-  cwd?: string;
-  args?: string[];
-  command?: string;
   cols?: number;
   rows?: number;
 }

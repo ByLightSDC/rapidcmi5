@@ -141,20 +141,55 @@ test('the page in use saves', async () => {
   expect(fs.readFileSync(file, 'utf8')).toBe('new');
 });
 
-test('every file channel is closed to the page before a reload', async () => {
-  const before = ask(page(contents));
-  ask(page(contents));
-  const channels = [...mockHandlers.keys()].filter((name) =>
-    name.startsWith('fs:'),
+/** Every channel outside the settings. */
+const pageChannels = () =>
+  [...mockHandlers.keys()].filter(
+    (name) => !name.startsWith('userSettingsApi:'),
   );
 
-  expect(channels).toContain('fs:writeFile');
-  for (const channel of channels)
+test('the channels of a page cover its files, requests and programs', () => {
+  expect(pageChannels()).toEqual(
+    expect.arrayContaining([
+      'fs:writeFile',
+      'api:request',
+      'cmi5Build',
+      'cmi5:testInPlayer',
+      'claude:start',
+      'codex:start',
+      'terminal:start',
+      'terminal:input',
+      'terminal:resize',
+      'terminal:stop',
+    ]),
+  );
+});
+
+test('every channel is closed to the page before a reload', async () => {
+  const before = ask(page(contents));
+  ask(page(contents));
+
+  for (const channel of pageChannels())
     await expect(
       call(page(contents), channel, before, 'repo/a.md', 'new'),
     ).rejects.toThrow(notInUse);
   expect(fs.readFileSync(file, 'utf8')).toBe('old');
   expect(mockRemoveRecentProject).not.toHaveBeenCalled();
+});
+
+test('every channel is closed to another window', async () => {
+  const number = ask(page(contents));
+
+  for (const channel of pageChannels())
+    await expect(
+      call(page(createContents()), channel, number, 'repo/a.md', 'new'),
+    ).rejects.toThrow(notInUse);
+  expect(fs.readFileSync(file, 'utf8')).toBe('old');
+});
+
+test('the refusal fits every channel', async () => {
+  await expect(call(page(contents), 'api:request', null, {})).rejects.toThrow(
+    'This page of the app is no longer in use, so the app did not do what it asked for.',
+  );
 });
 
 test('a page that asked for no number is refused', async () => {
