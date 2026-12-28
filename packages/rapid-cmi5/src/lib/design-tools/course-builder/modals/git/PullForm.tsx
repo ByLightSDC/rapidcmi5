@@ -19,6 +19,7 @@ import { useContext, useRef } from 'react';
 import { gitPullModalId } from '../../../../state/dialogs/constants';
 import { PullType } from '../../../../state/dialogs/CourseBuilderApiTypes';
 import { GitContext } from '../../../../state/session/GitContext';
+import type { Destination } from '../../../../services/git/destinations';
 import { useDestination } from '../../../../services/git/savedAccounts';
 
 export function PullForm({
@@ -30,7 +31,7 @@ export function PullForm({
 }: {
   defaultData: PullType;
   /** Where the project goes when the dialog is opened, once that is known. */
-  destination?: string;
+  destination?: Destination;
   modalObj: CommonAppModalState;
   handleCloseModal: () => void;
   handleModalAction: (
@@ -41,10 +42,13 @@ export function PullForm({
 }) {
   const { handlePull } = useContext(GitContext);
   const form = useRef<UseFormReturn>();
-  const runWithDestination = useDestination(openedDestination, () => {
-    form.current?.setValue('repoUsername', '');
-    form.current?.setValue('repoPassword', '');
-  });
+  const { proxyNotice, runWithDestination } = useDestination(
+    openedDestination,
+    () => {
+      form.current?.setValue('repoUsername', '');
+      form.current?.setValue('repoPassword', '');
+    },
+  );
 
   const validationSchema = yup.object().shape({
     username: NAME_GROUP_OPT,
@@ -144,7 +148,7 @@ export function PullForm({
           }
           formTitle="Pull Git Repo"
           getFormFields={pullFormFields}
-          instructions=""
+          instructions={proxyNotice}
           submitButtonText="Pull"
           successToasterMessage="Pulled Successfully"
           onClose={onClose}

@@ -67,6 +67,7 @@ const dir = getRepoPath(project);
 const gitdir = getGitDirectory(dir);
 const author = { name: 'Author', email: 'author@example.com' };
 const remoteUrl = 'https://fixture.test/course.git';
+const target = { url: remoteUrl };
 const slide = 'slide.md';
 const ownText = 'The text of the author';
 
@@ -599,6 +600,7 @@ describe('pulling into a cloned project', () => {
                       repoPassword: 'b',
                       allowConflicts: false,
                     }}
+                    destination={{ id: new URL(remoteUrl).origin }}
                     modalObj={{ type: gitPullModalId } as never}
                     handleCloseModal={() => undefined}
                     handleModalAction={() => undefined}
@@ -783,7 +785,7 @@ describe('pulling into a cloned project', () => {
 
     beforeEach(async () => {
       commitRemote('.gitignore', 'build.log');
-      await operations.gitPull(project, 'work', '', '', false);
+      await operations.gitPull(project, 'work', '', '', false, target);
       commitRemote('build.log', 'remote');
       await fs.createFile(project, 'build.log', ownText);
       before = await branchTip();
@@ -1042,7 +1044,7 @@ describe('pulling in the browser', () => {
       for (const [file, text] of Object.entries(rules.shared ?? {}))
         commitRemote(file, text);
       if (rules.shared)
-        await operations.gitPull(project, 'work', '', '', false);
+        await operations.gitPull(project, 'work', '', '', false, target);
       remoteTip = remoteGit('rev-parse', 'HEAD');
       for (const [file, text] of Object.entries(rules.remote))
         remoteTip = commitRemote(file, text);
@@ -1057,7 +1059,7 @@ describe('pulling in the browser', () => {
       before = await branchTip();
       httpStatus = rules.httpStatus;
       outcome = await operations
-        .gitPull(project, 'work', '', '', rules.attemptMerge)
+        .gitPull(project, 'work', '', '', rules.attemptMerge, target)
         .catch((error: unknown) => error);
     });
 
@@ -1096,7 +1098,8 @@ it('brings a project without a commit to the commit of the remote', async () => 
     remote: 'origin',
     url: remoteUrl,
   });
-  const pullRemote = () => operations.gitPull(project, 'work', '', '', false);
+  const pullRemote = () =>
+    operations.gitPull(project, 'work', '', '', false, target);
 
   expect(await pullRemote()).toEqual({
     status: 'refused',
@@ -1132,7 +1135,9 @@ describe('finishing a merge', () => {
     await commitOwn(slide, ownText);
     own = await branchTip();
     merged = commitRemote(slide, 'The text of the remote');
-    expect(await operations.gitPull(project, 'work', '', '', true)).toEqual({
+    expect(
+      await operations.gitPull(project, 'work', '', '', true, target),
+    ).toEqual({
       status: 'conflicts',
       files: [slide],
     });
@@ -1149,14 +1154,18 @@ describe('finishing a merge', () => {
   it('keeps the other work of the remote', async () => {
     await finish();
     commitRemote('closing.md', 'The first text');
-    expect(await operations.gitPull(project, 'work', '', '', true)).toEqual({
+    expect(
+      await operations.gitPull(project, 'work', '', '', true, target),
+    ).toEqual({
       status: 'pulled',
     });
     commitRemote('added.md', 'added');
     commitRemote('closing.md', null);
     commitRemote(slide, 'The later text of the remote');
     await commitOwn(slide, 'The later text of the author');
-    expect(await operations.gitPull(project, 'work', '', '', true)).toEqual({
+    expect(
+      await operations.gitPull(project, 'work', '', '', true, target),
+    ).toEqual({
       status: 'conflicts',
       files: [slide],
     });
@@ -1390,7 +1399,7 @@ describe('opening a merge that an older version left at conflicts', () => {
     commitRemote(slide, 'The text of the remote\n');
     remoteTip = commitRemote(closing, 'The text of the remote\n');
     await operations
-      .gitPull(project, 'work', '', '', true)
+      .gitPull(project, 'work', '', '', true, target)
       .catch(() => undefined);
     // An older version left only this file, with the message of the merge.
     volume.rmSync(`${gitdir}/MERGE_HEAD`, { force: true });

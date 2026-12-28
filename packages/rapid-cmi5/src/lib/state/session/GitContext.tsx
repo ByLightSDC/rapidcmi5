@@ -16,7 +16,6 @@ import {
   CourseData,
   DirMeta,
   GitUserConfig,
-  serverOfRemote,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
   CreateCloneType,
@@ -38,7 +37,8 @@ import {
   holdTypedAccount,
   type TypedSignIn,
 } from '../../services/git/typedAccounts';
-import { destinationOf } from '../../services/git/savedAccounts';
+import { describeTarget } from '../../services/git/destinations';
+import type { RemoteTarget } from '../../services/git/pullRules';
 import {
   readRemoteTargets,
   type RemoteTargets,
@@ -1000,9 +1000,9 @@ export const GitContextProvider = (props: tProviderProps) => {
     const keepAccount = holdAccount(req);
 
     try {
-      const pull = await confirmDestination('pull', req);
-      await pullRepo(req);
-      keepAccount(pull);
+      const target = await confirmDestination('pull', req);
+      await pullRepo(req, target);
+      if (!target.proxy) keepAccount(target.url);
     } finally {
       await resolveGitRepoStatus(r);
       await resolvePushStatus(r);
@@ -1013,28 +1013,28 @@ export const GitContextProvider = (props: tProviderProps) => {
     const r = getRepoAccess(repoAccessObject);
     const keepAccount = holdAccount(req);
 
-    const push = await confirmDestination('push', req);
-    await pushRepo(req);
-    keepAccount(push);
+    const target = await confirmDestination('push', req);
+    await pushRepo(req, target);
+    if (!target.proxy) keepAccount(target.url);
     await resolveGitRepoStatus(r);
     await resolvePushStatus(r);
   };
 
   const getRemoteTargets = async (): Promise<RemoteTargets> =>
-    repoAccessObject && currentBranch
+    repoAccessObject
       ? readRemoteTargets(gitFs, repoAccessObject, currentBranch)
       : {};
 
   /**
-   * Names the remote that an action goes to, before a sign-in is sent there.
-   * The action stops when the project goes elsewhere than when the author was
-   * asked for that sign-in, and when its remote cannot be read in time.
+   * Finds where an action goes, before a sign-in is sent there. The action
+   * stops when the author entered that sign-in for another destination or
+   * before the destination was known, and when it cannot be read in time.
    */
   const confirmDestination = async (
     action: keyof RemoteTargets,
-    { destination }: PullType | PushType,
-  ): Promise<string | undefined> => {
-    const { [action]: remoteUrl } = await withTimeout(
+    { destination, repoUsername, repoPassword }: PullType | PushType,
+  ): Promise<RemoteTarget> => {
+    const { [action]: target } = await withTimeout(
       'reading the remote',
       getRemoteTargets(),
       remoteReadTimeout,
@@ -1044,14 +1044,18 @@ export const GitContextProvider = (props: tProviderProps) => {
         'The remote of this project could not be read, so nothing was sent. Try again.',
       );
     });
-    const current = destinationOf(remoteUrl);
-    if (destination !== undefined && destination !== current) {
-      throw new DestinationChangeError(
-        current,
-        remoteUrl && serverOfRemote(remoteUrl),
+    if (!target) {
+      throw new AuthorError(
+        'This project has no remote repository, so nothing was sent.',
       );
     }
-    return remoteUrl;
+    const current = describeTarget(target);
+    const wasKnown = destination !== undefined;
+    const isAgreed = wasKnown
+      ? destination === current.id
+      : !repoUsername && !repoPassword;
+    if (!isAgreed) throw new DestinationChangeError(current, wasKnown);
+    return target;
   };
 
   const handleNavToFile = async (filePath: string) => {

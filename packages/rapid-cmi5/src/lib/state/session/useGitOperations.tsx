@@ -1,6 +1,7 @@
 // hooks/useGitOperations.ts
 import { useCallback, useState } from 'react';
 import { pullFailure } from '../../services/git/pullMessages';
+import type { RemoteTarget } from '../../services/git/pullRules';
 import {
   gitErrorMessage,
   RemoteChangeError,
@@ -174,9 +175,15 @@ export const useGitOperations = (
     return await gitOperator.gitStashPop(r);
   };
 
-  const pushRepo = async (req: PushType) => {
+  const pushRepo = async (req: PushType, target: RemoteTarget) => {
     const r: RepoAccessObject = getRepoAccess(repoAccessObject);
-    await gitOperator.gitPush(r, req.repoUsername, req.repoPassword, req.force);
+    await gitOperator.gitPush(
+      r,
+      req.repoUsername,
+      req.repoPassword,
+      req.force,
+      target,
+    );
   };
 
   const setConfig = async (r: RepoAccessObject, req: GitConfigType) => {
@@ -229,7 +236,7 @@ export const useGitOperations = (
     await gitOperator.resetBranch(r, currentBranch, commitHash);
   };
 
-  const pullRepo = async (req: PullType) => {
+  const pullRepo = async (req: PullType, target: RemoteTarget) => {
     if (!currentBranch) return;
     const r: RepoAccessObject = getRepoAccess(repoAccessObject);
     debugLog('pulling repo', r.repoName);
@@ -241,6 +248,7 @@ export const useGitOperations = (
         req.repoUsername,
         req.repoPassword,
         req.allowConflicts,
+        target,
       );
       const failure = pullFailure(outcome, fsInstance.isElectron);
       if (failure) throw new Error(failure);

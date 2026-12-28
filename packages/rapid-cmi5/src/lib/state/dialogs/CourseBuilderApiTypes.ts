@@ -48,7 +48,7 @@ export type CreateCommitType = {
   commitMessage: string;
 };
 
-/** Where the project went when the author was asked for this sign-in. */
+/** The id of where the project went when the author was asked for this sign-in. */
 type WithDestination = { destination?: string };
 
 export type PullType = WithDestination & {

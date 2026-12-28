@@ -5,6 +5,7 @@ import { fsType, type RepoAccessObject } from '../storage/repository';
 import { getGitDirectory } from './gitMetadata';
 import { getRepoPath, GitOperations } from './gitOperations';
 import { RemoteChangeError } from './gitErrors';
+import type { RemoteTarget } from './pullRules';
 import { readRemoteTargets } from './remoteTargets';
 
 const testWindow: { fsApi?: Partial<Window['fsApi']> } = window;
@@ -77,7 +78,10 @@ describe.each([
   }
 
   const expectTargets = async (targets: { pull: string; push: string }) => {
-    expect(await readRemoteTargets(gitFs, r, 'main')).toEqual(targets);
+    expect(await readRemoteTargets(gitFs, r, 'main')).toEqual({
+      pull: { url: targets.pull },
+      push: { url: targets.push },
+    });
     expect(await requested('pull')).toBe(targets.pull);
     expect(await requested('fetch')).toBe(targets.pull);
     expect(await requested('push')).toBe(targets.push);
@@ -129,11 +133,71 @@ describe.each([
     await expectTargets({ pull: first, push: first });
   });
 
-  it('names no address while requests go through a proxy', async () => {
+  it('names the proxy that requests go through', async () => {
+    const proxy = 'https://proxy.example.com';
     await set('remote.origin.url', first);
+    await set('remote.origin.pushurl', second);
+    await set('http.corsProxy', proxy);
+    expect(await readRemoteTargets(gitFs, r, 'main')).toEqual({
+      pull: { url: first, proxy },
+      push: { url: second, proxy },
+    });
+    expect(await requested('fetch')).toMatch(`${proxy}/first.example.com`);
+    expect(await requested('push')).toMatch(`${proxy}/second.example.com`);
+  });
+
+  it('finds where a push goes while no branch is checked out', async () => {
+    await set('remote.origin.url', first);
+    expect(await readRemoteTargets(gitFs, r, null)).toEqual({
+      pull: { url: first },
+      push: { url: first },
+    });
+  });
+
+  it('sends a pull and a push to what was read, also after a change', async () => {
+    await set('remote.origin.url', first);
+    const { pull, push } = await readRemoteTargets(gitFs, r, 'main');
+    if (!pull || !push) throw new Error('No remote was found.');
+    await set('remote.origin.url', second);
+    await set('remote.origin.pushurl', second);
     await set('http.corsProxy', 'https://proxy.example.com');
-    expect(await readRemoteTargets(gitFs, r, 'main')).toEqual({});
-    expect(await requested('push')).toMatch(/^https:\/\/proxy\.example\.com/);
+
+    const urls: string[] = [];
+    const request = async ({ url }: { url: string }): Promise<never> => {
+      urls.push(url);
+      throw new Error('No network in this test.');
+    };
+    // The desktop app does the transfer in its other process, with what the
+    // window hands over.
+    const fromWindow: RemoteTarget[] = [];
+    const handOver = async (target: RemoteTarget): Promise<never> => {
+      fromWindow.push(target);
+      return request({ url: target.url });
+    };
+    Object.assign(testWindow.fsApi ?? {}, {
+      fetchIncoming: (
+        _d: string,
+        _b: string,
+        _u: string,
+        _p: string,
+        to: RemoteTarget,
+      ) => handOver(to),
+      pushRepo: (_d: string, _u: string, _p: string, to: RemoteTarget) =>
+        handOver(to),
+    });
+    const operations = new GitOperations(gitFs, { request });
+    await expect(
+      operations.gitPull(r, 'main', 'ada', 'made-up', false, pull),
+    ).rejects.toThrow('No network in this test.');
+    await expect(
+      operations.gitPush(r, 'ada', 'made-up', false, push),
+    ).rejects.toThrow('No network in this test.');
+
+    expect(urls.map((url) => url.replace(/\/info\/refs\?.*$/, ''))).toEqual([
+      first,
+      first,
+    ]);
+    expect(fromWindow).toEqual(isElectron ? [pull, push] : []);
   });
 
   it('names no address without a remote', async () => {

@@ -84,10 +84,29 @@ export interface Incoming {
   description: string;
 }
 
+/** Where the requests of a pull or a push go. */
+export interface RemoteTarget {
+  /** The address of the remote. */
+  url: string;
+  /** Every request goes to this server first, also the sign-in. */
+  proxy?: string;
+}
+
+/**
+ * The options that make the Git library send its requests to a target. Without
+ * them it reads the settings of the project again, which can have changed since
+ * the author agreed to the target. An empty proxy means that there is none.
+ */
+export const requestOptions = ({ url, proxy = '' }: RemoteTarget) => ({
+  url,
+  corsProxy: proxy,
+});
+
 interface PullRequest {
   branch: string;
   username: string;
   password: string;
+  target: RemoteTarget;
 }
 
 const isMissing = (error: unknown) =>
@@ -137,7 +156,7 @@ export async function readOpenMerge(project: PullProject): Promise<string[]> {
 export async function fetchIncoming(
   { git, fs, dir, gitdir }: PullProject,
   http: Git.HttpClient,
-  { branch, username, password }: PullRequest,
+  { branch, username, password, target }: PullRequest,
 ): Promise<Incoming | PullOutcome> {
   try {
     const { fetchHead, fetchHeadDescription } = await git.fetch({
@@ -145,6 +164,7 @@ export async function fetchIncoming(
       http,
       dir,
       gitdir,
+      ...requestOptions(target),
       ref: branch,
       singleBranch: true,
       onAuth: () => ({ username, password }),

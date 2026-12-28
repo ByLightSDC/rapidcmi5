@@ -23,6 +23,8 @@ import {
   type Incoming,
   type PullOutcome,
   readOpenMerge,
+  type RemoteTarget,
+  requestOptions,
   stageTogether,
 } from '@rapid-cmi5/react-editor/pull-rules';
 import path, { join } from 'path';
@@ -239,6 +241,12 @@ const commitId = /^[0-9a-f]{40}$/;
 function assertTexts(...values: unknown[]) {
   if (!values.every((value) => typeof value === 'string'))
     throw new TypeError(notUnderstood);
+}
+
+/** Without an address, the Git library would take one from the project. */
+function assertTarget(target: RemoteTarget) {
+  assertTexts(target?.url, target?.proxy ?? '');
+  if (!target.url) throw new TypeError(notUnderstood);
 }
 
 async function clearDirectory(dir: string) {
@@ -909,7 +917,14 @@ export class ElectronFsHandler {
     });
   }
 
-  async pushRepo(p: string, username: string, password: string) {
+  async pushRepo(
+    p: string,
+    username: string,
+    password: string,
+    target: RemoteTarget,
+  ) {
+    assertTexts(p, username, password);
+    assertTarget(target);
     const fullPath = await this.getGitProjectPath(p);
 
     try {
@@ -917,6 +932,7 @@ export class ElectronFsHandler {
         fs: this.gitFs,
         http,
         dir: fullPath,
+        ...requestOptions(target),
         onAuth: () => ({ username, password }),
       });
     } catch (error: any) {
@@ -955,8 +971,10 @@ export class ElectronFsHandler {
     branch: string,
     username: string,
     password: string,
+    target: RemoteTarget,
   ): Promise<Incoming | PullOutcome> {
     assertTexts(p, branch, username, password);
+    assertTarget(target);
     const project = this.pullProject(await this.getGitProjectPath(p));
     const held = holdFetchedBranches(project.fs, project.gitdir);
     return withRefusingFolder(async () => {
@@ -964,6 +982,7 @@ export class ElectronFsHandler {
         branch,
         username,
         password,
+        target,
       });
       await held.writeBranches();
       return incoming;

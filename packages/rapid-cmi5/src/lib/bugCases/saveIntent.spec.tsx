@@ -258,7 +258,9 @@ async function createProject(withRemote: boolean) {
       value: remoteFetch,
     });
     await operations.gitAttachRemoteRepo(repo, remoteUrl);
-    await operations.gitPush(repo, 'author', 'token', false);
+    await operations.gitPush(repo, 'author', 'token', false, {
+      url: remoteUrl,
+    });
     expect(await remoteHead()).toBe(await head());
   }
 
@@ -300,11 +302,9 @@ async function openSaveDialog(text = draft) {
   const button = await screen.findByRole('button', { name: 'Save Files' });
   await waitFor(() => expect(button).toHaveProperty('disabled', false));
   fireEvent.click(button);
-  const dialog = await screen.findByRole('dialog');
-  expect(
-    within(dialog).getByRole('textbox', { name: 'Commit Message' }),
-  ).toBeTruthy();
-  return dialog;
+  // Another dialog is open while the app reads where the project goes.
+  await screen.findByRole('textbox', { name: 'Commit Message' });
+  return screen.findByRole('dialog');
 }
 
 function option(

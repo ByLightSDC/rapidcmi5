@@ -3,23 +3,23 @@ import type { RepoAccessObject } from '../storage/repository';
 import type { GitFS } from '../storage/fileSystem';
 import { getGitDirectory } from './gitMetadata';
 import { getRepoPath } from './gitOperations';
+import type { RemoteTarget } from './pullRules';
 
-/** The addresses that a pull and a push of a project go to. */
+/** Where a pull and a push of a project go. */
 export interface RemoteTargets {
-  pull?: string;
-  push?: string;
+  pull?: RemoteTarget;
+  push?: RemoteTarget;
 }
 
 /**
  * Reads from the Git settings of a project where a pull and a push of a branch
- * go. Neither names a remote to the Git library. It then pulls from the remote
- * of the branch and always pushes to origin. An address that is not certain is
- * left out.
+ * go. A pull goes to the remote of the branch and a push always to origin. One
+ * without an address is left out.
  */
 export async function readRemoteTargets(
   gitFs: Pick<GitFS, 'isElectron' | 'getFs'>,
   r: RepoAccessObject,
-  branch: string,
+  branch: string | null | undefined,
 ): Promise<RemoteTargets> {
   const dir = getRepoPath(r);
   const read = async (path: string): Promise<string | undefined> => {
@@ -34,14 +34,17 @@ export async function readRemoteTargets(
     return typeof value === 'string' && value ? value : undefined;
   };
 
-  // The library sends every request to the proxy, also the sign-in.
-  if (await read('http.corsProxy')) return {};
+  const proxy = await read('http.corsProxy');
+  const target = (url: string | undefined): RemoteTarget | undefined =>
+    url ? { url, proxy } : undefined;
 
-  const pullRemote = (await read(`branch.${branch}.remote`)) ?? 'origin';
+  const pullRemote =
+    (branch && (await read(`branch.${branch}.remote`))) || 'origin';
   return {
-    pull: await read(`remote.${pullRemote}.url`),
-    push:
+    pull: target(await read(`remote.${pullRemote}.url`)),
+    push: target(
       (await read('remote.origin.pushurl')) ??
-      (await read('remote.origin.url')),
+        (await read('remote.origin.url')),
+    ),
   };
 }

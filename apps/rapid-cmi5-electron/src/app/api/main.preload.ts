@@ -8,6 +8,7 @@ import { ownerChannel } from '../constants';
 import {
   isRefusedCall,
   type Incoming,
+  type RemoteTarget,
 } from '@rapid-cmi5/react-editor/pull-rules';
 
 // This page works on the project files with the number it gets here, before its
@@ -134,14 +135,19 @@ export const fsApi = {
     committerName: string,
     committerEmail: string,
   ) => invokeOwned('fs:gitCommit', dir, message, committerName, committerEmail),
-  pushRepo: (dir: string, username: string, password: string) =>
-    invokeOwned('fs:pushRepo', dir, username, password),
+  pushRepo: (
+    dir: string,
+    username: string,
+    password: string,
+    target: RemoteTarget,
+  ) => invokeOwned('fs:pushRepo', dir, username, password, target),
   fetchIncoming: (
     dir: string,
     branch: string,
     username: string,
     password: string,
-  ) => invokeOwned('fs:fetchIncoming', dir, branch, username, password),
+    target: RemoteTarget,
+  ) => invokeOwned('fs:fetchIncoming', dir, branch, username, password, target),
   applyIncoming: (
     dir: string,
     incoming: Incoming,

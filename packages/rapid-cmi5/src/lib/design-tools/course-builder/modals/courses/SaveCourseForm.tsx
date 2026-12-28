@@ -34,6 +34,7 @@ import {
   errorMessage,
   StagingNotConfirmedError,
 } from '../../../../services/git/gitErrors';
+import type { Destination } from '../../../../services/git/destinations';
 import { useDestination } from '../../../../services/git/savedAccounts';
 import { RC5Context } from '../../../../state/course/RC5Context';
 import {
@@ -53,7 +54,7 @@ export function SaveCourseForm({
 }: {
   defaultData: SuperSaveFormType;
   /** Where the project goes when the dialog is opened, once that is known. */
-  destination?: string;
+  destination?: Destination;
   modalId?: string;
   modalObj: CommonAppModalState;
   handleCloseModal: () => void;
@@ -83,11 +84,13 @@ export function SaveCourseForm({
   const [superSaveData, setSuperData] =
     useState<SuperSaveFormType>(defaultData);
 
-  const runWithDestination = useDestination(openedDestination, () =>
-    setSuperData((before) => ({
-      ...before,
-      push: { ...before.push, repoUsername: '', repoPassword: '' },
-    })),
+  const { proxyNotice, runWithDestination } = useDestination(
+    openedDestination,
+    () =>
+      setSuperData((before) => ({
+        ...before,
+        push: { ...before.push, repoUsername: '', repoPassword: '' },
+      })),
   );
 
   const [saveError, setSaveErrorMessage] = useState<string | null>(null);
@@ -424,7 +427,7 @@ export function SaveCourseForm({
           formTitle={modalObj?.meta?.title || 'Save Changes?'}
           formWidth="100%"
           getFormFields={getFormFields}
-          instructions=""
+          instructions={proxyNotice}
           isOverrideSubmitting={isSaving}
           savingButtonText={saveProgressMessage}
           submitButtonText="Save"

@@ -22,6 +22,7 @@ import Grid from '@mui/material/Grid2';
 import { gitPushModalId } from '../../../../state/dialogs/constants';
 import { PushType } from '../../../../state/dialogs/CourseBuilderApiTypes';
 import { GitContext } from '../../../../state/session/GitContext';
+import type { Destination } from '../../../../services/git/destinations';
 import { useDestination } from '../../../../services/git/savedAccounts';
 
 export function PushForm({
@@ -33,7 +34,7 @@ export function PushForm({
 }: {
   defaultData: PushType;
   /** Where the project goes when the dialog is opened, once that is known. */
-  destination?: string;
+  destination?: Destination;
   modalObj: CommonAppModalState;
   handleCloseModal: () => void;
   handleModalAction: (
@@ -44,10 +45,13 @@ export function PushForm({
 }) {
   const { handlePushRepo } = useContext(GitContext);
   const form = useRef<UseFormReturn>();
-  const runWithDestination = useDestination(openedDestination, () => {
-    form.current?.setValue('repoUsername', '');
-    form.current?.setValue('repoPassword', '');
-  });
+  const { proxyNotice, runWithDestination } = useDestination(
+    openedDestination,
+    () => {
+      form.current?.setValue('repoUsername', '');
+      form.current?.setValue('repoPassword', '');
+    },
+  );
 
   const validationSchema = yup.object().shape({
     username: NAME_GROUP_OPT,
@@ -161,7 +165,7 @@ export function PushForm({
           }
           formTitle="Push Git Repo"
           getFormFields={pushFormFields}
-          instructions=""
+          instructions={proxyNotice}
           submitButtonText="Push"
           successToasterMessage="Pushed Successfully"
           onClose={onClose}

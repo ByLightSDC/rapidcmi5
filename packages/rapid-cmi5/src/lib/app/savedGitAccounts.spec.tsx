@@ -345,6 +345,8 @@ describe('a dialog for the open project', () => {
 
   const setRemote = (value: string) =>
     git.setConfig({ fs, gitdir, path: 'remote.origin.url', value });
+  const setPushUrl = (value: string) =>
+    git.setConfig({ fs, gitdir, path: 'remote.origin.pushurl', value });
 
   /** Opens the dialog for a project with a course, which a save needs. */
   const showCourse = async (type: string) => {
@@ -380,8 +382,9 @@ describe('a dialog for the open project', () => {
       await git.setConfig({ fs, gitdir, path, value });
     }
     await show(type, course);
-    await waitFor(() =>
-      expect(store.getState().courseBuilder.courseSource).not.toBeNull(),
+    await waitFor(
+      () => expect(store.getState().courseBuilder.courseSource).not.toBeNull(),
+      slow,
     );
     await expectSignIn('ada', 'first');
     if (type === saveCourseFileModalId) {
@@ -488,6 +491,285 @@ describe('a dialog for the open project', () => {
       jest.useRealTimers();
       await isAskedAgain(settings);
     });
+  });
+
+  const other = 'https://other.example.com/team/course.git';
+  const proxy = 'https://proxy.example.com';
+  const setProxy = (value: string) =>
+    git.setConfig({ fs, gitdir, path: 'http.corsProxy', value });
+
+  const actions: [string, string, jest.Mock][] = [
+    ['Pull', gitPullModalId, mockFetch],
+    ['Push', gitPushModalId, mockPush],
+    ['Save', saveCourseFileModalId, mockPush],
+  ];
+
+  /** Opens the dialog again while the Git settings are read in another way. */
+  const reopen = async (type: string, readSettings: () => Promise<unknown>) => {
+    act(() => {
+      store.dispatch(setModal({ type: '', id: null, name: null }));
+    });
+    const { readFile } = fs.promises;
+    const settings = jest
+      .spyOn(fs.promises, 'readFile')
+      .mockImplementation(async (path, ...rest) => {
+        if (String(path).endsWith('/config')) await readSettings();
+        return readFile(path, ...rest);
+      });
+    open(type);
+    return settings;
+  };
+
+  const enterMessage = async () => {
+    fireEvent.change(await field(/^Commit Message/), {
+      target: { value: 'Add a course' },
+    });
+    await leaveForm();
+  };
+
+  describe.each(actions)(
+    'when a %s was opened before its server was known',
+    (name, type, transfer) => {
+      afterEach(() => jest.useRealTimers());
+
+      const typeAndSend = async (username: string, password: string) => {
+        await enterSignIn(username, password);
+        await leaveForm();
+        await pressInDialog(name);
+      };
+
+      const isAskedFor = async (server: string) => {
+        expect(
+          await screen.findByText(
+            (text) => text.includes(`This project goes to ${server}.`),
+            undefined,
+            slow,
+          ),
+        ).toBeVisible();
+        expect(transfer).not.toHaveBeenCalled();
+        await expectSignIn('', '');
+      };
+
+      it('asks again after the settings could not be read', async () => {
+        await showCourse(type);
+        const settings = await reopen(type, () =>
+          Promise.reject(new Error('Locked')),
+        );
+        await expectSignIn('', '');
+        settings.mockRestore();
+        await setRemote(other);
+        if (name === 'Save') await enterMessage();
+
+        await typeAndSend('typed', 'typed-too');
+        await isAskedFor('https://other.example.com');
+
+        await typeAndSend('other', 'other-too');
+        await waitFor(() => expect(transfer).toHaveBeenCalledTimes(1), slow);
+        const { onAuth, url } = transfer.mock.calls[0][0];
+        expect(url).toBe(other);
+        expect(onAuth()).toEqual({ username: 'other', password: 'other-too' });
+      });
+
+      it('asks again when the settings were read too late', async () => {
+        await showCourse(type);
+        let release: () => void = () => undefined;
+        const waiting = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        jest.useFakeTimers();
+        const settings = await reopen(type, () => waiting);
+        await act(() => jest.advanceTimersByTimeAsync(2_000));
+        jest.useRealTimers();
+        await expectSignIn('', '');
+        if (name === 'Save') await enterMessage();
+        await enterSignIn('typed', 'typed-too');
+        await leaveForm();
+        await act(async () => release());
+        settings.mockRestore();
+
+        await pressInDialog(name);
+        await isAskedFor('https://git.example.com');
+      });
+    },
+  );
+
+  it.each(actions)(
+    'waits for the server of a %s also without a saved sign-in',
+    async (_name, type) => {
+      await show(type, course, []);
+      await expectSignIn('', '');
+      let release: () => void = () => undefined;
+      const waiting = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await reopen(type, () => waiting);
+      expect(await screen.findByTestId('sign-in-lookup')).toBeVisible();
+      expect(screen.queryByRole('textbox', { name: /^User Name/ })).toBeNull();
+      await act(async () => release());
+      await expectSignIn('', '');
+    },
+  );
+
+  it('saves on this computer while the server is not known', async () => {
+    await showCourse(saveCourseFileModalId);
+    const settings = await reopen(saveCourseFileModalId, () =>
+      Promise.reject(new Error('Locked')),
+    );
+    await expectSignIn('', '');
+    settings.mockRestore();
+    await enterMessage();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Push to Remote/ }));
+    await act(() => Promise.resolve());
+    fireEvent.blur(await field(/^Commit Message/));
+    await pressInDialog('Save');
+    await closed();
+    const [last] = await git.log({ fs, gitdir, depth: 1 });
+    expect(last.commit.message).toBe('Add a course\n');
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Pull', gitPullModalId, mockFetch],
+    ['Push', gitPushModalId, mockPush],
+  ])('says so when there is nowhere to %s', async (name, type, transfer) => {
+    await show(type);
+    await expectSignIn('', '');
+    await enterSignIn('typed', 'typed-too');
+    await pressInDialog(name);
+    expect(await screen.findByText(/has no remote repository/)).toBeVisible();
+    expect(transfer).not.toHaveBeenCalled();
+  });
+
+  describe.each(actions)('a %s of a project behind a proxy', (name, type) => {
+    const transfer = type === gitPullModalId ? mockFetch : mockPush;
+    const route =
+      'goes to https://git.example.com through the proxy https://proxy.example.com, which also receives the sign-in.';
+
+    const showBehindProxy = async () => {
+      await showCourse(type);
+      await setProxy(proxy);
+      await reopen(type, () => Promise.resolve());
+      await expectSignIn('', '');
+      if (name === 'Save') await enterMessage();
+    };
+    const typeAndSend = async () => {
+      await enterSignIn('typed', 'typed-too');
+      await leaveForm();
+      await pressInDialog(name);
+    };
+
+    it('names the route first and then takes it', async () => {
+      await showBehindProxy();
+      expect(screen.getByText(`This project ${route}`)).toBeVisible();
+      await typeAndSend();
+      await waitFor(() => expect(transfer).toHaveBeenCalledTimes(1), slow);
+      const { corsProxy, onAuth, url } = transfer.mock.calls[0][0];
+      expect({ corsProxy, url }).toEqual({ corsProxy: proxy, url: course });
+      expect(onAuth()).toEqual({ username: 'typed', password: 'typed-too' });
+    });
+
+    it('asks again when its remote changes', async () => {
+      await showBehindProxy();
+      await setRemote(other);
+      await typeAndSend();
+      const changed = route.replace('git.example', 'other.example');
+      expect(
+        await screen.findByText(
+          (text) => text.startsWith(`This project now ${changed} Nothing`),
+          undefined,
+          slow,
+        ),
+      ).toBeVisible();
+      // What the dialog says about the route follows the change.
+      expect(screen.getByText(`This project ${changed}`)).toBeVisible();
+      expect(screen.queryByText(`This project ${route}`)).toBeNull();
+      expect(transfer).not.toHaveBeenCalled();
+      await expectSignIn('', '');
+    });
+
+    it('asks again when its proxy is new', async () => {
+      await showCourse(type);
+      await setProxy(proxy);
+      await pressInDialog(name);
+      expect(
+        await screen.findByText(
+          (text) => text.startsWith(`This project now ${route} Nothing`),
+          undefined,
+          slow,
+        ),
+      ).toBeVisible();
+      expect(transfer).not.toHaveBeenCalled();
+      await expectSignIn('', '');
+    });
+  });
+
+  describe.each(actions)('the requests of a %s', (name, type, transfer) => {
+    const originalFetch = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
+    let requests: { url: string; signIn?: string }[];
+
+    beforeEach(() => {
+      requests = [];
+      Object.defineProperty(globalThis, 'fetch', {
+        configurable: true,
+        writable: true,
+        // It asks for a sign-in as a Git server does, and then refuses it.
+        value: async (
+          url: string,
+          { headers = {} }: { headers?: Record<string, string> },
+        ) => {
+          requests.push({ url, signIn: headers['Authorization'] });
+          return {
+            url,
+            status: headers['Authorization'] ? 403 : 401,
+            statusText: 'Answer',
+            headers: new Map(),
+            arrayBuffer: async () => new ArrayBuffer(0),
+          };
+        },
+      });
+    });
+
+    afterEach(() => {
+      if (originalFetch)
+        Object.defineProperty(globalThis, 'fetch', originalFetch);
+      else Reflect.deleteProperty(globalThis, 'fetch');
+    });
+
+    const signIn = `Basic ${Buffer.from('ada:first').toString('base64')}`;
+    const service = name === 'Pull' ? 'git-upload-pack' : 'git-receive-pack';
+    const listing = `git.example.com/team/course.git/info/refs?service=${service}`;
+
+    it.each([
+      ['server', () => setRemote(other)],
+      ['push address', () => setPushUrl(other)],
+      ['proxy', () => setProxy(proxy)],
+    ])(
+      'keep to the checked server when the settings get another %s',
+      async (_what, change) => {
+        await showCourse(type);
+        // A push needs a commit to send.
+        await git.commit({
+          fs,
+          gitdir,
+          message: 'Start',
+          author: { name: 'Ada', email: 'ada@example.com' },
+        });
+        // The settings change after the check and before the library reads them.
+        transfer.mockImplementation(async (options) => {
+          await change();
+          const library = jest.requireActual<typeof git>('isomorphic-git');
+          return name === 'Pull'
+            ? library.fetch(options)
+            : library.push(options);
+        });
+        await pressInDialog(name);
+        await waitFor(() => expect(requests).toHaveLength(2), slow);
+        expect(requests).toEqual([
+          { url: `https://${listing}`, signIn: undefined },
+          { url: `https://${listing}`, signIn },
+        ]);
+      },
+    );
   });
 
   it('opens without a sign-in when the project cannot be read', async () => {

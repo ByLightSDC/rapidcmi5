@@ -51,7 +51,10 @@ import { createProjectsFolder } from './app/api/codex/projectsFolder';
 import { createToolService, type ToolAccess } from './app/api/mcp/toolService';
 import { takeInstanceLock } from './app/instanceLock';
 import { handleOwned } from './app/rendererOwner';
-import type { Incoming } from '@rapid-cmi5/react-editor/pull-rules';
+import type {
+  Incoming,
+  RemoteTarget,
+} from '@rapid-cmi5/react-editor/pull-rules';
 
 function defaultShell(): string {
   if (process.platform === 'win32') {
@@ -283,6 +286,7 @@ handleOwned(
     branch: string,
     username: string,
     password: string,
+    target: RemoteTarget,
   ) => {
     try {
       return await getFsHandler().fetchIncoming(
@@ -290,6 +294,7 @@ handleOwned(
         branch,
         username,
         password,
+        target,
       );
     } catch (error) {
       console.error('Error fetching repository:', error);
@@ -355,9 +360,20 @@ handleOwned(
 
 handleOwned(
   'fs:pushRepo',
-  async (_e, repoPath: string, username: string, password: string) => {
+  async (
+    _e,
+    repoPath: string,
+    username: string,
+    password: string,
+    target: RemoteTarget,
+  ) => {
     try {
-      return await getFsHandler().pushRepo(repoPath, username, password);
+      return await getFsHandler().pushRepo(
+        repoPath,
+        username,
+        password,
+        target,
+      );
     } catch (error) {
       console.error('Error pushing repository:', error);
       throw error;

@@ -33,8 +33,6 @@ export function forgetTypedAccountFor(origin: string) {
   forgottenAt.set(origin, ++timesForgotten);
 }
 
-export const hasTypedAccounts = () => typedAccounts.size > 0;
-
 /** Returns the sign-in that was typed for a server while this one was saved. */
 export function typedAccountFor(origin: string, saved?: GitAccount) {
   const typed = typedAccounts.get(origin);

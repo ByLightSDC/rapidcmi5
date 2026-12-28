@@ -10,7 +10,12 @@ import {
   CertInfo,
   DirMeta,
 } from '@rapid-cmi5/cmi5-build-common';
-import type { Incoming, MergeOutcome, PullOutcome } from '../git/pullRules';
+import type {
+  Incoming,
+  MergeOutcome,
+  PullOutcome,
+  RemoteTarget,
+} from '../git/pullRules';
 import type { ModifiedFile } from '../git/types';
 import { DirEntry } from '../storage/ElectronFsApi';
 import { ReadCommitResult, StatusRow } from 'isomorphic-git';
@@ -213,6 +218,7 @@ export interface fsApi {
     branch: string,
     username: string,
     password: string,
+    target: RemoteTarget,
   ) => Promise<Incoming | PullOutcome>;
   /** Brings the project to a commit that was fetched before. */
   applyIncoming: (
@@ -231,7 +237,12 @@ export interface fsApi {
     authorEmail: string,
   ) => Promise<MergeOutcome>;
 
-  pushRepo: (dir: string, username: string, password: string) => Promise<void>;
+  pushRepo: (
+    dir: string,
+    username: string,
+    password: string,
+    target: RemoteTarget,
+  ) => Promise<void>;
   chooseProject: () => Promise<string>;
   getRecentProjects: () => Promise<DirMeta[]>;
   removeRecentProject: (id: string) => Promise<void>;

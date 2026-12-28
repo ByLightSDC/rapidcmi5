@@ -3,9 +3,15 @@ import type { UseFormReturn } from 'react-hook-form';
 import { serverOfRemote, type GitAccount } from '@rapid-cmi5/cmi5-build-common';
 import { debugLogError } from '@rapid-cmi5/ui';
 import { withTimeout } from '../storage/withTimeout';
+import {
+  describeTarget,
+  destinationOf,
+  destinationText,
+  type Destination,
+} from './destinations';
 import { DestinationChangeError } from './gitErrors';
 import type { RemoteTargets } from './remoteTargets';
-import { hasTypedAccounts, typedAccountFor } from './typedAccounts';
+import { typedAccountFor } from './typedAccounts';
 
 /** Reading the settings of a project takes this long at most before a dialog opens. */
 const targetTimeout = 2_000;
@@ -24,16 +30,6 @@ export function accountForRemote(
   const saved = accounts?.find((account) => account.origin === origin);
   return typedAccountFor(origin, saved) ?? saved;
 }
-
-/**
- * Names where a request to a remote goes, to compare two of them. That is the
- * server, or the whole address when no sign-in is filled in for its server. The
- * "https://" that the Clone form starts with goes nowhere yet.
- */
-export const destinationOf = (remoteUrl = ''): string =>
-  /^(?:https?:\/\/)?$/i.test(remoteUrl)
-    ? ''
-    : (serverOfRemote(remoteUrl) ?? remoteUrl);
 
 /**
  * Fills in the saved sign-in while the typed URL names its server. A token
@@ -82,13 +78,14 @@ export function useAccountOfTypedUrl(
 interface AccountOfProject {
   account?: GitAccount;
   /** Where the action goes, and undefined while that is not known. */
-  destination?: string;
+  destination?: Destination;
 }
 
 /**
- * Finds the sign-in for a pull or a push of the open project each time a
- * dialog needs it. The dialog waits until ready, so that nothing changes under
- * the author's hands. Without any sign-in to fill in it opens at once.
+ * Finds where a pull or a push of the open project goes, and the sign-in for
+ * it, each time a dialog needs them. The dialog waits until ready, so that
+ * nothing changes under the author's hands. No sign-in is filled in for a
+ * project behind a proxy, which would receive it too.
  */
 export function useAccountOfProject(
   action: keyof RemoteTargets | undefined,
@@ -108,25 +105,20 @@ export function useAccountOfProject(
     if (!action) return;
     let isOpen = true;
     const { accounts, readTargets } = latest.current;
-    // A dialog that is open already keeps its sign-in and learns only where
-    // the action goes.
     const show = (result: AccountOfProject) => {
-      if (!isOpen) return;
-      setFound((shown) =>
-        shown
-          ? { ...shown, destination: result.destination }
-          : { action, ...result },
-      );
+      if (isOpen) setFound({ action, ...result });
     };
-    if (!accounts?.length && !hasTypedAccounts()) show({});
     withTimeout('reading the remote', readTargets(), targetTimeout).then(
-      ({ [action]: remoteUrl }) =>
+      ({ [action]: target }) =>
         show({
-          account: accountForRemote(accounts, remoteUrl),
-          destination: destinationOf(remoteUrl),
+          account: target?.proxy
+            ? undefined
+            : accountForRemote(accounts, target?.url),
+          destination: describeTarget(target),
         }),
       (error: unknown) => {
-        // The author can still type a sign-in, so the dialog opens without one.
+        // The author can still save, so the dialog opens. A sign-in that is
+        // typed there is not sent before the author knows where it goes.
         debugLogError(`Could not read the remote: ${error}`);
         show({});
       },
@@ -147,23 +139,30 @@ export function useAccountOfProject(
 
 /**
  * Runs the Git action of a dialog with where the project went when the author
- * was asked for the sign-in. When it goes elsewhere now, the sign-in is taken
- * out, and what the author enters then is for the new destination.
+ * was asked for the sign-in. When it goes elsewhere now, or that was not known,
+ * the sign-in is taken out, and what the author enters then is for the new
+ * destination. The dialog shows the notice, which names a proxy on the way.
  */
 export function useDestination(
-  opened: string | undefined,
+  opened: Destination | undefined,
   clearSignIn: () => void,
 ) {
-  const changed = useRef<string>();
-  return async (run: (destination?: string) => Promise<void>) => {
-    try {
-      await run(changed.current ?? opened);
-    } catch (error) {
-      if (error instanceof DestinationChangeError) {
-        changed.current = error.destination;
-        clearSignIn();
+  const [changed, setChanged] = useState<Destination>();
+  const destination = changed ?? opened;
+  return {
+    proxyNotice: destination?.proxy ? destinationText(destination) : '',
+    runWithDestination: async (
+      run: (destinationId?: string) => Promise<void>,
+    ) => {
+      try {
+        await run(destination?.id);
+      } catch (error) {
+        if (error instanceof DestinationChangeError) {
+          setChanged(error.destination);
+          clearSignIn();
+        }
+        throw error;
       }
-      throw error;
-    }
+    },
   };
 }
